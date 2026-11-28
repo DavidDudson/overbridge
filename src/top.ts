@@ -850,14 +850,14 @@ export function noUnsavedWork(ws: string, cache: Pick<TopCache, "merged"> = clai
  * comparing with the PR head is what tells pushed-and-merged from local work. A repo with no merged PR (released) falls back to the unpushed check.
  */
 export function mergedClean(ws: string, heads: Record<string, string>): boolean {
-  return Object.keys(getWorkspace(readState(), ws).repos).every((repo) => {
+  return Object.entries(getWorkspace(readState(), ws).repos).every(([repo, claim]) => {
     const wt = worktreePath(ws, repo);
 
     if (!existsSync(wt)) {
       return true;
     }
 
-    if (git.isDirty(wt) || git.hasStash(wt, [getWorkspace(readState(), ws).repos[repo]?.branch])) {
+    if (git.isDirty(wt) || git.hasStash(wt, [claim.branch])) {
       return false;
     }
 
@@ -869,10 +869,10 @@ export function mergedClean(ws: string, heads: Record<string, string>): boolean 
 
 /** No repo in `ws` holds uncommitted changes, unpushed commits or a stash. Local and fast, so it can run before the tab closes. */
 export function gitClean(ws: string): boolean {
-  return Object.keys(getWorkspace(readState(), ws).repos).every((repo) => {
+  return Object.entries(getWorkspace(readState(), ws).repos).every(([repo, claim]) => {
     const wt = worktreePath(ws, repo);
 
-    return !git.isDirty(wt) && !git.hasUnpushed(wt) && !git.hasStash(wt, [getWorkspace(readState(), ws).repos[repo]?.branch]);
+    return !git.isDirty(wt) && !git.hasUnpushed(wt) && !git.hasStash(wt, [claim.branch]);
   });
 }
 

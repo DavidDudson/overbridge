@@ -42,7 +42,7 @@ export interface VerdictInput {
 }
 
 /** The workspace holds one claim (a stack's layers share it); a workspace on several repos' branches is left to the user. */
-export const singleTicket = (w: WorkspaceState): boolean => Object.values(w.repos).filter((c) => c.branch).length === 1;
+export const singleClaim = (w: WorkspaceState): boolean => Object.values(w.repos).filter((c) => c.branch).length === 1;
 
 /**
  * Decide one workspace. Orchestration tabs, multi-claim workspaces, workspaces being removed and ones whose last removal failed within its backoff are kept.
@@ -51,7 +51,7 @@ export const singleTicket = (w: WorkspaceState): boolean => Object.values(w.repo
 export function verdictFor(input: VerdictInput): Verdict {
   const { ws, workspace, cache, clean, now = Date.now() } = input;
 
-  if (isOrchestrationTab(ws) || isRemoving(workspace) || errorHolds(workspace, now) || !singleTicket(workspace) || !cache.merged) {
+  if (isOrchestrationTab(ws) || isRemoving(workspace) || errorHolds(workspace, now) || !singleClaim(workspace) || !cache.merged) {
     return Verdict.Keep;
   }
 
@@ -72,7 +72,7 @@ export const everyClaimHasPr = (w: WorkspaceState): boolean => {
 /** The workspaces a sweep checks: one claim, with a PR, and none is being removed. */
 export const sweepCandidates = (): string[] =>
   Object.entries(readState().workspaces)
-    .filter(([ws, w]) => !isOrchestrationTab(ws) && !isRemoving(w) && singleTicket(w) && everyClaimHasPr(w))
+    .filter(([ws, w]) => !isOrchestrationTab(ws) && !isRemoving(w) && singleClaim(w) && everyClaimHasPr(w))
     .map(([ws]) => ws);
 
 /** Candidates whose cache is old enough for the sweep to refresh. */

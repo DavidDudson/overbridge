@@ -123,6 +123,11 @@ describe("verdictFor", () => {
     expect(verdictFor(input({ clean: () => false }))).toBe(Verdict.MergedUnsaved);
   });
 
+  test("a released repo with no branch does not count as a second claim; no claim at all is kept", () => {
+    expect(verdictFor(input({ workspace: workspace({ repos: { app: { branch: "feat/1", pr: 1 }, lib: {} } }) }))).toBe(Verdict.Remove);
+    expect(verdictFor(input({ workspace: workspace({ repos: {} }) }))).toBe(Verdict.Keep);
+  });
+
   test("keeps a workspace that holds more than one claim", () => {
     const two = workspace({ repos: { app: { branch: "feat/1", pr: 1 }, lib: { branch: "feat/2", pr: 2 } } });
     expect(verdictFor(input({ workspace: two }))).toBe(Verdict.Keep);
