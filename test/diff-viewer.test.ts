@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_VIEW } from "../src/diff-view";
-import { clampTop, clipAnsi, decodeViewerInput, fileAt, listRow, listTopFor, pairRows, step, summaryLines, widths, type ViewerContext, type ViewerFile, type ViewerState } from "../src/diff-viewer";
+import { clampTop, clipAnsi, decodeViewerInput, fileAt, listRow, listTopFor, pairRows, sgrOnly, step, summaryLines, widths, type ViewerContext, type ViewerFile, type ViewerState } from "../src/diff-viewer";
 import { analyze, focusedDiff, parseDiff, sideRows } from "../src/focused-diff";
 import { validateConfig } from "../src/project-config";
 
@@ -31,6 +31,14 @@ describe("layout", () => {
   test("clipAnsi cuts visible columns and keeps escape sequences whole", () => {
     expect(strip(clipAnsi("\x1b[31mabcdef\x1b[0m", 3))).toBe("abc");
     expect(clipAnsi("\x1b[31mabcdef", 3)).toBe("\x1b[31mabc\x1b[0m");
+  });
+
+  test("a changed file's own escape sequences never reach the terminal, only colour does", () => {
+    const hostile = "\x1b[32m+\x1b]52;c;ZXZpbA==\x07ok\x1b]0;title\x1b\\\x1b[2Jmore\x08\x1b[0m";
+    expect(sgrOnly(hostile)).toBe("\x1b[32m+ok[2Jmore\x1b[0m"); // the ESC goes; what is left is inert text
+    expect(sgrOnly("a\tb\nc")).toBe("a\tb\nc");
+    expect(clipAnsi("\x1b]52;c;x\x07\x1b[32mabc", 10)).not.toContain("\x1b]");
+    expect(clipAnsi("\x1b[2Jabc", 10)).toBe("[2Jabc\x1b[0m");
   });
 
   test("a list row ends in its counts and cuts a long path from the left", () => {

@@ -4,11 +4,10 @@
  */
 import { difftFacts } from "./difft-facts";
 import type { DiffView } from "./diff-view";
-import { analyze, changes, count, type AnalyzedFile, parseDiff, renderStats, showsFile, sideRows, statsOf } from "./focused-diff";
-import { contextLines, diffSettings, diffTargets, pickDiffTool, renderRepo, type DiffTarget } from "./panes";
+import { analyze, changes, countChangedLines, type AnalyzedFile, parseDiff, renderStats, showsFile, sideRows, statsOf } from "./focused-diff";
+import { contextLines, diffSettings, diffTargets, pickDiffTool, rawFocusedDiff, renderRepo, type DiffTarget } from "./panes";
 import type { DiffConfig } from "./project-config";
-import { pairRows, type ViewerFile } from "./diff-viewer";
-import { spawnCwd } from "./util";
+import { pairRows, sgrOnly, type ViewerFile } from "./diff-viewer";
 
 export interface LoadedFile {
   file: AnalyzedFile;
@@ -17,35 +16,38 @@ export interface LoadedFile {
   entry: ViewerFile;
 }
 
-/** Every changed file of every claimed repo for `view`'s scope; the files git could not diff are left out. */
-export function loadFiles(ws: string, view: DiffView): LoadedFile[] {
+export interface Loaded {
+  files: LoadedFile[];
+  /** Repos whose diff git could not produce, each with its reason, so a failure never reads as no changes. */
+  failed: string[];
+}
+
+/** Every changed file of every claimed repo for `view`'s scope. */
+export function loadFiles(ws: string, view: DiffView): Loaded {
   const targets = diffTargets(ws, view);
-  const out: LoadedFile[] = [];
+  const files: LoadedFile[] = [];
+  const failed: string[] = [];
 
   for (const target of targets) {
     const settings = diffSettings(target.dir);
+    const raw = rawFocusedDiff(target.dir, target.base, settings, target.target);
 
-    const raw = Bun.spawnSync({
-      cmd: ["git", "-C", target.dir, "-c", "core.quotepath=off", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none", "-M", `-U${Math.max(3, settings.relaxedContext)}`, target.base, ...(target.target ? [target.target] : []), "--"],
-      cwd: spawnCwd(),
-      stdout: "pipe",
-      stderr: "pipe",
-    });
+    if (raw.exitCode !== 0) {
+      failed.push(`${target.repo}: git diff failed${view.scope === "turn" ? " (the turn start may have been pruned)" : ""}: ${raw.stderr.toString().trim().split("\n")[0] ?? ""}`.trimEnd());
 
-    if (raw.exitCode !== 0) continue;
+      continue;
+    }
 
-    const files = analyze(parseDiff(raw.stdout.toString()), { facts: difftFacts(target.dir, target.base, undefined, undefined, target.target), generated: settings.generated });
-
-    for (const file of files) {
-      const { added, removed } = count(changes(file));
+    for (const file of analyze(parseDiff(raw.stdout.toString()), { facts: difftFacts(target.dir, target.base, undefined, undefined, target.target), generated: settings.generated })) {
+      const { added, removed } = countChangedLines(changes(file));
       const label = targets.length > 1 ? `${target.repo}/${file.path}` : file.path;
       const hidden = file.noise ?? (showsFile(file) ? undefined : "noise");
 
-      out.push({ file, target, settings, entry: { label, status: file.status, added, removed, noise: hidden } });
+      files.push({ file, target, settings, entry: { label, status: file.status, added, removed, noise: hidden } });
     }
   }
 
-  return out;
+  return { files, failed };
 }
 
 /** The focused counts for the summary view: files and lines before and after, and what hid the rest. */
@@ -78,7 +80,7 @@ export function buildDoc(files: readonly LoadedFile[], view: DiffView, width: nu
       lines.push(...pairRows(sideRows(file, undefined, contextLines(settings, view.relaxed)), width));
     } else {
       const text = renderRepo(target.dir, target.base, width, tool, true, target.target, [...new Set([file.oldPath, file.path])]);
-      const body = text.replace(/\n+$/, "").split("\n");
+      const body = sgrOnly(text).replace(/\n+$/, "").split("\n");
 
       lines.push(...(text.trim() ? body : [`${DIM}(no content change)${RESET}`]));
     }

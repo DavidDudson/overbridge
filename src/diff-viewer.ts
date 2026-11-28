@@ -38,7 +38,16 @@ export function widths(columns: number): Widths {
   return { list, right: Math.max(1, columns - list - 1) };
 }
 
-/** `s` cut to `width` visible columns, escape sequences kept whole and not counted; a colour set before the cut is reset. */
+/**
+ * Text from a tool that colours its output, made safe to write to the terminal: colour sequences stay, and every other
+ * escape or control character (a changed file can carry OSC 52 clipboard writes, title changes, cursor movement) goes.
+ */
+export function sgrOnly(text: string): string {
+  // eslint-disable-next-line no-control-regex -- the control characters are what is being removed
+  return text.replace(/\x1b\[[0-9;]*m|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, (m) => (m.startsWith("\x1b[") ? m : ""));
+}
+
+/** `s` cut to `width` visible columns, colour sequences kept whole and not counted; a colour set before the cut is reset. */
 export function clipAnsi(s: string, width: number): string {
   let out = "";
   let used = 0;
@@ -46,10 +55,11 @@ export function clipAnsi(s: string, width: number): string {
 
   while (i < s.length) {
     if (s[i] === ESC) {
-      const end = /^\x1b\[[0-9;?]*[ -/]*[@-~]/.exec(s.slice(i));
-      const seq = end ? end[0] : ESC;
-      out += seq;
-      i += seq.length;
+      const end = /^\x1b\[[0-9;]*m/.exec(s.slice(i));
+
+      // only colour passes: any other escape (a file's own OSC or cursor movement) is dropped, never written to the terminal
+      out += end ? end[0] : "";
+      i += end ? end[0].length : 1;
       continue;
     }
 

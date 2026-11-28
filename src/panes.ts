@@ -6,7 +6,7 @@ import { difftFacts } from "./difft-facts";
 import { focusedDiff, focusedStats, type Noise } from "./focused-diff";
 import * as git from "./git";
 import { metaDir, selfCommand, worktreePath, wsDir } from "./paths";
-import { addNumstat, DEFAULT_VIEW, headerLine, parseNumstat, readView, toggled, writeView, type DiffView, type Numstat } from "./diff-view";
+import { addNumstat, DEFAULT_VIEW, headerLine, parseNumstat, readDiffView, toggled, writeDiffView, type DiffView, type Numstat } from "./diff-view";
 import { loadRepoConfig, type DiffConfig } from "./project-config";
 import { getWorkspace, readState } from "./state";
 import { defaultMux, type Mux, type MuxPane } from "./mux";
@@ -180,10 +180,22 @@ export function renderRepo(dir: string, base: string, columns: number, tool: Dif
   return piped.exitCode === 0 ? piped.stdout.toString() : raw.stdout.toString();
 }
 
+/** The unified diff the focused views are built from: git asked for enough context to show the larger of the two settings. */
+export function rawFocusedDiff(dir: string, base: string, settings: DiffConfig, target?: string) {
+  const context = Math.max(3, settings.context, settings.relaxedContext);
+
+  return Bun.spawnSync({
+    cmd: ["git", "-C", dir, "-c", "core.quotepath=off", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none", "-M", `-U${context}`, base, ...(target ? [target] : []), "--"],
+    cwd: spawnCwd(),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+}
+
 /** One repo's focused diff (noise collapsed); the plain renderer's output if git fails, so a failure never reads as no changes. */
 function renderRepoFocused(dir: string, base: string, columns: number, tool: DiffTool, focus: FocusMode, target?: string): string {
   const settings = diffSettings(dir);
-  const raw =Bun.spawnSync({ cmd: ["git", "-C", dir, "-c", "core.quotepath=off", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none", "-M", `-U${Math.max(3, settings.relaxedContext)}`, base, ...(target ? [target] : []), "--"], cwd: spawnCwd(), stdout: "pipe", stderr: "pipe" });
+  const raw = rawFocusedDiff(dir, base, settings, target);
 
   if (raw.exitCode !== 0) return renderRepo(dir, base, columns, tool, false, target);
 
@@ -361,10 +373,10 @@ export async function diff(ws: string, follow = false, sideBySide = false, optio
   const command = (...args: string[]) => [...self, "diff", "--ws", ws, ...args].map(shellQuote).join(" ");
   let view = options.view;
 
-  if (follow) writeView(meta, ws, view);
+  if (follow) writeDiffView(meta, ws, view);
 
   for (;;) {
-    if (follow) view = readView(meta, ws) ?? view;
+    if (follow) view = readDiffView(meta, ws) ?? view;
 
     const focus: FocusMode | undefined = view.mode === "focused" ? { keep: options.keep, stats: options.stats, relaxed: view.relaxed } : undefined;
     const out = renderDiff(ws, process.stdout.columns ?? 80, undefined, sideBySide, focus, view);
@@ -392,7 +404,7 @@ export async function diff(ws: string, follow = false, sideBySide = false, optio
 
       const what = key === "t" ? "scope" : key === "m" ? "mode" : key === "c" ? "context" : undefined;
 
-      if (what) writeView(meta, ws, toggled(view, what));
+      if (what) writeDiffView(meta, ws, toggled(view, what));
     }
 
     if (!follow || sideBySide) return;
@@ -409,7 +421,7 @@ export interface FocusMode {
 }
 
 /** The files and lines `base` to `target` (the worktree when none) changed in `dir`; `ignoreSpace` for the full mode, which hides whitespace. */
-function numstat(dir: string, base: string, ignoreSpace: boolean, target?: string): Numstat {
+function readNumstat(dir: string, base: string, ignoreSpace: boolean, target?: string): Numstat {
   const out = Bun.spawnSync({ cmd: ["git", "-C", dir, "diff", "--numstat", "-M", ...(ignoreSpace ? ["-w"] : []), base, ...(target ? [target] : []), "--"], cwd: spawnCwd(), stdout: "pipe", stderr: "pipe" });
 
   return parseNumstat(out.stdout.toString());
@@ -479,7 +491,7 @@ export function renderDiff(
 
     if (!text.trim()) continue;
 
-    sections.push({ repo, text, stat: view && !focus?.stats ? numstat(dir, base, !focus, target) : { files: 0, added: 0, deleted: 0 } });
+    sections.push({ repo, text, stat: view && !focus?.stats ? readNumstat(dir, base, !focus, target) : { files: 0, added: 0, deleted: 0 } });
   }
 
   const total = sections.reduce((n, s) => addNumstat(n, s.stat), { files: 0, added: 0, deleted: 0 });

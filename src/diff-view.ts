@@ -21,7 +21,7 @@ export interface DiffView {
 
 export const DEFAULT_VIEW: DiffView = { scope: "branch", mode: "focused", relaxed: false };
 
-export const viewPath = (meta: string, ws: string) => join(meta, "diff-view", `${ws}.json`);
+export const diffViewPath = (meta: string, ws: string) => join(meta, "diff-view", `${ws}.json`);
 
 /** The view a file holds; any field it does not hold validly keeps its default. */
 export function parseView(text: string): DiffView {
@@ -36,16 +36,16 @@ export function parseView(text: string): DiffView {
   }
 }
 
-export function readView(meta: string, ws: string): DiffView | undefined {
+export function readDiffView(meta: string, ws: string): DiffView | undefined {
   try {
-    return parseView(readFileSync(viewPath(meta, ws), "utf8"));
+    return parseView(readFileSync(diffViewPath(meta, ws), "utf8"));
   } catch {
     return undefined;
   }
 }
 
-export function writeView(meta: string, ws: string, view: DiffView) {
-  const file = viewPath(meta, ws);
+export function writeDiffView(meta: string, ws: string, view: DiffView) {
+  const file = diffViewPath(meta, ws);
   const tmp = `${file}.${process.pid}.tmp`;
 
   mkdirSync(join(meta, "diff-view"), { recursive: true });

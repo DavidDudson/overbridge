@@ -1,6 +1,6 @@
 /**
  * Asks difftastic (tree-sitter parsing for about fifty languages) which lines of a diff really changed, so
- * `overbridge diff --focused` need not guess at layout and comments with its own lexer. Any failure gives
+ * `overbridge diff` need not guess at layout and comments with its own lexer. Any failure gives
  * undefined, and the caller falls back to the lexer for that file or for the whole diff.
  */
 import type { FileFacts } from "./focused-diff";

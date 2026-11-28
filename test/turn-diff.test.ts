@@ -6,7 +6,7 @@ import { headerLine, parseNumstat, parseView, toggled } from "../src/diff-view";
 import { diffLesskey, emptyMessage, renderDiff } from "../src/panes";
 import { withState } from "../src/state";
 import { tmuxConf } from "../src/tmux-layout";
-import { readTurnSnapshot, snapshotTurn } from "../src/turn-snapshot";
+import { NO_SNAPSHOT_ENV, readTurnSnapshot, snapshotTurn } from "../src/turn-snapshot";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -110,6 +110,31 @@ describe("turn diff", () => {
     // the branch view still has the earlier edit
     const branch = strip(renderDiff("w1", 80, "git", false, { keep: new Set() }, { scope: "branch", mode: "focused", relaxed: false }));
     expect(branch).toContain("branch · focused · 1 file +3 −1");
+  });
+
+  test("a snapshot that records nothing drops the previous turn's start instead of keeping it", () => {
+    snapshotTurn(meta(), "w1");
+    expect(readTurnSnapshot(meta(), "w1")).toBeDefined();
+
+    rmSync(join(dir(), ".git"), { recursive: true, force: true });
+    snapshotTurn(meta(), "w1");
+
+    expect(readTurnSnapshot(meta(), "w1")).toBeUndefined();
+  });
+
+  test("the environment switch and an spent time budget both leave the turn start unrecorded", () => {
+    process.env[NO_SNAPSHOT_ENV] = "1";
+
+    try {
+      snapshotTurn(meta(), "w1");
+    } finally {
+      delete process.env[NO_SNAPSHOT_ENV];
+    }
+
+    expect(readTurnSnapshot(meta(), "w1")).toBeUndefined();
+
+    snapshotTurn(meta(), "w1", Date.now(), -1);
+    expect(readTurnSnapshot(meta(), "w1")).toBeUndefined();
   });
 
   test("a turn that changed nothing renders nothing", () => {

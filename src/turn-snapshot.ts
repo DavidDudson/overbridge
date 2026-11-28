@@ -14,6 +14,12 @@ import { wsDir } from "./paths";
 
 const GIT_TIMEOUT_MS = 10_000;
 
+/** The hook holds the prompt while it runs, so every repo together gets this long; later repos are left out once it is spent. */
+export const SNAPSHOT_BUDGET_MS = 15_000;
+
+/** Set to anything to stop the hook taking turn snapshots (the turn view then says no turn was recorded). */
+export const NO_SNAPSHOT_ENV = "OVERBRIDGE_NO_TURN_SNAPSHOT";
+
 export const turnSnapshotPath = (meta: string, ws: string) => join(meta, "turn", `${ws}.json`);
 
 const git = (dir: string, args: string[], env: NodeJS.ProcessEnv = process.env) =>
@@ -61,18 +67,25 @@ export function workspaceRepos(ws: string): string[] {
 }
 
 /** Record every repo's tree as the start of a turn; repos where git fails are left out, so a turn diff never guesses. */
-export function snapshotTurn(meta: string, ws: string, now = Date.now()) {
+export function snapshotTurn(meta: string, ws: string, now = Date.now(), budgetMs = SNAPSHOT_BUDGET_MS) {
+  if (process.env[NO_SNAPSHOT_ENV]) return;
+
   const trees: Record<string, string> = {};
+  const deadline = Date.now() + budgetMs;
 
   for (const repo of workspaceRepos(ws)) {
+    if (Date.now() > deadline) break;
+
     const tree = worktreeTree(join(wsDir(ws), repo));
 
     if (tree) trees[repo] = tree;
   }
 
-  if (!Object.keys(trees).length) return;
-
   const file = turnSnapshotPath(meta, ws);
+
+  // nothing recorded: drop the last turn's start rather than let the turn view diff from the wrong point
+  if (!Object.keys(trees).length) return rmSync(file, { force: true });
+
   const tmp = `${file}.${process.pid}.tmp`;
 
   mkdirSync(join(meta, "turn"), { recursive: true });

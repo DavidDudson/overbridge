@@ -635,7 +635,7 @@ const isSignal = (c: Change) => !c.noise;
 /** A file prints in full when it is not noise and has a signal change, or has nothing line-based to say (binary, empty add). */
 export const showsFile = (f: AnalyzedFile) => !f.noise && (f.binary || changes(f).some(isSignal) || !f.hunks.length);
 
-export const count = (cs: Change[]) => ({ added: cs.reduce((n, c) => n + c.added.length, 0), removed: cs.reduce((n, c) => n + c.removed.length, 0) });
+export const countChangedLines = (cs: Change[]) => ({ added: cs.reduce((n, c) => n + c.added.length, 0), removed: cs.reduce((n, c) => n + c.removed.length, 0) });
 
 /** `⋯ imports +zod −lodash`: what a hidden block was, short enough to scan. */
 function marker(c: Change, kind: Noise): string {
@@ -750,7 +750,7 @@ export function renderFocused(files: AnalyzedFile[], options: FocusOptions = {})
 
     if (f.noise) {
       hide(f.noise);
-      const { added, removed } = count(cs);
+      const { added, removed } = countChangedLines(cs);
       const name = fileName(f);
       collapsed.push(`  ${name}  ${f.noise}${f.sameAs ? ` of ${f.sameAs}` : ""}${added + removed ? ` +${added} −${removed}` : ""}`);
       continue;
@@ -767,7 +767,7 @@ export function renderFocused(files: AnalyzedFile[], options: FocusOptions = {})
     shownFiles++;
     shownChanges += cs.filter(isSignal).length;
 
-    const shown = count(cs.filter(isSignal));
+    const shown = countChangedLines(cs.filter(isSignal));
     const same = f.repeats?.length ? ` (the same change in ${f.repeats.length} more file${f.repeats.length === 1 ? "" : "s"}, listed below)` : "";
     const tag = same || (f.status === "modified" ? "" : f.status === "renamed" ? ` (renamed from ${f.oldPath}${f.similarity !== undefined ? `, ${f.similarity}%` : ""})` : ` (${f.status})`);
     body.push(`${BOLD}── ${f.path}${RESET}${DIM}${tag} ${RESET}${GREEN}+${shown.added}${RESET} ${RED}−${shown.removed}${RESET}`);

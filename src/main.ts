@@ -20,7 +20,7 @@ import { commandLine, commandRows, mergeSummaries, repoLines, repoSummaries, sum
 import { defaultMux } from "./mux";
 import { next } from "./next";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
-import { DEFAULT_VIEW, isViewSwitch, readView, toggled, writeView, type DiffView } from "./diff-view";
+import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
 import { diff, openDiffOverlay } from "./panes";
 import { orchestrationTab } from "./orchestration";
 import { currentTab, sidebar } from "./sidebar";
@@ -333,7 +333,7 @@ async function main(argv: string[]): Promise<number> {
 
       if (values.toggle !== undefined) {
         if (!isViewSwitch(values.toggle)) throw new OverbridgeError("--toggle: use scope, mode or context");
-        writeView(metaDir(), name, toggled(readView(metaDir(), name) ?? DEFAULT_VIEW, values.toggle));
+        writeDiffView(metaDir(), name, toggled(readDiffView(metaDir(), name) ?? DEFAULT_VIEW, values.toggle));
       } else if (values.overlay) {
         const err = openDiffOverlay(name);
 
