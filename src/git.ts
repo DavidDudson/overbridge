@@ -142,6 +142,17 @@ export function containedInPrHead(wt: string, prHead: string): boolean {
   return run(["git", "-C", wt, "merge-base", "--is-ancestor", "HEAD", prHead]).ok;
 }
 
+/** True when a stash was made on one of `branches`; stashes live in the bare repo, so matching the branch keeps another workspace's stash from blocking this one. Fails safe: a git error counts as a stash. */
+export function hasStash(wt: string, branches: readonly (string | undefined)[]): boolean {
+  if (!existsSync(wt)) return false;
+  const r = run(["git", "-C", wt, "stash", "list", "--format=%gs"]);
+
+  if (!r.ok) return true;
+  const names = [...branches, currentBranch(wt) ?? "(no branch)"].filter((b): b is string => !!b);
+
+  return r.stdout.split("\n").some((line) => names.some((b) => line.startsWith(`On ${b}:`) || line.startsWith(`WIP on ${b}:`)));
+}
+
 /**
  * True when HEAD holds commits no remote branch has. Fails safe: a missing worktree is not
  * unpushed (nothing to lose), but any git error counts as unpushed.

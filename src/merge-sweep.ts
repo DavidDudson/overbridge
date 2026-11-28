@@ -1,4 +1,3 @@
-import { type AgentState, AT_REST, readAgentState } from "./agent-state";
 import { isOrchestrationTab } from "./orchestration";
 import { CleanupCause } from "./cleanup-log";
 import { beginRemoval, Landing } from "./remove";
@@ -25,10 +24,9 @@ const errorHolds = (w: WorkspaceState, now: number): boolean => {
 export const Verdict = {
   /** Not every PR has merged, or the workspace is not the sweep's to remove. */
   Keep: "keep",
-  /** Every PR merged, but a repo holds uncommitted changes or a HEAD other than its PR's head. */
+  /** Every PR merged, but a repo holds uncommitted changes, a stash, or a HEAD other than its PR's head. */
   MergedUnsaved: "merged-unsaved",
-  /** Every PR merged and nothing is unsaved, but the agent is still working. */
-  Wait: "wait",
+  /** Every PR merged and nothing is unsaved: remove it, stopping a busy agent. */
   Remove: "remove",
 } as const;
 
@@ -38,17 +36,22 @@ export interface VerdictInput {
   ws: string;
   workspace: WorkspaceState;
   cache: Pick<TopCache, "merged">;
-  agent: AgentState | undefined;
   /** Whether git holds no unsaved work; called only once every PR has merged. */
   clean: () => boolean;
   now?: number;
 }
 
-/** Decide one workspace. Orchestration tabs, workspaces being removed and ones whose last removal failed within its backoff are kept. */
-export function verdictFor(input: VerdictInput): Verdict {
-  const { ws, workspace, cache, agent, clean, now = Date.now() } = input;
+/** The workspace holds one claim (a stack's layers share it); a workspace on several repos' branches is left to the user. */
+export const singleClaim = (w: WorkspaceState): boolean => Object.values(w.repos).filter((c) => c.branch).length === 1;
 
-  if (isOrchestrationTab(ws) || isRemoving(workspace) || errorHolds(workspace, now) || !cache.merged) {
+/**
+ * Decide one workspace. Orchestration tabs, multi-claim workspaces, workspaces being removed and ones whose last removal failed within its backoff are kept.
+ * A busy agent does not hold a merged workspace back: removal closes its tab and stops it, once git holds nothing unsaved.
+ */
+export function verdictFor(input: VerdictInput): Verdict {
+  const { ws, workspace, cache, clean, now = Date.now() } = input;
+
+  if (isOrchestrationTab(ws) || isRemoving(workspace) || errorHolds(workspace, now) || !singleClaim(workspace) || !cache.merged) {
     return Verdict.Keep;
   }
 
@@ -56,7 +59,7 @@ export function verdictFor(input: VerdictInput): Verdict {
     return Verdict.MergedUnsaved;
   }
 
-  return AT_REST.has(agent) ? Verdict.Remove : Verdict.Wait;
+  return Verdict.Remove;
 }
 
 /** Every claimed branch has a PR, so the network check is worth making. */
@@ -66,10 +69,10 @@ export const everyClaimHasPr = (w: WorkspaceState): boolean => {
   return claims.length > 0 && claims.every((c) => c.pr !== undefined);
 };
 
-/** The workspaces a sweep checks: every claim has a PR and none is being removed. */
+/** The workspaces a sweep checks: one claim, with a PR, and none is being removed. */
 export const sweepCandidates = (): string[] =>
   Object.entries(readState().workspaces)
-    .filter(([ws, w]) => !isOrchestrationTab(ws) && !isRemoving(w) && everyClaimHasPr(w))
+    .filter(([ws, w]) => !isOrchestrationTab(ws) && !isRemoving(w) && singleClaim(w) && everyClaimHasPr(w))
     .map(([ws]) => ws);
 
 /** Candidates whose cache is old enough for the sweep to refresh. */
@@ -104,8 +107,8 @@ export async function sweepWithServer(): Promise<Record<string, Verdict>> {
 }
 
 /**
- * `overbridge top sweep`: refresh every workspace whose claims all have PRs, remove the ones whose PRs have all merged with nothing unsaved and the agent
- * at rest, and mark the ones held back by unsaved work. Returns each checked workspace's verdict.
+ * `overbridge top sweep`: refresh every single-claim workspace with a PR, remove the ones whose PR has merged with nothing unsaved (agent busy or not),
+ * and mark the ones held back by unsaved work. Returns each checked workspace's verdict.
  */
 export function sweepMerged(deps: SweepDeps = defaultSweepDeps()): Record<string, Verdict> {
   const candidates = sweepCandidates();
@@ -135,7 +138,7 @@ function checkOne(ws: string, deps: SweepDeps): Verdict {
 
     const cache = claimedCache(ws);
 
-    return verdictFor({ ws, workspace, cache, agent: readAgentState(ws), clean: () => noUnsavedWork(ws, cache), now: deps.now });
+    return verdictFor({ ws, workspace, cache, clean: () => noUnsavedWork(ws, cache), now: deps.now });
   } catch (e) {
     log(`${ws}: merged-PR check failed: ${errorMessage(e)}`);
 
