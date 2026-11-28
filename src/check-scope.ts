@@ -233,29 +233,45 @@ function includeValues(args: readonly string[]): string[] {
 
     const next = args[i + 1];
 
-    return w === "--include" && next !== undefined ? [next] : [];
+    return w === "--include" && next !== undefined && !next.startsWith("-") ? [next] : [];
   });
 }
 
+/** The spec or test marker and extension that end a glob's file name: `.spec.ts`, `.{spec,test}.ts`, `.spec.{ts,tsx}`, `.ts`. */
+const GLOB_SUFFIX = /\.(?:\{?(?:spec|test)\b.*|[cm]?[jt]sx?|\{[^}]*\})$/i;
+
 /**
- * A `--include` glob that picks out some files: a literal folder segment (`libs/app/**`) or a literal file stem
- * (`**\/a.spec.ts`, `**\/{a,b}.spec.ts`). `**\/*.spec.ts` and `**\/*` match every spec, so they are not narrow.
+ * An `--include` glob that picks out particular files: a file stem with no wildcard (`**\/a.spec.ts`,
+ * `**\/{a,b}.spec.ts`), or a literal folder path two levels deep (`libs/app/**`). A glob that can match every spec
+ * (`**\/*.spec.ts`, `**\/*.component.spec.ts`, `src/**\/*.spec.ts`) or is negated (`!…`) is not narrow.
  */
 function isNarrowInclude(glob: string): boolean {
-  const segments = glob.split("/");
-  const last = segments.pop() ?? "";
-  const stem = last.replace(/\.?(?:spec|test)?\.?[cm]?[jt]sx?$/i, "");
+  if (glob.startsWith("!")) {
+    return false;
+  }
 
-  return /[^*?.{},\s]/.test(stem) || segments.some((s) => /[^*?.{},\s]/.test(s));
+  const segments = glob.replace(/^\.\//, "").split("/");
+  const stem = (segments.pop() ?? "").replace(GLOB_SUFFIX, "");
+  const folders = segments.findIndex((s) => /[*?{]/.test(s));
+  const literalFolders = folders < 0 ? segments.length : folders;
+
+  return (stem !== "" && !/[*?]/.test(stem)) || literalFolders >= 2;
 }
 
 /** A test run narrowed to changed files, related files, or named spec files or folders. */
 function testScoped(args: readonly string[]): boolean {
+  const includes = includeValues(args);
+
+  // every `--include` must be narrow: runners union them, so one match-everything glob runs every test
+  if (includes.length > 0 && includes.every(isNarrowInclude)) {
+    return true;
+  }
+
   return args.some((w, i) => {
     const previous = i > 0 ? args[i - 1] : undefined;
     const isFlagValue = previous !== undefined && TEST_VALUE_FLAGS.has(previous);
 
-    return SCOPED_TEST_FLAG.test(w) || w === "related" || (w.startsWith("--include") && includeValues(args).some(isNarrowInclude)) || (!w.startsWith("-") && !isFlagValue && isNarrowPath(w));
+    return SCOPED_TEST_FLAG.test(w) || w === "related" || (!w.startsWith("-") && !isFlagValue && isNarrowPath(w));
   });
 }
 

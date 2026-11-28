@@ -82,7 +82,8 @@ describe("test targets", () => {
     [["nx", "run", "frontier:test", "--include=libs/f/a.component.spec.ts"]],
     [["nx", "run", "frontier:test", "--include", "libs/f/a.component.spec.ts"]],
     [["nx", "run", "frontier:test", "--include=**/search-input.component.spec.ts"]],
-    [["nx", "run", "frontier:test", "--include=**/*.spec.ts", "--include=**/a.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include=**/a.spec.ts", "--include=**/b.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include=**/search-input.component.spec.tsx"]],
     [["nx", "run", "frontier:test", "--include=**/{a,b}.spec.ts"]],
     [["nx", "run", "frontier:test", "--include=libs/f/**"]],
     [["sh", "-c", 'nx run a:test --include="**/x.spec.ts"']],
@@ -95,6 +96,16 @@ describe("test targets", () => {
     [["nx", "run", "frontier:test", "--include", "**/*.spec.ts"]],
     [["nx", "run", "frontier:test", "--include=**/*"]],
     [["nx", "run", "frontier:test", "--include=**/{*,*}.test.ts"]],
+    [["nx", "run", "frontier:test", "--include=**/*.spec.tsx"]],
+    [["nx", "run", "frontier:test", "--include=**/*.{spec,test}.ts"]],
+    [["nx", "run", "frontier:test", "--include=**/*.spec.{ts,tsx}"]],
+    [["nx", "run", "frontier:test", "--include=**/*.component.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include=src/**/*.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include=!**/a.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include=**/*.spec.ts", "--include=**/a.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include"]],
+    [["nx", "run", "frontier:test", "--include="]],
+    [["nx", "run", "frontier:test", "--include", "--watch"]],
   ])("refuses the match-everything --include form %p", (argv) => {
     expect(ruleOf(argv)).toBe(ScopeRule.UnscopedTest);
   });
