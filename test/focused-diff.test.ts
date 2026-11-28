@@ -255,3 +255,44 @@ describe("renderFocused", () => {
     expect(focusedDiff(text)).toBe(focusedDiff(text));
   });
 });
+
+describe("hideImports", () => {
+  const opts = { hideImports: true };
+
+  test("an imports-only file vanishes: no marker, no collapsed line, no hidden count", () => {
+    const d = hunkDiff("a.ts", ['-import { a } from "a";', '+import { a, b } from "a";', '+import c from "c";', " export const x = 1;"]);
+    const out = strip(focusedDiff(d, opts));
+
+    expect(out).not.toContain("imports");
+    expect(out).not.toContain("a.ts");
+    expect(out).not.toContain("hidden");
+  });
+
+  test("import lines are dropped from a block that also changes code", () => {
+    const d = hunkDiff("a.ts", [" const k = 1;", '+import z from "z";', "-const y = 1;", "+const y = 2;", " end();"]);
+    const out = strip(focusedDiff(d, opts));
+
+    expect(out).toContain("+const y = 2;");
+    expect(out).not.toContain("import z");
+    expect(strip(focusedDiff(d))).toContain("import z");
+  });
+
+  test("members inside an import's braces count, and other files still show", () => {
+    const d = [
+      hunkDiff("a.ts", ["import {", "   a,", "+  b,", '} from "m";']),
+      hunkDiff("b.ts", ["-const q = 1;", "+const q = 2;"]),
+    ].join("");
+
+    const out = strip(focusedDiff(d, opts));
+
+    expect(out).not.toContain("a.ts");
+    expect(out).toContain("b.ts");
+    expect(out).toContain("1 of 2 files");
+  });
+
+  test("stats still count the hidden import lines", () => {
+    const files = analyze(parseDiff(hunkDiff("a.ts", ['+import c from "c";', " export const x = 1;"])), opts);
+
+    expect(files[0]!.hunks[0]!.parts.some((p) => !p.context && p.silent && p.noise === Noise.Imports)).toBe(true);
+  });
+});

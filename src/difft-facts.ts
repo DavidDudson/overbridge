@@ -4,6 +4,7 @@
  * undefined, and the caller falls back to the lexer for that file or for the whole diff.
  */
 import type { FileFacts } from "./focused-diff";
+import type { Token } from "./focused-rules";
 import { isJsonObject, numberField, objectField, parseJson, stringField, type JsonObject, type JsonValue } from "./json";
 import { spawnCwd } from "./util";
 
@@ -27,6 +28,7 @@ const array = (v: JsonValue | undefined): JsonValue[] => (Array.isArray(v) ? v :
 interface Side {
   changed: Set<number>;
   comment: Set<number>;
+  tokens: Map<number, Token[]>;
 }
 
 /** One side of a row: the line is changed, and stays a comment line only while every changed token on it is one. */
@@ -42,6 +44,13 @@ function mark(side: Side, row: JsonObject, key: "lhs" | "rhs") {
 
   if (!side.changed.has(no)) side.comment.add(no);
 
+  side.tokens.set(no, [...(side.tokens.get(no) ?? []), ...tokens.flatMap((t) => {
+    const text = stringField(t, "content");
+    const kind = stringField(t, "highlight");
+
+    return text === undefined || kind === undefined ? [] : [{ text, kind }];
+  })]);
+
   side.changed.add(no);
 
   if (!onlyComments) side.comment.delete(no);
@@ -55,8 +64,8 @@ export function parseFacts(file: JsonObject): [string, FileFacts] | undefined {
 
   if (!path || !language || language.startsWith("Text") || (status !== "changed" && status !== "unchanged")) return undefined;
 
-  const old: Side = { changed: new Set(), comment: new Set() };
-  const now: Side = { changed: new Set(), comment: new Set() };
+  const old: Side = { changed: new Set(), comment: new Set(), tokens: new Map() };
+  const now: Side = { changed: new Set(), comment: new Set(), tokens: new Map() };
 
   for (const chunk of array(file.chunks)) {
     for (const row of array(chunk)) {
@@ -67,7 +76,7 @@ export function parseFacts(file: JsonObject): [string, FileFacts] | undefined {
     }
   }
 
-  return [path, { oldChanged: old.changed, newChanged: now.changed, oldComment: old.comment, newComment: now.comment }];
+  return [path, { oldChanged: old.changed, newChanged: now.changed, oldComment: old.comment, newComment: now.comment, oldTokens: old.tokens, newTokens: now.tokens }];
 }
 
 /** Reads difftastic's JSON, one object per line. */

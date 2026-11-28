@@ -68,9 +68,10 @@ Setup
                                         then finished with background tasks (zellij binds it to a key)
   overbridge go <n>|<name>|next|prev            switch tab by sidebar number, name, or neighbour (wrapping);
                                         works outside zellij too, so a window-manager key can call it
-  overbridge diff [--ws name] [--follow] [--turn] [--relaxed] [--full | --side-by-side] [--keep kinds] [--stats]
+  overbridge diff [--ws name] [--follow] [--turn] [--relaxed] [--full | --side-by-side] [--keep kinds] [--hide-imports] [--stats]
                                                 changes since the default branch, focused by default: noise hidden (format, imports, moved,
-                                                comments, generated, renamed, mode, tests); --keep shows kinds anyway; --stats prints files
+                                                comments, generated, renamed, mode, tests, docs, identifiers, threaded, modifiers, mirrors); --keep shows kinds anyway; --hide-imports drops every import change
+                                                with no marker or count; --stats prints files
                                                 and lines before and after, per noise kind; --turn shows only what the last agent turn changed;
                                                 --full renders everything via difftastic (else delta), and d opens a side-by-side overlay;
                                                 --relaxed keeps diff.relaxed-context lines around a change, not diff.context (default 1);
@@ -314,6 +315,7 @@ async function main(argv: string[]): Promise<number> {
         relaxed: { type: "boolean" as const },
         toggle: { type: "string" as const },
         keep: { type: "string" as const },
+        "hide-imports": { type: "boolean" as const },
         stats: { type: "boolean" as const },
       });
 
@@ -329,6 +331,8 @@ async function main(argv: string[]): Promise<number> {
 
       if (keep.length && full) throw new OverbridgeError("--keep needs the focused mode (drop --full)");
 
+      if (values["hide-imports"] && full) throw new OverbridgeError("--hide-imports needs the focused mode (drop --full)");
+
       if (values.stats && full) throw new OverbridgeError("--stats needs the focused mode (drop --full)");
 
       if (values.toggle !== undefined) {
@@ -341,7 +345,7 @@ async function main(argv: string[]): Promise<number> {
       } else {
         const view: DiffView = { scope: values.turn ? "turn" : "branch", mode: full ? "full" : "focused", relaxed: values.relaxed ?? false };
 
-        await diff(name, values.follow ?? false, values["side-by-side"] ?? false, { view, keep: new Set(keep.filter(isNoise)), stats: values.stats ?? false });
+        await diff(name, values.follow ?? false, values["side-by-side"] ?? false, { view, keep: new Set(keep.filter(isNoise)), stats: values.stats ?? false, hideImports: values["hide-imports"] ?? false });
       }
 
       break;
