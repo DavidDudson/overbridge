@@ -38,32 +38,47 @@ export function widths(columns: number): Widths {
   return { list, right: Math.max(1, columns - list - 1) };
 }
 
+/** Colour and weight only: no conceal, reverse or blink, so a file cannot hide or fake diff content. */
+const SGR = "\\x1b\\[(?:(?:0|1|2|3|4|22|23|24|27|3[0-79]|4[0-79]|9[0-7]|10[0-7]|[34]8;5;\\d{1,3}|[34]8;2;\\d{1,3};\\d{1,3};\\d{1,3})(?:;|(?=m)))*m";
+
+/** Control characters (C0 but tab and newline, DEL, C1) and bidi or line-separator characters that reorder or break a line. */
+// eslint-disable-next-line no-control-regex -- the control characters are what is being removed
+const UNSAFE = /[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/;
+
 /**
- * Text from a tool that colours its output, made safe to write to the terminal: colour sequences stay, and every other
- * escape or control character (a changed file can carry OSC 52 clipboard writes, title changes, cursor movement) goes.
+ * Text that came from a changed file or a tool, made safe to write to the terminal: the colour sequences above stay, and
+ * every other escape or control character goes (a file can carry OSC 52 clipboard writes, title changes, cursor movement).
+ * A dropped escape leaves its parameters behind as inert, visible text, so nothing after it is lost.
  */
 export function sgrOnly(text: string): string {
-  // eslint-disable-next-line no-control-regex -- the control characters are what is being removed
-  return text.replace(/\x1b\[[0-9;]*m|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?|[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, (m) => (m.startsWith("\x1b[") ? m : ""));
+  return text.replace(new RegExp(`(${SGR})|${UNSAFE.source}`, "gu"), (_m, colour: string | undefined) => colour ?? "");
 }
 
-/** `s` cut to `width` visible columns, colour sequences kept whole and not counted; a colour set before the cut is reset. */
+/** `s` cut to `width` visible columns, colour sequences kept whole and not counted; a colour set before the cut is reset. Everything else unsafe is dropped. */
 export function clipAnsi(s: string, width: number): string {
+  const colour = new RegExp(SGR, "uy");
   let out = "";
   let used = 0;
   let i = 0;
 
   while (i < s.length) {
     if (s[i] === ESC) {
-      const end = /^\x1b\[[0-9;]*m/.exec(s.slice(i));
+      colour.lastIndex = i;
 
-      // only colour passes: any other escape (a file's own OSC or cursor movement) is dropped, never written to the terminal
+      const end = colour.exec(s);
+
       out += end ? end[0] : "";
       i += end ? end[0].length : 1;
       continue;
     }
 
     const ch = String.fromCodePoint(s.codePointAt(i)!);
+
+    if (UNSAFE.test(ch)) {
+      i += ch.length;
+      continue;
+    }
+
     const w = textWidth(ch);
 
     if (used + w > width) break;

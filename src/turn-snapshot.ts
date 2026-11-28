@@ -14,7 +14,7 @@ import { wsDir } from "./paths";
 
 const GIT_TIMEOUT_MS = 10_000;
 
-/** The hook holds the prompt while it runs, so every repo together gets this long; later repos are left out once it is spent. */
+/** The hook holds the prompt while it runs, so repos together get about this long: no repo starts once it is spent (a repo already running may overrun it). */
 export const SNAPSHOT_BUDGET_MS = 15_000;
 
 /** Set to anything to stop the hook taking turn snapshots (the turn view then says no turn was recorded). */
@@ -68,7 +68,7 @@ export function workspaceRepos(ws: string): string[] {
 
 /** Record every repo's tree as the start of a turn; repos where git fails are left out, so a turn diff never guesses. */
 export function snapshotTurn(meta: string, ws: string, now = Date.now(), budgetMs = SNAPSHOT_BUDGET_MS) {
-  if (process.env[NO_SNAPSHOT_ENV]) return;
+  if (process.env[NO_SNAPSHOT_ENV]) return rmSync(turnSnapshotPath(meta, ws), { force: true });
 
   const trees: Record<string, string> = {};
   const deadline = Date.now() + budgetMs;

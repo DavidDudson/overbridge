@@ -10,6 +10,8 @@ import { emptyMessage } from "./panes";
 import { metaDir } from "./paths";
 import { bold, dim, ENTER_SCREEN, LEAVE_SCREEN } from "./term";
 
+const red = (s: string) => `\x1b[31m${s}\x1b[0m`;
+
 const ESC = "\x1b";
 
 export function diffViewer(ws: string): Promise<void> {
@@ -46,7 +48,8 @@ export function diffViewer(ws: string): Promise<void> {
       const body = Math.max(1, rows - 2);
       const total = state.summary ? summary.length : doc.lines.length;
       const shown = state.summary ? summary : doc.lines;
-      const head = files.length ? headerLine(view, files.reduce((n, f) => ({ files: n.files + 1, added: n.added + f.entry.added, deleted: n.deleted + f.entry.removed }), { files: 0, added: 0, deleted: 0 })) : failed[0] ?? emptyMessage(ws, view);
+      const base = files.length ? headerLine(view, files.reduce((n, f) => ({ files: n.files + 1, added: n.added + f.entry.added, deleted: n.deleted + f.entry.removed }), { files: 0, added: 0, deleted: 0 })) : failed[0] ?? emptyMessage(ws, view);
+      const head = files.length && failed.length ? `${base} ${red(`· ${failed.length} repo${failed.length > 1 ? "s" : ""} failed: ${failed[0]}`)}` : base;
       const out: string[] = [];
 
       const row = (y: number, left: string, rightText: string) => out.push(`${ESC}[${y + 1};1H${left}${dim("│")}${clipAnsi(rightText, right)}${ESC}[K`);

@@ -40,7 +40,7 @@ export function loadFiles(ws: string, view: DiffView): Loaded {
 
     for (const file of analyze(parseDiff(raw.stdout.toString()), { facts: difftFacts(target.dir, target.base, undefined, undefined, target.target), generated: settings.generated })) {
       const { added, removed } = countChangedLines(changes(file));
-      const label = targets.length > 1 ? `${target.repo}/${file.path}` : file.path;
+      const label = sgrOnly(targets.length > 1 ? `${target.repo}/${file.path}` : file.path);
       const hidden = file.noise ?? (showsFile(file) ? undefined : "noise");
 
       files.push({ file, target, settings, entry: { label, status: file.status, added, removed, noise: hidden } });

@@ -273,8 +273,8 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
     }
 
     try {
-      // where the last-turn diff starts from; a prompt sent while the agent is busy continues that turn, so it keeps its start
-      if (event === "UserPromptSubmit" && readAgentState(ws) !== "busy") snapshotTurn(meta, ws);
+      // where the last-turn diff starts from; every prompt restarts it, since an interrupted turn fires no Stop to tell a new one apart
+      if (event === "UserPromptSubmit") snapshotTurn(meta, ws);
     } catch {
       // best effort: without it the turn view says no turn was recorded
     }

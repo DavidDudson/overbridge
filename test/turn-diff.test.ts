@@ -122,7 +122,8 @@ describe("turn diff", () => {
     expect(readTurnSnapshot(meta(), "w1")).toBeUndefined();
   });
 
-  test("the environment switch and an spent time budget both leave the turn start unrecorded", () => {
+  test("the environment switch and a spent time budget both leave the turn start unrecorded", () => {
+    snapshotTurn(meta(), "w1");
     process.env[NO_SNAPSHOT_ENV] = "1";
 
     try {

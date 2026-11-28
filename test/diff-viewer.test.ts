@@ -33,12 +33,17 @@ describe("layout", () => {
     expect(clipAnsi("\x1b[31mabcdef", 3)).toBe("\x1b[31mabc\x1b[0m");
   });
 
-  test("a changed file's own escape sequences never reach the terminal, only colour does", () => {
+  test("a changed file's own escape sequences never reach the terminal, only plain colour does", () => {
     const hostile = "\x1b[32m+\x1b]52;c;ZXZpbA==\x07ok\x1b]0;title\x1b\\\x1b[2Jmore\x08\x1b[0m";
-    expect(sgrOnly(hostile)).toBe("\x1b[32m+ok[2Jmore\x1b[0m"); // the ESC goes; what is left is inert text
-    expect(sgrOnly("a\tb\nc")).toBe("a\tb\nc");
-    expect(clipAnsi("\x1b]52;c;x\x07\x1b[32mabc", 10)).not.toContain("\x1b]");
-    expect(clipAnsi("\x1b[2Jabc", 10)).toBe("[2Jabc\x1b[0m");
+    // an unterminated OSC must not swallow what follows it
+    expect(sgrOnly(hostile)).toBe("\x1b[32m+]52;c;ZXZpbA==ok]0;title\\[2Jmore\x1b[0m");
+    expect(sgrOnly("\x1b]52;c;x\nhidden line")).toBe("]52;c;x\nhidden line");
+    expect(sgrOnly("a\tb\nc\rd\u009b2J\u202eevil")).toBe("a\tb\ncd2Jevil");
+    // conceal, reverse and the like are not colour
+    expect(sgrOnly("\x1b[8msecret\x1b[7mx\x1b[38;5;196mred\x1b[38;2;1;2;3mrgb\x1b[1;32mok")).toBe("[8msecret[7mx\x1b[38;5;196mred\x1b[38;2;1;2;3mrgb\x1b[1;32mok");
+    // the clipper is the last gate for every row
+    expect(clipAnsi("\x1b]52;c;x\x07\x1b[32mabc", 10)).toBe("]52;c;x\x1b[32mabc\x1b[0m");
+    expect(clipAnsi("a\rb\u009dc\x1b[8md", 10)).toBe("abc[8md\x1b[0m");
   });
 
   test("a list row ends in its counts and cuts a long path from the left", () => {
