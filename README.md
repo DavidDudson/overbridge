@@ -512,7 +512,7 @@ workspace's only repo.
 **Scope.** CI runs the full suite, so a check runs only what the branch changed. `overbridge check` refuses (exit 1)
 `nx run-many` with no `-p`/`--projects`, with more than `max-projects` of them, or with a `*` or `tag:` pattern;
 `nx affected --all`; a `test` or `test:unit` target (an nx target or a package script) or a vitest or jest run with
-no `--changed`, `--related` or spec file path; and `--skip-nx-cache` or `NX_SKIP_NX_CACHE`. It reads through env
+no `--changed`, `--related`, narrow `--include` glob (`**/a.spec.ts`, not `**/*.spec.ts`) or spec file path; and `--skip-nx-cache` or `NX_SKIP_NX_CACHE`. It reads through env
 prefixes, `sh -c`/`bash -c`, `npx`, `pnpm exec`, `pnpm dlx`, `pnpm nx`, `timeout` and `nice`. The message names the
 rule and a scoped form: `nx affected -t <target> --base=origin/<base>`, `vitest run --changed origin/<base>`, or the
 refused test command with `--changed origin/<base>` or spec paths added. The parse is best effort, not a sandbox.

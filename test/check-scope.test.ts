@@ -79,6 +79,27 @@ describe("test targets", () => {
   });
 
   test.each([
+    [["nx", "run", "frontier:test", "--include=libs/f/a.component.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include", "libs/f/a.component.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include=**/search-input.component.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include=**/*.spec.ts", "--include=**/a.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include=**/{a,b}.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include=libs/f/**"]],
+    [["sh", "-c", 'nx run a:test --include="**/x.spec.ts"']],
+  ])("allows the --include form %p", (argv) => {
+    expect(ruleOf(argv)).toBeUndefined();
+  });
+
+  test.each([
+    [["nx", "run", "frontier:test", "--include=**/*.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include", "**/*.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include=**/*"]],
+    [["nx", "run", "frontier:test", "--include=**/{*,*}.test.ts"]],
+  ])("refuses the match-everything --include form %p", (argv) => {
+    expect(ruleOf(argv)).toBe(ScopeRule.UnscopedTest);
+  });
+
+  test.each([
     [["jest", "-o"]],
     [["jest", "--onlyChanged"]],
     [["jest", "--testPathPattern=src/a"]],
