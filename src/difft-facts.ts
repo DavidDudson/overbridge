@@ -1,6 +1,6 @@
 /**
  * Asks difftastic (tree-sitter parsing for about fifty languages) which lines of a diff really changed, so
- * `overbridge diff --focused` need not guess at layout and comments with its own lexer. Any failure gives
+ * `overbridge diff` need not guess at layout and comments with its own lexer. Any failure gives
  * undefined, and the caller falls back to the lexer for that file or for the whole diff.
  */
 import type { FileFacts } from "./focused-diff";
@@ -90,11 +90,11 @@ export function parseFactsOutput(text: string): Map<string, FileFacts> {
   return facts;
 }
 
-/** What difftastic says about every changed file in `dir` against `base`; undefined when it is missing or fails. */
-export function difftFacts(dir: string, base: string, exec: Exec = spawn, installed: boolean = !!Bun.which("difft")): Map<string, FileFacts> | undefined {
+/** What difftastic says about every changed file in `dir` against `base` (or `target`, a tree, when given); undefined when it is missing or fails. */
+export function difftFacts(dir: string, base: string, exec: Exec = spawn, installed: boolean = !!Bun.which("difft"), target?: string): Map<string, FileFacts> | undefined {
   if (!installed) return undefined;
 
-  const out = exec(["git", "-C", dir, "-c", "core.quotepath=off", "diff", "--ext-diff", "--no-textconv", "--submodule=short", "--ignore-submodules=none", "-M", base, "--"], {
+  const out = exec(["git", "-C", dir, "-c", "core.quotepath=off", "diff", "--ext-diff", "--no-textconv", "--submodule=short", "--ignore-submodules=none", "-M", base, ...(target ? [target] : []), "--"], {
     GIT_EXTERNAL_DIFF: "difft",
     DFT_UNSTABLE: "yes",
     DFT_DISPLAY: "json",

@@ -70,6 +70,18 @@ export function layoutScript(session: string, tabs: TabSpec[]): string {
 }
 
 /**
+ * The wheel over a pane. An app that asked for the mouse (a full-screen Claude, `less --mouse`) gets the event. Else an
+ * alternate-screen app (the diff pager) gets arrow keys, three lines a notch, since tmux would otherwise enter copy mode
+ * on a screen with no history; any other pane scrolls its history in copy mode.
+ */
+const WHEEL_BINDINGS = (["Up", "Down"] as const).map((dir) => {
+  const key = `Wheel${dir}Pane`;
+  const copy = dir === "Up" ? "copy-mode -e ; send-keys -X -N 3 scroll-up" : "send-keys -M";
+
+  return `bind -n ${key} if -F -t = "#{||:#{mouse_any_flag},#{pane_in_mode}}" "send-keys -M" "if -F -t = '#{alternate_on}' 'send-keys -N 3 ${dir}' '${copy}'"`;
+});
+
+/**
  * The server config: no prefix and no status bar (so no key is taken from the apps), the mouse on, extended keys
  * forwarded so Shift+Enter and Ctrl+Enter reach Claude, pane titles left to overbridge, and truecolour. The only
  * bindings are the root-table Alt keys that run the CLI's `go` and `next`, and the leader chord (Ctrl+Space by default),
@@ -102,6 +114,7 @@ export function tmuxConf(self: string[], leader: Leader | null = DEFAULT_LEADER)
     // (an even split of the rest) back whenever a client attaches or resizes or a pane opens or closes
     "unbind -n MouseDrag1Border",
     ...FIT_HOOKS.map((hook) => `set-hook -g ${hook} ${tmuxQuote(`run-shell -b ${tmuxQuote(`${cmd} widths`)}`)}`),
+    ...WHEEL_BINDINGS,
     ...Array.from({ length: 9 }, (_, i) => `bind -n M-${i + 1} ${go(String(i + 1))}`),
     `bind -n M-, ${go("prev")}`,
     `bind -n M-. ${go("next")}`,

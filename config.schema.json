@@ -135,11 +135,13 @@
       "items": { "type": "string", "minLength": 1 }
     },
     "diff": {
-      "description": "`overbridge diff --focused` settings. Only allowed in the root config.yml, so a branch can't hide its own files from a reviewer.",
+      "description": "`overbridge diff` settings. Only allowed in the root config.yml, so a branch can't hide its own files from a reviewer.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "generated": { "description": "Globs, matched against repo-relative paths, of generated files: their changes collapse to one line. Lockfiles, minified files and files with an @generated header are always treated so.", "type": "array", "items": { "type": "string", "minLength": 1 } }
+        "generated": { "description": "Globs, matched against repo-relative paths, of generated files: their changes collapse to one line. Lockfiles, minified files and files with an @generated header are always treated so.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "context": { "description": "Unchanged lines the focused diff keeps either side of a change. Default 1.", "type": "integer", "minimum": 1 },
+        "relaxed-context": { "description": "The same once the diff is relaxed (`c` in the diff views). Default 3.", "type": "integer", "minimum": 1 }
       }
     },
     "check-scope": {
