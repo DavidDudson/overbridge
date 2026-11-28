@@ -846,7 +846,7 @@ export function noUnsavedWork(ws: string, cache: Pick<TopCache, "merged"> = clai
 }
 
 /**
- * No repo in `ws` holds uncommitted changes, and each merged repo's HEAD is contained in its PR's head commit (`git.containedInPrHead`). A squash merge keeps the branch's commits off every remote branch, so
+ * No repo in `ws` holds uncommitted changes or a stash, and each merged repo's HEAD is contained in its PR's head commit (`git.containedInPrHead`). A squash merge keeps the branch's commits off every remote branch, so
  * comparing with the PR head is what tells pushed-and-merged from local work. A repo with no merged PR (released) falls back to the unpushed check.
  */
 export function mergedClean(ws: string, heads: Record<string, string>): boolean {
@@ -857,7 +857,7 @@ export function mergedClean(ws: string, heads: Record<string, string>): boolean 
       return true;
     }
 
-    if (git.isDirty(wt)) {
+    if (git.isDirty(wt) || git.hasStash(wt, [getWorkspace(readState(), ws).repos[repo]?.branch])) {
       return false;
     }
 
@@ -867,12 +867,12 @@ export function mergedClean(ws: string, heads: Record<string, string>): boolean 
   });
 }
 
-/** No repo in `ws` holds uncommitted changes or unpushed commits. Local and fast, so it can run before the tab closes. */
+/** No repo in `ws` holds uncommitted changes, unpushed commits or a stash. Local and fast, so it can run before the tab closes. */
 export function gitClean(ws: string): boolean {
   return Object.keys(getWorkspace(readState(), ws).repos).every((repo) => {
     const wt = worktreePath(ws, repo);
 
-    return !git.isDirty(wt) && !git.hasUnpushed(wt);
+    return !git.isDirty(wt) && !git.hasUnpushed(wt) && !git.hasStash(wt, [getWorkspace(readState(), ws).repos[repo]?.branch]);
   });
 }
 

@@ -82,14 +82,15 @@ marked `ended · unsaved work`, and goes once that work is pushed or thrown away
 ending a session. Nor does a session that ends because zellij quit or the machine restarted, so those workspaces resume
 on the next `overbridge up`. If you're on another tab when it goes, you stay there.
 
-**Removal once every PR merges.** When every claimed branch has a merged PR, overbridge removes the workspace through
-the same background flow, without a key press. Any open sidebar can run the check (`overbridge top sweep`), and only
-one of them runs it each minute, so it works whether or not the workspace's tab is open. The workspace stays if a repo
-has uncommitted changes or its HEAD is not the merged PR's head commit, and its sidebar card reads "merged · unsaved
-work". The check compares HEAD with the PR's head rather than the default branch, because a squash merge leaves the
-branch's commits off the default branch. A workspace also stays while its agent is working, and goes once the agent is
-idle or has ended. A claim with no PR, or a PR closed without merging, keeps the workspace. Orchestration tabs are never
-removed this way.
+**Removal once the PR merges.** When a single-claim workspace's PR has merged (a stack's layers count as one claim),
+overbridge removes the workspace through the same background flow, without a key press. Any open sidebar can run the
+check (`overbridge top sweep`), and only one of them runs it each minute, so it works whether or not the workspace's tab
+is open. A workspace holding more than one claim is left to you. The workspace stays if a repo has uncommitted changes,
+a stash made on its branch, or a HEAD that is not the merged PR's head commit, and its sidebar card reads "merged ·
+unsaved work". The check compares HEAD with the PR's head rather than the default branch, because a squash merge leaves
+the branch's commits off the default branch. The agent does not hold removal back: the tab closes and the agent, its
+watchers and any turn in progress stop with it. A claim with no PR, or a PR closed without merging, keeps the workspace.
+Orchestration tabs are never removed this way.
 
 **Icebox.** `overbridge icebox <name>` pauses a workspace you will not touch for a while, such as one holding a
 draft PR. It refuses while any repo has uncommitted or unpushed work. Otherwise it stops the workspace's apps and

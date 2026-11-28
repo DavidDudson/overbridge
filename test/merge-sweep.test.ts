@@ -109,9 +109,9 @@ afterAll(() => {
 
 describe("verdictFor", () => {
   const workspace = (over: Partial<WorkspaceState> = {}): WorkspaceState => ({ created: "now", repos: { app: { branch: "feat/1", pr: 1 } }, ...over });
-  const input = (over: Partial<VerdictInput> = {}): VerdictInput => ({ ws: "w1", workspace: workspace(), cache: { merged: { app: "abc" } }, agent: "idle", clean: () => true, ...over });
+  const input = (over: Partial<VerdictInput> = {}): VerdictInput => ({ ws: "w1", workspace: workspace(), cache: { merged: { app: "abc" } }, clean: () => true, ...over });
 
-  test("removes a merged, clean workspace whose agent is at rest", () => {
+  test("removes a merged, clean workspace", () => {
     expect(verdictFor(input())).toBe(Verdict.Remove);
   });
 
@@ -123,17 +123,9 @@ describe("verdictFor", () => {
     expect(verdictFor(input({ clean: () => false }))).toBe(Verdict.MergedUnsaved);
   });
 
-  test.each([
-    ["busy", Verdict.Wait],
-    ["bg", Verdict.Wait],
-    ["waiting", Verdict.Wait],
-    ["idle", Verdict.Remove],
-    ["done", Verdict.Remove],
-    ["end", Verdict.Remove],
-    ["empty", Verdict.Remove],
-    [undefined, Verdict.Remove],
-  ] as const)("an agent that is %p gives %p", (agent, verdict) => {
-    expect(verdictFor(input({ agent }))).toBe(verdict);
+  test("keeps a workspace that holds more than one claim", () => {
+    const two = workspace({ repos: { app: { branch: "feat/1", pr: 1 }, lib: { branch: "feat/2", pr: 2 } } });
+    expect(verdictFor(input({ workspace: two }))).toBe(Verdict.Keep);
   });
 
   test("never removes an orchestration tab", () => {
@@ -223,12 +215,35 @@ describe("sweepMerged", () => {
     expect(sweepMerged(recordingDeps().deps).m4).toBe(Verdict.MergedUnsaved);
   });
 
-  test("waits for a working agent", () => {
-    cacheMerged("m5", mergedWorkspace("m5"));
-    setAgent("m5", "busy");
+  test.each(["busy", "bg", "waiting"] as const)("removes the workspace without waiting for an agent that is %p", (state) => {
+    const ws = `busy-${state}`;
+    cacheMerged(ws, mergedWorkspace(ws));
+    setAgent(ws, state);
     const { deps, removed } = recordingDeps();
-    expect(sweepMerged(deps).m5).toBe(Verdict.Wait);
-    expect(removed).not.toContain("m5");
+    expect(sweepMerged(deps)[ws]).toBe(Verdict.Remove);
+    expect(removed).toContain(ws);
+  });
+
+  test("a stash on the claimed branch counts as unsaved work, even with a busy agent", () => {
+    cacheMerged("m8", mergedWorkspace("m8"));
+    setAgent("m8", "busy");
+    const wt = join(root, "m8", "app");
+    writeFileSync(join(wt, "scratch.txt"), "x");
+    sh(["git", "add", "scratch.txt"], wt);
+    sh(["git", "stash", "push", "-m", "keep"], wt);
+    const { deps, removed } = recordingDeps();
+    expect(sweepMerged(deps).m8).toBe(Verdict.MergedUnsaved);
+    expect(removed).not.toContain("m8");
+  });
+
+  test("skips a workspace with two claims, even when both PRs merged", () => {
+    cacheMerged("m9", mergedWorkspace("m9"));
+    withState((s) => {
+      s.workspaces.m9!.repos.lib = { branch: "feat/m9-lib", pr: 2 };
+    });
+    const { deps, removed } = recordingDeps();
+    expect(sweepMerged(deps).m9).toBeUndefined();
+    expect(removed).not.toContain("m9");
   });
 
   test("skips a workspace with a claim that has no PR", () => {
