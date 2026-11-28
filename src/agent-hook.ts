@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { snapshotTurn } from "./turn-snapshot";
 import { type AgentState, agentStatePath, TOOL_NAME, CONTINUING_END_REASONS, clearSubagent, clearSubagents, markSubagent, readAgentState, recordTurn } from "./agent-state";
 import { AgentKind } from "./agent-kind";
 import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
@@ -269,6 +270,13 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       recordTurn(meta, ws, event, input.tool_name, input.source);
     } catch {
       // the receipt is best effort
+    }
+
+    try {
+      // where the last-turn diff starts from
+      if (event === "UserPromptSubmit") snapshotTurn(meta, ws);
+    } catch {
+      // best effort: without it the turn view says no turn was recorded
     }
 
     try {

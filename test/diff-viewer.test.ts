@@ -1,0 +1,168 @@
+import { describe, expect, test } from "bun:test";
+import { DEFAULT_VIEW } from "../src/diff-view";
+import { clampTop, clipAnsi, decodeViewerInput, fileAt, listRow, listTopFor, pairRows, step, summaryLines, widths, type ViewerContext, type ViewerFile, type ViewerState } from "../src/diff-viewer";
+import { analyze, focusedDiff, parseDiff, sideRows } from "../src/focused-diff";
+import { validateConfig } from "../src/project-config";
+
+// eslint-disable-next-line no-control-regex -- stripping colour codes is the point
+const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+
+const file = (label: string, added = 1, removed = 0, noise?: string): ViewerFile => ({ label, status: "modified", added, removed, noise });
+
+const ctx = (over: Partial<ViewerContext> = {}): ViewerContext => ({ starts: [0, 10, 25], docLines: 40, summaryLines: 6, height: 10, listWidth: 20, ...over });
+
+const at = (over: Partial<ViewerState> = {}): ViewerState => ({ sel: 0, top: 0, listTop: 0, summary: false, ...over });
+
+describe("layout", () => {
+  test("the list takes a quarter of the columns, the divider one, the diff the rest", () => {
+    expect(widths(120)).toEqual({ list: 30, right: 89 });
+    expect(widths(40).list).toBe(14);
+  });
+
+  test("pairRows puts removed lines left in red and added lines right in green, notes across", () => {
+    const rows = pairRows([{ note: "@@ -1 +1 @@" }, { left: { text: "old", removed: true }, right: { text: "new", added: true } }, { left: { text: "same", removed: false }, right: { text: "same", added: false } }], 41);
+    expect(strip(rows[0]!).trimEnd()).toBe("@@ -1 +1 @@");
+    expect(rows[1]).toContain("\x1b[31mold");
+    expect(rows[1]).toContain("\x1b[32mnew");
+    expect(strip(rows[1]!)).toBe(`${"old".padEnd(19)} │ ${"new".padEnd(19)}`);
+    expect(rows[2]).not.toContain("\x1b[3");
+  });
+
+  test("clipAnsi cuts visible columns and keeps escape sequences whole", () => {
+    expect(strip(clipAnsi("\x1b[31mabcdef\x1b[0m", 3))).toBe("abc");
+    expect(clipAnsi("\x1b[31mabcdef", 3)).toBe("\x1b[31mabc\x1b[0m");
+  });
+
+  test("a list row ends in its counts and cuts a long path from the left", () => {
+    const row = strip(listRow(file("packages/app/src/some/deep/file.ts", 12, 3), false, 30));
+    expect(row).toHaveLength(30);
+    expect(row.trimEnd().endsWith("+12 −3")).toBe(true);
+    expect(row).toContain("…");
+    expect(row).toContain("file.ts");
+  });
+
+  test("the list window moves only as far as the chosen file needs", () => {
+    expect(listTopFor(3, 0, 5, 20)).toBe(0);
+    expect(listTopFor(7, 0, 5, 20)).toBe(3);
+    expect(listTopFor(1, 3, 5, 20)).toBe(1);
+    expect(listTopFor(19, 0, 5, 20)).toBe(15);
+  });
+
+  test("fileAt finds the file holding a line and clampTop keeps the window inside", () => {
+    expect(fileAt([0, 10, 25], 9)).toBe(0);
+    expect(fileAt([0, 10, 25], 10)).toBe(1);
+    expect(fileAt([0, 10, 25], 99)).toBe(2);
+    expect(clampTop(99, 40, 10)).toBe(30);
+    expect(clampTop(-5, 40, 10)).toBe(0);
+  });
+});
+
+describe("keys", () => {
+  test("decodes keys, the wheel and a left click", () => {
+    expect(decodeViewerInput("j\x1b[B\x1b[6~")).toEqual([
+      { kind: "key", key: "j" },
+      { kind: "key", key: "down" },
+      { kind: "key", key: "pgdn" },
+    ]);
+
+    expect(decodeViewerInput("\x1b[<64;5;5M\x1b[<65;5;5M")).toEqual([
+      { kind: "wheel", lines: -3 },
+      { kind: "wheel", lines: 3 },
+    ]);
+
+    expect(decodeViewerInput("\x1b[<0;4;7M\x1b[<0;4;7m")).toEqual([{ kind: "click", col: 3, row: 6 }]);
+    expect(decodeViewerInput("\x1b")).toEqual([{ kind: "key", key: "escape" }]);
+  });
+
+  test("arrows choose a file and the diff jumps to where it starts", () => {
+    expect(step(at(), { kind: "key", key: "down" }, ctx()).state).toMatchObject({ sel: 1, top: 10 });
+    expect(step(at({ sel: 2, top: 25 }), { kind: "key", key: "up" }, ctx()).state).toMatchObject({ sel: 1, top: 10 });
+    // past the ends stays put
+    expect(step(at(), { kind: "key", key: "up" }, ctx()).state).toMatchObject({ sel: 0, top: 0 });
+  });
+
+  test("the last file jumps no further than the window can scroll", () => {
+    expect(step(at({ sel: 1 }), { kind: "key", key: "down" }, ctx()).state).toMatchObject({ sel: 2, top: 25 });
+    expect(step(at({ sel: 1 }), { kind: "key", key: "down" }, ctx({ docLines: 30 })).state).toMatchObject({ sel: 2, top: 20 });
+  });
+
+  test("scrolling the whole diff moves the chosen file to the one in view", () => {
+    const afterWheel = step(at(), { kind: "wheel", lines: 12 }, ctx()).state;
+    expect(afterWheel).toMatchObject({ top: 12, sel: 1 });
+    expect(step(afterWheel, { kind: "key", key: "G" }, ctx()).state).toMatchObject({ top: 30, sel: 2 });
+    expect(step(afterWheel, { kind: "key", key: "g" }, ctx()).state).toMatchObject({ top: 0, sel: 0 });
+    expect(step(at(), { kind: "key", key: " " }, ctx()).state.top).toBe(9);
+    expect(step(at({ top: 9 }), { kind: "key", key: "b" }, ctx()).state.top).toBe(0);
+  });
+
+  test("clicking a list row jumps to that file; clicking the diff does nothing", () => {
+    expect(step(at(), { kind: "click", col: 3, row: 3 }, ctx()).state).toMatchObject({ sel: 2, top: 25 });
+    expect(step(at(), { kind: "click", col: 30, row: 3 }, ctx()).state).toEqual(at());
+    expect(step(at(), { kind: "click", col: 3, row: 0 }, ctx()).state).toEqual(at());
+    expect(step(at(), { kind: "click", col: 3, row: 9 }, ctx()).state).toEqual(at());
+  });
+
+  test("v, t, c, r and q ask the loop; s toggles the summary, and choosing a file leaves it", () => {
+    for (const [key, action] of [["v", "mode"], ["t", "scope"], ["c", "context"], ["r", "refresh"], ["q", "quit"], ["escape", "quit"]] as const) expect(step(at(), { kind: "key", key }, ctx()).action).toBe(action);
+
+    const summary = step(at({ sel: 1, top: 10 }), { kind: "key", key: "s" }, ctx()).state;
+    expect(summary).toMatchObject({ summary: true, top: 0 });
+    expect(step(summary, { kind: "key", key: "s" }, ctx()).state).toMatchObject({ summary: false, top: 10 });
+    expect(step(summary, { kind: "key", key: "down" }, ctx()).state).toMatchObject({ summary: false, sel: 2, top: 25 });
+    // the summary scrolls on its own length
+    expect(step(summary, { kind: "wheel", lines: 99 }, ctx({ summaryLines: 14 })).state.top).toBe(4);
+  });
+});
+
+describe("summary view", () => {
+  test("totals in the header, one row per file, and why focused hides a file", () => {
+    const lines = summaryLines([file("src/a.ts", 3, 1), file("bun.lock", 40, 40, "generated")], DEFAULT_VIEW, ["files  2 → 1  (-50%)"]).map(strip);
+    expect(lines[0]).toContain("2 files +43 −41");
+    expect(lines.some((l) => l.includes("src/a.ts") && l.includes("+3 −1"))).toBe(true);
+    expect(lines.some((l) => l.includes("bun.lock") && l.includes("hidden when focused: generated"))).toBe(true);
+    expect(lines.at(-1)).toContain("files  2 → 1");
+  });
+
+  test("no files says so", () => {
+    expect(summaryLines([], DEFAULT_VIEW, []).map(strip).join("\n")).toContain("no changes");
+  });
+});
+
+/** A hunk with `before` context lines, one change, and `after` context lines. */
+function bigHunk(before: number, after: number): string {
+  const ctxLines = (n: number, tag: string) => Array.from({ length: n }, (_, i) => ` ${tag}${i}`);
+  const body = [...ctxLines(before, "before"), "-const a = 1;", "+const a = 2;", ...ctxLines(after, "after")];
+
+  return ["diff --git a/src/a.ts b/src/a.ts", "index 111..222 100644", "--- a/src/a.ts", "+++ b/src/a.ts", `@@ -1,${before + 1 + after} +1,${before + 1 + after} @@`, ...body, ""].join("\n");
+}
+
+describe("context lines", () => {
+  test("the focused diff keeps only `context` lines either side, and more when relaxed", () => {
+    const text = bigHunk(3, 3);
+    const tight = strip(focusedDiff(text, { context: 1 }));
+    expect(tight).toContain(" before2");
+    expect(tight).not.toContain("before1");
+    expect(tight).toContain(" after0");
+    expect(tight).not.toContain("after1");
+
+    const relaxed = strip(focusedDiff(text, { context: 3 }));
+    expect(relaxed).toContain("before0");
+    expect(relaxed).toContain("after2");
+  });
+
+  test("side rows trim context the same way", () => {
+    const [f] = analyze(parseDiff(bigHunk(3, 3)));
+    const text = (context: number) => sideRows(f!, undefined, context).flatMap((r) => ("note" in r ? [] : [r.left?.text ?? ""]));
+    expect(text(1)).toEqual(["before2", "const a = 1;", "after0"]);
+    expect(text(3)).toHaveLength(7);
+  });
+});
+
+describe("diff config", () => {
+  test("context defaults to 1 and relaxed to 3, and both can be set from the root config", () => {
+    expect(validateConfig({}, "config.yml", { root: true }).diff).toMatchObject({ context: 1, relaxedContext: 3 });
+    expect(validateConfig({ diff: { context: 2, "relaxed-context": 6 } }, "config.yml", { root: true }).diff).toMatchObject({ context: 2, relaxedContext: 6 });
+    expect(() => validateConfig({ diff: { context: 0 } }, "config.yml", { root: true })).toThrow(/context/);
+    expect(() => validateConfig({ diff: { context: 2 } }, "overbridge.yml")).toThrow(/only allowed in the root config/);
+  });
+});

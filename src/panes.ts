@@ -5,12 +5,14 @@ import { getRepo } from "./config";
 import { difftFacts } from "./difft-facts";
 import { focusedDiff, focusedStats, type Noise } from "./focused-diff";
 import * as git from "./git";
-import { selfCommand, worktreePath, wsDir } from "./paths";
-import { loadRepoConfig } from "./project-config";
+import { metaDir, selfCommand, worktreePath, wsDir } from "./paths";
+import { addNumstat, DEFAULT_VIEW, headerLine, parseNumstat, readView, toggled, writeView, type DiffView, type Numstat } from "./diff-view";
+import { loadRepoConfig, type DiffConfig } from "./project-config";
 import { getWorkspace, readState } from "./state";
 import { defaultMux, type Mux, type MuxPane } from "./mux";
 import { findPane, paneTitle } from "./pane-title";
 import type { PaneKind } from "./top";
+import { readTurnSnapshot, worktreeTree } from "./turn-snapshot";
 import { run, shellQuote, spawnCwd } from "./util";
 
 /**
@@ -68,6 +70,8 @@ export function togglePane(ws: string, kind: PaneKind, deps: PaneDeps = defaultD
     return undefined;
   }
 
+  if (kind === "diff") return toggleDiffOverlay(ws, panes, claude, deps);
+
   const open = findPane(panes, ws, kind);
 
   if (open) {
@@ -78,7 +82,7 @@ export function togglePane(ws: string, kind: PaneKind, deps: PaneDeps = defaultD
     return undefined;
   }
 
-  const other = findPane(panes, ws, kind === "terminal" ? "diff" : "terminal");
+  const other = findPane(panes, ws, "diff");
   const anchor = other ?? claude;
 
   if (!anchor) return "no claude pane in this tab";
@@ -88,11 +92,29 @@ export function togglePane(ws: string, kind: PaneKind, deps: PaneDeps = defaultD
     direction: other ? "down" : "right",
     title: paneTitle(ws, kind),
     cwd: terminalDir(ws),
-    command: kind === "diff" ? [...deps.self, "diff", "--ws", ws, "--follow"] : terminalCommand(ws, deps),
+    command: terminalCommand(ws, deps),
     closeOnExit: false,
   });
 
   return opened ? undefined : `could not open ${kind}`;
+}
+
+/** Title of the diff viewer overlay, which the diff button and the pager's `d` open. */
+export const overlayTitle = (ws: string) => `${paneTitle(ws, "diff")} (viewer)`;
+
+/** The diff button: close the viewer overlay when it is open, else open it over the tab; the tab's own diff column is left alone. */
+function toggleDiffOverlay(ws: string, panes: MuxPane[], claude: MuxPane | undefined, deps: PaneDeps): string | undefined {
+  const open = panes.find((p) => !p.exited && p.tab === ws && p.title === overlayTitle(ws));
+
+  if (open) {
+    deps.mux.closePane(open.id);
+
+    if (claude) deps.mux.focusPane(claude.id);
+
+    return undefined;
+  }
+
+  return openDiffOverlay(ws, deps);
 }
 
 /**
@@ -129,26 +151,26 @@ export interface DifftCommand {
 }
 
 /** `git` arguments and extra environment that make git render `base` against the worktree with difftastic at `columns` wide. */
-export function difftCommand(base: string, columns: number, sideBySide = false): DifftCommand {
+export function difftCommand(base: string, columns: number, sideBySide = false, target?: string, paths: string[] = []): DifftCommand {
   return {
-    args: ["-c", "diff.external=difft", "diff", "--ext-diff", base],
+    args: ["-c", "diff.external=difft", "diff", "--ext-diff", base, ...(target ? [target] : []), ...(paths.length ? ["--", ...paths] : [])],
     env: { DFT_COLOR: "always", DFT_WIDTH: String(columns), DFT_DISPLAY: sideBySide && columns >= DIFFT_SIDE_BY_SIDE_MIN_COLUMNS ? "side-by-side-show-both" : "inline" },
   };
 }
 
-/** One repo's diff, rendered; empty when nothing changed. */
-function renderRepo(dir: string, base: string, columns: number, tool: DiffTool, sideBySide: boolean): string {
+/** One repo's diff of `base` against `target` (the worktree when none), rendered; empty when nothing changed. */
+export function renderRepo(dir: string, base: string, columns: number, tool: DiffTool, sideBySide: boolean, target?: string, paths: string[] = []): string {
   if (tool === "difft") {
-    const { args, env } = difftCommand(base, columns, sideBySide);
+    const { args, env } = difftCommand(base, columns, sideBySide, target, paths);
     const out = Bun.spawnSync({ cmd: ["git", "-C", dir, ...args], cwd: spawnCwd(), env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
 
     if (out.exitCode === 0) return out.stdout.toString();
 
     // difft missing or crashed: an empty result would read as "no changes", so show the plain diff instead
-    return renderRepo(dir, base, columns, pickDiffTool({ difft: false, delta: !!Bun.which("delta") }), sideBySide);
+    return renderRepo(dir, base, columns, pickDiffTool({ difft: false, delta: !!Bun.which("delta") }), sideBySide, target, paths);
   }
 
-  const raw = Bun.spawnSync({ cmd: ["git", "-C", dir, "diff", "-w", "--color=always", base], cwd: spawnCwd(), stdout: "pipe", stderr: "pipe" });
+  const raw = Bun.spawnSync({ cmd: ["git", "-C", dir, "diff", "-w", "--color=always", base, ...(target ? [target] : []), ...(paths.length ? ["--", ...paths] : [])], cwd: spawnCwd(), stdout: "pipe", stderr: "pipe" });
 
   if (!raw.stdout.length || tool === "git") return raw.stdout.toString();
 
@@ -159,25 +181,29 @@ function renderRepo(dir: string, base: string, columns: number, tool: DiffTool, 
 }
 
 /** One repo's focused diff (noise collapsed); the plain renderer's output if git fails, so a failure never reads as no changes. */
-function renderRepoFocused(dir: string, base: string, columns: number, tool: DiffTool, focus: FocusMode): string {
-  const raw = Bun.spawnSync({ cmd: ["git", "-C", dir, "-c", "core.quotepath=off", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none", "-M", "-U3", base, "--"], cwd: spawnCwd(), stdout: "pipe", stderr: "pipe" });
+function renderRepoFocused(dir: string, base: string, columns: number, tool: DiffTool, focus: FocusMode, target?: string): string {
+  const settings = diffSettings(dir);
+  const raw =Bun.spawnSync({ cmd: ["git", "-C", dir, "-c", "core.quotepath=off", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none", "-M", `-U${Math.max(3, settings.relaxedContext)}`, base, ...(target ? [target] : []), "--"], cwd: spawnCwd(), stdout: "pipe", stderr: "pipe" });
 
-  if (raw.exitCode !== 0) return renderRepo(dir, base, columns, tool, false);
+  if (raw.exitCode !== 0) return renderRepo(dir, base, columns, tool, false, target);
 
-  const options = { keep: focus.keep, facts: difftFacts(dir, base), generated: generatedGlobs(dir) };
+  const options = { keep: focus.keep, facts: difftFacts(dir, base, undefined, undefined, target), generated: settings.generated, context: contextLines(settings, focus.relaxed) };
   const text = raw.stdout.toString();
 
   return focus.stats ? focusedStats(text, options) : focusedDiff(text, options);
 }
 
-/** The repo's configured generated-file globs; none when its config does not load, so a bad config never hides a diff. */
-function generatedGlobs(dir: string): string[] {
+/** The repo's diff settings; the defaults when its config does not load, so a bad config never hides a diff. */
+export function diffSettings(dir: string): DiffConfig {
   try {
-    return loadRepoConfig(dir).diff.generated;
+    return loadRepoConfig(dir).diff;
   } catch {
-    return [];
+    return { generated: [], context: 1, relaxedContext: 3 };
   }
 }
+
+/** Lines of context the focused diff keeps around a change. */
+export const contextLines = (settings: DiffConfig, relaxed = false) => (relaxed ? settings.relaxedContext : settings.context);
 
 /** How long a following diff waits before it looks for changes again. */
 export const FOLLOW_POLL_MS = 5_000;
@@ -187,6 +213,9 @@ const PAGER_MIN_MS = 200;
 
 /** Environment variable carrying the shell command `d` runs in the inline pager. */
 const OVERLAY_ENV = "OVERBRIDGE_DIFF_OVERLAY";
+
+/** Environment variables carrying the commands `t` (turn/branch) and `m` (focused/full) run in the following pager. */
+const TOGGLE_ENV = { scope: "OVERBRIDGE_DIFF_SCOPE", mode: "OVERBRIDGE_DIFF_MODE", context: "OVERBRIDGE_DIFF_CONTEXT" } as const;
 
 /** `--lesskey-src` arrived in less 582; an older less rejects it and exits without paging. */
 const LESSKEY_SRC_MIN_VERSION = 582;
@@ -205,12 +234,20 @@ function lessTakesLesskey(): boolean {
 /**
  * The less key file for the diff pager: in the inline pane `d` runs the shell command in `OVERLAY_ENV` (`!` runs it
  * from inside less, and the second newline answers its "press RETURN"); in the overlay itself `d` quits, so the same
- * key toggles it away.
+ * key toggles it away. With `toggles`, `t`, `m` and `c` (relaxed context) run the commands in `TOGGLE_ENV` the same way and then quit, so the
+ * following loop renders again with the flipped view.
  */
-export const diffLesskey = (opensOverlay: boolean) => `#command\n${opensOverlay ? `d noaction !eval "$${OVERLAY_ENV}"\\n\\n` : "d quit"}\n`;
+export const diffLesskey = (opensOverlay: boolean, toggles = false) =>
+  `#command\n${opensOverlay ? `d noaction !eval "$${OVERLAY_ENV}"\\n\\n` : "d quit"}\n${toggles ? `t noaction !eval "$${TOGGLE_ENV.scope}"\\n\\nq\nm noaction !eval "$${TOGGLE_ENV.mode}"\\n\\nq\nc noaction !eval "$${TOGGLE_ENV.context}"\\n\\nq\n` : ""}`;
 
-/** Page `out`, with the `d` key when `overlayCommand` is given and less supports it. */
-function diffPager(out: string, overlayCommand: string | undefined) {
+/** What the pager's keys run: the overlay command, and the toggle commands of a following diff. */
+interface PagerKeys {
+  overlay?: string;
+  toggles?: { scope: string; mode: string; context: string };
+}
+
+/** Page `out`, with the `d`, `t` and `m` keys when `keys` has them and less supports it. */
+function diffPager(out: string, keys: PagerKeys) {
   if (!lessTakesLesskey()) {
     Bun.spawnSync({ cmd: ["less", "-R"], cwd: spawnCwd(), stdin: Buffer.from(out), stdout: "inherit", stderr: "inherit" });
 
@@ -220,13 +257,19 @@ function diffPager(out: string, overlayCommand: string | undefined) {
   const dir = mkdtempSync(join(tmpdir(), "overbridge-less-"));
   const keyFile = join(dir, "keys");
 
-  // the command travels in the environment: less rewrites `%`/`#` and lesskey `\\`/`^` in a typed command, and the shell expands it intact
+  // the commands travel in the environment: less rewrites `%`/`#` and lesskey `\\`/`^` in a typed command, and the shell expands it intact
   const env = { ...process.env };
 
-  if (overlayCommand !== undefined) env[OVERLAY_ENV] = overlayCommand;
+  if (keys.overlay !== undefined) env[OVERLAY_ENV] = keys.overlay;
+
+  if (keys.toggles) {
+    env[TOGGLE_ENV.scope] = keys.toggles.scope;
+    env[TOGGLE_ENV.mode] = keys.toggles.mode;
+    env[TOGGLE_ENV.context] = keys.toggles.context;
+  }
 
   try {
-    writeFileSync(keyFile, diffLesskey(overlayCommand !== undefined));
+    writeFileSync(keyFile, diffLesskey(keys.overlay !== undefined, keys.toggles !== undefined));
     Bun.spawnSync({
       cmd: ["less", "-R", `--lesskey-src=${keyFile}`],
       cwd: spawnCwd(),
@@ -240,43 +283,116 @@ function diffPager(out: string, overlayCommand: string | undefined) {
   }
 }
 
-/** Open the side-by-side viewer as a floating pane over the current one. */
+/** Open the diff viewer (`overbridge diff-viewer`: a file list beside the scrolling side-by-side diff) as an overlay on the current tab. */
 export function openDiffOverlay(ws: string, deps: PaneDeps = defaultDeps()): string | undefined {
   const opened = deps.mux.newPane({
-    anchor: deps.mux.ownPaneId() ?? "",
+    anchor: deps.mux.ownPaneId() ?? findPane(deps.mux.listPanes(), ws, "claude")?.id ?? "",
     direction: "right",
-    title: `${paneTitle(ws, "diff")} (side by side)`,
+    title: overlayTitle(ws),
     cwd: terminalDir(ws),
-    command: [...deps.self, "diff", "--ws", ws, "--side-by-side"],
+    command: [...deps.self, "diff-viewer", "--ws", ws],
     closeOnExit: true,
     floating: true,
   });
 
-  return opened ? undefined : "could not open the side-by-side overlay";
+  return opened ? undefined : "could not open the diff viewer";
+}
+
+/** What the diff command shows: the starting view, and the focused mode's settings. */
+export interface DiffOptions {
+  view: DiffView;
+  /** Noise kinds the focused mode shows anyway. */
+  keep: ReadonlySet<Noise>;
+  /** Print the focused counts instead of the diff. */
+  stats?: boolean;
+}
+
+/** Wait up to `ms` for one key; undefined on timeout or when stdin is not a terminal. Ctrl-C exits. */
+function waitKey(ms: number): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    const { stdin } = process;
+
+    if (!stdin.isTTY) {
+      setTimeout(() => resolve(undefined), ms);
+
+      return;
+    }
+
+    const done = (key?: string) => {
+      clearTimeout(timer);
+      stdin.off("data", onData);
+      stdin.setRawMode(false);
+      stdin.pause();
+      resolve(key);
+    };
+
+    const onData = (chunk: Buffer) => {
+      const key = chunk.toString();
+
+      if (key === "\x03") process.exit(130);
+      done(key);
+    };
+
+    const timer = setTimeout(() => done(), ms);
+
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.on("data", onData);
+  });
+}
+
+/** What an empty diff says, by view: a turn view with no recorded turn is told apart from a turn that changed nothing. */
+export function emptyMessage(ws: string, view: DiffView): string {
+  if (view.scope === "branch") return "no changes";
+
+  return readTurnSnapshot(metaDir(), ws) ? "no changes in the last turn" : "no turn recorded yet: send a prompt first";
 }
 
 /**
  * `overbridge diff [--follow]`: each claimed repo's changes since it left the default branch (committed
- * and uncommitted), rendered inline with difftastic (else delta, else plain git) and paged. With `follow` it never
- * exits: it waits for changes, and `q` in the pager refreshes. `sideBySide` renders the one-shot overlay that `d` opens.
- * With `focus` it prints the focused diff instead (see `src/focused-diff.ts`); that has no side-by-side view, so no `d` overlay.
+ * and uncommitted), or with the turn scope only what the agent's last turn changed. The focused mode (the default)
+ * prints the diff without its noise (see `src/focused-diff.ts`); the full mode renders it inline with difftastic
+ * (else delta, else plain git) and pages it. With `follow` it never exits: it waits for changes, `q` in the pager
+ * refreshes, and `t` / `m` flip the scope and the mode. `sideBySide` renders the one-shot overlay that `d` opens.
  */
-export function diff(ws: string, follow = false, sideBySide = false, focus?: FocusMode) {
+export async function diff(ws: string, follow = false, sideBySide = false, options: DiffOptions = { view: DEFAULT_VIEW, keep: new Set() }) {
   const self = selfCommand();
-  const overlayCommand = sideBySide || focus ? undefined : [...self, "diff", "--ws", ws, "--overlay"].map(shellQuote).join(" ");
+  const meta = metaDir();
+  const command = (...args: string[]) => [...self, "diff", "--ws", ws, ...args].map(shellQuote).join(" ");
+  let view = options.view;
+
+  if (follow) writeView(meta, ws, view);
 
   for (;;) {
-    const out = renderDiff(ws, process.stdout.columns ?? 80, undefined, sideBySide, focus);
+    if (follow) view = readView(meta, ws) ?? view;
+
+    const focus: FocusMode | undefined = view.mode === "focused" ? { keep: options.keep, stats: options.stats, relaxed: view.relaxed } : undefined;
+    const out = renderDiff(ws, process.stdout.columns ?? 80, undefined, sideBySide, focus, view);
 
     if (out) {
       const startedMs = Date.now();
-      diffPager(out, overlayCommand);
+
+      diffPager(out, {
+        overlay: sideBySide || focus ? undefined : command("--overlay"),
+        toggles: follow ? { scope: command("--toggle", "scope"), mode: command("--toggle", "mode"), context: command("--toggle", "context") } : undefined,
+      });
 
       if (follow && Date.now() - startedMs < PAGER_MIN_MS) Bun.sleepSync(FOLLOW_POLL_MS);
     } else {
       if (follow) process.stdout.write("\x1b[2J\x1b[H");
-      console.log("no changes");
-      Bun.sleepSync(follow ? FOLLOW_POLL_MS : 2_000);
+      console.log(`${emptyMessage(ws, view)}${follow ? ` \u00b7 ${view.scope} \u00b7 ${view.mode} (t: turn/branch, m: focused/full, c: relaxed)` : ""}`);
+
+      if (!follow) {
+        Bun.sleepSync(2_000);
+
+        return;
+      }
+
+      const key = await waitKey(FOLLOW_POLL_MS);
+
+      const what = key === "t" ? "scope" : key === "m" ? "mode" : key === "c" ? "context" : undefined;
+
+      if (what) writeView(meta, ws, toggled(view, what));
     }
 
     if (!follow || sideBySide) return;
@@ -288,21 +404,44 @@ export interface FocusMode {
   keep: ReadonlySet<Noise>;
   /** Print the counts (files and lines before and after, what hid the rest) instead of the diff. */
   stats?: boolean;
+  /** Keep the repo's `diff.relaxed-context` lines around a change instead of `diff.context`. */
+  relaxed?: boolean;
 }
 
-/** Every claimed repo's changes since it left the default branch (committed and uncommitted), rendered; empty when none. */
-export function renderDiff(
-  ws: string,
-  columns: number,
-  tool: DiffTool = pickDiffTool({ difft: !!Bun.which("difft"), delta: !!Bun.which("delta") }),
-  sideBySide = false,
-  focus?: FocusMode,
-): string {
-  const repos = Object.keys(getWorkspace(readState(), ws).repos);
-  let out = "";
+/** The files and lines `base` to `target` (the worktree when none) changed in `dir`; `ignoreSpace` for the full mode, which hides whitespace. */
+function numstat(dir: string, base: string, ignoreSpace: boolean, target?: string): Numstat {
+  const out = Bun.spawnSync({ cmd: ["git", "-C", dir, "diff", "--numstat", "-M", ...(ignoreSpace ? ["-w"] : []), base, ...(target ? [target] : []), "--"], cwd: spawnCwd(), stdout: "pipe", stderr: "pipe" });
 
-  for (const repo of repos) {
+  return parseNumstat(out.stdout.toString());
+}
+
+/** One repo's two sides of a diff: `base` against `target`, or against the worktree when there is no target. */
+export interface DiffTarget {
+  repo: string;
+  dir: string;
+  base: string;
+  target?: string;
+}
+
+/**
+ * What each claimed repo's diff compares: the merge base with the default branch and the worktree, or in the turn
+ * scope the tree recorded when the last prompt began and the tree now. A repo with no recorded turn start is left out.
+ */
+export function diffTargets(ws: string, view?: DiffView): DiffTarget[] {
+  const snapshot = view?.scope === "turn" ? readTurnSnapshot(metaDir(), ws) : undefined;
+  const out: DiffTarget[] = [];
+
+  for (const repo of Object.keys(getWorkspace(readState(), ws).repos)) {
     const dir = worktreePath(ws, repo);
+
+    if (view?.scope === "turn") {
+      const base = snapshot?.trees[repo];
+      const target = base ? worktreeTree(dir) : undefined;
+
+      if (base && target) out.push({ repo, dir, base, target });
+
+      continue;
+    }
 
     const def = (() => {
       try {
@@ -312,12 +451,43 @@ export function renderDiff(
       }
     })();
 
-    const base = (def && run(["git", "-C", dir, "merge-base", "HEAD", `origin/${def}`]).stdout) || "HEAD";
-    const text = focus ? renderRepoFocused(dir, base, columns, tool, focus) : renderRepo(dir, base, columns, tool, sideBySide);
+    out.push({ repo, dir, base: (def && run(["git", "-C", dir, "merge-base", "HEAD", `origin/${def}`]).stdout) || "HEAD" });
+  }
+
+  return out;
+}
+
+/**
+ * Every claimed repo's changes since it left the default branch (committed and uncommitted), rendered; empty when none.
+ * With a `view` each repo starts with its header (what is shown, files changed, lines added and deleted), and the turn
+ * scope diffs the tree recorded when the last prompt began against the worktree now.
+ */
+export function renderDiff(
+  ws: string,
+  columns: number,
+  tool: DiffTool = pickDiffTool({ difft: !!Bun.which("difft"), delta: !!Bun.which("delta") }),
+  sideBySide = false,
+  focus?: FocusMode,
+  view?: DiffView,
+): string {
+  const repos = Object.keys(getWorkspace(readState(), ws).repos);
+  let out = "";
+  const sections: { repo: string; text: string; stat: Numstat }[] = [];
+
+  for (const { repo, dir, base, target } of diffTargets(ws, view)) {
+    const text = focus ? renderRepoFocused(dir, base, columns, tool, focus, target) : renderRepo(dir, base, columns, tool, sideBySide, target);
 
     if (!text.trim()) continue;
 
-    out += `${repos.length > 1 ? `\x1b[1m── ${repo} ──\x1b[0m\n` : ""}${text}\n`;
+    sections.push({ repo, text, stat: view && !focus?.stats ? numstat(dir, base, !focus, target) : { files: 0, added: 0, deleted: 0 } });
+  }
+
+  const total = sections.reduce((n, s) => addNumstat(n, s.stat), { files: 0, added: 0, deleted: 0 });
+
+  for (const { repo, text, stat } of sections) {
+    const head = view && !focus?.stats ? `${headerLine(view, repos.length > 1 ? stat : total, repos.length > 1 ? repo : undefined)}\n` : repos.length > 1 ? `\x1b[1m\u2500\u2500 ${repo} \u2500\u2500\x1b[0m\n` : "";
+
+    out += `${head}${text}\n`;
   }
 
   return out;

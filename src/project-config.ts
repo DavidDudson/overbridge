@@ -188,6 +188,10 @@ export interface ReviewConfig {
 export interface DiffConfig {
   /** Globs (matched against repo-relative paths) of files that are generated: their changes collapse to one line. */
   generated: string[];
+  /** Unchanged lines the focused diff keeps either side of a change. Default 1: aggressive, so a change reads without its surroundings. */
+  context: number;
+  /** The same once the diff is relaxed (`c` in the diff views). Default 3. */
+  relaxedContext: number;
 }
 
 export const WORK_STATUSES = ["todo", "in-progress", "blocked", "done"] as const satisfies readonly WorkStatus[];
@@ -231,7 +235,7 @@ export const defaultConfig = (): ProjectConfig => ({
   apps: [],
   commands: {},
   review: { exclude: [], localDir: DEFAULT_PERSONA_DIR, shipPr: true },
-  diff: { generated: [] },
+  diff: { generated: [], context: 1, relaxedContext: 3 },
   checkQueue: defaultCheckQueue(),
   checkScope: defaultCheckScope(),
   icebox: { prune: [] },
@@ -245,7 +249,7 @@ const SHELL_KEYS = ["enter", "env", "key"];
 const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
 const ICEBOX_KEYS = ["prune", "idle-days"];
-const DIFF_KEYS = ["generated"];
+const DIFF_KEYS = ["generated", "context", "relaxed-context"];
 const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr"];
 const BOARD_KEYS = ["columns"];
 const PM_KEYS = ["name", "project", "url", "tech-debt", "branch", "workspace", "branch-types", "issue-type", "worklist-jql", "worklist-scope", "worklist-project", "worklist-statuses"];
@@ -661,6 +665,8 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
     } else {
       p.unknownKeys(diffConfig, DIFF_KEYS, "diff");
       config.diff.generated = p.stringList(diffConfig, "generated", "diff") ?? [];
+      config.diff.context = p.positiveInt(diffConfig, "context", "diff") ?? config.diff.context;
+      config.diff.relaxedContext = p.positiveInt(diffConfig, "relaxed-context", "diff") ?? config.diff.relaxedContext;
     }
   }
 

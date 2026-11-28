@@ -184,13 +184,13 @@ describe("pane toggles", () => {
     expect(open.at(-1)).toBe(process.env.SHELL || "sh");
   });
 
-  test("diff stacks below an open terminal and runs the diff command", () => {
+  test("diff opens the viewer as an overlay, even beside an open terminal, and leaves the terminal alone", () => {
     const f = fake([pane(1, "claude"), pane(5, "terminal")]);
     togglePane("w1", "diff", f.deps);
-    expect(f.calls[1]).toEqual(["focus-pane-id", "terminal_5"]);
-    const open = f.calls[2]!;
-    expect(open.slice(0, 3)).toEqual(["new-pane", "--direction", "down"]);
-    expect(open.slice(open.indexOf("--") + 1)).toEqual(["ob", "diff", "--ws", "w1", "--follow"]);
+    const open = f.calls.find((c) => c[0] === "new-pane")!;
+    expect(open).toContain("--floating");
+    expect(open.slice(open.indexOf("--") + 1)).toEqual(["ob", "diff-viewer", "--ws", "w1"]);
+    expect(f.calls.some((c) => c[0] === "close-pane")).toBe(false);
   });
 
   test("claude focuses its pane, or says it is missing", () => {
@@ -200,18 +200,18 @@ describe("pane toggles", () => {
     expect(togglePane("w1", "claude", fake([]).deps)).toBe("no claude pane in this tab");
   });
 
-  test("the side-by-side overlay opens as a floating pane running the side-by-side viewer", () => {
+  test("the diff overlay opens as a floating pane running the diff viewer", () => {
     const f = fake([pane(1, "claude")]);
     expect(openDiffOverlay("w1", f.deps)).toBeUndefined();
     const open = f.calls.find((c) => c[0] === "new-pane")!;
     expect(open).toContain("--floating");
     expect(open).not.toContain("--direction");
-    expect(open.slice(open.indexOf("--close-on-exit") + 1)).toEqual(["--", "ob", "diff", "--ws", "w1", "--side-by-side"]);
+    expect(open.slice(open.indexOf("--close-on-exit") + 1)).toEqual(["--", "ob", "diff-viewer", "--ws", "w1"]);
   });
 
   test("the overlay reports a pane the multiplexer would not open", () => {
     const failing = { self: ["ob"], mux: zellijMux(() => ({ ok: false, stdout: "" })) };
-    expect(openDiffOverlay("w1", failing)).toBe("could not open the side-by-side overlay");
+    expect(openDiffOverlay("w1", failing)).toBe("could not open the diff viewer");
   });
 
   test("d runs the overlay command in the inline pager and quits in the overlay", () => {

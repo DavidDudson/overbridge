@@ -98,6 +98,8 @@ export interface FocusOptions {
   generated?: readonly string[];
   /** Added or deleted files print this many lines, then a count. */
   maxWholeFileLines?: number;
+  /** Unchanged lines kept either side of a change (default `CONTEXT_LINES`). */
+  context?: number;
 }
 
 /** A line from a file, safe to print: control characters (ESC could recolour or hide output) and bidi or zero-width characters replaced. A trailing CR stays until render. */
@@ -626,14 +628,14 @@ const CONTEXT_LINES = 2;
 const MAX_TARGETS = 4;
 export const MAX_WHOLE_FILE_LINES = 20;
 
-const changes = (file: AnalyzedFile): Change[] => file.hunks.flatMap((h) => h.parts.filter((p): p is Change => !p.context));
+export const changes = (file: AnalyzedFile): Change[] => file.hunks.flatMap((h) => h.parts.filter((p): p is Change => !p.context));
 
 const isSignal = (c: Change) => !c.noise;
 
 /** A file prints in full when it is not noise and has a signal change, or has nothing line-based to say (binary, empty add). */
-const showsFile = (f: AnalyzedFile) => !f.noise && (f.binary || changes(f).some(isSignal) || !f.hunks.length);
+export const showsFile = (f: AnalyzedFile) => !f.noise && (f.binary || changes(f).some(isSignal) || !f.hunks.length);
 
-const count = (cs: Change[]) => ({ added: cs.reduce((n, c) => n + c.added.length, 0), removed: cs.reduce((n, c) => n + c.removed.length, 0) });
+export const count = (cs: Change[]) => ({ added: cs.reduce((n, c) => n + c.added.length, 0), removed: cs.reduce((n, c) => n + c.removed.length, 0) });
 
 /** `⋯ imports +zod −lodash`: what a hidden block was, short enough to scan. */
 function marker(c: Change, kind: Noise): string {
@@ -653,14 +655,14 @@ function marker(c: Change, kind: Noise): string {
   return `⋯ ${kind} +${c.added.length} −${c.removed.length}`;
 }
 
-function renderHunk(hunk: AnalyzedHunk): string[] {
+function renderHunk(hunk: AnalyzedHunk, context = CONTEXT_LINES): string[] {
   const out = [`${DIM}${hunk.header}${RESET}`];
   const { parts } = hunk;
 
   parts.forEach((p, i) => {
     if (p.context) {
-      const head = i > 0 ? p.lines.slice(0, CONTEXT_LINES) : [];
-      const tail = i < parts.length - 1 ? p.lines.slice(Math.max(head.length, p.lines.length - CONTEXT_LINES)) : [];
+      const head = i > 0 ? p.lines.slice(0, context) : [];
+      const tail = i < parts.length - 1 ? p.lines.slice(Math.max(head.length, p.lines.length - context)) : [];
 
       for (const l of [...head, ...tail]) out.push(` ${noCr(l)}`);
     } else if (p.noise) {
@@ -788,7 +790,7 @@ export function renderFocused(files: AnalyzedFile[], options: FocusOptions = {})
     const quiet = new Map<Noise, number>();
 
     for (const h of f.hunks) {
-      if (h.parts.some((p) => !p.context && isSignal(p))) body.push(...renderHunk(h));
+      if (h.parts.some((p) => !p.context && isSignal(p))) body.push(...renderHunk(h, options.context));
       else for (const p of h.parts) if (!p.context && p.noise) quiet.set(p.noise, (quiet.get(p.noise) ?? 0) + 1);
     }
 
@@ -800,6 +802,70 @@ export function renderFocused(files: AnalyzedFile[], options: FocusOptions = {})
   const tail = collapsed.length ? [`${DIM}collapsed${RESET}`, ...collapsed.map((l) => `${DIM}${l}${RESET}`), ""] : [];
 
   return [summary, "", ...body, ...tail].join("\n");
+}
+
+/** One row of a side-by-side view: a full-width note, or the old line on the left and the new one on the right. */
+export type SideRow = { note: string } | { left?: { text: string; removed: boolean }; right?: { text: string; added: boolean } };
+
+/**
+ * One file as side-by-side rows with the same cuts as `renderFocused`: noise blocks become one-line notes, context is
+ * trimmed to `CONTEXT_LINES` beside a change, a removed run sits beside the added run that replaced it, and a new or
+ * deleted file is outlined down one side. A file with nothing worth reading is a single note.
+ */
+export function sideRows(f: AnalyzedFile, maxWhole = MAX_WHOLE_FILE_LINES, context = CONTEXT_LINES): SideRow[] {
+  const cs = changes(f);
+
+  if (f.noise) return [{ note: `${f.noise}${f.sameAs ? ` of ${f.sameAs}` : ""} (hidden)` }];
+
+  if (!showsFile(f)) return [{ note: `${tally(countKinds(cs))} (hidden)` }];
+
+  if (f.binary) return [{ note: "binary file differs" }];
+
+  if (f.status === "added" || f.status === "deleted") {
+    const added = f.status === "added";
+    const lines = cs.flatMap((c) => (added ? c.added : c.removed));
+    const shown = outline(lines, langOf(f.path), maxWhole).map(noCr);
+    const rows: SideRow[] = shown.map((text) => (added ? { right: { text, added: true } } : { left: { text, removed: true } }));
+
+    if (lines.length > shown.length) rows.push({ note: `\u22ef ${lines.length - shown.length} more lines` });
+
+    return rows;
+  }
+
+  const rows: SideRow[] = [];
+  const quiet = new Map<Noise, number>();
+
+  for (const h of f.hunks) {
+    if (!h.parts.some((p) => !p.context && isSignal(p))) {
+      for (const p of h.parts) if (!p.context && p.noise) quiet.set(p.noise, (quiet.get(p.noise) ?? 0) + 1);
+      continue;
+    }
+
+    rows.push({ note: h.header });
+
+    h.parts.forEach((p, i) => {
+      if (p.context) {
+        const head = i > 0 ? p.lines.slice(0, context) : [];
+        const tail = i < h.parts.length - 1 ? p.lines.slice(Math.max(head.length, p.lines.length - context)) : [];
+
+        for (const l of [...head, ...tail]) rows.push({ left: { text: noCr(l), removed: false }, right: { text: noCr(l), added: false } });
+      } else if (p.noise) {
+        rows.push({ note: marker(p, p.noise) });
+      } else {
+        for (let k = 0; k < Math.max(p.removed.length, p.added.length); k++) {
+          const old = p.removed[k];
+          const now = p.added[k];
+          rows.push({ left: old === undefined ? undefined : { text: noCr(old), removed: true }, right: now === undefined ? undefined : { text: noCr(now), added: true } });
+        }
+
+        if (p.layout) rows.push({ note: `\u22ef ${Noise.Format} ${p.layout} more line${p.layout === 1 ? "" : "s"} re-indented or reflowed` });
+      }
+    });
+  }
+
+  if (quiet.size) rows.push({ note: `\u22ef also hidden: ${tally(quiet)}` });
+
+  return rows;
 }
 
 /** Unified diff text in, mini diff out. */

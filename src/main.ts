@@ -20,6 +20,7 @@ import { commandLine, commandRows, mergeSummaries, repoLines, repoSummaries, sum
 import { defaultMux } from "./mux";
 import { next } from "./next";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
+import { DEFAULT_VIEW, isViewSwitch, readView, toggled, writeView, type DiffView } from "./diff-view";
 import { diff, openDiffOverlay } from "./panes";
 import { orchestrationTab } from "./orchestration";
 import { currentTab, sidebar } from "./sidebar";
@@ -30,7 +31,7 @@ import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prListPane, refreshPrList, type PrListKind } from "./prlist-run";
 import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
-import { currentWorkspace, silenceLegacyWarnings } from "./paths";
+import { currentWorkspace, metaDir, silenceLegacyWarnings } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, log, OverbridgeError } from "./util";
 
@@ -67,10 +68,16 @@ Setup
                                         then finished with background tasks (zellij binds it to a key)
   overbridge go <n>|<name>|next|prev            switch tab by sidebar number, name, or neighbour (wrapping);
                                         works outside zellij too, so a window-manager key can call it
-  overbridge diff [--ws name] [--follow] [--focused [--keep kinds] [--stats]]
-                                                changes since the default branch, inline, via difftastic (else delta); d opens a side-by-side overlay;
-                                                --focused hides noise (format, imports, moved, comments, generated, renamed, mode, tests);
-                                                --stats prints files and lines before and after, per noise kind
+  overbridge diff [--ws name] [--follow] [--turn] [--relaxed] [--full | --side-by-side] [--keep kinds] [--stats]
+                                                changes since the default branch, focused by default: noise hidden (format, imports, moved,
+                                                comments, generated, renamed, mode, tests); --keep shows kinds anyway; --stats prints files
+                                                and lines before and after, per noise kind; --turn shows only what the last agent turn changed;
+                                                --full renders everything via difftastic (else delta), and d opens a side-by-side overlay;
+                                                --relaxed keeps diff.relaxed-context lines around a change, not diff.context (default 1);
+                                                the header gives files changed and +/- lines; in the pager t flips turn/branch, m focused/full, c relaxed
+                                                (--focused is accepted and does nothing: it is the default)
+  overbridge diff-viewer [--ws name]            the diff overlay (D): a file list beside one scrolling side-by-side diff; the list jumps to a file;
+                                                v focused/full, s summary, c relaxed context, t turn/branch, q closes
   overbridge sync                            fetch every bare repo
   overbridge sidebar [--ws name|@tab]           tab sidebar pane (run by the generated layout)
   overbridge serve                              the one long-running process that owns network refreshes and the shared
@@ -302,6 +309,10 @@ async function main(argv: string[]): Promise<number> {
         "side-by-side": { type: "boolean" as const },
         overlay: { type: "boolean" as const },
         focused: { type: "boolean" as const },
+        full: { type: "boolean" as const },
+        turn: { type: "boolean" as const },
+        relaxed: { type: "boolean" as const },
+        toggle: { type: "string" as const },
         keep: { type: "string" as const },
         stats: { type: "boolean" as const },
       });
@@ -309,20 +320,38 @@ async function main(argv: string[]): Promise<number> {
       const name = cmd.requireWs(values.ws);
       const keep = (values.keep ?? "").split(",").filter(Boolean);
       const bad = keep.find((k) => !isNoise(k));
+      // focused is the default; side by side is a view of the whole diff
+      const full = (values.full ?? false) || (values["side-by-side"] ?? false);
 
       if (bad) throw new OverbridgeError(`--keep: unknown noise ${JSON.stringify(bad)}; use ${NOISE_KINDS.join(", ")}`);
 
-      if (keep.length && !values.focused) throw new OverbridgeError("--keep needs --focused");
+      if (values.focused && full) throw new OverbridgeError("--focused conflicts with --full and --side-by-side");
 
-      if (values.stats && !values.focused) throw new OverbridgeError("--stats needs --focused");
+      if (keep.length && full) throw new OverbridgeError("--keep needs the focused mode (drop --full)");
 
-      if (values.overlay) {
+      if (values.stats && full) throw new OverbridgeError("--stats needs the focused mode (drop --full)");
+
+      if (values.toggle !== undefined) {
+        if (!isViewSwitch(values.toggle)) throw new OverbridgeError("--toggle: use scope, mode or context");
+        writeView(metaDir(), name, toggled(readView(metaDir(), name) ?? DEFAULT_VIEW, values.toggle));
+      } else if (values.overlay) {
         const err = openDiffOverlay(name);
 
         if (err) throw new OverbridgeError(err);
       } else {
-        diff(name, values.follow ?? false, values["side-by-side"] ?? false, values.focused ? { keep: new Set(keep.filter(isNoise)), stats: values.stats ?? false } : undefined);
+        const view: DiffView = { scope: values.turn ? "turn" : "branch", mode: full ? "full" : "focused", relaxed: values.relaxed ?? false };
+
+        await diff(name, values.follow ?? false, values["side-by-side"] ?? false, { view, keep: new Set(keep.filter(isNoise)), stats: values.stats ?? false });
       }
+
+      break;
+    }
+
+    case "diff-viewer": {
+      const { values } = opts(rest, { ...ws });
+      const { diffViewer } = await import("./diff-viewer-run");
+
+      await diffViewer(cmd.requireWs(values.ws));
 
       break;
     }
