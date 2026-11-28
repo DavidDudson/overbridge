@@ -102,6 +102,8 @@ describe("test targets", () => {
     [["nx", "run", "frontier:test", "--include=**/*.component.spec.ts"]],
     [["nx", "run", "frontier:test", "--include=src/**/*.spec.ts"]],
     [["nx", "run", "frontier:test", "--include=!**/a.spec.ts"]],
+    [["nx", "run", "frontier:test", "--include=**/!(a).spec.ts"]],
+    [["nx", "run", "frontier:test", "--include=**/[a-z].spec.ts"]],
     [["nx", "run", "frontier:test", "--include=**/*.spec.ts", "--include=**/a.spec.ts"]],
     [["nx", "run", "frontier:test", "--include"]],
     [["nx", "run", "frontier:test", "--include="]],

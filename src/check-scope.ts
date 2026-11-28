@@ -255,7 +255,7 @@ function isNarrowInclude(glob: string): boolean {
   const folders = segments.findIndex((s) => /[*?{]/.test(s));
   const literalFolders = folders < 0 ? segments.length : folders;
 
-  return (stem !== "" && !/[*?]/.test(stem)) || literalFolders >= 2;
+  return (stem !== "" && !/[*?[]|[!+@]\(/.test(stem)) || literalFolders >= 2;
 }
 
 /** A test run narrowed to changed files, related files, or named spec files or folders. */
