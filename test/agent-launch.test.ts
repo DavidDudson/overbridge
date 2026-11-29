@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   CHROME_ARG,
   CODE_MODE_ENV,
+  codeModeDefault,
   envNameFault,
   launchFault,
   launchFromFlags,
@@ -227,5 +228,12 @@ describe("launcher and request files", () => {
     writeRelaunchRequest("ws", { session: SessionMode.Fresh, prompt: "p", requestedAtMs: Date.now() });
     expect(takeRelaunchRequest("ws")?.prompt).toBe("p");
     expect(takeRelaunchRequest("ws")).toBeUndefined();
+  });
+});
+
+describe("codeModeDefault", () => {
+  test("is on unless the launching shell already set it", () => {
+    expect(codeModeDefault({})).toEqual({ [CODE_MODE_ENV]: "1" });
+    expect(codeModeDefault({ [CODE_MODE_ENV]: "0" })).toEqual({ [CODE_MODE_ENV]: "0" });
   });
 });
