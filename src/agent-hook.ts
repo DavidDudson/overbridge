@@ -7,9 +7,9 @@ import { AgentKind } from "./agent-kind";
 import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
 import { backgroundShells } from "./bg-tasks";
 import { isJsonObject, numberField, parseJson } from "./json";
-import { claudeRecord, type HookPayload, type HistoryStore, historyStore } from "./history";
+import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
-import { takeUsage } from "./usage";
+import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
 import { notifyRefresh } from "./server-net";
 
 /**
@@ -229,6 +229,22 @@ export function recordHistory(ws: string, input: HookPayload, store: HistoryStor
     }
   } catch {
     // tokens are best effort too
+  }
+
+  try {
+    // what a subagent cost, from its own transcript, written right after its SubagentStop
+    if (input.hook_event_name === "SubagentStop" && input.agent_id && input.agent_transcript_path) {
+      const usage = parseUsage(readTranscriptTail(input.agent_transcript_path));
+
+      if (usage) {
+        const record: HistorySubagent = { kind: "subagent", at: now, agent: input.agent_id.slice(0, 80), usage };
+
+        if (input.agent_type) record.atype = input.agent_type.slice(0, 80);
+        store.append(ws, record);
+      }
+    }
+  } catch {
+    // subagent tokens are best effort too
   }
 }
 

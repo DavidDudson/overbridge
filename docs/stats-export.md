@@ -130,8 +130,49 @@ One report per `overbridge check` run in the window: `reportFormat: "CTRF"`, `sp
 run time in ms, `suite` is the repo, and `extra` is `{cls, command, exit, queue_ms, killed}` (`command` is the short command label, or with `--full-commands` the redacted command line).
 `results.summary` has the CTRF counts and `start`/`stop` in epoch ms. `results.extra` is `{workspace, repo, queue_ms}`.
 
+### Added to version 1 (all optional)
+
+Everything below is additive: a reader of the first version ignores it. A value that is unknown is **absent**, never 0. Cost needs the root `config.yml`'s
+`prices` (USD per million tokens: `input`, `output`, optional `cache-write-5m`, `cache-write-1h`, `cache-read`, per model name or name prefix); a
+turn is priced only when every kind of token it used has a price.
+
+| Attribute | On | Type | Meaning |
+|---|---|---|---|
+| `overbridge.cost.usd` | turn span, subagent span, session resource | double | cost of the turn / subagent / the session's priced turns |
+| `overbridge.cost.unpriced_turns` | session resource | int | turns with usage that had no price |
+| `overbridge.workspace.cost_usd` | session resource | double | the workspace's priced total in the window |
+| `overbridge.skill.tokens`, `overbridge.skill.cost_usd` | `execute_tool` span of a Skill call | int, double | the turn's input+output tokens and cost split equally between the skills it invoked (first call of each) |
+| `overbridge.compaction.count` | session resource | int | compactions in the session |
+| `overbridge.subagent.count` | session resource | int | subagents started in the session |
+| `overbridge.idle.days`, `overbridge.idle.candidate` | session resource | double, bool | days since the last turn (or creation); true when over `perf.idle-days` (default 7) and the workspace still holds a claim |
+
+**Span `overbridge.compaction`**: `overbridge.compaction.trigger` (`auto`|`manual`), `overbridge.compaction.context_before_tokens`, `overbridge.compaction.context_after_tokens`
+(the first main-thread call after it), `overbridge.compaction.turns_since_previous` (absent for the first), `overbridge.workspace`, `overbridge.session.id`. Sizes are
+absent when the transcript did not say.
+
+**Span `overbridge.subagent`**: `overbridge.subagent.id`, `overbridge.subagent.type`, `overbridge.subagent.duration_ms` (start to stop), the `gen_ai.usage.*` tokens
+and `overbridge.usage.models` of the subagent's own transcript, `overbridge.cost.usd`, `overbridge.workspace`, `overbridge.session.id`. Fan-out cost is the sum over these spans.
+
+**PR lifecycle**, session resource attributes aligned with `overbridge.links.prs` (same order, one entry per PR). The time arrays hold an ISO time or `""`; the
+integer arrays hold `-1` for unknown (OTLP arrays cannot hold a null); `overbridge.pr.cost_usd` holds a decimal string or `""`.
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `overbridge.pr.created_at`, `ready_at`, `first_green_at`, `first_review_at`, `approved_at`, `first_commit_at` | string[] | opened; marked ready (the opening time unless it was a draft); first CI pass (every check green, at the last completion; from the PR batch the server already reads, so no extra `gh` load); first review by someone other than the author; first approval; first commit of the branch |
+| `overbridge.pr.open_to_green_ms`, `green_to_merge_ms`, `open_to_merge_ms` | int[] | time to green, green to merge, open to merge |
+| `overbridge.pr.review_wait_ms`, `review_resolve_ms` | int[] | ready to first review; first review to approval |
+| `overbridge.pr.turns` | int[] | turns while the PR was open (rework) |
+| `overbridge.pr.check_reruns` | int[] | `overbridge check` runs of a command right after a failed run, while the PR was open |
+| `overbridge.pr.commits_after_open` | int[] | commits committed after the PR opened |
+| `overbridge.pr.cost_usd` | string[] | cost of the turns while the PR was open |
+
+**Cycle time per item**, session resource: `overbridge.cycle.item.id` (string[]), `overbridge.cycle.created_at`, `first_commit_at`, `pr_opened_at`, `merged_at` (the last PR's merge; only once every PR merged),
+`overbridge.cycle.to_first_commit_ms`, `to_pr_ms`, `to_merge_ms`, `total_ms`.
+
+**CTRF `extra`** gains `queue_depth` (checks queued or running when the run joined the queue) and, with `check-queue.max-parallel` known, `cap_wait_ms` (wait with every slot taken) and `gate_wait_ms` (the rest: the load or CPU gate, or queue order). Absent when the run did not wait.
+
+The lifecycle fields come from one `gh pr view` and one events read per PR at export or workspace removal and are kept in the links snapshot; `--offline` uses the snapshot.
+
 ## What is not in version 1
 
-Compaction events, subagent timing, cost in currency (token counts are exported; prices go stale, so a reader applies its own), lines changed
-per turn, PR lifecycle (CI reruns, review rounds): the PR numbers and urls let a reader get the lifecycle from GitHub.
-Usage and links exist only for history recorded after they were added; the export does not guess older values.
+Lines changed per turn. Usage, compaction, subagent and lifecycle data exist only for history recorded after they were added; the export does not guess older values.

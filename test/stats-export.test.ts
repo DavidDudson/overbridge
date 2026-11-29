@@ -181,7 +181,8 @@ describe("links", () => {
     const asked: string[][] = [];
     const ok = readLinks("w1", sources({ run: (cmd) => (asked.push(cmd), { ok: true, stdout: '{"mergedAt":"2026-02-03T00:00:00Z","state":"MERGED","url":"https://x/7","createdAt":"2026-02-01T00:00:00Z","isDraft":false}', stderr: "", code: 0 }) }));
 
-    expect(asked[0]).toEqual(["gh", "pr", "view", "7", "-R", "acme/app", "--json", "mergedAt,createdAt,url,state,isDraft"]);
+    expect(asked[0]).toEqual(["gh", "pr", "view", "7", "-R", "acme/app", "--json", "mergedAt,createdAt,url,state,isDraft,author,reviews,commits,statusCheckRollup"]);
+    expect(asked[1]?.slice(0, 3)).toEqual(["gh", "api", "repos/acme/app/issues/7/events"]);
     expect(ok.repos[0]!.prs[0]).toMatchObject({ number: 7, state: "merged", mergedAt: "2026-02-03T00:00:00Z" });
     const bad = readLinks("w1", sources({ run: () => ({ ok: false, stdout: "", stderr: "x", code: 1 }) }));
     expect(bad.repos[0]!.prs[0]).toMatchObject({ number: 7, state: "open" });

@@ -14,6 +14,7 @@ import { claimSweep } from "./sweep-trigger";
 import { PRIORITY_PASS_MS, startPriorityPass } from "./cpu-priority-run";
 import { type PrefetchedPrs, type PrView, readTopCache, type TopCache } from "./top";
 import { PrBatcher } from "./pr-batch";
+import { recordGreens } from "./pr-green";
 import { createWorklistRefresher } from "./server-worklist";
 import { finishWorklist } from "./worklist-data";
 import type { PrListCache, PrListKind } from "./prlist-data";
@@ -562,6 +563,8 @@ export async function serve(): Promise<void> {
       gate.observe(e.message, RateBudget.GraphQl);
       log(`${key}: ${e.message}`);
     },
+    // the batch already reads every claimed PR's checks: note when one first went green, with no call of its own
+    onViews: (repo, prs) => void recordGreens(repo, prs),
   });
 
   // set while a forced worklist refresh that the gate let through is running: its board reads call `gh` despite the pause

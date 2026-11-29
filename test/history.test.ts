@@ -76,7 +76,7 @@ describe("claudeRecord", () => {
     expect(r).toMatchObject({ cls: "other", label: "sed" });
   });
   test("ignores events that are not recorded", () => {
-    expect(claudeRecord({ hook_event_name: "PreCompact" })).toBeUndefined();
+    expect(claudeRecord({ hook_event_name: "PermissionRequest" })).toBeUndefined();
     expect(claudeRecord({})).toBeUndefined();
   });
 });

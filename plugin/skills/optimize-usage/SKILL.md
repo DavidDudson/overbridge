@@ -13,6 +13,7 @@ Read-only. It reads recorded history and proposes changes. It edits and files no
 overbridge history --hours 168 --by total --json      # everything added up: tools, bash classes, skills, checks, time split
 overbridge history --hours 168 --by commands --json   # every Bash and check command: label, cls, count, ms, maxMs, failed, fulls
 overbridge history --hours 168 --json                 # per workspace, to see where a pattern concentrates
+overbridge history --hours 168 --by skills --json     # tokens and cost per skill: [{name, turns, tokens, usd, priced}]
 ```
 
 Bash history keeps only a program and, for task runners and subcommand tools, the task (`bun test`, `git status`); every other word is dropped; check runs keep the whole line in `fulls`. Say the window you used. No history: say so and stop.
@@ -28,7 +29,11 @@ List the skills installed (the installed plugins' `skills/` folders and the curr
 | Two skills always invoked together | Merge, or have one call the other. |
 | Step in a skill that shells out to a slow command | Handled under Commands. |
 
-Use `skills` from `--by total`. Rare but critical skills (incident, release) stay: say so rather than recommend removal.
+| High `tokens` per skill (`--by skills`) | The skill's turns are expensive: distill it, or split a long skill so only the part needed loads. Rank by `usd` when present, else `tokens`. |
+
+Use `skills` from `--by total` for counts and `--by skills` for the tokens a skill's turns cost (a turn's tokens are split equally between the skills it ran, so it is an estimate). `usd` is absent without `prices` in the root config: rank by tokens then. Rare but critical skills (incident, release) stay: say so rather than recommend removal.
+
+Also check, from `--by total --json`: `compaction` (many auto compactions, or a short gap in `gapTurns`, means the context fills fast: trim what skills and tools load) and `subagents` (fan-out time and cost by type: a type that costs a lot for little work is a candidate to run less often or on a cheaper model).
 
 ## 3. Commands
 

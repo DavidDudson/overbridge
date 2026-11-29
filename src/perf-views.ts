@@ -1,13 +1,17 @@
 import { Action, Keyset, legendOf } from "./keys";
 import type { Summary, Tally } from "./history";
-import { activeMs, checkTotals, type CommandRow, duration, pct, percent, tokenLines, topGroups } from "./history-report";
+import { activeMs, checkTotals, type CommandRow, cycleLines, duration, extraLines, formatTokens, pct, percent, pressureLines, prLines, tokenLines, topGroups, topSkillTokens } from "./history-report";
+import type { CheckPressure } from "./check-pressure";
+import type { IdleWorkspace } from "./idle-workspaces";
+import { formatUsd } from "./prices";
+import type { CycleRow, PrRow } from "./pr-stats";
 import { bold, boxBottom, boxRow, boxTop, colorize, dim, fit, inverse } from "./term";
 
 /** Rows a list view's frame uses besides its body. */
 export const VIEW_CHROME = 7;
 
 /** The workspace table has one detail row more than the other views (the waits, apart from tokens). */
-export const SESSIONS_CHROME = VIEW_CHROME + 1;
+export const SESSIONS_CHROME = VIEW_CHROME + 2;
 
 /** Rows the dashboard frame uses besides its body: top border, legend, bottom border. */
 const DASHBOARD_CHROME = 3;
@@ -39,7 +43,16 @@ const section = (title: string) => bold(title);
 const tallyRow = (name: string, nameWidth: number, t: Tally, total: number) => `  ${name.slice(0, nameWidth).padEnd(nameWidth)} ${String(t.count).padStart(6)} ${duration(t.ms).padStart(8)} ${pct(t.ms, total).padStart(6)} ${duration(mean(t)).padStart(8)}`;
 
 /** The dashboard as plain lines (colour aside): totals, where Claude's time went, then the top tools, Bash classes, checks, skills and slowest commands. */
-export function dashboardLines(s: Summary, workspaces: number, commands: readonly CommandRow[]): string[] {
+/** Extras the dashboard shows beyond the summary: PRs, cycles, queue pressure and idle claims. */
+export interface DashboardExtra {
+  prs?: readonly PrRow[];
+  cycles?: readonly CycleRow[];
+  pressure?: CheckPressure;
+  idle?: readonly IdleWorkspace[];
+  idleDays?: number;
+}
+
+export function dashboardLines(s: Summary, workspaces: number, commands: readonly CommandRow[], extra: DashboardExtra = {}): string[] {
   const active = activeMs(s);
   const checks = checkTotals(s);
   const lines: string[] = [];
@@ -64,6 +77,23 @@ export function dashboardLines(s: Summary, workspaces: number, commands: readonl
     lines.push("");
     lines.push(section("Tokens"));
     lines.push(...tokenLines(s));
+  }
+
+  const more = extraLines(s);
+
+  if (more.length) {
+    lines.push("");
+    lines.push(section("Cost, compaction, subagents"));
+    lines.push(...more);
+  }
+
+  const skillTokens = topSkillTokens(s).slice(0, 8);
+
+  if (skillTokens.length) {
+    lines.push("");
+    lines.push(section("Top skills by tokens"));
+
+    for (const [name, k] of skillTokens) lines.push(`  ${name.slice(0, 28).padEnd(28)} ${String(k.turns).padStart(4)} turns ${formatTokens(k.tokens).padStart(7)} tokens ${k.priced ? formatUsd(k.usd).padStart(8) : "     n/a"}`);
   }
 
   const tools = byMs(s.tools);
@@ -104,6 +134,36 @@ export function dashboardLines(s: Summary, workspaces: number, commands: readonl
     lines.push(section("Skills"));
 
     for (const [name, t] of skills.sort(([, a], [, b]) => b.count - a.count).slice(0, 8)) lines.push(`  ${name.slice(0, 32).padEnd(32)} ${String(t.count).padStart(4)}×`);
+  }
+
+  if (extra.prs?.length) {
+    lines.push("");
+    lines.push(section("Pull requests"));
+
+    for (const l of prLines(extra.prs).slice(0, 12)) lines.push(`  ${l}`);
+  }
+
+  if (extra.cycles?.length) {
+    lines.push("");
+    lines.push(section("Cycle time per item"));
+
+    for (const l of cycleLines(extra.cycles).slice(0, 12)) lines.push(`  ${l}`);
+  }
+
+  const pressure = extra.pressure ? pressureLines(extra.pressure) : [];
+
+  if (pressure.length) {
+    lines.push("");
+    lines.push(section("Check queue pressure"));
+
+    for (const l of pressure) lines.push(`  ${l}`);
+  }
+
+  if (extra.idle?.length) {
+    lines.push("");
+    lines.push(section(`Idle claims (no turn in ${extra.idleDays ?? 7}+ days): icebox candidates`));
+
+    for (const w of extra.idle.slice(0, 12)) lines.push(`  ${w.ws.slice(0, 28).padEnd(28)} idle ${w.idleDays}d${w.lastTurnAt === undefined ? " (never had a turn)" : ""}`);
   }
 
   if (commands.length) {
