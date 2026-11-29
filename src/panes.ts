@@ -262,8 +262,8 @@ export interface PagerKeys {
 }
 
 /** The pager's environment: the commands travel in it so less cannot rewrite them, and `SHELL` is pinned to sh because they need POSIX `eval`. */
-export function pagerEnv(keys: PagerKeys, base: NodeJS.ProcessEnv): Record<string, string | undefined> {
-  const env = { ...base, SHELL: POSIX_SHELL };
+export function pagerEnv(keys: PagerKeys, base: NodeJS.ProcessEnv) {
+  const env: NodeJS.ProcessEnv = { ...base, SHELL: POSIX_SHELL };
 
   if (keys.overlay !== undefined) env[OVERLAY_ENV] = keys.overlay;
 
