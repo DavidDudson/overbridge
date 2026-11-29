@@ -167,6 +167,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   the hook imports it, so it imports only `json.ts`. `guard --agy` prints nothing to allow a call, since agy reads `{}` as a deny. `src/send.ts` (`overbridge send`) types into an agent pane (`Mux.sendText`),
   which is how the orchestrator reaches agy, since agy has no `SendMessage`.
 - `src/guard.ts` is the Claude PreToolUse hook; pure `check()` is unit-tested in `test/guard.test.ts`.
+  Each workspace has a scratch folder, `wsTmpPath` (`<meta>/tmp/<ws>`, 0700, made by `ensureWsTmp`): `claude()` and the workspace settings set it as the agent's `TMPDIR`, so `review plan` and every tool that uses the temp dir land in it, and the guard lets that workspace (and no other) read and write it. `removeWorkspace` deletes it.
   Exit 2 = block. Fail closed on internal errors. The root `config.yml`'s `guard` block (`GuardConfig`) adds
   `read-paths` (reads only) and `deny` rules; it is never read from a repo file, so a branch can't loosen the guard.
 - `src/claude-trust.ts` records Claude folder trust in `~/.claude.json` (`$CLAUDE_CONFIG_DIR` when set) for workspace

@@ -33,6 +33,15 @@ describe("file tools", () => {
     expect(check(tool("Write", { file_path: "/w/ws1/.claude/plans/p.md" }), ctx)).toContain("managed by overbridge");
   });
 
+  test("allows the workspace's own scratch folder, and no other workspace's", () => {
+    expect(check(tool("Write", { file_path: "/w/.overbridge/tmp/ws1/mob/security.json" }), ctx)).toBeUndefined();
+    expect(check(tool("Read", { file_path: "/w/.overbridge/tmp/ws1/mob/security.json" }), ctx)).toBeUndefined();
+    expect(check(bash("cat /w/.overbridge/tmp/ws1/mob/diff.patch"), ctx)).toBeUndefined();
+    expect(check(tool("Write", { file_path: "/w/.overbridge/tmp/ws2/x.json" }), ctx)).toContain("outside workspace ws1");
+    expect(check(tool("Read", { file_path: "/w/.overbridge/tmp/ws2/x.json" }), ctx)).toContain("outside workspace ws1");
+    expect(check(tool("Write", { file_path: "/w/.overbridge/state.json" }), ctx)).toContain("outside workspace ws1");
+  });
+
   test("blocks other workspaces", () => {
     expect(check(tool("Read", { file_path: "/w/ws2/app/x.ts" }), ctx)).toContain("outside workspace ws1");
     expect(check(tool("Grep", { path: "../../ws2" }), ctx)).toBeDefined();

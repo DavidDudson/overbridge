@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, realpathSync, renameSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, realpathSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,6 +55,17 @@ export function metaDir(): string {
   const legacy = join(root(), ".ws");
 
   if (!existsSync(dir) && existsSync(legacy)) renameSync(legacy, dir);
+
+  return dir;
+}
+
+/** Workspace `ws`'s scratch folder in the meta dir: the agent's `TMPDIR`, which the guard lets it read and write. */
+export const wsTmpPath = (ws: string): string => join(root(), ".overbridge", "tmp", ws);
+
+/** `wsTmpPath`, made private (0700) when it is missing. */
+export function ensureWsTmp(ws: string): string {
+  const dir = wsTmpPath(ws);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
 
   return dir;
 }

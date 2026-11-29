@@ -87,6 +87,8 @@ const PATH_TOKEN = /(?:^|[\s=:'"(<>])((?:~|\.\.|\/)[^\s'";|&()<>]*)/g;
 export function check(input: HookInput, ctx: GuardCtx): string | undefined {
   const rootPath = realPath(ctx.root);
   const wsPath = realPath(join(ctx.root, ctx.ws));
+  // the workspace's own scratch folder in the meta dir (its TMPDIR): the one place under the root, outside the workspace, it may use
+  const tmpPath = realPath(join(ctx.root, ".overbridge", "tmp", ctx.ws));
   const cwd = input.cwd ?? wsPath;
   const tool = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
@@ -98,7 +100,7 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
 
   // Under the root but outside this workspace. `read-paths` only ever relaxes reads, never writes.
   const foreign = (abs: string) =>
-    isInside(abs, rootPath) && !isInside(abs, wsPath) && !readable.some((dir) => isInside(abs, dir));
+    isInside(abs, rootPath) && !isInside(abs, wsPath) && !isInside(abs, tmpPath) && !readable.some((dir) => isInside(abs, dir));
 
   if (tool === UNREADABLE_TOOL) return stringField(ti, "reason") ?? "overbridge cannot read this agy tool call";
 
@@ -122,7 +124,7 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
       const abs = expand(p);
 
       if (WRITE_TOOLS.has(tool)) {
-        if (!isInside(abs, wsPath)) return `${tool} on ${abs} is outside workspace ${ctx.ws} (${wsPath})`;
+        if (!isInside(abs, wsPath) && !isInside(abs, tmpPath)) return `${tool} on ${abs} is outside workspace ${ctx.ws} (${wsPath})`;
 
         if (isInside(abs, join(wsPath, ".claude"))) return "workspace .claude config is managed by overbridge";
 
