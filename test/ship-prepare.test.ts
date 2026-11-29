@@ -3,11 +3,12 @@ import { type PrepareDeps, prepareShip } from "../src/ship-prepare";
 import type { RunResult } from "../src/util";
 
 const ok = (stdout = ""): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
-const bad = (): RunResult => ({ ok: false, code: 1, stdout: "", stderr: "" });
+const bad = (stderr = ""): RunResult => ({ ok: false, code: 1, stdout: "", stderr });
+const NO_PR = "no pull requests found for branch";
 
 function deps(over: { git?: Record<string, string>; gh?: Record<string, RunResult>; d?: Partial<PrepareDeps> } = {}): PrepareDeps {
   const git = new Map(Object.entries({ "branch --show-current": "feat/12-x", "status --porcelain": "", ...over.git }));
-  const gh = new Map(Object.entries({ "repo view": ok("ADMIN"), "pr view": bad(), ...over.gh }));
+  const gh = new Map(Object.entries({ "repo view": ok("ADMIN"), "pr view": bad(NO_PR), ...over.gh }));
 
   const find = <T>(m: Map<string, T>, line: string): T | undefined => {
     const key = [...m.keys()].find((k) => line.startsWith(k));
@@ -53,6 +54,7 @@ describe("prepareShip", () => {
       dirty: false,
       pr: null,
       reviewShipPr: true,
+      errors: [],
     });
   });
 
@@ -94,7 +96,16 @@ describe("prepareShip", () => {
     expect(p).toMatchObject({ pr, dirty: true, claimed: false, item: null });
   });
 
-  test("a PR reply that is not JSON is no PR", () => {
-    expect(prepareShip(deps({ gh: { "pr view": ok("nope") } })).pr).toBeNull();
+  test("a PR reply that is not JSON is no PR, and says so", () => {
+    const p = prepareShip(deps({ gh: { "pr view": ok("nope") } }));
+    expect(p.pr).toBeNull();
+    expect(p.errors).toEqual(["gh pr view printed something that is not JSON"]);
+  });
+
+  test("a failed gh read is reported, not read as no PR or no permission", () => {
+    const p = prepareShip(deps({ gh: { "pr view": bad("HTTP 401: bad credentials"), "repo view": bad("network down") } }));
+    expect(p.pr).toBeNull();
+    expect(p.own).toBe(false);
+    expect(p.errors).toEqual([expect.stringContaining("gh repo view failed"), expect.stringContaining("HTTP 401")]);
   });
 });

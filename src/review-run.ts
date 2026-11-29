@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { getRepo } from "./config";
@@ -74,8 +74,13 @@ export function reviewPlan(base: string | undefined, out: string | undefined): P
   const deps: PlanDeps = {
     git,
     gh: (args) => run(["gh", ...args], { cwd: dir }),
-    write: (file, text) => writeFileSync(file, text),
-    mkdir: (d) => void mkdirSync(d, { recursive: true }),
+    write: (file, text) => writeFileSync(file, text, { mode: 0o600 }),
+    mkdir: (d) => {
+      mkdirSync(d, { recursive: true, mode: 0o700 });
+
+      // a plan for the same commit reuses this folder: persona results from an earlier run must not reach the aggregate
+      for (const f of readdirSync(d)) if (f.endsWith(".json")) rmSync(join(d, f));
+    },
     tmp: process.env.TMPDIR || tmpdir(),
     builtIn: builtInPersonas(),
     local: localPersonas(join(dir, config.review.localDir)),

@@ -47,6 +47,21 @@ describe("verifyStack", () => {
     expect(headAt(f, "lower")).toBe(headAt(f, "origin/lower"));
   });
 
+  test("--fix reports a lower branch another worktree holds instead of claiming it moved", () => {
+    const f = world((x) => {
+      x.commit("l2.txt", "2\n", x.other);
+      x.git(["fetch", "-q"], x.other);
+      x.git(["checkout", "-q", "-b", "lower", "origin/lower"], x.other);
+      x.commit("l2.txt", "2\n", x.other);
+      x.git(["push", "-q", "origin", "lower"], x.other);
+    });
+
+    expect(f.git(["worktree", "add", `${f.dir}-held`, "lower"]).ok).toBe(true);
+    const r = verifyStack((a) => f.git(a), ["lower"], true);
+    expect(r.ok).toBe(false);
+    expect(r.layers[0]).toMatchObject({ applied: false, stop: expect.stringContaining("could not be moved") });
+  });
+
   test("a branch with no local copy is created from origin with --fix", () => {
     const f = world((x) => {
       x.git(["checkout", "-q", "main"]);

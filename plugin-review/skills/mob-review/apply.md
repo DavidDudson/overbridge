@@ -1,6 +1,6 @@
 ## Step 6: Apply the simple findings (own code only)
 
-**On your own code** (Step 1 ownership check), fix what is small and clear-cut, then report what you fixed. Waiting to be asked wastes a turn on changes the user would always approve.
+**On your own code** (the plan's `own`, Step 1), fix what is small and clear-cut, then report what you fixed. Waiting to be asked wastes a turn on changes the user would always approve.
 
 **On someone else's code, apply nothing.** Report and stop; editing another person's branch is theirs to invite. Say in one line that fixes were withheld because the branch isn't yours.
 

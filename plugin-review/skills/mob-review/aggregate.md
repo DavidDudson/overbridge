@@ -26,4 +26,6 @@ What it cannot judge stays here, applied to `findings` in this order:
 - **Someone else's code.** A nit stays only when it describes behaviour a user or production would notice (the command already dropped the style personas' nits; drop the rest that are style, `readonly`, simplifications or missing tests). Downgrade a `change-requested` to `nit` when no concrete production failure sits behind it (a standards deviation, a test-structure complaint, a missing test case), then apply the nit rule.
 - **Own code.** Keep nits: Step 6 fixes the small ones for free, and the author asked for the full read. Still downgrade a `change-requested` with no concrete production failure to `nit`.
 
+After triage, re-sort what is left: change-requested, then nit, then future, keeping panel order inside each tier (a downgrade moves a finding down a tier).
+
 Count what triage dropped or downgraded per persona for the Step 5 table.

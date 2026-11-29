@@ -769,7 +769,10 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
 
   const ci = raw.ci;
 
-  if (ci !== undefined && ci !== null) {
+  // a repo file's `ci: null` would drop a root layer's gates in the overlay, so it is refused too
+  if (!root && ci !== undefined) {
+    p.add("ci", "only allowed in the root config.yml, so a checked-out branch can't exempt its own failing checks from `overbridge ci wait`");
+  } else if (ci !== undefined && ci !== null) {
     if (!isRecord(ci)) p.add("ci", "expected a mapping with gates");
     else {
       p.unknownKeys(ci, CI_KEYS, "ci");

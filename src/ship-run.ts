@@ -8,7 +8,6 @@ import { loadRepoConfig } from "./project-config";
 import { prepareShip, type PreparedShip } from "./ship-prepare";
 import { readState } from "./state";
 import { localStacks, stackOf } from "./stack";
-import { stackVerifyBelow } from "./stack-verify-run";
 import { syncMain, type SyncResult } from "./sync-main";
 import { fail, run } from "./util";
 
@@ -52,5 +51,3 @@ export function syncMainRun(rebase: boolean): SyncResult {
     inProgress: () => ["MERGE_HEAD", "rebase-merge", "rebase-apply"].some((f) => existsSync(join(gitDir, f))),
   });
 }
-
-export { stackVerifyBelow };

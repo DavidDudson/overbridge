@@ -495,8 +495,6 @@ review:
   exclude: [pr-size]                   # skipped after selection
   local-dir: .overbridge/personas      # repo-local personas (this is the default)
   ship-pr: true                        # ship-pr runs mob-review before pushing and opening the PR (this is the default)
-ci:
-  gates: [policy-bot]                  # checks that wait for a person; `overbridge ci wait` does not wait on them
 ide: vscode           # vscode | zed | webstorm | none; or { name, link, github }
 ```
 
@@ -705,7 +703,7 @@ out, so move it up if it has to run.
 | `review.exclude` | `[]` | personas to skip, applied after selection |
 | `review.local-dir` | `.overbridge/personas` | repo-local personas, relative to the repo root |
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` on the committed branch and applies its fixes before it pushes and opens the PR. `false` skips that step |
-| `ci.gates` | `[]` | case-insensitive regexes of check names that wait for a person (a policy or approval bot). `overbridge ci wait` reports them but does not wait on them |
+| `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). `overbridge ci wait` reports them but does not wait on them |
 | `ide` | `$OVERBRIDGE_IDE`, then `$EDITOR` | `vscode`, `zed`, `webstorm` or `none`; the top panel's editor button opens the workspace folder. Unset or `none`, the button runs `$OVERBRIDGE_IDE` (an ide name or a command) or else `$EDITOR`; set those per user, not in the repo file. GUI editors only, as it is launched detached. The ide also sets the links agents write for file references (see [File links](#file-links)) |
 | `ide.link` | per ide | the editor link for a file reference, with `{path}` (absolute), `{line}`, `{relpath}`, `{owner}`, `{repo}` and `{sha}`; it needs `{path}` or `{relpath}`. Defaults: `zed://file{path}:{line}`, `vscode://file{path}:{line}`, `webstorm://open?file={path}&line={line}`, none for `none`. `{path}` already starts with `/` |
 | `ide.github` | `true` | add a GitHub permalink, `[↗](https://github.com/{owner}/{repo}/blob/{sha}/{relpath}#L{line})`, after the editor link |

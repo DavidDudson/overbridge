@@ -56,10 +56,10 @@ export function actionFor(git: Git, branch: string): Action {
 }
 
 /** Origin commits of `branch` with no equal patch locally; compares patches, so a rewritten branch still passes. */
-export function dropCount(git: Git, branch: string): number {
+export function dropCount(git: Git, branch: string): number | undefined {
   const r = git(["cherry", branch, `origin/${branch}`]);
 
-  return r.ok ? r.stdout.split("\n").filter((l) => l.startsWith("+")).length : 0;
+  return r.ok ? r.stdout.split("\n").filter((l) => l.startsWith("+")).length : undefined;
 }
 
 /** Verify `below` (every branch under the head, bottom first). With `fix`, create and fast-forward moves are applied. */
@@ -73,7 +73,7 @@ export function verifyStack(git: Git, below: readonly string[], fix: boolean): S
 
     if (action === Action.Diverged) {
       // the count tells a rewrite that kept every patch (drops 0) from one that lost work
-      result.drops = dropCount(git, branch);
+      result.drops = dropCount(git, branch) ?? 0;
       result.stop = `${branch} and origin/${branch} have diverged (${result.drops} origin commits have no equal patch locally): ask which side is right`;
     } else if (action === Action.Create || action === Action.FastForward) {
       if (fix) {
@@ -88,7 +88,10 @@ export function verifyStack(git: Git, below: readonly string[], fix: boolean): S
     result.applied = applied;
 
     if (!result.stop && action !== Action.NotPushed) {
-      result.drops = dropCount(git, branch);
+      const drops = dropCount(git, branch);
+
+      if (drops === undefined) result.stop = `could not compare ${branch} with origin/${branch}: git cherry failed`;
+      else result.drops = drops;
 
       if (result.drops > 0) result.stop = `pushing ${branch} would drop ${result.drops} commits from origin/${branch}`;
     }

@@ -41,7 +41,7 @@ export async function stackCommand(args: string[]): Promise<number> {
   const { values, positionals } = parse(args, STACK_USAGE);
 
   if (positionals.join(" ") !== "verify") throw new OverbridgeError(STACK_USAGE);
-  const { stackVerifyBelow } = await import("./ship-run");
+  const { stackVerifyBelow } = await import("./stack-verify-run");
   const result = stackVerifyBelow(values.fix === true, values.below?.split(",").filter(Boolean));
   console.log(JSON.stringify(result));
 

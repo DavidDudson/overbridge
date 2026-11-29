@@ -860,7 +860,8 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
 
   // a check that passed on exactly this content has nothing new to say; --force runs it anyway
   const meta = metaDir();
-  const tree = force ? undefined : worktreeTree(worktreePath(ws, repo));
+  // a command that reads another ref (`--changed origin/main`) can change its answer with the tree unchanged
+  const tree = force || READS_A_REF.test(command) ? undefined : worktreeTree(worktreePath(ws, repo));
 
   if (tree !== undefined && passedOn(readPasses(meta), repo, command, tree)) {
     log(`overbridge check: already passed on this exact tree, not running it again (--force runs it anyway): ${command}`);
@@ -875,6 +876,8 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
 
   return code;
 }
+
+const READS_A_REF = /\borigin\/|--(?:changed|base|since|related)\b|=origin\b/;
 
 /** Every claimed repo of `ws` for its class; `repo`'s config is already loaded, and a repo whose config fails to load is left out. */
 function claimContexts(ws: string, repo: string, config: ProjectConfig): ClaimContext[] {

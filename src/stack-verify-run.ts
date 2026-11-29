@@ -12,7 +12,10 @@ export function stackVerifyBelow(fix: boolean, below: string[] | undefined): Sta
   const layers = (repo ? stackOf(localStacks(repo), branch)?.layers.map((l) => l.branch) : undefined) ?? [];
   const lower = below ?? layers.slice(0, Math.max(layers.indexOf(branch), 0));
 
-  git(["fetch", "origin", "--quiet"]);
+  // a stale origin ref would make every later check pass against old data
+  const fetched = git(["fetch", "origin", "--quiet"]);
+
+  if (!fetched.ok) fail(`could not fetch origin, so the lower branches cannot be checked: ${fetched.stderr || "git fetch failed"}`);
 
   return verifyStack(git, lower, fix);
 }

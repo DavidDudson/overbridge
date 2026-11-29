@@ -18,7 +18,7 @@ One command computes the scope, once, to disk:
 overbridge review plan                    # add --base <ref> when the caller named a base
 ```
 
-It prints JSON and writes `diff.patch`, `files.txt`, `plan.json` and (with a PR) `copilot.jsonl` to `scope.dir`, which is keyed by branch and sha, so a re-review round never reads a stale patch. Its fields:
+`<SCRATCH>` in the other stage files means `scope.dir`. It prints JSON and writes `diff.patch`, `files.txt`, `plan.json` and (with a PR) `copilot.jsonl` to `scope.dir`, which is keyed by branch and sha, so a re-review round never reads a stale patch. Its fields:
 
 - `scope.base`: the ref every persona and `code-review` is told in place of `origin/main`: a named base, else the PR's base, else the branch below in the stack (the local branch, as it may not be pushed), else `origin/<default>`. The base branch's commits are its own PR's to review. `scope.mode` is `working-tree` for uncommitted work with no commits ahead.
 - `empty`: true means no changes. Report "no changes vs <base>" and stop.

@@ -145,6 +145,7 @@ describe("bash", () => {
     "gh api repos/o/r/pulls/7",
     "git commit -m 'wait for CI, then do gh pr merge by hand'",
     "overbridge ci wait app --pr 7",
+    "for n in 12 15 18; do gh pr view $n --json title; done",
     "for f in a b; do echo $f; done",
     "while read l; do echo $l; done < list",
     "gh stack init feat/auth",

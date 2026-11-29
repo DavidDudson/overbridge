@@ -1,6 +1,6 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type ChecksRead, ciWait, type CiWaitDeps, type CiWaitOptions, type CiWaitResult, exitCodeOf, gatesRegex, runIds, tailOf } from "./ci-wait";
+import { type ChecksRead, ciWait, type CiWaitDeps, type CiWaitOptions, type CiWaitResult, exitCodeOf, gatesRegex, RERUN_BUDGET, runIds, tailOf } from "./ci-wait";
 import { checksReport, type CheckRow, parseServedView, type PrChecksTarget } from "./pr-checks";
 import { call, startServer } from "./server-net";
 import { isRecord, run, type RunResult } from "./util";
@@ -130,7 +130,6 @@ export async function ciWaitMain(a: CiWaitArgs, out: (text: string) => void = (t
 
 /** `ci rerun`: rerun `check`'s failed job once, within the same budget `ci wait` uses. Resolves the exit code. */
 export async function ciRerunMain(target: PrChecksTarget, check: string, meta: string, out: (t: string) => void, gh: Runner = run): Promise<number> {
-  const { RERUN_BUDGET } = await import("./ci-wait");
   const read = await readCheckRows(target, gh);
 
   if ("error" in read) {

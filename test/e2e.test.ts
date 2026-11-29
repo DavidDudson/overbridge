@@ -676,6 +676,29 @@ describe("check queue", () => {
     }
   }, CHECK_TEST_MS);
 
+  test("a check that reads another ref is not skipped on an unchanged tree", () => {
+    config();
+    const log = join(tmp, "tree-ref.log");
+    const ref = [...script("tree-ref", `echo ran >> ${log}`), "origin/main"];
+
+    expect(check(["app", ...ref]).code).toBe(0);
+    expect(check(["app", ...ref]).code).toBe(0);
+    expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(2);
+  }, CHECK_TEST_MS);
+
+  test("a failing check is never recorded as a pass", () => {
+    config();
+    const log = join(tmp, "tree-fail.log");
+    const failing = script("tree-fail", `echo ran >> ${log}; exit 1`);
+    const first = check(["app", ...failing]);
+    const second = check(["app", ...failing]);
+
+    expect(first.code).not.toBe(0);
+    expect(second.code).not.toBe(0);
+    expect(second.err).not.toContain("already passed");
+    expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(2);
+  }, CHECK_TEST_MS);
+
   test("a check whose own passing runs were quick skips the queue", async () => {
     config("  max-parallel: 1\n", 10);
     const log = join(tmp, "skip.log");

@@ -189,7 +189,8 @@ export function aggregate(input: AggregateInput): Aggregate {
         continue;
       }
 
-      if (inline.some((c) => c.path === f.file && near(c.line, f.line))) {
+      // a Copilot comment near a blocking finding may be about something else (or already resolved): only softer findings are dropped
+      if (f.severity !== Severity.ChangeRequested && inline.some((c) => c.path === f.file && near(c.line, f.line))) {
         bump(dropped.copilot, r.name);
         continue;
       }
@@ -258,7 +259,7 @@ function table(plan: PlanLike | undefined, results: readonly PersonaResult[], fi
             ? "ran (clean)"
             : "ran";
 
-    rows.push([name, ...[Severity.ChangeRequested, Severity.Nit, Severity.Future].map((s) => String(count(findings, name, s))), status]);
+    rows.push([name, ...SEVERITIES.map((s) => String(count(findings, name, s))), status]);
   }
 
   for (const s of plan?.skipped ?? []) rows.push([s.name, "—", "—", "—", `skipped (${s.reason})`]);

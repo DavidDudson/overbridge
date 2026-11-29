@@ -51,7 +51,6 @@ export function syncMain(defaultBranch: string, rebase: boolean, deps: SyncDeps)
   if (git("status", "--porcelain", "--untracked-files=no").stdout !== "") return refuse("the working tree has uncommitted changes");
 
   if (deps.stackLayers(branch) > 1) return refuse("the branch is in a gh stack: use gh stack sync, which cascades through every layer");
-  git("config", "rerere.enabled", "true");
   const fetched = git("fetch", "origin", defaultBranch);
 
   if (!fetched.ok) return refuse(`could not fetch origin ${defaultBranch}: ${fetched.stderr}`);
@@ -63,9 +62,12 @@ export function syncMain(defaultBranch: string, rebase: boolean, deps: SyncDeps)
 
   if (rebase) {
     backup = `${branch}-pre-rebase-backup`;
-    git("branch", "-f", backup, "HEAD");
-    result = git("rebase", `origin/${defaultBranch}`);
-  } else result = git("merge", "--no-edit", `origin/${defaultBranch}`);
+    const saved = git("branch", "-f", backup, "HEAD");
+
+    // no backup, no rewrite: the old tip must stay recoverable
+    if (!saved.ok) return { ...refuse(`could not make ${backup}: ${saved.stderr}`), behind };
+    result = git("-c", "rerere.enabled=true", "rebase", `origin/${defaultBranch}`);
+  } else result = git("-c", "rerere.enabled=true", "merge", "--no-edit", `origin/${defaultBranch}`);
 
   const done: SyncResult = { status: rebase ? Status.Rebased : Status.Merged, defaultBranch, behind };
 

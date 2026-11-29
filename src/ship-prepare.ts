@@ -26,6 +26,8 @@ export interface PreparedShip {
   pr: { number: number; url: string; isDraft: boolean; baseRefName: string } | null;
   /** `review.ship-pr`: whether the panel runs before the push. */
   reviewShipPr: boolean;
+  /** Reads that failed (git, gh), so a blank field is not mistaken for a real answer. Empty when every read worked. */
+  errors: string[];
 }
 
 export interface PrepareDeps {
@@ -43,20 +45,43 @@ export interface PrepareDeps {
 
 const isPr = (v: unknown): v is NonNullable<PreparedShip["pr"]> => isRecord(v) && "number" in v && "url" in v && "isDraft" in v && "baseRefName" in v;
 
-function readPr(r: RunResult): PreparedShip["pr"] {
-  if (!r.ok || !r.stdout) return null;
+/** `gh pr view` says this, with a failing exit, when the branch has no PR yet: that is an answer, not a failure. */
+const NO_PR = /no pull requests? found/i;
+
+function readPr(r: RunResult, errors: string[]): PreparedShip["pr"] {
+  if (!r.ok) {
+    if (!NO_PR.test(r.stderr)) errors.push(`gh pr view failed, so the PR is unknown: ${r.stderr || `exit ${r.code}`}`);
+
+    return null;
+  }
+
+  if (!r.stdout) return null;
 
   try {
     const v: unknown = JSON.parse(r.stdout);
 
-    return isPr(v) ? v : null;
+    if (isPr(v)) return v;
+    errors.push("gh pr view printed something that is not a PR");
+
+    return null;
   } catch {
+    errors.push("gh pr view printed something that is not JSON");
+
     return null;
   }
 }
 
 export function prepareShip(deps: PrepareDeps): PreparedShip {
-  const git = (...args: string[]) => deps.git(args).stdout;
+  const errors: string[] = [];
+
+  const git = (...args: string[]) => {
+    const r = deps.git(args);
+
+    if (!r.ok) errors.push(`git ${args[0]} failed: ${r.stderr || `exit ${r.code}`}`);
+
+    return r.stdout;
+  };
+
   const name = git("branch", "--show-current");
   const branch = name === "" ? null : name;
   const layers = branch ? (deps.stackOf(branch) ?? null) : null;
@@ -64,7 +89,10 @@ export function prepareShip(deps: PrepareDeps): PreparedShip {
   const stack = layers && layers.length > 1 ? layers : null;
   const stackBase = stack && at > 0 ? (stack[at - 1] ?? null) : null;
   const base = stackBase ?? `origin/${deps.defaultBranch}`;
-  const permission = deps.gh(["repo", "view", "--json", "viewerPermission", "--jq", ".viewerPermission"]).stdout;
+  const viewed = deps.gh(["repo", "view", "--json", "viewerPermission", "--jq", ".viewerPermission"]);
+  const permission = viewed.stdout;
+
+  if (!viewed.ok) errors.push(`gh repo view failed, so ownership is unknown: ${viewed.stderr || `exit ${viewed.code}`}`);
   const id = branch ? deps.itemFromBranch(branch) : undefined;
 
   const ahead = git("log", "--format=%h%x09%s", `${base}..HEAD`)
@@ -90,7 +118,8 @@ export function prepareShip(deps: PrepareDeps): PreparedShip {
     item: id === undefined ? null : { id, title: deps.itemTitle(id) ?? null, url: deps.itemLink(id) },
     ahead,
     dirty: git("status", "--porcelain") !== "",
-    pr: readPr(deps.gh(["pr", "view", "--json", "number,url,isDraft,baseRefName"])),
+    pr: readPr(deps.gh(["pr", "view", "--json", "number,url,isDraft,baseRefName"]), errors),
     reviewShipPr: deps.reviewShipPr,
+    errors,
   };
 }

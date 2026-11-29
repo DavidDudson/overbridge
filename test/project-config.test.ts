@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { errorMessage } from "../src/util";
-import { defaultConfig, getConfigValue, loadRepoConfig, parseConfig, suggest } from "../src/project-config";
+import { defaultConfig, getConfigValue, loadRepoConfig, parseConfig, suggest, validateConfig } from "../src/project-config";
 
 const err = (yaml: string): string => {
   try {
@@ -203,5 +203,19 @@ describe("worklist-scope", () => {
   });
   test("rejects an unknown scope", () => {
     expect(() => parseConfig(pm("  worklist-scope: everyone\n"))).toThrow("worklist-scope");
+  });
+});
+
+describe("ci config", () => {
+  test("gates come from the root config only", () => {
+    expect(validateConfig({ ci: { gates: ["policy"] } }, "config.yml", { root: true }).ci.gates).toEqual(["policy"]);
+    expect(() => validateConfig({ ci: { gates: ["policy"] } }, "overbridge.yml")).toThrow(/only allowed in the root config/);
+    expect(() => validateConfig({ ci: null }, "overbridge.yml")).toThrow(/only allowed in the root config/);
+  });
+
+  test("rejects a bad regex, a non-mapping and unknown keys", () => {
+    expect(() => validateConfig({ ci: { gates: ["("] } }, "config.yml", { root: true })).toThrow(/not a valid regular expression/);
+    expect(() => validateConfig({ ci: "x" }, "config.yml", { root: true })).toThrow(/expected a mapping/);
+    expect(() => validateConfig({ ci: { nope: 1 } }, "config.yml", { root: true })).toThrow(/nope/);
   });
 });
