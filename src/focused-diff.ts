@@ -3,7 +3,7 @@
  * a block it cannot prove is noise is shown. The lexer is language-agnostic, so it never fails to parse.
  */
 
-import { isDocsFile, isMirrorFile, mirrorKeys, modifiersOnly, norm, renamePairs, threadedKey, type Token } from "./focused-rules";
+import { isDocsFile, isMirrorFile, mirrorKeys, modifiersOnly, normalizeKey, renamePairs, threadedKey, type Token } from "./focused-rules";
 
 export enum Noise {
   Format = "format",
@@ -69,10 +69,10 @@ export interface Change {
   removed: string[];
   added: string[];
   noise?: Noise;
-  /** A noise block that `hideImports` removes from every view: no marker, no count in the summary. */
+  /** A noise block that `hideImports` removes from every view without a trace: no marker, no count in the summary. */
   silent?: boolean;
   /** What the difftastic tokens say changed, for the cross-block kinds. Set only with facts. */
-  tokens?: { removed: Token[]; added: Token[]; kept: boolean };
+  tokens?: { removed: Token[]; added: Token[]; paired: boolean };
   /** A short detail for the marker (`count→total`). */
   note?: string;
   /** Lines the syntax-aware differ says only changed in layout, left out of `removed` and `added`. */
@@ -498,22 +498,25 @@ function analyzeHunk(file: FileDiff, hunk: Hunk, lang: Lang, removedPool: Pool, 
     const wholeFile = file.status === "added" || file.status === "deleted";
     let noise = wholeFile ? undefined : (facts && factsVerdict(facts, removedLines, addedLines)) ?? classify(removed, added, lines[i]?.text ?? "", seen, lang, removedPool, addedPool, !facts);
 
+    const tokensFor = (gone: readonly DiffLine[], came: readonly DiffLine[]) => ({
+      removed: gone.flatMap((l) => facts?.oldTokens?.get(l.no) ?? []),
+      added: came.flatMap((l) => facts?.newTokens?.get(l.no) ?? []),
+      paired: removedLines.length > 0 && addedLines.length > 0,
+    });
+
     if (facts?.oldTokens && facts.newTokens && !wholeFile) {
-      const gone = removedLines.flatMap((l) => facts.oldTokens?.get(l.no) ?? []);
-      const came = addedLines.flatMap((l) => facts.newTokens?.get(l.no) ?? []);
+      change.tokens = tokensFor(removedLines, addedLines);
 
-      change.tokens = { removed: gone, added: came, kept: removedLines.length > 0 && addedLines.length > 0 };
-
-      if (!noise && modifiersOnly(gone, came)) noise = Noise.Modifiers;
+      if (!noise && modifiersOnly(change.tokens.removed, change.tokens.added)) noise = Noise.Modifiers;
     }
 
     if (hideImports && !wholeFile && lang.imports) {
-      const goneRemoved = importLines(removed, seen, lang);
-      const goneAdded = importLines(added, seen, lang);
+      const removedImports = importLines(removed, seen, lang);
+      const addedImports = importLines(added, seen, lang);
 
-      if (noise === Noise.Imports || (noise === undefined && (goneRemoved.size || goneAdded.size))) {
+      if (noise === Noise.Imports || (noise === undefined && (removedImports.size || addedImports.size))) {
         // keep only what is not an import; with nothing left the whole block is silent
-        const rest = { removed: removedLines.filter((_, n) => !goneRemoved.has(n)), added: addedLines.filter((_, n) => !goneAdded.has(n)) };
+        const rest = { removed: removedLines.filter((_, n) => !removedImports.has(n)), added: addedLines.filter((_, n) => !addedImports.has(n)) };
         const left = nonBlank([...rest.removed, ...rest.added].map((l) => l.text));
 
         if (!left.length) {
@@ -527,7 +530,12 @@ function analyzeHunk(file: FileDiff, hunk: Hunk, lang: Lang, removedPool: Pool, 
         if (noise === undefined) {
           change.removed = rest.removed.map((l) => l.text);
           change.added = rest.added.map((l) => l.text);
-          trimLayoutIfFacts(change, rest.removed, rest.added, facts);
+
+          if (facts) trimLayout(change, rest.removed, rest.added, facts);
+
+          // the tokens follow the lines that stay, so the cross-block rules never see an import
+          if (change.tokens) change.tokens = tokensFor(rest.removed, rest.added);
+
           parts.push(change);
           seen.push(...added);
           continue;
@@ -598,10 +606,6 @@ function onlyComments(real: readonly string[], before: readonly string[], lang: 
   return real.every((l) => (starOk && STAR_LINE.test(l.trim()) && !DIRECTIVE.test(l.trim())) || (lang.comment.test(l.trim()) && commentOnly(l, lang)));
 }
 
-const trimLayoutIfFacts = (change: Change, removed: readonly DiffLine[], added: readonly DiffLine[], facts: FileFacts | undefined) => {
-  if (facts) trimLayout(change, removed, added, facts);
-};
-
 /** Drops from a signal block the lines the syntax-aware differ did not report: they only changed in layout. */
 function trimLayout(change: Change, removed: readonly DiffLine[], added: readonly DiffLine[], facts: FileFacts) {
   const keepRemoved = removed.filter((l) => facts.oldChanged.has(l.no));
@@ -654,9 +658,11 @@ export function analyze(files: FileDiff[], options: FocusOptions = {}): Analyzed
 }
 
 
-/** Signal blocks that carry difftastic tokens, with where they are. */
-function tokenBlocks(files: readonly AnalyzedFile[]): Change[] {
-  return files.flatMap((f) => (f.noise || f.status !== "modified" ? [] : changes(f).filter((c) => isSignal(c) && c.tokens)));
+type TokenChange = Change & { tokens: NonNullable<Change["tokens"]> };
+
+/** Signal blocks that carry difftastic tokens. */
+function tokenBlocks(files: readonly AnalyzedFile[]): TokenChange[] {
+  return files.flatMap((f) => (f.noise || f.status !== "modified" ? [] : changes(f).filter((c): c is TokenChange => isSignal(c) && !!c.tokens)));
 }
 
 const RENAME_MIN_USES = 3;
@@ -670,31 +676,27 @@ function hideBlock(c: Change, kind: Noise, note: string, keep: ReadonlySet<Noise
   c.note = note;
 }
 
-/**
- * The kinds that need the whole diff to be proven, all from difftastic's changed tokens: a rename must be one
- * consistent name change (the old name in no added line, the new in no removed one, at least three uses), a threaded
- * edit repeats elsewhere (the first stays shown), and a mirror restates a setting another changed file names.
- */
+/** Marks the kinds that need the whole diff to be proven, from difftastic's changed tokens. */
 function crossBlock(files: AnalyzedFile[], keep: ReadonlySet<Noise>): AnalyzedFile[] {
   const blocks = tokenBlocks(files);
 
   if (!blocks.length) return files;
 
-  const addedText = new Set(blocks.flatMap((c) => c.tokens!.added.map((t) => t.text)));
-  const removedText = new Set(blocks.flatMap((c) => c.tokens!.removed.map((t) => t.text)));
+  const addedText = new Set(blocks.flatMap((c) => c.tokens.added.map((t) => t.text)));
+  const removedText = new Set(blocks.flatMap((c) => c.tokens.removed.map((t) => t.text)));
   const uses = new Map<string, number>();
   const target = new Map<string, Set<string>>();
   const source = new Map<string, Set<string>>();
-  const pairsOf = new Map<Change, Map<string, string>>();
+  const pairsOf = new Map<TokenChange, Map<string, string>>();
 
   for (const c of blocks) {
-    const pairs = renamePairs(c.tokens!.removed, c.tokens!.added);
+    const pairs = renamePairs(c.tokens.removed, c.tokens.added);
 
     if (!pairs) continue;
 
     pairsOf.set(c, pairs);
 
-    for (const t of c.tokens!.removed) uses.set(t.text, (uses.get(t.text) ?? 0) + 1);
+    for (const t of c.tokens.removed) uses.set(t.text, (uses.get(t.text) ?? 0) + 1);
 
     for (const [from, to] of pairs) {
       target.set(from, (target.get(from) ?? new Set()).add(to));
@@ -713,7 +715,7 @@ function crossBlock(files: AnalyzedFile[], keep: ReadonlySet<Noise>): AnalyzedFi
   for (const c of blocks) {
     if (c.noise) continue;
 
-    const key = threadedKey(c.tokens!.removed, c.tokens!.added, c.tokens!.kept);
+    const key = threadedKey(c.tokens.removed, c.tokens.added, c.tokens.paired);
 
     if (key) threaded.set(key, [...(threaded.get(key) ?? []), c]);
   }
@@ -722,7 +724,7 @@ function crossBlock(files: AnalyzedFile[], keep: ReadonlySet<Noise>): AnalyzedFi
     if (group.length >= THREADED_MIN) for (const c of group.slice(1)) hideBlock(c, Noise.Threaded, `${key} (as above)`, keep);
   }
 
-  const elsewhere = norm(files.flatMap((f) => (f.noise || isMirrorFile(f.path) ? [] : changes(f).flatMap((c) => (c.tokens ? [...c.tokens.removed, ...c.tokens.added].map((t) => t.text) : [])))).join(" "));
+  const elsewhere = new Set(files.flatMap((f) => (f.noise || isMirrorFile(f.path) ? [] : changes(f).flatMap((c) => (c.tokens ? [...c.tokens.removed, ...c.tokens.added].map((t) => normalizeKey(t.text)) : [])))));
 
   for (const f of files) {
     if (f.noise || !isMirrorFile(f.path)) continue;
@@ -730,7 +732,7 @@ function crossBlock(files: AnalyzedFile[], keep: ReadonlySet<Noise>): AnalyzedFi
     for (const c of changes(f)) {
       const keys = c.tokens && !c.noise ? mirrorKeys([...c.tokens.removed, ...c.tokens.added]) : undefined;
 
-      if (keys?.every((k) => k.length >= 3 && elsewhere.includes(k))) hideBlock(c, Noise.Mirrors, keys.slice(0, 3).join(" "), keep);
+      if (keys?.every((k) => k.length >= 3 && elsewhere.has(k))) hideBlock(c, Noise.Mirrors, keys.slice(0, 3).join(" "), keep);
     }
   }
 
@@ -866,7 +868,7 @@ function renderHunk(hunk: AnalyzedHunk, context = CONTEXT_LINES): string[] {
 
       for (const l of [...head, ...tail]) out.push(` ${noCr(l)}`);
     } else if (p.silent) {
-      // hidden without a trace
+      return;
     } else if (p.noise) {
       out.push(`${DIM} ${marker(p, p.noise)}${RESET}`);
     } else {
@@ -1054,7 +1056,7 @@ export function sideRows(f: AnalyzedFile, maxWhole = MAX_WHOLE_FILE_LINES, conte
 
         for (const l of [...head, ...tail]) rows.push({ left: { text: noCr(l), removed: false }, right: { text: noCr(l), added: false } });
       } else if (p.silent) {
-        // hidden without a trace
+        return;
       } else if (p.noise) {
         rows.push({ note: marker(p, p.noise) });
       } else {

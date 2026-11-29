@@ -53,8 +53,8 @@ export function modifiersOnly(removed: readonly Token[], added: readonly Token[]
  * A pure insertion or deletion within lines that otherwise stay (a new argument at a call site): `+, target`.
  * The run must name or hold something, since a lone comma or bracket says nothing.
  */
-export function threadedKey(removed: readonly Token[], added: readonly Token[], keptLine: boolean): string | undefined {
-  if (!keptLine || (removed.length > 0) === (added.length > 0)) return undefined;
+export function threadedKey(removed: readonly Token[], added: readonly Token[], paired: boolean): string | undefined {
+  if (!paired || (removed.length > 0) === (added.length > 0)) return undefined;
 
   const run = removed.length ? removed : added;
 
@@ -66,7 +66,7 @@ export function threadedKey(removed: readonly Token[], added: readonly Token[], 
 /** Keys that describe any field, so a schema line carrying only these says nothing about which setting it is. */
 const GENERIC = new Set(["description", "type", "default", "items", "properties", "required", "enum", "minimum", "maximum", "minlength", "maxlength", "pattern", "format", "title", "additionalproperties", "oneof", "anyof", "allof", "const", "examples", "string", "integer", "number", "boolean", "array", "object"]);
 
-export const norm = (s: string) => [...s.toLowerCase()].filter((c) => isWordChar(c) && c !== "_" && c !== "$").join("");
+export const normalizeKey = (s: string) => [...s.toLowerCase()].filter((c) => isWordChar(c) && c !== "_" && c !== "$").join("");
 
 /** The setting names a schema or example block touches: its words, less generic schema words and prose. Undefined when none is left. */
 export function mirrorKeys(tokens: readonly Token[]): string[] | undefined {
@@ -79,13 +79,11 @@ export function mirrorKeys(tokens: readonly Token[]): string[] | undefined {
 
     if (text.includes(" ") || GENERIC.has(text.toLowerCase()) || !isNaN(Number(text)) || text === "") continue;
 
-    keys.push(norm(text));
+    keys.push(normalizeKey(text));
   }
 
   return keys.length ? keys : undefined;
 }
-
-const MIRROR_EXT = new Set(["json", "yml", "yaml", "toml"]);
 
 const extOf = (path: string) => path.slice(path.lastIndexOf(".") + 1).toLowerCase();
 
@@ -95,18 +93,20 @@ const baseOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 export function isMirrorFile(path: string): boolean {
   const base = baseOf(path).toLowerCase();
 
-  return [".schema.", ".example.", ".sample."].some((m) => base.includes(m)) || (base.includes("schema") && MIRROR_EXT.has(extOf(path)));
+  return [".schema.", ".example.", ".sample."].some((m) => base.includes(m));
 }
 
-const DOCS_EXT = new Set(["md", "mdx", "markdown", "rst", "txt", "adoc"]);
+const DOCS_EXT = new Set(["md", "mdx", "markdown", "rst", "adoc"]);
 
-const INSTRUCTION_FILES = new Set(["claude.md", "agents.md", "skill.md", "gemini.md"]);
+const INSTRUCTION_FILES = new Set(["claude.md", "agents.md", "skill.md", "gemini.md", "copilot-instructions.md"]);
 
-const INSTRUCTION_DIRS = new Set(["skills", ".claude", ".agents", ".cursor", "prompt", "prompts"]);
+const INSTRUCTION_DIRS = new Set(["skills", ".claude", ".agents", ".cursor", "prompt", "prompts", "commands", "agents", "rules"]);
 
 /** Files that tell an agent what to do are behaviour, not documentation, so they never count as docs. */
 export function isDocsFile(path: string): boolean {
-  if (!DOCS_EXT.has(extOf(path)) || INSTRUCTION_FILES.has(baseOf(path).toLowerCase())) return false;
+  const base = baseOf(path).toLowerCase();
+
+  if (!DOCS_EXT.has(extOf(path)) || INSTRUCTION_FILES.has(base) || base.endsWith(".instructions.md") || base.startsWith("claude.")) return false;
 
   return !path.split("/").slice(0, -1).some((d) => INSTRUCTION_DIRS.has(d.toLowerCase()));
 }

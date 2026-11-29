@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { analyze, focusedDiff, importTarget, Noise, parseDiff } from "../src/focused-diff";
+import { analyze, focusedDiff, importTarget, Noise, parseDiff, sideRows } from "../src/focused-diff";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -294,5 +294,16 @@ describe("hideImports", () => {
     const files = analyze(parseDiff(hunkDiff("a.ts", ['+import c from "c";', " export const x = 1;"])), opts);
 
     expect(files[0]!.hunks[0]!.parts.some((p) => !p.context && p.silent && p.noise === Noise.Imports)).toBe(true);
+  });
+});
+
+describe("hideImports in the side-by-side rows", () => {
+  test("an imports-only file has no rows and a mixed block shows no import row", () => {
+    const only = analyze(parseDiff(hunkDiff("a.ts", ['+import c from "c";', " export const x = 1;"])), { hideImports: true });
+    const mixed = analyze(parseDiff(hunkDiff("a.ts", [" k();", '+import z from "z";', "-const y = 1;", "+const y = 2;", " end();"])), { hideImports: true });
+
+    expect(sideRows(only[0]!)).toEqual([]);
+    expect(JSON.stringify(sideRows(mixed[0]!))).not.toContain("import z");
+    expect(JSON.stringify(sideRows(mixed[0]!))).toContain("const y = 2;");
   });
 });
