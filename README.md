@@ -507,10 +507,15 @@ Where it applies:
 
 ### Check queue
 
-`overbridge check [repo] [--ws name] [--timeout-seconds n] -- <cmd>` runs a heavy command, such as lint, typecheck,
+`overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>` runs a heavy command, such as lint, typecheck,
 test or build, in queue order across every workspace. Several run at once while the machine's CPU and load leave room. The skills send the repo's `commands.lint`,
 `typecheck`, `test`, and `build` through it. The repo defaults to the one the current directory is in, then to the
 workspace's only repo.
+
+**Repeat runs.** A command that passed on exactly this content (HEAD plus every change, untracked files included) is not
+run again: `overbridge check` prints that and exits 0, with no queue wait. Any change to the tree, or `--force`, runs it. Passes live
+in `.overbridge/check-passes.json`, keyed by repo and exact command. A command that reads something outside the tree (a
+`--base` ref that moved, the network) can pass on one run and fail on the next with the same tree, so pass `--force` for that one.
 
 **Scope.** CI runs the full suite, so a check runs only what the branch changed. `overbridge check` refuses (exit 1)
 `nx run-many` with no `-p`/`--projects`, with more than `max-projects` of them, or with a `*` or `tag:` pattern;

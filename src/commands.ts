@@ -15,6 +15,8 @@ import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
+import { passedOn, readPasses, recordPass } from "./check-pass";
+import { worktreeTree } from "./turn-snapshot";
 import { barePath, currentWorkspace, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
@@ -816,7 +818,7 @@ export function shell(repo: string, cmd: string[], wsOpt?: string) {
  * `overbridge check [repo] -- <cmd>`: run `cmd` in the repo's dev shell through the shared check queue. The repo
  * defaults to the one the cwd is in, then to the workspace's only repo.
  */
-export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number): Promise<number> {
+export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false): Promise<number> {
   const ws = requireWs(wsOpt);
   const repos = Object.keys(getWorkspace(readState(), ws).repos);
   const here = repoOf(process.cwd());
@@ -856,7 +858,22 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     who.icon = cls.icon;
   }
 
-  return runCheck(inv, who, settings);
+  // a check that passed on exactly this content has nothing new to say; --force runs it anyway
+  const meta = metaDir();
+  const tree = force ? undefined : worktreeTree(worktreePath(ws, repo));
+
+  if (tree !== undefined && passedOn(readPasses(meta), repo, command, tree)) {
+    log(`overbridge check: already passed on this exact tree, not running it again (--force runs it anyway): ${command}`);
+
+    return 0;
+  }
+
+  const code = await runCheck(inv, who, settings);
+
+  // the tree is read before the run, so a check that edits files (a formatter) records nothing for content it did not see
+  if (code === 0 && tree !== undefined) recordPass(meta, repo, command, tree);
+
+  return code;
 }
 
 /** Every claimed repo of `ws` for its class; `repo`'s config is already loaded, and a repo whose config fails to load is left out. */

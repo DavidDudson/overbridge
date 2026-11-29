@@ -54,6 +54,11 @@ const BASH_RULES: [RegExp, string][] = [
   ],
   [/\bgh\s+pr\s+checkout\b/, "use `overbridge checkout <repo> #<number>` so the PR is claimed for this workspace"],
   [
+    // a loop keyword in command position (so a commit message saying "wait for it" never matches), a `do` somewhere, and a gh read or run after it
+    new RegExp(CMD + String.raw`(?:for\s+\S+\s+in|while|until)\b(?=[\s\S]*\bdo\b)[\s\S]*\bgh\s+(?:pr|api|run)\b`),
+    "do not poll GitHub in a shell loop: `overbridge ci wait <repo> --pr <n>` waits for the checks and reruns flakes, and `overbridge pr-checks` reads them once",
+  ],
+  [
     new RegExp(GH_STACK + String.raw`checkout\b`),
     "use `overbridge checkout <repo> #<pr>`; it claims the whole stack and runs `gh stack checkout` for stacked PRs",
   ],

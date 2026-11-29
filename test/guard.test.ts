@@ -108,6 +108,11 @@ describe("bash", () => {
     "gh stack --repo x merge",
     "gs --foo link 1 2",
     "gh stack --foo checkout 42",
+    "for i in 1 2 3; do gh pr checks 7; sleep 30; done",
+    "while true; do gh run view 1 | grep -q done && break; sleep 20; done",
+    "until gh pr view 7 --json mergeable | grep -q MERGEABLE; do sleep 10; done",
+    "cd app && for n in $(seq 20); do gh api repos/o/r/pulls/7; sleep 5; done",
+    "while :\ndo\n  gh pr checks 7\n  sleep 30\ndone",
   ])("blocks: %s", (cmd) => {
     expect(check(bash(cmd), ctx)).toBeDefined();
   });
@@ -135,6 +140,13 @@ describe("bash", () => {
     "ls /nix/store",
     "cd ..",
     "bun test ./test",
+    "gh pr checks 7",
+    "gh pr view 7 --json mergeable",
+    "gh api repos/o/r/pulls/7",
+    "git commit -m 'wait for CI, then do gh pr merge by hand'",
+    "overbridge ci wait app --pr 7",
+    "for f in a b; do echo $f; done",
+    "while read l; do echo $l; done < list",
     "gh stack init feat/auth",
     "gh stack add feat/api",
     "gh stack up",

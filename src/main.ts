@@ -136,7 +136,7 @@ Workspaces
   overbridge add <repo> [--ws name]             add a repo worktree to a workspace
   overbridge shell <repo> [--ws name] -- <cmd>  run a command in the repo's dev shell (its shell key in
                                         overbridge.yml); as it is when the repo has none
-  overbridge check [repo] [--ws name] [--timeout-seconds n] -- <cmd>
+  overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>
                                         run a heavy command (lint, typecheck, test, build) in the repo's
                                         dev shell, queued across workspaces, several at once while the load allows;
                                         killed on timeout or when it stops using CPU (check-queue in overbridge.yml)
@@ -814,8 +814,8 @@ async function main(argv: string[]): Promise<number> {
     case "check": {
       // everything after `--` belongs to the child: never parse its flags
       const cut = rest.indexOf("--");
-      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] -- <cmd>...";
-      const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), { ...ws, "timeout-seconds": { type: "string" } });
+      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>...";
+      const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), { ...ws, "timeout-seconds": { type: "string" }, force: { type: "boolean" } });
 
       if (positionals.length > 1 || cut < 0 || cut === rest.length - 1) throw new OverbridgeError(usage);
       const timeout = values["timeout-seconds"];
@@ -824,7 +824,7 @@ async function main(argv: string[]): Promise<number> {
       if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1))
         throw new OverbridgeError(`--timeout-seconds expects a whole number of seconds above 0 (got '${timeout}')\n${usage}`);
 
-      return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds);
+      return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force);
     }
 
     case "guard":
