@@ -31,7 +31,7 @@ import { agentOf, type Claim, claimOwner, type ReboundFrom, getWorkspace, isIceb
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
 import { errorMessage, exec, fail, isRecord, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
-import { type AgentLaunch, layerLaunch } from "./agent-launch";
+import { type AgentLaunch, CODE_MODE_ENV, codeModeDefault, layerLaunch } from "./agent-launch";
 import { clearLauncher, ancestry, descendants, stopLauncherProcs, RELAUNCH_SIGNAL, relaunchExtra, takeRelaunchRequest, writeLauncher } from "./agent-supervisor";
 import { listEnvProcs, listProcs, pidAlive, pidsAlive, readProc } from "./proc";
 import { constants } from "node:os";
@@ -737,12 +737,14 @@ function agentInvocation(ws: string, extra: string[]) {
   const args = [...launch.args, ...extra];
   const argv = isAgy ? agyArgs(args) : workspaceClaudeArgs(ws, cwd === wsDir(ws) ? scaffoldPlugins() : workspaceSettingsPath(ws), args);
   const inv = shellInvocation(only ?? "", only ? worktreePath(ws, only) : wsDir(ws), spec, argv, cwd);
+  // Code Mode is a Claude Code setting; the launch layers and the shell's env override this default
+  const agentEnv: Record<string, string> = isAgy ? {} : codeModeDefault();
   mkdirSync(dirname(agentShellFile(ws)), { recursive: true });
 
   if (spec && only) writeFileSync(agentShellFile(ws), only);
   else rmSync(agentShellFile(ws), { force: true });
 
-  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...inv.env, ...launch.env, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root() } };
+  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...agentEnv, ...inv.env, ...launch.env, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root() } };
 }
 
 /**
@@ -757,6 +759,13 @@ export const orchestrationArgs = (settings: string, extra: readonly string[]) =>
   ...extra,
 ];
 
+/** The root config's Code Mode setting for Claude, the only `agent-launch` env the orchestrator honors. */
+const rootCodeMode = (): Record<string, string> => {
+  const v = loadRootLayers().agentLaunch[AgentKind.Claude]?.env[CODE_MODE_ENV];
+
+  return v === undefined ? {} : { [CODE_MODE_ENV]: v };
+};
+
 /**
  * Run an orchestration tab's Claude in its folder, with the agent-state hooks, the orchestrator guard and its
  * brief, and start a fresh session each time one ends, so the tab always has one. `extra` applies to the first
@@ -764,7 +773,7 @@ export const orchestrationArgs = (settings: string, extra: readonly string[]) =>
  * `OVERBRIDGE_NAME` is blanked so a value inherited from the launching shell cannot bind it to a workspace.
  */
 export function claudeOrchestration(t: OrchestrationTab, extra: string[]): never {
-  const env = { ...process.env, OVERBRIDGE_NAME: "", [ORCHESTRATION_ENV]: t.tab, OVERBRIDGE_ROOT: root() };
+  const env = { ...process.env, ...codeModeDefault(), ...rootCodeMode(), OVERBRIDGE_NAME: "", [ORCHESTRATION_ENV]: t.tab, OVERBRIDGE_ROOT: root() };
   // Ctrl-C belongs to Claude; without a handler it would also kill this loop
   process.on("SIGINT", () => {});
 

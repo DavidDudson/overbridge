@@ -128,7 +128,7 @@ the way or git cannot check the branch out. It refuses up front when a worktree 
 **Relaunch.** `overbridge relaunch <name>` restarts a workspace's agent in its own tab with new settings. It writes a
 handoff (reason `relaunch`), stores the settings, and restarts the agent on `/read-handoff`, resuming its last
 conversation. `--fresh` starts a new conversation instead, and `--prompt <text>` gives the agent a request to carry out
-after the handoff. `--no-code-mode` sets `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0`, `--chrome` adds Claude Code's
+after the handoff. Claude agents, the orchestrator included, start with Code Mode on (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`: only `REPL` and `Poll`) unless the launching shell, `agent-launch` or `--no-code-mode` sets it. `--no-code-mode` sets `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0`, `--chrome` adds Claude Code's
 `--chrome` flag, `--env NAME=VALUE` sets any variable except `OVERBRIDGE_*`, and arguments after `--` go on the agent's
 command line. These settings replace the workspace's earlier ones and stay for `up`, `tab`, and `thaw`. A relaunch with
 no flags goes back to the root `config.yml`'s `agent-launch`, which sets env and args per agent kind for every workspace:
