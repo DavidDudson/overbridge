@@ -135,7 +135,7 @@ instead of chasing them. Never call the build green without `green: true`.
 
 Pushing fixes can raise new bot comments, so after a push check whether another round is due:
 
-- **CodeRabbit.** Never post `@coderabbitai review` after a push: incremental review covers it, and a
+- **CodeRabbit.** Never re-request a review (ship-pr's first-review rule is the only ask) or post `@coderabbitai review` after a push: incremental review covers it, and a
   re-request adds nothing. A rate-limit reply (`rate limited by coderabbit.ai`, which says when it is back) is quota,
   not a failure: report it and carry on.
 - **Wait for it.** Poll the reviews and the `CodeRabbit` check (see `ship-pr`'s *Request Copilot and CodeRabbit* step) until a review newer than

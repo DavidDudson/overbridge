@@ -10,7 +10,7 @@ gh api -X POST "repos/$owner/$repo/pulls/$pr/requested_reviewers" -f 'reviewers[
 
 A 404 or "Reviews may only be requested from collaborators" means Copilot review is not enabled for the repo: note it and carry on. An account out of Copilot premium requests gets a 201 and no review: if the PR timeline shows no `review_requested` event for `Copilot` after the request, say the quota may be spent and skip the wait below.
 
-**CodeRabbit, when the repo uses it.** CodeRabbit skips draft PRs on its own. The repo uses it when it has a `.coderabbit.yaml` or `.coderabbit.yml`, or a `coderabbitai` comment or check shows up on the PR within about a minute of opening it. Ask for a review with a comment only once, and only when none exists yet: the PR has no `coderabbitai` review, comment or check, and it is a draft (CodeRabbit skips drafts) whose config does not set `drafts: true` under `reviews.auto_review`. On a ready PR it reviews on its own, and with incremental review it covers each later push, so never comment there:
+**CodeRabbit, when the repo uses it.** CodeRabbit skips draft PRs on its own. The repo uses it when it has a `.coderabbit.yaml` or `.coderabbit.yml`, or a `coderabbitai` comment or check shows up on the PR within about a minute of opening it. Ask for a review with a comment only once, and only when none exists yet: the PR has no actual `coderabbitai` review yet (a "review skipped: draft" notice does not count), and it is a draft (CodeRabbit skips drafts) whose config does not set `drafts: true` under `reviews.auto_review`. On a ready PR it reviews on its own, and with incremental review it covers each later push, so never comment there:
 
 ```sh
 gh pr comment "$pr" --body "@coderabbitai review"
