@@ -191,6 +191,9 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
                                         and whether the branch is behind, saves Copilot's comments, picks the panel
   overbridge review aggregate <dir>             merge the persona outputs in <dir>: drops duplicates and Copilot's, ranks, coverage table
         [--own | --theirs]
+  overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
+  overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
+  overbridge stack verify [--fix] [--below a,b] line lower stack branches up with origin and check a push drops nothing; exit 1 if not
   overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
   overbridge review mark                        record this tree as reviewed, so a repeat panel run on it is skipped
 
@@ -630,6 +633,24 @@ async function main(argv: string[]): Promise<number> {
       const { values, positionals } = opts(rest, ws);
       cmd.recordPr(positionals[0], values.ws);
       break;
+    }
+
+    case "ship": {
+      const { shipCommand } = await import("./ship-cmd");
+
+      return shipCommand(rest);
+    }
+
+    case "sync-main": {
+      const { syncMainCommand } = await import("./ship-cmd");
+
+      return syncMainCommand(rest);
+    }
+
+    case "stack": {
+      const { stackCommand } = await import("./ship-cmd");
+
+      return stackCommand(rest);
     }
 
     case "skills": {
