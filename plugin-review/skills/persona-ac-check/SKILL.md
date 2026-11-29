@@ -2,6 +2,8 @@
 name: persona-ac-check
 description: "Staff \"acceptance-criteria coverage\" reviewer. Cross-checks the PR (its code changes AND its description) against the work item's acceptance criteria (GitHub issue or Jira ticket, resolved through overbridge): flags ACs the PR does not appear to satisfy, and material PR behaviour that no AC covers, then recommends whether the item or the PR should be updated to close the gap. Deliberately loose: it flags material mismatches, not wording nits. Language-agnostic: applies identically to frontend and backend PRs. Use when the user asks to check the PR matches the item / ACs, \"does this satisfy the ticket\", \"AC check\", or invoke via mob-review. Reviews AC↔PR alignment only, not code quality, naming, tests, or styling."
 disable-model-invocation: true
+guard-item: true
+panel-model: sonnet
 ---
 
 # persona-ac-check: staff acceptance-criteria coverage reviewer

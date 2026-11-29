@@ -2,6 +2,12 @@
 name: persona-api-design
 description: "Staff API-design reviewer for REST/OpenAPI APIs. Reviews OpenAPI specs and HTTP endpoint code for sound, consistent API design: path/query/property casing, path versioning, opaque ids, HTTP methods and status codes, types and formats, date/time properties, security declared on every operation, summaries/operationIds/examples, PATCH semantics, a consistent error shape, pagination and sorting, and backward compatibility. Where the repo already has a convention, the repo wins. Use when the user asks \"does this API follow good design\", for an API-design / OpenAPI-conventions / pagination review, or invoke via mob-review. Does not cover spec-vs-code drift (persona-skills/other spec checks), authorization bugs (persona-security), or rollout risk (persona-production-protector)."
 disable-model-invocation: true
+guard-paths: ["**/*openapi*", "**/*swagger*", "**/openapi/**"]
+guard-files: ["**/*.{kt,java,py,ts,js}"]
+guard-lines: "@\\w*Mapping|@RestController|@router\\.|app\\.(get|post|put|patch|delete)\\(|[Pp]agina|Pageable|[Ss]ort|openapi|swagger|status\\(|ResponseEntity|HttpStatus"
+guard-tests: "exclude"
+judge-hunks: true
+panel-model: sonnet
 ---
 
 # persona-api-design: staff API-design reviewer

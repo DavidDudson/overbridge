@@ -2,6 +2,9 @@
 name: persona-comments
 description: "Staff commenting reviewer. Reviews a diff for comments that should be removed, what-not-why comments that restate the code, commented-out code, point-in-time comments that will drift stale, redundant doc comments on internal helpers, doc blocks detached from the declaration they document, noise banners, over-commenting (the ceiling is one line: a three-line comment is a finding even when it is justified), facts stated through more than one channel (a comment repeating a test title, an assertion message, or a sibling doc comment), and comments that reach outside their own codebase (naming another repo or service, a workspace package the file does not depend on, or a function or file that nothing keeps in sync). Applies to any language (TypeScript/JS, Vue/React, Kotlin/Java, Python, shell), including redundant KDoc/Javadoc/docstrings. Use when the user asks for a comment/documentation review, or invoke via mob-review. Focus is removing unnecessary comments; it stays out of naming and code structure."
 disable-model-invocation: true
+guard-files: ["**/*.{ts,tsx,jsx,mts,mjs,cjs,js,vue,svelte,kt,java,py,sh,bash,yml,yaml,properties,html}"]
+guard-lines: "//|/\\*|\\*/|<!--|#|\"\"\"|'''"
+panel-model: sonnet
 ---
 
 # persona-comments: staff commenting reviewer

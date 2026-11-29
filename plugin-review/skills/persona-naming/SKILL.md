@@ -2,6 +2,9 @@
 name: persona-naming
 description: Staff naming & file-placement reviewer. Reviews a diff for file/folder naming conventions, files living in the wrong directory, export naming, and identifier naming (meaningful names, unit-suffixed numerics, consistent vocabulary for one concept, and boolean/composable naming). Also reviews Kotlin/Java (Spring Boot) backend code for the same identifier, file, and package naming conventions. Use when the user asks for a naming/convention/file-organisation review, or invoke via mob-review. Reviews names and placement only.
 disable-model-invocation: true
+guard-files: ["**/*.{ts,tsx,jsx,mjs,cjs,js,vue,kt,java}"]
+judge-hunks: true
+panel-model: sonnet
 ---
 
 # persona-naming: staff naming & placement reviewer

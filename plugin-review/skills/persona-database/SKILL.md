@@ -2,6 +2,11 @@
 name: persona-database
 description: Staff database reviewer. Reviews a diff's schema migrations (Liquibase, Flyway, Alembic, Prisma or similar), data fixes, audit/history tables, table/column removal sequencing and ORM entity DB mapping. Also checks native-query sort allowlists carry raw SQL column names. Flags drop-column-in-the-same-PR-as-the-code-removal, renames without the new-column + copy + repoint sequence, DDL in a data fix, missing changeset headers, audit-table drift, ordinal enums, physical deletes, and non-snake_case names. Use when the user asks for a database / migration / data-fix / audit-table review, or invoke via mob-review. Does not cover production blast radius or rollback verdicts (persona-production-protector), general code quality, security, or API contracts.
 disable-model-invocation: true
+guard-paths: ["**/migrations/**", "**/db/changelog/**", "**/changelog/**/*.{sql,xml,yaml,yml}", "**/changesets/**", "**/alembic/versions/**", "**/flyway/**", "**/V*__*.sql", "**/*.sql", "**/schema.prisma", "**/*Repository.{kt,java}"]
+guard-files: ["**/*.{kt,java,py,ts}"]
+guard-lines: "@Entity|@Table|@Column|@Enumerated|@Audited|@NotAudited|\\bColumn\\(|^model |@Query|nativeQuery|ORDER BY|SELECT |\\bDELETE\\b|\\bUPDATE\\b"
+guard-tests: "exclude"
+judge-hunks: true
 ---
 
 # persona-database: staff database reviewer

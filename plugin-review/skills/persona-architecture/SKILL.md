@@ -2,6 +2,9 @@
 name: persona-architecture
 description: "Staff architecture & layering reviewer. Reviews a diff for cross-layer coupling and responsibility placement: business/side-effect logic living in a UI page or shared shell that belongs in a composable/hook/store/service, shared infrastructure (application frame, layout, router) hardcoding knowledge of specific pages/features, fragile extensibility patterns, and boundaries crossed the wrong way. Also reviews Kotlin/Java (Spring Boot) backend code for layer coupling (controller vs service vs repository), transaction-boundary placement, feature/package coupling, service and data ownership, and the published client-library boundary. Use when the user asks for an architecture/layering/coupling review, or invoke via mob-review. Reviews layer boundaries only, not local extraction, naming, or framework-API currency."
 disable-model-invocation: true
+guard-paths: ["**/build.gradle*", "**/settings.gradle*", "**/libs.versions.toml", "**/pom.xml", "**/*.proto", "**/application*.{yml,properties}"]
+guard-files: ["**/*.{ts,tsx,js,vue,kt,java}"]
+guard-tests: "exclude"
 ---
 
 # persona-architecture: staff architecture & layering reviewer

@@ -2,6 +2,11 @@
 name: persona-error-handling
 description: Staff error-handling reviewer. Reviews a diff for swallowed failures (empty catch, catch-that-only-logs), wrong error routing (console output instead of the repo's error reporter for engineers and a user-visible message for users), local try/catch that duplicates a global error handler, errors thrown without context or off the repo's error taxonomy, reported cancellations (CanceledError/AbortError), raw fetch without a response.ok check, and unhandled/floating promises. Also reviews Kotlin/Java (Spring Boot) diffs for swallowed exceptions, printStackTrace and logging discipline. Use when the user asks for an error-handling / failure-path / "what happens when this throws" review, or invoke via mob-review. Does not cover null/truthiness bugs, query configuration, error-message wording, or whether the failure path is tested.
 disable-model-invocation: true
+guard-files: ["**/*.{ts,tsx,js,jsx,vue,py,kt,java}"]
+guard-lines: "catch|except|finally|throw|raise|\\.catch\\(|\\.then\\(|reject|onError|captureException|captureMessage|console\\.|fetch\\(|response\\.ok|Promise\\.|Error\\b|log\\.error|logger\\.error|MDC\\.|ThreadContext\\.|getLogger\\(|System\\.(out|err)|println\\(|@SneakyThrows"
+guard-tests: "exclude"
+judge-hunks: true
+panel-model: sonnet
 ---
 
 # persona-error-handling: staff failure-path reviewer

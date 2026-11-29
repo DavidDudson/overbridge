@@ -2,6 +2,9 @@
 name: persona-security
 description: "Staff security reviewer. Reviews a diff for client-side security defects Copilot/humans keep catching but no persona owned: reverse-tabnabbing (target=_blank / window.open without noopener), wildcard postMessage and unvalidated message origins, v-html / dangerouslySetInnerHTML / unsanitized HTML injection (XSS), dev/feature-flag overrides readable in production, CSV/spreadsheet formula injection on export, tokens or credentials written to web storage, and secrets/PII leaking to error trackers or logs. Also reviews server-side/backend security in Kotlin/Java (Spring Boot) code, and credential literals in config, fixtures and tests. Use when the user asks for a security/XSS/tabnabbing/postMessage review, or invoke via mob-review. Does not review auth-protocol design or pure infrastructure config."
 disable-model-invocation: true
+guard-paths: ["**/application*.{properties,yml,yaml}", "**/.env*", "**/.gitignore", "**/docker-compose*.yml", "**/build.gradle*", "**/*.sql", "**/fixtures/**", "**/testdata/**", "**/src/test/**", "**/*Test.{kt,java}", "**/*IT.{kt,java}"]
+guard-files: ["**/*.{ts,tsx,jsx,vue,mjs,cjs,js,kt,java}"]
+guard-tests: "exclude"
 ---
 
 # persona-security: staff security reviewer

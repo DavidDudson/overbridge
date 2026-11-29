@@ -2,6 +2,11 @@
 name: persona-integration-test
 description: Staff integration-test reviewer (browser e2e with Playwright and a mocked network layer such as MSW, plus Kotlin/Java Spring Boot backend integration tests). Reviews changed e2e tests for hard waits, non-retrying assertions, brittle selectors, mock handler-reset/isolation problems, weakened safety nets, test interdependence, and page-object/fixture bypass. Use when the user asks for an integration/e2e/Playwright/MSW review, or invoke via mob-review. Reviews integration tests only. Not unit tests. Also reviews Kotlin/Java (Spring Boot) backend integration tests (`*IT.kt`/`*IT.java` and `@SpringBootTest`/`WebTestClient`/`MockMvc`/Testcontainers/WireMock tests).
 disable-model-invocation: true
+guard-paths: ["**/tests/integration/**", "**/tests/e2e/**", "**/e2e/**", "**/integration/**", "**/playwright.config.*", "**/*IT.{kt,java}"]
+guard-files: ["**/*.{kt,java,ts}"]
+guard-lines: "@SpringBootTest|WebTestClient|MockMvc|Testcontainers|WireMock|playwright|[Ss]ort"
+judge-hunks: true
+panel-model: sonnet
 ---
 
 # persona-integration-test: staff e2e / integration-test reviewer

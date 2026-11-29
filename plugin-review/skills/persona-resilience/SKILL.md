@@ -2,6 +2,11 @@
 name: persona-resilience
 description: "Staff resilience reviewer. Reviews a diff for what happens to a task when the session, the network, another tab or client, or a deploy changes under it: a 401 or session expiry that throws away a half-filled form, parallel 401s each running their own logout or refresh, 4xx errors retried with backoff, logout or an account switch in one tab that the other tabs never hear about, a full-resource PUT that silently overwrites another client's edit, a create that times out and gets submitted twice, unguarded or unscoped browser storage, offline and paused requests that spin forever, hung requests with no timeout, a lazy chunk that is gone after a deploy, and cancelled requests shown to the user as failures. Every finding names the session, tab, network, or deploy event that breaks it. Use when the user asks for a resilience / session-expiry / multi-tab / offline / retry / stale-deploy review, or invoke through mob-review. Does not cover races and in-flight writes into reset state (persona-async-state), error reporting and toast routing (persona-error-handling), or token storage and open redirects (persona-security)."
 disable-model-invocation: true
+guard-files: ["**/*.{ts,tsx,js,jsx,vue,kt,java}"]
+guard-lines: "axios|fetch|[Ii]nterceptor|401|403|[Ss]ession|[Aa]uth|retry|networkMode|refetch|BroadcastChannel|storage|AbortController|\\bsignal\\b|import\\(|\\bPUT\\b|\\bPATCH\\b|\\.put\\(|\\.patch\\("
+guard-tests: "exclude"
+judge-hunks: true
+panel-model: sonnet
 ---
 
 # persona-resilience: staff resilience reviewer

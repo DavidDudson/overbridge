@@ -2,6 +2,11 @@
 name: persona-async-state
 description: "Staff async-state reviewer. Reviews a diff for races and stale state around asynchronous work: out-of-order responses overwriting newer input, a request still in flight writing into state that was reset (logout, tenant/account switch, revert), a reactive route param or ref re-read after an await, controls left enabled while a conflicting write is pending, initialData that makes a pending query look loaded, and UI that keeps showing (or submitting) the last good data after a failure. Use when the user asks for an async / race-condition / stale-state review, or invoke via mob-review. Does not cover query-library configuration (keys, invalidation, staleTime, optimistic-update mechanics), reactivity wiring, failure routing to error reporting or a toast (persona-error-handling), or timer/listener cleanup (persona-code-quality)."
 disable-model-invocation: true
+guard-files: ["**/*.{ts,tsx,js,jsx,vue,svelte}"]
+guard-lines: "\\bawait\\b|\\.then\\(|useEffect|\\bwatch(Effect)?\\(|useMutation|mutate|isPending|isFetching|isError|initialData|placeholderData|AbortController|\\bsignal\\b|onWatcherCleanup|\\$reset|[Ll]ogout|[Aa]ccount"
+guard-tests: "exclude"
+judge-hunks: true
+panel-model: sonnet
 ---
 
 # persona-async-state: staff race-and-stale-state reviewer
