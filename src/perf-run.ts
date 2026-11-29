@@ -1,11 +1,12 @@
 import { Action, Keyset, legendOf, moveSelection, resolve } from "./keys";
-import type { RepoSummary } from "./history";
-import { activeMs, type CommandRow, checkTotals, duration, emptySummary, pct, rankedRepos, topGroups, WINDOWS, type WorkspaceSummary } from "./history-report";
+import type { RepoSummary, Summary } from "./history";
+import { activeMs, type CommandRow, checkTotals, duration, emptySummary, pct, rankedRepos, tokenCount, topGroups, WINDOWS, type WorkspaceSummary } from "./history-report";
+import { cacheHitRate } from "./usage";
 import { computePerf, loadPerf, type PerfViews, readPerfCache } from "./perf-cache";
 import { serverRefreshPerf } from "./server-client";
 import { PERF_TAB } from "./sidebar";
 import { subscribeEvents } from "./events-client";
-import { COMMAND_SORTS, COMMAND_SOURCES, type CommandSort, type CommandSource, dashboardMaxOffset, dashboardLines, listCommands, nextOf, nextView, renderCommands, renderDashboard, type View, VIEW_CHROME } from "./perf-views";
+import { COMMAND_SORTS, COMMAND_SOURCES, type CommandSort, type CommandSource, dashboardMaxOffset, dashboardLines, listCommands, nextOf, nextView, renderCommands, renderDashboard, SESSIONS_CHROME, type View, VIEW_CHROME } from "./perf-views";
 import { createPainter, readView, shouldPoll } from "./zellij-view";
 import { bold, boxBottom, boxRow, boxTop, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, inverse, LEAVE_SCREEN } from "./term";
 
@@ -18,29 +19,45 @@ export const PERF_REFRESH_MS = 5_000;
 
 /** Workspaces with the most time first; those with no recorded time go last. */
 export function ranked(list: readonly WorkspaceSummary[]): WorkspaceSummary[] {
-  const total = ({ summary: s }: WorkspaceSummary) => s.turnMs + s.userMs + checkTotals(s).ms;
+  const total = ({ summary: s }: WorkspaceSummary) => s.turnMs + s.idleMs + checkTotals(s).ms;
 
   return [...list].sort((a, b) => total(b) - total(a) || a.ws.localeCompare(b.ws));
+}
+
+/** Where the selected workspace's waiting went: blocked on the user (and why), idle, away, and its calls per turn. */
+export function waitsLine(s: Summary): string {
+  const blocked = `blocked ${duration(s.blockedMs)} (permission ${duration(s.permissionMs)} ${s.permissions}×, questions ${duration(s.questionMs)} ${s.questions}×)`;
+  const away = s.awayMs > 0 ? `  away ${duration(s.awayMs)} (over 30m, not idle)` : "";
+
+  return `waits   ${blocked}  idle ${duration(s.idleMs)}${away}  ${s.turns ? (s.toolCalls / s.turns).toFixed(1) : "0"} calls/turn`;
+}
+
+/** The selected workspace's tokens: input, output, cache, hit rate and context. */
+export function tokensLine(s: Summary): string {
+  const t = s.tokens;
+  const hit = cacheHitRate(t);
+
+  return `tokens  in ${tokenCount(t.input)} out ${tokenCount(t.output)} cache w ${tokenCount(t.cacheCreate)} r ${tokenCount(t.cacheRead)}  hit ${hit === undefined ? "n/a" : `${(hit * 100).toFixed(1)}%`}  context ${tokenCount(t.turns ? t.contextSum / t.turns : 0)} mean, ${tokenCount(t.peakContext)} peak`;
 }
 
 /** `34.2%` cells for the Claude split, so the columns line up. */
 const split = (part: number, whole: number) => pct(part, whole).padStart(6);
 
 /**
- * The tab as screen rows: a table with one row per workspace (Claude time split into model, tools, permission
- * prompts and the user; check runs), the selected workspace's slowest tools and checks, and a legend. Pure.
+ * The tab as screen rows: a table with one row per workspace (Claude time split into model, tools, time blocked on the user
+ * and idle; check runs), the selected workspace's slowest tools and checks, and a legend. Pure.
  */
 export function renderPerf(list: readonly WorkspaceSummary[], selected: number, offset: number, height: number, width: number, windowLabel: string, message = ""): string[] {
   const inner = width - 4;
-  const body = Math.max(1, height - VIEW_CHROME);
-  const header = `${"workspace".padEnd(22)} ${"turns".padStart(5)} ${"in turns".padStart(8)}  ${"model".padStart(6)} ${"tools".padStart(6)} ${"perm".padStart(6)} ${"user".padStart(6)}  ${"checks".padStart(6)} ${"check time".padStart(10)}`;
+  const body = Math.max(1, height - SESSIONS_CHROME);
+  const header = `${"workspace".padEnd(22)} ${"turns".padStart(5)} ${"in turns".padStart(8)}  ${"model".padStart(6)} ${"tools".padStart(6)} ${"block".padStart(6)} ${"idle".padStart(6)}  ${"checks".padStart(6)} ${"check time".padStart(10)}`;
   const rows: string[] = [boxTop(`Performance · ${windowLabel}`, width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, { ws, summary: s }] of visible.entries()) {
     const active = activeMs(s);
     const checks = checkTotals(s);
-    const line = `${ws.slice(0, 22).padEnd(22)} ${String(s.turns).padStart(5)} ${duration(s.turnMs).padStart(8)}  ${split(s.modelMs, active)} ${split(s.toolMs, active)} ${split(s.permissionMs, active)} ${split(s.userMs, active)}  ${String(checks.count).padStart(6)} ${duration(checks.ms).padStart(10)}`;
+    const line = `${ws.slice(0, 22).padEnd(22)} ${String(s.turns).padStart(5)} ${duration(s.turnMs).padStart(8)}  ${split(s.modelMs, active)} ${split(s.toolMs, active)} ${split(s.blockedMs, active)} ${split(s.idleMs, active)}  ${String(checks.count).padStart(6)} ${duration(checks.ms).padStart(10)}`;
     const text = fit(line, inner);
     rows.push(boxRow(offset + i === selected ? inverse(text) : text));
   }
@@ -52,7 +69,8 @@ export function renderPerf(list: readonly WorkspaceSummary[], selected: number, 
   const byGroup = chosen ? topGroups(chosen.groups) : [];
   rows.push(boxRow(fit(tools.length ? `tools   ${tools.map(([t, v]) => `${t} ${v.count}× ${duration(v.ms)}`).join("   ")}` : "", inner)));
   rows.push(boxRow(fit(byGroup.length ? `checks  ${byGroup.map(([c, v]) => `${c} ${v.count}× ${duration(v.ms)} ${pct(v.ms, checkMs)}${v.failed ? colorize(` (${v.failed} failed)`, "red") : ""}`).join("   ")}` : "", inner)));
-  rows.push(boxRow(fit(chosen && chosen.awayMs > 0 ? `away    ${duration(chosen.awayMs)} (gaps over 30m, not counted as waiting)` : "", inner)));
+  rows.push(boxRow(fit(chosen ? waitsLine(chosen) : "", inner)));
+  rows.push(boxRow(fit(chosen?.tokens.calls ? tokensLine(chosen) : "", inner)));
   rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfSessions, { [Action.Refresh]: "reload" })}   w window   b by repo`, inner))));
   rows.push(boxBottom(width, `${list.length} workspace${list.length === 1 ? "" : "s"}`));
 
@@ -144,7 +162,7 @@ export async function perfPane() {
       return;
     }
 
-    const body = Math.max(1, height - VIEW_CHROME);
+    const body = Math.max(1, height - (list.kind === "workspace" ? SESSIONS_CHROME : VIEW_CHROME));
 
     if (selected < offset) offset = selected;
 

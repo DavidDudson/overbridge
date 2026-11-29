@@ -41,7 +41,7 @@ export function writePerfCache(views: PerfViews, file = perfCacheFile()): void {
  * `writePerfCache` alone writes the file. A file from before the dashboard and commands views lacks them: compute instead.
  */
 const isWindowView = (value: JsonObject): value is JsonObject & WindowView =>
-  "workspaces" in value && Array.isArray(value.workspaces) && "repos" in value && Array.isArray(value.repos) && "dashboard" in value && isJsonObject(value.dashboard) && "commands" in value && Array.isArray(value.commands);
+  "workspaces" in value && Array.isArray(value.workspaces) && "repos" in value && Array.isArray(value.repos) && "dashboard" in value && isJsonObject(value.dashboard) && numberField(value.dashboard, "blockedMs") !== undefined && "commands" in value && Array.isArray(value.commands);
 
 /** The views in a parsed cache file, or undefined when it is not one. */
 function decodePerfViews(value: JsonValue): PerfViews | undefined {

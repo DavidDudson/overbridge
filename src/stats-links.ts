@@ -1,0 +1,242 @@
+import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { isJsonObject, parseJson, stringField } from "./json";
+import { agentOf, readState, type State } from "./state";
+import { metaDir, worktreePath } from "./paths";
+import { slugOfDir } from "./repo-slug";
+import { type PrStatus, readTopCache, type TopCache } from "./top";
+import { run, type RunResult } from "./util";
+
+/**
+ * What each workspace worked on: the repos and branches it claimed, their PRs (number, url, stack layer, state, merged
+ * time) and the work items. The export joins tokens and time to these. Claims go when a workspace is removed, so the
+ * links are kept in `<meta>/links/<ws>.json`, refreshed by every export and when the workspace is removed, and merged
+ * with what an earlier snapshot saw (a re-bound workspace keeps the PRs it left).
+ */
+
+export type PrState = "open" | "draft" | "merged" | "closed" | "unknown";
+
+export interface PrLink {
+  number: number;
+  url?: string;
+  state?: PrState;
+  /** ISO time the PR merged. */
+  mergedAt?: string;
+  createdAt?: string;
+  /** Position in a gh-stack stack, 1-based from the bottom. */
+  layer?: { n: number; of: number };
+  /** The stack's PR numbers, bottom first; absent when unstacked. */
+  stack?: number[];
+}
+
+export interface RepoLink {
+  /** The repo's name in overbridge. */
+  repo: string;
+  /** `owner/name` of its GitHub remote, when it has one. */
+  slug?: string;
+  branch?: string;
+  /** The PR the workspace's claim names. */
+  claimedPr?: number;
+  prs: PrLink[];
+  /** What the claim was moved from by a re-bind. */
+  reboundFrom?: { branch: string; pr?: number };
+}
+
+export interface ItemLink {
+  id: string;
+  provider: "github" | "jira" | "unknown";
+  title?: string;
+  url?: string;
+}
+
+export interface WorkspaceLinks {
+  /** Version of this record's shape. */
+  v: 1;
+  ws: string;
+  /** Epoch ms the links were read. */
+  observedAt: number;
+  /** ISO time the workspace was created. */
+  created?: string;
+  agent: string;
+  repos: RepoLink[];
+  items: ItemLink[];
+}
+
+/** A Jira key looks like `ABC-123`; anything else an item id can be (`owner/repo#12`) is a GitHub issue. */
+export const providerOf = (id: string): ItemLink["provider"] => (/^[A-Z][A-Z0-9_]+-\d+$/.test(id) ? "jira" : /^[^\s#]+\/[^\s#]+#\d+$|^#?\d+$/.test(id) ? "github" : "unknown");
+
+const linksDir = () => join(metaDir(), "links");
+
+const safe = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
+
+export const linksFile = (ws: string, dir = linksDir()) => join(dir, `${safe(ws)}.json`);
+
+/** Where links come from; each reader is injectable so tests need no state, git or `gh`. */
+export interface LinkSources {
+  state: () => State;
+  topCache: (ws: string) => TopCache;
+  slug: (dir: string) => string | undefined;
+  /** Run a command; `gh pr view` goes through it. Undefined skips the lookup. */
+  run?: ((cmd: string[]) => RunResult) | undefined;
+  previous: (ws: string) => WorkspaceLinks | undefined;
+}
+
+const PR_FIELDS = "mergedAt,createdAt,url,state,isDraft";
+
+const prState = (state: string | undefined, draft: boolean | undefined): PrState =>
+  state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : state === "OPEN" ? (draft ? "draft" : "open") : "unknown";
+
+/** Fill a PR's url, state and merge time from `gh pr view`. A failed lookup leaves it as it was. */
+function enrich(pr: PrLink, slug: string, exec: (cmd: string[]) => RunResult): PrLink {
+  const r = exec(["gh", "pr", "view", String(pr.number), "-R", slug, "--json", PR_FIELDS]);
+
+  if (!r.ok) return pr;
+  let raw;
+
+  try {
+    raw = parseJson(r.stdout);
+  } catch {
+    return pr;
+  }
+
+  if (!isJsonObject(raw)) return pr;
+  const out = { ...pr };
+  const text = (k: string) => stringField(raw, k) || undefined;
+
+  out.url = text("url") ?? out.url;
+  out.createdAt = text("createdAt") ?? out.createdAt;
+  const mergedAt = text("mergedAt");
+
+  if (mergedAt) out.mergedAt = mergedAt;
+  out.state = prState(text("state"), raw.isDraft === true);
+
+  return out;
+}
+
+const STATUS_STATE = { merged: "merged", closed: "closed", blocked: "draft", mergeable: "open", failing: "open", conflict: "open", pending: "open", unknown: "unknown" } satisfies Record<PrStatus, PrState>;
+
+/** The PRs of a repo's claim from the top panel's cache, which knows urls, states and stack layers. */
+function cachePrs(cache: TopCache, repo: string): PrLink[] {
+  return cache.links.flatMap((l) => {
+    if (!l.pr || l.pr.repo !== repo) return [];
+    const pr: PrLink = { number: l.pr.number, state: l.status ? STATUS_STATE[l.status] : "unknown" };
+
+    if (l.url) pr.url = l.url;
+
+    if (l.pr.draft && pr.state === "open") pr.state = "draft";
+
+    if (l.pr.layer) pr.layer = l.pr.layer;
+
+    if (l.pr.stack.length) pr.stack = l.pr.stack;
+
+    return [pr];
+  });
+}
+
+const byNumber = (list: PrLink[]): PrLink[] => [...new Map(list.map((p) => [p.number, p] as const)).values()].sort((a, b) => a.number - b.number);
+
+/** A later sighting of a PR wins, but keeps what an earlier one knew and this one does not (a merge time stays). */
+const mergePr = (old: PrLink | undefined, now: PrLink): PrLink => ({ ...old, ...now });
+
+/** The links of `ws` now, merged over its previous snapshot. */
+export function readLinks(ws: string, src: LinkSources, now = Date.now()): WorkspaceLinks {
+  // a removed workspace has no state: its snapshot is all there is
+  const state = src.state().workspaces[ws];
+  const cache = src.topCache(ws);
+  const old = src.previous(ws);
+  const repos = new Map<string, RepoLink>(old?.repos.map((r) => [r.repo, r] as const));
+
+  for (const [repo, claim] of Object.entries(state?.repos ?? {})) {
+    const prev = repos.get(repo);
+    const slug = src.slug(worktreePath(ws, repo)) ?? prev?.slug;
+    const prs = new Map((prev?.prs ?? []).map((p) => [p.number, p] as const));
+
+    const claimed: PrLink[] = claim.pr === undefined ? [] : [{ number: claim.pr }];
+
+    for (const p of [...cachePrs(cache, repo), ...claimed]) prs.set(p.number, mergePr(prs.get(p.number), p));
+
+    // the claim's own PR is merged once the cache says every claimed branch merged
+    if (claim.pr !== undefined && cache.merged?.[repo] !== undefined && cache.branches?.[repo] === claim.branch) prs.set(claim.pr, mergePr(prs.get(claim.pr), { number: claim.pr, state: "merged" }));
+    const link: RepoLink = { repo, prs: [...prs.values()] };
+
+    if (slug) link.slug = slug;
+
+    if (claim.branch) link.branch = claim.branch;
+
+    if (claim.pr !== undefined) link.claimedPr = claim.pr;
+
+    if (claim.reboundFrom) link.reboundFrom = claim.reboundFrom;
+    repos.set(repo, link);
+  }
+
+  const exec = src.run;
+
+  const full = [...repos.values()].map((r): RepoLink => {
+    const prs = r.prs.map((p) => (exec && r.slug && (p.state !== "merged" || !p.mergedAt) && p.state !== "closed" ? enrich(p, r.slug, exec) : p));
+
+    return { ...r, prs: byNumber(prs) };
+  });
+
+  const items = new Map((old?.items ?? []).map((i) => [i.id, i] as const));
+
+  for (const l of cache.links) {
+    if (!l.item) continue;
+    const item: ItemLink = { id: l.item.id, provider: providerOf(l.item.id), url: l.url };
+
+    if (l.item.title) item.title = l.item.title;
+    items.set(item.id, { ...items.get(item.id), ...item });
+  }
+
+  const links: WorkspaceLinks = { v: 1, ws, observedAt: now, agent: agentOf(state), repos: full, items: [...items.values()] };
+  const created = state?.created ?? old?.created;
+
+  if (created) links.created = created;
+
+  return links;
+}
+
+/** Whether a parsed snapshot has the fields `readLinks` merges. */
+const isLinks = (raw: ReturnType<typeof parseJson>): raw is ReturnType<typeof parseJson> & WorkspaceLinks => isJsonObject(raw) && raw.v === 1 && Array.isArray(raw.repos) && Array.isArray(raw.items);
+
+export function readSnapshot(ws: string, dir = linksDir()): WorkspaceLinks | undefined {
+  try {
+    const raw = parseJson(readFileSync(linksFile(ws, dir), "utf8"));
+
+    return isLinks(raw) ? raw : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Every workspace with a snapshot. */
+export function snapshotWorkspaces(dir = linksDir()): string[] {
+  try {
+    return readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -".json".length));
+  } catch {
+    return [];
+  }
+}
+
+export function writeSnapshot(links: WorkspaceLinks, dir = linksDir()) {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = linksFile(links.ws, dir);
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(links), { mode: 0o600 });
+  renameSync(tmp, file);
+}
+
+export const defaultLinkSources = (dir = linksDir()): LinkSources => ({
+  state: readState,
+  topCache: readTopCache,
+  slug: slugOfDir,
+  run: (cmd) => run(cmd),
+  previous: (ws) => readSnapshot(ws, dir),
+});
+
+/** Read `ws`'s links and keep them. Best effort for callers that must not fail (a removal). */
+export function snapshotLinks(ws: string, src: LinkSources = defaultLinkSources(), dir = linksDir(), now = Date.now()): WorkspaceLinks {
+  const links = readLinks(ws, src, now);
+  writeSnapshot(links, dir);
+
+  return links;
+}

@@ -4,6 +4,7 @@ import type { WorkspaceSummary } from "../src/history-report";
 import { ranked, renderPerf } from "../src/perf-run";
 import { orchestrationTab } from "../src/orchestration";
 import { legend, PERF_KEY, PERF_TAB } from "../src/sidebar";
+import { emptyTokens } from "../src/usage";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
 const rec = (at: number, event: "UserPromptSubmit" | "Stop"): HistoryRecord => ({ kind: "claude", at, event });
@@ -33,6 +34,29 @@ describe("perf tab", () => {
     expect(rows.some((r) => r.includes("alpha") && r.includes("2m00s"))).toBe(true);
     expect(rows.some((r) => r.includes("checks") && r.includes("test 1× 1m30s") && r.includes("(1 failed)"))).toBe(true);
     expect(rows.at(-1)).toContain("2 workspaces");
+    expect(rows.length).toBe(20);
+  });
+
+  test("shows the selection's blocked and idle time, calls per turn and tokens", () => {
+    const records: HistoryRecord[] = [
+      rec(0, "UserPromptSubmit"),
+      { kind: "claude", at: 1000, event: "PreToolUse", tool: "AskUserQuestion", id: "q" },
+      { kind: "claude", at: 11_000, event: "PostToolUse", tool: "AskUserQuestion", id: "q" },
+      rec(20_000, "Stop"),
+      { kind: "usage", at: 20_000, ...emptyTokens(), input: 10, output: 20, cacheRead: 90, calls: 1, models: { m: 1 }, lastContext: 100, peakContext: 100, sidechainCalls: 0 },
+      rec(50_000, "UserPromptSubmit"),
+      rec(60_000, "Stop"),
+    ];
+
+    const rows = renderPerf([{ ws: "alpha", summary: summarize(records) }], 0, 0, 20, 140, "all").map(strip);
+    const waits = rows.find((r) => r.includes("waits"))!;
+    const tokens = rows.find((r) => r.includes("tokens"))!;
+
+    expect(waits).toContain("blocked 10s");
+    expect(waits).toContain("questions 10s 1×");
+    expect(waits).toContain("idle 30s");
+    expect(tokens).toContain("hit 90.0%");
+    expect(tokens).toContain("context 100 mean, 100 peak");
     expect(rows.length).toBe(20);
   });
 
