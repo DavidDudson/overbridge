@@ -1,0 +1,268 @@
+import { isBoolean, isNumber, isRecord, isString, type Json, type JsonObject } from "./util";
+
+/**
+ * `overbridge review aggregate <dir>`: the mechanical half of `mob-review`'s Step 4 and 5. It merges the persona outputs in
+ * the plan's scratch folder, drops a `code-review` finding a persona already made and anything Copilot already said on
+ * the same lines, drops the nits that are noise on someone else's code, ranks what is left and builds the coverage table.
+ * What needs judgement stays with the model: whether two findings are the same problem, a change request with no concrete
+ * production failure behind it, a finding another persona should have owned, and the stack check.
+ */
+
+export const Severity = { ChangeRequested: "change-requested", Nit: "nit", Future: "future" } as const;
+
+export type Severity = (typeof Severity)[keyof typeof Severity];
+
+const SEVERITIES: readonly Severity[] = [Severity.ChangeRequested, Severity.Nit, Severity.Future];
+
+/** Two findings on one file this many lines apart count as the same spot. */
+export const LINE_WINDOW = 3;
+
+/** Personas whose nits are style, naming, comments, type tidy-ups or missing tests: dropped on someone else's code, where only what a user or production would notice stays. */
+export const STYLE_PERSONAS: ReadonlySet<string> = new Set(["naming", "comments", "code-quality", "typing", "test-design"]);
+
+export const CODE_REVIEW = "code-review";
+
+export interface Finding {
+  severity: Severity;
+  category: string;
+  file: string;
+  line: number;
+  summary: string;
+  detail: string;
+  suggestion: string;
+}
+
+export interface PersonaResult {
+  /** The persona's name without `persona-`; `code-review` for the built-in review. */
+  name: string;
+  inScope: boolean;
+  findings: Finding[];
+}
+
+export interface RankedFinding extends Finding {
+  persona: string;
+}
+
+/** The parts of `review plan`'s output the table needs. */
+export interface PlanLike {
+  personas: { name: string }[];
+  skipped: { name: string; reason: string }[];
+  codeReview: boolean;
+}
+
+export interface AggregateInput {
+  /** The text of each persona output file, by file name. */
+  outputs: { file: string; text: string }[];
+  /** `copilot.jsonl`: one `{path,line,body}` object per line. */
+  copilot: string;
+  plan?: PlanLike;
+  own: boolean;
+}
+
+export interface Unparsed {
+  file: string;
+  problem: string;
+}
+
+export interface Aggregate {
+  findings: RankedFinding[];
+  table: string;
+  /** The lines to print under the table. */
+  notes: string[];
+  unparsed: Unparsed[];
+  dropped: { codeReview: number; copilot: Record<string, number>; style: Record<string, number> };
+  /** Copilot review bodies, which carry no file and line: the model compares them with what is left. */
+  copilotBodies: number;
+}
+
+const DEFAULT_PREFIX = "persona-";
+
+const nameOf = (persona: string) => (persona.startsWith(DEFAULT_PREFIX) ? persona.slice(DEFAULT_PREFIX.length) : persona);
+
+/** The JSON in a persona's reply, tolerating the code fence a model sometimes adds despite being told not to. */
+function parseJson(text: string): Json {
+  const fenced = /^\s*```(?:json)?\s*([\s\S]*?)\s*```\s*$/.exec(text);
+
+  return JSON.parse(fenced?.[1] ?? text);
+}
+
+const str = (o: JsonObject, key: string): string => (isString(o[key]) ? o[key] : "");
+
+export interface ParsedResult {
+  result?: PersonaResult;
+  problems: string[];
+}
+
+/** One persona output; a message for what is wrong with it, with the findings that were fine. */
+export function parseResult(file: string, text: string): ParsedResult {
+  let raw: Json;
+
+  try {
+    raw = parseJson(text);
+  } catch {
+    return { problems: ["not valid JSON"] };
+  }
+
+  if (!isRecord(raw) || !isString(raw.persona) || !Array.isArray(raw.findings)) return { problems: ["expected {persona, inScope, findings}"] };
+  const problems: string[] = [];
+  const findings: Finding[] = [];
+
+  for (const [i, f] of raw.findings.entries()) {
+    const severity = isRecord(f) ? SEVERITIES.find((s) => s === f.severity) : undefined;
+
+    if (!isRecord(f) || severity === undefined) {
+      problems.push(`finding ${i + 1}: severity must be one of ${SEVERITIES.join(", ")}`);
+      continue;
+    }
+
+    findings.push({ severity, category: str(f, "category"), file: str(f, "file"), line: isNumber(f.line) ? f.line : 0, summary: str(f, "summary"), detail: str(f, "detail"), suggestion: str(f, "suggestion") });
+  }
+
+  const result: PersonaResult = { name: nameOf(raw.persona) || nameOf(file.replace(/\.json$/, "")), inScope: isBoolean(raw.inScope) ? raw.inScope : true, findings };
+
+  return { result, problems };
+}
+
+export interface CopilotComment {
+  path: string;
+  line: number;
+}
+
+export interface ParsedCopilot {
+  inline: CopilotComment[];
+  bodies: number;
+}
+
+/** The inline Copilot comments (those with a file and line) and how many review bodies there were. */
+export function parseCopilot(text: string): ParsedCopilot {
+  const inline: CopilotComment[] = [];
+  let bodies = 0;
+
+  for (const line of text.split("\n").filter((l) => l.trim() !== "")) {
+    try {
+      const c = parseJson(line);
+
+      if (!isRecord(c)) continue;
+
+      if (isString(c.path) && isNumber(c.line)) inline.push({ path: c.path, line: c.line });
+      else bodies += 1;
+    } catch {
+      // a line that is not JSON is not a comment
+    }
+  }
+
+  return { inline, bodies };
+}
+
+const near = (a: number, b: number) => Math.abs(a - b) <= LINE_WINDOW;
+
+const bump = (counts: Record<string, number>, key: string) => {
+  counts[key] = (counts[key] ?? 0) + 1;
+};
+
+/** Merge, filter and rank. See the file comment for what is and is not decided here. */
+export function aggregate(input: AggregateInput): Aggregate {
+  const unparsed: Unparsed[] = [];
+  const results: PersonaResult[] = [];
+
+  for (const { file, text } of input.outputs) {
+    const { result, problems } = parseResult(file, text);
+
+    if (!result) unparsed.push({ file, problem: problems.join("; ") });
+    else {
+      results.push(result);
+
+      for (const problem of problems) unparsed.push({ file, problem });
+    }
+  }
+
+
+  const dropped: Aggregate["dropped"] = { codeReview: 0, copilot: {}, style: {} };
+  const { inline, bodies } = parseCopilot(input.copilot);
+  const persona = results.filter((r) => r.name !== CODE_REVIEW).flatMap((r) => r.findings);
+  const kept: RankedFinding[] = [];
+
+  for (const r of results) {
+    for (const f of r.findings) {
+      if (r.name === CODE_REVIEW && persona.some((p) => p.file === f.file && near(p.line, f.line))) {
+        dropped.codeReview += 1;
+        continue;
+      }
+
+      if (inline.some((c) => c.path === f.file && near(c.line, f.line))) {
+        bump(dropped.copilot, r.name);
+        continue;
+      }
+
+      if (!input.own && f.severity === Severity.Nit && STYLE_PERSONAS.has(r.name)) {
+        bump(dropped.style, r.name);
+        continue;
+      }
+
+      kept.push({ ...f, persona: r.name });
+    }
+  }
+
+  const order = [...(input.plan?.personas.map((p) => p.name) ?? []), CODE_REVIEW];
+  const rank = (p: string) => (order.includes(p) ? order.indexOf(p) : order.length);
+
+  const findings = kept.toSorted(
+    (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || rank(a.persona) - rank(b.persona) || a.persona.localeCompare(b.persona) || a.file.localeCompare(b.file) || a.line - b.line,
+  );
+
+  return { findings, table: table(input.plan, results, findings, unparsed), notes: notes(dropped), unparsed, dropped, copilotBodies: bodies };
+}
+
+const total = (counts: Record<string, number>) => Object.values(counts).reduce((a, b) => a + b, 0);
+
+const byPersona = (counts: Record<string, number>) =>
+  Object.entries(counts)
+    .map(([name, n]) => `${name}: ${n}`)
+    .join(", ");
+
+function notes(dropped: Aggregate["dropped"]): string[] {
+  const out: string[] = [];
+  const copilot = total(dropped.copilot);
+  const style = total(dropped.style);
+
+  if (copilot > 0) out.push(`Dropped ${copilot} findings Copilot already raised (${byPersona(dropped.copilot)}).`);
+
+  if (dropped.codeReview > 0) out.push(`Dropped ${dropped.codeReview} code-review findings a persona already made.`);
+
+  if (style > 0) out.push(`Dropped ${style} style nits on someone else's code (${byPersona(dropped.style)}).`);
+
+  return out;
+}
+
+const count = (findings: readonly RankedFinding[], persona: string, severity: Severity) => findings.filter((f) => f.persona === persona && f.severity === severity).length;
+
+/** The coverage table: one row per persona that ran or was skipped, counts after the filters. */
+function table(plan: PlanLike | undefined, results: readonly PersonaResult[], findings: readonly RankedFinding[], unparsed: readonly Unparsed[]): string {
+  const planned = plan?.personas.map((p) => p.name) ?? results.flatMap((r) => (r.name === CODE_REVIEW ? [] : [r.name]));
+  const ran = plan?.codeReview === false ? planned : [...planned, CODE_REVIEW];
+  const strays = results.flatMap((r) => (ran.includes(r.name) ? [] : [r.name]));
+  const rows: string[][] = [["Persona", "CR", "Nit", "Future", "Status"]];
+
+  for (const name of [...ran, ...strays]) {
+    const result = results.find((r) => r.name === name);
+
+    const status = !result
+      ? unparsed.some((u) => nameOf(u.file.replace(/\.json$/, "")) === name)
+        ? "unparsed"
+        : "no result"
+      : !result.inScope
+        ? "ran (inScope:false)"
+        : name === CODE_REVIEW
+          ? "ran (medium)"
+          : result.findings.length === 0
+            ? "ran (clean)"
+            : "ran";
+
+    rows.push([name, ...[Severity.ChangeRequested, Severity.Nit, Severity.Future].map((s) => String(count(findings, name, s))), status]);
+  }
+
+  for (const s of plan?.skipped ?? []) rows.push([s.name, "—", "—", "—", `skipped (${s.reason})`]);
+  const width = Math.max(...rows.map((r) => r[0]?.length ?? 0));
+
+  return rows.map(([name = "", cr = "", nit = "", future = "", status = ""]) => `${name.padEnd(width)}  ${cr.padStart(2)}  ${nit.padStart(3)}  ${future.padStart(6)}   ${status}`).join("\n");
+}

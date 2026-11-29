@@ -187,6 +187,11 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
         [--gates re] [--interval s]             person); reruns infra-looking failures up to 2x per check; prints
         [--timeout s] [--no-rerun]              {green,failed:[{name,class,logTail}],gates}; exit 0 green, 1 not, 124 timeout
   overbridge ci rerun [repo] --check <name>     rerun one failed check, within the same 2-rerun budget
+  overbridge review plan [--base ref] [--out d] mob-review's scope as JSON: writes diff.patch and files.txt, says whose code it is
+                                        and whether the branch is behind, saves Copilot's comments, picks the panel
+  overbridge review aggregate <dir>             merge the persona outputs in <dir>: drops duplicates and Copilot's, ranks, coverage table
+        [--own | --theirs]
+  overbridge review mark                        record this tree as reviewed, so a repeat panel run on it is skipped
 
 Session (zellij by default; OVERBRIDGE_MUX=tmux for tmux)
   overbridge spinup                             rebuild the session (creates an empty 'scratch' workspace if none)
@@ -624,6 +629,12 @@ async function main(argv: string[]): Promise<number> {
       const { values, positionals } = opts(rest, ws);
       cmd.recordPr(positionals[0], values.ws);
       break;
+    }
+
+    case "review": {
+      const { reviewCommand } = await import("./review-cmd");
+
+      return reviewCommand(rest);
     }
 
     case "ci": {

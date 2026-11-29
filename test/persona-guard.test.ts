@@ -31,6 +31,12 @@ describe("parseGuard", () => {
     expect(matchGuard(guard, [], ctx).run).toBe(true);
   });
 
+  test("panel-model is default, sonnet or unset", () => {
+    expect(guardOf({}).model).toBeUndefined();
+    expect(guardOf({ "panel-model": "sonnet" }).model).toBe("sonnet");
+    expect(guardOf({ "panel-model": "default" }).model).toBe("default");
+  });
+
   test("reports each value that is not what its key takes", () => {
     const { errors } = parseGuard(
       fm({

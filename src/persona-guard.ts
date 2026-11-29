@@ -13,7 +13,7 @@ import { isNumber, isString, type Json } from "./util";
  * - `guard-min-lines`: the diff must change at least this many lines.
  * - `guard-item`: true when the persona needs a work item id for the branch.
  * - `judge-hunks`: true when the persona still decides from the hunks whether it has work; the plan hands it over marked so.
- * - `panel-model`: `sonnet` for the lighter model; absent for the default.
+ * - `panel-model`: `sonnet` or `default`; absent means the default model for a built-in persona and `sonnet` for a local one.
  * The panel table in `mob-review/panel.md` stays the human description of the same guards.
  */
 
@@ -22,6 +22,8 @@ export const TestFiles = { Include: "include", Exclude: "exclude", Only: "only" 
 export type TestFiles = (typeof TestFiles)[keyof typeof TestFiles];
 
 export const GUARD_KEYS = ["guard-paths", "guard-files", "guard-lines", "guard-tests", "guard-exclude", "guard-min-lines", "guard-item", "judge-hunks", "panel-model"] as const;
+
+export type PanelModel = "default" | "sonnet";
 
 export interface PersonaGuard {
   paths: string[];
@@ -32,7 +34,8 @@ export interface PersonaGuard {
   minLines?: number;
   item: boolean;
   judgeHunks: boolean;
-  model: "default" | "sonnet";
+  /** The model it asks for; undefined leaves the plan to pick (the default model for a built-in, `sonnet` for a local persona). */
+  model?: PanelModel;
   /** Whether any `guard-*` key is present; with none the persona always runs. */
   declared: boolean;
 }
@@ -115,11 +118,13 @@ export function parseGuard(front: Front): GuardParse {
     exclude: list("guard-exclude"),
     item: json("guard-item") === true,
     judgeHunks: json("judge-hunks") === true,
-    model: front.get("panel-model") === "sonnet" ? "sonnet" : "default",
     declared: GUARD_KEYS.some((k) => k !== "panel-model" && k !== "judge-hunks" && front.has(k)),
   };
 
-  if (front.has("panel-model") && front.get("panel-model") !== "sonnet") errors.push(`panel-model: expected sonnet, or leave it out for the default model`);
+  const model = front.get("panel-model");
+
+  if (model === "default" || model === "sonnet") guard.model = model;
+  else if (model !== undefined) errors.push("panel-model: expected default or sonnet");
   const lines = json("guard-lines");
 
   if (lines !== undefined) {
