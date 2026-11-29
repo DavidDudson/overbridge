@@ -223,6 +223,9 @@ export const FOLLOW_POLL_MS = 5_000;
 /** A pager that exits sooner than this was not shown (no `less` on PATH): wait before looking again instead of spinning. */
 const PAGER_MIN_MS = 200;
 
+/** The shell less runs its `!` commands in, whatever the user's login shell is. */
+const POSIX_SHELL = "/bin/sh";
+
 /** Environment variable carrying the shell command `d` runs in the inline pager. */
 const OVERLAY_ENV = "OVERBRIDGE_DIFF_OVERLAY";
 
@@ -253,9 +256,28 @@ export const diffLesskey = (opensOverlay: boolean, toggles = false) =>
   `#command\n${opensOverlay ? `d noaction !eval "$${OVERLAY_ENV}"\\n\\n` : "d quit"}\n${toggles ? `t noaction !eval "$${TOGGLE_ENV.scope}"\\n\\nq\nm noaction !eval "$${TOGGLE_ENV.mode}"\\n\\nq\nc noaction !eval "$${TOGGLE_ENV.context}"\\n\\nq\n` : ""}`;
 
 /** What the pager's keys run: the overlay command, and the toggle commands of a following diff. */
-interface PagerKeys {
+export interface PagerKeys {
   overlay?: string;
   toggles?: { scope: string; mode: string; context: string };
+}
+
+/**
+ * The environment of the pager: the commands travel in it, since less rewrites `%`/`#` and lesskey `\\`/`^` in a typed command and the
+ * shell expands it intact. less runs `!` through `$SHELL`, and `eval` plus the commands' POSIX quoting exist only in a POSIX shell
+ * (not nu or fish), so `SHELL` is pinned to sh.
+ */
+export function pagerEnv(keys: PagerKeys, base: NodeJS.ProcessEnv): Record<string, string | undefined> {
+  const env = { ...base, SHELL: POSIX_SHELL };
+
+  if (keys.overlay !== undefined) env[OVERLAY_ENV] = keys.overlay;
+
+  if (keys.toggles) {
+    env[TOGGLE_ENV.scope] = keys.toggles.scope;
+    env[TOGGLE_ENV.mode] = keys.toggles.mode;
+    env[TOGGLE_ENV.context] = keys.toggles.context;
+  }
+
+  return env;
 }
 
 /** Page `out`, with the `d`, `t` and `m` keys when `keys` has them and less supports it. */
@@ -269,16 +291,7 @@ function diffPager(out: string, keys: PagerKeys) {
   const dir = mkdtempSync(join(tmpdir(), "overbridge-less-"));
   const keyFile = join(dir, "keys");
 
-  // the commands travel in the environment: less rewrites `%`/`#` and lesskey `\\`/`^` in a typed command, and the shell expands it intact
-  const env = { ...process.env };
-
-  if (keys.overlay !== undefined) env[OVERLAY_ENV] = keys.overlay;
-
-  if (keys.toggles) {
-    env[TOGGLE_ENV.scope] = keys.toggles.scope;
-    env[TOGGLE_ENV.mode] = keys.toggles.mode;
-    env[TOGGLE_ENV.context] = keys.toggles.context;
-  }
+  const env = pagerEnv(keys, process.env);
 
   try {
     writeFileSync(keyFile, diffLesskey(keys.overlay !== undefined, keys.toggles !== undefined));

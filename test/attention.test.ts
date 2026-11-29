@@ -7,7 +7,7 @@ import { clearCompact, COMPACT_MARKER_MS, markCompact, nextState, recordState, t
 import { limitColor, limitRows, readLimits, timeLeft, WEEK_SECS } from "../src/limits";
 import { landingTab, pickNext } from "../src/next";
 import { zellijMux } from "../src/mux";
-import { diffLesskey, findPane, openDiffOverlay, renderDiff, togglePane } from "../src/panes";
+import { diffLesskey, findPane, pagerEnv, openDiffOverlay, renderDiff, togglePane } from "../src/panes";
 import { fit, textWidth } from "../src/term";
 import { withState } from "../src/state";
 
@@ -217,6 +217,14 @@ describe("pane toggles", () => {
   test("d runs the overlay command in the inline pager and quits in the overlay", () => {
     expect(diffLesskey(true)).toBe('#command\nd noaction !eval "$OVERBRIDGE_DIFF_OVERLAY"\\n\\n\n');
     expect(diffLesskey(false)).toBe("#command\nd quit\n");
+  });
+
+  test("the pager runs its ! commands in sh, whatever the login shell is", () => {
+    const env = pagerEnv({ overlay: "echo hi", toggles: { scope: "a", mode: "b", context: "c" } }, { SHELL: "/usr/bin/nu", PATH: "/bin" });
+
+    expect(env.SHELL).toBe("/bin/sh");
+    expect(env.OVERBRIDGE_DIFF_OVERLAY).toBe("echo hi");
+    expect(env.OVERBRIDGE_DIFF_MODE).toBe("b");
   });
 });
 
