@@ -1,0 +1,84 @@
+import { type ClaimedWorkspace, idleWorkspaces, lastTurnAt } from "./idle-workspaces";
+import type { HistoryStore } from "./history";
+import type { ViewDeps } from "./history-report";
+import { loadRepoConfig, loadRootLayers } from "./project-config";
+import { type State, readState } from "./state";
+import { defaultLinkSources, readLinks, readSnapshot } from "./stats-links";
+import { worktreePath } from "./paths";
+import { existsSync } from "node:fs";
+
+/** The root settings the perf views read, safe to call with a broken config (no prices, default idle days). */
+export interface RootPerf {
+  prices: ViewDeps["prices"];
+  idleDays: number;
+}
+
+export function rootPerf(): RootPerf {
+  try {
+    const l = loadRootLayers();
+
+    return { prices: Object.keys(l.prices).length ? l.prices : undefined, idleDays: l.perf.idleDays };
+  } catch {
+    return { prices: undefined, idleDays: 7 };
+  }
+}
+
+/** The shared queue's `max-parallel`, from the first claimed repo's config; undefined when none sets it. */
+function maxParallelOf(state: State): number | undefined {
+  try {
+    for (const [ws, w] of Object.entries(state.workspaces)) {
+      for (const repo of Object.keys(w.repos ?? {})) {
+        const dir = worktreePath(ws, repo);
+
+        if (existsSync(dir)) return loadRepoConfig(dir, repo).checkQueue.maxParallel;
+      }
+    }
+  } catch {
+    // no cap known
+  }
+
+  return undefined;
+}
+
+/** Prices, links (read offline: claims and the top cache, merged over the kept snapshot) and the queue cap, read now. */
+export function defaultViewDeps(): ViewDeps {
+  const root = rootPerf();
+  let state: State | undefined;
+
+  try {
+    state = readState();
+  } catch {
+    // no state: only snapshots
+  }
+
+  return {
+    prices: root.prices,
+    maxParallel: state ? maxParallelOf(state) : undefined,
+    links: (ws) => {
+      try {
+        if (state?.workspaces[ws]) return readLinks(ws, { ...defaultLinkSources(), run: undefined });
+      } catch {
+        // fall back to the snapshot
+      }
+
+      return readSnapshot(ws);
+    },
+  };
+}
+
+/** Claimed workspaces with no turn in `days` days, from state and history. */
+export function idleFromState(store: HistoryStore, now: number, days: number, state?: State) {
+  let s = state;
+
+  try {
+    s ??= readState();
+  } catch {
+    return [];
+  }
+
+  const list: ClaimedWorkspace[] = Object.entries(s.workspaces)
+    .filter(([, w]) => Object.keys(w.repos ?? {}).length > 0)
+    .map(([ws, w]) => ({ ws, created: w.created, lastTurnAt: lastTurnAt(store.read(ws)), paused: Boolean(w.iceboxed || w.removing) }));
+
+  return idleWorkspaces(list, now, days);
+}

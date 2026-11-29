@@ -1,6 +1,7 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isJsonObject, parseJson, stringField } from "./json";
+import { isJsonObject, type JsonObject, objectField, parseJson, stringField } from "./json";
+import { greenOf, readGreens } from "./pr-green";
 import { agentOf, readState, type State } from "./state";
 import { metaDir, worktreePath } from "./paths";
 import { slugOfDir } from "./repo-slug";
@@ -27,6 +28,22 @@ export interface PrLink {
   layer?: { n: number; of: number };
   /** The stack's PR numbers, bottom first; absent when unstacked. */
   stack?: number[];
+  /**
+   * The PR's lifecycle, read from GitHub once when it is exported or its workspace is removed (never polled). All ISO times.
+   * `readyAt`: when it left draft (or was opened ready); `firstGreenAt`: when its CI first went green;
+   * `firstReviewAt`: the first review by someone other than its author; `approvedAt`: the first approval;
+   * `firstCommitAt`: its first commit.
+   */
+  readyAt?: string;
+  firstGreenAt?: string;
+  firstReviewAt?: string;
+  approvedAt?: string;
+  firstCommitAt?: string;
+  /** Commits on the branch, and those committed after the PR was opened (the first push, to within the time between pushing and opening). */
+  commits?: number;
+  commitsAfterOpen?: number;
+  /** Epoch ms the lifecycle was read; a merged PR with this is never read again. */
+  lifecycleAt?: number;
 }
 
 export interface RepoLink {
@@ -79,15 +96,81 @@ export interface LinkSources {
   /** Run a command; `gh pr view` goes through it. Undefined skips the lookup. */
   run?: ((cmd: string[]) => RunResult) | undefined;
   previous: (ws: string) => WorkspaceLinks | undefined;
+  /** When each PR's CI first went green, by `owner/name#number` (`readGreens`). */
+  greens?: () => Record<string, string>;
 }
 
-const PR_FIELDS = "mergedAt,createdAt,url,state,isDraft";
+const PR_FIELDS = "mergedAt,createdAt,url,state,isDraft,author,reviews,commits,statusCheckRollup";
 
 const prState = (state: string | undefined, draft: boolean | undefined): PrState =>
   state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : state === "OPEN" ? (draft ? "draft" : "open") : "unknown";
 
-/** Fill a PR's url, state and merge time from `gh pr view`. A failed lookup leaves it as it was. */
-function enrich(pr: PrLink, slug: string, exec: (cmd: string[]) => RunResult): PrLink {
+/** The objects in a list field of a `gh pr view` reply. */
+const list = (raw: JsonObject, key: string): JsonObject[] => (Array.isArray(raw[key]) ? raw[key].filter(isJsonObject) : []);
+
+const earliest = (times: readonly (string | undefined)[]): string | undefined =>
+  times.filter((t): t is string => !!t && !Number.isNaN(Date.parse(t))).sort((x, y) => Date.parse(x) - Date.parse(y))[0];
+
+const latest = (times: readonly (string | undefined)[]): string | undefined =>
+  times.filter((t): t is string => !!t && !Number.isNaN(Date.parse(t))).sort((x, y) => Date.parse(y) - Date.parse(x))[0];
+
+/** When the newest check finished, if every check on the head commit passed; undefined while any is pending, failed or there are none. */
+export function rollupGreenAt(checks: readonly JsonObject[]): string | undefined {
+  if (!checks.length) return undefined;
+  const ok = new Set(["SUCCESS", "NEUTRAL", "SKIPPED"]);
+  const outcomes = checks.map((c) => (stringField(c, "conclusion") || stringField(c, "state") || "").toUpperCase());
+
+  if (!outcomes.every((o) => ok.has(o)) || !outcomes.includes("SUCCESS")) return undefined;
+
+  return latest(checks.map((c) => stringField(c, "completedAt")));
+}
+
+/**
+ * The lifecycle facts in a `gh pr view --json createdAt,isDraft,author,reviews,commits,statusCheckRollup` reply.
+ * `readyEvents` are the times of the PR's ready-for-review events, undefined when they could not be read.
+ */
+export function lifecycleOf(raw: JsonObject, readyEvents: readonly string[] | undefined): Partial<PrLink> {
+  const out: Partial<PrLink> = {};
+  const createdAt = stringField(raw, "createdAt") || undefined;
+  const author = objectField(raw, "author");
+  const self = author ? stringField(author, "login") : undefined;
+  const reviews = list(raw, "reviews").filter((r) => stringField(r, "state") !== "PENDING" && !(self && stringField(objectField(r, "author") ?? {}, "login") === self));
+  const commits = list(raw, "commits").map((c) => stringField(c, "committedDate"));
+  const ready = readyEvents === undefined ? undefined : earliest(readyEvents) ?? (raw.isDraft === true ? undefined : createdAt);
+  const firstReviewAt = earliest(reviews.map((r) => stringField(r, "submittedAt")));
+  const approvedAt = earliest(reviews.filter((r) => stringField(r, "state") === "APPROVED").map((r) => stringField(r, "submittedAt")));
+  const firstCommitAt = earliest(commits);
+  const green = rollupGreenAt(list(raw, "statusCheckRollup"));
+
+  if (ready) out.readyAt = ready;
+
+  if (firstReviewAt) out.firstReviewAt = firstReviewAt;
+
+  if (approvedAt) out.approvedAt = approvedAt;
+
+  if (firstCommitAt) out.firstCommitAt = firstCommitAt;
+
+  if (green) out.firstGreenAt = green;
+
+  if (commits.length) {
+    out.commits = commits.length;
+    const opened = createdAt ? Date.parse(createdAt) : Number.NaN;
+
+    if (!Number.isNaN(opened)) out.commitsAfterOpen = commits.filter((c) => c && Date.parse(c) > opened).length;
+  }
+
+  return out;
+}
+
+/** The times a PR was marked ready for review, from the issue events API (one REST call). Undefined when the call failed. */
+function readyEvents(number: number, slug: string, exec: (cmd: string[]) => RunResult): string[] | undefined {
+  const r = exec(["gh", "api", `repos/${slug}/issues/${number}/events`, "--paginate", "--jq", '.[] | select(.event=="ready_for_review") | .created_at']);
+
+  return r.ok ? r.stdout.split("\n").map((l) => l.trim()).filter(Boolean) : undefined;
+}
+
+/** Fill a PR's url, state, merge time and lifecycle from `gh pr view`. A failed lookup leaves it as it was. */
+function enrich(pr: PrLink, slug: string, exec: (cmd: string[]) => RunResult, greens: Record<string, string>, now: number): PrLink {
   const r = exec(["gh", "pr", "view", String(pr.number), "-R", slug, "--json", PR_FIELDS]);
 
   if (!r.ok) return pr;
@@ -109,6 +192,17 @@ function enrich(pr: PrLink, slug: string, exec: (cmd: string[]) => RunResult): P
 
   if (mergedAt) out.mergedAt = mergedAt;
   out.state = prState(text("state"), raw.isDraft === true);
+  const events = readyEvents(pr.number, slug, exec);
+  const found = lifecycleOf(raw, events);
+  // the first green the server noted wins when it is earlier: the head may have been green before a later push
+  const noted = greenOf(greens, slug, pr.number);
+  const green = earliest([out.firstGreenAt, noted, found.firstGreenAt]);
+  // a failed events read keeps what was known and is tried again next time
+  Object.assign(out, found, { readyAt: found.readyAt ?? out.readyAt });
+
+  if (green) out.firstGreenAt = green;
+
+  if (events) out.lifecycleAt = now;
 
   return out;
 }
@@ -137,6 +231,13 @@ const byNumber = (list: PrLink[]): PrLink[] => [...new Map(list.map((p) => [p.nu
 
 /** A later sighting of a PR wins, but keeps what an earlier one knew and this one does not (a merge time stays). */
 const mergePr = (old: PrLink | undefined, now: PrLink): PrLink => ({ ...old, ...now });
+
+/** A PR no `gh` lookup is made for still gets the first-green time the server noted. */
+function withNoted(pr: PrLink, slug: string | undefined, greens: Record<string, string>): PrLink {
+  const noted = slug ? greenOf(greens, slug, pr.number) : undefined;
+
+  return noted && !pr.firstGreenAt ? { ...pr, firstGreenAt: noted } : pr;
+}
 
 /** The links of `ws` now, merged over its previous snapshot. */
 export function readLinks(ws: string, src: LinkSources, now = Date.now()): WorkspaceLinks {
@@ -170,9 +271,10 @@ export function readLinks(ws: string, src: LinkSources, now = Date.now()): Works
   }
 
   const exec = src.run;
+  const greens = src.greens?.() ?? {};
 
   const full = [...repos.values()].map((r): RepoLink => {
-    const prs = r.prs.map((p) => (exec && r.slug && (p.state !== "merged" || !p.mergedAt) && p.state !== "closed" ? enrich(p, r.slug, exec) : p));
+    const prs = r.prs.map((p) => (exec && r.slug && (p.state !== "merged" || !p.mergedAt || p.lifecycleAt === undefined) && p.state !== "closed" ? enrich(p, r.slug, exec, greens, now) : withNoted(p, r.slug, greens)));
 
     return { ...r, prs: byNumber(prs) };
   });
@@ -231,6 +333,7 @@ export const defaultLinkSources = (dir = linksDir()): LinkSources => ({
   slug: slugOfDir,
   run: (cmd) => run(cmd),
   previous: (ws) => readSnapshot(ws, dir),
+  greens: () => readGreens(),
 });
 
 /** Read `ws`'s links and keep them. Best effort for callers that must not fail (a removal). */

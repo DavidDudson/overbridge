@@ -203,6 +203,24 @@ describe("PrBatcher", () => {
     expect(calls).toHaveLength(1);
   });
 
+  test("onViews sees each fetched batch once, and a throwing callback does not fail the read", async () => {
+    const seen: [string, number[]][] = [];
+    const b = new PrBatcher({ run: fakeRun([]), sleep: () => Promise.resolve(), onViews: (repo, prs) => seen.push([repo, Object.keys(prs).map(Number)]) });
+    await b.get("o/r", [100, 101]);
+    await b.get("o/r", [100]);
+    expect(seen).toEqual([["o/r", [100, 101]]]);
+
+    const bad = new PrBatcher({
+      run: fakeRun([]),
+      sleep: () => Promise.resolve(),
+      onViews: () => {
+        throw new Error("boom");
+      },
+    });
+
+    expect(Object.keys((await bad.get("o/r", [1])).prs)).toEqual(["1"]);
+  });
+
   test("one call reads every claimed PR of the repo, so workspaces arriving later hit the cache", async () => {
     const calls: string[][] = [];
     const b = new PrBatcher({ run: fakeRun(calls), sleep: () => Promise.resolve(), claimed: () => [1, 2, 3, 4, 5] });

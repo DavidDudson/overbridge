@@ -24,7 +24,7 @@ reviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typenam
 latestReviews(first:20){pageInfo{hasNextPage} nodes{author{login} state submittedAt url}}
 comments(last:100){pageInfo{hasPreviousPage} nodes{author{login} body createdAt url}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{login}}}}}
-commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt} ...on StatusContext{context state targetUrl}}}}}}}}`;
+commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}`;
 
 /** The aliased query for `numbers` (`p<n>: pullRequest(number:<n>)`), with the call's cost in `rateLimit`. */
 export function buildBatchQuery(numbers: number[]): string {
@@ -44,7 +44,7 @@ type Check = NonNullable<ReviewerView["statusCheckRollup"]>[number];
 
 type ThreadNodes = Parameters<typeof countUnresolved>[0];
 
-const CHECK_KEYS = ["name", "context", "status", "conclusion", "state", "detailsUrl", "targetUrl", "startedAt"] as const;
+const CHECK_KEYS = ["name", "context", "status", "conclusion", "state", "detailsUrl", "targetUrl", "startedAt", "completedAt"] as const;
 
 const check = (node: JsonObject): Check => {
   const out: Check = {};
@@ -288,6 +288,8 @@ export interface PrBatcherOptions {
   sleep?: (ms: number) => Promise<void>;
   now?: () => number;
   onError?: (key: string, e: Error) => void;
+  /** Called with each repo's fresh reply, so the server can note facts such as when a PR's CI went green. Never throws into the batch. */
+  onViews?: (repo: string, prs: Record<number, PrView | null | undefined>) => void;
 }
 
 /**
@@ -306,10 +308,12 @@ export class PrBatcher {
   private readonly perQuery: number;
   private readonly paused: () => string | undefined;
   private readonly claimed: (repo: string) => number[];
+  private readonly onViews: ((repo: string, prs: Record<number, PrView | null | undefined>) => void) | undefined;
 
   constructor(o: PrBatcherOptions = {}) {
     this.run = o.run ?? ghRun;
     this.claimed = o.claimed ?? (() => []);
+    this.onViews = o.onViews;
     this.windowMs = o.windowMs ?? BATCH_WINDOW_MS;
     this.paused = o.paused ?? (() => undefined);
     this.perQuery = o.perQuery ?? PRS_PER_QUERY;
@@ -384,6 +388,12 @@ export class PrBatcher {
 
       this.counters.points += reply.cost ?? 0;
       Object.assign(out, reply.prs);
+    }
+
+    try {
+      this.onViews?.(repo, out);
+    } catch {
+      // noting a fact must never fail the read
     }
 
     return out;

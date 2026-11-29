@@ -2,7 +2,8 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFi
 import { join } from "node:path";
 import { isJsonObject, isJsonString, numberField, parseJson, type JsonObject, type JsonValue } from "./json";
 import { metaDir } from "./paths";
-import { addTokens, emptyTokens, type TokenTotals, type TurnUsage } from "./usage";
+import { addCost, type CostTotals, emptyCost, usageCost, type PriceTable } from "./prices";
+import { addTokens, contextOf, emptyTokens, type TokenTotals, type TurnUsage } from "./usage";
 
 /**
  * What each workspace's agent and checks spent their time on. Events are appended by the agent hook and by
@@ -14,7 +15,7 @@ import { addTokens, emptyTokens, type TokenTotals, type TurnUsage } from "./usag
  */
 
 /** Claude Code hook events that are recorded. */
-export const CLAUDE_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "SessionEnd"] as const;
+export const CLAUDE_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Notification", "Stop", "SessionEnd", "PreCompact", "PostCompact", "SubagentStart", "SubagentStop"] as const;
 
 export type ClaudeEvent = (typeof CLAUDE_EVENTS)[number];
 
@@ -224,6 +225,14 @@ export interface ClaudeRecord {
   session?: string;
   /** A `Notification`'s type (`permission_prompt`, `elicitation_dialog`, `idle_prompt`): what it waits on. */
   ntype?: string;
+  /** A `SessionStart`'s source: `startup`, `resume`, `clear` or `compact` (the signal that a compaction finished). */
+  source?: string;
+  /** A compaction event's trigger: `auto` or `manual`. */
+  trigger?: string;
+  /** A subagent's id, on `SubagentStart` and `SubagentStop`. */
+  agent?: string;
+  /** The subagent's type (its agent name), on `SubagentStart` and `SubagentStop`. */
+  atype?: string;
 }
 
 /**
@@ -234,6 +243,20 @@ export interface UsageRecord extends TurnUsage {
   kind: "usage";
   /** Epoch ms: the `Stop` it belongs to. */
   at: number;
+}
+
+/**
+ * What one subagent cost in tokens, read from its own transcript when it stopped. Written right after its `SubagentStop`;
+ * its duration comes from the `SubagentStart`/`SubagentStop` pair.
+ */
+export interface SubagentRecord {
+  kind: "subagent";
+  /** Epoch ms: the `SubagentStop` it belongs to. */
+  at: number;
+  /** The subagent's id. */
+  agent: string;
+  atype?: string;
+  usage: TurnUsage;
 }
 
 export interface CheckRecord {
@@ -257,7 +280,7 @@ export interface CheckRecord {
   killed?: true;
 }
 
-export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord;
+export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord;
 
 export interface HistoryStore {
   append(ws: string, record: HistoryRecord): void;
@@ -274,7 +297,7 @@ const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
 const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage");
+  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent");
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -341,6 +364,14 @@ export interface HookPayload {
   session_id?: string;
   transcript_path?: string;
   notification_type?: string;
+  /** `SessionStart`: why it started. */
+  source?: string;
+  /** `PreCompact`: `auto` or `manual`. */
+  trigger?: string;
+  agent_id?: string;
+  agent_type?: string;
+  /** `SubagentStop`: the subagent's own transcript, when Claude gives it. */
+  agent_transcript_path?: string;
 }
 
 /** The record for a Claude hook payload, or undefined for an event that is not recorded. */
@@ -367,6 +398,16 @@ export function claudeRecord(input: HookPayload, at = Date.now()): ClaudeRecord 
   if ((event === "SessionStart" || event === "UserPromptSubmit" || event === "Stop") && input.session_id) record.session = input.session_id;
 
   if (event === "Notification" && input.notification_type) record.ntype = input.notification_type;
+
+  if (event === "SessionStart" && input.source) record.source = input.source.slice(0, 20);
+
+  if ((event === "PreCompact" || event === "PostCompact") && input.trigger) record.trigger = input.trigger.slice(0, 20);
+
+  if ((event === "SubagentStart" || event === "SubagentStop") && input.agent_id) {
+    record.agent = input.agent_id.slice(0, 80);
+
+    if (input.agent_type) record.atype = input.agent_type.slice(0, 80);
+  }
 
   return record;
 }
@@ -474,6 +515,53 @@ export interface SummaryTokens extends TokenTotals {
   models: Record<string, number>;
 }
 
+/** Compactions of Claude's context: how often, why, how big the context was before and after, and how many turns lay between them. */
+export interface CompactionStats {
+  count: number;
+  auto: number;
+  manual: number;
+  /** Context tokens before and after, summed over the compactions that have both (`measured`); divide for the mean. */
+  beforeSum: number;
+  afterSum: number;
+  measured: number;
+  /** Finished turns between one compaction and the next of the same conversation, summed over `gaps` gaps. */
+  gapTurns: number;
+  gaps: number;
+}
+
+export const emptyCompaction = (): CompactionStats => ({ count: 0, auto: 0, manual: 0, beforeSum: 0, afterSum: 0, measured: 0, gapTurns: 0, gaps: 0 });
+
+/** Subagents of one type: runs, time, tokens read and written, and cost. */
+export interface SubagentTally extends Tally {
+  /** Input (with cache) plus output tokens of the runs that kept their transcript. */
+  tokens: number;
+  usd: number;
+  /** Runs priced; `usd` is unknown when 0. */
+  priced: number;
+}
+
+/** The fan-out: subagent runs, their time (they run side by side, so it adds up past the turn time) and their sidechain tokens and cost. */
+export interface SubagentStats extends Tally {
+  /** Runs whose transcript was read for tokens. */
+  measured: number;
+  tokens: TokenTotals;
+  cost: CostTotals;
+  types: Record<string, SubagentTally>;
+}
+
+export const emptySubagents = (): SubagentStats => ({ count: 0, ms: 0, measured: 0, tokens: emptyTokens(), cost: emptyCost(), types: {} });
+
+/** What the turns that invoked a skill spent: each turn's tokens and cost split equally between the skills it invoked. */
+export interface SkillCost {
+  turns: number;
+  /** Input (with cache) plus output tokens. */
+  tokens: number;
+  output: number;
+  usd: number;
+  /** Turns whose cost is in `usd`; unknown when 0. */
+  priced: number;
+}
+
 export const emptySummaryTokens = (): SummaryTokens => ({ ...emptyTokens(), turns: 0, peakContext: 0, contextSum: 0, sidechainCalls: 0, models: {} });
 
 /** The tools that put a question or a plan to the user and wait: their whole call is time blocked on the user. */
@@ -527,12 +615,19 @@ export interface Summary {
   /** `overbridge check` runs by group (`check`, `lint`): what the user can optimise. */
   groups: Record<string, GroupTally>;
   tokens: SummaryTokens;
+  /** Cost in USD of the turns' tokens at the root config's prices; unknown (`priced` 0) with no price for the model. */
+  cost: CostTotals;
+  compaction: CompactionStats;
+  subagents: SubagentStats;
+  /** Tokens and cost by skill name. */
+  skillTokens: Record<string, SkillCost>;
 }
 
 /** A summary with nothing in it. */
 export const emptySummary = (): Summary => ({
   sessions: 0, turns: 0, turnMs: 0, modelMs: 0, toolMs: 0, permissionMs: 0, permissions: 0, questionMs: 0, questions: 0, blockedMs: 0, idleMs: 0, userMs: 0, awayMs: 0,
   toolCalls: 0, maxCallsPerTurn: 0, toolFailures: 0, interrupted: 0, tools: {}, bash: {}, commands: {}, skills: {}, checks: {}, groups: {}, tokens: emptySummaryTokens(),
+  cost: emptyCost(), compaction: emptyCompaction(), subagents: emptySubagents(), skillTokens: {},
 });
 
 const addTally = <T extends Tally>(into: Partial<Record<string, T>>, key: string, t: T, join: (a: T, b: T) => T) => {
@@ -552,6 +647,42 @@ function addSummaryTokens(into: SummaryTokens, t: SummaryTokens | undefined) {
   into.peakContext = Math.max(into.peakContext, t.peakContext);
 
   for (const [m, n] of Object.entries(t.models)) into.models[m] = (into.models[m] ?? 0) + n;
+}
+
+const addTally2 = <T>(into: Partial<Record<string, T>>, key: string, t: T, join: (a: T, b: T) => T) => {
+  const prev = into[key];
+  into[key] = prev ? join(prev, t) : { ...t };
+};
+
+function addCostTotals(into: CostTotals, c: CostTotals | undefined) {
+  if (!c) return;
+  into.usd += c.usd;
+  into.priced += c.priced;
+  into.unpriced += c.unpriced;
+}
+
+function addCompaction(into: CompactionStats, c: CompactionStats | undefined) {
+  if (!c) return;
+
+  into.count += c.count;
+  into.auto += c.auto;
+  into.manual += c.manual;
+  into.beforeSum += c.beforeSum;
+  into.afterSum += c.afterSum;
+  into.measured += c.measured;
+  into.gapTurns += c.gapTurns;
+  into.gaps += c.gaps;
+}
+
+function addSubagents(into: SubagentStats, s: SubagentStats | undefined) {
+  if (!s) return;
+  into.count += s.count;
+  into.ms += s.ms;
+  into.measured += s.measured;
+  addTokens(into.tokens, s.tokens);
+  addCostTotals(into.cost, s.cost);
+
+  for (const [k, t] of Object.entries(s.types)) addTally2(into.types, k, t, (a, b) => ({ count: a.count + b.count, ms: a.ms + b.ms, tokens: a.tokens + b.tokens, usd: a.usd + b.usd, priced: a.priced + b.priced }));
 }
 
 /** Sum summaries into one: the dashboard over every workspace. Tool time adds across workspaces, which run side by side. */
@@ -577,6 +708,11 @@ export function mergeSummaries(list: readonly Summary[]): Summary {
     out.toolFailures += s.toolFailures ?? 0;
     out.interrupted += s.interrupted ?? 0;
     addSummaryTokens(out.tokens, s.tokens);
+    addCostTotals(out.cost, s.cost);
+    addCompaction(out.compaction, s.compaction);
+    addSubagents(out.subagents, s.subagents);
+
+    for (const [k, t] of Object.entries(s.skillTokens ?? {})) addTally2(out.skillTokens, k, t, (a, b) => ({ turns: a.turns + b.turns, tokens: a.tokens + b.tokens, output: a.output + b.output, usd: a.usd + b.usd, priced: a.priced + b.priced }));
 
     for (const [k, t] of Object.entries(s.tools)) addTally(out.tools, k, t, plus);
 
@@ -661,6 +797,32 @@ export interface TurnRow {
   /** The gap between the previous stop and this prompt, `idle` or `away`; none for a session's first turn. */
   before?: WaitSpan;
   usage?: UsageRecord;
+  /** The turn's tokens priced at the root config's prices; absent when it has no usage or a model has no price. */
+  costUsd?: number;
+}
+
+/** One compaction: when, why, and what it did to the context. */
+export interface CompactionRow {
+  at: number;
+  session?: string;
+  trigger?: string;
+  /** Context tokens before and after, when the transcript recorded them. */
+  before?: number;
+  after?: number;
+  /** Finished turns since the conversation's previous compaction; absent for its first. */
+  turnsSincePrevious?: number;
+}
+
+/** One subagent run. */
+export interface SubagentRow {
+  agent: string;
+  type?: string;
+  /** Epoch ms; absent when its `SubagentStart` was not recorded. */
+  start?: number;
+  end: number;
+  durationMs?: number;
+  usage?: TurnUsage;
+  costUsd?: number;
 }
 
 /** What one turn has gathered so far. */
@@ -678,12 +840,20 @@ const freshTurn = (): TurnAcc => ({ calls: [], waits: [], spans: [], permissionM
 export interface Folded {
   summary: Summary;
   turns: TurnRow[];
+  compactions: CompactionRow[];
+  subagents: SubagentRow[];
 }
 
 /** A workspace's records folded into time totals and its turns. Records need not be sorted. */
-export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWAY_AFTER_MS): Folded {
+export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWAY_AFTER_MS, prices?: PriceTable): Folded {
   const s = emptySummary();
   const turns: TurnRow[] = [];
+  const compactions: CompactionRow[] = [];
+  const subagents: SubagentRow[] = [];
+  const started = new Map<string, { at: number; type?: string }>();
+  // finished turns since the conversation's last compaction; undefined before its first
+  let sinceCompact: number | undefined;
+  let measuredFrom = 0;
   let turnStart: number | undefined;
   let lastStop: number | undefined;
   let notifiedAt: number | undefined;
@@ -702,26 +872,152 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
       continue;
     }
 
+    if (r.kind === "subagent") {
+      const row = subagents.find((x) => x.agent === r.agent) ?? addSubagentRow(subagents, r.agent, r.at, r.atype);
+      const cost = usageCost(r.usage, prices);
+      row.usage = r.usage;
+
+      if (cost !== undefined) row.costUsd = cost;
+      const type = row.type ?? r.atype ?? "unknown";
+      const t = (s.subagents.types[type] ??= { count: 0, ms: 0, tokens: 0, usd: 0, priced: 0 });
+      s.subagents.measured++;
+      addTokens(s.subagents.tokens, r.usage);
+      addCost(s.subagents.cost, cost);
+      t.tokens += contextOf(r.usage) + r.usage.output;
+
+      if (cost !== undefined) {
+        t.usd += cost;
+        t.priced++;
+      }
+
+      continue;
+    }
+
     if (r.kind === "usage") {
       const last = turns[turns.length - 1];
+      const cost = usageCost(r, prices);
+      const hasCalls = r.calls > 0;
+
+      // a chunk of transcript with only a compaction boundary has no calls: it is no turn and no cost
+      if (hasCalls) addCost(s.cost, cost);
 
       // written right after the Stop it belongs to
-      if (last && !last.usage && r.at >= last.end) last.usage = r;
-      const t = s.tokens;
-      addTokens(t, r);
-      t.turns++;
-      t.contextSum += r.lastContext;
-      t.peakContext = Math.max(t.peakContext, r.peakContext);
-      t.sidechainCalls += r.sidechainCalls;
+      if (hasCalls && last && !last.usage && r.at >= last.end) {
+        last.usage = r;
 
-      for (const [m, n] of Object.entries(r.models)) t.models[m] = (t.models[m] ?? 0) + n;
+        if (cost !== undefined) last.costUsd = cost;
+        const skills = [...new Set(last.calls.flatMap((c) => (c.tool === "Skill" && c.label ? [c.label] : [])))];
+
+        for (const name of skills) {
+          const k = (s.skillTokens[name] ??= { turns: 0, tokens: 0, output: 0, usd: 0, priced: 0 });
+          k.turns++;
+          k.tokens += (contextOf(r) + r.output) / skills.length;
+          k.output += r.output / skills.length;
+
+          if (cost !== undefined) {
+            k.usd += cost / skills.length;
+            k.priced++;
+          }
+        }
+      }
+
+      // the compactions this turn's transcript lines recorded fill in the PreCompact rows, oldest first
+      for (const note of r.compactions ?? []) {
+        const row = compactions.slice(measuredFrom).find((c) => c.before === undefined && c.after === undefined);
+        measuredFrom = row ? compactions.indexOf(row) + 1 : measuredFrom;
+
+        if (row) {
+          if (note.before !== undefined) row.before = note.before;
+
+          if (note.after !== undefined) row.after = note.after;
+
+          if (!row.trigger && note.trigger) row.trigger = note.trigger;
+        }
+
+        if (note.before !== undefined && note.after !== undefined) {
+          s.compaction.beforeSum += note.before;
+          s.compaction.afterSum += note.after;
+          s.compaction.measured++;
+        }
+      }
+
+      if (hasCalls) {
+        const t = s.tokens;
+        addTokens(t, r);
+        t.turns++;
+        t.contextSum += r.lastContext;
+        t.peakContext = Math.max(t.peakContext, r.peakContext);
+        t.sidechainCalls += r.sidechainCalls;
+
+        for (const [m, n] of Object.entries(r.models)) t.models[m] = (t.models[m] ?? 0) + n;
+      }
+
       continue;
     }
 
     switch (r.event) {
+      case "PreCompact": {
+        const row: CompactionRow = { at: r.at };
+        const trigger = r.trigger;
+
+        if (session) row.session = session;
+
+        if (trigger) row.trigger = trigger;
+
+        if (sinceCompact !== undefined) {
+          row.turnsSincePrevious = sinceCompact;
+          s.compaction.gapTurns += sinceCompact;
+          s.compaction.gaps++;
+        }
+
+        s.compaction.count++;
+
+        if (trigger === "auto") s.compaction.auto++;
+        else if (trigger === "manual") s.compaction.manual++;
+        compactions.push(row);
+        sinceCompact = 0;
+        break;
+      }
+
+      case "PostCompact":
+        break;
+      case "SubagentStart":
+        if (r.agent) started.set(r.agent, r.atype ? { at: r.at, type: r.atype } : { at: r.at });
+        break;
+      case "SubagentStop": {
+        if (!r.agent) break;
+        const begun = started.get(r.agent);
+        started.delete(r.agent);
+        // the subagent's usage record can sort before its stop when both share a timestamp
+        const type0 = r.atype ?? begun?.type;
+        const row = subagents.find((x) => x.agent === r.agent) ?? addSubagentRow(subagents, r.agent, r.at, type0);
+
+        if (!row.type && type0) row.type = type0;
+
+        if (begun) {
+          row.start = begun.at;
+          row.durationMs = Math.max(0, r.at - begun.at);
+        }
+
+        const type = row.type ?? "unknown";
+        const t = (s.subagents.types[type] ??= { count: 0, ms: 0, tokens: 0, usd: 0, priced: 0 });
+        s.subagents.count++;
+        t.count++;
+
+        if (row.durationMs !== undefined) {
+          s.subagents.ms += row.durationMs;
+          t.ms += row.durationMs;
+        }
+
+        break;
+      }
+
       case "SessionStart":
       case "SessionEnd":
         if (r.event === "SessionStart") s.sessions++;
+
+        // a new conversation starts its compaction count over; a resume or a compaction continues it
+        if (r.event === "SessionStart" && (r.source === "startup" || r.source === "clear")) sinceCompact = undefined;
         turnStart = lastStop = notifiedAt = before = undefined;
         session = r.session ?? session;
         open.clear();
@@ -814,6 +1110,8 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
           s.turns++;
           s.turnMs += durationMs;
           lastStop = r.at;
+
+          if (sinceCompact !== undefined) sinceCompact++;
           s.toolCalls += cur.calls.length;
           s.maxCallsPerTurn = Math.max(s.maxCallsPerTurn, cur.calls.length);
           s.toolFailures += cur.calls.filter((c) => c.failed).length;
@@ -850,8 +1148,18 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
   s.userMs = s.idleMs;
   s.modelMs = Math.max(0, s.turnMs - s.toolMs - s.blockedMs);
 
-  return { summary: s, turns };
+  return { summary: s, turns, compactions, subagents };
+}
+
+/** Add a subagent's row; a stop seen after its tokens (or tokens with no stop) still has one row per agent. */
+function addSubagentRow(rows: SubagentRow[], agent: string, end: number, type?: string): SubagentRow {
+  const row: SubagentRow = { agent, end };
+
+  if (type) row.type = type;
+  rows.push(row);
+
+  return row;
 }
 
 /** Fold a workspace's records into time totals. Records need not be sorted. */
-export const summarize = (records: readonly HistoryRecord[], awayAfterMs = AWAY_AFTER_MS): Summary => foldHistory(records, awayAfterMs).summary;
+export const summarize = (records: readonly HistoryRecord[], awayAfterMs = AWAY_AFTER_MS, prices?: PriceTable): Summary => foldHistory(records, awayAfterMs, prices).summary;

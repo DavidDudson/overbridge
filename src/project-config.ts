@@ -5,6 +5,7 @@ import { AGENT_KINDS, AgentKind } from "./agent-kind";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { repoOf, root, worktreePath } from "./paths";
+import type { ModelPrice, PriceTable } from "./prices";
 import { loadRepos } from "./config";
 import { slugFromUrl, WORKLIST_SCOPES, type WorklistScope } from "./pm/board-github";
 import type { WorkStatus } from "./pm/worklist";
@@ -1067,7 +1068,18 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "mods-dir"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "mods-dir", "prices", "perf"];
+
+const PRICE_KEYS = ["input", "output", "cache-write-5m", "cache-write-1h", "cache-read"];
+const PERF_KEYS = ["idle-days"];
+
+/** The `@perf` tab's settings from the root `config.yml`. */
+export interface PerfConfig {
+  /** A claim with no turn in this many days is listed as an icebox candidate. */
+  idleDays: number;
+}
+
+export const DEFAULT_IDLE_DAYS = 7;
 const GUARD_KEYS = ["read-paths", "deny"];
 
 /**
@@ -1108,6 +1120,69 @@ export interface RootLayers {
   agentLaunch: Partial<Record<AgentKind, AgentLaunch>>;
   /** The Claude Code mods folder (`mods-dir`), as written: absolute, `~/` or root-relative; unset means the default. */
   modsDir?: string;
+  /** USD per million tokens by model (`prices`); empty means no cost is shown. Never built in: prices go stale. */
+  prices: PriceTable;
+  perf: PerfConfig;
+}
+
+/** `prices`: a mapping of model name (or a prefix of it) to `{ input, output, cache-write-5m?, cache-write-1h?, cache-read? }` in USD per million tokens. */
+function parsePrices(p: Problems, raw: Json | undefined): PriceTable {
+  const out: PriceTable = {};
+
+  if (raw === undefined || raw === null) return out;
+
+  if (!isRecord(raw)) {
+    p.add("prices", "expected a mapping of model name to { input, output, cache-write-5m, cache-write-1h, cache-read }");
+
+    return out;
+  }
+
+  for (const [model, entry] of Object.entries(raw)) {
+    const at = `prices.${model}`;
+
+    if (!isRecord(entry)) {
+      p.add(at, "expected a mapping with input, output and optionally cache-write-5m, cache-write-1h, cache-read (USD per million tokens)");
+      continue;
+    }
+
+    p.unknownKeys(entry, PRICE_KEYS, at);
+
+    const num = (key: string, required: boolean): number | undefined => {
+      const v = entry[key];
+
+      if (v === undefined || v === null) {
+        if (required) p.add(`${at}.${key}`, "required");
+
+        return undefined;
+      }
+
+      if (!isNumber(v) || v < 0) {
+        p.add(`${at}.${key}`, `expected a price in USD per million tokens, 0 or more (got ${JSON.stringify(v)})`);
+
+        return undefined;
+      }
+
+      return v;
+    };
+
+    const input = num("input", true);
+    const output = num("output", true);
+    const write5m = num("cache-write-5m", false);
+    const write1h = num("cache-write-1h", false);
+    const read = num("cache-read", false);
+
+    if (input === undefined || output === undefined) continue;
+    const price: ModelPrice = { input, output };
+
+    if (write5m !== undefined) price.cacheWrite5m = write5m;
+
+    if (write1h !== undefined) price.cacheWrite1h = write1h;
+
+    if (read !== undefined) price.cacheRead = read;
+    out[model] = price;
+  }
+
+  return out;
 }
 
 /** `agent-rules`: a list of `{ agent, priority?, labels?, parent? }`, each with at least one criterion. */
@@ -1215,7 +1290,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, agentLaunch: {} };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS } };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1266,6 +1341,15 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   const modsDir = p.string(raw, "mods-dir", "", false);
 
   if (modsDir) layers.modsDir = modsDir;
+  layers.prices = parsePrices(p, raw.prices);
+
+  if (raw.perf !== undefined && raw.perf !== null) {
+    if (!isRecord(raw.perf)) p.add("perf", `expected a mapping with ${PERF_KEYS.join(", ")}`);
+    else {
+      p.unknownKeys(raw.perf, PERF_KEYS, "perf");
+      layers.perf.idleDays = p.positiveInt(raw.perf, "idle-days", "perf") ?? DEFAULT_IDLE_DAYS;
+    }
+  }
 
   if (classes?.length) layers.checkClasses = classes;
 

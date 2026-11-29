@@ -1,7 +1,9 @@
 import { Action, Keyset, legendOf, moveSelection, resolve } from "./keys";
 import type { RepoSummary, Summary } from "./history";
 import { activeMs, type CommandRow, checkTotals, duration, emptySummary, pct, rankedRepos, formatTokens, topGroups, WINDOWS, type WorkspaceSummary } from "./history-report";
+import { emptyPressure } from "./check-pressure";
 import { cacheHitRate } from "./usage";
+import { costLabel } from "./prices";
 import { computePerf, loadPerf, type PerfViews, readPerfCache } from "./perf-cache";
 import { serverRefreshPerf } from "./server-client";
 import { PERF_TAB } from "./sidebar";
@@ -40,6 +42,19 @@ export function tokensLine(s: Summary): string {
   return `tokens  in ${formatTokens(t.input)} out ${formatTokens(t.output)} cache w ${formatTokens(t.cacheCreate)} r ${formatTokens(t.cacheRead)}  hit ${hit === undefined ? "n/a" : `${(hit * 100).toFixed(1)}%`}  context ${formatTokens(t.turns ? t.contextSum / t.turns : 0)} mean, ${formatTokens(t.peakContext)} peak`;
 }
 
+/** The selected workspace's cost, compactions and subagents on one line. */
+export function extraLine(s: Summary): string {
+  const parts: string[] = [];
+
+  if (s.cost.priced + s.cost.unpriced > 0) parts.push(`cost ${costLabel(s.cost)}`);
+
+  if (s.compaction.count) parts.push(`${s.compaction.count} compaction${s.compaction.count === 1 ? "" : "s"} (${s.compaction.auto} auto)`);
+
+  if (s.subagents.count) parts.push(`${s.subagents.count} subagent run${s.subagents.count === 1 ? "" : "s"} ${duration(s.subagents.ms)}, cost ${costLabel(s.subagents.cost)}`);
+
+  return parts.length ? `more    ${parts.join("   ")}` : "";
+}
+
 /** `34.2%` cells for the Claude split, so the columns line up. */
 const split = (part: number, whole: number) => pct(part, whole).padStart(6);
 
@@ -71,6 +86,7 @@ export function renderPerf(list: readonly WorkspaceSummary[], selected: number, 
   rows.push(boxRow(fit(byGroup.length ? `checks  ${byGroup.map(([c, v]) => `${c} ${v.count}× ${duration(v.ms)} ${pct(v.ms, checkMs)}${v.failed ? colorize(` (${v.failed} failed)`, "red") : ""}`).join("   ")}` : "", inner)));
   rows.push(boxRow(fit(chosen ? waitsLine(chosen) : "", inner)));
   rows.push(boxRow(fit(chosen?.tokens.calls ? tokensLine(chosen) : "", inner)));
+  rows.push(boxRow(fit(chosen ? extraLine(chosen) : "", inner)));
   rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfSessions, { [Action.Refresh]: "reload" })}   w window   b by repo`, inner))));
   rows.push(boxBottom(width, `${list.length} workspace${list.length === 1 ? "" : "s"}`));
 
@@ -123,7 +139,7 @@ export async function perfPane() {
   let sort: CommandSort = "time";
   let views: PerfViews = loadPerf();
 
-  const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [] };
+  const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure() };
 
   const rows = (): PerfList => {
     if (view === "dashboard") return { kind: "dashboard", rows: [] };
@@ -155,7 +171,7 @@ export async function perfPane() {
 
     if (list.kind === "dashboard") {
       const w = window();
-      const lines = dashboardLines(w.dashboard, w.workspaces.length, w.commands);
+      const lines = dashboardLines(w.dashboard, w.workspaces.length, w.commands, { prs: w.prs, cycles: w.cycles, pressure: w.pressure, idle: views.idle, idleDays: views.idleDays });
       scroll = Math.max(0, Math.min(scroll, dashboardMaxOffset(lines.length, height)));
       painter.paint(frame(renderDashboard(lines, scroll, height, width, label, notice), height, width));
 

@@ -1,4 +1,8 @@
 import { cacheHitRate } from "./usage";
+import { checkPressure, type CheckPressure, runSpans } from "./check-pressure";
+import { costLabel, type PriceTable } from "./prices";
+import { type CycleRow, cycleRow, type PrRow, prRows } from "./pr-stats";
+import type { WorkspaceLinks } from "./stats-links";
 import { type CommandClass, historyStore, mergeSummaries, type HistoryStore, type RepoSummary, type Summary, summarize, summarizeRepos } from "./history";
 
 export { emptySummary, mergeSummaries } from "./history";
@@ -25,10 +29,10 @@ export interface WorkspaceSummary {
 }
 
 /** Summaries for `only` (default: every workspace with history), over the last `windowMs` (default: all time). */
-export function summaries(store: HistoryStore = historyStore(), windowMs?: number, only?: string, now = Date.now()): WorkspaceSummary[] {
+export function summaries(store: HistoryStore = historyStore(), windowMs?: number, only?: string, now = Date.now(), prices?: PriceTable): WorkspaceSummary[] {
   const since = windowMs === undefined ? 0 : now - windowMs;
 
-  return (only ? [only] : store.workspaces()).map((ws) => ({ ws, summary: summarize(store.read(ws, since)) }));
+  return (only ? [only] : store.workspaces()).map((ws) => ({ ws, summary: summarize(store.read(ws, since), undefined, prices) }));
 }
 
 /** Repos with the most check time first, then by name. */
@@ -98,10 +102,27 @@ export interface WindowView {
   dashboard: Summary;
   /** Every command, Bash and check, slowest first. */
   commands: CommandRow[];
+  /** PRs of the workspaces in the window: cost, turns, reruns and lifecycle times. */
+  prs: PrRow[];
+  /** One cycle (created to merged) per workspace with a PR. */
+  cycles: CycleRow[];
+  /** Check queue pressure by hour. */
+  pressure: CheckPressure;
+}
+
+/** What the views read besides history; each is injectable so tests need no state, config or `gh`. */
+export interface ViewDeps {
+  /** The root config's price table; none means no cost. */
+  prices?: PriceTable | undefined;
+  /** A workspace's links (PRs and items). */
+  links?: ((ws: string) => WorkspaceLinks | undefined) | undefined;
+  /** `check-queue.max-parallel`, for the cap/gate split of queue waits. */
+  maxParallel?: number | undefined;
+  hourOf?: ((ms: number) => number) | undefined;
 }
 
 /** All windows' views from one read of each workspace's history. Pure over `store`. */
-export function computeViews(store: HistoryStore = historyStore(), now = Date.now()): Record<string, WindowView> {
+export function computeViews(store: HistoryStore = historyStore(), now = Date.now(), deps: ViewDeps = {}): Record<string, WindowView> {
   const all = store.workspaces().map((ws) => ({ ws, records: store.read(ws) }));
 
   return Object.fromEntries(
@@ -109,10 +130,16 @@ export function computeViews(store: HistoryStore = historyStore(), now = Date.no
       const since = ms === undefined ? 0 : now - ms;
       const within = all.map(({ ws, records }) => ({ ws, records: records.filter((r) => r.at >= since) }));
 
-      const workspaces = within.map(({ ws, records }) => ({ ws, summary: summarize(records) }));
+      const workspaces = within.map(({ ws, records }) => ({ ws, summary: summarize(records, undefined, deps.prices) }));
       const dashboard = mergeSummaries(workspaces.map((w) => w.summary));
+      const linked = within.map(({ ws, records }) => ({ ws, records, links: deps.links?.(ws) }));
+      // a PR is in the window when the agent worked on it, or it opened or merged then
+      const touched = (p: PrRow) => p.turns > 0 || p.checkReruns > 0 || [p.createdAt, p.mergedAt].some((t) => t !== undefined && Date.parse(t) >= since);
+      const prs = linked.flatMap(({ ws, records, links }) => prRows(ws, records, links, deps.prices)).filter(touched);
+      const cycles = linked.flatMap(({ links }) => cycleRow(links) ?? []).filter((c) => since === 0 || (c.mergedAt !== undefined && Date.parse(c.mergedAt) >= since));
+      const pressure = checkPressure(within.flatMap((w) => runSpans(w.ws, w.records)), { maxParallel: deps.maxParallel, hourOf: deps.hourOf });
 
-      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard) }];
+      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure }];
     }),
   );
 }
@@ -157,6 +184,7 @@ export function summaryLines({ ws, summary: s }: WorkspaceSummary): string[] {
   ];
 
   if (s.tokens.calls) lines.push(...tokenLines(s));
+  lines.push(...extraLines(s));
 
   const tools = Object.entries(s.tools).sort(([, a], [, b]) => b.ms - a.ms);
 
@@ -172,4 +200,58 @@ export function summaryLines({ ws, summary: s }: WorkspaceSummary): string[] {
 /** One plain-text line for a command row. */
 export function commandLine(c: CommandRow): string {
   return `${c.label.padEnd(28)} ${c.source.padEnd(5)} ${c.cls.padEnd(9)} ${String(c.count).padStart(5)}× total ${duration(c.ms)} mean ${duration(c.count ? c.ms / c.count : 0)} worst ${duration(c.maxMs)}${c.failed ? ` ${c.failed} failed` : ""}${c.fulls[0] ? `  ${c.fulls[0]}` : ""}`;
+}
+
+/** Plain-text cost, compaction and subagent lines for a summary; empty when there is nothing to say. */
+export function extraLines(s: Summary): string[] {
+  const lines: string[] = [];
+  const c = s.cost;
+
+  if (c && c.priced + c.unpriced > 0) lines.push(`  cost     ${costLabel(c)} over ${c.priced + c.unpriced} turn${c.priced + c.unpriced === 1 ? "" : "s"}${c.priced ? `, ${formatUsdPerTurn(c.usd, c.priced)} per priced turn` : ""}`);
+  const k = s.compaction;
+
+  if (k && k.count) {
+    const meanBefore = k.measured ? formatTokens(k.beforeSum / k.measured) : "n/a";
+    const meanAfter = k.measured ? formatTokens(k.afterSum / k.measured) : "n/a";
+    lines.push(`  compact  ${k.count}× (${k.auto} auto, ${k.manual} manual), context ${meanBefore} → ${meanAfter} mean, ${k.gaps ? `${(k.gapTurns / k.gaps).toFixed(1)} turns between` : "no gap yet"}`);
+  }
+
+  const a = s.subagents;
+
+  if (a && a.count) lines.push(`  subagent ${a.count} run${a.count === 1 ? "" : "s"}, ${duration(a.ms)} (side by side), ${formatTokens(contextTokens(a.tokens) + a.tokens.output)} tokens over ${a.measured} measured, cost ${costLabel(a.cost)}`);
+
+  return lines;
+}
+
+const contextTokens = (t: { input: number; cacheCreate: number; cacheRead: number }) => t.input + t.cacheCreate + t.cacheRead;
+
+const formatUsdPerTurn = (usd: number, n: number) => `$${(usd / n).toFixed(3)}`;
+
+/** Skills by tokens, biggest first: name, turns, tokens, output, cost. */
+export function topSkillTokens(s: Summary): [string, Summary["skillTokens"][string]][] {
+  return Object.entries(s.skillTokens ?? {}).sort(([a, x], [b, y]) => y.tokens - x.tokens || a.localeCompare(b));
+}
+
+/** Plain-text lines for the PR rows. */
+export function prLines(rows: readonly PrRow[]): string[] {
+  const ago = (ms?: number) => (ms === undefined ? "n/a" : duration(ms));
+
+  return rows.map((p) => `${p.repo}#${p.number} ${p.state.padEnd(6)} ${p.ws}: ${p.turns} turns, cost ${p.costUsd === undefined ? "n/a" : `$${p.costUsd.toFixed(2)}`}${p.unpricedTurns ? ` (+${p.unpricedTurns} unpriced)` : ""}, reruns ${p.checkReruns}, commits after open ${p.commitsAfterOpen ?? "n/a"}; open→green ${ago(p.openToGreenMs)}, green→merge ${ago(p.greenToMergeMs)}, open→merge ${ago(p.openToMergeMs)}; review wait ${ago(p.reviewWaitMs)}, resolve ${ago(p.reviewResolveMs)}`);
+}
+
+/** Plain-text lines for the cycle rows. */
+export function cycleLines(rows: readonly CycleRow[]): string[] {
+  const ago = (ms?: number) => (ms === undefined ? "n/a" : duration(ms));
+
+  return rows.map((c) => `${c.ws}${c.items.length ? ` (${c.items.join(", ")})` : ""}: created→first commit ${ago(c.toFirstCommitMs)}, →PR ${ago(c.toPrMs)}, →merge ${ago(c.toMergeMs)}, total ${ago(c.totalMs)}`);
+}
+
+/** Plain-text check queue pressure by hour. */
+export function pressureLines(p: CheckPressure): string[] {
+  if (!p.runs) return [];
+  const lines = [`queue: ${p.runs} runs, ${p.waited} waited ${duration(p.queuedMs)}, deepest queue ${p.maxDepth}${p.maxParallel !== undefined ? `; cap (max-parallel ${p.maxParallel}) ${duration(p.capMs)}, gate (load/CPU/order) ${duration(p.gateMs)}` : "; set check-queue.max-parallel for the cap/gate split"}`];
+
+  for (const h of p.hours) lines.push(`  ${String(h.hour).padStart(2, "0")}h ${String(h.runs).padStart(4)} runs ${String(h.waited).padStart(4)} waited ${duration(h.queuedMs).padStart(8)} depth ${h.waited ? (h.depthSum / h.waited).toFixed(1) : "0"} (max ${h.maxDepth})${p.maxParallel !== undefined ? ` cap ${duration(h.capMs)} gate ${duration(h.gateMs)}` : ""}`);
+
+  return lines;
 }

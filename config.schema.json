@@ -63,6 +63,30 @@
       "type": "string",
       "minLength": 1
     },
+    "prices": {
+      "description": "What each model costs, in USD per million tokens, so `overbridge history`, the @perf tab and `overbridge stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-5` also prices a dated id of it); the longest match wins. Nothing is built in, because prices change: with no price for a model its turns have no cost (shown as n/a), never 0. Cache prices left out leave a turn that used that kind of token unpriced. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["input", "output"],
+        "properties": {
+          "input": { "description": "Uncached input tokens.", "type": "number", "minimum": 0 },
+          "output": { "description": "Output tokens, thinking included.", "type": "number", "minimum": 0 },
+          "cache-write-5m": { "description": "Cache writes with the five-minute lifetime.", "type": "number", "minimum": 0 },
+          "cache-write-1h": { "description": "Cache writes with the one-hour lifetime.", "type": "number", "minimum": 0 },
+          "cache-read": { "description": "Tokens served from the cache.", "type": "number", "minimum": 0 }
+        }
+      }
+    },
+    "perf": {
+      "description": "Settings for the @perf tab and the stats export. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "idle-days": { "description": "A workspace claim with no turn in this many days is listed in the @perf dashboard as an icebox candidate. Default: 7.", "type": "integer", "minimum": 1 }
+      }
+    },
     "cpu-priority": {
       "description": "Whether each workspace's processes get its priority class's nice value and, on macOS, Darwin background. false stops every pass and takes processes out of background; a nice already set stays until the process restarts. Default: true.",
       "type": "boolean"

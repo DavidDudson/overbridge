@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
-import { type CheckRecord, checkFailed, foldHistory, type HistoryRecord, type ToolSpan, type TurnRow, type WaitSpan, WaitKind } from "./history";
+import { type CheckRecord, checkFailed, type CompactionRow, foldHistory, type HistoryRecord, type SubagentRow, type ToolSpan, type TurnRow, type WaitSpan, WaitKind } from "./history";
 import type { WorkspaceLinks } from "./stats-links";
 import { cacheHitRate, contextOf } from "./usage";
+import { runSpans, runWait, type RunSpan, type WaitFacts } from "./check-pressure";
+import type { PriceTable } from "./prices";
+import { cycleRow, type PrRow, prRows } from "./pr-stats";
 
 /**
  * `overbridge stats export`: the performance history as JSON lines for analysis. The format is documented in
@@ -68,9 +71,14 @@ const OTEL_WAIT_KIND: Record<WaitKind, string> = {
 const topModel = (models: Record<string, number>) => Object.entries(models).sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0];
 
 /** The attributes that tie a workspace to its repos, branches, PRs and work items. Arrays line up: entry n of each `overbridge.pr.*` is the same PR. */
-export function linkAttributes(links: WorkspaceLinks | undefined): KeyValue[] {
+export function linkAttributes(links: WorkspaceLinks | undefined, rows: readonly PrRow[] = []): KeyValue[] {
   if (!links) return [];
   const prs = links.repos.flatMap((r) => r.prs.map((p) => ({ r, p })));
+  // rows line up with prs (same order); with none, the PR lifecycle attributes are left out
+  const row = (i: number) => rows[i];
+  const ms = (pick: (r: PrRow) => number | undefined) => ints("overbridge.pr.__", prs.map((_, i) => (row(i) ? (pick(row(i)!) ?? -1) : -1)));
+  const named = (key: string, pick: (r: PrRow) => number | undefined) => (rows.length ? ms(pick).map((kv) => ({ ...kv, key })) : []);
+  const times = (key: string, pick: (p: PrLinkLike) => string | undefined) => (rows.length ? strs(key, prs.map(({ p }) => pick(p) ?? "")) : []);
 
   return attrs(
     strs("overbridge.repo", links.repos.map((r) => r.slug ?? r.repo)),
@@ -87,10 +95,50 @@ export function linkAttributes(links: WorkspaceLinks | undefined): KeyValue[] {
     strs("overbridge.item.provider", links.items.map((i) => i.provider)),
     strs("overbridge.item.title", links.items.map((i) => i.title ?? "")),
     str("overbridge.links.json", JSON.stringify(links)),
+    times("overbridge.pr.created_at", (p) => p.createdAt),
+    times("overbridge.pr.ready_at", (p) => p.readyAt),
+    times("overbridge.pr.first_green_at", (p) => p.firstGreenAt),
+    times("overbridge.pr.first_review_at", (p) => p.firstReviewAt),
+    times("overbridge.pr.approved_at", (p) => p.approvedAt),
+    times("overbridge.pr.first_commit_at", (p) => p.firstCommitAt),
+    // -1 is unknown in the integer arrays: OTLP arrays cannot hold a null
+    named("overbridge.pr.open_to_green_ms", (r) => r.openToGreenMs),
+    named("overbridge.pr.green_to_merge_ms", (r) => r.greenToMergeMs),
+    named("overbridge.pr.open_to_merge_ms", (r) => r.openToMergeMs),
+    named("overbridge.pr.review_wait_ms", (r) => r.reviewWaitMs),
+    named("overbridge.pr.review_resolve_ms", (r) => r.reviewResolveMs),
+    named("overbridge.pr.turns", (r) => r.turns),
+    named("overbridge.pr.check_reruns", (r) => r.checkReruns),
+    named("overbridge.pr.commits_after_open", (r) => r.commitsAfterOpen),
+    rows.length ? strs("overbridge.pr.cost_usd", prs.map((_, i) => (row(i)?.costUsd === undefined ? "" : String(row(i)!.costUsd)))) : [],
+    cycleAttributes(links),
+  );
+}
+
+type PrLinkLike = WorkspaceLinks["repos"][number]["prs"][number];
+
+/** The workspace's trip from creation to merge, as resource attributes. Each is absent when unknown. */
+function cycleAttributes(links: WorkspaceLinks): KeyValue[] {
+  const c = cycleRow(links);
+
+  if (!c) return [];
+
+  return attrs(
+    strs("overbridge.cycle.item.id", c.items),
+    str("overbridge.cycle.created_at", c.createdAt),
+    str("overbridge.cycle.first_commit_at", c.firstCommitAt),
+    str("overbridge.cycle.pr_opened_at", c.prOpenedAt),
+    str("overbridge.cycle.merged_at", c.mergedAt),
+    int("overbridge.cycle.to_first_commit_ms", c.toFirstCommitMs),
+    int("overbridge.cycle.to_pr_ms", c.toPrMs),
+    int("overbridge.cycle.to_merge_ms", c.toMergeMs),
+    int("overbridge.cycle.total_ms", c.totalMs),
   );
 }
 
 function turnSpan(trace: string, ws: string, session: string, t: TurnRow): Span[] {
+  const skills = [...new Set(t.calls.flatMap((c) => (c.tool === "Skill" && c.label ? [c.label] : [])))];
+  const given = new Set<string>();
   const id = (what: string, at: number, n = 0) => hex(`${trace}|${what}|${at}|${n}`, 16);
   const turnId = id("turn", t.start);
   const u = t.usage;
@@ -121,6 +169,7 @@ function turnSpan(trace: string, ws: string, session: string, t: TurnRow): Span[
       u ? strs("overbridge.usage.models", Object.entries(u.models).map(([m, n]) => `${m}=${n}`)) : [],
       int("overbridge.context.tokens", u?.lastContext),
       int("overbridge.context.peak_tokens", u?.peakContext),
+      dbl("overbridge.cost.usd", t.costUsd),
       str("overbridge.workspace", ws),
       str("overbridge.session.id", session),
       int("overbridge.turn.index", t.index),
@@ -147,6 +196,12 @@ function turnSpan(trace: string, ws: string, session: string, t: TurnRow): Span[
       attributes: attrs(str("gen_ai.operation.name", "execute_tool"), str("gen_ai.tool.name", c.tool), str("overbridge.tool.cls", c.cls), str("overbridge.tool.label", c.label)),
     };
 
+    // the turn's tokens and cost, split equally between the skills it invoked, on each skill's first call
+    if (c.tool === "Skill" && c.label && u && !given.has(c.label)) {
+      given.add(c.label);
+      span.attributes.push(...attrs(int("overbridge.skill.tokens", (contextOf(u) + u.output) / skills.length), dbl("overbridge.skill.cost_usd", t.costUsd === undefined ? undefined : t.costUsd / skills.length)));
+    }
+
     if (c.failed) span.status = { code: 2 };
 
     return span;
@@ -171,21 +226,108 @@ function turnSpan(trace: string, ws: string, session: string, t: TurnRow): Span[
   return [...(t.before ? [wait(t.before, 0)] : []), turn, ...t.calls.map(call), ...t.waits.map((w, n) => wait(w, n + 1, turnId))];
 }
 
+/** What the trace lines read besides history: prices, and how idle the workspace is. */
+export interface TraceExtras {
+  prices?: PriceTable | undefined;
+  idle?: { days: number; candidate: boolean } | undefined;
+}
+
+function compactionSpan(trace: string, ws: string, session: string, c: CompactionRow): Span {
+  return {
+    traceId: trace,
+    spanId: hex(`${trace}|compaction|${c.at}`, 16),
+    name: "overbridge.compaction",
+    kind: 1,
+    startTimeUnixNano: nano(c.at),
+    endTimeUnixNano: nano(c.at),
+    attributes: attrs(str("overbridge.compaction.trigger", c.trigger), int("overbridge.compaction.context_before_tokens", c.before), int("overbridge.compaction.context_after_tokens", c.after), int("overbridge.compaction.turns_since_previous", c.turnsSincePrevious), str("overbridge.workspace", ws), str("overbridge.session.id", session)),
+  };
+}
+
+function subagentSpan(trace: string, ws: string, session: string, s: SubagentRow): Span {
+  const u = s.usage;
+
+  return {
+    traceId: trace,
+    spanId: hex(`${trace}|subagent|${s.agent}`, 16),
+    name: "overbridge.subagent",
+    kind: 1,
+    startTimeUnixNano: nano(s.start ?? s.end),
+    endTimeUnixNano: nano(s.end),
+    attributes: attrs(
+      str("overbridge.subagent.id", s.agent),
+      str("overbridge.subagent.type", s.type),
+      int("overbridge.subagent.duration_ms", s.durationMs),
+      int("gen_ai.usage.input_tokens", u?.input),
+      int("gen_ai.usage.output_tokens", u?.output),
+      int("gen_ai.usage.cache_creation.input_tokens", u?.cacheCreate),
+      int("gen_ai.usage.cache_read.input_tokens", u?.cacheRead),
+      int("overbridge.usage.calls", u?.calls),
+      u ? strs("overbridge.usage.models", Object.entries(u.models).map(([m, n]) => `${m}=${n}`)) : [],
+      dbl("overbridge.cost.usd", s.costUsd),
+      str("overbridge.workspace", ws),
+      str("overbridge.session.id", session),
+    ),
+  };
+}
+
 /** The OTLP request lines for one workspace: a trace per session. */
-export function traceLines(ws: string, records: readonly HistoryRecord[], links: WorkspaceLinks | undefined, awayAfterMs?: number): object[] {
-  const { turns } = foldHistory(records, awayAfterMs);
+export function traceLines(ws: string, records: readonly HistoryRecord[], links: WorkspaceLinks | undefined, awayAfterMs?: number, extras: TraceExtras = {}): object[] {
+  const { turns, compactions, subagents, summary } = foldHistory(records, awayAfterMs, extras.prices);
   const sessions = new Map<string, TurnRow[]>();
+  const keyOfTurn = (t: TurnRow) => t.session ?? "unknown";
 
-  for (const t of turns) sessions.set(t.session ?? "unknown", [...(sessions.get(t.session ?? "unknown") ?? []), t]);
+  for (const t of turns) sessions.set(keyOfTurn(t), [...(sessions.get(keyOfTurn(t)) ?? []), t]);
 
-  return [...sessions].map(([session, rows]) => {
+  // a compaction or subagent belongs to the session of the turn that started before it
+  const sessionAt = (at: number, own?: string): string => {
+    const before = [...turns].reverse().find((t) => t.start <= at) ?? turns[0];
+
+    return own ?? (before ? keyOfTurn(before) : "unknown");
+  };
+
+  const extraSpans = new Map<string, { compactions: CompactionRow[]; subagents: SubagentRow[] }>();
+  const bucket = (k: string) => extraSpans.get(k) ?? extraSpans.set(k, { compactions: [], subagents: [] }).get(k)!;
+
+  for (const c of compactions) bucket(sessionAt(c.at, c.session)).compactions.push(c);
+
+  for (const s of subagents) bucket(sessionAt(s.end)).subagents.push(s);
+
+  for (const k of extraSpans.keys()) if (!sessions.has(k)) sessions.set(k, []);
+
+  const rows = prRows(ws, records, links, extras.prices);
+
+  return [...sessions].map(([session, list]) => {
     const trace = hex(`${ws}|${session}`, 32);
+    const extra = extraSpans.get(session);
+    const priced = list.filter((t) => t.costUsd !== undefined);
+    const sessionCost = priced.length ? priced.reduce((n, t) => n + t.costUsd!, 0) : undefined;
+    const unpriced = list.filter((t) => t.usage && t.costUsd === undefined).length;
 
     return {
       resourceSpans: [
         {
-          resource: { attributes: attrs(str("service.name", "overbridge"), str("overbridge.workspace", ws), str("overbridge.session.id", session), str("overbridge.agent", links?.agent ?? "claude"), linkAttributes(links)) },
-          scopeSpans: [{ scope: { name: SCOPE_NAME, version: String(EXPORT_VERSION) }, spans: rows.flatMap((t) => turnSpan(trace, ws, session, t)) }],
+          resource: {
+            attributes: attrs(
+              str("service.name", "overbridge"),
+              str("overbridge.workspace", ws),
+              str("overbridge.session.id", session),
+              str("overbridge.agent", links?.agent ?? "claude"),
+              dbl("overbridge.cost.usd", sessionCost),
+              int("overbridge.cost.unpriced_turns", list.some((t) => t.usage) ? unpriced : undefined),
+              dbl("overbridge.workspace.cost_usd", summary.cost.priced ? summary.cost.usd : undefined),
+              int("overbridge.compaction.count", extra?.compactions.length),
+              int("overbridge.subagent.count", extra?.subagents.length),
+              extras.idle ? attrs(dbl("overbridge.idle.days", extras.idle.days), one("overbridge.idle.candidate", { boolValue: extras.idle.candidate })) : [],
+              linkAttributes(links, rows),
+            ),
+          },
+          scopeSpans: [
+            {
+              scope: { name: SCOPE_NAME, version: String(EXPORT_VERSION) },
+              spans: [...list.flatMap((t) => turnSpan(trace, ws, session, t)), ...(extra?.compactions ?? []).map((c) => compactionSpan(trace, ws, session, c)), ...(extra?.subagents ?? []).map((s) => subagentSpan(trace, ws, session, s))],
+            },
+          ],
         },
       ],
     };
@@ -196,9 +338,10 @@ export function traceLines(ws: string, records: readonly HistoryRecord[], links:
 export const ctrfStatus = (r: Pick<CheckRecord, "exit" | "killed">): "passed" | "failed" | "other" => (r.killed ? "other" : checkFailed(r) ? "failed" : "passed");
 
 /** A CTRF report for one `overbridge check` run. `start` and `stop` are epoch ms, as CTRF has them. */
-export function ctrfReport(ws: string, r: CheckRecord, now: number, fullCommand = false) {
+export function ctrfReport(ws: string, r: CheckRecord, now: number, fullCommand = false, wait?: WaitFacts) {
   const status = ctrfStatus(r);
   const start = r.at - r.runMs;
+  const extra = { cls: r.cls, command: fullCommand ? (r.full ?? r.command) : r.command, exit: r.exit, queue_ms: r.queuedMs, killed: r.killed === true, queue_depth: wait?.depth, cap_wait_ms: wait?.capMs, gate_wait_ms: wait?.gateMs };
 
   return {
     reportFormat: "CTRF",
@@ -215,7 +358,7 @@ export function ctrfReport(ws: string, r: CheckRecord, now: number, fullCommand 
           status,
           duration: r.runMs,
           suite: r.repo,
-          extra: { cls: r.cls, command: fullCommand ? (r.full ?? r.command) : r.command, exit: r.exit, queue_ms: r.queuedMs, killed: r.killed === true },
+          extra,
         },
       ],
       extra: { workspace: ws, repo: r.repo, queue_ms: r.queuedMs },
@@ -234,7 +377,11 @@ export interface Manifest {
 
 export interface ExportInput {
   /** Each workspace's records inside the window, and its links. */
-  workspaces: readonly { ws: string; records: readonly HistoryRecord[]; links?: WorkspaceLinks | undefined }[];
+  workspaces: readonly { ws: string; records: readonly HistoryRecord[]; links?: WorkspaceLinks | undefined; idle?: { days: number; candidate: boolean } | undefined }[];
+  /** The root config's price table; none means no cost attributes. */
+  prices?: PriceTable | undefined;
+  /** `check-queue.max-parallel`, for the cap/gate split of queue waits. */
+  maxParallel?: number | undefined;
   now: number;
   /** Start of the window, epoch ms; undefined for all history. */
   since?: number | undefined;
@@ -253,9 +400,12 @@ export function buildExport(input: ExportInput): object[] {
 
   if (input.generator) manifest.generator = input.generator;
 
+  // every workspace's runs share one queue, so depth and waits are read across all of them
+  const spans: RunSpan[] = workspaces.flatMap((w) => runSpans(w.ws, w.records));
+
   const lines = workspaces.flatMap((w) => [
-    ...traceLines(w.ws, w.records, w.links),
-    ...w.records.flatMap((r) => (r.kind === "check" ? [ctrfReport(w.ws, r, now, input.fullCommands)] : [])),
+    ...traceLines(w.ws, w.records, w.links, undefined, { prices: input.prices, idle: w.idle }),
+    ...w.records.flatMap((r) => (r.kind === "check" ? [ctrfReport(w.ws, r, now, input.fullCommands, runWait(spans, r, w.ws, input.maxParallel))] : [])),
   ]);
 
   return [manifest, ...lines];

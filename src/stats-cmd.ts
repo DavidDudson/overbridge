@@ -4,6 +4,10 @@ import { parseArgs } from "node:util";
 import { type HistoryStore, historyStore } from "./history";
 import { metaDir } from "./paths";
 import { buildExport } from "./stats-export";
+import { lastTurnAt } from "./idle-workspaces";
+import { rootPerf } from "./perf-deps";
+import type { PriceTable } from "./prices";
+import { defaultViewDeps } from "./perf-deps";
 import { defaultLinkSources, readSnapshot, snapshotLinks, type WorkspaceLinks } from "./stats-links";
 import { readState } from "./state";
 import { overbridgeVersion } from "./version";
@@ -19,6 +23,12 @@ export interface StatsDeps {
   /** The links of `ws`: read fresh while the workspace exists, else its last snapshot. */
   links: (ws: string, offline: boolean) => WorkspaceLinks | undefined;
   now: () => number;
+  /** The root config's prices, the queue's `max-parallel` and the idle threshold, as `perf-deps` reads them. */
+  prices?: PriceTable | undefined;
+  maxParallel?: number | undefined;
+  idleDays?: number;
+  /** Whether `ws` still holds a claim: only a live workspace can be an icebox candidate. */
+  claimed?: (ws: string) => boolean;
   /** Write a file by rename; `undefined` path means stdout. */
   emit: (path: string | undefined, text: string) => void;
   generator: string;
@@ -37,6 +47,18 @@ export function defaultStatsDeps(): StatsDeps {
       return readSnapshot(ws);
     },
     now: Date.now,
+    ...(() => {
+      const root = rootPerf();
+
+      return { prices: root.prices, idleDays: root.idleDays, maxParallel: defaultViewDeps().maxParallel };
+    })(),
+    claimed: (ws) => {
+      try {
+        return Object.keys(readState().workspaces[ws]?.repos ?? {}).length > 0;
+      } catch {
+        return false;
+      }
+    },
     emit: (path, text) => {
       if (path === undefined) {
         process.stdout.write(text);
@@ -67,8 +89,19 @@ export function statsExport(args: string[], deps: StatsDeps = defaultStatsDeps()
 
   if (values.ws && !known.includes(values.ws)) throw new OverbridgeError(`no history for ${values.ws}`);
 
-  const workspaces = (values.ws ? [values.ws] : known).map((ws) => ({ ws, records: deps.store.read(ws, since ?? 0), links: deps.links(ws, values.offline === true) }));
-  const lines = buildExport({ workspaces, now, since, generator: deps.generator, fullCommands: values["full-commands"] === true });
+  const idleDays = deps.idleDays ?? 7;
+
+  const workspaces = (values.ws ? [values.ws] : known).map((ws) => {
+    const links = deps.links(ws, values.offline === true);
+    // idle time reads the whole history, not the window: a window with no turns is not an idle workspace
+    const last = lastTurnAt(deps.store.read(ws));
+    const base = last ?? (links?.created ? Date.parse(links.created) : Number.NaN);
+    const days = Number.isNaN(base) ? undefined : Math.max(0, (now - base) / 86_400_000);
+
+    return { ws, records: deps.store.read(ws, since ?? 0), links, idle: days === undefined ? undefined : { days, candidate: days >= idleDays && (deps.claimed?.(ws) ?? false) } };
+  });
+
+  const lines = buildExport({ workspaces, now, since, generator: deps.generator, fullCommands: values["full-commands"] === true, prices: deps.prices, maxParallel: deps.maxParallel });
   const path = values.out === "-" ? undefined : (values.out ?? outDefault);
   deps.emit(path, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
 

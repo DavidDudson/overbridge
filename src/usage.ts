@@ -55,7 +55,21 @@ export interface TurnUsage extends TokenTotals {
   peakContext: number;
   /** Calls made by subagents, a part of `calls`. */
   sidechainCalls: number;
+  /** The totals per model (calls included), so a turn that used two models can be priced. Absent on records from before it was kept. */
+  byModel?: Record<string, TokenTotals>;
+  /** Compactions that happened in these transcript lines, in order. */
+  compactions?: CompactionNote[];
   session?: string;
+}
+
+/** A compaction the transcript records: what triggered it and the context size either side of it. */
+export interface CompactionNote {
+  /** `auto` or `manual`, as Claude records it. */
+  trigger?: string;
+  /** Context tokens before the compaction (Claude's `preTokens`). */
+  before?: number;
+  /** Context size of the first main-thread call after it. */
+  after?: number;
 }
 
 /** One API call as the transcript has it. */
@@ -75,15 +89,31 @@ const count = (o: JsonObject, key: string) => numberField(o, key) ?? 0;
  */
 export function parseUsage(text: string): TurnUsage | undefined {
   const byId = new Map<string, Call>();
+  const compactions: CompactionNote[] = [];
+  let waiting: CompactionNote | undefined;
   let n = 0;
 
   for (const line of text.split("\n")) {
-    if (!line.includes('"usage"')) continue;
+    const boundary = line.includes("compact_boundary");
+
+    if (!boundary && !line.includes('"usage"')) continue;
     let raw;
 
     try {
       raw = parseJson(line);
     } catch {
+      continue;
+    }
+
+    if (boundary && isJsonObject(raw) && raw.subtype === "compact_boundary") {
+      const meta = objectField(raw, "compactMetadata");
+      const note: CompactionNote = {};
+
+      if (meta && isJsonString(meta.trigger)) note.trigger = meta.trigger;
+
+      if (meta && numberField(meta, "preTokens") !== undefined) note.before = numberField(meta, "preTokens")!;
+      compactions.push(note);
+      waiting = note;
       continue;
     }
 
@@ -97,10 +127,19 @@ export function parseUsage(text: string): TurnUsage | undefined {
 
     if (isJsonString(raw.sessionId)) entry.session = raw.sessionId;
     byId.set(id, entry);
+
+    // the first main-thread call after a compaction shows how small it made the context
+    if (waiting && !entry.side) {
+      waiting.after = count(usage, "input_tokens") + count(usage, "cache_creation_input_tokens") + count(usage, "cache_read_input_tokens");
+      waiting = undefined;
+    }
   }
 
-  if (!byId.size) return undefined;
+  if (!byId.size && !compactions.length) return undefined;
   const total: TurnUsage = { ...emptyTokens(), models: {}, lastContext: 0, peakContext: 0, sidechainCalls: 0 };
+  const byModel: Record<string, TokenTotals> = {};
+
+  if (compactions.length) total.compactions = compactions;
 
   for (const { usage, model, side, session } of byId.values()) {
     const input = count(usage, "input_tokens");
@@ -111,7 +150,7 @@ export function parseUsage(text: string): TurnUsage | undefined {
     const creation = objectField(usage, "cache_creation");
     const server = objectField(usage, "server_tool_use");
 
-    addTokens(total, {
+    const calls = {
       input,
       output,
       cacheCreate: create,
@@ -121,8 +160,10 @@ export function parseUsage(text: string): TurnUsage | undefined {
       calls: 1,
       webSearch: server ? (numberField(server, "web_search_requests") ?? 0) : 0,
       webFetch: server ? (numberField(server, "web_fetch_requests") ?? 0) : 0,
-    });
+    };
 
+    addTokens(total, calls);
+    addTokens((byModel[model] ??= emptyTokens()), calls);
     total.models[model] = (total.models[model] ?? 0) + 1;
 
     if (session) total.session = session;
@@ -136,7 +177,18 @@ export function parseUsage(text: string): TurnUsage | undefined {
     total.peakContext = Math.max(total.peakContext, total.lastContext);
   }
 
+  if (byId.size) total.byModel = byModel;
+
   return total;
+}
+
+/** The newest `MAX_READ_BYTES` of a transcript file as whole lines. */
+export function readTranscriptTail(path: string): string {
+  const size = statSync(path).size;
+  const from = Math.max(0, size - MAX_READ_BYTES);
+  const chunk = readRange(path, from, size);
+
+  return from > 0 ? chunk.slice(chunk.indexOf("\n") + 1) : chunk;
 }
 
 /** Where the hook remembers how far into a transcript it has read. */

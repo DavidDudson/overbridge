@@ -15,6 +15,9 @@ Use a window long enough to be typical (a week), and say which one you used.
 overbridge history --by repo --hours 168 --json     # check runs per repo, with groups and full commands
 overbridge history --hours 168 --json               # rows of {ws, summary}: Claude time split, tools, check groups
 overbridge history --by repo --hours 24             # the same, for today only
+overbridge history --by queue --hours 168 --json    # check-queue pressure by hour: depth, waits, cap vs gate
+overbridge history --by prs --hours 168 --json      # per PR: time to green, review wait, rework, cost
+overbridge history --idle --json                    # claims with no turn in perf.idle-days days
 ```
 
 `--by repo` is the lens that matters: repo tools (`check`, `lint`, `test`, `typecheck`, `build`) are what can be
@@ -34,6 +37,11 @@ Work out, per repo and per group, from the JSON (percentages are the share of th
 | Queue wait | `queuedMs` against `ms` | Runs wait for a slot. Queue time near or over run time says the machine, `check-queue.max-parallel`, `max-cpu-percent` or `max-load-percent` is the limit, not the tool. |
 | Failures | `failed` against `count` | A failed run that was fixed and rerun doubled its cost. Many failures on one group: run the cheaper check first. |
 | Overlapping groups | `fulls` of two groups | `check` that already runs `lint` and `test` makes separate `lint` and `test` runs duplicate work. |
+| Queue pressure | `--by queue`: `capMs` against `gateMs`, by hour | `capMs` dominant: every `check-queue.max-parallel` slot was taken, so raise the cap if the load allows or stagger the busy hours. `gateMs` dominant: the CPU/load gate held it back, so the machine is the limit, not the cap. |
+| Slow to green | `--by prs`: open to first green | CI or the first local check is slow or flaky; compare with the PR's reruns before blaming the tool. |
+| Rework | `--by prs`: turns, check reruns, commits after open | Many reruns after a failure: run the cheaper check first. |
+| Review wait | `--by prs`: ready to first review | Not a tool problem: name it, do not "fix" it. |
+| Idle claims | `--idle` | Workspaces holding a branch with no turns: icebox them (`overbridge icebox`): the claim stays, the tab and processes go. |
 | Permission prompts | per-workspace `summary.permissionMs` | Time waiting on an approval. Recommend an allow rule for the repeated command. |
 | User wait | per-workspace `summary.userMs` | Claude idle while the user is away. Not a tool problem: name it, do not "fix" it. |
 

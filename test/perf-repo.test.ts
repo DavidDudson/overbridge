@@ -146,17 +146,20 @@ describe("windows and the cache", () => {
   test("a perf.json from before the dashboard and commands views is not a cache", () => {
     const file = join(dir, "perf.json");
     const window = { workspaces: [], repos: [] };
-    const fresh = { ...window, dashboard: summarize([]), commands: [] };
+    const fresh = { ...window, dashboard: summarize([]), commands: [], prs: [], cycles: [], pressure: { runs: 0, hours: [] } };
     const bad = [{ "1h": window }, { "1h": { ...window, dashboard: null, commands: [] } }, { "1h": { ...window, dashboard: summarize([]) } }, { "1h": fresh, "24h": window }, { "1h": { ...fresh, dashboard: Object.fromEntries(Object.entries(fresh.dashboard).filter(([k]) => k !== "blockedMs")) } }];
 
     for (const windows of bad) {
-      writeFileSync(file, JSON.stringify({ at: 1, windows }));
+      writeFileSync(file, JSON.stringify({ at: 1, windows, idle: [] }));
       expect(readPerfCache(file)).toBeUndefined();
     }
 
-    writeFileSync(file, JSON.stringify({ at: 1, windows: { "1h": fresh } }));
+    writeFileSync(file, JSON.stringify({ at: 1, windows: { "1h": fresh }, idle: [] }));
     expect(readPerfCache(file)).toBeDefined();
-    expect(loadPerf({ read: () => undefined, compute: () => ({ at: 2, windows: {} }) }).at).toBe(2);
+    // a cache from before the idle list is not a cache either
+    writeFileSync(file, JSON.stringify({ at: 1, windows: { "1h": fresh } }));
+    expect(readPerfCache(file)).toBeUndefined();
+    expect(loadPerf({ read: () => undefined, compute: () => ({ at: 2, windows: {}, idle: [], idleDays: 7 }) }).at).toBe(2);
   });
 
   test("perf.json is private, and a file whose windows is null is not a cache", () => {
@@ -201,7 +204,7 @@ describe("windows and the cache", () => {
     const written = refreshPerf(store, 1000, file);
     expect(readPerfCache(file)).toEqual(written);
     let computed = 0;
-    const compute = (): PerfViews => ({ at: 0, windows: (computed++, {}) });
+    const compute = (): PerfViews => ({ at: 0, windows: (computed++, {}), idle: [], idleDays: 7 });
     expect(loadPerf({ read: () => written, compute, now: 1000 + PERF_CACHE_MAX_AGE_MS - 1 })).toBe(written);
     loadPerf({ read: () => written, compute, now: 1000 + PERF_CACHE_MAX_AGE_MS });
     loadPerf({ read: () => undefined, compute });

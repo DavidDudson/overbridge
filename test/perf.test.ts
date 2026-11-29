@@ -66,7 +66,7 @@ describe("perf tab", () => {
 
   test("scrolls to the offset", () => {
     const list = Array.from({ length: 10 }, (_, i) => ws(`w${i}`, 1000 - i));
-    const text = renderPerf(list, 7, 6, 10, 80, "all").map(strip).join("\n");
+    const text = renderPerf(list, 7, 6, 11, 80, "all").map(strip).join("\n");
     expect(text).toContain("w7");
     expect(text).not.toContain("w0");
   });

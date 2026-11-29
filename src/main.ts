@@ -100,7 +100,7 @@ Setup
   overbridge explore [sync <repo>|shell <repo>] the @explore tab: pick a repo, then its apps, editor and a terminal on a
                                         checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge perf                               performance pane (the @perf tab): dashboard, sessions, commands (v switches)
-  overbridge history [--ws name] [--hours n] [--by repo|commands|total] [--json]   where time went: Claude turns, tools, waiting, checks, tokens
+  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
 
 Work items (the repo's project-management provider)
@@ -375,16 +375,23 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "history": {
-      const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" } });
+      const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, idle: { type: "boolean" } });
       const hours = values.hours === undefined ? undefined : Number(values.hours);
-      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total] [--json]";
+      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue] [--idle] [--json]";
 
       if (hours !== undefined && !(hours > 0)) throw new OverbridgeError(usage);
 
-      if (values.by !== undefined && !["repo", "commands", "total"].includes(values.by)) throw new OverbridgeError(usage);
+      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue"].includes(values.by)) throw new OverbridgeError(usage);
 
       if (values.ws && !historyStore().workspaces().includes(values.ws)) throw new OverbridgeError(`no history for ${values.ws}`);
       const windowMs = hours === undefined ? undefined : hours * 3600_000;
+
+      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.idle) {
+        const { historyReport } = await import("./history-cli");
+
+        console.log(historyReport({ by: values.by, idle: values.idle === true, json: values.json === true, ws: values.ws, windowMs }));
+        break;
+      }
 
       if (values.by === "repo") {
         const repos = repoSummaries(undefined, windowMs, values.ws);
@@ -395,7 +402,8 @@ async function main(argv: string[]): Promise<number> {
         break;
       }
 
-      const rows = summaries(undefined, windowMs, values.ws);
+      const { rootPerf } = await import("./perf-deps");
+      const rows = summaries(undefined, windowMs, values.ws, Date.now(), rootPerf().prices);
 
       if (!rows.length && !values.json) {
         log("no history yet");

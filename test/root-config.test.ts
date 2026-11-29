@@ -12,8 +12,10 @@ import {
   loadRootLayers,
   overlay,
   parseConfig,
+  parseYaml,
   resolveConfig,
   rootConfigPath,
+  rootLayersFrom,
   rootMcpServers,
 } from "../src/project-config";
 
@@ -69,9 +71,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {} });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7 } });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {} });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7 } });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -89,6 +91,8 @@ describe("loadRootLayers", () => {
       agentRules: [],
       cpuPriority: true,
       agentLaunch: {},
+      prices: {},
+      perf: { idleDays: 7 },
     });
   });
 
@@ -581,5 +585,25 @@ describe("check-scope", () => {
     const message = thrown(() => loadRootLayers());
     expect(message).toContain('check-scope.mode: expected one of enforce, warn, off (got "loose")');
     expect(message).toContain("check-scope.max-projects: expected a whole number from 1 up (got 0)");
+  });
+});
+
+describe("root prices and perf", () => {
+  test("prices are read per model, with optional cache prices", () => {
+    const layers = rootLayersFrom(parseYaml("prices:\n  claude-a:\n    input: 3\n    output: 15\n    cache-write-5m: 3.75\n    cache-write-1h: 6\n    cache-read: 0.3\n  claude-b: { input: 1, output: 5 }\nperf: { idle-days: 3 }\n", "config.yml"), "config.yml");
+
+    expect(layers.prices).toEqual({ "claude-a": { input: 3, output: 15, cacheWrite5m: 3.75, cacheWrite1h: 6, cacheRead: 0.3 }, "claude-b": { input: 1, output: 5 } });
+    expect(layers.perf.idleDays).toBe(3);
+  });
+
+  test("a price needs input and output, and no negative numbers", () => {
+    expect(() => rootLayersFrom(parseYaml("prices:\n  m: { input: 1 }\n", "config.yml"), "config.yml")).toThrow("prices.m.output: required");
+    expect(() => rootLayersFrom(parseYaml("prices:\n  m: { input: -1, output: 2 }\n", "config.yml"), "config.yml")).toThrow("prices.m.input");
+    expect(() => rootLayersFrom(parseYaml("prices:\n  m: { input: 1, output: 2, cache: 3 }\n", "config.yml"), "config.yml")).toThrow("unknown key");
+  });
+
+  test("idle-days defaults to 7", () => {
+    expect(rootLayersFrom(undefined, "config.yml").perf.idleDays).toBe(7);
+    expect(() => rootLayersFrom(parseYaml("perf: { idle-days: 0 }\n", "config.yml"), "config.yml")).toThrow("perf.idle-days");
   });
 });
