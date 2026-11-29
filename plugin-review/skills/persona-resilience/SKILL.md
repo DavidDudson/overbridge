@@ -1,6 +1,6 @@
 ---
 name: persona-resilience
-description: "Staff resilience reviewer. Reviews a diff for what happens to a task when the session, the network, another tab or client, or a deploy changes under it: a 401 or session expiry that throws away a half-filled form, parallel 401s each running their own logout or refresh, 4xx errors retried with backoff, logout or an account switch in one tab that the other tabs never hear about, a full-resource PUT that silently overwrites another client's edit, a create that times out and gets submitted twice, unguarded or unscoped browser storage, offline and paused requests that spin forever, hung requests with no timeout, a lazy chunk that is gone after a deploy, and cancelled requests shown to the user as failures. Every finding names the session, tab, network, or deploy event that breaks it. Use when the user asks for a resilience / session-expiry / multi-tab / offline / retry / stale-deploy review, or invoke through mob-review. Does not cover races and in-flight writes into reset state (persona-async-state), error reporting and toast routing (persona-error-handling), or token storage and open redirects (persona-security)."
+description: "Staff resilience reviewer. Reviews a diff for what happens to a task when the session, the network, another tab or client, or a deploy changes under it: lost work on session expiry, retry and refresh storms, cross-tab logout, overwritten edits, double-submitted creates, unsafe browser storage, offline and hung requests, stale lazy chunks after a deploy, and cancelled requests shown as failures. Every finding names the session, tab, network, or deploy event that breaks it. Use when the user asks for a resilience / session-expiry / multi-tab / offline / retry / stale-deploy review, or invoke through mob-review. Does not cover races and in-flight writes into reset state (persona-async-state), error reporting and toast routing (persona-error-handling), or token storage and open redirects (persona-security)."
 disable-model-invocation: true
 guard-files: ["**/*.{ts,tsx,js,jsx,vue,kt,java}"]
 guard-lines: "axios|fetch|[Ii]nterceptor|401|403|[Ss]ession|[Aa]uth|retry|networkMode|refetch|BroadcastChannel|storage|AbortController|\\bsignal\\b|import\\(|\\bPUT\\b|\\bPATCH\\b|\\.put\\(|\\.patch\\("
@@ -70,7 +70,6 @@ Each finding states the event and what the user then sees: "let the token expire
 - **Tokens written to storage, an unsafe redirect target or open redirect, `postMessage` origins** → `persona-security`.
 - **Query keys missing the account or user ID, invalidation, `staleTime`/`gcTime` choices, optimistic updates, losing the URL or query params on the login redirect, a failed submit that wipes the form** → out of scope for this persona.
 - **Announcing a session timeout warning to screen readers** → `persona-a11y`. **Whether a resilience test exists** → `persona-test-design`.
-- Anything on an unchanged line.
 
 ## Severity
 

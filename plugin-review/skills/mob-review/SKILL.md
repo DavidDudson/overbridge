@@ -8,7 +8,7 @@ requires: gh-stack
 
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
-Spawn every in-scope `persona-*` reviewer in parallel over one diff, then aggregate their findings into a single ranked report. Each persona is a narrow, non-overlapping specialist; this skill is the orchestrator.
+Spawn every in-scope `persona-*` reviewer in parallel over one diff, then aggregate their findings into a single ranked report. Each persona is a narrow, non-overlapping specialist.
 
 ## Extensions
 
@@ -46,11 +46,10 @@ Call `ReportFindings` a single time with the aggregated, ranked findings:
 
 Then print the `table` from Step 4's output as it is (a code block), and each line of `notes` under it. Counts in the table are before triage: when triage dropped or downgraded anything, add one line, `Triage dropped N and downgraded M (<persona>: n, …).`, and when later PRs in the stack fixed anything, `Fixed later in the stack: N (<PR title>: n, …).` Don't list the findings themselves.
 
-If every persona is clean, say so plainly. A clean panel is a valid result.
+If every persona is clean, say so plainly. 
 
 ## Notes
 
 - The personas are read-only: they review, never edit. Applying fixes is this orchestrator's job in Step 6, and only on your own code.
 - Personas are independently invocable too (e.g. just `persona-security`). This skill is for the full sweep.
-- Scale is bounded by the diff: a small PR launches few personas, a broad one many.
-- Skills this one calls: `code-review` (built in). Optional: `merge-main` and `resolve-feedback` from the `overbridge` plugin, when installed. Nothing here needs `pickup`.
+- Skills this one calls: `code-review` (built in). Optional: `merge-main` and `resolve-feedback` from the `overbridge` plugin, when installed.

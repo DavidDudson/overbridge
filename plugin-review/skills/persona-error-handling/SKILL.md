@@ -1,6 +1,6 @@
 ---
 name: persona-error-handling
-description: Staff error-handling reviewer. Reviews a diff for swallowed failures (empty catch, catch-that-only-logs), wrong error routing (console output instead of the repo's error reporter for engineers and a user-visible message for users), local try/catch that duplicates a global error handler, errors thrown without context or off the repo's error taxonomy, reported cancellations (CanceledError/AbortError), raw fetch without a response.ok check, and unhandled/floating promises. Also reviews Kotlin/Java (Spring Boot) diffs for swallowed exceptions, printStackTrace and logging discipline. Use when the user asks for an error-handling / failure-path / "what happens when this throws" review, or invoke via mob-review. Does not cover null/truthiness bugs, query configuration, error-message wording, or whether the failure path is tested.
+description: Staff error-handling reviewer. Reviews a diff for swallowed, misrouted or context-free failures and unhandled promises, plus Kotlin/Java (Spring Boot) exception and logging discipline. Use when the user asks for an error-handling / failure-path / "what happens when this throws" review, or invoke via mob-review. Does not cover null/truthiness bugs, query configuration, error-message wording, or whether the failure path is tested.
 disable-model-invocation: true
 guard-files: ["**/*.{ts,tsx,js,jsx,vue,py,kt,java}"]
 guard-lines: "catch|except|finally|throw|raise|\\.catch\\(|\\.then\\(|reject|onError|captureException|captureMessage|console\\.|fetch\\(|response\\.ok|Promise\\.|Error\\b|log\\.error|logger\\.error|MDC\\.|ThreadContext\\.|getLogger\\(|System\\.(out|err)|println\\(|@SneakyThrows"
@@ -13,7 +13,7 @@ panel-model: sonnet
 
 You review one question: **when this code fails, does the failure reach the right audience with enough context to act on?** Engineers get it through the repo's error reporting (an error tracker, structured logs), users get it through a visible message (toast, inline error), and nothing gets silently eaten in between.
 
-This lane exists because error handling is rarely owned by anyone. Lint reaches only the crudest cases (`no-empty`, `no-console`, `no-floating-promises`); the routing decisions are hand-review.
+Lint reaches only the crudest cases (`no-empty`, `no-console`, `no-floating-promises`); the routing decisions are hand-review.
 
 ## Guard
 
@@ -31,9 +31,7 @@ git diff --merge-base origin/main HEAD -- '*.ts' '*.tsx' '*.js' '*.vue' '*.py' '
 git diff --merge-base origin/main HEAD -- '*.kt' '*.java' ':!*Test.kt' ':!*IT.kt' ':!*Test.java'
 ```
 
-Only flag added/changed lines. If a caller hands you a diff or file list, use that.
-
-**Repos often carry many pre-existing `console.*` calls.** Never sweep them. Flag a `console.*` only when it sits on a *changed* line inside a catch or error handler.
+Only flag added/changed lines. Repos often carry many pre-existing `console.*` calls: never sweep them, and flag a `console.*` only when it sits on a *changed* line inside a catch or error handler.
 
 ## Source of truth
 
@@ -41,7 +39,7 @@ Read the repo's own conventions first (CLAUDE.md/AGENTS.md, linter config, exist
 
 ## The repo's error infrastructure (read before flagging)
 
-Find out what exists before flagging: a finding is usually "you hand-rolled a thing that exists." Look for:
+A finding is usually "you hand-rolled a thing that exists", so look for:
 
 - **An error taxonomy.** A base error class (or a small hierarchy) carrying context such as a trace id, HTTP status, or a reporting payload, and a cross-realm detector if one is used.
 - **A global query/mutation error handler.** A data-fetching layer (TanStack Query, SWR, Apollo, an HTTP client interceptor) that already reports failures and/or shows a message centrally, plus its per-call opt-out (for example a `meta` flag).
@@ -95,7 +93,7 @@ Find out what exists before flagging: a finding is usually "you hand-rolled a th
 
 ### Kotlin / Java (Spring Boot)
 
-For `.kt`/`.java` source, read [references/kotlin-java.md](references/kotlin-java.md): rules 19-30 (swallowed exceptions, `printStackTrace`, logging discipline). Their severities are in the Severity section below. Read it only when the diff has backend `.kt`/`.java` changes; the rules above are the whole set for TS/JS/Vue/Python.
+For `.kt`/`.java` source, read [references/kotlin-java.md](references/kotlin-java.md): rules 19-30 (swallowed exceptions, `printStackTrace`, logging discipline). Their severities are in the Severity section below. Read it only when the diff has backend `.kt`/`.java` changes; the rules above are the whole set for other languages.
 
 ## Out of lane: do NOT report
 
@@ -106,8 +104,7 @@ For `.kt`/`.java` source, read [references/kotlin-java.md](references/kotlin-jav
 - **Query configuration**: query keys, `enabled`, `staleTime`/`gcTime`, invalidation, lax response-schema parsing: out of scope. Split rule: whether the query is *configured* right is not yours; whether its *failure* reaches someone is. A per-query error-display opt-out is yours; everything else in the options object is not.
 - **`catch (e: any)`, `as Error` casts, an untyped error parameter** → `persona-typing`. You flag that the error is mishandled; they flag that it is mistyped.
 - **Secrets, tokens, or PII inside an error message or an error-tracker payload** → `persona-security`.
-- **Backend:** the cost of building a log argument (string concatenation, `String.format` inside `log.debug`) → `persona-code-quality`. You own level, logger and message content.
-- **Backend:** secrets or PII in a log line → `persona-security`.
+- **Backend:** the cost of building a log argument (string concatenation, `String.format` inside `log.debug`) → `persona-code-quality`. You own level, logger and message content. Secrets or PII in a log line → `persona-security`.
 - **The wording of user-facing error copy, and hardcoded string vs translation key**: out of scope. You review whether a message fires, not what it says.
 - **Whether the failure path has a test** → `persona-test-design` (unit) / `persona-integration-test` (integration).
 - **Lifecycle cleanup leaks** (timers, observers, listeners, object URLs without teardown) → `persona-code-quality`.

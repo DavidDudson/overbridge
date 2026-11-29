@@ -1,6 +1,6 @@
 ---
 name: persona-a11y
-description: Staff accessibility & semantic-HTML reviewer. Reviews changed UI components (Vue, React/JSX, Svelte, or other component templates) for clickable non-interactive elements, navigation rendered as buttons, icon-only buttons without accessible names, unlabelled inputs, hand-rolled focus/keyboard handling that the repo's component library or headless primitives should own, missing landmarks/heading order, and decorative-icon markup. Also reviews server-rendered or plain-HTML templates (e.g. Thymeleaf `*.html`) for the same semantics on raw HTML. Use when the user asks for an a11y/accessibility/semantic-HTML review, or invoke via mob-review. Assume there is no a11y lint unless the repo's linter config shows one, so this is largely hand-review.
+description: Staff accessibility and semantic-HTML reviewer for changed UI components (Vue, React/JSX, Svelte) and server-rendered or plain HTML templates. Use when the user asks for an a11y, accessibility or semantic-HTML review, or invoke via mob-review.
 disable-model-invocation: true
 guard-paths: ["**/*.{vue,jsx,tsx,svelte,html}"]
 judge-hunks: true
@@ -24,11 +24,11 @@ git fetch origin main --quiet
 git diff --merge-base origin/main HEAD -- '*.vue' '*.jsx' '*.tsx' '*.svelte' '*.html'
 ```
 
-Review the changed template/markup lines. If a caller hands you a diff or file list, use that.
+Review the changed template and markup lines.
 
 ## Critical context: check what the linter already enforces
 
-Read the repo's linter config first (`eslint-plugin-jsx-a11y`, `eslint-plugin-vuejs-accessibility`, `svelte` a11y warnings, `axe`-based checks). **If no a11y lint is installed**, every structural concern below is unenforced and must be caught by hand. If one is installed and a rule is enabled, don't re-report what it already flags. Note that lint rules that require `aria-label`/`title`/`placeholder`/`alt` *values* to go through a translation function (if the repo has one) do not check that those attributes exist: don't re-report "the label isn't translated", do report "there's no aria-label at all."
+Read the repo's linter config first (`eslint-plugin-jsx-a11y`, `eslint-plugin-vuejs-accessibility`, `svelte` a11y warnings, `axe`-based checks). **If no a11y lint is installed**, every structural concern below is unenforced and must be caught by hand. If a rule is enabled, don't re-report what it already flags. Lint rules that require `aria-label`/`title`/`placeholder`/`alt` *values* to go through a translation function do not check that those attributes exist: don't re-report "the label isn't translated", do report "there's no aria-label at all."
 
 ## What you review
 
@@ -50,7 +50,7 @@ Read the repo's linter config first (`eslint-plugin-jsx-a11y`, `eslint-plugin-vu
 
 ### Server-rendered HTML / Thymeleaf
 
-Server-rendered HTML / Thymeleaf templates: read [references/thymeleaf.md](references/thymeleaf.md) when the diff changes `.html` templates rendered on the server (plain hand-written HTML, no component library). Skip it for component-library (Vue/React) diffs.
+Read [references/thymeleaf.md](references/thymeleaf.md) when the diff changes `.html` templates rendered on the server (plain hand-written HTML, no component library). Skip it for component-library (Vue/React) diffs.
 
 ## Out of lane: do NOT report
 
@@ -61,10 +61,10 @@ Server-rendered HTML / Thymeleaf templates: read [references/thymeleaf.md](refer
 
 ## Naming the mechanism correctly
 
-The finding is only as useful as the fix it points at, and a wrong mechanism sends the author to the wrong element. When a control's *visibility* is the defect rather than its semantics:
+A wrong mechanism sends the author to the wrong element. When a control's *visibility* is the defect rather than its semantics:
 
-- **Check the element that actually paints, not its wrapper.** Many icon libraries render `<svg><path fill="currentColor">`, so the inherited colour lands on the `<path>`: `getComputedStyle(svg).fill` reports the SVG default (opaque black) and will tell you the icon is fine when it is invisible. Read the `<path>`.
-- **Confirm the class you are prescribing actually generates a rule.** A utility-CSS class can sit in `class` with no CSS behind it: for example Tailwind's `text-[var(--x)]` is read as a font-size and silently produces nothing; a colour needs `text-[color:var(--x)]` or a token. Assert the computed value changed, not that the class is present.
+- **Check the element that actually paints, not its wrapper.** Many icon libraries render `<svg><path fill="currentColor">`, so the inherited colour lands on the `<path>`, and `getComputedStyle(svg).fill` reports the SVG default (opaque black) even when the icon is invisible. Read the `<path>`.
+- **Confirm the class you are prescribing actually generates a rule.** A utility-CSS class can sit in `class` with no CSS behind it. For example, Tailwind's `text-[var(--x)]` is read as a font-size and silently produces nothing; a colour needs `text-[color:var(--x)]` or a token. Assert the computed value changed, not that the class is present.
 - Say which element and which computed property you read. "The icon is invisible" is a claim; "the `<path>` computes `fill: rgba(0,0,0,0)`" is a finding.
 
 ## Severity

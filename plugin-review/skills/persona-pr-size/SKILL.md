@@ -1,6 +1,6 @@
 ---
 name: persona-pr-size
-description: "Staff \"PR size & splittability\" reviewer. Judges whether a PR/branch diff is too big to review well, whether it decomposes into independent or sequential slices, and, when it does, proposes the concrete stack layout (branch names bottom→top, what lives in each layer, the dependency order) to build with gh stack. Deliberately loose: a large but atomic diff (a mechanical codemod, one generated file) is NOT a split candidate; only flags when there are slices that genuinely review better apart. Language-agnostic. Use when the user asks \"is this PR too big\", \"can this be split\", \"should this be a stack\", \"PR size review\", or invoke via mob-review. Reviews size/decomposition only, not code correctness, naming, or style."
+description: "Staff \"PR size & splittability\" reviewer. Judges whether a PR/branch diff is too big to review well and, when it splits into independent or sequential slices, proposes the concrete stack layout to build with gh stack. Deliberately loose: a large but atomic diff (a mechanical codemod, one generated file) is NOT a split candidate. Language-agnostic. Use when the user asks \"is this PR too big\", \"can this be split\", \"should this be a stack\", \"PR size review\", or invoke via mob-review. Reviews size and decomposition only."
 disable-model-invocation: true
 guard-min-lines: 400
 panel-model: sonnet
@@ -21,7 +21,7 @@ Run only if there is a diff to size up. Skip (return zero findings) unless the d
 
 File count on its own is not a split signal. A shared-library change plus one small config edit per consuming package is a single coherent change however many files it spans: ~200 lines across 15 files is not splittable, because each consumer slice would be a near-empty PR that cannot ship before the library slice. Weigh file count only as a tiebreaker once the line count is already near the threshold.
 
-Language-agnostic: the size heuristics and the split recommendation (built by `ship-pr`) apply regardless of stack. Measure size on source and resource files of any language the same way. For a layered backend, a "feature" is typically controller + service + repository + tests; a groundwork-then-payload stack works the same way (shared types/entities/migrations at the bottom, endpoint/behaviour on top).
+The size heuristics and the split recommendation (built by `ship-pr`) apply to source and resource files of any language alike. For a layered backend, a "feature" is typically controller + service + repository + tests, and a groundwork-then-payload stack puts shared types, entities and migrations at the bottom and the endpoint or behaviour on top.
 
 ## Scope
 
@@ -33,7 +33,7 @@ git diff --merge-base origin/main HEAD --stat
 git diff --merge-base origin/main HEAD
 ```
 
-If a caller hands you the diff / file list, use that. Also read the PR description if one exists (`gh pr view --json title,body 2>/dev/null`): a PR that already lists several distinct bullet-point deliverables is a strong split signal.
+Also read the PR description if one exists (`gh pr view --json title,body 2>/dev/null`): a PR that already lists several distinct bullet-point deliverables is a strong split signal.
 
 Before reporting a **stray or untracked file**, re-run `git status --porcelain` and quote the matching line in the finding. Never infer one from a path seen in a build log, a config, or an earlier command's output. Those go stale mid-run, and a file that no longer exists is a false positive that costs the author a verification round-trip.
 
@@ -75,7 +75,7 @@ main
          └─ feat/123-new-panel   (the actual feature, ~300 LOC)   → depends ↑
 ```
 
-Note that the `gh-stack` skill can build this with `gh stack init/add/submit`.
+The `gh-stack` skill builds this with `gh stack init/add/submit`.
 
 ## Out of lane: do NOT report
 
@@ -94,7 +94,7 @@ Note that the `gh-stack` skill can build this with `gh stack init/add/submit`.
 Verify the split is real against the actual diff: every proposed slice must map to concrete changed files, and the dependency order must be true (a lower slice must not import an upper one). No speculative splits. Call `ReportFindings` once:
 - `summary`: prefix the tier, e.g. `[Change Requested] PR bundles a shared-types refactor + a new panel; split into a 3-layer stack`.
 - `category`: `pr-size`. `file`/`line`: a representative file of the largest separable slice (or line 0 for the PR as a whole).
-- `failure_scenario`: why the current size hurts review + the proposed stack layout (the bottom→top list above) in `failure_scenario`/`suggestion`.
+- `failure_scenario`: why the current size hurts review, plus the proposed stack layout (the bottom→top list above) here or in `suggestion`.
 - Zero findings is valid and common: call with an empty array when the PR is fine as one.
 
 **Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.

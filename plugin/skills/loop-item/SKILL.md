@@ -12,7 +12,7 @@ requires: gh-stack
 start-item (incl. scope gate) → plan → implement → commit → self-review → ship-pr → green build
 ```
 
-This skill chains other skills and adds the glue. It does not redo their steps: invoke `start-item`
+This skill chains other skills and does not redo their steps: invoke `start-item`
 and `ship-pr` (and `mob-review` when the `overbridge-review` plugin is installed; `ship-pr` itself needs that plugin unless `review.ship-pr` is `false`).
 
 ## Arguments
@@ -52,8 +52,7 @@ Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` f
   overbridge config get commands.format
   ```
   Scope every run to what the branch changed: one file, one project, or the repo's affected-only mode (such as `nx affected -t <target> --base=origin/<base>` or `vitest run --changed origin/<base>`, where `<base>` is the PR's base: the stack base on a stacked layer, else the default branch; use the local branch name of the layer below when it is not on origin yet). CI runs the full suite, and `overbridge check` refuses an unscoped run: `nx run-many` with no `-p`, a `-p` list over the cap or a `*`/`tag:` pattern, `nx affected --all`, a `test`/`test:unit` target or vitest or jest run with no `--changed`, `--related` or spec file path, and `--skip-nx-cache`. When it refuses the repo's configured command, scope that command as the message says (add `--changed origin/<base>`, after `--` for a package script, or the changed spec paths) rather than working around the check.
-  Run `test`, `typecheck` and `lint` through the check queue: `overbridge check <repo> -- <command>`. It queues them
-  across workspaces and runs several at once while the load allows, in the repo's dev shell. Run `format` through `overbridge shell <repo> -- <command>`.
+  Run `test`, `typecheck` and `lint` through the check queue: `overbridge check <repo> -- <command>`. Run `format` through `overbridge shell <repo> -- <command>`.
   Exit 124 means a check went over its time limit, 137 that it stopped using CPU, and 75 that it could not start in time: report
   it rather than retrying in a loop.
 - If the work shows the plan was wrong, re-plan in place and carry on. Stop only when the item has
@@ -99,5 +98,4 @@ spun off follow-up items, name them and say where each should run, per the table
   the build.
 - Never push or open the PR before the self-review.
 - Never switch branches with `git switch` or `git checkout`; use `overbridge checkout`.
-- Write files and commands for the shell the user runs. Do not assume bash for anything you tell the
-  user to run themselves.
+- Write files and commands for the shell the user runs, and do not assume bash.
