@@ -42,7 +42,7 @@ const PREFIXES = new Map<string, { valueFlags: ReadonlySet<string>; positionals:
 ]);
 
 /** Test runner and nx flags that take the next word as their value, so a path there is not a test filter. */
-const TEST_VALUE_FLAGS = new Set(["--config", "-c", "--reporter", "--outputFile", "--project", "--root", "-r", "--dir", "--base", "--head", "--environment", "--pool", "--shard", "--configuration", "--testNamePattern", "-t"]);
+const TEST_VALUE_FLAGS = new Set(["--config", "-c", "--reporter", "--outputFile", "--project", "--root", "-r", "--dir", "--base", "--head", "--environment", "--pool", "--shard", "--configuration", "--testNamePattern", "-t", "--include"]);
 
 const MAX_UNWRAP_DEPTH = 8;
 const SKIP_CACHE = /^--skip-?nx-?cache(?:=(?!false$).*)?$/i;
@@ -224,8 +224,49 @@ function isNarrowPath(word: string): boolean {
   return SPEC_FILE.test(word) || (word.includes("/") && !isProjectName && trimmed !== "" && trimmed !== ".");
 }
 
+/** The values of every `--include=<glob>` and `--include <glob>`, whole: a brace glob keeps its commas. */
+function includeValues(args: readonly string[]): string[] {
+  return args.flatMap((w, i) => {
+    if (w.startsWith("--include=")) {
+      return [w.slice("--include=".length)];
+    }
+
+    const next = args[i + 1];
+
+    return w === "--include" && next !== undefined && !next.startsWith("-") ? [next] : [];
+  });
+}
+
+/** The spec or test marker and extension that end a glob's file name: `.spec.ts`, `.{spec,test}.ts`, `.spec.{ts,tsx}`, `.ts`. */
+const GLOB_SUFFIX = /\.(?:\{?(?:spec|test)\b.*|[cm]?[jt]sx?|\{[^}]*\})$/i;
+
+/**
+ * An `--include` glob that picks out particular files: a file stem with no wildcard (`**\/a.spec.ts`,
+ * `**\/{a,b}.spec.ts`), or a literal folder path two levels deep (`libs/app/**`). A glob that can match every spec
+ * (`**\/*.spec.ts`, `**\/*.component.spec.ts`, `src/**\/*.spec.ts`) or is negated (`!…`) is not narrow.
+ */
+function isNarrowInclude(glob: string): boolean {
+  if (glob.startsWith("!")) {
+    return false;
+  }
+
+  const segments = glob.replace(/^\.\//, "").split("/");
+  const stem = (segments.pop() ?? "").replace(GLOB_SUFFIX, "");
+  const folders = segments.findIndex((s) => /[*?{]/.test(s));
+  const literalFolders = folders < 0 ? segments.length : folders;
+
+  return (stem !== "" && !/[*?[]|[!+@]\(/.test(stem)) || literalFolders >= 2;
+}
+
 /** A test run narrowed to changed files, related files, or named spec files or folders. */
 function testScoped(args: readonly string[]): boolean {
+  const includes = includeValues(args);
+
+  // every `--include` must be narrow: runners union them, so one match-everything glob runs every test
+  if (includes.length > 0 && includes.every(isNarrowInclude)) {
+    return true;
+  }
+
   return args.some((w, i) => {
     const previous = i > 0 ? args[i - 1] : undefined;
     const isFlagValue = previous !== undefined && TEST_VALUE_FLAGS.has(previous);
@@ -353,7 +394,7 @@ export function refusalMessage(headline: string, refusal: ScopeRefusal): string 
     "CI runs the full suite, so scope the check to what the branch changed, such as:",
     `  nx affected -t ${target} --base=origin/<base>`,
     "  vitest run --changed origin/<base>",
-    "  the same test command with --changed origin/<base> (after -- for a package script), --related <file> or spec file paths",
+    "  the same test command with --changed origin/<base> (after -- for a package script), --related <file>, --include <spec glob> or spec file paths",
     "where origin/<base> is the PR's base branch (the stack base on a stacked layer, else the default branch); for a layer below that is not pushed yet, use its local branch name.",
   ].join("\n");
 }
