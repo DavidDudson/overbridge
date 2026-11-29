@@ -184,6 +184,12 @@ export interface ReviewConfig {
   shipPr: boolean;
 }
 
+/** How `overbridge ci wait` reads a PR's checks. */
+export interface CiConfig {
+  /** Case-insensitive regexes of check names that wait for a person (a policy or approval bot): `ci wait` does not wait on them. */
+  gates: string[];
+}
+
 /** What `overbridge diff --focused` treats as generated; from the root `config.yml` only, so a branch can't hide its own files from a reviewer. */
 export interface DiffConfig {
   /** Globs (matched against repo-relative paths) of files that are generated: their changes collapse to one line. */
@@ -211,6 +217,7 @@ export interface ProjectConfig {
   apps: AppSpec[];
   commands: Commands;
   review: ReviewConfig;
+  ci: CiConfig;
   diff: DiffConfig;
   ide?: IdeConfig;
   /** The repo's dev shell, if it declares one. */
@@ -235,6 +242,7 @@ export const defaultConfig = (): ProjectConfig => ({
   apps: [],
   commands: {},
   review: { exclude: [], localDir: DEFAULT_PERSONA_DIR, shipPr: true },
+  ci: { gates: [] },
   diff: { generated: [], context: 1, relaxedContext: 3 },
   checkQueue: defaultCheckQueue(),
   checkScope: defaultCheckScope(),
@@ -243,13 +251,14 @@ export const defaultConfig = (): ProjectConfig => ({
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ide", "shell", "check-queue", "check-scope", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-scope", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const SHELL_KEYS = ["enter", "env", "key"];
 const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
 const ICEBOX_KEYS = ["prune", "idle-days"];
 const DIFF_KEYS = ["generated", "context", "relaxed-context"];
+const CI_KEYS = ["gates"];
 const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr"];
 const BOARD_KEYS = ["columns"];
 const PM_KEYS = ["name", "project", "url", "tech-debt", "branch", "workspace", "branch-types", "issue-type", "worklist-jql", "worklist-scope", "worklist-project", "worklist-statuses"];
@@ -755,6 +764,24 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       if (shipPr === undefined || shipPr === null) config.review.shipPr = true;
       else if (!isBoolean(shipPr)) p.add("review.ship-pr", "expected true or false");
       else config.review.shipPr = shipPr;
+    }
+  }
+
+  const ci = raw.ci;
+
+  if (ci !== undefined && ci !== null) {
+    if (!isRecord(ci)) p.add("ci", "expected a mapping with gates");
+    else {
+      p.unknownKeys(ci, CI_KEYS, "ci");
+      config.ci.gates = p.stringList(ci, "gates", "ci") ?? [];
+
+      for (const gate of config.ci.gates) {
+        try {
+          new RegExp(gate, "i");
+        } catch {
+          p.add("ci.gates", `'${gate}' is not a valid regular expression`);
+        }
+      }
     }
   }
 

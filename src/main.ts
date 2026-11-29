@@ -183,6 +183,10 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
   overbridge pr-checks [repo] [--pr n]          the PR's checks as gh pr checks --json name,state,bucket,link,
                                         from the server's shared PR read (falls back to gh with no server)
+  overbridge ci wait [repo] [--pr n]            block until the PR's checks finish (not the ci.gates ones, which wait on a
+        [--gates re] [--interval s]             person); reruns infra-looking failures up to 2x per check; prints
+        [--timeout s] [--no-rerun]              {green,failed:[{name,class,logTail}],gates}; exit 0 green, 1 not, 124 timeout
+  overbridge ci rerun [repo] --check <name>     rerun one failed check, within the same 2-rerun budget
 
 Session (zellij by default; OVERBRIDGE_MUX=tmux for tmux)
   overbridge spinup                             rebuild the session (creates an empty 'scratch' workspace if none)
@@ -620,6 +624,12 @@ async function main(argv: string[]): Promise<number> {
       const { values, positionals } = opts(rest, ws);
       cmd.recordPr(positionals[0], values.ws);
       break;
+    }
+
+    case "ci": {
+      const { ciCommand } = await import("./ci-cmd");
+
+      return ciCommand(rest);
     }
 
     case "pr-checks": {

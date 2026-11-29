@@ -122,7 +122,7 @@ Read `stacked.md` for a stacked PR (or when step 1 finds a stack), and `split.md
 
 The steps above own the rest (panel before push, drafts, template, gaps in chat only, green build confirmed on GitHub, `/steward` or `resolve-feedback`, no `/ship`, no ask on a repo you own, no to-do-list endings, stack and split checks). Also:
 
-- **Verify once per push** (step 3) and **poll CI only with `overbridge pr-checks`** (step 10).
+- **Verify once per push** (step 3) and **wait for CI only with `overbridge ci wait`** (step 10).
 - **Attribution**: end commits and PR bodies with exactly the attribution lines the session's instructions specify; add none if none are specified, never invent one, and always commit with the user's git identity.
 - **Never name a personal skill, agent or review tool in a PR body or title.** Describe outcomes, not tooling.
 - **Never mention manual testing** in a PR title, body or comment.

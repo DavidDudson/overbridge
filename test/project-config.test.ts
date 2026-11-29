@@ -59,7 +59,7 @@ ide: zed
   });
 
   test("lists allowed keys when nothing is close", () => {
-    expect(err("zzzzzzzzzz: 1")).toContain("allowed: version, project-management, board, apps, commands, review, ide");
+    expect(err("zzzzzzzzzz: 1")).toContain("allowed: version, project-management, board, apps, commands, review, ci, ide");
   });
 
   test("names the key for a bad provider", () => {

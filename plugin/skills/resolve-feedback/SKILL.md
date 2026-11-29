@@ -120,24 +120,18 @@ conflicting, use `merge-main` (merge or rebase). On a `gh stack`, use `gh stack 
 push`: a plain rebase of one mid-stack branch orphans the layers above it.
 
 Push, then read CI from GitHub rather than running the build locally. Do not use `gh pr checks
---watch`: a check waiting on a human approval stays pending forever and the watch never returns. Poll
-instead and treat the build as settled once every other check has finished:
+--watch` (a check waiting on a human approval stays pending forever) nor a `for`/`while`/`sleep` loop over `gh`:
 
 ```sh
-overbridge pr-checks <repo> --pr <n> | jq '{unfinished: [.[]|select(.bucket=="pending")|.name], failed: [.[]|select(.bucket=="fail")|.name]}'
+overbridge ci wait <repo> --pr <n>
 ```
 
-`overbridge pr-checks` reads the claimed PR's checks from the overbridge server's shared PR read, so polling costs no
-GitHub call of its own, and it shows a pending row until GitHub has your local HEAD. Any other PR, or HEAD on another stack
-layer, is read from GitHub directly. `<repo>` is the name `overbridge status` shows. Use `gh pr checks <n> --json name,bucket`
-only when it fails.
-
-Repoll with `overbridge pr-checks` only, one call about every 30 seconds (never a `for`/`while`/`sleep` loop over `gh pr`, `gh api` or `gh run`). A pending check that needs a person's approval does not block: tell the
-user it is waiting on them. For a failure, read it with `gh run view <run-id> --log-failed`. Fix what
-this branch caused, commit, push, and recheck. Rerun a flaky job (a 5xx downloading a tool in a setup
-step) at most twice per job, as `ship-pr` step 10 does. Report failures from elsewhere (a broken
-default branch, a job still failing after its reruns) instead of chasing them. Never call the build green without seeing the checks
-pass on GitHub.
+It blocks until every non-gate check has finished (gates are the checks in `ci.gates` that wait on a person), reruns a
+failure whose log looks like infrastructure up to twice per check, and prints `{green, failed:[{name,class,logTail,link}], gates}`;
+exit 0 is green. `<repo>` is the name `overbridge status` shows. `ship-pr` step 10 (`ci.md`) lists what to do with each
+failure `class`. A pending gate does not block: tell the user it is waiting on them. Fix what this branch caused, commit,
+push, and wait again. Report failures from elsewhere (a broken default branch, a job still failing after its reruns)
+instead of chasing them. Never call the build green without `green: true`.
 
 ### Go round again
 

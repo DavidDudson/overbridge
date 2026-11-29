@@ -4,22 +4,22 @@ The PR isn't done until CI passes. The push already happened, so CI is running.
 
 **Single PR: the watch in step 11 does this step.** Go to step 11, request the bot reviews and start `/steward` there. Everything below is the manual loop, for stacks, splits and sessions where no watch can start (listed in step 11).
 
-Poll CI only with `overbridge pr-checks`, one call about every 30s; never with a `for`/`while`/`sleep` shell loop over `gh pr`, `gh api` or `gh run`, nor a `gh pr view` loop.
+Wait with `overbridge ci wait`; never poll with a `for`/`while`/`sleep` shell loop over `gh pr`, `gh api` or `gh run`, nor a `gh pr view` loop (the guard refuses them).
 
-1. **Watch the checks, but not the human-approval gates.** A check that waits for a person (a policy or approval bot, a visual-review check) stays `pending` until someone acts. Identify such checks once, by name, tell the user which you are treating as gates, and poll a filtered view:
-   ```sh
-   GATES='policy-bot'     # regex of gate names for this repo, case-insensitive; extend it as you learn them
-   overbridge pr-checks <repo> --pr <pr> \
-     | jq --arg g "$GATES" '[.[] | select((.name | ascii_downcase | test($g)) | not)]
-           | {unfinished: (map(select(.bucket=="pending")) | map(.name)),
-              failed:     (map(select(.bucket=="fail"))    | map(.name))}'
-   ```
-   `overbridge pr-checks` prints what `gh pr checks --json name,state,bucket,link` prints (`bucket` is one of pass, fail, pending, skipping, cancel). For the PR this workspace claims, while its branch is checked out, it reads the overbridge server's shared PR read, so polling costs no GitHub call of its own, and it adds a pending row until GitHub has your local HEAD. Any other PR, or HEAD on another stack layer, is read from GitHub directly. The claim moves between stack layers only when `overbridge pr <repo>` runs, so run it after `gh stack up` or `down`. `<repo>` is the repo name `overbridge status` shows; always pass `--pr`. Use `gh pr checks` only when `overbridge pr-checks` fails.
-   Re-poll until `unfinished` is empty, then **return**: a still-pending gate does not block moving on. Hand the user the link of a pending gate (the `link` field of its row) and say it needs their approval, not a rerun.
-2. **If a check fails**, read why: `gh run view <run-id> --log-failed`.
-3. **Classify each failure:**
-   - **Caused by this branch** (merge conflict, type error, test failure from your change): fix it. For a branch behind its base, use the `merge-main` skill on a normal PR; on a stack use `gh stack sync`, never a plain rebase of one mid-stack branch. Commit, push, re-watch.
-   - **Suspected flake** (infra timeout, network blip, known-intermittent test, passes on re-run, or an outage in a setup step such as a 5xx downloading a tool or action): rerun only the failed job, **up to 2 times** per job: `gh run rerun <run-id> --failed` or `gh run rerun --job <job-id>`. Track a per-job count. After two reruns that still fail, treat it as real and surface it rather than looping.
-   - **Unrelated** (pre-existing breakage on the base, an outage affecting every PR): surface it to the user, don't chase it.
-4. Re-watch after every fix or rerun, and after every later push to the PR (review fixes, a merge of main, a rebase). Loop until every non-gate check is green, a failure is confirmed real and unfixable, or the rerun budget is spent.
-5. **Never declare the build green without confirming on GitHub that the checks passed.** Never rerun an approval gate hoping it turns green.
+```sh
+overbridge ci wait <repo> --pr <pr>
+```
+
+`<repo>` is the name `overbridge status` shows; always pass `--pr`. It blocks until every non-gate check has finished, and prints `{green, failed:[{name,class,logTail,link,reruns}], gates:[{name,bucket,link}], rerun, unfinished, timedOut, noChecks}`. Exit 0 green, 1 not green, 124 timed out (`--timeout`, default 45 minutes). Run `overbridge pr <repo>` after `gh stack up` or `down`, so the claim follows the layer.
+
+- **Gates** are checks that wait for a person (a policy or approval bot, a visual-review check). `ci.gates` in `overbridge.yml` lists them as regexes; `--gates <regex>` replaces that list for one call. Identify new ones by name, tell the user which you are treating as gates and add them to `ci.gates`. A pending gate does not block: hand the user its `link` and say it needs their approval, not a rerun.
+- **Flakes are handled for you.** A failure whose log looks like infrastructure (a timeout, a 5xx downloading a tool, a lost runner) is rerun up to 2 times per check per commit, and then reported. `--no-rerun` turns that off.
+
+For each entry in `failed`, by `class`:
+
+- **`fail`** (the log tail shows a merge conflict, type error or test failure from your change): fix it. For a branch behind its base, use the `merge-main` skill on a normal PR; on a stack use `gh stack sync`, never a plain rebase of one mid-stack branch. Commit, push, wait again. Read more of the log with `gh run view <run-id> --log-failed` only when the tail is not enough.
+- **`infra`** (it already had its reruns, `reruns: 2`): treat it as real and surface it rather than looping.
+- **Unrelated** (pre-existing breakage on the base, an outage affecting every PR): surface it to the user, don't chase it.
+- A failure the tail does not call `infra` that you judge a flake (passes on re-run): `overbridge ci rerun <repo> --pr <pr> --check <name>`, which shares the same budget of 2 and refuses after that.
+
+Wait again after every fix and after every later push to the PR (review fixes, a merge of main, a rebase). Stop when `green` is true, a failure is confirmed real and unfixable, or the rerun budget is spent. `noChecks` means GitHub reported no checks at all: say so, never call it green. **Never declare the build green without `green: true` from `ci wait`**, and never rerun an approval gate hoping it turns green.

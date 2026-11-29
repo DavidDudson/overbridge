@@ -82,7 +82,7 @@ this PR finishes the item, and `Refs <id>` when it does not. Run the humanizer p
 
 ## 6. Green build
 
-`ship-pr` step 10 does this; keep going until it ends. Poll with `overbridge pr-checks` only, one call about every 30s (never `gh pr checks --watch`, which hangs on an approval gate, nor a `for`/`while`/`sleep` loop over `gh`), read every failure's log, fix what this branch caused, push, and watch
+`ship-pr` step 10 does this; keep going until it ends. Wait with `overbridge ci wait` (never `gh pr checks --watch`, which hangs on an approval gate, nor a `for`/`while`/`sleep` loop over `gh`), read every failure's log, fix what this branch caused, push, and watch
 again. Rerun a flaky job (a 5xx while downloading a tool in a setup step is one) at most twice. Stop
 and report when a failure is not from this branch or the rerun budget is spent, naming each check
 that is not green. Every push after this (a review fix, a merge of main) starts the watch again. Do

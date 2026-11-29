@@ -115,6 +115,13 @@
         "ship-pr": { "type": "boolean", "description": "Run mob-review inside ship-pr, on the committed branch before it is pushed and the PR is opened. Default true." }
       }
     },
+    "ci": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gates": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Case-insensitive regexes of check names that wait for a person (a policy or approval bot). overbridge ci wait does not wait on them." }
+      }
+    },
     "ide": {
       "description": "The editor: the top panel's editor button, and the links agents write for file references. A name, or a mapping with name, link and github.",
       "oneOf": [
