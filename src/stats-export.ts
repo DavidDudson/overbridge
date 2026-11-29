@@ -65,7 +65,7 @@ const OTEL_WAIT_KIND: Record<WaitKind, string> = {
   [WaitKind.Away]: "away",
 };
 
-const mostCalls = (models: Record<string, number>) => Object.entries(models).sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0];
+const topModel = (models: Record<string, number>) => Object.entries(models).sort(([a, x], [b, y]) => y - x || a.localeCompare(b))[0]?.[0];
 
 /** The attributes that tie a workspace to its repos, branches, PRs and work items. Arrays line up: entry n of each `overbridge.pr.*` is the same PR. */
 export function linkAttributes(links: WorkspaceLinks | undefined): KeyValue[] {
@@ -105,7 +105,7 @@ function turnSpan(trace: string, ws: string, session: string, t: TurnRow): Span[
     attributes: attrs(
       str("gen_ai.operation.name", "invoke_agent"),
       str("gen_ai.provider.name", "anthropic"),
-      str("gen_ai.request.model", u ? mostCalls(u.models) : undefined),
+      str("gen_ai.request.model", u ? topModel(u.models) : undefined),
       int("gen_ai.usage.input_tokens", u?.input),
       int("gen_ai.usage.output_tokens", u?.output),
       int("gen_ai.usage.cache_creation.input_tokens", u?.cacheCreate),
@@ -196,7 +196,7 @@ export function traceLines(ws: string, records: readonly HistoryRecord[], links:
 export const ctrfStatus = (r: Pick<CheckRecord, "exit" | "killed">): "passed" | "failed" | "other" => (r.killed ? "other" : checkFailed(r) ? "failed" : "passed");
 
 /** A CTRF report for one `overbridge check` run. `start` and `stop` are epoch ms, as CTRF has them. */
-export function ctrfReport(ws: string, r: CheckRecord, now: number) {
+export function ctrfReport(ws: string, r: CheckRecord, now: number, fullCommand = false) {
   const status = ctrfStatus(r);
   const start = r.at - r.runMs;
 
@@ -215,7 +215,7 @@ export function ctrfReport(ws: string, r: CheckRecord, now: number) {
           status,
           duration: r.runMs,
           suite: r.repo,
-          extra: { cls: r.cls, command: r.full ?? r.command, exit: r.exit, queue_ms: r.queuedMs, killed: r.killed === true },
+          extra: { cls: r.cls, command: fullCommand ? (r.full ?? r.command) : r.command, exit: r.exit, queue_ms: r.queuedMs, killed: r.killed === true },
         },
       ],
       extra: { workspace: ws, repo: r.repo, queue_ms: r.queuedMs },
@@ -239,6 +239,8 @@ export interface ExportInput {
   /** Start of the window, epoch ms; undefined for all history. */
   since?: number | undefined;
   generator?: string;
+  /** Put each check's whole (redacted) command line in the report, not the short label. */
+  fullCommands?: boolean | undefined;
 }
 
 /** Every line of an export, manifest first. Pure. */
@@ -253,7 +255,7 @@ export function buildExport(input: ExportInput): object[] {
 
   const lines = workspaces.flatMap((w) => [
     ...traceLines(w.ws, w.records, w.links),
-    ...w.records.flatMap((r) => (r.kind === "check" ? [ctrfReport(w.ws, r, now)] : [])),
+    ...w.records.flatMap((r) => (r.kind === "check" ? [ctrfReport(w.ws, r, now, input.fullCommands)] : [])),
   ]);
 
   return [manifest, ...lines];

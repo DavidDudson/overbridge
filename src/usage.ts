@@ -142,6 +142,12 @@ export function parseUsage(text: string): TurnUsage | undefined {
 /** Where the hook remembers how far into a transcript it has read. */
 const offsetFile = (metaDir: string, ws: string) => join(metaDir, "usage", `${ws.replace(/[^\w@.-]/g, "_")}.json`);
 
+/** A transcript this small with no saved offset is a new session, read whole; a larger one is earlier history, skipped. */
+const FRESH_TRANSCRIPT_BYTES = 256 * 1024;
+
+/** The most one Stop reads: the newest part of an unread transcript. */
+const MAX_READ_BYTES = 8 * 1024 * 1024;
+
 function readRange(path: string, from: number, to: number): string {
   const fd = openSync(path, "r");
 
@@ -156,8 +162,10 @@ function readRange(path: string, from: number, to: number): string {
 }
 
 /**
- * The usage in `transcript` since the last call for `ws`, and the offset moves past it. A transcript that is new (another
- * session) or shorter than the offset (rewritten) is read from the start. Only whole lines are read.
+ * The usage in `transcript` since the last call for `ws`, and the offset moves past it. A transcript that is new to `ws`
+ * (another session) or shorter than the offset (rewritten) is read from the start only when it is small (a fresh session);
+ * a large one is earlier history, so the offset jumps to its end and that turn has no usage. One read is at most
+ * `MAX_READ_BYTES`, the newest part. Only whole lines are read.
  */
 export function takeUsage(metaDir: string, ws: string, transcript: string): TurnUsage | undefined {
   const file = offsetFile(metaDir, ws);
@@ -172,16 +180,27 @@ export function takeUsage(metaDir: string, ws: string, transcript: string): Turn
   }
 
   const size = statSync(transcript).size;
+  let seen = true;
 
-  if (size < offset) offset = 0;
-  const chunk = readRange(transcript, offset, size);
+  if (size < offset) {
+    offset = 0;
+    seen = false;
+  }
+
+  const skipped = (!seen || offset === 0) && size > FRESH_TRANSCRIPT_BYTES;
+
+  if (!seen || offset === 0) offset = skipped ? size : 0;
+  const from = Math.max(offset, size - MAX_READ_BYTES);
+  const chunk = readRange(transcript, from, size);
+  // a read that starts inside a line drops that partial line
+  const start = from > offset ? chunk.indexOf("\n") + 1 : 0;
   const whole = chunk.lastIndexOf("\n") + 1;
 
-  if (whole === 0) return undefined;
+  if (whole === 0 && !skipped) return undefined;
   mkdirSync(join(metaDir, "usage"), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ path: transcript, offset: offset + Buffer.byteLength(chunk.slice(0, whole)) }));
+  writeFileSync(tmp, JSON.stringify({ path: transcript, offset: from + Buffer.byteLength(chunk.slice(0, whole)) }));
   renameSync(tmp, file);
 
-  return parseUsage(chunk.slice(0, whole));
+  return whole > start ? parseUsage(chunk.slice(start, whole)) : undefined;
 }

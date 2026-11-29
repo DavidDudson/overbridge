@@ -117,7 +117,13 @@ describe("buildExport", () => {
 
     expect(found.map((r) => r.results.tests[0]!.status)).toEqual(["failed", "other"]);
     expect(found[0]!.results).toMatchObject({ summary: { tests: 1, failed: 1, start: 31 * S, stop: 40 * S }, extra: { workspace: "w1", repo: "app", queue_ms: 3 * S } });
-    expect(found[0]!.results.tests[0]).toMatchObject({ name: "test", duration: 9 * S, suite: "app", extra: { command: "bun test --token ***", cls: "test" } });
+    expect(found[0]!.results.tests[0]).toMatchObject({ name: "test", duration: 9 * S, suite: "app", extra: { command: "bun test", cls: "test" } });
+  });
+
+  test("the whole redacted command line is exported only on request", () => {
+    const full = buildExport({ workspaces: [{ ws: "w1", records, links }], now: 100 * S, fullCommands: true });
+
+    expect(reports(full)[0]!.results.tests[0]).toMatchObject({ extra: { command: "bun test --token ***" } });
   });
 
   test("ids are stable between runs, so a reader can dedupe", () => {
@@ -200,7 +206,7 @@ describe("statsExport", () => {
     for (const r of records) store.append("w1", r);
     store.append("w2", ev(0, "UserPromptSubmit"));
 
-    return { store, links: (ws) => (ws === "w1" ? links : undefined), now: () => 100 * S, emit: (path, text) => void written.push({ path, text }), generator: "overbridge test" };
+    return { store, links: (ws, offline) => (ws === "w1" && !offline ? links : undefined), now: () => 100 * S, emit: (path, text) => void written.push({ path, text }), generator: "overbridge test" };
   };
 
   test("writes every workspace's lines as JSONL to the default path, or one workspace to stdout", () => {
@@ -215,6 +221,9 @@ describe("statsExport", () => {
 
     statsExport(["--ws", "w1", "--out", "-"], deps(out));
     expect(out[1]!.path).toBeUndefined();
+    expect(out[1]!.text).toContain("overbridge.pr.number");
+    statsExport(["--ws", "w1", "--out", "-", "--offline"], deps(out));
+    expect(out[2]!.text).not.toContain("overbridge.pr.number");
   });
 
   test("--hours leaves out older records, and bad flags are refused", () => {

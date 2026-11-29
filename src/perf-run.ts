@@ -1,6 +1,6 @@
 import { Action, Keyset, legendOf, moveSelection, resolve } from "./keys";
 import type { RepoSummary, Summary } from "./history";
-import { activeMs, type CommandRow, checkTotals, duration, emptySummary, pct, rankedRepos, tokenCount, topGroups, WINDOWS, type WorkspaceSummary } from "./history-report";
+import { activeMs, type CommandRow, checkTotals, duration, emptySummary, pct, rankedRepos, formatTokens, topGroups, WINDOWS, type WorkspaceSummary } from "./history-report";
 import { cacheHitRate } from "./usage";
 import { computePerf, loadPerf, type PerfViews, readPerfCache } from "./perf-cache";
 import { serverRefreshPerf } from "./server-client";
@@ -37,7 +37,7 @@ export function tokensLine(s: Summary): string {
   const t = s.tokens;
   const hit = cacheHitRate(t);
 
-  return `tokens  in ${tokenCount(t.input)} out ${tokenCount(t.output)} cache w ${tokenCount(t.cacheCreate)} r ${tokenCount(t.cacheRead)}  hit ${hit === undefined ? "n/a" : `${(hit * 100).toFixed(1)}%`}  context ${tokenCount(t.turns ? t.contextSum / t.turns : 0)} mean, ${tokenCount(t.peakContext)} peak`;
+  return `tokens  in ${formatTokens(t.input)} out ${formatTokens(t.output)} cache w ${formatTokens(t.cacheCreate)} r ${formatTokens(t.cacheRead)}  hit ${hit === undefined ? "n/a" : `${(hit * 100).toFixed(1)}%`}  context ${formatTokens(t.turns ? t.contextSum / t.turns : 0)} mean, ${formatTokens(t.peakContext)} peak`;
 }
 
 /** `34.2%` cells for the Claude split, so the columns line up. */

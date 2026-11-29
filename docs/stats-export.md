@@ -1,12 +1,12 @@
 # Stats export, version 1
 
-`overbridge stats export [--ws name] [--hours n] [--out path|-]` writes the performance history as JSON lines. This is the
+`overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the performance history as JSON lines. This is the
 contract with the analysis repo. Within version 1 changes only **add** line types, attributes and fields; nothing is renamed,
 removed or re-typed. A reader must ignore what it does not know. A change that breaks that bumps `overbridge_export_version`,
 and a reader rejects a major version it does not know.
 
 Default output is `<meta>/export/overbridge-stats.jsonl` (`<meta>` is `.overbridge` under the workspaces root), written by
-rename. `--out -` prints to stdout. An export is a full re-read: ids are deterministic, so loading two exports of
+rename. `--out -` prints to stdout. `--offline` skips the `gh pr view` lookups (merge times come only from what was already kept). `--full-commands` puts each check's whole redacted command line in the CTRF `extra.command`; by default it is the short command label, since redaction is best effort. An export is a full re-read: ids are deterministic, so loading two exports of
 the same window twice is idempotent when a reader keys on them.
 
 A small synthetic example of every line type is in [stats-export.sample.jsonl](stats-export.sample.jsonl) (built with `buildExport` from fixed records, so its shape is the real one).
@@ -127,7 +127,7 @@ The working time is not a span: it is `overbridge.turn.working_ms`.
 One report per `overbridge check` run in the window: `reportFormat: "CTRF"`, `specVersion` `0.0.0`, a `reportId` derived from the run, `generatedBy: "overbridge"`.
 `results.tool.name` is `overbridge check`. `results.tests` has one test: `name` is the command group (`check`, `lint`), `status` is `passed`,
 `failed` or `other` (a killed run, such as a stop from the @checks tab or a timeout, is not a failure of the command), `duration` is the
-run time in ms, `suite` is the repo, and `extra` is `{cls, command, exit, queue_ms, killed}` (`command` is the redacted command line).
+run time in ms, `suite` is the repo, and `extra` is `{cls, command, exit, queue_ms, killed}` (`command` is the short command label, or with `--full-commands` the redacted command line).
 `results.summary` has the CTRF counts and `start`/`stop` in epoch ms. `results.extra` is `{workspace, repo, queue_ms}`.
 
 ## What is not in version 1

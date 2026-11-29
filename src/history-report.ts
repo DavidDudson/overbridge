@@ -129,7 +129,7 @@ export function repoLines(r: RepoSummary): string[] {
 }
 
 /** `1.2M`, `34.5k`, `812`: a token count. */
-export const tokenCount = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1)}k` : String(Math.round(n)));
+export const formatTokens = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1)}k` : String(Math.round(n)));
 
 /** Plain-text token lines: input, output, cache and context sizes. */
 export function tokenLines(s: Summary): string[] {
@@ -137,8 +137,8 @@ export function tokenLines(s: Summary): string[] {
   const hit = cacheHitRate(t);
 
   return [
-    `  tokens   in ${tokenCount(t.input)}  out ${tokenCount(t.output)} (thinking ${tokenCount(t.thinking)})  cache write ${tokenCount(t.cacheCreate)}  cache read ${tokenCount(t.cacheRead)}  hit rate ${hit === undefined ? "n/a" : `${(hit * 100).toFixed(1)}%`}`,
-    `  context  mean ${tokenCount(t.turns ? t.contextSum / t.turns : 0)} per turn, peak ${tokenCount(t.peakContext)}; ${t.calls} API call${t.calls === 1 ? "" : "s"} in ${t.turns} turn${t.turns === 1 ? "" : "s"}${t.sidechainCalls ? `, ${t.sidechainCalls} by subagents` : ""}`,
+    `  tokens   in ${formatTokens(t.input)}  out ${formatTokens(t.output)} (thinking ${formatTokens(t.thinking)})  cache write ${formatTokens(t.cacheCreate)}  cache read ${formatTokens(t.cacheRead)}  hit rate ${hit === undefined ? "n/a" : `${(hit * 100).toFixed(1)}%`}`,
+    `  context  mean ${formatTokens(t.turns ? t.contextSum / t.turns : 0)} per turn, peak ${formatTokens(t.peakContext)}; ${t.calls} API call${t.calls === 1 ? "" : "s"} in ${t.turns} turn${t.turns === 1 ? "" : "s"}${t.sidechainCalls ? `, ${t.sidechainCalls} by subagents` : ""}`,
   ];
 }
 

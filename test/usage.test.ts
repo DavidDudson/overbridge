@@ -51,6 +51,28 @@ test("cacheHitRate is the cached share of input, undefined with no input", () =>
   expect(cacheHitRate({ input: 0, cacheCreate: 0, cacheRead: 0 })).toBeUndefined();
 });
 
+describe("takeUsage on a transcript it has not seen", () => {
+  const filler = (n: number) => line("old", u(1, 1, 0, 0)).repeat(n);
+
+  test("a large one is earlier history: skipped, then only what it gains is counted", () => {
+    const file = join(dir, "big.jsonl");
+    writeFileSync(file, filler(3000));
+    expect(takeUsage(dir, "ws", file)).toBeUndefined();
+    appendFileSync(file, line("new", u(7, 1, 0, 0)));
+    expect(takeUsage(dir, "ws", file)).toMatchObject({ calls: 1, input: 7 });
+  });
+
+  test("one read keeps to the newest bytes and never counts a cut line", () => {
+    const file = join(dir, "grown.jsonl");
+    writeFileSync(file, line("a", u(1, 1, 0, 0)));
+    takeUsage(dir, "ws", file);
+    appendFileSync(file, filler(80_000) + line("last", u(9, 9, 0, 0)));
+    const t = takeUsage(dir, "ws", file);
+    expect(t?.models["claude-x"]).toBeLessThan(80_000);
+    expect(t?.input).toBeGreaterThanOrEqual(9);
+  });
+});
+
 describe("takeUsage", () => {
   test("reads only what the transcript gained since the last call, whole lines only", () => {
     const file = join(dir, "t.jsonl");

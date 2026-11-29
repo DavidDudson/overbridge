@@ -1016,8 +1016,8 @@ The `perf-recommend` skill reads this history and recommends where to get time b
 
 #### Stats export
 
-`overbridge stats export [--ws name] [--hours n] [--out path|-]` writes the history as JSON lines for the analysis repo (default
-`.overbridge/export/overbridge-stats.jsonl`, `--out -` for stdout). The first line is a manifest with `overbridge_export_version`.
+`overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the history as JSON lines for the analysis repo (default
+`.overbridge/export/overbridge-stats.jsonl`, `--out -` for stdout; `--offline` makes no `gh` calls, `--full-commands` keeps whole check command lines). The first line is a manifest with `overbridge_export_version`.
 Then, per workspace session, one OTLP/JSON trace request: a span per turn (OpenTelemetry GenAI `invoke_agent`, with token usage,
 context size and the working/blocked split), a child span per tool call (`execute_tool`) and per wait on the user
 (`overbridge.wait`, kind `blocked_permission`, `blocked_question`, `idle` or `away`). Per `overbridge check` run it writes one

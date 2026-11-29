@@ -4,12 +4,12 @@ import { parseArgs } from "node:util";
 import { type HistoryStore, historyStore } from "./history";
 import { metaDir } from "./paths";
 import { buildExport } from "./stats-export";
-import { readSnapshot, snapshotLinks, type WorkspaceLinks } from "./stats-links";
+import { defaultLinkSources, readSnapshot, snapshotLinks, type WorkspaceLinks } from "./stats-links";
 import { readState } from "./state";
 import { overbridgeVersion } from "./version";
 import { OverbridgeError } from "./util";
 
-export const STATS_USAGE = "usage: overbridge stats export [--ws name] [--hours n] [--out path|-]";
+export const STATS_USAGE = "usage: overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]";
 
 /** Where `stats export` writes without `--out`. */
 export const defaultExportPath = () => join(metaDir(), "export", "overbridge-stats.jsonl");
@@ -17,7 +17,7 @@ export const defaultExportPath = () => join(metaDir(), "export", "overbridge-sta
 export interface StatsDeps {
   store: HistoryStore;
   /** The links of `ws`: read fresh while the workspace exists, else its last snapshot. */
-  links: (ws: string) => WorkspaceLinks | undefined;
+  links: (ws: string, offline: boolean) => WorkspaceLinks | undefined;
   now: () => number;
   /** Write a file by rename; `undefined` path means stdout. */
   emit: (path: string | undefined, text: string) => void;
@@ -27,9 +27,9 @@ export interface StatsDeps {
 export function defaultStatsDeps(): StatsDeps {
   return {
     store: historyStore(),
-    links: (ws) => {
+    links: (ws, offline) => {
       try {
-        if (readState().workspaces[ws]) return snapshotLinks(ws);
+        if (readState().workspaces[ws]) return snapshotLinks(ws, offline ? { ...defaultLinkSources(), run: undefined } : defaultLinkSources());
       } catch {
         // an unreadable state or a failed `gh` falls back to what was kept
       }
@@ -55,7 +55,7 @@ export function defaultStatsDeps(): StatsDeps {
 
 /** `overbridge stats export`. Returns the lines written, and the path (undefined for stdout) for the caller to report. */
 export function statsExport(args: string[], deps: StatsDeps = defaultStatsDeps(), outDefault = defaultExportPath()): { path?: string; lines: number } {
-  const { values, positionals } = parseArgs({ args, options: { ws: { type: "string" }, hours: { type: "string" }, out: { type: "string" } }, allowPositionals: true, strict: true });
+  const { values, positionals } = parseArgs({ args, options: { ws: { type: "string" }, hours: { type: "string" }, out: { type: "string" }, offline: { type: "boolean" }, "full-commands": { type: "boolean" } }, allowPositionals: true, strict: true });
 
   if (positionals.length) throw new OverbridgeError(STATS_USAGE);
   const hours = values.hours === undefined ? undefined : Number(values.hours);
@@ -67,8 +67,8 @@ export function statsExport(args: string[], deps: StatsDeps = defaultStatsDeps()
 
   if (values.ws && !known.includes(values.ws)) throw new OverbridgeError(`no history for ${values.ws}`);
 
-  const workspaces = (values.ws ? [values.ws] : known).map((ws) => ({ ws, records: deps.store.read(ws, since ?? 0), links: deps.links(ws) }));
-  const lines = buildExport({ workspaces, now, since, generator: deps.generator });
+  const workspaces = (values.ws ? [values.ws] : known).map((ws) => ({ ws, records: deps.store.read(ws, since ?? 0), links: deps.links(ws, values.offline === true) }));
+  const lines = buildExport({ workspaces, now, since, generator: deps.generator, fullCommands: values["full-commands"] === true });
   const path = values.out === "-" ? undefined : (values.out ?? outDefault);
   deps.emit(path, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { bashLabel, claudeRecord, type ClaudeRecord, type HistoryRecord, summarize } from "../src/history";
-import { commandRows, mergeSummaries } from "../src/history-report";
+import { commandRows, formatTokens, mergeSummaries } from "../src/history-report";
 import { emptyTokens } from "../src/usage";
 import { dashboardLines, listCommands, nextView, renderCommands, renderDashboard, VIEWS } from "../src/perf-views";
 
@@ -41,6 +41,14 @@ describe("dashboard tokens and waits", () => {
     expect(text).toContain("peak 120");
   });
 });
+
+test.each([
+  [812, "812"],
+  [9999, "9999"],
+  [10_000, "10.0k"],
+  [999_999, "1000.0k"],
+  [1e6, "1.0M"],
+])("formatTokens(%d) is %s", (n, text) => expect(formatTokens(n)).toBe(text));
 
 describe("history labels", () => {
   test("a Bash call keeps its leading words, a Skill call its name, never arguments", () => {

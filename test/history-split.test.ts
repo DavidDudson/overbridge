@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type ClaudeEvent, type ClaudeRecord, foldHistory, mergeSummaries, summarize, type Summary, type UsageRecord } from "../src/history";
+import { type ClaudeEvent, type ClaudeRecord, foldHistory, type HistoryRecord, mergeSummaries, summarize, type Summary, type UsageRecord } from "../src/history";
 import { emptyTokens } from "../src/usage";
 
 const ev = (at: number, event: ClaudeEvent, extra: Partial<ClaudeRecord> = {}): ClaudeRecord => ({ kind: "claude", at, event, ...extra });
@@ -49,6 +49,21 @@ describe("waiting on the user, split", () => {
 
     expect(total.questionMs).toBe(2 * S);
     expect(total.blockedMs).toBe(2 * S);
+  });
+});
+
+describe("notifications", () => {
+  test("an idle notice during a tool call is not a permission wait", () => {
+    const base: HistoryRecord[] = [
+      { kind: "claude", at: 0, event: "UserPromptSubmit" },
+      { kind: "claude", at: 1000, event: "PreToolUse", tool: "Bash", id: "a" },
+      { kind: "claude", at: 5000, event: "Notification", ntype: "idle_prompt" },
+      { kind: "claude", at: 9000, event: "PostToolUse", tool: "Bash", id: "a" },
+      { kind: "claude", at: 10_000, event: "Stop" },
+    ];
+
+    expect(summarize(base).permissions).toBe(0);
+    expect(summarize(base.map((r) => (r.kind === "claude" && r.event === "Notification" ? { ...r, ntype: "permission_prompt" } : r))).permissionMs).toBe(4000);
   });
 });
 

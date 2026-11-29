@@ -477,7 +477,10 @@ export interface SummaryTokens extends TokenTotals {
 export const emptySummaryTokens = (): SummaryTokens => ({ ...emptyTokens(), turns: 0, peakContext: 0, contextSum: 0, sidechainCalls: 0, models: {} });
 
 /** The tools that put a question or a plan to the user and wait: their whole call is time blocked on the user. */
-export const QUESTION_TOOLS: readonly string[] = ["AskUserQuestion", "ExitPlanMode"];
+export /** Notification types that ask the user for something: a permission prompt or an elicitation dialog. */
+const BLOCKING_NOTICES = ["permission_prompt", "elicitation_dialog"];
+
+const QUESTION_TOOLS: readonly string[] = ["AskUserQuestion", "ExitPlanMode"];
 
 export interface Summary {
   /** `SessionStart` events: a resume, clear or compaction starts one too. */
@@ -746,10 +749,8 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
         if (turnStart !== undefined && r.id) open.set(r.id, openCall(r));
         break;
       case "Notification":
-        // an idle notification after the turn ended waits on nobody
-        if (turnStart !== undefined && notifiedAt === undefined) {
-          notifiedAt = r.at;
-        }
+        // only a prompt for the user is a wait (an idle or auth notice is not), and none after the turn ended
+        if (turnStart !== undefined && notifiedAt === undefined && (r.ntype === undefined || BLOCKING_NOTICES.includes(r.ntype))) notifiedAt = r.at;
 
         break;
       case "PostToolUse":
@@ -830,7 +831,9 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
             waits: cur.waits,
           };
 
-          if (r.session ?? session) row.session = r.session ?? session!;
+          const sid = r.session ?? session;
+
+          if (sid) row.session = sid;
 
           if (before) row.before = before;
           turns.push(row);
