@@ -191,6 +191,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
                                         and whether the branch is behind, saves Copilot's comments, picks the panel
   overbridge review aggregate <dir>             merge the persona outputs in <dir>: drops duplicates and Copilot's, ranks, coverage table
         [--own | --theirs]
+  overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
   overbridge review mark                        record this tree as reviewed, so a repeat panel run on it is skipped
 
 Session (zellij by default; OVERBRIDGE_MUX=tmux for tmux)
@@ -629,6 +630,12 @@ async function main(argv: string[]): Promise<number> {
       const { values, positionals } = opts(rest, ws);
       cmd.recordPr(positionals[0], values.ws);
       break;
+    }
+
+    case "skills": {
+      const { skillsCommand } = await import("./skills-cmd");
+
+      return skillsCommand(rest);
     }
 
     case "review": {

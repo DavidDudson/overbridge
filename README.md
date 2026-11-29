@@ -254,6 +254,24 @@ from `overbridge.yml` (see below). It is enabled in the same way as the first.
 Repo-local personas go in `review.local-dir` (default `.overbridge/personas`) as `<name>/SKILL.md` or `<name>.md`,
 in the same format as a built-in. A local persona with a built-in's name replaces it.
 
+Each persona says when it has work in its own frontmatter (`guard-paths`, `guard-files`, `guard-lines`, `guard-tests`,
+`guard-exclude`, `guard-min-lines`, `guard-item`, `judge-hunks`, `panel-model`; values are JSON; see `src/persona-guard.ts`).
+A local persona may use the same keys; with none it always runs and judges for itself.
+
+The deterministic parts of the panel are commands, so a skill calls them and keeps only the judgement:
+
+- `overbridge review plan [--base <ref>] [--out <dir>]` writes `diff.patch`, `files.txt` and the PR's Copilot comments
+  (`copilot.jsonl`) to a scratch folder, and prints JSON: the base (a named one, the PR's base, the stack layer below, or the
+  default branch), `own`, whether the branch is `behind` and whether a merge would leave a clearly smaller diff, whether this
+  tree was `alreadyReviewed`, and the panel (`review.personas`, `review.exclude` and each guard applied; a name that matches
+  no persona is an error). Personas marked `judge` still decide from the hunks whether they have work.
+- `overbridge review aggregate <dir> [--own|--theirs]` merges the persona JSON in `<dir>`: it drops a `code-review` finding a
+  persona already made and anything Copilot said within 3 lines on the same file, drops style nits on someone else's code,
+  ranks the rest and prints the coverage table. Output that is not valid JSON is listed as `unparsed`.
+- `overbridge review mark` records the worktree's tree as reviewed, so `review plan` reports `alreadyReviewed` for it.
+- `overbridge skills lint [plugin dir...]` checks the skill files themselves: links and `Step N` references resolve, personas
+  have their sections in order, a valid guard and a row in `panel.md`. `just check` runs it.
+
 ### Skill extensions
 
 A team can add to the skills without forking them. Each skill names its extension points, called phases. At each
