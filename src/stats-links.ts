@@ -192,14 +192,17 @@ function enrich(pr: PrLink, slug: string, exec: (cmd: string[]) => RunResult, gr
 
   if (mergedAt) out.mergedAt = mergedAt;
   out.state = prState(text("state"), raw.isDraft === true);
-  const found = lifecycleOf(raw, readyEvents(pr.number, slug, exec));
+  const events = readyEvents(pr.number, slug, exec);
+  const found = lifecycleOf(raw, events);
   // the first green the server noted wins when it is earlier: the head may have been green before a later push
   const noted = greenOf(greens, slug, pr.number);
   const green = earliest([out.firstGreenAt, noted, found.firstGreenAt]);
-  Object.assign(out, found);
+  // a failed events read keeps what was known and is tried again next time
+  Object.assign(out, found, { readyAt: found.readyAt ?? out.readyAt });
 
   if (green) out.firstGreenAt = green;
-  out.lifecycleAt = now;
+
+  if (events) out.lifecycleAt = now;
 
   return out;
 }

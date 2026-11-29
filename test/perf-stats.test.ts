@@ -8,6 +8,7 @@ import { type CheckRecord, type ClaudeEvent, type ClaudeRecord, claudeRecord, fi
 import { extraLines, topSkillTokens } from "../src/history-report";
 import { historyReport } from "../src/history-cli";
 import { idleWorkspaces, lastTurnAt } from "../src/idle-workspaces";
+import { idleFromState } from "../src/perf-deps";
 import { greenAt, readGreens, recordGreens } from "../src/pr-green";
 import { checkReruns, cycleRow, prRows } from "../src/pr-stats";
 import { formatUsd, priceFor, type PriceTable, tokensCost, usageCost } from "../src/prices";
@@ -134,6 +135,13 @@ describe("usage transcripts: per-model totals and compactions", () => {
     expect(extraLines(f.summary).join("\n")).toContain("compact  2×");
   });
 
+  test("a transcript chunk with a compaction and no calls is not a turn or a cost", () => {
+    const f = foldHistory([...turn(0, 10 * S, {}), use(11 * S, { calls: 0, input: 0, output: 0, models: {}, compactions: [{ trigger: "auto", before: 5, after: 2 }] })], undefined, prices);
+
+    expect(f.summary.tokens.turns).toBe(1);
+    expect(f.summary.cost).toMatchObject({ priced: 1, unpriced: 0 });
+  });
+
   test("the hook records the compaction event, trigger and session source", () => {
     expect(claudeRecord({ hook_event_name: "PreCompact", trigger: "auto" }, 1)).toEqual({ kind: "claude", at: 1, event: "PreCompact", trigger: "auto" });
     expect(claudeRecord({ hook_event_name: "SessionStart", source: "compact" }, 1)?.source).toBe("compact");
@@ -156,6 +164,13 @@ describe("subagents", () => {
     expect(f.summary.subagents.types.Explore).toMatchObject({ count: 1, ms: 8 * S, tokens: 1_000_000, usd: 3, priced: 1 });
     expect(f.summary.subagents.types.unknown?.count).toBe(1);
     expect(f.subagents.find((s) => s.agent === "a1")).toMatchObject({ start: 1 * S, end: 9 * S, durationMs: 8 * S, costUsd: 3 });
+  });
+
+  test("a usage record that sorts before its stop is merged, not duplicated", () => {
+    const f = foldHistory([sub, ev(9 * S, "SubagentStop", { agent: "a1", atype: "Explore" })], undefined, prices);
+
+    expect(f.subagents).toHaveLength(1);
+    expect(f.summary.subagents).toMatchObject({ count: 1, measured: 1 });
   });
 
   test("the hook reads a stopped subagent's own transcript", () => {
@@ -247,6 +262,23 @@ describe("idle workspaces", () => {
   test("the last turn is the newest prompt or stop", () => {
     expect(lastTurnAt([ev(5, "UserPromptSubmit"), ev(9, "Stop"), ev(20, "PreToolUse")])).toBe(9);
     expect(lastTurnAt([])).toBeUndefined();
+  });
+
+  test("from state: only claimed, unpaused workspaces, with the whole history read for the last turn", () => {
+    const store = { read: (ws: string) => (ws === "busy" ? [ev(now - DAY, "Stop")] : [ev(now - 20 * DAY, "Stop")]), append: () => undefined, workspaces: () => [] };
+    const claim = { branch: "b", created: "" };
+
+    const state = {
+      version: 1 as const,
+      workspaces: {
+        busy: { created: "", repos: { app: claim } },
+        stale: { created: "", repos: { app: claim } },
+        bare: { created: "", repos: {} },
+        frozen: { created: "", repos: { app: claim }, iceboxed: { since: "2026-01-01T00:00:00Z" } },
+      },
+    };
+
+    expect(idleFromState(store, now, 7, state).map((w) => w.ws)).toEqual(["stale"]);
   });
 
   test("lists claims idle for N days, idlest first, from creation when there was never a turn", () => {
@@ -371,6 +403,8 @@ describe("PR rows: cost, reruns, rework, time to green, review wait; cycle time"
 
   test("check reruns are runs after a failed run of the same command; a pass resets, a killed run changes nothing", () => {
     expect(checkReruns(rec).map((r) => r.at)).toEqual([at("2026-01-01T01:30:00Z"), at("2026-01-01T01:40:00Z")]);
+    // another command in the same group that passes is not a rerun
+    expect(checkReruns([check("2026-01-01T01:00:00Z", 1), { ...check("2026-01-01T01:10:00Z", 0), command: "just lint" }])).toHaveLength(0);
     expect(checkReruns([check("2026-01-01T01:00:00Z", 1), { ...check("2026-01-01T01:10:00Z", 143), killed: true }, check("2026-01-01T01:20:00Z", 0)])).toHaveLength(1);
   });
 

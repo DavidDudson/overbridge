@@ -69,7 +69,7 @@ export function checkReruns(records: readonly HistoryRecord[]): { at: number; re
   for (const r of runs) {
     // a stop from the @checks tab is neither a rerun nor a pass or failure: what came before still stands
     if (r.killed) continue;
-    const key = `${r.repo}|${r.group ?? r.command}`;
+    const key = `${r.repo}|${r.command}`;
 
     if (failed.get(key)) out.push({ at: r.at, repo: r.repo });
     failed.set(key, checkFailed(r));

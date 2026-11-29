@@ -896,10 +896,13 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
     if (r.kind === "usage") {
       const last = turns[turns.length - 1];
       const cost = usageCost(r, prices);
-      addCost(s.cost, cost);
+      const hasCalls = r.calls > 0;
+
+      // a chunk of transcript with only a compaction boundary has no calls: it is no turn and no cost
+      if (hasCalls) addCost(s.cost, cost);
 
       // written right after the Stop it belongs to
-      if (last && !last.usage && r.at >= last.end) {
+      if (hasCalls && last && !last.usage && r.at >= last.end) {
         last.usage = r;
 
         if (cost !== undefined) last.costUsd = cost;
@@ -938,14 +941,17 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
         }
       }
 
-      const t = s.tokens;
-      addTokens(t, r);
-      t.turns++;
-      t.contextSum += r.lastContext;
-      t.peakContext = Math.max(t.peakContext, r.peakContext);
-      t.sidechainCalls += r.sidechainCalls;
+      if (hasCalls) {
+        const t = s.tokens;
+        addTokens(t, r);
+        t.turns++;
+        t.contextSum += r.lastContext;
+        t.peakContext = Math.max(t.peakContext, r.peakContext);
+        t.sidechainCalls += r.sidechainCalls;
 
-      for (const [m, n] of Object.entries(r.models)) t.models[m] = (t.models[m] ?? 0) + n;
+        for (const [m, n] of Object.entries(r.models)) t.models[m] = (t.models[m] ?? 0) + n;
+      }
+
       continue;
     }
 
@@ -982,7 +988,11 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
         if (!r.agent) break;
         const begun = started.get(r.agent);
         started.delete(r.agent);
-        const row = addSubagentRow(subagents, r.agent, r.at, r.atype ?? begun?.type);
+        // the subagent's usage record can sort before its stop when both share a timestamp
+        const type0 = r.atype ?? begun?.type;
+        const row = subagents.find((x) => x.agent === r.agent) ?? addSubagentRow(subagents, r.agent, r.at, type0);
+
+        if (!row.type && type0) row.type = type0;
 
         if (begun) {
           row.start = begun.at;

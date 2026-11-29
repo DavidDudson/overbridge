@@ -38,10 +38,10 @@ Work out, per repo and per group, from the JSON (percentages are the share of th
 | Failures | `failed` against `count` | A failed run that was fixed and rerun doubled its cost. Many failures on one group: run the cheaper check first. |
 | Overlapping groups | `fulls` of two groups | `check` that already runs `lint` and `test` makes separate `lint` and `test` runs duplicate work. |
 | Queue pressure | `--by queue`: `capMs` against `gateMs`, by hour | `capMs` dominant: every `check-queue.max-parallel` slot was taken, so raise the cap if the load allows or stagger the busy hours. `gateMs` dominant: the CPU/load gate held it back, so the machine is the limit, not the cap. |
-| Slow to green | `--by prs`: open to first green | CI or the first local check is slow or flaky; compare with `check_reruns` before blaming the tool. |
+| Slow to green | `--by prs`: open to first green | CI or the first local check is slow or flaky; compare with the PR's reruns before blaming the tool. |
 | Rework | `--by prs`: turns, check reruns, commits after open | Many reruns after a failure: run the cheaper check first. |
 | Review wait | `--by prs`: ready to first review | Not a tool problem: name it, do not "fix" it. |
-| Idle claims | `--idle` | Workspaces holding a branch with no turns: icebox them (`overbridge icebox`) to free the claim and the tab. |
+| Idle claims | `--idle` | Workspaces holding a branch with no turns: icebox them (`overbridge icebox`): the claim stays, the tab and processes go. |
 | Permission prompts | per-workspace `summary.permissionMs` | Time waiting on an approval. Recommend an allow rule for the repeated command. |
 | User wait | per-workspace `summary.userMs` | Claude idle while the user is away. Not a tool problem: name it, do not "fix" it. |
 
