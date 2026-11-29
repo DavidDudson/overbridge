@@ -100,6 +100,11 @@ describe("skills lint: personas", () => {
     expect(lint(one(persona("a"), `${PANEL}| \`persona-gone\` | x | y |\n`))).toEqual(["r/skills/mob-review/panel.md:4: row for persona-gone but no such persona skill"]);
   });
 
+  test("a link to a shared file named persona-* is not a persona reference", () => {
+    const files = { ...one(persona("a", { body: "rules: [common](../mob-review/persona-common.md)" })), "r/skills/mob-review/persona-common.md": "# Rules\n" };
+    expect(lint(files)).toEqual([]);
+  });
+
   test("a persona named in the body must exist", () => {
     expect(lint(one(persona("a", { body: "belongs to persona-ghost" })))).toEqual([expect.stringContaining("persona-ghost does not exist")]);
   });

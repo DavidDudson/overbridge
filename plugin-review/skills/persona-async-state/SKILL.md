@@ -23,7 +23,7 @@ Judge the hunks, not the file. Changing which function an event binding or impor
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
@@ -81,12 +81,5 @@ Only flag added or changed lines. Read enough of the surrounding file to know wh
 
 ## Output
 
-Verify every finding against the changed lines, with no speculation. Name the sequence of events that produces the wrong screen (what the user does, which call resolves when, what they then see). Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Change Requested] slow price lookup overwrites the newer subnet's price — abort the previous request in onWatcherCleanup`.
-- `category`: `async-state`. `file`/`line`: the changed line. `failure_scenario`: the timeline and the wrong value the user ends up seeing or submitting.
-- Zero findings is a valid result: call with an empty array.
-
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
-
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `async-state`. Name the sequence of events that produces the wrong screen (what the user does, which call resolves when, what they then see). `failure_scenario`: the timeline and the wrong value the user ends up seeing or submitting. Example summary: `[Change Requested] slow price lookup overwrites the newer subnet's price — abort the previous request in onWatcherCleanup`.
 `{"persona":"persona-async-state","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"async-state","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

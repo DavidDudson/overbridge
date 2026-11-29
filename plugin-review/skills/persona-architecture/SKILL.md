@@ -28,7 +28,7 @@ In a standalone test repo the layers below map to: page objects (presentation) â
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
@@ -37,8 +37,6 @@ git diff --merge-base origin/main HEAD -- '**/*.kt' '**/*.java' ':!*Test.kt' ':!
 # backend build/config files (rules 14, 15, 18), read alongside a backend source change
 git diff --merge-base origin/main HEAD -- '**/build.gradle*' '**/settings.gradle*' '**/libs.versions.toml' '**/pom.xml' '**/*.proto' '**/application*.yml' '**/application*.yaml' '**/application*.properties'
 ```
-
-Review only added or changed lines.
 
 ## Source of truth
 
@@ -88,12 +86,5 @@ When the fix is "record this contract where the edit would be made", write the c
 
 ## Output
 
-Verify every finding against the changed lines, with no speculation. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Change Requested] logout side-effects live in a page; move to an auth-store hook`.
-- `category`: `architecture`. `file`/`line`: the changed line. `failure_scenario`: what breaks as the app evolves (page migrated, route renamed, feature added) + the layer the responsibility belongs in.
-- Zero findings is a valid result: call with an empty array.
-
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
-
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `architecture`. `failure_scenario`: what breaks as the app evolves (page migrated, route renamed, feature added) and the layer the responsibility belongs in. Example summary: `[Change Requested] logout side-effects live in a page; move to an auth-store hook`.
 `{"persona":"persona-architecture","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"architecture","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

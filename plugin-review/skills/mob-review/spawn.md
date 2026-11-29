@@ -6,11 +6,11 @@ Launch **one subagent per in-scope persona, all in a single message** (multiple 
 
 Ticket context in the prompt is fine. The author's beliefs about behaviour are not facts: pass a claim like "the old component rendered aria-hidden" only as something to verify, or leave it out, because a persona that accepts it as given skips the check its lane exists for.
 
-The built-in persona skills are sibling directories of this skill: use each persona's plan `path` (absolute) in the prompt, and `<MOB>`, this skill's own base directory (shown when the skill loads), where the contract names `code-references.md`, since a subagent cannot resolve `$SKILL_DIR` or a plugin-relative path. Tell each subagent that inside its persona file `$SKILL_DIR` means the persona's own directory.
+The built-in persona skills are sibling directories of this skill: use each persona's plan `path` (absolute) in the prompt, and `<MOB>`, this skill's own base directory (shown when the skill loads), where the contract names `persona-common.md` and `code-references.md`, since a subagent cannot resolve `$SKILL_DIR` or a plugin-relative path. Tell each subagent that inside its persona file `$SKILL_DIR` means the persona's own directory.
 
 Give each the same diff context and this exact contract:
 
-> Read `<persona path>` and follow it exactly as a code review of the diff below. **Do NOT call ReportFindings**. Instead, write your result as raw JSON only (no prose, no code fences) to `<SCRATCH>/<persona-name>.json` with the Write tool, matching this schema, and end with just that path:
+> Read `<MOB>/persona-common.md` and `<persona path>` and follow them exactly as a code review of the diff below. **Do NOT call ReportFindings**. Instead, write your result as raw JSON only (no prose, no code fences) to `<SCRATCH>/<persona-name>.json` with the Write tool, matching this schema, and end with just that path:
 > ```json
 > {
 >   "persona": "<persona-name>",

@@ -17,7 +17,7 @@ Run only if the diff **adds or changes comment lines** in source files: `//`, `/
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
@@ -89,14 +89,7 @@ Read [references/backend.md](references/backend.md) in full when the diff adds o
 
 ## Output
 
-Verify every finding against the changed lines, with no speculation. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Change Requested] commented-out code left in`.
-- `category`: `comments`. `file`/`line`: the changed line. `failure_scenario`: why it's noise/will-drift + what to do (remove / rewrite as why).
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `comments`. `failure_scenario`: why it's noise or will drift, and what to do (remove / rewrite as why). Example summary: `[Change Requested] commented-out code left in`.
 
 **Group by root cause, one finding per cause.** Comment problems cluster: an over-commented diff trips several rules at once, and one rationale pasted into N call sites is one mistake, not N. Emit a single finding that names the pattern, anchors on the clearest instance, and lists the other sites in `detail`, not one entry per comment. Splitting them buries the severe findings other reviewers raised. Only report separately when the fixes genuinely differ (a stale doc comment and a leftover commented-out block are two causes; six overlong comments in one file are one).
-
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
-
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
 `{"persona":"persona-comments","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"comments","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

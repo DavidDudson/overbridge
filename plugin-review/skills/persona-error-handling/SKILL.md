@@ -23,7 +23,7 @@ Judge the hunks, not the file. A component that merely renders data another modu
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
@@ -31,7 +31,7 @@ git diff --merge-base origin/main HEAD -- '*.ts' '*.tsx' '*.js' '*.vue' '*.py' '
 git diff --merge-base origin/main HEAD -- '*.kt' '*.java' ':!*Test.kt' ':!*IT.kt' ':!*Test.java'
 ```
 
-Only flag added/changed lines. Repos often carry many pre-existing `console.*` calls: never sweep them, and flag a `console.*` only when it sits on a *changed* line inside a catch or error handler.
+Repos often carry many pre-existing `console.*` calls: never sweep them, and flag a `console.*` only when it sits on a *changed* line inside a catch or error handler.
 
 ## Source of truth
 
@@ -123,12 +123,8 @@ For `.kt`/`.java` source, read [references/kotlin-java.md](references/kotlin-jav
 
 ## Output
 
-Verify every finding against the changed lines: no speculation. Name the audience that loses out (engineer or user) and the concrete replacement. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Change Requested] empty catch swallows the request failure — report via captureException`.
-- `category`: `error-handling`. `file`/`line`: the changed line. `failure_scenario`: what the user and the on-call engineer each see when this code fails today.
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `error-handling`. Name the audience that loses out (engineer or user) and the concrete replacement. `failure_scenario`: what the user and the on-call engineer each see when this code fails today.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+Example `summary`: `[Change Requested] empty catch swallows the request failure — report via captureException`.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
 `{"persona":"persona-error-handling","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"error-handling","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

@@ -32,7 +32,7 @@ This check is language-agnostic: it covers frontend, backend, CLI and infrastruc
 
 ## Scope: what to gather
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 Item id and header:
 
@@ -91,14 +91,10 @@ If a caller hands you the diff, PR body or AC directly, use that instead of re-f
 
 ## Output
 
-Verify every finding against the actual AC text and changed lines, with no speculation. State the **direction** of every fix in the summary: `→ update PR` or `→ update item`. Call `ReportFindings` once, most-severe first:
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `ac-check`. Verify against the actual AC text. State the **direction** of every fix in the summary: `→ update PR` or `→ update item`.
 - `summary`: prefix the tier and direction, and cite the AC by ID when the item letters them (`A`, `B.2`), e.g. `[Change Requested] AC B "button added to user details page" not in diff → update PR`. Also flag (Nit) a PR description whose AC table skips an ID or labels a row with the wrong one.
-- `category`: `ac-check`. `file`/`line`: the most relevant changed line, or the PR/item if it's a description/AC gap (use line 0).
+- `file`/`line`: the most relevant changed line, or the PR/item if it's a description/AC gap (use line 0).
 - `failure_scenario`: which AC or PR claim is unmet, the evidence (diff shows X / AC says Y), and the recommended direction (update the item vs update the PR) with a one-line why.
-- Zero findings is a valid, common result: call with an empty array. Do not manufacture gaps to look thorough.
-
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
-
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
+- Zero findings is common: do not manufacture gaps to look thorough.
 `{"persona":"persona-ac-check","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"ac-check","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`
 Put the update-the-item-vs-update-the-PR recommendation in `suggestion`. If no item id is resolvable, return `{"persona":"persona-ac-check","inScope":false,"findings":[]}`.

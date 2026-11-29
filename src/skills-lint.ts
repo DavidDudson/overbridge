@@ -184,6 +184,9 @@ function personaProblems(input: LintInput, file: string, text: string, panel: Ma
   for (const m of text.matchAll(/`?(persona-[\w-]+)`?/g)) {
     const ref = m[1] ?? "";
 
+    // `persona-common.md` is a file next to the personas, not a persona
+    if (text.startsWith(".md", m.index + m[0].length)) continue;
+
     if (ref !== folder && !ref.endsWith("-") && !input.files.has(file.replace(folder, ref))) problem(lineOf(text, m.index), `${ref} does not exist`);
   }
 

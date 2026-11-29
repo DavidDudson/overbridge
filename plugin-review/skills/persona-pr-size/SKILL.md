@@ -25,7 +25,7 @@ The size heuristics and the split recommendation (built by `ship-pr`) apply to s
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
@@ -91,15 +91,12 @@ The `gh-stack` skill builds this with `gh stack init/add/submit`.
 
 ## Output
 
-Verify the split is real against the actual diff: every proposed slice must map to concrete changed files, and the dependency order must be true (a lower slice must not import an upper one). No speculative splits. Call `ReportFindings` once:
-- `summary`: prefix the tier, e.g. `[Change Requested] PR bundles a shared-types refactor + a new panel; split into a 3-layer stack`.
-- `category`: `pr-size`. `file`/`line`: a representative file of the largest separable slice (or line 0 for the PR as a whole).
-- `failure_scenario`: why the current size hurts review, plus the proposed stack layout (the bottom→top list above) here or in `suggestion`.
-- Zero findings is valid and common: call with an empty array when the PR is fine as one.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `pr-size`. Verify the split is real against the actual diff: every proposed slice must map to concrete changed files, and the dependency order must be true (a lower slice must not import an upper one). No speculative splits. Call `ReportFindings` once.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+`file`/`line`: a representative file of the largest separable slice (or line 0 for the PR as a whole). `failure_scenario`: why the current size hurts review, plus the proposed stack layout (the bottom→top list above) here or in `suggestion`. Zero findings is valid and common.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
+Example `summary`: `[Change Requested] PR bundles a shared-types refactor + a new panel; split into a 3-layer stack`.
+
 `{"persona":"persona-pr-size","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"pr-size","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`
 Put the full bottom→top stack layout in `suggestion`.
 

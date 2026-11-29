@@ -23,7 +23,7 @@ Read the argument:
 
 ## Rules that apply to every edit
 
-- **Never change a persona's output contract.** The trailing `ReportFindings` block and the `{"persona": …}` JSON line must keep their exact shape: `mob-review` parses them.
+- **Never change a persona's output contract.** The `{"persona": …}` JSON line must keep its exact shape (`mob-review` parses it), and the persona's `## Output` section must keep its link to `../mob-review/persona-common.md`, where the shared output rules live.
 - Keep the frontmatter fields (`name`, `description`, `disable-model-invocation: true` on every `persona-*`) and the section order: Guard → Scope → What you review → Out of lane → Severity → Output.
 - **Adding** a rule is routine. **Removing** a rule, dropping a lane, or deleting a persona needs the user's OK first. State what you'd remove and why.
 - Every rule must be checkable against a changed line in a diff. If you can't say what the reviewer greps for, don't add it.

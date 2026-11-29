@@ -20,7 +20,7 @@ Run only if the diff changes `.ts`, `.tsx`, `.mts`, `.d.ts`, or component-SFC so
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
@@ -91,12 +91,10 @@ The Kotlin / Java rules are in [references/backend.md](references/backend.md). R
 
 ## Output
 
-Verify every finding against the changed lines, and confirm your proposed type actually compiles in context. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Change Requested] as unknown as HistoryState hides what this value is`.
-- `category`: `typing`. `file`/`line`: the changed line. `failure_scenario`: what a reader can't tell from the current type, plus the exact type you'd write instead.
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `typing`. Confirm your proposed type actually compiles in context.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+- `summary` example: `[Change Requested] as unknown as HistoryState hides what this value is`.
+- `failure_scenario`: what a reader can't tell from the current type, plus the exact type you'd write instead.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
+JSON:
 `{"persona":"persona-typing","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"typing","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

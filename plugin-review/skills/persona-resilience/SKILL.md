@@ -21,14 +21,14 @@ Run only if the **changed lines** of non-test source files touch an HTTP client 
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
 git diff --merge-base origin/main HEAD -- '*.ts' '*.tsx' '*.js' '*.jsx' '*.vue' '*.svelte' ':!*.spec.*' ':!*.test.*'
 ```
 
-Only flag added or changed lines. Read enough of the client, store, or component to know how the app handles a 401, retries, timeouts, and cross-tab sync today, and base fixes on the helpers the repo already has (its shared HTTP client, retry predicate, session broadcast, storage helper) rather than inventing new ones. If the repo has a shared client with a timeout, or a shared retry policy, a change that bypasses it is a finding; if it has none, suggest the smallest local equivalent.
+Read enough of the client, store, or component to know how the app handles a 401, retries, timeouts, and cross-tab sync today, and base fixes on the helpers the repo already has (its shared HTTP client, retry predicate, session broadcast, storage helper) rather than inventing new ones. If the repo has a shared client with a timeout, or a shared retry policy, a change that bypasses it is a finding; if it has none, suggest the smallest local equivalent.
 
 ## What you review
 
@@ -80,12 +80,11 @@ Each finding states the event and what the user then sees: "let the token expire
 
 ## Output
 
-Verify every finding against the changed lines: no speculation. Each finding names the event (expired token, second tab, offline, deploy) and the wrong result. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, as in `[Change Requested] Expired session on the order wizard loses the order: unauthorized handler redirects with no draft`.
-- `category`: `resilience`. `file`/`line`: the changed line. `failure_scenario`: the event, what the user then sees or loses, how to reproduce it (expire the token, open a second tab, go offline, deploy a new build), and the fix.
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `resilience`.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+Each finding names the event (expired token, second tab, offline, deploy) and the wrong result.
+- `summary` example: `[Change Requested] Expired session on the order wizard loses the order: unauthorized handler redirects with no draft`.
+- `failure_scenario`: the event, what the user then sees or loses, how to reproduce it (expire the token, open a second tab, go offline, deploy a new build), and the fix.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
+JSON:
 `{"persona":"persona-resilience","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"resilience","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

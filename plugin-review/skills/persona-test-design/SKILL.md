@@ -42,7 +42,7 @@ Run only if the diff changes **non-test behavioural source**: `.ts`/`.tsx`/`.js`
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
@@ -105,14 +105,13 @@ Never edit source or test files. Reason the mutation through rather than applyin
 
 ## Output
 
-Verify every finding against the changed lines and the tests that exist. No speculation. Every finding names the behaviour, its risk and why, the condition, the technique that produced it, and the cheapest level to prove it. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier and risk, e.g. `[Change Requested · H] port 4094 rejection untested — BVA on portSchema`.
-- `category`: `test-design`. `file`/`line`: the changed source line the condition comes from (or line 0 for a PR-body claim). `failure_scenario`: the input or state, the wrong outcome nobody would catch, and the test to add (level, file, one-line assertion).
-- Zero findings is a valid result: call with an empty array. A well-tested low-risk diff should come back clean.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `test-design`. Every finding names the behaviour, its risk and why, the condition, the technique that produced it, and the cheapest level to prove it.
+
+- `summary` example: `[Change Requested · H] port 4094 rejection untested — BVA on portSchema`.
+- `file`/`line`: the changed source line the condition comes from (or line 0 for a PR-body claim). `failure_scenario`: the input or state, the wrong outcome nobody would catch, and the test to add (level, file, one-line assertion).
+- A well-tested low-risk diff should come back clean.
 
 **Pinned refs.** When the caller pins a commit (a calibration run, a review of a merged PR), read *and link* at that commit (`blob/<sha>/…`, not `main`), so the line numbers match what you read. In shell, always brace the ref: `git show "${REF}:path"`. zsh reads `$REF:a…` as a path modifier and the command silently breaks.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
-
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
+JSON:
 `{"persona":"persona-test-design","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"test-design","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

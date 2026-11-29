@@ -19,7 +19,7 @@ Run only if the diff changes non-test `.ts`/`.tsx`/`.jsx`/`.vue` source, non-tes
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
@@ -32,8 +32,6 @@ git diff --merge-base origin/main HEAD -- '*.kt' '*.java' ':!*Test.kt' ':!*IT.kt
 # Config and test files (rules 11-15 only)
 git diff --merge-base origin/main HEAD -- '**/application*.properties' '**/application*.yml' '**/application*.yaml' '**/.env*' '**/.gitignore' '**/docker-compose*.yml' '**/build.gradle*' '*.sql' '**/fixtures/**' '**/testdata/**' '**/src/test/**'
 ```
-
-Use the repo's default branch in place of `origin/main` if it differs. Review only added/changed lines. If a caller hands you a diff or file list, use that.
 
 ## Lint overlap: don't re-report what CI already errors on
 
@@ -101,12 +99,10 @@ Kotlin/Java services and the config, fixture and test files that ship with them.
 
 ## Output
 
-Verify every finding against the changed lines. No speculation. Never quote a secret value in a finding: name the file, the line and the kind of credential only. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Change Requested] window.open('_blank') without noopener enables reverse-tabnabbing`.
-- `category`: `security`. `file`/`line`: the changed line. `failure_scenario`: the concrete exploit/leak + the fix.
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `security`. Never quote a secret value in a finding: name the file, the line and the kind of credential only.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+- `summary` example: `[Change Requested] window.open('_blank') without noopener enables reverse-tabnabbing`.
+- `failure_scenario`: the concrete exploit/leak + the fix.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
+JSON:
 `{"persona":"persona-security","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"security","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

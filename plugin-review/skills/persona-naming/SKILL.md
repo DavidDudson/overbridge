@@ -19,7 +19,7 @@ Run only if the diff adds new files, renames files, or adds/changes exported or 
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
@@ -28,7 +28,7 @@ git diff --merge-base origin/main HEAD -- '*.ts' '*.tsx' '*.jsx' '*.vue'  # for 
 git diff --merge-base origin/main HEAD -- '*.kt' '*.java'  # for Kotlin/Java identifiers
 ```
 
-Use the repo's default branch in place of `origin/main` if it differs. Judge only new/changed names in the diff.
+Judge only new/changed names in the diff.
 
 ## Source of truth
 
@@ -97,12 +97,8 @@ Backend `.kt`/`.java` only.
 
 ## Output
 
-Verify every finding against the changed lines. No speculation. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Change Requested] numeric name "timeout" missing unit; use timeoutMs`.
-- `category`: `naming`. `file`/`line`: the changed line. `failure_scenario`: the convention broken + the correct name/location.
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `naming`. `failure_scenario`: the convention broken + the correct name/location.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+Example `summary`: `[Change Requested] numeric name "timeout" missing unit; use timeoutMs`.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
 `{"persona":"persona-naming","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"naming","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

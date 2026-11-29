@@ -30,7 +30,7 @@ A directory merely named `changelog` that holds no migration content (e.g. a web
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
@@ -39,7 +39,7 @@ git diff --merge-base origin/main HEAD -- '**/migrations/**' '**/changelog/**' '
 git diff --merge-base origin/main HEAD -- '*.kt' '*.java' '*.py' '*.ts'
 ```
 
-Only flag added/changed lines. For the sequencing and audit-table rules, read the **current** entity, repository and migration history around what the diff touches (`rg -n '<column>|<table>'`), since the finding is often the line the PR did *not* change.
+For the sequencing and audit-table rules, read the **current** entity, repository and migration history around what the diff touches (`rg -n '<column>|<table>'`), since the finding is often the line the PR did *not* change.
 
 ## What you review
 
@@ -92,14 +92,10 @@ Migrations and data fixes: read [references/migrations.md](references/migrations
 
 ## Output
 
-Verify every finding against the changed lines. No speculation. Cite the rule number in the detail. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Change Requested] column dropped in the same PR that removes its entity mapping`.
-- `category`: `database`. `file`/`line`: the changed line (the migration line for sequencing findings). `failure_scenario`: what happens in production (old instances throwing on a vanished column, an audit row missing or wrong) and the concrete fix.
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `database`. Cite the rule number in the detail. `failure_scenario`: what happens in production (old instances throwing on a vanished column, an audit row missing or wrong) and the concrete fix. For sequencing findings, `file`/`line` is the migration line.
 
 **Group by root cause.** One data fix missing `last_updated`, `updated_by` and `version` is one finding; one table dropped without its audit table and without dependants handled is two (different rules), not five.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+Example `summary`: `[Change Requested] column dropped in the same PR that removes its entity mapping`.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
 `{"persona":"persona-database","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"database","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

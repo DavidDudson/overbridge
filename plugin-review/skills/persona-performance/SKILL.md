@@ -19,7 +19,7 @@ Run only if the **changed lines** of non-test frontend source (`.vue`/`.ts`/`.ts
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** `mob-review` computes the branch diff once and passes `<SCRATCH>/diff.patch` plus `<SCRATCH>/files.txt`. That patch is the review scope. Run the commands below only when no patch was given, or when you need lines a patch can't show (a row component's parent, the getter a computed calls).
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given). `mob-review` computes the branch diff once and passes `<SCRATCH>/diff.patch` plus `<SCRATCH>/files.txt`; that patch is the review scope.
 
 ```bash
 git fetch origin main --quiet
@@ -73,12 +73,8 @@ To judge a per-row cost, find out whether the component renders once per item. C
 
 ## Output
 
-Verify every finding against the changed lines. No speculation. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, such as `[Change Requested] per-row locations.find makes Refresh O(rows × locations); build a Map once`.
-- `category`: `performance`. `file`/`line`: the changed line. `failure_scenario`: the dataset size or event rate, what it costs, how it grows, and the fix.
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `performance`. `failure_scenario`: the dataset size or event rate, what it costs, how it grows, and the fix.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+Example `summary`: `[Change Requested] per-row locations.find makes Refresh O(rows × locations); build a Map once`.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
 `{"persona":"persona-performance","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"performance","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

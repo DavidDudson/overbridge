@@ -25,15 +25,13 @@ Otherwise return zero findings and stop.
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
 git diff --merge-base origin/main HEAD -- '*.sh' '*.bash'
 git diff --merge-base origin/main HEAD -- '.github/workflows/*.yml' '.github/actions/**/action.yml'
 ```
-
-Review only added or changed lines.
 
 ## Tooling overlap
 
@@ -79,12 +77,10 @@ Check whether the repo runs `shellcheck` in CI or pre-commit, and whether its sc
 
 ## Output
 
-Verify every finding against the changed lines, and reproduce the mechanism where you can: no speculation. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Change Requested] process substitution hides the list script's failure, so the run exits 0 having released nothing`.
-- `category`: `shell`. `file`/`line`: the changed line. `failure_scenario`: the concrete false-success or breakage path, plus the fix.
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `shell`. Reproduce the mechanism where you can.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+- `summary` example: `[Change Requested] process substitution hides the list script's failure, so the run exits 0 having released nothing`.
+- `failure_scenario`: the concrete false-success or breakage path, plus the fix.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
+JSON:
 `{"persona":"persona-shell","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"shell","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

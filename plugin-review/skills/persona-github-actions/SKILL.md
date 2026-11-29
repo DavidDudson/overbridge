@@ -23,14 +23,12 @@ Otherwise return zero findings and stop.
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
 git diff --merge-base origin/main HEAD -- '.github/workflows/*.yml' '.github/workflows/*.yaml' '.github/actions/**/action.yml' '.github/actions/**/action.yaml'
 ```
-
-Review only added/changed lines.
 
 ## Tooling overlap
 
@@ -69,12 +67,8 @@ When you assert a step exits non-zero, capture the status directly: `cmd; echo $
 
 ## Output
 
-Verify every finding against the changed lines. No speculation. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Change Requested] github.event.pull_request.title interpolated into run: enables script injection`.
-- `category`: `github-actions`. `file`/`line`: the changed line. `failure_scenario`: the concrete exploit/failure + the fix.
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `github-actions`. `failure_scenario`: the concrete exploit/failure + the fix.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+Example `summary`: `[Change Requested] github.event.pull_request.title interpolated into run: enables script injection`.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
 `{"persona":"persona-github-actions","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"github-actions","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`
