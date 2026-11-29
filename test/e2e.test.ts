@@ -537,7 +537,8 @@ describe("check queue", () => {
       rmSync(marker);
 
       writeFileSync(rootConfig, "defaults:\n  check-scope:\n    mode: off\n");
-      const off = check(["--", "nx", "run-many", "-t", "lint"]);
+      // the same command on the same tree already passed above, so only --force runs it again
+      const off = check(["--force", "--", "nx", "run-many", "-t", "lint"]);
       expect(off.code).toBe(0);
       expect(off.err).not.toContain("unscoped");
       expect(existsSync(marker)).toBe(true);
@@ -641,13 +642,61 @@ describe("check queue", () => {
       bin(app, "root");
       bin(join(app, "sub"), "sub");
       expect(ws(["check", "app", "--", "hello"], join(app, "sub")).out.trim()).toBe("sub");
-      expect(ws(["check", "app", "--", "hello"], app).out.trim()).toBe("root");
+      expect(ws(["check", "app", "--force", "--", "hello"], app).out.trim()).toBe("root");
       const history = readFileSync(join(root, ".overbridge", "history", "cq.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
       expect(history.at(-1)).toMatchObject({ kind: "check", command: "hello" });
     } finally {
       rmSync(join(app, "node_modules"), { recursive: true, force: true });
       rmSync(join(app, "sub"), { recursive: true, force: true });
     }
+  }, CHECK_TEST_MS);
+
+  test("a check that passed on this exact tree is not run again, unless forced or the tree changed", () => {
+    config();
+    const log = join(tmp, "tree-pass.log");
+    const counted = script("tree-pass", `echo ran >> ${log}`);
+    const runs = () => readFileSync(log, "utf8").trim().split("\n").length;
+    const app = join(cq(), "app");
+    const extra = join(app, "tree-pass-marker.txt");
+
+    try {
+      expect(check(["app", ...counted]).code).toBe(0);
+      expect(runs()).toBe(1);
+      const again = check(["app", ...counted]);
+      expect(again.code).toBe(0);
+      expect(again.err).toContain("already passed on this exact tree");
+      expect(runs()).toBe(1);
+      expect(check(["app", "--force", ...counted]).code).toBe(0);
+      expect(runs()).toBe(2);
+      writeFileSync(extra, "changed");
+      expect(check(["app", ...counted]).code).toBe(0);
+      expect(runs()).toBe(3);
+    } finally {
+      rmSync(extra, { force: true });
+    }
+  }, CHECK_TEST_MS);
+
+  test("a check that reads another ref is not skipped on an unchanged tree", () => {
+    config();
+    const log = join(tmp, "tree-ref.log");
+    const ref = [...script("tree-ref", `echo ran >> ${log}`), "origin/main"];
+
+    expect(check(["app", ...ref]).code).toBe(0);
+    expect(check(["app", ...ref]).code).toBe(0);
+    expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(2);
+  }, CHECK_TEST_MS);
+
+  test("a failing check is never recorded as a pass", () => {
+    config();
+    const log = join(tmp, "tree-fail.log");
+    const failing = script("tree-fail", `echo ran >> ${log}; exit 1`);
+    const first = check(["app", ...failing]);
+    const second = check(["app", ...failing]);
+
+    expect(first.code).not.toBe(0);
+    expect(second.code).not.toBe(0);
+    expect(second.err).not.toContain("already passed");
+    expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(2);
   }, CHECK_TEST_MS);
 
   test("a check whose own passing runs were quick skips the queue", async () => {

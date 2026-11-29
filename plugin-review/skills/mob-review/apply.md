@@ -1,6 +1,6 @@
 ## Step 6: Apply the simple findings (own code only)
 
-**On your own code** (Step 1 ownership check), fix what is small and clear-cut, then report what you fixed. Waiting to be asked wastes a turn on changes the user would always approve.
+**On your own code** (the plan's `own`, Step 1), fix what is small and clear-cut, then report what you fixed.
 
 **On someone else's code, apply nothing.** Report and stop; editing another person's branch is theirs to invite. Say in one line that fixes were withheld because the branch isn't yours.
 
@@ -46,12 +46,12 @@ Then, for everything you applied:
    Give each persona the Step 3 contract (`spawn.md`) plus what was already verified, so it doesn't re-report settled ground. Spawn only:
    - **Personas whose own findings you applied.** One that reported nothing, or whose findings you left for the user, has nothing of its own to re-check.
    - **`persona-integration-test` whenever you added or changed an integration test**, and **any persona whose lane covers a test file you added** (its guard ran against the original diff, so a test the panel introduces is otherwise never reviewed).
-   - **Any persona whose guard your fixes newly satisfy** (a fix that touches markup when the diff had none → `persona-a11y`).
+   - **Any persona whose guard your fixes newly satisfy** (a fix that touches markup when the diff had none brings in `persona-a11y`).
    - **`code-review` at `low`, only when you applied one of its `change-requested` findings**: a bug fix is the likeliest place for a new bug. Point it at the fix scratch patch, not the branch.
 
    A persona whose lane a fix merely passed through, without asking for it, is **not** in this round.
 
    **One round, hard cap.** Drop its findings Copilot already raised (Step 4's filter), apply the same size-and-certainty judgement to the rest, then report whatever remains rather than spawning a third round.
-4. Commit as one commit in the repo's commit convention (Conventional Commits by default, e.g. `refactor(<scope>): act on mob-review findings`, or `fix(...)` if behaviour changed), body listing what changed and why. Push if the branch already has a PR, unless the caller said not to (`ship-pr` pushes after its own checks).
-5. In the final summary, mark every finding `applied` / `left for you`, so the report stays a complete account of the panel's output.
+4. Commit as one commit in the repo's commit convention (Conventional Commits by default, e.g. `refactor(<scope>): act on mob-review findings`, or `fix(...)` if behaviour changed), body listing what changed and why. Then run `overbridge review mark`, so a repeat panel run on this tree reports `alreadyReviewed` and stops. Push if the branch already has a PR, unless the caller said not to (`ship-pr` pushes after its own checks).
+5. In the final summary, mark every finding `applied` / `left for you`.
 

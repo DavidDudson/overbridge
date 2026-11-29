@@ -1,6 +1,6 @@
 default: check
 
-check: lint typecheck test
+check: lint lint-skills typecheck test
 
 [positional-arguments]
 test *args:
@@ -8,6 +8,9 @@ test *args:
 
 lint:
     bunx oxlint
+
+lint-skills:
+    bun src/cli.ts skills lint plugin plugin-review
 
 typecheck:
     bunx tsc --noEmit

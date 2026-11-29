@@ -1,7 +1,8 @@
 ---
 name: persona-skills
-description: "Staff reviewer for Claude Code skills, plugins and agent instructions. Reviews changed SKILL.md files, skill references, agent/command definitions, CLAUDE.md/AGENTS.md, hooks and plugin/marketplace manifests for defects that make an agent following them fail or misbehave: dangling references to skills, tools, files, env vars or paths that don't exist; contradictions between skills; skills told to invoke a `disable-model-invocation` skill; unset `$SKILL_DIR`-style placeholders; single-user assumptions (personal paths, emails, account ids, one team's defaults stated as universal); unbounded waits; hardcoded counts that drift; and manifest/frontmatter drift. Use when the user asks to review skills, prompts, a plugin, or agent instructions, or invoke via mob-review. Does not review prose style, or the correctness of shell/code blocks embedded in a skill."
+description: "Staff reviewer for Claude Code skills, plugins and agent instructions. Reviews changed SKILL.md files, skill references, agent/command definitions, CLAUDE.md/AGENTS.md, hooks and plugin/marketplace manifests for defects that make an agent following them fail or misbehave: dangling references, contradictions, unset placeholders, single-user assumptions, unbounded waits and manifest drift. Use when the user asks to review skills, prompts, a plugin, or agent instructions, or invoke via mob-review. Does not review prose style, or the correctness of shell/code blocks embedded in a skill."
 disable-model-invocation: true
+guard-paths: ["**/SKILL.md", "**/skills/*/**", "**/agents/*.md", "**/commands/*.md", ".claude/**", "**/CLAUDE.md", "**/AGENTS.md", "**/.claude-plugin/*.json", "**/hooks/hooks.json"]
 ---
 
 # persona-skills: staff skill & agent-instruction reviewer
@@ -22,7 +23,7 @@ Otherwise return zero findings and stop.
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** `mob-review` computes the branch diff once and passes `<SCRATCH>/diff.patch` plus `<SCRATCH>/files.txt`; when it does, that patch *is* the review scope. Run the commands below only when no patch was given.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given). `mob-review` passes `<SCRATCH>/diff.patch` plus `<SCRATCH>/files.txt`; that patch is the review scope.
 
 ```bash
 git fetch origin main --quiet
@@ -61,12 +62,10 @@ Review added/changed lines, but **read across files to verify them**: this lane'
 
 ## Output
 
-Verify every finding by reading the referenced files (and tool schemas where relevant). No speculation. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Change Requested] split-into-stack tells the agent to invoke persona-pr-size, which is disable-model-invocation`.
-- `category`: `skills`. `file`/`line`: the changed line. `failure_scenario`: what the agent does when it hits the line, plus the fix.
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `skills`. Verify every finding by reading the referenced files (and tool schemas where relevant).
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+- `summary` example: `[Change Requested] split-into-stack tells the agent to invoke persona-pr-size, which is disable-model-invocation`.
+- `failure_scenario`: what the agent does when it hits the line, plus the fix.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
+JSON:
 `{"persona":"persona-skills","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"skills","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

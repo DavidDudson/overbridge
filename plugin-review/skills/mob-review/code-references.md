@@ -1,5 +1,5 @@
 # Code references in findings
 
-The rule for citing code outside the diff. Each persona's own `SKILL.md` carries a copy for a run without `mob-review`; a `mob-review` prompt (Step 3, `spawn.md` beside this file) points here instead of repeating it. Change this file and the personas' copies together. In a `mob-review` run the links go in `detail`/`suggestion`.
+The rule for citing code outside the diff. `persona-common.md` beside this file links here, and so does a `mob-review` prompt (Step 3, `spawn.md`). In a `mob-review` run the links go in `detail`/`suggestion`.
 
 Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). That covers code in another repo and unchanged code elsewhere in this repo. Format: `[path/File.kt:42](https://github.com/<owner>/<repo>/blob/main/path/File.kt#L42)`, or `#L42-L50` for a range. Take the line numbers from `origin/main`, never the local checkout, because local clones lag: `git -C <repo> fetch origin main --quiet && git -C <repo> grep -n '<pattern>' origin/main -- <path>`. Get `<owner>/<repo>` from `git -C <repo> remote get-url origin`. For a repo that isn't on GitHub, give plain `path:line` plus the remote URL. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.

@@ -1,7 +1,10 @@
 ---
 name: persona-production-protector
-description: "Staff \"production protector\" reviewer. One job: keep the change's production blast radius minimal. Checks that work which can sit behind a feature flag does (complete gate, fails closed, known flag) and that the diff doesn't change live behaviour for users it never needed to touch: in-place shared-library edits, flipped defaults, global router/middleware/bootstrap changes, delete-before-proven cleanups, tightened contracts, one-way migrations, drive-by collateral; backend too (unauthenticated endpoints, widened auth matchers, contract ripples through published clients). Every finding answers \"if this breaks in prod, how do we turn it off\". Use for \"is this behind a flag\", \"production risk review\", \"production protector\", or via mob-review. Not for correctness, naming, style or PR size."
+description: "Staff \"production protector\" reviewer. Keeps the change's production blast radius minimal: work that can sit behind a feature flag does (complete gate, fails closed, known flag), and the diff doesn't change live behaviour for users it never needed to touch. Covers backend too. Every finding answers \"if this breaks in prod, how do we turn it off\". Use for \"is this behind a flag\", \"production risk review\", \"production protector\", or via mob-review. Not for correctness, naming, style or PR size."
 disable-model-invocation: true
+guard-files: ["**/*"]
+guard-exclude: ["**/*.md", "docs/**", "**/docs/**", ".github/**", "**/__mocks__/**", "**/*.stories.*"]
+judge-hunks: true
 ---
 
 # persona-production-protector: staff production-risk reviewer
@@ -33,7 +36,7 @@ Not shipped: tests (`*.test.*`, `*.spec.*`, `*_test.*`, `test/`, `tests/`, `__te
 
 ## Scope
 
-**If the caller handed you a patch file, read that and do not run git.** Run the commands below only when no patch was given, or for something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
@@ -63,7 +66,7 @@ A new flag must exist in the flag service **and** in the repo's registry of know
 
 ### A. Flag coverage and gate integrity
 
-1. **New user-facing surface with no gate (Change Requested).** A new route/page, nav or menu entry, modal, tab, action button, endpoint, or a visible change to an existing flow ships unconditionally. Name the gate: a feature flag (preferred), or an existing permission / plan / account-type check that already expresses the audience. A genuinely un-gateable change (a bug fix on an existing path, an internal refactor with no behaviour delta) is not flagged.
+1. **New user-facing surface with no gate (Change Requested).** A new route/page, nav or menu entry, modal, tab, action button, endpoint, or a visible change to an existing flow ships unconditionally. Name the gate: a feature flag (preferred), or an existing permission / plan / account-type check that already expresses the audience. A change a gate cannot cover (see Calibration) is not flagged.
 2. **Partial gate / gate leak (Change Requested).** The flag guards *some* of the change. Leaks:
    - nav entry flagged, target route not: or the reverse;
    - template/render gated but the setup-level side effects still run: a query fires, a store registers, a watcher/event listener attaches, analytics/error-reporting fires, a route is registered;
@@ -128,15 +131,12 @@ Rules 16-22 (unauthenticated endpoint or widened auth matcher, missing productio
 
 ## Output
 
-Every finding must name (a) the exposed behaviour and who sees it, (b) the concrete gate or narrowing that fixes it, and (c) the rollback answer. Verify against the actual changed lines. No speculation, and no invented consumer counts. Call `ReportFindings` once, most-severe first:
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `production-protector`.
 
-- `summary`: prefix the tier, e.g. `[Change Requested] new billing route ships unflagged to all users`.
-- `category`: `production-protector`. `file`/`line`: the changed line (line 0 for a whole-diff exposure).
+Every finding must name (a) the exposed behaviour and who sees it, (b) the concrete gate or narrowing that fixes it, and (c) the rollback answer. No invented consumer counts.
+- `summary` example: `[Change Requested] new billing route ships unflagged to all users`. `file`/`line`: line 0 for a whole-diff exposure.
 - `failure_scenario`: what breaks in prod, for whom, and why it can't currently be switched off, plus the fix (flag name + gate location, or the additive alternative).
-- Zero findings is a valid result: call with an empty array.
 
-**Code references.** Code you cite that is *not* a changed line must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (`detail`/`suggestion` for JSON). Format and line-number lookup: [../mob-review/code-references.md](../mob-review/code-references.md); skip it when the caller's prompt already gave them. Changed lines stay in `file`/`line`.
-
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
+JSON:
 `{"persona":"persona-production-protector","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"production-protector","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`
 Put the gate/narrowing recommendation and the rollback answer in `suggestion`. If the guard says out of scope, return `{"persona":"persona-production-protector","inScope":false,"findings":[]}`.

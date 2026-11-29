@@ -1,0 +1,63 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { KEPT_PASSES, passedOn, passesFile, readPasses, recordPass, shouldRecord, withPass } from "../src/check-pass";
+
+describe("check passes", () => {
+  test("a pass matches only the same repo, command and tree", () => {
+    const store = withPass({}, "app", "just test", "t1", 1);
+    expect(passedOn(store, "app", "just test", "t1")).toBe(true);
+    expect(passedOn(store, "app", "just test", "t2")).toBe(false);
+    expect(passedOn(store, "app", "just lint", "t1")).toBe(false);
+    expect(passedOn(store, "other", "just test", "t1")).toBe(false);
+  });
+
+  test("a later pass replaces the earlier tree", () => {
+    const store = withPass(withPass({}, "app", "c", "t1", 1), "app", "c", "t2", 2);
+    expect(passedOn(store, "app", "c", "t1")).toBe(false);
+    expect(passedOn(store, "app", "c", "t2")).toBe(true);
+  });
+
+  test("keeps only the newest passes", () => {
+    const store = Array.from({ length: KEPT_PASSES + 5 }, (_, i) => i).reduce((s, i) => withPass(s, "app", `c${i}`, "t", i), {});
+    expect(Object.keys(store)).toHaveLength(KEPT_PASSES);
+    expect(passedOn(store, "app", "c0", "t")).toBe(false);
+    expect(passedOn(store, "app", `c${KEPT_PASSES + 4}`, "t")).toBe(true);
+  });
+
+  test("round-trips through the file, and a missing or broken file reads as empty", () => {
+    const meta = mkdtempSync(join(tmpdir(), "pass-"));
+    expect(readPasses(meta)).toEqual({});
+    recordPass(meta, "app", "just test", "t1", 5);
+    expect(passedOn(readPasses(meta), "app", "just test", "t1")).toBe(true);
+    writeFileSync(passesFile(meta), "{not json");
+    expect(readPasses(meta)).toEqual({});
+    writeFileSync(passesFile(meta), JSON.stringify({ k: { tree: 3 }, j: "x" }));
+    expect(readPasses(meta)).toEqual({});
+  });
+
+  test("long commands that differ only at the end have separate keys", () => {
+    const base = `vitest run ${"a/very/long/spec/path.test.ts ".repeat(30)}`;
+    expect(base.length).toBeGreaterThan(600);
+    const store = withPass({}, "app", `${base}one.test.ts`, "t1", 1);
+    expect(passedOn(store, "app", `${base}one.test.ts`, "t1")).toBe(true);
+    expect(passedOn(store, "app", `${base}two.test.ts`, "t1")).toBe(false);
+    expect(Object.keys(store).every((k) => /^[0-9a-f]{64}$/.test(k))).toBe(true);
+  });
+
+  test("the same command in another directory is another check", () => {
+    const store = withPass({}, "app", "vitest run ./unit.test.ts", "t1", 1, "packages/a");
+    expect(passedOn(store, "app", "vitest run ./unit.test.ts", "t1", "packages/a")).toBe(true);
+    expect(passedOn(store, "app", "vitest run ./unit.test.ts", "t1", "packages/b")).toBe(false);
+    expect(passedOn(store, "app", "vitest run ./unit.test.ts", "t1")).toBe(false);
+  });
+
+  test("a pass records only when the run passed and the tree did not change under it", () => {
+    expect(shouldRecord(0, "t1", "t1")).toBe(true);
+    expect(shouldRecord(1, "t1", "t1")).toBe(false);
+    expect(shouldRecord(0, "t1", "t2")).toBe(false);
+    expect(shouldRecord(0, "t1", undefined)).toBe(false);
+    expect(shouldRecord(0, undefined, undefined)).toBe(false);
+  });
+});

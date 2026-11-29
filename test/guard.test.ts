@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
 import { fromAgy } from "../src/agy-hook";
 import { check, type HookInput } from "../src/guard";
@@ -31,6 +34,33 @@ describe("file tools", () => {
     expect(check(tool("Write", { file_path: "/home/u/.claude/plans/p.md" }), ctx)).toContain("outside workspace ws1");
     expect(check(tool("Write", { file_path: "/w/ws2/app/.overbridge-plans/p.md" }), ctx)).toContain("outside workspace ws1");
     expect(check(tool("Write", { file_path: "/w/ws1/.claude/plans/p.md" }), ctx)).toContain("managed by overbridge");
+  });
+
+  test("allows the workspace's own scratch folder, and no other workspace's", () => {
+    expect(check(tool("Write", { file_path: "/w/.overbridge/tmp/ws1/mob/security.json" }), ctx)).toBeUndefined();
+    expect(check(tool("Read", { file_path: "/w/.overbridge/tmp/ws1/mob/security.json" }), ctx)).toBeUndefined();
+    expect(check(bash("cat /w/.overbridge/tmp/ws1/mob/diff.patch"), ctx)).toBeUndefined();
+    expect(check(tool("Write", { file_path: "/w/.overbridge/tmp/ws2/x.json" }), ctx)).toContain("outside workspace ws1");
+    expect(check(tool("Read", { file_path: "/w/.overbridge/tmp/ws2/x.json" }), ctx)).toContain("outside workspace ws1");
+    expect(check(tool("Write", { file_path: "/w/.overbridge/state.json" }), ctx)).toContain("outside workspace ws1");
+  });
+
+  test("a scratch folder reached through a symlink grants nothing", () => {
+    const root = mkdtempSync(join(tmpdir(), "guard-"));
+    mkdirSync(join(root, "ws1"), { recursive: true });
+    mkdirSync(join(root, ".overbridge", "tmp", "ws2"), { recursive: true });
+    const real = { root, ws: "ws1", home: "/home/u" };
+    const own = join(root, ".overbridge", "tmp", "ws1");
+    mkdirSync(own);
+    expect(check(tool("Write", { file_path: join(own, "x.json") }), real)).toBeUndefined();
+    expect(check(tool("Read", { file_path: join(own, "x.json") }), real)).toBeUndefined();
+    // the agent swaps its scratch folder for a link to another workspace's
+    Bun.spawnSync({ cmd: ["rm", "-rf", own] });
+    symlinkSync("ws2", own);
+    const victim = join(own, "x.json");
+    expect(check(tool("Write", { file_path: victim }), real)).toContain("outside workspace ws1");
+    expect(check(tool("Read", { file_path: victim }), real)).toContain("outside workspace ws1");
+    expect(check(bash(`cat ${victim}`, join(root, "ws1")), real)).toContain("outside workspace ws1");
   });
 
   test("blocks other workspaces", () => {
@@ -108,6 +138,11 @@ describe("bash", () => {
     "gh stack --repo x merge",
     "gs --foo link 1 2",
     "gh stack --foo checkout 42",
+    "for i in 1 2 3; do gh pr checks 7; sleep 30; done",
+    "while true; do gh run view 1 | grep -q done && break; sleep 20; done",
+    "until gh pr view 7 --json mergeable | grep -q MERGEABLE; do sleep 10; done",
+    "cd app && for n in $(seq 20); do gh api repos/o/r/pulls/7; sleep 5; done",
+    "while :\ndo\n  gh pr checks 7\n  sleep 30\ndone",
   ])("blocks: %s", (cmd) => {
     expect(check(bash(cmd), ctx)).toBeDefined();
   });
@@ -135,6 +170,14 @@ describe("bash", () => {
     "ls /nix/store",
     "cd ..",
     "bun test ./test",
+    "gh pr checks 7",
+    "gh pr view 7 --json mergeable",
+    "gh api repos/o/r/pulls/7",
+    "git commit -m 'wait for CI, then do gh pr merge by hand'",
+    "overbridge ci wait app --pr 7",
+    "for n in 12 15 18; do gh pr view $n --json title; done",
+    "for f in a b; do echo $f; done",
+    "while read l; do echo $l; done < list",
     "gh stack init feat/auth",
     "gh stack add feat/api",
     "gh stack up",

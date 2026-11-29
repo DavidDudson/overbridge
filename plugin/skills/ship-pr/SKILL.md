@@ -20,13 +20,9 @@ At each step marked `ext: <phase>`, run `overbridge ext ship-pr <phase>` before 
 
 Invoking this skill is the approval to commit, push, open the PR as a draft and drive it to a green build, with no question in between. Do steps 1 to 12 in one run. The one stop is an open behavioural gap at the gap report (step 3). Never stop to ask "want me to push / submit / write the descriptions?" and never end the turn on a list of what is not done: do it, or say in the final summary why a step was skipped.
 
-Check ownership once, at step 1:
+Ownership is `own` in `overbridge ship prepare` (step 1), read once:
 
-```sh
-gh repo view --json viewerPermission,isInOrganization --jq .viewerPermission    # ADMIN or MAINTAIN: yours
-```
-
-`ADMIN` (an owner or org admin) means run without asking, public or private. Anything else is someone else's repo, where a push and a PR are visible to its owners: show the title and the one-line body summary once and wait for a yes before pushing. Every "ask" below applies only then, or when the input is genuinely ambiguous (no way to infer a branch name, a diverged lower branch).
+`own` (the viewer is `ADMIN`: an owner or org admin) means run without asking, public or private. Anything else is someone else's repo, where a push and a PR are visible to its owners: show the title and the one-line body summary once and wait for a yes before pushing. Every "ask" below applies only then, or when the input is genuinely ambiguous (no way to infer a branch name, a diverged lower branch).
 
 ## Arguments
 
@@ -36,32 +32,27 @@ gh repo view --json viewerPermission,isInOrganization --jq .viewerPermission    
 ## 1. Check state
 
 ```sh
-overbridge status
+overbridge ship prepare
 ```
 
-Confirm the repo has a claimed branch: not detached, not the default branch. On the default branch or detached, ask for a branch name and run `overbridge checkout <repo> <branch>`; uncommitted changes carry over. If `status` shows a `stack` entry, or the branch was cut from another feature branch with its own open PR, this is a stacked PR: the PR must target its stack base, not the default branch (say so if the user did not ask for a stack). Read `stacked.md`.
+One JSON blob with everything steps 1 and 2 need: `branch`, `detached`, `onDefault`, `defaultBranch`, `claimed`, `stack` (the local gh stack's layers, bottom first, or null) and `stackBase`, `permission` and `own`, `item` (`{id,title,url}` or null), `ahead` (the commits since the base: the stack base for a layer, else `origin/<default>`), `dirty`, `pr` (`{number,url,isDraft,baseRefName}` or null) `reviewShipPr` and `errors` (reads that failed: when it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them).
+
+Confirm `claimed` is true: a branch, not `detached`, not `onDefault`. On the default branch or detached, ask for a branch name and run `overbridge checkout <repo> <branch>`; uncommitted changes carry over. If `stack` is set, or the branch was cut from another feature branch with its own open PR, this is a stacked PR: the PR must target its stack base, not the default branch (say so if the user did not ask for a stack). Read `stacked.md`.
 
 ## 2. Gather context
 
-In parallel:
+`ship prepare` already gave the branch, `ahead` commits and `item`. Read what changed:
 
 ```sh
-git status
 git diff && git diff --cached
-git log --oneline -10
-git branch --show-current
-gh repo view --json defaultBranchRef -q .defaultBranchRef.name      # <default>, the base of a normal PR
-overbridge item from-branch                                          # item id the branch names; fails if none
 ```
 
-`git log origin/<default>..HEAD --oneline` lists the commits already on the branch (the stack base instead of `<default>` for a stacked PR).
-
-With an item id, read it for the PR body's acceptance criteria and links: `overbridge item view <id>` gives `{id,title,url}`; the body and comments come from the provider's CLI, picked by `overbridge config get project-management.name`:
+With `item` set, read it for the PR body's acceptance criteria and links: `overbridge item view <id>` gives `{id,title,url}`; the body and comments come from the provider's CLI, picked by `overbridge config get project-management.name`:
 
 - `github`: `gh issue view <id> --comments`
 - `jira`: `jira issue view <id> --comments 20`
 
-Note other items the commits or diff mention (`TODO(<id>)`). No item id means no AC table and no Related items.
+Note other items the commits or diff mention (`TODO(<id>)`). A null `item` means no AC table and no Related items.
 
 ## 3. Check the change
 
@@ -87,7 +78,7 @@ Read `review.md` now. Every run unless `review.ship-pr` is `false`.
 
 Post the gap report (step 3) first. With a behavioural gap still open, do not push.
 
-Plain branch: `git push -u origin HEAD`. Stacked branch: run both safety checks in `stacked.md` → Line up the lower branches first, then `gh stack push`. If a PR already exists for the branch, pushing updated it; skip creation.
+Plain branch: `git push -u origin HEAD`. Stacked branch: run `overbridge stack verify` (`stacked.md` → Line up the lower branches) first, then `gh stack push`. If a PR already exists for the branch, pushing updated it; skip creation.
 
 ## 7. Visual evidence (best-effort)
 
@@ -122,7 +113,7 @@ Read `stacked.md` for a stacked PR (or when step 1 finds a stack), and `split.md
 
 The steps above own the rest (panel before push, drafts, template, gaps in chat only, green build confirmed on GitHub, `/steward` or `resolve-feedback`, no `/ship`, no ask on a repo you own, no to-do-list endings, stack and split checks). Also:
 
-- **Verify once per push** (step 3) and **poll CI only with `overbridge pr-checks`** (step 10).
+- **Verify once per push** (step 3) and **wait for CI only with `overbridge ci wait`** (step 10).
 - **Attribution**: end commits and PR bodies with exactly the attribution lines the session's instructions specify; add none if none are specified, never invent one, and always commit with the user's git identity.
 - **Never name a personal skill, agent or review tool in a PR body or title.** Describe outcomes, not tooling.
 - **Never mention manual testing** in a PR title, body or comment.

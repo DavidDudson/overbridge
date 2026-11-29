@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
 import { appendRepo, getRepo, initReposFile, loadRepos, REPO_NAME_RE } from "./config";
 import * as git from "./git";
@@ -15,7 +15,9 @@ import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
-import { barePath, currentWorkspace, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
+import { passedOn, readPasses, recordPass, shouldRecord } from "./check-pass";
+import { worktreeTree } from "./turn-snapshot";
+import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, MuxKind, tmuxConfPath } from "./mux";
@@ -235,7 +237,7 @@ function removeFolder(ws: string) {
 
   rmSync(wsDir(ws), { recursive: true, force: true });
   clearSubagents(metaDir(), ws);
-  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("sidebars", ws), join("tabs", `${ws}.kdl`), join("workspaces", `${ws}.settings.json`), join("pr-view", ws)].forEach((f) =>
+  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("sidebars", ws), join("tabs", `${ws}.kdl`), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws)].forEach((f) =>
     rmSync(join(metaDir(), f), { recursive: true, force: true }),
   );
 }
@@ -744,7 +746,7 @@ function agentInvocation(ws: string, extra: string[]) {
   if (spec && only) writeFileSync(agentShellFile(ws), only);
   else rmSync(agentShellFile(ws), { force: true });
 
-  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...agentEnv, ...inv.env, ...launch.env, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root() } };
+  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...agentEnv, ...inv.env, ...launch.env, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws) } };
 }
 
 /**
@@ -825,7 +827,7 @@ export function shell(repo: string, cmd: string[], wsOpt?: string) {
  * `overbridge check [repo] -- <cmd>`: run `cmd` in the repo's dev shell through the shared check queue. The repo
  * defaults to the one the cwd is in, then to the workspace's only repo.
  */
-export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number): Promise<number> {
+export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false): Promise<number> {
   const ws = requireWs(wsOpt);
   const repos = Object.keys(getWorkspace(readState(), ws).repos);
   const here = repoOf(process.cwd());
@@ -865,8 +867,29 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     who.icon = cls.icon;
   }
 
-  return runCheck(inv, who, settings);
+  // a check that passed on exactly this content has nothing new to say; --force runs it anyway
+  const meta = metaDir();
+  // a command that reads another ref (`--changed origin/main`) can change its answer with the tree unchanged
+  const worktree = worktreePath(ws, repo);
+  const tree = force || READS_A_REF.test(command) ? undefined : worktreeTree(worktree);
+  // the same command in another directory of the repo is another check
+  const passDir = relative(worktree, inv.cwd);
+
+  if (tree !== undefined && passedOn(readPasses(meta), repo, command, tree, passDir)) {
+    log(`overbridge check: already passed on this exact tree, not running it again (--force runs it anyway): ${command}`);
+
+    return 0;
+  }
+
+  const code = await runCheck(inv, who, settings);
+
+  // the tree is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing
+  if (tree !== undefined && shouldRecord(code, tree, worktreeTree(worktree))) recordPass(meta, repo, command, tree, Date.now(), passDir);
+
+  return code;
 }
+
+const READS_A_REF = /\borigin\/|--(?:changed|base|since|related)\b|=origin\b/;
 
 /** Every claimed repo of `ws` for its class; `repo`'s config is already loaded, and a repo whose config fails to load is left out. */
 function claimContexts(ws: string, repo: string, config: ProjectConfig): ClaimContext[] {

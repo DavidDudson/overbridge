@@ -54,6 +54,11 @@ const BASH_RULES: [RegExp, string][] = [
   ],
   [/\bgh\s+pr\s+checkout\b/, "use `overbridge checkout <repo> #<number>` so the PR is claimed for this workspace"],
   [
+    // a loop keyword in command position (so a commit message saying "wait for it" never matches), a `do` and a `sleep` somewhere (a poll, not a plain loop over items), and a gh read or run after it
+    new RegExp(CMD + String.raw`(?:for\s+\S+\s+in|while|until)\b(?=[\s\S]*\bdo\b)(?=[\s\S]*\bsleep\b)[\s\S]*\bgh\s+(?:pr|api|run)\b`),
+    "do not poll GitHub in a shell loop: `overbridge ci wait <repo> --pr <n>` waits for the checks and reruns flakes, and `overbridge pr-checks` reads them once",
+  ],
+  [
     new RegExp(GH_STACK + String.raw`checkout\b`),
     "use `overbridge checkout <repo> #<pr>`; it claims the whole stack and runs `gh stack checkout` for stacked PRs",
   ],
@@ -82,6 +87,11 @@ const PATH_TOKEN = /(?:^|[\s=:'"(<>])((?:~|\.\.|\/)[^\s'";|&()<>]*)/g;
 export function check(input: HookInput, ctx: GuardCtx): string | undefined {
   const rootPath = realPath(ctx.root);
   const wsPath = realPath(join(ctx.root, ctx.ws));
+  // the workspace's own scratch folder in the meta dir (its TMPDIR): the one place under the root, outside the workspace, it may use
+  // granted only when not reached through a symlink: `tmp/ws1 -> ws2` would otherwise hand ws1 the other workspace's scratch
+  const tmpExpected = join(rootPath, ".overbridge", "tmp", ctx.ws);
+  const tmpPath = realPath(join(ctx.root, ".overbridge", "tmp", ctx.ws)) === tmpExpected ? tmpExpected : undefined;
+  const inTmp = (abs: string) => tmpPath !== undefined && isInside(abs, tmpPath);
   const cwd = input.cwd ?? wsPath;
   const tool = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
@@ -93,7 +103,7 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
 
   // Under the root but outside this workspace. `read-paths` only ever relaxes reads, never writes.
   const foreign = (abs: string) =>
-    isInside(abs, rootPath) && !isInside(abs, wsPath) && !readable.some((dir) => isInside(abs, dir));
+    isInside(abs, rootPath) && !isInside(abs, wsPath) && !inTmp(abs) && !readable.some((dir) => isInside(abs, dir));
 
   if (tool === UNREADABLE_TOOL) return stringField(ti, "reason") ?? "overbridge cannot read this agy tool call";
 
@@ -117,7 +127,7 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
       const abs = expand(p);
 
       if (WRITE_TOOLS.has(tool)) {
-        if (!isInside(abs, wsPath)) return `${tool} on ${abs} is outside workspace ${ctx.ws} (${wsPath})`;
+        if (!isInside(abs, wsPath) && !inTmp(abs)) return `${tool} on ${abs} is outside workspace ${ctx.ws} (${wsPath})`;
 
         if (isInside(abs, join(wsPath, ".claude"))) return "workspace .claude config is managed by overbridge";
 

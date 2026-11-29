@@ -1,7 +1,12 @@
 ---
 name: persona-performance
-description: "Staff runtime-performance reviewer for frontend code. Reviews a diff for work that grows with data size: full-list scans inside per-row computeds or loops, list writes that replace unchanged objects, query option closures that pin unmounted pages, lists unmounted on a refresh flag, per-row observers/listeners/dialogs, unwindowed large lists, third-party engines (maps, popups, rAF loops) held deep-reactive or never torn down, heavy lists left on focus refetch or polling in hidden tabs, duplicate full downloads, timers re-armed without a stop, layout and paint traps (tooltips positioned on mount, per-icon SVG defs, transitions reading and writing layout per row, blur on mount, and spinning inline SVGs), KeepAlive that never caches, and sign-in or navigation blocked on another page's data. Use when the user asks for a performance, scale, slowness, freeze, memory-leak, or large-dataset review, or invoke through mob-review. Does not review shipped bytes or code-splitting, reactivity correctness, query-key correctness, or races (persona-async-state)."
+description: "Staff runtime-performance reviewer for frontend code. Reviews a diff for work that grows with data size or session length: per-row scans, list writes, per-row observers, unwindowed lists, leaked third-party engines, refetch and polling, layout and paint traps, and blocked sign-in. Use when the user asks for a performance, scale, slowness, freeze, memory-leak, or large-dataset review, or invoke through mob-review. Does not review shipped bytes or code-splitting, reactivity correctness, query-key correctness, or races (persona-async-state)."
 disable-model-invocation: true
+guard-files: ["**/*.{vue,ts,tsx,js,jsx,svelte}"]
+guard-lines: "computed|get |useMemo|selector|v-for|\\.map\\(|commit|setQueryData|useQuery|useMutation|\\bwatch(Effect)?\\(|useEffect|setTimeout|setInterval|requestAnimationFrame|[Tt]ransition|keep-alive|router-view|RouterView|[Tt]ooltip|[Mm]ap|[Cc]hart|bootstrap|beforeEach|[Ss]ign-?[Ii]n|[Ll]ogin"
+guard-tests: "exclude"
+judge-hunks: true
+panel-model: sonnet
 ---
 
 # persona-performance: staff runtime-performance reviewer
@@ -14,7 +19,7 @@ Run only if the **changed lines** of non-test frontend source (`.vue`/`.ts`/`.ts
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** `mob-review` computes the branch diff once and passes `<SCRATCH>/diff.patch` plus `<SCRATCH>/files.txt`. That patch is the review scope. Run the commands below only when no patch was given, or when you need lines a patch can't show (a row component's parent, the getter a computed calls).
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given). `mob-review` computes the branch diff once and passes `<SCRATCH>/diff.patch` plus `<SCRATCH>/files.txt`; that patch is the review scope.
 
 ```bash
 git fetch origin main --quiet
@@ -68,12 +73,8 @@ To judge a per-row cost, find out whether the component renders once per item. C
 
 ## Output
 
-Verify every finding against the changed lines. No speculation. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, such as `[Change Requested] per-row locations.find makes Refresh O(rows × locations); build a Map once`.
-- `category`: `performance`. `file`/`line`: the changed line. `failure_scenario`: the dataset size or event rate, what it costs, how it grows, and the fix.
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `performance`. `failure_scenario`: the dataset size or event rate, what it costs, how it grows, and the fix.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+Example `summary`: `[Change Requested] per-row locations.find makes Refresh O(rows × locations); build a Map once`.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
 `{"persona":"persona-performance","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"performance","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

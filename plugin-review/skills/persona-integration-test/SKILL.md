@@ -1,7 +1,12 @@
 ---
 name: persona-integration-test
-description: Staff integration-test reviewer (browser e2e with Playwright and a mocked network layer such as MSW, plus Kotlin/Java Spring Boot backend integration tests). Reviews changed e2e tests for hard waits, non-retrying assertions, brittle selectors, mock handler-reset/isolation problems, weakened safety nets, test interdependence, and page-object/fixture bypass. Use when the user asks for an integration/e2e/Playwright/MSW review, or invoke via mob-review. Reviews integration tests only. Not unit tests. Also reviews Kotlin/Java (Spring Boot) backend integration tests (`*IT.kt`/`*IT.java` and `@SpringBootTest`/`WebTestClient`/`MockMvc`/Testcontainers/WireMock tests).
+description: Staff integration-test reviewer for browser e2e tests (Playwright, mocked network such as MSW) and Kotlin/Java (Spring Boot) backend integration tests (`*IT.kt`/`*IT.java`, `@SpringBootTest`, `WebTestClient`, `MockMvc`, Testcontainers, WireMock). Use when the user asks for an integration/e2e/Playwright/MSW review, or invoke via mob-review. Not unit tests.
 disable-model-invocation: true
+guard-paths: ["**/tests/integration/**", "**/tests/e2e/**", "**/e2e/**", "**/integration/**", "**/playwright.config.*", "**/*IT.{kt,java}"]
+guard-files: ["**/*.{kt,java,ts}"]
+guard-lines: "@SpringBootTest|WebTestClient|MockMvc|Testcontainers|WireMock|playwright|[Ss]ort"
+judge-hunks: true
+panel-model: sonnet
 ---
 
 # persona-integration-test: staff e2e / integration-test reviewer
@@ -14,14 +19,12 @@ Run only if the diff changes browser integration/e2e test files (Playwright spec
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
 git diff --merge-base origin/main HEAD -- '*IT.kt' '*IT.java' '**/e2e/**' '**/integration/**' '*.spec.ts' 'playwright.config.*'
 ```
-
-If a caller hands you a diff or file list, use that.
 
 ## Repo facts you must apply
 
@@ -70,11 +73,9 @@ These apply only to backend integration tests (`*IT.kt`/`*IT.java`, `@SpringBoot
 18. **Chained `andExpect` instead of `andExpectAll` (Nit).** A `mockMvc.perform(…)` followed by two or more `.andExpect(…)` calls. The chain stops at the first matcher that fails. `andExpectAll(…)` evaluates every matcher before it reports, so one run shows every failure.
 19. **Sort allowlist without a per-field integration test (Nit).** A new or widened sort allowlist (the map of API sort keys to columns passed to the repo's sort-mapping helper, e.g. `ALLOWED_SORT`) with no `*IT.kt`/`*IT.java` in the diff, or already in the repo, that sorts by **each** allowed key against a real database. A wrong column mapping only surfaces as a runtime 500; mock-based unit tests never catch it. Anchor the finding on the allowlist line.
 
-Out of lane: backend pure unit tests with no Spring context.
-
 ## Out of lane: do NOT report
 
-- Unit tests / component tests: out of scope.
+- Unit tests, component tests, and backend pure unit tests with no Spring context: out of scope.
 - Which conditions *should* be tested (missing edge cases, uncovered role/flag combinations, frontend test-level choice, PR "Tested by" claims) → `persona-test-design`. Backend `*IT` edge-case sweeps (rule 15) stay yours.
 - Product source quality → other personas.
 
@@ -85,15 +86,10 @@ Out of lane: backend pure unit tests with no Spring context.
 - **Future:** larger fixture/POM refactors, handler reorganisation.
 - **Backend integration-test rules, Kotlin/Java only:** Change Requested 9, 10, 11, 12. Nit 13, 14, 15, 16, 17, 18, 19.
 
-
 ## Output
 
-Verify every finding against the changed lines. No speculation. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Change Requested] page.waitForTimeout hard wait`.
-- `category`: `integration-test`. `file`/`line`: the changed line. `failure_scenario`: the concrete flake/isolation failure + fix.
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `integration-test`. `failure_scenario`: the concrete flake/isolation failure + fix.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+Example `summary`: `[Change Requested] page.waitForTimeout hard wait`.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
 `{"persona":"persona-integration-test","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"integration-test","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

@@ -136,7 +136,7 @@ Workspaces
   overbridge add <repo> [--ws name]             add a repo worktree to a workspace
   overbridge shell <repo> [--ws name] -- <cmd>  run a command in the repo's dev shell (its shell key in
                                         overbridge.yml); as it is when the repo has none
-  overbridge check [repo] [--ws name] [--timeout-seconds n] -- <cmd>
+  overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>
                                         run a heavy command (lint, typecheck, test, build) in the repo's
                                         dev shell, queued across workspaces, several at once while the load allows;
                                         killed on timeout or when it stops using CPU (check-queue in overbridge.yml)
@@ -183,6 +183,19 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
   overbridge pr-checks [repo] [--pr n]          the PR's checks as gh pr checks --json name,state,bucket,link,
                                         from the server's shared PR read (falls back to gh with no server)
+  overbridge ci wait [repo] [--pr n]            block until the PR's checks finish (not the ci.gates ones, which wait on a
+        [--gates re] [--interval s]             person); reruns infra-looking failures up to 2x per check; prints
+        [--timeout s] [--no-rerun]              {green,failed:[{name,class,logTail}],gates}; exit 0 green, 1 not, 124 timeout
+  overbridge ci rerun [repo] --check <name>     rerun one failed check, within the same 2-rerun budget
+  overbridge review plan [--base ref] [--out d] mob-review's scope as JSON: writes diff.patch and files.txt, says whose code it is
+                                        and whether the branch is behind, saves Copilot's comments, picks the panel
+  overbridge review aggregate <dir>             merge the persona outputs in <dir>: drops duplicates and Copilot's, ranks, coverage table
+        [--own | --theirs]
+  overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
+  overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
+  overbridge stack verify [--fix] [--below a,b] line lower stack branches up with origin and check a push drops nothing; exit 1 if not
+  overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
+  overbridge review mark                        record this tree as reviewed, so a repeat panel run on it is skipped
 
 Session (zellij by default; OVERBRIDGE_MUX=tmux for tmux)
   overbridge spinup                             rebuild the session (creates an empty 'scratch' workspace if none)
@@ -622,6 +635,42 @@ async function main(argv: string[]): Promise<number> {
       break;
     }
 
+    case "ship": {
+      const { shipCommand } = await import("./ship-cmd");
+
+      return shipCommand(rest);
+    }
+
+    case "sync-main": {
+      const { syncMainCommand } = await import("./ship-cmd");
+
+      return syncMainCommand(rest);
+    }
+
+    case "stack": {
+      const { stackCommand } = await import("./ship-cmd");
+
+      return stackCommand(rest);
+    }
+
+    case "skills": {
+      const { skillsCommand } = await import("./skills-cmd");
+
+      return skillsCommand(rest);
+    }
+
+    case "review": {
+      const { reviewCommand } = await import("./review-cmd");
+
+      return reviewCommand(rest);
+    }
+
+    case "ci": {
+      const { ciCommand } = await import("./ci-cmd");
+
+      return ciCommand(rest);
+    }
+
     case "pr-checks": {
       const { values, positionals } = opts(rest, { ...ws, pr: { type: "string" as const } });
       const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
@@ -804,8 +853,8 @@ async function main(argv: string[]): Promise<number> {
     case "check": {
       // everything after `--` belongs to the child: never parse its flags
       const cut = rest.indexOf("--");
-      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] -- <cmd>...";
-      const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), { ...ws, "timeout-seconds": { type: "string" } });
+      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>...";
+      const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), { ...ws, "timeout-seconds": { type: "string" }, force: { type: "boolean" } });
 
       if (positionals.length > 1 || cut < 0 || cut === rest.length - 1) throw new OverbridgeError(usage);
       const timeout = values["timeout-seconds"];
@@ -814,7 +863,7 @@ async function main(argv: string[]): Promise<number> {
       if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1))
         throw new OverbridgeError(`--timeout-seconds expects a whole number of seconds above 0 (got '${timeout}')\n${usage}`);
 
-      return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds);
+      return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force);
     }
 
     case "guard":

@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { agentDirOf } from "./layout";
 import { excludeInRepo } from "./git";
-import { ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_DIR, root, selfCommand, worktreePath, wsDir } from "./paths";
+import { ensureWsTmp, ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_DIR, root, selfCommand, worktreePath, wsDir } from "./paths";
 import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";
 import { type IdeConfig, ideFromEnv } from "./ide";
@@ -55,7 +55,7 @@ export function scaffold(ws: string) {
 export const workspaceSettingsPath = (ws: string) => join(metaDir(), "workspaces", `${ws}.settings.json`);
 
 const workspaceSettings = (ws: string, mcp: McpServerSettings) => ({
-  env: { OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root() },
+  env: { OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws) },
   ...workspacePluginSettings(),
   // relative, so plans land in the folder the agent starts in, which the guard lets it write
   plansDirectory: PLANS_DIR,

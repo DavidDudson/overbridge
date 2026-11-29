@@ -1,6 +1,6 @@
 ---
 name: resolve-feedback
-description: Action PR review feedback. Fetches review comments from GitHub, applies the clear fixes, asks about the ambiguous ones, replies to and resolves threads only for automated reviewers (Copilot, CodeRabbit and other bots) and never for humans, syncs with the default branch, checks CI is green and prints a summary table. Use when the user says "resolve feedback", "address review comments", "check PR comments", "handle the Copilot review", "handle the CodeRabbit review", or passes a PR with reviews on it.
+description: Action PR review feedback. Fetches review comments, applies the clear fixes, asks about the ambiguous ones, replies to and resolves threads only for automated reviewers (Copilot, CodeRabbit and other bots) and never for humans, syncs with the default branch, checks CI is green and prints a summary table. Use when the user says "resolve feedback", "address review comments", "check PR comments", "handle the Copilot review", "handle the CodeRabbit review", or passes a PR with reviews on it.
 requires: gh-stack
 ---
 
@@ -16,8 +16,7 @@ the two conflict, the extension wins. It prints nothing when there is no extensi
 
 ## Hard rules on replies and resolution (read first)
 
-- Never reply to a human reviewer's comment. Fix the code and leave the thread alone: the human reads
-  the diff and replies or resolves it themselves.
+- Never reply to a human reviewer's comment. Fix the code and leave the thread alone.
 - Never resolve a human reviewer's thread.
 - Automated reviewers (GitHub Copilot, CodeRabbit and other bots) are the only threads you may reply to or resolve.
   Start every bot reply with `Claude says: `.
@@ -69,8 +68,7 @@ No comments: say so and stop.
 
 ## 2. Categorise each comment
 
-Read the file at the referenced line and the code around it first. A comment read without its code is
-easy to get wrong. Then put it in one bucket:
+Read the file at the referenced line and the code around it first, then put it in one bucket:
 
 | Category | When | Action |
 |---|---|---|
@@ -97,7 +95,7 @@ overbridge config get commands.typecheck
 overbridge config get commands.test
 ```
 
-Run each through the check queue: `overbridge check <repo> -- <command>`. It queues them across workspaces and runs several at once while the load allows, in the repo's dev shell. Exit 124 means it went over its time limit, 137 that it stopped using CPU, and 75 that no turn came: report it rather than retrying in a loop.
+Run each through the check queue: `overbridge check <repo> -- <command>`. Exit 124 means it went over its time limit, 137 that it stopped using CPU, and 75 that no turn came: report it rather than retrying in a loop.
 
 An unset command means the repo has none. Run the smallest scope that covers the change.
 
@@ -120,24 +118,18 @@ conflicting, use `merge-main` (merge or rebase). On a `gh stack`, use `gh stack 
 push`: a plain rebase of one mid-stack branch orphans the layers above it.
 
 Push, then read CI from GitHub rather than running the build locally. Do not use `gh pr checks
---watch`: a check waiting on a human approval stays pending forever and the watch never returns. Poll
-instead and treat the build as settled once every other check has finished:
+--watch` (a check waiting on a human approval stays pending forever) nor a `for`/`while`/`sleep` loop over `gh`:
 
 ```sh
-overbridge pr-checks <repo> --pr <n> | jq '{unfinished: [.[]|select(.bucket=="pending")|.name], failed: [.[]|select(.bucket=="fail")|.name]}'
+overbridge ci wait <repo> --pr <n>
 ```
 
-`overbridge pr-checks` reads the claimed PR's checks from the overbridge server's shared PR read, so polling costs no
-GitHub call of its own, and it shows a pending row until GitHub has your local HEAD. Any other PR, or HEAD on another stack
-layer, is read from GitHub directly. `<repo>` is the name `overbridge status` shows. Use `gh pr checks <n> --json name,bucket`
-only when it fails.
-
-Repoll with `overbridge pr-checks` only, one call about every 30 seconds (never a `for`/`while`/`sleep` loop over `gh pr`, `gh api` or `gh run`). A pending check that needs a person's approval does not block: tell the
-user it is waiting on them. For a failure, read it with `gh run view <run-id> --log-failed`. Fix what
-this branch caused, commit, push, and recheck. Rerun a flaky job (a 5xx downloading a tool in a setup
-step) at most twice per job, as `ship-pr` step 10 does. Report failures from elsewhere (a broken
-default branch, a job still failing after its reruns) instead of chasing them. Never call the build green without seeing the checks
-pass on GitHub.
+It blocks until every non-gate check has finished (gates are the checks in `ci.gates` that wait on a person), reruns a
+failure whose log looks like infrastructure up to twice per check, and prints `{green, failed:[{name,class,logTail,link}], gates}`;
+exit 0 is green. `<repo>` is the name `overbridge status` shows. `ship-pr` step 10 (`ci.md`) lists what to do with each
+failure `class`. A pending gate does not block: tell the user it is waiting on them. Fix what this branch caused, commit,
+push, and wait again. Report failures from elsewhere (a broken default branch, a job still failing after its reruns)
+instead of chasing them. Never call the build green without `green: true`.
 
 ### Go round again
 
@@ -164,7 +156,6 @@ Print one table covering every comment:
 | 2 | src/hooks.ts:33 | Missing accordion fields | Dismiss | False positive: rendered by the child |
 ```
 
-Keep it short enough to scan without rereading the comments.
 
 ## 6. Review calibration (optional)
 

@@ -1,0 +1,289 @@
+import { join } from "node:path";
+import { type ChangedFile, changedFiles, type Front, matchGuard, type PanelModel, parseGuard, type PersonaGuard } from "./persona-guard";
+import type { ReviewConfig } from "./project-config";
+import { OverbridgeError, type RunResult } from "./util";
+
+/**
+ * `overbridge review plan`: everything `mob-review` works out before it spawns a reviewer, as data. It writes the diff and
+ * the file list once, says whose code this is and whether the branch is behind its base, picks the panel from
+ * `review.personas`/`review.exclude` and each persona's guard (`persona-guard.ts`), and saves the Copilot comments already
+ * on the PR. The model keeps what needs judgement: personas marked `judge` still decide from the hunks whether they have work.
+ * Everything it touches goes through `PlanDeps`, so tests need no git, `gh` or disk.
+ */
+
+export const PanelSource = { Built: "built-in", Local: "local" } as const;
+
+export type PanelSource = (typeof PanelSource)[keyof typeof PanelSource];
+
+/** A persona skill found on disk: its name (without `persona-`), where, and its frontmatter. */
+export interface PersonaFile {
+  name: string;
+  source: PanelSource;
+  /** The persona's `SKILL.md` or `<name>.md`. */
+  path: string;
+  front: Front;
+}
+
+export interface PanelEntry {
+  name: string;
+  source: PanelSource;
+  path: string;
+  model: PanelModel;
+  /** The persona decides from the hunks whether it has work: a "no" from it is not a malfunction. */
+  judge: boolean;
+}
+
+export interface Skipped {
+  name: string;
+  reason: string;
+}
+
+export interface Panel {
+  personas: PanelEntry[];
+  skipped: Skipped[];
+  /** Whether `review.personas` chose the candidates, or the guards alone did. */
+  from: "config" | "guards";
+  /** `code-review` runs unless `review.exclude` lists it. */
+  codeReview: boolean;
+}
+
+/** The panel for `files`: candidates from config (or every persona), minus `review.exclude`, then the guards. Throws on a configured name no persona answers to. */
+export function selectPanel(config: Pick<ReviewConfig, "personas" | "exclude">, builtIn: readonly PersonaFile[], local: readonly PersonaFile[], files: readonly ChangedFile[], hasItem: boolean): Panel {
+  // a local persona with a built-in's name replaces it
+  const known = new Map<string, PersonaFile>([...builtIn, ...local].map((p) => [p.name, p]));
+  const names = config.personas ?? [...known.keys()].toSorted();
+  const unknown = names.filter((n) => !known.has(n) && n !== "code-review");
+
+  if (unknown.length > 0) {
+    throw new OverbridgeError(`review.personas names no persona: ${unknown.join(", ")} (built-in: ${builtIn.map((p) => p.name).join(", ")}; local: ${local.map((p) => p.name).join(", ") || "none"})`);
+  }
+
+  const personas: PanelEntry[] = [];
+  const skipped: Skipped[] = [];
+
+  for (const name of names.filter((n) => n !== "code-review")) {
+    const persona = known.get(name);
+
+    if (!persona) continue;
+
+    if (config.exclude.includes(name)) {
+      skipped.push({ name, reason: "review.exclude" });
+      continue;
+    }
+
+    const { guard } = parseGuard(persona.front);
+    const verdict = matchGuard(guard, files, { hasItem });
+
+    if (!verdict.run) {
+      skipped.push({ name, reason: verdict.reason ?? "its guard does not match" });
+      continue;
+    }
+
+    personas.push({ name, source: persona.source, path: persona.path, model: modelOf(guard, persona.source), judge: guard.judgeHunks || !guard.declared });
+  }
+
+  return { personas, skipped, from: config.personas ? "config" : "guards", codeReview: !config.exclude.includes("code-review") };
+}
+
+const modelOf = (guard: PersonaGuard, source: PanelSource): PanelModel => guard.model ?? (source === PanelSource.Local ? "sonnet" : "default");
+
+export const Mode = { Branch: "branch", WorkingTree: "working-tree" } as const;
+
+export type Mode = (typeof Mode)[keyof typeof Mode];
+
+export interface PlanInput {
+  /** A base the caller named: used as given, before the PR's base and the stack. */
+  base?: string;
+  /** Where to write `diff.patch` and friends; default under the temp dir, keyed by branch and sha. */
+  out?: string;
+  defaultBranch: string;
+  review: Pick<ReviewConfig, "personas" | "exclude">;
+}
+
+export interface PlanDeps {
+  /** `git <args>` in the repo's worktree. */
+  git: (args: string[]) => RunResult;
+  /** `gh <args>` in the repo's worktree. */
+  gh: (args: string[]) => RunResult;
+  write: (file: string, text: string) => void;
+  mkdir: (dir: string) => void;
+  tmp: string;
+  builtIn: PersonaFile[];
+  local: PersonaFile[];
+  /** The work item id the branch names, if any. */
+  itemId: () => string | undefined;
+  /** The branch directly below `branch` in its local gh-stack, if it is stacked. */
+  stackBelow: (branch: string) => string | undefined;
+  /** The tree of the worktree as it is now, changes included. */
+  worktreeTree: () => string | undefined;
+  /** The tree last marked reviewed for this worktree. */
+  reviewedTree: () => string | undefined;
+}
+
+export interface BehindInfo {
+  count: number;
+  /** Changed lines of the branch as it is, and of the diff a merge of the base would leave. */
+  lines: number;
+  afterMerge: number;
+  /** The merge would leave a clearly smaller diff: commits already landed on the base by squash merge. */
+  mergeSmaller: boolean;
+  conflicts: boolean;
+}
+
+export interface Plan {
+  empty: boolean;
+  scope: { base: string; mode: Mode; dir: string; files: number; stat: string; head: string; tree: string };
+  own: boolean;
+  behind?: BehindInfo;
+  alreadyReviewed: boolean;
+  pr: { number: number; url: string; baseRefName: string; isDraft: boolean } | null;
+  /** Lines saved to `copilot.jsonl`. */
+  copilot: number;
+  item: string | null;
+  panel: Panel["from"];
+  personas: PanelEntry[];
+  skipped: Skipped[];
+  codeReview: boolean;
+}
+
+/** A merge that leaves at most this share of the branch's changed lines means the base already holds the rest. */
+const CLEARLY_SMALLER = 0.8;
+
+const sumNumstat = (text: string): number =>
+  text
+    .split("\n")
+    .filter(Boolean)
+    .reduce((n, line) => {
+      const [add, del] = line.split("\t");
+
+      // a binary file shows `-`: it has no line count
+      return n + (Number(add) || 0) + (Number(del) || 0);
+    }, 0);
+
+const lastLine = (text: string) => text.split("\n").filter(Boolean).at(-1) ?? "";
+
+/** Resolve what a review of the current branch needs. */
+export function planReview(input: PlanInput, deps: PlanDeps): Plan {
+  const git = (...args: string[]) => deps.git(args).stdout;
+
+  // a scope command that fails must not read as an empty diff ("no changes")
+  const must = (...args: string[]) => {
+    const r = deps.git(args);
+
+    if (!r.ok) throw new OverbridgeError(`git ${args.join(" ")} failed: ${r.stderr || r.stdout || `exit ${r.code}`}`);
+
+    return r.stdout;
+  };
+
+  const branch = git("rev-parse", "--abbrev-ref", "HEAD");
+  const pr = readPr(deps);
+  const base = baseRef(input, deps, branch, pr);
+  const fetchTarget = base.startsWith("origin/") ? base.slice("origin/".length) : undefined;
+
+  if (fetchTarget) deps.git(["fetch", "origin", fetchTarget, "--quiet"]);
+  const ahead = Number(must("rev-list", "--count", `${base}..HEAD`)) || 0;
+  const mode = ahead === 0 && git("status", "--porcelain") !== "" ? Mode.WorkingTree : Mode.Branch;
+  const head = git("rev-parse", "HEAD");
+  let tree: string;
+  let range: string[];
+
+  if (mode === Mode.WorkingTree) {
+    // diff the snapshot the tree id names, so untracked files are in the scope and in `scope.tree` alike
+    const snapshot = deps.worktreeTree();
+
+    if (!snapshot) throw new OverbridgeError("could not snapshot the working tree (git failed or timed out); rerun the review");
+    tree = snapshot;
+    range = [must("merge-base", base, "HEAD"), tree];
+  } else {
+    tree = git("rev-parse", "HEAD^{tree}");
+    range = ["--merge-base", base, "HEAD"];
+  }
+
+  const dir = input.out ?? join(deps.tmp, `mob-${branch.replaceAll("/", "-")}-${head.slice(0, 7)}${mode === Mode.WorkingTree ? "-wt" : ""}`);
+  deps.mkdir(dir);
+  const names = must("diff", "--name-only", ...range).split("\n").filter(Boolean);
+  const patch = must("diff", ...range);
+  deps.write(join(dir, "files.txt"), names.length ? `${names.join("\n")}\n` : "");
+  deps.write(join(dir, "diff.patch"), patch ? `${patch}\n` : "");
+  const itemId = deps.itemId();
+  const files = changedFiles(patch, names);
+  const panel = selectPanel(input.review, deps.builtIn, deps.local, files, itemId !== undefined);
+
+  const plan: Plan = {
+    empty: names.length === 0,
+    scope: { base, mode, dir, files: names.length, stat: lastLine(git("diff", "--stat", ...range)), head, tree },
+    own: mode === Mode.WorkingTree || isOwn(deps, base),
+    alreadyReviewed: deps.reviewedTree() === tree,
+    pr,
+    copilot: pr && mode === Mode.Branch ? saveCopilot(deps, dir, pr.number) : 0,
+    item: itemId ?? null,
+    panel: panel.from,
+    personas: panel.personas,
+    skipped: panel.skipped,
+    codeReview: panel.codeReview,
+  };
+
+  const behind = readBehind(deps, base, range);
+
+  if (behind) plan.behind = behind;
+  deps.write(join(dir, "plan.json"), `${JSON.stringify(plan)}\n`);
+
+  return plan;
+}
+
+function readPr(deps: PlanDeps): Plan["pr"] {
+  const r = deps.gh(["pr", "view", "--json", "number,url,baseRefName,isDraft"]);
+
+  if (!r.ok || !r.stdout) return null;
+
+  try {
+    // SAFETY: `gh pr view --json number,url,baseRefName,isDraft` prints exactly these fields
+    return JSON.parse(r.stdout) as NonNullable<Plan["pr"]>;
+  } catch {
+    return null;
+  }
+}
+
+/** The ref to diff against: a base the caller named, else the PR's base, else the branch below in the stack, else the default branch. */
+function baseRef(input: PlanInput, deps: PlanDeps, branch: string, pr: Plan["pr"]): string {
+  if (input.base) return input.base;
+
+  if (pr && pr.baseRefName !== input.defaultBranch) return `origin/${pr.baseRefName}`;
+  const below = deps.stackBelow(branch);
+
+  // the layer below may not be pushed yet, so it is used as the local branch
+  return below ?? `origin/${input.defaultBranch}`;
+}
+
+/** Every commit the branch adds is by the git user. In doubt (no commits, no user) it is someone else's. */
+function isOwn(deps: PlanDeps, base: string): boolean {
+  const me = deps.git(["config", "user.email"]).stdout;
+  const mergeBase = deps.git(["merge-base", base, "HEAD"]).stdout;
+  const authors = deps.git(["log", "--format=%ae", `${mergeBase}..HEAD`]).stdout.split("\n").filter(Boolean);
+
+  return me !== "" && authors.length > 0 && authors.every((a) => a === me);
+}
+
+function readBehind(deps: PlanDeps, base: string, range: string[]): BehindInfo | undefined {
+  const count = Number(deps.git(["rev-list", "--count", `HEAD..${base}`]).stdout) || 0;
+
+  if (count === 0) return undefined;
+  const lines = sumNumstat(deps.git(["diff", "--numstat", ...range]).stdout);
+  const merged = deps.git(["merge-tree", "--write-tree", base, "HEAD"]);
+  const tree = merged.stdout.split("\n")[0] ?? "";
+  const afterMerge = tree ? sumNumstat(deps.git(["diff", "--numstat", base, tree]).stdout) : lines;
+
+  return { count, lines, afterMerge, mergeSmaller: afterMerge <= lines * CLEARLY_SMALLER, conflicts: !merged.ok };
+}
+
+/** Every Copilot comment and review body on the PR, resolved and outdated ones included, one JSON object per line. Resolves the line count. */
+function saveCopilot(deps: PlanDeps, dir: string, pr: number): number {
+  const inline = deps.gh(["api", "--paginate", `repos/{owner}/{repo}/pulls/${pr}/comments`, "--jq", '.[] | select(.user.login | test("copilot"; "i")) | {path, line: (.line // .original_line), body}']);
+
+  // review bodies carry the low-confidence comments Copilot lists with a file and line instead of posting them inline
+  const bodies = deps.gh(["api", "--paginate", `repos/{owner}/{repo}/pulls/${pr}/reviews`, "--jq", '.[] | select(.user.login | test("copilot"; "i")) | select(.body != "") | {path: null, line: null, body}']);
+  const text = [inline.stdout, bodies.stdout].filter(Boolean).join("\n");
+  deps.write(join(dir, "copilot.jsonl"), text ? `${text}\n` : "");
+
+  return text ? text.split("\n").length : 0;
+}

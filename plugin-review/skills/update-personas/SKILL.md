@@ -23,7 +23,7 @@ Read the argument:
 
 ## Rules that apply to every edit
 
-- **Never change a persona's output contract.** The trailing `ReportFindings` block and the `{"persona": …}` JSON line must keep their exact shape: `mob-review` parses them.
+- **Never change a persona's output contract.** The `{"persona": …}` JSON line must keep its exact shape (`mob-review` parses it), and the persona's `## Output` section must keep its link to `../mob-review/persona-common.md`, where the shared output rules live.
 - Keep the frontmatter fields (`name`, `description`, `disable-model-invocation: true` on every `persona-*`) and the section order: Guard → Scope → What you review → Out of lane → Severity → Output.
 - **Adding** a rule is routine. **Removing** a rule, dropping a lane, or deleting a persona needs the user's OK first. State what you'd remove and why.
 - Every rule must be checkable against a changed line in a diff. If you can't say what the reviewer greps for, don't add it.
@@ -79,16 +79,15 @@ Show a table: package | installed | latest | persona/reference updated? | rules 
 
 ## Part B: structural lint (any persona)
 
-For each persona in scope, verify and fix:
+Run `overbridge skills lint plugin plugin-review` (and the local persona folder, when there is one) first. It checks, and prints `file:line: message` for: `name` matches the directory, `disable-model-invocation: true`, the sections in order (Guard, Scope, What you review, Out of lane, Severity, Output), a valid `guard-*` frontmatter, the exact Output JSON line naming the persona, a row for it in `mob-review/panel.md` and no row without a persona, links and `Step N` references that resolve, and `persona-*` names that exist. Fix what it reports. Then verify by reading, for each persona in scope:
 
-1. **Frontmatter**: `name` matches the directory; `disable-model-invocation: true` present; `description` names the lane, the trigger phrasings, and what it explicitly does *not* cover.
-2. **Guard matches the panel.** The guard sentence in the persona and the Guard column in `mob-review/panel.md` must describe the same condition. Local personas have no panel row: check only that the guard is diff-signal based (changed lines or file types), not "always".
-3. **Output contract intact**: both the `ReportFindings` paragraph and the exact JSON line, with the right `persona` name and `category` slug.
-4. **No lane overlap.** For each rule, check no other persona claims it. If two do, the narrower one keeps it and the other gains an "Out of lane" line pointing at it. A local persona that shadows a built-in name replaces it on purpose: flag it to the user as a note, not a defect.
-5. **Severity list covers every rule**: each rule appears in exactly one tier.
-6. **Dead references**: a `references/` file nothing links to, or a link to a file that doesn't exist. An "Out of lane" line that names a persona which doesn't exist in the panel table or `review.local-dir`.
-7. **Calibration backlog.** `mob-review` Step 7 proposes persona edits from real runs. If the user approved any and they were never applied, apply them now.
-8. **Skill-level lint.** If the `persona-skills` reviewer is installed, run it over the changed persona files too. It catches dangling references, unset placeholders and contradictions between skills.
+1. **Frontmatter**: `description` names the lane, the trigger phrasings, and what it explicitly does *not* cover.
+2. **Guard matches the panel.** The `guard-*` keys, the `## Guard` sentence and the Guard column in `mob-review/panel.md` must describe the same condition. Local personas have no panel row: check only that the guard is diff-signal based (changed lines or file types), not "always".
+3. **No lane overlap.** For each rule, check no other persona claims it. If two do, the narrower one keeps it and the other gains an "Out of lane" line pointing at it. A local persona that shadows a built-in name replaces it on purpose: flag it to the user as a note, not a defect.
+4. **Severity list covers every rule**: each rule appears in exactly one tier.
+5. **Dead references**: a `references/` file nothing links to.
+6. **Calibration backlog.** `mob-review` Step 7 proposes persona edits from real runs. If the user approved any and they were never applied, apply them now.
+7. **Skill-level lint.** If the `persona-skills` reviewer is installed, run it over the changed persona files too. It catches dangling references, unset placeholders and contradictions between skills.
 
 ## Finish
 

@@ -22,7 +22,8 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in zellij.
   `overbridge guard` PreToolUse hook: no file access in other workspaces, no writes outside
   its own, no raw `git switch`/`checkout <branch>`/`gh pr checkout`/`git worktree`,
   and only `gh stack init/add/up/down/top/bottom/push/submit/rebase/sync/view` (an allow list),
-  no workspace admin commands.
+  no workspace admin commands. Each workspace also gets a private scratch folder, `<root>/.overbridge/tmp/<ws>`,
+  set as its agent's `TMPDIR` (the guard allows it for that workspace only; removing the workspace deletes it).
 - **Trusted folders.** overbridge marks each workspace folder it creates as trusted in Claude's `~/.claude.json`
   (`$CLAUDE_CONFIG_DIR/.claude.json` when set), so a session started there skips the "trust this folder" prompt.
   `overbridge rm` removes the entry again. Folders made by hand under the overbridge root still prompt.
@@ -196,6 +197,7 @@ overbridge checkout app feat/login        # adds repo if missing, claims + switc
 overbridge checkout infra '#42'           # pick up a PR
 overbridge pr                              # record PRs for claimed branches
 overbridge pr-checks                       # the PR's checks from the server's shared read, as gh pr checks --json
+overbridge ci wait app --pr 42             # block until the PR's checks finish; reruns infra flakes twice; JSON, exit 0 = green
 overbridge status --all                    # claims, PRs, stacks; `from <branch>` marks a workspace re-bound from another claim
 overbridge release app
 overbridge shell app -- just test         # run a command in the repo's dev shell
@@ -252,6 +254,37 @@ from `overbridge.yml` (see below). It is enabled in the same way as the first.
 
 Repo-local personas go in `review.local-dir` (default `.overbridge/personas`) as `<name>/SKILL.md` or `<name>.md`,
 in the same format as a built-in. A local persona with a built-in's name replaces it.
+
+Each persona says when it has work in its own frontmatter (`guard-paths`, `guard-files`, `guard-lines`, `guard-tests`,
+`guard-exclude`, `guard-min-lines`, `guard-item`, `judge-hunks`, `panel-model`; values are JSON; see `src/persona-guard.ts`).
+A local persona may use the same keys; with none it always runs and judges for itself.
+
+The deterministic parts of the panel are commands, so a skill calls them and keeps only the judgement:
+
+- `overbridge review plan [--base <ref>] [--out <dir>]` writes `diff.patch`, `files.txt` and the PR's Copilot comments
+  (`copilot.jsonl`) to a scratch folder, and prints JSON: the base (a named one, the PR's base, the stack layer below, or the
+  default branch), `own`, whether the branch is `behind` and whether a merge would leave a clearly smaller diff, whether this
+  tree was `alreadyReviewed`, and the panel (`review.personas`, `review.exclude` and each guard applied; a name that matches
+  no persona is an error). Personas marked `judge` still decide from the hunks whether they have work.
+- `overbridge review aggregate <dir> [--own|--theirs]` merges the persona JSON in `<dir>`: it drops a `code-review` finding a
+  persona already made and anything Copilot said within 3 lines on the same file, drops style nits on someone else's code,
+  ranks the rest and prints the coverage table. Output that is not valid JSON is listed as `unparsed`.
+- `overbridge review mark` records the worktree's tree as reviewed, so `review plan` reports `alreadyReviewed` for it.
+- `overbridge skills lint [plugin dir...]` checks the skill files themselves: links and `Step N` references resolve, personas
+  have their sections in order, a valid guard and a row in `panel.md`. `just check` runs it.
+
+Other steps the skills used to do by hand are commands too:
+
+- `overbridge ship prepare` prints `ship-pr`'s state as one JSON blob: branch, claim, local gh stack and its base layer,
+  item, commits ahead of the base, PR, `dirty`, and `own` (the viewer is `ADMIN`).
+- `overbridge sync-main [--rebase]` is `merge-main`'s clean path. It refuses a dirty tree, the default branch, a detached HEAD,
+  a merge already in progress and a stacked branch; otherwise it fetches the default branch alone and merges (or rebases,
+  behind a `<branch>-pre-rebase-backup` ref). It stops at the first conflict, leaves it in place and lists the unmerged files,
+  and never pushes. Exit 1 on a refusal or a conflict.
+- `overbridge stack verify [--fix] [--below a,b]` lines every branch below the head of a gh stack up with origin (`create`,
+  `fast-forward` with `--fix`, `keep`, or a stop on `diverged`) and checks a push drops no origin commit, comparing patches.
+  Exit 1 when a push would not be safe.
+- `overbridge ci wait` (above) replaces the poll loops: the guard denies a `for`/`while`/`until` loop over `gh pr|api|run`.
 
 ### Skill extensions
 
@@ -504,10 +537,15 @@ Where it applies:
 
 ### Check queue
 
-`overbridge check [repo] [--ws name] [--timeout-seconds n] -- <cmd>` runs a heavy command, such as lint, typecheck,
+`overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>` runs a heavy command, such as lint, typecheck,
 test or build, in queue order across every workspace. Several run at once while the machine's CPU and load leave room. The skills send the repo's `commands.lint`,
 `typecheck`, `test`, and `build` through it. The repo defaults to the one the current directory is in, then to the
 workspace's only repo.
+
+**Repeat runs.** A command that passed on exactly this content (HEAD plus every change, untracked files included) is not
+run again: `overbridge check` prints that and exits 0, with no queue wait. Any change to the tree, or `--force`, runs it. Passes live
+in `.overbridge/check-passes.json`, keyed by repo and exact command. A command that reads something outside the tree (a
+`--base` ref that moved, the network) can pass on one run and fail on the next with the same tree, so pass `--force` for that one.
 
 **Scope.** CI runs the full suite, so a check runs only what the branch changed. `overbridge check` refuses (exit 1)
 `nx run-many` with no `-p`/`--projects`, with more than `max-projects` of them, or with a `*` or `tag:` pattern;
@@ -666,6 +704,7 @@ out, so move it up if it has to run.
 | `review.exclude` | `[]` | personas to skip, applied after selection |
 | `review.local-dir` | `.overbridge/personas` | repo-local personas, relative to the repo root |
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` on the committed branch and applies its fixes before it pushes and opens the PR. `false` skips that step |
+| `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). `overbridge ci wait` reports them but does not wait on them |
 | `ide` | `$OVERBRIDGE_IDE`, then `$EDITOR` | `vscode`, `zed`, `webstorm` or `none`; the top panel's editor button opens the workspace folder. Unset or `none`, the button runs `$OVERBRIDGE_IDE` (an ide name or a command) or else `$EDITOR`; set those per user, not in the repo file. GUI editors only, as it is launched detached. The ide also sets the links agents write for file references (see [File links](#file-links)) |
 | `ide.link` | per ide | the editor link for a file reference, with `{path}` (absolute), `{line}`, `{relpath}`, `{owner}`, `{repo}` and `{sha}`; it needs `{path}` or `{relpath}`. Defaults: `zed://file{path}:{line}`, `vscode://file{path}:{line}`, `webstorm://open?file={path}&line={line}`, none for `none`. `{path}` already starts with `/` |
 | `ide.github` | `true` | add a GitHub permalink, `[↗](https://github.com/{owner}/{repo}/blob/{sha}/{relpath}#L{line})`, after the editor link |

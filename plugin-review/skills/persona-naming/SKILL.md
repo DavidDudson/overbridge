@@ -1,7 +1,10 @@
 ---
 name: persona-naming
-description: Staff naming & file-placement reviewer. Reviews a diff for file/folder naming conventions, files living in the wrong directory, export naming, and identifier naming (meaningful names, unit-suffixed numerics, consistent vocabulary for one concept, and boolean/composable naming). Also reviews Kotlin/Java (Spring Boot) backend code for the same identifier, file, and package naming conventions. Use when the user asks for a naming/convention/file-organisation review, or invoke via mob-review. Reviews names and placement only.
+description: Staff naming & file-placement reviewer. Reviews a diff for file, folder, export and identifier naming and for files in the wrong directory, in frontend and Kotlin/Java (Spring Boot) code. Use when the user asks for a naming/convention/file-organisation review, or invoke via mob-review. Reviews names and placement only.
 disable-model-invocation: true
+guard-files: ["**/*.{ts,tsx,jsx,mjs,cjs,js,vue,kt,java}"]
+judge-hunks: true
+panel-model: sonnet
 ---
 
 # persona-naming: staff naming & placement reviewer
@@ -16,7 +19,7 @@ Run only if the diff adds new files, renames files, or adds/changes exported or 
 
 ## Scope
 
-**If the caller handed you a patch file, read that. Do not run git.** That patch *is* the review scope. Run the commands below only when no patch was given, or when you need something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
@@ -25,7 +28,7 @@ git diff --merge-base origin/main HEAD -- '*.ts' '*.tsx' '*.jsx' '*.vue'  # for 
 git diff --merge-base origin/main HEAD -- '*.kt' '*.java'  # for Kotlin/Java identifiers
 ```
 
-Use the repo's default branch in place of `origin/main` if it differs. Judge only new/changed names in the diff. If a caller hands you a diff or file list, use that.
+Judge only new/changed names in the diff.
 
 ## Source of truth
 
@@ -60,7 +63,7 @@ Applies to `.kt`/`.java` identifiers plus new files and renames.
 
 10. **File naming (Change Requested).** A Kotlin file is PascalCase named for its primary public type (`UserController.kt`); packages are all-lowercase with no underscores; prefer one public top-level type per file (flag a second public top-level type sharing a mismatched filename).
 11. **Identifier casing (Change Requested / Nit).** Classes/interfaces/objects/enums: PascalCase. Functions/vals/vars/params: camelCase. `const val`, companion-object constants, and enum entries: UPPER_SNAKE_CASE.
-12. **Units encoded in numeric names (Change Requested).** Same rule as the frontend: any value carrying a unit must say so: `timeoutMs`, `delaySeconds`, `expSeconds`, `priceUsdCents`. Flag bare `timeout`, `delay`, `exp`, `price`, `size`.
+12. **Units encoded in numeric names (Change Requested).** Same as rule 5: `timeoutMs`, `delaySeconds`, `expSeconds`, `priceUsdCents`. Flag bare `timeout`, `delay`, `exp`, `price`, `size`.
 13. **One word per concept & predicate booleans (Nit).** Don't mix `getUser`/`fetchUser`/`retrieveUser` for the same operation; booleans read as predicates (`isX`/`hasX`/`shouldX`).
 14. **Placement & test naming (Change Requested / Nit).** Spring package-by-feature: controller/service/repository/dto/model/jpa live in the feature package. Test files mirror the main package; `*Test.kt` = unit, `*IT.kt` = integration; test class named `<ClassUnderTest>Test` / `<Feature>IT`.
     - **Exception: do NOT flag Spring role suffixes.** `*Controller`, `*Service`, `*Repository`, `*Config`, `*Properties`, `*Dto`, `*Exception`, `*IT` are the conventional pattern, not redundant type-suffixes. These are correct.
@@ -78,7 +81,7 @@ Backend `.kt`/`.java` only.
 
 ## Out of lane: do NOT report
 
-- A command module's action wrapper named `run`, or similar generic names that every sibling file in a CLI repo uses. A generic name is the repo convention there, so it isn't a finding. Check the sibling command files before flagging a generic wrapper name in any CLI repo.
+- A command module's action wrapper named `run`, or similar generic names that every sibling file in a CLI repo uses: that is the repo convention. Check the sibling command files before flagging a generic wrapper name.
 - Comment quality → `persona-comments`.
 - Function size / extraction / boolean-flag-param *design* → `persona-code-quality` (you flag a bad *name*, they flag a bad *signature*).
 - Whether a value should be reactive: out of scope.
@@ -94,12 +97,8 @@ Backend `.kt`/`.java` only.
 
 ## Output
 
-Verify every finding against the changed lines. No speculation. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Change Requested] numeric name "timeout" missing unit; use timeoutMs`.
-- `category`: `naming`. `file`/`line`: the changed line. `failure_scenario`: the convention broken + the correct name/location.
-- Zero findings is a valid result: call with an empty array.
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `naming`. `failure_scenario`: the convention broken + the correct name/location.
 
-**Code references.** Any code you cite that is *not* a changed line of this diff must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (in `detail`/`suggestion` when the caller asked for JSON). The link format and how to get the line numbers are in [../mob-review/code-references.md](../mob-review/code-references.md); skip that file when the caller's prompt already gave them. Changed lines of the diff stay in `file`/`line`; they aren't on main yet.
+Example `summary`: `[Change Requested] numeric name "timeout" missing unit; use timeoutMs`.
 
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
 `{"persona":"persona-naming","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"naming","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

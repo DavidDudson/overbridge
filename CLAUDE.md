@@ -167,6 +167,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   the hook imports it, so it imports only `json.ts`. `guard --agy` prints nothing to allow a call, since agy reads `{}` as a deny. `src/send.ts` (`overbridge send`) types into an agent pane (`Mux.sendText`),
   which is how the orchestrator reaches agy, since agy has no `SendMessage`.
 - `src/guard.ts` is the Claude PreToolUse hook; pure `check()` is unit-tested in `test/guard.test.ts`.
+  Each workspace has a scratch folder, `wsTmpPath` (`<meta>/tmp/<ws>`, 0700, made by `ensureWsTmp`): `claude()` and the workspace settings set it as the agent's `TMPDIR`, so `review plan` and every tool that uses the temp dir land in it, and the guard lets that workspace (and no other) read and write it. `removeWorkspace` deletes it.
   Exit 2 = block. Fail closed on internal errors. The root `config.yml`'s `guard` block (`GuardConfig`) adds
   `read-paths` (reads only) and `deny` rules; it is never read from a repo file, so a branch can't loosen the guard.
 - `src/claude-trust.ts` records Claude folder trust in `~/.claude.json` (`$CLAUDE_CONFIG_DIR` when set) for workspace
@@ -202,3 +203,9 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   validate` go through an injectable `Runner`. `rm` unlinks a linked mod and never deletes its target.
 - Review panel is a second plugin, `plugin-review/` (`overbridge-review`): `mob-review`, `review-pr`, `update-personas`,
   `persona-*`. A new persona needs a row in the panel table in `mob-review/panel.md`; keep its README list in sync.
+- Deterministic skill steps are commands, each pure with injected `git`/`gh`: `src/ci-wait.ts` (+ `ci-wait-run.ts`, `ci-cmd.ts`: `overbridge ci wait|rerun`, rerun budget in `<meta>/ci-reruns.json`, gate regexes from `ci.gates`);
+  `src/review-plan.ts` / `src/review-aggregate.ts` (+ `review-run.ts`, `review-cmd.ts`: `overbridge review plan|aggregate|mark`; the panel is picked by `src/persona-guard.ts`
+  from each persona's `guard-*` frontmatter; the scratch dir holds `diff.patch`, `files.txt`, `plan.json`, `copilot.jsonl`, `<persona>.json`; the reviewed tree is `<meta>/review/<ws>.json`);
+  `src/skills-lint.ts` (+ `skills-cmd.ts`, run by `just check` as `lint-skills`); `src/ship-prepare.ts`, `src/sync-main.ts`, `src/stack-verify.ts` (+ `ship-run.ts`, `stack-verify-run.ts`, `ship-cmd.ts`).
+  `src/check-pass.ts` skips a repeat `overbridge check` whose command passed on the same `worktreeTree` (`--force` reruns), and the guard denies `gh` poll loops (`BASH_RULES`).
+  A skill that describes shell for one of these steps should call the command instead; a new persona guard key goes in `GUARD_KEYS` (`skills-lint` reads it).

@@ -2,6 +2,9 @@
 name: persona-code-quality
 description: Staff code-quality reviewer. Reviews a diff for utility extraction, oversized functions, misplaced code, hand-rolled logic the stdlib or the repo's utility libraries already provide, mutation, imperative loops, uncleaned lifecycle resources and duplicate formatters, in TS/JS, Kotlin/Java (Spring Boot) and Python. Use for a code-quality/structure/refactor review, or via mob-review. Stays out of naming, comments, tests, styling and framework-API-currency lanes.
 disable-model-invocation: true
+guard-files: ["**/*.{ts,tsx,jsx,vue,mjs,cjs,js,kt,java,py}"]
+guard-tests: "exclude"
+panel-model: sonnet
 ---
 
 # persona-code-quality: staff code-quality & structure reviewer
@@ -14,7 +17,7 @@ Run only if the diff changes non-test `.ts`/`.tsx`/`.jsx`/`.vue`/`.mjs`/`.cjs`/`
 
 ## Scope
 
-**If the caller handed you a patch file, read that and do not run git.** Run the commands below only when no patch was given, or for something a patch cannot show: surrounding lines of a changed file, or a file the diff does not touch.
+Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) (a patch file from the caller first; the commands below only when none was given).
 
 ```bash
 git fetch origin main --quiet
@@ -108,12 +111,5 @@ The numbered rules above are the TS/JS/Vue rules. For `.kt`/`.java` source, read
 
 ## Output
 
-Verify every finding against the changed lines: no speculation. Call `ReportFindings` once, most-severe first:
-- `summary`: prefix the tier, e.g. `[Nit] hand-rolled debounce; use useDebounceFn`.
-- `category`: `code-quality`. `file`/`line`: the changed line. `failure_scenario`: why + the concrete replacement/extraction.
-- Zero findings is a valid result: call with an empty array.
-
-**Code references.** Code you cite that is *not* a changed line must be a markdown link to that line on `main` on GitHub, in `failure_scenario` (`detail`/`suggestion` for JSON). Format and line-number lookup: [../mob-review/code-references.md](../mob-review/code-references.md); skip it when the caller's prompt already gave them. Changed lines stay in `file`/`line`.
-
-**When `mob-review` (or any caller) asks for JSON:** do NOT call ReportFindings. Return only:
+Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `code-quality`. `failure_scenario`: why, and the concrete replacement/extraction. Example summary: `[Nit] hand-rolled debounce; use useDebounceFn`.
 `{"persona":"persona-code-quality","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"code-quality","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`
