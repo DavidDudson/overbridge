@@ -16,7 +16,7 @@ export const CODE_MODE_ENV = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE";
  * Env that turns Code Mode on for a Claude agent, unless `inherited` (the launching shell) or a launch layer already
  * sets it; `--no-code-mode` and `agent-launch.claude.env` put `0` in the launch layer, which wins.
  */
-export const codeModeDefault = (inherited: Record<string, string | undefined> = process.env): Record<string, string> => ({ [CODE_MODE_ENV]: inherited[CODE_MODE_ENV] || "1" });
+export const codeModeDefault = (inherited: Record<string, string | undefined> = process.env) => ({ [CODE_MODE_ENV]: inherited[CODE_MODE_ENV] || "1" });
 
 /** Starts Claude Code with Claude in Chrome. */
 export const CHROME_ARG = "--chrome";

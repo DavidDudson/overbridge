@@ -737,12 +737,14 @@ function agentInvocation(ws: string, extra: string[]) {
   const args = [...launch.args, ...extra];
   const argv = isAgy ? agyArgs(args) : workspaceClaudeArgs(ws, cwd === wsDir(ws) ? scaffoldPlugins() : workspaceSettingsPath(ws), args);
   const inv = shellInvocation(only ?? "", only ? worktreePath(ws, only) : wsDir(ws), spec, argv, cwd);
+  // Code Mode is a Claude Code setting; the launch layers and the shell's env override this default
+  const agentEnv: Record<string, string> = isAgy ? {} : codeModeDefault();
   mkdirSync(dirname(agentShellFile(ws)), { recursive: true });
 
   if (spec && only) writeFileSync(agentShellFile(ws), only);
   else rmSync(agentShellFile(ws), { force: true });
 
-  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...(isAgy ? {} : codeModeDefault()), ...inv.env, ...launch.env, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root() } };
+  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...agentEnv, ...inv.env, ...launch.env, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root() } };
 }
 
 /**
