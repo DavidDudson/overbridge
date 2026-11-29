@@ -987,24 +987,44 @@ Each workspace keeps a history of where its time went, in `.overbridge/history/<
 then cut to the newest half). Two things write it:
 
 - The Claude hooks (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `Stop`,
-  `SessionEnd`) record the event, the tool name and, for Bash, a class (`test`, `lint`, `build`, `typecheck`,
-  `format`, `git`, `other`). Prompts and command text are never stored.
+  `SessionEnd`) record the event, the tool name, the session id and, for Bash, a class (`test`, `lint`, `build`, `typecheck`,
+  `format`, `git`, `other`). Prompts and command text are never stored. When a turn stops, the hook also reads the new lines of
+  Claude's transcript and records one `usage` record for the turn: input, output, cache-write and cache-read tokens, thinking tokens,
+  API calls by model, and the context size (the last call's and the largest). Only token counts are kept, never transcript text. A
+  streamed message counts once; subagent calls count for tokens but not for the context. Turns before this existed have no usage.
 - `overbridge check` records each run: the full command line (best effort: every `NAME=value`, URL credentials and secret-looking query parameters, `Authorization`/`Bearer` values, the value of a secret-looking flag such as
   `--token` and the arguments of `-H`/`--header`/`-u user:pass` are blanked; a secret passed as a bare positional argument is kept), its leading words, its group (the task it ran: `nix develop --command just check` is `check`), its class,
   queue time, run time and exit code (including 124, 137, 75). The tab and reports show the group; the full command is kept.
 
 `overbridge history` (flags: `--ws`, `--hours`, `--by repo`, `--json`) folds that into time totals: turn time split into model,
-tool and permission-prompt time, time waiting on the user (a gap over 30 minutes counts as away), and the checks by
-group. Shares are exact, to one decimal (`12.4%`). `--by repo` totals the check runs of every workspace per repo.
+tool time, time **blocked on the user** and **idle** time, and the checks by group. Blocked is the agent unable to go on: a
+permission or elicitation prompt (`permission`, from the prompt to the tool running) or an `AskUserQuestion`/`ExitPlanMode` call
+(`question`, the whole call). Idle is the turn having ended with nothing running until someone sends more (Stop to the next prompt);
+a gap over 30 minutes is `away`, not idle. `--json` keeps `userMs` (= `idleMs`) and `permissionMs` for older readers, and adds `blockedMs`,
+`questionMs`, `idleMs`, tool calls per turn (`toolCalls`, `maxCallsPerTurn`, `toolFailures`), `interrupted` turns and `tokens`
+(input, output, cache write and read, hit rate = cache read / all input, context mean and peak). Each workspace's text summary adds a
+`tokens` and a `context` line, and the `@perf` dashboard a Tokens section; its sessions table shows `block` and `idle`. Shares are exact, to one decimal (`12.4%`). `--by repo` totals the check runs of every workspace per repo.
 Claude's Bash calls keep their command label (the program and, for task runners and tools with subcommands, the task such as `bun test`; every other word is dropped) and Skill calls their skill name, so history can say which commands were slow and which skills ran. `--by commands` lists every Bash and check command (kind, runs, total, mean, worst, failures) and `--by total` adds every workspace together.
 The `@perf` orchestration tab (`overbridge perf`) has three views, switched with `v`: the **dashboard** (home: sessions, turns, where Claude's time went, time in each tool, Bash by kind, checks, skills and the slowest commands across every workspace; `j`/`k` scroll, `g`/`G` jump), **sessions** (below) and **commands** (every Bash and check command with its kind, runs, total, mean and worst time; `f` filters Bash or check, `s` orders by total, runs, worst or mean). Sessions shows the same per workspace, busiest first: turns, time in
 turns, the model, tool, permission and user shares, and the check count and time, with the selected workspace's
-slowest tools and check groups below. `b` switches to one row per repo (check runs, run time, queue wait, failures, and
+slowest tools and check groups below, then its waits (blocked on the user by prompts and questions, idle, away, tool calls per turn) and its tokens (input, output, cache write and read, hit rate, mean and peak context). `b` switches to one row per repo (check runs, run time, queue wait, failures, and
 for the selected repo each group's share of its check time and the full command of the slowest). `j`/`k` move, `w`
 cycles the window (1h, 24h, 7d, all), `r` reloads; it reloads itself every 5 seconds. `overbridge serve` builds every
 window and both groupings into `.overbridge/perf.json` (`POST /refresh/perf`, rebuilt at most every 5 seconds); the tab
 reads that file while it is under 30 seconds old and computes the views itself otherwise, so it works with no server.
-The `perf-recommend` skill reads this history and recommends where to get time back. The store sits behind the `HistoryStore` interface in `src/history.ts`, so a long-running server can take it over.
+The `perf-recommend` skill reads this history and recommends where to get time back.
+
+#### Stats export
+
+`overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the history as JSON lines for the analysis repo (default
+`.overbridge/export/overbridge-stats.jsonl`, `--out -` for stdout; `--offline` makes no `gh` calls, `--full-commands` keeps whole check command lines). The first line is a manifest with `overbridge_export_version`.
+Then, per workspace session, one OTLP/JSON trace request: a span per turn (OpenTelemetry GenAI `invoke_agent`, with token usage,
+context size and the working/blocked split), a child span per tool call (`execute_tool`) and per wait on the user
+(`overbridge.wait`, kind `blocked_permission`, `blocked_question`, `idle` or `away`). Per `overbridge check` run it writes one
+[CTRF](https://ctrf.io) report. Each workspace's trace carries its links: repos, branches, PR numbers, urls, states, merge times and
+stack layers, and the work items, all read from the claims and the top-panel cache and kept in `.overbridge/links/<ws>.json` so they
+outlive the workspace (a removal snapshots them, and the merge time comes from `gh pr view`, best effort). The format is versioned and
+documented in [docs/stats-export.md](docs/stats-export.md); within a version it only gains fields. The store sits behind the `HistoryStore` interface in `src/history.ts`, so a long-running server can take it over.
 
 ### Tab sidebar
 

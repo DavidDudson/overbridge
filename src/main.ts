@@ -100,7 +100,8 @@ Setup
   overbridge explore [sync <repo>|shell <repo>] the @explore tab: pick a repo, then its apps, editor and a terminal on a
                                         checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge perf                               performance pane (the @perf tab): dashboard, sessions, commands (v switches)
-  overbridge history [--ws name] [--hours n] [--by repo|commands|total] [--json]   where time went: Claude turns, tools, waiting, checks
+  overbridge history [--ws name] [--hours n] [--by repo|commands|total] [--json]   where time went: Claude turns, tools, waiting, checks, tokens
+  overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
 
 Work items (the repo's project-management provider)
   overbridge item view|from-branch|branch|assigned|create|edit   see 'overbridge item' for flags
@@ -414,6 +415,12 @@ async function main(argv: string[]): Promise<number> {
       else if (!rows.length) log("no history yet");
       else for (const row of rows) console.log(summaryLines(row).join("\n"));
       break;
+    }
+
+    case "stats": {
+      const { statsCommand } = await import("./stats-cmd");
+
+      return statsCommand(rest);
     }
 
     case "perf":

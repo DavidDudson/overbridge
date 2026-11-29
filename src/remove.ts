@@ -10,6 +10,7 @@ import { defaultMux, type Mux } from "./mux";
 import { entries, switchTab } from "./sidebar";
 import { openTab, tabCommand } from "./tab";
 import { getWorkspace, isRemoving, readState, withState } from "./state";
+import { defaultLinkSources, snapshotLinks } from "./stats-links";
 import { cleanable, noUnsavedWork, readTopCache, refreshTop, sidebarLabel, snapshotTop } from "./top";
 import { errorMessage, fail, log } from "./util";
 
@@ -170,6 +171,14 @@ export async function finishRemoval(ws: string): Promise<void> {
     }
 
     await stopApps(ws);
+
+    try {
+      // the claims go with the workspace; keep its PRs and items for the stats export
+      snapshotLinks(ws, { ...defaultLinkSources(), run: undefined });
+    } catch {
+      // best effort: a removal must not fail for want of a link snapshot
+    }
+
     removeWorkspace(ws, isKill(cause));
     recordCleanup({ ws, label, atMs: Date.now(), outcome: CleanupOutcome.Removed, cause });
   } catch (e) {

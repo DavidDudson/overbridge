@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { bashLabel, claudeRecord, type ClaudeRecord, type HistoryRecord, summarize } from "../src/history";
-import { commandRows, mergeSummaries } from "../src/history-report";
+import { commandRows, formatTokens, mergeSummaries } from "../src/history-report";
+import { emptyTokens } from "../src/usage";
 import { dashboardLines, listCommands, nextView, renderCommands, renderDashboard, VIEWS } from "../src/perf-views";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
@@ -20,6 +21,34 @@ const records: HistoryRecord[] = [
   { kind: "claude", at: 20_000, event: "Stop" },
   { kind: "check", at: 30, repo: "r", command: "just check", group: "check", cls: "test", queuedMs: 100, runMs: 60_000, exit: 0 },
 ];
+
+describe("dashboard tokens and waits", () => {
+  const s = summarize([
+    { kind: "claude", at: 0, event: "UserPromptSubmit" },
+    { kind: "claude", at: 1000, event: "PreToolUse", tool: "AskUserQuestion", id: "q" },
+    { kind: "claude", at: 5000, event: "PostToolUse", tool: "AskUserQuestion", id: "q" },
+    { kind: "claude", at: 6000, event: "Stop" },
+    { kind: "usage", at: 6000, ...emptyTokens(), input: 5, output: 7, cacheCreate: 10, cacheRead: 85, calls: 2, models: { m: 2 }, lastContext: 100, peakContext: 120, sidechainCalls: 0 },
+  ]);
+
+  const text = dashboardLines(s, 1, []).map(strip).join("\n");
+
+  test("splits blocked on the user from idle and lists the tokens", () => {
+    expect(text).toContain("question");
+    expect(text).toContain("blocked on the user");
+    expect(text).toContain("Tokens");
+    expect(text).toContain("hit rate 85.0%");
+    expect(text).toContain("peak 120");
+  });
+});
+
+test.each([
+  [812, "812"],
+  [9999, "9999"],
+  [10_000, "10.0k"],
+  [999_999, "1000.0k"],
+  [1e6, "1.0M"],
+])("formatTokens(%d) is %s", (n, text) => expect(formatTokens(n)).toBe(text));
 
 describe("history labels", () => {
   test("a Bash call keeps its leading words, a Skill call its name, never arguments", () => {

@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFi
 import { join } from "node:path";
 import { isJsonObject, isJsonString, numberField, parseJson, type JsonObject, type JsonValue } from "./json";
 import { metaDir } from "./paths";
+import { addTokens, emptyTokens, type TokenTotals, type TurnUsage } from "./usage";
 
 /**
  * What each workspace's agent and checks spent their time on. Events are appended by the agent hook and by
@@ -219,6 +220,20 @@ export interface ClaudeRecord {
   cls?: CommandClass;
   /** What the call ran, for display: `bashLabel` of a Bash command (a program and at most a subcommand), the name of a Skill. */
   label?: string;
+  /** Claude's session id, on `SessionStart`, `UserPromptSubmit` and `Stop`: what ties a turn to its transcript and its export. */
+  session?: string;
+  /** A `Notification`'s type (`permission_prompt`, `elicitation_dialog`, `idle_prompt`): what it waits on. */
+  ntype?: string;
+}
+
+/**
+ * What one turn cost in tokens, read from Claude's transcript when the turn stopped (`takeUsage`). Written right
+ * after the turn's `Stop`. A turn that was interrupted fires no `Stop`, so its calls land in the next turn's record.
+ */
+export interface UsageRecord extends TurnUsage {
+  kind: "usage";
+  /** Epoch ms: the `Stop` it belongs to. */
+  at: number;
 }
 
 export interface CheckRecord {
@@ -242,7 +257,7 @@ export interface CheckRecord {
   killed?: true;
 }
 
-export type HistoryRecord = ClaudeRecord | CheckRecord;
+export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord;
 
 export interface HistoryStore {
   append(ws: string, record: HistoryRecord): void;
@@ -259,7 +274,7 @@ const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
 const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check");
+  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage");
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -323,6 +338,9 @@ export interface HookPayload {
   tool_name?: string;
   tool_use_id?: string;
   tool_input?: JsonObject;
+  session_id?: string;
+  transcript_path?: string;
+  notification_type?: string;
 }
 
 /** The record for a Claude hook payload, or undefined for an event that is not recorded. */
@@ -345,6 +363,10 @@ export function claudeRecord(input: HookPayload, at = Date.now()): ClaudeRecord 
   if (command !== undefined) record.cls = bashClass(command);
 
   if (label) record.label = label;
+
+  if ((event === "SessionStart" || event === "UserPromptSubmit" || event === "Stop") && input.session_id) record.session = input.session_id;
+
+  if (event === "Notification" && input.notification_type) record.ntype = input.notification_type;
 
   return record;
 }
@@ -439,22 +461,60 @@ export interface CommandTally extends Tally {
   maxMs: number;
 }
 
+/** Token totals for a summary, with the context sizes of its turns. */
+export interface SummaryTokens extends TokenTotals {
+  /** Turns that have a usage record; older history has none. */
+  turns: number;
+  /** The largest context any turn reached, and the sum of each turn's last-call context (divide by `turns` for the mean). */
+  peakContext: number;
+  contextSum: number;
+  /** Calls made by subagents, a part of `calls`. */
+  sidechainCalls: number;
+  /** API calls by model. */
+  models: Record<string, number>;
+}
+
+export const emptySummaryTokens = (): SummaryTokens => ({ ...emptyTokens(), turns: 0, peakContext: 0, contextSum: 0, sidechainCalls: 0, models: {} });
+
+/** The tools that put a question or a plan to the user and wait: their whole call is time blocked on the user. */
+export /** Notification types that ask the user for something: a permission prompt or an elicitation dialog. */
+const BLOCKING_NOTICES = ["permission_prompt", "elicitation_dialog"];
+
+const QUESTION_TOOLS: readonly string[] = ["AskUserQuestion", "ExitPlanMode"];
+
 export interface Summary {
   /** `SessionStart` events: a resume, clear or compaction starts one too. */
   sessions: number;
   turns: number;
   /** Prompt to stop, summed. */
   turnMs: number;
-  /** Turn time not spent in a tool or at a permission prompt. */
+  /** Turn time not spent in a tool or blocked on the user. */
   modelMs: number;
-  /** Tool time, apart from permission waits. */
+  /** Tool time, apart from the time blocked on the user. */
   toolMs: number;
-  /** Notification to the tool running, inside a turn. */
+  /** Blocked on the user, kind 1: a permission or elicitation prompt, from the notification to the tool running. */
   permissionMs: number;
-  /** Stop to the next prompt, when the gap is at most `awayAfterMs`. */
+  /** Permission and elicitation prompts raised. */
+  permissions: number;
+  /** Blocked on the user, kind 2: an `AskUserQuestion` or plan approval, the whole call. */
+  questionMs: number;
+  /** Questions asked through `QUESTION_TOOLS`. */
+  questions: number;
+  /** Blocked on the user, either kind: `permissionMs + questionMs`. The agent could not go on. */
+  blockedMs: number;
+  /** Idle: the turn ended and nothing is running until someone sends more. Stop to the next prompt, when the gap is at most `awayAfterMs`. */
+  idleMs: number;
+  /** The same as `idleMs`, kept under its first name for readers of older summaries (and the perf cache). */
   userMs: number;
   /** Gaps between turns longer than `awayAfterMs`: the user left. */
   awayMs: number;
+  /** Tool calls in finished turns, and the most in one turn. */
+  toolCalls: number;
+  maxCallsPerTurn: number;
+  /** Tool calls that failed or were denied (`PostToolUseFailure`), in finished turns. */
+  toolFailures: number;
+  /** Turns cut short: a prompt arrived while the previous turn had not stopped. */
+  interrupted: number;
   tools: Record<string, Tally>;
   /** Bash tool time by command class. */
   bash: Partial<Record<CommandClass, Tally>>;
@@ -466,10 +526,14 @@ export interface Summary {
   checks: Partial<Record<CommandClass, Tally & { failed: number; queuedMs: number }>>;
   /** `overbridge check` runs by group (`check`, `lint`): what the user can optimise. */
   groups: Record<string, GroupTally>;
+  tokens: SummaryTokens;
 }
 
 /** A summary with nothing in it. */
-export const emptySummary = (): Summary => ({ sessions: 0, turns: 0, turnMs: 0, modelMs: 0, toolMs: 0, permissionMs: 0, userMs: 0, awayMs: 0, tools: {}, bash: {}, commands: {}, skills: {}, checks: {}, groups: {} });
+export const emptySummary = (): Summary => ({
+  sessions: 0, turns: 0, turnMs: 0, modelMs: 0, toolMs: 0, permissionMs: 0, permissions: 0, questionMs: 0, questions: 0, blockedMs: 0, idleMs: 0, userMs: 0, awayMs: 0,
+  toolCalls: 0, maxCallsPerTurn: 0, toolFailures: 0, interrupted: 0, tools: {}, bash: {}, commands: {}, skills: {}, checks: {}, groups: {}, tokens: emptySummaryTokens(),
+});
 
 const addTally = <T extends Tally>(into: Partial<Record<string, T>>, key: string, t: T, join: (a: T, b: T) => T) => {
   const prev = into[key];
@@ -477,6 +541,18 @@ const addTally = <T extends Tally>(into: Partial<Record<string, T>>, key: string
 };
 
 const plus = (a: Tally, b: Tally) => ({ count: a.count + b.count, ms: a.ms + b.ms });
+
+/** Add `t` into `into`; a summary from before tokens were kept has none. */
+function addSummaryTokens(into: SummaryTokens, t: SummaryTokens | undefined) {
+  if (!t) return;
+  addTokens(into, t);
+  into.turns += t.turns;
+  into.contextSum += t.contextSum;
+  into.sidechainCalls += t.sidechainCalls;
+  into.peakContext = Math.max(into.peakContext, t.peakContext);
+
+  for (const [m, n] of Object.entries(t.models)) into.models[m] = (into.models[m] ?? 0) + n;
+}
 
 /** Sum summaries into one: the dashboard over every workspace. Tool time adds across workspaces, which run side by side. */
 export function mergeSummaries(list: readonly Summary[]): Summary {
@@ -489,8 +565,18 @@ export function mergeSummaries(list: readonly Summary[]): Summary {
     out.modelMs += s.modelMs;
     out.toolMs += s.toolMs;
     out.permissionMs += s.permissionMs;
+    out.permissions += s.permissions ?? 0;
+    out.questionMs += s.questionMs ?? 0;
+    out.questions += s.questions ?? 0;
+    out.blockedMs += s.blockedMs ?? 0;
+    out.idleMs += s.idleMs ?? s.userMs;
     out.userMs += s.userMs;
     out.awayMs += s.awayMs;
+    out.toolCalls += s.toolCalls ?? 0;
+    out.maxCallsPerTurn = Math.max(out.maxCallsPerTurn, s.maxCallsPerTurn ?? 0);
+    out.toolFailures += s.toolFailures ?? 0;
+    out.interrupted += s.interrupted ?? 0;
+    addSummaryTokens(out.tokens, s.tokens);
 
     for (const [k, t] of Object.entries(s.tools)) addTally(out.tools, k, t, plus);
 
@@ -522,7 +608,7 @@ function unionMs(spans: [number, number][]): number {
   let total = 0;
   let end = -Infinity;
 
-  for (const [from, to] of spans.sort((a, b) => a[0] - b[0])) {
+  for (const [from, to] of [...spans].sort((a, b) => a[0] - b[0])) {
     if (to <= end) continue;
     total += to - Math.max(from, end);
     end = to;
@@ -531,12 +617,79 @@ function unionMs(spans: [number, number][]): number {
   return total;
 }
 
-/** Fold a workspace's records into time totals. Records need not be sorted. */
-export function summarize(records: readonly HistoryRecord[], awayAfterMs = AWAY_AFTER_MS): Summary {
+/** What the user was being waited on for, or why nothing ran. */
+export const WaitKind = { Permission: "permission", Question: "question", Idle: "idle", Away: "away" } as const;
+
+export type WaitKind = (typeof WaitKind)[keyof typeof WaitKind];
+
+/** An interval with nothing running for want of the user: `permission` and `question` block a turn; `idle` and `away` are the gap before it. */
+export interface WaitSpan {
+  kind: WaitKind;
+  start: number;
+  end: number;
+  /** The tool the prompt was for. */
+  tool?: string;
+}
+
+/** One tool call in a turn. */
+export interface ToolSpan {
+  tool: string;
+  start: number;
+  end: number;
+  failed: boolean;
+  cls?: CommandClass;
+  label?: string;
+}
+
+/** One finished turn: prompt to stop. */
+export interface TurnRow {
+  /** 1-based, among the workspace's finished turns in the window. */
+  index: number;
+  session?: string;
+  start: number;
+  end: number;
+  durationMs: number;
+  /** Tool time (calls overlapping count once), apart from the time blocked on the user. */
+  toolMs: number;
+  permissionMs: number;
+  questionMs: number;
+  /** Duration not spent in a tool or blocked on the user. */
+  workingMs: number;
+  calls: ToolSpan[];
+  /** Waits inside the turn. */
+  waits: WaitSpan[];
+  /** The gap between the previous stop and this prompt, `idle` or `away`; none for a session's first turn. */
+  before?: WaitSpan;
+  usage?: UsageRecord;
+}
+
+/** What one turn has gathered so far. */
+interface TurnAcc {
+  calls: ToolSpan[];
+  waits: WaitSpan[];
+  spans: [number, number][];
+  permissionMs: number;
+  questionMs: number;
+}
+
+const freshTurn = (): TurnAcc => ({ calls: [], waits: [], spans: [], permissionMs: 0, questionMs: 0 });
+
+/** A workspace's records, folded. */
+export interface Folded {
+  summary: Summary;
+  turns: TurnRow[];
+}
+
+/** A workspace's records folded into time totals and its turns. Records need not be sorted. */
+export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWAY_AFTER_MS): Folded {
   const s = emptySummary();
+  const turns: TurnRow[] = [];
   let turnStart: number | undefined;
   let lastStop: number | undefined;
   let notifiedAt: number | undefined;
+  let session: string | undefined;
+  let before: WaitSpan | undefined;
+  let cur = freshTurn();
   const open = new Map<string, OpenCall>();
   // parallel tool calls overlap, so tool time is the union of the intervals, not their sum
   const spans: [number, number][] = [];
@@ -549,31 +702,56 @@ export function summarize(records: readonly HistoryRecord[], awayAfterMs = AWAY_
       continue;
     }
 
+    if (r.kind === "usage") {
+      const last = turns[turns.length - 1];
+
+      // written right after the Stop it belongs to
+      if (last && !last.usage && r.at >= last.end) last.usage = r;
+      const t = s.tokens;
+      addTokens(t, r);
+      t.turns++;
+      t.contextSum += r.lastContext;
+      t.peakContext = Math.max(t.peakContext, r.peakContext);
+      t.sidechainCalls += r.sidechainCalls;
+
+      for (const [m, n] of Object.entries(r.models)) t.models[m] = (t.models[m] ?? 0) + n;
+      continue;
+    }
+
     switch (r.event) {
       case "SessionStart":
       case "SessionEnd":
         if (r.event === "SessionStart") s.sessions++;
-        turnStart = lastStop = notifiedAt = undefined;
+        turnStart = lastStop = notifiedAt = before = undefined;
+        session = r.session ?? session;
         open.clear();
         break;
       case "UserPromptSubmit":
+        before = undefined;
+
+        if (turnStart !== undefined) s.interrupted++;
+
         if (lastStop !== undefined) {
           const gap = r.at - lastStop;
 
-          if (gap <= awayAfterMs) s.userMs += gap;
+          if (gap <= awayAfterMs) s.idleMs += gap;
           else s.awayMs += gap;
+          before = { kind: gap <= awayAfterMs ? WaitKind.Idle : WaitKind.Away, start: lastStop, end: r.at };
         }
 
         turnStart = r.at;
+        session = r.session ?? session;
         lastStop = notifiedAt = undefined;
+        cur = freshTurn();
         open.clear();
         break;
       case "PreToolUse":
         if (turnStart !== undefined && r.id) open.set(r.id, openCall(r));
         break;
       case "Notification":
-        // an idle notification after the turn ended waits on nobody
-        if (turnStart !== undefined && notifiedAt === undefined) notifiedAt = r.at;
+        // only a prompt for the user is a wait (an idle or auth notice is not), and none after the turn ended
+        if (turnStart !== undefined && notifiedAt === undefined && (r.ntype === undefined || BLOCKING_NOTICES.includes(r.ntype))) notifiedAt = r.at;
+
         break;
       case "PostToolUse":
       case "PostToolUseFailure": {
@@ -581,19 +759,48 @@ export function summarize(records: readonly HistoryRecord[], awayAfterMs = AWAY_
 
         if (!started || r.id === undefined) break;
         open.delete(r.id);
+        const failed = r.event === "PostToolUseFailure";
+        const call: ToolSpan = { tool: started.tool, start: started.at, end: r.at, failed };
+
+        if (started.cls) call.cls = started.cls;
+
+        if (started.label) call.label = started.label;
+        cur.calls.push(call);
+
+        if (QUESTION_TOOLS.includes(started.tool)) {
+          // the whole call is the user answering; a prompt raised inside it is the same wait
+          const ms = Math.max(0, r.at - started.at);
+          notifiedAt = undefined;
+          s.questionMs += ms;
+          s.questions++;
+          cur.questionMs += ms;
+          cur.waits.push({ kind: WaitKind.Question, start: started.at, end: r.at, tool: started.tool });
+          s.tools[started.tool] = bump(s.tools[started.tool], 0);
+          break;
+        }
+
         // a permission prompt raised during this call is time waiting on the user, not in the tool
-        const wait = notifiedAt !== undefined && notifiedAt >= started.at ? r.at - notifiedAt : 0;
+        const raised = notifiedAt !== undefined && notifiedAt >= started.at;
+        const wait = raised ? r.at - notifiedAt! : 0;
+
+        if (raised) {
+          s.permissions++;
+          s.permissionMs += wait;
+          cur.permissionMs += wait;
+          cur.waits.push({ kind: WaitKind.Permission, start: notifiedAt!, end: r.at, tool: started.tool });
+        }
+
         notifiedAt = undefined;
         const ms = Math.max(0, r.at - started.at - wait);
-        s.permissionMs += wait;
         spans.push([started.at, started.at + ms]);
+        cur.spans.push([started.at, started.at + ms]);
         s.tools[started.tool] = bump(s.tools[started.tool], ms);
 
         if (started.cls) {
           s.bash[started.cls] = bump(s.bash[started.cls], ms);
           const key = started.label ?? `(${started.cls})`;
           const prev = s.commands[key];
-          s.commands[key] = { ...bump(prev, ms), cls: started.cls, failed: (prev?.failed ?? 0) + (r.event === "PostToolUseFailure" ? 1 : 0), maxMs: Math.max(prev?.maxMs ?? 0, ms) };
+          s.commands[key] = { ...bump(prev, ms), cls: started.cls, failed: (prev?.failed ?? 0) + (failed ? 1 : 0), maxMs: Math.max(prev?.maxMs ?? 0, ms) };
         }
 
         if (started.tool === "Skill" && started.label) s.skills[started.label] = bump(s.skills[started.label], ms);
@@ -602,19 +809,49 @@ export function summarize(records: readonly HistoryRecord[], awayAfterMs = AWAY_
 
       case "Stop":
         if (turnStart !== undefined) {
+          const durationMs = r.at - turnStart;
+          const toolMs = unionMs(cur.spans);
           s.turns++;
-          s.turnMs += r.at - turnStart;
+          s.turnMs += durationMs;
           lastStop = r.at;
+          s.toolCalls += cur.calls.length;
+          s.maxCallsPerTurn = Math.max(s.maxCallsPerTurn, cur.calls.length);
+          s.toolFailures += cur.calls.filter((c) => c.failed).length;
+
+          const row: TurnRow = {
+            index: turns.length + 1,
+            start: turnStart,
+            end: r.at,
+            durationMs,
+            toolMs,
+            permissionMs: cur.permissionMs,
+            questionMs: cur.questionMs,
+            workingMs: Math.max(0, durationMs - toolMs - cur.permissionMs - cur.questionMs),
+            calls: cur.calls,
+            waits: cur.waits,
+          };
+
+          const sid = r.session ?? session;
+
+          if (sid) row.session = sid;
+
+          if (before) row.before = before;
+          turns.push(row);
         }
 
-        turnStart = notifiedAt = undefined;
+        turnStart = notifiedAt = before = undefined;
         open.clear();
         break;
     }
   }
 
   s.toolMs = unionMs(spans);
-  s.modelMs = Math.max(0, s.turnMs - s.toolMs - s.permissionMs);
+  s.blockedMs = s.permissionMs + s.questionMs;
+  s.userMs = s.idleMs;
+  s.modelMs = Math.max(0, s.turnMs - s.toolMs - s.blockedMs);
 
-  return s;
+  return { summary: s, turns };
 }
+
+/** Fold a workspace's records into time totals. Records need not be sorted. */
+export const summarize = (records: readonly HistoryRecord[], awayAfterMs = AWAY_AFTER_MS): Summary => foldHistory(records, awayAfterMs).summary;

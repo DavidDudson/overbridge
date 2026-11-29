@@ -1,10 +1,13 @@
 import { Action, Keyset, legendOf } from "./keys";
 import type { Summary, Tally } from "./history";
-import { activeMs, checkTotals, type CommandRow, duration, pct, percent, topGroups } from "./history-report";
+import { activeMs, checkTotals, type CommandRow, duration, pct, percent, tokenLines, topGroups } from "./history-report";
 import { bold, boxBottom, boxRow, boxTop, colorize, dim, fit, inverse } from "./term";
 
 /** Rows a list view's frame uses besides its body. */
 export const VIEW_CHROME = 7;
+
+/** The workspace table has one detail row more than the other views (the waits, apart from tokens). */
+export const SESSIONS_CHROME = VIEW_CHROME + 1;
 
 /** Rows the dashboard frame uses besides its body: top border, legend, bottom border. */
 const DASHBOARD_CHROME = 3;
@@ -48,11 +51,21 @@ export function dashboardLines(s: Summary, workspaces: number, commands: readonl
   lines.push("");
   lines.push(section("Where Claude's time went"));
 
-  for (const [name, ms] of [["model", s.modelMs], ["tools", s.toolMs], ["permission", s.permissionMs], ["user", s.userMs]] as const) {
+  for (const [name, ms] of [["model", s.modelMs], ["tools", s.toolMs], ["permission", s.permissionMs], ["question", s.questionMs], ["idle", s.idleMs]] as const) {
     lines.push(`  ${name.padEnd(11)} ${bar(ms, active)} ${pct(ms, active).padStart(6)} ${duration(ms).padStart(8)}`);
   }
 
+  lines.push(dim(`  blocked on the user: permission + question = ${duration(s.blockedMs)} (${s.permissions} prompt${s.permissions === 1 ? "" : "s"}, ${s.questions} question${s.questions === 1 ? "" : "s"}); idle: turn over, waiting for more work`));
+
   if (s.awayMs > 0) lines.push(dim(`  away ${duration(s.awayMs)} (gaps over 30m, not counted)`));
+  lines.push(dim(`  ${s.toolCalls} tool call${s.toolCalls === 1 ? "" : "s"}, ${s.turns ? (s.toolCalls / s.turns).toFixed(1) : "0"} per turn, most ${s.maxCallsPerTurn} in one turn`));
+
+  if (s.tokens.calls) {
+    lines.push("");
+    lines.push(section("Tokens"));
+    lines.push(...tokenLines(s));
+  }
+
   const tools = byMs(s.tools);
   const toolTotal = tools.reduce((n, [, t]) => n + t.ms, 0);
 

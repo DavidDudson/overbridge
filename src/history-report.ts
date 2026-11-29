@@ -1,3 +1,4 @@
+import { cacheHitRate } from "./usage";
 import { type CommandClass, historyStore, mergeSummaries, type HistoryStore, type RepoSummary, type Summary, summarize, summarizeRepos } from "./history";
 
 export { emptySummary, mergeSummaries } from "./history";
@@ -42,8 +43,8 @@ export function repoSummaries(store: HistoryStore = historyStore(), windowMs?: n
   return rankedRepos(summarizeRepos((only ? [only] : store.workspaces()).flatMap((ws) => store.read(ws, since))));
 }
 
-/** Time the user could be watching: Claude's own, plus waiting on the user. */
-export const activeMs = (s: Summary) => s.modelMs + s.toolMs + s.permissionMs + s.userMs;
+/** Time the user could be watching: Claude's own, plus time blocked on the user and idle between turns. */
+export const activeMs = (s: Summary) => s.modelMs + s.toolMs + s.blockedMs + s.idleMs;
 
 /** Check runs across every class. */
 export const checkTotals = (s: Summary) => Object.values(s.checks).reduce((n, c) => ({ count: n.count + (c?.count ?? 0), ms: n.ms + (c?.ms ?? 0) }), { count: 0, ms: 0 });
@@ -127,6 +128,20 @@ export function repoLines(r: RepoSummary): string[] {
   return lines;
 }
 
+/** `1.2M`, `34.5k`, `812`: a token count. */
+export const formatTokens = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${(n / 1e3).toFixed(1)}k` : String(Math.round(n)));
+
+/** Plain-text token lines: input, output, cache and context sizes. */
+export function tokenLines(s: Summary): string[] {
+  const t = s.tokens;
+  const hit = cacheHitRate(t);
+
+  return [
+    `  tokens   in ${formatTokens(t.input)}  out ${formatTokens(t.output)} (thinking ${formatTokens(t.thinking)})  cache write ${formatTokens(t.cacheCreate)}  cache read ${formatTokens(t.cacheRead)}  hit rate ${hit === undefined ? "n/a" : `${(hit * 100).toFixed(1)}%`}`,
+    `  context  mean ${formatTokens(t.turns ? t.contextSum / t.turns : 0)} per turn, peak ${formatTokens(t.peakContext)}; ${t.calls} API call${t.calls === 1 ? "" : "s"} in ${t.turns} turn${t.turns === 1 ? "" : "s"}${t.sidechainCalls ? `, ${t.sidechainCalls} by subagents` : ""}`,
+  ];
+}
+
 /** Plain-text lines for one workspace: the Claude split, then the check runs by class. */
 export function summaryLines({ ws, summary: s }: WorkspaceSummary): string[] {
   const active = activeMs(s);
@@ -135,9 +150,13 @@ export function summaryLines({ ws, summary: s }: WorkspaceSummary): string[] {
   const lines = [
     `${ws}: ${s.turns} turn${s.turns === 1 ? "" : "s"}, ${duration(s.turnMs)} in turns`,
     `  claude   model ${duration(s.modelMs)} (${pct(s.modelMs, active)})  tools ${duration(s.toolMs)} (${pct(s.toolMs, active)})  ` +
-      `permission ${duration(s.permissionMs)} (${pct(s.permissionMs, active)})  user ${duration(s.userMs)} (${pct(s.userMs, active)})` +
+      `blocked ${duration(s.blockedMs)} (${pct(s.blockedMs, active)}: permission ${duration(s.permissionMs)} ${s.permissions}×, questions ${duration(s.questionMs)} ${s.questions}×)  ` +
+      `idle ${duration(s.idleMs)} (${pct(s.idleMs, active)})` +
       (s.awayMs > 0 ? `  away ${duration(s.awayMs)}` : ""),
+    `  turns    ${s.toolCalls} tool call${s.toolCalls === 1 ? "" : "s"}, ${s.turns ? (s.toolCalls / s.turns).toFixed(1) : "0"} per turn, most ${s.maxCallsPerTurn}${s.toolFailures ? `, ${s.toolFailures} failed` : ""}${s.interrupted ? `, ${s.interrupted} interrupted turn${s.interrupted === 1 ? "" : "s"}` : ""}`,
   ];
+
+  if (s.tokens.calls) lines.push(...tokenLines(s));
 
   const tools = Object.entries(s.tools).sort(([, a], [, b]) => b.ms - a.ms);
 

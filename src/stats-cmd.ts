@@ -1,0 +1,87 @@
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { parseArgs } from "node:util";
+import { type HistoryStore, historyStore } from "./history";
+import { metaDir } from "./paths";
+import { buildExport } from "./stats-export";
+import { defaultLinkSources, readSnapshot, snapshotLinks, type WorkspaceLinks } from "./stats-links";
+import { readState } from "./state";
+import { overbridgeVersion } from "./version";
+import { OverbridgeError } from "./util";
+
+export const STATS_USAGE = "usage: overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]";
+
+/** Where `stats export` writes without `--out`. */
+export const defaultExportPath = () => join(metaDir(), "export", "overbridge-stats.jsonl");
+
+export interface StatsDeps {
+  store: HistoryStore;
+  /** The links of `ws`: read fresh while the workspace exists, else its last snapshot. */
+  links: (ws: string, offline: boolean) => WorkspaceLinks | undefined;
+  now: () => number;
+  /** Write a file by rename; `undefined` path means stdout. */
+  emit: (path: string | undefined, text: string) => void;
+  generator: string;
+}
+
+export function defaultStatsDeps(): StatsDeps {
+  return {
+    store: historyStore(),
+    links: (ws, offline) => {
+      try {
+        if (readState().workspaces[ws]) return snapshotLinks(ws, offline ? { ...defaultLinkSources(), run: undefined } : defaultLinkSources());
+      } catch {
+        // an unreadable state or a failed `gh` falls back to what was kept
+      }
+
+      return readSnapshot(ws);
+    },
+    now: Date.now,
+    emit: (path, text) => {
+      if (path === undefined) {
+        process.stdout.write(text);
+
+        return;
+      }
+
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      const tmp = `${path}.${process.pid}.tmp`;
+      writeFileSync(tmp, text, { mode: 0o600 });
+      renameSync(tmp, path);
+    },
+    generator: `overbridge ${overbridgeVersion()}`,
+  };
+}
+
+/** `overbridge stats export`. Returns the lines written, and the path (undefined for stdout) for the caller to report. */
+export function statsExport(args: string[], deps: StatsDeps = defaultStatsDeps(), outDefault = defaultExportPath()): { path?: string; lines: number } {
+  const { values, positionals } = parseArgs({ args, options: { ws: { type: "string" }, hours: { type: "string" }, out: { type: "string" }, offline: { type: "boolean" }, "full-commands": { type: "boolean" } }, allowPositionals: true, strict: true });
+
+  if (positionals.length) throw new OverbridgeError(STATS_USAGE);
+  const hours = values.hours === undefined ? undefined : Number(values.hours);
+
+  if (hours !== undefined && !(hours > 0)) throw new OverbridgeError(STATS_USAGE);
+  const now = deps.now();
+  const since = hours === undefined ? undefined : now - hours * 3600_000;
+  const known = deps.store.workspaces();
+
+  if (values.ws && !known.includes(values.ws)) throw new OverbridgeError(`no history for ${values.ws}`);
+
+  const workspaces = (values.ws ? [values.ws] : known).map((ws) => ({ ws, records: deps.store.read(ws, since ?? 0), links: deps.links(ws, values.offline === true) }));
+  const lines = buildExport({ workspaces, now, since, generator: deps.generator, fullCommands: values["full-commands"] === true });
+  const path = values.out === "-" ? undefined : (values.out ?? outDefault);
+  deps.emit(path, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
+
+  return path === undefined ? { lines: lines.length } : { path, lines: lines.length };
+}
+
+export function statsCommand(args: string[], deps?: StatsDeps): number {
+  const [sub, ...rest] = args;
+
+  if (sub !== "export") throw new OverbridgeError(STATS_USAGE);
+  const r = statsExport(rest, deps);
+
+  if (r.path) console.error(`wrote ${r.lines} lines to ${r.path}`);
+
+  return 0;
+}

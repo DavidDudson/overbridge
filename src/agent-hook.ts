@@ -8,7 +8,8 @@ import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
 import { backgroundShells } from "./bg-tasks";
 import { isJsonObject, numberField, parseJson } from "./json";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore } from "./history";
-import { envVar, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
+import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
+import { takeUsage } from "./usage";
 import { notifyRefresh } from "./server-net";
 
 /**
@@ -210,13 +211,24 @@ function startRefresh(ws: string) {
 }
 
 /** Append the event to `ws`'s history. A history fault never reaches the agent or the state recording. */
-export function recordHistory(ws: string, input: HookPayload, store: HistoryStore = historyStore(), now = Date.now()) {
+export function recordHistory(ws: string, input: HookPayload, store: HistoryStore = historyStore(), now = Date.now(), meta: string = metaDir()) {
   try {
     const record = claudeRecord(input, now);
 
     if (record) store.append(ws, record);
   } catch {
     // history is best effort
+  }
+
+  try {
+    // what the turn cost in tokens, read from the transcript lines it appended; written right after the Stop
+    if (input.hook_event_name === "Stop" && input.transcript_path) {
+      const usage = takeUsage(meta, ws, input.transcript_path);
+
+      if (usage) store.append(ws, { kind: "usage", at: now, ...usage });
+    }
+  } catch {
+    // tokens are best effort too
   }
 }
 

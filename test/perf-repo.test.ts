@@ -147,7 +147,7 @@ describe("windows and the cache", () => {
     const file = join(dir, "perf.json");
     const window = { workspaces: [], repos: [] };
     const fresh = { ...window, dashboard: summarize([]), commands: [] };
-    const bad = [{ "1h": window }, { "1h": { ...window, dashboard: null, commands: [] } }, { "1h": { ...window, dashboard: summarize([]) } }, { "1h": fresh, "24h": window }];
+    const bad = [{ "1h": window }, { "1h": { ...window, dashboard: null, commands: [] } }, { "1h": { ...window, dashboard: summarize([]) } }, { "1h": fresh, "24h": window }, { "1h": { ...fresh, dashboard: Object.fromEntries(Object.entries(fresh.dashboard).filter(([k]) => k !== "blockedMs")) } }];
 
     for (const windows of bad) {
       writeFileSync(file, JSON.stringify({ at: 1, windows }));
