@@ -128,8 +128,28 @@ export async function ciWaitMain(a: CiWaitArgs, out: (text: string) => void = (t
   return exitCodeOf(result);
 }
 
+/** How long `ci rerun` waits for GitHub to show the new attempt, so a `ci wait` right after it does not read the old failure as final. */
+export interface Settle {
+  tries: number;
+  ms: number;
+}
+
+const SETTLE: Settle = { tries: 12, ms: 5000 };
+
+async function settleRerun(target: PrChecksTarget, check: string, oldLink: string, gh: Runner, settle: Settle): Promise<void> {
+  for (let i = 0; i < settle.tries; i++) {
+    const read = await readCheckRows(target, gh);
+
+    if ("error" in read) return;
+    const row = read.rows.find((r) => r.name === check);
+
+    if (row === undefined || row.link !== oldLink || (row.bucket !== "fail" && row.bucket !== "cancel")) return;
+    await Bun.sleep(settle.ms);
+  }
+}
+
 /** `ci rerun`: rerun `check`'s failed job once, within the same budget `ci wait` uses. Resolves the exit code. */
-export async function ciRerunMain(target: PrChecksTarget, check: string, meta: string, out: (t: string) => void, gh: Runner = run): Promise<number> {
+export async function ciRerunMain(target: PrChecksTarget, check: string, meta: string, out: (t: string) => void, gh: Runner = run, settle: Settle = SETTLE): Promise<number> {
   const read = await readCheckRows(target, gh);
 
   if ("error" in read) {
@@ -155,6 +175,7 @@ export async function ciRerunMain(target: PrChecksTarget, check: string, meta: s
   }
 
   bumpRerunCount(meta, keyOf(target, check));
+  await settleRerun(target, check, row.link, gh, settle);
   out(`${JSON.stringify({ rerun: true, check, spent: spent + 1 })}\n`);
 
   return 0;

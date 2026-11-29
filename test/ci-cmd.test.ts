@@ -59,9 +59,9 @@ describe("ci rerun", () => {
     const r = runner([failed]);
     const out: string[] = [];
 
-    expect(await ciRerunMain(target, "test", meta, (t) => void out.push(t), r.run)).toBe(0);
-    expect(await ciRerunMain(target, "test", meta, (t) => void out.push(t), r.run)).toBe(0);
-    expect(await ciRerunMain(target, "test", meta, (t) => void out.push(t), r.run)).toBe(1);
+    expect(await ciRerunMain(target, "test", meta, (t) => void out.push(t), r.run, { tries: 1, ms: 0 })).toBe(0);
+    expect(await ciRerunMain(target, "test", meta, (t) => void out.push(t), r.run, { tries: 1, ms: 0 })).toBe(0);
+    expect(await ciRerunMain(target, "test", meta, (t) => void out.push(t), r.run, { tries: 1, ms: 0 })).toBe(1);
     expect(JSON.parse(out[2]!).reason).toContain("already had 2 reruns");
     expect(r.calls.filter((c) => c[2] === "rerun")).toHaveLength(2);
   });
@@ -70,7 +70,7 @@ describe("ci rerun", () => {
     const meta = mkdtempSync(join(tmpdir(), "ci-"));
     const out: string[] = [];
     const r = runner([{ ...failed, bucket: CheckBucket.Pass }]);
-    expect(await ciRerunMain(target, "test", meta, (t) => void out.push(t), r.run)).toBe(1);
+    expect(await ciRerunMain(target, "test", meta, (t) => void out.push(t), r.run, { tries: 1, ms: 0 })).toBe(1);
     expect(JSON.parse(out[0]!).reason).toContain("no failed check");
   });
 });
