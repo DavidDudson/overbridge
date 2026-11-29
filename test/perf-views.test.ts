@@ -41,6 +41,10 @@ describe("history labels", () => {
     ["./scripts/deploy prodpw", "deploy"],
     ["API_TOKEN=x cargo build --release", "cargo build"],
     ["git hunter2=1", "git"],
+    ["set -o pipefail; overbridge check app -- nx test foo | tail", "overbridge check"],
+    ["for pr in 1 2; do gh pr view $pr; done", "gh pr"],
+    ["for pr in 1 2\ndo\n  sleep 30\ndone", "sleep"],
+    ["export A=1 && just check", "just check"],
     ["", ""],
   ])("bashLabel(%s) is %s", (command, label) => expect(bashLabel(command)).toBe(label));
 

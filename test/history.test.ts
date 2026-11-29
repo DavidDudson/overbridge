@@ -3,7 +3,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordHistory } from "../src/agent-hook";
-import { type ClaudeEvent, classifyCommand, commandLabel, type CommandClass, claudeRecord, type ClaudeRecord, fileStore, type HistoryRecord, summarize } from "../src/history";
+import { bashClass, type ClaudeEvent, classifyCommand, commandLabel, type CommandClass, claudeRecord, type ClaudeRecord, fileStore, type HistoryRecord, summarize } from "../src/history";
 import { recordCheck } from "../src/check-queue";
 import { duration, summaries, summaryLines } from "../src/history-report";
 
@@ -32,6 +32,19 @@ describe("classifyCommand", () => {
     ["bun run lint && bun test", "lint"],
     ["tsc && vite build", "typecheck"],
   ])("%s is %s", (command, cls) => expect(classifyCommand(command)).toBe(cls));
+});
+
+describe("bashClass", () => {
+  test.each<[string, CommandClass]>([
+    ["sed -n 1,20p src/foo.test.ts", "other"],
+    ["rg test src", "other"],
+    ["python3 - <<'EOF'\nprint('spec')\nEOF", "other"],
+    ["ls libs/a/foo.spec.ts", "other"],
+    ["cat test/history.test.ts", "other"],
+    ["set -o pipefail; overbridge check app -- nx run app:typecheck | tail", "typecheck"],
+    ["cd x && bun test", "test"],
+    ["for p in a b; do gh pr view $p; done", "git"],
+  ])("%s is %s", (command, cls) => expect(bashClass(command)).toBe(cls));
 });
 
 describe("commandLabel", () => {
