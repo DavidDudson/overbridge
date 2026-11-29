@@ -1,6 +1,6 @@
 ## The panel
 
-Built-in personas are sibling skills (`persona-<name>`). Repo-local personas live in the repo (Step 2). A persona runs only when selected (Step 2) **and** its guard matches the diff.
+Built-in personas are sibling skills (`persona-<name>`). Repo-local personas live in the repo (Step 2). A persona runs only when selected (Step 2) **and** its guard matches the diff. The guards below are the human description: `overbridge review plan` applies them from each persona's `guard-*` frontmatter, so change both together (`overbridge skills lint` checks the row exists).
 
 | Persona skill | Reviews | Guard (runs only if…) |
 |---|---|---|
@@ -32,18 +32,9 @@ Built-in personas are sibling skills (`persona-<name>`). Repo-local personas liv
 
 `ext: panel`: run `overbridge ext mob-review panel` first (extra reviewers or personas to run).
 
-Resolve the candidate list from the repo's `overbridge.yml`, then apply guards.
+`overbridge review plan` already resolved it: `review.personas` (unset means every built-in plus every local persona), repo-local personas from `review.local-dir` (`<name>/SKILL.md` or `<name>.md`; one with a built-in's name replaces it), `review.exclude`, then each persona's guard, which lives in its own frontmatter (`guard-*` keys, see `src/persona-guard.ts`); the table above is the human description of the same guards. Launch exactly `personas`. Each entry has the `path` of its skill, its `model` and whether it is `judge`.
 
-```sh
-overbridge config get review.personas       # JSON list; non-zero exit when unset
-overbridge config get review.exclude        # JSON list, [] by default
-overbridge config get review.local-dir      # default .overbridge/personas
-```
+A `judge` persona's guard asks for a judgement the command cannot make (the changed lines must "touch a failure path", say) or has none (a local persona with no guard keys). Look at the hunks for it in `diff.patch` (grep, not a full read): when it plainly has no work, skip it and say `skipped (no <topic> in the hunks)`. In doubt, launch it; it self-guards.
 
-1. **Candidates.** `review.personas` set → exactly those names (a persona skill's name without `persona-`: `security`, `code-quality`). A name that matches no built-in and no local persona is an error: list it and stop, since a typo would silently shrink the panel. Unset → every built-in plus every local persona.
-2. **Local personas.** Look in `<local-dir>` (relative to the repo root) for `<name>/SKILL.md` or `<name>.md`, in a built-in persona's format (frontmatter, Guard, Scope, What you review, Out of lane, Severity, Output). One with a built-in's name **replaces** it. The directory may not exist.
-3. **Exclude.** Drop every name in `review.exclude`, even one named in `review.personas`.
-4. **Guards.** Match the changed-file list and diff against the guard column and launch only personas whose guard matches. This is a coarse pre-filter; each persona also self-guards and returns zero findings if out of scope. A configured persona still has to pass its guard: the config picks the panel, the diff decides who has work. A local persona's guard is its own `## Guard` section.
-
-Note which personas you skipped and why (shown in the final table), and whether the panel came from config or from guards alone.
+Add the extra personas an `ext: panel` extension names. `skipped` lists the rest, each with its reason, for the final table; `panel` says whether config or the guards alone chose the panel.
 

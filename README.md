@@ -272,6 +272,19 @@ The deterministic parts of the panel are commands, so a skill calls them and kee
 - `overbridge skills lint [plugin dir...]` checks the skill files themselves: links and `Step N` references resolve, personas
   have their sections in order, a valid guard and a row in `panel.md`. `just check` runs it.
 
+Other steps the skills used to do by hand are commands too:
+
+- `overbridge ship prepare` prints `ship-pr`'s state as one JSON blob: branch, claim, local gh stack and its base layer,
+  item, commits ahead of the base, PR, `dirty`, and `own` (the viewer is `ADMIN`).
+- `overbridge sync-main [--rebase]` is `merge-main`'s clean path. It refuses a dirty tree, the default branch, a detached HEAD,
+  a merge already in progress and a stacked branch; otherwise it fetches the default branch alone and merges (or rebases,
+  behind a `<branch>-pre-rebase-backup` ref). It stops at the first conflict, leaves it in place and lists the unmerged files,
+  and never pushes. Exit 1 on a refusal or a conflict.
+- `overbridge stack verify [--fix] [--below a,b]` lines every branch below the head of a gh stack up with origin (`create`,
+  `fast-forward` with `--fix`, `keep`, or a stop on `diverged`) and checks a push drops no origin commit, comparing patches.
+  Exit 1 when a push would not be safe.
+- `overbridge ci wait` (above) replaces the poll loops: the guard denies a `for`/`while`/`until` loop over `gh pr|api|run`.
+
 ### Skill extensions
 
 A team can add to the skills without forking them. Each skill names its extension points, called phases. At each

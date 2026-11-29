@@ -202,3 +202,9 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   validate` go through an injectable `Runner`. `rm` unlinks a linked mod and never deletes its target.
 - Review panel is a second plugin, `plugin-review/` (`overbridge-review`): `mob-review`, `review-pr`, `update-personas`,
   `persona-*`. A new persona needs a row in the panel table in `mob-review/panel.md`; keep its README list in sync.
+- Deterministic skill steps are commands, each pure with injected `git`/`gh`: `src/ci-wait.ts` (+ `ci-wait-run.ts`, `ci-cmd.ts`: `overbridge ci wait|rerun`, rerun budget in `<meta>/ci-reruns.json`, gate regexes from `ci.gates`);
+  `src/review-plan.ts` / `src/review-aggregate.ts` (+ `review-run.ts`, `review-cmd.ts`: `overbridge review plan|aggregate|mark`; the panel is picked by `src/persona-guard.ts`
+  from each persona's `guard-*` frontmatter; the scratch dir holds `diff.patch`, `files.txt`, `plan.json`, `copilot.jsonl`, `<persona>.json`; the reviewed tree is `<meta>/review/<ws>.json`);
+  `src/skills-lint.ts` (+ `skills-cmd.ts`, run by `just check` as `lint-skills`); `src/ship-prepare.ts`, `src/sync-main.ts`, `src/stack-verify.ts` (+ `ship-run.ts`, `stack-verify-run.ts`, `ship-cmd.ts`).
+  `src/check-pass.ts` skips a repeat `overbridge check` whose command passed on the same `worktreeTree` (`--force` reruns), and the guard denies `gh` poll loops (`BASH_RULES`).
+  A skill that describes shell for one of these steps should call the command instead; a new persona guard key goes in `GUARD_KEYS` (`skills-lint` reads it).

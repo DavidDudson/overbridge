@@ -23,53 +23,31 @@ gh stack rebase     # rebase the whole stack on the latest default branch
 gh stack push       # push every layer with a lease
 ```
 
-Before any of those writes, line the lower layers up with origin. A stale local copy of a lower layer gets
-force-pushed over origin and GitHub closes its PR. For each lower layer, `git fetch origin <layer>` and compare
-`git rev-parse <layer> origin/<layer>`. If origin is ahead, update the local layer first.
+Before any of those writes, run `overbridge stack verify --fix`: a stale local copy of a lower layer gets force-pushed over origin and GitHub closes its PR. It lines each lower layer up with origin and stops on a divergence (`ship-pr`'s `stacked.md` has the detail).
 
-## 1. Pre-flight
+## 1. Sync
 
 ```sh
-git status                      # clean tree, or finish the merge/rebase already in progress
-git branch --show-current       # not the default branch
-git config rerere.enabled true  # reuse a resolution if the same conflict recurs
+overbridge sync-main              # merge (the default)
+overbridge sync-main --rebase     # rebase, behind a <branch>-pre-rebase-backup ref
 ```
 
-Rebase only: `ls "$(git rev-parse --git-dir)"/rebase-merge "$(git rev-parse --git-dir)"/rebase-apply 2>/dev/null`
-(one running: finish or abort it first), then
-`git branch -f "$(git branch --show-current)-pre-rebase-backup" HEAD`, the way back if it goes wrong.
+It prints JSON and never pushes. It refuses (exit 1, `status: "refused"`, with a `reason`) on a dirty tree, the default branch, a detached HEAD, a merge or rebase already in progress, and a branch in a stack. Otherwise it enables `rerere`, fetches the default branch on its own (a multi-ref fetch aborts when any ref is gone, and leaves `origin/<default>` stale without saying so) and:
 
-## 2. Fetch and look
+- `current`: nothing new on the default branch. Say so and stop.
+- `merged` / `rebased`: clean. Go to step 3.
+- `conflict` (exit 1): stopped at the first conflict, left in place, with the unmerged `files`. Go to step 2. A rebase stops at each conflicting commit; resolve, `git rebase --continue`.
 
-Fetch the default branch on its own. A multi-ref fetch aborts if any ref is gone (a branch deleted after its
-PR merged) and leaves `origin/<default>` stale without saying so.
-
-```sh
-git fetch origin <default>
-git log --oneline HEAD..origin/<default>        # new there; empty means nothing to do
-git log --oneline origin/<default>..HEAD        # what this branch adds
-```
-
-**Rebase only, branch built on a merged branch.** If `origin/<default>..HEAD` lists commits you did not write,
-the branch was stacked on another one. If that branch has since merged (especially by squash), the default
-branch holds its changes under different SHAs, and a plain rebase replays the stale originals and conflicts
-on each. `<old-base-tip>` is the parent of your first own commit in that list:
+**Rebase only, branch built on a merged branch.** Look at `git log --oneline origin/<default>..HEAD` before the rebase. If it lists commits you did not write, the branch was stacked on another one. If that branch has since merged (especially by squash), the default branch holds its changes under different SHAs, and a plain rebase replays the stale originals and conflicts on each. `<old-base-tip>` is the parent of your first own commit in that list:
 
 ```sh
 git merge-base --is-ancestor <old-base-tip> origin/<default> && echo "plain rebase is fine" || echo "use --onto"
 git rebase --onto origin/<default> <old-base-tip>    # after checking git log --oneline <old-base-tip>..HEAD lists exactly your commits
 ```
 
-## 3. Merge or rebase
+Do that before `sync-main --rebase`, which would replay them.
 
-```sh
-git merge origin/<default>      # merge
-git rebase origin/<default>     # rebase: stops at each conflicting commit; resolve, git rebase --continue
-```
-
-Clean: go to step 5.
-
-## 4. Resolve conflicts by intent
+## 2. Resolve conflicts by intent
 
 ```sh
 git status | rg -i 'unmerged|both modified|deleted by|added by'
@@ -96,7 +74,7 @@ Stage each file as you finish, then `rg -n '^(<<<<<<<|=======|>>>>>>>)' .` for l
 `git rebase --continue`). If a rebase turns messy or risky, `git rebase --abort` and tell the user; the backup
 ref also restores the old tip.
 
-## 5. Verify, commit, push
+## 3. Verify, commit, push
 
 Run the repo's checks on what changed (`overbridge config get commands.typecheck`, `commands.test`; unset means
 none), each through `overbridge check <repo> -- <command>`. Exit 124 is a time limit, 137 a CPU stall, 75 no

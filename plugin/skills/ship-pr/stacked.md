@@ -41,34 +41,18 @@ BASE_BRANCH=$(gh pr view <number|url> --json headRefName --jq .headRefName)
 
 ## Line up the lower branches with origin before any `gh stack` write
 
-`gh stack init` and `gh stack link` adopt each local branch as it stands, and `gh stack push` force-pushes every branch. If a local copy of a lower branch is behind origin, the push overwrites the real branch with the stale one, and GitHub sees a PR with no commits and closes it. Before `init`, `link`, `add`, `push` or `submit`, fetch and line up every branch **below** the head, bottom first:
+`gh stack init` and `gh stack link` adopt each local branch as it stands, and `gh stack push` force-pushes every branch. If a local copy of a lower branch is behind origin, the push overwrites the real branch with the stale one, and GitHub sees a PR with no commits and closes it. Before `init`, `link`, `add`, `push` or `submit`, run, from the head's worktree:
 
 ```sh
-git fetch origin
-for b in <bottom-branch> <next-branch-up>; do   # every layer below the head, bottom first
-  git rev-parse -q --verify "origin/$b" >/dev/null || continue   # not on origin yet: nothing to lose
-  if ! git show-ref -q --verify "refs/heads/$b"; then
-    git branch "$b" "origin/$b"                                   # no local copy: take origin's
-  elif git merge-base --is-ancestor "$b" "origin/$b"; then
-    git branch -f "$b" "origin/$b"                                # behind or equal: move it to origin
-  elif ! git merge-base --is-ancestor "origin/$b" "$b"; then
-    echo "STOP: $b and origin/$b have diverged"; break            # ask the user which side is right
-  fi                                                              # ahead: unpushed local work, keep it
-done
+overbridge stack verify --fix                     # every layer below the head, from its local stack
+overbridge stack verify --fix --below a,b         # no stack yet (before `init`/`link`): name the branches, bottom first
 ```
 
-Leave the head out: after `git rebase --onto` it differs from origin on purpose. A lower branch another workspace holds is not yours to move: `git branch -f` on a branch checked out elsewhere fails, which is the right outcome; stop and tell the user.
+It fetches, then takes each lower branch bottom first: no copy on origin is left alone, no local copy is created from origin's (`create`), a copy behind origin is moved to it (`fast-forward`, applied by `--fix`), one equal to or ahead of origin is kept (unpushed work), and one that has diverged stops the run. Then it checks the push drops nothing from origin on any lower branch, comparing patches, not commit ids, so a branch that `gh stack rebase` or `sync` rewrote still passes. It prints `{ok, layers:[{branch, action, applied, drops, stop?}]}` and exits 1 on any `stop`; a stop leaves the layers above it unjudged.
 
-Then, right before `gh stack push`, confirm the push drops nothing from origin on any lower branch. This compares patches, not commit ids, so a branch that `gh stack rebase` or `sync` rewrote still passes:
+The head is left out: after `git rebase --onto` it differs from origin on purpose. A lower branch another workspace holds cannot be moved (`git branch -f` fails on a branch checked out elsewhere), which is the right outcome: the `stop` says so; tell the user.
 
-```sh
-for b in <every branch below the head>; do
-  n=$(git cherry "$b" "origin/$b" 2>/dev/null | grep -c '^+')   # origin commits with no equal patch in $b
-  [ "$n" -eq 0 ] || { echo "STOP: pushing $b would drop $n commits from origin/$b"; break; }
-done
-```
-
-If either check prints `STOP`, don't push. Show the user what it found. A lower branch already overwritten has its old head in `git reflog show origin/<branch>`; restoring it needs `git push --force-with-lease=<branch>:<bad-sha> origin <good-sha>:refs/heads/<branch>`, then `git branch -f <branch> <good-sha>` and `gh pr reopen <pr>`. Ask before running any of it.
+Run it again right before `gh stack push`. On a `stop`, don't push. Show the user what it found. A lower branch already overwritten has its old head in `git reflog show origin/<branch>`; restoring it needs `git push --force-with-lease=<branch>:<bad-sha> origin <good-sha>:refs/heads/<branch>`, then `git branch -f <branch> <good-sha>` and `gh pr reopen <pr>`. Ask before running any of it.
 
 ## What differs from a normal PR
 

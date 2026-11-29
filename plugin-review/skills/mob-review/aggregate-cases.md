@@ -1,8 +1,8 @@
 # Step 4 cases
 
-Run-conditional parts of Step 4 (`aggregate.md`): the Copilot drop runs before triage, the stack check after it.
+Run-conditional parts of Step 4 (`aggregate.md`): the Copilot review-body drop runs before triage, the stack check after it.
 
-**Drop anything Copilot already raised.** If Step 1 saved a non-empty `$SCRATCH/copilot.jsonl`, drop every remaining finding Copilot covered: same file, within a few lines (or cited in a review body), same underlying problem however worded, whatever the severity. A finding on the same line about a different problem stays. When unsure, drop it. Count drops per persona for the Step 5 table (`SKILL.md`).
+**Drop what a Copilot review body raised.** `copilotBodies` above 0: read the bodies in `<SCRATCH>/copilot.jsonl` (the lines with a null `path`) and drop every remaining finding Copilot covered: same file, same underlying problem however worded, whatever the severity. A finding on the same line about a different problem stays. When unsure, drop it. Add the count per persona to the Copilot line under the Step 5 table.
 
 **Check the rest of the stack.** When PRs are stacked above this branch, a later one may already fix a finding. Walk up from this branch:
 

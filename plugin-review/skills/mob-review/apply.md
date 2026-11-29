@@ -52,6 +52,6 @@ Then, for everything you applied:
    A persona whose lane a fix merely passed through, without asking for it, is **not** in this round.
 
    **One round, hard cap.** Drop its findings Copilot already raised (Step 4's filter), apply the same size-and-certainty judgement to the rest, then report whatever remains rather than spawning a third round.
-4. Commit as one commit in the repo's commit convention (Conventional Commits by default, e.g. `refactor(<scope>): act on mob-review findings`, or `fix(...)` if behaviour changed), body listing what changed and why. Push if the branch already has a PR, unless the caller said not to (`ship-pr` pushes after its own checks).
+4. Commit as one commit in the repo's commit convention (Conventional Commits by default, e.g. `refactor(<scope>): act on mob-review findings`, or `fix(...)` if behaviour changed), body listing what changed and why. Then run `overbridge review mark`, so a repeat panel run on this tree reports `alreadyReviewed` and stops. Push if the branch already has a PR, unless the caller said not to (`ship-pr` pushes after its own checks).
 5. In the final summary, mark every finding `applied` / `left for you`, so the report stays a complete account of the panel's output.
 

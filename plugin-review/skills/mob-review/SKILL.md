@@ -22,12 +22,12 @@ Each stage is a file beside this one (this skill's base directory, shown when it
 | Step | File | Read when |
 |---|---|---|
 | 0 Clean thread | this file, below; `thread.md` | `thread.md` only when arriving from a long session that wrote the code |
-| 1 Resolve target and compute the diff scope | `scope.md`; `scope-cases.md` | `scope.md` always; `scope-cases.md` on a dirty tree with no commits, a branch behind `main`, or a PR |
+| 1 Resolve target and compute the diff scope (`overbridge review plan`) | `scope.md`; `scope-cases.md` | `scope.md` always; `scope-cases.md` on a dirty tree with no commits, a branch behind its base, or a PR |
 | 2 Select the panel (with the panel table of personas and guards) | `panel.md` | always |
 | 3 Spawn the personas and `code-review` | `spawn.md` | always |
-| 4 Aggregate | `aggregate.md`; `aggregate-cases.md` | `aggregate.md` always; `aggregate-cases.md` with Copilot comments saved or PRs stacked above |
+| 4 Aggregate (`overbridge review aggregate`) | `aggregate.md`; `aggregate-cases.md` | `aggregate.md` always; `aggregate-cases.md` with Copilot review bodies saved or PRs stacked above |
 | 5 Report once | this file, below | always |
-| 6 Apply the simple findings | `apply.md` | only on your own code (Step 1's ownership check); skip on someone else's |
+| 6 Apply the simple findings | `apply.md` | only on your own code (the plan's `own`); skip on someone else's |
 | 7 Persona calibration | `calibrate.md` | after Step 5, only when the run showed a persona signal: a finding contradicting a documented convention, one dropped as off-lane, a persona that returned `inScope:false` or was wrongly skipped, or the same low-value nit again. With none of these, skip it and say "no persona changes." |
 
 ## Step 0: Run the panel in a clean thread
@@ -44,19 +44,7 @@ Call `ReportFindings` a single time with the aggregated, ranked findings:
 - `file`, `line`: from the finding.
 - `failure_scenario`: the finding's `detail`, plus `suggestion`. Keep the personas' GitHub links to `main` intact. If a finding cites out-of-diff code as a bare `path:line`, convert it to a link first (resolve the line on `origin/main`).
 
-Then print a compact coverage table:
-
-```
-Persona            CR  Nit  Future   Status
-a11y                1    2       0   ran
-security            0    0       0   ran (clean)
-database            —    —       —   skipped (no migration changes)
-pr-size             —    —       —   skipped (review.exclude)
-...
-code-review         1    0       0   ran (medium)
-```
-
-Counts are after the Copilot filter and triage. When the filter dropped anything, add one line under the table: `Dropped N findings Copilot already raised (<persona>: n, …).` When triage dropped or downgraded anything, add: `Triage dropped N and downgraded M (<persona>: n, …).` When later PRs in the stack fixed anything, add `Fixed later in the stack: N (<PR title>: n, …).` Don't list them.
+Then print the `table` from Step 4's output as it is (a code block), and each line of `notes` under it. Counts in the table are before triage: when triage dropped or downgraded anything, add one line, `Triage dropped N and downgraded M (<persona>: n, …).`, and when later PRs in the stack fixed anything, `Fixed later in the stack: N (<PR title>: n, …).` Don't list the findings themselves.
 
 If every persona is clean, say so plainly. A clean panel is a valid result.
 
