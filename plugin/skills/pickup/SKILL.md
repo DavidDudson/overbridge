@@ -81,7 +81,7 @@ git rev-list --left-right --count origin/<branch>...HEAD     # "<behind> <ahead>
 
 ## 4. Bring it up to date
 
-Run `merge-main`, or `rebase-main` if the user wants linear history or the branch is a stack (then it
+Run `merge-main` (it rebases if the user wants linear history), or if the branch is a stack (then it
 is `gh stack sync`). Skip it when `git log --oneline HEAD..origin/<default>` is empty.
 
 ## 5. Review feedback

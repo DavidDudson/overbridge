@@ -1,0 +1,13 @@
+# persona-production-protector: C. Backend services
+
+Read when the diff touches backend service code (controllers, services, auth/security config, DB migrations, API contracts, server config). Part of [../SKILL.md](../SKILL.md): its rollback test, Out of lane, Severity and Output sections apply. Rule numbers continue from sections A and B.
+
+Same question on the backend: what does a flag-off (or config-off) user see, and what's the blast radius if this is wrong? A backend gate is usually a config property, a profile/environment toggle or a flag-service lookup, but the rollback test is identical.
+
+16. **New unauthenticated endpoint or widened auth matcher (Change Requested).** A new public/anonymous route, a widened security/auth middleware matcher, or an endpoint reachable without auth. Name the new abuse surface and ask whether it's gated (feature flag / config property / auth) and whether it fails open or closed. A matcher granting more than intended fails open.
+17. **Missing production gate (Change Requested).** New prod behaviour with no flag, config toggle or rollback lever, when risky enough that "revert and redeploy" is the only off switch. Ask for a config property or flag ops can flip without a deploy.
+18. **Tightened / loosened contract (Change Requested).** Adding a required request field, changing a response shape or status code, or renaming a JSON field breaks existing clients; where the repo publishes a client package or SDK it ripples to **every** downstream consumer. Widening/additive-optional is fine; tightening needs evidence current callers conform, and a client-version story.
+19. **Flipped default (Change Requested).** Changing a default config value, a dependency-injection wiring, or a feature-flag/config-property default. A silent behaviour change for 100% of traffic with no gate. Additive new defaults are fine.
+20. **Irreversible / one-way change (Change Requested).** A non-backward-compatible DB migration (drop/rename column) deployed **before** the code that tolerates it; delete-before-proven of an endpoint or table still in use. Correct order is expand → migrate → contract, once the new code is stable; a revert must still restore prod.
+21. **Global / shared-scope edit (Change Requested / Future).** Changing a shared singleton/service registration, middleware or filter-chain order, a global exception handler, or a shared serializer config. Every endpoint pays the risk. Ask for the narrowest scope; broad rewiring beyond this work item is Future.
+22. **Rollback story (Nit).** State whether the change reverts independently (a config flag flips it off) or is coupled to a migration/contract change a revert won't undo.

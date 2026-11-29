@@ -56,18 +56,7 @@ Check the repo's linter config (ESLint, Sonar, detekt, Semgrep) before flagging.
 
 ### Kotlin / Java (Spring Boot backend)
 
-Server-side security: the code running on the service, not the browser.
-
-1. **Trusting client-controlled request headers (Change Requested).** Reading `Host`, `X-Forwarded-*`, or a custom hostname header off the incoming request to build links, redirects, or outbound emails → host-header injection, password-reset-link poisoning, cache poisoning. Highest risk on anonymous/`permitAll` endpoints where the header was previously set only by a trusted gateway: e.g. a forgot-password controller that passes `request.getHeader(...)` into an email-link builder ships the live reset code to an attacker-chosen domain. Build links from a server-configured base URL or validate the header against an allowlist.
-2. **Missing / incorrect authorization (Change Requested).** A new `permitAll()`/anonymous endpoint exposing a sensitive action; broken object-level authorization (IDOR): acting on another user's resource via a path/param id without an ownership check against the authenticated principal. Includes a **check/use parser mismatch**: the permission filter, call handler or interceptor parses the id with a different parser from the controller's binding (a lenient helper such as a custom `parseInteger`, `trim()`, or a prefix-stripping parse against Spring's strict conversion). A padded or alternately encoded id then passes the check for one resource while the controller acts on another. Both must use the same parse, or the check must run on the already-bound value.
-3. **Injection (Change Requested).** SQL/JPQL/HQL assembled by string concatenation instead of bound parameters (`@Param`, `?`); OS command injection; SpEL/OGNL injection; path traversal from user-supplied file names/paths.
-4. **SSRF (Change Requested).** An outbound HTTP call (`URL`, `WebClient`, `RestTemplate`) whose target host/URL is built from user input without an allowlist.
-5. **User-enumeration & unauthenticated abuse (Change Requested).** Responses **or** timing that reveal whether an account exists; missing rate-limiting on anonymous endpoints (email-bombing, code brute-force). State whether this is expected at the edge (WAF/reverse proxy) or in-app, and flag it if undocumented.
-6. **Secrets / PII in logs or error responses (Change Requested).** Logging tokens, passwords, reset codes, or full request bodies; returning any of them in DTOs or stack traces. Logging one is acceptable only if a significant portion is obfuscated.
-7. **Weak crypto for security material (Change Requested).** Security tokens/codes from `java.util.Random`/`Math.random` instead of `SecureRandom`; non-constant-time comparison of secrets instead of `MessageDigest.isEqual`.
-8. **CSRF / CORS misconfiguration (Change Requested).** CSRF disabled on state-changing endpoints; CORS allowing `*` origin together with credentials.
-9. **Mass-assignment / over-binding (Change Requested).** Binding a request body straight onto a JPA entity, or a DTO that lets a caller set fields they shouldn't; unsafe deserialization of untrusted input.
-10. **Sensitive fields leaking through serialization (Change Requested).** Password hash, internal ids, or tokens exposed on a response DTO/entity.
+Backend `.kt`/`.java` rules: read [references/kotlin-java.md](references/kotlin-java.md) when the diff has non-test backend `.kt`/`.java` changes. It holds the whole server-side rule set; its severities are in the Severity section below. Rules 11-15 (credentials, below) still apply to every file type.
 
 ### Credentials, fixtures and data hygiene (backend and config)
 

@@ -27,7 +27,7 @@ The scope gate is the one stop in this loop: on `SPLIT` or `CLARIFY`, wait for t
 splits, this loop runs the first slice only. The rest are separate runs, stacked with `gh stack add` in this
 same workspace: never a new workspace for a layer.
 
-Workspace: stay in the one you are in when the work is related (the affinity table in the `workspace` skill).
+Workspace: stay in the one you are in when the work is related (the affinity table in the `workspace` skill's `items.md`).
 A `task/` claim with no PR re-binds to the item (`start-item` step 4); do not open a second workspace for it.
 
 ## 2. Plan (no stop)
@@ -44,7 +44,7 @@ Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` f
 - Follow the plan's order, riskiest first.
 - Write tests as the plan's test approach says. If that changes while you work, tell the user.
 - Match the surrounding code and the repo's `CLAUDE.md`.
-- Check as you go with the repo's own commands, smallest scope first:
+- Verify with the repo's own commands once the change for this push is done (not after each edit), cheap affected typecheck and lint first and the slow test run last, so a failure stops early:
   ```sh
   overbridge config get commands.test        # unset: the repo has none, say so
   overbridge config get commands.typecheck
@@ -82,8 +82,7 @@ this PR finishes the item, and `Refs <id>` when it does not. Run the humanizer p
 
 ## 6. Green build
 
-`ship-pr` step 10 does this; keep going until it ends. Poll the checks (never `gh pr checks --watch`, which
-hangs on an approval gate), read every failure's log, fix what this branch caused, push, and watch
+`ship-pr` step 10 does this; keep going until it ends. Poll with `overbridge pr-checks` only, one call about every 30s (never `gh pr checks --watch`, which hangs on an approval gate, nor a `for`/`while`/`sleep` loop over `gh`), read every failure's log, fix what this branch caused, push, and watch
 again. Rerun a flaky job (a 5xx while downloading a tool in a setup step is one) at most twice. Stop
 and report when a failure is not from this branch or the rerun budget is spent, naming each check
 that is not green. Every push after this (a review fix, a merge of main) starts the watch again. Do
@@ -92,7 +91,7 @@ not loop on human review comments: that is `resolve-feedback`, run on its own wh
 ## Report
 
 One line: item id, branch, PR URL, build status, and what the review left for the user. When the loop
-spun off follow-up items, name them and say where each should run, per the `workspace` skill's table.
+spun off follow-up items, name them and say where each should run, per the table in the `workspace` skill's `items.md`.
 
 ## Rules
 

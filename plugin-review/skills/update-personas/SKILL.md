@@ -10,7 +10,7 @@ Personas rot in two ways: **version rot** (a persona recommends an API that is n
 ## Where to edit
 
 - **Repo-local personas** live under `review.local-dir` (`overbridge config get review.local-dir`, default `.overbridge/personas`). Edit them in the current repo.
-- **Built-in personas** live in the overbridge repo under `plugin-review/skills/persona-*/`, and the panel that spawns them is `plugin-review/skills/mob-review/SKILL.md`. **Never edit the installed plugin copy**: it is overwritten on update. Work in a checkout of the overbridge repo (`overbridge checkout overbridge <branch>`; ask the user for the repo name if it isn't registered). Before editing, `git fetch origin main` and start a fresh branch from `origin/main`; stop and ask if the checkout has uncommitted work. Below, `$SKILL_DIR/..` means `plugin-review/skills/` in that checkout.
+- **Built-in personas** live in the overbridge repo under `plugin-review/skills/persona-*/`, and the panel that spawns them is `plugin-review/skills/mob-review/` (its table of personas and guards is `panel.md`). **Never edit the installed plugin copy**: it is overwritten on update. Work in a checkout of the overbridge repo (`overbridge checkout overbridge <branch>`; ask the user for the repo name if it isn't registered). Before editing, `git fetch origin main` and start a fresh branch from `origin/main`; stop and ask if the checkout has uncommitted work. Below, `$SKILL_DIR/..` means `plugin-review/skills/` in that checkout.
 
 ## Modes
 
@@ -27,7 +27,7 @@ Read the argument:
 - Keep the frontmatter fields (`name`, `description`, `disable-model-invocation: true` on every `persona-*`) and the section order: Guard → Scope → What you review → Out of lane → Severity → Output.
 - **Adding** a rule is routine. **Removing** a rule, dropping a lane, or deleting a persona needs the user's OK first. State what you'd remove and why.
 - Every rule must be checkable against a changed line in a diff. If you can't say what the reviewer greps for, don't add it.
-- When a persona's `description`, guard, or existence changes, update the matching row in `mob-review/SKILL.md` in the same pass (built-ins only; a local persona has no row).
+- When a persona's `description`, guard, or existence changes, update the matching row in `mob-review/panel.md` in the same pass (built-ins only; a local persona has no row).
 
 ## Part A: version-rot refresh
 
@@ -82,7 +82,7 @@ Show a table: package | installed | latest | persona/reference updated? | rules 
 For each persona in scope, verify and fix:
 
 1. **Frontmatter**: `name` matches the directory; `disable-model-invocation: true` present; `description` names the lane, the trigger phrasings, and what it explicitly does *not* cover.
-2. **Guard matches the panel.** The guard sentence in the persona and the Guard column in `mob-review/SKILL.md` must describe the same condition. Local personas have no panel row: check only that the guard is diff-signal based (changed lines or file types), not "always".
+2. **Guard matches the panel.** The guard sentence in the persona and the Guard column in `mob-review/panel.md` must describe the same condition. Local personas have no panel row: check only that the guard is diff-signal based (changed lines or file types), not "always".
 3. **Output contract intact**: both the `ReportFindings` paragraph and the exact JSON line, with the right `persona` name and `category` slug.
 4. **No lane overlap.** For each rule, check no other persona claims it. If two do, the narrower one keeps it and the other gains an "Out of lane" line pointing at it. A local persona that shadows a built-in name replaces it on purpose: flag it to the user as a note, not a defect.
 5. **Severity list covers every rule**: each rule appears in exactly one tier.
