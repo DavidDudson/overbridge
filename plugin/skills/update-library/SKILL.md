@@ -55,7 +55,7 @@ Read `batch.md` when the arguments name several libraries or `audit-vulns` passe
 ## Phase 1: Resolve from/to versions
 
 - **From**: the version currently installed. Read it from the manifest **and** confirm the resolved version in the lockfile: a range in the manifest is not the installed version. Read both from the default branch, not from whatever branch the workspace happens to be on (an earlier item's branch may already have bumped it): `git fetch origin`, then `git show origin/<default>:<path>/<manifest>` and the same for the lockfile. Nothing is claimed here; that happens in Phase 4 via `loop-tech-debt` → `loop-item` → `start-item`.
-- **To**: the user's target, or latest stable (the query in the table above; `npm view <lib> versions --json` for the full list).
+- **To**: the user's target, or latest stable (the latest-version query in `ecosystem.md`; `npm view <lib> versions --json` for the full list).
 - Note if the from→to gap crosses **multiple majors**: the changelog and breaking-change work must cover every major in between, not just the endpoints.
 
 State both versions explicitly before continuing.
@@ -102,7 +102,7 @@ Otherwise invoke **`loop-tech-debt`** with the filled template as the problem de
 
 `loop-item` runs without a plan-approval stop: write the migration plan (Phase 5) as its plan and go on. Stop only for its scope gate (`SPLIT` or `CLARIFY`).
 
-Stay in this workspace for related work (the affinity table in the `workspace` skill's `items.md`). An upgrade that must land on top of another open upgrade (a bump that needs the previous major first) is a layer: `gh stack add` here, never a new workspace. Independent upgrades each get their own item and workspace.
+Stay in this workspace for related work (the affinity table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder)). An upgrade that must land on top of another open upgrade (a bump that needs the previous major first) is a layer: `gh stack add` here, never a new workspace. Independent upgrades each get their own item and workspace.
 
 ## Phase 5: Implement (bump, migrate, judge deprecations)
 
@@ -110,7 +110,7 @@ During the implement phase:
 
 1. **Bump the version** in every manifest that declares it, respecting the repo's single-version policy if it has one (a syncpack or `cargo deny` config, a shared version catalogue). Install with the repo's install command. If the registry is unreachable (timeout, `ERR_SOCKET_TIMEOUT`, `FetchError`), stop and ask the user to restore access (VPN, proxy, credentials). Do not retry.
 2. **Tidy the dependency tree** (every run, single or batch). Do this after the install and before verifying, so the PR leaves the lockfile and the policy exceptions tidier than it found them:
-   - **Dedupe.** Run the manager's dedupe (table above) and commit the lockfile change in this PR. A bump can strand an older copy of a shared transitive. If dedupe moves a direct dependency (it can, when a range already admits a newer version), name it in the PR's Dependencies block and cover it in step 5.
+   - **Dedupe.** Run the manager's dedupe from `ecosystem.md` (re-read it now if it is out of context) and commit the lockfile change in this PR. A bump can strand an older copy of a shared transitive. If dedupe moves a direct dependency (it can, when a range already admits a newer version), name it in the PR's Dependencies block and cover it in step 5.
    - **Stale exceptions.** If the repo keeps policy exceptions (pnpm's `trustPolicyExclude` and `minimumReleaseAgeExclude`, npm `overrides`, yarn `resolutions`, cargo-deny skips, audit ignore lists), drop each that is no longer needed. Delete one, re-run the check that justified it (`pnpm dedupe --check` for trust exceptions, since a frozen install never re-resolves and never shows the error; the audit or resolver for the rest), and leave it deleted only if the check stays clean. An exception pinned to a version released more than three days ago is a candidate for removal under a release-age policy.
 
    Removing an exception only tightens policy, so it needs no approval. Adding one still does (see `audit-vulns`). List each removed entry in the PR's Dependencies block.

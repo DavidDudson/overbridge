@@ -27,7 +27,7 @@ The scope gate is the one stop in this loop: on `SPLIT` or `CLARIFY`, wait for t
 splits, this loop runs the first slice only. The rest are separate runs, stacked with `gh stack add` in this
 same workspace: never a new workspace for a layer.
 
-Workspace: stay in the one you are in when the work is related (the affinity table in the `workspace` skill's `items.md`).
+Workspace: stay in the one you are in when the work is related (the affinity table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder)).
 A `task/` claim with no PR re-binds to the item (`start-item` step 4); do not open a second workspace for it.
 
 ## 2. Plan (no stop)
@@ -91,7 +91,7 @@ not loop on human review comments: that is `resolve-feedback`, run on its own wh
 ## Report
 
 One line: item id, branch, PR URL, build status, and what the review left for the user. When the loop
-spun off follow-up items, name them and say where each should run, per the table in the `workspace` skill's `items.md`.
+spun off follow-up items, name them and say where each should run, per the table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder).
 
 ## Rules
 

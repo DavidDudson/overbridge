@@ -103,7 +103,7 @@ Read `ci.md` now. After the push.
 
 ## 11. Request Copilot and CodeRabbit, wait, then resolve feedback
 
-Read `feedback.md` now. After the build is green.
+Read `feedback.md` now. A single PR goes straight here from step 10; stacks and splits come here once the manual build loop in `ci.md` is green.
 
 ## 12. Link the item
 

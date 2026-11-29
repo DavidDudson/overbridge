@@ -74,13 +74,21 @@ export function runningSegment(command: string): string {
   const first = active[0] ?? segments[0] ?? "";
 
   if (!LOOP_WORDS.has(first.split(/\s+/)[0] ?? "")) return first;
-  const body = active.slice(1).find((x) => /^do\b/.test(x));
+  const at = active.findIndex((x, i) => i > 0 && /^do\b/.test(x));
 
-  return body ? body.replace(/^do\s*/, "") || (active[active.indexOf(body) + 1] ?? "") : first;
+  return at < 0 ? first : active[at]!.replace(/^do\s*/, "") || active[at + 1] || first;
+}
+
+/** The program a segment runs: its first word that is not `VAR=x`, by basename. */
+function programOf(segment: string): string {
+  return (segment.split(/\s+/).find((w) => w !== "" && !/^\w+=/.test(w)) ?? "").split("/").pop() ?? "";
 }
 
 /** Programs that read, move or print files. A `test` in their arguments is a path, not a test run. */
-const PASSIVE_PROGRAMS = new Set(["sed", "awk", "rg", "grep", "fd", "find", "cat", "bat", "ls", "eza", "head", "tail", "wc", "echo", "printf", "jq", "yq", "sleep", "cp", "mv", "rm", "mkdir", "touch", "diff", "sort", "uniq", "xargs", "python3", "python", "node", "tee", "stat", "file", "read", "for", "while", "until", "if", "do", "done"]);
+const PASSIVE_PROGRAMS = new Set(["sed", "awk", "rg", "grep", "fd", "find", "cat", "bat", "ls", "eza", "head", "tail", "wc", "echo", "printf", "jq", "yq", "sleep", "cp", "mv", "rm", "mkdir", "touch", "diff", "sort", "uniq", "tee", "stat", "file", "read"]);
+
+/** Interpreters: passive when they run a script or `-c` snippet, but `python3 -m pytest` and `node --test` run tests. */
+const INTERPRETERS = new Set(["python3", "python", "node"]);
 
 /**
  * The class of a Claude Bash call, from the command that runs. A file tool (`sed`, `rg`, `cat`, `python3`) is `other`
@@ -88,7 +96,9 @@ const PASSIVE_PROGRAMS = new Set(["sed", "awk", "rg", "grep", "fd", "find", "cat
  */
 export function bashClass(command: string): CommandClass {
   const running = runningSegment(command);
-  const program = (running.split(/\s+/).find((w) => !/^\w+=/.test(w)) ?? "").split("/").pop() ?? "";
+  const program = programOf(running);
+
+  if (INTERPRETERS.has(program)) return /\s(-m|--test)\b/.test(running) ? classifyCommand(running) : "other";
 
   return PASSIVE_PROGRAMS.has(program) ? "other" : classifyCommand(running);
 }
@@ -102,7 +112,7 @@ export function bashClass(command: string): CommandClass {
 export function bashLabel(command: string): string {
   const running = runningSegment(command);
   const words = running.split(/\s+/).filter((w) => !/^\w+=/.test(w));
-  const program = (words[0] ?? "").split("/").pop() ?? "";
+  const program = programOf(running);
 
   if (!/^[\w.+-]+$/.test(program)) return "";
 
