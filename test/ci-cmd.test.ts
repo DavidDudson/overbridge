@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bumpRerunCount, ciRerunMain, readRerunCounts, rerunRow, type Runner } from "../src/ci-wait-run";
+import { bumpRerunCount, ciRerunMain, readCheckRows, readRerunCounts, rerunRow, type Runner } from "../src/ci-wait-run";
 import { CheckBucket, type CheckRow } from "../src/pr-checks";
 
 const JOB = "https://github.com/o/r/actions/runs/11/job/22";
@@ -72,5 +72,41 @@ describe("ci rerun", () => {
     const r = runner([{ ...failed, bucket: CheckBucket.Pass }]);
     expect(await ciRerunMain(target, "test", meta, (t) => void out.push(t), r.run, { tries: 1, ms: 0 })).toBe(1);
     expect(JSON.parse(out[0]!).reason).toContain("no failed check");
+  });
+});
+
+describe("readCheckRows without the server", () => {
+  const pass: CheckRow = { ...failed, state: "SUCCESS", bucket: CheckBucket.Pass };
+  const A = "a".repeat(40);
+  const B = "b".repeat(40);
+
+  const gh = (remote: string | undefined): Runner => (cmd) => {
+    if (cmd[2] === "checks") return { ok: true, code: 0, stdout: JSON.stringify([pass]), stderr: "" };
+
+    return remote === undefined ? { ok: false, code: 1, stdout: "", stderr: "boom" } : { ok: true, code: 0, stdout: `${remote}\n`, stderr: "" };
+  };
+
+  const withoutServer = async <T>(f: () => Promise<T>): Promise<T> => {
+    const old = process.env.OVERBRIDGE_NO_SERVER;
+    process.env.OVERBRIDGE_NO_SERVER = "1";
+
+    try {
+      return await f();
+    } finally {
+      if (old === undefined) delete process.env.OVERBRIDGE_NO_SERVER;
+      else process.env.OVERBRIDGE_NO_SERVER = old;
+    }
+  };
+
+  const target = { slug: "o/r", pr: 7, dir: "/wt", head: B };
+
+  test("a PR still on another commit stays pending", async () => {
+    const read = await withoutServer(() => readCheckRows(target, gh(A)));
+    expect("rows" in read && read.rows.map((r) => r.bucket)).toEqual([CheckBucket.Pass, CheckBucket.Pending]);
+  });
+
+  test("a matching head settles normally, and an unreadable one is an error", async () => {
+    expect(await withoutServer(() => readCheckRows(target, gh(B)))).toEqual({ rows: [pass] });
+    expect("error" in (await withoutServer(() => readCheckRows(target, gh(undefined))))).toBe(true);
   });
 });

@@ -165,23 +165,46 @@ const lastLine = (text: string) => text.split("\n").filter(Boolean).at(-1) ?? ""
 /** Resolve what a review of the current branch needs. */
 export function planReview(input: PlanInput, deps: PlanDeps): Plan {
   const git = (...args: string[]) => deps.git(args).stdout;
+
+  // a scope command that fails must not read as an empty diff ("no changes")
+  const must = (...args: string[]) => {
+    const r = deps.git(args);
+
+    if (!r.ok) throw new OverbridgeError(`git ${args.join(" ")} failed: ${r.stderr || r.stdout || `exit ${r.code}`}`);
+
+    return r.stdout;
+  };
+
   const branch = git("rev-parse", "--abbrev-ref", "HEAD");
   const pr = readPr(deps);
   const base = baseRef(input, deps, branch, pr);
   const fetchTarget = base.startsWith("origin/") ? base.slice("origin/".length) : undefined;
 
   if (fetchTarget) deps.git(["fetch", "origin", fetchTarget, "--quiet"]);
-  const ahead = Number(git("rev-list", "--count", `${base}..HEAD`)) || 0;
+  const ahead = Number(must("rev-list", "--count", `${base}..HEAD`)) || 0;
   const mode = ahead === 0 && git("status", "--porcelain") !== "" ? Mode.WorkingTree : Mode.Branch;
-  const range = ["--merge-base", base, ...(mode === Mode.Branch ? ["HEAD"] : [])];
   const head = git("rev-parse", "HEAD");
+  let tree: string;
+  let range: string[];
+
+  if (mode === Mode.WorkingTree) {
+    // diff the snapshot the tree id names, so untracked files are in the scope and in `scope.tree` alike
+    const snapshot = deps.worktreeTree();
+
+    if (!snapshot) throw new OverbridgeError("could not snapshot the working tree (git failed or timed out); rerun the review");
+    tree = snapshot;
+    range = [must("merge-base", base, "HEAD"), tree];
+  } else {
+    tree = git("rev-parse", "HEAD^{tree}");
+    range = ["--merge-base", base, "HEAD"];
+  }
+
   const dir = input.out ?? join(deps.tmp, `mob-${branch.replaceAll("/", "-")}-${head.slice(0, 7)}${mode === Mode.WorkingTree ? "-wt" : ""}`);
   deps.mkdir(dir);
-  const names = git("diff", "--name-only", ...range).split("\n").filter(Boolean);
-  const patch = git("diff", ...range);
+  const names = must("diff", "--name-only", ...range).split("\n").filter(Boolean);
+  const patch = must("diff", ...range);
   deps.write(join(dir, "files.txt"), names.length ? `${names.join("\n")}\n` : "");
   deps.write(join(dir, "diff.patch"), patch ? `${patch}\n` : "");
-  const tree = (mode === Mode.WorkingTree ? deps.worktreeTree() : undefined) ?? git("rev-parse", "HEAD^{tree}");
   const itemId = deps.itemId();
   const files = changedFiles(patch, names);
   const panel = selectPanel(input.review, deps.builtIn, deps.local, files, itemId !== undefined);

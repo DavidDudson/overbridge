@@ -41,23 +41,27 @@ export type Git = (args: string[]) => RunResult;
 
 /** How a local branch stands against `origin/<branch>`. */
 export function actionFor(git: Git, branch: string): Action {
-  if (!git(["rev-parse", "-q", "--verify", `origin/${branch}`]).ok) return Action.NotPushed;
+  // fully qualified: a tag named like the branch would win a short name
+  const local = `refs/heads/${branch}`;
+  const remote = `refs/remotes/origin/${branch}`;
 
-  if (!git(["show-ref", "-q", "--verify", `refs/heads/${branch}`]).ok) return Action.Create;
+  if (!git(["rev-parse", "-q", "--verify", remote]).ok) return Action.NotPushed;
 
-  if (git(["merge-base", "--is-ancestor", branch, `origin/${branch}`]).ok) {
+  if (!git(["show-ref", "-q", "--verify", local]).ok) return Action.Create;
+
+  if (git(["merge-base", "--is-ancestor", local, remote]).ok) {
     // equal is an ancestor both ways
-    const equal = git(["merge-base", "--is-ancestor", `origin/${branch}`, branch]).ok;
+    const equal = git(["merge-base", "--is-ancestor", remote, local]).ok;
 
     return equal ? Action.Keep : Action.FastForward;
   }
 
-  return git(["merge-base", "--is-ancestor", `origin/${branch}`, branch]).ok ? Action.Keep : Action.Diverged;
+  return git(["merge-base", "--is-ancestor", remote, local]).ok ? Action.Keep : Action.Diverged;
 }
 
 /** Origin commits of `branch` with no equal patch locally; compares patches, so a rewritten branch still passes. */
 export function dropCount(git: Git, branch: string): number | undefined {
-  const r = git(["cherry", branch, `origin/${branch}`]);
+  const r = git(["cherry", `refs/heads/${branch}`, `refs/remotes/origin/${branch}`]);
 
   return r.ok ? r.stdout.split("\n").filter((l) => l.startsWith("+")).length : undefined;
 }
@@ -77,7 +81,7 @@ export function verifyStack(git: Git, below: readonly string[], fix: boolean): S
       result.stop = `${branch} and origin/${branch} have diverged (${result.drops} origin commits have no equal patch locally): ask which side is right`;
     } else if (action === Action.Create || action === Action.FastForward) {
       if (fix) {
-        const moved = action === Action.Create ? git(["branch", branch, `origin/${branch}`]) : git(["branch", "-f", branch, `origin/${branch}`]);
+        const moved = action === Action.Create ? git(["branch", branch, `refs/remotes/origin/${branch}`]) : git(["branch", "-f", branch, `refs/remotes/origin/${branch}`]);
 
         // a branch another workspace holds cannot be moved: that is the right outcome, so say so
         if (moved.ok) applied = true;
@@ -103,4 +107,18 @@ export function verifyStack(git: Git, below: readonly string[], fix: boolean): S
   }
 
   return { ok: layers.every((l) => !l.stop), layers };
+}
+
+/** The explicit fetch of one lower branch into its tracking ref: `git fetch origin` alone follows `remote.origin.fetch`, which may not cover it. */
+export const fetchArgs = (branch: string): string[] => ["fetch", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`, "--quiet"];
+
+/** Fetch every lower branch; a branch origin does not have is simply not pushed. Returns the first real failure, if any. */
+export function fetchLower(git: Git, below: readonly string[]): string | undefined {
+  for (const branch of below) {
+    const r = git(fetchArgs(branch));
+
+    if (!r.ok && !/couldn't find remote ref/i.test(r.stderr)) return `could not fetch origin/${branch}, so the lower branches cannot be checked: ${r.stderr || "git fetch failed"}`;
+  }
+
+  return undefined;
 }

@@ -63,6 +63,26 @@ export function repoDir(): string {
   return dir || fail("run overbridge review from inside a repo worktree");
 }
 
+/** Marks a folder this tool made, so a later plan knows its `*.json` are its own to clear. */
+export const OUT_MARKER = ".overbridge-review";
+
+/** Make or reuse a review folder. A folder with the marker is cleared of `*.json`; any other non-empty folder is refused. */
+export function prepareOutDir(d: string): void {
+  if (existsSync(d)) {
+    const entries = readdirSync(d);
+
+    if (entries.includes(OUT_MARKER)) {
+      // a plan for the same commit reuses this folder: persona results from an earlier run must not reach the aggregate
+      for (const f of entries) if (f.endsWith(".json")) rmSync(join(d, f));
+    } else if (entries.length > 0) {
+      fail(`--out ${d} must be empty or a previous review folder (it has no ${OUT_MARKER} marker); refusing to clear its files`);
+    }
+  }
+
+  mkdirSync(d, { recursive: true, mode: 0o700 });
+  writeFileSync(join(d, OUT_MARKER), "", { mode: 0o600 });
+}
+
 /** `review plan`: print the plan as JSON. */
 export function reviewPlan(base: string | undefined, out: string | undefined): Plan {
   const dir = repoDir();
@@ -75,12 +95,7 @@ export function reviewPlan(base: string | undefined, out: string | undefined): P
     git,
     gh: (args) => run(["gh", ...args], { cwd: dir }),
     write: (file, text) => writeFileSync(file, text, { mode: 0o600 }),
-    mkdir: (d) => {
-      mkdirSync(d, { recursive: true, mode: 0o700 });
-
-      // a plan for the same commit reuses this folder: persona results from an earlier run must not reach the aggregate
-      for (const f of readdirSync(d)) if (f.endsWith(".json")) rmSync(join(d, f));
-    },
+    mkdir: prepareOutDir,
     tmp: process.env.TMPDIR || tmpdir(),
     builtIn: builtInPersonas(),
     local: localPersonas(join(dir, config.review.localDir)),
@@ -134,7 +149,11 @@ export function reviewMark(): string {
   const dir = repoDir();
   const tree = run(["git", "rev-parse", "HEAD^{tree}"], { cwd: dir }).stdout;
   const dirty = run(["git", "status", "--porcelain"], { cwd: dir }).stdout !== "";
-  const marked = (dirty ? worktreeTree(dir) : undefined) ?? tree;
+  const snapshot = dirty ? worktreeTree(dir) : undefined;
+
+  // a failed snapshot must not mark the HEAD tree: that would hide the unreviewed edits
+  if (dirty && !snapshot) fail("could not snapshot the working tree (git failed or timed out); rerun review mark");
+  const marked = snapshot ?? tree;
   const file = reviewedFile();
   mkdirSync(join(file, ".."), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;

@@ -130,13 +130,28 @@ describe("planReview", () => {
   });
 
   test("no commits ahead and a dirty tree reviews the working tree", () => {
-    const f = fake({ answers: { "rev-list --count origin/main..HEAD": ok("0"), "status --porcelain": ok(" M src/a.ts") } });
+    const f = fake({ answers: { "rev-list --count origin/main..HEAD": ok("0"), "status --porcelain": ok(" M src/a.ts"), "diff mb wt-tree": ok(PATCH.trimEnd()) } });
     const plan = planReview(input, f.deps);
     expect(plan.scope.mode).toBe(Mode.WorkingTree);
     expect(plan.scope.dir).toBe("/tmp/mob-feat-x-abcdef1-wt");
     expect(plan.scope.tree).toBe("wt-tree");
     expect(plan.own).toBe(true);
-    expect(f.calls.find((c) => c.startsWith("git diff --name-only"))).toBe("git diff --name-only --merge-base origin/main");
+    expect(f.calls.find((c) => c.startsWith("git diff --name-only"))).toBe("git diff --name-only mb wt-tree");
+  });
+
+  test("a failed scope command is an error carrying stderr, not an empty plan", () => {
+    const failing = (key: string) => fake({ answers: { [key]: { ok: false, code: 128, stdout: "", stderr: "fatal: bad revision" } } });
+    expect(() => planReview(input, failing("rev-list --count origin/main..HEAD").deps)).toThrow("fatal: bad revision");
+    expect(() => planReview(input, failing("diff --name-only").deps)).toThrow("fatal: bad revision");
+    expect(() => planReview(input, failing("diff --merge-base").deps)).toThrow(OverbridgeError);
+    const wt = { "rev-list --count origin/main..HEAD": ok("0"), "status --porcelain": ok(" M a") };
+    expect(() => planReview(input, fake({ answers: { ...wt, "merge-base origin/main HEAD": { ok: false, code: 1, stdout: "", stderr: "no merge base" } } }).deps)).toThrow("no merge base");
+  });
+
+  test("working tree: a failed snapshot is an error, never the HEAD tree", () => {
+    const f = fake({ reviewed: "tree1", answers: { "rev-list --count origin/main..HEAD": ok("0"), "status --porcelain": ok(" M a") } });
+    f.deps.worktreeTree = () => undefined;
+    expect(() => planReview(input, f.deps)).toThrow("snapshot");
   });
 
   test("an empty diff is reported as empty", () => {

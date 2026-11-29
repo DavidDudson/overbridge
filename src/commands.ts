@@ -1,5 +1,5 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
 import { appendRepo, getRepo, initReposFile, loadRepos, REPO_NAME_RE } from "./config";
 import * as git from "./git";
@@ -15,7 +15,7 @@ import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
-import { passedOn, readPasses, recordPass } from "./check-pass";
+import { passedOn, readPasses, recordPass, shouldRecord } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
 import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
@@ -870,9 +870,12 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   // a check that passed on exactly this content has nothing new to say; --force runs it anyway
   const meta = metaDir();
   // a command that reads another ref (`--changed origin/main`) can change its answer with the tree unchanged
-  const tree = force || READS_A_REF.test(command) ? undefined : worktreeTree(worktreePath(ws, repo));
+  const worktree = worktreePath(ws, repo);
+  const tree = force || READS_A_REF.test(command) ? undefined : worktreeTree(worktree);
+  // the same command in another directory of the repo is another check
+  const passDir = relative(worktree, inv.cwd);
 
-  if (tree !== undefined && passedOn(readPasses(meta), repo, command, tree)) {
+  if (tree !== undefined && passedOn(readPasses(meta), repo, command, tree, passDir)) {
     log(`overbridge check: already passed on this exact tree, not running it again (--force runs it anyway): ${command}`);
 
     return 0;
@@ -880,8 +883,8 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
 
   const code = await runCheck(inv, who, settings);
 
-  // the tree is read before the run, so a check that edits files (a formatter) records nothing for content it did not see
-  if (code === 0 && tree !== undefined) recordPass(meta, repo, command, tree);
+  // the tree is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing
+  if (tree !== undefined && shouldRecord(code, tree, worktreeTree(worktree))) recordPass(meta, repo, command, tree, Date.now(), passDir);
 
   return code;
 }

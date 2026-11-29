@@ -5,6 +5,11 @@ import type { RunResult } from "../../src/util";
 
 const IDENTITY = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@x", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@x", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" };
 
+const GIT_LOCATION_VARS = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX"];
+
+/** The environment git runs in: ours without any variable that points git at another repo, plus a fixed identity. */
+const gitEnv = () => ({ ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !GIT_LOCATION_VARS.includes(k))), ...IDENTITY });
+
 export interface Fixture {
   /** The clone under test. */
   dir: string;
@@ -23,7 +28,7 @@ export function gitFixture(): Fixture {
   const other = join(base, "other");
 
   const git = (args: string[], cwd = dir): RunResult => {
-    const p = Bun.spawnSync({ cmd: ["git", ...args], cwd, env: { ...process.env, ...IDENTITY }, stdout: "pipe", stderr: "pipe" });
+    const p = Bun.spawnSync({ cmd: ["git", ...args], cwd, env: gitEnv(), stdout: "pipe", stderr: "pipe" });
 
     return { ok: p.exitCode === 0, code: p.exitCode ?? 1, stdout: p.stdout.toString().trim(), stderr: p.stderr.toString().trim() };
   };

@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
 import { fromAgy } from "../src/agy-hook";
 import { check, type HookInput } from "../src/guard";
@@ -40,6 +43,24 @@ describe("file tools", () => {
     expect(check(tool("Write", { file_path: "/w/.overbridge/tmp/ws2/x.json" }), ctx)).toContain("outside workspace ws1");
     expect(check(tool("Read", { file_path: "/w/.overbridge/tmp/ws2/x.json" }), ctx)).toContain("outside workspace ws1");
     expect(check(tool("Write", { file_path: "/w/.overbridge/state.json" }), ctx)).toContain("outside workspace ws1");
+  });
+
+  test("a scratch folder reached through a symlink grants nothing", () => {
+    const root = mkdtempSync(join(tmpdir(), "guard-"));
+    mkdirSync(join(root, "ws1"), { recursive: true });
+    mkdirSync(join(root, ".overbridge", "tmp", "ws2"), { recursive: true });
+    const real = { root, ws: "ws1", home: "/home/u" };
+    const own = join(root, ".overbridge", "tmp", "ws1");
+    mkdirSync(own);
+    expect(check(tool("Write", { file_path: join(own, "x.json") }), real)).toBeUndefined();
+    expect(check(tool("Read", { file_path: join(own, "x.json") }), real)).toBeUndefined();
+    // the agent swaps its scratch folder for a link to another workspace's
+    Bun.spawnSync({ cmd: ["rm", "-rf", own] });
+    symlinkSync("ws2", own);
+    const victim = join(own, "x.json");
+    expect(check(tool("Write", { file_path: victim }), real)).toContain("outside workspace ws1");
+    expect(check(tool("Read", { file_path: victim }), real)).toContain("outside workspace ws1");
+    expect(check(bash(`cat ${victim}`, join(root, "ws1")), real)).toContain("outside workspace ws1");
   });
 
   test("blocks other workspaces", () => {

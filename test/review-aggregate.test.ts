@@ -124,4 +124,26 @@ describe("aggregate", () => {
     const r = aggregate({ own: true, copilot: "", plan: { ...PLAN, codeReview: false }, outputs: [] });
     expect(r.table).not.toContain("code-review");
   });
+
+  test("code-review is dropped only by a nearby persona finding of the same or higher severity", () => {
+    const base = { own: true, plan: PLAN, copilot: "" };
+    const nit = aggregate({ ...base, outputs: [out("naming", [finding({ severity: "nit", line: 10 })]), out("code-review", [finding({ severity: "change-requested", line: 12 })])] });
+    expect(nit.findings.map((f) => f.persona).toSorted()).toEqual(["code-review", "naming"]);
+    expect(nit.dropped.codeReview).toBe(0);
+    const same = aggregate({ ...base, outputs: [out("security", [finding({ severity: "change-requested", line: 10 })]), out("code-review", [finding({ severity: "nit", line: 12 })])] });
+    expect(same.findings.map((f) => f.persona)).toEqual(["security"]);
+    expect(same.dropped.codeReview).toBe(1);
+  });
+
+  test("code-review is compared only with persona findings that survive the filters", () => {
+    // someone else's code: the naming nit is dropped as style, so it cannot hide the code-review nit either
+    const r = aggregate({ own: false, plan: PLAN, copilot: "", outputs: [out("naming", [finding({ severity: "nit", line: 10 })]), out("code-review", [finding({ severity: "nit", line: 11 })])] });
+    expect(r.findings.map((f) => f.persona)).toEqual(["code-review"]);
+    expect(r.dropped.style).toEqual({ naming: 1 });
+    expect(r.dropped.codeReview).toBe(0);
+    // a persona finding Copilot already raised is gone too
+    const c = aggregate({ own: true, plan: PLAN, copilot: '{"path":"src/a.ts","line":10,"body":"x"}', outputs: [out("security", [finding({ severity: "nit", line: 10 })]), out("code-review", [finding({ severity: "nit", line: 11 })])] });
+    expect(c.findings.map((f) => f.persona)).toEqual([]);
+    expect(c.dropped.copilot).toEqual({ security: 1, "code-review": 1 });
+  });
 });

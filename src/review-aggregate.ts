@@ -179,28 +179,44 @@ export function aggregate(input: AggregateInput): Aggregate {
 
   const dropped: Aggregate["dropped"] = { codeReview: 0, copilot: {}, style: {} };
   const { inline, bodies } = parseCopilot(input.copilot);
-  const persona = results.filter((r) => r.name !== CODE_REVIEW).flatMap((r) => r.findings);
   const kept: RankedFinding[] = [];
 
-  for (const r of results) {
+  // what filters a finding out on its own: a Copilot comment near it (a blocking finding stays), or a style nit on someone else's code
+  const filter = (persona: string, f: Finding): "copilot" | "style" | undefined => {
+    if (f.severity !== Severity.ChangeRequested && inline.some((c) => c.path === f.file && near(c.line, f.line))) return "copilot";
+
+    return !input.own && f.severity === Severity.Nit && STYLE_PERSONAS.has(persona) ? "style" : undefined;
+  };
+
+  // persona findings first: code-review is deduped only against the ones that survive
+  const survivors: Finding[] = [];
+
+  for (const r of results.filter((x) => x.name !== CODE_REVIEW)) {
     for (const f of r.findings) {
-      if (r.name === CODE_REVIEW && persona.some((p) => p.file === f.file && near(p.line, f.line))) {
+      const why = filter(r.name, f);
+
+      if (why) bump(dropped[why], r.name);
+      else {
+        survivors.push(f);
+        kept.push({ ...f, persona: r.name });
+      }
+    }
+  }
+
+  const sev = (s: Severity) => SEVERITIES.indexOf(s);
+
+  for (const r of results.filter((x) => x.name === CODE_REVIEW)) {
+    for (const f of r.findings) {
+      // a nearby persona finding of the same or higher severity already says it; a nit never hides a defect
+      if (survivors.some((p) => p.file === f.file && near(p.line, f.line) && sev(p.severity) <= sev(f.severity))) {
         dropped.codeReview += 1;
         continue;
       }
 
-      // a Copilot comment near a blocking finding may be about something else (or already resolved): only softer findings are dropped
-      if (f.severity !== Severity.ChangeRequested && inline.some((c) => c.path === f.file && near(c.line, f.line))) {
-        bump(dropped.copilot, r.name);
-        continue;
-      }
+      const why = filter(r.name, f);
 
-      if (!input.own && f.severity === Severity.Nit && STYLE_PERSONAS.has(r.name)) {
-        bump(dropped.style, r.name);
-        continue;
-      }
-
-      kept.push({ ...f, persona: r.name });
+      if (why) bump(dropped[why], r.name);
+      else kept.push({ ...f, persona: r.name });
     }
   }
 

@@ -63,8 +63,21 @@ export async function readCheckRows(target: PrChecksTarget, gh: Runner = run): P
   try {
     const rows: unknown = JSON.parse(out.stdout);
 
+    if (!Array.isArray(rows)) return { error: "gh pr checks did not print a list" };
+
     // SAFETY: `gh pr checks --json name,state,bucket,link` prints exactly these fields
-    return Array.isArray(rows) ? { rows: rows as CheckRow[] } : { error: "gh pr checks did not print a list" };
+    const list = rows as CheckRow[];
+
+    if (target.head === undefined) return { rows: list };
+
+    // the served path rejects checks of another commit; so must this one, or a wait for HEAD B passes on A's green checks
+    const view = gh(["gh", "pr", "view", String(target.pr), "--json", "headRefOid", "--jq", ".headRefOid"], { cwd: target.dir });
+    const remoteHead = view.stdout.trim();
+
+    if (!view.ok || remoteHead === "") return { error: view.stderr || "gh pr view could not read the PR head, so the checks cannot be tied to this commit" };
+
+    // with no checks in this view, the report holds only the pending head-mismatch row, if any
+    return { rows: [...list, ...checksReport({ headRefOid: remoteHead }, target.head).rows] };
   } catch {
     return { error: "gh pr checks printed something that is not JSON" };
   }

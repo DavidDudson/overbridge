@@ -1,6 +1,6 @@
+import { createHash } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { estimateKey } from "./check-estimate";
 import { isRecord, isString } from "./util";
 
 /**
@@ -34,21 +34,27 @@ export function readPasses(meta: string): PassStore {
   }
 }
 
-/** Whether exactly `command` in `repo` last passed on `tree`. */
-export const passedOn = (store: PassStore, repo: string, command: string, tree: string): boolean => store[estimateKey(repo, command)]?.tree === tree;
+/** The store key: repo, execution directory and a digest of the complete command (never the raw command, and never truncated). */
+export const passKey = (repo: string, dir: string, command: string): string => createHash("sha256").update(JSON.stringify([repo, dir, command])).digest("hex");
+
+/** Whether a run that started on tree `before` may record a pass: it passed and the worktree did not change under it. */
+export const shouldRecord = (code: number, before: string | undefined, after: string | undefined): boolean => code === 0 && before !== undefined && after === before;
+
+/** Whether exactly `command` in `repo`, run from repo-relative `dir`, last passed on `tree`. */
+export const passedOn = (store: PassStore, repo: string, command: string, tree: string, dir = ""): boolean => store[passKey(repo, dir, command)]?.tree === tree;
 
 /** `store` with `command`'s pass on `tree` recorded, the oldest dropped past `KEPT_PASSES`. */
-export function withPass(store: PassStore, repo: string, command: string, tree: string, atMs: number): PassStore {
-  const key = estimateKey(repo, command);
+export function withPass(store: PassStore, repo: string, command: string, tree: string, atMs: number, dir = ""): PassStore {
+  const key = passKey(repo, dir, command);
 
   return Object.fromEntries([...Object.entries(store).filter(([k]) => k !== key), [key, { tree, atMs }] as const].slice(-KEPT_PASSES));
 }
 
 /** Record a pass. Two checks ending together can drop one entry, which only costs a rerun. Never throws. */
-export function recordPass(meta: string, repo: string, command: string, tree: string, atMs = Date.now()) {
+export function recordPass(meta: string, repo: string, command: string, tree: string, atMs = Date.now(), dir = "") {
   try {
     const tmp = `${passesFile(meta)}.${process.pid}.tmp`;
-    writeFileSync(tmp, JSON.stringify(withPass(readPasses(meta), repo, command, tree, atMs)) + "\n");
+    writeFileSync(tmp, JSON.stringify(withPass(readPasses(meta), repo, command, tree, atMs, dir)) + "\n");
     renameSync(tmp, passesFile(meta));
   } catch {
     // best effort

@@ -9,7 +9,7 @@ overbridge review aggregate <SCRATCH> --own      # or --theirs, from the plan's 
 It prints `{findings, table, notes, unparsed, dropped, copilotBodies}` (and saves it as `aggregate.json`). It has already:
 
 - listed output that is not valid JSON in `unparsed`: say which persona it was, and rerun it once if it matters;
-- dropped a `code-review` finding within 3 lines of a persona's finding on the same file, and any finding within 3 lines of an inline Copilot comment on the same file (`notes` says how many, per persona);
+- dropped a `code-review` finding within 3 lines of a surviving persona finding of the same or higher severity on the same file, and any finding within 3 lines of an inline Copilot comment on the same file (`notes` says how many, per persona);
 - dropped style nits (naming, comments, code-quality, typing, test-design) on someone else's code;
 - ranked what is left: change-requested, then nit, then future, grouped by persona in panel order.
 

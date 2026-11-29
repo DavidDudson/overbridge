@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { Action, verifyStack } from "../src/stack-verify";
+import { Action, fetchArgs, fetchLower, verifyStack } from "../src/stack-verify";
 import { gitFixture } from "./helpers/git-fixture";
 
 /** `lower` on origin with one commit, and a local copy as `setup` leaves it. */
@@ -23,6 +23,23 @@ describe("verifyStack", () => {
     const f = world(() => {});
     const r = verifyStack((a) => f.git(a), ["lower"], false);
     expect(r).toEqual({ ok: true, layers: [{ branch: "lower", action: Action.Keep, applied: false, drops: 0 }] });
+  });
+
+  test("a tag named like the branch does not stand in for it", () => {
+    const f = world((x) => {
+      x.commit("l2.txt", "2\n", x.other);
+      x.git(["fetch", "-q"], x.other);
+      x.git(["checkout", "-q", "-b", "lower", "origin/lower"], x.other);
+      x.commit("l2.txt", "2\n", x.other);
+      x.git(["push", "-q", "origin", "lower"], x.other);
+      x.git(["fetch", "-q", "origin"]);
+      x.git(["tag", "lower", "origin/lower"]);
+    });
+
+    const r = verifyStack((a) => f.git(a), ["lower"], false);
+    expect(r.layers[0]).toMatchObject({ action: Action.FastForward, stop: expect.stringContaining("behind origin") });
+    expect(verifyStack((a) => f.git(a), ["lower"], true).ok).toBe(true);
+    expect(headAt(f, "refs/heads/lower")).toBe(headAt(f, "refs/remotes/origin/lower"));
   });
 
   test("a branch ahead of origin is kept: unpushed local work", () => {
@@ -107,5 +124,28 @@ describe("verifyStack", () => {
     });
 
     expect(verifyStack((a) => lost.git(a), ["lower"], false).layers[0]).toMatchObject({ action: Action.Diverged, drops: 1 });
+  });
+});
+
+describe("fetchLower", () => {
+  const res = (ok: boolean, stderr = "") => ({ ok, code: ok ? 0 : 128, stdout: "", stderr });
+
+  test("fetches each branch into its own tracking ref", () => {
+    const calls: string[][] = [];
+    expect(fetchLower((a) => (calls.push(a), res(true)), ["a", "b"])).toBeUndefined();
+    expect(calls).toEqual([fetchArgs("a"), fetchArgs("b")]);
+    expect(fetchArgs("a")).toContain("+refs/heads/a:refs/remotes/origin/a");
+  });
+
+  test("a branch origin lacks is not pushed, any other failure stops", () => {
+    expect(fetchLower(() => res(false, "fatal: couldn't find remote ref refs/heads/a"), ["a"])).toBeUndefined();
+    expect(fetchLower(() => res(false, "fatal: unable to access"), ["a"])).toContain("could not fetch origin/a");
+  });
+
+  test("a real fetch works with a refspec limited to main", () => {
+    const f = world((x) => x.git(["config", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/main"]));
+    f.git(["update-ref", "-d", "refs/remotes/origin/lower"]);
+    expect(fetchLower((a) => f.git(a), ["lower", "nope"])).toBeUndefined();
+    expect(f.git(["rev-parse", "--verify", "refs/remotes/origin/lower"]).ok).toBe(true);
   });
 });

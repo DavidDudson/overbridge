@@ -1,6 +1,6 @@
 import { repoOf } from "./paths";
 import { localStacks, stackOf } from "./stack";
-import { type StackVerify, verifyStack } from "./stack-verify";
+import { fetchLower, type StackVerify, verifyStack } from "./stack-verify";
 import { fail, run } from "./util";
 
 /** `overbridge stack verify [--fix] [--below a,b]`: the branches under the current one, from its local stack unless named. */
@@ -16,6 +16,10 @@ export function stackVerifyBelow(fix: boolean, below: string[] | undefined): Sta
   const fetched = git(["fetch", "origin", "--quiet"]);
 
   if (!fetched.ok) fail(`could not fetch origin, so the lower branches cannot be checked: ${fetched.stderr || "git fetch failed"}`);
+
+  const unfetched = fetchLower(git, lower);
+
+  if (unfetched) fail(unfetched);
 
   return verifyStack(git, lower, fix);
 }
