@@ -863,6 +863,14 @@ describe("relaunch", () => {
     expect(existsSync(launcherFile(name))).toBe(false);
   };
 
+  test("starts Claude with Code Mode on when nothing sets it", async () => {
+    expect(ws(["new", "cm"]).code).toBe(0);
+    const { p, runs } = supervise("cm", { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "" });
+    await until(() => lines(runs).length === 1);
+    expect(lines(runs)[0]).toStartWith("CM=1 NAME=cm");
+    await stop("cm", p);
+  });
+
   test("restarts the agent in place with the new env and args, resuming on /read-handoff", async () => {
     expect(ws(["new", "rl"]).code).toBe(0);
     withConversation("rl");
