@@ -68,34 +68,17 @@ Only flag added or changed lines. Legacy endpoints are held to these rules "as f
 27. **Missing `security` (Change Requested).** A new operation with no `security:` key and no global default (an unauthenticated operation must say `security: []`), or a newly defined `components.securitySchemes` entry instead of an existing scheme.
 28. **Inconsistent error shape (Change Requested).** A new error response whose body differs from the API's existing error format (for example RFC 9457 `application/problem+json`, or the repo's own envelope), omits a machine-readable code or message, or returns a bare string. Validation errors should say which field failed. Follow the established shape.
 
-### PATCH semantics
+### PATCH semantics: rules 29-31
 
-29. **PATCH cannot distinguish "keep" from "clear" (Change Requested).** A PATCH request DTO whose fields are plain nullable types applied with `if (x != null)`, so a client cannot clear a field with an explicit `null`. Un-supplied should mean keep, `null` should mean clear, a value should mean set. Use whatever tri-state mechanism the repo already has (a wrapper type, a JSON Merge Patch library, a `JsonNullable`); if it has none, flag it once and suggest one.
-30. **Tri-state default wrong (Change Requested).** A tri-state wrapper field with no "unsupplied" default, or initialized to an explicit null, which turns "absent" into "clear"; or reading its value without checking that it was supplied.
-31. **PATCH spec field not documented as clearable (Nit).** A PATCH request property where clearing is meaningful declared `type: X` only, rather than `type: [X, "null"]` (OpenAPI 3.1) with a description stating all three behaviours (omit to keep, null to clear, value to set).
+Rules 29-31 are in [references/patch.md](references/patch.md). Read it in full when the diff adds or changes a PATCH operation, a PATCH request DTO or a tri-state wrapper, and skip it otherwise.
 
-### Documentation
+### Documentation: rules 32-36
 
-32. **Spec version and format (Nit).** A new spec on an older OpenAPI version than the rest of the repo's specs (for example 3.0 constructs like `nullable: true` or boolean `exclusiveMinimum` in a 3.1 spec), or in a different format or location from the repo's other specs.
-33. **Missing or mechanical summary (Change Requested).** An operation with no `summary:`, or one that restates the verb and path (`GET /v1/users`) instead of short prose such as `List all users`.
-34. **operationId (Change Requested).** Missing, duplicated across the spec, or not following one consistent pattern across the spec (for example `[Verb][PascalCase path segments][V<n>]`: `GET /v1/users/{userId}/settings` → `GetUsersUserIdSettingsV1`). Stable operationIds matter because generated clients derive method names from them.
-35. **Missing description, or sensitive detail in one (Change Requested).** An operation with no `description:`, or a description naming internal hostnames, services, tables or credentials on an operation the published docs could carry.
-36. **Scalar without examples (Change Requested).** A scalar parameter or request/response property with no `examples`/`example` where the rest of the spec supplies them. Whether an existing example still matches the schema is spec-vs-code drift, which is out of lane.
+Rules 32-36 are in [references/openapi-docs.md](references/openapi-docs.md). Read it in full when the diff adds or changes an OpenAPI spec or an operation's summary, operationId, description or examples, and skip it otherwise.
 
-### Pagination and sorting
+### Pagination and sorting: rules 37-46
 
-The headline rule: never hand-roll page or sort parsing when the framework or the repo already provides a resolver or helper.
-
-37. **Non-standard or inconsistent paging parameter names (Change Requested).** New paging/search/sort query parameters (`page`, `size`, `limit`, `offset`, `pageNumber`, `pageSize`, `orderBy`, `sortBy`, `order`, `cursor`) that differ from the names the API's existing paginated endpoints use. Pick one set and use it everywhere.
-38. **Pagination strategy (Change Requested).** Page-based paging whose first page is not consistently 0 or 1 across the API (state which, and 1-indexed is the friendlier default), or cursor paging that isn't driven by an opaque cursor token.
-39. **Pagination metadata outside the body or inconsistent (Change Requested).** `X-Total-Count`, `Link` or `X-Page*` headers where the API otherwise carries paging metadata in the body; page-based responses missing the items array, total count, page number or page size; cursor responses missing the next cursor or a has-more flag; metadata names that differ from other paginated responses.
-40. **Multi-sort form (Change Requested).** A `sort` parameter whose form differs from the API's existing one. A good default is the repeated `field[,asc|desc]` form (`?sort=createdAt,desc&sort=name,asc`, `type: array` of `string`). Flag `-field` prefixes, `sort_by`/`order` pairs, `explode: false`, or several fields joined in one value when the API uses the repeated form.
-41. **Paging param schema off-contract (Change Requested).** A pagination query parameter that isn't an integer with a `minimum`, a `default`, and a `maximum` on the page size. An unbounded page size is a denial-of-service vector.
-42. **Response inlines paging fields instead of reusing the shared schema (Change Requested).** A list response that copies the paging fields inline when the spec already has a shared paging schema (`allOf` over it).
-43. **Page math scattered (Change Requested).** `pageNumber - 1`, `pageNumber + 1`, `PageRequest.of(pageNumber - 1, ...)` or similar index conversion outside the single place the repo converts between the wire's page base and the framework's. Off-by-one conversions belong in one place.
-44. **Raw pageable or sort used unvalidated (Change Requested).** A controller that passes client-supplied sort fields straight to a query, or reads `pageable.getSort()` into a query, without mapping through an allowlist of sortable fields (client names → entity fields). The allowlist is the public sort contract; unknown fields should be rejected with 400.
-45. **Hand-rolled sort parsing (Change Requested).** A new `@RequestParam List<String> sort`, `request.getParameterValues("sort")`, `sort.split(",")`, or bespoke field-mapping code that duplicates an existing sort helper or the framework's pageable support.
-46. **Sortable fields not stated (Nit).** A paginated, sortable operation whose `description:` doesn't list the sortable fields and the default sort, or a paginated operation that doesn't sort and doesn't say what happens to a sent `sort`.
+Rules 37-46 are in [references/pagination.md](references/pagination.md). Read it in full when the diff adds or changes a list, paged, searchable or sortable endpoint, and skip it otherwise.
 
 ### Backward compatibility
 

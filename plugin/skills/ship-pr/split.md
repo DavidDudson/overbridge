@@ -1,0 +1,46 @@
+# Splitting an oversized branch
+
+Turn one big branch into a stack of smaller PRs, one slice per layer. The `-presplit-backup` branch keeps history recoverable, so state the plan and build it without waiting; stop to ask only when a slice cannot be drawn at file boundaries (a hunk-level split) or the user's own plan conflicts with the dependency order. The `gh-stack` skill covers the generic mechanics.
+
+1. **Preconditions.** `gh stack` installed (see `stacked.md`). A clean tree: commit uncommitted work onto the source branch first, never split a dirty tree. Then:
+   ```sh
+   SRC=$(git branch --show-current)
+   BASE_REF=origin/<default>          # or origin/<lower-stack-branch> when SRC is already part of a stack
+   git fetch origin --quiet
+   git diff --merge-base "$BASE_REF" HEAD --stat
+   git branch -f "${SRC}-presplit-backup" HEAD
+   ```
+   Tell the user the backup branch name. Keep it until they say the stack is good.
+2. **Get the plan.** Use the user's plan if they gave one (layers and which files go where). Otherwise run `persona-pr-size` from the `overbridge-review` plugin if installed: it is not model-invocable, so read its `SKILL.md` and follow it, or hand its path to a subagent, to propose bottom→top slices with branch names, per-slice file scope and dependency order. Without that plugin, propose the layout yourself: groundwork (types, helpers, refactors) at the bottom, behaviour on top, a lower layer never importing from a higher one.
+3. **Normalise to file boundaries.** Each layer owns a **disjoint set of whole files**. A plan that needs two layers to touch the same file is a hunk-level split: keep those files in one layer, or tell the user that layer needs manual `git add -p` staging. Every changed file lands in exactly one layer, verified against `git diff --merge-base "$BASE_REF" HEAD --name-only`.
+4. **State** the layers, branch names, file→layer map and the resulting diagram, then build.
+5. **Build bottom→top.** Check paths out of the source with `git restore`, which the guard allows, not `git checkout <ref> -- <path>`. `git restore --source` cannot record a deletion, so this helper removes what the source deleted:
+   ```sh
+   bring_in() {
+     for f in "$@"; do
+       if git cat-file -e "$SRC:$f" 2>/dev/null; then
+         git restore --source "$SRC" --staged --worktree -- "$f" || { echo "bring_in: failed to restore $f" >&2; return 1; }
+       else
+         git rm -q --ignore-unmatch -- "$f" || { echo "bring_in: failed to remove $f" >&2; return 1; }
+       fi
+     done
+   }
+   ```
+   Renames are a delete plus an add: put both paths in the same layer.
+   ```sh
+   overbridge checkout <repo> "<L1-branch>"     # new branch from origin/<default>; the claim moves from SRC to L1
+   gh stack init                                 # adopt L1 as the bottom of a new stack (see the gh-stack skill for flags)
+   bring_in <L1 files>
+   git commit -m "<type>(<scope>): <L1 summary>"
+   gh stack add "<L2-branch>"
+   bring_in <L2 files>
+   git commit -m "<type>(<scope>): <L2 summary>"
+   ```
+   Repeat to the top. When the source was already part of a stack, build on `origin/<lower-stack-branch>` instead. A hunk-level layer (only if unavoidable): `bring_in <file>`, `git add -p <file>`, commit, then `git restore -- <file>` to discard the unstaged hunks before `gh stack add`; the layer that owns the rest runs `bring_in` again and takes the whole file.
+6. **Verify.** `gh stack view` shows the chain, and no lower layer imports a symbol a higher layer defines (if one does, the plan is inverted: re-slice). The top of the stack must have the same tree as the source:
+   ```sh
+   git diff "<Ln-branch>" "$SRC" --stat     # expect empty
+   ```
+   Non-empty means a file was missed or misassigned. Fix the layer before submitting; never open PRs on an incomplete split.
+7. **Submit.** Run `mob-review` (step 5) on each layer, bottom first, against the layer below. When it commits fixes on a layer, run `gh stack rebase --upstack` from that layer before reviewing the next; the step 6 tree check no longer holds once fixes land. Then run the lower-branch checks from `stacked.md` first when the stack sits on an existing branch, then `gh stack push` and `gh stack submit --auto`. Fill every layer's description from the template, scoped to that layer. Run `overbridge pr <repo>`. Report the bottom→top list of PR links, which is the base of which, and that the bottom PR merges first.
+8. Drive each PR through steps 10 and 11, bottom first: build, then Copilot and, where the repo uses it, CodeRabbit (step 11), once per PR.

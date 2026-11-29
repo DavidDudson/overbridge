@@ -44,7 +44,7 @@ gh pr view <n> --json mergeable,mergeStateStatus --jq '"mergeable: \(.mergeable)
 git rev-list --left-right --count origin/<default-branch>...HEAD    # "<behind> <ahead>"
 ```
 
-`CONFLICTING` or `DIRTY` means real conflicts: resolve them now with `merge-main` (or `rebase-main`
+`CONFLICTING` or `DIRTY` means real conflicts: resolve them now with `merge-main` (rebase mode
 when the user wants linear history), before reading any comments. `BLOCKED` with no conflicts is just
 CI or approvals gating.
 
@@ -90,7 +90,7 @@ the file they name, so check the line before acting. Treat its findings like Cop
 
 `ext: fix`: run `overbridge ext resolve-feedback fix` first (how to apply and reply to feedback).
 
-Group related fixes. Then check them with the repo's own commands:
+Group related fixes and apply them all first. Then check once per push (never after each fix), cheap typecheck first and the slow test run last, with the repo's own commands:
 
 ```sh
 overbridge config get commands.typecheck
@@ -116,7 +116,7 @@ resolution whichever bot opened it.
 ## 4. Sync again and check CI
 
 Re-fetch and recheck mergeability, since the default branch may have moved. If the branch is behind or
-conflicting, use `merge-main` or `rebase-main`. On a `gh stack`, use `gh stack sync`, then `gh stack
+conflicting, use `merge-main` (merge or rebase). On a `gh stack`, use `gh stack sync`, then `gh stack
 push`: a plain rebase of one mid-stack branch orphans the layers above it.
 
 Push, then read CI from GitHub rather than running the build locally. Do not use `gh pr checks
@@ -132,7 +132,7 @@ GitHub call of its own, and it shows a pending row until GitHub has your local H
 layer, is read from GitHub directly. `<repo>` is the name `overbridge status` shows. Use `gh pr checks <n> --json name,bucket`
 only when it fails.
 
-Repoll about every 30 seconds. A pending check that needs a person's approval does not block: tell the
+Repoll with `overbridge pr-checks` only, one call about every 30 seconds (never a `for`/`while`/`sleep` loop over `gh pr`, `gh api` or `gh run`). A pending check that needs a person's approval does not block: tell the
 user it is waiting on them. For a failure, read it with `gh run view <run-id> --log-failed`. Fix what
 this branch caused, commit, push, and recheck. Rerun a flaky job (a 5xx downloading a tool in a setup
 step) at most twice per job, as `ship-pr` step 10 does. Report failures from elsewhere (a broken

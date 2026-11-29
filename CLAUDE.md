@@ -201,4 +201,4 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   An agent may only run `mods ls`: `agentModsRefusal` refuses on `CLAUDECODE` or a `claude` ancestor (`ancestorNames`), and the guard blocks the rest, since a mod's hooks run outside the guard. git and `claude plugin
   validate` go through an injectable `Runner`. `rm` unlinks a linked mod and never deletes its target.
 - Review panel is a second plugin, `plugin-review/` (`overbridge-review`): `mob-review`, `review-pr`, `update-personas`,
-  `persona-*`. A new persona needs a row in `mob-review`'s panel table; keep its README list in sync.
+  `persona-*`. A new persona needs a row in the panel table in `mob-review/panel.md`; keep its README list in sync.

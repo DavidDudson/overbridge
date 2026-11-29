@@ -46,40 +46,16 @@ Two optional forms:
 
 ## Find the ecosystem
 
-Everything below says "the manifest", "the lockfile" and "the package manager". Work out which from the repo:
-
-| Lockfile / manifest | Manager | Latest-version query | Dedupe / refresh |
-| --- | --- | --- | --- |
-| `pnpm-lock.yaml`, `package.json` | pnpm | `npm view <lib> version` | `pnpm dedupe`, `pnpm up -r --depth Infinity <pkg>` |
-| `package-lock.json` | npm | `npm view <lib> version` | `npm dedupe`, `npm update <pkg>` |
-| `yarn.lock` | yarn | `npm view <lib> version` | `yarn dedupe` (berry), `yarn up <pkg>` |
-| `bun.lock` | bun | `npm view <lib> version` | `bun update <pkg>` |
-| `Cargo.lock` | cargo | `cargo search <crate> --limit 1` | `cargo update -p <crate>` |
-| `uv.lock`, `poetry.lock`, `requirements*.txt` | uv / poetry / pip | `pip index versions <pkg>` | `uv lock --upgrade-package <pkg>`, `poetry update <pkg>` |
-| `go.mod` | go | `go list -m -versions <mod>` | `go get <mod>@<to>`, `go mod tidy` |
-| `build.gradle*`, `libs.versions.toml`, `pom.xml` | gradle / maven | Maven Central search | edit the version, then `gradle dependencies` / `mvn dependency:tree` |
-
-A monorepo can hold several. Say which one the library lives in. Use `overbridge config get commands.<x>` for the repo's own install, typecheck, lint, test and build commands (`commands.build`, `commands.test`, …). A key that is unset means the repo has none: say so rather than guessing.
-
-Run every typecheck, lint, test, and build command through `overbridge check <repo> -- <command>`: the check queue runs them in order across workspaces, several at once while the load allows, in the repo's dev shell. Run install and package-manager commands through `overbridge shell <repo> -- <command>`, which uses the same dev shell without queueing. Both run the command as it is when the repo declares no `shell`.
+Read `ecosystem.md` (this skill's folder) before Phase 1: it names the manager's commands (latest-version query, dedupe, refresh) and how to run the repo's checks and installs.
 
 ## Batch mode: several libraries, one item, one PR
 
-A batch is allowed only when **every** bump in it is non-breaking for us:
-
-- the from→to gap stays inside one major (patch or minor; for `0.x`, inside one minor), **and**
-- Phase 2 finds no breaking change marked "Affects us: Yes", and no deprecation you would apply now.
-
-Run Phases 1 and 2 per library. Any library that fails the test above leaves the batch and gets its own run of this skill (its own item and PR); say which and why. If one library is left, it is a normal single run.
-
-A batch uses one item, one branch, one PR and one filled `TEMPLATE.md` with the batch summary table at the top and one `###` block per library underneath (see the batch note in the template). ACs are per library (`**A.** axios resolves to 1.20.0`, …) plus one shared AC for "no behaviour change".
-
-Transitive bumps belong in batches too. The fix is a lockfile refresh (when the parent's range already admits the fixed version, then confirm the lockfile resolves `<to>`) or, when a parent exact-pins it, a scoped override in the manager's override mechanism (`overrides`/`resolutions` in the manifest, `[patch]` in Cargo, a constraints file in pip). Prefer the refresh: an override is a pin someone has to remove later.
+Read `batch.md` when the arguments name several libraries or `audit-vulns` passes a batch item.
 
 ## Phase 1: Resolve from/to versions
 
 - **From**: the version currently installed. Read it from the manifest **and** confirm the resolved version in the lockfile: a range in the manifest is not the installed version. Read both from the default branch, not from whatever branch the workspace happens to be on (an earlier item's branch may already have bumped it): `git fetch origin`, then `git show origin/<default>:<path>/<manifest>` and the same for the lockfile. Nothing is claimed here; that happens in Phase 4 via `loop-tech-debt` → `loop-item` → `start-item`.
-- **To**: the user's target, or latest stable (the query in the table above; `npm view <lib> versions --json` for the full list).
+- **To**: the user's target, or latest stable (the latest-version query in `ecosystem.md`; `npm view <lib> versions --json` for the full list).
 - Note if the from→to gap crosses **multiple majors**: the changelog and breaking-change work must cover every major in between, not just the endpoints.
 
 State both versions explicitly before continuing.
@@ -126,7 +102,7 @@ Otherwise invoke **`loop-tech-debt`** with the filled template as the problem de
 
 `loop-item` runs without a plan-approval stop: write the migration plan (Phase 5) as its plan and go on. Stop only for its scope gate (`SPLIT` or `CLARIFY`).
 
-Stay in this workspace for related work (the `workspace` skill's affinity table). An upgrade that must land on top of another open upgrade (a bump that needs the previous major first) is a layer: `gh stack add` here, never a new workspace. Independent upgrades each get their own item and workspace.
+Stay in this workspace for related work (the affinity table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder)). An upgrade that must land on top of another open upgrade (a bump that needs the previous major first) is a layer: `gh stack add` here, never a new workspace. Independent upgrades each get their own item and workspace.
 
 ## Phase 5: Implement (bump, migrate, judge deprecations)
 
@@ -134,15 +110,12 @@ During the implement phase:
 
 1. **Bump the version** in every manifest that declares it, respecting the repo's single-version policy if it has one (a syncpack or `cargo deny` config, a shared version catalogue). Install with the repo's install command. If the registry is unreachable (timeout, `ERR_SOCKET_TIMEOUT`, `FetchError`), stop and ask the user to restore access (VPN, proxy, credentials). Do not retry.
 2. **Tidy the dependency tree** (every run, single or batch). Do this after the install and before verifying, so the PR leaves the lockfile and the policy exceptions tidier than it found them:
-   - **Dedupe.** Run the manager's dedupe (table above) and commit the lockfile change in this PR. A bump can strand an older copy of a shared transitive. If dedupe moves a direct dependency (it can, when a range already admits a newer version), name it in the PR's Dependencies block and cover it in step 5.
+   - **Dedupe.** Run the manager's dedupe from `ecosystem.md` (re-read it now if it is out of context) and commit the lockfile change in this PR. A bump can strand an older copy of a shared transitive. If dedupe moves a direct dependency (it can, when a range already admits a newer version), name it in the PR's Dependencies block and cover it in step 5.
    - **Stale exceptions.** If the repo keeps policy exceptions (pnpm's `trustPolicyExclude` and `minimumReleaseAgeExclude`, npm `overrides`, yarn `resolutions`, cargo-deny skips, audit ignore lists), drop each that is no longer needed. Delete one, re-run the check that justified it (`pnpm dedupe --check` for trust exceptions, since a frozen install never re-resolves and never shows the error; the audit or resolver for the rest), and leave it deleted only if the check stays clean. An exception pinned to a version released more than three days ago is a candidate for removal under a release-age policy.
 
    Removing an exception only tightens policy, so it needs no approval. Adding one still does (see `audit-vulns`). List each removed entry in the PR's Dependencies block.
 3. **Carry out every breaking-change migration that affects us**: these are mandatory. This is the minimum shippable change: after it, the project builds, typechecks and tests pass on the new version.
-4. **Deprecations are a judgment call (optional):**
-   - **Small, mechanical, localised** (few callsites, no behaviour change, no design decision): apply it now, in this PR.
-   - **Large** (many callsites, behaviour change, or needs a design decision): **do not** balloon this PR. Recommend a **separate tech-debt item** per deprecation cluster, and record the recommendation in the template's Deprecations and Migration plan sections. Optionally file those items (`overbridge item create --tech-debt`) and link them. Do not start them from here while this PR is open unless the user asks: a follow-up that builds on this PR is a stacked layer in this workspace, anything else is its own workspace (`overbridge start <repo> <id>`). Leave a `// TODO(<item link>): migrate off <deprecated API>` at the callsites, naming the follow-up item.
-   - State the reasoning for each apply-vs-defer decision in the template.
+4. **Deprecations are a judgment call (optional):** when Phase 2 found any, read `deprecations.md` (this skill's folder): apply small ones now, defer large ones to follow-up items, and say why in the template.
 5. Verify with the **smallest** scope that proves it: the repo's `commands.typecheck`, then `commands.test` on the touched files or project only, or the repo's affected-only mode. CI runs the full suite.
 
 The outcome is always: **the mandatory breaking-change-only code change ships**, plus whatever small deprecations you judged safe. Large deprecations become recommended or filed follow-up items, not scope creep.

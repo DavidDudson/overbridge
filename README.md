@@ -9,7 +9,7 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in zellij.
   Related work stays in one workspace: a `task/` workspace (a ticket writer, a spike) continues into the item
   it filed or explored when `overbridge start` runs inside it, and `--here` re-binds any clean workspace.
   Every layer of a stack stays in one workspace, and the skills (`loop-item`, `loop-tech-debt`, `update-library`,
-  `ship-pr`) follow the table in the `workspace` skill instead of opening a workspace per related item.
+  `ship-pr`) follow the table in the `workspace` skill's `items.md` instead of opening a workspace per related item.
 - **Workspaces hold several repos.** `~/workspaces/ENG-123/{app,infra}` etc.
 - **Claims.** Each workspace tracks the branch/PR it is on per repo. A branch or PR
   claimed by one workspace cannot be checked out by another. A `<type>/<n>-<slug>` branch
@@ -223,7 +223,7 @@ Run `overbridge help` for every command.
 
 `plugin/` ships skills: `workspace`, `ship-pr` (commit, mob-review panel and fixes before the push, PR, stacked PRs and splitting a branch into a stack,
 green build, Copilot and CodeRabbit feedback; a single PR is watched by Claude Code's `/steward`), `workspace-admin`, and the dev loop (`loop-item`, `start-item`,
-`scope-item`, `pickup`, `resolve-feedback`, `merge-main`, `rebase-main`), the dependency skills (`update-library`, `audit-vulns`, `loop-tech-debt`), `read-handoff` (continue from a handoff file after `/clear`), `perf-recommend` (read the performance history and rank where to get time back), `optimize-usage` (read the last 7 days of history and propose skill reductions and faster Bash commands) `revisit` (from the orchestration tab: find workspaces whose branch is ahead of main and ask each one's Claude whether the commits are still relevant, continuing if so) and `whip` (from the
+`scope-item`, `pickup`, `resolve-feedback`, `merge-main`, which also rebases), the dependency skills (`update-library`, `audit-vulns`, `loop-tech-debt`), `read-handoff` (continue from a handoff file after `/clear`), `perf-recommend` (read the performance history and rank where to get time back), `optimize-usage` (read the last 7 days of history and propose skill reductions and faster Bash commands) `revisit` (from the orchestration tab: find workspaces whose branch is ahead of main and ask each one's Claude whether the commits are still relevant, continuing if so) and `whip` (from the
 orchestration tab: find every workspace with work still outstanding, such as a draft PR, a conflict with main,
 review feedback, a red build, uncommitted or unpushed work or an item not yet shipped, and message its Claude a
 plain "continue" naming what is left; done workspaces are skipped; it ends with a sent/skipped table and takes

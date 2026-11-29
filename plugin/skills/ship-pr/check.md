@@ -1,0 +1,23 @@
+# 3. Check the change
+
+Verify once per push, after every edit for that push is done (tests written, review fixes applied), never after each edit or fix turn. Fix failures before committing.
+
+```sh
+overbridge config get commands.typecheck
+overbridge config get commands.lint
+overbridge config get commands.format
+overbridge config get commands.test
+```
+
+An unset key means the repo has no such command: say so rather than guessing. Run the cheap affected typecheck, lint and format first and the slow test run last, so a failure stops early. Scope every run to what the branch changed: one file, one project, or the repo's affected-only mode (such as `nx affected -t <target> --base=origin/<base>` or `vitest run --changed origin/<base>`, where `<base>` is the PR's base: the stack base on a stacked layer, else the default branch; the local branch of the layer below when it is not on origin yet). CI runs the full suite, and `overbridge check` refuses an unscoped run: `nx run-many` with no `-p`, a `-p` list over the cap or a `*`/`tag:` pattern, `nx affected --all`, a `test`/`test:unit` target or vitest or jest run with no `--changed`, `--related` or spec file path, and `--skip-nx-cache`. When it refuses the repo's configured command, scope that command as the message says (add `--changed origin/<base>`, after `--` for a package script, or the changed spec paths) rather than working around the check. Follow the repo's `CLAUDE.md` for how to scope a run.
+
+Run each through the check queue: `overbridge check <repo> -- <command>`. Exit 124 means it went over its time limit, 137 that it stopped using CPU, and 75 that no turn came: report it rather than retrying in a loop.
+
+## Push back on gaps
+
+Before committing, hold the change against the item's ACs, the plan's test conditions, and the variations it spans. Close each gap, or leave it for the gap report:
+
+- **Test gap** (an AC, a planned test condition, or a variation with no automated test): write the test at the cheapest level that proves it. Testing by hand does not close a gap.
+- **Behavioural gap** (an AC the code does not deliver, behaviour that differs from what the item asks, a performance target missed or not measured, a test you cannot write): fix it when the fix is clear and in scope, else leave it open.
+
+**Gap report.** Before the first push (step 6), list every gap in the chat: each test gap with the test that now closes it, each open behavioural gap with what solving it takes. With a behavioural gap open, stop and ask the user to solve it; push only once they have, or say to ship anyway. Gaps go in the chat only, never in the PR body, a PR comment or a review reply.

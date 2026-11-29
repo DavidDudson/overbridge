@@ -58,6 +58,51 @@ const SUBCOMMAND_PROGRAMS = new Set(["git", "gh", "cargo", "nix", "docker", "kub
 
 const SUBCOMMAND = /^[a-z][a-z0-9:_-]*$/;
 
+/** Shell setup and loop headers that run nothing themselves: the command after them is the one that runs. */
+const SETUP_WORDS = new Set(["cd", "set", "export", "unset", "source", ".", "shopt", "umask"]);
+
+/** Loop headers: `for x in a b; do cmd` runs `cmd`. */
+const LOOP_WORDS = new Set(["for", "while", "until"]);
+
+/**
+ * The segment of a Bash command that does the work: the first one that is not `cd`, `set -o pipefail`, `export` and
+ * the like, and for a `for`/`while` loop the first command of its body. A pipeline or chain stops at that segment.
+ */
+export function runningSegment(command: string): string {
+  const segments = command.split(/&&|\|\||;|\||\n/).map((x) => x.trim()).filter(Boolean);
+  const active = segments.filter((x) => !SETUP_WORDS.has(x.split(/\s+/)[0] ?? ""));
+  const first = active[0] ?? segments[0] ?? "";
+
+  if (!LOOP_WORDS.has(first.split(/\s+/)[0] ?? "")) return first;
+  const at = active.findIndex((x, i) => i > 0 && /^do\b/.test(x));
+
+  return at < 0 ? first : active[at]!.replace(/^do\s*/, "") || active[at + 1] || first;
+}
+
+/** The program a segment runs: its first word that is not `VAR=x`, by basename. */
+function programOf(segment: string): string {
+  return (segment.split(/\s+/).find((w) => w !== "" && !/^\w+=/.test(w)) ?? "").split("/").pop() ?? "";
+}
+
+/** Programs that read, move or print files. A `test` in their arguments is a path, not a test run. */
+const PASSIVE_PROGRAMS = new Set(["sed", "awk", "rg", "grep", "fd", "find", "cat", "bat", "ls", "eza", "head", "tail", "wc", "echo", "printf", "jq", "yq", "sleep", "cp", "mv", "rm", "mkdir", "touch", "diff", "sort", "uniq", "tee", "stat", "file", "read"]);
+
+/** Interpreters: passive when they run a script or `-c` snippet, but `python3 -m pytest` and `node --test` run tests. */
+const INTERPRETERS = new Set(["python3", "python", "node"]);
+
+/**
+ * The class of a Claude Bash call, from the command that runs. A file tool (`sed`, `rg`, `cat`, `python3`) is `other`
+ * even when a path in its arguments says `test`; every other command is classified as a whole by `classifyCommand`.
+ */
+export function bashClass(command: string): CommandClass {
+  const running = runningSegment(command);
+  const program = programOf(running);
+
+  if (INTERPRETERS.has(program)) return /\s(-m|--test)\b/.test(running) ? classifyCommand(running) : "other";
+
+  return PASSIVE_PROGRAMS.has(program) ? "other" : classifyCommand(running);
+}
+
 /**
  * What a Claude Bash call is, for display and kept in history: the program (its basename) and, for a task runner,
  * package manager or a program in `SUBCOMMAND_PROGRAMS`, the task or subcommand. Every other word is an argument and is
@@ -65,10 +110,9 @@ const SUBCOMMAND = /^[a-z][a-z0-9:_-]*$/;
  * labelled: a leading `cd <dir> &&` is skipped and a pipeline or chain stops at its first command. Empty when unreadable.
  */
 export function bashLabel(command: string): string {
-  const segments = command.split(/&&|\|\||;|\||\n/).map((x) => x.trim()).filter(Boolean);
-  const running = segments.find((x) => !/^cd(\s|$)/.test(x)) ?? segments[0] ?? "";
+  const running = runningSegment(command);
   const words = running.split(/\s+/).filter((w) => !/^\w+=/.test(w));
-  const program = (words[0] ?? "").split("/").pop() ?? "";
+  const program = programOf(running);
 
   if (!/^[\w.+-]+$/.test(program)) return "";
 
@@ -298,7 +342,7 @@ export function claudeRecord(input: HookPayload, at = Date.now()): ClaudeRecord 
 
   if (tool && input.tool_use_id) record.id = input.tool_use_id;
 
-  if (command !== undefined) record.cls = classifyCommand(command);
+  if (command !== undefined) record.cls = bashClass(command);
 
   if (label) record.label = label;
 

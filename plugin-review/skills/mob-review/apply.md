@@ -1,0 +1,57 @@
+## Step 6: Apply the simple findings (own code only)
+
+**On your own code** (Step 1 ownership check), fix what is small and clear-cut, then report what you fixed. Waiting to be asked wastes a turn on changes the user would always approve.
+
+**On someone else's code, apply nothing.** Report and stop; editing another person's branch is theirs to invite. Say in one line that fixes were withheld because the branch isn't yours.
+
+Judge each finding on **size and certainty**, not severity tier. A `change-requested` can be a one-liner and a `nit` can be a redesign:
+
+**Apply** when the fix is mechanical or local, and there is one obvious right answer:
+- Deleting a redundant wrapper, duplicated mapping, or vacuous assertion
+- Extracting a shared helper or test fixture already duplicated verbatim
+- Adding a test case for an uncovered branch that the existing harness already supports
+- Renames, missing `readonly`/`as const`, tightening a loose type
+
+**Leave for the user**, with a recommendation:
+- Anything that changes public API, a component contract, or an exported type
+- Anything touching behaviour the tests don't pin down, or needing a product/design call
+- Refactors spanning several files, or that would restructure a module
+- Anything with two reasonable fixes where picking one is the author's call
+- Anything a persona flagged as `future` and framed as its own ticket
+
+Then, for everything you applied:
+
+1. **Prove each fix.** For an added test, mutate the source it targets, confirm the new test goes red, and restore. A test that passes either way covers nothing. For a refactor, the existing tests must stay green.
+2. Run the repo's own checks on the touched code, smallest scope that proves the change:
+   ```sh
+   overbridge config get commands.typecheck
+   overbridge config get commands.lint
+   overbridge config get commands.format
+   overbridge config get commands.test      # scoped to what the branch changed; CI runs the full suite
+   ```
+   Run each through the check queue: `overbridge check <repo> -- <command>` (it runs in the repo's dev shell). A key that is unset means the repo has no such command: say so rather than guessing one. Follow the repo's `CLAUDE.md`/`AGENTS.md` for how to scope a run.
+3. **Re-review your own fixes: narrowly.** The panel read the original diff; your fix commit went in unreviewed, and a fix is where a fresh defect lands (a moved symbol, a weakened assertion, a rename that missed a caller). But this round fires at the deepest context of the session, so scope it to where a fix can go wrong.
+
+   **Skip the round when every applied fix was a nit**: a redundant comment removed, a `readonly` added, a rename. Nits are mechanical by definition; a fix that needed judgement was not a nit. Say in the report that the round was skipped and why.
+
+   Otherwise spawn it over **the fixes alone**, never the whole branch diff, from their own scratch patch. This runs before step 4, so the fixes are normally still uncommitted:
+
+   ```sh
+   SCRATCH="${TMPDIR:-/tmp}/mob-fix-$(git rev-parse --short HEAD)-$(date +%s)"
+   mkdir -p "$SCRATCH"
+   git diff HEAD > "$SCRATCH/diff.patch"                                  # uncommitted fixes
+   [ -s "$SCRATCH/diff.patch" ] || git show HEAD > "$SCRATCH/diff.patch"  # already committed
+   ```
+
+   Give each persona the Step 3 contract (`spawn.md`) plus what was already verified, so it doesn't re-report settled ground. Spawn only:
+   - **Personas whose own findings you applied.** One that reported nothing, or whose findings you left for the user, has nothing of its own to re-check.
+   - **`persona-integration-test` whenever you added or changed an integration test**, and **any persona whose lane covers a test file you added** (its guard ran against the original diff, so a test the panel introduces is otherwise never reviewed).
+   - **Any persona whose guard your fixes newly satisfy** (a fix that touches markup when the diff had none → `persona-a11y`).
+   - **`code-review` at `low`, only when you applied one of its `change-requested` findings**: a bug fix is the likeliest place for a new bug. Point it at the fix scratch patch, not the branch.
+
+   A persona whose lane a fix merely passed through, without asking for it, is **not** in this round.
+
+   **One round, hard cap.** Drop its findings Copilot already raised (Step 4's filter), apply the same size-and-certainty judgement to the rest, then report whatever remains rather than spawning a third round.
+4. Commit as one commit in the repo's commit convention (Conventional Commits by default, e.g. `refactor(<scope>): act on mob-review findings`, or `fix(...)` if behaviour changed), body listing what changed and why. Push if the branch already has a PR, unless the caller said not to (`ship-pr` pushes after its own checks).
+5. In the final summary, mark every finding `applied` / `left for you`, so the report stays a complete account of the panel's output.
+

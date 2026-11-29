@@ -3,7 +3,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordHistory } from "../src/agent-hook";
-import { type ClaudeEvent, classifyCommand, commandLabel, type CommandClass, claudeRecord, type ClaudeRecord, fileStore, type HistoryRecord, summarize } from "../src/history";
+import { bashClass, type ClaudeEvent, classifyCommand, commandLabel, type CommandClass, claudeRecord, type ClaudeRecord, fileStore, type HistoryRecord, summarize } from "../src/history";
 import { recordCheck } from "../src/check-queue";
 import { duration, summaries, summaryLines } from "../src/history-report";
 
@@ -34,6 +34,26 @@ describe("classifyCommand", () => {
   ])("%s is %s", (command, cls) => expect(classifyCommand(command)).toBe(cls));
 });
 
+describe("bashClass", () => {
+  test.each<[string, CommandClass]>([
+    ["sed -n 1,20p src/foo.test.ts", "other"],
+    ["rg test src", "other"],
+    ["python3 - <<'EOF'\nprint('spec')\nEOF", "other"],
+    ["ls libs/a/foo.spec.ts", "other"],
+    ["cat test/history.test.ts", "other"],
+    ["set -o pipefail; overbridge check app -- nx run app:typecheck | tail", "typecheck"],
+    ["cd x && bun test", "test"],
+    ["python3 -m pytest tests/", "test"],
+    ["node --test test/a.test.ts", "test"],
+    ["for p in a b\ndo\n  bun test $p\ndone", "test"],
+    ["while true; do bun test; done", "test"],
+    ["until x; do bun test; done", "test"],
+    ["xargs vitest run", "test"],
+    ["sed -n 1p x.test.ts | head", "other"],
+    ["for p in a b; do gh pr view $p; done", "git"],
+  ])("%s is %s", (command, cls) => expect(bashClass(command)).toBe(cls));
+});
+
 describe("commandLabel", () => {
   test.each([
     ["bun test test/foo.test.ts --bail", "bun test test/foo.test.ts"],
@@ -50,6 +70,10 @@ describe("claudeRecord", () => {
     const r = claudeRecord({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "t1", tool_input: { command: "bun test --secret=hunter2" } }, 5);
     expect(r).toEqual({ kind: "claude", at: 5, event: "PreToolUse", tool: "Bash", id: "t1", cls: "test", label: "bun test" });
     expect(JSON.stringify(r)).not.toContain("hunter2");
+  });
+  test("a file tool that names a test path is not a test run", () => {
+    const r = claudeRecord({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "t2", tool_input: { command: "sed -n 1,20p src/foo.test.ts" } }, 5);
+    expect(r).toMatchObject({ cls: "other", label: "sed" });
   });
   test("ignores events that are not recorded", () => {
     expect(claudeRecord({ hook_event_name: "PreCompact" })).toBeUndefined();
