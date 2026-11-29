@@ -54,6 +54,20 @@ describe("difftastic facts", () => {
     expect([...got.newComment]).toEqual([2]);
   });
 
+  test("collects the changed tokens of each line, in order, with their class", () => {
+    const out = json({
+      path: "a.ts",
+      language: "TypeScript",
+      status: "changed",
+      chunks: [[{ lhs: { line_number: 0, changes: [{ content: "export", highlight: "keyword" }, { content: "count", highlight: "normal" }, { highlight: "normal" }] }, rhs: { line_number: 0, changes: [{ content: "total", highlight: "normal" }] } }]],
+    });
+
+    const got = parseFactsOutput(out).get("a.ts")!;
+
+    expect(got.oldTokens?.get(1)).toEqual([{ text: "export", kind: "keyword" }, { text: "count", kind: "normal" }]);
+    expect(got.newTokens?.get(1)).toEqual([{ text: "total", kind: "normal" }]);
+  });
+
   test("a file difftastic read as plain text, or a line that is not JSON, gives nothing", () => {
     const text = json({ path: "a.html", language: "Text (4 HTML parse errors)", status: "changed", chunks: [] }) + "not json\n{broken\n";
 

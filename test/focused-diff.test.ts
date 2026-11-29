@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { analyze, focusedDiff, importTarget, Noise, parseDiff } from "../src/focused-diff";
+import { analyze, focusedDiff, importTarget, Noise, parseDiff, sideRows } from "../src/focused-diff";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -253,5 +253,57 @@ describe("renderFocused", () => {
 
   test("is deterministic", () => {
     expect(focusedDiff(text)).toBe(focusedDiff(text));
+  });
+});
+
+describe("hideImports", () => {
+  const opts = { hideImports: true };
+
+  test("an imports-only file vanishes: no marker, no collapsed line, no hidden count", () => {
+    const d = hunkDiff("a.ts", ['-import { a } from "a";', '+import { a, b } from "a";', '+import c from "c";', " export const x = 1;"]);
+    const out = strip(focusedDiff(d, opts));
+
+    expect(out).not.toContain("imports");
+    expect(out).not.toContain("a.ts");
+    expect(out).not.toContain("hidden");
+  });
+
+  test("import lines are dropped from a block that also changes code", () => {
+    const d = hunkDiff("a.ts", [" const k = 1;", '+import z from "z";', "-const y = 1;", "+const y = 2;", " end();"]);
+    const out = strip(focusedDiff(d, opts));
+
+    expect(out).toContain("+const y = 2;");
+    expect(out).not.toContain("import z");
+    expect(strip(focusedDiff(d))).toContain("import z");
+  });
+
+  test("members inside an import's braces count, and other files still show", () => {
+    const d = [
+      hunkDiff("a.ts", ["import {", "   a,", "+  b,", '} from "m";']),
+      hunkDiff("b.ts", ["-const q = 1;", "+const q = 2;"]),
+    ].join("");
+
+    const out = strip(focusedDiff(d, opts));
+
+    expect(out).not.toContain("a.ts");
+    expect(out).toContain("b.ts");
+    expect(out).toContain("1 of 2 files");
+  });
+
+  test("stats still count the hidden import lines", () => {
+    const files = analyze(parseDiff(hunkDiff("a.ts", ['+import c from "c";', " export const x = 1;"])), opts);
+
+    expect(files[0]!.hunks[0]!.parts.some((p) => !p.context && p.silent && p.noise === Noise.Imports)).toBe(true);
+  });
+});
+
+describe("hideImports in the side-by-side rows", () => {
+  test("an imports-only file has no rows and a mixed block shows no import row", () => {
+    const only = analyze(parseDiff(hunkDiff("a.ts", ['+import c from "c";', " export const x = 1;"])), { hideImports: true });
+    const mixed = analyze(parseDiff(hunkDiff("a.ts", [" k();", '+import z from "z";', "-const y = 1;", "+const y = 2;", " end();"])), { hideImports: true });
+
+    expect(sideRows(only[0]!)).toEqual([]);
+    expect(JSON.stringify(sideRows(mixed[0]!))).not.toContain("import z");
+    expect(JSON.stringify(sideRows(mixed[0]!))).toContain("const y = 2;");
   });
 });

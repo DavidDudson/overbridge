@@ -199,7 +199,7 @@ function renderRepoFocused(dir: string, base: string, columns: number, tool: Dif
 
   if (raw.exitCode !== 0) return renderRepo(dir, base, columns, tool, false, target);
 
-  const options = { keep: focus.keep, facts: difftFacts(dir, base, undefined, undefined, target), generated: settings.generated, context: contextLines(settings, focus.relaxed) };
+  const options = { keep: focus.keep, facts: difftFacts(dir, base, undefined, undefined, target), generated: settings.generated, context: contextLines(settings, focus.relaxed), hideImports: focus.hideImports };
   const text = raw.stdout.toString();
 
   return focus.stats ? focusedStats(text, options) : focusedDiff(text, options);
@@ -317,6 +317,8 @@ export interface DiffOptions {
   keep: ReadonlySet<Noise>;
   /** Print the focused counts instead of the diff. */
   stats?: boolean;
+  /** Hide every import change without a trace. */
+  hideImports?: boolean;
 }
 
 /** Wait up to `ms` for one key; undefined on timeout or when stdin is not a terminal. Ctrl-C exits. */
@@ -378,7 +380,7 @@ export async function diff(ws: string, follow = false, sideBySide = false, optio
   for (;;) {
     if (follow) view = readDiffView(meta, ws) ?? view;
 
-    const focus: FocusMode | undefined = view.mode === "focused" ? { keep: options.keep, stats: options.stats, relaxed: view.relaxed } : undefined;
+    const focus: FocusMode | undefined = view.mode === "focused" ? { keep: options.keep, stats: options.stats, relaxed: view.relaxed, hideImports: options.hideImports } : undefined;
     const out = renderDiff(ws, process.stdout.columns ?? 80, undefined, sideBySide, focus, view);
 
     if (out) {
@@ -418,6 +420,8 @@ export interface FocusMode {
   stats?: boolean;
   /** Keep the repo's `diff.relaxed-context` lines around a change instead of `diff.context`. */
   relaxed?: boolean;
+  /** Hide every import change without a trace (no marker, no count). */
+  hideImports?: boolean;
 }
 
 /** The files and lines `base` to `target` (the worktree when none) changed in `dir`; `ignoreSpace` for the full mode, which hides whitespace. */
