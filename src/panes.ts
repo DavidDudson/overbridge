@@ -261,11 +261,7 @@ export interface PagerKeys {
   toggles?: { scope: string; mode: string; context: string };
 }
 
-/**
- * The environment of the pager: the commands travel in it, since less rewrites `%`/`#` and lesskey `\\`/`^` in a typed command and the
- * shell expands it intact. less runs `!` through `$SHELL`, and `eval` plus the commands' POSIX quoting exist only in a POSIX shell
- * (not nu or fish), so `SHELL` is pinned to sh.
- */
+/** The pager's environment: the commands travel in it so less cannot rewrite them, and `SHELL` is pinned to sh because they need POSIX `eval`. */
 export function pagerEnv(keys: PagerKeys, base: NodeJS.ProcessEnv): Record<string, string | undefined> {
   const env = { ...base, SHELL: POSIX_SHELL };
 

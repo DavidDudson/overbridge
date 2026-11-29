@@ -220,11 +220,24 @@ describe("pane toggles", () => {
   });
 
   test("the pager runs its ! commands in sh, whatever the login shell is", () => {
-    const env = pagerEnv({ overlay: "echo hi", toggles: { scope: "a", mode: "b", context: "c" } }, { SHELL: "/usr/bin/nu", PATH: "/bin" });
+    const base = { SHELL: "/usr/bin/nu", PATH: "/bin", OVERBRIDGE_DIFF_OVERLAY: "stale" };
+    const toggles = { scope: "a", mode: "b", context: "c" };
 
-    expect(env.SHELL).toBe("/bin/sh");
-    expect(env.OVERBRIDGE_DIFF_OVERLAY).toBe("echo hi");
-    expect(env.OVERBRIDGE_DIFF_MODE).toBe("b");
+    const both = pagerEnv({ overlay: "echo hi", toggles }, base);
+    expect(both.SHELL).toBe("/bin/sh");
+    expect(both.PATH).toBe("/bin");
+    expect(both.OVERBRIDGE_DIFF_OVERLAY).toBe("echo hi");
+    expect([both.OVERBRIDGE_DIFF_SCOPE, both.OVERBRIDGE_DIFF_MODE, both.OVERBRIDGE_DIFF_CONTEXT]).toEqual(["a", "b", "c"]);
+
+    const toggleOnly = pagerEnv({ toggles }, { SHELL: "/usr/bin/nu" });
+    expect(toggleOnly.SHELL).toBe("/bin/sh");
+    expect(toggleOnly.OVERBRIDGE_DIFF_OVERLAY).toBeUndefined();
+
+    const overlayOnly = pagerEnv({ overlay: "echo hi" }, { SHELL: "/usr/bin/nu" });
+    expect(overlayOnly.OVERBRIDGE_DIFF_SCOPE).toBeUndefined();
+
+    expect(pagerEnv({}, { SHELL: "/usr/bin/nu" }).SHELL).toBe("/bin/sh");
+    expect(base.SHELL).toBe("/usr/bin/nu");
   });
 });
 
