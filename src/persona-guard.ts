@@ -14,6 +14,8 @@ import { isNumber, isString, type Json } from "./util";
  * - `guard-item`: true when the persona needs a work item id for the branch.
  * - `judge-hunks`: true when the persona still decides from the hunks whether it has work; the plan hands it over marked so.
  * - `panel-model`: `sonnet` or `default`; absent means the default model for a built-in persona and `sonnet` for a local one.
+ * - `extends`: the name of another persona. The file is then an addendum: it never runs alone, its rules go to that persona's
+ *   reviewer, and its own `guard-*` keys widen when that persona runs.
  * The panel table in `mob-review/panel.md` stays the human description of the same guards.
  */
 
@@ -21,7 +23,7 @@ export const TestFiles = { Include: "include", Exclude: "exclude", Only: "only" 
 
 export type TestFiles = (typeof TestFiles)[keyof typeof TestFiles];
 
-export const GUARD_KEYS = ["guard-paths", "guard-files", "guard-lines", "guard-tests", "guard-exclude", "guard-min-lines", "guard-item", "judge-hunks", "panel-model"] as const;
+export const GUARD_KEYS = ["guard-paths", "guard-files", "guard-lines", "guard-tests", "guard-exclude", "guard-min-lines", "guard-item", "judge-hunks", "panel-model", "extends"] as const;
 
 export type PanelModel = "default" | "sonnet";
 
@@ -38,6 +40,8 @@ export interface PersonaGuard {
   model?: PanelModel;
   /** Whether any `guard-*` key is present; with none the persona always runs. */
   declared: boolean;
+  /** The persona this file adds rules to, when it is an addendum. */
+  extends?: string;
 }
 
 /** Globs of test, mock, fixture and story files. */
@@ -118,8 +122,20 @@ export function parseGuard(front: Front): GuardParse {
     exclude: list("guard-exclude"),
     item: json("guard-item") === true,
     judgeHunks: json("judge-hunks") === true,
-    declared: GUARD_KEYS.some((k) => k !== "panel-model" && k !== "judge-hunks" && front.has(k)),
+    declared: GUARD_KEYS.some((k) => k.startsWith("guard-") && front.has(k)),
   };
+
+  const base = front.get("extends");
+
+  if (base !== undefined) {
+    const name = base.replace(/^["']|["']$/g, "").replace(/^persona-/, "");
+
+    if (/^[a-z0-9][a-z0-9-]*$/.test(name)) {
+      guard.extends = name;
+    } else {
+      errors.push("extends: expected a persona name");
+    }
+  }
 
   const model = front.get("panel-model");
 

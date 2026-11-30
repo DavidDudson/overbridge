@@ -39,7 +39,9 @@ export function skillsCommand(args: string[]): number {
     for (const [path, text] of readSkills(p, p)) files.set(`${relative(process.cwd(), p) || p}/${path}`.split("\\").join("/"), text);
   }
 
-  const problems = lintSkills({ files, exists: (path) => existsSync(path) });
+  const builtIn = join(root, "plugin-review", "skills");
+  const knownPersonas = new Set(existsSync(builtIn) ? readdirSync(builtIn).filter((d) => d.startsWith("persona-")) : []);
+  const problems = lintSkills({ files, exists: (path) => existsSync(path), knownPersonas });
 
   for (const p of problems) console.log(formatProblem(p));
   console.log(problems.length === 0 ? `skills lint: ${files.size} files clean` : `skills lint: ${problems.length} problem${problems.length === 1 ? "" : "s"}`);

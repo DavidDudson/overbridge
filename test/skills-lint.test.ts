@@ -108,6 +108,19 @@ describe("skills lint: personas", () => {
   test("a persona named in the body must exist", () => {
     expect(lint(one(persona("a", { body: "belongs to persona-ghost" })))).toEqual([expect.stringContaining("persona-ghost does not exist")]);
   });
+
+  test("a persona outside the linted files counts when the caller knows it", () => {
+    const files = new Map(Object.entries(one(persona("a", { body: "belongs to persona-ui" }))));
+    expect(lintSkills({ files, exists: () => false, knownPersonas: new Set(["persona-ui"]) })).toEqual([]);
+  });
+
+  test("an addendum needs no guard, sections, output line or panel row, but its references must exist", () => {
+    const addendum = "---\nname: persona-team-a\ndescription: x\ndisable-model-invocation: true\nextends: a\n---\n\n# Team additions to persona-a\n\n1. Rule, see persona-ghost.\n";
+    expect(lint({ ...BASE, "r/skills/persona-team-a/SKILL.md": addendum })).toEqual([expect.stringContaining("persona-ghost does not exist")]);
+    expect(lint({ ...BASE, "r/skills/persona-team-b/SKILL.md": addendum.replace("persona-team-a", "persona-team-b").replace("extends: a", "extends: b") })).toEqual(
+      expect.arrayContaining(["r/skills/persona-team-b/SKILL.md:1: extends b, but persona-b does not exist"]),
+    );
+  });
 });
 
 test("the real skills are clean (dogfood)", () => {

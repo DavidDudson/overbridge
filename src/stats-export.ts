@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type CheckRecord, checkFailed, type CompactionRow, foldHistory, type HistoryRecord, type SubagentRow, type ToolSpan, type TurnRow, type WaitSpan, WaitKind } from "./history";
+import { type CheckRecord, checkFailed, type ReviewRecord, type CompactionRow, foldHistory, type HistoryRecord, type SubagentRow, type ToolSpan, type TurnRow, type WaitSpan, WaitKind } from "./history";
 import type { WorkspaceLinks } from "./stats-links";
 import { cacheHitRate, contextOf } from "./usage";
 import { runSpans, runWait, type RunSpan, type WaitFacts } from "./check-pressure";
@@ -15,7 +15,8 @@ import { cycleRow, type PrRow, prRows } from "./pr-stats";
  * - the manifest (`overbridge_export_version`), first;
  * - an OTLP/JSON `ExportTraceServiceRequest` (`resourceSpans`) per workspace session: a span per turn
  *   (OpenTelemetry GenAI `invoke_agent`), per tool call (`execute_tool`) and per wait on the user;
- * - a CTRF report (`reportFormat`) per `overbridge check` run.
+ * - a CTRF report (`reportFormat`) per `overbridge check` run;
+ * - a mob-review panel (`review`): each reviewer's findings, from `overbridge review aggregate`.
  */
 
 export const EXPORT_VERSION = 1;
@@ -390,6 +391,17 @@ export interface ExportInput {
   fullCommands?: boolean | undefined;
 }
 
+export interface ReviewLine {
+  review: Omit<ReviewRecord, "kind" | "at"> & { workspace: string; time: string };
+}
+
+/** A mob-review panel as an export line: the history record, its time as ISO 8601. */
+export function reviewLine(ws: string, r: ReviewRecord): ReviewLine {
+  const { kind: _kind, at, ...rest } = r;
+
+  return { review: { workspace: ws, time: new Date(at).toISOString(), ...rest } };
+}
+
 /** Every line of an export, manifest first. Pure. */
 export function buildExport(input: ExportInput): object[] {
   const { workspaces, now } = input;
@@ -406,6 +418,7 @@ export function buildExport(input: ExportInput): object[] {
   const lines = workspaces.flatMap((w) => [
     ...traceLines(w.ws, w.records, w.links, undefined, { prices: input.prices, idle: w.idle }),
     ...w.records.flatMap((r) => (r.kind === "check" ? [ctrfReport(w.ws, r, now, input.fullCommands, runWait(spans, r, w.ws, input.maxParallel))] : [])),
+    ...w.records.flatMap((r) => (r.kind === "review" ? [reviewLine(w.ws, r)] : [])),
   ]);
 
   return [manifest, ...lines];

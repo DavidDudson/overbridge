@@ -31,6 +31,13 @@ describe("parseGuard", () => {
     expect(matchGuard(guard, [], ctx).run).toBe(true);
   });
 
+  test("extends names the persona an addendum adds to, and is no guard", () => {
+    const guard = guardOf({ extends: "persona-ui" });
+    expect(guard.extends).toBe("ui");
+    expect(guard.declared).toBe(false);
+    expect(parseGuard(fm({ extends: "Not A Name" })).errors).toEqual(["extends: expected a persona name"]);
+  });
+
   test("panel-model is default, sonnet or unset", () => {
     expect(guardOf({}).model).toBeUndefined();
     expect(guardOf({ "panel-model": "sonnet" }).model).toBe("sonnet");
@@ -153,6 +160,7 @@ describe("the built-in personas", () => {
       const { guard, errors } = load(name);
       expect(errors, name).toEqual([]);
       expect(guard.declared, name).toBe(true);
+      expect(guard.extends, name).toBeUndefined();
     }
   });
 
@@ -171,7 +179,7 @@ describe("the built-in personas", () => {
 
   test("a TypeScript source diff with a catch runs the code personas, not the infra ones", () => {
     const got = runs([file("src/app.ts", "try { x() } catch (e) {}")]);
-    expect(got).toEqual(expect.arrayContaining(["code-quality", "error-handling", "typing", "security", "production-protector"]));
+    expect(got).toEqual(expect.arrayContaining(["structure", "failure-paths", "readability", "security", "production-protector"]));
     expect(got).not.toContain("github-actions");
     expect(got).not.toContain("database");
   });

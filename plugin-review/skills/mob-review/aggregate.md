@@ -10,13 +10,13 @@ It prints `{findings, table, notes, unparsed, dropped, copilotBodies}` (and save
 
 - listed output that is not valid JSON in `unparsed`: say which persona it was, and rerun it once if it matters;
 - dropped a `code-review` finding within 3 lines of a surviving persona finding of the same or higher severity on the same file, and any finding within 3 lines of an inline Copilot comment on the same file (`notes` says how many, per persona);
-- dropped style nits (naming, comments, code-quality, typing, test-design) on someone else's code;
+- dropped style nits (readability, structure, tests) on someone else's code;
 - ranked what is left: change-requested, then nit, then future, grouped by persona in panel order.
 
 What it cannot judge stays here, applied to `findings` in this order:
 
-- **Out-of-lane duplicates.** Lanes don't overlap by design, so a duplicate means a persona strayed: drop the out-of-lane one. A `code-review` finding that names the same problem as a persona's elsewhere in the file, or one squarely in `persona-code-quality`'s lane (when that persona ran) or listed as an explicit exception in an in-lane persona's SKILL.md, goes the same way.
-- **Pairs that can land on the same line.** `persona-production-protector` (irreversible change) vs `persona-database` drop/rename sequencing: keep database's mechanics finding and fold the rollback verdict into its `detail`. `persona-test-design` versus a behaviour persona (`persona-error-handling`, `persona-async-state`, `persona-resilience`) on the same code: keep both, side by side.
+- **Out-of-lane duplicates.** Lanes don't overlap by design, so a duplicate means a persona strayed: drop the out-of-lane one. A `code-review` finding that names the same problem as a persona's elsewhere in the file, or one squarely in `persona-structure`'s lane (when that persona ran) or listed as an explicit exception in an in-lane persona's SKILL.md, goes the same way.
+- **Pairs that can land on the same line.** `persona-production-protector` (irreversible change) vs `persona-database` drop/rename sequencing: keep database's mechanics finding and fold the rollback verdict into its `detail`. `persona-tests` versus a behaviour persona (`persona-failure-paths`, `persona-ui-input`) on the same code: keep both, side by side.
 
 **Read `aggregate-cases.md` when** `copilotBodies` is above 0 (Copilot review bodies carry no line, so the command could not match them), or PRs are stacked above this branch (`gh pr list --base <branch> --state open`; the stack check runs after triage).
 

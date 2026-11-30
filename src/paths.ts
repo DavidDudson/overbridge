@@ -49,6 +49,9 @@ export function root(): string {
   }
 }
 
+/** A directory from the root config: absolute, `~/`-relative, or relative to the root. */
+export const expandRootDir = (d: string, home = homedir()): string => (d === "~" || d.startsWith("~/") ? join(home, d.slice(1)) : isAbsolute(d) ? d : resolve(root(), d));
+
 /** State dir. Renames the pre-rename `.ws` dir in place the first time it is seen. */
 export function metaDir(): string {
   const dir = join(root(), ".overbridge");

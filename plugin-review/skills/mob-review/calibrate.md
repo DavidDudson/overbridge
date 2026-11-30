@@ -4,6 +4,7 @@ After reporting, scan **this run** for persona-quality signals and draft fixes t
 
 **Where an edit goes:**
 - A **repo-local** persona (under `review.local-dir`) → edit it in this repo.
+- An **addendum** or persona from the root config's `persona-dirs` → edit it at its source (that folder, or the repo it is published from).
 - A **built-in** persona → never edit the installed plugin copy, since installs are overwritten on update. The change belongs in a checkout of the overbridge repo under `plugin-review/skills/`, as a PR. Offer to open it; don't open it unasked.
 
 - **Confident** (the evidence from this run clearly shows the persona got it wrong, and there is one obvious edit) → **draft the edit**, then list it in the summary with the persona, the evidence, and the line changed.

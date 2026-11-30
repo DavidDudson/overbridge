@@ -16,6 +16,8 @@ export interface LintInput {
   files: ReadonlyMap<string, string>;
   /** Whether a non-markdown path (a script, an image) exists, for links to it. */
   exists: (path: string) => boolean;
+  /** Persona names (`persona-<name>`) that exist outside the linted files, such as the installed built-ins: a reference to one is not dangling. */
+  knownPersonas?: ReadonlySet<string>;
 }
 
 export interface Problem {
@@ -156,12 +158,25 @@ function personaProblems(input: LintInput, file: string, text: string, panel: Ma
   if (front.get("name") !== folder) problem(2, `name must be ${folder}, found ${front.get("name") ?? "none"}`);
 
   if (front.get("disable-model-invocation") !== "true") problem(1, "disable-model-invocation: true is required, so only mob-review starts a persona");
-  const { errors } = parseGuard(front);
+  const { errors, guard } = parseGuard(front);
 
   for (const e of errors) problem(1, e);
 
   for (const key of front.keys()) {
     if (key.startsWith("guard-") && !GUARD_KEYS.some((k) => k === key)) problem(1, `unknown guard key ${key}`);
+  }
+
+  out.push(...personaRefProblems(input, file, text, folder));
+
+  // an addendum adds rules to another persona's reviewer: it has no guard, sections or output of its own to check
+  if (guard.extends !== undefined) {
+    const target = `persona-${guard.extends}`;
+
+    if (!input.files.has(file.replace(folder, target)) && !input.knownPersonas?.has(target)) {
+      problem(1, `extends ${guard.extends}, but ${target} does not exist`);
+    }
+
+    return out;
   }
 
   if (![...front.keys()].some((k) => k.startsWith("guard-"))) problem(1, "no guard-* key: a built-in persona needs a machine guard (guard-paths or guard-files)");
@@ -181,16 +196,20 @@ function personaProblems(input: LintInput, file: string, text: string, panel: Ma
 
   if (panel && !panel.has(folder)) problem(1, `no row for ${folder} in ${panelFile}`);
 
-  for (const m of text.matchAll(/`?(persona-[\w-]+)`?/g)) {
+  return out;
+}
+
+function personaRefProblems(input: LintInput, file: string, text: string, folder: string): Problem[] {
+  return [...text.matchAll(/`?(persona-[\w-]+)`?/g)].flatMap((m) => {
     const ref = m[1] ?? "";
 
     // `persona-common.md` is a file next to the personas, not a persona
-    if (text.startsWith(".md", m.index + m[0].length)) continue;
+    if (text.startsWith(".md", m.index + m[0].length) || ref === folder || ref.endsWith("-") || input.files.has(file.replace(folder, ref)) || input.knownPersonas?.has(ref)) {
+      return [];
+    }
 
-    if (ref !== folder && !ref.endsWith("-") && !input.files.has(file.replace(folder, ref))) problem(lineOf(text, m.index), `${ref} does not exist`);
-  }
-
-  return out;
+    return [{ file, line: lineOf(text, m.index), message: `${ref} does not exist` }];
+  });
 }
 
 /** Every problem in `input`, ordered by file and line. */

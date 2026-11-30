@@ -24,6 +24,7 @@ overbridge review plan                    # add --base <ref> when the caller nam
 - `empty`: true means no changes. Report "no changes vs <base>" and stop.
 - `alreadyReviewed`: true means this session's panel already ran on this tree, or on the tree after its own fix commit. Say so and stop instead of rerunning.
 - `own`: every commit on the branch is by the current git user (working-tree reviews count). Anything else is **someone else's code**. It decides whether Step 6 (`apply.md`) may apply fixes.
+- `size`: `lines` changed (added plus removed) and `split`, true from 400 lines. When `split` is true, say so in the Step 5 report and propose a `gh stack` layout by concern (the `gh-stack` skill; `ship-pr`'s `split.md` when shipping). The count is the signal: file count alone is not, and a shared-lib change plus one small config edit per consumer is one change.
 - `behind`, `pr`, `copilot`: read `scope-cases.md` when `behind` is present, the mode is `working-tree`, or `copilot` is above 0.
 - `personas`, `skipped`, `panel`, `codeReview`: Step 2 (`panel.md`).
 

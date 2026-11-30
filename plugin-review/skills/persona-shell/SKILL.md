@@ -64,8 +64,7 @@ Check whether the repo runs `shellcheck` in CI or pre-commit, and whether its sc
 
 - Workflow structure, `permissions`, action pinning, `${{ }}` script injection, secrets in `run:` → `persona-github-actions`.
 - Whether the script satisfies the ticket's acceptance criteria → `persona-ac-check`.
-- Comment quality and docblock noise in shell files → `persona-comments`.
-- Script/file/variable naming and unit suffixes → `persona-naming`.
+- Comment quality, docblock noise, and script/file/variable naming and unit suffixes in shell files → `persona-readability`.
 - Application code in any language → the language-specific personas.
 - Style preferences with no correctness consequence (`[[ ]]` vs `[ ]`, `$(…)` nesting depth, alignment). Only raise a style point when it causes a real failure mode.
 

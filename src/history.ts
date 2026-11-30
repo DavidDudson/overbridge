@@ -280,7 +280,41 @@ export interface CheckRecord {
   killed?: true;
 }
 
-export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord;
+/** Findings by severity. */
+export interface SeverityCounts {
+  changeRequested: number;
+  nit: number;
+  future: number;
+}
+
+/** What one reviewer of a mob-review panel reported (`found`) and what survived the aggregate's filters (`kept`). */
+export interface ReviewerTally {
+  /** The persona's name without `persona-`; `code-review` for the built-in review. */
+  name: string;
+  inScope: boolean;
+  found: SeverityCounts;
+  kept: SeverityCounts;
+}
+
+/** One mob-review panel, written by `overbridge review aggregate`: who ran, what each found, who was skipped. */
+export interface ReviewRecord {
+  kind: "review";
+  /** Epoch ms when the aggregate ran. */
+  at: number;
+  repo?: string;
+  branch?: string;
+  head?: string;
+  /** The reviewed tree: a rerun of the same review replaces an earlier record with the same tree. */
+  tree?: string;
+  pr?: number;
+  /** Added plus removed lines of the reviewed diff. */
+  lines?: number;
+  own: boolean;
+  reviewers: ReviewerTally[];
+  skipped: string[];
+}
+
+export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord;
 
 export interface HistoryStore {
   append(ws: string, record: HistoryRecord): void;
@@ -297,7 +331,7 @@ const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
 const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent");
+  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review");
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -952,6 +986,10 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
         for (const [m, n] of Object.entries(r.models)) t.models[m] = (t.models[m] ?? 0) + n;
       }
 
+      continue;
+    }
+
+    if (r.kind === "review") {
       continue;
     }
 

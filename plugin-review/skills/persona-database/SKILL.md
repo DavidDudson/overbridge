@@ -67,7 +67,7 @@ Migrations and data fixes: read [references/migrations.md](references/migrations
 
 ### Audit tables and entity mapping
 
-31. **Keep audit-table column types in step with the source table (Nit, derived).** A migration that adds or retypes a column on a table with an audit counterpart without the same (or wider) type on the audit column; any string divergence (`text` vs `varchar(n)`), since a narrower audit column fails live writes with `value too long`. Also flag a new or changed `@Audited`/`@NotAudited` on a field whose audit column is narrower.
+31. **Keep audit-table column types in step with the source table (Nit, derived).** A migration that adds or retypes a column on a table with an audit counterpart without the same (or wider) type on the audit column; any string divergence (`text` vs `varchar(n)`), since a narrower audit column fails live writes with `value too long`. Also flag a new or changed `@Audited`/`@NotAudited` on a field whose audit column is narrower, and a data fix that stages rows from a wide source column into a narrower audit column with no evidence (`SELECT max(length(…))`) that every row fits.
 
 ### Native queries
 
@@ -78,7 +78,7 @@ Migrations and data fixes: read [references/migrations.md](references/migrations
 - Whether the change can be switched off or reverted, its production blast radius, and the overall rollback verdict → `persona-production-protector`. You own the migration mechanics (rules 15 to 23); they own "if this breaks prod, how do we turn it off". Report the sequencing finding once, here; don't restate it as a rollback finding.
 - SQL injection, authz on admin endpoints, PII in dumps or logs → `persona-security`.
 - Request/response contracts and public sort/filter parameters → `persona-api-design`.
-- Code structure, naming of classes and variables, layering → `persona-code-quality` / `persona-naming` / `persona-architecture`.
+- Code structure and layering → `persona-structure`; naming of classes and variables → `persona-readability`.
 - Branch names, commit messages, README upkeep: out of scope.
 - Queue, exchange and routing-key topology: out of scope.
 - Whether the data fix's values are correct for the business. That is the ticket's job (`persona-ac-check`).

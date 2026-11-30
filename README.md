@@ -243,20 +243,31 @@ install has no plugins, and warns when Claude has another `overbridge` marketpla
 by hand. Remove that one with `claude plugin marketplace remove overbridge`.
 
 `plugin-review/` is a second plugin, `overbridge-review`, with the review panel: `mob-review`, `review-pr`,
-`update-personas` and the `persona-*` reviewers (security, code-quality, naming, comments, error-handling,
-architecture, test-design, integration-test, performance, resilience, pr-size, api-design, database,
-github-actions, shell, typing, a11y, async-state, ac-check, production-protector, skills). It reads `review.*`
-from `overbridge.yml` (see below). It is enabled in the same way as the first.
+`update-personas` and the `persona-*` reviewers (readability, structure, failure-paths, tests, ui, ui-input,
+performance, security, production-protector, ac-check, skills, shell, github-actions, api-design, database,
+integration-test). It reads `review.*` from `overbridge.yml` (see below). It is enabled in the same way as the first.
 
 `mob-review` uses only the built-in `code-review` skill. `review-pr` claims the PR with `overbridge checkout`.
 `ship-pr` runs `mob-review` before the push when this plugin is installed (`loop-item` runs it instead when `review.ship-pr` is `false`). Nothing in it needs `pickup`; `merge-main` and
 `resolve-feedback` from `overbridge` are optional extras.
 
 Repo-local personas go in `review.local-dir` (default `.overbridge/personas`) as `<name>/SKILL.md` or `<name>.md`,
-in the same format as a built-in. A local persona with a built-in's name replaces it.
+in the same format as a built-in. A local persona with a built-in's name replaces it. The root `config.yml`'s
+`persona-dirs` (absolute, `~/`, or root-relative) adds shared personas for every repo: overbridge reads the `persona-*` folders in
+each, after the built-ins and before the repo's own.
+
+A persona with `extends: <name>` in its frontmatter is an addendum: it never runs on its own, and the reviewer for `<name>` reads
+its rules with its own. Its `guard-*` keys, if any, widen when `<name>` runs. A team keeps its house rules in addenda this way and
+adds no reviewers to the panel. `review.exclude` takes an addendum's name too.
+
+```yaml
+# <root>/config.yml
+persona-dirs:
+  - ~/team-skills
+```
 
 Each persona says when it has work in its own frontmatter (`guard-paths`, `guard-files`, `guard-lines`, `guard-tests`,
-`guard-exclude`, `guard-min-lines`, `guard-item`, `judge-hunks`, `panel-model`; values are JSON; see `src/persona-guard.ts`).
+`guard-exclude`, `guard-min-lines`, `guard-item`, `judge-hunks`, `panel-model`, `extends`; values are JSON; see `src/persona-guard.ts`).
 A local persona may use the same keys; with none it always runs and judges for itself.
 
 The deterministic parts of the panel are commands, so a skill calls them and keeps only the judgement:
@@ -265,10 +276,15 @@ The deterministic parts of the panel are commands, so a skill calls them and kee
   (`copilot.jsonl`) to a scratch folder, and prints JSON: the base (a named one, the PR's base, the stack layer below, or the
   default branch), `own`, whether the branch is `behind` and whether a merge would leave a clearly smaller diff, whether this
   tree was `alreadyReviewed`, and the panel (`review.personas`, `review.exclude` and each guard applied; a name that matches
-  no persona is an error). Personas marked `judge` still decide from the hunks whether they have work.
+  no persona is an error). Personas marked `judge` still decide from the hunks whether they have work. `size` gives the changed
+  lines, and its `split` is true from 400 lines, the size at which a split into a stack is worth proposing.
 - `overbridge review aggregate <dir> [--own|--theirs]` merges the persona JSON in `<dir>`: it drops a `code-review` finding a
   persona already made and anything Copilot said within 3 lines on the same file, drops style nits on someone else's code,
-  ranks the rest and prints the coverage table. Output that is not valid JSON is listed as `unparsed`.
+  ranks the rest and prints the coverage table. Output that is not valid JSON is listed as `unparsed`. It also appends a
+  `review` record to the workspace history: each reviewer's findings by severity, before and after these filters.
+- `overbridge review stats [--days n]` reads those records from every workspace and prints each reviewer's runs, skips, hit
+  rate, and findings, and the mean panel size. A reviewer that runs often and rarely finds anything is the one to trim or merge.
+  `overbridge stats export` carries the same records as `review` lines.
 - `overbridge review mark` records the worktree's tree as reviewed, so `review plan` reports `alreadyReviewed` for it.
 - `overbridge skills lint [plugin dir...]` checks the skill files themselves: links and `Step N` references resolve, personas
   have their sections in order, a valid guard and a row in `panel.md`. `just check` runs it.
@@ -492,8 +508,8 @@ commands:             # all optional; skills run these to check a change
   format: pnpm format
 shell: nix develop --command   # dev shell prefix, see below; or { enter, env, key }
 review:
-  personas: [security, code-quality]   # optional; default is auto-select by diff signals
-  exclude: [pr-size]                   # skipped after selection
+  personas: [security, structure]      # optional; default is auto-select by diff signals
+  exclude: [performance]               # skipped after selection
   local-dir: .overbridge/personas      # repo-local personas (this is the default)
   ship-pr: true                        # ship-pr runs mob-review before pushing and opening the PR (this is the default)
 ide: vscode           # vscode | zed | webstorm | none; or { name, link, github }
@@ -940,7 +956,7 @@ project-management:
 commands:
   test: make test
 review:
-  exclude: [pr-size]
+  exclude: [performance]
 ```
 
 [`overbridge.example.yml`](overbridge.example.yml) is a commented copy of every key.

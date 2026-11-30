@@ -50,8 +50,8 @@ commands:
   format: npm run format
 
 review:
-  # personas: [security, code-quality]  # default: auto-select by diff signals
-  # exclude: [pr-size]                  # skipped after selection; default: none
+  # personas: [security, structure]     # default: auto-select by diff signals
+  # exclude: [performance]              # skipped after selection; default: none
   local-dir: .overbridge/personas       # repo-local personas; this is the default
   # ship-pr: false                      # skip the mob-review step in ship-pr; default true
 
