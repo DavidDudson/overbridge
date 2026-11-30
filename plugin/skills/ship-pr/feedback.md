@@ -10,13 +10,13 @@ gh api -X POST "repos/$owner/$repo/pulls/$pr/requested_reviewers" -f 'reviewers[
 
 A 404 or "Reviews may only be requested from collaborators" means Copilot review is not enabled for the repo: note it and carry on. An account out of Copilot premium requests gets a 201 and no review: if the PR timeline shows no `review_requested` event for `Copilot` after the request, say the quota may be spent and skip the wait below.
 
-**CodeRabbit, when the repo uses it.** CodeRabbit skips draft PRs on its own. The repo uses it when it has a `.coderabbit.yaml` or `.coderabbit.yml`, or a `coderabbitai` comment or check shows up on the PR within about a minute of opening it. Unless that config sets `drafts: true` under `reviews.auto_review`, ask for the review with a comment:
+**CodeRabbit, when the repo uses it.** CodeRabbit skips draft PRs on its own. The repo uses it when it has a `.coderabbit.yaml` or `.coderabbit.yml`, or a `coderabbitai` comment or check shows up on the PR within about a minute of opening it. Ask for a review with a comment only once, and only when none exists yet: the PR has no actual `coderabbitai` review yet (a "review skipped: draft" notice does not count), and it is a draft (CodeRabbit skips drafts) whose config does not set `drafts: true` under `reviews.auto_review`. On a ready PR it reviews on its own, and with incremental review it covers each later push, so never comment there:
 
 ```sh
 gh pr comment "$pr" --body "@coderabbitai review"
 ```
 
-Do it again after every later push to a draft PR. If CodeRabbit answers that it is rate limited (a comment containing `rate limited by coderabbit.ai`, which says when it is back), note it and skip its wait below; that is quota, not a failure.
+Never ask again after a later push: no `@coderabbitai review` on follow-up pushes, whether the PR is a draft or not. If CodeRabbit answers that it is rate limited (a comment containing `rate limited by coderabbit.ai`, which says when it is back), note it and skip its wait below; that is quota, not a failure.
 
 Record in the report: Copilot and CodeRabbit reviews requested (or why not).
 
@@ -36,5 +36,5 @@ Use the manual loop instead when: the PR is on a stack or a split (a watch follo
    ```
    A reviewer is done when it has a review newer than the last push, or (CodeRabbit) its `CodeRabbit` check has finished. Skip a reviewer that is not enabled, unavailable or out of quota, or when nothing appears after a reasonable wait: say so and move on.
 2. Invoke the `resolve-feedback` skill on the PR. It treats Copilot and CodeRabbit alike. On a stack it must keep the chain intact: `gh stack sync`, or a manual rebase onto `origin/$BASE_BRANCH`, never the default branch.
-3. **Go round again while the PR is a draft.** A draft's pushes are not reviewed automatically, so when the repo uses CodeRabbit post `@coderabbitai review` again and wait for the review that follows. Repeat steps 1 and 2 until no bot thread is left unresolved and no review is in flight, at most three rounds; then report what is left.
+3. **Go round again.** Pushed fixes can raise new bot comments. Do not re-request CodeRabbit; wait for whatever review its incremental mode starts, or move on if none comes. Repeat steps 1 and 2 until no bot thread is left unresolved and no review is in flight, at most three rounds; then report what is left.
 4. When it finishes, confirm the build is still green (step 10's rules) before reporting done.

@@ -135,13 +135,11 @@ instead of chasing them. Never call the build green without `green: true`.
 
 Pushing fixes can raise new bot comments, so after a push check whether another round is due:
 
-- **CodeRabbit on a draft PR.** CodeRabbit does not review a draft's pushes by itself, so when the repo uses it
-  (a `.coderabbit.yaml` or `.coderabbit.yml`, or an earlier `coderabbitai` review on this PR) and the PR is a
-  draft, ask for the review: `gh pr comment <n> --body "@coderabbitai review"`. On a ready PR it reviews each
-  push on its own. A rate-limit reply (`rate limited by coderabbit.ai`, which says when it is back) is quota,
+- **CodeRabbit.** Never re-request a review (ship-pr's first-review rule is the only ask) or post `@coderabbitai review` after a push: incremental review covers it, and a
+  re-request adds nothing. A rate-limit reply (`rate limited by coderabbit.ai`, which says when it is back) is quota,
   not a failure: report it and carry on.
 - **Wait for it.** Poll the reviews and the `CodeRabbit` check (see `ship-pr`'s *Request Copilot and CodeRabbit* step) until a review newer than
-  the push lands, as for Copilot.
+  the push lands, as for Copilot, or give up after a reasonable wait: it may not re-review.
 - **Repeat steps 1 to 3** on the threads it opens, until no bot thread is left unresolved and no review is in
   flight. At most three rounds, then say what is left in the summary.
 
