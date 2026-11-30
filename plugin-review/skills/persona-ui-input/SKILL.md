@@ -139,6 +139,7 @@ Only flag added or changed lines. Trace the value from where it enters (typed, p
 ## Severity
 
 - **Change Requested / Nit:** as tagged on each rule above.
+- Catalogue sweep matches: the line's default severity.
 - **Future:** a shared number-field component with bounds, wheel and empty handling; a shared trimmed-name schema; one shared empty-value placeholder; a URL-filter codec helper; a shared CSV import on a real parser and one shared file check. Suggest, never block.
 - **Never:** a rule you can't tie to a concrete input, value, steps or file; a theoretical bound on a value the user can't edit; a null-rendering finding on a field the schema marks required, without evidence the API omits it; "should be in the URL" for a transient toggle; a limit the component already enforces; anything on an unchanged line.
 

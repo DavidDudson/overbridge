@@ -51,7 +51,7 @@ Read the repo's own e2e conventions first (CLAUDE.md/AGENTS.md, the Playwright c
 
 ### Kotlin / Java (Spring Boot backend)
 
-Applies to backend integration tests (`*IT.kt`/`*IT.java`, `@SpringBootTest`, `WebTestClient`, `MockMvc`, Testcontainers, WireMock).
+Applies to backend integration tests (`*IT.kt`/`*IT.java`, `@SpringBootTest`, `WebTestClient`, `MockMvc`, Testcontainers, WireMock). Same "isolate every test, no flaky waits" bar as the Playwright items above.
 
 - **Flakiness (Change Requested).** Fixed `Thread.sleep`/timeouts to wait for async work (use awaitility/polling instead); reliance on test execution order; shared DB/state not cleaned between tests; WireMock stub leakage across tests (reset stubs between tests).
 - **Brittle message-string assertions (Change Requested).** Asserting exact localized copy instead of the HTTP status + a stable error **code/enum**.
