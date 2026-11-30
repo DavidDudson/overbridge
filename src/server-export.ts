@@ -85,17 +85,18 @@ export function createExporter(deps: ExporterDeps, intervals?: ExportIntervals) 
   const attempted = { startAt: 0, endAt: 0, onlineAt: 0 };
   const counters: ExporterCounters = { runs: 0, running: false, lastAt: 0, lastMs: 0 };
 
-  async function runOnce(mode: ExportMode, startedAt: number, disk: ExportStatus | undefined): Promise<ExportStatus> {
+  // the status is re-read after the run, so an export by hand that finished during it is built on, not overwritten
+  async function runOnce(mode: ExportMode, startedAt: number): Promise<ExportStatus> {
     try {
       const { lines } = await deps.run(mode);
       delete counters.lastError;
 
-      return statusAfterSuccess(disk, { path: deps.path, mode, startedAt, durationMs: deps.now() - startedAt, lines });
+      return statusAfterSuccess(deps.readStatus(), { path: deps.path, mode, startedAt, durationMs: deps.now() - startedAt, lines });
     } catch (e) {
       counters.lastError = errorMessage(e);
       deps.log(`stats export (${mode}) failed: ${counters.lastError}`);
 
-      return statusAfterFailure(disk, { path: deps.path, mode, at: startedAt, error: counters.lastError });
+      return statusAfterFailure(deps.readStatus(), { path: deps.path, mode, at: startedAt, error: counters.lastError });
     }
   }
 
@@ -122,7 +123,7 @@ export function createExporter(deps: ExporterDeps, intervals?: ExportIntervals) 
       attempted.onlineAt = now;
     }
 
-    const status = await runOnce(mode, now, disk);
+    const status = await runOnce(mode, now);
 
     attempted.endAt = deps.now();
     counters.runs += 1;
