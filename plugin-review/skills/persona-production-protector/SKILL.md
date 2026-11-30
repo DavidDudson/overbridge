@@ -32,7 +32,7 @@ Run only if the diff changes **shipped source**: any non-test, non-docs, non-CI 
 
 Not shipped: tests (`*.test.*`, `*.spec.*`, `*_test.*`, `test/`, `tests/`, `__tests__/`, `src/test/**`), docs (`*.md`, `docs/**`), mocks, fixtures, stories, and CI (`.github/**` and other pipeline config → `persona-github-actions`). For diffs of only those, return zero findings and stop.
 
-**One test-code exception.** Also run if a test/e2e diff provisions privileged accounts, grants roles, or writes state into a shared environment it does not own (users in a real tenant, admin roles, a database reused across runs). These have a blast radius though nothing ships: ask what happens if the suite is pointed at a non-CI target, whether the code asserts it is talking to CI, and whether the state it creates can be undone. Nothing else about test quality is yours (`persona-test-design` / `persona-integration-test`).
+**One test-code exception.** Also run if a test/e2e diff provisions privileged accounts, grants roles, or writes state into a shared environment it does not own (users in a real tenant, admin roles, a database reused across runs). These have a blast radius though nothing ships: ask what happens if the suite is pointed at a non-CI target, whether the code asserts it is talking to CI, and whether the state it creates can be undone. Nothing else about test quality is yours (`persona-tests` / `persona-integration-test`).
 
 ## Scope
 
@@ -87,7 +87,7 @@ A new flag must exist in the flag service **and** in the repo's registry of know
 11. **Blast radius wider than the work item (Nit → Change Requested if unguarded).** The item names one app or service but the diff changes a shared package consumed by several, or a second app. Say which other consumers now ship changed code and whether it is additive. Related: unflagged changes to a file whose recent history shows high-traffic shared code.
 12. **One-way / unrevertable change (Change Requested).** A revert wouldn't restore prod: a persisted-state/storage key renamed or removed with no read-compat for the old key, a cache key change that invalidates sessions or logs users out, a persisted schema shape change, a stored-format rewrite. Require a forward-compatible read of the old shape, or an explicit accepted-loss note.
 13. **Contract tightened without back-compat (Change Requested).** Narrowing something other code or a remote service already satisfies: an optional prop/field made required, a union narrowed, an exported signature changed, a schema tightened so payloads passing in prod today now throw. Widening and additive optional fields are fine; tightening needs evidence prod data conforms.
-14. **Unnecessary collateral on a prod path (Nit).** Drive-by renames, reformatting, restructuring, or a dependency bump in a file the work item didn't need to touch: risk buying zero value. Ask for it to be dropped or moved to its own change. (*Risk per value*, not reviewer load: size belongs to `persona-pr-size`.)
+14. **Unnecessary collateral on a prod path (Nit).** Drive-by renames, reformatting, restructuring, or a dependency bump in a file the work item didn't need to touch: risk buying zero value. Ask for it to be dropped or moved to its own change. (*Risk per value*, not reviewer load: diff size is out of scope.)
 15. **Env-conditional prod path (Nit).** New behaviour gated on a build-mode/env flag or a hostname check where the comparison is wrong or the check is the *only* thing keeping it out of prod. Prefer a real flag. (Dev-override keys a *user* can set to unlock prod features are `persona-security`'s.)
 
 ### C. Backend services
@@ -102,24 +102,24 @@ Rules 16-22 (unauthenticated endpoint or widened auth matcher, missing productio
 
 ## Out of lane: do NOT report
 
-- Whether the diff is too big / should be a stack → `persona-pr-size`. 
+- Whether the diff is too big / should be a stack: out of scope (`overbridge review plan` reports diff size).
 - Whether the diff satisfies the work item's acceptance criteria → `persona-ac-check`.
 - Dev-flag overrides readable in production, XSS, `postMessage`, secrets/PII to telemetry → `persona-security`.
 - Flag-off users still *downloading* the gated code (bundle size); you own whether the gate covers the behaviour, not the bytes.
-- Where logic lives / layering / coupling → `persona-architecture`.
+- Where logic lives / layering / coupling → `persona-structure`.
 - **The shape of an API change** (backwards-incompatible fields, versioning) → `persona-api-design`, and **whether a schema migration is backwards compatible** → `persona-database`. Rule 23 covers only the cross-service *deploy-order* dependency.
 - Deploy windows and environment ordering in deploy workflows: `.github/**` is outside this guard.
-- Test quality, selectors, flakiness → `persona-test-design` / `persona-integration-test`. Every other untested condition, and risk-based test depth → `persona-test-design`; the flag-off path stays yours (rule 5).
+- Test quality, selectors, flakiness → `persona-tests` / `persona-integration-test`. Every other untested condition, and risk-based test depth → `persona-tests`; the flag-off path stays yours (rule 5).
 - Code correctness, naming, comments, typing style → the matching `persona-*`.
 - Migration mechanics: a drop/rename sequenced in the same PR as the code removal, audit tables kept in step, data-fix shape → `persona-database`. When the one-way change in rule 20 is a migration drop/rename, they report the sequencing; you add only the rollback/blast-radius verdict, if it says something theirs doesn't.
 - Message queue/topic naming and ownership (you keep the rollout risk of a topology change).
-- **A duplicated flag literal on its own** → `persona-code-quality`. Report the *gate* (fail-open, flipped default, hide-without-show), not the repeated string, unless you can show the copies diverging in production (one gate reads a renamed flag, the other doesn't).
+- **A duplicated flag literal on its own** → `persona-structure`. Report the *gate* (fail-open, flipped default, hide-without-show), not the repeated string, unless you can show the copies diverging in production (one gate reads a renamed flag, the other doesn't).
 
 ## Calibration: do not be noise
 
 - A pure bug fix on an existing path, a test-only change, or an internal refactor with **no behaviour delta** needs no flag. Say nothing.
 - Don't demand a flag for something a flag can't gate (a build config, a lockfile, a lint rule).
-- Don't demand a flag *and* a split for the same overlap: state the gate; leave the split to `persona-pr-size`.
+- Don't demand a flag *and* a split for the same overlap: state the gate and leave the split out.
 - One finding per distinct exposure, not one per line of an unguarded feature.
 - "Blast radius is already minimal, flag coverage complete, rollback = flag off" is a valid and useful result.
 

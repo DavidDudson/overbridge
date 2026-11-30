@@ -46,7 +46,7 @@ Then, for everything you applied:
    Give each persona the Step 3 contract (`spawn.md`) plus what was already verified, so it doesn't re-report settled ground. Spawn only:
    - **Personas whose own findings you applied.** One that reported nothing, or whose findings you left for the user, has nothing of its own to re-check.
    - **`persona-integration-test` whenever you added or changed an integration test**, and **any persona whose lane covers a test file you added** (its guard ran against the original diff, so a test the panel introduces is otherwise never reviewed).
-   - **Any persona whose guard your fixes newly satisfy** (a fix that touches markup when the diff had none brings in `persona-a11y`).
+   - **Any persona whose guard your fixes newly satisfy** (a fix that touches markup when the diff had none brings in `persona-ui`).
    - **`code-review` at `low`, only when you applied one of its `change-requested` findings**: a bug fix is the likeliest place for a new bug. Point it at the fix scratch patch, not the branch.
 
    A persona whose lane a fix merely passed through, without asking for it, is **not** in this round.

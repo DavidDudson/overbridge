@@ -76,12 +76,12 @@ Kotlin/Java services and the config, fixture and test files that ship with them.
 
 ## Out of lane: do NOT report
 
-- SVG accepted where a raster image is meant, and upload type/size checks: out of scope. You keep rendering uploaded content through `v-html`/`innerHTML`.
+- SVG accepted where a raster image is meant, and upload type/size checks → `persona-ui-input`. You keep rendering uploaded content through `v-html`/`innerHTML`.
 - Frontend permission gates vs backend authorisation, and a missing server-side check found while tracing a frontend call: out of scope. A backend diff's own authz bugs stay yours.
 - Anything **lint already errors** on (see the lint overlap section).
-- General error-handling hygiene (empty catch, toast-vs-console, swallowed failures) with no security angle → `persona-error-handling`. You keep secrets, tokens, or PII leaking through an error message or an error-tracker payload.
-- Auth store/session *architecture* (where logic lives) → `persona-architecture`.
-- Storage keys not scoped to the user, or drafts kept after logout, with no secret in them → `persona-resilience`. You keep tokens and credentials written to storage (client-side rule 9).
+- General error-handling hygiene (empty catch, toast-vs-console, swallowed failures) with no security angle → `persona-failure-paths`. You keep secrets, tokens, or PII leaking through an error message or an error-tracker payload.
+- Auth store/session *architecture* (where logic lives) → `persona-structure`.
+- Storage keys not scoped to the user, or drafts kept after logout, with no secret in them → `persona-failure-paths`. You keep tokens and credentials written to storage (client-side rule 9).
 - Secret **literals** in a workflow's `env:`/`with:` blocks and secret handling in `run:` → `persona-github-actions`.
 - PII in **frontend** analytics event and profile payloads, and whether an analytics event should exist at all: out of scope. You own backend analytics payload PII (rule 17).
 - Audit-table **mechanics** (`_aud` tables, `@Audited`/`@NotAudited`, audit population in data migrations) → `persona-database`. You only ask whether a new data-change path leaves an audit trail at all (rule 18).

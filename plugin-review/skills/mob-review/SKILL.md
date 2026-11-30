@@ -52,4 +52,5 @@ If every persona is clean, say so plainly.
 
 - The personas are read-only: they review, never edit. Applying fixes is this orchestrator's job in Step 6, and only on your own code.
 - Personas are independently invocable too (e.g. just `persona-security`). This skill is for the full sweep.
+- `overbridge review aggregate` records each run in the workspace history; `overbridge review stats` shows each reviewer's runs, hit rate and findings, the evidence for trimming or merging a persona.
 - Skills this one calls: `code-review` (built in). Optional: `merge-main` and `resolve-feedback` from the `overbridge` plugin, when installed.

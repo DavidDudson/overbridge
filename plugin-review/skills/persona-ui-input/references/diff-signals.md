@@ -1,0 +1,350 @@
+# persona-ui-input diff signals
+
+One line per catalogue case that can be seen in a diff. After applying the numbered rules, check every changed hunk against these lines. Report a match only when you can name the changed line, the input or steps that break it, and the wrong result; otherwise drop it. Lines marked `(rule N)` are already covered by that persona-ui-input rule. The full case (cause, inputs, fix, sources) is in the linked catalogue under the same id.
+
+## [Forms catalogue](forms.md)
+
+- FM-A1: A `<form>` with no `@submit.prevent`, or search/filter inputs wrapped in `<form>` only for layout, so Enter reloads or submits → `<form @submit.prevent="onSubmit" novalidate>`, or `<div role="search">` [default: nit] (rule 4)
+- FM-A2: `<button @click>` with no `type` inside a form; a `Button.vue` not defaulting `type="button"`; Reka `*Trigger` `as-child` onto a native button → `type="button"` on every non-submit button [default: change-requested] (rule 3)
+- FM-A3: Footer markup with the secondary or destructive button first, or `row-reverse`/`order` on a button group, so Enter clicks it → Only the primary action is `type="submit"` [default: change-requested] (rule 3)
+- FM-A4: `@keydown.enter="select(highlighted)"` with no `.prevent`; hand-rolled dropdown or Reka `ComboboxInput` in a `<form>` with nothing highlighted → `@keydown.enter.prevent` while the list is open [default: change-requested] (rule 4)
+- FM-A5: `@keydown.enter` on a `<form>` or wrapper `<div>` that catches Enter from a textarea; `@keyup.enter` after the newline lands → Scope Enter to the input; Ctrl/Cmd+Enter calls `requestSubmit()` [default: nit]
+- FM-A7: A `<form>` inside a component placed inside another `<form>`; `DialogPortal` missing or disabled; dialog buttons with no `type` → Teleport the dialog and give it its own form [default: change-requested] (rule 4)
+- FM-A8: `@keyup.enter` or `@keyup.space` handlers on buttons; `autofocus` on a destructive confirm button → Use `click`; autofocus the least destructive control [default: nit]
+- FM-A9: `useDebounceFn` validator with `isValid` taken from the last resolved result and no `await validate()` in `onSubmit` → Flush the debounce and await validators on submit [default: change-requested]
+- FM-A10: Keyboard shortcut handler such as `@keydown.meta.enter` calling `mutate` directly, skipping the validate-then-submit path → Shortcut calls `formEl.requestSubmit()` or the same `onSubmit` [default: change-requested]
+- FM-A11: `formRef.value.submit()` called in code, which fires no `submit` event and skips validation → Use `requestSubmit()` [default: change-requested]
+- FM-B1: `<DialogContent>` wrapping form fields with no `@escape-key-down`/`@interact-outside` dirty check; `v-model:open` bound to a bare ref → `preventDefault` when dirty and ask "Discard changes?" [default: nit] (rule 5)
+- FM-B2: `document.addEventListener('keydown')` in a dropdown, a third-party picker inside `DialogContent`, or two `reka-ui` versions in the lockfile → Build overlays from Reka; stop Esc propagating while child open [default: nit] (rule 5)
+- FM-B3: An Escape branch in a combobox or autocomplete that clears the query and closes the list in one step → Escape closes the list first; only a second Escape clears the text [default: nit]
+- FM-B4: `@escape-key-down` or `key === 'Escape'` handler in a dialog with text inputs and no `isComposing` / `keyCode === 229` return → Return early while composing so Esc cancels the IME [default: nit]
+- FM-B5: The action called inside `onClose`, `@update:open` or `watch(open)`; a `useConfirm()` result checked with `!== false` → Act only on the confirm button; resolve `false` on dismissal [default: change-requested]
+- FM-B6: Dialog form guards Escape or outside click on dirty, but no `onBeforeRouteLeave` covers that dirty state → Guard the dialog's dirty state in `onBeforeRouteLeave` [default: nit]
+- FM-C5: `router.push` in hook-level `useMutation({ onSuccess })` or after `await mutateAsync()`, with no current-route check → Navigate from per-call `mutate(..., { onSuccess })` [default: nit]
+- FM-C6: `form.reset()` called straight after `mutate()` rather than in `onSuccess`, or an optimistic write with no rollback → Reset in `onSuccess`; roll back in `onError` [default: change-requested] (rule 13)
+- FM-D1: `<input type="number" v-model.number>` with no handling for `''` or invalid text; validation checks only `typeof x === 'number'` → `type="text" inputmode="decimal"`, parse strictly, validate [default: change-requested] (rule 8)
+- FM-D2: `ref<number>(0)` bound with `v-model.number`, `if (!form.vlan)`, or form state spread straight into an API payload → Type `number | null`; normalise `''` to `null` [default: change-requested] (rule 8)
+- FM-D5: `<input type="number">` in a long scrolling form, or `NumberField` with no wheel option set → `type="text" inputmode`, or turn off wheel change [default: nit] (rule 9)
+- FM-D7: `parseFloat(input)` or `Number(input)` on user-typed decimals, so `1,5` parses wrong; `.toFixed()` in templates → Locale-aware parser; format with `$n`/`Intl.NumberFormat` [default: change-requested]
+- FM-D8: `watch(model, v => model.value = round(v))`, `:value="Number(x)"`, or formatting inside `@input` → Keep the raw string while focused; format on blur [default: change-requested] (rule 8)
+- FM-D9: Numeric type or `Number(id)` for a 64-bit ID, so `JSON.parse` loses precision past 2^53-1 → Keep IDs as strings; check `Number.isSafeInteger` [default: change-requested] (rule 8)
+- FM-D10: Arithmetic on currency in a component, or `toFixed(2)` used to round money → Integer cents or a decimal library; show the server price [default: change-requested]
+- FM-D11: `type="number"` with `min` set but no `step`, and no `novalidate`, so decimals are blocked → Set `step` on purpose; `novalidate` plus app validation [default: change-requested]
+- FM-D12: Relying on `:min`/`:max` with no validator, or clamping code that changes the value with no message → Validate with a visible message; tell the user when clamping [default: change-requested] (rule 6)
+- FM-D14: `<` versus `<=` in a validator, `.max()` versus `.lt()`, or an i18n range message that disagrees with the rule → Define bounds once; build the message from them [default: change-requested] (rule 7)
+- FM-D15: `z.number()` with `.min`/`.max` but no `.int()` on a quantity, VLAN, ASN or term field → Add `.int()` (or `Number.isInteger`) and `step="1"` [default: change-requested] (rule 8)
+- FM-D16: `/^\d+$/`, `/^[0-9]+$/` or `replace(/[^0-9]/g, '')` on typed text with no `normalize('NFKC')` first → Normalise with `normalize('NFKC')` first, or show a message naming the expected digits [default: nit]
+- FM-D17: Computed value doing arithmetic on form fields, such as price per Mbps, with no `Number.isFinite` guard → Guard with `Number.isFinite` and show a placeholder [default: change-requested] (rule 8)
+- FM-D18: `Number(v)`, `parseInt(v)` or `z.coerce.number()` on typed text with no strip of spaces, separators or units → Strip spaces and separators before parsing, or state the format [default: nit]
+- FM-E1: `maxlength="..."` literal, or a Zod `.max()` that differs from the spec's `maxLength` → One constant, generated from the OpenAPI spec [default: change-requested] (rule 6)
+- FM-E3: Length limited only by the `maxlength` attribute while values are set from the API or by script → Validate length in the schema too [default: nit]
+- FM-E4: `v-model.lazy` with a character counter, or a counter in `aria-live` updating on every keystroke → Bind live, debounce the announcement, count newlines like the server [default: nit]
+- FM-F1: `validateOnMount: true`, `watch(field, validate, { immediate: true })`, or errors shown without a `touched || submitAttempted` gate → Show errors after blur or on submit [default: nit]
+- FM-F2: `validateOnInput: false` with no re-validate once in error, or server errors stored apart and never cleared on edit → Validate on input after the first error; clear server errors [default: change-requested] (rule 11)
+- FM-F3: `.refine()` with `path: ['end']` and no trigger when the other field changes, or a per-field validator reading another field → Re-validate dependent fields when either side changes [default: change-requested] (rule 11)
+- FM-F6: Generic error copy (`'Invalid input'`, bare `t('error')`) or a toast showing raw `error.message` → Name the field, the problem and the fix; interpolate bounds [default: nit]
+- FM-F7: `onError: () => toast.error(t('generic'))` with no `setErrors` or `setFieldError` mapping API error paths → Map API error paths to fields; focus the first [default: nit]
+- FM-F9: `<FormLabel required>` hard-coded next to a schema field marked `.optional()`, or the reverse → Derive the required marker from the schema [default: nit]
+- FM-F10: `<form>` without `novalidate` while inputs carry `required`, `pattern`, `min` or `type="email"` → Add `novalidate`; rely on app validation [default: nit]
+- FM-F11: `useForm()` in the parent of a dialog component holding its fields, with no `resetForm()` on open → Create the form inside the dialog content, or reset on open [default: nit]
+- FM-F12: Error summary built from a separate array, or summary links whose `href` misses the input `id` → Derive the summary from `errors`; link each to the input `id` [default: nit]
+- FM-F13: A static schema covering conditional sections, or `v-show` on whole sections, so hidden fields still validate → Discriminated or conditional schema; validate the active branch [default: change-requested] (rule 10)
+- FM-F14: Async availability validator with no `AbortController`, `onCleanup` or current-value check on the response → Cancel the previous call, or drop stale responses [default: nit]
+- FM-F16: `toast.success(...)` next to `mutate()` rather than in `onSuccess`, or an `onMutate` optimistic write with no message in `onError` → Show success only in `onSuccess`; say so on rollback [default: nit]
+- FM-F17: Stricter rule (lower `.max()`, new `.regex()`) on an edit form that loads existing records → Skip the rule for unchanged legacy values, or migrate first [default: nit]
+- FM-G1: `new FormData(form)` building the payload, or a PUT built from enabled fields only, so disabled values are dropped → Build the payload from the model; use `readonly` [default: change-requested] (rule 14)
+- FM-G2: `disabled` on an input showing a UID, key or ID the user may need to copy → Use `readonly`, or plain text with a copy button [default: nit] (rule 14)
+- FM-G3: Payload built from the whole form object with `v-show` branches, and no watcher clearing fields when the discriminator changes → Build the payload per branch, or clear dependent fields [default: change-requested] (rule 10)
+- FM-G4: Watcher on a toggle or parent field that resets a whole sub-section on every change → Keep values while editing, drop them at submit [default: change-requested]
+- FM-G5: Child select options computed from a parent field, with no clear or `.refine` when the parent changes → Clear the child when it leaves the new options [default: change-requested] (rule 10)
+- FM-G7: `:aria-disabled` control whose click or key handler has no `if (disabled) return` → Check the disabled state in every activation handler [default: nit]
+- FM-H2: `router.push` in `onSuccess` before `resetForm({ values: saved })`, or a leave guard reading `isDirty` with no `submitted` flag → Reset the baseline before navigating [default: nit]
+- FM-H3: Dirty check via `JSON.stringify(a) !== JSON.stringify(b)` or reference equality, or defaults applied by a watcher after init → Normalise both sides through one mapper; compare deeply [default: nit]
+- FM-H4: `initial = form` with no clone, or a `reactive` baseline shared with the model, so edits never count as dirty → `structuredClone(toRaw(form))` the baseline; compare deeply [default: nit]
+- FM-H5: `isDirty.value = true` set from an input handler or deep watcher instead of comparing to the baseline → Derive dirty as a `computed` comparing current values with the baseline [default: nit]
+- FM-H6: Create `onSuccess` with no `resetForm()`, or edit-form `resetForm()` with no saved `values` → Reset in `onSuccess`, using the server response as the new baseline [default: change-requested] (rule 13)
+- FM-H7: Form init only in `setup` or `onMounted` with no watch on `route.params.id`, and no `:key` on `<RouterView>` → `watch(() => route.params.id, init, { immediate: true })` [default: change-requested] (rule 13)
+- FM-H9: `autofocus` on a field mounted after page load, or `focus()` after a `v-if` flag with no `await nextTick()` → Focus after `nextTick`, or through Reka `@open-auto-focus` [default: nit]
+- FM-H10: Step data in local `ref`s or `useForm()` inside step components that unmount on step change → Keep wizard state in a parent or store [default: nit]
+- FM-H11: `resetForm()` or a form `:key` bump in `onSettled`, `onError` or `finally` → Reset only in `onSuccess`; keep the user's entries on failure [default: change-requested] (rule 13)
+- FM-I1: `<select v-model>` with no disabled placeholder option, or `options[0]` set as a silent default → Explicit "Select…" placeholder plus a required rule [default: change-requested]
+- FM-I2: Optional or nullable field in a select or a radio group with no "None" item or clear action → Add a "None" item mapped to `null`, or a clear button [default: nit]
+- FM-I3: `:value="String(id)"` against a numeric model, or object `:value` with no `by` compare key on Reka Select/Combobox → Primitive IDs as values, or `by="id"` [default: nit]
+- FM-I4: Edit-form options filtered to current or active items, with nothing adding the saved value back → Show the saved value as a disabled option, with a warning [default: change-requested]
+- FM-I6: Select-all checkbox with no `'indeterminate'` state, or an indeterminate flag kept in a `ref` → Compute checked, indeterminate and unchecked from the children [default: nit]
+- FM-I7: `selected` IDs beside a list query with no prune on data change or clear after a bulk action → Prune the selection on data change; clear after the bulk action [default: nit]
+- FM-I8: Checkbox group `v-model="form.tags"` where `tags` starts as `null` or `''`, so Vue binds a boolean → Initialise the model as `[]` [default: change-requested]
+- FM-J1: `new Date('2024-03-10')` on a date-only string, `.toISOString().split('T')[0]`, or date-only values stored as `Date` → Keep `CalendarDate` or `YYYY-MM-DD` strings [default: change-requested]
+- FM-J2: `toDate(` calls on a Reka `CalendarDate`, mixing `getLocalTimeZone()` and `'UTC'` for one field → One documented zone convention per field [default: change-requested]
+- FM-J3: `new Date(y, m - 1, d)` or non-strict `dayjs(str, fmt)` on a typed date with no round-trip check → Parse strictly; check day, month and year match the input [default: change-requested] (rule 12)
+- FM-J4: Start and end dates with no object-level `.refine` and no end `:min-value` from the start → Cross-field rule re-run on both; bind end `min` to start [default: change-requested] (rule 11)
+- FM-J5: Picker `:min-value` / `:max-value` with no matching bound in the schema → Enforce the same bound in the schema [default: change-requested] (rule 12)
+- FM-J6: `today(getLocalTimeZone())` or `new Date()` as a start-date bound where the rule is in another zone → Compute today in the business time zone; validate on the server [default: nit]
+- FM-J8: `setMonth(getMonth() + n)` or `setDate` arithmetic on term or contract dates → Use `@internationalized/date` `add({ months })`, which clamps to the month end [default: nit]
+- FM-J10: Hand-written 12h/24h conversion (`% 12`, `+ 12`) or a time regex allowing `24` → Store 24h; end of day is exclusive next-day midnight [default: nit]
+- FM-J11: `type="date"` input used instead of the shared date picker, checked only with `required` → Use the shared date picker; post-edit `''` means incomplete [default: nit]
+- FM-K3: Confirm dialog whose first focusable element is the destructive button, with no `@open-auto-focus` → Focus the first field or the least destructive control through `@open-auto-focus` [default: nit]
+- FM-K9: `window.addEventListener('keydown')` or `onKeyStroke` shortcut with no `isEditable(e.target)` check → Ignore events from editable targets or with modifiers [default: nit]
+- FM-M1: `z.coerce.number()` in a form schema bound to a text or number input, so `''` becomes 0 → `z.preprocess` `''` to `undefined`, then `z.number()` [default: change-requested] (rule 15)
+- FM-M2: `.optional()` on `email`/`url`/`regex`/`min` string formats bound to a text input, with no `.or(z.literal(''))` or preprocess → `z.union([z.literal(''), z.string().email()])` or preprocess [default: change-requested] (rule 16)
+- FM-M3: A new edit or rename component with a fresh inline schema instead of importing the shared field schema → One schema per attribute, shared by every write path [default: change-requested]
+- FM-M4: Two pickers fed by the same query with no filter on the other's value, and no `.refine` comparing them → Exclude the chosen item; add a cross-field refine [default: change-requested]
+- FM-M5: Price-affecting field with a schema but no warning computed from the size of the change → Non-blocking warning plus old-versus-new confirm step [default: nit]
+- FM-M6: `useField(() => props.name)` or `<Field :name="dynamicName">` where the name can be `undefined` or `''`; rules calling string methods on `undefined` → Mount only with a known name; guard rules against `undefined` [default: change-requested] (rule 17)
+- FM-M7: `date.getMonth()` in a URL or query with no `+ 1`, `new Date().toISOString().slice(0, 10)` for a local date, or mixed UTC getters → Build API dates with `@internationalized/date` in the API's zone [default: change-requested]
+- FM-N1: `useMutation().mutate` in a Switch or Checkbox `@update:modelValue` inside a `<form>` with its own submit → One save model per surface; move instant-save out [default: nit]
+- FM-N2: `v-model` on `query.data.value.*` or `props.item.*`, `reactive(props.x)`, or `initialValues: data.value` with no clone → Clone into form state; write back through the mutation [default: change-requested] (rule 18)
+- FM-N4: Module-level `new Date()`, `today()` or `now()` used as a picker `min` or a default value → Compute at use time, or when the picker opens [default: nit]
+- FM-N5: Custom highlight `ref<number>` kept across `options` changes, or options rebuilt with new object identities on each fetch → Track the highlight by item key; re-find on change [default: change-requested]
+- FM-N6: `v-if="data"` block rendered above action buttons with no same-height skeleton; destructive and primary actions side by side → Reserve space; put late content below the actions [default: nit]
+- FM-N8: `@keydown.space.prevent` or `@keydown.enter.prevent` on a container holding inputs, with no editable-target check → Return early when the target is editable [default: change-requested] (rule 19)
+- FM-O1: Wizard step routes with no `beforeEnter` or `beforeEach` check, or a review step reading store values without checking they exist → Guard redirects to the first incomplete step [default: change-requested] (rule 20)
+- FM-O2: `useForm()` inside each step component, steps rendered with `v-if` and no shared state, or a watcher resetting later steps → Keep one form state above the steps [default: nit]
+- FM-O3: Hard-coded `steps` array and `totalSteps` constant, with completion set on navigation rather than validation → Derive steps from answers; mark complete on validation [default: nit]
+- FM-O5: `ref(props.x)` or `ref(compute(...))` where `computed` was meant; summary written to a store on step enter; price `queryKey` missing an input → `computed` from one source; every price input in the key [default: change-requested]
+- FM-O6: "Change" links on a review page with no `?returnTo=review`, and a Next handler that always goes to `step + 1` → "Change" returns to the review page after saving [default: nit]
+- FM-O7: `:disabled="!meta.valid"` on the Order button with no check on the quote query state; payload reads `quote.value?.price` → Block submit until the quote matches current inputs [default: change-requested]
+- FM-O8: Permission or eligibility query used only in the last wizard step, or a 4xx on create as the only check → Check prerequisites and permission on wizard entry [default: change-requested]
+
+## [Text input catalogue](text-input.md)
+
+- IN-A1: `@keydown.enter`, `@keyup.enter` or `e.key === 'Enter'` on a text input, textarea, tag input or combobox with no `isComposing` guard → Return early on `e.isComposing || e.keyCode === 229` [default: change-requested] (rule 2)
+- IN-A2: An Enter guard on `e.isComposing` alone with no `keyCode === 229` fallback, or a `composing` ref cleared inside `compositionend` → Check both; clear the ref on the next tick [default: change-requested] (rule 2)
+- IN-A3: `@input` assigning `$event.target.value`, or `watch(search)` feeding a query key with no debounce or composition guard; `ComboboxInput` driving a remote query → Native `v-model`, or emit on `compositionend`; debounce the key [default: nit] (rule 29)
+- IN-A4: Submit handler bound to `mousedown` or `pointerdown` that reads `form.value.x` synchronously → Submit on `click` or `submit`, not `mousedown` [default: change-requested] (rule 29)
+- IN-A5: `@input` that sets `el.value = format(el.value)` or reassigns the model to a transformed string on every keystroke → Skip formatting while composing; format on `blur` or `compositionend` [default: change-requested] (rule 29)
+- IN-A6: `@escape-key-down`, `onKeyStroke`, `useMagicKeys` or a global `keydown` listener that acts with no `isComposing` check → Bail out when `e.isComposing || e.keyCode === 229` [default: nit]
+- IN-B1: `z.string().min(1)` with no `.trim()`, `required: true`, `v-if="name"` or `:disabled="!name"` on a name, label or description → Use `z.string().trim().min(1)`; check `value.trim()` [default: change-requested] (rule 21)
+- IN-B2: `v-model` without `.trim` on identifiers, emails, keys, IDs or search boxes; `a === b` on raw user strings → Trim in the schema, the same way on save and compare [default: change-requested] (rule 21)
+- IN-B3: `v-model.trim` or schema `.trim()` on a `type="password"`, pre-shared key, BGP MD5 password or token field → Never trim secrets; warn about edge whitespace instead [default: change-requested] (rule 22)
+- IN-B4: `split(' ')`, `replace(' ', ...)`, or a regex or allowlist with a literal space instead of `\s` on user text → Normalise all Unicode spaces; use `replaceAll` for string patterns [default: nit] (rule 21)
+- IN-B6: A single-line value feeding CSV export, an HTTP header, a filename or Terraform output with no CR/LF handling → Replace or reject line breaks on paste [default: nit] (rule 25)
+- IN-C1: A character counter on `.length`, or `maxlength` copied from a backend limit with no agreed unit (bytes, code points, graphemes) → Agree the unit; count graphemes with `Intl.Segmenter` [default: nit] (rule 26)
+- IN-C4: `name[0]`, `charAt(0)` or `split('')` on a display name for initials, avatars or group headers → Take the first grapheme with `Intl.Segmenter` or `Array.from` [default: nit] (rule 26)
+- IN-C5: `includes`, `startsWith`, `===` or `localeCompare` equality on user strings, or a uniqueness check, with no `normalize('NFC')` → Normalise to NFC on input and on both sides [default: change-requested] (rule 24)
+- IN-C6: `a.toLowerCase() === b.toLowerCase()` or `.toLowerCase().includes(...)` in a filter or match → `Intl.Collator` or `localeCompare` with `sensitivity: 'base'` [default: nit] (rule 24)
+- IN-C7: An identifier, key, email, URL or tag field with no character allowlist, so zero-width characters (U+200B, U+FEFF) get through → Strip default-ignorable code points from identifier fields [default: nit] (rule 24)
+- IN-C8: A uniqueness check, or other users' names or emails shown in an admin or approval flow, with no mixed-script handling → Confusable skeleton check on the server; show punycode for IDNs [default: nit]
+- IN-C9: User text interpolated into a sentence (`` `Deleted ${name}` ``) or table cell with no `<bdi>` or `dir="auto"` → Wrap user text in `<bdi>` or `dir="auto"` [default: nit] (rule 28)
+- IN-C10: A table cell or label showing user content with no `dir="auto"`, often next to numbers, brackets or an ellipsis → Add `dir="auto"` on user-content cells [default: nit] (rule 28)
+- IN-C13: A validation regex with no `u` flag, or `[^\x00-\x7F]` style rejection of non-ASCII names → Use `/.../u` with `\p{L}\p{M}\p{N}` [default: change-requested] (rule 23)
+- IN-D3: `@keydown` or `@keypress` filter testing `e.key` and calling `preventDefault()`, or `e.keyCode` ranges → Filter in `beforeinput` or sanitise in `input` [default: nit] (rule 30)
+- IN-D5: `contenteditable` or a WYSIWYG editor with default paste handling → Insert `text/plain` on paste, or sanitise on save [default: nit]
+- IN-D6: `maxlength` on a field holding a key, token, ID or URL → Drop `maxlength`; validate length with a visible error [default: change-requested] (rule 30)
+- IN-F1: `emails.includes(input)`, `===` on emails, or `new Set(emails)` for de-duplication → Compare the trimmed, lowercased form; store as entered [default: nit] (rule 24)
+- IN-F2: A new home-made email regex in the diff → Use the browser's `type=email` check or a maintained library [default: change-requested] (rule 23)
+- IN-F3: `type="email"` beside a separate schema that disagrees, or a `novalidate` form relying on the native check → One source of truth for email validity [default: nit]
+- IN-F4: A regex on a name field (`[A-Za-z]`, minimum length 2), or a required `lastName` → Accept any non-blank Unicode text; make family name optional [default: change-requested] (rule 23)
+- IN-F5: `new RegExp(userInput)`, manual `escapeHtml` before `{{ }}`, or `encodeURIComponent` applied twice → Escape for regex or use `includes`; let Vue escape once [default: change-requested] (rule 27)
+- IN-F6: `type="number"` or `\d{10}` on a phone field → `type="tel"`, keep a string, use libphonenumber-js [default: change-requested] (rule 23)
+- IN-F7: A required postcode or state in an address schema with no dependency on country → Drive address rules from the selected country [default: change-requested]
+- IN-G4: `` router.push(`/x/${name}`) `` or `` href=`...?q=${q}` `` built by string concatenation → `router.push({ name, params, query })` or `URLSearchParams` [default: nit] (rule 27)
+- IN-G6: `:title`, `:aria-label` or a tooltip built by interpolating an optional field, so `undefined` or `[object Object]` appears → Fall back to a translated string; never render `undefined` [default: nit] (rule 36)
+- IN-H2: A hand-rolled CSV join (`r.join(',')`) with no RFC 4180 quoting of commas, quotes and newlines → Use a CSV library; quote every field [default: change-requested] (rule 31)
+- IN-H3: `new Blob([csv])` for an Excel-targeted CSV with no `\uFEFF` prefix → Prepend the UTF-8 BOM for Excel exports [default: nit] (rule 31)
+- IN-H4: `` link.download = `${name}.csv` `` or a `Content-Disposition` filename taken straight from user text → Strip reserved and control characters; cap the length [default: nit] (rule 32)
+- IN-I2: An input listening to `keyup` instead of `input`, or a submit button disabled on an empty model at load → Listen to `input`; don't disable submit on empty model alone [default: nit]
+- IN-I5: `v-if`/`v-else` swapping two inputs to show or hide a password → Bind `:type` on one input; toggle is `type="button"` [default: nit]
+- IN-J1: `useDebounceFn` around validation, with a submit handler that doesn't await a full validation pass → Validate synchronously on submit regardless of debounce [default: nit]
+- IN-J3: A computed setter or `@update:model-value` that transforms the value (`toUpperCase()`, strip spaces) on each keystroke → Transform on blur or submit; restore `selectionStart` [default: nit] (rule 30)
+- IN-J7: Filter updates bound to `@keyup`, or a clear button that resets display state but not the model → Bind to `input`; clear the model, not just the text [default: nit]
+- IN-J10: A validator regex with nested quantifiers (`(x+)*`, `(x|xy)+`) and no length check before matching → Bound the length first; rewrite the regex [default: change-requested] (rule 27)
+- IN-J14: `isDirty` computed by `JSON.stringify` comparison after input transforms that aren't applied to the initial value → Normalise the initial value the same way; make transforms idempotent [default: change-requested]
+- IN-K1: An IPv4 regex with `\d{1,3}` and no leading-zero check, `parseInt(octet)` with no radix check, or IPs compared as strings → Reject leading zeros or use a strict parser; compare canonical forms [default: change-requested] (rule 33)
+- IN-K2: A zod `.regex()` for CIDR with no refinement that host bits are zero → Refine with `(ip & mask) === ip`; suggest the network address [default: change-requested] (rule 33)
+- IN-K3: `===` or `includes` on IPv6 strings, or `toLowerCase()` as the only normalisation → Canonicalise to RFC 5952 before comparing and displaying [default: change-requested] (rule 33)
+- IN-K4: VLAN schema bounds of `min(0)` or `max(4095)`/`max(4096)`; `vlan || '-'`; an untagged sentinel (`0`, `-1`) with no display mapping → Range 1 to 4094; untagged as an explicit boolean [default: change-requested]
+- IN-K5: `z.number()`, `z.coerce.number()`, `type="number"` or `parseFloat` on an ASN → Parse asplain and asdot as text; bound 1 to 4294967295 [default: change-requested] (rule 34)
+- IN-K6: A MAC regex allowing only `:` as separator, or a CIDR schema reused on a field labelled "IP address" → Accept common MAC notations; use a host IP schema [default: change-requested] (rule 34)
+- IN-K7: `:href="profile.website"` with no normalisation, or a URL schema accepting bare hostnames with nothing adding `https://` → Normalise with `new URL()` on save; store the absolute URL [default: change-requested] (rule 35)
+
+## [Value display catalogue](value-display.md)
+
+- DS-A7: `.slice(0, n)`, `.substring(`, `.substr(` or `.length >` on user-facing names or in a `maxlength` counter → Count and cut graphemes with `Intl.Segmenter`, or truncate in CSS [default: nit] (rule 26)
+- DS-B1: `` `${speed} Mbps` ``, `a + ' (' + b + ')'`, `toString()` or `` `${svc?.location?.name}` `` in a computed or formatter, unguarded → Formatter returns one shared placeholder for nullish or invalid input [default: nit] (rule 36)
+- DS-B3: `?? EMPTY_VALUE` (or a dash literal) on a string field the API can send as `""` or whitespace only → Shared helper: `value?.trim() ? value : placeholder` [default: nit] (rule 37)
+- DS-B4: `name.split(' ')[1]` or `[0].toUpperCase()` on a name with no index guard, so a one-word name throws → Guard indexes; take the first grapheme safely [default: change-requested]
+- DS-B5: `v-for` over a list with no `v-if="!items.length"` branch, or a new table with no `#empty` slot → Add the shared empty-state component with a reason and next action [default: nit]
+- DS-B11: New literal `'-'`, `'N/A'`, `'None'` or blank placeholder in a template or formatter → One shared, translated placeholder with screen-reader text [default: nit] (rule 38)
+- DS-B12: `.join(', ')` with no `.filter(...)` for empty or nullish entries, or a hard-coded `', '` list separator → Filter empties, `Intl.ListFormat`, placeholder for an empty list [default: nit] (rule 36)
+- DS-B13: `Record<Status, …>` map indexed by an API string, `` t(`status.${s}`) `` with no fallback, or a `switch` with no `default` → Neutral fallback badge, `te()` before `t()`, exhaustive `never` check [default: nit] (rule 38)
+- DS-B14: `status === 'LIVE'` comparisons where the spec doesn't fix casing, or scattered `.toUpperCase()` on enum values → Normalise once at the API boundary, validate against the spec [default: nit] (rule 38)
+- DS-B15: Boolean field interpolated raw, `{{ svc.locked }}` or `{{ x.isEnabled }}`, or a `z.boolean()` column with no formatter → Translated Yes/No (`t('general.yes')`) or an icon with a text alternative [default: nit] (rule 38)
+- DS-C5: New count from `items.length` shown beside an API `total` or a cached count for the same list → One source of truth for each count [default: nit]
+- DS-C7: `{{ count }}` or `.length` in a badge component, a `#badge` slot or counter pill with no cap, or `n >= 99` → `n > 99 ? '99+' : n`, cap text in i18n [default: nit]
+- DS-D2: Client-side money arithmetic (`price * qty`, `reduce((a, b) => a + b)`), `Math.round(x * 100) / 100`, or `toFixed` for money → Integer minor units or server totals; format with `formatMoney` [default: nit] (rule 42)
+- DS-D3: `Math.round`, `toFixed` and `Intl` mixed for the same amount across screens → Show the server amount or set `roundingMode` explicitly [default: nit]
+- DS-D4: `minimumFractionDigits: 2` hard-coded for every currency, or `toFixed(2)` on a unit rate → Let Intl set currency digits; separate precision for unit rates [default: nit] (rule 42)
+- DS-D6: `'-' + format(Math.abs(x))` or `` `$${amount}` `` building a sign or symbol by hand → Intl sign handling or `currencySign: 'accounting'` in one `whitespace-nowrap` span [default: nit] (rule 42)
+- DS-D7: Formatting a computed difference, discount or total that can round to `-0` → `signDisplay: 'negative'` or normalise `Object.is(x, -0)` [default: nit] (rule 42)
+- DS-D8: Numeric ID typed as `number`, or byte totals summed on the client from API values → IDs as strings; aggregate on the server; compact display [default: nit] (rule 45)
+- DS-D9: `/ 1024` near a bps value, `'MB'` versus `'Mb'` labels, or an ad hoc `speed >= 1000 ? speed / 1000 + ' Gbps'` → One shared bandwidth formatter using 1000 [default: nit] (rule 43)
+- DS-D10: `Math.floor(mbps / 1000)`, or unit division with no `maximumFractionDigits` → Switch units on whole multiples or cap fraction digits [default: nit] (rule 43)
+- DS-D11: `{{ n }} Mbps` or a currency value in a narrow cell with no `whitespace-nowrap` or non-breaking space → `whitespace-nowrap` on the value span [default: nit] (rule 43)
+- DS-D12: `/ total` in a computed, or `:style="{ width: pct + '%' }"`, with no `total > 0` guard → Guard `total > 0`, clamp bars 0 to 100, show placeholder [default: nit] (rule 44)
+- DS-D13: `style: 'percent'` applied to an API value already in the 0 to 100 range → Divide by 100, or use `unit: 'percent'` [default: nit] (rule 44)
+- DS-D14: `notation: 'compact'` or a hand-rolled `k`/`m` suffix on money, a billed quantity or an actionable count → Full value, or compact with the exact value in a tooltip [default: nit] (rule 45)
+- DS-E3: `new Date(x)` with no `isNaN(d.getTime())` guard, or a date helper that doesn't handle nullish input → Guard validity and show the placeholder, or leave it to the shared date component [default: nit] (rule 36)
+- DS-E4: `new Date(value ?? 0)`, or a `Date` built from `null` or a `0` "not set" sentinel → Treat nullish and 0 as not set; let the shared date component render its placeholder [default: nit] (rule 37)
+- DS-E5: `new Date(ts)` where `ts` is a numeric API field named `*At` or `*Time` that the spec gives in seconds → Check the spec unit and multiply seconds by 1000 [default: nit] (rule 40)
+- DS-E7: Hand-built "X days ago" strings, or `Date.now()` compared directly with a server timestamp → `Intl.RelativeTimeFormat` with `numeric: 'auto'`; clamp small deltas [default: nit] (rule 41)
+- DS-E8: `computed(() => formatDistance(Date.now(), x))` or another computed reading `Date.now()` → Drive it from a ticking `useNow()` ref [default: nit] (rule 41)
+- DS-E10: `endDate` sent as midnight with `<=` semantics, or `lt` versus `lte` mismatched with the API → Exclusive end (`< next day 00:00`) in the agreed zone [default: nit] (rule 40)
+- DS-E14: Hand-rolled `Math.floor(sec / 3600)` duration or countdown logic with no expired state → Tested duration helper, explicit expired state, i18n plurals [default: nit]
+- DS-F1: `navigator.clipboard.writeText(el.innerText)` or `writeText(formatted)` on a copy button → Copy the raw value explicitly [default: nit] (rule 46)
+- DS-F2: Copy handler reading DOM text, or a multi-line template inside the copied element → Copy from data, trim where appropriate [default: nit] (rule 46)
+- DS-F3: `navigator.clipboard.writeText(x)` with no `await` or `catch`, then "Copied" shown regardless → Await, catch `NotAllowedError`, show failure, announce via `aria-live` [default: nit] (rule 46)
+- DS-F4: `select-none` on a container holding IDs, or `@click` on a `<tr>` with no text-selection guard → Keep data selectable; ignore clicks when `getSelection()` is non-empty [default: nit]
+- DS-F5: `&#8203;` or `<wbr>` inserted into an ID or value to allow line breaks → CSS `break-all` or `overflow-wrap`; copy from data [default: nit] (rule 46)
+- DS-G1: `escape(…)` or `he.encode` applied before `{{ }}` interpolation, or API fields arriving with HTML entities → Store raw text; let Vue escape at render [default: nit]
+- DS-G2: `name.split(' ').map(p => p[0])` or `charAt(0)` building avatar initials, with no empty-part filter → Trim, filter empties, first grapheme via `Intl.Segmenter`, icon fallback [default: change-requested]
+- DS-G6: Free-text notes, description or config rendered in a `<p>` with no `whitespace-pre-line` or `whitespace-pre-wrap` → `whitespace-pre-line` for prose, `pre-wrap break-words` for config [default: nit]
+- DS-G10: `uppercase` or `capitalize` class on a data value, or `.toUpperCase()` with no locale on a user name → Transform static labels only; `toLocaleUpperCase(locale)` [default: nit]
+- DS-G11: `class="capitalize"` with `{{ status.toLowerCase() }}`, or a humanised enum key shown to users → Translated label map [default: nit] (rule 38)
+- DS-H1: Fixed `w-[600px]` or `min-w-[…]`, `whitespace-nowrap` on long rows, or a wide table with no own scroller, in a new layout with no `sm:` breakpoint → Fluid widths, `flex-wrap`, table-local `overflow-x-auto` [default: nit]
+- DS-H3: Custom `absolute` popover inside an `overflow-*` or `transform` ancestor, or Reka `TooltipContent`/`PopoverContent`/`DropdownMenuContent` with no matching `*Portal` → Wrap content in the Reka `*Portal` with collision detection [default: nit]
+- DS-H5: New `sticky top-0` header with no `scroll-pt-*` on its scroll container and no `scroll-mt-*` on anchor or focus targets → Add `scroll-pt-[header height]` on the scroller [default: nit]
+- DS-H6: `sticky` element inside an `overflow-hidden` or `overflow-auto` wrapper, or a `sticky` grid child with no `self-start` → Move sticky out of the overflow wrapper; add `self-start` [default: nit]
+- DS-H7: `overflow-scroll` on a panel or list, or a modal that toggles `overflow: hidden` on the body without reserving the gutter → `overflow-auto` and `scrollbar-gutter: stable` [default: nit]
+- DS-H9: Dialog body with no `max-h-[…] overflow-y-auto`, `h-screen` instead of `h-dvh`, or `sticky`/`fixed` bars with no height media query → Scroll the dialog body and keep the actions visible [default: change-requested]
+- DS-H11: `text-sm` or `text-xs` on an `<input>`, `<select>`, or `<textarea>` used on mobile, so iOS Safari zooms on focus → Use `text-base` on inputs at mobile widths [default: nit]
+- DS-H12: Dialog buttons with no `min-w-*`, or count badges with no `min-w-[1.25rem]` and `text-center` → Set a minimum width on short buttons and badges [default: nit]
+- DS-H14: `repeat(auto-fit, minmax(300px, 1fr))` or `grid-cols-[250px_1fr]` with no breakpoint, wider than a 320 px viewport → `minmax(min(100%, 300px), 1fr)` or add a breakpoint [default: nit]
+- DS-I1: `<img :src="x.logoUrl">` with no `@error` handler or fallback, or a `:src` that can be empty or null → `@error` swaps to a placeholder; `v-if` on the URL [default: nit]
+- DS-I2: `<img class="w-10 h-10">` or other fixed width and height with no `object-contain`/`object-cover` and no `max-w-full` → `object-contain` for logos, `object-cover` for photos, `max-w-full` [default: nit]
+- DS-I3: New logo or avatar `<img :src>` with no `width`/`height`, no fixed `tw:size-*`/`tw:h-*` on it or its wrapper, no `tw:aspect-*` → Set `width`/`height` or a fixed size or aspect on the image box [default: nit]
+- DS-I6: Icon inside a `flex` row beside text that can grow, with no `shrink-0` or `flex-none` → Add `shrink-0` to the icon [default: nit]
+- DS-I7: `background-image`, `bg-[url(...)]` or `:style="{ backgroundImage }"` with no `tw:bg-no-repeat` → Add `tw:bg-no-repeat` with `tw:bg-cover` or `tw:bg-contain` [default: nit]
+- DS-J1: New local `statusColors` or status-to-label map in a component where a shared status mapping already exists → Reuse the shared status mapping [default: nit]
+- DS-J2: `text-right` on numeric `<td>` cells but not on the matching `<th>`, or a sort icon with no reserved space → Align header and cells the same; reserve sort icon space [default: nit]
+- DS-J3: New table `columns` with no `width` where a cell's length changes on page, sort or load (badges, amounts), or raw `<table>` without `tw:table-fixed` → Set `width` on the stable columns, or `tw:table-fixed` [default: nit]
+- DS-J4: `id: 'actions'` column without `stickyRight: true`, or a kebab beside a name binding in a flex row with no `tw:shrink-0` → `stickyRight: true` on the actions column, `tw:shrink-0` on the button [default: nit]
+- DS-J7: Client search `x.name.toLowerCase().includes(q)` with no `trim()` or `normalize('NFD')` on `q`, or filtering the raw value of a formatted column → Reuse the widgets `searchFilter.ts` normalisation; match the displayed form [default: nit]
+- DS-K2: `toast()` inside a `forEach` or a per-item `onSuccess`, toast markup outside the app provider, or a hand-made `fixed bottom-4 right-4` toast → One summary toast through the shared viewport [default: nit]
+- DS-K3: `toast({ duration: 3000 })` on an error, an order ID or error reason shown only in a toast, or an Undo action inside a toast → Errors persist until dismissed; key details also on the page [default: nit]
+- DS-K4: Toast provider or viewport mounted inside a route component, or a global alert store with no `router.afterEach` clearing and no context key → One app-level viewport; tag and clear messages by context [default: nit]
+- DS-K6: Toast viewport `fixed bottom-0 right-0` on a page with a sticky footer or action bar, with no offset → Offset toasts clear of sticky action bars [default: nit]
+- DS-L1: Template or computed reads `a.b.c` with no `?.` where `b` is nullable in the spec, `function f(x = {})` called with `null`, or `observe(el.value)` unguarded → Optional chaining with a display fallback [default: change-requested] (rule 47)
+- DS-L3: `?? Number.MAX_SAFE_INTEGER`, `?? -1`, or `|| 'Unknown'` in a data mapper whose output also reaches the template → Model none as `null`; map to one display label [default: nit] (rule 48)
+- DS-L4: `Intl.NumberFormat` with `currency: price.display` or another non-ISO value, or `throw` in a prop validator or `switch` default → Validate `/^[A-Z]{3}$/` and fall back; validators warn, not throw [default: change-requested] (rule 49)
+- DS-L5: Status `switch` or lookup whose `default` returns a positive state, or `status === 'FAILED' ? red : green` over a multi-value enum → Exhaustive map, neutral "Unknown (RAW_VALUE)" fallback, `never` check [default: nit] (rule 50)
+- DS-L6: `/ (max - min)` with no zero-range guard, or `Math.max(...values)`/`Math.min(...values)` on a possibly empty array → Guard zero range and handle empty and single-point cases [default: nit]
+- DS-M1: `setQueryData` writing requested values into current fields, or success copy such as "updated" or "deleted" for an action the API marks pending or scheduled → Show current and pending values with the effective date [default: nit]
+- DS-M2: Module-level `new Intl.NumberFormat(locale)` or date formatter, or values formatted inside a TanStack `select` or stored state → Format at render time, `computed` on the preference [default: nit]
+- DS-N4: Tooltip content holding prices, terms, or other details the user needs to complete the task → Show it inline, or use a click-to-open toggletip [default: nit]
+- DS-N5: Popover or row menu inside a scroll container with no hide-when-detached option → Hide the floating element when its reference is clipped [default: nit]
+- DS-O3: Table built from `div` grid rows, or action and icon cells with no `select-none` → Real `<table>` markup; `select-none` on action cells [default: nit]
+- DS-O4: Repeating row inputs (prefixes, VLANs, emails) with no `@paste` handler to split multi-line clipboard text → Split multi-line `clipboardData` text into rows in `@paste` [default: nit]
+- DS-O5: Printable invoice, order, or quote view with no `print:` variants, toasts and banners with no `print:hidden`, or badges coloured only by background → Add `print:` variants and `print-color-adjust: exact` on badges [default: nit]
+- DS-O9: `e.ctrlKey && e.key === 'k'` with no `metaKey` branch, or a hard-coded "Ctrl" in shortcut hint text → `metaKey` on Mac, `ctrlKey` elsewhere, with the matching hint [default: nit]
+- DS-O10: `e.code === 'KeyQ'` or another `Key…` code used for a letter shortcut → Compare `e.key` for letter shortcuts [default: nit]
+
+## [URL state catalogue](url-state.md)
+
+- NV-A2: `ref(route.query.x)` or `ref(route.params.x)` with no watcher, or `onMounted(() => { filters.value = route.query })` → `computed` get from `route.query`, set through `router.replace` [default: nit] (rule 51)
+- NV-A3: `router.push` or `router.replace` with `query: { page }` (or any single key) and no `...route.query` spread → Merge: `{ ...route.query, key }` in one shared helper [default: nit] (rule 52)
+- NV-A4: Two query setters called back to back in one handler, such as `status.value = x; page.value = 1` → Write both keys in one `router.replace` call [default: nit] (rule 52)
+- NV-A5: `onMounted(() => router.push({ query: { page: 1, ... } }))`, or a query serialiser that writes keys equal to their defaults → Omit default keys; normalise with `replace` [default: nit] (rule 54)
+- NV-A6: `query: { ...route.query, q: search.value }` with no `|| undefined`, or `q: null` written to the query → Map empty or whitespace values to `undefined` [default: nit] (rule 54)
+- NV-A7: Query key or URL built straight from the `route.query` object, with key order set by whichever control changed last → Fixed key order; key from the parsed filter object [default: nit] (rule 54)
+- NV-A9: Paired watchers in both directions: `watch(filters, () => router.replace(...))` plus `watch(() => route.query, ...)`, or `{ deep: true }` on `route.query` → One source (the URL); compare serialised strings before writing [default: change-requested]
+- NV-B1: `watch(search, v => router.push({ query: { ...route.query, q: v } }))`: a `push` per keystroke or per debounced value → `replace` while typing; one `push` on commit [default: nit] (rule 55)
+- NV-B2: URL write inside `@input` or `@update:modelValue` of a slider or text field with no throttle or debounce → Throttle URL writes, or write on `change` [default: nit]
+- NV-B3: A URL helper that uses `replace` for every param, or one page mixing `push` and `replace` for the same kind of filter → Choose `push` or `replace` per param, consistently [default: nit]
+- NV-B4: `onMounted(() => router.push(...))` for a default, or `if (!route.query.tab) router.push({ query: { tab: 'x' } })` → Use `router.replace` or a route-level `redirect` [default: change-requested] (rule 55)
+- NV-B5: `await mutate(); router.push({ name: 'detail' })` from a create route, or wizard state in Pinia not cleared on success → `router.replace` to the result page; reset the form store [default: change-requested]
+- NV-B6: `const step = ref(1)` driving a multi-step wizard, with the step absent from the route → Step in the query or params, `push` per step [default: nit]
+- NV-B8: Any `router.push` inside a `watch(() => route.query)` or other route-change handler → Never push on a route change; `replace` to normalise [default: nit] (rule 55)
+- NV-B9: `@click="router.back()"` or `history.go(-1)` on a page that can be opened from a link or new tab → Check `window.history.state?.back`, else push a named route [default: nit] (rule 56)
+- NV-C1: `scrollBehavior() { return { top: 0 } }`, a list fetched in `onMounted` with no cached data, or `gcTime: 0` on the list query → Return `savedPosition`; wait for data before restoring [default: nit] (rule 57)
+- NV-C2: Layout with `h-screen overflow-hidden` around an inner `overflow-y-auto` scroller on a routed list page → Let the document scroll, or save the container scroll [default: nit] (rule 57)
+- NV-C3: `scrollBehavior` returning `savedPosition` with no `{ top: 0 }` fallback, or `createRouter` with no `scrollBehavior` → `return savedPosition ?? { top: 0 }`; reset inner scrollers on push [default: nit] (rule 57)
+- NV-C4: `scrollBehavior` returning `{ top: 0 }` with no `to.path === from.path` branch for query-only changes → Keep scroll on same-path query changes; scroll in the pager [default: nit] (rule 57)
+- NV-C6: `useInfiniteQuery` with `gcTime: 0`, or a "Load more" handler appending pages to a local `ref([])` → Keep the infinite query cached, or the loaded count in the URL [default: nit] (rule 57)
+- NV-D1: `const id = route.params.id` as a plain const used in a query key or fetch, or `onMounted(fetch)` on a param route → `computed(() => route.params.id)` in the query key [default: nit] (rule 51)
+- NV-D2: Edit-mode, tab or form `ref` on a `/:id` page with no `watch(() => route.params.id)`, `onBeforeRouteUpdate` or `:key` → Reset local state when the id changes, or key the view [default: change-requested] (rule 51)
+- NV-D4: `router.push({ path: '/x', params: { id } })`, or params not declared in the route's path used to pass state → Use `name` with params, or query or history state [default: nit]
+- NV-D5: `route.params.id as number`, or `Number(route.params.id)` with no `NaN` check → Parse and validate the param [default: nit] (rule 53)
+- NV-D6: `` router.push(`/x/${name}`) `` with a user-entered name or slug built into a path by concatenation → Named route with params, or `encodeURIComponent` [default: nit] (rule 27)
+- NV-D7: `route.path === '/services'`, or `startsWith` on `route.path` for active nav or logic → Compare `route.name`; pick one canonical path [default: nit]
+- NV-E1: `redirect: to.path` in an auth guard, or `` `/login?redirect=${to.fullPath}` `` built without encoding → Store `to.fullPath` through `query: { redirect }` [default: nit] (rule 58)
+- NV-E3: Guard returning a redirect to a route that the same guard also rejects, with no `to.name` exemption, or `next()` called twice → Exempt the target route; return a location instead of calling `next` [default: change-requested]
+- NV-E4: `document.title =` set in `onMounted` or once in setup, or a detail route with only a static `meta.title` → `useTitle` with a computed that includes the entity name [default: nit]
+- NV-F3: Row `@click`/`@row-click` that navigates, with an inner checkbox, menu or copy button lacking `@click.stop` → `@click.stop` on inner controls, or link only the primary cell [default: nit]
+- NV-F5: "Back to list" `:to="{ name: 'list' }"` with no stored list query → Carry the list query stashed on leave, or use real history Back [default: nit] (rule 58)
+- NV-G1: A drawer or full-screen dialog with a form opened from a local `ref(false)`, with no query param or popstate close → Push a query entry on open; close on Back [default: nit] (rule 57)
+- NV-G2: Modal opened with `router.push({ query: { ...route.query, modal } })` and closed with another `router.push` → Close with `router.back()` when we pushed the entry, else `replace` [default: nit] (rule 57)
+- NV-G3: Dialog `open` computed from `route.query.modal`/`id` with no validation and no loading or not-found branch → Validate the URL value; handle loading and not-found in the dialog [default: nit] (rule 53)
+- NV-G4: Reka `DialogRoot` with `v-model:open` in a layout-level component, or a manual `document.body.style.overflow` lock → Close overlays on route change; own them in the routed view [default: change-requested]
+- NV-H1: `route.query.status as string[]` or `as string`, or `.includes` on a query value that can be a string or an array → Normalise to an array, or take the first string [default: change-requested] (rule 53)
+- NV-H2: `.split(',')` or `.join(',')` on query values holding user-defined names or tags → Repeated keys or per-item encoding; comma only for enums [default: nit]
+- NV-H3: `route.query.page as unknown as number`, or arithmetic on a raw query value → `Number.parseInt` with `Number.isInteger` check and default [default: nit] (rule 53)
+- NV-H4: `if (route.query.archived)` or `Boolean(route.query.x)` on a query flag → Compare `=== 'true'`, or omit the key when false [default: nit] (rule 53)
+- NV-H5: Query values passed straight into an API call, or a sort field put into a request with no allow-list → Schema per page: enum allow-lists, clamped numbers, `replace` to correct [default: change-requested] (rule 53)
+- NV-H6: URL `page` used with no clamp against `totalPages`, or a delete on a paginated list with no step back → `replace` to the last page when `page > totalPages > 0` [default: nit] (rule 59)
+- NV-H7: Template-literal URLs, `encodeURIComponent` inside `router.push({ query })`, `decodeURIComponent(route.query.q)`, or hand-parsed `window.location.search` → Pass raw values in `query`; let the router encode [default: change-requested] (rule 27)
+- NV-H9: Changed key string in `queryParam`, `searchQueryParam`, `useRouteQuery` or a `useUrlFilters` codec, with no legacy read → Map the old name on read and `replace` it [default: nit]
+- NV-I1: A query key bound straight to the `v-model` value of a search input, with no debounced value between them → Debounce the value feeding the query key [default: nit]
+- NV-I2: `refDebounced`/`useDebounceFn` above 500 ms on a search, with no submit or blur flush → Flush on Enter; show pending while `debounced !== raw` or `isFetching` [default: nit]
+- NV-I5: Search value written to `route.query` or a query key with no `.trim()` → Trim before keying and writing the URL; empty means no search [default: nit]
+- NV-I6: `term.length < n` guard or `enabled` length check on a search with no hint shown → Tell the user the minimum ("type at least 2 characters") [default: nit]
+- NV-I7: `item.name.includes(term)` in a client-side filter with no lowercasing of either side → `toLocaleLowerCase()` both sides, or `Intl.Collator` with base sensitivity [default: nit] (rule 24)
+- NV-I8: `toLowerCase().includes(term)` over place or company names with no `normalize('NFD')` or `Intl.Collator` → Strip diacritics on both sides, or collator with `sensitivity: 'base'` [default: nit] (rule 24)
+- NV-I9: `new RegExp(term, 'i')` with the user's search term, for filtering or highlighting → Escape the term, or use `includes` [default: change-requested] (rule 27)
+- NV-I12: `computed(() => data.value.items.filter(...))` over a server-paginated response → Send the term to the server [default: nit]
+- NV-I13: Search `v-model` on `ref(route.query.q)` with no route watch, or a clear handler that never writes the URL → Mirror the URL value on route change; clearing writes `undefined` [default: nit] (rule 51)
+- NV-J1: Filter, search or sort setters that leave `page` untouched → Reset `page` to `undefined` in the same write [default: nit] (rule 59)
+- NV-J2: `(page - 1) * size + 1` with no empty-case guard, `Math.ceil(total / size)` giving 0, or a 0-based API page beside a 1-based URL → One range helper covering the empty and last-page cases [default: nit]
+- NV-J5: `Number(route.query.size)` or a URL page size sent to the API with no allow-list → Allow-list page sizes; `replace` to the default [default: nit] (rule 53)
+- NV-J7: `hasNext = items.length === pageSize`, or Next `:disabled` from the returned row count → Disable from `hasMore` or `totalPages` [default: nit] (rule 59)
+- NV-K1: `v-if="!items.length"` empty state with no check of `isError`, `isPending`, or active filters → Separate loading, error, no data and no-match states [default: nit] (rule 61)
+- NV-K2: Clear handler that resets refs or chips with no URL write, or `router.replace({ query: {} })` that also drops the tab → One write setting each filter key to `undefined` [default: nit] (rule 61)
+- NV-K3: Filters inside a collapsed `Collapsible`, `Popover` or drawer with no active count or chips outside it → Always show active-filter chips or a count [default: nit] (rule 61)
+- NV-K4: Filter options built from loaded rows: `unique(items.map(i => i.status))` → Take options from the enum or a metadata endpoint [default: nit]
+- NV-L1: Row selection with no reset on filter, search or page change, read in full by a bulk action → Clear selection on filter or page change, or show the hidden count [default: change-requested] (rule 59)
+- NV-L2: `toggleAllRowsSelected(true)` on a paginated or filtered table, or page-only select beside an "all" label → Select the page, then offer "Select all N matching" [default: change-requested]
+- NV-L3: Row selection held as `Set<number>` of row indices → Key selection by stable id [default: nit]
+- NV-L4: Header checkbox `:checked` from `selected.size > 0` or `=== rows.length` with no `indeterminate` → Compute from visible ids; set `indeterminate` [default: nit]
+- NV-L5: Bulk mutation `onSuccess` with no `clear()`, `resetRowSelection()` or prune of the ids → Clear or prune the selection on success [default: nit]
+- NV-M1: `.sort()` with no compareFn on numbers, or `a.speed.localeCompare(b.speed)` on numeric strings → Numeric compare, or `Intl.Collator` with `numeric: true` [default: nit] (rule 60)
+- NV-M2: String sort with `a < b ? -1 : 1` or a bare `.sort()` on names → One shared `Intl.Collator` [default: nit]
+- NV-M3: `a.x.localeCompare(b.x)` on an optional field, or `a.x - b.x` on a nullable number → Explicit nulls-last in both directions [default: change-requested] (rule 60)
+- NV-M4: Sort key is the displayed, formatted value (formatted date, price or speed string) → Sort on the raw value in base units [default: nit] (rule 60)
+- NV-M5: `.sort((a, b) => a > b)`: a comparator returning a boolean → Return a negative, zero or positive number [default: nit] (rule 60)
+- NV-M6: `data.value.sort(...)` inside a computed, on query data or props → `toSorted()` or `[...arr].sort()` [default: nit] (rule 60)
+- NV-M7: `.sort`, `.toSorted` or client table sorting on rows from an endpoint paged by `page`/`size` → Send the sort to the server [default: nit] (rule 60)
+- NV-M8: Sort arrow or `aria-sort` bound to a local `ref` while the data sort reads `route.query` → Derive the indicator from the parsed URL value [default: nit]
+- NV-N2: `route.query.tab` bound to `TabsRoot` with no check against the visible tabs → Validate against visible tabs; `replace` to the default [default: nit] (rule 53)
+- NV-N3: Lists in two tabs sharing a `queryParam`, `searchQueryParam` or `page` key, with no reset on tab change → Namespace the keys per tab, or reset on tab change [default: nit]
+- NV-N4: `TabsContent` with `force-mount`, or every tab's query called in the parent → Lazy mount panels; let the query cache keep data [default: nit]
+- NV-P1: Breadcrumb `to: { name: 'list' }` or a bare path with no stored list query → Carry the list query, as for Back to list [default: nit] (rule 58)
+- NV-P2: `route.path === item.path` for active nav, or misused `exact-active-class` → RouterLink `isActive`, or route `meta` [default: nit]
+- NV-P4: Nav item behind `v-if` permission or flag while its route has no `meta` check or `beforeEnter` → Guard the route, not only the menu [default: change-requested]
+- NV-Q1: `v-if="can('order')"` on an action users expect to see, or `:disabled` with no tooltip or helper text → Show it with `aria-disabled` and a stated reason [default: nit]
+- NV-Q2: A route guard that sends every failure to `/404`, or an edit page that renders its form whatever the permission → Access page saying what the user can't do [default: nit] (rule 65)
+- NV-Q3: Inline `user.role === 'admin'` in a template, or the same permission rule written differently in two components → One central `can(action, subject)` helper [default: nit]
+- NV-Q4: `computed(() => !profile.value || profile.value.canEdit)`, or a permission check that defaults to `true` → Treat pending as not allowed [default: change-requested] (rule 64)
+- NV-R1: Toolbar or bulk action button with no `:disabled` tied to `rows.length`, `selected.size`, or status → Disable with a reason, or hide when it doesn't apply [default: nit]
+- NV-R2: A list call with a hard-coded `limit` or `size` and no loop over `next` or `page`, shown as the full set → Follow pagination, show the total, state any cap [default: nit] (rule 62)
+- NV-R3: `window.open(apiUrl)` or `<a :href="`${baseUrl}/.../csv`" download>` for an API endpoint, bypassing the shared API client → Fetch through the API client; save from a Blob URL [default: change-requested] (rule 63)
+
+## [File upload catalogue](file-upload.md)
+
+- UP-A1: `z.instanceof(File).refine(f => f.size <= MAX)` or a size check with no `file.size === 0` lower bound → Reject `size === 0` with "The selected file is empty" [default: change-requested] (rule 67)
+- UP-A2: Size limit as magic numbers in two places, help text and code limits disagreeing, or a 413 handler calling `response.json()` → One shared byte constant, client pre-check, tolerate non-JSON bodies [default: nit] (rule 67)
+- UP-A3: `file.type === 'text/csv'` (or another single MIME compare) as the only type check → Allowlist several MIME types and extensions; server is the authority [default: change-requested] (rule 66)
+- UP-A4: `name.endsWith('.pdf')` without lowercasing, `name.split('.')[1]`, or `includes('.csv')` as the extension check → Lowercase the segment after the last dot before comparing [default: change-requested] (rule 66)
+- UP-A5: `<input type="file" accept=".pdf">` with no type check in the `@change` and `@drop` handlers → Validate type in code on both picker and drop paths [default: nit] (rule 66)
+- UP-A6: `URL.createObjectURL(file)` `<img>` preview with no `@error` fallback, or an image allowlist with no answer for `image/heic` → Add a preview fallback; allow HEIC or reject it specifically [default: nit]
+- UP-A7: New image-upload component with no `accept` prop, or `accept` including `image/svg+xml` or `.svg`, for an image other users see → Pass `accept` without SVG, or sanitise or rasterise on the server [default: change-requested] (rule 68)
+- UP-B1: Remove or error handler on a custom `<input type="file">` that clears the Vue ref but not `inputRef.value.value = ''` → Reset `input.value = ''` after reading and on remove [default: change-requested] (rule 69)
+- UP-B2: `selected.value = e.target.files[0]` with no empty `FileList` guard, or no `@cancel` handler on the input → Handle `cancel`; ignore an empty `FileList` when a file is chosen [default: nit] (rule 69)
+- UP-B3: `@drop.prevent` only on the zone, with no window-level `dragover`/`drop` guard while the upload view is mounted → Window listeners cancelling file drops when `item.kind === 'file'` [default: nit] (rule 70)
+- UP-B4: Drop highlight driven by `@dragleave="isOver = false"` or a boolean toggled on `dragenter`/`dragleave` → Use `useDropZone`, or an enter and leave counter [default: nit] (rule 70)
+- UP-B5: `e.dataTransfer.files[0]` with no count check or folder check (`webkitGetAsEntry().isDirectory`) → Reject extra files and folders with a specific message [default: change-requested] (rule 70)
+- UP-C1: `await api.upload(file)` with no `AbortController` `signal` wired to Cancel, and no progress handler on a large upload → Wire Cancel to `abort()`; XHR `upload.onprogress` for percent done [default: change-requested] (rule 71)
+- UP-C2: A `File` inside `useStorage`, a persisted store, a query key, or `JSON.parse(JSON.stringify(values))` → Keep `File` in a `shallowRef`; persist only the server ID [default: change-requested] (rule 72)
+- UP-C3: Upload mutation with no `invalidateQueries` in `onSuccess`, or an optimistic row pushed with no dedupe by server ID → Invalidate the list and replace the optimistic row by ID [default: nit] (rule 72)
+- UP-C4: File chip with no `min-w-0 truncate`, or the server's file list matched back to the local `file.name` → Middle-truncate keeping the extension; key uploads by server ID [default: nit] (rule 73)
+- UP-D1: `split('\n')`, `split('\r\n')`, `split(',')` or a regex split in CSV import code, or an exact header compare with no BOM strip → A real CSV parser; strip the BOM; skip empty lines [default: change-requested] (rule 74)
+- UP-D2: `errors.map((e, i) => ...)` using the array index as the row number, or a bare "Import failed" message → Report the 1-based file line, column and value [default: nit] (rule 75)

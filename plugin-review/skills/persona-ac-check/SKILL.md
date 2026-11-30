@@ -79,7 +79,7 @@ If a caller hands you the diff, PR body or AC directly, use that instead of re-f
 ## Out of lane: do NOT report
 
 - Code correctness, structure, extraction, naming, comments, tests, styling, state handling, data-fetching → the other `persona-*` reviewers. You judge only **coverage and alignment against the item**, never *how* the code is written.
-- Whether delivered behaviour is *tested* deeply enough, and whether the PR's "Tested by" / Conditions cells are backed by real tests → `persona-test-design`. You judge delivery against the ACs, not test depth.
+- Whether delivered behaviour is *tested* deeply enough, and whether the PR's "Tested by" / Conditions cells are backed by real tests → `persona-tests`. You judge delivery against the ACs, not test depth.
 - Item body formatting and style (markup, headings, humanizer tells). You check the AC's substance, not its prose.
 - Wording-level AC nits, ordering, "could be phrased better". Material gaps only.
 

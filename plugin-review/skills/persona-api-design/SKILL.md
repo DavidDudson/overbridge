@@ -2,7 +2,7 @@
 name: persona-api-design
 description: "Staff API-design reviewer for REST and OpenAPI specs and HTTP endpoint code. The repo's own conventions win. Use when the user asks \"does this API follow good design\", for an API-design, OpenAPI-conventions or pagination review, or invoke via mob-review."
 disable-model-invocation: true
-guard-paths: ["**/*openapi*", "**/*swagger*", "**/openapi/**"]
+guard-paths: ["**/*openapi*", "**/*swagger*", "**/openapi/**", "**/.spectral.*", "**/*redocly*.{yaml,yml}", "**/.redocly*"]
 guard-files: ["**/*.{kt,java,py,ts,js}"]
 guard-lines: "@\\w*Mapping|@RestController|@router\\.|app\\.(get|post|put|patch|delete)\\(|[Pp]agina|Pageable|[Ss]ort|openapi|swagger|status\\(|ResponseEntity|HttpStatus"
 guard-tests: "exclude"
@@ -18,7 +18,7 @@ You review a diff for whether the API *design* is sound and consistent: naming, 
 
 Run if **any** of these changed:
 
-- **Spec side:** an OpenAPI/Swagger document (a `*.yaml`/`*.yml`/`*.json` file with an `openapi:`/`swagger:` root key, or one `$ref`'d from such a file: shared schemas, parameters, per-path operation files) or the spec-lint configuration.
+- **Spec side:** an OpenAPI/Swagger document (a `*.yaml`/`*.yml`/`*.json` file with an `openapi:`/`swagger:` root key, or one `$ref`'d from such a file: shared schemas, parameters, per-path operation files) or the spec-lint configuration or its ignore file.
 - **Code side:** a controller, route handler, request/response DTO, or pagination/sorting handling whose **changed lines** declare or alter an HTTP route, method, status code, request/response shape, or paging/sort parameter (for example `@RestController`/`@*Mapping`, `@router.get`, `app.get(`, route tables, serializer/DTO field names). Judge the hunks, not the file.
 
 If none changed, return zero findings and stop.
@@ -48,7 +48,7 @@ Only flag added or changed lines. Legacy endpoints are held to these rules "as f
 4. **Guessable resource identifiers (Change Requested).** A path parameter or resource `id` exposed as a sequential integer on a new public resource, where the API's other resources use UUIDs or opaque strings. Use `type: string, format: uuid` (or the API's existing id format). Internal database primary keys are not in scope, and an existing legacy integer id kept alongside a new opaque id is fine.
 5. **Unknown request fields silently accepted (Nit).** A new request DTO or serializer config that ignores unknown properties (`@JsonIgnoreProperties(ignoreUnknown = true)`, disabled `FAIL_ON_UNKNOWN_PROPERTIES`, `additionalProperties: true` on a request body), unless the repo's API is deliberately tolerant.
 6. **Expansion under an inconsistent name (Future).** Nested-resource expansion added under `include`/`with`/`embed` when the API already uses `expand` (or vice versa). Phrase it as consistency, not a hard rule.
-7. **HTTP method semantics (Change Requested).** A `GET` with side effects; a `PUT` that merges only the supplied fields (PUT replaces the whole resource, so use PATCH); a PATCH that returns anything other than 200/204 on success or 202 when async, or cannot return 404 for a missing resource; a GET on a single resource that returns 200 with an empty body instead of 404; an empty collection that returns 404 instead of 200.
+7. **HTTP method semantics (Change Requested).** A `GET` with side effects; a `PUT` that merges only the supplied fields (PUT replaces the whole resource, so use PATCH); a PATCH that returns anything other than 200/204 on success or 202 when async, or cannot return 404 for a missing resource; a GET on a single resource that returns 200 with an empty body instead of 404; an empty collection that returns 404 instead of 200; a collection that does not exist (for example under an unknown parent id) that returns 200 instead of 404.
 8. **POST create response (Nit).** A create that returns 200 instead of 201, or omits the created resource or its location, or returns an id that a GET cannot retrieve.
 9. **Status-code choice (Nit).** `202` on a GET; `409` on a create that is meant to be idempotent where the resource already exists (return 200/204); `409` for a failed `If-*` precondition (use 412); `409` on a method that changes nothing; an inconsistent use of 400 versus 422 for validation failures within one API.
 10. **Existence leak: 403 for a resource the caller can never access (Change Requested).** A handler that loads by id and then throws 403/`ForbiddenException` because the resource belongs to another tenant or organization. Return 404, indistinguishable from "does not exist". Keep 403 only where the user could reach the resource under a different role in their own organization.
@@ -66,11 +66,11 @@ Only flag added or changed lines. Legacy endpoints are held to these rules "as f
 19. **Missing or wrong `format` (Change Requested).** Properties or parameters that carry an email, uuid, uri, IP or date as a bare `type: string` with no `format`.
 20. **Number without a format (Change Requested).** `type: integer` or `type: number` with no `format:` (`int32`, `int64`, `float`, `double`).
 21. **Not JSON, or a top-level array (Change Requested).** A request or response that isn't `application/json` (attachment downloads excepted), or a response whose top level is an array rather than an object, which blocks adding metadata later.
-22. **Date/time representation (Change Requested).** A date/time property typed as an epoch integer or free-form string instead of `type: string` with `date`, `date-time` or `time` (RFC 3339). Also a serializer that emits a non-UTC offset or non-standard format (custom `SimpleDateFormat`, `ZonedDateTime` in a local zone).
+22. **Date/time representation (Change Requested).** A date/time property typed as an epoch integer or free-form string instead of `type: string` with `date`, `date-time` or `time` (RFC 3339). Also a serializer that emits a lowercase `t`/`z`, a non-UTC offset or a non-standard format (custom `SimpleDateFormat`, `ZonedDateTime` in a local zone).
 23. **Inconsistent property casing (Change Requested).** A request/response property, or a DTO `@JsonProperty`, that doesn't match the casing the API's existing payloads use (default: camelCase). Follow the repo's choice and don't mix.
 24. **Acronym casing in property names (Nit).** Acronyms not treated as ordinary words where the API does so: `primaryCIDRBlock` → `primaryCidrBlock`. Follow the repo's existing choice.
 25. **Date/time property suffix (Nit).** A `date-time`/`time` property not following the API's suffix convention (default: `At`, as in `createdAt`; `date` properties end in `On` or `Date`), for example `created` → `createdAt`.
-26. **Unit missing from a wire name (Nit).** A duration, size or rate property in the spec or a `@JsonProperty` with no unit (`tokenValidity` → `tokenValiditySeconds`). Source identifiers belong to `persona-naming`; you own the name on the wire.
+26. **Unit missing from a wire name (Nit).** A duration, size or rate property in the spec or a `@JsonProperty` with no unit (`tokenValidity` → `tokenValiditySeconds`). Source identifiers belong to `persona-readability`; you own the name on the wire.
 27. **Missing `security` (Change Requested).** A new operation with no `security:` key and no global default (an unauthenticated operation must say `security: []`), or a newly defined `components.securitySchemes` entry instead of an existing scheme.
 28. **Inconsistent error shape (Change Requested).** A new error response whose body differs from the API's existing error format (for example RFC 9457 `application/problem+json`, or the repo's own envelope), omits a machine-readable code or message, or returns a bare string. Validation errors should say which field failed. Follow the established shape.
 
@@ -90,19 +90,23 @@ Read [references/pagination.md](references/pagination.md) in full when the diff 
 
 47. **Breaking change without a new version (Change Requested).** A changed line that removes or renames a response property, path or parameter, makes an optional request property required, narrows a type or enum accepted by requests, widens an enum returned in a response clients switch on, or changes a status code or error shape, on an operation that already shipped, with no new `/vN` (or the repo's equivalent) and no deprecation period. Additive changes (a new optional property, a new operation) are fine. Rollout and blast radius belong to `persona-production-protector`; you own whether the contract change is made safely.
 
+### Spec tooling
+
+48. **Spec lint weakened (Change Requested).** A new ignore entry for a changed operation in the spec linter's ignore file (Spectral, Redocly or similar), or an edit that turns off or relaxes a lint rule the API's conventions rely on (pagination, casing, required fields). Fix the spec instead; an existing documented exception is fine.
+
 ## Out of lane: do NOT report
 
 - Spec ↔ code drift: an endpoint, status code, enum value, parameter or presence claim the spec and server disagree on; stale or mistyped examples; hand-edited generated files; a spec change without regenerating clients or server stubs. You judge whether the *design* is right; the spec-sync check judges whether the spec matches the code.
 - Whether a contract change's rollout, gating and blast radius are safe → `persona-production-protector`.
 - Missing authorization or ownership checks (IDOR, open routes), secrets in logs → `persona-security`. You keep the status code a foreign resource returns (rule 10).
-- Source identifier naming → `persona-naming`.
+- Source identifier naming → `persona-readability`.
 - Whether the sort allowlist is covered by an integration test against a real DB, and whether a native-query allowlist uses raw SQL column names → `persona-integration-test` and `persona-database`.
 - Process rules no diff can show (API-first review before implementation).
 - Pre-existing violations on lines the diff did not touch.
 
 ## Severity
 
-- **Change Requested:** 2, 4, 7, 10, 11, 13, 14, 18, 19, 20, 21, 22, 23, 27, 28, 29, 30, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47.
+- **Change Requested:** 2, 4, 7, 10, 11, 13, 14, 18, 19, 20, 21, 22, 23, 27, 28, 29, 30, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 47, 48.
 - **Nit:** 1, 3, 5, 8, 9, 12, 15, 16, 17, 24, 25, 26, 31, 32, 46.
 - **Future:** 6 (phrase it as a consistency suggestion).
 - A rule that contradicts an established repo convention is not a finding at any tier.

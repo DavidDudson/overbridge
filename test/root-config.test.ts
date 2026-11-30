@@ -71,9 +71,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true } });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true } });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true } });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true } });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -84,6 +84,7 @@ describe("loadRootLayers", () => {
       owners: {},
       repos: { app: { commands: { test: "bun test" } } },
       skillExtensions: [],
+      personaDirs: [],
       guard: { readPaths: [], deny: [] },
       githubOrgs: [],
       checkClasses: DEFAULT_CLASSES,
@@ -419,6 +420,15 @@ describe("skill-extensions", () => {
     expect(loadRootLayers().skillExtensions).toEqual(["~/ext", "/abs"]);
     writeRoot("skill-extensions: ~/ext\n");
     expect(thrown(() => loadRootLayers())).toContain("skill-extensions: expected a list of strings");
+  });
+});
+
+describe("persona-dirs", () => {
+  test("is a list of directories", () => {
+    writeRoot("persona-dirs: [~/.claude/skills, team/personas]\n");
+    expect(loadRootLayers().personaDirs).toEqual(["~/.claude/skills", "team/personas"]);
+    writeRoot("persona-dirs: ~/.claude/skills\n");
+    expect(thrown(() => loadRootLayers())).toContain("persona-dirs: expected a list of strings");
   });
 });
 

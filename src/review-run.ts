@@ -5,13 +5,16 @@ import { getRepo } from "./config";
 import { defaultBranch } from "./git";
 import { currentWorkspace, metaDir, packageRoot, repoOf } from "./paths";
 import { frontmatter } from "./persona-guard";
-import { loadRepoConfig } from "./project-config";
+import { loadRepoConfig, loadRootLayers } from "./project-config";
+import { expandRootDir } from "./ext";
 import { providerFor } from "./pm/registry";
 import { aggregate, type Aggregate, type AggregateInput, type PlanLike } from "./review-aggregate";
 import { type PersonaFile, type Plan, PanelSource, planReview, type PlanDeps, type PlanInput } from "./review-plan";
 import { localStacks, stackOf } from "./stack";
 import { fail, isRecord, isString, run } from "./util";
 import { worktreeTree } from "./turn-snapshot";
+import { historyStore, type ReviewRecord } from "./history";
+import { type PlanFacts, renderReviewStats, reviewRecord, reviewStats } from "./review-stats";
 
 /** The real git, `gh`, disk and persona folders for `overbridge review`. */
 
@@ -33,14 +36,32 @@ export function localPersonas(dir: string): PersonaFile[] {
 
   return readdirSync(dir)
     .toSorted()
-    .flatMap((entry): PersonaFile[] => {
-      const file = entry.endsWith(".md") ? join(dir, entry) : join(dir, entry, "SKILL.md");
+    .flatMap((entry): PersonaFile[] => personaAt(dir, entry));
+}
 
-      if (!existsSync(file)) return [];
-      const name = entry.endsWith(".md") ? entry.slice(0, -".md".length) : entry;
+/** The personas in the root config's `persona-dirs`: only `persona-*` entries, since such a folder may hold other skills. */
+export function sharedPersonas(dirs: readonly string[]): PersonaFile[] {
+  return dirs.flatMap((dir) =>
+    existsSync(dir)
+      ? readdirSync(dir)
+          .filter((e) => e.startsWith("persona-"))
+          .toSorted()
+          .flatMap((entry) => personaAt(dir, entry))
+      : [],
+  );
+}
 
-      return [{ name: name.replace(/^persona-/, ""), source: PanelSource.Local, path: file, front: frontmatter(readFileSync(file, "utf8")) }];
-    });
+/** The persona at `<dir>/<entry>`: a `<name>.md` file or a `<name>/SKILL.md` folder; none when neither exists. */
+function personaAt(dir: string, entry: string): PersonaFile[] {
+  const file = entry.endsWith(".md") ? join(dir, entry) : join(dir, entry, "SKILL.md");
+
+  if (!existsSync(file)) {
+    return [];
+  }
+
+  const name = entry.endsWith(".md") ? entry.slice(0, -".md".length) : entry;
+
+  return [{ name: name.replace(/^persona-/, ""), source: PanelSource.Local, path: file, front: frontmatter(readFileSync(file, "utf8")) }];
 }
 
 const reviewedFile = () => join(metaDir(), "review", `${currentWorkspace() ?? "none"}.json`);
@@ -98,7 +119,7 @@ export function reviewPlan(base: string | undefined, out: string | undefined): P
     mkdir: prepareOutDir,
     tmp: process.env.TMPDIR || tmpdir(),
     builtIn: builtInPersonas(),
-    local: localPersonas(join(dir, config.review.localDir)),
+    local: [...sharedPersonas(loadRootLayers().personaDirs.map((d) => expandRootDir(d))), ...localPersonas(join(dir, config.review.localDir))],
     itemId: () => {
       const branch = git(["rev-parse", "--abbrev-ref", "HEAD"]).stdout;
 
@@ -127,7 +148,7 @@ export function reviewPlan(base: string | undefined, out: string | undefined): P
 export function reviewAggregate(dir: string, own: boolean | undefined): Aggregate {
   const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
   const planText = read("plan.json");
-  const plan: (PlanLike & { own?: boolean }) | undefined = planText ? JSON.parse(planText) : undefined;
+  const plan: (PlanLike & PlanFacts & { own?: boolean }) | undefined = planText ? JSON.parse(planText) : undefined;
   const skip = new Set(["plan.json", "aggregate.json"]);
 
   const outputs = readdirSync(dir)
@@ -140,8 +161,23 @@ export function reviewAggregate(dir: string, own: boolean | undefined): Aggregat
   if (plan) input.plan = plan;
   const result = aggregate(input);
   writeFileSync(join(dir, "aggregate.json"), `${JSON.stringify(result)}\n`);
+  const ws = currentWorkspace();
+
+  if (ws) {
+    const top = run(["git", "rev-parse", "--show-toplevel"]).stdout;
+    historyStore().append(ws, reviewRecord(plan, result.tally, input.own, Date.now(), top ? repoOf(top) : undefined));
+  }
 
   return result;
+}
+
+/** `review stats`: every workspace's panels over the last `days`, as a table. */
+export function reviewStatsText(days: number, now = Date.now()): string {
+  const store = historyStore();
+  const since = now - days * 24 * 60 * 60 * 1000;
+  const records = store.workspaces().flatMap((ws) => store.read(ws, since).filter((r): r is ReviewRecord => r.kind === "review"));
+
+  return renderReviewStats(reviewStats(records), days);
 }
 
 /** `review mark`: record that the worktree's tree, as it is now, has been reviewed and its fixes applied. */

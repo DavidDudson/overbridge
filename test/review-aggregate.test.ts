@@ -11,7 +11,7 @@ interface Over {
 const finding = (over: Over = {}) => ({ severity: "nit", category: "x", file: "src/a.ts", line: 10, summary: "s", detail: "d", suggestion: "fix", ...over });
 const out = (persona: string, findings: unknown[] = [], inScope = true) => ({ file: `${persona}.json`, text: JSON.stringify({ persona, inScope, findings }) });
 
-const PLAN: PlanLike = { personas: [{ name: "security" }, { name: "naming" }, { name: "comments" }], skipped: [{ name: "database", reason: "no migration changes" }], codeReview: true };
+const PLAN: PlanLike = { personas: [{ name: "security" }, { name: "readability" }, { name: "comments" }], skipped: [{ name: "database", reason: "no migration changes" }], codeReview: true };
 
 describe("parseResult", () => {
   test("reads a persona output, stripping the persona- prefix and a code fence", () => {
@@ -25,7 +25,7 @@ describe("parseResult", () => {
   test("bad JSON and a wrong shape are unparsed; a finding with a bad severity is reported and skipped", () => {
     expect(parseResult("a.json", "{nope").problems).toEqual(["not valid JSON"]);
     expect(parseResult("a.json", "[]").result).toBeUndefined();
-    const { result, problems } = parseResult("a.json", JSON.stringify({ persona: "naming", findings: [finding({ severity: "huge" }), finding()] }));
+    const { result, problems } = parseResult("a.json", JSON.stringify({ persona: "readability", findings: [finding({ severity: "huge" }), finding()] }));
     expect(result?.findings).toHaveLength(1);
     expect(problems[0]).toContain("finding 1");
   });
@@ -45,7 +45,7 @@ describe("aggregate", () => {
       plan: PLAN,
       copilot: "",
       outputs: [
-        out("naming", [finding({ severity: "nit", file: "b.ts" })]),
+        out("readability", [finding({ severity: "nit", file: "b.ts" })]),
         out("security", [finding({ severity: "future", file: "c.ts" }), finding({ severity: "change-requested", file: "a.ts" }), finding({ severity: "nit", file: "d.ts" })]),
       ],
     });
@@ -53,7 +53,7 @@ describe("aggregate", () => {
     expect(r.findings.map((f) => [f.severity, f.persona, f.file])).toEqual([
       [Severity.ChangeRequested, "security", "a.ts"],
       [Severity.Nit, "security", "d.ts"],
-      [Severity.Nit, "naming", "b.ts"],
+      [Severity.Nit, "readability", "b.ts"],
       [Severity.Future, "security", "c.ts"],
     ]);
   });
@@ -74,20 +74,20 @@ describe("aggregate", () => {
       own: true,
       plan: PLAN,
       copilot: '{"path":"src/a.ts","line":11,"body":"x"}\n{"path":null,"line":null,"body":"overall"}',
-      outputs: [out("security", [finding({ line: 10 }), finding({ line: 50 })]), out("naming", [finding({ line: 9 })])],
+      outputs: [out("security", [finding({ line: 10 }), finding({ line: 50 })]), out("readability", [finding({ line: 9 })])],
     });
 
     expect(r.findings.map((f) => f.line)).toEqual([50]);
-    expect(r.dropped.copilot).toEqual({ security: 1, naming: 1 });
+    expect(r.dropped.copilot).toEqual({ security: 1, readability: 1 });
     expect(r.copilotBodies).toBe(1);
-    expect(r.notes[0]).toBe("Dropped 2 findings Copilot already raised (security: 1, naming: 1).");
+    expect(r.notes[0]).toBe("Dropped 2 findings Copilot already raised (security: 1, readability: 1).");
   });
 
   test("on someone else's code, style personas' nits are dropped but their change requests and other nits stay", () => {
-    const outputs = [out("naming", [finding({ severity: "nit" }), finding({ severity: "change-requested", file: "k.ts" })]), out("security", [finding({ severity: "nit", file: "s.ts" })])];
+    const outputs = [out("readability", [finding({ severity: "nit" }), finding({ severity: "change-requested", file: "k.ts" })]), out("security", [finding({ severity: "nit", file: "s.ts" })])];
     const theirs = aggregate({ own: false, copilot: "", outputs });
-    expect(theirs.findings.map((f) => `${f.persona}:${f.severity}`)).toEqual(["naming:change-requested", "security:nit"]);
-    expect(theirs.dropped.style).toEqual({ naming: 1 });
+    expect(theirs.findings.map((f) => `${f.persona}:${f.severity}`)).toEqual(["readability:change-requested", "security:nit"]);
+    expect(theirs.dropped.style).toEqual({ readability: 1 });
     expect(aggregate({ own: true, copilot: "", outputs }).findings).toHaveLength(3);
   });
 
@@ -98,7 +98,7 @@ describe("aggregate", () => {
       copilot: "",
       outputs: [
         out("security", [finding({ severity: "change-requested" }), finding(), finding({ severity: "future", file: "z.ts" })]),
-        out("naming"),
+        out("readability"),
         out("comments", [], false),
         { file: "typing.json", text: "{nope" },
         out("code-review", [finding({ file: "q.ts", severity: "change-requested" })]),
@@ -108,7 +108,7 @@ describe("aggregate", () => {
     expect(r.table.split("\n")).toEqual([
       "Persona      CR  Nit  Future   Status",
       "security      1    1       1   ran",
-      "naming        0    0       0   ran (clean)",
+      "readability   0    0       0   ran (clean)",
       "comments      0    0       0   ran (inScope:false)",
       "typing        0    0       0   unparsed",
       "shell         0    0       0   no result",
@@ -127,8 +127,8 @@ describe("aggregate", () => {
 
   test("code-review is dropped only by a nearby persona finding of the same or higher severity", () => {
     const base = { own: true, plan: PLAN, copilot: "" };
-    const nit = aggregate({ ...base, outputs: [out("naming", [finding({ severity: "nit", line: 10 })]), out("code-review", [finding({ severity: "change-requested", line: 12 })])] });
-    expect(nit.findings.map((f) => f.persona).toSorted()).toEqual(["code-review", "naming"]);
+    const nit = aggregate({ ...base, outputs: [out("readability", [finding({ severity: "nit", line: 10 })]), out("code-review", [finding({ severity: "change-requested", line: 12 })])] });
+    expect(nit.findings.map((f) => f.persona).toSorted()).toEqual(["code-review", "readability"]);
     expect(nit.dropped.codeReview).toBe(0);
     const same = aggregate({ ...base, outputs: [out("security", [finding({ severity: "change-requested", line: 10 })]), out("code-review", [finding({ severity: "nit", line: 12 })])] });
     expect(same.findings.map((f) => f.persona)).toEqual(["security"]);
@@ -136,14 +136,22 @@ describe("aggregate", () => {
   });
 
   test("code-review is compared only with persona findings that survive the filters", () => {
-    // someone else's code: the naming nit is dropped as style, so it cannot hide the code-review nit either
-    const r = aggregate({ own: false, plan: PLAN, copilot: "", outputs: [out("naming", [finding({ severity: "nit", line: 10 })]), out("code-review", [finding({ severity: "nit", line: 11 })])] });
+    // someone else's code: the readability nit is dropped as style, so it cannot hide the code-review nit either
+    const r = aggregate({ own: false, plan: PLAN, copilot: "", outputs: [out("readability", [finding({ severity: "nit", line: 10 })]), out("code-review", [finding({ severity: "nit", line: 11 })])] });
     expect(r.findings.map((f) => f.persona)).toEqual(["code-review"]);
-    expect(r.dropped.style).toEqual({ naming: 1 });
+    expect(r.dropped.style).toEqual({ readability: 1 });
     expect(r.dropped.codeReview).toBe(0);
     // a persona finding Copilot already raised is gone too
     const c = aggregate({ own: true, plan: PLAN, copilot: '{"path":"src/a.ts","line":10,"body":"x"}', outputs: [out("security", [finding({ severity: "nit", line: 10 })]), out("code-review", [finding({ severity: "nit", line: 11 })])] });
     expect(c.findings.map((f) => f.persona)).toEqual([]);
     expect(c.dropped.copilot).toEqual({ security: 1, "code-review": 1 });
+  });
+
+  test("tally counts each reviewer's findings before and after the filters", () => {
+    const r = aggregate({ own: false, plan: PLAN, copilot: "", outputs: [out("readability", [finding({ severity: "nit" }), finding({ severity: "change-requested", file: "k.ts" })]), out("security", [], false)] });
+    expect(r.tally).toEqual([
+      { name: "readability", inScope: true, found: { changeRequested: 1, nit: 1, future: 0 }, kept: { changeRequested: 1, nit: 0, future: 0 } },
+      { name: "security", inScope: false, found: { changeRequested: 0, nit: 0, future: 0 }, kept: { changeRequested: 0, nit: 0, future: 0 } },
+    ]);
   });
 });

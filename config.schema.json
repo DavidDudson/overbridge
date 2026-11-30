@@ -52,6 +52,11 @@
       "type": "array",
       "items": { "type": "string", "minLength": 1 }
     },
+    "persona-dirs": {
+      "description": "Directories of mob-review reviewer personas (persona-<name>/SKILL.md), read after the built-ins and before the repo's review.local-dir; a later one with the same name replaces an earlier one, and one with `extends: <name>` adds its rules to that persona. Absolute, ~/-relative or relative to the root. Root-only.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
     "agent-launch": {
       "description": "Extra environment and arguments each kind of agent starts with, in every workspace. `overbridge relaunch` stores a workspace's own settings, applied over these. Root-only, so a branch cannot change how agents start. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",

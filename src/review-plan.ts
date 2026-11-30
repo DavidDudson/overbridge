@@ -31,6 +31,8 @@ export interface PanelEntry {
   model: PanelModel;
   /** The persona decides from the hunks whether it has work: a "no" from it is not a malfunction. */
   judge: boolean;
+  /** Addenda (`extends` files) whose rules its reviewer reads with its own. */
+  addenda?: string[];
 }
 
 export interface Skipped {
@@ -49,8 +51,10 @@ export interface Panel {
 
 /** The panel for `files`: candidates from config (or every persona), minus `review.exclude`, then the guards. Throws on a configured name no persona answers to. */
 export function selectPanel(config: Pick<ReviewConfig, "personas" | "exclude">, builtIn: readonly PersonaFile[], local: readonly PersonaFile[], files: readonly ChangedFile[], hasItem: boolean): Panel {
+  const parsed = [...builtIn, ...local].map((p) => ({ file: p, guard: parseGuard(p.front).guard }));
   // a local persona with a built-in's name replaces it
-  const known = new Map<string, PersonaFile>([...builtIn, ...local].map((p) => [p.name, p]));
+  const known = new Map<string, PersonaFile>(parsed.flatMap((p): [string, PersonaFile][] => (p.guard.extends === undefined ? [[p.file.name, p.file]] : [])));
+  const addenda = parsed.filter((p) => p.guard.extends !== undefined && !config.exclude.includes(p.file.name));
   const names = config.personas ?? [...known.keys()].toSorted();
   const unknown = names.filter((n) => !known.has(n) && n !== "code-review");
 
@@ -59,7 +63,11 @@ export function selectPanel(config: Pick<ReviewConfig, "personas" | "exclude">, 
   }
 
   const personas: PanelEntry[] = [];
-  const skipped: Skipped[] = [];
+
+  const skipped: Skipped[] = [
+    ...config.exclude.flatMap((name) => (parsed.some((p) => p.file.name === name && p.guard.extends !== undefined) ? [{ name, reason: "review.exclude" }] : [])),
+    ...addenda.flatMap((a) => (known.has(a.guard.extends ?? "") ? [] : [{ name: a.file.name, reason: `extends ${a.guard.extends}, which is not a persona` }])),
+  ];
 
   for (const name of names.filter((n) => n !== "code-review")) {
     const persona = known.get(name);
@@ -73,13 +81,23 @@ export function selectPanel(config: Pick<ReviewConfig, "personas" | "exclude">, 
 
     const { guard } = parseGuard(persona.front);
     const verdict = matchGuard(guard, files, { hasItem });
+    const extra = addenda.filter((a) => a.guard.extends === name);
+    // an addendum with a guard of its own widens when the persona runs; one without adds rules only
+    const widening = verdict.run ? undefined : extra.find((a) => a.guard.declared && matchGuard(a.guard, files, { hasItem }).run);
 
-    if (!verdict.run) {
+    if (!verdict.run && !widening) {
       skipped.push({ name, reason: verdict.reason ?? "its guard does not match" });
       continue;
     }
 
-    personas.push({ name, source: persona.source, path: persona.path, model: modelOf(guard, persona.source), judge: guard.judgeHunks || !guard.declared });
+    const judge = widening ? widening.guard.judgeHunks : guard.judgeHunks || !guard.declared;
+    const entry: PanelEntry = { name, source: persona.source, path: persona.path, model: modelOf(guard, persona.source), judge };
+
+    if (extra.length > 0) {
+      entry.addenda = extra.map((a) => a.file.path);
+    }
+
+    personas.push(entry);
   }
 
   return { personas, skipped, from: config.personas ? "config" : "guards", codeReview: !config.exclude.includes("code-review") };
@@ -132,7 +150,9 @@ export interface BehindInfo {
 
 export interface Plan {
   empty: boolean;
-  scope: { base: string; mode: Mode; dir: string; files: number; stat: string; head: string; tree: string };
+  scope: { base: string; mode: Mode; dir: string; files: number; stat: string; branch: string; head: string; tree: string };
+  /** Added plus removed lines, and whether that reaches `SPLIT_LINES`. */
+  size: { lines: number; split: boolean };
   own: boolean;
   behind?: BehindInfo;
   alreadyReviewed: boolean;
@@ -145,6 +165,9 @@ export interface Plan {
   skipped: Skipped[];
   codeReview: boolean;
 }
+
+/** A diff that changes at least this many lines is worth a look at splitting into a stack. */
+export const SPLIT_LINES = 400;
 
 /** A merge that leaves at most this share of the branch's changed lines means the base already holds the rest. */
 const CLEARLY_SMALLER = 0.8;
@@ -207,11 +230,13 @@ export function planReview(input: PlanInput, deps: PlanDeps): Plan {
   deps.write(join(dir, "diff.patch"), patch ? `${patch}\n` : "");
   const itemId = deps.itemId();
   const files = changedFiles(patch, names);
+  const changed = files.reduce((n, f) => n + f.lines.length, 0);
   const panel = selectPanel(input.review, deps.builtIn, deps.local, files, itemId !== undefined);
 
   const plan: Plan = {
     empty: names.length === 0,
-    scope: { base, mode, dir, files: names.length, stat: lastLine(git("diff", "--stat", ...range)), head, tree },
+    scope: { base, mode, dir, files: names.length, stat: lastLine(git("diff", "--stat", ...range)), branch, head, tree },
+    size: { lines: changed, split: changed >= SPLIT_LINES },
     own: mode === Mode.WorkingTree || isOwn(deps, base),
     alreadyReviewed: deps.reviewedTree() === tree,
     pr,

@@ -1068,7 +1068,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "mods-dir", "prices", "perf"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "mods-dir", "prices", "perf"];
 
 const PRICE_KEYS = ["input", "output", "cache-write-5m", "cache-write-1h", "cache-read"];
 const PERF_KEYS = ["idle-days", "live-export"];
@@ -1107,6 +1107,8 @@ export interface RootLayers {
   repos: Record<string, JsonObject>;
   /** Directories of skill extension files (`<dir>/<skill>/<phase>.md`), as written: absolute, `~/` or root-relative. */
   skillExtensions: string[];
+  /** Directories of reviewer personas (`persona-*` folders), as written: absolute, `~/` or root-relative. Read before the repo's `review.local-dir`. */
+  personaDirs: string[];
   guard: GuardConfig;
   /** GitHub owners the `@prs` and `@reviews` tabs search. Empty means every owner. */
   githubOrgs: string[];
@@ -1292,7 +1294,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true } };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true } };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1329,6 +1331,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   }
 
   layers.skillExtensions = p.stringList(raw, "skill-extensions", "") ?? [];
+  layers.personaDirs = p.stringList(raw, "persona-dirs", "") ?? [];
   layers.githubOrgs = p.stringList(raw, "github-orgs", "") ?? [];
   const classes = parseClasses(p, raw);
   layers.agent = p.oneOf(p.string(raw, "agent", "", false), AGENT_KINDS, "agent") ?? AgentKind.Claude;

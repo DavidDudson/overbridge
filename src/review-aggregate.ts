@@ -1,3 +1,4 @@
+import type { ReviewerTally, SeverityCounts } from "./history";
 import { isBoolean, isNumber, isRecord, isString, type Json, type JsonObject } from "./util";
 
 /**
@@ -18,7 +19,7 @@ const SEVERITIES: readonly Severity[] = [Severity.ChangeRequested, Severity.Nit,
 export const LINE_WINDOW = 3;
 
 /** Personas whose nits are style, naming, comments, type tidy-ups or missing tests: dropped on someone else's code, where only what a user or production would notice stays. */
-export const STYLE_PERSONAS: ReadonlySet<string> = new Set(["naming", "comments", "code-quality", "typing", "test-design"]);
+export const STYLE_PERSONAS: ReadonlySet<string> = new Set(["readability", "structure", "tests"]);
 
 export const CODE_REVIEW = "code-review";
 
@@ -73,6 +74,8 @@ export interface Aggregate {
   dropped: { codeReview: number; copilot: Record<string, number>; style: Record<string, number> };
   /** Copilot review bodies, which carry no file and line: the model compares them with what is left. */
   copilotBodies: number;
+  /** Each reviewer's counts before and after the filters, for the history record. */
+  tally: ReviewerTally[];
 }
 
 const DEFAULT_PREFIX = "persona-";
@@ -227,7 +230,22 @@ export function aggregate(input: AggregateInput): Aggregate {
     (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || rank(a.persona) - rank(b.persona) || a.persona.localeCompare(b.persona) || a.file.localeCompare(b.file) || a.line - b.line,
   );
 
-  return { findings, table: table(input.plan, results, findings, unparsed), notes: notes(dropped), unparsed, dropped, copilotBodies: bodies };
+  return { findings, table: table(input.plan, results, findings, unparsed), notes: notes(dropped), unparsed, dropped, copilotBodies: bodies, tally: tallies(results, findings) };
+}
+
+const counts = (severities: readonly Severity[]): SeverityCounts => ({
+  changeRequested: severities.filter((s) => s === Severity.ChangeRequested).length,
+  nit: severities.filter((s) => s === Severity.Nit).length,
+  future: severities.filter((s) => s === Severity.Future).length,
+});
+
+function tallies(results: readonly PersonaResult[], kept: readonly RankedFinding[]): ReviewerTally[] {
+  return results.map((r) => ({
+    name: r.name,
+    inScope: r.inScope,
+    found: counts(r.findings.map((f) => f.severity)),
+    kept: counts(kept.flatMap((f) => (f.persona === r.name ? [f.severity] : []))),
+  }));
 }
 
 const total = (counts: Record<string, number>) => Object.values(counts).reduce((a, b) => a + b, 0);

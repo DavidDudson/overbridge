@@ -18,10 +18,11 @@ const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
  * relative to the root), then the repo's `.overbridge/ext` when `repoDir` is given.
  */
 export function extensionDirs(repoDir: string | undefined, dirs = loadRootLayers().skillExtensions, home = homedir()): string[] {
-  const expand = (d: string) => (d === "~" || d.startsWith("~/") ? join(home, d.slice(1)) : isAbsolute(d) ? d : resolve(root(), d));
-
-  return [...dirs.map(expand), ...(repoDir ? [join(repoDir, REPO_EXT_DIR)] : [])];
+  return [...dirs.map((d) => expandRootDir(d, home)), ...(repoDir ? [join(repoDir, REPO_EXT_DIR)] : [])];
 }
+
+/** A directory from the root config: absolute, `~/`-relative, or relative to the root. */
+export const expandRootDir = (d: string, home = homedir()): string => (d === "~" || d.startsWith("~/") ? join(home, d.slice(1)) : isAbsolute(d) ? d : resolve(root(), d));
 
 /** The extension files for `skill` at `phase`, in the order to read them: later ones win where they conflict. */
 export function extensionFiles(skill: string, phase: string, dirs: string[]): string[] {

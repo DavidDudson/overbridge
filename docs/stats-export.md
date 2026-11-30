@@ -54,6 +54,7 @@ Each line is one JSON object. Tell them apart by their top-level key:
 | `overbridge_export_version` | the manifest: always the first line |
 | `resourceSpans` | an OTLP `ExportTraceServiceRequest` for one workspace session |
 | `reportFormat` | a CTRF report for one check run |
+| `review` | one mob-review panel: each reviewer's findings |
 
 ### Manifest
 
@@ -152,6 +153,14 @@ One report per `overbridge check` run in the window: `reportFormat: "CTRF"`, `sp
 `failed` or `other` (a killed run, such as a stop from the @checks tab or a timeout, is not a failure of the command), `duration` is the
 run time in ms, `suite` is the repo, and `extra` is `{cls, command, exit, queue_ms, killed}` (`command` is the short command label, or with `--full-commands` the redacted command line).
 `results.summary` has the CTRF counts and `start`/`stop` in epoch ms. `results.extra` is `{workspace, repo, queue_ms}`.
+
+### Review panels
+
+One line per `overbridge review aggregate` run in the window (added within version 1): `review` holds `workspace`, `time` (ISO 8601),
+`own`, `reviewers` and `skipped`, and when known `repo`, `branch`, `head`, `tree`, `pr` and `lines` (added plus removed lines of the
+reviewed diff). Each entry of `reviewers` is `{name, inScope, found, kept}`: `found` counts the reviewer's findings by severity
+(`changeRequested`, `nit`, `future`), `kept` those left after the aggregate's filters. `skipped` names the personas whose guard or
+`review.exclude` left them out. A rerun on the same tree writes another line; keep the newest per `repo` and `tree`, as `overbridge review stats` does.
 
 ### Added to version 1 (all optional)
 

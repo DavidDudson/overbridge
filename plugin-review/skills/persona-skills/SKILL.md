@@ -52,7 +52,7 @@ Review added/changed lines, but **read across files to verify them**: this lane'
 - Prose quality, tone, AI-writing tells → the `humanizer` skill, not a review finding.
 - Whether a skill's *policy* is right (e.g. "always open drafts"). Only whether it is followable and consistent.
 - Secrets in committed files → `persona-security`.
-- PR size → `persona-pr-size`.
+- PR size: `overbridge review plan` reports it; not a finding.
 
 ## Severity
 
@@ -64,7 +64,7 @@ Review added/changed lines, but **read across files to verify them**: this lane'
 
 Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `skills`. Verify every finding by reading the referenced files (and tool schemas where relevant).
 
-- `summary` example: `[Change Requested] split-into-stack tells the agent to invoke persona-pr-size, which is disable-model-invocation`.
+- `summary` example: `[Change Requested] ship-pr tells the agent to invoke persona-shell through the Skill tool, but it is disable-model-invocation`.
 - `failure_scenario`: what the agent does when it hits the line, plus the fix.
 
 JSON:

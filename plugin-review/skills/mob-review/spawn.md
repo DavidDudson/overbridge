@@ -2,7 +2,9 @@
 
 Launch **one subagent per in-scope persona, all in a single message** (multiple `Agent` calls), using the `general-purpose` agent type. The harness runs at most 20 subagents at once and refuses the rest; when the panel plus `code-review` exceeds that, launch the overflow as the first reports come back.
 
-**Model per persona.** The plan gives each persona's `model`. `sonnet` means pass `model: "sonnet"` on its `Agent` call; `default` means pass none. The default-model personas are the ones whose misses are silent and expensive (security, production-protector, architecture, database, skills, test-design), set by `panel-model` in the persona's frontmatter; a local persona is `sonnet` unless its frontmatter says otherwise.
+**Model per persona.** The plan gives each persona's `model`. `sonnet` means pass `model: "sonnet"` on its `Agent` call; `default` means pass none. The default-model personas are the ones whose misses are silent and expensive (security, production-protector, structure, failure-paths, database, skills, tests), set by `panel-model` in the persona's frontmatter; a local persona is `sonnet` unless its frontmatter says otherwise.
+
+**Addenda.** A plan entry with `addenda` (paths of `extends` files from `persona-dirs` or `review.local-dir`) gets one more line after the contract below: "Also read `<addendum path>` (each one): its rules add to the persona's, and win where the two conflict." An addendum is never spawned on its own.
 
 Ticket context in the prompt is fine. The author's beliefs about behaviour are not facts: pass a claim like "the old component rendered aria-hidden" only as something to verify, or leave it out, because a persona that accepts it as given skips the check its lane exists for.
 

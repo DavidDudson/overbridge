@@ -78,7 +78,8 @@ describe("planReview", () => {
   test("a branch on main: writes the diff once, picks the panel by guards, and records the plan", () => {
     const f = fake();
     const plan = planReview(input, f.deps);
-    expect(plan.scope).toMatchObject({ base: "origin/main", mode: Mode.Branch, files: 1, head: "abcdef1234567", tree: "tree1", dir: "/tmp/mob-feat-x-abcdef1" });
+    expect(plan.scope).toMatchObject({ base: "origin/main", mode: Mode.Branch, files: 1, branch: "feat/x", head: "abcdef1234567", tree: "tree1", dir: "/tmp/mob-feat-x-abcdef1" });
+    expect(plan.size).toEqual({ lines: 2, split: false });
     expect(plan.scope.stat).toContain("1 file changed");
     expect(f.written.get("/tmp/mob-feat-x-abcdef1/files.txt")).toBe("src/a.ts\n");
     expect(f.written.get("/tmp/mob-feat-x-abcdef1/diff.patch")).toContain("+new");
@@ -216,6 +217,23 @@ describe("selectPanel", () => {
     expect(panel.personas.map((p) => p.name)).toEqual(["security"]);
     expect(panel.skipped).toEqual([{ name: "shell", reason: "review.exclude" }]);
     expect(() => selectPanel({ personas: ["secuirty"], exclude: [] }, BUILT_IN, [], files, false)).toThrow(OverbridgeError);
+  });
+
+  test("an addendum rides with the persona it extends and never runs alone", () => {
+    const local = [persona("team-security", "extends: security", PanelSource.Local), persona("team-ghost", "extends: ghost", PanelSource.Local)];
+    const panel = selectPanel(none, BUILT_IN, local, files, false);
+    expect(panel.personas.find((p) => p.name === "security")?.addenda).toEqual(["/p/team-security/SKILL.md"]);
+    expect(panel.personas.some((p) => p.name.startsWith("team-"))).toBe(false);
+    expect(panel.skipped).toContainEqual({ name: "team-ghost", reason: "extends ghost, which is not a persona" });
+  });
+
+  test("an addendum's own guard widens when its persona runs; review.exclude drops the addendum", () => {
+    const local = [persona("team-ac", 'extends: ac-check\nguard-paths: ["**/*.sh"]\njudge-hunks: true', PanelSource.Local)];
+    const widened = selectPanel(none, BUILT_IN, local, files, false).personas.find((p) => p.name === "ac-check");
+    expect(widened).toMatchObject({ judge: true, addenda: ["/p/team-ac/SKILL.md"] });
+    const excluded = selectPanel({ exclude: ["team-ac"] }, BUILT_IN, local, files, false);
+    expect(excluded.personas.some((p) => p.name === "ac-check")).toBe(false);
+    expect(excluded.skipped).toContainEqual({ name: "team-ac", reason: "review.exclude" });
   });
 
   test("code-review runs unless excluded", () => {
