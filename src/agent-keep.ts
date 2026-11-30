@@ -1,7 +1,7 @@
-import { agentDirOf, diffPaneCommand } from "./layout";
+import { agentDirOf, diffSideSpec } from "./layout";
 import { defaultMux, type Mux, type MuxPane } from "./mux";
 import { findPane, paneTitle } from "./panes";
-import { selfCommand, wsDir } from "./paths";
+import { selfCommand } from "./paths";
 
 /** After opening a Claude pane, leave the multiplexer this long to list it before another is opened. */
 export const REOPEN_COOLDOWN_MS = 10_000;
@@ -16,6 +16,9 @@ export interface AgentKeepDeps {
 const lastOpenedMs = new Map<string, number>();
 
 export const resetAgentKeep = () => lastOpenedMs.clear();
+
+/** A failed multiplexer query lists no panes, so only a listed sidebar shows the tab's panes are really there. */
+const hasSidebar = (panes: MuxPane[], ws: string) => panes.some((p) => p.tab === ws && p.title === "sidebar");
 
 /** Where a replacement Claude opens: left of the diff (or terminal) pane, which hold the right-hand column, else under the top panel. */
 export function placement(panes: MuxPane[], ws: string): { anchor: string; direction: "left" | "down" } | undefined {
@@ -37,7 +40,7 @@ export function ensureAgentPane(ws: string, deps: AgentKeepDeps = {}, prompt?: s
   const now = (deps.now ?? Date.now)();
   const panes = mux.listPanes();
 
-  if (!panes.some((p) => p.tab === ws && p.title === "sidebar")) return false;
+  if (!hasSidebar(panes, ws)) return false;
 
   if (findPane(panes, ws, "claude")) return false;
 
@@ -74,15 +77,14 @@ export interface DiffSeedDeps {
 }
 
 /**
- * Open `ws`'s diff column beside Claude when the tab has none, the way `overbridge start` opens the tab. The zellij session
- * layout leaves it out (`withoutSide`), so the sidebar calls this once, when its tab is first shown. Focus goes back to
- * Claude. A failed open is `Done` too, so the sidebar never retries an open zellij refused.
+ * Open the diff column beside Claude, unframed, when the tab has none, then give Claude focus back. A refused open, or a
+ * tab whose Claude has exited, is `Done` too, so the caller stops asking.
  */
 export function seedDiffPane(ws: string, deps: DiffSeedDeps = {}): DiffSeed {
   const mux = deps.mux ?? defaultMux();
   const panes = mux.listPanes();
 
-  if (!panes.some((p) => p.tab === ws && p.title === "sidebar")) {
+  if (!hasSidebar(panes, ws)) {
     return DiffSeed.Retry;
   }
 
@@ -93,17 +95,11 @@ export function seedDiffPane(ws: string, deps: DiffSeedDeps = {}): DiffSeed {
   const claude = findPane(panes, ws, "claude");
 
   if (!claude) {
-    return DiffSeed.Retry;
+    return panes.some((p) => p.exited && p.tab === ws && p.title === paneTitle(ws, "claude")) ? DiffSeed.Done : DiffSeed.Retry;
   }
 
-  const opened = mux.newPane({
-    anchor: claude.id,
-    direction: "right",
-    title: paneTitle(ws, "diff"),
-    cwd: wsDir(ws),
-    command: diffPaneCommand(ws, deps.self ?? selfCommand()),
-    closeOnExit: false,
-  });
+  const side = diffSideSpec(ws, deps.self ?? selfCommand());
+  const opened = mux.newPane({ anchor: claude.id, direction: "right", title: side.name, cwd: side.cwd, command: side.command, closeOnExit: false });
 
   if (opened) {
     mux.focusPane(claude.id);

@@ -83,19 +83,20 @@ export function workspaceTabSpec(ws: string, self: string[], opts: TabOptions = 
     sidebar: { name: "sidebar", cwd: wsDir(ws), command: [...self, "sidebar", "--ws", ws], size: width, borderless: true },
     top: { name: "top", cwd: wsDir(ws), command: [...self, "top", "--ws", ws], size: TOP_ROWS, borderless: true },
     main: { name: `${ws} · claude`, cwd: opts.agentCwd ?? wsDir(ws), command: [...self, "claude", ws, ...extra], borderless: true, frame: { ws, kind: "claude", self } },
-    // same title `paneTitle(ws, "diff")` gives, so the diff button finds it and a press closes it
-    side: { name: `${ws} · diff`, cwd: wsDir(ws), command: diffPaneCommand(ws, self), borderless: true, frame: { ws, kind: "diff", self } },
+    side: diffSideSpec(ws, self),
   };
 }
 
-/** The command a workspace tab's diff pane runs. */
-export const diffPaneCommand = (ws: string, self: readonly string[]): string[] => [...self, "diff", "--ws", ws, "--follow"];
+/** A workspace tab's diff column; the title is the one `paneTitle(ws, "diff")` gives, so the diff button finds it. */
+export const diffSideSpec = (ws: string, self: string[]): PaneSpec => ({
+  name: `${ws} · diff`,
+  cwd: wsDir(ws),
+  command: [...self, "diff", "--ws", ws, "--follow"],
+  borderless: true,
+  frame: { ws, kind: "diff", self },
+});
 
-/**
- * `t` without its diff column. Zellij leaves out every session tab that does not fit the terminal's size when the session
- * starts, often 80 columns before the window grows, and the diff column needs about 130. The sidebar opens it once the
- * tab is shown (`seedDiffPane`).
- */
+/** `t` without its diff column: zellij drops a session tab too wide for the terminal's size at session start. */
 export function withoutSide(t: TabSpec): TabSpec {
   const { side: _side, ...rest } = t;
 
@@ -206,7 +207,7 @@ export function layoutSpecs(workspaces: string[], self: string[], opts: LayoutOp
 
 /**
  * Zellij layout: the orchestration tabs (`orchestrationTabKdl`), then one tab per workspace (`tabKdl`) without its
- * diff column (`withoutSide`). The first tab has focus. A pure function of its arguments, so regenerating it is idempotent.
+ * diff column. The first tab has focus. A pure function of its arguments, so regenerating it is idempotent.
  */
 export function layoutKdl(workspaces: string[], self: string[], opts: LayoutOptions = {}): string {
   return `layout {

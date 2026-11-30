@@ -198,6 +198,13 @@ describe("seedDiffPane", () => {
     }
   });
 
+  test("a tab whose Claude exited is done: nothing to open beside", () => {
+    const m = seedMux([pane("s", "sidebar"), pane("c", "w1 · claude", { exited: true })]);
+
+    expect(seedDiffPane("w1", { mux: m.mux, self: ["ob"] })).toBe(DiffSeed.Done);
+    expect(m.opened).toEqual([]);
+  });
+
   test("a refused open is done, so it is never retried, and focus stays put", () => {
     const m = seedMux([pane("s", "sidebar"), pane("c", "w1 · claude")], false);
 
