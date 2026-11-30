@@ -33,7 +33,8 @@ describe("generated layout", () => {
 
     for (const tab of tabs) {
       const order = names(tab).map((n) => n.replace(/^\w+ · /, ""));
-      expect(order).toEqual(["sidebar", "top", "claude", "diff"]);
+      // the session layout leaves the diff column out; the sidebar opens it once the tab is shown
+      expect(order).toEqual(["sidebar", "top", "claude"]);
     }
   });
 });

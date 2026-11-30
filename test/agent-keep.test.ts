@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { afterAgentExit, launchArgs, withoutContinue } from "../src/agent-restart";
-import { ensureAgentPane, placement, REOPEN_COOLDOWN_MS, resetAgentKeep } from "../src/agent-keep";
+import { DiffSeed, ensureAgentPane, placement, REOPEN_COOLDOWN_MS, resetAgentKeep, seedDiffPane } from "../src/agent-keep";
+import { wsDir } from "../src/paths";
 import type { MuxPane, NewPane } from "../src/mux";
 import { QUICK_EXIT_MS } from "../src/orchestration-keep";
 import { shouldKeepAgent } from "../src/sidebar";
@@ -160,5 +161,47 @@ describe("launchArgs", () => {
   test("a prompt that happens to say --continue is left alone", () => {
     expect(withoutContinue(["--", "--continue"])).toEqual(["--", "--continue"]);
     expect(launchArgs(["--", "--continue"], false, [])).toEqual(["--", "--continue"]);
+  });
+});
+
+describe("seedDiffPane", () => {
+  const seedMux = (panes: MuxPane[], opens = true) => {
+    const fake = fakeMux(panes, opens);
+    const focused: string[] = [];
+
+    return { ...fake, focused, mux: { ...fake.mux, focusPane: (id: string) => focused.push(id) > 0 } };
+  };
+
+  test("opens the diff right of Claude, then gives Claude focus back", () => {
+    const m = seedMux([pane("s", "sidebar"), pane("c", "w1 · claude")]);
+
+    expect(seedDiffPane("w1", { mux: m.mux, self: ["ob"] })).toBe(DiffSeed.Done);
+    expect(m.opened).toEqual([
+      { anchor: "c", direction: "right", title: "w1 · diff", cwd: wsDir("w1"), command: ["ob", "diff", "--ws", "w1", "--follow"], closeOnExit: false },
+    ]);
+    expect(m.focused).toEqual(["c"]);
+  });
+
+  test("leaves a tab that already has its diff alone", () => {
+    const m = seedMux([pane("s", "sidebar"), pane("c", "w1 · claude"), pane("d", "w1 · diff")]);
+
+    expect(seedDiffPane("w1", { mux: m.mux, self: ["ob"] })).toBe(DiffSeed.Done);
+    expect(m.opened).toEqual([]);
+  });
+
+  test("asks again later while the tab's sidebar or Claude is not listed", () => {
+    for (const panes of [[], [pane("s", "sidebar")], [pane("s", "sidebar", { tab: "w2" }), pane("c", "w1 · claude")]]) {
+      const m = seedMux(panes);
+
+      expect(seedDiffPane("w1", { mux: m.mux, self: ["ob"] })).toBe(DiffSeed.Retry);
+      expect(m.opened).toEqual([]);
+    }
+  });
+
+  test("a refused open is done, so it is never retried, and focus stays put", () => {
+    const m = seedMux([pane("s", "sidebar"), pane("c", "w1 · claude")], false);
+
+    expect(seedDiffPane("w1", { mux: m.mux, self: ["ob"] })).toBe(DiffSeed.Done);
+    expect(m.focused).toEqual([]);
   });
 });

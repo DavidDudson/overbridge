@@ -4,7 +4,7 @@ import { userLayoutPath } from "./layout";
 import { dirname, join } from "node:path";
 import { readPhase, taskStatus } from "./task-status";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
-import { ensureAgentPane } from "./agent-keep";
+import { DiffSeed, ensureAgentPane, seedDiffPane } from "./agent-keep";
 import { iceboxHint } from "./icebox-suggest";
 import { type SidebarLayout, sidebarLayout } from "./config";
 import { prHealthInput, timeTint, titleTone } from "./card-look";
@@ -1173,6 +1173,8 @@ export async function sidebar(wsOpt?: string) {
   // Read once at start, so a pane left running across an upgrade shows the version it runs.
   const version = overbridgeVersion();
   const userLayout = existsSync(userLayoutPath());
+  // a user layout decides its own panes, and an orchestration tab has no diff column
+  let diffSeeded = userLayout || orchestrationTab(self) !== undefined;
   // a bad `[sidebar] layout` must not close the pane before it can say so: fall back and show the message in the footer
   let layoutSetting: SidebarLayout = "auto";
   let startFault: string | undefined;
@@ -1193,7 +1195,13 @@ export async function sidebar(wsOpt?: string) {
       : (state) => {
           const w = state.workspaces[self];
 
-          if (shouldKeepAgent(w, sessionEndedForGood(self), isFocused(self, readView()))) ensureAgentPane(self);
+          const focused = isFocused(self, readView());
+
+          if (shouldKeepAgent(w, sessionEndedForGood(self), focused)) ensureAgentPane(self);
+
+          if (!diffSeeded && focused) {
+            diffSeeded = seedDiffPane(self) === DiffSeed.Done;
+          }
         },
     // with the server down, the sidebar that takes the sweep also runs the CPU priority pass the server would
     sweep: createSweepTrigger({ serverOwns: () => serverOwnsSweep(), claim: claimSweep, start: () => {

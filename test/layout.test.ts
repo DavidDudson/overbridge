@@ -227,6 +227,14 @@ describe("the diff pane a workspace tab opens with", () => {
     expect(orchestrationTabSpec(ORCHESTRATION_TABS[0]!, self).side).toBeUndefined();
   });
 
+  test("the zellij session layout leaves it out, so a tab still fits a terminal that starts at 80 columns", () => {
+    const kdl = layoutKdl(["w1"], self);
+
+    expect(kdl).toContain('name="w1 · claude"');
+    expect(kdl).not.toContain("w1 · diff");
+    expect(newTabKdl("w1", self)).toContain('name="w1 · diff"');
+  });
+
   test("zellij puts it beside the agent, under the top panel", () => {
     const kdl = specKdl(workspaceTabSpec("w1", self));
     expect(kdl).toContain('args "diff" "--ws" "w1" "--follow"');

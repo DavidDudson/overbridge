@@ -1,7 +1,7 @@
-import { agentDirOf } from "./layout";
+import { agentDirOf, diffPaneCommand } from "./layout";
 import { defaultMux, type Mux, type MuxPane } from "./mux";
 import { findPane, paneTitle } from "./panes";
-import { selfCommand } from "./paths";
+import { selfCommand, wsDir } from "./paths";
 
 /** After opening a Claude pane, leave the multiplexer this long to list it before another is opened. */
 export const REOPEN_COOLDOWN_MS = 10_000;
@@ -61,4 +61,53 @@ export function ensureAgentPane(ws: string, deps: AgentKeepDeps = {}, prompt?: s
     command: prompt ? [...self, "claude", ws, "--", "--", prompt] : [...self, "claude", ws, "--", "--continue"],
     closeOnExit: false,
   });
+}
+
+/** What `seedDiffPane` found: `Retry` while the tab's panes are not listed yet, else `Done`. */
+export const DiffSeed = { Done: "done", Retry: "retry" } as const;
+
+export type DiffSeed = (typeof DiffSeed)[keyof typeof DiffSeed];
+
+export interface DiffSeedDeps {
+  mux?: Pick<Mux, "listPanes" | "newPane" | "focusPane">;
+  self?: string[];
+}
+
+/**
+ * Open `ws`'s diff column beside Claude when the tab has none, the way `overbridge start` opens the tab. The zellij session
+ * layout leaves it out (`withoutSide`), so the sidebar calls this once, when its tab is first shown. Focus goes back to
+ * Claude. A failed open is `Done` too, so the sidebar never retries an open zellij refused.
+ */
+export function seedDiffPane(ws: string, deps: DiffSeedDeps = {}): DiffSeed {
+  const mux = deps.mux ?? defaultMux();
+  const panes = mux.listPanes();
+
+  if (!panes.some((p) => p.tab === ws && p.title === "sidebar")) {
+    return DiffSeed.Retry;
+  }
+
+  if (findPane(panes, ws, "diff")) {
+    return DiffSeed.Done;
+  }
+
+  const claude = findPane(panes, ws, "claude");
+
+  if (!claude) {
+    return DiffSeed.Retry;
+  }
+
+  const opened = mux.newPane({
+    anchor: claude.id,
+    direction: "right",
+    title: paneTitle(ws, "diff"),
+    cwd: wsDir(ws),
+    command: diffPaneCommand(ws, deps.self ?? selfCommand()),
+    closeOnExit: false,
+  });
+
+  if (opened) {
+    mux.focusPane(claude.id);
+  }
+
+  return DiffSeed.Done;
 }
