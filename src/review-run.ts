@@ -3,10 +3,9 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { getRepo } from "./config";
 import { defaultBranch } from "./git";
-import { currentWorkspace, metaDir, packageRoot, repoOf } from "./paths";
+import { currentWorkspace, expandRootDir, metaDir, packageRoot, repoOf } from "./paths";
 import { frontmatter } from "./persona-guard";
 import { loadRepoConfig, loadRootLayers } from "./project-config";
-import { expandRootDir } from "./ext";
 import { providerFor } from "./pm/registry";
 import { aggregate, type Aggregate, type AggregateInput, type PlanLike } from "./review-aggregate";
 import { type PersonaFile, type Plan, PanelSource, planReview, type PlanDeps, type PlanInput } from "./review-plan";
@@ -51,7 +50,6 @@ export function sharedPersonas(dirs: readonly string[]): PersonaFile[] {
   );
 }
 
-/** The persona at `<dir>/<entry>`: a `<name>.md` file or a `<name>/SKILL.md` folder; none when neither exists. */
 function personaAt(dir: string, entry: string): PersonaFile[] {
   const file = entry.endsWith(".md") ? join(dir, entry) : join(dir, entry, "SKILL.md");
 
@@ -165,16 +163,24 @@ export function reviewAggregate(dir: string, own: boolean | undefined): Aggregat
 
   if (ws) {
     const top = run(["git", "rev-parse", "--show-toplevel"]).stdout;
-    historyStore().append(ws, reviewRecord(plan, result.tally, input.own, Date.now(), top ? repoOf(top) : undefined));
+
+    // the report is already written: a history that cannot be written loses the stats, not the review
+    try {
+      historyStore().append(ws, reviewRecord(plan, result.tally, input.own, Date.now(), top ? repoOf(top) : undefined));
+    } catch (e) {
+      console.error(`overbridge review aggregate: could not record the panel in ${ws}'s history (${e instanceof Error ? e.message : String(e)}); review stats will not count it`);
+    }
   }
 
   return result;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** `review stats`: every workspace's panels over the last `days`, as a table. */
 export function reviewStatsText(days: number, now = Date.now()): string {
   const store = historyStore();
-  const since = now - days * 24 * 60 * 60 * 1000;
+  const since = now - days * DAY_MS;
   const records = store.workspaces().flatMap((ws) => store.read(ws, since).filter((r): r is ReviewRecord => r.kind === "review"));
 
   return renderReviewStats(reviewStats(records), days);

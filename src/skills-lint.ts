@@ -170,6 +170,12 @@ function personaProblems(input: LintInput, file: string, text: string, panel: Ma
 
   // an addendum adds rules to another persona's reviewer: it has no guard, sections or output of its own to check
   if (guard.extends !== undefined) {
+    const target = `persona-${guard.extends}`;
+
+    if (!input.files.has(file.replace(folder, target)) && !input.knownPersonas?.has(target)) {
+      problem(1, `extends ${guard.extends}, but ${target} does not exist`);
+    }
+
     return out;
   }
 

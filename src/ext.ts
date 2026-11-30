@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
-import { root } from "./paths";
+import { join } from "node:path";
+import { expandRootDir } from "./paths";
 import { loadRootLayers } from "./project-config";
 import { fail, run } from "./util";
 
@@ -20,9 +20,6 @@ const NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 export function extensionDirs(repoDir: string | undefined, dirs = loadRootLayers().skillExtensions, home = homedir()): string[] {
   return [...dirs.map((d) => expandRootDir(d, home)), ...(repoDir ? [join(repoDir, REPO_EXT_DIR)] : [])];
 }
-
-/** A directory from the root config: absolute, `~/`-relative, or relative to the root. */
-export const expandRootDir = (d: string, home = homedir()): string => (d === "~" || d.startsWith("~/") ? join(home, d.slice(1)) : isAbsolute(d) ? d : resolve(root(), d));
 
 /** The extension files for `skill` at `phase`, in the order to read them: later ones win where they conflict. */
 export function extensionFiles(skill: string, phase: string, dirs: string[]): string[] {

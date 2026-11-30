@@ -233,7 +233,7 @@ export function aggregate(input: AggregateInput): Aggregate {
   return { findings, table: table(input.plan, results, findings, unparsed), notes: notes(dropped), unparsed, dropped, copilotBodies: bodies, tally: tallies(results, findings) };
 }
 
-const counts = (severities: readonly Severity[]): SeverityCounts => ({
+const severityCounts = (severities: readonly Severity[]): SeverityCounts => ({
   changeRequested: severities.filter((s) => s === Severity.ChangeRequested).length,
   nit: severities.filter((s) => s === Severity.Nit).length,
   future: severities.filter((s) => s === Severity.Future).length,
@@ -243,8 +243,8 @@ function tallies(results: readonly PersonaResult[], kept: readonly RankedFinding
   return results.map((r) => ({
     name: r.name,
     inScope: r.inScope,
-    found: counts(r.findings.map((f) => f.severity)),
-    kept: counts(kept.flatMap((f) => (f.persona === r.name ? [f.severity] : []))),
+    found: severityCounts(r.findings.map((f) => f.severity)),
+    kept: severityCounts(kept.flatMap((f) => (f.persona === r.name ? [f.severity] : []))),
   }));
 }
 

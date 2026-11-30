@@ -16,17 +16,35 @@ export interface PlanFacts {
 /** The history record for one aggregated panel. */
 export function reviewRecord(plan: PlanFacts | undefined, tally: readonly ReviewerTally[], own: boolean, at: number, repo: string | undefined): ReviewRecord {
   const record: ReviewRecord = { kind: "review", at, own, reviewers: [...tally], skipped: (plan?.skipped ?? []).map((s) => s.name) };
+  const { branch, head, tree } = plan?.scope ?? {};
+  const pr = plan?.pr?.number;
+  const lines = plan?.size?.lines;
 
-  const facts: Partial<ReviewRecord> = {
-    repo,
-    branch: plan?.scope?.branch,
-    head: plan?.scope?.head,
-    tree: plan?.scope?.tree,
-    pr: plan?.pr?.number,
-    lines: plan?.size?.lines,
-  };
+  if (repo !== undefined) {
+    record.repo = repo;
+  }
 
-  return { ...record, ...Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== undefined)) };
+  if (branch !== undefined) {
+    record.branch = branch;
+  }
+
+  if (head !== undefined) {
+    record.head = head;
+  }
+
+  if (tree !== undefined) {
+    record.tree = tree;
+  }
+
+  if (pr !== undefined) {
+    record.pr = pr;
+  }
+
+  if (lines !== undefined) {
+    record.lines = lines;
+  }
+
+  return record;
 }
 
 export interface ReviewerRow {
@@ -34,7 +52,7 @@ export interface ReviewerRow {
   /** Panels it ran in. */
   runs: number;
   /** Runs where it said the diff was in its lane. */
-  inScope: number;
+  inScopeRuns: number;
   /** Runs with at least one finding. */
   hits: number;
   found: SeverityCounts;
@@ -60,12 +78,12 @@ const total = (c: SeverityCounts) => c.changeRequested + c.nit + c.future;
 export function reviewStats(records: readonly ReviewRecord[]): ReviewStats {
   const latest = [...new Map(records.toSorted((a, b) => a.at - b.at).map((r, i) => [r.tree ? `${r.repo ?? ""}:${r.tree}` : `#${i}`, r])).values()];
   const byName = new Map<string, ReviewerRow>();
-  const row = (name: string): ReviewerRow => byName.get(name) ?? { name, runs: 0, inScope: 0, hits: 0, found: zero(), kept: zero(), skipped: 0 };
+  const row = (name: string): ReviewerRow => byName.get(name) ?? { name, runs: 0, inScopeRuns: 0, hits: 0, found: zero(), kept: zero(), skipped: 0 };
 
   for (const r of latest) {
     for (const t of r.reviewers) {
       const cur = row(t.name);
-      byName.set(t.name, { ...cur, runs: cur.runs + 1, inScope: cur.inScope + (t.inScope ? 1 : 0), hits: cur.hits + (total(t.found) > 0 ? 1 : 0), found: add(cur.found, t.found), kept: add(cur.kept, t.kept) });
+      byName.set(t.name, { ...cur, runs: cur.runs + 1, inScopeRuns: cur.inScopeRuns + (t.inScope ? 1 : 0), hits: cur.hits + (total(t.found) > 0 ? 1 : 0), found: add(cur.found, t.found), kept: add(cur.kept, t.kept) });
     }
 
     for (const name of r.skipped) {

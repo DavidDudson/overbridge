@@ -53,7 +53,7 @@
       "items": { "type": "string", "minLength": 1 }
     },
     "persona-dirs": {
-      "description": "Directories of mob-review reviewer personas (persona-<name>/SKILL.md), read after the built-ins and before the repo's review.local-dir; a later one with the same name replaces an earlier one, and one with `extends: <name>` adds its rules to that persona. Absolute, ~/-relative or relative to the root. Root-only.",
+      "description": "Directories of mob-review reviewer personas (persona-<name>/SKILL.md), read after the built-ins and before the repo's review.local-dir; a later one with the same name replaces an earlier one, and one with `extends: <name>` adds its rules to that persona. Absolute, ~/-relative or relative to the root. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "array",
       "items": { "type": "string", "minLength": 1 }
     },
