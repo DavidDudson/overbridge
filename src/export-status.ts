@@ -4,8 +4,8 @@ import { isJsonObject, numberField, parseJson, stringField } from "./json";
 import { metaDir } from "./paths";
 
 /**
- * `<meta>/export/status.json`: when the stats export at `defaultExportPath` was last written, by whom and how, so a reader
- * (the analysis repo) can tell a fresh export from a stale or failing one without parsing the export itself.
+ * `<meta>/export/status.json`: when the stats export at `defaultExportPath` was last written and how, so a reader can tell a
+ * fresh export from a stale or failing one without parsing the export itself.
  */
 
 export const ExportMode = { Offline: "offline", Online: "online" } as const;
@@ -30,6 +30,9 @@ export interface ExportStatus {
 
 /** Where `stats export` writes without `--out`, and the file the server keeps current. */
 export const defaultExportPath = () => join(metaDir(), "export", "overbridge-stats.jsonl");
+
+/** The `stats export` arguments for a live export in `mode`. */
+export const exportArgs = (mode: ExportMode): string[] => (mode === ExportMode.Offline ? ["--offline"] : []);
 
 export const exportStatusFile = () => join(metaDir(), "export", "status.json");
 
@@ -87,7 +90,7 @@ export function writeExportStatus(status: ExportStatus, file = exportStatusFile(
 }
 
 /** The status after an export of `lines` lines that started at `startedAt` and took `durationMs`. */
-export function succeeded(previous: ExportStatus | undefined, o: { path: string; mode: ExportMode; startedAt: number; durationMs: number; lines: number }): ExportStatus {
+export function statusAfterSuccess(previous: ExportStatus | undefined, o: { path: string; mode: ExportMode; startedAt: number; durationMs: number; lines: number }): ExportStatus {
   return {
     v: 1,
     path: o.path,
@@ -100,7 +103,7 @@ export function succeeded(previous: ExportStatus | undefined, o: { path: string;
 }
 
 /** The status after a failed attempt: what is on disk is unchanged, so the last success stays. */
-export function failed(previous: ExportStatus | undefined, o: { path: string; mode: ExportMode; at: number; error: string }): ExportStatus {
+export function statusAfterFailure(previous: ExportStatus | undefined, o: { path: string; mode: ExportMode; at: number; error: string }): ExportStatus {
   const base: ExportStatus = previous ?? { v: 1, path: o.path, mode: o.mode, exportedAt: 0, lines: 0, durationMs: 0, onlineAt: 0 };
 
   return { ...base, error: o.error, failedAt: o.at };

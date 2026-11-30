@@ -11,15 +11,16 @@ import { existsSync } from "node:fs";
 export interface RootPerf {
   prices: ViewDeps["prices"];
   idleDays: number;
+  liveExport: boolean;
 }
 
 export function rootPerf(): RootPerf {
   try {
     const l = loadRootLayers();
 
-    return { prices: Object.keys(l.prices).length ? l.prices : undefined, idleDays: l.perf.idleDays };
+    return { prices: Object.keys(l.prices).length ? l.prices : undefined, idleDays: l.perf.idleDays, liveExport: l.perf.liveExport };
   } catch {
-    return { prices: undefined, idleDays: 7 };
+    return { prices: undefined, idleDays: 7, liveExport: true };
   }
 }
 

@@ -9,7 +9,8 @@ import { defaultSweepDeps, staleCandidates, sweepMerged } from "./merge-sweep";
 import { ghResetLookup, RateBudget, RateGate } from "./rate-limit";
 import { startWatchdog } from "./server-watchdog";
 import { createSweeper } from "./server-sweep";
-import { createExporter, EXPORT_TICK_MS } from "./server-export";
+import { createExporter, EXPORT_TICK_MS, type ExportJob, type ExportResult } from "./server-export";
+import { rootPerf } from "./perf-deps";
 import { defaultExportPath, type ExportMode, exportStatusFile, newestMtime, readExportStatus, writeExportStatus } from "./export-status";
 import { historyDir } from "./history";
 import { linksDir } from "./stats-links";
@@ -539,9 +540,12 @@ export const refreshPerfInWorker = (timeoutMs = 30_000): Promise<number> =>
   workerJob("./server-perf-worker.ts", {}, { timeoutMs, label: "perf refresh", fallback: "perf refresh failed", pick: (r) => r.at });
 
 /** Write the stats export in a worker thread: it reads every workspace's history. Resolves with the lines written. */
-export const exportInWorker = (mode: ExportMode, timeoutMs = 120_000): Promise<{ lines: number }> =>
-  // SAFETY: server-export-worker.ts posts `value: { lines }` on every ok reply; the reply is not checked here
-  workerJob("./server-export-worker.ts", { mode }, { timeoutMs, label: `stats export (${mode})`, fallback: "stats export failed", pick: (r) => r.value as { lines: number } | undefined });
+export const exportInWorker = (mode: ExportMode, timeoutMs = 120_000): Promise<ExportResult> => {
+  const job: ExportJob = { mode };
+
+  // SAFETY: server-export-worker.ts posts an ExportResult as `value` on every ok reply; the reply is not checked here
+  return workerJob("./server-export-worker.ts", job, { timeoutMs, label: `stats export (${mode})`, fallback: "stats export failed", pick: (r) => r.value as ExportResult | undefined });
+};
 
 /** One job in a worker thread of `file`: its `{ok, value}` reply, or a rejection with the error text or on timeout. */
 export const workerCall = <T, Message extends object>(file: string, message: Message, timeoutMs = 120_000): Promise<T> =>
@@ -572,7 +576,9 @@ export async function serve(): Promise<void> {
   // a rate-limit reply pauses every gh key until GitHub's reset: they serve what they hold and say why
   const gate = new RateGate({ lookupReset: ghResetLookup, log });
 
-  // keeps the stats export current for the analysis repo; offline between the hourly runs that read `gh`
+  // keeps the stats export current for readers; offline between the hourly runs that read `gh`; `perf.live-export: false` turns it off
+  const liveExport = rootPerf().liveExport;
+
   const exporter = createExporter({
     historyAt: () => newestMtime(historyDir()),
     linksAt: () => newestMtime(linksDir()),
@@ -700,7 +706,7 @@ export async function serve(): Promise<void> {
     },
     prBusy: () => batcher.busy,
     refreshPerf: refreshPerfInWorker,
-    exportStats: () => exporter.stats(),
+    exportStats: () => (liveExport ? exporter.stats() : { off: "perf.live-export is false" }),
     workspaceExists: (ws) => ws in readState().workspaces,
     cacheFileAt: (ws) => readTopCache(ws).at,
     log,
@@ -786,11 +792,15 @@ export async function serve(): Promise<void> {
         priorityPassRunning = false;
       });
   }, PRIORITY_PASS_MS);
-  setInterval(() => {
-    if (!exiting) {
-      void exporter.tick();
-    }
-  }, EXPORT_TICK_MS);
+
+  if (liveExport) {
+    setInterval(() => {
+      if (!exiting) {
+        void exporter.tick();
+      }
+    }, EXPORT_TICK_MS);
+  }
+
   setInterval(() => {
     if (handler.idleForMs() >= IDLE_EXIT_MS && !handler.busy()) void shutdown();
   }, 30_000);

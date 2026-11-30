@@ -11,12 +11,9 @@ import { defaultLinkSources, readSnapshot, snapshotLinks, type WorkspaceLinks } 
 import { readState } from "./state";
 import { overbridgeVersion } from "./version";
 import { OverbridgeError } from "./util";
-import { defaultExportPath, ExportMode, readExportStatus, succeeded, writeExportStatus } from "./export-status";
-
-export { defaultExportPath };
+import { defaultExportPath, ExportMode, readExportStatus, statusAfterSuccess, writeExportStatus } from "./export-status";
 
 export const STATS_USAGE = "usage: overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]";
-
 
 export interface StatsDeps {
   store: HistoryStore;
@@ -128,7 +125,7 @@ export function statsCommand(args: string[], deps?: StatsDeps): number {
 
   // a full export by hand replaces the live file, so its status must say so too
   if (r.live && r.path) {
-    writeExportStatus(succeeded(readExportStatus(), { path: r.path, mode: r.mode, startedAt, durationMs: Date.now() - startedAt, lines: r.lines }));
+    writeExportStatus(statusAfterSuccess(readExportStatus(), { path: r.path, mode: r.mode, startedAt, durationMs: Date.now() - startedAt, lines: r.lines }));
   }
 
   if (r.path) console.error(`wrote ${r.lines} lines to ${r.path}`);

@@ -1071,12 +1071,14 @@ export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
 const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "mods-dir", "prices", "perf"];
 
 const PRICE_KEYS = ["input", "output", "cache-write-5m", "cache-write-1h", "cache-read"];
-const PERF_KEYS = ["idle-days"];
+const PERF_KEYS = ["idle-days", "live-export"];
 
 /** The `@perf` tab's settings from the root `config.yml`. */
 export interface PerfConfig {
   /** A claim with no turn in this many days is listed as an icebox candidate. */
   idleDays: number;
+  /** Whether `overbridge serve` keeps the stats export current. */
+  liveExport: boolean;
 }
 
 export const DEFAULT_IDLE_DAYS = 7;
@@ -1290,7 +1292,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS } };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true } };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1348,6 +1350,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
     else {
       p.unknownKeys(raw.perf, PERF_KEYS, "perf");
       layers.perf.idleDays = p.positiveInt(raw.perf, "idle-days", "perf") ?? DEFAULT_IDLE_DAYS;
+      layers.perf.liveExport = raw.perf["live-export"] !== false;
     }
   }
 

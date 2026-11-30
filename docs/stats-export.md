@@ -17,7 +17,7 @@ While `overbridge serve` runs, it keeps the default output current, so a reader 
 - An online export, which reads `gh`, runs once an hour so that PR state and lifecycle stay current. It waits while `gh` is paused by a rate limit. Offline exports still run during the pause.
 - At most one export runs per minute, in a worker thread. A full export of about 150 workspaces takes about 3 seconds.
 
-The server exits after 10 minutes with no client, and the file then stops changing. A reader that finds it stale can run `overbridge stats export --offline --out -` itself.
+Set `perf: {live-export: false}` in the root `config.yml` to turn this off. The server exits after 10 minutes with no client, and the file then stops changing. A reader that finds it stale can run `overbridge stats export --offline --out -` itself.
 
 `<meta>/export/status.json` describes the file on disk. The server writes it after each attempt, and a full export run by hand (no `--ws`, `--hours`, or `--out`) writes it too. It is written by rename, with mode 0600:
 

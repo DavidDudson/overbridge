@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CheckRecord, type ClaudeEvent, type ClaudeRecord, fileStore, type HistoryRecord, type UsageRecord } from "../src/history";
 import { buildExport, ctrfReport, EXPORT_VERSION, type KeyValue } from "../src/stats-export";
+import { ExportMode } from "../src/export-status";
 import { statsExport, type StatsDeps } from "../src/stats-cmd";
 import { type ItemLink, type LinkSources, providerOf, readLinks, readSnapshot, snapshotLinks, type WorkspaceLinks } from "../src/stats-links";
 import type { State } from "../src/state";
@@ -226,6 +227,23 @@ describe("statsExport", () => {
     statsExport(["--ws", "w1", "--out", "-", "--offline"], deps(out));
     expect(out[2]!.text).not.toContain("overbridge.pr.number");
   });
+
+  const liveCases: readonly [string[], boolean, ExportMode][] = [
+    [[], true, ExportMode.Online],
+    [["--offline"], true, ExportMode.Offline],
+    [["--ws", "w1"], false, ExportMode.Online],
+    [["--hours", "1"], false, ExportMode.Online],
+    [["--out", "-"], false, ExportMode.Online],
+  ];
+
+  for (const [args, live, mode] of liveCases) {
+    test(`${JSON.stringify(args)} is live ${live} in mode ${mode}`, () => {
+      const out: { path?: string | undefined; text: string }[] = [];
+      const r = statsExport(args, deps(out), join(dir, "o.jsonl"));
+
+      expect([r.live, r.mode]).toEqual([live, mode]);
+    });
+  }
 
   test("--hours leaves out older records, and bad flags are refused", () => {
     const out: { path?: string | undefined; text: string }[] = [];

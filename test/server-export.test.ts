@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ExportMode, type ExportStatus, failed, newestMtime, readExportStatus, succeeded, writeExportStatus } from "../src/export-status";
+import { exportArgs, ExportMode, type ExportStatus, newestMtime, readExportStatus, statusAfterFailure as failed, statusAfterSuccess as succeeded, writeExportStatus } from "../src/export-status";
 import { createExporter, dueExport, type ExporterDeps } from "../src/server-export";
 
 const MIN = 60_000;
@@ -119,11 +119,70 @@ describe("createExporter", () => {
     expect(runs).toBe(1);
   });
 
+  test("a failing online export waits out its interval, and offline exports still run", async () => {
+    let now = T0;
+    const modes: ExportMode[] = [];
+
+    const run = async (m: ExportMode) => {
+      modes.push(m);
+
+      if (m === ExportMode.Online) {
+        throw new Error("gh timed out");
+      }
+
+      return { lines: 1 };
+    };
+
+    const e = createExporter(deps({ now: () => now, historyAt: () => now, readStatus: () => status({ onlineAt: 0 }), run }), intervals);
+
+    await e.tick();
+    now += MIN;
+    await e.tick();
+    now += MIN;
+    await e.tick();
+    expect(modes).toEqual([ExportMode.Online, ExportMode.Offline, ExportMode.Offline]);
+  });
+
+  test("a newer status on disk, from an export by hand, is the baseline and is built on", async () => {
+    let disk = status();
+    let now = T0;
+    const written: ExportStatus[] = [];
+    const e = createExporter(deps({ now: () => now, historyAt: () => T0 + 10_000, readStatus: () => disk, writeStatus: (s) => void written.push(s) }), intervals);
+
+    disk = status({ mode: ExportMode.Online, exportedAt: T0, onlineAt: T0 });
+    now = T0 + 30_000;
+    expect(await e.tick()).toBe(false);
+    now = T0 + MIN;
+    expect(await e.tick()).toBe(true);
+    expect(written[0]).toMatchObject({ mode: ExportMode.Offline, exportedAt: T0 + MIN, onlineAt: T0 });
+  });
+
+  test("a success after a failure clears the error in the status and the counters", async () => {
+    let now = T0;
+    let fail = true;
+    const written: ExportStatus[] = [];
+    const e = createExporter(deps({ now: () => now, historyAt: () => now, run: async () => (fail ? Promise.reject(new Error("x")) : { lines: 2 }), writeStatus: (s) => void written.push(s) }), intervals);
+
+    await e.tick();
+    fail = false;
+    now += MIN;
+    await e.tick();
+    expect(written.at(-1)?.error).toBeUndefined();
+    expect(e.stats().lastError).toBeUndefined();
+  });
+
   test("no status on disk: the first export reads gh", async () => {
     const modes: ExportMode[] = [];
     const e = createExporter(deps({ readStatus: () => undefined, run: async (m) => (modes.push(m), { lines: 1 }) }), intervals);
     await e.tick();
     expect(modes).toEqual([ExportMode.Online]);
+  });
+});
+
+describe("exportArgs", () => {
+  test("offline passes --offline; online passes nothing", () => {
+    expect(exportArgs(ExportMode.Offline)).toEqual(["--offline"]);
+    expect(exportArgs(ExportMode.Online)).toEqual([]);
   });
 });
 

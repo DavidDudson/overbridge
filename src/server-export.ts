@@ -1,18 +1,29 @@
-import { ExportMode, type ExportStatus, failed, succeeded } from "./export-status";
+import { errorMessage } from "./util";
+import { ExportMode, type ExportStatus, statusAfterFailure, statusAfterSuccess } from "./export-status";
 
 /**
- * The server's live stats export: it keeps `<meta>/export/overbridge-stats.jsonl` current, so the analysis repo reads a
- * file instead of running `overbridge stats export`. Pure apart from its deps, so tests fake the clock and every read.
+ * The server's live stats export: it keeps `<meta>/export/overbridge-stats.jsonl` current, so a reader can read a file
+ * instead of running `overbridge stats export`. Pure apart from its deps, so tests fake the clock and every read.
  */
 
 /** How often the server asks whether an export is due. */
 export const EXPORT_TICK_MS = 15_000;
 
-/** At most one export per this: a full export re-reads every workspace's history (about 3 s for 150 workspaces). */
+/** At most one export per this: a full export re-reads every workspace's history. */
 export const EXPORT_MIN_INTERVAL_MS = 60_000;
 
 /** How often an export reads `gh` for PR state and lifecycle; the others use the links snapshots. */
 export const EXPORT_ONLINE_INTERVAL_MS = 60 * 60_000;
+
+/** What the export worker is sent. */
+export interface ExportJob {
+  mode: ExportMode;
+}
+
+/** What the export worker replies with. */
+export interface ExportResult {
+  lines: number;
+}
 
 export interface ExporterDeps {
   /** Newest change to the history files (epoch ms): turns and check runs. */
@@ -22,10 +33,10 @@ export interface ExporterDeps {
    * last export's end; that catches a removal's snapshot without one export triggering the next.
    */
   linksAt: () => number;
-  /** Write the export; resolves with the lines written. */
-  run: (mode: ExportMode) => Promise<{ lines: number }>;
+  run: (mode: ExportMode) => Promise<ExportResult>;
   /** Whether `gh` is paused by a rate limit: an online export waits, an offline one still runs. */
   ghPaused: () => boolean;
+  /** The status on disk. Read on every tick, because a full `stats export` by hand writes it too. */
   readStatus: () => ExportStatus | undefined;
   writeStatus: (status: ExportStatus) => void;
   path: string;
@@ -33,7 +44,7 @@ export interface ExporterDeps {
   log: (msg: string) => void;
 }
 
-export interface ExportStats {
+export interface ExporterCounters {
   runs: number;
   running: boolean;
   /** When the last export started (epoch ms), 0 before the first in this server. */
@@ -48,7 +59,7 @@ export interface ExportIntervals {
   onlineIntervalMs: number;
 }
 
-/** Which export is due at `now`, or undefined. Pure, so the rules are tested apart from the timer. */
+/** Which export is due at `now`, or undefined. `onlineAt` is the last online attempt, failed or not, so a failing one waits out its interval. */
 export function dueExport(
   o: { now: number; historyAt: number; linksAt: number; lastStartAt: number; lastEndAt: number; onlineAt: number; ghPaused: boolean },
   intervals: ExportIntervals = { minIntervalMs: EXPORT_MIN_INTERVAL_MS, onlineIntervalMs: EXPORT_ONLINE_INTERVAL_MS },
@@ -66,56 +77,64 @@ export function dueExport(
   return changed ? ExportMode.Offline : undefined;
 }
 
+const endOf = (s: ExportStatus | undefined): number => (s ? s.exportedAt + s.durationMs : 0);
+
 /** One export at a time: a tick while one runs is skipped, never stacked, and a failure waits out the interval like a success. */
 export function createExporter(deps: ExporterDeps, intervals?: ExportIntervals) {
-  const initial = deps.readStatus();
-  let status = initial;
-  let lastStartAt = initial?.exportedAt ?? 0;
-  let lastEndAt = initial ? initial.exportedAt + initial.durationMs : 0;
-  let running = false;
-  const stats: ExportStats = { runs: 0, running: false, lastAt: 0, lastMs: 0 };
+  // what this server attempted; the status on disk may be newer, from an export run by hand
+  const attempted = { startAt: 0, endAt: 0, onlineAt: 0 };
+  const counters: ExporterCounters = { runs: 0, running: false, lastAt: 0, lastMs: 0 };
+
+  async function runOnce(mode: ExportMode, startedAt: number, disk: ExportStatus | undefined): Promise<ExportStatus> {
+    try {
+      const { lines } = await deps.run(mode);
+      delete counters.lastError;
+
+      return statusAfterSuccess(disk, { path: deps.path, mode, startedAt, durationMs: deps.now() - startedAt, lines });
+    } catch (e) {
+      counters.lastError = errorMessage(e);
+      deps.log(`stats export (${mode}) failed: ${counters.lastError}`);
+
+      return statusAfterFailure(disk, { path: deps.path, mode, at: startedAt, error: counters.lastError });
+    }
+  }
 
   async function tick(): Promise<boolean> {
-    if (running) {
+    if (counters.running) {
       return false;
     }
 
     const now = deps.now();
-    const mode = dueExport({ now, historyAt: deps.historyAt(), linksAt: deps.linksAt(), lastStartAt, lastEndAt, onlineAt: status?.onlineAt ?? 0, ghPaused: deps.ghPaused() }, intervals);
+    const disk = deps.readStatus();
+    const lastStartAt = Math.max(attempted.startAt, disk?.exportedAt ?? 0);
+    const lastEndAt = Math.max(attempted.endAt, endOf(disk));
+    const onlineAt = Math.max(attempted.onlineAt, disk?.onlineAt ?? 0);
+    const mode = dueExport({ now, historyAt: deps.historyAt(), linksAt: deps.linksAt(), lastStartAt, lastEndAt, onlineAt, ghPaused: deps.ghPaused() }, intervals);
 
     if (mode === undefined) {
       return false;
     }
 
-    running = true;
-    stats.running = true;
-    lastStartAt = now;
+    counters.running = true;
+    attempted.startAt = now;
 
-    try {
-      const { lines } = await deps.run(mode);
-      status = succeeded(status, { path: deps.path, mode, startedAt: now, durationMs: deps.now() - now, lines });
-      delete stats.lastError;
-    } catch (e) {
-      const error = e instanceof Error ? e.message : String(e);
-      stats.lastError = error;
-      status = failed(status, { path: deps.path, mode, at: now, error });
-      deps.log(`stats export (${mode}) failed: ${error}`);
-    } finally {
-      lastEndAt = deps.now();
-      stats.runs += 1;
-      stats.lastAt = now;
-      stats.lastMs = lastEndAt - now;
-      stats.lastMode = mode;
-      stats.running = false;
-      running = false;
+    if (mode === ExportMode.Online) {
+      attempted.onlineAt = now;
     }
 
+    const status = await runOnce(mode, now, disk);
+
+    attempted.endAt = deps.now();
+    counters.runs += 1;
+    counters.lastAt = now;
+    counters.lastMs = attempted.endAt - now;
+    counters.lastMode = mode;
+    counters.running = false;
+
     try {
-      if (status) {
-        deps.writeStatus(status);
-      }
+      deps.writeStatus(status);
     } catch (e) {
-      deps.log(`stats export status not written: ${e instanceof Error ? e.message : String(e)}`);
+      deps.log(`stats export status not written: ${errorMessage(e)}`);
     }
 
     return true;
@@ -123,9 +142,9 @@ export function createExporter(deps: ExporterDeps, intervals?: ExportIntervals) 
 
   return {
     tick,
-    stats: (): ExportStats => ({ ...stats }),
+    stats: (): ExporterCounters => ({ ...counters }),
     get busy() {
-      return running;
+      return counters.running;
     },
   };
 }

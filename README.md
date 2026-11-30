@@ -1028,7 +1028,7 @@ context size and the working/blocked split), a child span per tool call (`execut
 stack layers, and the work items, all read from the claims and the top-panel cache and kept in `.overbridge/links/<ws>.json` so they
 outlive the workspace (a removal snapshots them, and the merge time comes from `gh pr view`, best effort). The format is versioned and
 documented in [docs/stats-export.md](docs/stats-export.md); within a version it only gains fields. The store sits behind the `HistoryStore` interface in `src/history.ts`, so a long-running server can take it over.
-`overbridge serve` keeps the default file current: it exports offline at most once a minute after the history changes, and reads `gh` once an hour. `.overbridge/export/status.json` records when the file was written and whether the last attempt failed. See "Live export" in [docs/stats-export.md](docs/stats-export.md).
+`overbridge serve` keeps the default file current unless the root `config.yml` sets `perf: {live-export: false}`. It exports offline at most once a minute after the history changes, and reads `gh` once an hour. `.overbridge/export/status.json` records when the file was written and whether the last attempt failed. See "Live export" in [docs/stats-export.md](docs/stats-export.md).
 
 ### Tab sidebar
 
