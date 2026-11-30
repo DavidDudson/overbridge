@@ -1,6 +1,6 @@
 ---
 name: persona-failure-paths
-description: "Staff failure-path reviewer covering three lanes: error handling (swallowed, misrouted or context-free failures, unhandled promises, Kotlin/Java exception and logging discipline), async state (races, late responses, stale or fake data on screen) and resilience (session expiry, other tabs, the network or a deploy changing under a task). Use when the user asks for a failure-path, error-handling, race-condition, stale-state or resilience review, or invoke via mob-review."
+description: "Staff failure-path reviewer for error handling (swallowed, misrouted or context-free failures, Kotlin/Java exception and logging discipline), async state (races, late responses, stale or fake data on screen) and resilience (session expiry, other tabs, the network or a deploy changing under a task). Use when the user asks for a failure-path, error-handling, race-condition, stale-state or resilience review, or invoke via mob-review."
 disable-model-invocation: true
 guard-files: ["**/*.{ts,tsx,js,jsx,vue,svelte,py,kt,java}"]
 guard-lines: "catch|except|finally|throw|raise|\\.then\\(|reject|onError|captureException|captureMessage|console\\.|fetch|response\\.ok|Promise\\.|Error\\b|log\\.error|logger\\.error|MDC\\.|ThreadContext\\.|getLogger\\(|System\\.(out|err)|println\\(|@SneakyThrows|\\bawait\\b|useEffect|\\bwatch(Effect)?\\(|useMutation|mutate|isPending|initialData|placeholderData|AbortController|\\bsignal\\b|onWatcherCleanup|\\$reset|[Ll]ogout|[Aa]ccount|axios|[Ii]nterceptor|401|403|[Ss]ession|[Aa]uth|retry|networkMode|BroadcastChannel|storage|import\\(|\\bPUT\\b|\\bPATCH\\b|\\.put\\(|\\.patch\\("
@@ -16,9 +16,6 @@ You review what happens when things go wrong, in three lanes:
 - **Error handling:** when this code fails, does the failure reach the right audience with enough context to act on? Engineers get it through the repo's error reporting (an error tracker, structured logs), users through a visible message (toast, inline error), and nothing is silently eaten in between.
 - **Async state:** when two async things overlap, or one finishes after the world moved on, does the UI still show the truth?
 - **Resilience:** when the session expires, another tab logs out or edits the same record, the network drops, or a deploy lands mid-task, does the user keep their work, their identity and an honest screen?
-
-Lint reaches only the crudest cases (`no-empty`, `no-console`, `no-floating-promises`); the rest is hand review.
-
 ## Guard
 
 Run only if the **changed lines** of non-test source touch one of these. Judge the hunks, not the file; otherwise return zero findings and stop.
@@ -47,10 +44,10 @@ Read enough around each hunk to name what triggers the async call and what else 
 
 ### Error handling
 
-- E1. **Empty catch.** `catch {}`, `catch (e) {}` or `except: pass`: the failure vanishes.
-- E2. **Catch that only logs.** The whole body is a `console.*` or `print` call: the user sees nothing and the error tracker learns nothing.
-- E3. **Catch that returns a masking default.** `[]`, `null`, `0` or `''` from a catch with nothing reported, so the caller can't tell "no data" from "the request failed". Fine if the failure is still surfaced.
-- E4. **Broad catch with no rethrow** around a whole block where one call was expected to fail, so unrelated bugs are absorbed.
+- E1. **Empty catch.** `catch {}`, `catch (e) {}` or `except: pass`.
+- E2. **Catch that only logs.** The whole body is a `console.*` or `print` call.
+- E3. **Catch that returns a masking default.** `[]`, `null`, `0` or `''` from a catch with nothing reported. Fine if the failure is still surfaced.
+- E4. **Broad catch with no rethrow** around a whole block where one call was expected to fail.
 - E5. **`console.*` as the reporting mechanism** on a changed error path: neither the error reporter (engineers) nor the message helper (users).
 - E6. **Local `try/catch` + message around a query or mutation** that duplicates the global handler: two messages for one failure. Use the handler's documented opt-out.
 - E7. **Wrong audience.** A failure the user caused and can fix (validation, a rejected value) reported but never shown, or an internal invariant breach shown raw to the user.
@@ -65,15 +62,15 @@ Read enough around each hunk to name what triggers the async call and what else 
 - E16. **Hand-rolled retry loop** beside a call the shared retry policy already covers.
 - E17. **A specific failure message a later merge or default overwrites**, so the page rebuilds its state from a generic reason and nobody sees the precise copy. Trace the value from where it is built to where it renders.
 - E18. **A failure outcome the caller never acts on.** A returned union that includes failure (`'redirecting' | 'handled' | 'failed'`), or a navigation result (`await router.push(x)` then a success toast or reset with no navigation-failure check), ignored at a call site. Every member must reach a navigation, a throw, or a visible surface.
-- E19. **Bulk action with one outcome.** `Promise.all(ids.map(save))` with one toast: one rejection hides which items succeeded. Use `Promise.allSettled` and report "8 updated, 2 failed".
+- E19. **Bulk action with one outcome.** `Promise.all(ids.map(save))` with one toast. Use `Promise.allSettled` and report "8 updated, 2 failed".
 
 **Kotlin / Java (Spring Boot):** when the diff changes backend `.kt`/`.java`, read [references/kotlin-java.md](references/kotlin-java.md) (K1-K12: swallowed exceptions, `printStackTrace`, broad catches, logging discipline).
 
 ### Async state
 
-Prefer the query layer: a read keyed on reactive input is already race-safe in a data-fetching library, because a key change discards the old result. For a race in a hand-rolled fetch that could be a query, the fix is "make it a query".
+Prefer the query layer: a read keyed on reactive input is already race-safe in a data-fetching library. For a race in a hand-rolled fetch that could be a query, the fix is "make it a query".
 
-- A1. **Last response wins, not latest request.** `state = await fetchX(input)` in a watcher, effect or input handler with no guard, where `input` can change before the call resolves, so the slow earlier response overwrites the newer one. Abort the previous call (`onWatcherCleanup`, an effect cleanup), check a captured sequence id, or use the query layer. Name the input and the stale write.
+- A1. **Last response wins, not latest request.** `state = await fetchX(input)` in a watcher, effect or input handler with no guard, where `input` can change before the call resolves. Abort the previous call (`onWatcherCleanup`, an effect cleanup), check a captured sequence id, or use the query layer. Name the input and the stale write.
 - A2. **A sequence guard that can collide.** A request counter reset to `0` or reused on clear, so an in-flight call that captured the old value matches again (ABA). Increment monotonically.
 - A3. **Conflicting writes left enabled.** Delete, a second Save or navigation stays enabled while a write to the same record is pending, or the pending guard is set only after the first `await` so a fast double click runs it twice. Disable synchronously on the pending flag or serialise.
 - A4. **In-flight write into reset state.** Logout, account switch, store reset, revert or dialog close resets state, and a request started before it resolves into the fresh state. Abort it, or capture the context (account id, form generation) and drop a mismatched result.
@@ -83,9 +80,9 @@ Prefer the query layer: a read keyed on reactive input is already race-safe in a
 - A8. **Server data copied into a form by a watcher** (`watch(data, d => Object.assign(form, d))`, defaults applied on every change) with no dirty check, so a refetch (window focus, invalidation) overwrites what the user typed. Initialise once, or only untouched fields.
 - A9. **`initialData` that fakes a loaded state.** `initialData: () => []` before the real fetch: the query reports success and an empty list reads as "you have none". Use `placeholderData` or render pending. `initialData` is right only when it really is server data.
 - A10. **Last good data kept after a failure.** UI reads `data` without `isError`, so after a refetch or new key fails the previous result stays on screen and can be submitted as current (prices, availability, validation). Also an `error` ref set in a catch and never cleared on the next success. Derive from the current query's state.
-- A11. **Empty-on-error fallback.** `data ?? []` or `.catch(() => [])` turns a failure into "no results" with no error branch: the screen now states something false.
+- A11. **Empty-on-error fallback.** `data ?? []` or `.catch(() => [])` turns a failure into "no results" with no error branch.
 - A12. **Wrong state order.** An empty state ("No records") driven by `!data?.length` with no pending gate, so it flashes before data; or a background refetch that swaps the view for a spinner. Render pending, then error, then empty, then data; never blank a view on refetch.
-- A13. **Caller code run on loading placeholders.** A table or list component that feeds skeleton rows (`{}`) to caller-supplied cell, header or formatter callbacks while loading, so a callback reading a missing field throws and the view sticks on its error state. Skip the call while loading.
+- A13. **Caller code run on loading placeholders.** A table or list component that feeds skeleton rows (`{}`) to caller-supplied cell, header or formatter callbacks while loading. Skip the call while loading.
 - A14. **Results held in a slot not keyed by their entity.** A store field, module variable or ref holding "the current" item's results, filled by a fetch or poll keyed on that item: switch mid-load, or leave a poll running, and the old item's results land under the new one. Also a loop re-reading the current selection from state each iteration. Key by every input, entity id first, and pass `signal` so an abandoned poll stops; a late-result guard alone is partial.
 
 ### Resilience
@@ -101,7 +98,7 @@ Each finding names the event and what the user then sees: "let the token expire 
 - R7. **Logout or account switch other tabs never hear about.** A new logout, account or role change path that skips the repo's cross-tab session sync, or identity cached outside the auth store (a module variable, a `localStorage` read at boot). Also a `storage` listener expected to update the tab that wrote the value: it fires only in other tabs. (RS-B1, RS-B2, RS-B6)
 - R8. **Full-resource PUT silently overwrites another edit.** A payload spreading the whole loaded object (`{ ...record, name }`), or a 409/412 falling into the generic error message. Send only edited fields (PATCH), refetch before save, send `If-Match` where offered, and treat 409/412 as "changed elsewhere, reload". (RS-B3, RS-B4)
 - R9. **A create that can run twice.** A non-idempotent create with mutation `retry` set, no idempotency key (or one per request, not per draft), or a timeout/status 0 branch that says "failed" and re-enables Submit: the server committed and the second click duplicates it. Say the result is unknown and refetch first. PUT and DELETE are safe to repeat. (RS-B7, RS-D7)
-- R10. **Unguarded storage reads.** `localStorage`/`sessionStorage` or `JSON.parse(getItem(k))` at module scope, the entry point or setup with no try/catch, or a persisted shape changed with no version or migration. Blocked, full or old-shape storage then stops the app booting. (RS-C1, RS-C2)
+- R10. **Unguarded storage reads.** `localStorage`/`sessionStorage` or `JSON.parse(getItem(k))` at module scope, the entry point or setup with no try/catch, or a persisted shape changed with no version or migration. (RS-C1, RS-C2)
 - R11. **Storage keys not scoped to user and account.** A constant key for a draft, basket or filter set, or one not cleared on logout: the next user on a shared machine or another account sees it, and two tabs overwrite each other. UI preferences (theme, column widths) are exempt. (RS-C3, RS-B5)
 - R12. **Offline, paused or outage states with no message.** A spinner driven only by a pending flag with no paused/offline check, an always-online network mode added without reason, or a 503 maintenance response with no branch. Show a paused state; treat status 0 and 503 as connection problems. (RS-D1, RS-D10)
 - R13. **A hung request with no way out.** A new client or raw `fetch` bypassing the shared client's timeout, a loading flag set with no `finally`, or a blocking overlay with no Cancel. Use the shared client or `AbortSignal.timeout`, reset in `finally`. (RS-D2)
@@ -113,7 +110,7 @@ Each finding names the event and what the user then sees: "let the token expire 
 ## Out of lane: do NOT report
 
 - **Null/undefined and `0`/`''` truthiness bugs, lifecycle cleanup leaks (timers, listeners, observers), the cost of building a log argument** → `persona-structure`.
-- **`catch (e: any)`, `as Error` casts, untyped error parameters** → `persona-readability`. You flag the error is mishandled, not mistyped.
+- **`catch (e: any)`, `as Error` casts, untyped error parameters** → `persona-readability`.
 - **Secrets, tokens or PII in an error message, log line or error-tracker payload; tokens written to storage; open redirects; `postMessage` origins** → `persona-security`.
 - **Query keys, invalidation, `staleTime`/`gcTime`, `enabled`, optimistic-update mechanics, `watch` that should be `computed`, duplicate downloads and polling cost** → `persona-performance`. You own what the screen shows while pending, after failure, or after its context is gone, plus `retry`, `networkMode` and polling under failure.
 - **Losing the URL on the login redirect, a query param read once in setup, push vs replace, a failed submit that wipes the form, error-message wording and translation keys** → `persona-ui-input` / `persona-ui`. You review whether a message fires, not what it says.
@@ -135,6 +132,6 @@ Each finding names the event and what the user then sees: "let the token expire 
 
 Output rules: [../mob-review/persona-common.md](../mob-review/persona-common.md). Category: `failure-paths`. Put the rule ID (E/K/A/R, plus any `RS-` case) in `detail`. `failure_scenario`, by lane: error handling, what the user and the on-call engineer each see when this fails today, and the replacement; async state, the timeline (what the user does, which call resolves when) and the wrong value they see or submit; resilience, the event (expired token, second tab, offline, deploy), what the user loses, how to reproduce it, and the fix.
 
-Example `summary`: `[Change Requested] slow price lookup overwrites the newer selection's price — abort the previous request in onWatcherCleanup`.
+Example `summary`: `[Change Requested] slow price lookup overwrites the newer selection's price; abort the previous request in onWatcherCleanup`.
 
 `{"persona":"persona-failure-paths","inScope":<bool>,"findings":[{"severity":"change-requested|nit|future","category":"failure-paths","file":"","line":0,"summary":"","detail":"","suggestion":""}]}`

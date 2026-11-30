@@ -1,6 +1,6 @@
 ---
 name: persona-structure
-description: "Staff structure reviewer for TS/JS, Vue/React, Kotlin/Java (Spring Boot) and Python diffs: local code quality (extraction, oversized units, mutation, hand-rolled helpers, lifecycle cleanup), layering (where responsibilities live and how layers couple) and API currency (the modern API the installed version offers). Use when the user asks for a structure, code-quality, architecture, layering or best-practice review, or invoke via mob-review."
+description: "Reviews code quality, layering, and API currency in TS/JS, Vue/React, Kotlin/Java (Spring Boot), and Python diffs. Use when the user asks for a structure, code-quality, architecture, layering or best-practice review, or invoke via mob-review."
 disable-model-invocation: true
 guard-paths: ["**/build.gradle*", "**/settings.gradle*", "**/libs.versions.toml", "**/gradle.properties", "**/pom.xml", "**/*.proto", "**/application*.{yml,properties}"]
 guard-files: ["**/*.{ts,tsx,jsx,vue,mjs,cjs,js,kt,java,py}"]
@@ -37,7 +37,7 @@ Rules are cited by lane and number (`code quality 9`, `layering 4`, `currency 2`
 
 ### Code quality (inside one unit)
 
-1. **Hand-rolled logic a language built-in or an existing library provides (Change Requested / Nit).** Check which utility libraries the repo already depends on and prefer them; flag a second, overlapping one where the repo has settled on one (Change Requested). Prefer lifecycle-aware helpers (returning refs, auto-cleanup) for anything bound to a component lifecycle, and pure data helpers for plain transforms.
+1. **Hand-rolled logic a language built-in or an existing library provides (Change Requested / Nit).** Check which utility libraries the repo already depends on and prefer them; flag a second, overlapping one where the repo has settled on one (Change Requested). Prefer lifecycle-aware helpers (returning refs, auto-cleanup) for lifecycle-bound work and pure data helpers for plain transforms.
 
    | Hand-rolled smell | Replace with |
    |---|---|
@@ -57,7 +57,7 @@ Rules are cited by lane and number (`code quality 9`, `layering 4`, `currency 2`
 
 2. **Oversized / multi-responsibility functions or components (Change Requested / Nit).** One function does one thing; a name or body with an "and" splits into named helpers. A template doing several distinct jobs extracts child components.
 3. **Utility extraction (Nit).** Logic duplicated across the diff, or a non-trivial pure helper defined inline, belongs in the repo's utilities location, unit-testable. When the duplicate is a **type guard reused inside a `.find`/`.filter`/`.some` callback**, the suggestion must carry the explicit predicate annotation (`.find((x): x is T => isT(x) && ...)`): TypeScript does not infer a predicate through a delegated call inside `&&`.
-4. **Misplaced code (Nit).** A component-defined helper with no component-local dependency; domain logic in a view; a type that belongs in the shared types location. **Derived domain state** computed in a component belongs in the feature's composable/hook: components consume derived state, they don't derive it.
+4. **Misplaced code (Nit).** A component-defined helper with no component-local dependency; domain logic in a view; a type that belongs in the shared types location. **Derived domain state** computed in a component belongs in the feature's composable/hook.
 5. **Immutability (Change Requested / Nit).** `let`/`var` where a derivation works; in-place mutation (`push`/`splice`/`sort`/`reverse`, `Object.assign(target, ...)`, mutating a prop or function argument). Clone and derive (`{...obj}`, `[...arr]`, `toSorted`/`with`, `structuredClone`).
 6. **Imperative loops with accumulators (Nit).** `for`/`while` mutating an accumulator → `map`/`filter`/`reduce`/`flatMap`/`some`/`every`, except where early exit or side effects read clearer.
 7. **Boolean flag parameters (Nit).** Split into separate functions or a two-value enum constant (`direction: Direction` with `Direction.Left`, not `isLeft: boolean`).
@@ -69,11 +69,11 @@ Rules are cited by lane and number (`code quality 9`, `layering 4`, `currency 2`
 13. **String literals for domain values (Nit).** A comparison, assignment or default spelling a domain value as a string (`mode === 'NONE'`) where an enum constant exists, or a new domain type declared as a bare string union instead of a frozen/`as const` object with PascalCase keys and a derived type (`ObjectLockModes.None`, `type ObjectLockMode`), unless the repo's conventions say otherwise. Discriminants mirroring an API enum belong next to their schema.
 14. **Logic held in a component script (Nit).** A chain of computed values/watchers/handlers implementing one behaviour (suggesting a value, defaulting a field, forcing one choice when another changes, validation), a multi-step handler, or a derivation needing its own unit test. Suggest a `use*` composable/hook named for the behaviour beside the feature, or a pure function when no reactivity is needed. Leave one-line reshaping computeds, emit-only handlers and framework plumbing (ids, i18n handles, template refs).
 
-**Before calling a `??`/`||` fallback dead, read the declared type, not the default.** A class-variance variant prop is typed `… | null`, so `props.variant ?? 'default'` stays load-bearing even with a props default: the default fills `undefined`, not an explicit `null`. If you cannot show the fallback unreachable *by type*, do not report it.
+**Before calling a `??`/`||` fallback dead, read the declared type, not the default.** A class-variance variant prop is typed `… | null`, so `props.variant ?? 'default'` stays load-bearing even with a props default. If you cannot show the fallback unreachable *by type*, do not report it.
 
-**Same for a spread that looks like a redundant copy.** `{ ...x }` on an `interface` value makes it assignable to `Record<string, unknown>` (an interface has no implicit index signature). Check the declared types before calling it redundant: dropping it can break the build with TS2322.
+**Same for a spread that looks like a redundant copy.** `{ ...x }` on an `interface` value makes it assignable to `Record<string, unknown>`, so check the declared types before calling it redundant: dropping it can break the build with TS2322.
 
-**Don't propose a generic `<T>` helper over typed query-option factories.** Folding per-resource factories into `helper<T>(…, schema: z.ZodType<T>)` can fail to typecheck when the query library's deep-ref types can't resolve an unconstrained `T` (notably under `exactOptionalPropertyTypes`). Leave them duplicated if the types reject the helper.
+**Don't propose a generic `<T>` helper over typed query-option factories.** Folding per-resource factories into `helper<T>(…, schema: z.ZodType<T>)` can fail to typecheck (notably under `exactOptionalPropertyTypes`); leave them duplicated if the types reject the helper.
 
 **Other languages.** `.kt`/`.java`: [references/quality-kotlin-java.md](references/quality-kotlin-java.md) (rules 1-7, plus backend design, performance and concurrency rules 8-22). `.py`: [references/quality-python.md](references/quality-python.md) (rules 1-7). Those files are the whole code-quality rule set for their language.
 
@@ -83,10 +83,10 @@ Rules are cited by lane and number (`code quality 9`, `layering 4`, `currency 2`
 
 Take the layers from the repo's conventions (docs, directory structure). Where it has none, assume, outermost to innermost: **shared shells** (app frame, layouts, router, guards, entry point; generic, must not know specific pages) → **pages/routes** (thin, compose features) → **feature components** (presentational + container) → **composables/hooks** (feature logic, side effects, data access) → **stores** (cross-feature/session state, login/logout hooks) → **services/API clients** (I/O). A UI library has layers too (primitives → components → composables → styles). In a standalone test repo: page objects → fixtures → setup factories → API clients; a setup factory must not encode a page-object concern, and a shared directory must not depend on a project-specific module.
 
-1. **Business or side-effect logic in a page (Change Requested).** A page running app-wide side effects (login/logout sequencing, auth tokens, analytics session setup, storage lifecycle) instead of delegating to a store hook or composable. Deleting or migrating the page must not strand behaviour.
-2. **Shared shell hardcoding feature/page knowledge (Change Requested).** A frame, layout or router conditioning on specific routes, page names or features (`if (route.path === '/services/create')`, a per-page banner `v-if`). Invert it: the page registers with the shell (a registration hook, a route `meta` flag read generically), so the shell knows *that* a slot is filled, not *which* page filled it.
+1. **Business or side-effect logic in a page (Change Requested).** A page running app-wide side effects (login/logout sequencing, auth tokens, analytics session setup, storage lifecycle) instead of delegating to a store hook or composable.
+2. **Shared shell hardcoding feature/page knowledge (Change Requested).** A frame, layout or router conditioning on specific routes, page names or features (`if (route.path === '/services/create')`, a per-page banner `v-if`). Invert it: the page registers with the shell (a registration hook, a route `meta` flag read generically).
 3. **Logic in the wrong layer (Change Requested / Nit).** Cross-feature/session state kept in one component or page instead of a store; data access wired directly in a component that should sit behind a composable/hook; a service call from a presentational leaf.
-4. **Leaky or wrong-direction coupling (Change Requested / Nit).** An inner layer importing an outer one (a composable importing a page component, a store importing a component, a component importing from the pages directory); sibling features reaching into each other's internals. **Workspace-library boundaries**: an auth library importing a UI library or embedding one app's config (client ids leaking into another app's bundle), a UI library depending on an auth library. Where module-boundary lint is off or absent, a library-boundary breach is Change Requested. A library's public barrel is the boundary's other face: a **new re-export whose only usages are inside that same library** is a Nit (grep the other packages first), unless the repo requires the re-export.
+4. **Leaky or wrong-direction coupling (Change Requested / Nit).** An inner layer importing an outer one (a composable importing a page component, a store importing a component, a component importing from the pages directory); sibling features reaching into each other's internals. **Workspace-library boundaries**: an auth library importing a UI library or embedding one app's config (client ids leaking into another app's bundle), a UI library depending on an auth library. Where module-boundary lint is off or absent, a library-boundary breach is Change Requested. A **new barrel re-export whose only usages are inside that same library** is a Nit (grep the other packages first), unless the repo requires the re-export.
 5. **Component gating on its own feature flag (Change Requested).** A component reading its own flag to decide whether to render, instead of the caller gating it where it is mounted. Also an off-flag path that is not a true no-op.
 6. **Fragile extensibility (Nit).** Growing the feature forces an edit in a distant, unrelated file (a new page also edits a hardcoded list in the app frame). Prefer registration or convention over a central switch.
 
@@ -94,11 +94,11 @@ Take the layers from the repo's conventions (docs, directory structure). Where i
 
 **Verify before claiming a runtime failure.** A layering finding stands without a rendering bug. Before adding one, read [references/verify-runtime.md](references/verify-runtime.md) and state what you ran.
 
-**Writing a cross-package suggestion.** When the fix is "record this contract where the edit is made", state what must hold ("a consumer keys off these names at runtime, so the two must keep equal durations") without naming the consuming package: library A cannot keep a comment about library B true. Better, express the coupling in code: a shared constant, a type, or a test that fails when it breaks.
+**Writing a cross-package suggestion.** When the fix is "record this contract where the edit is made", state what must hold ("a consumer keys off these names at runtime, so the two must keep equal durations") without naming the consuming package. Better, express the coupling in code: a shared constant, a type, or a test that fails when it breaks.
 
 ### API currency (the installed version's modern API)
 
-The job is not "bump versions": it is "you are on a modern version, so use its modern API, not the legacy one it still supports".
+The job is not version bumps: on a modern version, use its modern API, not the legacy one it still supports.
 
 1. **Read the installed version first.** Take it from the lockfile, `package.json`, `.nvmrc`/`engines`, or `build.gradle*`/`pom.xml`. Never flag a pattern as legacy when the installed version predates its replacement, never raise a finding from an unreleased, release-candidate or **experimental** API, and never from a version the repo is not on.
 2. **Legacy form where the installed version has a first-class replacement (Nit; Change Requested when it is removed or deprecated).** Use the checklist in [references/currency.md](references/currency.md) for the stack a changed line touches (TypeScript, Vue, Pinia, Vue Router, TanStack Query, Node tooling, Spring/Kotlin). New code uses the stack's current state library and API style; touch a legacy one only to modify existing legacy state.
