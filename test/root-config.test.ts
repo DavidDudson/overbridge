@@ -71,9 +71,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7 } });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true } });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7 } });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true } });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -92,7 +92,7 @@ describe("loadRootLayers", () => {
       cpuPriority: true,
       agentLaunch: {},
       prices: {},
-      perf: { idleDays: 7 },
+      perf: { idleDays: 7, liveExport: true },
     });
   });
 
@@ -600,6 +600,11 @@ describe("root prices and perf", () => {
     expect(() => rootLayersFrom(parseYaml("prices:\n  m: { input: 1 }\n", "config.yml"), "config.yml")).toThrow("prices.m.output: required");
     expect(() => rootLayersFrom(parseYaml("prices:\n  m: { input: -1, output: 2 }\n", "config.yml"), "config.yml")).toThrow("prices.m.input");
     expect(() => rootLayersFrom(parseYaml("prices:\n  m: { input: 1, output: 2, cache: 3 }\n", "config.yml"), "config.yml")).toThrow("unknown key");
+  });
+
+  test("live-export defaults to true, and false turns it off", () => {
+    expect(rootLayersFrom(undefined, "config.yml").perf.liveExport).toBe(true);
+    expect(rootLayersFrom(parseYaml("perf: { live-export: false }\n", "config.yml"), "config.yml").perf.liveExport).toBe(false);
   });
 
   test("idle-days defaults to 7", () => {

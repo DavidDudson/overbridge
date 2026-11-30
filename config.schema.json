@@ -84,7 +84,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "idle-days": { "description": "A workspace claim with no turn in this many days is listed in the @perf dashboard as an icebox candidate. Default: 7.", "type": "integer", "minimum": 1 }
+        "idle-days": { "description": "A workspace claim with no turn in this many days is listed in the @perf dashboard as an icebox candidate. Default: 7.", "type": "integer", "minimum": 1 },
+        "live-export": { "description": "Whether overbridge serve keeps the stats export (<meta>/export/overbridge-stats.jsonl) current. false leaves it to overbridge stats export. Default: true.", "type": "boolean" }
       }
     },
     "cpu-priority": {

@@ -82,7 +82,8 @@ export interface WorkspaceLinks {
 /** A Jira key looks like `ABC-123`; anything else an item id can be (`owner/repo#12`) is a GitHub issue. */
 export const providerOf = (id: string): ItemLink["provider"] => (/^[A-Z][A-Z0-9_]+-\d+$/.test(id) ? "jira" : /^[^\s#]+\/[^\s#]+#\d+$|^#?\d+$/.test(id) ? "github" : "unknown");
 
-const linksDir = () => join(metaDir(), "links");
+/** Where each workspace's links snapshot is kept. */
+export const linksDir = () => join(metaDir(), "links");
 
 const safe = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
