@@ -1,8 +1,7 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { parseArgs } from "node:util";
 import { type HistoryStore, historyStore } from "./history";
-import { metaDir } from "./paths";
 import { buildExport } from "./stats-export";
 import { lastTurnAt } from "./idle-workspaces";
 import { rootPerf } from "./perf-deps";
@@ -12,11 +11,12 @@ import { defaultLinkSources, readSnapshot, snapshotLinks, type WorkspaceLinks } 
 import { readState } from "./state";
 import { overbridgeVersion } from "./version";
 import { OverbridgeError } from "./util";
+import { defaultExportPath, ExportMode, readExportStatus, succeeded, writeExportStatus } from "./export-status";
+
+export { defaultExportPath };
 
 export const STATS_USAGE = "usage: overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]";
 
-/** Where `stats export` writes without `--out`. */
-export const defaultExportPath = () => join(metaDir(), "export", "overbridge-stats.jsonl");
 
 export interface StatsDeps {
   store: HistoryStore;
@@ -75,8 +75,16 @@ export function defaultStatsDeps(): StatsDeps {
   };
 }
 
+/** What `statsExport` wrote. `live` is a full export (no `--ws`, `--hours` or `--out`): the file the server keeps current and `status.json` describes. */
+export interface StatsExportResult {
+  path?: string;
+  lines: number;
+  mode: ExportMode;
+  live: boolean;
+}
+
 /** `overbridge stats export`. Returns the lines written, and the path (undefined for stdout) for the caller to report. */
-export function statsExport(args: string[], deps: StatsDeps = defaultStatsDeps(), outDefault = defaultExportPath()): { path?: string; lines: number } {
+export function statsExport(args: string[], deps: StatsDeps = defaultStatsDeps(), outDefault = defaultExportPath()): StatsExportResult {
   const { values, positionals } = parseArgs({ args, options: { ws: { type: "string" }, hours: { type: "string" }, out: { type: "string" }, offline: { type: "boolean" }, "full-commands": { type: "boolean" } }, allowPositionals: true, strict: true });
 
   if (positionals.length) throw new OverbridgeError(STATS_USAGE);
@@ -105,14 +113,23 @@ export function statsExport(args: string[], deps: StatsDeps = defaultStatsDeps()
   const path = values.out === "-" ? undefined : (values.out ?? outDefault);
   deps.emit(path, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
 
-  return path === undefined ? { lines: lines.length } : { path, lines: lines.length };
+  const mode = values.offline === true ? ExportMode.Offline : ExportMode.Online;
+  const live = values.ws === undefined && hours === undefined && values.out === undefined;
+
+  return path === undefined ? { lines: lines.length, mode, live } : { path, lines: lines.length, mode, live };
 }
 
 export function statsCommand(args: string[], deps?: StatsDeps): number {
   const [sub, ...rest] = args;
 
   if (sub !== "export") throw new OverbridgeError(STATS_USAGE);
+  const startedAt = Date.now();
   const r = statsExport(rest, deps);
+
+  // a full export by hand replaces the live file, so its status must say so too
+  if (r.live && r.path) {
+    writeExportStatus(succeeded(readExportStatus(), { path: r.path, mode: r.mode, startedAt, durationMs: Date.now() - startedAt, lines: r.lines }));
+  }
 
   if (r.path) console.error(`wrote ${r.lines} lines to ${r.path}`);
 

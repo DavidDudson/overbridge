@@ -9,6 +9,10 @@ import { defaultSweepDeps, staleCandidates, sweepMerged } from "./merge-sweep";
 import { ghResetLookup, RateBudget, RateGate } from "./rate-limit";
 import { startWatchdog } from "./server-watchdog";
 import { createSweeper } from "./server-sweep";
+import { createExporter, EXPORT_TICK_MS } from "./server-export";
+import { defaultExportPath, type ExportMode, exportStatusFile, newestMtime, readExportStatus, writeExportStatus } from "./export-status";
+import { historyDir } from "./history";
+import { linksDir } from "./stats-links";
 import { readState } from "./state";
 import { claimSweep } from "./sweep-trigger";
 import { PRIORITY_PASS_MS, startPriorityPass } from "./cpu-priority-run";
@@ -79,6 +83,8 @@ export interface HandlerDeps {
   /** The sweep timer's counters; present when the server runs the merged-PR sweep. `GET /sweep` answers 404 without it. */
   sweepStats?: () => object;
   sweepBusy?: () => boolean;
+  /** The live stats export's counters; present when the server keeps the export current. */
+  exportStats?: () => object;
   /** This build's time (seconds since epoch), when it has one; a server without it is replaced only by a later release. */
   buildTime?: number;
   /** Whether an upgrade removed the file this server loads its refresh worker from. */
@@ -101,6 +107,7 @@ interface StatusBody extends CacheStats {
   prBatch?: object;
   worklist?: object;
   sweep?: object;
+  export?: object;
   rateLimit?: object;
 }
 
@@ -238,6 +245,10 @@ export function createHandler(deps: HandlerDeps) {
       if (deps.worklistStats) status.worklist = deps.worklistStats();
 
       if (deps.sweepStats) status.sweep = deps.sweepStats();
+
+      if (deps.exportStats) {
+        status.export = deps.exportStats();
+      }
 
       if (deps.rateStats) status.rateLimit = deps.rateStats();
 
@@ -527,6 +538,11 @@ export const refreshInWorker = (ws: string, prefetched: PrefetchedPrs = {}, o: R
 export const refreshPerfInWorker = (timeoutMs = 30_000): Promise<number> =>
   workerJob("./server-perf-worker.ts", {}, { timeoutMs, label: "perf refresh", fallback: "perf refresh failed", pick: (r) => r.at });
 
+/** Write the stats export in a worker thread: it reads every workspace's history. Resolves with the lines written. */
+export const exportInWorker = (mode: ExportMode, timeoutMs = 120_000): Promise<{ lines: number }> =>
+  // SAFETY: server-export-worker.ts posts `value: { lines }` on every ok reply; the reply is not checked here
+  workerJob("./server-export-worker.ts", { mode }, { timeoutMs, label: `stats export (${mode})`, fallback: "stats export failed", pick: (r) => r.value as { lines: number } | undefined });
+
 /** One job in a worker thread of `file`: its `{ok, value}` reply, or a rejection with the error text or on timeout. */
 export const workerCall = <T, Message extends object>(file: string, message: Message, timeoutMs = 120_000): Promise<T> =>
   workerJob(file, message, {
@@ -555,6 +571,19 @@ export async function serve(): Promise<void> {
   let exiting = false;
   // a rate-limit reply pauses every gh key until GitHub's reset: they serve what they hold and say why
   const gate = new RateGate({ lookupReset: ghResetLookup, log });
+
+  // keeps the stats export current for the analysis repo; offline between the hourly runs that read `gh`
+  const exporter = createExporter({
+    historyAt: () => newestMtime(historyDir()),
+    linksAt: () => newestMtime(linksDir()),
+    run: (mode) => exportInWorker(mode),
+    ghPaused: () => gate.message() !== undefined,
+    readStatus: () => readExportStatus(),
+    writeStatus: (s) => writeExportStatus(s, exportStatusFile()),
+    path: defaultExportPath(),
+    now: Date.now,
+    log,
+  });
 
   const batcher = new PrBatcher({
     claimed: cachedClaimedPrs(CLAIMED_TTL_MS),
@@ -671,6 +700,7 @@ export async function serve(): Promise<void> {
     },
     prBusy: () => batcher.busy,
     refreshPerf: refreshPerfInWorker,
+    exportStats: () => exporter.stats(),
     workspaceExists: (ws) => ws in readState().workspaces,
     cacheFileAt: (ws) => readTopCache(ws).at,
     log,
@@ -716,8 +746,8 @@ export async function serve(): Promise<void> {
     exiting = true;
     handler.drain();
 
-    // finish what runs, then go: the next client call starts the new version
-    while (handler.busy()) await Bun.sleep(100);
+    // finish what runs, then go: the next client call starts the new version; an export cut short would leave its temporary file
+    while (handler.busy() || exporter.busy) await Bun.sleep(100);
     stopWatchdog();
     handler.closeStreams();
     await server.stop();
@@ -756,6 +786,11 @@ export async function serve(): Promise<void> {
         priorityPassRunning = false;
       });
   }, PRIORITY_PASS_MS);
+  setInterval(() => {
+    if (!exiting) {
+      void exporter.tick();
+    }
+  }, EXPORT_TICK_MS);
   setInterval(() => {
     if (handler.idleForMs() >= IDLE_EXIT_MS && !handler.busy()) void shutdown();
   }, 30_000);

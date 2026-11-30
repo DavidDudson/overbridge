@@ -9,6 +9,29 @@ Default output is `<meta>/export/overbridge-stats.jsonl` (`<meta>` is `.overbrid
 rename. `--out -` prints to stdout. `--offline` skips the `gh pr view` lookups (merge times come only from what was already kept). `--full-commands` puts each check's whole redacted command line in the CTRF `extra.command`; by default it is the short command label, since redaction is best effort. An export is a full re-read: ids are deterministic, so loading two exports of
 the same window twice is idempotent when a reader keys on them.
 
+## Live export
+
+While `overbridge serve` runs, it keeps the default output current, so a reader can treat `<meta>/export/overbridge-stats.jsonl` as a live source and doesn't need to run the command. Every 15 seconds the server checks whether an export is due (`src/server-export.ts`):
+
+- An offline export runs when a history file changed after the last export started, or a links snapshot changed after it finished. Every export rewrites the links snapshots, so a snapshot written during an export doesn't trigger the next one.
+- An online export, which reads `gh`, runs once an hour so that PR state and lifecycle stay current. It waits while `gh` is paused by a rate limit. Offline exports still run during the pause.
+- At most one export runs per minute, in a worker thread. A full export of about 150 workspaces takes about 3 seconds.
+
+The server exits after 10 minutes with no client, and the file then stops changing. A reader that finds it stale can run `overbridge stats export --offline --out -` itself.
+
+`<meta>/export/status.json` describes the file on disk. The server writes it after each attempt, and a full export run by hand (no `--ws`, `--hours`, or `--out`) writes it too. It is written by rename, with mode 0600:
+
+```json
+{"v":1,"path":"/root/.overbridge/export/overbridge-stats.jsonl","exportedAt":1764470000000,"mode":"offline","lines":3835,"durationMs":2900,"onlineAt":1764468000000}
+```
+
+- **`exportedAt`**: epoch ms when the export that wrote the file started.
+- **`mode`**: `offline` or `online`.
+- **`onlineAt`**: epoch ms when the last online export started, 0 before the first.
+- **`error`** and **`failedAt`**: present when the last attempt failed. The other fields still describe the last export that succeeded.
+
+`overbridge server status` shows the exporter's counters under `export`.
+
 A small synthetic example of every line type is in [stats-export.sample.jsonl](stats-export.sample.jsonl) (built with `buildExport` from fixed records, so its shape is the real one).
 
 ## Standards considered
