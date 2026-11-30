@@ -253,7 +253,7 @@ integration-test). It reads `review.*` from `overbridge.yml` (see below). It is 
 
 Repo-local personas go in `review.local-dir` (default `.overbridge/personas`) as `<name>/SKILL.md` or `<name>.md`,
 in the same format as a built-in. A local persona with a built-in's name replaces it. The root `config.yml`'s
-`persona-dirs` (absolute, `~/` or root-relative) adds shared personas for every repo: overbridge reads the `persona-*` folders in
+`persona-dirs` (absolute, `~/`, or root-relative) adds shared personas for every repo: overbridge reads the `persona-*` folders in
 each, after the built-ins and before the repo's own.
 
 A persona with `extends: <name>` in its frontmatter is an addendum: it never runs on its own, and the reviewer for `<name>` reads
@@ -277,13 +277,13 @@ The deterministic parts of the panel are commands, so a skill calls them and kee
   default branch), `own`, whether the branch is `behind` and whether a merge would leave a clearly smaller diff, whether this
   tree was `alreadyReviewed`, and the panel (`review.personas`, `review.exclude` and each guard applied; a name that matches
   no persona is an error). Personas marked `judge` still decide from the hunks whether they have work. `size` gives the changed
-  lines and `split` (from 400 lines), which takes the place of a reviewer asking whether the PR should be a stack.
+  lines, and its `split` is true from 400 lines, the size at which a split into a stack is worth proposing.
 - `overbridge review aggregate <dir> [--own|--theirs]` merges the persona JSON in `<dir>`: it drops a `code-review` finding a
   persona already made and anything Copilot said within 3 lines on the same file, drops style nits on someone else's code,
   ranks the rest and prints the coverage table. Output that is not valid JSON is listed as `unparsed`. It also appends a
   `review` record to the workspace history: each reviewer's findings by severity, before and after these filters.
 - `overbridge review stats [--days n]` reads those records from every workspace and prints each reviewer's runs, skips, hit
-  rate and findings, and the mean panel size. A reviewer that runs often and rarely finds anything is the one to trim or merge.
+  rate, and findings, and the mean panel size. A reviewer that runs often and rarely finds anything is the one to trim or merge.
   `overbridge stats export` carries the same records as `review` lines.
 - `overbridge review mark` records the worktree's tree as reviewed, so `review plan` reports `alreadyReviewed` for it.
 - `overbridge skills lint [plugin dir...]` checks the skill files themselves: links and `Step N` references resolve, personas
