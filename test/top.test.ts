@@ -1,6 +1,6 @@
 import { RESERVED_KEYS } from "../src/keys";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AppStatus } from "../src/apps";
@@ -10,6 +10,8 @@ import { type ActDeps, activate, applyOptimistic, buttons, CLEANUP_ARM_MS, cell,
 import { IdeName } from "../src/ide";
 import { textWidth } from "../src/term";
 import { fakeProvider } from "./helpers/fake-provider";
+import { GroupKind } from "../src/proc-usage";
+import { USAGE_MAX_AGE_MS, usagePath, writeUsage } from "../src/usage-file";
 
 const prJson = (state = "OPEN", extra: Partial<PrView> = {}) =>
   JSON.stringify({ url: "https://host/o/r/pull/3", state, mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", statusCheckRollup: [], ...extra });
@@ -61,6 +63,11 @@ describe("buttons and layout", () => {
 
   test("falls back to the workspace name without a title", () => {
     expect(layoutTop(snap(), 40).rows[0]).toMatch(/^╭─ w1 ─+╮$/);
+  });
+
+  test("the usage follows the task name in the top border", () => {
+    const f = layoutTop(snap({ title: "Add dark mode", usage: "cpu 4.0% · 1.2G · 9 procs · server 0.3% 600M" }), 100);
+    expect(f.rows[0]).toMatch(/^╭─ Add dark mode · cpu 4\.0% · 1\.2G · 9 procs · server 0\.3% 600M ─+╮$/);
   });
 
   test("wraps buttons inside the frame and never exceeds the width", () => {
@@ -612,6 +619,26 @@ describe("cleanable", () => {
     const states = (state4: string) => refreshTop("w1", { provider: () => fakeProvider(items), exec: (cmd) => prJson(cmd[3] === "4" ? state4 : "MERGED", { headRefOid: head }) }).merged;
     expect(states("CLOSED")).toBeUndefined();
     expect(states("MERGED")).toEqual({ r: head, r2: head });
+  });
+
+  test("snapshotTop shows a fresh usage sample, says when it is stale, and shows none with the server off", async () => {
+    const group = { name: "w1", kind: GroupKind.Workspace, cpuPercent: 12, rssKb: 2048, procs: 3, roots: [], subagents: [] };
+    writeUsage({ at: Date.now(), groups: [group], cpuSeconds: {} });
+    expect((await snapshotTop("w1", {})).usage).toContain("cpu 12% · 2M · 3 procs");
+
+    writeUsage({ at: Date.now() - USAGE_MAX_AGE_MS - 1, groups: [group], cpuSeconds: {} });
+    // the read is cached by mtime, so make sure the rewrite has a new one
+    const later = Date.now() / 1000 + 5;
+    utimesSync(usagePath(), later, later);
+    expect((await snapshotTop("w1", {})).usage).toBe("server not sampling");
+
+    process.env.OVERBRIDGE_NO_SERVER = "1";
+
+    try {
+      expect((await snapshotTop("w1", {})).usage).toBeUndefined();
+    } finally {
+      delete process.env.OVERBRIDGE_NO_SERVER;
+    }
   });
 
   test("snapshotTop offers Cleanup only for a candidate", async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cpuShares, formatCpu, formatKb, GroupKind, shortLabel, usageOf, type UsageInput, usageSnapshot } from "../src/proc-usage";
+import { cpuShares, formatCpu, formatKb, GroupKind, shortLabel, usageOf, type UsageInput, usageSnapshot, usageTitle } from "../src/proc-usage";
 import { agent, pane, procInfo, ROOT, tmuxServer, zellijServer } from "./helpers/proc-info";
 
 const input = (o: Partial<UsageInput> = {}): UsageInput => ({
@@ -93,6 +93,17 @@ describe("usageOf", () => {
     expect(usageOf(snap, "a")).toEqual({ cpuPercent: 40, rssKb: 200_000 + 3 * 1024, procs: 4, subagents: 1 });
     expect(usageOf(snap, "server")).toBeUndefined();
     expect(usageOf(undefined, "a")).toBeUndefined();
+  });
+});
+
+describe("usageTitle", () => {
+  test("the workspace's CPU, memory, processes and subagents, then the server's", () => {
+    expect(usageTitle(usageSnapshot(input()), "a")).toBe("cpu 40% · 198M · 4 procs · 1 subagent · server 0.0% 1M");
+  });
+
+  test("says the server is down when the sample found none, and not sampling when there is no recent sample", () => {
+    expect(usageTitle(usageSnapshot(input({ serverPid: undefined, procs: [] })), "a")).toBe("server down");
+    expect(usageTitle(undefined, "a")).toBe("server not sampling");
   });
 });
 
