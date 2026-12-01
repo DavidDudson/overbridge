@@ -336,6 +336,7 @@ async function main(argv: string[]): Promise<number> {
       const { values } = opts(rest, {
         ...ws,
         "side-by-side": { type: "boolean" as const },
+        follow: { type: "boolean" as const }, // accepted and ignored: older layouts still pass it
         toggle: { type: "string" as const },
         overlay: { type: "boolean" as const },
         focused: { type: "boolean" as const },

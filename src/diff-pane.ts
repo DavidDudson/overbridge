@@ -4,7 +4,7 @@
  */
 import { diffViewer } from "./diff-viewer-run";
 import { DEFAULT_VIEW, readDiffView, type DiffView } from "./diff-view";
-import { diffPager, emptyMessage, FOLLOW_POLL_MS, PAGER_MIN_MS, renderDiff, type FocusMode } from "./panes";
+import { diffPager, FOLLOW_POLL_MS, PAGER_MIN_MS, renderDiff, type FocusMode } from "./panes";
 import { metaDir, selfCommand } from "./paths";
 import { shellQuote } from "./util";
 
@@ -19,23 +19,27 @@ export async function diffPane(ws: string): Promise<void> {
   for (;;) {
     const view = readDiffView(meta, ws) ?? DEFAULT_VIEW;
 
+    const startedMs = Date.now();
+
     if (rendererFor(view) === "viewer") {
       await diffViewer(ws, true);
+
+      // a viewer that could not run (no tty) returns at once: wait instead of spinning
+      if (Date.now() - startedMs < PAGER_MIN_MS) await new Promise((r) => setTimeout(r, FOLLOW_POLL_MS));
 
       continue;
     }
 
     const focus: FocusMode | undefined = view.mode === "focused" ? { keep: new Set(), relaxed: view.relaxed } : undefined;
     const out = renderDiff(ws, process.stdout.columns ?? 80, undefined, false, focus, view);
-    const startedMs = Date.now();
-
     if (out) {
       diffPager(out, { overlay: focus ? undefined : command("--overlay"), toggles: { scope: command("--toggle", "scope"), mode: command("--toggle", "mode"), context: command("--toggle", "context") } });
     } else {
-      process.stdout.write("\x1b[2J\x1b[H" + emptyMessage(ws, view) + ` · ${view.scope} · ${view.mode}\n`);
+      // nothing to page: the viewer shows the empty message and takes the same keys (t flips to the turn)
+      await diffViewer(ws, true);
     }
 
-    // a pager that was not shown (no less on PATH) or an empty diff: look again later instead of spinning
-    if (!out || Date.now() - startedMs < PAGER_MIN_MS) await new Promise((r) => setTimeout(r, FOLLOW_POLL_MS));
+    // a pager that was not shown (no less on PATH): look again later instead of spinning
+    if (Date.now() - startedMs < PAGER_MIN_MS) await new Promise((r) => setTimeout(r, FOLLOW_POLL_MS));
   }
 }

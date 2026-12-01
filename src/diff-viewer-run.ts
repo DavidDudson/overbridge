@@ -60,15 +60,19 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
 
     const absolute = () => files.map((f) => join(f.target.dir, f.file.path));
 
-    /** Show the recent path at `from` or the next older one that still has a change; false when none has. */
-    const showRecent = (from: number, dir: 1 | -1): boolean => {
+    /** Show the recent path at `from` or the next one in `dir` that still has a change (`onlyThis`: that path alone); false when none has. */
+    const showRecent = (from: number, dir: 1 | -1, onlyThis = false): boolean => {
       const abs = absolute();
       const recent = readFocus(metaDir(), ws)?.recent ?? [];
 
       for (let i = from; i >= 0 && i < recent.length; i += dir) {
         const at = abs.indexOf(recent[i]!);
 
-        if (at < 0) continue;
+        if (at < 0) {
+          if (onlyThis) return false;
+
+          continue;
+        }
 
         recentAt = i;
         state = jump(state, ctxNow(), at);
@@ -88,7 +92,8 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
       seenSeq = focus.seq;
       reload();
       state = { ...state, summary: false };
-      showRecent(0, 1);
+      recentAt = 0;
+      showRecent(0, 1, true);
       last = "";
       draw();
     };

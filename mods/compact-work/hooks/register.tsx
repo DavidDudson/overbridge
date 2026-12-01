@@ -23,7 +23,7 @@ const INSTRUCTION = [
 
 type Input = Record<string, any>
 
-const one = (s: unknown, n = 80): string => {
+const clip = (s: unknown, n = 80): string => {
   const line = String(s ?? '').split('\n')[0]!.trim()
   return line.length > n ? line.slice(0, n - 1) + '…' : line
 }
@@ -59,7 +59,7 @@ const changeOf = (
   const git = result.gitDiff
   const patch = countPatch(result.structuredPatch)
   const isCreate = tool === 'Write' && (result.type === 'create' || result.originalFile === null)
-  const added = git?.additions ?? (isCreate ? String(result.content ?? '').split('\n').length : patch.added)
+  const added = git?.additions ?? (isCreate ? String(result.content ?? '').replace(/\n$/, '').split('\n').length : patch.added)
   const removed = git?.deletions ?? patch.removed
   return { path, rel: relTo(cwd, path), kind: isCreate ? 'create' : 'update', added, removed }
 }
@@ -69,7 +69,7 @@ const removedBy = (command: string, cwd: string): string[] => {
   const out: string[] = []
   for (const part of command.split(/&&|;|\|\|/)) {
     const m = /^\s*(?:git\s+)?rm\s+(.*)$/.exec(part)
-    if (!m) continue
+    if (!m || /(^|\s)-\w*[rR]/.test(m[1]!)) continue
     for (const tok of m[1]!.trim().split(/\s+/))
       if (tok && !tok.startsWith('-') && !/[*?$`]/.test(tok))
         out.push(absOf(cwd, tok.replace(/^['"]|['"]$/g, '')))
@@ -117,32 +117,32 @@ const summarize = (tool: string, input: Input, output: any): string => {
       return `${c.kind === 'create' ? 'Create' : 'Update'} ${name} +${c.added}/-${c.removed}`
     }
     case 'Bash':
-      return `Bash  ${one(input.description ?? input.command, 90)}`
+      return `Bash  ${clip(input.description ?? input.command, 90)}`
     case 'Read':
       return `Read  ${String(input.file_path ?? '').split('/').slice(-2).join('/')}`
     case 'Grep':
     case 'Glob':
-      return `${tool}  ${one(input.pattern, 60)}`
+      return `${tool}  ${clip(input.pattern, 60)}`
     case 'TodoWrite': {
       const p = progress((input.todos ?? []) as Todo[])
       return `Plan  ${p.done}/${p.total}${p.current ? ' · ' + p.current.activeForm : ''}`
     }
     case 'Agent':
     case 'Task':
-      return `Agent  ${one(input.description, 80)}`
+      return `Agent  ${clip(input.description, 80)}`
     case 'WebFetch':
-      return `Fetch  ${one(input.url, 80)}`
+      return `Fetch  ${clip(input.url, 80)}`
     case 'WebSearch':
-      return `Search  ${one(input.query, 80)}`
+      return `Search  ${clip(input.query, 80)}`
     default: {
       const first = Object.values(input).find(v => typeof v === 'string')
-      return `${tool}${first ? '  ' + one(first, 70) : ''}`
+      return `${tool}${first ? '  ' + clip(first, 70) : ''}`
     }
   }
 }
 
 /** Tells overbridge's diff viewer a file changed: it re-reads git and jumps there. */
-const FOCUS = (path: string): string[] => ['overbridge', 'diff-focus', path]
+const diffFocusArgv = (path: string): string[] => ['overbridge', 'diff-focus', path]
 
 export const register: Register = on => {
   on('prompt.compose', async ($, e, next) => {
@@ -170,7 +170,7 @@ export const register: Register = on => {
         if (block?.type === 'text') {
           const m = OUTCOME_RE.exec(String(block.text ?? ''))
           if (m) {
-            await update($, outcome, () => one(m[1], 100))
+            await update($, outcome, () => clip(m[1], 100))
             break
           }
         }
@@ -200,14 +200,14 @@ export const register: Register = on => {
       const c = changeOf(e.tool, ran.result as Input, cwd, input)
       if (c) {
         await update($, files, list => merge(list, c))
-        void $.process.run(FOCUS(c.path)).catch(() => undefined)
+        void $.process.run(diffFocusArgv(c.path)).catch(() => undefined)
       }
     } else if (e.tool === 'Bash' && typeof input.command === 'string') {
       for (const path of removedBy(input.command, cwd)) {
         await update($, files, list =>
           merge(list, { path, rel: relTo(cwd, path), kind: 'delete', added: 0, removed: 0 }),
         )
-        void $.process.run(FOCUS(path)).catch(() => undefined)
+        void $.process.run(diffFocusArgv(path)).catch(() => undefined)
       }
     }
     return ran
@@ -225,7 +225,7 @@ export const register: Register = on => {
       <Box>
         <Text dimColor={!e.props.isErrored} color={e.props.isErrored ? 'red' : undefined}>
           {glyph} {summarize(e.props.tool, input, out)}
-          {e.props.isErrored ? '  ' + one(typeof out === 'string' ? out : '', 80) : ''}
+          {e.props.isErrored ? '  ' + clip(typeof out === 'string' ? out : '', 80) : ''}
         </Text>
       </Box>
     )
@@ -239,7 +239,7 @@ export const register: Register = on => {
 
   // The Outcome line shows in the band, so the reply drops it.
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
-    if (!OUTCOME_RE.test(e.props.text)) return next(e)
+    if (typeof e.props.text !== 'string' || !OUTCOME_RE.test(e.props.text)) return next(e)
     const text = e.props.text.replace(OUTCOME_RE, '').trim()
     if (text) return next({ ...e, props: { ...e.props, text } })
     const { Box } = $.ui.resolve(e)
@@ -264,7 +264,7 @@ export const register: Register = on => {
           <Text dimColor>  … {changed.length - shown.length} earlier</Text>
         )}
         {shown.map(f => (
-          <Button key={f.path} label={'- ' + fileLine(f)} onPress={() => void $.process.run(FOCUS(f.path)).catch(() => undefined)} />
+          <Button key={f.path} label={'- ' + fileLine(f)} onPress={() => void $.process.run(diffFocusArgv(f.path)).catch(() => undefined)} />
         ))}
         {p.total > 0 && p.done < p.total && (
           <Text dimColor>

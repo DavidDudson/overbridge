@@ -3,7 +3,7 @@
  * `overbridge diff-focus <path>`, which writes `<meta>/diff-focus/<ws>.json`; `overbridge diff-viewer` polls it, reads git
  * again and jumps to that file. `recent` keeps the last files, newest first, so the viewer can step back through them.
  */
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, isJsonString, numberField, parseJson } from "./json";
 
@@ -46,7 +46,45 @@ export const focusWith = (prev: DiffFocus | undefined, path: string): DiffFocus 
   recent: [path, ...(prev?.recent ?? []).filter((p) => p !== path)].slice(0, RECENT_MAX),
 });
 
+const LOCK_WAIT_MS = 2_000;
+
+/** A lock older than this is left by a process that died. */
+const LOCK_STALE_MS = 5_000;
+
+/** Runs `fn` holding an mkdir lock beside the focus file, so two edits landing together both reach `recent`. A lock never taken in time is ignored. */
+function withLock<T>(lock: string, fn: () => T): T {
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  let held = false;
+
+  while (!held && Date.now() < deadline) {
+    try {
+      mkdirSync(lock);
+      held = true;
+    } catch {
+      try {
+        if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) rmSync(lock, { recursive: true, force: true });
+      } catch {
+        // the holder released it meanwhile
+      }
+
+      Bun.sleepSync(10);
+    }
+  }
+
+  try {
+    return fn();
+  } finally {
+    if (held) rmSync(lock, { recursive: true, force: true });
+  }
+}
+
 export function writeFocus(meta: string, ws: string, path: string): DiffFocus {
+  mkdirSync(join(meta, "diff-focus"), { recursive: true });
+
+  return withLock(`${diffFocusPath(meta, ws)}.lock`, () => writeFocusLocked(meta, ws, path));
+}
+
+function writeFocusLocked(meta: string, ws: string, path: string): DiffFocus {
   const file = diffFocusPath(meta, ws);
   const tmp = `${file}.${process.pid}.tmp`;
   const next = focusWith(readFocus(meta, ws), path);
