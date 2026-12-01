@@ -56,7 +56,7 @@ export function commandLabel(command: string): string {
 }
 
 /** Programs whose second word is a subcommand, not an argument: `git status`, `cargo build`. */
-const SUBCOMMAND_PROGRAMS = new Set(["git", "gh", "cargo", "nix", "docker", "kubectl", "systemctl", "go", "rustup", "brew", "terraform", "helm", "overbridge", "zellij", "tmux"]);
+const SUBCOMMAND_PROGRAMS = new Set(["git", "gh", "cargo", "nix", "docker", "kubectl", "systemctl", "go", "rustup", "brew", "terraform", "helm", "overbridge", "tmux"]);
 
 const SUBCOMMAND = /^[a-z][a-z0-9:_-]*$/;
 

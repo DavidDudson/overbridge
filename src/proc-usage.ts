@@ -1,5 +1,4 @@
 import { basename } from "node:path";
-import { MuxKind } from "./mux";
 import { ORCHESTRATION_ENV } from "./paths";
 import { ancestry, byPidOf, hostOf, inRoot, muxHostOf, workspaceOwners } from "./proc-tree";
 import type { ProcInfo } from "./proc";
@@ -115,7 +114,7 @@ function groupOf(p: ProcInfo, chain: readonly ProcInfo[], ctx: GroupContext): { 
   const ours = (hostAt === 0 && ctx.rootHosts.has(p.pid)) || belowHost.some((a) => inRoot(a, ctx.input.root));
 
   if (host && ctx.input.liveHost !== undefined && host.pid !== ctx.input.liveHost && ours) {
-    return { name: `stray ${host.kind} ${host.session ?? "?"} (${host.pid})`, kind: GroupKind.Stray };
+    return { name: `stray tmux ${host.session ?? "?"} (${host.pid})`, kind: GroupKind.Stray };
   }
 
   const ws = ctx.owners.get(p.pid);
@@ -140,7 +139,7 @@ function groupOf(p: ProcInfo, chain: readonly ProcInfo[], ctx: GroupContext): { 
   }
 
   if (ours && host && host.pid === ctx.input.liveHost) {
-    return { name: `session ${host.kind === MuxKind.Tmux ? "tmux" : "zellij"}`, kind: GroupKind.Session };
+    return { name: "session tmux", kind: GroupKind.Session };
   }
 
   return undefined;

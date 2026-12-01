@@ -15,9 +15,9 @@ export const VIEW_MAX_AGE_MS = 1_000;
 /** How often a pane on a hidden tab still gathers and draws, so it is close to current when shown. */
 export const HIDDEN_POLL_MS = 30_000;
 
-export interface ZellijView {
+export interface MuxView {
   order: string[];
-  /** Undefined when zellij could not say, such as outside a session. */
+  /** Undefined when the multiplexer could not say, such as outside a session. */
   focused?: string;
   atMs: number;
 }
@@ -28,10 +28,10 @@ export interface ViewDeps {
   mux?: Mux;
 }
 
-const EMPTY_VIEW: ZellijView = { order: [], atMs: 0 };
+const EMPTY_VIEW: MuxView = { order: [], atMs: 0 };
 
-export const viewPath = (dir: string) => join(dir, "zellij-view.json");
-const lockPath = (dir: string) => join(dir, "zellij-view.lock");
+export const viewPath = (dir: string) => join(dir, "mux-view.json");
+const lockPath = (dir: string) => join(dir, "mux-view.lock");
 
 const ageMs = (path: string, nowMs: number): number => {
   try {
@@ -42,7 +42,7 @@ const ageMs = (path: string, nowMs: number): number => {
 };
 
 /** The view a file holds, or undefined when it is not one. */
-const parseView = (parsed: JsonValue): ZellijView | undefined => {
+const parseView = (parsed: JsonValue): MuxView | undefined => {
   if (!isJsonObject(parsed)) return undefined;
   const { order, atMs, focused } = parsed;
 
@@ -53,7 +53,7 @@ const parseView = (parsed: JsonValue): ZellijView | undefined => {
   return isJsonString(focused) ? { order, atMs, focused } : undefined;
 };
 
-function readCached(dir: string): ZellijView | undefined {
+function readCached(dir: string): MuxView | undefined {
   try {
     return parseView(parseJson(readFileSync(viewPath(dir), "utf8")));
   } catch {
@@ -76,15 +76,15 @@ function claimViewRefresh(dir: string, nowMs: number): boolean {
   return true;
 }
 
-function writeView(dir: string, view: ZellijView) {
+function writeView(dir: string, view: MuxView) {
   const file = viewPath(dir);
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(view));
   renameSync(tmp, file);
 }
 
-/** The shared view, refreshed from zellij when stale and no other pane is refreshing it. Never throws. */
-export function readView(deps: ViewDeps = {}): ZellijView {
+/** The shared view, refreshed from the multiplexer when stale and no other pane is refreshing it. Never throws. */
+export function readView(deps: ViewDeps = {}): MuxView {
   const nowMs = deps.nowMs ?? Date.now();
 
   try {
@@ -101,7 +101,7 @@ export function readView(deps: ViewDeps = {}): ZellijView {
 
     const mux = deps.mux ?? defaultMux();
     const focused = mux.currentTab();
-    const view: ZellijView = { order: mux.tabs(), atMs: nowMs };
+    const view: MuxView = { order: mux.tabs(), atMs: nowMs };
 
     if (focused !== undefined) view.focused = focused;
     writeView(dir, view);
@@ -112,15 +112,15 @@ export function readView(deps: ViewDeps = {}): ZellijView {
   }
 }
 
-/** True when `tab` is the focused tab, or when zellij could not say, so a pane never goes quiet by mistake. */
-export const isFocused = (tab: string, view: ZellijView): boolean => view.focused === undefined || view.focused === tab;
+/** True when `tab` is the focused tab, or when the multiplexer could not say, so a pane never goes quiet by mistake. */
+export const isFocused = (tab: string, view: MuxView): boolean => view.focused === undefined || view.focused === tab;
 
 /**
  * Whether a poll tick should do its full work: always on the focused tab, every `HIDDEN_POLL_MS` on a hidden one. A hidden
  * pane that holds a live event stream (`live`) does not poll at all: the server tells it what changed, and the first tick
  * after its tab is focused catches up on anything it ignored.
  */
-export const shouldPoll = (tab: string, view: ZellijView, lastPollAtMs: number, nowMs: number, live = false): boolean =>
+export const shouldPoll = (tab: string, view: MuxView, lastPollAtMs: number, nowMs: number, live = false): boolean =>
   isFocused(tab, view) || (!live && nowMs - lastPollAtMs >= HIDDEN_POLL_MS);
 
 /** A writer that skips a frame identical to the last one written. `invalidate` forces the next write. */

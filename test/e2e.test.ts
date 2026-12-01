@@ -18,7 +18,6 @@ const inherited = () => Object.fromEntries(Object.entries(process.env).filter(([
 const env = () => ({
   ...inherited(),
   OVERBRIDGE_ROOT: root,
-  ZELLIJ_CONFIG_DIR: join(root, "zellij-config"), // keep a real user layout out of the tests
   OVERBRIDGE_NAME: "",
   OVERBRIDGE_IDE: "", // file links follow it when no ide is configured
   CLAUDECODE: "", // the suite may run inside Claude Code; this marks a caller as an agent
@@ -199,14 +198,14 @@ describe("workflow", () => {
 
   test("layout opens the orchestration tabs (root, work list, PRs, reviews, performance, check queue, frozen, explore), then one tab per workspace, each with sidebar and top panel", () => {
     for (const n of ["ws3", "ws4", "ws5"]) ws(["new", n]);
-    const kdl = ws(["layout"]).out;
-    expect(kdl.match(/\btab name=/g)?.length).toBe(13);
-    expect(kdl.indexOf('tab name="@root"')).toBeLessThan(kdl.indexOf('tab name="ws'));
-    expect(kdl).toContain('"claude" "@root"');
-    expect(kdl).toMatch(/args .*"worklist"/);
-    expect(kdl).toContain('"claude" "ws5"');
-    expect(kdl).toContain('"sidebar" "--ws" "ws5"');
-    expect(kdl).toContain('"top" "--ws" "ws5"');
+    const script = ws(["layout"]).out;
+    expect(script.match(/^"(?:new-session|new-window)"/gm)?.length).toBe(13);
+    expect(script.indexOf('"@root"')).toBeLessThan(script.indexOf('"ws3"'));
+    expect(script).toMatch(/claude.* @root/);
+    expect(script).toContain("worklist");
+    expect(script).toMatch(/claude.* ws5/);
+    expect(script).toMatch(/sidebar --ws ws5/);
+    expect(script).toMatch(/top --ws ws5/);
   });
 
   test("rm removes worktree and state", () => {
@@ -231,7 +230,7 @@ describe("workflow", () => {
 
   test("rm clears per-workspace files kept outside the workspace dir", () => {
     expect(ws(["new", "gone", "-r", "app"]).code).toBe(0);
-    const files = ["top/gone.json", "agent/gone.json", "agent/gone.turn.json", "context/gone.json", "sidebars/gone", "tabs/gone.kdl", "pr-view/gone/app.pr3.json"].map((f) => join(root, ".overbridge", f));
+    const files = ["top/gone.json", "agent/gone.json", "agent/gone.turn.json", "context/gone.json", "sidebars/gone", "pr-view/gone/app.pr3.json"].map((f) => join(root, ".overbridge", f));
 
     for (const f of files) {
       mkdirSync(join(f, ".."), { recursive: true });
@@ -803,21 +802,21 @@ describe("thaw --prompt", () => {
     const bin = join(tmp, "thaw-bin");
     const layouts = join(tmp, "thaw-layouts");
     mkdirSync(bin, { recursive: true });
-    // a stand-in zellij: every action succeeds, and each --layout file it is given is appended to $LAYOUTS
-    writeFileSync(join(bin, "zellij"), '#!/bin/sh\nprev=""\nfor a; do [ "$prev" = "--layout" ] && cat "$a" >> "$LAYOUTS"; prev=$a; done\nexit 0\n', { mode: 0o755 });
+    // a stand-in tmux: every command succeeds, prints a window id, and has its arguments appended to $LAYOUTS
+    writeFileSync(join(bin, "tmux"), '#!/bin/sh\necho "$@" >> "$LAYOUTS"\necho @1\nexit 0\n', { mode: 0o755 });
 
-    const inZellij = (args: string[]) =>
+    const inTmux = (args: string[]) =>
       Bun.spawnSync({
         cmd: [process.execPath, CLI, ...args],
         cwd: tmp,
-        env: { ...env(), PATH: `${bin}:${process.env.PATH}`, TMUX: "", ZELLIJ: "0", ZELLIJ_SESSION_NAME: "t", LAYOUTS: layouts },
+        env: { ...env(), PATH: `${bin}:${process.env.PATH}`, TMUX: "/tmp/tmux-t,1,0", TMUX_PANE: "%1", LAYOUTS: layouts },
         stdout: "pipe",
         stderr: "pipe",
       });
 
-    const iced = inZellij(["icebox", "frz"]);
+    const iced = inTmux(["icebox", "frz"]);
     expect(iced.exitCode, iced.stderr.toString()).toBe(0);
-    const thawed = inZellij(["thaw", "frz", "--prompt", "/pickup #7"]);
+    const thawed = inTmux(["thaw", "frz", "--prompt", "/pickup #7"]);
     expect(thawed.exitCode).toBe(0);
     expect(readFileSync(layouts, "utf8")).toContain("/read-handoff --then /pickup #7");
   });

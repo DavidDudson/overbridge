@@ -32,10 +32,10 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   Providers and apps take injectable runners so tests never need `gh`, `jira` or real processes.
 - Apps: `src/apps.ts` (launch, teardown, port pool, status) and `src/app-command.ts` (`overbridge app`).
 - Panes: `src/top.ts` (pure model, layout, cache) + `src/top-run.ts` (tty loop); `src/sidebar.ts`; shared terminal
-  helpers in `src/term.ts`; both panes read the multiplexer's tab order and focused tab through `src/zellij-view.ts`
+  helpers in `src/term.ts`; both panes read the multiplexer's tab order and focused tab through `src/mux-view.ts`
   (`readView`: one shared file, refreshed by one pane per second), do their full poll only on the focused tab
   (`shouldPoll`, every `HIDDEN_POLL_MS` when hidden), and write a frame only when it changed (`createPainter`); the sidebar's bottom border shows `src/version.ts`'s version (package.json's when real,
-  else `OVERBRIDGE_VERSION`, which the flake sets to the git rev, else `dev`), read once when the pane starts; `src/agent-state.ts` reads what `src/agent-hook.ts` writes; `src/panes.ts` is the terminal/diff/claude pane toggles and `overbridge diff`; `src/pr-actions.ts` is the top panel's Ready/Draft and Merge (PR or `gh stack`); `src/next.ts` picks the next tab needing attention; `src/go.ts` is `overbridge go` (tab by sidebar number, name, next/prev; `sessionExec` in `src/tab.ts` reaches the session by name from outside zellij); `src/limits.ts` reads the usage limits Claude's statusline writes. `src/gauge.ts` reads the per-card context gauge (`<meta>/context/<ws>.json`, statusline) and the selected card's last-turn receipt (`<meta>/agent/<ws>.turn.json`, kept by `recordTurn` in `src/agent-state.ts`) through `cachedRead`, an mtime cache. Pure parts are unit-tested.
+  else `OVERBRIDGE_VERSION`, which the flake sets to the git rev, else `dev`), read once when the pane starts; `src/agent-state.ts` reads what `src/agent-hook.ts` writes; `src/panes.ts` is the terminal/diff/claude pane toggles and `overbridge diff`; `src/pr-actions.ts` is the top panel's Ready/Draft and Merge (PR or `gh stack`); `src/next.ts` picks the next tab needing attention; `src/go.ts` is `overbridge go` (tab by sidebar number, name, next/prev; `sessionExec` in `src/tab.ts` reaches the session by name from outside tmux); `src/limits.ts` reads the usage limits Claude's statusline writes. `src/gauge.ts` reads the per-card context gauge (`<meta>/context/<ws>.json`, statusline) and the selected card's last-turn receipt (`<meta>/agent/<ws>.turn.json`, kept by `recordTurn` in `src/agent-state.ts`) through `cachedRead`, an mtime cache. Pure parts are unit-tested.
   `src/top-fit.ts` fits the top pane's height to its buttons: `topRowsNeeded` in `src/top.ts` gives the rows, `planFit` picks a
   `Mux.resizePane` step, and the pane steps only while its tab is focused and only when that height changes, so a resize by hand stays.
   `src/card-look.ts` is the pure card look (elapsed-time tint, glyph pulse, title tone, PR state as `HealthInput`); it reuses `pr-look.ts`/`anim.ts`/`tab-badge.ts` from the PR tabs, so colours and icons mean the same everywhere.
@@ -66,10 +66,9 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   A workspace with no class in its top cache yet gets no target, and the root `cpu-priority: false` stops every pass.
   Processes come from `listEnvProcs` in `src/proc.ts`. Never pass a workspace's `OVERBRIDGE_NAME` to the server.
 - Process reads: `listProcInfo` in `src/proc.ts` (command, CPU, RSS, age, `OVERBRIDGE_ROOT`/`OVERBRIDGE_NAME`) feeds `src/proc-tree.ts`, the pure
-  attribution (`workspaceOwners`: a set `OVERBRIDGE_NAME` or a pane's `--ws`, stopping at a multiplexer server), `strayHosts` (a session's
-  server of the other kind, or an older zellij server) and `orphanProcs` (processes of a root whose workspace has no state entry and no folder).
+  attribution (`workspaceOwners`: a set `OVERBRIDGE_NAME` or a pane's `--ws`, stopping at a multiplexer server), `liveHostOf` (the live session's server) and `orphanProcs` (processes of a root whose workspace has no state entry and no folder).
   `src/reap.ts` is `overbridge reap`: the server runs it every `REAP_PASS_MS` and `up` before it attaches; unreadable state leaves orphans alone,
-  root `reap: false` turns it off, and `src/live-session.ts` reads the live session (a failed reachability check counts as reachable).
+  root `reap: false` turns it off, and `src/live-session.ts` reads the live session from `launch.log`.
   The server exits once `serverHold` (`src/server-net.ts`) finds its pid file or socket taken, and removes only files still its own.
 - Usage: `src/proc-usage.ts` (pure) groups a `listProcInfo` sample into `UsageGroup`s (workspace, orchestration, session, server,
   stray, gone) with process trees and running subagents (`listSubagents`; the SubagentStart hook writes the type into the marker).
@@ -80,18 +79,14 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   `agentGateFor` is pure; the hook counts every workspace's subagent markers plus starts reserved in the last 15 s, under an mkdir lock, and
   waits or refuses per the root-only `agent-gate` (`AgentGate`). A gate that cannot run allows the call. `uncheckedTool` in `src/guard.ts`
   blocks the root `guard.require-check` programs outside `overbridge check`.
-- `src/mux.ts` is the only code that runs `zellij` or `tmux`: the `Mux` interface (tabs, panes, sessions) with `zellijMux` and
-  `tmuxMux`, chosen by `defaultMux` (`$TMUX`, `$ZELLIJ`, then `OVERBRIDGE_MUX`, else zellij; outside a session zellij is reached
-  by `--session`). Call sites take an injectable `Mux`; tests fake the exec with `zellijMux(fake)` or `tmuxMux(fake)`. tmux
+- `src/mux.ts` is the only code that runs `tmux`: the `Mux` interface (tabs, panes, sessions) with `tmuxMux`, built by `defaultMux`.
+  Call sites take an injectable `Mux`; tests fake the exec with `tmuxMux(fake)`. tmux
   addresses windows by id or index, never by name: a name starting with `@` (an orchestration tab) reads as a window id even
   after `=`. Read tabs and panes through `-F` formats, never by parsing text. `src/tmux-layout.ts` renders a `TabSpec` as
-  tmux commands (`tabOpen`, `tabFill`), the `overbridge layout` script and the server config.
-- `src/frame.ts` (pure) and `src/frame-edge.ts` (`overbridge frame-edge`) frame the Claude and diff panes under zellij: `PaneSpec.frame` makes
-  `specKdl` wrap the pane in four one-cell edge panes (`frameEdges`) that draw the Workspaces frame's border (`boxTop`, `boxBottom`, `boxSide`) and exit
-  when `findPane` no longer finds the pane. tmux draws a border cell between panes, so it gets titles in `pane-border-format` (`tmuxConf`) and ignores `frame`.
-- `src/layout.ts` describes each tab as data (`TabSpec`: `workspaceTabSpec`, `orchestrationTabSpec`, `layoutSpecs`) and renders
-  zellij KDL from it (`specKdl`, `tabKdl`, `layoutKdl`); tmux renders the same specs. A zellij user `layouts/overbridge.kdl`
-  replaces the generated KDL; tmux has no user layout.
+  tmux commands (`tabOpen`, `tabFill`), the `overbridge layout` script and the server config. `PaneSpec.frame` puts the pane's
+  title in the border above it (`pane-border-format`, `tmuxConf`).
+- `src/layout.ts` describes each tab as data (`TabSpec`: `workspaceTabSpec`, `orchestrationTabSpec`, `layoutSpecs`); `chooseLayout`
+  renders them as the tmux script and config. There is no user layout file.
 - `src/orchestration.ts` lists the orchestration tabs (`@root`: Claude in the root). Their names start with `@` so they never
   match `NAME_RE`. The sidebar pins them in its Orchestration frame; their Claude gets the agent-state hooks, the orchestrator guard
   (`src/guard-orchestrator.ts`: an allow list, fail closed) and a brief (`orchestratorPrompt`) through `claude --settings`
@@ -202,7 +197,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   folders only: `createWorkspace` and `claude()` trust, `removeWorkspace` untrusts. Claude rewrites that file while
   it runs, so change only the one key and write it with an atomic rename. Tests run through `test/run.ts` (`just test [files]`,
   `bun run test [files]`), which starts `bun test` with a temp `OVERBRIDGE_ROOT`, Claude config and agy settings, and without
-  the workspace's `OVERBRIDGE_NAME`/`SELF`/`TAB`, `$TMUX` or `$ZELLIJ*`, and with a per-run `OVERBRIDGE_SESSION`. Bun builds a child's environment from the one it
+  the workspace's `OVERBRIDGE_NAME`/`SELF`/`TAB`, `$TMUX*`, and with a per-run `OVERBRIDGE_SESSION`. Bun builds a child's environment from the one it
   started with, so only the runner reaches the CLIs a test spawns; the `bunfig.toml` preload (`test/helpers/isolate-env.ts`)
   refuses a plain `bun test`.
 - `src/state.ts`: all claim mutations go through `withState()` (lockfile + atomic rename; throw = no write).

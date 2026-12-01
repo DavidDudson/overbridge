@@ -51,7 +51,7 @@ export function ensureAgentPane(ws: string, deps: AgentKeepDeps = {}, prompt?: s
 
   if (now - (lastOpenedMs.get(ws) ?? -Infinity) < REOPEN_COOLDOWN_MS) return false;
 
-  // a command pane that exited stays behind in zellij; clear it so the tab does not collect corpses
+  // a command pane that exited stays behind in tmux; clear it so the tab does not collect corpses
   panes.filter((p) => p.exited && p.tab === ws && p.title === paneTitle(ws, "claude")).forEach((p) => mux.closePane(p.id));
 
   const where = placement(panes, ws);

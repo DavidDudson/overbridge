@@ -1,66 +1,55 @@
 import { describe, expect, test } from "bun:test";
-import { MuxKind } from "../src/mux";
-import type { MuxHost } from "../src/proc-tree";
 import { formatReap, reap, reapCommand, type ReapDeps, terminate } from "../src/reap";
 import { lastLaunch } from "../src/live-session";
-import { zellijListsRunning } from "../src/mux";
 import { pidAlive } from "../src/proc";
-import { agent, procInfo, ROOT, tmuxServer, zellijServer } from "./helpers/proc-info";
+import { agent, procInfo, ROOT, tmuxServer } from "./helpers/proc-info";
 
 const procs = [
   tmuxServer(20, "workspaces"),
   ...agent(21, 20, "live"),
-  zellijServer(10, "workspaces"),
-  ...agent(11, 10, "live"),
   procInfo({ pid: 50, comm: "node", env: { OVERBRIDGE_ROOT: ROOT, OVERBRIDGE_NAME: "gone" } }),
 ];
 
-const deps = (o: Partial<ReapDeps> = {}): ReapDeps & { stopped: MuxHost[]; killed: number[] } => {
-  const stopped: MuxHost[] = [];
+const deps = (o: Partial<ReapDeps> = {}): ReapDeps & { killed: number[] } => {
   const killed: number[] = [];
 
   return {
     procs: () => procs,
     root: ROOT,
-    live: () => ({ kind: MuxKind.Tmux, session: "workspaces", reachable: true }),
     known: () => new Set(["live"]),
     folderExists: () => false,
-    stopHost: (h) => void stopped.push(h),
     kill: (pids) => void killed.push(...pids),
     self: 999,
     dryRun: false,
-    stopped,
     killed,
     ...o,
   };
 };
 
 describe("reap", () => {
-  test("stops the stray session and kills the gone workspace's processes", () => {
+  test("kills the gone workspace's processes", () => {
     const d = deps();
     const report = reap(d);
-    expect(d.stopped.map((h) => h.pid)).toEqual([10]);
     expect(d.killed).toEqual([50]);
     expect(report?.orphans).toEqual([{ ws: "gone", pids: [50] }]);
   });
 
-  test("a dry run reports and stops nothing", () => {
+  test("a dry run reports and kills nothing", () => {
     const d = deps({ dryRun: true });
-    expect(reap(d)?.hosts.map((h) => h.pid)).toEqual([10]);
-    expect(d.stopped).toEqual([]);
+    expect(reap(d)?.orphans).toEqual([{ ws: "gone", pids: [50] }]);
     expect(d.killed).toEqual([]);
   });
 
-  test("unreadable state leaves orphans alone, and no launch leaves sessions alone", () => {
-    const d = deps({ known: () => undefined, live: () => undefined });
-    expect(reap(d)).toEqual({ hosts: [], orphans: [] });
+  test("unreadable state leaves orphans alone", () => {
+    const d = deps({ known: () => undefined });
+    expect(reap(d)).toEqual({ orphans: [] });
     expect(d.killed).toEqual([]);
   });
 
   test("never touches the caller or its ancestors", () => {
-    const d = deps({ self: 12 });
+    const d = deps({ self: 51, procs: () => [...procs, procInfo({ pid: 51, ppid: 50, env: { OVERBRIDGE_ROOT: ROOT } })] });
     reap(d);
-    expect(d.stopped).toEqual([]);
+    expect(d.killed).toEqual([]);
   });
 
   test("a failed process list stops nothing", () => {
@@ -69,36 +58,22 @@ describe("reap", () => {
 });
 
 describe("lastLaunch", () => {
-  test("reads the kind and session of the last line", () => {
-    const log = "2026-12-01T00:00:00Z zellij workspaces create pid=1 ppid=2\n2026-12-01T01:00:00Z tmux workspaces fresh pid=3 ppid=4\n";
-    expect(lastLaunch(log)).toEqual({ kind: MuxKind.Tmux, session: "workspaces" });
+  test("reads the session of the last line", () => {
+    const log = "2026-12-01T00:00:00Z screen old create pid=1 ppid=2\n2026-12-01T01:00:00Z tmux workspaces fresh pid=3 ppid=4\n";
+    expect(lastLaunch(log)).toEqual({ session: "workspaces" });
   });
 
   test("an empty or unknown line is no launch", () => {
     expect(lastLaunch("")).toBeUndefined();
     expect(lastLaunch("t screen s create")).toBeUndefined();
+    expect(lastLaunch("t zellij s create")).toBeUndefined();
   });
 });
 
 describe("formatReap", () => {
   test("says what it stopped, or that there was nothing", () => {
-    expect(formatReap({ hosts: [], orphans: [] }, false)).toBe("nothing to reap");
-    expect(formatReap({ hosts: [{ pid: 10, kind: MuxKind.Zellij, session: "w", exe: "zellij", elapsedSeconds: 1 }], orphans: [{ ws: "g", pids: [5] }] }, true)).toBe(
-      "would stop stray zellij session w (server pid 10)\nwould stop 1 process of gone workspace g (5)",
-    );
-  });
-});
-
-describe("zellijListsRunning", () => {
-  test("a listed session is running unless zellij says it exited", () => {
-    const out = "workspaces [Created 1day ago] (EXITED - attach to resurrect)\nother [Created 2h ago]\n";
-    expect(zellijListsRunning(out, "other")).toBe(true);
-    expect(zellijListsRunning(out, "workspaces")).toBe(false);
-    expect(zellijListsRunning(out, "work")).toBe(false);
-  });
-
-  test("reads the exited marker only after the name", () => {
-    expect(zellijListsRunning("work_EXITED [Created 2h ago]\n", "work_EXITED")).toBe(true);
+    expect(formatReap({ orphans: [] }, false)).toBe("nothing to reap");
+    expect(formatReap({ orphans: [{ ws: "g", pids: [5] }] }, true)).toBe("would kill 1 process of gone workspace g (5)");
   });
 });
 

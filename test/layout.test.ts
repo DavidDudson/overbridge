@@ -5,11 +5,12 @@ import { join } from "node:path";
 import { ORCHESTRATION_TABS } from "../src/orchestration";
 import { root, worktreePath, wsDir } from "../src/paths";
 import { withState } from "../src/state";
-import { agentDir, canResume, chooseLayout, layoutKdl, newTabKdl, orchestrationTabSpec, resumable, SIDEBAR_WIDTH, specKdl, TOP_ROWS, transcriptDir, userLayoutPath, workspaceTabSpec, zellijConfigDir } from "../src/layout";
-import { tabFill } from "../src/tmux-layout";
+import { agentDir, canResume, chooseLayout, layoutSpecs, orchestrationTabSpec, resumable, SIDEBAR_WIDTH, TOP_ROWS, transcriptDir, workspaceTabSpec } from "../src/layout";
+import { layoutScript, tabFill } from "../src/tmux-layout";
 
 const self = ["overbridge"];
-const tabs = (kdl: string) => kdl.match(/\btab name=/g)?.length ?? 0;
+const script = (workspaces: string[], s: string[], opts = {}) => layoutScript("s", layoutSpecs(workspaces, s, opts));
+const tabs = (text: string) => text.match(/^"new-(?:session|window)"/gm)?.length ?? 0;
 
 let tmp: string;
 const savedRoot = process.env.OVERBRIDGE_ROOT;
@@ -24,63 +25,65 @@ afterEach(() => {
   rmSync(tmp, { recursive: true, force: true });
 });
 
-describe("layoutKdl", () => {
+describe("layout script", () => {
   test("one tab per workspace, however many there are, after the orchestration tabs", () => {
-    for (const n of [0, 1, 4, 5, 9]) expect(tabs(layoutKdl(Array.from({ length: n }, (_, i) => `w${i}`), self))).toBe(n + ORCHESTRATION_TABS.length);
+    for (const n of [0, 1, 4, 5, 9]) expect(tabs(script(Array.from({ length: n }, (_, i) => `w${i}`), self))).toBe(n + ORCHESTRATION_TABS.length);
   });
 
   test("the root orchestration tab comes first and has focus: sidebar and Claude in the root, no top panel", () => {
-    const kdl = layoutKdl(["a", "b"], self);
-    const [first, ...rest] = kdl.split(/\n(?=  tab )/).slice(1);
-    expect(first).toStartWith('  tab name="@root" focus=true {');
-    expect(first).toContain(`cwd=${JSON.stringify(root())}`);
-    expect(first).toContain('args "sidebar" "--ws" "@root"');
-    expect(first).toContain('args "claude" "@root"\n');
-    expect(first).not.toContain('name="top"');
+    const [first, ...rest] = layoutSpecs(["a", "b"], self);
+    expect(first!.name).toBe("@root");
+    expect(first!.focus).toBe(true);
+    expect(first!.main.cwd).toBe(root());
+    expect(first!.sidebar.command).toEqual([...self, "sidebar", "--ws", "@root"]);
+    expect(first!.main.command).toEqual([...self, "claude", "@root"]);
+    expect(first!.top).toBeUndefined();
 
-    for (const tab of rest) expect(tab.split("\n")[0]).not.toContain("focus=true");
+    for (const tab of rest) expect(tab.focus).toBe(false);
   });
 
   test("the root tab resumes with --continue when it has a transcript", () => {
-    expect(layoutKdl(["a"], self, { resume: new Set(["@root"]) })).toContain('args "claude" "@root" "--continue"');
+    expect(layoutSpecs(["a"], self, { resume: new Set(["@root"]) })[0]!.main.command).toEqual([...self, "claude", "@root", "--continue"]);
   });
 
   test("every tab has sidebar, top panel, and agent in the workspace dir", () => {
-    const kdl = layoutKdl(["a", "b"], self);
+    const specs = layoutSpecs(["a", "b"], self);
 
     for (const ws of ["a", "b"]) {
-      expect(kdl).toContain(`args "sidebar" "--ws" "${ws}"`);
-      expect(kdl).toContain(`args "top" "--ws" "${ws}"`);
-      expect(kdl).toContain(`args "claude" "${ws}"`);
+      const spec = specs.find((s) => s.name === ws)!;
+      expect(spec.sidebar.command).toEqual([...self, "sidebar", "--ws", ws]);
+      expect(spec.top!.command).toEqual([...self, "top", "--ws", ws]);
+      expect(spec.main.command).toEqual([...self, "claude", ws]);
+      expect(spec.sidebar.size).toBe(SIDEBAR_WIDTH);
+      expect(spec.top!.size).toBe(TOP_ROWS);
     }
-
-    expect(kdl).toContain(`size=${SIDEBAR_WIDTH}`);
-    expect(kdl).toContain(`size=${TOP_ROWS}`);
   });
 
-  test("neither the tab bar nor the status bar plugin is loaded", () => {
-    const kdl = layoutKdl(["a"], self);
-    expect(kdl).not.toContain("tab-bar");
-    expect(kdl).not.toContain("status-bar");
-    expect(kdl).not.toContain("default_tab_template");
+  test("the first tab is created by new-session and the others by new-window, then the first is selected", () => {
+    const lines = script(["a"], self).trim().split("\n");
+    expect(lines[0]).toStartWith('"new-session"');
+    expect(lines.filter((l) => l.startsWith('"new-window"'))).toHaveLength(ORCHESTRATION_TABS.length);
+    expect(lines.at(-1)).toBe('"select-window" "-t" "s:0"');
   });
 
-  test("the sidebar takes focus in its tab", () => {
-    expect(layoutKdl(["a"], self)).toMatch(/name="sidebar"[^\n]*focus=true/);
+  test("the sidebar is the last pane of a tab to be split, so it ends up focused", () => {
+    const cmds = tabFill("@1", workspaceTabSpec("a", self));
+    expect(cmds.at(-2)![0]).toBe("split-window");
+    expect(cmds.at(-1)).toEqual(["select-pane", "-t", "@1", "-T", "sidebar"]);
   });
 
   test("only workspaces with a transcript start the agent with --continue", () => {
-    const kdl = layoutKdl(["a", "b"], self, { resume: new Set(["b"]) });
-    expect(kdl).toContain('args "claude" "a"\n');
-    expect(kdl).toContain('args "claude" "b" "--" "--continue"');
+    const specs = layoutSpecs(["a", "b"], self, { resume: new Set(["b"]) });
+    expect(specs.find((s) => s.name === "a")!.main.command).toEqual([...self, "claude", "a"]);
+    expect(specs.find((s) => s.name === "b")!.main.command).toEqual([...self, "claude", "b", "--", "--continue"]);
   });
 
   test("sidebar width is configurable", () => {
-    expect(layoutKdl(["a"], self, { sidebarWidth: 40 })).toContain("size=40");
+    expect(layoutSpecs(["a"], self, { sidebarWidth: 40 }).every((s) => s.sidebar.size === 40)).toBe(true);
   });
 
   test("is idempotent", () => {
-    expect(layoutKdl(["a", "b"], self)).toBe(layoutKdl(["a", "b"], self));
+    expect(script(["a", "b"], self)).toBe(script(["a", "b"], self));
   });
 });
 
@@ -101,52 +104,19 @@ describe("transcripts", () => {
   });
 });
 
-describe("user layout", () => {
-  test("config dir: ZELLIJ_CONFIG_DIR, then XDG_CONFIG_HOME, then ~/.config", () => {
-    expect(zellijConfigDir({ ZELLIJ_CONFIG_DIR: "/z" }, "/h")).toBe("/z");
-    expect(zellijConfigDir({ XDG_CONFIG_HOME: "/x" }, "/h")).toBe("/x/zellij");
-    expect(zellijConfigDir({}, "/h")).toBe("/h/.config/zellij");
-  });
-
-  test("a user file wins over the generated layout", () => {
-    const path = join(tmp, "layouts", "overbridge.kdl");
-    expect(chooseLayout(["a"], self, "zellij", "workspaces", path).source).toBe("generated");
-    mkdirSync(join(tmp, "layouts"));
-    writeFileSync(path, "layout {}\n");
-    expect(chooseLayout(["a"], self, "zellij", "workspaces", path)).toEqual({ source: "user", path });
-  });
-
-  test("tmux has no user layout file: it always gets the generated script and its config", () => {
-    const path = join(tmp, "layouts", "overbridge.kdl");
-    mkdirSync(join(tmp, "layouts"), { recursive: true });
-    writeFileSync(path, "layout {}\n");
-    const choice = chooseLayout(["a"], self, "tmux", "workspaces", path);
-    expect(choice.source).toBe("generated");
-
-    if (choice.source === "generated") {
-      expect(choice.text).toStartWith('"new-session"');
-      expect(choice.conf).toContain("set -g prefix None");
-    }
-  });
-
-  test("the user path is layouts/overbridge.kdl in the config dir", () => {
-    expect(userLayoutPath("/z")).toBe("/z/layouts/overbridge.kdl");
+describe("chooseLayout", () => {
+  test("gives the generated script and the tmux config", () => {
+    const choice = chooseLayout(["a"], self, "workspaces");
+    expect(choice.text).toStartWith('"new-session"');
+    expect(choice.conf).toContain("set -g prefix None");
   });
 });
 
-describe("newTabKdl", () => {
-  test("holds exactly one tab, focused, with the same panes as the full layout", () => {
-    const kdl = newTabKdl("gh-app-12", self, { focus: true });
-    expect(tabs(kdl)).toBe(1);
-    expect(kdl).toContain('tab name="gh-app-12" focus=true');
-    expect(kdl).toContain('"sidebar" "--ws" "gh-app-12"');
-    expect(kdl).not.toContain("status-bar");
-  });
-
+describe("a single workspace tab", () => {
   test("a prompt reaches the agent after its own `--`; resuming continues the conversation first", () => {
-    expect(newTabKdl("ENG-1", self, { prompt: "/start-item ENG-1" })).toContain('args "claude" "ENG-1" "--" "--" "/start-item ENG-1"');
-    const resumed = newTabKdl("ENG-1", self, { prompt: "/start-item ENG-1", resume: true });
-    expect(resumed).toContain('args "claude" "ENG-1" "--" "--continue" "--" "/start-item ENG-1"');
+    expect(workspaceTabSpec("ENG-1", self, { prompt: "/start-item ENG-1" }).main.command).toEqual([...self, "claude", "ENG-1", "--", "--", "/start-item ENG-1"]);
+    const resumed = workspaceTabSpec("ENG-1", self, { prompt: "/start-item ENG-1", resume: true });
+    expect(resumed.main.command).toEqual([...self, "claude", "ENG-1", "--", "--continue", "--", "/start-item ENG-1"]);
   });
 });
 
@@ -200,11 +170,11 @@ describe("agentDir", () => {
   });
 
   test("the claude pane opens in the agent dir; sidebar and top stay in the root", () => {
-    const kdl = layoutKdl(["a"], self, { agentDirs: { a: worktreePath("a", "app") } });
-    const tab = kdl.split(/\n(?=  tab )/).find((t) => t.startsWith('  tab name="a"'))!;
-    expect(tab).toMatch(new RegExp(`name="a · claude"[^\\n]*cwd=${JSON.stringify(worktreePath("a", "app")).replace(/[/]/g, "\\/")}`));
-    expect(tab).toMatch(new RegExp(`name="sidebar"[^\\n]*cwd=${JSON.stringify(wsDir("a")).replace(/[/]/g, "\\/")}`));
-    expect(newTabKdl("a", self, { agentCwd: "/x/y" })).toContain('cwd="/x/y"');
+    const spec = layoutSpecs(["a"], self, { agentDirs: { a: worktreePath("a", "app") } }).find((s) => s.name === "a")!;
+    expect(spec.main.cwd).toBe(worktreePath("a", "app"));
+    expect(spec.sidebar.cwd).toBe(wsDir("a"));
+    expect(spec.top!.cwd).toBe(wsDir("a"));
+    expect(workspaceTabSpec("a", self, { agentCwd: "/x/y" }).main.cwd).toBe("/x/y");
   });
 
   test("resumable looks in the agent dir", () => {
@@ -221,49 +191,12 @@ describe("the diff pane a workspace tab opens with", () => {
       name: "w1 · diff",
       cwd: wsDir("w1"),
       command: ["overbridge", "diff", "--ws", "w1", "--follow"],
-      borderless: true,
-      frame: { ws: "w1", kind: "diff", self },
+      frame: true,
     });
     expect(orchestrationTabSpec(ORCHESTRATION_TABS[0]!, self).side).toBeUndefined();
   });
 
-  test("the zellij session layout leaves it out, so a tab still fits a terminal that starts at 80 columns", () => {
-    const kdl = layoutKdl(["w1"], self);
-
-    expect(kdl).toContain('name="w1 · claude"');
-    expect(kdl).not.toContain("w1 · diff");
-    expect(newTabKdl("w1", self)).toContain('name="w1 · diff"');
-  });
-
-  test("zellij puts it beside the agent, under the top panel", () => {
-    const kdl = specKdl(workspaceTabSpec("w1", self));
-    expect(kdl).toContain('args "diff" "--ws" "w1" "--follow"');
-    expect(kdl.indexOf('name="top"')).toBeLessThan(kdl.indexOf('name="w1 · claude"'));
-    expect(kdl.indexOf('name="w1 · claude"')).toBeLessThan(kdl.indexOf('name="w1 · diff"'));
-    // sidebar | rest, claude | diff, and a left | pane | right row inside each of the two frames
-    expect(kdl.match(/split_direction="vertical"/g)?.length).toBe(4);
-  });
-
-  test("zellij frames the agent and the diff in four edge panes that leave with the pane, and neither pane draws its own border", () => {
-    const kdl = specKdl(workspaceTabSpec("w1", self));
-    const lines = kdl.split("\n");
-
-    for (const kind of ["claude", "diff"]) {
-      for (const side of ["top", "bottom", "left", "right"]) {
-        expect(lines.find((l) => l.includes(`name="w1 · ${kind} · frame ${side}"`))).toContain("size=1 borderless=true close_on_exit=true");
-        expect(kdl).toContain(`args "frame-edge" "--side" "${side}" "--ws" "w1" "--kind" "${kind}" "--title" "w1 · ${kind}"`);
-      }
-
-      expect(lines.find((l) => l.includes(`name="w1 · ${kind}" `))).toContain("borderless=true");
-    }
-  });
-
-  test("a tab's own panes (not the agent) get no frame edges", () => {
-    const own = ORCHESTRATION_TABS.find((t) => t.pane);
-    expect(specKdl(orchestrationTabSpec(own!, self))).not.toContain("frame-edge");
-  });
-
-  test("tmux splits it off the agent first, then spans the top panel across both; it gives the agent and the diff a titled border row instead of frame edges", () => {
+  test("it is split off the agent first, then the top panel spans both; the agent and the diff get a titled border row", () => {
     const cmds = tabFill("@3", workspaceTabSpec("w1", self));
     const verbs = cmds.map((c) => `${c[0]}${c.includes("-f") ? " -f" : ""}${c.includes("-L") ? " -L" : ""}`);
     expect(verbs).toEqual(["select-pane", "set-option", "split-window", "select-pane", "set-option", "select-pane -L", "split-window -f", "select-pane", "split-window -f", "select-pane"]);
@@ -271,6 +204,5 @@ describe("the diff pane a workspace tab opens with", () => {
     expect(cmds[3]).toEqual(["select-pane", "-t", "@3", "-T", "w1 · diff"]);
     expect(cmds[1]).toEqual(["set-option", "-p", "-t", "@3", "pane-border-status", "top"]);
     expect(cmds[4]).toEqual(cmds[1]);
-    expect(JSON.stringify(cmds)).not.toContain("frame-edge");
   });
 });

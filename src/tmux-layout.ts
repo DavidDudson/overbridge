@@ -29,12 +29,12 @@ export function tabOpen(session: string, t: TabSpec, opts: { first: boolean; pri
 /**
  * The commands that fill the window `win` after `tabOpen`: the main pane is the agent; the top panel is split above
  * it and the sidebar is split full-height at the left (`SIDEBAR_PERCENT` of the window), each titled while it is the
- * active pane, so no pane id is needed. The sidebar ends up focused, like zellij. `win` is a window id or index, never a name: tmux reads
+ * active pane, so no pane id is needed. The sidebar ends up focused. `win` is a window id or index, never a name: tmux reads
  * `=@root` as a window id and finds nothing, and orchestration tabs are named `@...`.
  */
 export function tabFill(win: string, t: TabSpec): TmuxCommand[] {
   const title = (p: PaneSpec): TmuxCommand => ["select-pane", "-t", win, "-T", p.name];
-  // the active pane's border row carries its title, for the panes the zellij layout frames with edge panes
+  // the pane's border row carries its title, for the panes that are framed
   const titled = (p: PaneSpec): TmuxCommand[] => (p.frame ? [["set-option", "-p", "-t", win, "pane-border-status", "top"]] : []);
 
   // with a side pane the top panel spans both (`-f`), and the side split comes first so it targets the main pane
@@ -60,7 +60,7 @@ export const tmuxLine = (cmd: TmuxCommand) => cmd.map(tmuxQuote).join(" ");
 /**
  * The tmux script `overbridge layout` prints and `up` sources: the first tab creates the session, the others follow,
  * then the first is selected. Windows are addressed by index, which `base-index 0` in `tmuxConf` makes the tab's
- * position. A pure function of its arguments, like the KDL layout.
+ * position. A pure function of its arguments.
  */
 export function layoutScript(session: string, tabs: TabSpec[]): string {
   if (!tabs.length) return "";
@@ -102,8 +102,7 @@ export function tmuxConf(self: string[], leader: Leader | null = DEFAULT_LEADER)
     "set -g allow-set-title off",
     "set -g default-terminal tmux-256color",
     "set -as terminal-overrides ',*:RGB'",
-    // tmux draws a cell of border between panes, so a frame of edge panes would have gaps; instead each framed pane
-    // gets its title set into the border above it, in the Workspaces frame's grey. The status is set per pane
+    // each framed pane gets its title set into the border above it, in the Workspaces frame's grey. The status is set per pane
     // (`titled`), so the sidebar, the top panel and a tab's self-framed panes keep their rows
     "set -g pane-border-style fg=brightblack",
     "set -g pane-active-border-style fg=brightblack",

@@ -5,7 +5,7 @@ import { tryReadState, watchState } from "./state";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
 import { childError, type Finished, type Spawner, spawnAsync } from "./child";
 import { errorMessage } from "./util";
-import { createPainter } from "./zellij-view";
+import { createPainter } from "./mux-view";
 
 /** Runs `overbridge thaw <ws>` as a child so the pane keeps drawing; resolves to the pane's next message, empty on success. */
 export async function runThaw(ws: string, spawn: Spawner = spawnAsync): Promise<string> {

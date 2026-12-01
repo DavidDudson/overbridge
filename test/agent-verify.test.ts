@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { AGENT_STABLE_MS, AGENT_UP_MS, agentCameUp, requireAgent, type VerifyDeps } from "../src/agent-verify";
-import { zellijMux } from "../src/mux";
+import { tmuxMux } from "../src/mux";
 import { OverbridgeError } from "../src/util";
 
 const LIVE = { pid: 1, child: 2 };
@@ -22,8 +22,8 @@ function world(upAtMs: number | undefined, opts: { dropAtMs?: number } = {}) {
   return { deps, reopened, prompts, at: () => t };
 }
 
-const inSession = zellijMux(() => ({ ok: true, stdout: "", stderr: "" }), { env: { ZELLIJ: "0" } });
-const outside = zellijMux(() => ({ ok: true, stdout: "", stderr: "" }), { env: {} });
+const inSession = tmuxMux(() => ({ ok: true, stdout: "", stderr: "" }), { session: "s", env: { TMUX: "0" } });
+const outside = tmuxMux(() => ({ ok: true, stdout: "", stderr: "" }), { session: "s", env: {} });
 
 describe("agentCameUp", () => {
   test("an agent that registers and stays up counts", () => {

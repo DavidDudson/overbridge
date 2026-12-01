@@ -5,19 +5,19 @@ import { join } from "node:path";
 import { queueDir, stopChecksFor, ticketName, type Ticket } from "../src/check-queue";
 import { groupAlive } from "../src/proc";
 import { handoffStamp, HandoffReason, renderHandoff } from "../src/handoff";
-import { zellijMux } from "../src/mux";
+import { tmuxMux } from "../src/mux";
 import { icebox, type IceboxDeps, prunable, thaw } from "../src/icebox";
 import { THAW_PROMPT, thawFirstMessage } from "../src/handoff";
 import { entries, icedRows } from "../src/sidebar";
 import { isJsonObject, parseJson } from "../src/json";
 import { isIceboxed, readState, withState } from "../src/state";
-import { newTabKdl } from "../src/layout";
+import { workspaceTabSpec } from "../src/layout";
 import { showTab } from "../src/start";
 import type { RunResult } from "../src/util";
 import { mkdirSync } from "node:fs";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
-const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "ZELLIJ", "ZELLIJ_CONFIG_DIR", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
+const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
 const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
 let tmp: string;
 let root: string;
@@ -35,7 +35,7 @@ function sh(cmd: string[], cwd: string) {
 const ob = (args: string[]) => sh([process.execPath, CLI, ...args], tmp);
 const ok = (stdout = ""): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
 
-/** Deps that record zellij calls and counts of what was stopped; `focused` is the tab zellij reports as current. */
+/** Deps that record tmux calls and counts of what was stopped; `focused` is the tab tmux reports as current. */
 interface Stopped {
   apps: string[];
   checks: string[];
@@ -46,15 +46,15 @@ function fakeDeps(listTabs: string, focused = "") {
   const stopped: Stopped = { apps: [], checks: [] };
 
   const deps: IceboxDeps = {
-    mux: zellijMux(
+    mux: tmuxMux(
       (cmd) => {
         calls.push(cmd);
 
-        if (cmd[2] === "list-tabs") return ok(listTabs);
+        if (cmd[1] === "list-windows") return ok(listTabs);
 
-        return cmd[2] === "current-tab-info" && focused ? ok(`name: ${focused}\n`) : ok();
+        return cmd[1] === "display-message" && focused ? ok(`${focused}\n`) : ok();
       },
-      { env: { ZELLIJ: "0" } },
+      { session: "s", env: { TMUX: "0" } },
     ),
     stopApps: async (ws) => void stopped.apps.push(ws),
     stopChecks: async (ws) => (stopped.checks.push(ws), 0),
@@ -70,8 +70,7 @@ beforeAll(() => {
     OVERBRIDGE_ROOT: root,
     OVERBRIDGE_SELF: `${process.execPath} ${CLI}`,
     OVERBRIDGE_NAME: "",
-    ZELLIJ: "",
-    ZELLIJ_CONFIG_DIR: join(tmp, "zellij-config"),
+    TMUX: "",
     XDG_CACHE_HOME: join(tmp, "cache"),
     GIT_AUTHOR_NAME: "t",
     GIT_AUTHOR_EMAIL: "t@t",
@@ -126,7 +125,7 @@ describe("icebox and thaw", () => {
   test("pauses a clean workspace: stops work, writes a handoff, keeps claims, closes the tab", async () => {
     ob(["new", "calm", "-r", "app"]);
     const before = readState().workspaces.calm!.repos;
-    const { deps, calls, stopped } = fakeDeps("TAB_ID  POSITION  NAME\n5  1  calm\n");
+    const { deps, calls, stopped } = fakeDeps("@5|||calm");
     const handoff = await icebox("calm", {}, deps);
     expect(stopped).toEqual({ apps: ["calm"], checks: ["calm"] });
     expect(existsSync(handoff)).toBe(true);
@@ -134,7 +133,7 @@ describe("icebox and thaw", () => {
     const w = readState().workspaces.calm!;
     expect(w.iceboxed?.handoff).toBe(handoff);
     expect(w.repos).toEqual(before);
-    expect(calls.some((c) => c[2] === "close-tab-by-id" && c[3] === "5")).toBe(true);
+    expect(calls.some((c) => c[1] === "kill-window" && c[3] === "@5")).toBe(true);
     await expect(icebox("calm", {}, fakeDeps("").deps)).rejects.toThrow("already iceboxed");
   });
 
@@ -175,7 +174,7 @@ describe("icebox and thaw", () => {
   });
 
   test("a thawed tab continues the conversation and reads the handoff", () => {
-    expect(newTabKdl("calm", ["ob"], { resume: true, prompt: THAW_PROMPT })).toContain('"--continue" "--" "/read-handoff"');
+    expect(workspaceTabSpec("calm", ["ob"], { resume: true, prompt: THAW_PROMPT }).main.command).toEqual(["ob", "claude", "calm", "--", "--continue", "--", "/read-handoff"]);
   });
 });
 
@@ -341,8 +340,7 @@ describe("asking for an iceboxed workspace's tab", () => {
     const { deps, calls } = fakeDeps("");
     showTab("calm", { prompt: "/pickup #3653", defaultPrompt: "/start-item 1" }, deps.mux);
     expect(isIceboxed(readState().workspaces.calm)).toBe(false);
-    const newTab = calls.find((c) => c[2] === "new-tab") ?? [];
-    const layout = readFileSync(newTab[newTab.indexOf("--layout") + 1] ?? "", "utf8");
+    const layout = (calls.find((c) => c[1] === "new-window") ?? []).join(" ");
     expect(layout).toContain(thawFirstMessage("/pickup #3653"));
     expect(layout).not.toContain("/start-item 1");
   });

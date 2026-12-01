@@ -11,7 +11,7 @@ import { claimSweep, MERGE_SWEEP_MS } from "../src/sweep-trigger";
 import { refreshTop } from "../src/top";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
-const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "ZELLIJ", "ZELLIJ_CONFIG_DIR", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
+const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
 const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
 let tmp: string;
 let root: string;
@@ -52,7 +52,7 @@ function setAgent(ws: string, state: AgentState) {
   writeFileSync(agentStateFile(ws), JSON.stringify({ state, at: Date.now() }));
 }
 
-/** Sweep deps that record refreshes and removals instead of calling `gh` or zellij. */
+/** Sweep deps that record refreshes and removals instead of calling `gh` or tmux. */
 function recordingDeps(now = Date.now()) {
   const refreshed: string[] = [];
   const removed: string[] = [];
@@ -79,8 +79,7 @@ beforeAll(() => {
     OVERBRIDGE_ROOT: root,
     OVERBRIDGE_SELF: `${process.execPath} ${CLI}`,
     OVERBRIDGE_NAME: "",
-    ZELLIJ: "",
-    ZELLIJ_CONFIG_DIR: join(tmp, "zellij-config"),
+    TMUX: "",
     XDG_CACHE_HOME: join(tmp, "cache"),
     GIT_AUTHOR_NAME: "t",
     GIT_AUTHOR_EMAIL: "t@t",

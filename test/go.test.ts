@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { go, pickGo } from "../src/go";
 import { focusClaude } from "../src/panes";
 import { withState } from "../src/state";
-import { zellijMux } from "../src/mux";
+import { tmuxMux } from "../src/mux";
 import type { RunResult } from "../src/util";
 
 const ok = (stdout = ""): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
@@ -41,60 +41,61 @@ describe("pickGo", () => {
   });
 });
 
-describe("zellij session", () => {
-  test("outside zellij, actions target the session by name; session commands do not", () => {
-    const calls: string[][] = [];
-    const mux = zellijMux((cmd) => (calls.push(cmd), ok()), { session: "s", env: {} });
-    mux.tabs();
-    mux.sessionExists("s");
-    expect(calls).toEqual([
-      ["zellij", "--session", "s", "action", "query-tab-names"],
-      ["zellij", "list-sessions", "--short", "--no-formatting"],
-    ]);
-  });
-  test("inside zellij, calls pass through unchanged", () => {
-    const calls: string[][] = [];
-    zellijMux((cmd) => (calls.push(cmd), ok()), { env: { ZELLIJ: "0" } }).tabs();
-    expect(calls).toEqual([["zellij", "action", "query-tab-names"]]);
+describe("tmux session", () => {
+  test("every call targets the session by name, inside or outside tmux", () => {
+    for (const env of [{}, { TMUX: "0" }]) {
+      const calls: string[][] = [];
+      const mux = tmuxMux((cmd) => (calls.push(cmd), ok()), { session: "s", env });
+      mux.tabs();
+      mux.sessionExists("s");
+      expect(calls.map((c) => c.slice(0, 4))).toEqual([
+        ["tmux", "list-windows", "-t", "=s"],
+        ["tmux", "has-session", "-t", "=s"],
+      ]);
+    }
   });
 });
 
-/** A fake zellij with `tabs` open, `current` focused and `panes` listed; `goes` is whether go-to-tab-name succeeds. */
-const fakeZellij = (tabs: string[], current: string | undefined, panes: object[] = [], goes = true) => {
+const SEP = "|||";
+
+/** A fake tmux with `tabs` open (window ids `@<index>`), `current` focused and `panes` listed; `goes` is whether select-window succeeds. */
+const fakeTmux = (tabs: string[], current: string | undefined, panes: { id: string; tab: string; title: string }[] = [], goes = true) => {
   const calls: string[][] = [];
 
   const exec = (cmd: string[]): RunResult => {
     calls.push(cmd);
-    const action = cmd[2];
+    const action = cmd[1];
 
-    if (action === "query-tab-names") return ok(tabs.join("\n"));
+    if (action === "list-windows") return ok(tabs.map((n, i) => `@${i}${SEP}${n}`).join("\n"));
 
-    if (action === "current-tab-info") return current === undefined ? failed() : ok(`name: ${current}\nposition: 0`);
+    if (action === "display-message") return current === undefined ? failed() : ok(current);
 
-    if (action === "list-panes") return ok(JSON.stringify(panes));
+    if (action === "list-panes") return ok(panes.map((p) => [p.id, p.tab, p.title, "0"].join(SEP)).join("\n"));
 
-    if (action === "go-to-tab-name") return goes ? ok() : failed("no such tab");
+    if (action === "select-window") return goes ? ok() : failed("no such tab");
 
     return ok();
   };
 
-  return { calls, exec, mux: zellijMux(exec, { env: { ZELLIJ: "0" } }), actions: () => calls.map((c) => c.slice(2).join(" ")) };
+  const actions = () => calls.map((c) => (c[1] === "select-window" || c[1] === "select-pane" ? `${c[1]} ${c[3]}` : c[1]!));
+
+  return { calls, exec, mux: tmuxMux(exec, { session: "s", env: { TMUX: "0" } }), actions };
 };
 
-const claudePane = (tab: string, id: number) => ({ id, is_plugin: false, exited: false, tab_name: tab, title: `${tab} · claude` });
+const claudePane = (tab: string, id: number) => ({ id: `%${id}`, tab, title: `${tab} · claude` });
 
 describe("focusClaude", () => {
   test("focuses the tab's claude pane", () => {
-    const z = fakeZellij([], undefined, [claudePane("a", 4), claudePane("b", 7)]);
+    const z = fakeTmux([], undefined, [claudePane("a", 4), claudePane("b", 7)]);
     expect(focusClaude("b", z.mux)).toBe(true);
-    expect(z.actions()).toEqual(["list-panes --json", "focus-pane-id terminal_7"]);
+    expect(z.actions()).toEqual(["list-panes", "select-window %7", "select-pane %7"]);
   });
   test("false, and no focus call, when the tab has none or the list is unreadable", () => {
-    const z = fakeZellij([], undefined, [claudePane("a", 4)]);
+    const z = fakeTmux([], undefined, [claudePane("a", 4)]);
     expect(focusClaude("b", z.mux)).toBe(false);
-    expect(z.actions()).toEqual(["list-panes --json"]);
-    const broken = (cmd: string[]) => (cmd[2] === "list-panes" ? ok("{nope") : z.exec(cmd));
-    expect(focusClaude("a", zellijMux(broken))).toBe(false);
+    expect(z.actions()).toEqual(["list-panes"]);
+    const broken = (cmd: string[]) => (cmd[1] === "list-panes" ? ok("{nope") : z.exec(cmd));
+    expect(focusClaude("a", tmuxMux(broken, { session: "s", env: { TMUX: "0" } }))).toBe(false);
   });
 });
 
@@ -115,12 +116,12 @@ describe("go", () => {
   });
 
   test("switches tab and lands on its claude pane", () => {
-    const z = fakeZellij(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "b", "a"], "a", [claudePane("b", 9)]);
+    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "b", "a"], "a", [claudePane("b", 9)]);
     expect(go("9", z.mux)).toBe("→ b");
-    expect(z.actions()).toEqual(["query-tab-names", "current-tab-info", "go-to-tab-name b", "list-panes --json", "focus-pane-id terminal_9"]);
+    expect(z.actions()).toEqual(["list-windows", "display-message", "list-windows", "select-window @8", "list-panes", "select-window %9", "select-pane %9"]);
   });
   test("numbers follow the sidebar: orchestration tabs first, then workspaces in tab order", () => {
-    const z = fakeZellij(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "b", "a"], "a");
+    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "b", "a"], "a");
     expect(go("1", z.mux)).toBe("→ @root");
     expect(go("2", z.mux)).toBe("→ @work");
     expect(go("5", z.mux)).toBe("→ @perf");
@@ -133,13 +134,13 @@ describe("go", () => {
     expect(go("prev", z.mux)).toBe("→ b");
   });
   test("the switch stands when the tab has no claude pane", () => {
-    const z = fakeZellij(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "a", "b"], "a");
+    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "a", "b"], "a");
     expect(go("b", z.mux)).toBe("→ b");
-    expect(z.actions()).toEqual(["query-tab-names", "current-tab-info", "go-to-tab-name b", "list-panes --json"]);
+    expect(z.actions()).toEqual(["list-windows", "display-message", "list-windows", "select-window @9", "list-panes"]);
   });
   test("a bad target or a failed switch is an error", () => {
-    expect(() => go("11", fakeZellij(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "a", "b"], "a").mux)).toThrow("no tab 11: 10 tabs");
-    expect(() => go("next", fakeZellij(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "a", "b"], undefined).mux)).toThrow("not on a tab");
-    expect(() => go("b", fakeZellij(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "a", "b"], "a", [], false).mux)).toThrow("could not switch to b: no such tab");
+    expect(() => go("11", fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "a", "b"], "a").mux)).toThrow("no tab 11: 10 tabs");
+    expect(() => go("next", fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "a", "b"], undefined).mux)).toThrow("not on a tab");
+    expect(() => go("b", fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "a", "b"], "a", [], false).mux)).toThrow("could not switch to b: no such tab");
   });
 });

@@ -15,10 +15,6 @@ export const procInfo = (o: Partial<ProcInfo> & { pid: number }): ProcInfo => ({
   ...o,
 });
 
-/** A zellij server for `session`, run from `exe`. */
-export const zellijServer = (pid: number, session: string, elapsedSeconds = 600, exe = "/opt/bin/zellij"): ProcInfo =>
-  procInfo({ pid, comm: "zellij", command: `${exe} --server /tmp/zellij-1/contract_version_1/${session}`, elapsedSeconds, env: {} });
-
 /** The tmux daemon overbridge starts for `session`. */
 export const tmuxServer = (pid: number, session: string): ProcInfo =>
   procInfo({ pid, comm: "tmux", command: `tmux -f /r/.overbridge/tmux.conf start-server ; source-file /r/.overbridge/layout.tmux ; attach-session -t =${session}`, env: {} });

@@ -281,7 +281,7 @@ export function freshRows(now: number, orgs: readonly string[]): WatchRows | und
 export function sendWatchTask(entry: WatchEntry, prompt: string, mux: Mux = defaultMux()): string {
   // outside a session openTab opens nothing and still says ok, so the task would be lost
   if (!mux.inSession()) {
-    throw new Error(`no ${mux.kind} session to open ${entry.ws} in`);
+    throw new Error(`no tmux session to open ${entry.ws} in`);
   }
 
   const w = readState().workspaces[entry.ws];

@@ -1,298 +1,110 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`generated layout two workspaces, one resuming 1`] = `
-"layout {
-  tab name="@root" focus=true {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="overbridge" cwd="/ws-root" size=60 borderless=true focus=true {
-        args "sidebar" "--ws" "@root"
-      }
-      pane split_direction="horizontal" {
-        pane name="@root · claude · frame top" command="overbridge" cwd="/ws-root" size=1 borderless=true close_on_exit=true {
-          args "frame-edge" "--side" "top" "--ws" "@root" "--kind" "claude" "--title" "@root · claude"
-        }
-        pane split_direction="vertical" {
-          pane name="@root · claude · frame left" command="overbridge" cwd="/ws-root" size=1 borderless=true close_on_exit=true {
-            args "frame-edge" "--side" "left" "--ws" "@root" "--kind" "claude" "--title" "@root · claude"
-          }
-          pane name="@root · claude" command="overbridge" cwd="/ws-root" borderless=true {
-            args "claude" "@root"
-          }
-          pane name="@root · claude · frame right" command="overbridge" cwd="/ws-root" size=1 borderless=true close_on_exit=true {
-            args "frame-edge" "--side" "right" "--ws" "@root" "--kind" "claude" "--title" "@root · claude"
-          }
-        }
-        pane name="@root · claude · frame bottom" command="overbridge" cwd="/ws-root" size=1 borderless=true close_on_exit=true {
-          args "frame-edge" "--side" "bottom" "--ws" "@root" "--kind" "claude" "--title" "@root · claude"
-        }
-      }
-    }
-  }
-  tab name="@work" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="overbridge" cwd="/ws-root" size=60 borderless=true focus=true {
-        args "sidebar" "--ws" "@work"
-      }
-      pane name="@work · worklist" command="overbridge" cwd="/ws-root" {
-        args "worklist"
-      }
-    }
-  }
-  tab name="@prs" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="overbridge" cwd="/ws-root" size=60 borderless=true focus=true {
-        args "sidebar" "--ws" "@prs"
-      }
-      pane name="@prs · prs" command="overbridge" cwd="/ws-root" {
-        args "prs"
-      }
-    }
-  }
-  tab name="@reviews" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="overbridge" cwd="/ws-root" size=60 borderless=true focus=true {
-        args "sidebar" "--ws" "@reviews"
-      }
-      pane name="@reviews · reviews" command="overbridge" cwd="/ws-root" {
-        args "reviews"
-      }
-    }
-  }
-  tab name="@perf" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="overbridge" cwd="/ws-root" size=60 borderless=true focus=true {
-        args "sidebar" "--ws" "@perf"
-      }
-      pane name="@perf · perf" command="overbridge" cwd="/ws-root" {
-        args "perf"
-      }
-    }
-  }
-  tab name="@checks" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="overbridge" cwd="/ws-root" size=60 borderless=true focus=true {
-        args "sidebar" "--ws" "@checks"
-      }
-      pane name="@checks · checks" command="overbridge" cwd="/ws-root" {
-        args "checks"
-      }
-    }
-  }
-  tab name="@frozen" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="overbridge" cwd="/ws-root" size=60 borderless=true focus=true {
-        args "sidebar" "--ws" "@frozen"
-      }
-      pane name="@frozen · frozen" command="overbridge" cwd="/ws-root" {
-        args "frozen"
-      }
-    }
-  }
-  tab name="@explore" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="overbridge" cwd="/ws-root" size=60 borderless=true focus=true {
-        args "sidebar" "--ws" "@explore"
-      }
-      pane name="@explore · explore" command="overbridge" cwd="/ws-root" {
-        args "explore"
-      }
-    }
-  }
-  tab name="ws1" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="overbridge" cwd="/ws-root/ws1" size=60 borderless=true focus=true {
-        args "sidebar" "--ws" "ws1"
-      }
-      pane split_direction="horizontal" {
-        pane name="top" command="overbridge" cwd="/ws-root/ws1" size=5 borderless=true {
-          args "top" "--ws" "ws1"
-        }
-        pane split_direction="horizontal" {
-          pane name="ws1 · claude · frame top" command="overbridge" cwd="/ws-root/ws1" size=1 borderless=true close_on_exit=true {
-            args "frame-edge" "--side" "top" "--ws" "ws1" "--kind" "claude" "--title" "ws1 · claude"
-          }
-          pane split_direction="vertical" {
-            pane name="ws1 · claude · frame left" command="overbridge" cwd="/ws-root/ws1" size=1 borderless=true close_on_exit=true {
-              args "frame-edge" "--side" "left" "--ws" "ws1" "--kind" "claude" "--title" "ws1 · claude"
-            }
-            pane name="ws1 · claude" command="overbridge" cwd="/ws-root/ws1" borderless=true {
-              args "claude" "ws1"
-            }
-            pane name="ws1 · claude · frame right" command="overbridge" cwd="/ws-root/ws1" size=1 borderless=true close_on_exit=true {
-              args "frame-edge" "--side" "right" "--ws" "ws1" "--kind" "claude" "--title" "ws1 · claude"
-            }
-          }
-          pane name="ws1 · claude · frame bottom" command="overbridge" cwd="/ws-root/ws1" size=1 borderless=true close_on_exit=true {
-            args "frame-edge" "--side" "bottom" "--ws" "ws1" "--kind" "claude" "--title" "ws1 · claude"
-          }
-        }
-      }
-    }
-  }
-  tab name="ws2" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="overbridge" cwd="/ws-root/ws2" size=60 borderless=true focus=true {
-        args "sidebar" "--ws" "ws2"
-      }
-      pane split_direction="horizontal" {
-        pane name="top" command="overbridge" cwd="/ws-root/ws2" size=5 borderless=true {
-          args "top" "--ws" "ws2"
-        }
-        pane split_direction="horizontal" {
-          pane name="ws2 · claude · frame top" command="overbridge" cwd="/ws-root/ws2" size=1 borderless=true close_on_exit=true {
-            args "frame-edge" "--side" "top" "--ws" "ws2" "--kind" "claude" "--title" "ws2 · claude"
-          }
-          pane split_direction="vertical" {
-            pane name="ws2 · claude · frame left" command="overbridge" cwd="/ws-root/ws2" size=1 borderless=true close_on_exit=true {
-              args "frame-edge" "--side" "left" "--ws" "ws2" "--kind" "claude" "--title" "ws2 · claude"
-            }
-            pane name="ws2 · claude" command="overbridge" cwd="/ws-root/ws2" borderless=true {
-              args "claude" "ws2" "--" "--continue"
-            }
-            pane name="ws2 · claude · frame right" command="overbridge" cwd="/ws-root/ws2" size=1 borderless=true close_on_exit=true {
-              args "frame-edge" "--side" "right" "--ws" "ws2" "--kind" "claude" "--title" "ws2 · claude"
-            }
-          }
-          pane name="ws2 · claude · frame bottom" command="overbridge" cwd="/ws-root/ws2" size=1 borderless=true close_on_exit=true {
-            args "frame-edge" "--side" "bottom" "--ws" "ws2" "--kind" "claude" "--title" "ws2 · claude"
-          }
-        }
-      }
-    }
-  }
-}
+""new-session" "-d" "-s" "s" "-n" "@root" "-c" "/ws-root" "overbridge claude @root"
+"select-pane" "-t" "s:0" "-T" "@root · claude"
+"set-option" "-p" "-t" "s:0" "pane-border-status" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:0" "-c" "/ws-root" "overbridge sidebar --ws @root"
+"select-pane" "-t" "s:0" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@work" "-c" "/ws-root" "overbridge worklist"
+"select-pane" "-t" "s:1" "-T" "@work · worklist"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:1" "-c" "/ws-root" "overbridge sidebar --ws @work"
+"select-pane" "-t" "s:1" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@prs" "-c" "/ws-root" "overbridge prs"
+"select-pane" "-t" "s:2" "-T" "@prs · prs"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:2" "-c" "/ws-root" "overbridge sidebar --ws @prs"
+"select-pane" "-t" "s:2" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@reviews" "-c" "/ws-root" "overbridge reviews"
+"select-pane" "-t" "s:3" "-T" "@reviews · reviews"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:3" "-c" "/ws-root" "overbridge sidebar --ws @reviews"
+"select-pane" "-t" "s:3" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@perf" "-c" "/ws-root" "overbridge perf"
+"select-pane" "-t" "s:4" "-T" "@perf · perf"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:4" "-c" "/ws-root" "overbridge sidebar --ws @perf"
+"select-pane" "-t" "s:4" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@checks" "-c" "/ws-root" "overbridge checks"
+"select-pane" "-t" "s:5" "-T" "@checks · checks"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:5" "-c" "/ws-root" "overbridge sidebar --ws @checks"
+"select-pane" "-t" "s:5" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@frozen" "-c" "/ws-root" "overbridge frozen"
+"select-pane" "-t" "s:6" "-T" "@frozen · frozen"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:6" "-c" "/ws-root" "overbridge sidebar --ws @frozen"
+"select-pane" "-t" "s:6" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@explore" "-c" "/ws-root" "overbridge explore"
+"select-pane" "-t" "s:7" "-T" "@explore · explore"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:7" "-c" "/ws-root" "overbridge sidebar --ws @explore"
+"select-pane" "-t" "s:7" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "ws1" "-c" "/ws-root/ws1" "overbridge claude ws1"
+"select-pane" "-t" "s:8" "-T" "ws1 · claude"
+"set-option" "-p" "-t" "s:8" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "s:8" "-c" "/ws-root/ws1" "overbridge diff --ws ws1 --follow"
+"select-pane" "-t" "s:8" "-T" "ws1 · diff"
+"set-option" "-p" "-t" "s:8" "pane-border-status" "top"
+"select-pane" "-t" "s:8" "-L"
+"split-window" "-f" "-b" "-v" "-l" "5" "-t" "s:8" "-c" "/ws-root/ws1" "overbridge top --ws ws1"
+"select-pane" "-t" "s:8" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:8" "-c" "/ws-root/ws1" "overbridge sidebar --ws ws1"
+"select-pane" "-t" "s:8" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "ws2" "-c" "/ws-root/ws2" "overbridge claude ws2 -- --continue"
+"select-pane" "-t" "s:9" "-T" "ws2 · claude"
+"set-option" "-p" "-t" "s:9" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "s:9" "-c" "/ws-root/ws2" "overbridge diff --ws ws2 --follow"
+"select-pane" "-t" "s:9" "-T" "ws2 · diff"
+"set-option" "-p" "-t" "s:9" "pane-border-status" "top"
+"select-pane" "-t" "s:9" "-L"
+"split-window" "-f" "-b" "-v" "-l" "5" "-t" "s:9" "-c" "/ws-root/ws2" "overbridge top --ws ws2"
+"select-pane" "-t" "s:9" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:9" "-c" "/ws-root/ws2" "overbridge sidebar --ws ws2"
+"select-pane" "-t" "s:9" "-T" "sidebar"
+"select-window" "-t" "s:0"
 "
 `;
 
 exports[`generated layout a wide sidebar and a self command with arguments 1`] = `
-"layout {
-  tab name="@root" focus=true {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="/usr/bin/bun" cwd="/ws-root" size=40 borderless=true focus=true {
-        args "/opt/overbridge/src/cli.ts" "sidebar" "--ws" "@root"
-      }
-      pane split_direction="horizontal" {
-        pane name="@root · claude · frame top" command="/usr/bin/bun" cwd="/ws-root" size=1 borderless=true close_on_exit=true {
-          args "/opt/overbridge/src/cli.ts" "frame-edge" "--side" "top" "--ws" "@root" "--kind" "claude" "--title" "@root · claude"
-        }
-        pane split_direction="vertical" {
-          pane name="@root · claude · frame left" command="/usr/bin/bun" cwd="/ws-root" size=1 borderless=true close_on_exit=true {
-            args "/opt/overbridge/src/cli.ts" "frame-edge" "--side" "left" "--ws" "@root" "--kind" "claude" "--title" "@root · claude"
-          }
-          pane name="@root · claude" command="/usr/bin/bun" cwd="/ws-root" borderless=true {
-            args "/opt/overbridge/src/cli.ts" "claude" "@root"
-          }
-          pane name="@root · claude · frame right" command="/usr/bin/bun" cwd="/ws-root" size=1 borderless=true close_on_exit=true {
-            args "/opt/overbridge/src/cli.ts" "frame-edge" "--side" "right" "--ws" "@root" "--kind" "claude" "--title" "@root · claude"
-          }
-        }
-        pane name="@root · claude · frame bottom" command="/usr/bin/bun" cwd="/ws-root" size=1 borderless=true close_on_exit=true {
-          args "/opt/overbridge/src/cli.ts" "frame-edge" "--side" "bottom" "--ws" "@root" "--kind" "claude" "--title" "@root · claude"
-        }
-      }
-    }
-  }
-  tab name="@work" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="/usr/bin/bun" cwd="/ws-root" size=40 borderless=true focus=true {
-        args "/opt/overbridge/src/cli.ts" "sidebar" "--ws" "@work"
-      }
-      pane name="@work · worklist" command="/usr/bin/bun" cwd="/ws-root" {
-        args "/opt/overbridge/src/cli.ts" "worklist"
-      }
-    }
-  }
-  tab name="@prs" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="/usr/bin/bun" cwd="/ws-root" size=40 borderless=true focus=true {
-        args "/opt/overbridge/src/cli.ts" "sidebar" "--ws" "@prs"
-      }
-      pane name="@prs · prs" command="/usr/bin/bun" cwd="/ws-root" {
-        args "/opt/overbridge/src/cli.ts" "prs"
-      }
-    }
-  }
-  tab name="@reviews" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="/usr/bin/bun" cwd="/ws-root" size=40 borderless=true focus=true {
-        args "/opt/overbridge/src/cli.ts" "sidebar" "--ws" "@reviews"
-      }
-      pane name="@reviews · reviews" command="/usr/bin/bun" cwd="/ws-root" {
-        args "/opt/overbridge/src/cli.ts" "reviews"
-      }
-    }
-  }
-  tab name="@perf" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="/usr/bin/bun" cwd="/ws-root" size=40 borderless=true focus=true {
-        args "/opt/overbridge/src/cli.ts" "sidebar" "--ws" "@perf"
-      }
-      pane name="@perf · perf" command="/usr/bin/bun" cwd="/ws-root" {
-        args "/opt/overbridge/src/cli.ts" "perf"
-      }
-    }
-  }
-  tab name="@checks" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="/usr/bin/bun" cwd="/ws-root" size=40 borderless=true focus=true {
-        args "/opt/overbridge/src/cli.ts" "sidebar" "--ws" "@checks"
-      }
-      pane name="@checks · checks" command="/usr/bin/bun" cwd="/ws-root" {
-        args "/opt/overbridge/src/cli.ts" "checks"
-      }
-    }
-  }
-  tab name="@frozen" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="/usr/bin/bun" cwd="/ws-root" size=40 borderless=true focus=true {
-        args "/opt/overbridge/src/cli.ts" "sidebar" "--ws" "@frozen"
-      }
-      pane name="@frozen · frozen" command="/usr/bin/bun" cwd="/ws-root" {
-        args "/opt/overbridge/src/cli.ts" "frozen"
-      }
-    }
-  }
-  tab name="@explore" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="/usr/bin/bun" cwd="/ws-root" size=40 borderless=true focus=true {
-        args "/opt/overbridge/src/cli.ts" "sidebar" "--ws" "@explore"
-      }
-      pane name="@explore · explore" command="/usr/bin/bun" cwd="/ws-root" {
-        args "/opt/overbridge/src/cli.ts" "explore"
-      }
-    }
-  }
-  tab name="ws1" {
-    pane split_direction="vertical" {
-      pane name="sidebar" command="/usr/bin/bun" cwd="/ws-root/ws1" size=40 borderless=true focus=true {
-        args "/opt/overbridge/src/cli.ts" "sidebar" "--ws" "ws1"
-      }
-      pane split_direction="horizontal" {
-        pane name="top" command="/usr/bin/bun" cwd="/ws-root/ws1" size=5 borderless=true {
-          args "/opt/overbridge/src/cli.ts" "top" "--ws" "ws1"
-        }
-        pane split_direction="horizontal" {
-          pane name="ws1 · claude · frame top" command="/usr/bin/bun" cwd="/ws-root/ws1" size=1 borderless=true close_on_exit=true {
-            args "/opt/overbridge/src/cli.ts" "frame-edge" "--side" "top" "--ws" "ws1" "--kind" "claude" "--title" "ws1 · claude"
-          }
-          pane split_direction="vertical" {
-            pane name="ws1 · claude · frame left" command="/usr/bin/bun" cwd="/ws-root/ws1" size=1 borderless=true close_on_exit=true {
-              args "/opt/overbridge/src/cli.ts" "frame-edge" "--side" "left" "--ws" "ws1" "--kind" "claude" "--title" "ws1 · claude"
-            }
-            pane name="ws1 · claude" command="/usr/bin/bun" cwd="/ws-root/ws1" borderless=true {
-              args "/opt/overbridge/src/cli.ts" "claude" "ws1"
-            }
-            pane name="ws1 · claude · frame right" command="/usr/bin/bun" cwd="/ws-root/ws1" size=1 borderless=true close_on_exit=true {
-              args "/opt/overbridge/src/cli.ts" "frame-edge" "--side" "right" "--ws" "ws1" "--kind" "claude" "--title" "ws1 · claude"
-            }
-          }
-          pane name="ws1 · claude · frame bottom" command="/usr/bin/bun" cwd="/ws-root/ws1" size=1 borderless=true close_on_exit=true {
-            args "/opt/overbridge/src/cli.ts" "frame-edge" "--side" "bottom" "--ws" "ws1" "--kind" "claude" "--title" "ws1 · claude"
-          }
-        }
-      }
-    }
-  }
-}
+""new-session" "-d" "-s" "s" "-n" "@root" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts claude @root"
+"select-pane" "-t" "s:0" "-T" "@root · claude"
+"set-option" "-p" "-t" "s:0" "pane-border-status" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:0" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws @root"
+"select-pane" "-t" "s:0" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@work" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts worklist"
+"select-pane" "-t" "s:1" "-T" "@work · worklist"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:1" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws @work"
+"select-pane" "-t" "s:1" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@prs" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts prs"
+"select-pane" "-t" "s:2" "-T" "@prs · prs"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:2" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws @prs"
+"select-pane" "-t" "s:2" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@reviews" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts reviews"
+"select-pane" "-t" "s:3" "-T" "@reviews · reviews"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:3" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws @reviews"
+"select-pane" "-t" "s:3" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@perf" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts perf"
+"select-pane" "-t" "s:4" "-T" "@perf · perf"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:4" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws @perf"
+"select-pane" "-t" "s:4" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@checks" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts checks"
+"select-pane" "-t" "s:5" "-T" "@checks · checks"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:5" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws @checks"
+"select-pane" "-t" "s:5" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@frozen" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts frozen"
+"select-pane" "-t" "s:6" "-T" "@frozen · frozen"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:6" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws @frozen"
+"select-pane" "-t" "s:6" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "@explore" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts explore"
+"select-pane" "-t" "s:7" "-T" "@explore · explore"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:7" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws @explore"
+"select-pane" "-t" "s:7" "-T" "sidebar"
+"new-window" "-d" "-t" "s:" "-n" "ws1" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts claude ws1"
+"select-pane" "-t" "s:8" "-T" "ws1 · claude"
+"set-option" "-p" "-t" "s:8" "pane-border-status" "top"
+"split-window" "-h" "-l" "50%" "-t" "s:8" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts diff --ws ws1 --follow"
+"select-pane" "-t" "s:8" "-T" "ws1 · diff"
+"set-option" "-p" "-t" "s:8" "pane-border-status" "top"
+"select-pane" "-t" "s:8" "-L"
+"split-window" "-f" "-b" "-v" "-l" "5" "-t" "s:8" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts top --ws ws1"
+"select-pane" "-t" "s:8" "-T" "top"
+"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:8" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws ws1"
+"select-pane" "-t" "s:8" "-T" "sidebar"
+"select-window" "-t" "s:0"
 "
 `;

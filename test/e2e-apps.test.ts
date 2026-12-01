@@ -18,7 +18,6 @@ const env = () => ({
   ...process.env,
   OVERBRIDGE_ROOT: root,
   OVERBRIDGE_NAME: "",
-  ZELLIJ_CONFIG_DIR: join(root, "zellij-config"),
   XDG_CACHE_HOME: join(tmp, "cache"),
   GIT_AUTHOR_NAME: "t",
   GIT_AUTHOR_EMAIL: "t@t",

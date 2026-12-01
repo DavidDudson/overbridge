@@ -27,7 +27,7 @@ export function sampleUsage(previous: UsageSnapshot | undefined): UsageSnapshot 
     procs,
     root: rootDir,
     serverPid: readServerPid(),
-    liveHost: live && liveHostOf({ procs, root: rootDir, session: live.session, liveKind: live.kind, liveReachable: live.reachable, isLiveExe: live.isLiveExe })?.pid,
+    liveHost: live && liveHostOf({ procs, root: rootDir, session: live.session })?.pid,
     known: new Set(Object.keys(read.state.workspaces)),
     subagents: (ws) => listSubagents(meta, ws, now),
     now,
