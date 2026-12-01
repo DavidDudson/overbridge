@@ -1,14 +1,16 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { type Mux, MuxKind, tmuxMux, zellijMux } from "./mux";
 import { metaDir } from "./paths";
-import { spawnCwd } from "./util";
 
 /** The session `overbridge up` last launched (from `launch.log`), and whether its multiplexer reaches it. */
 export interface LiveSession {
   kind: MuxKind;
   session: string;
-  reachable: boolean;
+  /** undefined when the check failed, which proves nothing either way. */
+  reachable: boolean | undefined;
+  /** Whether a server's executable is the one the CLI on PATH runs, so the server it reaches; undefined when unknown. */
+  isLiveExe?: (exe: string) => boolean;
 }
 
 /** The session `overbridge up` last launched, from the last line of `launch.log`: `<time> <kind> <session> <action> ...`. */
@@ -20,31 +22,41 @@ export function lastLaunch(text: string): { kind: MuxKind; session: string } | u
   return kind && session ? { kind, session } : undefined;
 }
 
-/** Whether `zellij list-sessions --no-formatting` lists `name` as running: an exited session it can resurrect says `EXITED`. */
-export const zellijListsRunning = (output: string, name: string): boolean => output.split("\n").some((l) => l.split(" ")[0] === name && !l.includes("EXITED"));
-
-/** Whether the zellij CLI reaches session `name`; undefined when `zellij list-sessions` fails, which proves nothing. */
-export function zellijRunning(name: string): boolean | undefined {
-  const r = Bun.spawnSync({ cmd: ["zellij", "list-sessions", "--no-formatting"], cwd: spawnCwd(), stdout: "pipe", stderr: "ignore" });
-
-  return r.exitCode === 0 ? zellijListsRunning(r.stdout.toString(), name) : undefined;
-}
-
 export const muxOf = (kind: MuxKind): Mux => (kind === MuxKind.Tmux ? tmuxMux() : zellijMux());
 
-/**
- * Whether `kind`'s CLI reaches `session`. A failed check counts as reachable: an unreachable live session makes every
- * server of its name a stray, so guessing wrong that way would end the session the user is in.
- */
-export const sessionReachable = (kind: MuxKind, session: string): boolean =>
-  kind === MuxKind.Zellij ? (zellijRunning(session) ?? true) : muxOf(kind).sessionExists(session);
+function realpathOf(path: string): string | undefined {
+  try {
+    return realpathSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/** A check that a server runs the same executable as `kind`'s CLI on PATH; undefined when the CLI is not found. */
+export function liveExeCheck(kind: MuxKind): ((exe: string) => boolean) | undefined {
+  const cli = Bun.which(kind);
+  const real = cli ? realpathOf(cli) : undefined;
+
+  if (!real) {
+    return undefined;
+  }
+
+  return (exe) => {
+    const path = exe.includes("/") ? exe : Bun.which(exe);
+
+    return path !== null && realpathOf(path) === real;
+  };
+}
+
+/** What `mux` knows of `session`: whether it reaches it, and which server executable is its own. */
+export const liveSessionOf = (mux: Mux, session: string): LiveSession => ({ kind: mux.kind, session, reachable: mux.sessionRunning(session), isLiveExe: liveExeCheck(mux.kind) });
 
 /** The live session from `launch.log`; undefined when none was launched. */
 export function liveFromLog(): LiveSession | undefined {
   try {
     const launch = lastLaunch(readFileSync(join(metaDir(), "launch.log"), "utf8"));
 
-    return launch && { ...launch, reachable: sessionReachable(launch.kind, launch.session) };
+    return launch && liveSessionOf(muxOf(launch.kind), launch.session);
   } catch {
     return undefined;
   }

@@ -89,11 +89,25 @@ export interface Mux {
   newPane(req: NewPane): boolean;
   /** Whether the named session is running. */
   sessionExists(name: string): boolean;
+  /** Whether the CLI reaches session `name` and it is running; undefined when the check itself failed. */
+  sessionRunning(name: string): boolean | undefined;
   killSession(name: string): void;
   /** The command that attaches to `name`. */
   attachCommand(name: string): string[];
   /** The command that creates the session `name` from the generated `layout` file and attaches to it. */
   createCommand(name: string, layout: string): string[];
+}
+
+/**
+ * Whether `zellij list-sessions --no-formatting` lists `name` as running. A session it can resurrect says `EXITED`
+ * after its name, so the marker is read only after the name.
+ */
+export function zellijListsRunning(output: string, name: string): boolean {
+  return output.split("\n").some((l) => {
+    const [first, ...rest] = l.split(" ");
+
+    return first === name && !rest.join(" ").includes("EXITED");
+  });
 }
 
 /** `run`, but a missing binary reads as a failed call, the same as running outside a session. */
@@ -233,6 +247,11 @@ export function zellijMux(exec: MuxExec = safeExec, opts: ZellijOptions = {}): M
       return act(...args).ok;
     },
     sessionExists: (name) => lines(exec(["zellij", "list-sessions", "--short", "--no-formatting"]).stdout).includes(name),
+    sessionRunning(name) {
+      const r = exec(["zellij", "list-sessions", "--no-formatting"]);
+
+      return r.ok ? zellijListsRunning(r.stdout, name) : undefined;
+    },
     killSession(name) {
       exec(["zellij", "kill-session", name]);
       exec(["zellij", "delete-session", "--force", name]);
@@ -362,6 +381,8 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
       return true;
     },
     sessionExists: (name) => tmux("has-session", "-t", `=${name}`).ok,
+    // has-session also fails with no server running, which means the session is not running either
+    sessionRunning: (name) => tmux("has-session", "-t", `=${name}`).ok,
     killSession: (name) => void tmux("kill-session", "-t", `=${name}`),
     attachCommand: (name) => ["tmux", "attach-session", "-t", `=${name}`],
     createCommand: (name, layout) => ["tmux", ...(opts.conf ? ["-f", opts.conf()] : []), "start-server", ";", "source-file", layout, ";", "attach-session", "-t", `=${name}`],

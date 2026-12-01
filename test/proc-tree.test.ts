@@ -38,6 +38,15 @@ describe("workspaceOwners", () => {
     expect(owners.get(7)).toBe("gone");
   });
 
+  test("a script that only mentions an overbridge command names no workspace", () => {
+    const procs = [
+      procInfo({ pid: 7, env: { OVERBRIDGE_ROOT: ROOT, OVERBRIDGE_NAME: "live" } }),
+      procInfo({ pid: 8, ppid: 7, comm: "sh", command: "sh -c sleep 9 # overbridge claude deleted", env: { OVERBRIDGE_ROOT: ROOT, OVERBRIDGE_NAME: "live" } }),
+    ];
+
+    expect(workspaceOwners(procs).get(8)).toBe("live");
+  });
+
   test("an empty OVERBRIDGE_NAME names no workspace", () => {
     const owners = workspaceOwners([procInfo({ pid: 7, env: { OVERBRIDGE_ROOT: ROOT, OVERBRIDGE_NAME: "" } }), procInfo({ pid: 8, ppid: 7 })]);
     expect(owners.size).toBe(0);
@@ -53,9 +62,22 @@ describe("strayHosts", () => {
     expect(strayHosts({ procs, root: ROOT, session, liveKind: MuxKind.Tmux, liveReachable: true }).map((h) => h.pid)).toEqual([10]);
   });
 
-  test("of two zellij servers for one session, the older is a stray while the live one is reachable", () => {
-    const procs = [zellijServer(10, session, 9000), ...zellijPanes(10), zellijServer(30, session, 60), ...zellijPanes(30)];
-    expect(strayHosts({ procs, root: ROOT, session, liveKind: MuxKind.Zellij, liveReachable: true }).map((h) => h.pid)).toEqual([10]);
+  describe("two zellij servers for one session", () => {
+    const procs = [zellijServer(10, session, 9000, "/old/zellij"), ...zellijPanes(10), zellijServer(30, session, 60, "/new/zellij"), ...zellijPanes(30)];
+
+    const stray = (isLiveExe: ((exe: string) => boolean) | undefined, liveReachable: boolean | undefined = true) =>
+      strayHosts({ procs, root: ROOT, session, liveKind: MuxKind.Zellij, liveReachable, isLiveExe }).map((h) => h.pid);
+
+    test("the one another zellij build started is a stray, whichever is older", () => {
+      expect(stray((exe) => exe === "/new/zellij")).toEqual([10]);
+      expect(stray((exe) => exe === "/old/zellij")).toEqual([30]);
+    });
+
+    test("none is a stray when the live one cannot be told apart, or the reachability check failed", () => {
+      expect(stray(undefined)).toEqual([]);
+      expect(stray(() => true)).toEqual([]);
+      expect(strayHosts({ procs, root: ROOT, session, liveKind: MuxKind.Zellij, liveReachable: undefined, isLiveExe: (exe) => exe === "/new/zellij" })).toEqual([]);
+    });
   });
 
   test("a zellij server its CLI cannot reach is a stray before up starts a new one", () => {

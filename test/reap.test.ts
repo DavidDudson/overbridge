@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { MuxKind } from "../src/mux";
 import type { MuxHost } from "../src/proc-tree";
-import { formatReap, reap, type ReapDeps, terminate } from "../src/reap";
-import { lastLaunch, zellijListsRunning } from "../src/live-session";
+import { formatReap, reap, reapCommand, type ReapDeps, terminate } from "../src/reap";
+import { lastLaunch } from "../src/live-session";
+import { zellijListsRunning } from "../src/mux";
 import { pidAlive } from "../src/proc";
 import { agent, procInfo, ROOT, tmuxServer, zellijServer } from "./helpers/proc-info";
 
@@ -82,7 +83,7 @@ describe("lastLaunch", () => {
 describe("formatReap", () => {
   test("says what it stopped, or that there was nothing", () => {
     expect(formatReap({ hosts: [], orphans: [] }, false)).toBe("nothing to reap");
-    expect(formatReap({ hosts: [{ pid: 10, kind: MuxKind.Zellij, session: "w", elapsedSeconds: 1 }], orphans: [{ ws: "g", pids: [5] }] }, true)).toBe(
+    expect(formatReap({ hosts: [{ pid: 10, kind: MuxKind.Zellij, session: "w", exe: "zellij", elapsedSeconds: 1 }], orphans: [{ ws: "g", pids: [5] }] }, true)).toBe(
       "would stop stray zellij session w (server pid 10)\nwould stop 1 process of gone workspace g (5)",
     );
   });
@@ -94,6 +95,17 @@ describe("zellijListsRunning", () => {
     expect(zellijListsRunning(out, "other")).toBe(true);
     expect(zellijListsRunning(out, "workspaces")).toBe(false);
     expect(zellijListsRunning(out, "work")).toBe(false);
+  });
+
+  test("reads the exited marker only after the name", () => {
+    expect(zellijListsRunning("work_EXITED [Created 2h ago]\n", "work_EXITED")).toBe(true);
+  });
+});
+
+describe("reapCommand", () => {
+  test("refuses an argument it does not know, before any pass", () => {
+    expect(reapCommand(["--dryrun"])).toBe(2);
+    expect(reapCommand(["--help"])).toBe(2);
   });
 });
 

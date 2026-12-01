@@ -2,7 +2,7 @@ import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { type MuxHost, ancestry, byPidOf, orphanProcs, strayHosts } from "./proc-tree";
 import { type Mux, MuxKind } from "./mux";
-import { liveFromLog, muxOf, sessionReachable } from "./live-session";
+import { liveFromLog, type LiveSession, liveSessionOf, muxOf } from "./live-session";
 import { metaDir, root, selfCommand, sessionName } from "./paths";
 import { listProcInfo, pidAlive, type ProcInfo } from "./proc";
 import { tryReadState } from "./state";
@@ -25,7 +25,7 @@ export interface ReapDeps {
   procs: () => ProcInfo[] | undefined;
   root: string;
   /** The live session, or undefined when none was ever launched: stray sessions are then left alone. */
-  live: () => { kind: MuxKind; session: string; reachable: boolean } | undefined;
+  live: () => LiveSession | undefined;
   /** Every workspace state lists; undefined when state cannot be read, which leaves orphans alone. */
   known: () => ReadonlySet<string> | undefined;
   folderExists: (ws: string) => boolean;
@@ -46,7 +46,7 @@ export function reap(deps: ReapDeps): ReapReport | undefined {
 
   const keep = new Set(ancestry(byPidOf(procs), deps.self).map((p) => p.pid));
   const live = deps.live();
-  const hosts = live ? strayHosts({ procs, root: deps.root, session: live.session, liveKind: live.kind, liveReachable: live.reachable }).filter((h) => !keep.has(h.pid)) : [];
+  const hosts = live ? strayHosts({ procs, root: deps.root, session: live.session, liveKind: live.kind, liveReachable: live.reachable, isLiveExe: live.isLiveExe }).filter((h) => !keep.has(h.pid)) : [];
   const known = deps.known();
   const orphans = known ? orphanProcs({ procs, root: deps.root, known, folderExists: deps.folderExists, keep }) : [];
 
@@ -125,6 +125,15 @@ export function formatReap(report: ReapReport, dryRun: boolean): string {
 
 /** `overbridge reap [--dry-run]`: end stray sessions and kill processes of gone workspaces. */
 export function reapCommand(args: readonly string[]): number {
+  const unknown = args.filter((a) => a !== "--dry-run");
+
+  // this command kills processes, so a typo or --help must not run it
+  if (unknown.length) {
+    console.error(`overbridge reap: unknown argument ${unknown.join(" ")}. Usage: overbridge reap [--dry-run]`);
+
+    return 2;
+  }
+
   const dryRun = args.includes("--dry-run");
 
   if (!dryRun && !loadRootLayers().reap) {
@@ -161,8 +170,8 @@ export function reapForUp(mux: Mux, session = sessionName()) {
     return;
   }
 
-  const reachable = sessionReachable(mux.kind, session);
-  const report = reap(defaultReapDeps({ live: () => ({ kind: mux.kind, session, reachable }) }));
+  const live = liveSessionOf(mux, session);
+  const report = reap(defaultReapDeps({ live: () => live }));
 
   if (report && (report.hosts.length || report.orphans.length)) {
     record(report);
