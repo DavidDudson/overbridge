@@ -101,6 +101,7 @@ Setup
   overbridge frozen                             iceboxed workspaces (the @frozen tab); t thaws the selected one
   overbridge explore [sync <repo>|shell <repo>] the @explore tab: pick a repo, then its apps, editor and a terminal on a
                                         checkout of its default branch; sync fast-forwards that checkout when clean
+  overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (v in the sidebar)
   overbridge perf                               performance pane (the @perf tab): dashboard, sessions, commands (v switches)
   overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
@@ -193,7 +194,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
   overbridge pr-checks [repo] [--pr n]          the PR's checks as gh pr checks --json name,state,bucket,link,
                                         from the server's shared PR read (falls back to gh with no server)
-  overbridge ci wait [repo] [--pr n]            block until the PR's checks finish (not the ci.gates ones, which wait on a
+  overbridge ci wait [repo] [--pr n]            (guard: only a watch-started run, or a PR the watch skips) block until the PR's checks finish (not the ci.gates ones, which wait on a
         [--gates re] [--interval s]             person); reruns infra-looking failures up to 2x per check; prints
         [--timeout s] [--no-rerun]              {green,failed:[{name,class,logTail}],gates}; exit 0 green, 1 not, 124 timeout
   overbridge ci rerun [repo] --check <name>     rerun one failed check, within the same 2-rerun budget
@@ -701,6 +702,12 @@ async function main(argv: string[]): Promise<number> {
       const { reviewCommand } = await import("./review-cmd");
 
       return reviewCommand(rest);
+    }
+
+    case "artifacts": {
+      const { artifactsCommand } = await import("./artifacts-cmd");
+
+      return artifactsCommand(rest);
     }
 
     case "ci": {

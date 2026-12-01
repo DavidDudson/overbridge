@@ -96,7 +96,7 @@ Otherwise (`watch` false, a stack or a split) do steps 10 and 11 below.
 
 ## 10. Wait for a green build
 
-Read `ci.md` now. After the push.
+Read `ci.md` now. After the push. Only for a stack, a split or a run the watch started; otherwise you stopped at the hand-off above.
 
 ## 11. Request Copilot and CodeRabbit, wait, then resolve feedback
 
@@ -119,7 +119,7 @@ Read `stacked.md` for a stacked PR (or when step 1 finds a stack), and `split.md
 
 The steps above own the rest (panel before push, drafts, template, gaps in chat only, green build confirmed on GitHub, `/steward` or `resolve-feedback`, no `/ship`, no ask on a repo you own, no to-do-list endings, stack and split checks). Also:
 
-- **Verify once per push** (step 3) and **wait for CI only with `overbridge ci wait`** (step 10).
+- **Verify once per push** (step 3) and **never wait on CI where the watch can take the PR**; where waiting is allowed (a stack, a split, a run the watch started) use only `overbridge ci wait` (step 10).
 - **Attribution**: end commits and PR bodies with exactly the attribution lines the session's instructions specify; add none if none are specified, never invent one, and always commit with the user's git identity.
 - **Never name a personal skill, agent or review tool in a PR body or title.** Describe outcomes, not tooling.
 - **Never mention manual testing** in a PR title, body or comment.

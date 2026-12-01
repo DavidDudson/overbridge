@@ -89,11 +89,12 @@ is `gh stack sync`). Skip it when `git log --oneline HEAD..origin/<default>` is 
 Run `resolve-feedback` on the PR. It also confirms mergeability and CI. If the PR has no review
 comments it stops after a short note, which is fine.
 
-## 6. Watch CI
+## 6. CI
 
-Anything pushed in steps 4 and 5 starts CI again. Watch it as `ship-pr` step 10 does: poll the checks,
-read each failure's log, fix what this branch caused, push, and watch again. Do not report done on a
-red or still-running build.
+Anything pushed in steps 4 and 5 starts CI again. Try `overbridge ci wait` as `ship-pr` step 10 does; the guard allows it only in a run the watch started or for a PR the watch will not
+take (a stack, a PR you did not open). If it refuses, the watch has this PR: stop once everything is pushed and say CI is left to the watch.
+Where it ran, read each failure's
+log, fix what this branch caused, push, wait again. Never report a build green you did not see green.
 
 ## 7. Report
 

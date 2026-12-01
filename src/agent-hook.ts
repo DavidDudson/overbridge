@@ -12,6 +12,7 @@ import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type S
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
 import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
 import { notifyRefresh } from "./server-net";
+import { recordWatchTurn } from "./watch-turn";
 
 /**
  * Claude Code hook that records what a workspace's agent is doing, for the sidebar glyphs.
@@ -49,6 +50,7 @@ type HookInput = HookPayload & {
   notification_type?: string;
   message?: string;
   agent_id?: string;
+  prompt?: string;
 };
 
 /**
@@ -333,6 +335,13 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       if (event === "UserPromptSubmit") snapshotTurn(meta, ws);
     } catch {
       // best effort: without it the turn view says no turn was recorded
+    }
+
+    try {
+      // whether the watch started this turn: the guard lets only such a run wait on CI
+      if (event === "UserPromptSubmit" && workspace) recordWatchTurn(meta, ws, input.prompt);
+    } catch {
+      // best effort: without it the guard denies `ci wait`
     }
 
     try {

@@ -358,8 +358,10 @@ access to other workspaces and direct branch switching. Do not try to work aroun
 - When overbridge watches the PR (\`overbridge ship prepare\` prints \`"watch": true\`: one claimed branch, no stack),
   stop once the PR is open and everything is pushed, without waiting for CI or reviews. The watch removes this
   workspace once it has idled for the root \`watch.idle-minutes\` (10 by default), and brings it back with
-  \`--continue\` and a task when a review bot comments, a conflict appears or CI fails. A skill run that the watch
-  started, such as \`/resolve-feedback\`, still waits for its own CI as the skill says.
+  \`--continue\` and a task when a review bot comments, a conflict appears or CI fails.
+- Never wait on CI: no \`overbridge ci wait\`, \`gh pr checks --watch\`, \`gh run watch\` or poll loop. The guard refuses them. Push, then
+  stop and let the watch take the PR. Only a task the watch typed (\`overbridge watch:\` in it, such as \`/resolve-feedback\`), or a PR
+  the watch will not take (a stack, several claimed branches, a PR you did not open), may wait with \`overbridge ci wait\`.
 ${devShells}
 ## GitHub repos
 

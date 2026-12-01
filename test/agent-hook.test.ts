@@ -169,6 +169,16 @@ describe("overbridge hook", () => {
     expect(stateOf("w1").state).toBe("busy");
   });
 
+  test("a prompt the watch typed marks the turn, and the next prompt clears it", () => {
+    const send = (prompt: string) => hook(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt }), "w1");
+    const marker = join(meta, "agent", "w1.watch-turn");
+
+    send("/resolve-feedback https://github.com/o/r/pull/1 (overbridge watch: review)");
+    expect(existsSync(marker)).toBe(true);
+    send("thanks");
+    expect(existsSync(marker)).toBe(false);
+  });
+
   const agyHook = (payload: JsonObject) => {
     const p = Bun.spawnSync({
       cmd: [process.execPath, CLI, "hook", "--agy"],

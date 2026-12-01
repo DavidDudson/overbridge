@@ -221,7 +221,7 @@ overbridge checkout app feat/login        # adds repo if missing, claims + switc
 overbridge checkout infra '#42'           # pick up a PR
 overbridge pr                              # record PRs for claimed branches
 overbridge pr-checks                       # the PR's checks from the server's shared read, as gh pr checks --json
-overbridge ci wait app --pr 42             # block until the PR's checks finish; reruns infra flakes twice; JSON, exit 0 = green
+overbridge ci wait app --pr 42             # block until the PR's checks finish; JSON, exit 0 = green. The guard refuses it unless the watch started the run or will not take the PR
 overbridge status --all                    # claims, PRs, stacks; `from <branch>` marks a workspace re-bound from another claim
 overbridge release app
 overbridge shell app -- just test         # run a command in the repo's dev shell
@@ -324,7 +324,7 @@ Other steps the skills used to do by hand are commands too:
 - `overbridge stack verify [--fix] [--below a,b]` lines every branch below the head of a gh stack up with origin (`create`,
   `fast-forward` with `--fix`, `keep`, or a stop on `diverged`) and checks a push drops no origin commit, comparing patches.
   Exit 1 when a push would not be safe.
-- `overbridge ci wait` (above) replaces the poll loops: the guard denies a `for`/`while`/`until` loop over `gh pr|api|run`.
+- A workspace agent never waits on CI: it pushes, checks the PR is open and everything is pushed, then stops, and the watch takes the PR and brings the workspace back on a CI failure, a conflict or a review. The guard denies `overbridge ci wait`, `gh pr checks --watch`, `gh run watch` and a `for`/`while`/`until` loop over `gh pr|api|run`. Two cases may still use `ci wait`: a turn the watch started (the hook marks a prompt containing `overbridge watch:`, so `/resolve-feedback` or `/merge-main` fired by the watch waits for its own CI), and a PR the watch will not take (a stack, several claimed branches, `watch.enabled: false`, an owner outside `github-orgs`, a PR you did not open). The watch-turn marker is Claude only: agy's hook payload carries no prompt.
 
 ### Skill extensions
 
@@ -744,7 +744,7 @@ out, so move it up if it has to run.
 | `review.exclude` | `[]` | personas to skip, applied after selection |
 | `review.local-dir` | `.overbridge/personas` | repo-local personas, relative to the repo root |
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` on the committed branch and applies its fixes before it pushes and opens the PR. `false` skips that step |
-| `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). `overbridge ci wait` reports them but does not wait on them |
+| `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). `overbridge ci wait` (where allowed) reports them but does not wait on them |
 | `ide` | `$OVERBRIDGE_IDE`, then `$EDITOR` | `vscode`, `zed`, `webstorm` or `none`; the top panel's editor button opens the workspace folder. Unset or `none`, the button runs `$OVERBRIDGE_IDE` (an ide name or a command) or else `$EDITOR`; set those per user, not in the repo file. GUI editors only, as it is launched detached. The ide also sets the links agents write for file references (see [File links](#file-links)) |
 | `ide.link` | per ide | the editor link for a file reference, with `{path}` (absolute), `{line}`, `{relpath}`, `{owner}`, `{repo}` and `{sha}`; it needs `{path}` or `{relpath}`. Defaults: `zed://file{path}:{line}`, `vscode://file{path}:{line}`, `webstorm://open?file={path}&line={line}`, none for `none`. `{path}` already starts with `/` |
 | `ide.github` | `true` | add a GitHub permalink, `[↗](https://github.com/{owner}/{repo}/blob/{sha}/{relpath}#L{line})`, after the editor link |
@@ -1075,6 +1075,23 @@ stack layers, and the work items, all read from the claims and the top-panel cac
 outlive the workspace (a removal snapshots them, and the merge time comes from `gh pr view`, best effort). The format is versioned and
 documented in [docs/stats-export.md](docs/stats-export.md); within a version it only gains fields. The store sits behind the `HistoryStore` interface in `src/history.ts`, so a long-running server can take it over.
 `overbridge serve` keeps the default file current unless the root `config.yml` sets `perf: {live-export: false}`. It exports offline at most once a minute after the history changes, and reads `gh` once an hour. `.overbridge/export/status.json` records when the file was written and whether the last attempt failed. See "Live export" in [docs/stats-export.md](docs/stats-export.md).
+
+### Artifacts
+
+`overbridge artifacts` lists and shows what a workspace writes for the user besides code. Nothing needs registering for most of it: `src/artifacts.ts` scans the places the agent already writes, per workspace.
+
+| kind | found in |
+| --- | --- |
+| `plan` | plan-mode plans (`.overbridge-plans/` in the agent's folder and each worktree; `@root`'s are in `<meta>/orchestration/plans`) |
+| `handoff` | `<ws>/.overbridge/handoffs/` |
+| `review` | a mob-review scratch folder (`plan.json` beside `aggregate.json`) in the workspace's `TMPDIR`, shown as a report |
+| `check` | the last 10 `overbridge check` runs of the past week, from history |
+| `test-plan`, `pr-body`, `scratch` | `.md`/`.txt` files in `TMPDIR` (a name with `test-plan`, `handoff` or `pr-body` picks the kind), and content registered with `artifacts add` into `<meta>/artifacts/<ws>/` |
+
+- `overbridge artifacts ls [--ws name | --all] [--kind k] [--json]`: id, age, kind, source and title, newest first (the current workspace by default).
+- `overbridge artifacts view <id> [--raw]`: the artifact rendered for the terminal; `<ws>:<id>` reaches another workspace's.
+- `overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title t] [file|-]`: register content that has no file of its own (the `ship-pr` skill registers each PR body). A title with no heading in the text is added as one.
+- `overbridge artifacts viewer [--ws name | --all]`: the overlay a sidebar's `v` opens: a list on the left, the chosen artifact rendered on the right. `j/k`, space/`b` and the wheel scroll, `n/p` pick another, `w` flips between this workspace and all of them, `r` refreshes, `q` closes. On an orchestration tab `v` opens it over every workspace.
 
 ### Tab sidebar
 
