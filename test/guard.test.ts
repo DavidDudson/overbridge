@@ -248,6 +248,9 @@ describe("ci wait", () => {
     "FOO=1 overbridge ci wait app --pr 7",
     "timeout 3000 overbridge ci wait app --pr 7",
     "nohup overbridge ci wait app --pr 7",
+    "command overbridge ci wait app --pr 7",
+    "timeout -k 5 300 overbridge ci wait app --pr 7",
+    'sh -c "overbridge ci wait app --pr 7"',
   ];
 
   test.each(waits)("denies %s and points at the watch", (cmd) => {
@@ -265,6 +268,20 @@ describe("ci wait", () => {
     const reason = check(bash("while true; do gh pr checks 7; sleep 30; done"), { ...ctx, ciWaitAllowed: () => true });
 
     expect(reason).toContain("do not poll GitHub");
+  });
+
+  test("a quoted mention is not a command", () => {
+    expect(check(bash("git commit -m 'note; overbridge ci wait app --pr 7'"), ctx)).toBeUndefined();
+  });
+
+  test("the guard asks about the PR the command names", () => {
+    const seen: (number | undefined)[] = [];
+    const ask = (pr?: number) => (seen.push(pr), true);
+
+    check(bash("overbridge ci wait app --pr 7"), { ...ctx, ciWaitAllowed: ask });
+    check(bash("overbridge ci wait app --pr=9"), { ...ctx, ciWaitAllowed: ask });
+    check(bash("overbridge ci wait app"), { ...ctx, ciWaitAllowed: ask });
+    expect(seen).toEqual([7, 9, undefined]);
   });
 
   test("a one-shot read and a rerun stay allowed", () => {

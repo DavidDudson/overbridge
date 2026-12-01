@@ -23,8 +23,8 @@ import { ciWaitAllowed } from "./watch-scope";
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
 export type HookInput = { cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
 
-/** `extra` is the root config's `guard` block: more paths to read and more commands to block. `ciWaitAllowed` unset means a CI wait is denied. */
-export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; ciWaitAllowed?: () => boolean; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean };
+/** `extra` is the root config's `guard` block: more paths to read and more commands to block. `ciWaitAllowed` (given the command's `--pr`) unset means a CI wait is denied. */
+export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; ciWaitAllowed?: (pr?: number) => boolean; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean };
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS"]);
@@ -53,15 +53,24 @@ const AGY_BASH_RULES: [RegExp, string][] = [
 const CI_WAIT_REASON =
   "do not wait on CI in a workspace: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR. It brings this workspace back when CI fails, a conflict appears or a review bot comments. `overbridge pr-checks` reads the checks once";
 
-// env assignments, `env`, `time`, `nohup` and `timeout <n>` may precede the program; `gh` may take `-R`/`--repo` first
-const WRAP = String.raw`(?:(?:\w+=\S*|env|time|nohup|timeout\s+\S+)\s+)*`;
-const GH = String.raw`gh(?:\s+(?:-R|--repo)[=\s]\S+)?\s+`;
+/** A command that blocks on CI, found with the quote-aware parser (wrappers such as `timeout`, `command` and `sh -c` unwrapped). `pr` is its `--pr` target. */
+function ciWaiter(cmd: string): { pr?: number } | undefined {
+  for (const inv of commandInvocations(cmd)) {
+    // `gh -R o/r pr checks`: drop the repo flag and its value
+    const words = inv.args.filter((a, i) => !(a === "-R" || a === "--repo" || inv.args[i - 1] === "-R" || inv.args[i - 1] === "--repo" || a.startsWith("--repo=")));
+    const prFlag = inv.args.findIndex((a) => a === "--pr" || a.startsWith("--pr="));
+    const prText = prFlag < 0 ? undefined : inv.args[prFlag]!.includes("=") ? inv.args[prFlag]!.split("=")[1] : inv.args[prFlag + 1];
+    const pr = prText && /^\d+$/.test(prText) ? Number(prText) : undefined;
 
-const CI_WAIT_RULES: RegExp[] = [
-  new RegExp(CMD + WRAP + String.raw`(?:overbridge|ws)\s+ci\s+wait\b`),
-  new RegExp(CMD + WRAP + GH + String.raw`pr\s+checks\b[^;&|\n]*\s--watch\b`),
-  new RegExp(CMD + WRAP + GH + String.raw`run\s+watch\b`),
-];
+    const isCiWait = (inv.program === "overbridge" || inv.program === "ws") && words[0] === "ci" && words[1] === "wait";
+    const isChecksWatch = inv.program === "gh" && words[0] === "pr" && words[1] === "checks" && words.includes("--watch");
+    const isRunWatch = inv.program === "gh" && words[0] === "run" && words[1] === "watch";
+
+    if (isCiWait || isChecksWatch || isRunWatch) return { pr };
+  }
+
+  return undefined;
+}
 
 const BASH_RULES: [RegExp, string][] = [
   [new RegExp(GIT + String.raw`switch\b`), "branch changes go through `overbridge checkout <repo> <branch|#pr>`, not `git switch`"],
@@ -203,7 +212,9 @@ const GH_WRITES: [RegExp, string][] = [
 function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope): string | undefined {
   for (const [re, reason] of BASH_RULES) if (re.test(cmd)) return reason;
 
-  if (CI_WAIT_RULES.some((re) => re.test(cmd)) && !ctx.ciWaitAllowed?.()) return CI_WAIT_REASON;
+  const waiter = ciWaiter(cmd);
+
+  if (waiter && !ctx.ciWaitAllowed?.(waiter.pr)) return CI_WAIT_REASON;
 
   if (ctx.review) for (const [re, reason] of GH_WRITES) if (re.test(cmd)) return reason;
 
@@ -305,5 +316,5 @@ export function guardReason(input: HookInput, env: Record<string, string | undef
   }
 
   // a config.yml that can't be read throws, and guardMain's catch blocks: the guard fails closed
-  return check(input, { root: root(), ws, home: homedir(), extra: loadRootLayers().guard, agent, review: tryReview(ws), ciWaitAllowed: () => ciWaitAllowed(ws) });
+  return check(input, { root: root(), ws, home: homedir(), extra: loadRootLayers().guard, agent, review: tryReview(ws), ciWaitAllowed: (pr) => ciWaitAllowed(ws, pr) });
 }
