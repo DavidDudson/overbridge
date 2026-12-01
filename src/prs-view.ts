@@ -1,23 +1,64 @@
 import { alternate } from "./anim";
 import { Action, Keyset, legendOf } from "./keys";
-import { ciLook, conflictLook, HEALTH_LOOK, healthOf } from "./pr-look";
+import { ACTION_KEY, actionsOf, needsMe, nextOf, sectionsOf, Stage, STAGE_LOOK, stageOf } from "./pr-stage";
 import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
 import { silencedTitle } from "./silence";
 import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";
-import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse } from "./term";
+import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse, textWidth } from "./term";
 
 /** How one PR list draws itself. `order` is the rows in cursor order, which is how the pane indexes them. */
 export interface PrView {
   order(rows: readonly PrRow[]): readonly PrRow[];
+  /** The scroll offset that keeps row `selected` on screen, when the view draws lines that are not rows (section headers). */
+  scroll?(rows: readonly PrRow[], selected: number, offset: number, body: number): number;
   render(rows: readonly PrRow[], ui: ViewState): string[];
   /** Whether anything on screen moves, so the pane redraws on a short tick. */
   animated(rows: readonly PrRow[]): boolean;
 }
 
+const NEXT_WIDTH = 16;
+
 const EMPTY = "no open PRs of yours";
 const LEGEND = legendOf(Keyset.prs, { [Action.Enter]: "" });
 
 const isConflict = (r: PrRow) => r.mergeable === "CONFLICTING";
+
+/** One screen line of the list: a section header, or the PR at `row` of the ordered rows. */
+type Line = { header: Stage; count: number } | { row: number };
+
+/** The ordered rows as screen lines: a header before each stage's rows. */
+export function linesOf(rows: readonly PrRow[]): Line[] {
+  const out: Line[] = [];
+  let i = 0;
+
+  for (const s of sectionsOf(rows)) {
+    out.push({ header: s.stage, count: s.rows.length });
+
+    for (let n = 0; n < s.rows.length; n++) out.push({ row: i++ });
+  }
+
+  return out;
+}
+
+/** Cursor order: rows grouped by stage, each keeping the order the search gave. */
+const order = (rows: readonly PrRow[]): readonly PrRow[] => sectionsOf(rows).flatMap((s) => s.rows);
+
+/** The line offset that keeps the selected row, and its section header when it is the first, in the `body` lines. */
+function scroll(rows: readonly PrRow[], selected: number, offset: number, body: number): number {
+  const lines = linesOf(rows);
+  const at = lines.findIndex((l) => "row" in l && l.row === selected);
+
+  if (at < 0) return 0;
+  const first = lines[at - 1] && "header" in lines[at - 1]!;
+  const top = first ? at - 1 : at;
+  let next = offset;
+
+  if (top < next) next = top;
+
+  if (at >= next + body) next = at - body + 1;
+
+  return Math.max(0, Math.min(next, Math.max(0, lines.length - body)));
+}
 
 /** Review decision as one glyph: approved, changes requested, review still required, or nothing required. */
 export function decisionIcon(decision: string | undefined): string {
@@ -37,48 +78,58 @@ export function botIcon(bots: readonly ReviewerStatus[] | undefined, name: Revie
   return b ? REVIEWER_LOOK[b.state].icon : "·";
 }
 
-/** The merge-state glyph; a conflict pulses between two glyphs of one width, so the row never reflows. */
-function mergeIcon(r: PrRow, now: number): string {
-  if (!isConflict(r)) return conflictLook(r.mergeable).icon;
-  const look = HEALTH_LOOK.conflict;
+/** The footer legend: the keys that act on the selected row first, then the movement keys. */
+export function legendFor(row: PrRow | undefined): string {
+  const keys = row && !row.merged ? actionsOf(row).map((a) => `${ACTION_KEY[a].key} ${ACTION_KEY[a].word}`) : [];
 
-  return alternate(look.icon, look.alt, now);
+  return [...keys, LEGEND].join("   ");
 }
 
-/** The My PRs panel as screen rows. Pure, so it is snapshot-tested. */
+/** The My PRs panel as screen rows: PRs in sections by stage, each with what to do next. Pure, so it is snapshot-tested. */
 function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, silenced = new Set() }: ViewState): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - CHROME);
-  const head = `${cell("repo", 22)} ${cell("#", 5)} ${cell("mrg", 3)} ${cell("ci", 2)} ${cell("rev", 3)} ${cell("cop", 3)} ${cell("rab", 3)} ${cell("age", 4)} title`;
+  const head = `${cell("repo", 20)} ${cell("#", 5)} ${cell("cop", 3)} ${cell("rab", 3)} ${cell("age", 4)} ${cell("next", NEXT_WIDTH)} title`;
   const out: string[] = [boxTop("My PRs", width), boxRow(dim(fit(head, inner)))];
-  const visible = rows.slice(offset, offset + body);
+  const visible = linesOf(rows).slice(offset, offset + body);
 
-  for (const [i, r] of visible.entries()) {
-    const line = [
-      cell(r.repo.slice(0, 22), 22),
-      cell(String(r.number), 5),
-      cell(mergeIcon(r, now), 3),
-      cell(ciLook(r.ci).icon, 2),
-      cell(decisionIcon(r.decision), 3),
-      cell(botIcon(r.bots, "Copilot"), 3),
-      cell(botIcon(r.bots, "CodeRabbit"), 3),
-      cell(age(r.updatedAt, now), 4),
-      silencedTitle(r.title, silenced.has(r.url)),
-    ].join(" ");
+  for (const line of visible) {
+    if ("header" in line) {
+      const look = STAGE_LOOK[line.header];
+      const icon = line.header === Stage.Conflict ? alternate(look.icon, look.alt ?? look.icon, now) : look.icon;
+      const text = fit(`${icon} ${look.title} (${line.count})`, inner);
 
-    const text = fit(line, inner);
-    const color = HEALTH_LOOK[healthOf(r)].color;
+      out.push(boxRow(line.header === Stage.Merged ? dim(text) : bold(colorize(text, look.color))));
+      continue;
+    }
 
-    out.push(boxRow(offset + i === selected ? inverse(text) : r.draft || silenced.has(r.url) ? dim(text) : color === "red" ? colorize(text, "red") : text));
+    const r = rows[line.row]!;
+    const isSelected = line.row === selected;
+    const quiet = r.draft || r.merged === true || silenced.has(r.url);
+    const nextCell = cell(nextOf(r), NEXT_WIDTH);
+
+    // widths are measured on plain text, so the colour goes on after each cell is fitted
+    const before = [cell(r.repo.slice(0, 20), 20), cell(String(r.number), 5), cell(botIcon(r.bots, "Copilot"), 3), cell(botIcon(r.bots, "CodeRabbit"), 3), cell(age(r.updatedAt, now), 4)].join(" ");
+    const titleWidth = Math.max(0, inner - textWidth(before) - NEXT_WIDTH - 2);
+    const title = fit(silencedTitle(r.title, silenced.has(r.url)), titleWidth);
+    const draw = (nextText: string) => `${before} ${nextText} ${title}`;
+
+    // the next step is coloured when it is mine to take; a selected or quiet row is drawn as one piece
+    if (isSelected) out.push(boxRow(inverse(draw(nextCell))));
+    else if (quiet) out.push(boxRow(dim(draw(nextCell))));
+    else out.push(boxRow(draw(needsMe(r) ? bold(colorize(nextCell, STAGE_LOOK[stageOf(r)].color)) : dim(nextCell))));
   }
 
   for (let i = visible.length; i < body; i++) out.push(boxRow(rows.length === 0 && i === 0 ? dim(fit(EMPTY, inner)) : fit("", inner)));
-  out.push(boxRow(message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(LEGEND, inner))));
-  const conflicts = rows.filter(isConflict).length;
+  out.push(boxRow(message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legendFor(rows[selected]), inner))));
+  const open = rows.filter((r) => !r.merged);
+  const conflicts = open.filter(isConflict).length;
+  const mine = open.filter(needsMe).length;
+  const parts = [`${open.length} open`, ...(mine > 0 ? [`${mine} need you`] : []), ...(conflicts > 0 ? [`${conflicts} conflicting`] : [])];
 
-  out.push(boxBottom(width, conflicts > 0 ? `${rows.length} open · ${conflicts} conflicting` : `${rows.length} open`, conflicts > 0 ? "red" : "yellow"));
+  out.push(boxBottom(width, parts.join(" · "), conflicts > 0 ? "red" : "yellow"));
 
   return out;
 }
 
-export const prsView: PrView = { order: (rows) => rows, render, animated: (rows) => rows.some(isConflict) };
+export const prsView: PrView = { order, scroll, render, animated: (rows) => rows.some(isConflict) };

@@ -1196,6 +1196,16 @@ Pane-only keys: `K`/`J`/`T`/`B` reorder a waiting check, `w` cycles the `@perf` 
 
 Two more orchestration tabs list GitHub PRs through `gh search`: `@prs` (open PRs you opened) and `@reviews` (open PRs
 waiting for your review). `j`/`k` move, `o` opens the PR in a browser, `r` refreshes (every minute otherwise).
+
+`@prs` splits your PRs into sections by stage, most urgent first: Conflicting, Checks failing, Changes requested (a review, or
+unresolved threads opened by people), Behind base, Draft, Checks running, Needs review, Ready to merge, Merge queue (in
+GitHub's queue or auto-merge on) and Merged (the last day). Each row's `next` column says what to do: `fix conflicts`,
+`rerun or fix CI`, `reply to 2 threads`, `update branch`, `mark ready`, `wait: CI`, `request review`, `wait: reviewer`, `merge`.
+It is coloured when the step is yours and dim when you are waiting. The footer lists the keys the selected row allows:
+`m` merge (asks `y` to confirm; the repo's first allowed method: squash, merge, rebase), `y` mark ready, `u` update
+branch, `R` rerun the failed workflow runs, `A` turn auto-merge on (or off when it is on). A key a stage does not allow
+does nothing, so a draft or red PR cannot be merged from here. Each runs `overbridge prs act <action> <owner/repo#n>` in a
+child, so the pane keeps drawing, then re-reads the list. The sidebar card shows a count per stage (`💥1 ❌2 🟢1`) instead of an icon per PR.
 `github-orgs` in the root `config.yml` limits both to some owners, so each machine can differ:
 
 ```yaml

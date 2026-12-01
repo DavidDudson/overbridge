@@ -6,6 +6,7 @@ import { spinner } from "./anim";
 import { serverRefreshPrList } from "./server-client";
 import { mentionScanError, silencedSet, spawnMentionRefresh, toggleMessage } from "./silence-refresh";
 import { prsView } from "./prs-view";
+import { ACTION_KEY, actionsOf, PrAction } from "./pr-stage";
 import { DEFAULT_REVIEWS_SORT, reviewsView } from "./reviews-view";
 import { sortPrRows } from "./pr-sort";
 import { nextSort, type SortMode } from "./sort-mode";
@@ -19,6 +20,26 @@ export * from "./prlist-data";
 export { readPrs, readReviews, refreshPrList } from "./prlist-refresh";
 
 export const PRLIST_REFRESH_MS = 60_000;
+
+/** Runs `overbridge prs act <action> <repo#n>` in a child, so the pane keeps drawing while `gh` runs. Its message is the first line out. */
+export async function actInChild(action: PrAction, row: PrRow): Promise<{ ok: boolean; message: string }> {
+  const ref = `${row.repo}#${row.number}`;
+  const cmd = [...selfCommand(), "prs", "act", action, ref, ...(row.head ? ["--head", row.head] : [])];
+  const child = Bun.spawn({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const first = (code === 0 ? out : err || out).split("\n").find((l) => l.trim())?.trim();
+
+  return { ok: code === 0, message: first ?? `${action} exited with code ${code}` };
+}
+
+/** The key's panel action for `row` (`m`, `y`, `u`, `R`, `A`), when the row's stage allows it. */
+export function actionForKey(key: string, row: PrRow | undefined): PrAction | undefined {
+  if (!row || row.merged) return undefined;
+  const allowed = actionsOf(row);
+
+  // `A` is auto-merge on, or off when it is already on
+  return allowed.find((a) => ACTION_KEY[a].key === key);
+}
 
 export const SEARCH_FIELDS = "number,title,url,repository,author,isDraft,updatedAt";
 
@@ -102,9 +123,15 @@ export async function prListPane(kind: PrListKind) {
     selected = Math.min(selected, Math.max(0, rows.length - 1));
     const body = Math.max(1, height - CHROME);
 
-    if (selected < offset) offset = selected;
+    // a view that draws more lines than rows (section headers) scrolls by line
+    if (view.scroll) {
+      offset = view.scroll(rows, selected, offset, body);
+    } else {
+      if (selected < offset) offset = selected;
 
-    if (selected >= offset + body) offset = selected - body + 1;
+      if (selected >= offset + body) offset = selected - body + 1;
+    }
+
     process.stdout.write(frame(view.render(rows, { selected, offset, height, width, message: busy ? `${spinner(Date.now())} ${message}` : message, now: Date.now(), sort, silenced: silencedSet(rows) }), height, width));
   };
 
@@ -118,6 +145,26 @@ export async function prListPane(kind: PrListKind) {
   };
 
   let forceNext = false;
+  /** An action waiting for y/enter: a merge cannot be undone, so it asks first. */
+  /** What the last action said; it outlives the refresh that follows, until the next key. */
+  let note = "";
+  let confirming: { action: PrAction; row: PrRow } | undefined;
+
+  const act = (action: PrAction, row: PrRow) => {
+    if (busy) return;
+    busy = true;
+    message = `${ACTION_KEY[action].word} ${row.repo}#${row.number}…`;
+    draw();
+    void actInChild(action, row).then((result) => {
+      busy = false;
+      note = result.ok ? result.message : `error: ${result.message}`;
+      message = note;
+      draw();
+
+      // the change shows up in the list only after a full read
+      refresh(true);
+    });
+  };
 
   const refresh = (force = false) => {
     if (busy) {
@@ -133,7 +180,7 @@ export async function prListPane(kind: PrListKind) {
     draw();
     void refreshPrListAny(kind, { force }).then((result) => {
       installCache(readPrList(kind));
-      message = result.ok ? (cache.error ? `error: ${cache.error}` : mentionScanError()) : `error: ${result.error}`;
+      message = note || (result.ok ? (cache.error ? `error: ${cache.error}` : mentionScanError()) : `error: ${result.error}`);
       busy = false;
       message ||= spawnMentionRefresh();
       draw();
@@ -157,7 +204,28 @@ export async function prListPane(kind: PrListKind) {
   process.stdin.on("data", (data: string) => {
     for (const input of decodeInput(data)) {
       if (input.kind !== "key") continue;
+      note = "";
       const chosen = rowsOf()[selected];
+
+      if (confirming) {
+        const pending = confirming;
+        confirming = undefined;
+
+        if (input.key === "y" || input.key === "enter") act(pending.action, pending.row);
+        else message = "cancelled";
+        continue;
+      }
+
+      const panelAction = kind === "prs" ? actionForKey(input.key, chosen) : undefined;
+
+      if (panelAction) {
+        if (panelAction === PrAction.Merge) {
+          confirming = { action: panelAction, row: chosen! };
+          message = `merge ${chosen!.repo}#${chosen!.number}? y/enter to confirm, any other key cancels`;
+        } else act(panelAction, chosen!);
+        continue;
+      }
+
       const action = resolve(kind === "reviews" ? Keyset.reviews : Keyset.prs, input.key);
 
       if (action === Action.Quit) quit();

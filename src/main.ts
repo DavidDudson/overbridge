@@ -30,6 +30,8 @@ import { showTab, start, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prListPane, refreshPrList, type PrListKind } from "./prlist-run";
+import { isPrAction, runPanelAction, actionSucceeded } from "./pr-panel-actions";
+import { PrAction } from "./pr-stage";
 import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
 import { currentWorkspace, metaDir, silenceLegacyWarnings } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
@@ -518,6 +520,15 @@ async function main(argv: string[]): Promise<number> {
       if (rest[0] === "refresh" && (rest.length === 1 || (rest.length === 2 && rest[1] === "--force"))) {
         const cache = refreshPrList(kind, Date.now(), undefined, { force: rest[1] === "--force" });
         log(`${kind}: ${cache.rows.length} open PR(s)${cache.error ? `; ${cache.error}` : ""}`);
+      } else if (kind === "prs" && rest[0] === "act") {
+        const [, action, ref, flag, sha] = rest;
+
+        if (action === undefined || ref === undefined || !isPrAction(action) || (flag !== undefined && flag !== "--head")) throw new OverbridgeError(`usage: overbridge prs act <${Object.values(PrAction).join("|")}> <owner/repo#n> [--head <sha>]`);
+        const message = runPanelAction(action, ref, sha);
+
+        // a failed action exits non-zero with its message, so the pane shows it as an error
+        if (!actionSucceeded(message)) throw new OverbridgeError(message);
+        log(message);
       } else if (rest[0] !== undefined) {
         throw new OverbridgeError(`usage: overbridge ${kind} [refresh [--force]]`);
       } else {
