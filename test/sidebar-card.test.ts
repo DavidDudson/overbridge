@@ -81,7 +81,7 @@ describe("expanded card", () => {
 
   test("its height matches its lines and only the named tab expands", () => {
     expect(entryHeight(stacked, 0, 30, view)).toBe(entryLines(stacked, 0, true, 30, view).length);
-    expect(entryHeights([stacked, entry("b")], 34, view)[1]).toBe(2);
+    expect(entryHeights([stacked, entry("b")], 34, view)[1]).toBe(3); // two rows and the header of its lane
   });
 
   test("a card with no PR or calls says so", () => {

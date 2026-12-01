@@ -37,13 +37,13 @@ describe("sidebar order", () => {
     for (const mode of SORT_MODES) expect(sortEntries(list, mode)[0]!.tab).toBe("@root");
   });
   test("alphabetical", () => {
-    expect(names(sortEntries(list, "alpha"))).toEqual(["@root", "amy", "bob", "cat", "dan", "zed"]);
+    expect(names(sortEntries(list, "alpha"))).toEqual(["@root", "zed", "bob", "cat", "amy", "dan"]);
   });
-  test("status: faults, then agents that want you, then busy, then the rest", () => {
-    expect(names(sortEntries(list, "status"))).toEqual(["@root", "cat", "bob", "zed", "amy", "dan"]);
+  test("status: working first, then faults and agents that want you, then the stopped", () => {
+    expect(names(sortEntries(list, "status"))).toEqual(["@root", "zed", "cat", "bob", "amy", "dan"]);
   });
   test("age: longest in its state first, no time last", () => {
-    expect(names(sortEntries(list, "age"))).toEqual(["@root", "amy", "zed", "bob", "cat", "dan"]);
+    expect(names(sortEntries(list, "age"))).toEqual(["@root", "zed", "bob", "cat", "amy", "dan"]);
   });
   test("an entry with an error ranks with the faults", () => {
     expect(names(sortEntries([card("amy"), card("eve", { error: "x" })], "status"))).toEqual(["eve", "amy"]);

@@ -72,6 +72,37 @@ export const agentStateFile = (ws: string) => agentStatePath(metaDir(), ws);
 
 export { pidAlive };
 
+/** A `tooling` marker older than this is a hook that never saw the command end. */
+const TOOLING_MAX_MS = 10 * 60_000;
+
+export const toolingPath = (meta: string, ws: string) => join(meta, "agent", `${ws}.tooling`);
+
+/** Marks `ws` as running a Bash command that is not an `overbridge check`, or clears the mark. */
+export function setTooling(meta: string, ws: string, on: boolean): void {
+  const file = toolingPath(meta, ws);
+
+  if (!on) {
+    rmSync(file, { force: true });
+
+    return;
+  }
+
+  mkdirSync(join(meta, "agent"), { recursive: true });
+  writeFileSync(file, "");
+}
+
+/** Whether `ws` is running a command that is not a check right now. */
+export function readTooling(ws: string, now = Date.now()): boolean {
+  try {
+    return now - statSync(toolingPath(metaDir(), ws)).mtimeMs < TOOLING_MAX_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a Bash `command` is a check run through the queue. */
+export const isCheckCommand = (command: string): boolean => /\boverbridge\s+check\b/.test(command);
+
 /** A subagent marker older than this is a leak (its Stop never came) and no longer counts as running. */
 export const SUBAGENT_MAX_MS = 6 * 3600_000;
 
