@@ -1103,6 +1103,10 @@ tabs closed since are skipped, and a failed switch leaves it as it was. Switches
 (zellij keys, the tab bar, `overbridge next`, `overbridge go`) are not recorded.
 `p` jumps to the `@perf` tab (also `overbridge go perf`, or its number), where the legend lists it.
 
+Each workspace's top panel puts its usage in the top border after the task name: CPU, memory, processes and running
+subagents from the last sample, then the server's CPU and memory. `server down` means the last sample found no server,
+and `server not sampling` means there is no sample from the last 30 s, so the server is down or unreachable.
+
 **Procs** is a process view in the style of htop: one row per workspace with its process count, CPU share, a CPU meter
 and resident memory, plus rows for the orchestration tabs, the session's shared panes and the server. Two kinds of row
 are red and sit on top whatever the sort: a **stray** session (the live session does not reach it, so `overbridge reap`

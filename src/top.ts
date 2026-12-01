@@ -20,6 +20,9 @@ import { parseUnresolved, REVIEWER_LOOK, type ReviewerStatus, type ReviewerView,
 import { displayStacks, stackOf } from "./stack";
 import { restMergedHeads } from "./merge-rest";
 import { describeValue, errorMessage, run } from "./util";
+import { usageTitle } from "./proc-usage";
+import { freshUsage, readUsageCached } from "./usage-file";
+import { serverDisabled } from "./server-net";
 
 const safeStacks = (repo: string) => {
   try {
@@ -369,6 +372,8 @@ export interface TopSnapshot {
   headline?: string;
   /** The task name: the item's title without id or conventional prefix, else the workspace name. */
   title?: string;
+  /** The workspace's CPU, memory, processes and subagents and the server's, set into the top border after the task name. */
+  usage?: string;
   links: TopLink[];
   ide?: EditorIde;
   /** `$OVERBRIDGE_IDE`, else `$EDITOR`; used for the editor button when no `ide` is configured. */
@@ -943,6 +948,10 @@ export async function snapshotTop(ws: string, env: NodeJS.ProcessEnv = process.e
 
   const snapshot: TopSnapshot = { ws, dir: scope.dir, title: sidebarLabel(ws, cache), links: cache.links, apps };
 
+  if (!serverDisabled()) {
+    snapshot.usage = usageTitle(freshUsage(readUsageCached()), ws);
+  }
+
   if (scope.panes) snapshot.panes = scope.panes;
 
   if (cache.headline) snapshot.headline = cache.headline;
@@ -1308,7 +1317,8 @@ export function layoutTop(snap: TopSnapshot, width: number, height = 0): Frame {
 
   // inside the frame: one row down for the top border, two columns across for the border and padding
   const shifted = placed.map((p) => ({ ...p, row: p.row + 1, col: p.col + 2 }));
-  const title = snap.title ?? snap.headline ?? snap.ws;
+  const task = snap.title ?? snap.headline ?? snap.ws;
+  const title = snap.usage ? `${task} · ${snap.usage}` : task;
   const message = snap.message ?? "";
   const rows = [plain(boxTop(title, width)), ...content.map((r) => plain(boxRow(fit(r, inner)))), plain(boxBottom(width, message))];
 

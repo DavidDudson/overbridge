@@ -211,6 +211,31 @@ export function usageOf(snapshot: UsageSnapshot | undefined, ws: string): Worksp
   return g && { cpuPercent: g.cpuPercent, rssKb: g.rssKb, procs: g.procs, subagents: g.subagents.length };
 }
 
+/** The server's totals, or undefined when the snapshot found no server. */
+export function serverUsage(snapshot: UsageSnapshot | undefined): { cpuPercent: number; rssKb: number } | undefined {
+  const g = snapshot?.groups.find((x) => x.kind === GroupKind.Server);
+
+  return g && { cpuPercent: g.cpuPercent, rssKb: g.rssKb };
+}
+
+/**
+ * The usage part of a top panel's title: the workspace's CPU, memory, processes and running subagents, then the
+ * server's. With no recent sample the server is not sampling, which means it is down or unreachable.
+ */
+export function usageTitle(snapshot: UsageSnapshot | undefined, ws: string): string {
+  if (!snapshot) {
+    return "server not sampling";
+  }
+
+  const mine = usageOf(snapshot, ws);
+  const server = serverUsage(snapshot);
+  const subs = mine?.subagents ? ` · ${mine.subagents} subagent${mine.subagents === 1 ? "" : "s"}` : "";
+  const own = mine ? `cpu ${formatCpu(mine.cpuPercent)} · ${formatKb(mine.rssKb)} · ${mine.procs} procs${subs}` : "";
+  const srv = server ? `server ${formatCpu(server.cpuPercent)} ${formatKb(server.rssKb)}` : "server down";
+
+  return [own, srv].filter(Boolean).join(" · ");
+}
+
 /** `1.2G`, `340M`, `12K` for a size in kB. */
 export function formatKb(kb: number): string {
   if (kb >= 1024 * 1024) {

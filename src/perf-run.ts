@@ -12,7 +12,8 @@ import { COMMAND_SORTS, COMMAND_SOURCES, type CommandSort, type CommandSource, d
 import { createPainter, readView, shouldPoll } from "./zellij-view";
 import { PROC_SORTS, procRows, type ProcRow, ProcSort, renderProcs } from "./perf-procs";
 import type { UsageSnapshot } from "./proc-usage";
-import { freshUsage, readUsage, sampleUsage } from "./usage-sample";
+import { sampleUsage } from "./usage-sample";
+import { freshUsage, readUsage } from "./usage-file";
 import { bold, boxBottom, boxRow, boxTop, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, inverse, LEAVE_SCREEN } from "./term";
 
 export { rankedRepos, WINDOWS };

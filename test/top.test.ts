@@ -63,6 +63,11 @@ describe("buttons and layout", () => {
     expect(layoutTop(snap(), 40).rows[0]).toMatch(/^╭─ w1 ─+╮$/);
   });
 
+  test("the usage follows the task name in the top border", () => {
+    const f = layoutTop(snap({ title: "Add dark mode", usage: "cpu 4.0% · 1.2G · 9 procs · server 0.3% 600M" }), 100);
+    expect(f.rows[0]).toMatch(/^╭─ Add dark mode · cpu 4\.0% · 1\.2G · 9 procs · server 0\.3% 600M ─+╮$/);
+  });
+
   test("wraps buttons inside the frame and never exceeds the width", () => {
     const links = ["alpha", "bravo", "charlie", "delta"].map((label) => ({ label, url: label }));
     const f = layoutTop(snap({ links, message: "m" }), 24);
