@@ -42,6 +42,13 @@ describe("awaitsGoAhead", () => {
       "Once you confirm, I'll merge.",
       "Let me know whether to squash.",
       "**Ready to ship** pending your approval.",
+      "If you’d like, I can push this now.",
+      "Ready for your approval.",
+      "Waiting for your go-ahead to merge.",
+      "Pushing with your approval.",
+      "As soon as you confirm I merge.",
+      "I can merge if you prefer.",
+      "Let me know if you approve.",
     ]) {
       expect(awaitsGoAhead(t)).toBe(true);
     }
@@ -55,6 +62,11 @@ describe("awaitsGoAhead", () => {
       "Ready to ship once you approve.\n\nPR opened and pushed; CI is left to the watch.",
       "Use `say the word` as the key.",
       "The helper is ready to use.",
+      "The PR is open and ready for review.",
+      "See the README if you want more detail.",
+      "Follow-ups are your call.",
+      "The branch is ready to merge once CI is green.",
+      "Updated your call site.",
       "",
     ]) {
       expect(awaitsGoAhead(t)).toBe(false);

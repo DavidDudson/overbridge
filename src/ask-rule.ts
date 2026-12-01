@@ -11,7 +11,7 @@ export const ASK_TOOL = "AskUserQuestion";
 
 /** Told to an agent whose turn ended on a question in plain text. */
 export const ASK_TOOL_REASON =
-  `Your last message asks the user a question, or waits for their go-ahead ("ready to ship once you approve", "let me know if you want me to"), in plain text. Ask it with the ${ASK_TOOL} tool instead, so the workspace shows it is waiting on the user: give the question and 2 to 4 options (put your recommendation first). Do not repeat the question in text. If it was not for the user, end the turn without that wording.`;
+  `Your last message asks the user a question, or waits for their go-ahead ("ready to ship once you approve", "let me know if you want me to"), in plain text. Ask it with the ${ASK_TOOL} tool instead, so the workspace shows it is waiting on the user: give the question and 2 to 4 options (put your recommendation first). Do not repeat the question in text. If you are not waiting on the user, end the turn again.`;
 
 /** The content blocks of one transcript line when it is an assistant message, else undefined. */
 function assistantBlocks(line: string): JsonValue[] | undefined {
@@ -88,44 +88,38 @@ const withoutCode = (text: string): string => text.replace(/```[\s\S]*?(```|$)/g
 /** A line that ends in a question mark, allowing closing markdown, quotes and brackets after it. */
 const QUESTION_END = /\?[*_)\]"'”’]*\s*$/;
 
-/** Whether `text`'s last paragraph puts a question to the reader: one of its lines ends in a question mark. */
-export function endsWithQuestion(text: string): boolean {
-  const paragraphs = withoutCode(text)
-    .split(/\n\s*\n/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-
-  const last = paragraphs.at(-1);
-
-  return last !== undefined && last.split("\n").some((l) => QUESTION_END.test(l.trim()));
-}
-
-/**
- * Phrases that hand the next move to the user without a question mark: an offer ("want me to", "if you'd like"), a
- * request to be told ("let me know whether", "say the word"), or a stated wait ("ready to ship once you approve",
- * "awaiting your approval"). Conservative on purpose: a bare "let me know if anything breaks" is a sign-off, so
- * "let me know" counts only with a decision word after it.
- */
-const GO_AHEAD: RegExp[] = [
-  /\b(?:do you |would you )?(?:want|like) me to\b/i,
-  /\bif you(?:'d| would| do)? (?:like|want|prefer|wish)\b/i,
-  /\blet me know (?:if you(?:'d| would)? (?:like|want|prefer|approve|are happy|'re happy|are ok|'re ok)|when|whether|which|what you think|how you(?:'d| would)? like)\b/i,
-  /\bsay (?:the word|go|yes|so)\b/i,
-  /\bready to (?:ship|merge|push|submit|open|go|proceed|raise)\b[^.\n]*\b(?:once|when|if|after|on|with|pending|upon)\b/i,
-  /\bready (?:for|to) (?:your )?(?:approval|go-ahead|review|sign-off)\b/i,
-  /\b(?:awaiting|waiting (?:for|on)|pending) (?:your|the user'?s?|a)\b[^.\n]*\b(?:approval|go-ahead|confirmation|decision|call|ok|okay|word|say|input|answer|reply)\b/i,
-  /\b(?:once|when|as soon as) you(?:'ve| have|'re| are)? (?:approve|confirm|say|give|okay|ok|sign off|are happy|'re happy|are ready|'re ready|tell me|let me know)\b/i,
-  /\b(?:on|with|after|pending) your (?:go-ahead|approval|say-so|say|ok|okay|confirmation|word|signal)\b/i,
-  /\byour (?:call|go-ahead|decision)\b/i,
-];
-
-/** Whether `text`'s last paragraph offers or waits for the user's go-ahead without asking a question: it should be asked with the tool. */
-export function awaitsGoAhead(text: string): boolean {
-  const last = withoutCode(text)
+/** The last paragraph of `text` outside code, or undefined when there is none. */
+const lastParagraph = (text: string): string | undefined =>
+  withoutCode(text)
     .split(/\n\s*\n/)
     .map((p) => p.trim())
     .filter(Boolean)
     .at(-1);
+
+/** Whether `text`'s last paragraph puts a question to the reader: one of its lines ends in a question mark. */
+export function endsWithQuestion(text: string): boolean {
+  const last = lastParagraph(text);
+
+  return last !== undefined && last.split("\n").some((l) => QUESTION_END.test(l.trim()));
+}
+
+/** Offers and stated waits that hand the next move to the user without a question mark. Each needs a decision or approval word: a bare "let me know" or "ready for review" is a sign-off. */
+const GO_AHEAD: RegExp[] = [
+  /\b(?:do you |would you )?(?:want|like) me to\b/i,
+  /\b(?:i|i'll|i can|i could|we can)\b[^.\n]*\bif you(?:'d| would| do)? (?:like|want|prefer|wish)\b/i,
+  /\bif you(?:'d| would| do)? (?:like|want|prefer|wish)\b[^.\n]*\b(?:i|i'll|i can|i could|we can)\b/i,
+  /\blet me know (?:if you(?:'d| would)? (?:like|want|prefer|approve|are happy|'re happy|are ok|'re ok)|when|whether|which|what you think|how you(?:'d| would)? like)\b/i,
+  /\bsay (?:the word|go|yes)\b/i,
+  /\bready to (?:ship|merge|push|submit|open|go|proceed|raise)\b[^.\n]*\b(?:approv|confirm|go-ahead|sign-off|your|you)/i,
+  /\bready for your (?:approval|go-ahead|sign-off)\b/i,
+  /\b(?:awaiting|waiting (?:for|on)|pending) (?:your|the user'?s?)\b[^.\n]*\b(?:approval|go-ahead|confirmation|decision|ok|okay|word|say|input|answer|reply)\b/i,
+  /\b(?:once|when|as soon as) you(?:'ve| have|'re| are)? (?:approve|confirm|say|give|okay|ok|sign off|are happy|'re happy|are ready|'re ready|tell me|let me know)\b/i,
+  /\b(?:on|with|after|pending) your (?:go-ahead|approval|say-so|ok|okay|confirmation|word|signal)\b/i,
+];
+
+/** Whether `text`'s last paragraph offers or waits for the user's go-ahead without asking a question: it should be asked with the tool. */
+export function awaitsGoAhead(text: string): boolean {
+  const last = lastParagraph(text)?.replaceAll("’", "'");
 
   return last !== undefined && GO_AHEAD.some((re) => re.test(last));
 }
