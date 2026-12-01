@@ -6,7 +6,7 @@ import { barCells, barText, Cell, groupReached, StageGroup, type LocalFacts, typ
 import { findingsToFix } from "../src/review-stats";
 import { CheckResult, clearLocalFacts, progressFactsPath, readLocalFacts, recordCheckOutcome, recordReviewFindings, recordReviewMarked, updateLocalFacts, withCheck } from "../src/progress-facts";
 import type { ReviewerStatus } from "../src/reviewers";
-import type { TopLink } from "../src/top";
+import { prProgressFacts, type TopLink } from "../src/top";
 
 const T0 = 1_700_000_000_000;
 
@@ -120,6 +120,47 @@ describe("progressOf", () => {
   });
   test("a closed PR says so", () => {
     expect(progressOf(facts({ pr: pr({ status: "closed" }) })).text).toBe("closed PR");
+  });
+});
+
+describe("PR review facts", () => {
+  test("CI failed on an earlier head: running while the fix builds, done once green", () => {
+    expect(progressOf(facts({ local: shipped(), pr: pr({ head: "b", ciFailedHead: "a" }) })).cells["ci-fix"]).toBe(Cell.Running);
+    expect(progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", head: "b", ciFailedHead: "a" }) })).cells["ci-fix"]).toBe(Cell.Done);
+    expect(progressOf(facts({ local: shipped(), pr: pr({ status: "blocked" }) })).cells["ci-fix"]).toBe(Cell.Clean);
+  });
+  test("review required: human review is current and waiting", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", decision: "REVIEW_REQUIRED" }) }));
+    expect(p.current).toBe(Stage.HumanReview);
+    expect(p.text).toBe("human review · waiting");
+  });
+  test("changes requested and open threads are human fixes", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", decision: "CHANGES_REQUESTED", humanThreads: 2 }) }));
+    expect(p.cells["human-review"]).toBe(Cell.Done);
+    expect(p.current).toBe(Stage.HumanFix);
+    expect(p.text).toBe("human fixes · changes requested, 2 unresolved");
+  });
+  test("no review required: both human cells do not apply", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "mergeable", decision: "" }) }));
+    expect(p.cells["human-review"]).toBe(Cell.NotApplicable);
+    expect(p.cells["human-fix"]).toBe(Cell.NotApplicable);
+  });
+  test("approved is done and clean", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "mergeable", decision: "APPROVED" }) }));
+    expect([p.cells["human-review"], p.cells["human-fix"]]).toEqual([Cell.Done, Cell.Clean]);
+  });
+  test("behind its base fails sync main", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", decision: "APPROVED", behind: true }) }));
+    expect(p.current).toBe(Stage.SyncMain);
+    expect(p.text).toBe("sync main · behind main");
+  });
+});
+
+describe("prProgressFacts", () => {
+  test("a failing head is remembered, and carried over once CI passes on a later head", () => {
+    expect(prProgressFacts({ headRefOid: "a", mergeStateStatus: "BEHIND", reviewDecision: "", humanUnresolved: 0 }, "failing", undefined)).toEqual({ decision: "", humanThreads: 0, behind: true, head: "a", ciFailedHead: "a" });
+    expect(prProgressFacts({ headRefOid: "b" }, "mergeable", { ciFailedHead: "a" })).toEqual({ head: "b", ciFailedHead: "a" });
+    expect(prProgressFacts({}, "pending", undefined)).toEqual({});
   });
 });
 

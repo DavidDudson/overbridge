@@ -1090,7 +1090,7 @@ human fixes) and land (sync main, mergeable, merged). Each gate that can find pr
 cell whose gate found nothing, yellow is running (or being fixed while the agent works), red has failed, a grey `□` is not reached and a grey `▪` was skipped or
 does not apply. The whole bar turns cyan once the PR is mergeable and purple once it has merged. After the bar comes the current stage and one detail, such as
 `check fixes · lint`, `AI fixes · CodeRabbit` or `implement · 2/3`; a stacked PR adds `(stack n/m)`. With several claimed PRs, the least advanced one decides. On a stack line each layer carries the group its PR has reached: `stack 12●·[13]◑·14◔` (◔ local, ◑ remote, ◕ people, ● land).
-The PR stages come from the top cache. Before a PR exists, the workspace's Claude records the phase with
+The PR stages come from the top cache. Human review reads GitHub's `reviewDecision` and the unresolved threads people opened, CI fixes count as done once a later head goes green after a failure, and sync main fails on a conflict or when the repo requires the branch to be up to date and it is behind. Before a PR exists, the workspace's Claude records the phase with
 `overbridge phase <plan|implement|mob-review> [--stack n/m]` (the dev-loop skills do), stored in `<meta>/phase/<ws>.json`. `overbridge check` records each
 command group's last pass and failure, `review aggregate` the panel's findings and `review mark` when the fixes are in, all in `<meta>/progress/<ws>.json`; `overbridge phase plan` and a re-bind clear it, since those start new work. A card with one claimed PR drops the PR chips, which the bar replaces; a card with several keeps them.
 A cleaned-up workspace has no card. Errors, failed removals, kept-by-the-sweep and unsaved-work notes replace the line.

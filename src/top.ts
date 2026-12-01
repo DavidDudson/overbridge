@@ -16,7 +16,7 @@ import { type AppSpec, type ButtonSpec, loadRepoConfig, type ProjectManagement }
 import { type IdeConfig, IdeName } from "./ide";
 import { getWorkspace, isTaskClaim, readState } from "./state";
 import { boxBottom, boxRow, boxTop, type Color, colorize, fit, inverse, isColor, stripControl, textWidth } from "./term";
-import { parseUnresolved, REVIEWER_LOOK, type ReviewerStatus, type ReviewerView, reviewerLabel, reviewerStatuses, threadsCommand } from "./reviewers";
+import { parseHumanUnresolved, parseUnresolved, REVIEWER_LOOK, type ReviewerStatus, type ReviewerView, reviewerLabel, reviewerStatuses, threadsCommand } from "./reviewers";
 import { displayStacks, stackOf } from "./stack";
 import { restMergedHeads } from "./merge-rest";
 import { describeValue, errorMessage, run } from "./util";
@@ -56,6 +56,16 @@ export interface PrInfo {
   claimed?: boolean;
   /** Copilot and CodeRabbit, as of the last refresh. */
   reviewers?: ReviewerStatus[];
+  /** GitHub's `reviewDecision`; empty when the repo requires no review. Unset on a cache from before it was read. */
+  decision?: string;
+  /** Unresolved review threads opened by people. */
+  humanThreads?: number;
+  /** The branch is behind its base and the repo requires it up to date (`mergeStateStatus` `BEHIND`). */
+  behind?: boolean;
+  /** The PR's head commit. */
+  head?: string;
+  /** The head commit CI last failed on, kept across refreshes so a later green head shows the CI fix as done. */
+  ciFailedHead?: string;
 }
 
 export interface TopLink {
@@ -476,7 +486,38 @@ function writeTopCache(ws: string, cache: TopCache) {
   writeFileAtomic(cacheFile(ws), JSON.stringify(cache, null, 2) + "\n");
 }
 
-const prViewCommand = (n: number) => ["gh", "pr", "view", String(n), "--json", "url,title,isDraft,updatedAt,state,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,reviewRequests,latestReviews,comments,labels,author"];
+/** PR `n` of `repo` in the previous cache, for what a refresh carries over. */
+const oldPr = (old: Pick<TopCache, "links">, repo: string, n: number): PrInfo | undefined => old.links.find((l) => l.pr?.repo === repo && l.pr.number === n)?.pr;
+
+/** The progress bar's PR facts from a view: review decision, human threads, behind, head, and the head CI last failed on (carried over from `old`). */
+export function prProgressFacts(v: PrView, status: PrStatus, old: Pick<PrInfo, "ciFailedHead"> | undefined): Pick<PrInfo, "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead"> {
+  const facts: Pick<PrInfo, "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead"> = {};
+  const failedHead = status === "failing" ? v.headRefOid : old?.ciFailedHead;
+
+  if (v.reviewDecision !== undefined) {
+    facts.decision = v.reviewDecision;
+  }
+
+  if (v.humanUnresolved !== undefined) {
+    facts.humanThreads = v.humanUnresolved;
+  }
+
+  if (v.mergeStateStatus === "BEHIND") {
+    facts.behind = true;
+  }
+
+  if (v.headRefOid !== undefined) {
+    facts.head = v.headRefOid;
+  }
+
+  if (failedHead !== undefined) {
+    facts.ciFailedHead = failedHead;
+  }
+
+  return facts;
+}
+
+const prViewCommand = (n: number) => ["gh", "pr", "view", String(n), "--json", "url,title,isDraft,updatedAt,state,headRefOid,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,reviewRequests,latestReviews,comments,labels,author"];
 
 function parsePrView(out: string | undefined): PrView | undefined {
   try {
@@ -671,15 +712,25 @@ export function refreshTop(ws: string, deps: RefreshDeps = {}): TopCache {
         const link = (n: number, v: PrView, url: string): TopLink => {
           const threads = v.unresolved === undefined ? threadsCommand(url) : undefined;
 
-          if (threads) v.unresolved = parseUnresolved(exec(threads, dir));
-          const info: PrInfo = { repo, number: n, title: v.title ?? "", draft: v.isDraft === true, dir, stack, reviewers: reviewerStatuses(v, url) };
+          if (threads) {
+            const out = exec(threads, dir);
+            v.unresolved = parseUnresolved(out);
+            const human = parseHumanUnresolved(out);
+
+            if (human !== undefined) {
+              v.humanUnresolved = human;
+            }
+          }
+
+          const status = classifyPr(v);
+          const info: PrInfo = { repo, number: n, title: v.title ?? "", draft: v.isDraft === true, dir, stack, reviewers: reviewerStatuses(v, url), ...prProgressFacts(v, status, oldPr(old, repo, n)) };
 
           if (stack.length) {
             info.layer = { n: stack.indexOf(n) + 1, of: stack.length };
             info.claimed = n === claimedPr;
           }
 
-          return { label: claims.length > 1 ? `${repo} #${n}` : `PR #${n}`, url, status: classifyPr(v), pr: info };
+          return { label: claims.length > 1 ? `${repo} #${n}` : `PR #${n}`, url, status, pr: info };
         };
 
         // a stack lists every layer bottom to top; only the claimed one feeds the open/merged counts below

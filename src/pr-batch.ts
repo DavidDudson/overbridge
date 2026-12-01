@@ -1,6 +1,6 @@
 import { Cache, errorText } from "./server-cache";
 import { isJsonObject, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
-import { countUnresolved, reviewerStatuses, type ReviewerView } from "./reviewers";
+import { countHumanUnresolved, countUnresolved, reviewerStatuses, type ReviewerView } from "./reviewers";
 import type { PrView } from "./top";
 
 /**
@@ -18,7 +18,7 @@ export const PR_TTL_MS = 60_000;
 export const PR_SETTLED_TTL_MS = 3 * 60_000;
 export const PR_STALE_MS = 10 * 60_000;
 
-export const PR_FRAGMENT = `fragment F on PullRequest{url title isDraft updatedAt state headRefOid mergeable mergeStateStatus author{login}
+export const PR_FRAGMENT = `fragment F on PullRequest{url title isDraft updatedAt state headRefOid mergeable mergeStateStatus reviewDecision author{login}
 labels(first:20){nodes{name} pageInfo{hasNextPage}}
 reviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Bot{login} ...on Team{name}}}}
 latestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}
@@ -143,6 +143,8 @@ export function mapPr(node: JsonObject): PrView {
     latestReviews: nodes(node.latestReviews).map(review),
     comments: nodes(node.comments).map(comment),
     unresolved: countUnresolved(nodes(node.reviewThreads).map(thread)),
+    humanUnresolved: countHumanUnresolved(nodes(node.reviewThreads).map(thread)),
+    reviewDecision: node.reviewDecision === null ? "" : stringField(node, "reviewDecision"),
     labels: nodes(node.labels).flatMap((l) => {
       const name = stringField(l, "name");
 

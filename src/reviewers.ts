@@ -25,6 +25,10 @@ export interface ReviewerView {
   statusCheckRollup?: { name?: string; context?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string; startedAt?: string; completedAt?: string }[];
   /** Unresolved review threads each reviewer opened, from `threadsCommand`. */
   unresolved?: Partial<Record<"Copilot" | "CodeRabbit", number>>;
+  /** Unresolved review threads opened by people, not bots. */
+  humanUnresolved?: number;
+  /** GitHub's `reviewDecision`: `APPROVED`, `CHANGES_REQUESTED`, `REVIEW_REQUIRED`, or empty when the repo requires no review. */
+  reviewDecision?: string;
 }
 
 const COPILOT = /copilot/i;
@@ -151,10 +155,32 @@ export function countUnresolved(threads: ThreadNodes): NonNullable<ReviewerView[
   return counts;
 }
 
+/** Logins of bots that open review threads besides Copilot and CodeRabbit. */
+const OTHER_BOT = /\[bot\]$|-bot$|^github-actions$/i;
+
+/** Unresolved review threads opened by a person: not Copilot, CodeRabbit or another bot. */
+export const countHumanUnresolved = (threads: ThreadNodes): number =>
+  threads.filter((t) => {
+    const login = t.comments?.nodes?.[0]?.author?.login ?? "";
+
+    return !t.isResolved && login !== "" && !COPILOT.test(login) && !CODERABBIT.test(login) && !OTHER_BOT.test(login);
+  }).length;
+
+const threadNodes = (out: string | undefined): ThreadNodes => JSON.parse(out ?? "")?.data?.repository?.pullRequest?.reviewThreads?.nodes ?? [];
+
+/** Unresolved review threads opened by people, from `threadsCommand`'s output; undefined when it cannot be read. */
+export function parseHumanUnresolved(out: string | undefined): number | undefined {
+  try {
+    return countHumanUnresolved(threadNodes(out));
+  } catch {
+    return undefined;
+  }
+}
+
 /** Unresolved review threads per reviewer, from `threadsCommand`'s output. */
 export function parseUnresolved(out: string | undefined): NonNullable<ReviewerView["unresolved"]> {
   try {
-    return countUnresolved((JSON.parse(out ?? "")?.data?.repository?.pullRequest?.reviewThreads?.nodes ?? []));
+    return countUnresolved(threadNodes(out));
   } catch {
     // no output or not JSON: no counts
     return {};

@@ -109,6 +109,13 @@ export interface PrFacts {
   draft: boolean;
   reviewers: readonly ReviewerStatus[];
   layer?: Layer | undefined;
+  /** GitHub's `reviewDecision`; empty when no review is required, unset when not read. */
+  decision?: string | undefined;
+  humanThreads?: number | undefined;
+  behind?: boolean | undefined;
+  head?: string | undefined;
+  /** The head commit CI last failed on. */
+  ciFailedHead?: string | undefined;
 }
 
 export interface ProgressFacts {
@@ -161,6 +168,35 @@ function localCells(f: ProgressFacts, prExists: boolean): Pick<Record<Stage, Cel
   };
 }
 
+/** Failed while CI fails; once a later head is green, done; green with no failure seen, clean. */
+function ciFixCell(pr: PrFacts, ci: Cell): Cell {
+  if (pr.status === "failing") {
+    return Cell.Failed;
+  }
+
+  if (ci !== Cell.Done) {
+    return pr.ciFailedHead !== undefined && pr.ciFailedHead !== pr.head ? Cell.Running : Cell.Pending;
+  }
+
+  return pr.ciFailedHead !== undefined ? Cell.Done : Cell.Clean;
+}
+
+/** The human review cells from `reviewDecision` and human threads; a cache without the decision falls back to whether the PR is mergeable. */
+function humanCells(pr: PrFacts): Pick<Record<Stage, Cell>, "human-review" | "human-fix"> {
+  const threads = pr.humanThreads ?? 0;
+
+  if (pr.decision === undefined) {
+    const approved = pr.status === "mergeable";
+
+    return { "human-review": approved ? Cell.Done : Cell.Pending, "human-fix": threads > 0 ? Cell.Failed : approved ? Cell.Clean : Cell.Pending };
+  }
+
+  const review = pr.decision === "" ? Cell.NotApplicable : pr.decision === "REVIEW_REQUIRED" ? Cell.Running : Cell.Done;
+  const fix = pr.decision === "CHANGES_REQUESTED" || threads > 0 ? Cell.Failed : review === Cell.Done ? Cell.Clean : review === Cell.NotApplicable ? Cell.NotApplicable : Cell.Pending;
+
+  return { "human-review": review, "human-fix": fix };
+}
+
 function remoteCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stage, Cell>, "pr" | "ci" | "ci-fix"> {
   if (merged) {
     return { pr: Cell.Done, ci: Cell.Done, "ci-fix": Cell.Clean };
@@ -176,7 +212,7 @@ function remoteCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stag
   return {
     pr: pr.draft ? Cell.Running : Cell.Done,
     ci,
-    "ci-fix": pr.status === "failing" ? Cell.Failed : ci === Cell.Done ? Cell.Clean : Cell.Pending,
+    "ci-fix": ciFixCell(pr, ci),
   };
 }
 
@@ -192,13 +228,11 @@ function peopleCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stag
   const active = pr.reviewers.filter((r) => !AI_SILENT.has(r.state));
   const aiReview = !active.length ? Cell.NotApplicable : active.some((r) => r.state === "reviewing") ? Cell.Running : Cell.Done;
   const feedback = active.some((r) => r.state === "comments" || r.state === "changes");
-  const approved = pr.status === "mergeable";
 
   return {
     "ai-review": aiReview,
     "ai-fix": feedback ? Cell.Failed : aiReview === Cell.Done ? Cell.Clean : aiReview,
-    "human-review": approved ? Cell.Done : Cell.Pending,
-    "human-fix": approved ? Cell.Clean : Cell.Pending,
+    ...humanCells(pr),
   };
 }
 
@@ -208,7 +242,7 @@ function landCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stage,
   }
 
   return {
-    "sync-main": pr?.status === "conflict" ? Cell.Failed : pr && pr.status !== "unknown" ? Cell.Done : Cell.Pending,
+    "sync-main": pr?.status === "conflict" || pr?.behind ? Cell.Failed : pr && pr.status !== "unknown" ? Cell.Done : Cell.Pending,
     mergeable: pr?.status === "mergeable" ? Cell.Done : Cell.Pending,
     merged: Cell.Pending,
   };
@@ -240,6 +274,13 @@ export function currentOf(cells: Record<Stage, Cell>): Stage {
 
 const layerText = (l: Layer | undefined) => (l ? ` (stack ${l.n}/${l.of})` : "");
 
+function humanFixDetail(pr: PrFacts | undefined): string {
+  const threads = pr?.humanThreads ?? 0;
+  const parts = [...(pr?.decision === "CHANGES_REQUESTED" ? ["changes requested"] : []), ...(threads > 0 ? [`${threads} unresolved`] : [])];
+
+  return parts.join(", ");
+}
+
 function detailOf(stage: Stage, cells: Record<Stage, Cell>, f: ProgressFacts): string {
   switch (stage) {
     case Stage.Implement:
@@ -252,14 +293,18 @@ function detailOf(stage: Stage, cells: Record<Stage, Cell>, f: ProgressFacts): s
       return cells[stage] === Cell.Running ? "draft" : "";
     case Stage.Ci:
       return cells[stage] === Cell.Running ? "running" : "";
-    case Stage.CiFix:
-      return cells[stage] === Cell.Failed ? "failing" : "";
     case Stage.AiReview:
       return (f.pr?.reviewers ?? []).filter((r) => r.state === "reviewing").map((r) => r.name).join(", ");
     case Stage.AiFix:
       return (f.pr?.reviewers ?? []).filter((r) => r.state === "comments" || r.state === "changes").map((r) => r.name).join(", ");
+    case Stage.CiFix:
+      return cells[stage] === Cell.Failed ? "failing" : "";
+    case Stage.HumanReview:
+      return cells[stage] === Cell.Running ? "waiting" : "";
+    case Stage.HumanFix:
+      return humanFixDetail(f.pr);
     case Stage.SyncMain:
-      return cells[stage] === Cell.Failed ? "conflicts" : "";
+      return f.pr?.status === "conflict" ? "conflicts" : f.pr?.behind ? "behind main" : "";
     default:
       return "";
   }
@@ -284,10 +329,20 @@ export function progressOf(f: ProgressFacts): Progress {
 export const leastAdvanced = (list: readonly Progress[]): Progress | undefined =>
   list.toSorted((a, b) => Number(a.closed) - Number(b.closed) || STAGES.indexOf(a.current) - STAGES.indexOf(b.current))[0];
 
-type PrLink = Pick<TopLink, "status"> & { pr: Pick<PrInfo, "draft" | "reviewers" | "layer"> };
+type PrLink = Pick<TopLink, "status"> & { pr: Pick<PrInfo, "draft" | "reviewers" | "layer" | "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead"> };
 
 /** One PR link as the bar reads it. */
-export const prFactsOfLink = (l: PrLink): PrFacts => ({ status: l.status ?? "unknown", draft: l.pr.draft, reviewers: l.pr.reviewers ?? [], layer: l.pr.layer });
+export const prFactsOfLink = (l: PrLink): PrFacts => ({
+  status: l.status ?? "unknown",
+  draft: l.pr.draft,
+  reviewers: l.pr.reviewers ?? [],
+  layer: l.pr.layer,
+  decision: l.pr.decision,
+  humanThreads: l.pr.humanThreads,
+  behind: l.pr.behind,
+  head: l.pr.head,
+  ciFailedHead: l.pr.ciFailedHead,
+});
 
 /** The claimed PRs of a top cache, as the bar reads them. */
 export function prFactsOf(cache: Pick<TopCache, "links">): PrFacts[] {
