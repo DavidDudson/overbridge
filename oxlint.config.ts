@@ -14,6 +14,8 @@ export default defineConfig({
     ".roo/**",
     ".windsurf/**",
     "tools/oxlint/anti-slop/**",
+    // Claude Code mods are their own codebase against the `claude-code` plugin API; `claude plugin validate` checks them
+    "mods/**",
   ],
   jsPlugins: [
     { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },

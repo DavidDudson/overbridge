@@ -53,7 +53,7 @@ const changeOf = (
   cwd: string,
   input: Input,
 ): FileChange | undefined => {
-  const raw = input.file_path ?? result.filePath
+  const raw = input.file_path ?? input.notebook_path ?? result.filePath
   if (!raw) return undefined
   const path = absOf(cwd, String(raw))
   const git = result.gitDiff
@@ -64,16 +64,55 @@ const changeOf = (
   return { path, rel: relTo(cwd, path), kind: isCreate ? 'create' : 'update', added, removed }
 }
 
-/** Paths a plain `rm` or `git rm` command removes. */
+/** Splits a shell command line into words, honouring quotes and backslash escapes. */
+const words = (line: string): string[] => {
+  const out: string[] = []
+  let cur = ''
+  let quote = ''
+  let isOpen = false
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]!
+
+    if (quote) {
+      if (ch === quote) quote = ''
+      else if (ch === '\\' && quote === '"' && i + 1 < line.length) cur += line[++i]
+      else cur += ch
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+      isOpen = true
+    } else if (ch === '\\' && i + 1 < line.length) {
+      cur += line[++i]
+      isOpen = true
+    } else if (/\s/.test(ch)) {
+      if (cur || isOpen) out.push(cur)
+      cur = ''
+      isOpen = false
+    } else {
+      cur += ch
+      isOpen = true
+    }
+  }
+
+  if (cur || isOpen) out.push(cur)
+
+  return out
+}
+
+/** Paths a plain `rm` or `git rm` command removes (recursive forms and globs are skipped). */
 const removedBy = (command: string, cwd: string): string[] => {
   const out: string[] = []
+
   for (const part of command.split(/&&|;|\|\|/)) {
-    const m = /^\s*(?:git\s+)?rm\s+(.*)$/.exec(part)
-    if (!m || /(^|\s)-\w*[rR]/.test(m[1]!)) continue
-    for (const tok of m[1]!.trim().split(/\s+/))
-      if (tok && !tok.startsWith('-') && !/[*?$`]/.test(tok))
-        out.push(absOf(cwd, tok.replace(/^['"]|['"]$/g, '')))
+    const [first, ...rest] = words(part)
+    const args = first === 'git' && rest[0] === 'rm' ? rest.slice(1) : first === 'rm' ? rest : undefined
+
+    if (!args || args.some(a => /^-\w*[rR]/.test(a))) continue
+
+    for (const tok of args)
+      if (tok && !tok.startsWith('-') && !/[*?$`]/.test(tok)) out.push(absOf(cwd, tok))
   }
+
   return out
 }
 
@@ -196,7 +235,7 @@ export const register: Register = on => {
     const ran = await next(e)
     if (ran.deny !== undefined || ran.isError === true) return ran
 
-    if ((e.tool === 'Edit' || e.tool === 'Write') && ran.result && typeof ran.result === 'object') {
+    if ((e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'MultiEdit' || e.tool === 'NotebookEdit') && ran.result && typeof ran.result === 'object') {
       const c = changeOf(e.tool, ran.result as Input, cwd, input)
       if (c) {
         await update($, files, list => merge(list, c))

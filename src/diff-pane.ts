@@ -32,6 +32,7 @@ export async function diffPane(ws: string): Promise<void> {
 
     const focus: FocusMode | undefined = view.mode === "focused" ? { keep: new Set(), relaxed: view.relaxed } : undefined;
     const out = renderDiff(ws, process.stdout.columns ?? 80, undefined, false, focus, view);
+
     if (out) {
       diffPager(out, { overlay: focus ? undefined : command("--overlay"), toggles: { scope: command("--toggle", "scope"), mode: command("--toggle", "mode"), context: command("--toggle", "context") } });
     } else {

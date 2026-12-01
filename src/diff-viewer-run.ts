@@ -21,6 +21,9 @@ const FOCUS_POLL_MS = 500;
 
 /** `pane`: the tab's own diff column, which never closes: `q` reads git again instead. */
 export function diffViewer(ws: string, pane = false): Promise<void> {
+  // no terminal to draw on or read keys from: return so the caller can back off
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return Promise.resolve();
+
   return new Promise((resolve) => {
     let view: DiffView = readDiffView(metaDir(), ws) ?? DEFAULT_VIEW;
     let files: LoadedFile[] = [];
@@ -180,6 +183,7 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
     process.stdin.setRawMode(true);
     process.stdin.resume();
     reload();
+    showRecent(0, 1);
     draw();
 
     timer = setInterval(followFocus, FOCUS_POLL_MS);
