@@ -17,12 +17,13 @@ import { checkOrchestrator } from "./guard-orchestrator";
 import { isJsonString, type JsonObject, stringField } from "./json";
 import { currentWorkspace, isInside, ORCHESTRATION_ENV, realPath, root } from "./paths";
 import { type GuardConfig, loadRootLayers } from "./project-config";
+import { readState } from "./state";
 
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
 export type HookInput = { cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
 
 /** `extra` is the root config's `guard` block: more paths to read and more commands to block. */
-export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind };
+export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean };
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS"]);
@@ -74,6 +75,7 @@ const BASH_RULES: [RegExp, string][] = [
     "only `gh stack init/add/up/down/top/bottom/push/submit/rebase/sync/view` are allowed here; ask the user to run other stack commands",
   ],
   [new RegExp(GIT + String.raw`worktree\b`), "worktrees are managed by overbridge; ask the user"],
+  [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+review\s+(?:post|approve|toggle|dismiss)\b`), "posting, approving and dismissing a review are the user's: hold the feedback with `overbridge review hold` and stop"],
   [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+(?:new|rm|up|claude|send|init|layout|spinup|checks|config\s+set|mods\s+(?:install|update|rm))\b`),"workspace admin commands are for the user, not a workspace Claude"],
   [
     new RegExp(CMD + String.raw`(?:overbridge|ws)\s+relaunch\b[^;&|\n]*\s['"]?(?:--env\b|--['"]?(?:\s|$))`),
@@ -168,9 +170,17 @@ interface ShellScope {
   foreign: (abs: string) => boolean;
 }
 
+/** GitHub writes that would post, edit or merge on a PR: blocked in a review environment, where the user alone decides what leaves. */
+const GH_WRITES: [RegExp, string][] = [
+  [new RegExp(CMD + String.raw`gh\s+pr\s+(?:review|comment|edit|merge|close|ready|reopen)\b`), "this is a review environment: nothing is posted to the PR. Hold the feedback with `overbridge review hold`; the user posts it"],
+  [new RegExp(CMD + String.raw`gh\s+api\b(?=[^;&|\n]*(?:\s(?:-X|--method)[\s=]*['"]?(?:POST|PUT|PATCH|DELETE)\b|\s(?:-f|-F|--field|--raw-field|--input)\b))`, "i"), "this is a review environment: no GitHub writes. Hold the feedback with `overbridge review hold`; the user posts it"],
+];
+
 /** Why the shell command `cmd` is blocked, by the branch, admin and deny rules and the paths it names, or undefined. */
 function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope): string | undefined {
   for (const [re, reason] of BASH_RULES) if (re.test(cmd)) return reason;
+
+  if (ctx.review) for (const [re, reason] of GH_WRITES) if (re.test(cmd)) return reason;
 
   if (ctx.agent === AgentKind.Agy) for (const [re, reason] of AGY_BASH_RULES) if (re.test(cmd)) return reason;
 
@@ -241,6 +251,15 @@ function answer(agent: AgentKind, message: string | undefined): number {
   return 2;
 }
 
+/** Whether `ws` is a review environment; a state file that cannot be read counts as one, so the guard fails closed. */
+function tryReview(ws: string): boolean {
+  try {
+    return readState().workspaces[ws]?.review !== undefined;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Which guard applies: the orchestrator's when the call comes from an orchestration tab's Claude, which has
  * `OVERBRIDGE_TAB` set and no workspace name, wherever its cwd is; else the workspace guard, if the call is
@@ -258,5 +277,5 @@ export function guardReason(input: HookInput, env: Record<string, string | undef
   }
 
   // a config.yml that can't be read throws, and guardMain's catch blocks: the guard fails closed
-  return check(input, { root: root(), ws, home: homedir(), extra: loadRootLayers().guard, agent });
+  return check(input, { root: root(), ws, home: homedir(), extra: loadRootLayers().guard, agent, review: tryReview(ws) });
 }
