@@ -9,7 +9,7 @@ import { reviewerStatuses, type ReviewerView, countUnresolved } from "./reviewer
  * to me and to a team I belong to, so `reviewRequests` is what tells the two apart.
  */
 const PR_FIELDS = `
-  number title url isDraft updatedAt mergeable reviewDecision
+  number title url isDraft updatedAt mergeable reviewDecision headRefOid
   author { login }
   repository { nameWithOwner }
   reviewRequests(first: 20) { nodes { requestedReviewer {
@@ -67,6 +67,7 @@ export interface Node {
   isDraft: boolean;
   updatedAt: string;
   mergeable?: string;
+  headRefOid?: string;
   reviewDecision?: string | null;
   author?: { login?: string } | null;
   repository: { nameWithOwner: string };
@@ -119,6 +120,8 @@ export function rowFromNode(node: Node, me: string): PrRow {
     bots: reviewerStatuses(view, node.url),
     group: direct ? "direct" : "team",
   };
+
+  if (node.headRefOid) row.head = node.headRefOid;
 
   if (node.mergeable) row.mergeable = node.mergeable;
 

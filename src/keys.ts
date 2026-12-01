@@ -26,6 +26,9 @@ export const Action = {
   Refresh: "refresh",
   Expand: "expand",
   Quit: "quit",
+  Post: "post",
+  Approve: "approve",
+  Dismiss: "dismiss",
 } as const;
 
 export type Action = (typeof Action)[keyof typeof Action];
@@ -51,6 +54,9 @@ const KEYS: ReadonlyArray<readonly [Action, readonly string[]]> = [
   [Action.Refresh, ["r"]],
   [Action.Expand, [" "]],
   [Action.Quit, ["q", "ctrl-c"]],
+  [Action.Post, ["P"]],
+  [Action.Approve, ["A"]],
+  [Action.Dismiss, ["X"]],
 ];
 
 const BY_KEY = new Map<string, Action>(KEYS.flatMap(([action, keys]) => keys.map((k) => [k, action] as const)));
@@ -103,6 +109,9 @@ const WORD: Partial<Record<Action, string>> = {
   [Action.Refresh]: "refresh",
   [Action.Expand]: "more",
   [Action.Quit]: "quit",
+  [Action.Post]: "post",
+  [Action.Approve]: "approve",
+  [Action.Dismiss]: "dismiss",
 };
 
 /**
@@ -153,7 +162,7 @@ const A = Action;
  */
 export const Keyset = {
   prs: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Open, A.Silence, A.Refresh, A.Quit],
-  reviews: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Open, A.Sort, A.Silence, A.Refresh, A.Quit],
+  reviews: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.View, A.Post, A.Approve, A.Dismiss, A.Open, A.Sort, A.Silence, A.Refresh, A.Quit],
   worklist: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.In, A.New, A.Open, A.Filter, A.Silence, A.Refresh, A.Quit],
   worklistDetail: [A.New, A.Open, A.Back, A.Quit],
   checksQueue: [A.Down, A.Up, A.Top, A.Bottom, A.Delete, A.View, A.Refresh, A.Quit],

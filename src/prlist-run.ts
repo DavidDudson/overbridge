@@ -11,6 +11,14 @@ import { DEFAULT_REVIEWS_SORT, reviewsView } from "./reviews-view";
 import { sortPrRows } from "./pr-sort";
 import { nextSort, type SortMode } from "./sort-mode";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
+import { openDiffOverlay } from "./panes";
+import { type Checklist, type Effect, openChecklist, renderChecklist, stepChecklist } from "./review-checklist";
+import { readHeld, writeHeld } from "./review-held";
+import { postHeld, realGh } from "./review-post";
+import { reviewDismiss } from "./review-run";
+import { decorated, forgetDecorations, reviewWsFor } from "./review-rows";
+import { tryReadState } from "./state";
+import { errorMessage } from "./util";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
 
 export { age, type PrRow };
@@ -150,7 +158,10 @@ export async function prListPane(kind: PrListKind) {
   let cache = readPrList(kind);
   let sort: SortMode = DEFAULT_REVIEWS_SORT;
   // only the reviews tab sorts; the PRs list keeps the order its source gave
-  const rowsOf = () => view.order(kind === "reviews" ? sortPrRows(cache.rows, sort) : cache.rows);
+  const rowsOf = () => view.order(kind === "reviews" ? sortPrRows(decorated(cache.rows), sort) : cache.rows);
+  // the post checklist (or a pending dismiss) that has the keys while it is open
+  let overlay: Checklist | undefined;
+  let confirmDismiss: string | undefined;
   let selected = 0;
   let offset = 0;
   let message = cache.error ? `error: ${cache.error}` : "";
@@ -171,6 +182,12 @@ export async function prListPane(kind: PrListKind) {
       if (selected < offset) offset = selected;
 
       if (selected >= offset + body) offset = selected - body + 1;
+    }
+
+    if (overlay) {
+      process.stdout.write(frame(renderChecklist(overlay, width, height), height, width));
+
+      return;
     }
 
     process.stdout.write(frame(view.render(rows, { selected, offset, height, width, message: busy ? `${spinner(Date.now())} ${message}` : message, now: Date.now(), sort, silenced: silencedSet(rows) }), height, width));
@@ -238,6 +255,78 @@ export async function prListPane(kind: PrListKind) {
     });
   };
 
+  /** Run what the checklist asked for. A send posts after one draw, so the pane shows "posting…" first. */
+  const runEffect = (effect: Effect | undefined) => {
+    if (!effect) return;
+
+    if (effect.kind === "save" && overlay) {
+      // the agent may have held new findings (the PR moved) while this was open: never write the old ones over them
+      const now = readHeld(overlay.ws);
+
+      if (now?.head !== effect.held.head || now?.at !== overlay.held.at) {
+        overlay = undefined;
+        message = "the feedback was refreshed while this was open; open it again";
+      } else writeHeld(overlay.ws, effect.held);
+    }
+    else if (effect.kind === "close") overlay = undefined;
+    else if (effect.kind === "send" && overlay) {
+      const { ws, held: confirmed } = overlay;
+      overlay = undefined;
+      message = "posting…";
+      draw();
+
+      try {
+        message = postHeld(ws, { event: effect.event, withComments: effect.withComments, dryRun: false, force: false, confirmed }, realGh).message;
+      } catch (e) {
+        message = `error: ${errorMessage(e)}`;
+      }
+
+      forgetDecorations();
+    }
+  };
+
+  /** A key on a review request: the diff, the post checklist, an approval or a dismissal. Nothing is sent from here. */
+  const onReviewKey = (row: PrRow, action: Action) => {
+    const { state, fault } = tryReadState();
+
+    if (fault) {
+      message = `error: ${fault}`;
+
+      return;
+    }
+
+    const ws = reviewWsFor(state, row);
+
+    if (!ws) {
+      message = "no review environment for this PR (is review-env on, and is the repo registered?)";
+
+      return;
+    }
+
+    if (action === Action.View) {
+      message = openDiffOverlay(ws) ?? "";
+
+      return;
+    }
+
+    if (action === Action.Dismiss) {
+      confirmDismiss = ws;
+      message = `dismiss ${ws} and stop reviewing this PR? y / any key cancels`;
+
+      return;
+    }
+
+    const held = readHeld(ws);
+
+    if (!held) {
+      message = "feedback is not prepared yet: the agent is still reviewing";
+
+      return;
+    }
+
+    overlay = openChecklist(ws, held, action === Action.Approve);
+  };
+
   const quit = () => {
     process.stdout.write(LEAVE_SCREEN);
     process.stdin.setRawMode?.(false);
@@ -252,6 +341,20 @@ export async function prListPane(kind: PrListKind) {
       if (input.kind !== "key") continue;
       note = "";
       const chosen = rowsOf()[selected];
+
+      if (overlay) {
+        const next = stepChecklist(overlay, input.key);
+        overlay = next.state;
+        runEffect(next.effect);
+        continue;
+      }
+
+      if (confirmDismiss) {
+        message = input.key === "y" ? reviewDismiss(confirmDismiss) : "";
+        confirmDismiss = undefined;
+        forgetDecorations();
+        continue;
+      }
 
       const step = kind === "prs" ? keyStep(confirming, input.key, chosen, busy, (url) => rowsOf().find((r) => r.url === url)) : undefined;
 
@@ -276,6 +379,7 @@ export async function prListPane(kind: PrListKind) {
       } else if (action === Action.Silence && chosen) {
         message = toggleMessage(chosen, `${chosen.repo}#${chosen.number}`);
       } else if (action === Action.Refresh) refresh(true);
+      else if (kind === "reviews" && chosen && (action === Action.View || action === Action.Post || action === Action.Approve || action === Action.Dismiss)) onReviewKey(chosen, action);
       else if ((action === Action.Open || action === Action.Enter) && chosen) {
         Bun.spawn({ cmd: ["gh", "pr", "view", "--web", chosen.url], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore" });
       }

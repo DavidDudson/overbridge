@@ -50,10 +50,10 @@ If every persona is clean, say so plainly.
 
 ## Hold mode
 
-A review environment (`overbridge status` shows a `review` claim; the prompt says "hold mode") reviews someone else's PR for the user to decide on. Run Steps 1 to 5 as usual, then:
+A review environment (a workspace named `review-<repo>-<n>`, started with a prompt that says "hold mode") reviews someone else's PR for the user to decide on. Run Steps 1 to 5 as usual, then:
 
-1. Skip Step 6: edit, commit, push and post nothing.
-2. Run `overbridge review hold <dir> --summary "<two or three sentences: what the PR does and the panel's overall take>"`. It keeps the aggregated findings for the user, who toggles, approves or posts them from the sidebar and `@reviews`.
+1. Skip Step 6 even though the branch is not yours to fix: edit, commit, push and post nothing.
+2. Run `overbridge review hold <SCRATCH> --summary "<two or three sentences: what the PR does and the panel's overall take>"`. It keeps the aggregated findings for the user, who toggles, approves or posts them from the sidebar and `@reviews`.
 3. Stop. Never run `gh pr review`, `gh pr comment` or `gh api` writes: `overbridge review post` is the only way feedback leaves, and the user triggers it.
 
 ## Notes

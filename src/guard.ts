@@ -75,7 +75,7 @@ const BASH_RULES: [RegExp, string][] = [
     "only `gh stack init/add/up/down/top/bottom/push/submit/rebase/sync/view` are allowed here; ask the user to run other stack commands",
   ],
   [new RegExp(GIT + String.raw`worktree\b`), "worktrees are managed by overbridge; ask the user"],
-  [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+review\s+(?:post|approve|toggle|dismiss)\b`), "posting, approving and dismissing a review are the user's: hold the feedback with `overbridge review hold` and stop"],
+  [new RegExp(String.raw`\b(?:overbridge|ws)\s+review\s+(?:post|approve|toggle|dismiss)\b`), "posting, approving and dismissing a review are the user's: hold the feedback with `overbridge review hold` and stop"],
   [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+(?:new|rm|up|claude|send|init|layout|spinup|checks|config\s+set|mods\s+(?:install|update|rm))\b`),"workspace admin commands are for the user, not a workspace Claude"],
   [
     new RegExp(CMD + String.raw`(?:overbridge|ws)\s+relaunch\b[^;&|\n]*\s['"]?(?:--env\b|--['"]?(?:\s|$))`),
@@ -170,10 +170,18 @@ interface ShellScope {
   foreign: (abs: string) => boolean;
 }
 
-/** GitHub writes that would post, edit or merge on a PR: blocked in a review environment, where the user alone decides what leaves. */
+/**
+ * What a review environment's agent may run against GitHub: reads. Any other `gh` subcommand, any `gh api` that writes and `git push`
+ * are blocked, wherever they sit in the command (a `bash -c '...'` or `env` wrapper included), so the user alone decides what leaves.
+ */
+const GH_READS = String.raw`(?:pr\s+(?:view|diff|checks|list|status)|issue\s+(?:view|list|status)|repo\s+view|search\b|auth\s+status|--version|--help|api\b)`;
+const GH_API_WRITE = String.raw`\bgh\s+api\b(?=[^;&|\n]*(?:\s(?:-X|--method)[\s=]*['"]?(?:POST|PUT|PATCH|DELETE)\b|\s(?:-f|-F|--field|--raw-field|--input)\b|graphql[^;&|\n]*mutation))`;
+const REVIEW_BLOCK = "this is a review environment: nothing is posted, pushed or changed on GitHub. Hold the feedback with `overbridge review hold`; the user posts it";
+
 const GH_WRITES: [RegExp, string][] = [
-  [new RegExp(CMD + String.raw`gh\s+pr\s+(?:review|comment|edit|merge|close|ready|reopen)\b`), "this is a review environment: nothing is posted to the PR. Hold the feedback with `overbridge review hold`; the user posts it"],
-  [new RegExp(CMD + String.raw`gh\s+api\b(?=[^;&|\n]*(?:\s(?:-X|--method)[\s=]*['"]?(?:POST|PUT|PATCH|DELETE)\b|\s(?:-f|-F|--field|--raw-field|--input)\b))`, "i"), "this is a review environment: no GitHub writes. Hold the feedback with `overbridge review hold`; the user posts it"],
+  [new RegExp(String.raw`\bgh\s+(?!${GH_READS})`), REVIEW_BLOCK],
+  [new RegExp(GH_API_WRITE, "i"), REVIEW_BLOCK],
+  [new RegExp(GIT + String.raw`push\b`), REVIEW_BLOCK],
 ];
 
 /** Why the shell command `cmd` is blocked, by the branch, admin and deny rules and the paths it names, or undefined. */
@@ -251,12 +259,15 @@ function answer(agent: AgentKind, message: string | undefined): number {
   return 2;
 }
 
-/** Whether `ws` is a review environment; a state file that cannot be read counts as one, so the guard fails closed. */
-function tryReview(ws: string): boolean {
+/** Prefix of every review environment's name (`reviewWsName`). */
+const REVIEW_WS_PREFIX = "review-";
+
+/** Whether `ws` is a review environment. A state file that cannot be read counts as one for a workspace named like one, so the guard fails closed where it matters. */
+export function tryReview(ws: string): boolean {
   try {
     return readState().workspaces[ws]?.review !== undefined;
   } catch {
-    return true;
+    return ws.startsWith(REVIEW_WS_PREFIX);
   }
 }
 

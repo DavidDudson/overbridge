@@ -35,6 +35,9 @@ export interface Held {
   findings: HeldFinding[];
 }
 
+/** The key a review request goes by in `State.reviewDismissed` and when matching a request to its environment. */
+export const reviewKey = (slug: string, pr: number): string => `${slug.toLowerCase()}#${pr}`;
+
 export const heldPath = (ws: string) => join(metaDir(), "review-held", `${ws}.json`);
 
 /** Whether a finding is sent by default: what must change and nits, never ideas for later. */

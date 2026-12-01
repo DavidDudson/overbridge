@@ -1,4 +1,6 @@
 import { parseArgs } from "node:util";
+import { agentModsRefusal, ancestorNames } from "./mods";
+import { ReviewEvent } from "./review-post";
 import { OverbridgeError } from "./util";
 
 const USAGE = `usage: overbridge review plan [--base <ref>] [--out <dir>]
@@ -25,6 +27,11 @@ export async function reviewCommand(args: string[]): Promise<number> {
     allowPositionals: true,
     strict: true,
   });
+
+  // only the user sends, changes or drops held feedback: an agent can clear CLAUDECODE, not the claude process above it
+  if (["post", "approve", "toggle", "dismiss"].includes(sub ?? "") && agentModsRefusal(process.env, ancestorNames())) {
+    throw new OverbridgeError("posting, approving and dismissing a review are the user's: run this from a terminal outside Claude");
+  }
 
   const run = await import("./review-run");
 
@@ -61,7 +68,7 @@ export async function reviewCommand(args: string[]): Promise<number> {
 
   if ((sub === "post" || sub === "approve") && positionals.length === 0) {
     const approve = sub === "approve";
-    const event = approve ? "APPROVE" : values["request-changes"] ? "REQUEST_CHANGES" : "COMMENT";
+    const event = approve ? ReviewEvent.Approve : values["request-changes"] ? ReviewEvent.RequestChanges : ReviewEvent.Comment;
     console.log(run.reviewPost(values.ws, { event, withComments: approve ? values["with-comments"] === true : true, dryRun: values["dry-run"] === true, force: values.force === true }));
 
     return 0;

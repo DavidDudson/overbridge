@@ -209,7 +209,10 @@ export function reviewHold(dir: string, summary: string): string {
   if (!existsSync(file)) fail(`${file} not found: run overbridge review aggregate ${dir} first`);
 
   const agg: Aggregate = JSON.parse(readFileSync(file, "utf8"));
-  const head = run(["git", "rev-parse", "HEAD"], { cwd: repoDir() }).stdout;
+  const rev = run(["git", "rev-parse", "HEAD"], { cwd: repoDir() });
+  const head = rev.stdout.trim();
+
+  if (!head) fail(`could not read the PR head: ${rev.stderr.trim() || "git rev-parse failed"}`);
   writeHeld(ws, holdFindings(agg.findings, { slug: review.slug, pr: review.pr, head, at: new Date().toISOString(), summary }));
 
   withState((s) => {

@@ -40,6 +40,8 @@ export interface PrRow {
   group?: "direct" | "team";
   /** Reviews tab: the team (`org/slug`) the request named, for a team row. */
   via?: string;
+  /** Reviews tab: the review environment opened for this PR, with its held findings. Attached when drawn, never cached. */
+  review?: { status: string; kept: number; total: number };
   /** ISO time the row first appeared in its list: when a team review's silence starts. */
   seenAt?: string;
 }

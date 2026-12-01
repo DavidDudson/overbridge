@@ -79,6 +79,25 @@ describe("postHeld", () => {
     expect([r.sent, calls.some((c) => c.args[0] === "api"), readState().workspaces["review-app-7"]!.review!.status]).toEqual([false, false, ReviewStatus.Ready]);
   });
 
+  test("refuses a second send once posted, unless forced", () => {
+    postHeld("review-app-7", opts, fake("abc").gh);
+    expect(() => postHeld("review-app-7", opts, fake("abc").gh)).toThrow("already posted");
+    expect(postHeld("review-app-7", { ...opts, force: true }, fake("abc").gh).sent).toBe(true);
+  });
+
+  test("refuses feedback that changed after the user confirmed it", () => {
+    const seen = held();
+    writeHeld("review-app-7", { ...seen, summary: "replaced by a new hold" });
+    expect(() => postHeld("review-app-7", { ...opts, confirmed: seen }, fake("abc").gh)).toThrow("changed after you opened it");
+  });
+
+  test("a 422 that is not about a line is not retried", () => {
+    const calls: string[][] = [];
+    const gh: Gh = (args) => (calls.push(args), args[0] === "pr" ? { ok: true, stdout: "abc", stderr: "" } : { ok: false, stdout: "", stderr: "HTTP 422 Unprocessable Entity: review body is empty" });
+    expect(() => postHeld("review-app-7", opts, gh)).toThrow();
+    expect(calls.filter((c) => c[0] === "api")).toHaveLength(1);
+  });
+
   test("refuses stale feedback unless forced", () => {
     expect(() => postHeld("review-app-7", opts, fake("def").gh)).toThrow("new commits");
     expect(postHeld("review-app-7", { ...opts, force: true }, fake("def").gh).sent).toBe(true);
@@ -95,7 +114,7 @@ describe("postHeld", () => {
 
   test("a refusal that is not about a line is an error and leaves the status", () => {
     const gh: Gh = (args) => (args[0] === "pr" ? { ok: true, stdout: "abc", stderr: "" } : { ok: false, stdout: "", stderr: "HTTP 403 forbidden" });
-    expect(() => postHeld("review-app-7", opts, gh)).toThrow("refused");
+    expect(() => postHeld("review-app-7", opts, gh)).toThrow("may not have been sent");
     expect(readState().workspaces["review-app-7"]!.review!.status).toBe(ReviewStatus.Ready);
   });
 

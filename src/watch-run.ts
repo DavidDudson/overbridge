@@ -95,7 +95,7 @@ function enroll(deps: WatchDeps, state: State, report: WatchReport) {
   Object.entries(state.workspaces).forEach(([ws, w]) => {
     const claim = watchedClaim(w);
 
-    if (!claim || isOrchestrationTab(ws) || isRemoving(w) || isIceboxed(w)) {
+    if (!claim || w.review || isOrchestrationTab(ws) || isRemoving(w) || isIceboxed(w)) {
       return;
     }
 
@@ -142,7 +142,7 @@ function enroll(deps: WatchDeps, state: State, report: WatchReport) {
 }
 
 /** A workspace the watch may act on: there, not being removed and not iceboxed (thaw brings that one back). */
-const actionable = (w: WorkspaceState | undefined): w is WorkspaceState => w !== undefined && !isRemoving(w) && !isIceboxed(w);
+const actionable = (w: WorkspaceState | undefined): w is WorkspaceState => w !== undefined && !w.review && !isRemoving(w) && !isIceboxed(w);
 
 /** Remove each watched workspace that has idled past `watch.idle-minutes` with nothing unsaved, unless it is in view. */
 function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport) {
@@ -385,7 +385,7 @@ export async function runWatchTick(): Promise<WatchReport> {
   }
 
   try {
-    const report = await refreshAndTick(deps);
+    const report = deps.config().enabled ? await refreshAndTick(deps) : idle;
 
     if (reviewsOn) await runReviewTick();
 

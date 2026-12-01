@@ -108,7 +108,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "enabled": { "description": "Open a review workspace for each review request. Default: true.", "type": "boolean" },
+        "enabled": { "description": "Open a review workspace for each review request. Default: false (opt in).", "type": "boolean" },
         "max-active": { "description": "Most review environments open at once; later requests wait. Default: 3.", "type": "integer", "minimum": 1 },
         "include-teams": { "description": "Also open one for a request made of one of your teams. Default: false (only requests naming you).", "type": "boolean" }
       }

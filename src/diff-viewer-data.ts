@@ -8,12 +8,16 @@ import { analyze, changes, countChangedLines, type AnalyzedFile, parseDiff, rend
 import { contextLines, diffSettings, diffTargets, pickDiffTool, rawFocusedDiff, renderRepo, type DiffTarget } from "./panes";
 import type { DiffConfig } from "./project-config";
 import { pairRows, sgrOnly, type ViewerFile } from "./diff-viewer";
+import { type HeldFinding, readHeld } from "./review-held";
+import { findingRows, labelWithFindings } from "./review-marks";
 
 export interface LoadedFile {
   file: AnalyzedFile;
   target: DiffTarget;
   settings: DiffConfig;
   entry: ViewerFile;
+  /** The review feedback held for this workspace's PR, shown above each file it names. */
+  findings: readonly HeldFinding[];
 }
 
 export interface Loaded {
@@ -25,6 +29,7 @@ export interface Loaded {
 /** Every changed file of every claimed repo for `view`'s scope. */
 export function loadFiles(ws: string, view: DiffView): Loaded {
   const targets = diffTargets(ws, view);
+  const findings = readHeld(ws)?.findings ?? [];
   const files: LoadedFile[] = [];
   const failed: string[] = [];
 
@@ -40,10 +45,10 @@ export function loadFiles(ws: string, view: DiffView): Loaded {
 
     for (const file of analyze(parseDiff(raw.stdout.toString()), { facts: difftFacts(target.dir, target.base, undefined, undefined, target.target), generated: settings.generated })) {
       const { added, removed } = countChangedLines(changes(file));
-      const label = sgrOnly(targets.length > 1 ? `${target.repo}/${file.path}` : file.path);
+      const label = sgrOnly(labelWithFindings(targets.length > 1 ? `${target.repo}/${file.path}` : file.path, findings, file.path));
       const hidden = file.noise ?? (showsFile(file) ? undefined : "noise");
 
-      files.push({ file, target, settings, entry: { label, status: file.status, added, removed, noise: hidden } });
+      files.push({ file, target, settings, findings, entry: { label, status: file.status, added, removed, noise: hidden } });
     }
   }
 
@@ -72,9 +77,10 @@ export function buildDoc(files: readonly LoadedFile[], view: DiffView, width: nu
   const starts: number[] = [];
   const tool = pickDiffTool({ difft: !!Bun.which("difft"), delta: !!Bun.which("delta") });
 
-  for (const { file, target, settings, entry } of files) {
+  for (const { file, target, settings, entry, findings } of files) {
     starts.push(lines.length);
     lines.push(`${BOLD}── ${entry.label}${RESET}${DIM} (${file.status}) +${entry.added} −${entry.removed}${RESET}`);
+    lines.push(...findingRows(findings, file.path, width));
 
     if (view.mode === "focused") {
       lines.push(...pairRows(sideRows(file, undefined, contextLines(settings, view.relaxed)), width));
