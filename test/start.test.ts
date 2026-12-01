@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
 import { checkout, createWorkspace, newWorkspace, removeWorkspace, repoAdd } from "../src/commands";
-import { metaDir } from "../src/paths";
 import { localStacks } from "../src/stack";
 import { agentFor, showTab, start, startStack, startTask } from "../src/start";
 import { readState, withState } from "../src/state";
@@ -219,7 +218,7 @@ const fakeTmux = (current: string | undefined, opens = true, tabs: string[] = []
     exec,
     mux: tmuxMux(exec, { session: "s", env: { TMUX: "1" } }),
     /** The tmux commands that matter to a tab opening or switching, in order; the pane layout calls are left out. */
-    actions: () => calls.map((c) => c[1]!).filter((a) => ["list-windows", "display-message", "new-window", "select-window"].includes(a)),
+    actions: () => calls.flatMap((c) => (["list-windows", "display-message", "new-window", "select-window"].includes(c[1]!) ? [c[1]!] : [])),
     /** The `new-window` call's whole command line, which carries the tab's name and its agent's command. */
     newWindow: () => calls.find((c) => c[1] === "new-window")?.join(" ") ?? "",
   };
