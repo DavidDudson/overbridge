@@ -11,13 +11,26 @@ import type { RunResult } from "./util";
 // Reuses the batch fragment, so a PR reads the same here as in a workspace card.
 
 /** The search for up to `pageSize` PRs: GitHub charges about a point per PR asked for, so callers size it to the list. */
-const query = (pageSize: number) => `query($q:String!){search(query:$q,type:ISSUE,first:${pageSize}){nodes{...on PullRequest{...F number author{login} reviewDecision repository{nameWithOwner} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}} ${PR_FRAGMENT}`;
+const query = (pageSize: number) =>
+  `query($q:String!,$m:String!){search(query:$q,type:ISSUE,first:${pageSize}){nodes{...on PullRequest{...F number author{login} reviewDecision isInMergeQueue autoMergeRequest{enabledAt} repository{nameWithOwner} commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}} recent:search(query:$m,type:ISSUE,first:${MERGED_PAGE_SIZE}){nodes{...on PullRequest{number url title state updatedAt mergedAt author{login} repository{nameWithOwner}}}}} ${PR_FRAGMENT}`;
+
+/** How many recently merged PRs the list's last section reads. */
+export const MERGED_PAGE_SIZE = 10;
+
+/** How far back the merged section looks. */
+export const MERGED_WINDOW_MS = 24 * 3_600_000;
+
+/** The search for what I merged since `now - MERGED_WINDOW_MS` (GitHub takes a date, so it can include a few hours more). */
+export const mergedQuery = (orgs: readonly string[], now: number): string =>
+  ["is:pr", "is:merged", "author:@me", `merged:>=${new Date(now - MERGED_WINDOW_MS).toISOString().slice(0, 10)}`, ...orgs.map((o) => `user:${o}`), "sort:updated-desc"].join(" ");
 
 /** The search string: your open PRs, narrowed to `orgs` when any are set. */
 export const searchQuery = (orgs: readonly string[]): string => ["is:pr", "is:open", "author:@me", ...orgs.map((o) => `user:${o}`), "sort:updated-desc"].join(" ");
 
 /** The `gh api graphql` command for the list, asking for up to `pageSize` PRs. */
-export const graphqlCommand = (orgs: readonly string[], pageSize = MAX_PAGE_SIZE): string[] => ["gh", "api", "graphql", "-f", `query=${query(pageSize)}`, "-f", `q=${searchQuery(orgs)}`];
+export const graphqlCommand = (orgs: readonly string[], pageSize = MAX_PAGE_SIZE, now = Date.now()): string[] => [
+  "gh", "api", "graphql", "-f", `query=${query(pageSize)}`, "-f", `q=${searchQuery(orgs)}`, "-f", `m=${mergedQuery(orgs, now)}`,
+];
 
 /** GitHub's own rollup state for the PR's last commit, so it matches the Reviews tab and counts every check. */
 function rollupState(node: JsonObject): string | undefined {
@@ -75,6 +88,16 @@ function rowOf(node: JsonObject): PrRow[] {
     bots: reviewerStatuses(view, url),
   };
 
+  if (view.mergeStateStatus) row.mergeState = view.mergeStateStatus;
+
+  if (view.humanUnresolved) row.humanThreads = view.humanUnresolved;
+
+  if ((view.reviewRequests ?? []).length > 0) row.reviewRequested = true;
+
+  if (node.isInMergeQueue === true) row.queued = true;
+
+  if (isJsonObject(node.autoMergeRequest)) row.autoMerge = true;
+
   const mergeable = stringField(node, "mergeable");
 
   if (mergeable !== undefined) row.mergeable = mergeable;
@@ -85,6 +108,27 @@ function rowOf(node: JsonObject): PrRow[] {
   if (Object.keys(activity).length) row.activity = activity;
 
   return [row];
+}
+
+/** A recently merged PR as a row; only its identity and merge time are read. */
+function mergedRowOf(node: JsonObject): PrRow[] {
+  const url = stringField(node, "url");
+  const number = numberField(node, "number");
+
+  if (url === undefined || number === undefined || node.state !== "MERGED") return [];
+
+  return [
+    {
+      repo: stripControl(stringField(objectField(node, "repository") ?? {}, "nameWithOwner") ?? ""),
+      number,
+      title: stripControl(stringField(node, "title") ?? ""),
+      url,
+      author: stripControl(stringField(objectField(node, "author") ?? {}, "login") ?? ""),
+      draft: false,
+      updatedAt: stringField(node, "mergedAt") ?? stringField(node, "updatedAt") ?? "",
+      merged: true,
+    },
+  ];
 }
 
 /** Rows from the search reply. A reply with no `data.search` is a failure of the whole call. */
@@ -102,7 +146,10 @@ export function rowsFromGraphql(out: string): PrRow[] {
 
   if (!Array.isArray(nodes)) throw new Error(firstError(body) ?? "GitHub reply had no search results");
 
-  return nodes.filter((n): n is JsonObject => isJsonObject(n)).flatMap(rowOf);
+  const recent = data ? objectField(data, "recent")?.nodes : undefined;
+  const merged = Array.isArray(recent) ? recent.filter((n): n is JsonObject => isJsonObject(n)).flatMap(mergedRowOf) : [];
+
+  return [...nodes.filter((n): n is JsonObject => isJsonObject(n)).flatMap(rowOf), ...merged];
 }
 
 /** Read up to `pageSize` PRs of the list. Throws with `gh`'s message when the call fails with no data. */

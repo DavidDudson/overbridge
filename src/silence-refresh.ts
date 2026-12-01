@@ -14,14 +14,14 @@ export const MENTION_REFRESH_MS = 30_000;
 
 /** Every row the three tabs list, as silence reads it. */
 export function listedRows(): Silenceable[] {
-  return [...readPrList("prs").rows, ...readPrList("reviews").rows, ...readWorklist().rows];
+  return [...readPrList("prs").rows.filter((r) => !r.merged), ...readPrList("reviews").rows, ...readWorklist().rows];
 }
 
 /** The URLs every tab lists, or undefined while any list has never been read, when pruning would drop that list's silences. */
 export function listedUrls(): Set<string> | undefined {
   const lists = [readPrList("prs"), readPrList("reviews"), readWorklist()];
 
-  return lists.some((l) => l.at === 0) ? undefined : new Set(lists.flatMap((l) => l.rows.map((r) => r.url)));
+  return lists.some((l) => l.at === 0) ? undefined : new Set(lists.flatMap((l) => l.rows.filter((r) => !("merged" in r && r.merged)).map((r) => r.url)));
 }
 
 type Runner = (cmd: string[]) => RunResult;
