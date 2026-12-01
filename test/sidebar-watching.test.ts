@@ -19,6 +19,11 @@ describe("finish verdicts on cards", () => {
     expect(wantsYou(card("a", { state: "waiting", section: Section.Watching }))).toBe(true);
   });
 
+  test("a watched workspace that stopped with work left goes back to Workspaces and wants you", () => {
+    const back = withFinish(card("w", { state: "done", section: Section.Watching }), Finish.Stalled);
+    expect([back.section, back.glyph, wantsYou(back)]).toEqual([Section.Workspaces, STALLED_GLYPH, true]);
+  });
+
   test("a watched workspace at rest shows the watching glyph and never wants you", () => {
     const watched = withFinish(card("w", { state: "done", section: Section.Watching }), Finish.Finished);
     expect([watched.glyph, wantsYou(watched)]).toEqual([WATCHING_GLYPH, false]);

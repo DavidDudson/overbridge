@@ -414,6 +414,9 @@ export const WATCHING_GLYPH = "👁";
 export function withFinish(e: Entry, finish: Finish | undefined): Entry {
   const judged = finish ? { ...e, finish } : e;
 
+  // a watched workspace that stopped with work left is no longer just watching: it goes back with the rest
+  if (e.section === Section.Watching && e.state === "done" && finish === Finish.Stalled) return { ...judged, section: Section.Workspaces, glyph: STALLED_GLYPH };
+
   if (e.section === Section.Watching && isResting(e.state)) return { ...judged, glyph: WATCHING_GLYPH };
 
   return e.state === "done" && finish === Finish.Stalled ? { ...judged, glyph: STALLED_GLYPH } : judged;

@@ -3,7 +3,7 @@ import { getRepo } from "./config";
 import * as git from "./git";
 import { worktreePath } from "./paths";
 import { getWorkspace, readState } from "./state";
-import { claimedCache, gitClean, type TopCache } from "./top";
+import { claimedCache, noUnsavedWork, type TopCache } from "./top";
 
 /**
  * An agent that stopped is finished only when nothing is left. Otherwise it stalled, and the sidebar counts it as wanting you. Watching (`src/watch.ts`) takes over a finished workspace whose PR is open.
@@ -50,7 +50,8 @@ export function claimsAhead(ws: string): boolean {
 }
 
 const factsOf = (ws: string, cache: Pick<TopCache, "prsOpen" | "merged"> = claimedCache(ws)): FinishFacts => ({
-  clean: gitClean(ws),
+  // a squash merge leaves the branch's commits on no remote branch, so a merged workspace is judged against its PR heads
+  clean: noUnsavedWork(ws, cache),
   prsOpen: cache.prsOpen === true,
   merged: cache.merged !== undefined,
   ahead: cache.prsOpen || cache.merged ? false : claimsAhead(ws),
@@ -89,7 +90,8 @@ export function createFinisher(deps: FinisherDeps = { facts: factsOf, now: Date.
       return finish ? [[ws, finish] as const] : [];
     }));
 
-    [...memos.keys()].filter((ws) => !out.has(ws)).forEach((ws) => memos.delete(ws));
+    const asked = new Set(stopped);
+    [...memos.keys()].filter((ws) => !asked.has(ws)).forEach((ws) => memos.delete(ws));
 
     return out;
   };

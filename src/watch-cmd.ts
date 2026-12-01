@@ -36,7 +36,14 @@ export async function watchCommand(args: string[]): Promise<void> {
   if (sub === "rm" && rest.length === 1) {
     const key = rest[0]!;
 
-    const found = withState((s) => unwatch(s, key));
+    const found = withState((s) => {
+      const had = unwatch(s, key);
+
+      // without the opt-out, the next tick would watch the same finished workspace again
+      if (had) s.unwatched = [...new Set([...(s.unwatched ?? []), key])];
+
+      return had;
+    });
 
     if (!found) throw new OverbridgeError(`${key} is not watched; \`overbridge watch ls\` lists the watched PRs`);
 

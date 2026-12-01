@@ -17,6 +17,7 @@ import { loadRootLayers, type WatchConfig } from "./project-config";
 import { beginRemoval, Landing } from "./remove";
 import { ownerRepo } from "./repo-slug";
 import { scaffold } from "./scaffold";
+import { localStacks, stackOf } from "./stack";
 import { typeInto } from "./send";
 import { serverRefreshPrList } from "./server-client";
 import { isIceboxed, isRemoving, readState, type State, type WatchEntry, withState, type WorkspaceState } from "./state";
@@ -64,6 +65,8 @@ export interface WatchDeps {
   clean: (ws: string) => boolean;
   cache: (ws: string) => Pick<TopCache, "prsOpen" | "merged" | "title">;
   slug: (repo: string) => string | undefined;
+  /** Whether `branch` is a layer of a multi-layer stack: the watch reads one PR, so a stack keeps its session. */
+  stacked: (repo: string, branch: string) => boolean;
   /** The tab in view: never removed under the user. */
   focused: () => string | undefined;
   remove: (ws: string) => string | undefined;
@@ -103,6 +106,11 @@ function enroll(deps: WatchDeps, state: State, report: WatchReport) {
     }
 
     const key = watchKey(slug, claim.pr);
+
+    if (state.unwatched?.includes(key) || deps.stacked(claim.repo, claim.branch)) {
+      return;
+    }
+
     const old = state.watching?.[key];
     const readFrom = iso(agent.turnStartMs ?? agent.atMs ?? now);
 
@@ -121,7 +129,8 @@ function enroll(deps: WatchDeps, state: State, report: WatchReport) {
 
     if (cache.title) fresh.title = cache.title;
 
-    if (w.agent) fresh.agent = w.agent;
+    // the resolved kind, so a later change to the root default never respawns this conversation in another agent
+    fresh.agent = agentOf(w);
 
     if (w.launch) fresh.launch = w.launch;
     deps.update((s) => {
@@ -270,17 +279,22 @@ export function freshRows(now: number, orgs: readonly string[]): WatchRows | und
  * conversation, or recreate a removed workspace under the same name on the PR's branch and start it with `--continue`.
  */
 export function sendWatchTask(entry: WatchEntry, prompt: string, mux: Mux = defaultMux()): string {
+  // outside a session openTab opens nothing and still says ok, so the task would be lost
+  if (!mux.inSession()) {
+    throw new Error(`no ${mux.kind} session to open ${entry.ws} in`);
+  }
+
   const w = readState().workspaces[entry.ws];
 
   if (!w) {
     respawn(entry);
-    openTab(entry.ws, prompt, TabFocus.Background, mux, true);
+    openOrThrow(entry.ws, prompt, mux);
 
     return `recreated ${entry.ws} on ${entry.branch}`;
   }
 
   if (!mux.tabs().includes(entry.ws)) {
-    openTab(entry.ws, prompt, TabFocus.Background, mux, true);
+    openOrThrow(entry.ws, prompt, mux);
 
     return `reopened ${entry.ws}'s tab`;
   }
@@ -296,6 +310,15 @@ export function sendWatchTask(entry: WatchEntry, prompt: string, mux: Mux = defa
   }
 
   return `reopened ${entry.ws}'s agent`;
+}
+
+/** Open `ws`'s tab in the background on its last conversation with `prompt`; throws when the multiplexer refuses, so the trigger stays unfired. */
+function openOrThrow(ws: string, prompt: string, mux: Mux) {
+  const r = openTab(ws, prompt, TabFocus.Background, mux, true);
+
+  if (!r.ok) {
+    throw new Error(`could not open ${ws}'s tab: ${r.error ?? "no reason given"}`);
+  }
 }
 
 /** Recreate a removed watched workspace: same name, agent and launch, holding the PR's branch. */
@@ -337,6 +360,7 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   clean: gitClean,
   cache: (ws) => claimedCache(ws),
   slug: slugOf,
+  stacked: (repo, branch) => (stackOf(localStacks(repo), branch)?.layers.length ?? 0) > 1,
   focused: () => (mux.inSession() ? mux.currentTab() : undefined),
   remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, cause: CleanupCause.Watching }),
   deliver: (entry, prompt) => sendWatchTask(entry, prompt, mux),

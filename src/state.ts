@@ -98,6 +98,8 @@ export type State = {
   watchAt?: number;
   /** The process running a watch tick, so two never overlap. */
   watchPid?: number;
+  /** PRs (`watchKey`) the user stopped watching with `overbridge watch rm`; enrollment never adds them back. */
+  unwatched?: string[];
   /** When the watch first ran (ms): only agents that stop after it are watched, so turning it on never sweeps old workspaces. */
   watchSince?: number;
   /** When a sidebar last took the merged-PR sweep (ms), so only one sidebar runs it per interval. */

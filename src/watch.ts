@@ -83,10 +83,13 @@ export function promptFor(triggers: readonly Trigger[], url: string): string {
   return `${why}. Read the failing checks with \`overbridge pr-checks\`, fix them, and push.`;
 }
 
-/** Agent states with no turn running and nobody being asked: a watched workspace in one may be removed or sent a task. */
-const RESTING: ReadonlySet<AgentState | undefined> = new Set<AgentState | undefined>([undefined, "empty", "idle", "done", "end"]);
+/**
+ * Agent states with no turn running and nobody being asked. An unknown state is not one: a busy record goes stale while a
+ * long tool runs, so a missing state may be an agent still at work.
+ */
+const RESTING: ReadonlySet<AgentState> = new Set<AgentState>(["empty", "idle", "done", "end"]);
 
-export const isResting = (state: AgentState | undefined): boolean => RESTING.has(state);
+export const isResting = (state: AgentState | undefined): boolean => state !== undefined && RESTING.has(state);
 
 /** Whether a watched workspace whose agent last recorded something at `atMs` (in `state`) has idled past `idleMinutes`. */
 export function idleExpired(state: AgentState | undefined, atMs: number | undefined, nowMs: number, idleMinutes: number): boolean {

@@ -125,7 +125,7 @@ describe("rules", () => {
 });
 
 /** A fake world for one tick: the state lives in memory and every action is recorded. */
-function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig> }) {
+function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacked?: boolean; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig> }) {
   let state = structuredClone(opts.state);
   const removed: string[] = [];
   const delivered: { ws: string; prompt: string }[] = [];
@@ -138,6 +138,7 @@ function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: bool
     clean: () => opts.clean ?? true,
     cache: () => ({ prsOpen: opts.prsOpen ?? true }),
     slug: (repo) => `acme/${repo}`,
+    stacked: () => opts.stacked ?? false,
     focused: () => opts.focused,
     remove: (ws) => {
       removed.push(ws);
@@ -180,6 +181,20 @@ describe("watchTick", () => {
     const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(entry) } }, agents: { ws1: { state: "done", atMs: T0_MS } } });
     expect(watchTick(w.deps).enrolled).toEqual([]);
     expect(w.state().watchSince).toBe(T0_MS + 60 * 60_000);
+  });
+
+  test("a stack layer, or a PR the user stopped watching, is not watched; the resolved agent kind is kept", () => {
+    const base = { state: { version: 1 as const, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, agents: { ws1: { state: "done" as const, atMs: T0_MS } } };
+    expect(watchTick(world({ ...base, stacked: true }).deps).enrolled).toEqual([]);
+    expect(watchTick(world({ ...base, state: { ...base.state, unwatched: [key] } }).deps).enrolled).toEqual([]);
+    const w = world(base);
+    watchTick(w.deps);
+    expect(w.state().watching?.[key]?.agent).toBe("claude");
+  });
+
+  test("an agent whose state is unknown is never treated as idle", () => {
+    const state: State = { version: 1, workspaces: { ws1: workspaceFor(entry) }, watching: { [key]: entry } };
+    expect(watchTick(world({ state, agents: { ws1: { state: undefined, atMs: T0_MS } } }).deps).removed).toEqual([]);
   });
 
   test("unsaved work, a busy agent or a merged PR is not watched", () => {

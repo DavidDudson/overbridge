@@ -29,8 +29,11 @@ describe("createFinisher", () => {
     expect(calls).toEqual(["a", "b", "a", "b"]);
   });
 
-  test("a workspace git cannot read gets no verdict", () => {
-    const finish = createFinisher({ facts: () => { throw new Error("git broke"); }, now: () => 0 });
+  test("a workspace git cannot read gets no verdict, and the failure is not retried until the recheck", () => {
+    let calls = 0;
+    const finish = createFinisher({ facts: () => { calls += 1; throw new Error("git broke"); }, now: () => 0 });
     expect(finish(["a"]).size).toBe(0);
+    finish(["a"]);
+    expect(calls).toBe(1);
   });
 });
