@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { readPhase } from "./task-status";
 import { type BarCell, barCells, barText, groupReached, type Progress, StageGroup, workspaceProgress } from "./progress";
 import { readLocalFacts } from "./progress-facts";
+import { createStageTracker } from "./stage-track";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
 import { DiffSeed, ensureAgentPane, seedDiffPane } from "./agent-keep";
 import { iceboxHint } from "./icebox-suggest";
@@ -166,6 +167,9 @@ const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge
   return entry;
 };
 
+/** Records each workspace's moves between stages in its history, for the perf tab and the stats export. */
+const stageTracker = createStageTracker();
+
 /** A top cache older than this dims its card: the PR and title data on it may be out of date. */
 export const STALE_CACHE_MS = 15 * 60_000;
 
@@ -242,6 +246,7 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
 
   if (progress) {
     card.progress = progress;
+    stageTracker.note(ws, progress);
   }
 
   if (stacks.length) card.stacks = stacks;

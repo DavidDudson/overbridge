@@ -130,7 +130,11 @@ describe("buildExport", () => {
   test("ids are stable between runs, so a reader can dedupe", () => {
     const again = buildExport({ workspaces: [{ ws: "w1", records, links }], now: 200 * S });
 
-    expect(JSON.stringify(again.slice(1))).toBe(JSON.stringify(lines.slice(1).map((l) => ("reportFormat" in l ? { ...l, timestamp: new Date(200 * S).toISOString() } : l))));
+    // the open stage span runs to the export time; a reader keys stage lines on workspace, stage and start
+    const steady = (all: object[]) => all.slice(1).filter((l) => !("stage" in l));
+    expect(JSON.stringify(steady(again))).toBe(JSON.stringify(steady(lines).map((l) => ("reportFormat" in l ? { ...l, timestamp: new Date(200 * S).toISOString() } : l))));
+    const key = (all: object[]) => all.flatMap((l) => ("stage" in l ? [JSON.stringify(l.stage).replace(/"end".*$/, "")] : []));
+    expect(key(again)).toEqual(key(lines));
   });
 
   test("history from before tokens, sessions or links still exports, with those attributes absent", () => {

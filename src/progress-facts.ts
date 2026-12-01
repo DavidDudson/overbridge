@@ -76,7 +76,7 @@ function readFresh(file: string): LocalFacts {
   }
 }
 
-function lock(dir: string): boolean {
+function acquire(dir: string): boolean {
   const deadline = Date.now() + LOCK_WAIT_MS;
 
   while (Date.now() < deadline) {
@@ -101,6 +101,37 @@ function lock(dir: string): boolean {
   return false;
 }
 
+/** Run `fn` holding the mkdir lock `dir`; false, without running it, when the lock cannot be taken within `LOCK_WAIT_MS`. */
+export function withLock(dir: string, fn: () => void): boolean {
+  mkdirSync(dirname(dir), { recursive: true });
+
+  if (!acquire(dir)) {
+    return false;
+  }
+
+  try {
+    fn();
+  } finally {
+    rmdirSync(dir);
+  }
+
+  return true;
+}
+
+/** The stage a workspace's bar was last recorded in (`src/stage-track.ts`). */
+export interface StageMark {
+  stage: string;
+  at: number;
+}
+
+/** Write `value` as JSON by rename, so a reader never sees half a file. */
+export function writeJsonAtomic(file: string, value: LocalFacts | StageMark): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(value)}\n`);
+  renameSync(tmp, file);
+}
+
 /** Apply `change` to `ws`'s facts under the lock. Never throws: the bar is a view, and a check's result must not depend on it. */
 export function updateLocalFacts(ws: string, change: (f: LocalFacts) => LocalFacts, meta = metaDir()): void {
   const file = progressFactsPath(ws, meta);
@@ -109,17 +140,7 @@ export function updateLocalFacts(ws: string, change: (f: LocalFacts) => LocalFac
   try {
     mkdirSync(dirname(file), { recursive: true });
 
-    if (!lock(lockDir)) {
-      return;
-    }
-
-    try {
-      const tmp = `${file}.${process.pid}.tmp`;
-      writeFileSync(tmp, `${JSON.stringify(change(readFresh(file)))}\n`);
-      renameSync(tmp, file);
-    } finally {
-      rmdirSync(lockDir);
-    }
+    void withLock(lockDir, () => writeJsonAtomic(file, change(readFresh(file))));
   } catch {
     // best effort
   }

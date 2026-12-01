@@ -1,0 +1,79 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { historyStore, type HistoryStore, type StageRecord } from "./history";
+import { isJsonObject, parseJson, stringField } from "./json";
+import { metaDir } from "./paths";
+import { type Cell, type Progress, Stage, STAGES } from "./progress";
+import { withLock, writeJsonAtomic } from "./progress-facts";
+
+/**
+ * Records each move of a workspace's progress bar to another stage as a `stage` history record. Every sidebar sees the
+ * same move, so `<meta>/progress/<ws>.stage.json` holds the stage last recorded and only the first sidebar to see a
+ * change, under its lock, appends the record.
+ */
+
+export const stageFile = (ws: string, meta = metaDir()) => join(meta, "progress", `${ws}.stage.json`);
+
+/** The stage a bar counts as: mergeable once every cell up to it is done, else its current stage. */
+export const trackedStage = (p: Pick<Progress, "current" | "mergeable">): Stage => (p.mergeable ? Stage.Mergeable : p.current);
+
+function readRecorded(file: string): Stage | undefined {
+  try {
+    const raw = parseJson(readFileSync(file, "utf8"));
+    const stage = isJsonObject(raw) ? stringField(raw, "stage") : undefined;
+
+    return STAGES.find((s) => s === stage);
+  } catch {
+    return undefined;
+  }
+}
+
+export interface StageTracker {
+  /** Record `p`'s stage for `ws` when it differs from the last one recorded. Never throws. */
+  note: (ws: string, p: Pick<Progress, "current" | "mergeable"> & { cells: Readonly<Partial<Record<Stage, Cell>>> }, now?: number) => void;
+}
+
+/** A tracker that remembers what it last saw per workspace, so an unchanged bar costs no file read. The store and meta folder are read on each change. */
+export function createStageTracker(store: () => HistoryStore = historyStore, meta: () => string = metaDir): StageTracker {
+  const seen = new Map<string, Stage>();
+
+  return {
+    note(ws, p, now = Date.now()) {
+      const stage = trackedStage(p);
+
+      if (seen.get(ws) === stage) {
+        return;
+      }
+
+      try {
+        const file = stageFile(ws, meta());
+
+        const ran = withLock(`${file}.lock`, () => {
+          const from = readRecorded(file);
+
+          if (from !== stage) {
+            const record: StageRecord = { kind: "stage", at: now, stage };
+            const cell = p.cells[stage];
+
+            if (cell !== undefined) {
+              record.cell = cell;
+            }
+
+            if (from !== undefined) {
+              record.from = from;
+            }
+
+            store().append(ws, record);
+            writeJsonAtomic(file, { stage, at: now });
+          }
+        });
+
+        if (ran) {
+          seen.set(ws, stage);
+        }
+      } catch {
+        // tracking is best effort: the next poll tries again
+      }
+    },
+  };
+}

@@ -314,7 +314,23 @@ export interface ReviewRecord {
   skipped: string[];
 }
 
-export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord;
+/**
+ * The workspace's progress bar moved to another stage (`src/stage-track.ts`). A stage lasts until the next record, so
+ * turns, checks and subagents are counted against the stage that was current when they started (`src/stage-stats.ts`).
+ */
+export interface StageRecord {
+  kind: "stage";
+  /** Epoch ms when the stage was first seen. */
+  at: number;
+  /** A `Stage` from `src/progress.ts`. */
+  stage: string;
+  /** The stage's cell state when it was entered: a `Cell` from `src/progress.ts`. */
+  cell?: string;
+  /** The stage before it, when there was one. */
+  from?: string;
+}
+
+export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | StageRecord;
 
 export interface HistoryStore {
   append(ws: string, record: HistoryRecord): void;
@@ -331,7 +347,7 @@ const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
 const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review");
+  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "stage");
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -989,7 +1005,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
       continue;
     }
 
-    if (r.kind === "review") {
+    if (r.kind === "review" || r.kind === "stage") {
       continue;
     }
 

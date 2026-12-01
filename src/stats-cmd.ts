@@ -99,11 +99,12 @@ export function statsExport(args: string[], deps: StatsDeps = defaultStatsDeps()
   const workspaces = (values.ws ? [values.ws] : known).map((ws) => {
     const links = deps.links(ws, values.offline === true);
     // idle time reads the whole history, not the window: a window with no turns is not an idle workspace
-    const last = lastTurnAt(deps.store.read(ws));
+    const all = deps.store.read(ws);
+    const last = lastTurnAt(all);
     const base = last ?? (links?.created ? Date.parse(links.created) : Number.NaN);
     const days = Number.isNaN(base) ? undefined : Math.max(0, (now - base) / 86_400_000);
 
-    return { ws, records: deps.store.read(ws, since ?? 0), links, idle: days === undefined ? undefined : { days, candidate: days >= idleDays && (deps.claimed?.(ws) ?? false) } };
+    return { ws, records: all.filter((r) => r.at >= (since ?? 0)), all, links, idle: days === undefined ? undefined : { days, candidate: days >= idleDays && (deps.claimed?.(ws) ?? false) } };
   });
 
   const lines = buildExport({ workspaces, now, since, generator: deps.generator, fullCommands: values["full-commands"] === true, prices: deps.prices, maxParallel: deps.maxParallel });

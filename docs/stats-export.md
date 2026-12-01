@@ -55,6 +55,7 @@ Each line is one JSON object. Tell them apart by their top-level key:
 | `resourceSpans` | an OTLP `ExportTraceServiceRequest` for one workspace session |
 | `reportFormat` | a CTRF report for one check run |
 | `review` | one mob-review panel: each reviewer's findings |
+| `stage` | one stretch of a workspace in one lifecycle stage, with what it cost |
 
 ### Manifest
 
@@ -161,6 +162,30 @@ One line per `overbridge review aggregate` run in the window (added within versi
 reviewed diff). Each entry of `reviewers` is `{name, inScope, found, kept}`: `found` counts the reviewer's findings by severity
 (`changeRequested`, `nit`, `future`), `kept` those left after the aggregate's filters. `skipped` names the personas whose guard or
 `review.exclude` left them out. A rerun on the same tree writes another line; keep the newest per `repo` and `tree`, as `overbridge review stats` does.
+
+### Stage spans
+
+One line per stretch of a workspace in one stage of the sidebar's progress bar (added within version 1). The sidebar appends a `stage` history
+record each time a workspace's bar moves to another stage. A span runs from that record to the next, and the last span runs to the export time.
+Each turn, check run and subagent counts against the span it started in. Spans come from the whole history and are cut to the window, so a stage
+entered before the window still owns the time inside it. History from before stages were recorded is one `unknown` span.
+
+`stage` holds:
+
+- **`workspace`, `stage`, `group`**: the workspace, the stage (`plan`, `implement`, `check`, `check-fix`, `mob-review`, `review-fix`, `pr`, `ci`,
+  `ci-fix`, `ai-review`, `ai-fix`, `human-review`, `human-fix`, `sync-main`, `mergeable`, `merged` or `unknown`) and its group (`local`, `remote`,
+  `people` or `land`; absent for `unknown`).
+- **`entry`**: 1 the first time the workspace entered the stage, 2 the next, and so on. An entry above 1 is a stage that came back, such as a second
+  round of CI fixes.
+- **`from`, `cell`**: the stage before it, and the cell state when it was entered (`running`, `failed`, `pending` and so on). Each is absent when unknown.
+- **`start`, `end`, `open`**: ISO 8601 times, cut to the window. `open` is true for the last span, whose `end` is the export time. Key a span on
+  `workspace`, `stage` and `start`, since the open span's `end` changes between exports.
+- **Time, in ms**: `wall_ms`, `turn_ms` (prompt to stop), `model_ms`, `tool_ms`, `permission_ms`, `question_ms`, `idle_ms` and `away_ms` (gaps
+  before a turn, under and over 30 minutes), `check_queue_ms`, `check_run_ms`, and `external_wait_ms`: wall time minus turn and check time, which is
+  CI, reviewers or you. `idle_ms` and `away_ms` are part of `external_wait_ms`.
+- **Counts and tokens**: `turns`, `tool_calls`, `input_tokens` (with cache reads and writes), `output_tokens`, `cache_read_tokens`,
+  `cache_creation_tokens`, `checks`, `check_failures`, `subagents` and `subagent_tokens`.
+- **Cost**: `cost_usd` and `subagent_cost_usd` in USD, each absent when nothing in the span had a price, and `unpriced_turns`.
 
 ### Added to version 1 (all optional)
 

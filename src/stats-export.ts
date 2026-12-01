@@ -5,6 +5,8 @@ import { cacheHitRate, contextOf } from "./usage";
 import { runSpans, runWait, type RunSpan, type WaitFacts } from "./check-pressure";
 import type { PriceTable } from "./prices";
 import { cycleRow, type PrRow, prRows } from "./pr-stats";
+import { GROUP_OF, Stage, STAGES } from "./progress";
+import { spanStats } from "./stage-stats";
 
 /**
  * `overbridge stats export`: the performance history as JSON lines for analysis. The format is documented in
@@ -16,7 +18,8 @@ import { cycleRow, type PrRow, prRows } from "./pr-stats";
  * - an OTLP/JSON `ExportTraceServiceRequest` (`resourceSpans`) per workspace session: a span per turn
  *   (OpenTelemetry GenAI `invoke_agent`), per tool call (`execute_tool`) and per wait on the user;
  * - a CTRF report (`reportFormat`) per `overbridge check` run;
- * - a mob-review panel (`review`): each reviewer's findings, from `overbridge review aggregate`.
+ * - a mob-review panel (`review`): each reviewer's findings, from `overbridge review aggregate`;
+ * - a stage span (`stage`): one stretch of a workspace in one lifecycle stage, with what it cost.
  */
 
 export const EXPORT_VERSION = 1;
@@ -378,7 +381,7 @@ export interface Manifest {
 
 export interface ExportInput {
   /** Each workspace's records inside the window, and its links. */
-  workspaces: readonly { ws: string; records: readonly HistoryRecord[]; links?: WorkspaceLinks | undefined; idle?: { days: number; candidate: boolean } | undefined }[];
+  workspaces: readonly { ws: string; records: readonly HistoryRecord[]; all?: readonly HistoryRecord[] | undefined; links?: WorkspaceLinks | undefined; idle?: { days: number; candidate: boolean } | undefined }[];
   /** The root config's price table; none means no cost attributes. */
   prices?: PriceTable | undefined;
   /** `check-queue.max-parallel`, for the cap/gate split of queue waits. */
@@ -402,6 +405,110 @@ export function reviewLine(ws: string, r: ReviewRecord): ReviewLine {
   return { review: { workspace: ws, time: new Date(at).toISOString(), ...rest } };
 }
 
+export interface StageLine {
+  stage: {
+    workspace: string;
+    stage: string;
+    group?: string;
+    /** 1 the first time the workspace entered the stage, 2 the next, and so on. */
+    entry: number;
+    from?: string;
+    cell?: string;
+    start: string;
+    end: string;
+    /** True for the last span, still running at export time. */
+    open: boolean;
+    wall_ms: number;
+    turns: number;
+    turn_ms: number;
+    model_ms: number;
+    tool_ms: number;
+    permission_ms: number;
+    question_ms: number;
+    idle_ms: number;
+    away_ms: number;
+    external_wait_ms: number;
+    tool_calls: number;
+    input_tokens: number;
+    output_tokens: number;
+    cache_read_tokens: number;
+    cache_creation_tokens: number;
+    /** Absent when no turn in the span had a price. */
+    cost_usd?: number;
+    unpriced_turns: number;
+    checks: number;
+    check_failures: number;
+    check_queue_ms: number;
+    check_run_ms: number;
+    subagents: number;
+    subagent_tokens: number;
+    /** Absent when no subagent in the span had a price. */
+    subagent_cost_usd?: number;
+  };
+}
+
+/** One export line per stage span of `ws` inside the window. Spans come from the whole history, since a stage entered before the window still owns the time inside it. */
+export function stageLines(ws: string, all: readonly HistoryRecord[], now: number, since = 0, prices?: PriceTable): StageLine[] {
+  const spans = spanStats(all, now, since, prices);
+
+  return spans.map(({ span, stats: s }, i) => {
+    const line: StageLine["stage"] = {
+      workspace: ws,
+      stage: span.stage,
+      entry: span.entry,
+      start: new Date(span.start).toISOString(),
+      end: new Date(span.end).toISOString(),
+      open: i === spans.length - 1,
+      wall_ms: s.wallMs,
+      turns: s.turns,
+      turn_ms: s.turnMs,
+      model_ms: s.modelMs,
+      tool_ms: s.toolMs,
+      permission_ms: s.permissionMs,
+      question_ms: s.questionMs,
+      idle_ms: s.idleMs,
+      away_ms: s.awayMs,
+      external_wait_ms: s.externalWaitMs,
+      tool_calls: s.toolCalls,
+      input_tokens: s.inputTokens,
+      output_tokens: s.outputTokens,
+      cache_read_tokens: s.cacheReadTokens,
+      cache_creation_tokens: s.cacheCreateTokens,
+      unpriced_turns: s.unpricedTurns,
+      checks: s.checks,
+      check_failures: s.checkFailures,
+      check_queue_ms: s.checkQueueMs,
+      check_run_ms: s.checkRunMs,
+      subagents: s.subagents,
+      subagent_tokens: s.subagentTokens,
+    };
+
+    if (s.pricedTurns > 0) {
+      line.cost_usd = s.costUsd;
+    }
+
+    if (s.pricedSubagents > 0) {
+      line.subagent_cost_usd = s.subagentCostUsd;
+    }
+
+    const known = STAGES.find((x): x is Stage => x === span.stage);
+
+    if (known) {
+      line.group = GROUP_OF[known];
+    }
+
+    if (span.from !== undefined) {
+      line.from = span.from;
+    }
+
+    if (span.cell !== undefined) {
+      line.cell = span.cell;
+    }
+
+    return { stage: line };
+  });
+}
+
 /** Every line of an export, manifest first. Pure. */
 export function buildExport(input: ExportInput): object[] {
   const { workspaces, now } = input;
@@ -419,6 +526,7 @@ export function buildExport(input: ExportInput): object[] {
     ...traceLines(w.ws, w.records, w.links, undefined, { prices: input.prices, idle: w.idle }),
     ...w.records.flatMap((r) => (r.kind === "check" ? [ctrfReport(w.ws, r, now, input.fullCommands, runWait(spans, r, w.ws, input.maxParallel))] : [])),
     ...w.records.flatMap((r) => (r.kind === "review" ? [reviewLine(w.ws, r)] : [])),
+    ...stageLines(w.ws, w.all ?? w.records, now, input.since, input.prices),
   ]);
 
   return [manifest, ...lines];
