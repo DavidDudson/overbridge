@@ -5,7 +5,7 @@ import { defaultKey, type QueueOverrides, readOverrides } from "./check-priority
 import { type CheckRecord, classifyCommand, commandGroup, commandLabel, redactCommand, type HistoryStore, historyStore } from "./history";
 import { type Estimate, estimateFor, etaSlots, etaSummary, queueEtas, readEstimates, recordRunTime } from "./check-estimate";
 import { metaDir } from "./paths";
-import { CheckResult, recordCheckOutcome } from "./progress-facts";
+import { CheckResult, checkKey, recordCheckOutcome } from "./progress-facts";
 import { groupAlive, groupCpuSeconds, pidsAlive } from "./proc";
 import type { CheckQueue } from "./project-config";
 import type { ShellInvocation } from "./shell";
@@ -417,7 +417,7 @@ export function recordCheck(me: Ticket, startedMs: number, endedMs: number | und
 
   // a check that never ran, or that the queue stopped for its time limit or a CPU stall, says nothing about the code
   if (endedMs !== undefined && !NO_VERDICT.has(exit)) {
-    recordCheckOutcome(me.ws, redactCommand(me.command), exit === 0 ? CheckResult.Passed : CheckResult.Failed, endedMs);
+    recordCheckOutcome(me.ws, checkKey(me.repo, redactCommand(me.command)), exit === 0 ? CheckResult.Passed : CheckResult.Failed, endedMs);
   }
 }
 

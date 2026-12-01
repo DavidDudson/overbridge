@@ -80,6 +80,9 @@ describe("unresolved threads", () => {
 
     expect(parseThreads(out)?.human).toBe(2);
     expect(parseThreads("not json")).toBeUndefined();
+    const cut = JSON.parse(out);
+    cut.data.repository.pullRequest.reviewThreads.pageInfo = { hasNextPage: true };
+    expect(parseThreads(JSON.stringify(cut))?.human).toBeUndefined();
   });
 
   test("no output or bad JSON counts nothing", () => {

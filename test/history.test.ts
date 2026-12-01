@@ -211,14 +211,14 @@ describe("recordCheck", () => {
     const store = fileStore(dir);
     expect(readLocalFacts("w")).toEqual({});
     recordCheck(queued, 4000, 9000, 1, store);
-    expect(readLocalFacts("w").checks).toEqual({ "bun test --token=***": { failAt: 9000 } });
+    expect(readLocalFacts("w").checks).toEqual({ "r\tbun test --token=***": { failAt: 9000 } });
     recordCheck(queued, 7000, undefined, 75, store);
     recordKilled(queued, 7000, 8000, 130, store);
     recordCheck(queued, 7000, 8000, CheckExit.TimedOut, store);
     recordCheck(queued, 7000, 8000, CheckExit.Stalled, store);
-    expect(readLocalFacts("w").checks).toEqual({ "bun test --token=***": { failAt: 9000 } });
+    expect(readLocalFacts("w").checks).toEqual({ "r\tbun test --token=***": { failAt: 9000 } });
     recordCheck(queued, 9000, 9500, 0, store);
-    expect(readLocalFacts("w").checks).toEqual({ "bun test --token=***": { failAt: 9000, okAt: 9500 } });
+    expect(readLocalFacts("w").checks).toEqual({ "r\tbun test --token=***": { failAt: 9000, okAt: 9500 } });
   };
 
   test("a failing store never throws", () => {

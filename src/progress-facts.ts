@@ -9,6 +9,12 @@ import { isNumber, isRecord, type Json } from "./util";
 
 export const progressFactsPath = (ws: string, meta = metaDir()) => join(meta, "progress", `${ws}.json`);
 
+/** The file's format. Older files keyed checks by command group, which this build cannot read, so their checks are dropped. */
+const FACTS_VERSION = 2;
+
+/** A check's key: its repo and its redacted command, so a pass clears only a failure of the same command in the same repo. */
+export const checkKey = (repo: string, command: string) => `${repo}\t${command}`;
+
 const LOCK_WAIT_MS = 2_000;
 const LOCK_STALE_MS = 10_000;
 const LOCK_POLL_MS = 10;
@@ -41,7 +47,7 @@ export function parseLocalFacts(raw: Json): LocalFacts | undefined {
     return undefined;
   }
 
-  const checks = isRecord(raw.checks) ? Object.fromEntries(Object.entries(raw.checks).flatMap(([g, v]): [string, CheckOutcome][] => {
+  const checks = isRecord(raw.checks) && raw.v === FACTS_VERSION ? Object.fromEntries(Object.entries(raw.checks).flatMap(([g, v]): [string, CheckOutcome][] => {
     const o = parseOutcome(v);
 
     return o ? [[g, o]] : [];
@@ -136,7 +142,8 @@ export function withLock(dir: string, fn: () => void, waitMs = LOCK_WAIT_MS): bo
 export function writeJsonAtomic<T>(file: string, value: T): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(value)}\n`);
+  // check keys hold command lines, and redaction is best effort, so only the owner reads the file
+  writeFileSync(tmp, `${JSON.stringify(value)}\n`, { mode: 0o600 });
   renameSync(tmp, file);
 }
 
@@ -148,7 +155,7 @@ export function updateLocalFacts(ws: string, change: (f: LocalFacts) => LocalFac
   try {
     mkdirSync(dirname(file), { recursive: true });
 
-    void withLock(lockDir, () => writeJsonAtomic(file, change(readFresh(file))));
+    void withLock(lockDir, () => writeJsonAtomic(file, { ...change(readFresh(file)), v: FACTS_VERSION }));
   } catch {
     // best effort
   }
@@ -158,10 +165,10 @@ export const CheckResult = { Passed: "passed", Failed: "failed" } as const;
 
 export type CheckResult = (typeof CheckResult)[keyof typeof CheckResult];
 
-/** `checks` with command group `group`'s latest run. */
-export const withCheck = (f: LocalFacts, group: string, result: CheckResult, at: number): LocalFacts => ({
+/** `checks` with check `key`'s latest run. */
+export const withCheck = (f: LocalFacts, key: string, result: CheckResult, at: number): LocalFacts => ({
   ...f,
-  checks: { ...f.checks, [group]: { ...f.checks?.[group], ...(result === CheckResult.Passed ? { okAt: at } : { failAt: at }) } },
+  checks: { ...f.checks, [key]: { ...f.checks?.[key], ...(result === CheckResult.Passed ? { okAt: at } : { failAt: at }) } },
 });
 
 /** A mob-review panel ran and kept `findings` to fix. */

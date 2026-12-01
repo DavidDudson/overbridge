@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { historyStore, type HistoryStore, type StageRecord } from "./history";
 import { isJsonObject, parseJson, stringField } from "./json";
@@ -39,15 +39,28 @@ export interface StageTracker {
   note: (ws: string, p: Pick<Progress, "current" | "mergeable"> & { cells: Readonly<Partial<Record<Stage, Cell>>> }, now?: number) => void;
 }
 
-/** A tracker that remembers what it last saw per workspace, so an unchanged bar costs no file read. The store and meta folder are read on each change. */
+/** The mark file's change time, or undefined when it is missing. */
+function markTime(file: string): number | undefined {
+  try {
+    return statSync(file).mtimeMs;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A tracker that remembers what it last saw per workspace and when the mark file last changed, so an unchanged bar
+ * costs one stat. Another sidebar recording a move changes the file, and then this one checks again.
+ */
 export function createStageTracker(store: () => HistoryStore = historyStore, meta: () => string = metaDir): StageTracker {
-  const seen = new Map<string, Stage>();
+  const seen = new Map<string, { stage: Stage; markAt: number | undefined }>();
 
   return {
     note(ws, p, now = Date.now()) {
       const stage = trackedStage(p);
+      const last = seen.get(ws);
 
-      if (seen.get(ws) === stage) {
+      if (last?.stage === stage && last.markAt === markTime(stageFile(ws, meta()))) {
         return;
       }
 
@@ -76,7 +89,7 @@ export function createStageTracker(store: () => HistoryStore = historyStore, met
         }, 0);
 
         if (ran) {
-          seen.set(ws, stage);
+          seen.set(ws, { stage, markAt: markTime(file) });
         }
       } catch {
         // tracking is best effort: the next poll tries again

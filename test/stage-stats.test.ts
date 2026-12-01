@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CheckRecord, type ClaudeRecord, fileStore, type HistoryRecord, type HistoryStore, type StageRecord, type UsageRecord } from "../src/history";
@@ -72,6 +72,11 @@ describe("stageSpans", () => {
       [Stage.Ci, 0, 10],
       [Stage.Merged, 10, 10],
     ]);
+    expect(stageSpans([stage(10, Stage.Merged), stage(100, Stage.Plan)], 200 * S)[0]).toMatchObject({ stage: Stage.Merged, end: 10 * S });
+  });
+  test("the unknown span starts where the first check's run started", () => {
+    const [first] = spanStats([check(10, 5), stage(20, Stage.Plan)], 30 * S);
+    expect(first).toMatchObject({ span: { stage: UNKNOWN_STAGE, start: 5 * S }, stats: { checks: 1 } });
   });
 });
 
@@ -103,6 +108,10 @@ describe("spanStats and tallies", () => {
       [Stage.Implement, 1, 1],
     ]);
   });
+  test("external wait takes off the turn time inside the span, whichever span the turn started in", () => {
+    const [first, second] = spanStats([stage(0, Stage.Implement), ...turn(5, 25), stage(10, Stage.CheckFix, Stage.Implement)], 30 * S);
+    expect([first!.stats.externalWaitMs, second!.stats.externalWaitMs]).toEqual([5 * S, 5 * S]);
+  });
   test("an event at a stage mark counts in the new stage; a check counts where its run started", () => {
     const edge: HistoryRecord[] = [stage(0, Stage.Implement), check(65, 10), stage(60, Stage.CheckFix, Stage.Implement), ...turn(60, 70)];
     const [impl, fix] = spanStats(edge, 100 * S);
@@ -123,6 +132,10 @@ describe("spanStats and tallies", () => {
     expect(reportLines(stages)[0]).toContain("implement");
     expect(dashboardLines({ ...emptySummary(), turns: 1 }, 1, [], { stages }).join("\n")).toContain("Time per stage");
     expect(stagesSummaryLine(stages)).toBe("stages  implement 1m00s · check fixes 40s");
+  });
+  test("a window that holds only waiting still shows its stage time", () => {
+    const stages = workspaceStages([stage(0, Stage.HumanReview)], 3600 * S, 0);
+    expect(dashboardLines(emptySummary(), 1, [], { stages }).join("\n")).toContain("Time per stage");
   });
 });
 
@@ -180,6 +193,14 @@ describe("stage tracker", () => {
     rmdirSync(lock);
     t.note("w", bar(Stage.Ci), 2);
     expect(appended).toEqual([{ kind: "stage", at: 2, stage: Stage.Ci, cell: Cell.Running }]);
+  });
+  test("a move another sidebar recorded makes this one look again", () => {
+    const a = createStageTracker(() => store, () => meta);
+    a.note("w", bar(Stage.Plan), 1);
+    createStageTracker(() => store, () => meta).note("w", bar(Stage.Implement), 2);
+    utimesSync(stageFile("w", meta), new Date(), new Date(Date.now() + 5000));
+    a.note("w", bar(Stage.Plan), 3);
+    expect(appended.map((r) => (r.kind === "stage" ? r.stage : r.kind))).toEqual([Stage.Plan, Stage.Implement, Stage.Plan]);
   });
   test("a stage record survives the history file", () => {
     const files = fileStore(meta);

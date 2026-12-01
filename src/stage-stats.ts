@@ -121,14 +121,16 @@ export const addStats = (a: StageStats, b: StageStats): StageStats =>
 export function stageSpans(records: readonly HistoryRecord[], now: number): StageSpan[] {
   const sorted = records.toSorted((a, b) => a.at - b.at);
   const marks = sorted.filter((r): r is StageRecord => r.kind === "stage").filter((m, i, all) => i === 0 || all[i - 1]!.stage !== m.stage);
-  const firstAt = sorted[0]?.at;
+  // a check record is written when it ends, so its run started earlier
+  const starts = sorted.map((r) => (r.kind === "check" ? r.at - r.runMs : r.at));
+  const firstAt = starts.length ? Math.min(...starts) : undefined;
   const lead: StageSpan[] = firstAt !== undefined && (marks[0] === undefined || firstAt < marks[0].at) ? [{ stage: UNKNOWN_STAGE, start: firstAt, end: marks[0]?.at ?? now, entry: 1 }] : [];
 
   const spans = marks.map((m, i): StageSpan => {
     const entry = marks.slice(0, i + 1).filter((x) => x.stage === m.stage).length;
-    // merged is the end of the work, so its span takes no time however long the workspace stays
-    const last = m.stage === Stage.Merged ? m.at : Math.max(now, m.at);
-    const span: StageSpan = { stage: m.stage, start: m.at, end: marks[i + 1]?.at ?? last, entry };
+    // merged is the end of the work, so its span takes no time however long the workspace stays or whatever comes after
+    const end = m.stage === Stage.Merged ? m.at : (marks[i + 1]?.at ?? Math.max(now, m.at));
+    const span: StageSpan = { stage: m.stage, start: m.at, end, entry };
 
     if (m.from !== undefined) {
       span.from = m.from;
@@ -145,6 +147,27 @@ export function stageSpans(records: readonly HistoryRecord[], now: number): Stag
 }
 
 const within = (span: Pick<StageSpan, "start" | "end">, at: number) => at >= span.start && at < span.end;
+
+/** How much of `span` the turns cover, each moment counted once, whichever span a turn started in. */
+function overlapMs(span: Pick<StageSpan, "start" | "end">, turns: readonly Pick<TurnRow, "start" | "end">[]): number {
+  const cut = turns
+    .flatMap((t) => {
+      const start = Math.max(t.start, span.start);
+      const end = Math.min(t.end, span.end);
+
+      return end > start ? [{ start, end }] : [];
+    })
+    .toSorted((a, b) => a.start - b.start);
+
+  return cut.reduce(
+    (acc, t) => {
+      const start = Math.max(t.start, acc.reach);
+
+      return { total: acc.total + Math.max(0, t.end - start), reach: Math.max(acc.reach, t.end) };
+    },
+    { total: 0, reach: span.start },
+  ).total;
+}
 
 function turnStats(t: TurnRow): StageStats {
   const u = t.usage;
@@ -205,8 +228,8 @@ export function spanStats(records: readonly HistoryRecord[], now: number, since 
 
     const sum = parts.reduce(addStats, emptyStats());
     const wallMs = span.end - span.start;
-    // checks mostly run inside turns, so only turn time comes off the wall time
-    const externalWaitMs = Math.max(0, wallMs - sum.turnMs);
+    // checks mostly run inside turns, so only turn time comes off the wall time, counted where it overlaps the span
+    const externalWaitMs = Math.max(0, wallMs - overlapMs(span, turns));
 
     return [{ span, stats: { ...sum, wallMs, externalWaitMs }, entered: whole.start >= since }];
   });
