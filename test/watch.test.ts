@@ -116,7 +116,7 @@ describe("rules", () => {
     expect(ci).toMatchObject({ noticedAt: T0, feedbackFired: false });
 
     const after = enrollEntry(ci, fresh, T2, T2);
-    expect(after).toMatchObject({ noticedAt: T0, turnAt: T2 });
+    expect(after).toMatchObject({ noticedAt: T0, turnStartedAt: T2 });
 
     const botAt = "2026-12-01T01:30:00.000Z";
     expect(T0 < botAt && botAt < T2).toBe(true);
@@ -126,11 +126,21 @@ describe("rules", () => {
   test("a turn a feedback trigger started, and the ship turn, move the notice to the turn start", () => {
     const fresh = { repo: "app", slug: "acme/app", branch: "feat/1-x", pr: 7, ws: "ws1" };
     const fb = markFired(entryFor({ noticedAt: T0 }), [{ kind: TriggerKind.Feedback, key: T1, why: "bot" }, { kind: TriggerKind.Ci, key: "h", why: "CI failed" }], T1);
-    expect(enrollEntry(fb, fresh, T2, T2)).toMatchObject({ noticedAt: T2, turnAt: T2 });
+    expect(enrollEntry(fb, fresh, T2, T2)).toMatchObject({ noticedAt: T2, turnStartedAt: T2 });
     // the ship turn: no earlier fire, so the notice is its start and bot activity after the stop fires
     expect(enrollEntry(undefined, fresh, T2, T1)).toMatchObject({ noticedAt: T1 });
     // a turn that began before the fire it precedes is not the fire's turn
     expect(enrollEntry(markFired(entryFor({ noticedAt: T0 }), [{ kind: TriggerKind.Ci, key: "h", why: "CI failed" }], T2), fresh, T2, T1)).toMatchObject({ noticedAt: T1 });
+  });
+
+  test("hold-back edges: a fire at the turn start holds, a legacy entry and a newer enrolled turn do not", () => {
+    const fresh = { repo: "app", slug: "acme/app", branch: "feat/1-x", pr: 7, ws: "ws1" };
+    const ci = markFired(entryFor({ noticedAt: T0 }), [{ kind: TriggerKind.Ci, key: "h", why: "CI failed" }], T1);
+    expect(enrollEntry(ci, fresh, T2, T1)).toMatchObject({ noticedAt: T0 });
+    // saved before feedbackFired existed: keep the old behaviour
+    expect(enrollEntry(entryFor({ noticedAt: T0, firedAt: T1 }), fresh, T2, T2)).toMatchObject({ noticedAt: T2 });
+    // an enrolled turn never moves turnStartedAt back
+    expect(enrollEntry(entryFor({ noticedAt: T2, turnStartedAt: T2 }), fresh, T2, T1)).toMatchObject({ turnStartedAt: T2 });
   });
 
   test("a workspace on the watched branch is watching; a gone one is dormant", () => {

@@ -115,7 +115,7 @@ function enroll(deps: WatchDeps, state: State, report: WatchReport) {
     const readFrom = iso(agent.turnStartMs ?? agent.atMs ?? now);
 
     // already watched from this turn: no git read needed
-    if (old && old.ws === ws && (old.noticedAt >= readFrom || (old.turnAt ?? "") >= readFrom)) {
+    if (old && old.ws === ws && (old.noticedAt >= readFrom || (old.turnStartedAt ?? "") >= readFrom)) {
       return;
     }
 
