@@ -47,7 +47,7 @@ export interface PaneSpec {
 }
 
 /**
- * A tab as data, so the multiplexer backend renders it: the sidebar down the left, and beside it
+ * A tab as data, so `tmux-layout.ts` renders it: the sidebar down the left, and beside it
  * the optional top panel over the main pane (the agent, or an orchestration tab's own pane).
  */
 export interface TabSpec {

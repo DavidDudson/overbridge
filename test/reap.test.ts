@@ -66,6 +66,7 @@ describe("lastLaunch", () => {
   test("an empty or unknown line is no launch", () => {
     expect(lastLaunch("")).toBeUndefined();
     expect(lastLaunch("t screen s create")).toBeUndefined();
+    expect(lastLaunch("t zellij s create")).toBeUndefined();
   });
 });
 

@@ -49,8 +49,8 @@ export interface MuxResult {
 }
 
 /**
- * Everything overbridge asks of the terminal multiplexer. Names are exact tab names; each backend does its own
- * quoting and parsing, so no other module knows a multiplexer's command line or its output format.
+ * Everything overbridge asks of the terminal multiplexer. Names are exact tab names; the backend does its own
+ * quoting and parsing, so no other module knows tmux's command line or its output format.
  */
 export interface Mux {
   /** Whether this process runs inside the multiplexer's session. */

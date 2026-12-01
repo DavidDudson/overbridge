@@ -1099,7 +1099,7 @@ The legend shows the range the digits reach, such as `1-14`.
 Left/Right or `h`/`l` go back and forward through the tabs visited from the sidebar, like a browser.
 Every tab's sidebar shares one history per tmux session (`<meta>/sidebar-history/<session>.json`),
 tabs closed since are skipped, and a failed switch leaves it as it was. Switches made outside the sidebar
-(tmux keys, the tab bar, `overbridge next`, `overbridge go`) are not recorded.
+(tmux keys, `overbridge next`, `overbridge go`) are not recorded.
 `p` jumps to the `@perf` tab (also `overbridge go perf`, or its number), where the legend lists it.
 
 **Agent gate.** Claude's `Agent` tool runs a hook, `overbridge agent-gate`, that paces subagents across every workspace.
