@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { barCells, barText, Cell, type LocalFacts, type PrFacts, progressOf, type ProgressFacts, Stage, STAGES, workspaceProgress } from "../src/progress";
+import { CheckResult, readLocalFacts, recordCheckOutcome, recordReviewFindings, recordReviewMarked, updateLocalFacts, withCheck } from "../src/progress-facts";
+import type { ReviewerStatus } from "../src/reviewers";
+import type { TopLink } from "../src/top";
+
+const T0 = 1_700_000_000_000;
+
+/** Facts for a workspace with nothing recorded; each test adds what it is about. */
+const facts = (over: Partial<ProgressFacts> = {}): ProgressFacts => ({ local: {}, merged: false, busy: false, ...over });
+
+/** An open, non-draft PR whose CI is green and no reviewer has run. */
+const pr = (over: Partial<PrFacts> = {}): PrFacts => ({ status: "pending", draft: false, reviewers: [], ...over });
+
+const reviewer = (state: ReviewerStatus["state"], name: ReviewerStatus["name"] = "Copilot"): ReviewerStatus => ({ name, state });
+
+/** Local facts after one passing check and a clean mob-review: the usual state when a PR opens. */
+const shipped = (): LocalFacts => ({ checks: { test: { okAt: T0 } }, review: { at: T0, findings: 0 } });
+
+describe("progressOf", () => {
+  test("nothing recorded: plan is current and every cell pending", () => {
+    const p = progressOf(facts());
+    expect(p.current).toBe(Stage.Plan);
+    expect(STAGES.every((s) => p.cells[s] === Cell.Pending)).toBe(true);
+    expect(p.text).toBe("plan");
+  });
+  test("implement shows its stack layer", () => {
+    const p = progressOf(facts({ phase: { phase: "implement", layer: { n: 2, of: 3 }, at: T0 } }));
+    expect(p.cells.plan).toBe(Cell.Done);
+    expect(p.current).toBe(Stage.Implement);
+    expect(p.text).toBe("implement · 2/3");
+  });
+  test("a check run during implement leaves implement current", () => {
+    const p = progressOf(facts({ phase: { phase: "implement", at: T0 }, local: { checks: { lint: { failAt: T0 } } } }));
+    expect(p.current).toBe(Stage.Implement);
+    expect(p.cells["check-fix"]).toBe(Cell.Failed);
+  });
+  test("a failed check after implement: the gate ran, its fix cell is red and current", () => {
+    const p = progressOf(facts({ phase: { phase: "mob-review", at: T0 }, local: { checks: { lint: { failAt: T0 + 1 }, test: { okAt: T0 } } } }));
+    expect(p.cells.check).toBe(Cell.Done);
+    expect(p.cells["check-fix"]).toBe(Cell.Failed);
+    expect(p.current).toBe(Stage.CheckFix);
+    expect(p.text).toBe("check fixes · lint");
+  });
+  test("a failure fixed by a later pass is done; never failing is clean", () => {
+    expect(progressOf(facts({ local: { checks: { lint: { failAt: T0, okAt: T0 + 1 } } } })).cells["check-fix"]).toBe(Cell.Done);
+    expect(progressOf(facts({ local: { checks: { lint: { okAt: T0 } } } })).cells["check-fix"]).toBe(Cell.Clean);
+  });
+  test("a busy agent on a failed current cell is fixing it", () => {
+    const p = progressOf(facts({ busy: true, local: { checks: { lint: { failAt: T0 } } } }));
+    expect(p.cells["check-fix"]).toBe(Cell.Running);
+  });
+  test("mob review: running in its phase, then findings to fix until marked", () => {
+    expect(progressOf(facts({ phase: { phase: "mob-review", at: T0 } })).cells["mob-review"]).toBe(Cell.Running);
+    const found = facts({ local: { review: { at: T0, findings: 3 } } });
+    expect(progressOf(found).cells["review-fix"]).toBe(Cell.Failed);
+    expect(progressOf(found).text).toBe("review fixes · 3 findings");
+    expect(progressOf(facts({ local: { review: { at: T0, findings: 3 }, markedAt: T0 + 1 } })).cells["review-fix"]).toBe(Cell.Done);
+    expect(progressOf(facts({ local: { review: { at: T0, findings: 0 } } })).cells["review-fix"]).toBe(Cell.Clean);
+  });
+  test("a review from before the current mob-review phase does not count", () => {
+    const p = progressOf(facts({ phase: { phase: "mob-review", at: T0 + 5 }, local: { review: { at: T0, findings: 0 } } }));
+    expect(p.cells["mob-review"]).toBe(Cell.Running);
+  });
+  test("a draft PR is the current cell", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ draft: true, status: "blocked" }) }));
+    expect(p.current).toBe(Stage.Pr);
+    expect(p.text).toBe("PR · draft");
+  });
+  test("CI running, then failing", () => {
+    expect(progressOf(facts({ local: shipped(), pr: pr() })).text).toBe("CI · running");
+    const failing = progressOf(facts({ local: shipped(), pr: pr({ status: "failing" }) }));
+    expect(failing.cells.ci).toBe(Cell.Done);
+    expect(failing.current).toBe(Stage.CiFix);
+    expect(failing.text).toBe("CI fixes · failing");
+  });
+  test("AI review running, then feedback to fix", () => {
+    expect(progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", reviewers: [reviewer("reviewing")] }) })).text).toBe("AI review · Copilot");
+    const fb = progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", reviewers: [reviewer("comments", "CodeRabbit"), reviewer("reviewed")] }) }));
+    expect(fb.current).toBe(Stage.AiFix);
+    expect(fb.text).toBe("AI fixes · CodeRabbit");
+  });
+  test("no AI reviewer: both AI cells do not apply", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "mergeable", reviewers: [reviewer("none")] }) }));
+    expect(p.cells["ai-review"]).toBe(Cell.NotApplicable);
+    expect(p.cells["ai-fix"]).toBe(Cell.NotApplicable);
+  });
+  test("a conflict fails sync main", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "conflict" }) }));
+    expect(p.current).toBe(Stage.SyncMain);
+    expect(p.text).toBe("sync main · conflicts");
+  });
+  test("mergeable: every cell up to it done, the bar cyan", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "mergeable", reviewers: [reviewer("reviewed")], layer: { n: 1, of: 2 } }) }));
+    expect(p.mergeable).toBe(true);
+    expect(p.text).toBe("mergeable (stack 1/2)");
+    expect(barCells(p).filter((c) => c.glyph !== "│" && c.color !== "grey").every((c) => c.color === "cyan")).toBe(true);
+  });
+  test("a PR opened without local checks skips them instead of sitting on them", () => {
+    const p = progressOf(facts({ pr: pr() }));
+    expect(p.cells.check).toBe(Cell.Skipped);
+    expect(p.current).toBe(Stage.Ci);
+  });
+  test("merged: every cell settled, purple", () => {
+    const p = progressOf(facts({ merged: true }));
+    expect(p.current).toBe(Stage.Merged);
+    expect(p.text).toBe("merged");
+    expect(barCells(p).some((c) => c.color === "purple")).toBe(true);
+  });
+  test("a closed PR says so", () => {
+    expect(progressOf(facts({ pr: pr({ status: "closed" }) })).text).toBe("closed PR");
+  });
+});
+
+describe("bar", () => {
+  test("16 cells in four groups split by a bar", () => {
+    const text = barText(barCells(progressOf(facts())));
+    expect(text).toBe("□□□□□□│□□□│□□□□│□□□");
+  });
+  test("each cell state has its glyph and colour", () => {
+    const p = progressOf(facts({ local: { checks: { lint: { okAt: T0 } }, review: { at: T0, findings: 2 } } }));
+    const cells = barCells(p).filter((c) => c.glyph !== "│");
+    expect(cells.slice(0, 6).map((c) => `${c.glyph}${c.color}`)).toEqual(["■green", "■green", "■green", "▪green", "■green", "■red"]);
+  });
+});
+
+describe("workspaceProgress", () => {
+  const link = (status: TopLink["status"], over: Partial<NonNullable<TopLink["pr"]>> = {}): TopLink => ({
+    label: "PR #1",
+    url: "u",
+    status,
+    pr: { repo: "app", number: 1, title: "t", draft: false, dir: "/x", stack: [], ...over },
+  });
+
+  test("the least advanced claimed PR decides", () => {
+    const p = workspaceProgress({ links: [link("mergeable"), link("failing", { number: 2 })] }, undefined, shipped(), false);
+    expect(p.current).toBe(Stage.CiFix);
+  });
+  test("an unclaimed stack layer does not decide", () => {
+    expect(workspaceProgress({ links: [link("failing", { claimed: false })] }, undefined, {}, false).current).toBe(Stage.Plan);
+  });
+  test("merged wins over the links", () => {
+    expect(workspaceProgress({ links: [link("pending")], merged: { app: "abc" } }, undefined, {}, false).current).toBe(Stage.Merged);
+  });
+});
+
+describe("progress facts store", () => {
+  let meta: string;
+
+  beforeEach(() => {
+    meta = mkdtempSync(join(tmpdir(), "overbridge-progress-"));
+  });
+
+  afterEach(() => rmSync(meta, { recursive: true, force: true }));
+
+  test("checks, findings and the mark round-trip", () => {
+    recordCheckOutcome("w", "lint", CheckResult.Failed, T0, meta);
+    recordCheckOutcome("w", "lint", CheckResult.Passed, T0 + 1, meta);
+    recordReviewFindings("w", 2, T0 + 2, meta);
+    recordReviewMarked("w", T0 + 3, meta);
+    expect(readLocalFacts("w", meta)).toEqual({ checks: { lint: { failAt: T0, okAt: T0 + 1 } }, review: { at: T0 + 2, findings: 2 }, markedAt: T0 + 3 });
+  });
+  test("a missing or junk file reads as nothing", () => {
+    expect(readLocalFacts("none", meta)).toEqual({});
+    updateLocalFacts("w", () => JSON.parse('{"checks":{"a":"x","b":{"okAt":"y"}},"review":{"at":1}}'), meta);
+    expect(readLocalFacts("w", meta)).toEqual({ checks: { b: {} } });
+  });
+  test("withCheck keeps the group's other outcome", () => {
+    expect(withCheck({ checks: { a: { okAt: 1 } } }, "a", CheckResult.Failed, 2)).toEqual({ checks: { a: { okAt: 1, failAt: 2 } } });
+  });
+});

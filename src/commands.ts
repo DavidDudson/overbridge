@@ -221,7 +221,7 @@ function stopWorkspaceAgent(ws: string) {
   stopLauncherProcs(ws, (pid) => pidAlive(pid) && mine.has(pid) && !self.has(pid), (pid) => process.kill(pid, "SIGTERM"));
 }
 
-/** Delete `ws`'s folder and its per-workspace files outside it: top cache, PR views, agent state, phase, sidebar pane, tab layout. */
+/** Delete `ws`'s folder and its per-workspace files outside it: top cache, PR views, agent state, phase, progress facts, sidebar pane, tab layout. */
 function removeFolder(ws: string) {
   untrustFolder(wsDir(ws));
 
@@ -238,7 +238,7 @@ function removeFolder(ws: string) {
 
   rmSync(wsDir(ws), { recursive: true, force: true });
   clearSubagents(metaDir(), ws);
-  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("sidebars", ws), join("tabs", `${ws}.kdl`), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws)].forEach((f) =>
+  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("progress", `${ws}.json`), join("sidebars", ws), join("tabs", `${ws}.kdl`), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws)].forEach((f) =>
     rmSync(join(metaDir(), f), { recursive: true, force: true }),
   );
 }

@@ -2,11 +2,10 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { isJsonObject, numberField, objectField, parseJson } from "./json";
 import { metaDir } from "./paths";
-import type { TopCache } from "./top";
 
 /**
- * The sidebar's task status. A PR's state decides once one exists; before that nothing in git says whether the
- * agent is planning, coding or reviewing, so its Claude records the phase with `overbridge phase`.
+ * The phase before a PR exists. Nothing in git says whether the agent is planning, coding or reviewing, so its Claude
+ * records it with `overbridge phase`; the progress bar (`src/progress.ts`) reads it.
  */
 
 /** Phases before a PR exists, which only the agent knows. */
@@ -28,8 +27,6 @@ export interface PhaseRecord {
 }
 
 export const phasePath = (ws: string) => join(metaDir(), "phase", `${ws}.json`);
-
-const PHASE_TEXT: Record<Phase, string> = { plan: "plan", implement: "implement", "mob-review": "mob review" };
 
 /** `2/3` → `{n: 2, of: 3}`; undefined for anything else. */
 export function parseLayer(text: string): Layer | undefined {
@@ -73,41 +70,4 @@ export function readPhase(ws: string): PhaseRecord | undefined {
   } catch {
     return undefined;
   }
-}
-
-const layerText = (l: Layer | undefined) => (l ? ` (stack ${l.n}/${l.of})` : "");
-
-/**
- * The task status of a workspace: the claimed PR's state when it has one, else the phase its agent recorded.
- * Without either: `started` when an item is known, else `ticket` (no item yet).
- */
-export function taskStatus(cache: Pick<TopCache, "links" | "merged" | "headline">, phase?: PhaseRecord): string {
-  if (cache.merged && Object.keys(cache.merged).length) return "merged";
-  const claimed = cache.links.find((l) => l.pr && l.pr.claimed !== false);
-
-  if (claimed?.pr) {
-    if (claimed.status === "merged") return "merged";
-    const layer = layerText(claimed.pr.layer);
-
-    if (claimed.status === "closed") return "closed PR";
-
-    if (claimed.pr.draft) return `draft PR${layer}`;
-    const reviewers = claimed.pr.reviewers ?? [];
-
-    if (claimed.status === "failing") return `build failing${layer}`;
-
-    if (claimed.status === "conflict") return `conflicts${layer}`;
-
-    if (reviewers.some((r) => r.state === "comments" || r.state === "changes")) return `review feedback${layer}`;
-
-    if (reviewers.some((r) => r.state === "reviewing")) return `waiting AI review${layer}`;
-
-    if (claimed.status === "mergeable") return `mergeable${layer}`;
-
-    return `open PR${layer}`;
-  }
-
-  if (phase) return `${PHASE_TEXT[phase.phase]}${phase.phase === "implement" ? layerText(phase.layer) : ""}`;
-
-  return cache.headline ? "started" : "ticket";
 }

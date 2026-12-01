@@ -2,7 +2,9 @@ import { Action, keyOf } from "./keys";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { userLayoutPath } from "./layout";
 import { dirname, join } from "node:path";
-import { readPhase, taskStatus } from "./task-status";
+import { readPhase } from "./task-status";
+import { type BarCell, barCells, barText, type Progress, workspaceProgress } from "./progress";
+import { readLocalFacts } from "./progress-facts";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
 import { DiffSeed, ensureAgentPane, seedDiffPane } from "./agent-keep";
 import { iceboxHint } from "./icebox-suggest";
@@ -115,8 +117,10 @@ export interface Entry {
   prs?: { number: number; status: PrStatus }[];
   /** This entry could not be read: a bad cache or state record, or a reader that threw. Replaces the status line. */
   fault?: string;
-  /** Where the work is in its lifecycle (`draft PR`, `implement (stack 2/3)`, ...): the second half of the status line. */
+  /** Where the work is in its lifecycle (`check fixes · lint`, `implement (stack 2/3)`, ...): the text after the progress bar. */
   task?: string;
+  /** The lifecycle as cells, drawn as the bar on the status line (`src/progress.ts`). */
+  progress?: Progress;
   /** Its draft PRs have sat idle past `icebox.idle-days`: a suggestion to icebox it, never done automatically. */
   idleHint?: string;
   /** From the agent's state record (see `AgentRecord`). */
@@ -208,7 +212,8 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   const stacks = stacksOf(cache);
   const prs = prsOf(cache);
   const idleHint = fault ? undefined : iceboxHint(ws, cache);
-  const task = fault ? undefined : taskStatus(cache, readPhase(ws));
+  const progress = fault ? undefined : workspaceProgress(cache, readPhase(ws), readLocalFacts(ws), entry.state === "busy");
+  const task = progress?.text;
   const gauge = entry.state === "busy" ? readGauge(ws) : undefined;
 
   const card: Entry = { ...entry };
@@ -218,6 +223,8 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   if (!fault && cacheIsStale(cache.at, Date.now())) card.stale = true;
 
   if (task) card.task = task;
+
+  if (progress) card.progress = progress;
 
   if (stacks.length) card.stacks = stacks;
 
@@ -381,7 +388,7 @@ export const CHROME_BOTTOM = 6;
 const MAX_TITLE_ROWS = 3;
 
 /** A status line: its words and their colour. */
-type StatusLine = { text: string; color: Color; tint?: { text: string; color: Color } };
+type StatusLine = { text: string; color: Color; tint?: { text: string; color: Color }; bar?: BarCell[] };
 
 /** The agent half of a card's status line: what Claude is doing. */
 const STATE_TEXT: Record<AgentState, StatusLine> = {
@@ -439,15 +446,26 @@ function statusFor(e: Entry): StatusLine | undefined {
 
   if (e.priorityStuck && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return PRIORITY_STUCK_TEXT;
 
-  if (e.section === Section.Watching && isResting(e.state)) return { text: e.task ? `watching - ${e.task}` : "watching", color: "cyan" };
+  if (e.section === Section.Watching && isResting(e.state)) return withTask({ text: "watching", color: "cyan" }, e);
 
-  if (e.state === "done" && e.finish === Finish.Stalled) return { text: e.task ? `${STALLED_TEXT} - ${e.task}` : STALLED_TEXT, color: "yellow" };
+  if (e.state === "done" && e.finish === Finish.Stalled) return withTask({ text: STALLED_TEXT, color: "yellow" }, e);
   // an orchestration tab has no task, so no suffix
   const claude = e.state ? stateText(e) : e.task ? NO_SESSION_TEXT : undefined;
 
   if (!claude) return undefined;
 
-  return e.task ? { text: `${claude.text} - ${e.task}`, color: claude.color } : claude;
+  return withTask(claude, e);
+}
+
+/** `line` followed by the progress bar and the task, or by ` - task` for a card with a task but no bar. */
+function withTask(line: StatusLine, e: Entry): StatusLine {
+  if (e.progress) {
+    const bar = barCells(e.progress);
+
+    return { ...line, text: `${line.text} ${barText(bar)}${e.task ? ` ${e.task}` : ""}`, bar };
+  }
+
+  return e.task ? { ...line, text: `${line.text} - ${e.task}` } : line;
 }
 
 /** `4m12s` under ten minutes, then `12m`, then `1h05m`; `seconds: false` rounds down to whole minutes (under a minute stays in seconds). */
@@ -599,22 +617,40 @@ const MIN_STATUS_COLS = 8;
 const gaugeFor = (e: Entry): string | undefined =>
   e.gauge && e.state === "busy" && !(e.fault || e.error || e.blocked || e.unsaved || e.idleHint) ? gaugeText(e.gauge) : undefined;
 
-/** What shares the right edge of the status row: the gauge while working, else the PR chips. */
-const edgeFor = (e: Entry): string | undefined => gaugeFor(e) ?? prChips(e);
+/** What shares the right edge of the status row: the gauge while working, else the PR chips when no progress bar shows the PRs. */
+const edgeFor = (e: Entry): string | undefined => gaugeFor(e) ?? (e.progress ? undefined : prChips(e));
 
 /** The status row: the text fitted to `inner`, or, with a gauge, to what is left of it so the gauge stays at the right edge. */
 const statusRow = (text: string, gauge: string | undefined, inner: number): string =>
   gauge && inner > textWidth(gauge) + MIN_STATUS_COLS ? `${fit(text, inner - textWidth(gauge) - 1)} ${gauge}` : fit(text, inner);
 
-/** `line` in the status colour, with the elapsed time in its own tint when it is still on the line after fitting. */
+/** `line` in the status colour, with the elapsed time in its own tint and each bar cell in its own colour, where they are still on the line after fitting. */
 function paintStatus(line: string, status: StatusLine): string {
-  const { tint } = status;
-  const at = tint ? line.indexOf(tint.text) : -1;
+  const chars = [...line];
+  const { tint, bar } = status;
 
-  if (!tint || at < 0) return colorize(line, status.color);
-  const end = at + tint.text.length;
+  // positions count code points, as `chars` does
+  const startOf = (part: string | undefined): number => {
+    const at = part ? line.indexOf(part) : -1;
 
-  return colorize(line.slice(0, at), status.color) + colorize(tint.text, tint.color) + colorize(line.slice(end), status.color);
+    return at < 0 ? -1 : [...line.slice(0, at)].length;
+  };
+
+  const tintFrom = startOf(tint?.text);
+  const barFrom = startOf(bar ? barText(bar) : undefined);
+
+  const colorAt = (i: number): Color => {
+    if (bar && barFrom >= 0 && i >= barFrom && i < barFrom + bar.length) {
+      return bar[i - barFrom]!.color;
+    }
+
+    return tint && tintFrom >= 0 && i >= tintFrom && i < tintFrom + [...tint.text].length ? tint.color : status.color;
+  };
+
+  const colors = chars.map((_, i) => colorAt(i));
+  const starts = colors.flatMap((c, i) => (i === 0 || c !== colors[i - 1] ? [i] : []));
+
+  return starts.map((s, k) => colorize(chars.slice(s, starts[k + 1]).join(""), colors[s]!)).join("");
 }
 
 /** Widest PR chip: three icons and a `+N`. */

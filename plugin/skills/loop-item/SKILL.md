@@ -32,7 +32,7 @@ A `task/` claim with no PR re-binds to the item (`start-item` step 4); do not op
 
 ## 2. Plan (no stop)
 
-Run `overbridge phase plan` (the sidebar's task status reads it until a PR exists).
+Run `overbridge phase plan` (the sidebar's progress bar reads it until a PR exists).
 
 The plan from step 1 is your own working order, not a gate. Go straight on to implementing. Keep it
 for the PR body's summary, and for the check in step 3 that the work has not outgrown it.

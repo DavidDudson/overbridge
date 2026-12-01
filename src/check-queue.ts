@@ -5,6 +5,7 @@ import { defaultKey, type QueueOverrides, readOverrides } from "./check-priority
 import { type CheckRecord, classifyCommand, commandGroup, commandLabel, redactCommand, type HistoryStore, historyStore } from "./history";
 import { type Estimate, estimateFor, etaSlots, etaSummary, queueEtas, readEstimates, recordRunTime } from "./check-estimate";
 import { metaDir } from "./paths";
+import { CheckResult, recordCheckOutcome } from "./progress-facts";
 import { groupAlive, groupCpuSeconds, pidsAlive } from "./proc";
 import type { CheckQueue } from "./project-config";
 import type { ShellInvocation } from "./shell";
@@ -434,6 +435,10 @@ function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined,
     });
   } catch {
     // history is best effort
+  }
+
+  if (!end.killed) {
+    recordCheckOutcome(me.ws, commandGroup(me.command), end.exit === 0 ? CheckResult.Passed : CheckResult.Failed, endedMs ?? startedMs);
   }
 }
 
