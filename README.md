@@ -789,6 +789,9 @@ owners:               # under the repo's overbridge.yml, for every repo a GitHub
     commands:
       lint: pnpm lint
 mods-dir: ~/.claude/mods   # where overbridge mods installs Claude Code mods (see Mods)
+review-env:           # a workspace per review request, feedback held (see Review environments)
+  enabled: true
+  max-active: 3
 watch:                # watching finished workspaces' PRs (see How a workspace finishes)
   idle-minutes: 10    # remove a watched workspace after this long at rest
   bots: ['^coderabbitai$', '^copilot-pull-request-reviewer$', '^claude$']   # bot logins (regexes) whose review or comment brings it back
@@ -1073,6 +1076,23 @@ outlive the workspace (a removal snapshots them, and the merge time comes from `
 documented in [docs/stats-export.md](docs/stats-export.md); within a version it only gains fields. The store sits behind the `HistoryStore` interface in `src/history.ts`, so a long-running server can take it over.
 `overbridge serve` keeps the default file current unless the root `config.yml` sets `perf: {live-export: false}`. It exports offline at most once a minute after the history changes, and reads `gh` once an hour. `.overbridge/export/status.json` records when the file was written and whether the last attempt failed. See "Live export" in [docs/stats-export.md](docs/stats-export.md).
 
+### Artifacts
+
+`overbridge artifacts` lists and shows what a workspace writes for the user besides code. Nothing needs registering for most of it: `src/artifacts.ts` scans the places the agent already writes, per workspace.
+
+| kind | found in |
+| --- | --- |
+| `plan` | plan-mode plans (`.overbridge-plans/` in the agent's folder and each worktree; `@root`'s are in `<meta>/orchestration/plans`) |
+| `handoff` | `<ws>/.overbridge/handoffs/` |
+| `review` | a mob-review scratch folder (`plan.json` beside `aggregate.json`) in the workspace's `TMPDIR`, shown as a report |
+| `check` | the last 10 `overbridge check` runs of the past week, from history |
+| `test-plan`, `pr-body`, `scratch` | `.md`/`.txt` files in `TMPDIR` (a name with `test-plan`, `handoff` or `pr-body` picks the kind), and content registered with `artifacts add` into `<meta>/artifacts/<ws>/` |
+
+- `overbridge artifacts ls [--ws name | --all] [--kind k] [--json]`: id, age, kind, source and title, newest first (the current workspace by default).
+- `overbridge artifacts view <id> [--raw]`: the artifact rendered for the terminal; `<ws>:<id>` reaches another workspace's.
+- `overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title t] [file|-]`: register content that has no file of its own (the `ship-pr` skill registers each PR body). A title with no heading in the text is added as one.
+- `overbridge artifacts viewer [--ws name | --all]`: the overlay a sidebar's `v` opens: a list on the left, the chosen artifact rendered on the right. `j/k`, space/`b` and the wheel scroll, `n/p` pick another, `w` flips between this workspace and all of them, `r` refreshes, `q` closes. On an orchestration tab `v` opens it over every workspace.
+
 ### Tab sidebar
 
 `overbridge sidebar` is the pane down the left of every tab. It lists each workspace with
@@ -1211,6 +1231,34 @@ CodeRabbit status (a spinner while a reviewer is working, `💬 n` for its unres
 Its sidebar card shows the count and one icon per PR, worst first: 💥 conflict, 🔴 changes requested, ❌ checks failing,
 🟡 waiting, ⚪ draft, 🟢 ready. The sidebar's `motion = "off"` stops the pulse. The list comes from one GraphQL search per
 owner in `github-orgs`, so a refresh costs one `gh` call per owner plus one for your login.
+
+**Review environments.** With `review-env.enabled: true` (off by default), each PR whose review is asked of you directly gets its own workspace, `review-<repo>-<n>`, under a
+Reviews header in the sidebar (a team request only with `review-env.include-teams`; drafts never). Every minute the same
+tick as the watch reads `@reviews`, checks the PR out, and starts an agent that runs `mob-review` in hold mode: it edits,
+pushes and posts nothing, and keeps its aggregated findings with `overbridge review hold` in `<meta>/review-held/`.
+When the PR head moves the agent is told to review again; when the request is gone after you posted or approved, the
+workspace is removed. At most `review-env.max-active` are open at once. The guard blocks every `gh` write in a review
+environment, and `overbridge review post|approve|toggle|dismiss` is the user's alone.
+
+`@reviews` shows a `review` column for them (`● 2/5`: five findings held, two will be sent). On the selected row:
+
+- `v` opens the diff viewer, with each file's held findings above it (◆ sent, ◇ toggled off).
+- `P` opens the post checklist: `␣` toggles a finding, `a` all of them, `c` picks comment or request changes, `⏎` goes to
+  a confirm step and `y` sends the kept findings as one GitHub review. A line GitHub refuses (not in the diff) sends
+  that review again with every finding in its body.
+- `A` approves, after a confirm step. It sends the summary only.
+- `X` dismisses the request: the workspace is removed and no environment opens for it again.
+
+The same from a shell: `overbridge review show|toggle|post|approve|dismiss [--ws <name>]` (`--dry-run` prints the payload).
+A post refuses when the PR has new commits since the feedback was prepared, unless `--force`.
+
+```yaml
+# <root>/config.yml
+review-env:
+  enabled: true        # default false: opt in
+  max-active: 3        # review workspaces open at once
+  include-teams: false # also requests made of your teams
+```
 
 `x` in `@prs`, `@reviews`, or `@work` silences the selected item, and `x` again brings it back. A silenced item stays in
 its list, dim and marked 🔕, but its sidebar card leaves it out of the count and icons. A review asked only of a team of

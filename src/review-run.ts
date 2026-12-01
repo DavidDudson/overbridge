@@ -14,6 +14,9 @@ import { fail, isRecord, isString, run } from "./util";
 import { worktreeTree } from "./turn-snapshot";
 import { historyStore, type ReviewRecord } from "./history";
 import { recordReviewFindings, recordReviewMarked } from "./progress-facts";
+import { holdFindings, keptFindings, readHeld, toggled, writeHeld } from "./review-held";
+import { dismissReview, postHeld, realGh, reviewTarget, type PostOptions } from "./review-post";
+import { readState, ReviewStatus, withState } from "./state";
 import { findingsToFix, type PlanFacts, renderReviewStats, reviewRecord, reviewStats } from "./review-stats";
 
 /** The real git, `gh`, disk and persona folders for `overbridge review`. */
@@ -192,6 +195,77 @@ export function reviewStatsText(days: number, now = Date.now()): string {
   const records = store.workspaces().flatMap((ws) => store.read(ws, since).filter((r): r is ReviewRecord => r.kind === "review"));
 
   return renderReviewStats(reviewStats(records), days);
+}
+
+/** `review hold <dir>`: keep the panel's aggregated findings for the user to post, and mark the review environment ready. Posts nothing. */
+export function reviewHold(dir: string, summary: string): string {
+  const ws = currentWorkspace();
+  const review = ws ? readState().workspaces[ws]?.review : undefined;
+
+  if (!ws || !review) fail("review hold runs in a review environment (a workspace the review tick opened)");
+
+  const file = join(dir, "aggregate.json");
+
+  if (!existsSync(file)) fail(`${file} not found: run overbridge review aggregate ${dir} first`);
+
+  const agg: Aggregate = JSON.parse(readFileSync(file, "utf8"));
+  const rev = run(["git", "rev-parse", "HEAD"], { cwd: repoDir() });
+  const head = rev.stdout.trim();
+
+  if (!head) fail(`could not read the PR head: ${rev.stderr.trim() || "git rev-parse failed"}`);
+  writeHeld(ws, holdFindings(agg.findings, { slug: review.slug, pr: review.pr, head, at: new Date().toISOString(), summary }));
+
+  withState((s) => {
+    const w = s.workspaces[ws];
+
+    if (w?.review) w.review = { ...w.review, status: ReviewStatus.Ready, head };
+  });
+
+  return `held ${agg.findings.length} finding(s) for ${review.slug}#${review.pr}; nothing was posted`;
+}
+
+/** `review show`: the held findings, one line each, marked `x` when they would be sent. */
+export function reviewShow(wsOpt: string | undefined): string {
+  const ws = reviewTarget(wsOpt);
+  const held = readHeld(ws);
+
+  if (!held) return `nothing is held for ${ws}`;
+
+  const lines = held.findings.map((f) => `[${f.keep ? "x" : " "}] ${f.id} ${f.severity} ${f.file}:${f.line} ${f.summary}`);
+
+  return [`${held.slug}#${held.pr} (${keptFindings(held).length}/${held.findings.length} will be sent)`, held.summary, ...lines].filter(Boolean).join("\n");
+}
+
+/** `review toggle`: flip the findings named (or all), or set them with `keep`. */
+export function reviewToggle(wsOpt: string | undefined, ids: string[], keep: boolean | undefined): string {
+  const ws = reviewTarget(wsOpt);
+  const held = readHeld(ws);
+
+  if (!held) fail(`nothing is held for ${ws}`);
+
+  const all = ids.length === 1 && ids[0] === "all";
+  const numbers = all ? [] : ids.map(Number);
+
+  if (!all && numbers.some((n) => !held.findings.some((f) => f.id === n))) fail(`unknown finding in ${ids.join(" ")}`);
+  writeHeld(ws, toggled(held, all ? "all" : numbers, keep));
+
+  return reviewShow(ws);
+}
+
+/** `review post` and `review approve`: send the held review. The user runs these. */
+export function reviewPost(wsOpt: string | undefined, opts: PostOptions): string {
+  const ws = reviewTarget(wsOpt);
+  const r = postHeld(ws, opts, realGh);
+
+  return opts.dryRun ? `${r.message}\n${JSON.stringify(r.payload, null, 2)}` : r.message;
+}
+
+/** `review dismiss`: stop reviewing this PR. */
+export function reviewDismiss(wsOpt: string | undefined): string {
+  const ws = reviewTarget(wsOpt);
+  const refusal = dismissReview(ws);
+
+  return refusal ?? `dismissed ${ws}`;
 }
 
 /** `review mark`: record that the worktree's tree, as it is now, has been reviewed and its fixes applied. */

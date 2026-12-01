@@ -106,6 +106,7 @@ Setup
   overbridge frozen                             iceboxed workspaces (the @frozen tab); t thaws the selected one
   overbridge explore [sync <repo>|shell <repo>] the @explore tab: pick a repo, then its apps, editor and a terminal on a
                                         checkout of its default branch; sync fast-forwards that checkout when clean
+  overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (v in the sidebar)
   overbridge perf                               performance pane (the @perf tab): dashboard, sessions, commands (v switches)
   overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
@@ -726,6 +727,12 @@ async function main(argv: string[]): Promise<number> {
       const { reviewCommand } = await import("./review-cmd");
 
       return reviewCommand(rest);
+    }
+
+    case "artifacts": {
+      const { artifactsCommand } = await import("./artifacts-cmd");
+
+      return artifactsCommand(rest);
     }
 
     case "ci": {

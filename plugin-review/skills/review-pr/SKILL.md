@@ -10,6 +10,8 @@ requires: gh-stack
 
 Resolve any handle that points at an open PR (**PR URL, PR number, work-item id, or branch name**), claim and check out its branch through `overbridge`, then delegate to the `mob-review` skill for the full review panel.
 
+A review environment (opened by overbridge for a review request) runs `mob-review` in its Hold mode: findings are kept for the user, never posted.
+
 This workflow checks out and reviews. It does **not** resolve feedback, merge main, or touch CI.
 
 On **someone else's** PR nothing is edited at all. On **your own** PR, `mob-review`'s Step 6 applies the small, clear-cut findings and commits them: that's its rule, not an exception this skill makes.

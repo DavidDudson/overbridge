@@ -165,7 +165,7 @@ export async function finishRemoval(ws: string): Promise<void> {
     if (!isKill(cause)) {
       refreshTop(ws);
 
-      if (!cleanable(ws)) {
+      if (!cleanable(ws) && !(readState().workspaces[ws]?.review && noUnsavedWork(ws))) {
         fail(`${ws} is no longer clean (no open or merged PRs and not a task branch without commits, or uncommitted or unpushed work); not removed`);
       }
     }

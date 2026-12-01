@@ -103,6 +103,16 @@
         "bots": { "description": "Bot logins, as case-insensitive regular expressions, whose new review or comment brings a watched workspace back. Only GitHub app (Bot) accounts count, whatever the pattern. Default: ^coderabbitai$, ^copilot-pull-request-reviewer$, ^claude$.", "type": "array", "items": { "type": "string", "minLength": 1 } }
       }
     },
+    "review-env": {
+      "description": "Review environments: a workspace opened for each PR you are asked to review, with feedback prepared and held for you (nothing is posted until you say so). Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "description": "Open a review workspace for each review request. Default: false (opt in).", "type": "boolean" },
+        "max-active": { "description": "Most review environments open at once; later requests wait. Default: 3.", "type": "integer", "minimum": 1 },
+        "include-teams": { "description": "Also open one for a request made of one of your teams. Default: false (only requests naming you).", "type": "boolean" }
+      }
+    },
     "reap": {
       "description": "Whether `overbridge reap` (every minute from the server, and from `overbridge up`) ends stray sessions and kills the processes of workspaces with no state entry and no folder. false stops it; `overbridge reap --dry-run` still reports. Default: true. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "boolean"
