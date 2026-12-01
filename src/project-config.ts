@@ -1073,7 +1073,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "prices", "perf", "watch"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "prices", "perf", "watch", "review-env"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1157,6 +1157,46 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   };
 }
 
+const REVIEW_ENV_KEYS = ["enabled", "max-active", "include-teams"];
+
+/** Review environments (`review-env`, root-only): a workspace per PR whose review you were asked for, with feedback prepared and held. */
+export interface ReviewEnvConfig {
+  /** Whether a workspace is opened for each review request. */
+  enabled: boolean;
+  /** Most review environments open at once; later requests wait. */
+  maxActive: number;
+  /** Also open one for a request made of one of your teams, not only of you. */
+  includeTeams: boolean;
+}
+
+export const DEFAULT_REVIEW_ENV_MAX_ACTIVE = 3;
+
+export const defaultReviewEnvConfig = (): ReviewEnvConfig => ({ enabled: true, maxActive: DEFAULT_REVIEW_ENV_MAX_ACTIVE, includeTeams: false });
+
+function parseReviewEnv(p: Problems, raw: Json | undefined): ReviewEnvConfig {
+  const config = defaultReviewEnvConfig();
+
+  if (raw === undefined || raw === null) return config;
+
+  if (!isRecord(raw)) {
+    p.add("review-env", `expected a mapping with ${REVIEW_ENV_KEYS.join(", ")}`);
+
+    return config;
+  }
+
+  p.unknownKeys(raw, REVIEW_ENV_KEYS, "review-env");
+
+  if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("review-env.enabled", "expected true or false");
+
+  if (raw["include-teams"] !== undefined && !isBoolean(raw["include-teams"])) p.add("review-env.include-teams", "expected true or false");
+
+  return {
+    enabled: raw.enabled !== false,
+    maxActive: p.positiveInt(raw, "max-active", "review-env") ?? config.maxActive,
+    includeTeams: raw["include-teams"] === true,
+  };
+}
+
 const GUARD_KEYS = ["read-paths", "deny", "require-check"];
 
 /** Programs an agent must run through `overbridge check`, so they queue with every other workspace's: build, lint, type and test tools. */
@@ -1212,6 +1252,7 @@ export interface RootLayers {
   prices: PriceTable;
   perf: PerfConfig;
   watch: WatchConfig;
+  reviewEnv: ReviewEnvConfig;
 }
 
 /** `agent-gate`: false, or a mapping of `AGENT_GATE_KEYS`; unset keys take the defaults. */
@@ -1407,7 +1448,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1469,6 +1510,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   if (modsDir) layers.modsDir = modsDir;
   layers.prices = parsePrices(p, raw.prices);
   layers.watch = parseWatch(p, raw.watch);
+  layers.reviewEnv = parseReviewEnv(p, raw["review-env"]);
 
   if (raw.perf !== undefined && raw.perf !== null) {
     if (!isRecord(raw.perf)) p.add("perf", `expected a mapping with ${PERF_KEYS.join(", ")}`);

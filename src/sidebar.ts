@@ -92,7 +92,7 @@ export function legend(count: number, pending = ""): string {
 const POLL_MS = 1_000;
 
 /** The sidebar frame an entry is drawn in. */
-export const Section = { Orchestration: "orchestration", Workspaces: "workspaces", Watching: "watching" } as const;
+export const Section = { Orchestration: "orchestration", Workspaces: "workspaces", Reviews: "reviews", Watching: "watching" } as const;
 
 export type Section = (typeof Section)[keyof typeof Section];
 
@@ -317,13 +317,13 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
  return i < 0 ? order.length : i; };
 
   const watched = watchedOf(state);
-  const sectionOf = (ws: string) => (watched.has(ws) ? Section.Watching : Section.Workspaces);
+  const sectionOf = (ws: string) => (workspaces[ws]?.review ? Section.Reviews : watched.has(ws) ? Section.Watching : Section.Workspaces);
   const ordered = names.toSorted((a, b) => rank(a) - rank(b));
 
   return [
     ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => entryFor(t.tab, Section.Orchestration, t.label, readBadge(t.tab, { state, queue })), t.label)),
     // watched workspaces follow the rest, under their own Watching header
-    ...[...ordered.filter((ws) => !watched.has(ws)), ...ordered.filter((ws) => watched.has(ws))].map((ws) =>
+    ...[...ordered.filter((ws) => sectionOf(ws) === Section.Workspaces), ...ordered.filter((ws) => sectionOf(ws) === Section.Reviews), ...ordered.filter((ws) => sectionOf(ws) === Section.Watching)].map((ws) =>
       guardedEntry(ws, sectionOf(ws), () => workspaceEntry(ws, workspaces[ws]!, sectionOf(ws))),
     ),
   ];
@@ -366,7 +366,7 @@ export function sortEntries(list: Entry[], mode: SortMode): Entry[] {
       (e) => ({ name: e.tab, rank: statusRank(e), since: e.since }),
     );
 
-  return [...pinned, ...sorted(Section.Workspaces), ...sorted(Section.Watching)];
+  return [...pinned, ...sorted(Section.Workspaces), ...sorted(Section.Reviews), ...sorted(Section.Watching)];
 }
 
 /** How many leading entries sit in the Orchestration frame, which never scrolls. */
@@ -606,9 +606,15 @@ export const startsWatching = (list: readonly Pick<Entry, "section">[], i: numbe
 /** The header row above the first watched workspace. */
 export const watchingHeader = (inner: number): string => dim(fit(`── ${WATCHING_GLYPH} Watching ${"─".repeat(inner)}`, inner));
 
-/** Row heights for the whole list in a pane `width` columns wide; the first watched entry carries the Watching header. */
+/** Whether entry `i` is the first review environment, which the Reviews header row sits above. */
+export const startsReviews = (list: readonly Pick<Entry, "section">[], i: number): boolean => list[i]?.section === Section.Reviews && list[i - 1]?.section !== Section.Reviews;
+
+/** The header above the review environments. */
+export const reviewsHeader = (inner: number): string => dim(fit(`── Reviews ${"─".repeat(inner)}`, inner));
+
+/** Row heights for the whole list in a pane `width` columns wide; the first watched or review entry carries its section header. */
 export const entryHeights = (list: Entry[], width: number, view: CardView = {}) =>
-  list.map((e, i) => entryHeight(e, i, Math.max(1, width - 4), view) + (startsWatching(list, i) ? 1 : 0));
+  list.map((e, i) => entryHeight(e, i, Math.max(1, width - 4), view) + (startsWatching(list, i) || startsReviews(list, i) ? 1 : 0));
 
 /** The expanded card: the whole title, the state, the PR and CI rows and the last tool calls. */
 function expandedLines(e: Entry, index: number, selected: boolean, inner: number, view: CardView): string[] {
@@ -925,7 +931,7 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
   const pinned = pinnedCount(list);
 
   const cards = (from: number, to: number) =>
-    list.slice(from, to).flatMap((e, i) => [...(startsWatching(list, from + i) ? [watchingHeader(inner)] : []), ...entryLines(e, from + i, from + i === current, inner, view)]);
+    list.slice(from, to).flatMap((e, i) => [...(startsWatching(list, from + i) ? [watchingHeader(inner)] : []), ...(startsReviews(list, from + i) ? [reviewsHeader(inner)] : []), ...entryLines(e, from + i, from + i === current, inner, view)]);
 
   const pinnedFrame = pinned ? [boxTop("Orchestration", width), ...cards(0, pinned).map(boxRow), boxBottom(width)] : [];
   const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - queue.length);
