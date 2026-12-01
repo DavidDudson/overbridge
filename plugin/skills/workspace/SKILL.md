@@ -61,7 +61,7 @@ Read `restart.md` when the user asks to restart with other settings or to switch
 
 ## Branch naming
 
-New branches: short kebab-case with a type prefix, e.g. `feat/zellij-layout`,
+New branches: short kebab-case with a type prefix, e.g. `feat/tmux-layout`,
 `fix/guard-symlinks`. Ask if the user has a ticket/issue to reference.
 
 ## Done with a branch

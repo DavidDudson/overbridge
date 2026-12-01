@@ -20,7 +20,7 @@ const pressDir = () => join(metaDir(), "top-press");
 /** A tab name is one path segment, so a crafted `--ws` cannot reach outside the press folder. */
 const isTabName = (tab: string): boolean => tab !== "" && tab !== "." && tab !== ".." && basename(tab) === tab;
 
-/** The keys a press may carry: a button key of the panel, listed once in `keys.ts` for the tmux and zellij bindings too. */
+/** The keys a press may carry: a button key of the panel, listed once in `keys.ts` for the tmux bindings too. */
 export const isPressKey = (key: string): boolean => PRESS_KEYS.includes(key);
 
 /** The keys in `text` that are fresh at `now`. Pure. */

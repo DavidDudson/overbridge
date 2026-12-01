@@ -204,8 +204,8 @@ describe("modsMarketplace", () => {
 describe("agentModsRefusal", () => {
   test("refuses an agent, even one that cleared CLAUDECODE, and lets the user through", () => {
     expect(agentModsRefusal({ CLAUDECODE: "1" }, [])).toContain("ask them to run this in a terminal outside Claude");
-    expect(agentModsRefusal({}, ["bun", "zsh", "claude", "zellij"])).toContain("outside Claude");
-    expect(agentModsRefusal({}, ["bun", "zsh", "zellij"])).toBeUndefined();
+    expect(agentModsRefusal({}, ["bun", "zsh", "claude", "tmux"])).toContain("outside Claude");
+    expect(agentModsRefusal({}, ["bun", "zsh", "tmux"])).toBeUndefined();
   });
 });
 

@@ -17,6 +17,18 @@ export interface PrRow {
   mergeable?: string;
   /** The PR's head commit. */
   head?: string;
+  /** GitHub's `mergeStateStatus` (`BEHIND`, `BLOCKED`, `CLEAN`, ...). */
+  mergeState?: string;
+  /** Unresolved review threads opened by people. */
+  humanThreads?: number;
+  /** A reviewer is asked and has not answered yet. */
+  reviewRequested?: boolean;
+  /** In GitHub's merge queue. */
+  queued?: boolean;
+  /** Auto-merge is on. */
+  autoMerge?: boolean;
+  /** Merged recently: shown in the list's last section, with `updatedAt` the merge time. */
+  merged?: boolean;
   /** Bot login to the ISO time of its newest review or comment on the PR: what the watch's bot trigger reads. */
   activity?: Record<string, string>;
   ci?: CiState;
@@ -28,6 +40,8 @@ export interface PrRow {
   group?: "direct" | "team";
   /** Reviews tab: the team (`org/slug`) the request named, for a team row. */
   via?: string;
+  /** Reviews tab: the review environment opened for this PR, with its held findings. Attached when drawn, never cached. */
+  review?: { status: string; kept: number; total: number };
   /** ISO time the row first appeared in its list: when a team review's silence starts. */
   seenAt?: string;
 }

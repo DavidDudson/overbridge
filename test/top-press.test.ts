@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseLeader, tmuxKey, tmuxLeaderLines, zellijKey, zellijKeybinds } from "../src/leader";
+import { parseLeader, tmuxKey, tmuxLeaderLines } from "../src/leader";
 import { allBindings, PRESS_KEYS, RESERVED_KEYS } from "../src/keys";
 import { drainPresses, isPressKey, parsePresses, PRESS_MAX_AGE_MS, pressKey, topPress } from "../src/top-press";
 
@@ -67,11 +67,9 @@ describe("leader", () => {
     expect(parseLeader("alt-w")).toBeUndefined();
   });
 
-  test("names the key for each multiplexer", () => {
+  test("names the tmux key for a leader", () => {
     expect(tmuxKey({ mod: "ctrl", key: "space" })).toBe("C-Space");
     expect(tmuxKey({ mod: "alt", key: "x" })).toBe("M-x");
-    expect(zellijKey({ mod: "ctrl", key: "space" })).toBe("Ctrl Space");
-    expect(zellijKey({ mod: "alt", key: "x" })).toBe("Alt x");
   });
 
   test("tmux binds the leader to a key table with one binding per press key", () => {
@@ -80,12 +78,5 @@ describe("leader", () => {
     expect(lines[0]).toBe("bind -n C-Space switch-client -T overbridge");
     expect(lines).toHaveLength(1 + PRESS_KEYS.length);
     expect(lines).toContain('bind -T overbridge D run-shell -b "ob top press D"');
-  });
-
-  test("zellij binds the leader to the tmux mode and each press key to a run", () => {
-    const kdl = zellijKeybinds(["ob"], { mod: "alt", key: "x" });
-
-    expect(kdl).toContain('bind "Alt x" { SwitchToMode "tmux"; }');
-    expect(kdl).toContain('bind "C" { Run "ob" "top" "press" "C" { close_on_exit true; floating true; }; SwitchToMode "normal"; }');
   });
 });

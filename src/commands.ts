@@ -11,7 +11,7 @@ import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
 import { redactCommand } from "./history";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
-import { agentDirOf, canResume, chooseLayout, userLayoutPath } from "./layout";
+import { agentDirOf, canResume, chooseLayout } from "./layout";
 import { isOrchestrationTab, orchestrationRemoveMessage, type OrchestrationTab } from "./orchestration";
 import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
@@ -22,7 +22,7 @@ import { worktreeTree } from "./turn-snapshot";
 import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
-import { defaultMux, layoutPath, type Mux, MuxKind, tmuxConfPath } from "./mux";
+import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
 import { runCheck, timeoutRefusal } from "./check-queue";
 import { refusalMessage, scopeRefusal } from "./check-scope";
@@ -240,7 +240,7 @@ function removeFolder(ws: string) {
 
   rmSync(wsDir(ws), { recursive: true, force: true });
   clearSubagents(metaDir(), ws);
-  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("progress", `${ws}.json`), join("progress", `${ws}.stage.json`), join("sidebars", ws), join("tabs", `${ws}.kdl`), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws)].forEach((f) =>
+  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("progress", `${ws}.json`), join("progress", `${ws}.stage.json`), join("sidebars", ws), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws)].forEach((f) =>
     rmSync(join(metaDir(), f), { recursive: true, force: true }),
   );
 }
@@ -504,37 +504,23 @@ function workspaceNames(): string[] {
   return names.filter((ws) => !isIceboxed(all[ws]));
 }
 
-/** Print the layout `up` would use; stderr says whether it is the user's file or the generated one. */
-export function layout(mux: Mux = defaultMux()) {
-  const choice = chooseLayout(workspaceNames(), selfCommand(), mux.kind);
-
-  if (choice.source === "user") {
-    log(`layout: ${choice.path} (user file, replaces the generated layout)`);
-    process.stdout.write(readFileSync(choice.path, "utf8"));
-  } else {
-    log(mux.kind === MuxKind.Tmux ? "layout: generated tmux script" : `layout: generated (a file at ${userLayoutPath()} would replace it)`);
-    process.stdout.write(choice.text);
-  }
+/** Print the layout `up` would use: the generated tmux script. */
+export function layout() {
+  log("layout: generated tmux script");
+  process.stdout.write(chooseLayout(workspaceNames(), selfCommand()).text);
 }
 
 export function up(fresh: boolean, mux: Mux = defaultMux()) {
-  if (mux.inSession()) fail(`already inside ${mux.kind}; detach first, or open one workspace's tab with \`overbridge up <name>\``);
+  if (mux.inSession()) fail(`already inside tmux; detach first, or open one workspace's tab with \`overbridge up <name>\``);
   const names = workspaceNames();
   names.forEach(scaffold);
   const session = sessionName();
-  const choice = chooseLayout(names, selfCommand(), mux.kind, session);
-  let file: string;
-
-  if (choice.source === "user") file = choice.path;
-  else {
-    file = layoutPath(mux.kind);
-    writeFileSync(file, choice.text);
-
-    if (choice.conf !== undefined) writeFileSync(tmuxConfPath(), choice.conf);
-  }
-
-  // a session left in the other multiplexer, or an older zellij server, keeps its agents and panes running unseen
-  reapForUp(mux, session);
+  const choice = chooseLayout(names, selfCommand(), session);
+  const file = layoutPath();
+  writeFileSync(file, choice.text);
+  writeFileSync(tmuxConfPath(), choice.conf);
+  // processes of workspaces that are gone keep running unseen
+  reapForUp();
   let exists = mux.sessionExists(session);
 
   if (exists && fresh) {
@@ -543,7 +529,7 @@ export function up(fresh: boolean, mux: Mux = defaultMux()) {
   }
 
   if (exists) log(`attaching to ${session} (use \`overbridge up --fresh\` to rebuild the layout)`);
-  recordLaunch(mux.kind, session, exists ? "attach" : fresh ? "fresh" : "create");
+  recordLaunch(session, exists ? "attach" : fresh ? "fresh" : "create");
   process.exit(exec(exists ? mux.attachCommand(session) : mux.createCommand(session, file)));
 }
 
@@ -551,9 +537,9 @@ export function up(fresh: boolean, mux: Mux = defaultMux()) {
  * One line per launch in `launch.log`, so a session that vanished and came back shows when it was relaunched and by
  * what. A failed write must never stop the launch.
  */
-function recordLaunch(kind: MuxKind, session: string, action: "attach" | "create" | "fresh") {
+function recordLaunch(session: string, action: "attach" | "create" | "fresh") {
   try {
-    appendFileSync(join(metaDir(), "launch.log"), `${new Date().toISOString()} ${kind} ${session} ${action} pid=${process.pid} ppid=${process.ppid}\n`);
+    appendFileSync(join(metaDir(), "launch.log"), `${new Date().toISOString()} tmux ${session} ${action} pid=${process.pid} ppid=${process.ppid}\n`);
   } catch {
     // diagnostics only
   }
@@ -564,7 +550,7 @@ export const SCRATCH = "scratch";
 
 /** Rebuild the session over the existing workspaces; with none, create an empty scratch one first. */
 export function spinup(mux: Mux = defaultMux()) {
-  if (mux.inSession()) fail(`already inside ${mux.kind}; detach first`);
+  if (mux.inSession()) fail("already inside tmux; detach first");
   init();
 
   if (!Object.keys(readState().workspaces).length) createWorkspace(SCRATCH, []);

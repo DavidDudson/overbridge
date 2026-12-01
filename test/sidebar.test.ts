@@ -1,17 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { zellijMux } from "../src/mux";
+import { type MuxExec, tmuxMux } from "../src/mux";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { agentStateFile, GLYPHS, glyphFor, readAgentState, UNKNOWN_GLYPH } from "../src/agent-state";
 import { Motion, sidebarMotion, sidebarWidth } from "../src/config";
 import { animate, BUSY_FRAMES, busyFrame, FRAME_MS } from "../src/sidebar-motion";
-import { layoutKdl, SIDEBAR_WIDTH } from "../src/layout";
+import { SIDEBAR_WIDTH } from "../src/layout";
 import { metaDir, reposFile } from "../src/paths";
 import { BusyVerb, bodyRowsFor, KILL_KEY, killStep, KillStepKind, clampScroll, commitDigit, EMPTY_PROMPT, type Entry, entryAt, entryHeight, entryLines, type Footer, FooterKind, footerRow, footerRows, legendRows, legend, LEGEND_FOOTER, parseStart, pinnedCount, pinnedRowsFor, promptInput, queueRows, PromptStepKind, renderSidebar, runFreeze, runStart, scrollFor, Section, sidebarLabel, StartPlanKind, clickTab, stepFor, stripConventional, switchTab, targetFor, travelTab, visitTab, wrapText } from "../src/sidebar";
 import { readHistory, Travel, writeHistory } from "../src/sidebar-history";
 import type { Finished } from "../src/child";
 import { type Input, textWidth } from "../src/term";
+
+const WINDOWS = "@1|||w1\n@2|||w2\n@3|||w3";
+const tmux = (exec: MuxExec) => tmuxMux(exec, { session: "s", env: { TMUX: "1" } });
 
 const entry = (tab: string, glyph = "○", label = tab, section: Section = Section.Workspaces): Entry => ({ tab, section, glyph, label });
 const key = (k: string): Input => ({ kind: "key", key: k });
@@ -323,33 +326,33 @@ describe("click switches tab and focuses Claude", () => {
     expect(body.target).toBe(body.clicked);
   });
 
-  const fakeZellij = (calls: string[][]) =>
-    zellijMux((c) => {
+  const fakeTmux = (calls: string[][]) =>
+    tmux((c) => {
       calls.push(c);
 
-      return c[2] === "list-panes"
-        ? { ok: true, stdout: JSON.stringify([{ id: 5, is_plugin: false, title: "w2 · claude", tab_name: "w2", exited: false }]) }
-        : { ok: true, stdout: "" };
+      if (c[1] === "list-windows") return { ok: true, stdout: WINDOWS };
+
+      return c[1] === "list-panes" ? { ok: true, stdout: "%5|||w2|||w2 · claude|||0" } : { ok: true, stdout: "" };
     });
 
   test("goes to the tab, then focuses its Claude pane", () => {
     const calls: string[][] = [];
-    const mux = fakeZellij(calls);
+    const mux = fakeTmux(calls);
     expect(clickTab("w1", "w2", mux)).toBe(true);
-    expect(calls[0]).toEqual(["zellij", "action", "go-to-tab-name", "w2"]);
-    expect(calls.at(-1)).toEqual(["zellij", "action", "focus-pane-id", "terminal_5"]);
+    expect(calls).toContainEqual(["tmux", "select-window", "-t", "@2"]);
+    expect(calls.at(-1)).toEqual(["tmux", "select-pane", "-t", "%5"]);
   });
 
   test("a click on the current tab does nothing, so the sidebar keeps focus", () => {
     const calls: string[][] = [];
-    expect(clickTab("w2", "w2", fakeZellij(calls))).toBe(true);
+    expect(clickTab("w2", "w2", fakeTmux(calls))).toBe(true);
     expect(calls).toEqual([]);
   });
 
   test("a failed switch does not focus anything", () => {
     const calls: string[][] = [];
 
-    const mux = zellijMux((c) => {
+    const mux = tmux((c) => {
       calls.push(c);
 
       return { ok: false, stdout: "" };
@@ -357,7 +360,7 @@ describe("click switches tab and focuses Claude", () => {
 
     expect(clickTab("w1", "w2", mux)).toBe(false);
 
-    expect(calls.some((c) => c[2] === "focus-pane-id")).toBe(false);
+    expect(calls.some((c) => c.includes("select-pane"))).toBe(false);
   });
 });
 
@@ -365,34 +368,35 @@ describe("switchTab", () => {
   test("goes to the tab, then focuses its sidebar when known", () => {
     const calls: string[][] = [];
 
-    const record = zellijMux((c) => { calls.push(c);
+    const record = tmux((c) => {
+      calls.push(c);
 
- return { ok: true, stdout: "" }; });
+      return { ok: true, stdout: WINDOWS };
+    });
+
+    const moves = () => calls.filter((c) => c[1] !== "list-windows");
 
     expect(switchTab("w2", record)).toBe(true);
-    expect(calls).toEqual([["zellij", "action", "go-to-tab-name", "w2"]]);
+    expect(moves()).toEqual([["tmux", "select-window", "-t", "@2"]]);
 
     mkdirSync(join(metaDir(), "sidebars"), { recursive: true });
     writeFileSync(join(metaDir(), "sidebars", "w2"), "7\n");
     calls.length = 0;
     switchTab("w2", record);
-    expect(calls).toEqual([
-      ["zellij", "action", "go-to-tab-name", "w2"],
-      ["zellij", "action", "focus-pane-id", "terminal_7"],
-    ]);
+    expect(moves()).toEqual([["tmux", "select-window", "-t", "@2", ";", "select-pane", "-t", "7"]]);
   });
 
   test("fails only when the tab switch fails, not when its sidebar already has focus", () => {
     mkdirSync(join(metaDir(), "sidebars"), { recursive: true });
     writeFileSync(join(metaDir(), "sidebars", "w2"), "7\n");
-    expect(switchTab("w2", zellijMux((c) => ({ ok: c[2] !== "focus-pane-id", stdout: "" })))).toBe(true);
-    expect(switchTab("w2", zellijMux(() => ({ ok: false, stdout: "" })))).toBe(false);
+    expect(switchTab("w2", tmux((c) => ({ ok: !c.includes("select-pane"), stdout: WINDOWS })))).toBe(true);
+    expect(switchTab("w2", tmux(() => ({ ok: false, stdout: "" })))).toBe(false);
   });
 });
 
 describe("switching with history", () => {
-  const ok = zellijMux(() => ({ ok: true, stdout: "" }));
-  const fail = zellijMux(() => ({ ok: false, stdout: "" }));
+  const ok = tmux(() => ({ ok: true, stdout: WINDOWS }));
+  const fail = tmux(() => ({ ok: false, stdout: "" }));
 
   test("a visit records the tab left, and ← then → walk back and forward", () => {
     expect(visitTab("w1", "w2", ok)).toBe(true);
@@ -413,9 +417,20 @@ describe("switching with history", () => {
 
   test("travel with nowhere to go does not switch", () => {
     const calls: string[][] = [];
-    expect(travelTab("w1", Travel.Back, list, zellijMux((c) => { calls.push(c);
 
- return { ok: true, stdout: "" }; }))).toBe(false);
+    expect(
+      travelTab(
+        "w1",
+        Travel.Back,
+        list,
+        tmux((c) => {
+          calls.push(c);
+
+          return { ok: true, stdout: WINDOWS };
+        }),
+      ),
+    ).toBe(false);
+
     expect(calls).toEqual([]);
   });
 });
@@ -431,11 +446,7 @@ describe("sidebar width", () => {
     expect(() => sidebarWidth()).toThrow("sidebar.width");
   });
 
-  test("the generated layout uses it", () => {
-    expect(layoutKdl(["a"], ["overbridge"], { sidebarWidth: 36 })).toContain("size=36");
-  });
 });
-
 
 describe("sidebarLabel", () => {
   test("drops the item id and a conventional prefix", () => {

@@ -4,11 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
 import { checkout, createWorkspace, newWorkspace, removeWorkspace, repoAdd } from "../src/commands";
-import { metaDir } from "../src/paths";
 import { localStacks } from "../src/stack";
 import { agentFor, showTab, start, startStack, startTask } from "../src/start";
 import { readState, withState } from "../src/state";
-import { zellijMux } from "../src/mux";
+import { tmuxMux } from "../src/mux";
 import { openTab, requireTab, TabFocus, tabRetry } from "../src/tab";
 import type { RunResult } from "../src/util";
 import { fakeProvider } from "./helpers/fake-provider";
@@ -30,7 +29,6 @@ beforeAll(() => {
   Object.assign(process.env, {
     OVERBRIDGE_ROOT: join(tmp, "workspaces"),
     OVERBRIDGE_NAME: "",
-    ZELLIJ: "",
     GIT_AUTHOR_NAME: "t",
     GIT_AUTHOR_EMAIL: "t@t",
     GIT_COMMITTER_NAME: "t",
@@ -190,111 +188,99 @@ describe("start --stack", () => {
 });
 
 /**
- * A fake zellij:`current-tab-info` names `current` (or fails when undefined), `new-tab` succeeds when `opens`,
- * and `query-tab-names` lists `tabs`.
+ * A fake tmux: `display-message` names `current` (or fails when undefined), `new-window` succeeds when `opens`,
+ * and `list-windows` lists `tabs`.
  */
-const fakeZellij = (current: string | undefined, opens = true, tabs: string[] = []) => {
+const fakeTmux = (current: string | undefined, opens = true, tabs: string[] = []) => {
   const calls: string[][] = [];
 
   const exec = (cmd: string[]): RunResult => {
     calls.push(cmd);
-    const action = cmd[2];
+    const action = cmd[1];
 
-    if (action === "query-tab-names") {
-      return { ok: true, code: 0, stdout: tabs.join("\n"), stderr: "" };
+    if (action === "list-windows") {
+      return { ok: true, code: 0, stdout: tabs.map((n, i) => `@${i + 1}|||${n}`).join("\n"), stderr: "" };
     }
 
-    if (action === "current-tab-info") {
-      return { ok: current !== undefined, code: current === undefined ? 1 : 0, stdout: current === undefined ? "" : `name: ${current}\nposition: 0`, stderr: "" };
+    if (action === "display-message") {
+      return { ok: current !== undefined, code: current === undefined ? 1 : 0, stdout: current ?? "", stderr: "" };
     }
 
-    if (action === "new-tab") {
-      return { ok: opens, code: opens ? 0 : 1, stdout: opens ? "3" : "", stderr: opens ? "" : "no session" };
+    if (action === "new-window") {
+      return { ok: opens, code: opens ? 0 : 1, stdout: opens ? "@9" : "", stderr: opens ? "" : "no server running" };
     }
 
     return { ok: true, code: 0, stdout: "", stderr: "" };
   };
 
-  return { calls, exec, mux: zellijMux(exec), actions: () => calls.map((c) => c[2]) };
+  return {
+    calls,
+    exec,
+    mux: tmuxMux(exec, { session: "s", env: { TMUX: "1" } }),
+    /** The tmux commands that matter to a tab opening or switching, in order; the pane layout calls are left out. */
+    actions: () => calls.flatMap((c) => (["list-windows", "display-message", "new-window", "select-window"].includes(c[1]!) ? [c[1]!] : [])),
+    /** The `new-window` call's whole command line, which carries the tab's name and its agent's command. */
+    newWindow: () => calls.find((c) => c[1] === "new-window")?.join(" ") ?? "",
+  };
 };
 
-describe("start inside zellij", () => {
-  beforeAll(() => {
-    process.env.ZELLIJ = "0";
-  });
-  afterAll(() => {
-    process.env.ZELLIJ = "";
-  });
-
+describe("start inside tmux", () => {
   test("a new workspace's tab opens in the background", () => {
-    const z = fakeZellij("mine");
+    const z = fakeTmux("mine");
     start("app", "20", undefined, { provider: fakeProvider([{ id: "20", title: "Background", url: "" }]), mux: z.mux, plugins: noProblems });
-    expect(z.actions()).toEqual(["current-tab-info", "new-tab", "go-to-tab-name"]);
-    expect(z.calls[1]).toContain("gh-app-20");
-    expect(z.calls[2]).toEqual(["zellij", "action", "go-to-tab-name", "mine"]);
+    expect(z.actions()).toEqual(["new-window"]);
+    expect(z.newWindow()).toContain("gh-app-20");
+    expect(z.calls.find((c) => c[1] === "new-window")).toContain("-d");
   });
 
   test("an item that already has a workspace switches to its tab", () => {
-    const z = fakeZellij("mine", true, ["mine", "gh-app-20"]);
+    const z = fakeTmux("mine", true, ["mine", "gh-app-20"]);
     start("app", "20", undefined, { provider: fakeProvider([{ id: "20", title: "Background", url: "" }]), mux: z.mux, plugins: noProblems });
-    expect(z.actions()).toEqual(["query-tab-names", "go-to-tab-name"]);
-    expect(z.calls[1]).toEqual(["zellij", "action", "go-to-tab-name", "gh-app-20"]);
-  });
-
-  test("no current tab means nothing to go back to", () => {
-    const z = fakeZellij(undefined);
-    openTab("ws-a", undefined, TabFocus.Background, z.mux);
-    expect(z.actions()).toEqual(["current-tab-info", "new-tab"]);
+    expect(z.actions()).toEqual(["list-windows", "list-windows", "select-window"]);
+    expect(z.calls.at(-1)).toEqual(["tmux", "select-window", "-t", "@2"]);
   });
 
   test("a tab that never opens is tried three times and does not move focus", () => {
-    const z = fakeZellij("mine", false);
+    const z = fakeTmux("mine", false);
     const r = openTab("ws-b", undefined, TabFocus.Background, z.mux);
     expect(r.ok).toBe(false);
-    expect(z.actions().filter((a) => a === "new-tab")).toHaveLength(3);
-    expect(z.actions()).not.toContain("go-to-tab-name");
+    expect(z.actions().filter((a) => a === "new-window")).toHaveLength(3);
+    expect(z.actions()).not.toContain("select-window");
   });
 });
 
 describe("a tab that fails to open", () => {
   const delays = [...tabRetry.delaysMs];
   const sleep = tabRetry.sleep;
-  const sessionName = process.env.ZELLIJ_SESSION_NAME;
   const sleeps: number[] = [];
   beforeAll(() => {
-    process.env.ZELLIJ = "0";
-    // a real session name would make a failed action retry with `--session`, which shifts the argv the fake reads
-    delete process.env.ZELLIJ_SESSION_NAME;
     tabRetry.sleep = (ms) => void sleeps.push(ms);
   });
   beforeEach(() => {
     sleeps.length = 0;
   });
   afterAll(() => {
-    process.env.ZELLIJ = "";
-
-    if (sessionName !== undefined) process.env.ZELLIJ_SESSION_NAME = sessionName;
     tabRetry.delaysMs = delays;
     tabRetry.sleep = sleep;
   });
 
-  /** A zellij whose `new-tab` fails for the first `failures` calls with zellij's own no-session message. */
+  /** A tmux whose `new-window` fails for the first `failures` calls, as when the server is busy. */
   const flaky = (failures: number, tabsAfterFailure: string[] = []) => {
     let opens = 0;
     const calls: string[][] = [];
 
     const exec = (cmd: string[]): RunResult => {
       calls.push(cmd);
-      const action = cmd[2];
+      const action = cmd[1];
 
-      if (action === "new-tab" && opens++ < failures) return { ok: false, code: 1, stdout: "", stderr: "There is no active session!" };
+      if (action === "new-window" && opens++ < failures) return { ok: false, code: 1, stdout: "", stderr: "no server running" };
 
-      if (action === "query-tab-names") return { ok: true, code: 0, stdout: (opens > 0 ? tabsAfterFailure : []).join("\n"), stderr: "" };
+      if (action === "list-windows") return { ok: true, code: 0, stdout: (opens > 0 ? tabsAfterFailure : []).map((n, i) => `@${i + 1}|||${n}`).join("\n"), stderr: "" };
 
-      return { ok: true, code: 0, stdout: action === "current-tab-info" ? "name: mine" : "", stderr: "" };
+      return { ok: true, code: 0, stdout: action === "display-message" ? "mine" : action === "new-window" ? "@9" : "", stderr: "" };
     };
 
-    return { calls, mux: zellijMux(exec), newTabs: () => calls.filter((c) => c[2] === "new-tab").length };
+    return { calls, mux: tmuxMux(exec, { session: "s", env: { TMUX: "1" } }), newTabs: () => calls.filter((c) => c[1] === "new-window").length };
   };
 
   test("is retried and opens once the session answers", () => {
@@ -362,19 +348,9 @@ describe("start --task", () => {
   });
 });
 
-const tabLayout = (ws: string) => readFileSync(join(metaDir(), "tabs", `${ws}.kdl`), "utf8");
-
 describe("tabs", () => {
   let errors: string[];
   let spy: ReturnType<typeof spyOn>;
-
-  beforeAll(() => {
-    process.env.ZELLIJ = "0";
-  });
-
-  afterAll(() => {
-    process.env.ZELLIJ = "";
-  });
 
   const captureLog = () => {
     errors = [];
@@ -388,49 +364,49 @@ describe("tabs", () => {
   });
 
   test("start on a workspace with no tab opens one in front, running /start-item", () => {
-    const z = fakeZellij("mine");
+    const z = fakeTmux("mine");
     start("app", "12", undefined, { provider: provider(), mux: z.mux, plugins: noProblems });
-    expect(z.actions()).toEqual(["query-tab-names", "new-tab"]);
+    expect(z.actions()).toEqual(["list-windows", "new-window", "select-window"]);
     expect(z.calls[1]).toContain("gh-app-12");
-    expect(tabLayout("gh-app-12")).toContain("/start-item 12");
+    expect(z.newWindow()).toContain("/start-item 12");
   });
 
   test("start on a workspace with no tab opens one running the given prompt", () => {
-    const z = fakeZellij("mine");
+    const z = fakeTmux("mine");
     start("app", "12", "fix the build", { provider: provider(), mux: z.mux, plugins: noProblems });
-    expect(z.actions()).toEqual(["query-tab-names", "new-tab"]);
-    expect(tabLayout("gh-app-12")).toContain("fix the build");
+    expect(z.actions()).toEqual(["list-windows", "new-window", "select-window"]);
+    expect(z.newWindow()).toContain("fix the build");
   });
 
   test("start on a workspace whose tab is open switches to it", () => {
     captureLog();
-    const z = fakeZellij("mine", true, ["mine", "gh-app-12"]);
+    const z = fakeTmux("mine", true, ["mine", "gh-app-12"]);
     start("app", "12", undefined, { provider: provider(), mux: z.mux, plugins: noProblems });
-    expect(z.actions()).toEqual(["query-tab-names", "go-to-tab-name"]);
+    expect(z.actions()).toEqual(["list-windows", "list-windows", "select-window"]);
     expect(errors.some((e) => e.includes("prompt not sent"))).toBe(false);
   });
 
   test("start with --prompt on a workspace whose tab is open says the prompt was not sent", () => {
     captureLog();
-    const z = fakeZellij("mine", true, ["mine", "gh-app-12"]);
+    const z = fakeTmux("mine", true, ["mine", "gh-app-12"]);
     start("app", "12", "fix the build", { provider: provider(), mux: z.mux, plugins: noProblems });
-    expect(z.actions()).not.toContain("new-tab");
+    expect(z.actions()).not.toContain("new-window");
     expect(errors).toContain("gh-app-12 already has a tab; prompt not sent");
   });
 
   test("new opens the workspace's tab in the background with a bare agent", () => {
-    const z = fakeZellij("mine");
+    const z = fakeTmux("mine");
     newWorkspace("fresh", [], z.mux);
-    expect(z.actions()).toEqual(["current-tab-info", "new-tab", "go-to-tab-name"]);
-    expect(z.calls[1]).toContain("fresh");
-    expect(tabLayout("fresh")).toContain('"claude" "fresh"\n');
+    expect(z.actions()).toEqual(["new-window"]);
+    expect(z.newWindow()).toContain("fresh");
+    expect(z.newWindow()).toContain("claude fresh");
   });
 
   test("showTab reopens a closed tab in front with the prompt", () => {
-    const z = fakeZellij("mine", true, ["mine"]);
+    const z = fakeTmux("mine", true, ["mine"]);
     showTab("fresh", { prompt: "carry on" }, z.mux);
-    expect(z.actions()).toEqual(["query-tab-names", "new-tab"]);
-    expect(tabLayout("fresh")).toContain("carry on");
+    expect(z.actions()).toEqual(["list-windows", "new-window", "select-window"]);
+    expect(z.newWindow()).toContain("carry on");
   });
 });
 
@@ -568,18 +544,12 @@ describe("start inside a task workspace", () => {
   });
 
   test("an item some workspace already claims by branch gets that workspace's tab, not a new workspace", () => {
-    process.env.ZELLIJ = "0";
-
-    try {
-      const z = fakeZellij("mine", true, ["mine", "spike-a"]);
-      start("app", "70", undefined, { provider: items(), mux: z.mux, plugins: noProblems });
-      expect(z.actions()).toEqual(["query-tab-names", "go-to-tab-name"]);
-      expect(z.calls[1]).toEqual(["zellij", "action", "go-to-tab-name", "spike-a"]);
-      expect(readState().workspaces["gh-app-70"]).toBeUndefined();
-      expect(errors.some((e) => e.includes("70 is in spike-a"))).toBe(true);
-    } finally {
-      process.env.ZELLIJ = "";
-    }
+    const z = fakeTmux("mine", true, ["mine", "spike-a"]);
+    start("app", "70", undefined, { provider: items(), mux: z.mux, plugins: noProblems });
+    expect(z.actions()).toEqual(["list-windows", "list-windows", "select-window"]);
+    expect(z.calls.at(-1)).toEqual(["tmux", "select-window", "-t", "@2"]);
+    expect(readState().workspaces["gh-app-70"]).toBeUndefined();
+    expect(errors.some((e) => e.includes("70 is in spike-a"))).toBe(true);
   });
 });
 

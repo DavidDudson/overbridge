@@ -10,6 +10,7 @@ import { isOrchestrationTab } from "./orchestration";
 import { findPane } from "./panes";
 import { readTurn } from "./gauge";
 import { readPrList } from "./prlist-data";
+import { defaultReviewDeps, reviewTick } from "./review-env";
 import { MAX_PAGE_SIZE } from "./prlist-probe";
 import { refreshPrList } from "./prlist-refresh";
 import type { PrRow } from "./pr-rows";
@@ -94,7 +95,7 @@ function enroll(deps: WatchDeps, state: State, report: WatchReport) {
   Object.entries(state.workspaces).forEach(([ws, w]) => {
     const claim = watchedClaim(w);
 
-    if (!claim || isOrchestrationTab(ws) || isRemoving(w) || isIceboxed(w)) {
+    if (!claim || w.review || isOrchestrationTab(ws) || isRemoving(w) || isIceboxed(w)) {
       return;
     }
 
@@ -141,7 +142,7 @@ function enroll(deps: WatchDeps, state: State, report: WatchReport) {
 }
 
 /** A workspace the watch may act on: there, not being removed and not iceboxed (thaw brings that one back). */
-const actionable = (w: WorkspaceState | undefined): w is WorkspaceState => w !== undefined && !isRemoving(w) && !isIceboxed(w);
+const actionable = (w: WorkspaceState | undefined): w is WorkspaceState => w !== undefined && !w.review && !isRemoving(w) && !isIceboxed(w);
 
 /** Remove each watched workspace that has idled past `watch.idle-minutes` with nothing unsaved, unless it is in view. */
 function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport) {
@@ -271,7 +272,10 @@ export function freshRows(now: number, orgs: readonly string[]): WatchRows | und
 
   const owners = new Set(orgs.map((o) => o.toLowerCase()));
 
-  return { rows: cache.rows, complete: cache.rows.length < MAX_PAGE_SIZE, covers: (slug) => !owners.size || owners.has(slug.split("/")[0]!.toLowerCase()) };
+  // recent merges ride in the same cache for the panel; to the watch a merged PR is one that left the list
+  const open = cache.rows.filter((r) => !r.merged);
+
+  return { rows: open, complete: open.length < MAX_PAGE_SIZE, covers: (slug) => !owners.size || owners.has(slug.split("/")[0]!.toLowerCase()) };
 }
 
 /**
@@ -281,7 +285,7 @@ export function freshRows(now: number, orgs: readonly string[]): WatchRows | und
 export function sendWatchTask(entry: WatchEntry, prompt: string, mux: Mux = defaultMux()): string {
   // outside a session openTab opens nothing and still says ok, so the task would be lost
   if (!mux.inSession()) {
-    throw new Error(`no ${mux.kind} session to open ${entry.ws} in`);
+    throw new Error(`no tmux session to open ${entry.ws} in`);
   }
 
   const w = readState().workspaces[entry.ws];
@@ -374,12 +378,18 @@ export async function runWatchTick(): Promise<WatchReport> {
   const deps = defaultWatchDeps();
   const idle: WatchReport = { enrolled: [], removed: [], fired: [], dropped: [] };
 
-  if (!deps.config().enabled || !takeWatchLock(process.pid)) {
+  const reviewsOn = loadRootLayers().reviewEnv.enabled;
+
+  if ((!deps.config().enabled && !reviewsOn) || !takeWatchLock(process.pid)) {
     return idle;
   }
 
   try {
-    return await refreshAndTick(deps);
+    const report = deps.config().enabled ? await refreshAndTick(deps) : idle;
+
+    if (reviewsOn) await runReviewTick();
+
+    return report;
   } finally {
     withState((s) => {
       if (s.watchPid === process.pid) delete s.watchPid;
@@ -398,6 +408,19 @@ export function takeWatchLock(pid: number, alive: (pid: number) => boolean = pid
 
     return true;
   });
+}
+
+/** Refresh the @reviews list (through the server when it answers), then open, re-prepare and finish review environments. A failure is logged, never thrown: the watch's own tick has already run. */
+async function runReviewTick(): Promise<void> {
+  try {
+    const served = await serverRefreshPrList("reviews");
+
+    if (!served) refreshPrList("reviews");
+    const r = reviewTick(defaultReviewDeps());
+    log(`review: opened ${r.opened.length}, refreshed ${r.refreshed.length}, removed ${r.removed.length}, failed ${r.failed.length}`);
+  } catch (e) {
+    log(`review: tick failed: ${errorMessage(e)}`);
+  }
 }
 
 async function refreshAndTick(deps: WatchDeps): Promise<WatchReport> {

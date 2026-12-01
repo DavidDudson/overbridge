@@ -14,12 +14,28 @@ export interface BadgeIcon {
 export interface TabBadge {
   count: number;
   icons: BadgeIcon[];
+  /** What the status line says instead of one icon per row, when the tab has something better (`💥1 ❌2 🟢1`). */
+  summary?: string;
   /** The clock the sidebar animates this badge at (`animate`); unset draws it still. */
   at?: number;
 }
 
 /** Whether `i` pulses between two glyphs when the badge animates. */
 export const pulsesIcon = (i: BadgeIcon): i is BadgeIcon & { alt: string } => i.alt !== undefined && i.alt !== i.icon;
+
+/** `text` cut to `width` columns on a space, ending in `…` when something went. */
+function fitText(text: string, width: number): string {
+  if (textWidth(text) <= width) return text;
+  const words = text.split(" ");
+  let out = "";
+
+  for (const w of words) {
+    if (textWidth(`${out} ${w} …`) > width) return `${out} …`.trimStart();
+    out = out ? `${out} ${w}` : w;
+  }
+
+  return out;
+}
 
 export function badgeFromIcons(icons: readonly BadgeIcon[]): TabBadge {
   return { count: icons.length, icons: icons.toSorted((a, b) => a.rank - b.rank) };
@@ -40,6 +56,8 @@ export const badgeColor = (b: TabBadge): Color => b.icons[0]?.color ?? "grey";
  */
 export function badgeText(b: TabBadge, width: number, nowMs = b.at ?? 0, animated = b.at !== undefined): string {
   if (b.count === 0) return "nothing waiting";
+
+  if (b.summary !== undefined) return fitText(b.summary, width);
   const glyphs = b.icons.map((i) => (animated && pulsesIcon(i) ? alternate(i.icon, i.alt, nowMs) : i.icon));
   let out = "";
 

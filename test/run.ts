@@ -5,7 +5,7 @@ import { HELD_ENV } from "../src/check-queue";
 import { ISOLATED_ENV } from "./helpers/isolation";
 
 /** Variables a workspace, the check queue or a multiplexer sets that would point a test at real state. */
-const INHERITED = ["OVERBRIDGE_NAME", "OVERBRIDGE_SELF", "OVERBRIDGE_TAB", "OVERBRIDGE_MUX", HELD_ENV, "WS_ROOT", "WS_NAME", "WS_SELF", "WS_SESSION", "TMUX", "TMUX_PANE", "ZELLIJ", "ZELLIJ_SESSION_NAME", "ZELLIJ_PANE_ID"];
+const INHERITED = ["OVERBRIDGE_NAME", "OVERBRIDGE_SELF", "OVERBRIDGE_TAB", "OVERBRIDGE_MUX", HELD_ENV, "WS_ROOT", "WS_NAME", "WS_SELF", "WS_SESSION", "TMUX", "TMUX_PANE"];
 
 const tempDir = (prefix: string) => mkdtempSync(join(tmpdir(), `overbridge-${prefix}-`));
 

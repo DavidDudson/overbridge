@@ -3,8 +3,9 @@ import { rank } from "./pm/worklist";
 import type { CiState, HealthInput } from "./pr-look";
 import { prListPath, type PrListKind } from "./prlist-data";
 import { type Silenceable, silencedNow } from "./silence";
-import { badgeOf, type TabBadge } from "./tab-badge";
-import { isRecord, isString, type Json } from "./util";
+import { type BadgeIcon, badgeFromIcons, badgeOf, type TabBadge } from "./tab-badge";
+import { STAGE_LOOK, stageOf, type StageInput } from "./pr-stage";
+import { isNumber, isRecord, isString, type Json } from "./util";
 import { isWorkRow, worklistPath } from "./worklist-data";
 import { workInput } from "./worklist-look";
 
@@ -52,9 +53,48 @@ const loud = (silenced: SilencedTest) => (row: Json): boolean => {
   return item === undefined || !silenced(item);
 };
 
+/** One cached `@prs` row as what the stage reads; a merged row is not waiting on anything. */
+function stageInputs(row: Json): StageInput[] {
+  const [health] = healthInputs(row);
+
+  if (!health || !isRecord(row) || row.merged === true) return [];
+  const input: StageInput = { ...health };
+
+  if (isString(row.mergeState)) input.mergeState = row.mergeState;
+
+  if (isNumber(row.humanThreads)) input.humanThreads = row.humanThreads;
+
+  for (const key of ["reviewRequested", "queued", "autoMerge"] as const) {
+    if (row[key] === true) input[key] = true;
+  }
+
+  return [input];
+}
+
+/** The `@prs` badge: one icon per PR by stage, and a count per stage as its status line (`💥1 ❌2 🟢1`). */
+function stageBadge(rows: Json[], silenced: SilencedTest): TabBadge {
+  const stages = rows.filter(loud(silenced)).flatMap(stageInputs).map(stageOf);
+
+  const icons = stages.map((s) => {
+    const { icon, alt, color, rank } = STAGE_LOOK[s];
+    const out: BadgeIcon = { icon, color, rank };
+
+    if (alt) out.alt = alt;
+
+    return out;
+  });
+
+  const badge = badgeFromIcons(icons);
+  const counts = badge.icons.map((i) => i.icon).filter((icon, at, all) => all.indexOf(icon) === at).map((icon) => `${icon}${badge.icons.filter((i) => i.icon === icon).length}`);
+
+  return counts.length ? { ...badge, summary: counts.join(" ") } : badge;
+}
+
 /** A PR list cache file as its badge, leaving out silenced rows; undefined when it holds no `rows`. */
-export function prBadgeFromCache(raw: Json, silenced: SilencedTest = noneSilenced): TabBadge | undefined {
-  return isRecord(raw) && Array.isArray(raw.rows) ? badgeOf(raw.rows.filter(loud(silenced)).flatMap(healthInputs)) : undefined;
+export function prBadgeFromCache(raw: Json, silenced: SilencedTest = noneSilenced, kind: PrListKind = "reviews"): TabBadge | undefined {
+  if (!isRecord(raw) || !Array.isArray(raw.rows)) return undefined;
+
+  return kind === "prs" ? stageBadge(raw.rows, silenced) : badgeOf(raw.rows.filter(loud(silenced)).flatMap(healthInputs));
 }
 
 const asJson = (raw: Json): Json => raw;
@@ -63,7 +103,7 @@ const asJson = (raw: Json): Json => raw;
 export function prListBadge(kind: PrListKind): TabBadge | undefined {
   const raw = cachedRead(prListPath(kind), asJson);
 
-  return raw === undefined ? undefined : prBadgeFromCache(raw, silencedNow());
+  return raw === undefined ? undefined : prBadgeFromCache(raw, silencedNow(), kind);
 }
 
 /** The work list cache as its badge: open items that are not silenced, since a done item needs nothing. */

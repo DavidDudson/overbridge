@@ -30,6 +30,8 @@ import { showTab, start, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
 import { prListPane, refreshPrList, type PrListKind } from "./prlist-run";
+import { isPrAction, runPanelAction, actionSucceeded } from "./pr-panel-actions";
+import { PrAction } from "./pr-stage";
 import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
 import { currentWorkspace, metaDir, silenceLegacyWarnings } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
@@ -49,7 +51,7 @@ export function agentFlag(v: string | undefined): AgentKind | undefined {
   throw new OverbridgeError(`--agent: unknown agent ${JSON.stringify(v)}; use one of ${AGENT_KINDS.join(", ")}`);
 }
 
-const HELP = `overbridge (alias: ws) — multi-repo workspaces with bound Claude sessions in zellij
+const HELP = `overbridge (alias: ws) — multi-repo workspaces with bound Claude sessions in tmux
 
 Setup
   overbridge init                               create ~/workspaces (or $OVERBRIDGE_ROOT)
@@ -65,9 +67,9 @@ Setup
   overbridge app [id [action]]                  list or start|stop|restart|status|log repo apps
   overbridge widths                             refit tmux tab widths: sidebar 25%, Claude and diff split the rest evenly
   overbridge next                               go to the next tab needing you: waiting for input, then finished,
-                                        then finished with background tasks (zellij binds it to a key)
+                                        then finished with background tasks (tmux binds it to a key)
   overbridge go <n>|<name>|next|prev            switch tab by sidebar number, name, or neighbour (wrapping);
-                                        works outside zellij too, so a window-manager key can call it
+                                        works outside tmux too, so a window-manager key can call it
   overbridge diff [--ws name] [--follow] [--turn] [--relaxed] [--full | --side-by-side] [--keep kinds] [--hide-imports] [--stats]
                                                 changes since the default branch, focused by default: noise hidden (format, imports, moved,
                                                 comments, generated, renamed, mode, tests, docs, identifiers, threaded, modifiers, mirrors); --keep shows kinds anyway; --hide-imports drops every import change
@@ -88,7 +90,7 @@ Setup
   overbridge server stop [--force]              stop it (it finishes what runs first; --force kills it)
   overbridge server restart                     stop it and start a fresh one
   overbridge top [refresh] [--ws name]          top panel (links, editor, app toggles); refresh updates its cache (--force reruns button status)
-  overbridge keys [--zellij]                    the shared key table; --zellij prints the keybinds block for the leader chord
+  overbridge keys                               the shared key table and the leader chord
   overbridge top press <key>                    press a top panel button from outside it (the leader chord runs this)
   overbridge top sweep                         remove every workspace whose PRs have all merged (sidebars run it every minute)
   overbridge watch [ls|tick|rm <owner/repo#n>]  watched PRs of finished workspaces; tick enrolls, removes idle ones and fires
@@ -96,8 +98,6 @@ Setup
   overbridge worklist [refresh|show]            work list pane (the @work tab); refresh reads every board into its cache; show prints it
   overbridge prs [refresh]                      PRs you opened (the @prs tab); reviews [refresh]: PRs waiting for your review (@reviews)
   overbridge checks                             the check queue (the @checks tab); K/J/t/b move, x kills, v recent runs
-  overbridge frame-edge --side S --ws NAME --kind K
-                                        one side of the frame around a Claude or diff pane (run by the generated layout)
   overbridge frozen                             iceboxed workspaces (the @frozen tab); t thaws the selected one
   overbridge explore [sync <repo>|shell <repo>] the @explore tab: pick a repo, then its apps, editor and a terminal on a
                                         checkout of its default branch; sync fast-forwards that checkout when clean
@@ -208,11 +208,11 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
   overbridge review mark                        record this tree as reviewed, so a repeat panel run on it is skipped
 
-Session (zellij by default; OVERBRIDGE_MUX=tmux for tmux)
+Session (tmux)
   overbridge spinup                             rebuild the session (creates an empty 'scratch' workspace if none)
   overbridge up [--fresh]                       attach/launch session: the orchestration tabs (@root: Claude in
                                         the root, guarded to coordinate only), then one tab per workspace
-  overbridge layout                             print the generated layout (zellij KDL, or a tmux script)
+  overbridge layout                             print the generated layout (a tmux script)
   overbridge claude <name|@tab> [-- args]       run Claude bound to a workspace, or an orchestration tab's Claude
 
 Claude Code mods (every workspace Claude loads each one; mods-dir in config.yml, default mods in $CLAUDE_CONFIG_DIR
@@ -313,9 +313,9 @@ async function main(argv: string[]): Promise<number> {
       defaultMux().fitWidths();
       break;
     case "keys": {
-      const { values } = opts(rest, { zellij: { type: "boolean" as const } });
+      opts(rest, {});
       const { keysCommand } = await import("./keys-cmd");
-      console.log(keysCommand(values.zellij === true));
+      console.log(keysCommand());
       break;
     }
 
@@ -472,20 +472,6 @@ async function main(argv: string[]): Promise<number> {
       break;
     }
 
-    case "frame-edge": {
-      const { values } = opts(rest, { ...ws, side: { type: "string" as const }, kind: { type: "string" as const }, title: { type: "string" as const } });
-      const { frameEdge } = await import("./frame-edge");
-      const { isFrameSide, isPaneKind } = await import("./frame");
-      const kind = values.kind;
-
-      if (!values.side || !isFrameSide(values.side) || !values.ws || !kind || !isPaneKind(kind)) {
-        throw new OverbridgeError("usage: overbridge frame-edge --side top|bottom|left|right --ws NAME --kind claude|diff|terminal [--title TEXT]");
-      }
-
-      await frameEdge(values.side, values.ws, kind, values.title ?? "");
-      break;
-    }
-
     case "frozen": {
       opts(rest, {});
       const { frozenPane } = await import("./frozen-run");
@@ -517,7 +503,16 @@ async function main(argv: string[]): Promise<number> {
 
       if (rest[0] === "refresh" && (rest.length === 1 || (rest.length === 2 && rest[1] === "--force"))) {
         const cache = refreshPrList(kind, Date.now(), undefined, { force: rest[1] === "--force" });
-        log(`${kind}: ${cache.rows.length} open PR(s)${cache.error ? `; ${cache.error}` : ""}`);
+        log(`${kind}: ${cache.rows.filter((r) => !r.merged).length} open PR(s)${cache.error ? `; ${cache.error}` : ""}`);
+      } else if (kind === "prs" && rest[0] === "act") {
+        const [, action, ref, flag, sha] = rest;
+
+        if (action === undefined || ref === undefined || !isPrAction(action) || (flag !== undefined && flag !== "--head")) throw new OverbridgeError(`usage: overbridge prs act <${Object.values(PrAction).join("|")}> <owner/repo#n> [--head <sha>]`);
+        const message = runPanelAction(action, ref, sha);
+
+        // a failed action exits non-zero with its message, so the pane shows it as an error
+        if (!actionSucceeded(message)) throw new OverbridgeError(message);
+        log(message);
       } else if (rest[0] !== undefined) {
         throw new OverbridgeError(`usage: overbridge ${kind} [refresh [--force]]`);
       } else {
@@ -729,7 +724,7 @@ async function main(argv: string[]): Promise<number> {
 
       // inside the session `up` cannot attach, so a name opens (or shows) that workspace's tab
       if (positionals.length === 1) {
-        if (!defaultMux().inSession()) throw new OverbridgeError("overbridge up <name> adds a tab to the running session, so run it inside zellij; `overbridge up` starts one");
+        if (!defaultMux().inSession()) throw new OverbridgeError("overbridge up <name> adds a tab to the running session, so run it inside tmux; `overbridge up` starts one");
         showTab(cmd.requireWs(positionals[0]!));
       }
       else cmd.up(!!values.fresh);

@@ -1,20 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { MuxKind } from "../src/mux";
-import { muxHostOf, orphanProcs, strayHosts, workspaceOwners } from "../src/proc-tree";
-import { agent, pane, procInfo, ROOT, tmuxServer, zellijServer } from "./helpers/proc-info";
+import { muxHostOf, orphanProcs, liveHostOf, workspaceOwners } from "../src/proc-tree";
+import { agent, pane, procInfo, ROOT, tmuxServer } from "./helpers/proc-info";
 
 describe("muxHostOf", () => {
-  test("reads the session from a zellij server's socket path", () => {
-    expect(muxHostOf(zellijServer(10, "workspaces"))).toMatchObject({ pid: 10, kind: MuxKind.Zellij, session: "workspaces" });
-  });
-
   test("reads the session from the tmux daemon's attach", () => {
-    expect(muxHostOf(tmuxServer(20, "workspaces"))).toMatchObject({ pid: 20, kind: MuxKind.Tmux, session: "workspaces" });
+    expect(muxHostOf(tmuxServer(20, "workspaces"))).toMatchObject({ pid: 20, session: "workspaces" });
   });
 
-  test("a tmux client (not a child of init) and a zellij client are not servers", () => {
+  test("a tmux client (not a child of init) is not a server", () => {
     expect(muxHostOf(procInfo({ pid: 30, ppid: 5, comm: "tmux", command: "tmux attach -t =w" }))).toBeUndefined();
-    expect(muxHostOf(procInfo({ pid: 31, comm: "zellij", command: "zellij attach w" }))).toBeUndefined();
   });
 });
 
@@ -53,41 +47,17 @@ describe("workspaceOwners", () => {
   });
 });
 
-describe("strayHosts", () => {
+describe("liveHostOf", () => {
   const session = "workspaces";
-  const zellijPanes = (host: number) => [pane(host + 1, host, "sidebar", "a")];
 
-  test("a zellij server left running after the session moved to tmux is a stray", () => {
-    const procs = [zellijServer(10, session), ...zellijPanes(10), tmuxServer(20, session), pane(21, 20, "sidebar", "a")];
-    expect(strayHosts({ procs, root: ROOT, session, liveKind: MuxKind.Tmux, liveReachable: true }).map((h) => h.pid)).toEqual([10]);
+  test("finds the tmux server of the session that runs this root's panes", () => {
+    const procs = [tmuxServer(20, session), pane(21, 20, "sidebar", "a")];
+    expect(liveHostOf({ procs, root: ROOT, session })?.pid).toBe(20);
   });
 
-  describe("two zellij servers for one session", () => {
-    const procs = [zellijServer(10, session, 9000, "/old/zellij"), ...zellijPanes(10), zellijServer(30, session, 60, "/new/zellij"), ...zellijPanes(30)];
-
-    const stray = (isLiveExe: ((exe: string) => boolean) | undefined, liveReachable: boolean | undefined = true) =>
-      strayHosts({ procs, root: ROOT, session, liveKind: MuxKind.Zellij, liveReachable, isLiveExe }).map((h) => h.pid);
-
-    test("the one another zellij build started is a stray, whichever is older", () => {
-      expect(stray((exe) => exe === "/new/zellij")).toEqual([10]);
-      expect(stray((exe) => exe === "/old/zellij")).toEqual([30]);
-    });
-
-    test("none is a stray when the live one cannot be told apart, or the reachability check failed", () => {
-      expect(stray(undefined)).toEqual([]);
-      expect(stray(() => true)).toEqual([]);
-      expect(strayHosts({ procs, root: ROOT, session, liveKind: MuxKind.Zellij, liveReachable: undefined, isLiveExe: (exe) => exe === "/new/zellij" })).toEqual([]);
-    });
-  });
-
-  test("a zellij server its CLI cannot reach is a stray before up starts a new one", () => {
-    const procs = [zellijServer(10, session), ...zellijPanes(10)];
-    expect(strayHosts({ procs, root: ROOT, session, liveKind: MuxKind.Zellij, liveReachable: false }).map((h) => h.pid)).toEqual([10]);
-  });
-
-  test("a server of another session or another root is left alone", () => {
-    const other = [zellijServer(10, "other"), ...zellijPanes(10), zellijServer(40, session), procInfo({ pid: 41, ppid: 40, env: { OVERBRIDGE_ROOT: "/elsewhere" } })];
-    expect(strayHosts({ procs: other, root: ROOT, session, liveKind: MuxKind.Tmux, liveReachable: true })).toEqual([]);
+  test("a server of another session or another root is not the live one", () => {
+    const other = [tmuxServer(10, "other"), pane(11, 10, "sidebar", "a"), tmuxServer(40, session), procInfo({ pid: 41, ppid: 40, env: { OVERBRIDGE_ROOT: "/elsewhere" } })];
+    expect(liveHostOf({ procs: other, root: ROOT, session })).toBeUndefined();
   });
 });
 

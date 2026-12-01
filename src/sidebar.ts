@@ -1,6 +1,5 @@
 import { Action, keyOf } from "./keys";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { userLayoutPath } from "./layout";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readPhase } from "./task-status";
 import { type BarCell, barCells, barText, groupReached, type Progress, StageGroup, workspaceProgress } from "./progress";
@@ -31,6 +30,7 @@ import { next } from "./next";
 import { ORCHESTRATION_TABS, orchestrationTab } from "./orchestration";
 import { ensureOrchestrationTabs } from "./orchestration-keep";
 import { moveWithHistory, readHistory, Travel, travel, visit } from "./sidebar-history";
+import { type Held, keptFindings, readHeld } from "./review-held";
 import { isIceboxed, isRemoving, isWorkspaceState, RemovalBlock, readState, type Removing, type State, tryReadState, watchState, type WorkspaceState, workspaceFault } from "./state";
 import { subscribeEvents } from "./events-client";
 import { serverOwnsSweep } from "./server-client";
@@ -47,7 +47,7 @@ import { cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCache, readTopCacheChec
 import { defaultMux, type Mux } from "./mux";
 import { focusClaude } from "./panes";
 import { currentTab, tabOrder } from "./tab";
-import { createPainter, isFocused, readView, shouldPoll } from "./zellij-view";
+import { createPainter, isFocused, readView, shouldPoll } from "./mux-view";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 
@@ -93,24 +93,24 @@ export function legend(count: number, pending = ""): string {
 const POLL_MS = 1_000;
 
 /** The sidebar frame an entry is drawn in. */
-export const Section = { Orchestration: "orchestration", Workspaces: "workspaces", Watching: "watching" } as const;
+export const Section = { Orchestration: "orchestration", Workspaces: "workspaces", Reviews: "reviews", Watching: "watching" } as const;
 
 export type Section = (typeof Section)[keyof typeof Section];
 
 /** The divided groups of the Workspaces frame, top to bottom. */
-export const Lane = { Waiting: "waiting", Checking: "checking", Watching: "watching", Working: "working", NeedsYou: "needs you", Stopped: "stopped" } as const;
+export const Lane = { Waiting: "waiting", Checking: "checking", Watching: "watching", Working: "working", NeedsYou: "needs you", Stopped: "stopped", Reviews: "reviews" } as const;
 
 export type Lane = (typeof Lane)[keyof typeof Lane];
 
-const LANE_ORDER: readonly Lane[] = [Lane.Waiting, Lane.Checking, Lane.Watching, Lane.Working, Lane.NeedsYou, Lane.Stopped];
+const LANE_ORDER: readonly Lane[] = [Lane.Waiting, Lane.Checking, Lane.Watching, Lane.Working, Lane.NeedsYou, Lane.Stopped, Lane.Reviews];
 
 /** The glyph of a workspace whose checks wait in the queue. */
 export const WAITING_GLYPH = "⏳";
 
-const LANE_GLYPH: Record<Lane, string> = { [Lane.Waiting]: WAITING_GLYPH, [Lane.Checking]: "▶", [Lane.Watching]: "👁", [Lane.Working]: "⚙", [Lane.NeedsYou]: "✋", [Lane.Stopped]: "■" };
+const LANE_GLYPH: Record<Lane, string> = { [Lane.Waiting]: WAITING_GLYPH, [Lane.Checking]: "▶", [Lane.Watching]: "👁", [Lane.Working]: "⚙", [Lane.NeedsYou]: "✋", [Lane.Stopped]: "■", [Lane.Reviews]: "◎" };
 
 export interface Entry {
-  /** The zellij tab name: a workspace, or an orchestration tab such as `@root`. */
+  /** The tmux tab name: a workspace, or an orchestration tab such as `@root`. */
   tab: string;
   section: Section;
   /** Agent state glyph. */
@@ -234,6 +234,17 @@ const stackText = (s: { prs: number[]; current: number; reached?: Record<number,
  * The card for workspace `ws` whose state record is `w`: a fault card when the record or its top cache is malformed.
  * `w` has the type `State` declares, but a state file can hold anything, so `workspaceFault` checks it at runtime.
  */
+/** The card line of a review environment: its status and, once prepared, how many findings are held and will be sent. */
+export function reviewLine(r: NonNullable<WorkspaceState["review"]>, held: Held | undefined): string {
+  const base = `review ${r.slug}#${r.pr}`;
+
+  if (r.status === "preparing" || r.status === "queued") return `${base} · preparing`;
+
+  if (r.status === "approved" || r.status === "posted") return `${base} · ${r.status}`;
+
+  return held ? `${base} · ${keptFindings(held).length}/${held.findings.length} held` : `${base} · ready`;
+}
+
 function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Section.Workspaces): Entry {
   const recordFault = workspaceFault(w);
 
@@ -260,6 +271,9 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   if (task) {
     card.task = task;
   }
+
+  // a review environment says where its feedback is, in place of the lifecycle text of a PR that is not its own
+  if (w.review) card.task = reviewLine(w.review, readHeld(ws));
 
   if (progress) {
     card.progress = progress;
@@ -336,13 +350,22 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
  return i < 0 ? order.length : i; };
 
   const watched = watchedOf(state);
-  const sectionOf = (ws: string) => (watched.has(ws) ? Section.Watching : Section.Workspaces);
+
+  const sectionOf = (ws: string) => {
+    try {
+      return workspaces[ws]?.review ? Section.Reviews : watched.has(ws) ? Section.Watching : Section.Workspaces;
+    } catch {
+      // a card whose state cannot be read stays in the main list, where its fault card shows
+      return Section.Workspaces;
+    }
+  };
+
   const ordered = names.toSorted((a, b) => rank(a) - rank(b));
 
   return [
     ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => entryFor(t.tab, Section.Orchestration, t.label, readBadge(t.tab, { state, queue })), t.label)),
     // watched workspaces follow the rest, under their own Watching header
-    ...[...ordered.filter((ws) => !watched.has(ws)), ...ordered.filter((ws) => watched.has(ws))].map((ws) => {
+    ...[...ordered.filter((ws) => sectionOf(ws) === Section.Workspaces), ...ordered.filter((ws) => sectionOf(ws) === Section.Reviews), ...ordered.filter((ws) => sectionOf(ws) === Section.Watching)].map((ws) => {
       const e = guardedEntry(ws, sectionOf(ws), () => workspaceEntry(ws, workspaces[ws]!, sectionOf(ws)));
       const checks = checksOf(queue, ws);
 
@@ -379,6 +402,9 @@ export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section">): boolea
 /** The group `e` sits in; undefined for an orchestration tab. Needs-you wins, then its checks, then watching, working, stopped. */
 export function laneOf(e: LaneFacts): Lane | undefined {
   if (e.section === Section.Orchestration) return undefined;
+
+  // a review environment is no workspace of the user's: it keeps its own group
+  if (e.section === Section.Reviews) return Lane.Reviews;
 
   if (e.fault || e.error || e.blocked || e.unsaved || wantsYou(e)) return Lane.NeedsYou;
 
@@ -877,7 +903,7 @@ export function inFlightCleanups(state: State = readState(), now = Date.now()): 
 export const shouldKeepAgent = (w: WorkspaceState | undefined, endedForGood: boolean, focused: boolean): boolean =>
   w !== undefined && !w.removing && !isIceboxed(w) && !endedForGood && focused;
 
-/** What the sidebar reads on every poll. Injectable so a throwing reader can be tested without zellij, git or files. */
+/** What the sidebar reads on every poll. Injectable so a throwing reader can be tested without tmux, git or files. */
 export interface SidebarReaders {
   tabOrder: () => string[];
   /** Reopen a closed orchestration tab (a no-op under a user layout). */
@@ -1396,9 +1422,8 @@ export async function sidebar(wsOpt?: string) {
 
   // Read once at start, so a pane left running across an upgrade shows the version it runs.
   const version = overbridgeVersion();
-  const userLayout = existsSync(userLayoutPath());
-  // a user layout decides its own panes, and an orchestration tab has no diff column
-  let diffSeeded = userLayout || orchestrationTab(self) !== undefined;
+  // an orchestration tab has no diff column
+  let diffSeeded = orchestrationTab(self) !== undefined;
   // a bad `[sidebar] layout` must not close the pane before it can say so: fall back and show the message in the footer
   let layoutSetting: SidebarLayout = "auto";
   let startFault: string | undefined;
@@ -1411,8 +1436,7 @@ export async function sidebar(wsOpt?: string) {
 
   const readers: SidebarReaders = {
     tabOrder: () => readView().order,
-    // a user layout decides its own tabs, so only the generated one gets its orchestration tabs back
-    keepOrchestration: (order) => { if (!userLayout) ensureOrchestrationTabs(order); },
+    keepOrchestration: (order) => ensureOrchestrationTabs(order),
     // only on the tab being looked at: opening a pane focuses it, and whoever closed Claude's pane is there
     keepAgent: orchestrationTab(self)
       ? undefined

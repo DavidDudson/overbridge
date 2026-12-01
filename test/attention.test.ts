@@ -6,7 +6,7 @@ import { agentStateFile, agentStatePath, clearSubagent, clearSubagents, EndReaso
 import { clearCompact, COMPACT_MARKER_MS, markCompact, nextState, recordState, takeCompactRestart } from "../src/agent-hook";
 import { limitColor, limitRows, readLimits, timeLeft, WEEK_SECS } from "../src/limits";
 import { landingTab, pickNext } from "../src/next";
-import { zellijMux } from "../src/mux";
+import { tmuxMux } from "../src/mux";
 import { diffLesskey, findPane, pagerEnv, openDiffOverlay, renderDiff, togglePane } from "../src/panes";
 import { fit, textWidth } from "../src/term";
 import { withState } from "../src/state";
@@ -129,22 +129,24 @@ describe("pane toggles", () => {
     rmSync(tmp, { recursive: true, force: true });
   });
 
-  /** A pane as `zellij action list-panes --json` reports it. */
-  type ZellijPane = { id: number; title: string; tab_name: string; exited?: boolean; is_plugin?: boolean };
+  /** A pane as `tmux list-panes -F` reports it. */
+  type FakePane = { id: string; title: string; tab: string; exited?: boolean };
 
-  const pane = (id: number, kind: string, extra: Partial<ZellijPane> = {}): ZellijPane => ({ id, title: `w1 · ${kind}`, tab_name: "w1", ...extra });
+  const pane = (id: number, kind: string, extra: Partial<FakePane> = {}): FakePane => ({ id: `%${id}`, title: `w1 · ${kind}`, tab: "w1", ...extra });
 
-  const fake = (panes: ZellijPane[]) => {
+  const fake = (panes: FakePane[]) => {
     const calls: string[][] = [];
 
     const exec = (cmd: string[]) => {
-      const args = cmd.slice(2);
+      const args = cmd.slice(1);
       calls.push(args);
 
-      return { ok: true, stdout: args[0] === "list-panes" ? JSON.stringify(panes) : "terminal_9" };
+      if (args[0] === "list-panes") return { ok: true, stdout: panes.map((p) => [p.id, p.tab, p.title, p.exited ? "1" : "0"].join("|||")).join("\n") };
+
+      return { ok: true, stdout: "%9" };
     };
 
-    return { calls, deps: { self: ["ob"], mux: zellijMux(exec) } };
+    return { calls, deps: { self: ["ob"], mux: tmuxMux(exec, { session: "s", env: { TMUX: "0", TMUX_PANE: "%1" } }) } };
   };
 
   test("findPane matches tab and title, and skips exited panes", () => {
@@ -162,15 +164,14 @@ describe("pane toggles", () => {
   test("terminal opens right of claude in the first repo, and closes on a second press", () => {
     const opening = fake([pane(1, "claude")]);
     expect(togglePane("w1", "terminal", opening.deps)).toBeUndefined();
-    expect(opening.calls[1]).toEqual(["focus-pane-id", "terminal_1"]);
-    expect(opening.calls[2]!.slice(0, 5)).toEqual(["new-pane", "--direction", "right", "--name", "w1 · terminal"]);
-    expect(opening.calls[2]).toContain(join(tmp, "w1", "r"));
-    expect(opening.calls[2]).not.toContain("--");
+    expect(opening.calls[1]!.slice(0, 8)).toEqual(["split-window", "-P", "-F", "#{pane_id}", "-t", "%1", "-h", "-c"]);
+    expect(opening.calls[1]).toContain(join(tmp, "w1", "r"));
+    expect(opening.calls[2]).toEqual(["select-pane", "-t", "%9", "-T", "w1 · terminal"]);
 
     const closing = fake([pane(1, "claude"), pane(5, "terminal")]);
     togglePane("w1", "terminal", closing.deps);
-    expect(closing.calls.map((c) => c[0])).toEqual(["list-panes", "close-pane", "focus-pane-id"]);
-    expect(closing.calls[1]).toEqual(["close-pane", "--pane-id", "terminal_5"]);
+    expect(closing.calls.map((c) => c[0])).toEqual(["list-panes", "kill-pane", "select-window", "select-pane"]);
+    expect(closing.calls[1]).toEqual(["kill-pane", "-t", "%5"]);
   });
 
   test("a terminal in a repo with a dev shell runs the user's shell through overbridge shell", () => {
@@ -178,39 +179,38 @@ describe("pane toggles", () => {
     writeFileSync(join(tmp, "w1", "r", "overbridge.yml"), "shell: wrap\n");
     const f = fake([pane(1, "claude")]);
     togglePane("w1", "terminal", f.deps);
-    const open = f.calls[2]!;
+    const open = f.calls[1]!;
     expect(open).toContain(join(tmp, "w1", "r"));
-    expect(open.slice(open.indexOf("--") + 1, -1)).toEqual(["ob", "shell", "r", "--ws", "w1", "--"]);
-    expect(open.at(-1)).toBe(process.env.SHELL || "sh");
+    expect(open.at(-1)).toStartWith("ob shell r --ws w1 --");
+    expect(open.at(-1)).toContain(process.env.SHELL || "sh");
   });
 
   test("diff opens the viewer as an overlay, even beside an open terminal, and leaves the terminal alone", () => {
     const f = fake([pane(1, "claude"), pane(5, "terminal")]);
     togglePane("w1", "diff", f.deps);
-    const open = f.calls.find((c) => c[0] === "new-pane")!;
-    expect(open).toContain("--floating");
-    expect(open.slice(open.indexOf("--") + 1)).toEqual(["ob", "diff-viewer", "--ws", "w1"]);
-    expect(f.calls.some((c) => c[0] === "close-pane")).toBe(false);
+    const open = f.calls.find((c) => c[0] === "display-popup")!;
+    expect(open.at(-1)).toBe("ob diff-viewer --ws w1");
+    expect(f.calls.some((c) => c[0] === "kill-pane")).toBe(false);
   });
 
   test("claude focuses its pane, or says it is missing", () => {
     const f = fake([pane(1, "claude")]);
     togglePane("w1", "claude", f.deps);
-    expect(f.calls[1]).toEqual(["focus-pane-id", "terminal_1"]);
+    expect(f.calls[1]).toEqual(["select-window", "-t", "%1"]);
+    expect(f.calls[2]).toEqual(["select-pane", "-t", "%1"]);
     expect(togglePane("w1", "claude", fake([]).deps)).toBe("no claude pane in this tab");
   });
 
   test("the diff overlay opens as a floating pane running the diff viewer", () => {
     const f = fake([pane(1, "claude")]);
     expect(openDiffOverlay("w1", f.deps)).toBeUndefined();
-    const open = f.calls.find((c) => c[0] === "new-pane")!;
-    expect(open).toContain("--floating");
-    expect(open).not.toContain("--direction");
-    expect(open.slice(open.indexOf("--close-on-exit") + 1)).toEqual(["--", "ob", "diff-viewer", "--ws", "w1"]);
+    const open = f.calls.find((c) => c[0] === "display-popup")!;
+    expect(open).not.toContain("split-window");
+    expect(open.at(-1)).toBe("ob diff-viewer --ws w1");
   });
 
   test("the overlay reports a pane the multiplexer would not open", () => {
-    const failing = { self: ["ob"], mux: zellijMux(() => ({ ok: false, stdout: "" })) };
+    const failing = { self: ["ob"], mux: tmuxMux(() => ({ ok: false, stdout: "" }), { session: "s", env: { TMUX: "0" } }) };
     expect(openDiffOverlay("w1", failing)).toBe("could not open the diff viewer");
   });
 

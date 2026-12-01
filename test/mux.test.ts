@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sessionName } from "../src/paths";
 import { layoutSpecs, workspaceTabSpec } from "../src/layout";
-import { defaultMux, type MuxExec, MuxKind, muxKind, PaneResize, TabFocus, tmuxMux, zellijMux } from "../src/mux";
+import { defaultMux, type MuxExec, PaneResize, TabFocus, tmuxMux } from "../src/mux";
 import { SIDEBAR_PERCENT } from "../src/pane-widths";
 import { layoutScript, tmuxConf, tmuxQuote } from "../src/tmux-layout";
 
@@ -19,92 +18,13 @@ const recorder = (answer: (cmd: string[]) => ReturnType<MuxExec> = () => ok()) =
   return { calls, exec };
 };
 
-describe("muxKind", () => {
-  test("the multiplexer you are inside wins, then OVERBRIDGE_MUX, then zellij", () => {
-    expect(muxKind({ TMUX: "/tmp/tmux-1/default,1,0" })).toBe(MuxKind.Tmux);
-    expect(muxKind({ ZELLIJ: "0" })).toBe(MuxKind.Zellij);
-    expect(muxKind({ OVERBRIDGE_MUX: "tmux" })).toBe(MuxKind.Tmux);
-    expect(muxKind({ OVERBRIDGE_MUX: "nonsense" })).toBe(MuxKind.Zellij);
-    expect(muxKind({})).toBe(MuxKind.Zellij);
-  });
-
-  test("defaultMux outside a session reaches a zellij session by name", () => {
+describe("defaultMux", () => {
+  test("is tmux, reaching the session by name from outside it", () => {
     const r = recorder();
     defaultMux({}, r.exec).tabs();
-    expect(r.calls[0]!.slice(0, 4)).toEqual(["zellij", "--session", sessionName(), "action"]);
-    expect(defaultMux({ TMUX: "x" }, r.exec).kind).toBe(MuxKind.Tmux);
-  });
-});
-
-describe("zellijMux", () => {
-  test("lists tab names and reads the current tab", () => {
-    const r = recorder((cmd) => (cmd[2] === "query-tab-names" ? ok("@root\n w1 \n\nw2\n") : ok("name: w1\nposition: 1")));
-    const mux = zellijMux(r.exec, { env: {} });
-    expect(mux.tabs()).toEqual(["@root", "w1", "w2"]);
-    expect(mux.currentTab()).toBe("w1");
-    expect(zellijMux(() => ({ ok: false, stdout: "" })).currentTab()).toBeUndefined();
-  });
-
-  test("closes a tab by the id list-tabs gives its name, and does nothing for an unknown name", () => {
-    const r = recorder((cmd) => (cmd[2] === "list-tabs" ? ok("TAB_ID  POSITION  NAME\n0  0  @root\n2  1  75\n4  2  ENG 1 x\n") : ok()));
-    const mux = zellijMux(r.exec);
-    expect(mux.closeTab("ENG 1 x")).toBe(true);
-    expect(r.calls.at(-1)).toEqual(["zellij", "action", "close-tab-by-id", "4"]);
-    r.calls.length = 0;
-    expect(mux.closeTab("gone")).toBe(false);
-    expect(r.calls.map((c) => c[2])).toEqual(["list-tabs"]);
-  });
-
-  test("lists terminal panes, leaving plugin panes out", () => {
-    const panes = [
-      { id: 1, is_plugin: false, title: "w · claude", tab_name: "w", exited: false },
-      { id: 2, is_plugin: true, title: "status", tab_name: "w" },
-      { id: 3, title: "w · terminal", tab_name: "w", exited: true },
-    ];
-
-    const mux = zellijMux(recorder(() => ok(JSON.stringify(panes))).exec);
-    expect(mux.listPanes()).toEqual([
-      { id: "1", title: "w · claude", tab: "w", exited: false },
-      { id: "3", title: "w · terminal", tab: "w", exited: true },
-    ]);
-    expect(zellijMux(recorder(() => ok("{nope")).exec).listPanes()).toEqual([]);
-  });
-
-  test("resizes a pane at its bottom border", () => {
-    const r = recorder();
-    const mux = zellijMux(r.exec);
-    expect(mux.resizePane("4", PaneResize.Grow)).toBe(true);
-    expect(mux.resizePane("4", PaneResize.Shrink)).toBe(true);
-    expect(r.calls).toEqual([
-      ["zellij", "action", "resize", "increase", "down", "--pane-id", "terminal_4"],
-      ["zellij", "action", "resize", "decrease", "down", "--pane-id", "terminal_4"],
-    ]);
-  });
-
-  test("opens a pane after focusing its anchor, with the command after `--`", () => {
-    const r = recorder();
-    zellijMux(r.exec).newPane({ anchor: "7", direction: "down", title: "w · diff", cwd: "/d", command: ["ob", "diff"], closeOnExit: true });
-    expect(r.calls).toEqual([
-      ["zellij", "action", "focus-pane-id", "terminal_7"],
-      ["zellij", "action", "new-pane", "--direction", "down", "--name", "w · diff", "--cwd", "/d", "--close-on-exit", "--", "ob", "diff"],
-    ]);
-  });
-
-  test("a floating pane gets --floating and no --direction, which zellij rejects with it", () => {
-    const r = recorder();
-    zellijMux(r.exec).newPane({ anchor: "7", direction: "right", title: "w · diff", cwd: "/d", command: ["ob", "diff"], closeOnExit: true, floating: true });
-    expect(r.calls).toEqual([["zellij", "action", "new-pane", "--floating", "--name", "w · diff", "--cwd", "/d", "--close-on-exit", "--", "ob", "diff"]]);
-  });
-
-  test("builds and attaches sessions with zellij's own commands", () => {
-    const r = recorder((cmd) => (cmd[1] === "list-sessions" ? ok("a\nworkspaces\n") : ok()));
-    const mux = zellijMux(r.exec);
-    expect(mux.sessionExists("workspaces")).toBe(true);
-    expect(mux.sessionExists("nope")).toBe(false);
-    mux.killSession("workspaces");
-    expect(r.calls.slice(-2)).toEqual([["zellij", "kill-session", "workspaces"], ["zellij", "delete-session", "--force", "workspaces"]]);
-    expect(mux.attachCommand("s")).toEqual(["zellij", "attach", "s"]);
-    expect(mux.createCommand("s", "/l.kdl")).toEqual(["zellij", "--session", "s", "--new-session-with-layout", "/l.kdl"]);
+    expect(r.calls[0]!.slice(0, 2)).toEqual(["tmux", "list-windows"]);
+    expect(defaultMux({ TMUX: "x" }, r.exec).inSession()).toBe(true);
+    expect(defaultMux({}, r.exec).inSession()).toBe(false);
   });
 });
 
@@ -195,31 +115,6 @@ describe("tmuxMux argv", () => {
     expect(t.calls).toHaveLength(1);
   });
 
-  test("zellij asks for the pane's own session by name when an action finds no active session", () => {
-    const t = recorder((cmd) => (cmd[1] === "action" ? { ok: false, stdout: "", stderr: "There is no active session!" } : ok()));
-    const z = zellijMux(t.exec, { env: { ZELLIJ: "0", ZELLIJ_SESSION_NAME: "s" } });
-    expect(z.goToTab("w").ok).toBe(true);
-    expect(t.calls).toEqual([
-      ["zellij", "action", "go-to-tab-name", "w"],
-      ["zellij", "--session", "s", "action", "go-to-tab-name", "w"],
-    ]);
-  });
-
-  test("zellij reports the first error when asking by name fails too", () => {
-    const t = recorder((cmd) => ({ ok: false, stdout: "", stderr: cmd[1] === "--session" ? "stale session" : "There is no active session!" }));
-    const z = zellijMux(t.exec, { env: { ZELLIJ: "0", ZELLIJ_SESSION_NAME: "gone" } });
-    expect(z.goToTab("w")).toEqual({ ok: false, error: "There is no active session!" });
-  });
-
-  test("zellij does not retry other failures, or with no session name to ask for", () => {
-    const other = recorder(() => ({ ok: false, stdout: "", stderr: "boom" }));
-    zellijMux(other.exec, { env: { ZELLIJ: "0", ZELLIJ_SESSION_NAME: "s" } }).goToTab("w");
-    expect(other.calls).toHaveLength(1);
-    const unnamed = recorder(() => ({ ok: false, stdout: "", stderr: "There is no active session!" }));
-    zellijMux(unnamed.exec, { env: { ZELLIJ: "0" } }).goToTab("w");
-    expect(unnamed.calls).toHaveLength(1);
-  });
-
   test("sessions are named exactly, and `create` starts the server with the generated config", () => {
     const t = mux();
     expect(t.mux.attachCommand("s")).toEqual(["tmux", "attach-session", "-t", "=s"]);
@@ -252,13 +147,10 @@ describe("tmuxMux argv", () => {
     ]);
   });
 
-  test("fitWidths resizes nothing when list-panes fails, and zellij has nothing to fit", () => {
+  test("fitWidths resizes nothing when list-panes fails", () => {
     const r = recorder(() => ({ ok: false, stdout: "" }));
     tmuxMux(r.exec, { session: "s" }).fitWidths();
     expect(r.calls.some((c) => c[1] === "resize-pane")).toBe(false);
-    const z = recorder();
-    zellijMux(z.exec, { session: "s" }).fitWidths();
-    expect(z.calls).toEqual([]);
   });
 
   test("resizes a pane one row at a time: -D grows a top pane, -U shrinks it", () => {
@@ -358,7 +250,8 @@ describe.skipIf(!Bun.which("tmux"))("tmuxMux against a real tmux", () => {
   };
 
   beforeAll(() => {
-    tmp = mkdtempSync(join(tmpdir(), "overbridge-tmux-"));
+    // a unix socket path is limited to about 100 bytes, which a long $TMPDIR exceeds
+    tmp = mkdtempSync(join(tmpdir().length > 40 ? "/tmp" : tmpdir(), "overbridge-tmux-"));
     process.env.TMUX_TMPDIR = tmp;
     // Inside a tmux session, $TMUX names the socket and tmux ignores TMUX_TMPDIR: every command below would run on the
     // user's own server, and the kill-server in afterAll would end their session.
@@ -376,7 +269,7 @@ describe.skipIf(!Bun.which("tmux"))("tmuxMux against a real tmux", () => {
     const specs = layoutSpecs(["a", "b"], sleeper, { sidebarWidth: 30 });
     const names = specs.map((t) => t.name);
     const [root = "", work = "", ...rest] = names;
-    Bun.write(script, layoutScript("t", specs));
+    writeFileSync(script, layoutScript("t", specs));
     const mux = tmuxMux(privateExec, { session: "t", env: {} });
     expect(privateExec(["tmux", "-f", "/dev/null", "start-server", ";", "source-file", script]).ok).toBe(true);
     expect(mux.sessionExists("t")).toBe(true);

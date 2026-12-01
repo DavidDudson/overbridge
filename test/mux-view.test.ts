@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type MuxExec, zellijMux } from "../src/mux";
-import { createPainter, HIDDEN_POLL_MS, isFocused, readView, shouldPoll, VIEW_MAX_AGE_MS, viewPath, type ZellijView } from "../src/zellij-view";
+import { type MuxExec, tmuxMux } from "../src/mux";
+import { createPainter, HIDDEN_POLL_MS, isFocused, readView, shouldPoll, VIEW_MAX_AGE_MS, viewPath, type MuxView } from "../src/mux-view";
 
 let dir: string;
 
@@ -17,19 +17,19 @@ afterEach(() => {
 
 const NOW_MS = 1_800_000_000_000;
 
-/** A fake zellij that records its calls and answers with the given tabs, focused on `focused`. */
-function fakeZellij(tabs: string[], focused: string) {
+/** A fake tmux that records its calls and answers with the given tabs, focused on `focused`. */
+function fakeTmux(tabs: string[], focused: string) {
   const calls: string[][] = [];
 
   const exec: MuxExec = (cmd) => {
     calls.push(cmd);
 
-    if (cmd.includes("query-tab-names")) {
-      return { ok: true, stdout: tabs.join("\n") };
+    if (cmd.includes("list-windows")) {
+      return { ok: true, stdout: tabs.map((n, i) => `@${i}|||${n}`).join("\n") };
     }
 
-    if (cmd.includes("current-tab-info")) {
-      return { ok: true, stdout: `name: ${focused}\nposition: 0\n` };
+    if (cmd.includes("display-message")) {
+      return { ok: true, stdout: `${focused}\n` };
     }
 
     return { ok: false, stdout: "" };
@@ -38,69 +38,69 @@ function fakeZellij(tabs: string[], focused: string) {
   return { exec, calls };
 }
 
-const writeCached = (view: ZellijView) => writeFileSync(viewPath(dir), JSON.stringify(view));
+const writeCached = (view: MuxView) => writeFileSync(viewPath(dir), JSON.stringify(view));
 
 const touchLock = (atMs: number) => {
-  const lock = join(dir, "zellij-view.lock");
+  const lock = join(dir, "mux-view.lock");
   writeFileSync(lock, "");
   utimesSync(lock, atMs / 1000, atMs / 1000);
 };
 
 describe("readView", () => {
-  test("asks zellij once and writes the shared file when there is none", () => {
-    const zellij = fakeZellij(["a", "b"], "b");
-    const view = readView({ dir, nowMs: NOW_MS, mux: zellijMux(zellij.exec) });
+  test("asks tmux once and writes the shared file when there is none", () => {
+    const tmux = fakeTmux(["a", "b"], "b");
+    const view = readView({ dir, nowMs: NOW_MS, mux: tmuxMux(tmux.exec, { session: "s", env: {} }) });
     expect(view).toEqual({ order: ["a", "b"], focused: "b", atMs: NOW_MS });
-    expect(zellij.calls).toHaveLength(2);
+    expect(tmux.calls).toHaveLength(2);
     expect(JSON.parse(readFileSync(viewPath(dir), "utf8"))).toEqual(view);
   });
 
-  test("a fresh shared file starts no zellij client", () => {
+  test("a fresh shared file starts no tmux client", () => {
     writeCached({ order: ["a"], focused: "a", atMs: NOW_MS - VIEW_MAX_AGE_MS + 1 });
-    const zellij = fakeZellij(["x"], "x");
-    expect(readView({ dir, nowMs: NOW_MS, mux: zellijMux(zellij.exec) }).focused).toBe("a");
-    expect(zellij.calls).toHaveLength(0);
+    const tmux = fakeTmux(["x"], "x");
+    expect(readView({ dir, nowMs: NOW_MS, mux: tmuxMux(tmux.exec, { session: "s", env: {} }) }).focused).toBe("a");
+    expect(tmux.calls).toHaveLength(0);
   });
 
-  test("a stale file with another pane's live lock returns the stale view without asking zellij", () => {
+  test("a stale file with another pane's live lock returns the stale view without asking tmux", () => {
     writeCached({ order: ["a"], focused: "a", atMs: NOW_MS - 5_000 });
     touchLock(NOW_MS - 10);
-    const zellij = fakeZellij(["x"], "x");
-    expect(readView({ dir, nowMs: NOW_MS, mux: zellijMux(zellij.exec) }).focused).toBe("a");
-    expect(zellij.calls).toHaveLength(0);
+    const tmux = fakeTmux(["x"], "x");
+    expect(readView({ dir, nowMs: NOW_MS, mux: tmuxMux(tmux.exec, { session: "s", env: {} }) }).focused).toBe("a");
+    expect(tmux.calls).toHaveLength(0);
   });
 
   test("a stale file with an old lock is refreshed", () => {
     writeCached({ order: ["a"], focused: "a", atMs: NOW_MS - 5_000 });
     touchLock(NOW_MS - 5_000);
-    const zellij = fakeZellij(["a", "b"], "b");
-    expect(readView({ dir, nowMs: NOW_MS, mux: zellijMux(zellij.exec) }).focused).toBe("b");
-    expect(zellij.calls).toHaveLength(2);
+    const tmux = fakeTmux(["a", "b"], "b");
+    expect(readView({ dir, nowMs: NOW_MS, mux: tmuxMux(tmux.exec, { session: "s", env: {} }) }).focused).toBe("b");
+    expect(tmux.calls).toHaveLength(2);
   });
 
-  test("a failed zellij call gives an empty order and no focused tab, without throwing", () => {
+  test("a failed tmux call gives an empty order and no focused tab, without throwing", () => {
     const exec: MuxExec = () => ({ ok: false, stdout: "" });
-    expect(readView({ dir, nowMs: NOW_MS, mux: zellijMux(exec) })).toEqual({ order: [], atMs: NOW_MS });
+    expect(readView({ dir, nowMs: NOW_MS, mux: tmuxMux(exec, { session: "s", env: {} }) })).toEqual({ order: [], atMs: NOW_MS });
   });
 
   test("a corrupt shared file is treated as missing", () => {
     writeFileSync(viewPath(dir), "{not json");
-    const zellij = fakeZellij(["a"], "a");
-    expect(readView({ dir, nowMs: NOW_MS, mux: zellijMux(zellij.exec) }).order).toEqual(["a"]);
+    const tmux = fakeTmux(["a"], "a");
+    expect(readView({ dir, nowMs: NOW_MS, mux: tmuxMux(tmux.exec, { session: "s", env: {} }) }).order).toEqual(["a"]);
   });
 
   test("a directory it cannot write to gives an empty view, without throwing", () => {
     const missing = join(dir, "file");
     writeFileSync(missing, "");
-    const zellij = fakeZellij(["a"], "a");
-    expect(readView({ dir: join(missing, "under-a-file"), nowMs: NOW_MS, mux: zellijMux(zellij.exec) })).toEqual({ order: [], atMs: 0 });
+    const tmux = fakeTmux(["a"], "a");
+    expect(readView({ dir: join(missing, "under-a-file"), nowMs: NOW_MS, mux: tmuxMux(tmux.exec, { session: "s", env: {} }) })).toEqual({ order: [], atMs: 0 });
     expect(existsSync(join(missing, "under-a-file"))).toBe(false);
   });
 });
 
 describe("focus gating", () => {
-  const view = (focused?: string): ZellijView => {
-    const v: ZellijView = { order: ["a", "b"], atMs: NOW_MS };
+  const view = (focused?: string): MuxView => {
+    const v: MuxView = { order: ["a", "b"], atMs: NOW_MS };
 
     if (focused !== undefined) v.focused = focused;
 
@@ -125,7 +125,7 @@ describe("focus gating", () => {
     expect(shouldPoll("a", view("a"), lastPollAtMs, NOW_MS + 1_000)).toBe(true);
   });
 
-  test("an unknown focus counts as focused, so no pane goes quiet when zellij cannot answer", () => {
+  test("an unknown focus counts as focused, so no pane goes quiet when tmux cannot answer", () => {
     expect(isFocused("a", view())).toBe(true);
     expect(shouldPoll("a", view(), NOW_MS, NOW_MS)).toBe(true);
   });

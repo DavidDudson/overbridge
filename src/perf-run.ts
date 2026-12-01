@@ -10,7 +10,7 @@ import { serverRefreshPerf } from "./server-client";
 import { PERF_TAB } from "./sidebar";
 import { subscribeEvents } from "./events-client";
 import { COMMAND_SORTS, COMMAND_SOURCES, type CommandSort, type CommandSource, dashboardMaxOffset, dashboardLines, listCommands, nextOf, nextView, renderCommands, renderDashboard, SESSIONS_CHROME, type View, VIEW_CHROME } from "./perf-views";
-import { createPainter, readView, shouldPoll } from "./zellij-view";
+import { createPainter, readView, shouldPoll } from "./mux-view";
 import { PROC_SORTS, procRows, type ProcRow, ProcSort, renderProcs } from "./perf-procs";
 import type { UsageSnapshot } from "./proc-usage";
 import { sampleUsage } from "./usage-sample";

@@ -1,5 +1,3 @@
-import { basename } from "node:path";
-import { MuxKind } from "./mux";
 import type { ProcInfo } from "./proc";
 import { WORKSPACE_ENV } from "./cpu-priority";
 
@@ -15,7 +13,6 @@ export const ROOT_ENV = "OVERBRIDGE_ROOT";
 /** A multiplexer server: the process every pane of its session descends from. */
 export interface MuxHost {
   pid: number;
-  kind: MuxKind;
   /** The session it serves, when its command line names one. */
   session?: string;
   /** The executable the server runs, as its command line gives it. */
@@ -23,21 +20,14 @@ export interface MuxHost {
   elapsedSeconds: number;
 }
 
-const ZELLIJ_SERVER = /\s--server\s+(\S+)/;
 const TMUX_SESSION = /(?:attach-session|new-session|attach|new)\b[^;]*?\s-[ts]\s+=?([^\s;]+)/;
 
 const exeOf = (command: string) => command.split(" ")[0] ?? "";
 
 /** The process as a multiplexer server, or undefined when it is not one. A tmux server is the daemon, a child of init. */
 export function muxHostOf(p: ProcInfo): MuxHost | undefined {
-  if (p.comm === "zellij") {
-    const m = ZELLIJ_SERVER.exec(p.command);
-
-    return m ? { pid: p.pid, kind: MuxKind.Zellij, session: basename(m[1]!), exe: exeOf(p.command), elapsedSeconds: p.elapsedSeconds } : undefined;
-  }
-
   if (p.comm === "tmux" && p.ppid === 1) {
-    const host: MuxHost = { pid: p.pid, kind: MuxKind.Tmux, exe: exeOf(p.command), elapsedSeconds: p.elapsedSeconds };
+    const host: MuxHost = { pid: p.pid, exe: exeOf(p.command), elapsedSeconds: p.elapsedSeconds };
     const session = TMUX_SESSION.exec(p.command)?.[1];
 
     if (session) {
@@ -80,8 +70,8 @@ export const inRoot = (p: ProcInfo, root: string) => p.env[ROOT_ENV] === root;
  */
 const OVERBRIDGE_ARGV = String.raw`^(?:\S+\s+)?\S*(?:cli\.ts|overbridge)\s+`;
 
-/** A pane command naming its workspace: `sidebar --ws X`, `top --ws X`, `diff --ws X`, `frame-edge ... --ws X`. */
-const PANE_WS = new RegExp(OVERBRIDGE_ARGV + String.raw`(?:sidebar|top|diff|frame-edge)\b.*?\s--ws\s+(\S+)`);
+/** A pane command naming its workspace: `sidebar --ws X`, `top --ws X`, `diff --ws X`. */
+const PANE_WS = new RegExp(OVERBRIDGE_ARGV + String.raw`(?:sidebar|top|diff)\b.*?\s--ws\s+(\S+)`);
 
 /** The supervisor a workspace's agent runs under: `claude <ws> ...`. */
 const AGENT_WS = new RegExp(OVERBRIDGE_ARGV + String.raw`claude\s+([^\s-]\S*)`);
@@ -128,69 +118,20 @@ export function workspaceOwners(procs: readonly ProcInfo[]): Map<number, string>
   }));
 }
 
-/** Input to `strayHosts`. */
-export interface StrayInput {
+/** Input to `liveHostOf`. */
+export interface LiveHostInput {
   procs: readonly ProcInfo[];
   root: string;
   session: string;
-  /** The multiplexer the live session runs in. */
-  liveKind: MuxKind;
-  /** Whether the live multiplexer reaches its session; when it does not, every same-kind server of that name is a stray. Undefined: unknown. */
-  liveReachable: boolean | undefined;
-  /** Whether a server runs the executable of the CLI on PATH; without it, no same-kind server is a stray. */
-  isLiveExe?: (exe: string) => boolean;
 }
 
-/**
- * Multiplexer servers of `session` that run panes of `root` but are not the live session: one of the other kind (the
- * session moved from zellij to tmux or back), or a zellij server of the same name that another zellij build started (an
- * upgrade changed zellij's socket folder, so its CLI no longer sees the old one). Their panes keep agents, sidebars and
- * polls running unseen. When the live server cannot be told apart from the others, no same-kind server is a stray.
- */
-export function strayHosts(input: StrayInput): MuxHost[] {
-  const byPid = byPidOf(input.procs);
-
-  const hostsInRoot = new Map(input.procs.flatMap((p) => {
-    if (!inRoot(p, input.root)) {
-      return [];
-    }
-
-    const host = hostOf(byPid, p.pid);
-
-    return host && host.session === input.session ? [[host.pid, host] as const] : [];
-  }));
-
-  const hosts = [...hostsInRoot.values()];
-  const isLiveExe = input.isLiveExe;
-  const liveExe = isLiveExe ? hosts.filter((h) => h.kind === input.liveKind && isLiveExe(h.exe)) : [];
-
-  return hosts.filter((h) => {
-    if (h.kind !== input.liveKind) {
-      return true;
-    }
-
-    // tmux keeps every session in one server, so only zellij can leave a second server for the same name behind
-    if (h.kind !== MuxKind.Zellij) {
-      return false;
-    }
-
-    if (input.liveReachable === false) {
-      return true;
-    }
-
-    // the CLI reaches the one server its own build started; with no single such server, which one it reaches is unknown
-    return input.liveReachable === true && liveExe.length === 1 && h.pid !== liveExe[0]!.pid;
-  });
-}
-
-/** The live session's server: a server of `session` running this root's panes that `strayHosts` does not call a stray. */
-export function liveHostOf(input: StrayInput): MuxHost | undefined {
-  const strays = new Set(strayHosts(input).map((h) => h.pid));
+/** The live session's server: the tmux server of `session` that runs this root's panes. */
+export function liveHostOf(input: LiveHostInput): MuxHost | undefined {
   const byPid = byPidOf(input.procs);
 
   return input.procs
     .flatMap((p) => (inRoot(p, input.root) ? [hostOf(byPid, p.pid)] : []))
-    .find((h): h is MuxHost => h !== undefined && h.session === input.session && h.kind === input.liveKind && !strays.has(h.pid));
+    .find((h): h is MuxHost => h !== undefined && h.session === input.session);
 }
 
 /** Input to `orphanProcs`. */

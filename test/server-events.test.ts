@@ -6,7 +6,7 @@ import { parseSse, subscribeEvents } from "../src/events-client";
 import { createHandler } from "../src/server";
 import { changedFrame, createEvents } from "../src/server-events";
 import { overbridgeVersion } from "../src/version";
-import { shouldPoll, type ZellijView } from "../src/zellij-view";
+import { shouldPoll, type MuxView } from "../src/mux-view";
 
 describe("createEvents", () => {
   test("publishes a changed frame to every subscriber, and stops after unsubscribe", () => {
@@ -50,7 +50,7 @@ describe("parseSse", () => {
 });
 
 describe("shouldPoll", () => {
-  const hidden: ZellijView = { order: [], focused: "other", atMs: 0 };
+  const hidden: MuxView = { order: [], focused: "other", atMs: 0 };
   test("a hidden pane with a live stream never polls; a focused one always does", () => {
     expect(shouldPoll("me", hidden, 0, 10 * 60_000, true)).toBe(false);
     expect(shouldPoll("me", hidden, 0, 10 * 60_000, false)).toBe(true);

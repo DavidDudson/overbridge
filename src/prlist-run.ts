@@ -6,10 +6,19 @@ import { spinner } from "./anim";
 import { serverRefreshPrList } from "./server-client";
 import { mentionScanError, silencedSet, spawnMentionRefresh, toggleMessage } from "./silence-refresh";
 import { prsView } from "./prs-view";
+import { ACTION_KEY, actionsOf, PrAction } from "./pr-stage";
 import { DEFAULT_REVIEWS_SORT, reviewsView } from "./reviews-view";
 import { sortPrRows } from "./pr-sort";
 import { nextSort, type SortMode } from "./sort-mode";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
+import { openDiffOverlay } from "./panes";
+import { type Checklist, type Effect, openChecklist, renderChecklist, stepChecklist } from "./review-checklist";
+import { readHeld, writeHeld } from "./review-held";
+import { postHeld, realGh } from "./review-post";
+import { reviewDismiss } from "./review-run";
+import { decorated, forgetDecorations, reviewWsFor } from "./review-rows";
+import { tryReadState } from "./state";
+import { errorMessage } from "./util";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
 
 export { age, type PrRow };
@@ -19,6 +28,67 @@ export * from "./prlist-data";
 export { readPrs, readReviews, refreshPrList } from "./prlist-refresh";
 
 export const PRLIST_REFRESH_MS = 60_000;
+
+/** Runs `overbridge prs act <action> <repo#n>` in a child, so the pane keeps drawing while `gh` runs. Its message is the first line out. */
+export async function actInChild(action: PrAction, row: PrRow): Promise<{ ok: boolean; message: string }> {
+  const ref = `${row.repo}#${row.number}`;
+  const cmd = [...selfCommand(), "prs", "act", action, ref, ...(row.head ? ["--head", row.head] : [])];
+  const child = Bun.spawn({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const first = (code === 0 ? out : err || out).split("\n").find((l) => l.trim())?.trim();
+
+  return { ok: code === 0, message: first ?? `${action} exited with code ${code}` };
+}
+
+/** An action waiting for its confirmation. */
+export type Pending = { action: PrAction; row: PrRow } | undefined;
+
+export interface KeyStep {
+  /** What waits for a confirmation after this key. */
+  pending: Pending;
+  /** The action to run now. */
+  run?: { action: PrAction; row: PrRow };
+  message?: string;
+  /** Whether the key meant something to the panel; an unhandled key falls through to the pane's own keys. */
+  handled: boolean;
+}
+
+/**
+ * One key of the panel's actions. A merge asks first (`y` or enter confirms, any other key cancels) and acts on the row as the
+ * list holds it then (`current`), so a PR that has since moved, or lost the stage that allows the action, is not touched.
+ */
+export function keyStep(pending: Pending, key: string, chosen: PrRow | undefined, busy: boolean, current: (url: string) => PrRow | undefined): KeyStep {
+  if (pending) {
+    if (key !== "y" && key !== "enter") return { pending: undefined, message: "cancelled", handled: true };
+    const row = current(pending.row.url);
+
+    if (!row || !actionsOf(row).includes(pending.action)) return { pending: undefined, message: "the PR changed; not done", handled: true };
+
+    return busy ? { pending: undefined, message: "busy, try again", handled: true } : { pending: undefined, run: { action: pending.action, row }, handled: true };
+  }
+
+  const action = actionForKey(key, chosen);
+
+  if (!action || !chosen) return { pending: undefined, handled: false };
+
+  if (busy) return { pending: undefined, message: "busy, try again", handled: true };
+
+  if (action === PrAction.Merge) return { pending: { action, row: chosen }, message: confirmPrompt(chosen), handled: true };
+
+  return { pending: undefined, run: { action, row: chosen }, handled: true };
+}
+
+/** The footer text while a merge waits for its confirmation. */
+export const confirmPrompt = (row: PrRow): string => `merge ${row.repo}#${row.number}? y/enter to confirm, any other key cancels`;
+
+/** The key's panel action for `row` (`m`, `y`, `u`, `R`, `A`), when the row's stage allows it. */
+export function actionForKey(key: string, row: PrRow | undefined): PrAction | undefined {
+  if (!row || row.merged) return undefined;
+  const allowed = actionsOf(row);
+
+  // `A` is auto-merge on, or off when it is already on
+  return allowed.find((a) => ACTION_KEY[a].key === key);
+}
 
 export const SEARCH_FIELDS = "number,title,url,repository,author,isDraft,updatedAt";
 
@@ -88,7 +158,10 @@ export async function prListPane(kind: PrListKind) {
   let cache = readPrList(kind);
   let sort: SortMode = DEFAULT_REVIEWS_SORT;
   // only the reviews tab sorts; the PRs list keeps the order its source gave
-  const rowsOf = () => view.order(kind === "reviews" ? sortPrRows(cache.rows, sort) : cache.rows);
+  const rowsOf = () => view.order(kind === "reviews" ? sortPrRows(decorated(cache.rows), sort) : cache.rows);
+  // the post checklist (or a pending dismiss) that has the keys while it is open
+  let overlay: Checklist | undefined;
+  let confirmDismiss: string | undefined;
   let selected = 0;
   let offset = 0;
   let message = cache.error ? `error: ${cache.error}` : "";
@@ -102,9 +175,21 @@ export async function prListPane(kind: PrListKind) {
     selected = Math.min(selected, Math.max(0, rows.length - 1));
     const body = Math.max(1, height - CHROME);
 
-    if (selected < offset) offset = selected;
+    // a view that draws more lines than rows (section headers) scrolls by line
+    if (view.scroll) {
+      offset = view.scroll(rows, selected, offset, body);
+    } else {
+      if (selected < offset) offset = selected;
 
-    if (selected >= offset + body) offset = selected - body + 1;
+      if (selected >= offset + body) offset = selected - body + 1;
+    }
+
+    if (overlay) {
+      process.stdout.write(frame(renderChecklist(overlay, width, height), height, width));
+
+      return;
+    }
+
     process.stdout.write(frame(view.render(rows, { selected, offset, height, width, message: busy ? `${spinner(Date.now())} ${message}` : message, now: Date.now(), sort, silenced: silencedSet(rows) }), height, width));
   };
 
@@ -118,8 +203,33 @@ export async function prListPane(kind: PrListKind) {
   };
 
   let forceNext = false;
+  /** What the last action said; it outlives the refresh that follows, until the next key. */
+  let note = "";
+  /** An action waiting for y/enter: a merge cannot be undone, so it asks first. */
+  let confirming: Pending;
+
+  const act = (action: PrAction, row: PrRow) => {
+    if (busy) return;
+    busy = true;
+    message = `${ACTION_KEY[action].word} ${row.repo}#${row.number}…`;
+    draw();
+    void actInChild(action, row)
+      .catch((e: Error) => ({ ok: false, message: e.message }))
+      .then((result) => {
+        busy = false;
+        note = result.ok ? result.message : `error: ${result.message}`;
+        message = note;
+        draw();
+
+        // the change shows up in the list only after a full read
+        refresh(true);
+      });
+  };
 
   const refresh = (force = false) => {
+    // a refresh redraws the footer, which would wipe the merge prompt the next key answers
+    if (confirming) return;
+
     if (busy) {
       // the read running may keep the old rows; the user's `r` must still get a full read once it ends
       forceNext ||= force;
@@ -133,7 +243,7 @@ export async function prListPane(kind: PrListKind) {
     draw();
     void refreshPrListAny(kind, { force }).then((result) => {
       installCache(readPrList(kind));
-      message = result.ok ? (cache.error ? `error: ${cache.error}` : mentionScanError()) : `error: ${result.error}`;
+      message = note || (result.ok ? (cache.error ? `error: ${cache.error}` : mentionScanError()) : `error: ${result.error}`);
       busy = false;
       message ||= spawnMentionRefresh();
       draw();
@@ -143,6 +253,78 @@ export async function prListPane(kind: PrListKind) {
         refresh(true);
       }
     });
+  };
+
+  /** Run what the checklist asked for. A send posts after one draw, so the pane shows "posting…" first. */
+  const runEffect = (effect: Effect | undefined) => {
+    if (!effect) return;
+
+    if (effect.kind === "save" && overlay) {
+      // the agent may have held new findings (the PR moved) while this was open: never write the old ones over them
+      const now = readHeld(overlay.ws);
+
+      if (now?.head !== effect.held.head || now?.at !== overlay.held.at) {
+        overlay = undefined;
+        message = "the feedback was refreshed while this was open; open it again";
+      } else writeHeld(overlay.ws, effect.held);
+    }
+    else if (effect.kind === "close") overlay = undefined;
+    else if (effect.kind === "send" && overlay) {
+      const { ws, held: confirmed } = overlay;
+      overlay = undefined;
+      message = "posting…";
+      draw();
+
+      try {
+        message = postHeld(ws, { event: effect.event, withComments: effect.withComments, dryRun: false, force: false, confirmed }, realGh).message;
+      } catch (e) {
+        message = `error: ${errorMessage(e)}`;
+      }
+
+      forgetDecorations();
+    }
+  };
+
+  /** A key on a review request: the diff, the post checklist, an approval or a dismissal. Nothing is sent from here. */
+  const onReviewKey = (row: PrRow, action: Action) => {
+    const { state, fault } = tryReadState();
+
+    if (fault) {
+      message = `error: ${fault}`;
+
+      return;
+    }
+
+    const ws = reviewWsFor(state, row);
+
+    if (!ws) {
+      message = "no review environment for this PR (is review-env on, and is the repo registered?)";
+
+      return;
+    }
+
+    if (action === Action.View) {
+      message = openDiffOverlay(ws) ?? "";
+
+      return;
+    }
+
+    if (action === Action.Dismiss) {
+      confirmDismiss = ws;
+      message = `dismiss ${ws} and stop reviewing this PR? y / any key cancels`;
+
+      return;
+    }
+
+    const held = readHeld(ws);
+
+    if (!held) {
+      message = "feedback is not prepared yet: the agent is still reviewing";
+
+      return;
+    }
+
+    overlay = openChecklist(ws, held, action === Action.Approve);
   };
 
   const quit = () => {
@@ -157,7 +339,34 @@ export async function prListPane(kind: PrListKind) {
   process.stdin.on("data", (data: string) => {
     for (const input of decodeInput(data)) {
       if (input.kind !== "key") continue;
+      note = "";
       const chosen = rowsOf()[selected];
+
+      if (overlay) {
+        const next = stepChecklist(overlay, input.key);
+        overlay = next.state;
+        runEffect(next.effect);
+        continue;
+      }
+
+      if (confirmDismiss) {
+        message = input.key === "y" ? reviewDismiss(confirmDismiss) : "";
+        confirmDismiss = undefined;
+        forgetDecorations();
+        continue;
+      }
+
+      const step = kind === "prs" ? keyStep(confirming, input.key, chosen, busy, (url) => rowsOf().find((r) => r.url === url)) : undefined;
+
+      if (step?.handled) {
+        confirming = step.pending;
+
+        if (step.message) message = step.message;
+
+        if (step.run) act(step.run.action, step.run.row);
+        continue;
+      }
+
       const action = resolve(kind === "reviews" ? Keyset.reviews : Keyset.prs, input.key);
 
       if (action === Action.Quit) quit();
@@ -170,6 +379,7 @@ export async function prListPane(kind: PrListKind) {
       } else if (action === Action.Silence && chosen) {
         message = toggleMessage(chosen, `${chosen.repo}#${chosen.number}`);
       } else if (action === Action.Refresh) refresh(true);
+      else if (kind === "reviews" && chosen && (action === Action.View || action === Action.Post || action === Action.Approve || action === Action.Dismiss)) onReviewKey(chosen, action);
       else if ((action === Action.Open || action === Action.Enter) && chosen) {
         Bun.spawn({ cmd: ["gh", "pr", "view", "--web", chosen.url], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore" });
       }

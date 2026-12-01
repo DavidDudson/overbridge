@@ -9,17 +9,17 @@ const open = (...tabs: string[]) => new Set(tabs);
 
 let tmp: string;
 const savedRoot = process.env.OVERBRIDGE_ROOT;
-const savedSession = process.env.ZELLIJ_SESSION_NAME;
+const savedSession = process.env.OVERBRIDGE_SESSION;
 
 beforeEach(() => {
   tmp = mkdtempSync(join(tmpdir(), "overbridge-history-"));
   process.env.OVERBRIDGE_ROOT = tmp;
-  delete process.env.ZELLIJ_SESSION_NAME;
+  delete process.env.OVERBRIDGE_SESSION;
 });
 
 afterEach(() => {
   savedRoot === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = savedRoot);
-  savedSession === undefined ? delete process.env.ZELLIJ_SESSION_NAME : (process.env.ZELLIJ_SESSION_NAME = savedSession);
+  savedSession === undefined ? delete process.env.OVERBRIDGE_SESSION : (process.env.OVERBRIDGE_SESSION = savedSession);
   rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -63,15 +63,15 @@ describe("travel", () => {
 
 describe("history file", () => {
   test("is shared by every sidebar in a session, and separate per session", () => {
-    process.env.ZELLIJ_SESSION_NAME = "one";
+    process.env.OVERBRIDGE_SESSION = "one";
     writeHistory({ back: ["a"], forward: [] });
     expect(readHistory()).toEqual({ back: ["a"], forward: [] });
     expect(readHistory("one")).toEqual({ back: ["a"], forward: [] });
     expect(readHistory("two")).toEqual(EMPTY_HISTORY);
   });
 
-  test("defaults the session name outside zellij", () => {
-    expect(sessionName()).toBe("default");
+  test("defaults the session name without a configured session", () => {
+    expect(sessionName()).toBe("workspaces");
   });
 
   test("reads a missing or invalid file as empty", () => {

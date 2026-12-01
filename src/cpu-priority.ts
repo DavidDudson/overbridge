@@ -11,7 +11,7 @@ import { isBoolean, isNumber, isRecord, isString, type Json } from "./util";
 /** The environment variable a workspace's agent and apps start with. */
 export const WORKSPACE_ENV = "OVERBRIDGE_NAME";
 
-const MUX_COMMANDS: ReadonlySet<string> = new Set(["zellij", "tmux"]);
+const MUX_COMMANDS: ReadonlySet<string> = new Set(["tmux"]);
 
 /** How Darwin background is applied: only macOS has it. */
 export const BackgroundPolicy = { Darwin: "darwin", None: "none" } as const;
