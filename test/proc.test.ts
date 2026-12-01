@@ -154,7 +154,7 @@ describe("parseInfoPsLine", () => {
   });
 
   test("keeps a root path with spaces whole", () => {
-    const line = "  321   1   0.0  40960  0:00.10  00:05 bun x TERM=xterm OVERBRIDGE_ROOT=/Users/a/Work Trees OVERBRIDGE_NAME=a";
+    const line = "  321   1   0.0  40960  0:00.10  00:05 bun x TERM=xterm OVERBRIDGE_ROOT=/Users/a/Work Trees Java_home_arm64=/j OVERBRIDGE_NAME=a";
     expect(parseInfoPsLine(line)?.env).toEqual({ OVERBRIDGE_ROOT: "/Users/a/Work Trees", OVERBRIDGE_NAME: "a" });
   });
 });

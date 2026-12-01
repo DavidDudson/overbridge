@@ -209,7 +209,7 @@ export interface EnvProc extends Proc {
 /** The last `name=value` in `text`; values hold no spaces, as workspace names never do. */
 function envValue(text: string, name: string): string | undefined {
   // a value runs to the next `NAME=` word, so a path with spaces stays whole
-  const matches = [...text.matchAll(new RegExp(`(?:^|\\s)${name}=(.*?)(?=\\s[A-Z_][A-Z0-9_]*=|$)`, "g"))];
+  const matches = [...text.matchAll(new RegExp(`(?:^|\\s)${name}=(.*?)(?=\\s[A-Za-z_][A-Za-z0-9_]*=|$)`, "g"))];
 
   return matches.at(-1)?.[1];
 }
