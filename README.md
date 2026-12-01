@@ -1226,10 +1226,10 @@ environment, and `overbridge review post|approve|toggle|dismiss` is the user's a
 `@reviews` shows a `review` column for them (`● 2/5`: five findings held, two will be sent). On the selected row:
 
 - `v` opens the diff viewer, with each file's held findings above it (◆ sent, ◇ toggled off).
-- `p` opens the post checklist: `␣` toggles a finding, `a` all of them, `c` picks comment or request changes, `⏎` goes to
+- `P` opens the post checklist: `␣` toggles a finding, `a` all of them, `c` picks comment or request changes, `⏎` goes to
   a confirm step and `y` sends the kept findings as one GitHub review. A line GitHub refuses (not in the diff) sends
   that review again with every finding in its body.
-- `a` approves, after a confirm step. It sends the summary only.
+- `A` approves, after a confirm step. It sends the summary only.
 - `X` dismisses the request: the workspace is removed and no environment opens for it again.
 
 The same from a shell: `overbridge review show|toggle|post|approve|dismiss [--ws <name>]` (`--dry-run` prints the payload).

@@ -54,8 +54,8 @@ const KEYS: ReadonlyArray<readonly [Action, readonly string[]]> = [
   [Action.Refresh, ["r"]],
   [Action.Expand, [" "]],
   [Action.Quit, ["q", "ctrl-c"]],
-  [Action.Post, ["p"]],
-  [Action.Approve, ["a"]],
+  [Action.Post, ["P"]],
+  [Action.Approve, ["A"]],
   [Action.Dismiss, ["X"]],
 ];
 
