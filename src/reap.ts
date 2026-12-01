@@ -78,59 +78,6 @@ export function terminate(pids: readonly number[], graceMs = TERM_GRACE_MS) {
   pids.filter(pidAlive).forEach((pid) => signal(pid, "SIGKILL"));
 }
 
-<<<<<<< HEAD
-||||||| parent of 7e2d94e (feat(perf): add an htop-style process view)
-/** zellij lists an exited session it can resurrect too; only one without `EXITED` has a server its CLI reaches. */
-function zellijRunning(name: string): boolean {
-  const r = Bun.spawnSync({ cmd: ["zellij", "list-sessions", "--no-formatting"], cwd: spawnCwd(), stdout: "pipe", stderr: "ignore" });
-
-  return r.stdout
-    .toString()
-    .split("\n")
-    .some((l) => l.split(" ")[0] === name && !l.includes("EXITED"));
-}
-
-const muxOf = (kind: MuxKind): Mux => (kind === MuxKind.Tmux ? tmuxMux() : zellijMux());
-
-const launchLog = () => join(metaDir(), "launch.log");
-
-function liveFromLog(): ReturnType<ReapDeps["live"]> {
-  try {
-    const launch = lastLaunch(readFileSync(launchLog(), "utf8"));
-
-    return launch && { ...launch, reachable: launch.kind === MuxKind.Zellij ? zellijRunning(launch.session) : muxOf(launch.kind).sessionExists(launch.session) };
-  } catch {
-    return undefined;
-  }
-}
-
-=======
-/** zellij lists an exited session it can resurrect too; only one without `EXITED` has a server its CLI reaches. */
-function zellijRunning(name: string): boolean {
-  const r = Bun.spawnSync({ cmd: ["zellij", "list-sessions", "--no-formatting"], cwd: spawnCwd(), stdout: "pipe", stderr: "ignore" });
-
-  return r.stdout
-    .toString()
-    .split("\n")
-    .some((l) => l.split(" ")[0] === name && !l.includes("EXITED"));
-}
-
-const muxOf = (kind: MuxKind): Mux => (kind === MuxKind.Tmux ? tmuxMux() : zellijMux());
-
-const launchLog = () => join(metaDir(), "launch.log");
-
-/** The live session from `launch.log`, and whether its multiplexer reaches it; undefined when none was launched. */
-export function liveFromLog(): ReturnType<ReapDeps["live"]> {
-  try {
-    const launch = lastLaunch(readFileSync(launchLog(), "utf8"));
-
-    return launch && { ...launch, reachable: launch.kind === MuxKind.Zellij ? zellijRunning(launch.session) : muxOf(launch.kind).sessionExists(launch.session) };
-  } catch {
-    return undefined;
-  }
-}
-
->>>>>>> 7e2d94e (feat(perf): add an htop-style process view)
 export function defaultReapDeps(o: { dryRun?: boolean; live?: ReapDeps["live"] } = {}): ReapDeps {
   const rootDir = root();
 
