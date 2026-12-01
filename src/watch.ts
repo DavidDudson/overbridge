@@ -58,6 +58,7 @@ export function markFired(entry: WatchEntry, triggers: readonly Trigger[], nowIs
   return {
     ...rest,
     noticedAt: has(TriggerKind.Feedback) ? nowIso : entry.noticedAt,
+    feedbackFired: has(TriggerKind.Feedback) !== undefined,
     fired,
     firedAt: nowIso,
     firedFor: triggers.map((t) => t.why).join(", "),
@@ -119,11 +120,15 @@ export function watchedClaim(w: WorkspaceState): { repo: string; branch: string;
 /**
  * The entry `enroll` writes: a new one, or `old` with its notice moved up to `readFromIso`, when the agent's last turn
  * started. Feedback that landed while that turn ran may not have been read, so it still fires.
+ * A turn a conflict or CI trigger started (`old.firedAt` at or before it, no `feedbackFired`) never read review comments, so it
+ * leaves the notice where it was and bot activity older than the turn still fires.
  */
 export function enrollEntry(old: WatchEntry | undefined, fresh: Omit<WatchEntry, "since" | "noticedAt">, nowIso: string, readFromIso: string): WatchEntry {
-  const noticedAt = old && old.noticedAt > readFromIso ? old.noticedAt : readFromIso;
+  const heldBack = old?.firedAt !== undefined && old.firedAt <= readFromIso && !old.feedbackFired;
+  const noticedAt = old && (heldBack || old.noticedAt > readFromIso) ? old.noticedAt : readFromIso;
+  const turnAt = old?.turnAt !== undefined && old.turnAt > readFromIso ? old.turnAt : readFromIso;
 
-  return { ...old, ...fresh, since: old?.since ?? nowIso, noticedAt };
+  return { ...old, ...fresh, since: old?.since ?? nowIso, noticedAt, turnAt };
 }
 
 /** Whether `entry`'s workspace still holds the watched branch. */
