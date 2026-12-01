@@ -1,3 +1,4 @@
+import { commandGroup } from "./history";
 import { Decision } from "./pr-look";
 import type { Layer, Phase, PhaseRecord } from "./task-status";
 import type { ReviewerStatus } from "./reviewers";
@@ -119,6 +120,10 @@ export interface PrFacts {
   ciFailedHead?: string | undefined;
   /** Some check is still running; unset on an older cache, where a `pending` status stands in for it. */
   checksPending?: boolean | undefined;
+  /** False when the PR has no checks at all; unset on an older cache. */
+  hasChecks?: boolean | undefined;
+  /** When the PR's last check finished, epoch ms. */
+  ciAt?: number | undefined;
 }
 
 export interface ProgressFacts {
@@ -201,7 +206,8 @@ function humanCells(pr: PrFacts): Pick<Record<Stage, Cell>, "human-review" | "hu
     return { "human-review": approved ? Cell.Done : Cell.Pending, "human-fix": threads > 0 ? Cell.Failed : approved ? Cell.Clean : Cell.Pending };
   }
 
-  const review = pr.decision === Decision.None ? Cell.NotApplicable : pr.decision === Decision.ReviewRequired ? Cell.Running : Cell.Done;
+  // a required review with open threads from people has been given: the threads are the work now
+  const review = pr.decision === Decision.None ? Cell.NotApplicable : pr.decision === Decision.ReviewRequired && threads === 0 ? Cell.Running : Cell.Done;
   const fix = pr.decision === Decision.ChangesRequested || threads > 0 ? Cell.Failed : review === Cell.Done ? Cell.Clean : review === Cell.NotApplicable ? Cell.NotApplicable : Cell.Pending;
 
   return { "human-review": review, "human-fix": fix };
@@ -217,12 +223,15 @@ function remoteCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stag
   }
 
   // a conflicting PR runs no checks, so its CI is not known; a pending PR may only wait on a review or a sync
-  const ci = pr.status === "unknown" || pr.status === "conflict" ? Cell.Pending : (pr.checksPending ?? pr.status === "pending") ? Cell.Running : Cell.Done;
+  // no checks after a failure means the new head's checks have not registered yet, not that the repo has none
+  const noChecks = pr.hasChecks === false ? (pr.ciFailedHead === undefined ? Cell.NotApplicable : Cell.Pending) : undefined;
+  const running = (pr.checksPending ?? pr.status === "pending") ? Cell.Running : Cell.Done;
+  const ci = pr.status === "unknown" || pr.status === "conflict" ? Cell.Pending : (noChecks ?? running);
 
   return {
     pr: pr.draft ? Cell.Running : Cell.Done,
     ci,
-    "ci-fix": ciFixCell(pr, ci),
+    "ci-fix": ci === Cell.NotApplicable ? Cell.NotApplicable : ciFixCell(pr, ci),
   };
 }
 
@@ -266,8 +275,9 @@ export function rawCells(f: ProgressFacts): Record<Stage, Cell> {
   // once merged, local findings left open no longer hold the work back
   const local = f.merged ? MERGED_LOCAL : localCells(f, pr !== undefined);
   const remote = remoteCells(pr, f.merged);
-  // green CI on the PR has run the checks again, so a local failure it outlived no longer holds the card
-  const checkFix = local[Stage.CheckFix] === Cell.Failed && pr && remote.ci === Cell.Done && pr.status !== "failing" ? Cell.Done : local[Stage.CheckFix];
+  // green CI that finished after every local failure has run the checks again, so those failures no longer hold the card
+  const ciAfterFailures = pr?.ciAt !== undefined && failingGroups(f.local).every((k) => (f.local.checks?.[k]?.failAt ?? 0) < (pr.ciAt ?? 0));
+  const checkFix = local[Stage.CheckFix] === Cell.Failed && pr && remote.ci === Cell.Done && pr.status !== "failing" && ciAfterFailures ? Cell.Done : local[Stage.CheckFix];
 
   return { ...local, [Stage.CheckFix]: checkFix, ...remote, ...peopleCells(pr, f.merged), ...landCells(pr, f.merged) };
 }
@@ -299,7 +309,8 @@ function detailOf(stage: Stage, cells: Record<Stage, Cell>, f: ProgressFacts): s
     case Stage.Implement:
       return f.phase?.layer ? `${f.phase.layer.n}/${f.phase.layer.of}` : "";
     case Stage.CheckFix:
-      return failingGroups(f.local).join(", ");
+      // a key is the repo and the command, split by a tab (`checkKey`)
+      return [...new Set(failingGroups(f.local).map((k) => commandGroup(k.slice(k.indexOf("\t") + 1))))].join(", ");
     case Stage.ReviewFix:
       return f.local.review ? `${f.local.review.findings} finding${f.local.review.findings === 1 ? "" : "s"}` : "";
     case Stage.Pr:
@@ -341,9 +352,12 @@ export function progressOf(f: ProgressFacts): Progress {
 
 /** The least advanced of several PRs' progress, so the card shows what is furthest behind. A closed PR sorts last: open work matters more. */
 export const leastAdvanced = (list: readonly Progress[]): Progress | undefined =>
-  list.toSorted((a, b) => Number(a.closed) - Number(b.closed) || STAGES.indexOf(a.current) - STAGES.indexOf(b.current))[0];
+  list.toSorted((a, b) => Number(a.closed) - Number(b.closed) || rankOf(a) - rankOf(b))[0];
 
-type PrLink = Pick<TopLink, "status"> & { pr: Pick<PrInfo, "draft" | "reviewers" | "layer" | "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead" | "checksPending"> };
+/** How far a bar has got: a mergeable PR ranks at mergeable, before a merged one, though both have nothing left current. */
+const rankOf = (p: Progress): number => STAGES.indexOf(p.mergeable ? Stage.Mergeable : p.current);
+
+type PrLink = Pick<TopLink, "status"> & { pr: Pick<PrInfo, "draft" | "reviewers" | "layer" | "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead" | "checksPending" | "hasChecks" | "ciAt"> };
 
 /** One PR link as the bar reads it. */
 export const prFactsOfLink = (l: PrLink): PrFacts => ({
@@ -357,6 +371,8 @@ export const prFactsOfLink = (l: PrLink): PrFacts => ({
   head: l.pr.head,
   ciFailedHead: l.pr.ciFailedHead,
   checksPending: l.pr.checksPending,
+  hasChecks: l.pr.hasChecks,
+  ciAt: l.pr.ciAt,
 });
 
 /** The claimed PRs of a top cache, as the bar reads them. */

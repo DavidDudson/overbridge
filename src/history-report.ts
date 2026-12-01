@@ -1,9 +1,10 @@
 import { cacheHitRate } from "./usage";
 import { checkPressure, type CheckPressure, runSpans } from "./check-pressure";
-import { costLabel, type PriceTable } from "./prices";
+import { costLabel, formatUsd, type PriceTable } from "./prices";
+import { mergeTallies, spanStats, STAGE_ORDER, stageLabel, type StageTally, stageTallies } from "./stage-stats";
 import { type CycleRow, cycleRow, type PrRow, prRows } from "./pr-stats";
 import type { WorkspaceLinks } from "./stats-links";
-import { type CommandClass, historyStore, mergeSummaries, type HistoryStore, type RepoSummary, type Summary, summarize, summarizeRepos } from "./history";
+import { type CommandClass, type HistoryRecord, historyStore, mergeSummaries, type HistoryStore, type RepoSummary, type Summary, summarize, summarizeRepos } from "./history";
 
 export { emptySummary, mergeSummaries } from "./history";
 
@@ -26,13 +27,19 @@ export function duration(ms: number): string {
 export interface WorkspaceSummary {
   ws: string;
   summary: Summary;
+  /** Time, turns, tokens and checks per lifecycle stage, in lifecycle order. */
+  stages?: StageTally[];
 }
 
 /** Summaries for `only` (default: every workspace with history), over the last `windowMs` (default: all time). */
 export function summaries(store: HistoryStore = historyStore(), windowMs?: number, only?: string, now = Date.now(), prices?: PriceTable): WorkspaceSummary[] {
   const since = windowMs === undefined ? 0 : now - windowMs;
 
-  return (only ? [only] : store.workspaces()).map((ws) => ({ ws, summary: summarize(store.read(ws, since), undefined, prices) }));
+  return (only ? [only] : store.workspaces()).map((ws) => {
+    const all = store.read(ws);
+
+    return { ws, summary: summarize(all.filter((r) => r.at >= since), undefined, prices), stages: workspaceStages(all, now, since, prices) };
+  });
 }
 
 /** Repos with the most check time first, then by name. */
@@ -108,6 +115,8 @@ export interface WindowView {
   cycles: CycleRow[];
   /** Check queue pressure by hour. */
   pressure: CheckPressure;
+  /** Every workspace's time, turns, tokens and checks per lifecycle stage. */
+  stages: StageTally[];
 }
 
 /** What the views read besides history; each is injectable so tests need no state, config or `gh`. */
@@ -121,6 +130,21 @@ export interface ViewDeps {
   hourOf?: ((ms: number) => number) | undefined;
 }
 
+/** One workspace's stage tallies over the window from `since`. */
+export const workspaceStages = (records: readonly HistoryRecord[], now: number, since: number, prices?: PriceTable): StageTally[] => stageTallies(spanStats(records, now, since, prices));
+
+/** One line per stage: entries, wall time and its share, turns, tokens, cost, checks and the time spent waiting on others. */
+export function stageTableLines(stages: readonly StageTally[]): string[] {
+  const wall = stages.reduce((n, s) => n + s.wallMs, 0);
+
+  return stages.map((s) => {
+    const cost = s.costUsd + s.subagentCostUsd;
+    const checks = s.checks ? `  ${s.checks} check${s.checks === 1 ? "" : "s"}${s.checkFailures ? ` (${s.checkFailures} failed)` : ""}` : "";
+
+    return `${stageLabel(s.stage).padEnd(13)} ${`${s.entries}×`.padStart(4)}${s.reentries ? ` (+${s.reentries})` : "     "} ${duration(s.wallMs).padStart(7)} ${pct(s.wallMs, wall).padStart(5)}  ${String(s.turns).padStart(4)} turns ${duration(s.turnMs).padStart(7)}  ${formatTokens(s.inputTokens + s.outputTokens + s.subagentTokens).padStart(6)} tok${cost > 0 ? `  ${formatUsd(cost)}` : ""}${checks}  wait ${duration(s.externalWaitMs)}`;
+  });
+}
+
 /** All windows' views from one read of each workspace's history. Pure over `store`. */
 export function computeViews(store: HistoryStore = historyStore(), now = Date.now(), deps: ViewDeps = {}): Record<string, WindowView> {
   const all = store.workspaces().map((ws) => ({ ws, records: store.read(ws) }));
@@ -130,7 +154,8 @@ export function computeViews(store: HistoryStore = historyStore(), now = Date.no
       const since = ms === undefined ? 0 : now - ms;
       const within = all.map(({ ws, records }) => ({ ws, records: records.filter((r) => r.at >= since) }));
 
-      const workspaces = within.map(({ ws, records }) => ({ ws, summary: summarize(records, undefined, deps.prices) }));
+      // a stage entered before the window still owns the time inside it, so stages read the whole history
+      const workspaces = within.map(({ ws, records }, i) => ({ ws, summary: summarize(records, undefined, deps.prices), stages: workspaceStages(all[i]!.records, now, since, deps.prices) }));
       const dashboard = mergeSummaries(workspaces.map((w) => w.summary));
       const linked = within.map(({ ws, records }) => ({ ws, records, links: deps.links?.(ws) }));
       // a PR is in the window when the agent worked on it, or it opened or merged then
@@ -139,7 +164,9 @@ export function computeViews(store: HistoryStore = historyStore(), now = Date.no
       const cycles = linked.flatMap(({ links }) => cycleRow(links) ?? []).filter((c) => since === 0 || (c.mergedAt !== undefined && Date.parse(c.mergedAt) >= since));
       const pressure = checkPressure(within.flatMap((w) => runSpans(w.ws, w.records)), { maxParallel: deps.maxParallel, hourOf: deps.hourOf });
 
-      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure }];
+      const stages = mergeTallies(workspaces.map((w) => w.stages), STAGE_ORDER);
+
+      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages }];
     }),
   );
 }
@@ -170,7 +197,7 @@ export function tokenLines(s: Summary): string[] {
 }
 
 /** Plain-text lines for one workspace: the Claude split, then the check runs by class. */
-export function summaryLines({ ws, summary: s }: WorkspaceSummary): string[] {
+export function summaryLines({ ws, summary: s, stages }: WorkspaceSummary): string[] {
   const active = activeMs(s);
   const checkMs = checkTotals(s).ms;
 
@@ -192,6 +219,10 @@ export function summaryLines({ ws, summary: s }: WorkspaceSummary): string[] {
 
   for (const [group, c] of topGroups(s.groups)) {
     lines.push(`  check    ${group} ${c.count}× ${duration(c.ms)} (${pct(c.ms, checkMs)})${c.failed ? ` (${c.failed} failed)` : ""}, queued ${duration(c.queuedMs)}`);
+  }
+
+  for (const line of stageTableLines(stages ?? [])) {
+    lines.push(`  stage    ${line}`);
   }
 
   return lines;

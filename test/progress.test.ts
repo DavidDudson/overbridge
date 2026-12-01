@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, utimesSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { barCells, barText, Cell, groupReached, StageGroup, type LocalFacts, type PrFacts, progressOf, type ProgressFacts, rawCells, Stage, STAGES, workspaceProgress } from "../src/progress";
+import { barCells, barText, Cell, leastAdvanced, groupReached, StageGroup, type LocalFacts, type PrFacts, progressOf, type ProgressFacts, rawCells, Stage, STAGES, workspaceProgress } from "../src/progress";
 import { findingsToFix } from "../src/review-stats";
 import { CheckResult, clearLocalFacts, progressFactsPath, readLocalFacts, recordCheckOutcome, recordReviewFindings, recordReviewMarked, updateLocalFacts, withCheck } from "../src/progress-facts";
 import { Decision } from "../src/pr-look";
@@ -137,17 +137,43 @@ describe("PR review facts", () => {
     expect(p.current).toBe(Stage.HumanReview);
     expect(progressOf(facts({ local: shipped(), pr: pr({ status: "pending", checksPending: true }) })).current).toBe(Stage.Ci);
   });
-  test("green CI outlives a local check failure", () => {
+  test("green CI that finished after a local check failure clears it; earlier green CI does not", () => {
     const local: LocalFacts = { ...shipped(), checks: { lint: { failAt: T0 }, test: { okAt: T0 } } };
     expect(progressOf(facts({ local })).cells["check-fix"]).toBe(Cell.Failed);
-    expect(progressOf(facts({ local, pr: pr({ status: "blocked" }) })).cells["check-fix"]).toBe(Cell.Done);
-    expect(progressOf(facts({ local, pr: pr({ status: "failing" }) })).cells["check-fix"]).toBe(Cell.Failed);
+    expect(progressOf(facts({ local, pr: pr({ status: "blocked", ciAt: T0 + 1 }) })).cells["check-fix"]).toBe(Cell.Done);
+    expect(progressOf(facts({ local, pr: pr({ status: "blocked", ciAt: T0 - 1 }) })).cells["check-fix"]).toBe(Cell.Failed);
+    expect(progressOf(facts({ local, pr: pr({ status: "blocked" }) })).cells["check-fix"]).toBe(Cell.Failed);
+    expect(progressOf(facts({ local, pr: pr({ status: "failing", ciAt: T0 + 1 }) })).cells["check-fix"]).toBe(Cell.Failed);
+  });
+  test("no checks after a CI failure are checks still to register: CI waits and the fix runs", () => {
+    const cells = rawCells(facts({ local: shipped(), pr: pr({ status: "blocked", checksPending: false, hasChecks: false, head: "b", ciFailedHead: "a" }) }));
+    expect([cells.ci, cells["ci-fix"]]).toEqual([Cell.Pending, Cell.Running]);
+  });
+  test("a required review with open threads from people puts the fixes first", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", decision: Decision.ReviewRequired, humanThreads: 1 }) }));
+    expect(p.current).toBe(Stage.HumanFix);
+  });
+  test("a mergeable PR is less advanced than a merged one", () => {
+    const merged = progressOf(facts({ merged: true }));
+    const ready = progressOf(facts({ local: shipped(), pr: pr({ status: "mergeable", decision: Decision.Approved }) }));
+    expect(ready.mergeable).toBe(true);
+    expect(leastAdvanced([merged, ready])).toBe(ready);
   });
   test("a mergeable PR with review findings left open is not shown mergeable, and the failed cell stays red", () => {
     const p = progressOf(facts({ local: { ...shipped(), review: { at: T0, findings: 2 } }, pr: pr({ status: "mergeable", decision: Decision.Approved }) }));
     expect(p.mergeable).toBe(false);
     expect(p.current).toBe(Stage.ReviewFix);
     expect(barCells(p).filter((c) => c.color === "red")).toHaveLength(1);
+  });
+  test("a PR with no checks has no CI cells and leaves a local failure failing", () => {
+    const local: LocalFacts = { ...shipped(), checks: { "eslint .": { failAt: T0 } } };
+    const p = progressOf(facts({ local, pr: pr({ status: "blocked", checksPending: false, hasChecks: false }) }));
+    expect([p.cells.ci, p.cells["ci-fix"]]).toEqual([Cell.NotApplicable, Cell.NotApplicable]);
+    expect(p.cells["check-fix"]).toBe(Cell.Failed);
+  });
+  test("failing commands are named by their tool, once each", () => {
+    const local: LocalFacts = { checks: { "just test a": { failAt: T0 }, "just test b": { failAt: T0 }, "just test c": { okAt: T0 } } };
+    expect(progressOf(facts({ local })).text).toBe("check fixes · test");
   });
   test("with no review decision read, open human threads are still fixes", () => {
     expect(progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", humanThreads: 1 }) })).cells["human-fix"]).toBe(Cell.Failed);
@@ -188,12 +214,13 @@ describe("prProgressFacts", () => {
       head: "a",
       ciFailedHead: "a",
       checksPending: false,
+      hasChecks: false,
     });
-    expect(prProgressFacts({ headRefOid: "b" }, "mergeable", { ciFailedHead: "a" })).toEqual({ head: "b", ciFailedHead: "a", checksPending: false });
-    expect(prProgressFacts({}, "pending", undefined)).toEqual({ checksPending: false });
+    expect(prProgressFacts({ headRefOid: "b" }, "mergeable", { ciFailedHead: "a" })).toEqual({ head: "b", ciFailedHead: "a", checksPending: false, hasChecks: false });
+    expect(prProgressFacts({}, "pending", undefined)).toEqual({ checksPending: false, hasChecks: false });
   });
   test("human threads carry over when the thread read fails, and running checks are noted", () => {
-    expect(prProgressFacts({ statusCheckRollup: [{ status: "IN_PROGRESS" }] }, "pending", { humanThreads: 3 })).toEqual({ humanThreads: 3, checksPending: true });
+    expect(prProgressFacts({ statusCheckRollup: [{ status: "IN_PROGRESS" }] }, "pending", { humanThreads: 3 })).toEqual({ humanThreads: 3, checksPending: true, hasChecks: true });
     expect(prProgressFacts({ humanUnresolved: 0 }, "pending", { humanThreads: 3 }).humanThreads).toBe(0);
   });
 });
@@ -255,6 +282,12 @@ describe("progress facts store", () => {
     recordReviewFindings("w", 2, T0 + 2, meta);
     recordReviewMarked("w", T0 + 3, meta);
     expect(readLocalFacts("w", meta)).toEqual({ checks: { lint: { failAt: T0, okAt: T0 + 1 } }, review: { at: T0 + 2, findings: 2 }, markedAt: T0 + 3 });
+  });
+  test("the file is private, and a file from before checks were keyed by command loses its checks", () => {
+    recordReviewFindings("w", 1, T0, meta);
+    expect(statSync(progressFactsPath("w", meta)).mode & 0o777).toBe(0o600);
+    writeFileSync(progressFactsPath("w", meta), JSON.stringify({ checks: { test: { failAt: T0 } }, review: { at: T0, findings: 1 } }));
+    expect(readLocalFacts("w", meta)).toEqual({ review: { at: T0, findings: 1 } });
   });
   test("a missing or junk file reads as nothing", () => {
     expect(readLocalFacts("none", meta)).toEqual({});

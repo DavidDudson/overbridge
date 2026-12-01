@@ -358,7 +358,7 @@ describe("refreshTop", () => {
     expect(cache.headline).toBe("12 Add dark mode");
     expect(cache.links).toEqual([
       { label: "12", url: "https://fake.test/items/12", item: { id: "12", title: "Add dark mode", status: "Open" } },
-      { label: "PR #3", url: "https://host/o/r/pull/3", status: "mergeable", pr: { repo: "r", number: 3, title: "", draft: false, dir: join(tmp, "w1", "r"), stack: [], reviewers: [{ name: "Copilot", state: "none", url: "https://host/o/r/pull/3" }], checksPending: false } },
+      { label: "PR #3", url: "https://host/o/r/pull/3", status: "mergeable", pr: { repo: "r", number: 3, title: "", draft: false, dir: join(tmp, "w1", "r"), stack: [], reviewers: [{ name: "Copilot", state: "none", url: "https://host/o/r/pull/3" }], checksPending: false, hasChecks: false } },
     ]);
     expect(readTopCache("w1")).toEqual(cache);
   });
@@ -484,6 +484,13 @@ describe("cleanable", () => {
     refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson(state, extra) });
 
   const headSha = () => sh(["git", "rev-parse", "HEAD"], wt);
+
+  test("a PR whose read failed keeps its last row, so the card does not drop back to before the PR", () => {
+    cachePr("OPEN", { headRefOid: "a" });
+    const cache = refreshTop("w1", { provider: () => fakeProvider(items), exec: () => undefined });
+
+    expect(cache.links.find((l) => l.pr)?.pr).toMatchObject({ number: 3, head: "a" });
+  });
 
   test("the bar's PR facts carry the failed CI head and the human threads across refreshes", () => {
     const url = "https://github.com/o/r/pull/3";

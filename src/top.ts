@@ -69,6 +69,10 @@ export interface PrInfo {
   ciFailedHead?: string;
   /** Some check is still running. Read apart from the status, since a blocked or behind PR with green checks is `pending` too. */
   checksPending?: boolean;
+  /** The PR has any checks at all; a repo with no CI has none. */
+  hasChecks?: boolean;
+  /** When the last check finished, epoch ms; unset while any check runs. */
+  ciAt?: number;
 }
 
 export interface TopLink {
@@ -494,11 +498,23 @@ function writeTopCache(ws: string, cache: TopCache) {
 /** PR `n` of `repo` in the previous cache, for what a refresh carries over. */
 const oldPr = (old: Pick<TopCache, "links">, repo: string, n: number): PrInfo | undefined => old.links.find((l) => l.pr?.repo === repo && l.pr.number === n)?.pr;
 
-type ProgressFields = "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead" | "checksPending";
+type ProgressFields = "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead" | "checksPending" | "hasChecks" | "ciAt";
 
 /** The progress bar's PR facts from a view. The head CI last failed on, and the human threads when this read missed them, carry over from `old`. */
 export function prProgressFacts(v: PrView, status: PrStatus, old: Pick<PrInfo, "ciFailedHead" | "humanThreads"> | undefined): Pick<PrInfo, ProgressFields> {
-  const facts: Pick<PrInfo, ProgressFields> = { checksPending: (v.statusCheckRollup ?? []).some(checkPending) };
+  const checks = v.statusCheckRollup ?? [];
+  const facts: Pick<PrInfo, ProgressFields> = { checksPending: checks.some(checkPending), hasChecks: checks.length > 0 };
+
+  const finished = checks.flatMap((c) => {
+    const at = Date.parse(c.completedAt ?? "");
+
+    return Number.isFinite(at) ? [at] : [];
+  });
+
+  if (finished.length && !facts.checksPending) {
+    facts.ciAt = Math.max(...finished);
+  }
+
   const failedHead = status === "failing" ? v.headRefOid : old?.ciFailedHead;
   const humanThreads = v.humanUnresolved ?? old?.humanThreads;
 
@@ -643,6 +659,7 @@ export function refreshTop(ws: string, deps: RefreshDeps = {}): TopCache {
   const old = readTopCache(ws);
   const claims = Object.entries(getWorkspace(readState(), ws).repos);
   const links: TopLink[] = [];
+  const keptLinks: TopLink[] = [];
   const problems: string[] = [];
   const claimed = claims.filter(([, c]) => c.branch).length;
   let openPrs = 0;
@@ -724,7 +741,7 @@ export function refreshTop(ws: string, deps: RefreshDeps = {}): TopCache {
             const counts = parseThreads(exec(threads, dir));
             v.unresolved = counts?.unresolved ?? {};
 
-            if (counts) {
+            if (counts?.human !== undefined) {
               v.humanUnresolved = counts.human;
             }
           }
@@ -769,8 +786,17 @@ export function refreshTop(ws: string, deps: RefreshDeps = {}): TopCache {
         mergedHeads[repo] = view.headRefOid;
       }
 
+      // null is GitHub saying the PR is gone, so there is no row to keep
+      const gone = Boolean(batched && "prs" in batched && batched.prs[claimedPr] === null);
+
       if (claim.branch && !view) {
         unreadRepos.add(repo);
+      }
+
+      if (claim.branch && !view && !gone) {
+        // keep the PR rows this read missed, so one failed read does not look like the PR went away
+        // only while the old rows were built for this branch and PR, so a re-bind never shows the PR it moved away from
+        keptLinks.push(...old.links.filter((l) => l.pr?.repo === repo && old.branches?.[repo] === claim.branch && (l.pr.number === claim.pr || l.pr.stack.includes(claim.pr ?? -1))));
       }
     }
 
@@ -790,7 +816,7 @@ export function refreshTop(ws: string, deps: RefreshDeps = {}): TopCache {
   const titleNow = itemTitle ?? old.title;
 
   const cache: TopCache = {
-    links: deps.paused ? (old.links.length ? old.links : itemLinks) : itemLinks.length || links.length ? [...itemLinks, ...links] : old.links,
+    links: deps.paused ? (old.links.length ? old.links : itemLinks) : itemLinks.length || links.length ? [...itemLinks, ...links, ...keptLinks] : old.links,
     // while paused `merged` and `prsOpen` are the old ones, so they stay tied to the branches they were built for: a claim that moved meanwhile must still invalidate them (`claimedCache`)
     branches: deps.paused && old.branches ? old.branches : Object.fromEntries(claims.flatMap(([repo, c]) => (c.branch ? [[repo, c.branch] as const] : []))),
     at: Date.now(),

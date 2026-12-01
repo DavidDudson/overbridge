@@ -1,6 +1,7 @@
 import { Action, Keyset, legendOf } from "./keys";
 import type { Summary, Tally } from "./history";
-import { activeMs, checkTotals, type CommandRow, cycleLines, duration, extraLines, formatTokens, pct, percent, pressureLines, prLines, tokenLines, topGroups, topSkillTokens } from "./history-report";
+import type { StageTally } from "./stage-stats";
+import { activeMs, checkTotals, type CommandRow, cycleLines, stageTableLines, duration, extraLines, formatTokens, pct, percent, pressureLines, prLines, tokenLines, topGroups, topSkillTokens } from "./history-report";
 import type { CheckPressure } from "./check-pressure";
 import type { IdleWorkspace } from "./idle-workspaces";
 import { formatUsd } from "./prices";
@@ -10,8 +11,8 @@ import { bold, boxBottom, boxRow, boxTop, colorize, dim, fit, inverse } from "./
 /** Rows a list view's frame uses besides its body. */
 export const VIEW_CHROME = 7;
 
-/** The workspace table has one detail row more than the other views (the waits, apart from tokens). */
-export const SESSIONS_CHROME = VIEW_CHROME + 2;
+/** The workspace table has more detail rows than the other views: the waits apart from tokens, and the stages. */
+export const SESSIONS_CHROME = VIEW_CHROME + 3;
 
 /** Rows the dashboard frame uses besides its body: top border, legend, bottom border. */
 const DASHBOARD_CHROME = 3;
@@ -50,6 +51,7 @@ export interface DashboardExtra {
   pressure?: CheckPressure;
   idle?: readonly IdleWorkspace[];
   idleDays?: number;
+  stages?: readonly StageTally[];
 }
 
 export function dashboardLines(s: Summary, workspaces: number, commands: readonly CommandRow[], extra: DashboardExtra = {}): string[] {
@@ -57,7 +59,10 @@ export function dashboardLines(s: Summary, workspaces: number, commands: readonl
   const checks = checkTotals(s);
   const lines: string[] = [];
 
-  if (s.turns === 0 && s.sessions === 0 && s.toolMs === 0 && checks.count === 0 && commands.length === 0) return [dim("no history yet: it fills as Claude and checks run")];
+  // a window can hold only waiting, such as a PR in review, which still shows as stage time
+  if (s.turns === 0 && s.sessions === 0 && s.toolMs === 0 && checks.count === 0 && commands.length === 0 && !extra.stages?.length) {
+    return [dim("no history yet: it fills as Claude and checks run")];
+  }
 
   lines.push(section("Totals"));
   lines.push(`  ${workspaces} workspace${workspaces === 1 ? "" : "s"} · ${s.sessions} session start${s.sessions === 1 ? "" : "s"} · ${s.turns} turn${s.turns === 1 ? "" : "s"} · ${duration(s.turnMs)} in turns · ${checks.count} check run${checks.count === 1 ? "" : "s"} (${duration(checks.ms)})`);
@@ -134,6 +139,16 @@ export function dashboardLines(s: Summary, workspaces: number, commands: readonl
     lines.push(section("Skills"));
 
     for (const [name, t] of skills.sort(([, a], [, b]) => b.count - a.count).slice(0, 8)) lines.push(`  ${name.slice(0, 32).padEnd(32)} ${String(t.count).padStart(4)}×`);
+  }
+
+  if (extra.stages?.length) {
+    lines.push("");
+    lines.push(section("Time per stage"));
+    lines.push(dim(`  ${"stage".padEnd(13)} ${"in".padStart(4)}      ${"wall".padStart(7)} ${"share".padStart(5)}  turns, turn time, tokens, cost, checks, waiting on others`));
+
+    for (const l of stageTableLines(extra.stages)) {
+      lines.push(`  ${l}`);
+    }
   }
 
   if (extra.prs?.length) {

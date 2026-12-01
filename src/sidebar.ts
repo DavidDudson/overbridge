@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { readPhase } from "./task-status";
 import { type BarCell, barCells, barText, groupReached, type Progress, StageGroup, workspaceProgress } from "./progress";
 import { readLocalFacts } from "./progress-facts";
+import { createStageTracker } from "./stage-track";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
 import { DiffSeed, ensureAgentPane, seedDiffPane } from "./agent-keep";
 import { iceboxHint } from "./icebox-suggest";
@@ -166,6 +167,9 @@ const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge
   return entry;
 };
 
+/** Records each workspace's moves between stages in its history, for the perf tab and the stats export. */
+const stageTracker = createStageTracker();
+
 /** A top cache older than this dims its card: the PR and title data on it may be out of date. */
 export const STALE_CACHE_MS = 15 * 60_000;
 
@@ -186,12 +190,13 @@ function guardedEntry(tab: string, section: Section, build: () => Entry, label =
 
 /** The stacks in `cache`: each claimed stacked PR's layers, bottom first. */
 const stacksOf = (cache: Pick<TopCache, "links">): NonNullable<Entry["stacks"]> =>
-  cache.links.flatMap((l) => (l.pr && l.pr.stack.length > 1 && l.pr.claimed !== false ? [{ prs: l.pr.stack, current: l.pr.number, reached: layerGlyphs(cache, l.pr.stack) }] : []));
+  cache.links.flatMap((l) => (l.pr && l.pr.stack.length > 1 && l.pr.claimed !== false ? [{ prs: l.pr.stack, current: l.pr.number, reached: layerGlyphs(cache, l.pr.repo, l.pr.stack) }] : []));
 
 /** One glyph per stack layer for the group its PR has reached: local ◔, remote ◑, people ◕, land ●. A layer with no link shows none. */
-function layerGlyphs(cache: Pick<TopCache, "links">, prs: readonly number[]): Record<number, GroupGlyph> {
+function layerGlyphs(cache: Pick<TopCache, "links">, repo: string, prs: readonly number[]): Record<number, GroupGlyph> {
   return Object.fromEntries(prs.flatMap((n) => {
-    const link = cache.links.find((l) => l.pr?.number === n);
+    // PR numbers repeat across repos, so a layer matches on both
+    const link = cache.links.find((l) => l.pr?.repo === repo && l.pr.number === n);
 
     return link?.pr ? [[n, GROUP_GLYPH[groupReached({ ...link, pr: link.pr })]]] : [];
   }));
@@ -242,6 +247,7 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
 
   if (progress) {
     card.progress = progress;
+    stageTracker.note(ws, progress);
   }
 
   if (stacks.length) card.stacks = stacks;
@@ -666,8 +672,11 @@ function paintStatus(line: string, status: StatusLine): string {
   const barFrom = barAt === undefined || leadFrom < 0 ? -1 : leadFrom + barAt;
 
   const colorAt = (i: number): Color => {
-    if (bar && barFrom >= 0 && i >= barFrom && i < barFrom + bar.length) {
-      return bar[i - barFrom]!.color;
+    // fitting can cut the bar short, so a cell is coloured only while its glyph is still on the line
+    const cell = bar && barFrom >= 0 && i >= barFrom ? bar[i - barFrom] : undefined;
+
+    if (cell && chars[i] === cell.glyph) {
+      return cell.color;
     }
 
     return tint && tintFrom >= 0 && i >= tintFrom && i < tintFrom + [...tint.text].length ? tint.color : status.color;

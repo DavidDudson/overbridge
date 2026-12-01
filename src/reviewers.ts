@@ -128,7 +128,7 @@ export const REVIEWER_LOOK: Record<ReviewerState, { icon: string; color: "green"
 export const reviewerLabel = (r: ReviewerStatus) => `${REVIEWER_LOOK[r.state].icon} ${r.name}${r.detail ? ` ${r.detail}` : ""}`;
 
 /** The first comment's author on each review thread, and whether the thread is resolved: what the unresolved count reads. */
-const THREADS_QUERY = "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}}}}";
+const THREADS_QUERY = "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}}}}";
 
 /** The `gh api graphql` command listing a PR's review threads, or undefined when `url` is not a GitHub PR URL. */
 export function threadsCommand(url: string): string[] | undefined {
@@ -182,10 +182,13 @@ export const threadCounts = (threads: ThreadNodes): ThreadCounts => ({
 
 const threadNodes = (out: string | undefined): ThreadNodes => JSON.parse(out ?? "")?.data?.repository?.pullRequest?.reviewThreads?.nodes ?? [];
 
-/** `threadCounts` from `threadsCommand`'s output; undefined when it cannot be read. */
-export function parseThreads(out: string | undefined): ThreadCounts | undefined {
+/** `threadCounts` from `threadsCommand`'s output; undefined when it cannot be read. A list cut short at 100 threads leaves `human` unknown, since the rest may hold people's threads. */
+export function parseThreads(out: string | undefined): (Omit<ThreadCounts, "human"> & { human?: number }) | undefined {
   try {
-    return threadCounts(threadNodes(out));
+    const counts = threadCounts(threadNodes(out));
+    const more = JSON.parse(out ?? "")?.data?.repository?.pullRequest?.reviewThreads?.pageInfo?.hasNextPage === true;
+
+    return more ? { unresolved: counts.unresolved } : counts;
   } catch {
     return undefined;
   }
