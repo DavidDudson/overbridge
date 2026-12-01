@@ -317,7 +317,16 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
  return i < 0 ? order.length : i; };
 
   const watched = watchedOf(state);
-  const sectionOf = (ws: string) => (workspaces[ws]?.review ? Section.Reviews : watched.has(ws) ? Section.Watching : Section.Workspaces);
+
+  const sectionOf = (ws: string) => {
+    try {
+      return workspaces[ws]?.review ? Section.Reviews : watched.has(ws) ? Section.Watching : Section.Workspaces;
+    } catch {
+      // a card whose state cannot be read stays in the main list, where its fault card shows
+      return Section.Workspaces;
+    }
+  };
+
   const ordered = names.toSorted((a, b) => rank(a) - rank(b));
 
   return [
