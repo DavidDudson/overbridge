@@ -38,35 +38,36 @@ describe("sidebar on screen", () => {
   test("a rounded frame with a padded two-line card per workspace; the current card is inverse", () => {
     const s = draw(1, 0, 16, 34);
     expect(s.line(0)).toMatch(/^╭─ Workspaces · 2 need you ─+╮$/);
-    expect(s.line(1)).toMatch(/^│ ⌥1 ● 12 Add dark mode +│$/);
-    expect(s.line(2)).toMatch(/^│ +working +│$/);
-    expect(s.line(3)).toMatch(/^│ ⌥2 \? ws2 +│$/);
-    expect(s.line(4)).toMatch(/^│ +needs input +│$/);
-    expect(s.inverseRows()).toEqual([3, 4]);
+    expect(s.line(1)).toMatch(/^│ ── ⚙ Working ─+ │$/);
+    expect(s.line(2)).toMatch(/^│ ⌥1 ● 12 Add dark mode +│$/);
+    expect(s.line(3)).toMatch(/^│ +working +│$/);
+    expect(s.line(5)).toMatch(/^│ ⌥2 \? ws2 +│$/);
+    expect(s.line(6)).toMatch(/^│ +needs input +│$/);
+    expect(s.inverseRows()).toEqual([5, 6]);
     expect(s.line(15)).toMatch(/^╰─+╯$/);
   });
 
   test("a stacked card shows its layers under the status line", () => {
     const items = [{ ...entry("ws1", "●", "12 Add dark mode"), state: "busy" as const, stacks: [{ prs: [11, 12, 13], current: 12 }] }, entry("ws2", "·")];
     const s = draw(0, 0, 16, 34, items);
-    expect(s.line(2)).toMatch(/^│ +working +│$/);
-    expect(s.line(3)).toMatch(/^│ +stack 11·\[12\]·13 +│$/);
-    expect(s.line(4)).toMatch(/^│ ⌥2 /);
+    expect(s.line(3)).toMatch(/^│ +working +│$/);
+    expect(s.line(4)).toMatch(/^│ +stack 11·\[12\]·13 +│$/);
+    expect(s.line(6)).toMatch(/^│ ⌥2 /);
   });
 
   test("long labels wrap under their text inside the padding, never over the border", () => {
     const s = draw(3, 3, 20, 24);
-    expect(s.line(1)).toBe("│ ⌥4 ✔ 7 Fix the login │");
-    expect(s.line(2)).toBe("│      redirect loop   │");
-    expect(s.line(3)).toMatch(/^│ +finished +│$/);
+    expect(s.line(2)).toBe("│ ⌥4 ✔ 7 Fix the login │");
+    expect(s.line(3)).toBe("│      redirect loop   │");
+    expect(s.line(4)).toMatch(/^│ +finished +│$/);
 
     for (let y = 0; y < 20; y++) expect(s.line(y).length).toBeLessThanOrEqual(24);
   });
 
   test("a scrolled window starts at the offset", () => {
-    const s = draw(3, 2, 10, 30);
-    expect(s.line(1)).toContain("⌥3 · ws3");
-    expect(s.line(3)).toContain("⌥4 ✔");
+    const s = draw(3, 2, 14, 30);
+    expect(s.line(2)).toContain("⌥3 · ws3");
+    expect(s.line(5)).toContain("⌥4 ✔");
   });
 
   test("a shorter list leaves no cards behind from a longer one", () => {

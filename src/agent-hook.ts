@@ -2,12 +2,12 @@ import { mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writ
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { snapshotTurn } from "./turn-snapshot";
-import { type AgentState, agentStatePath, TOOL_NAME, CONTINUING_END_REASONS, clearSubagent, clearSubagents, markSubagent, readAgentState, recordTurn } from "./agent-state";
+import { type AgentState, agentStatePath, clearTooling, isCheckCommand, markTooling, TOOL_NAME, CONTINUING_END_REASONS, clearSubagent, clearSubagents, markSubagent, readAgentState, recordTurn } from "./agent-state";
 import { AgentKind } from "./agent-kind";
 import { ASK_TOOL_REASON, endedOnQuestion, readTail } from "./ask-rule";
 import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
 import { backgroundShells } from "./bg-tasks";
-import { isJsonObject, numberField, parseJson } from "./json";
+import { isJsonObject, numberField, parseJson, stringField } from "./json";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
 import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
@@ -51,6 +51,7 @@ type HookInput = HookPayload & {
   message?: string;
   agent_id?: string;
   prompt?: string;
+  tool_use_id?: string;
 };
 
 /**
@@ -312,6 +313,18 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
 
     // after the compact restart above: a Stop the hook blocks does not end the turn
     recordHistory(ws, input);
+
+    try {
+      // the sidebar says `tooling` while a Bash command other than a check runs
+      if (event === "PreToolUse") {
+        const command = stringField(input.tool_input ?? {}, "command");
+
+        if (input.tool_name === "Bash" && command !== undefined && !isCheckCommand(command)) markTooling(meta, ws, input.tool_use_id);
+      } else if (["UserPromptSubmit", "Stop", "SessionEnd"].includes(event)) clearTooling(meta, ws);
+      else if (["PostToolUse", "PostToolUseFailure"].includes(event) && input.tool_name === "Bash") clearTooling(meta, ws, input.tool_use_id ?? "");
+    } catch {
+      // best effort
+    }
 
     try {
       recordTurn(meta, ws, event, input.tool_name, input.source);

@@ -91,7 +91,7 @@ describe("orchestration frame", () => {
   test("the current entry is inverse in either frame", () => {
     expect(renderSidebar(withRoot, 0, 0, 20, 30, undefined, 0)[1]).toContain("\x1b[7m");
     expect(renderSidebar(withRoot, 1, 0, 20, 30, undefined, 0)[1]).not.toContain("\x1b[7m");
-    expect(renderSidebar(withRoot, 1, 0, 20, 30, undefined, 0)[5]).toContain("\x1b[7m");
+    expect(renderSidebar(withRoot, 1, 0, 20, 30, undefined, 0)[6]).toContain("\x1b[7m");
   });
 
   test("no orchestration entries, no frame", () => {
@@ -638,12 +638,12 @@ describe("check queue rows", () => {
 
   test("nothing when the queue is empty", () => {
     expect(queueRows({ running: [], waiting: [] }, 30, 0)).toEqual([]);
-    expect(plain(queueRows({ running: [t("67", { runPid: 9, runningSinceMs: 0 })], waiting: [t("68"), t("68")] }, 60, 5_000, new Map([["67", 40_000], ["68", 100_000]])))).toEqual(["checks: 1 running · 2 waiting", "▶ 67 5s ~40s just test", "⧗ 68 ~1m40s"]);
+    expect(plain(queueRows({ running: [t("67", { runPid: 9, runningSinceMs: 0 })], waiting: [t("68"), t("68")] }, 60, 5_000, new Map([["67", 40_000], ["68", 100_000]])))).toEqual(["checks: 1 running · 2 waiting", "▶ 67 5s ~40s", "⧗ 68 ~1m40s"]);
   });
 
   test("the running command with its time, then who waits", () => {
     const rows = queueRows({ running: [t("67", { runPid: 9, runningSinceMs: 0 })], waiting: [t("68"), t("70")] }, 40, 83_000);
-    expect(plain(rows)).toEqual(["checks: 1 running · 2 waiting", "▶ 67 1m23s just test", "⧗ 68 70"]);
+    expect(plain(rows)).toEqual(["checks: 1 running · 2 waiting", "▶ 67 1m23s", "⧗ 68 70"]);
   });
 
   test("only waiting checks still get the summary", () => {
@@ -652,14 +652,14 @@ describe("check queue rows", () => {
 
   test("a row for each running command", () => {
     const running = [t("67", { runPid: 9, runningSinceMs: 0 }), t("68", { runPid: 10, runningSinceMs: 60_000, command: "just lint" })];
-    expect(plain(queueRows({ running, waiting: [t("70")] }, 40, 83_000))).toEqual(["checks: 2 running · 1 waiting", "▶ 67 1m23s just test", "▶ 68 23s just lint", "⧗ 70"]);
+    expect(plain(queueRows({ running, waiting: [t("70")] }, 40, 83_000))).toEqual(["checks: 2 running · 1 waiting", "▶ 67 1m23s", "▶ 68 23s", "⧗ 70"]);
   });
 
   test("the rows take space from the list, so the frame keeps its height", () => {
     const queue = queueRows({ running: [t("67", { runPid: 9, runningSinceMs: 0 })], waiting: [t("68")] }, 26, 5_000);
     const rows = renderSidebar(list, 0, 0, 20, 30, undefined, 0, "", queue);
     expect(rows).toHaveLength(20);
-    expect(rows.join("\n")).toContain("▶ 67 5s just test");
+    expect(rows.join("\n")).toContain("▶ 67 5s");
     expect(rows.findIndex((r) => r.includes("▶"))).toBeGreaterThan(rows.findIndex((r) => r.includes("├")));
   });
 });

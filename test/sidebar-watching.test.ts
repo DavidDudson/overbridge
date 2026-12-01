@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Finish } from "../src/finish";
-import { type Entry, entryHeights, renderSidebar, Section, sortEntries, STALLED_GLYPH, startsWatching, wantsYou, WATCHING_GLYPH, watchRows, withFinish, workspacesTitle } from "../src/sidebar";
+import { type Entry, entryHeights, renderSidebar, Section, sortEntries, STALLED_GLYPH, startsLane, wantsYou, WATCHING_GLYPH, watchRows, withFinish, workspacesTitle } from "../src/sidebar";
 import type { State } from "../src/state";
 
 const card = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "✅", label: tab, ...over });
@@ -39,21 +39,22 @@ describe("finish verdicts on cards", () => {
 describe("the Watching group", () => {
   const list = [card("@root", { section: Section.Orchestration }), card("b"), card("w2", { section: Section.Watching }), card("a"), card("w1", { section: Section.Watching })];
 
-  test("sorting keeps watched workspaces after the rest", () => {
-    expect(sortEntries(list, "alpha").map((e) => e.tab)).toEqual(["@root", "a", "b", "w1", "w2"]);
+  test("sorting puts watched workspaces in their own lane, ahead of the stopped ones", () => {
+    expect(sortEntries(list, "alpha").map((e) => e.tab)).toEqual(["@root", "w1", "w2", "a", "b"]);
   });
 
-  test("the first watched card carries a header row, in its height and on screen", () => {
+  test("the first card of each lane carries a header row, in its height and on screen", () => {
     const sorted = sortEntries(list, "alpha");
-    expect(sorted.map((_, i) => startsWatching(sorted, i))).toEqual([false, false, false, true, false]);
+    expect(sorted.map((_, i) => startsLane(sorted, i))).toEqual([false, true, false, true, false]);
     const heights = entryHeights(sorted, 30);
-    expect(heights[3]).toBe(heights[4]! + 1);
+    expect(heights[1]).toBe(heights[2]! + 1);
     const rows = plain(renderSidebar(sorted, 0, 0, 30, 30, undefined, 0));
     const header = rows.findIndex((r) => r.includes(`${WATCHING_GLYPH} Watching`));
     const b = rows.findIndex((r) => /\s✅ b\s/.test(r));
 
     expect(b).toBeGreaterThanOrEqual(0);
-    expect(header).toBeGreaterThan(b);
+    expect(header).toBeGreaterThanOrEqual(0);
+    expect(header).toBeLessThan(b);
     expect(rows[header + 1]).toContain("w1");
   });
 

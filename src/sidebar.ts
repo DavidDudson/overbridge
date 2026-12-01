@@ -5,7 +5,7 @@ import { readPhase } from "./task-status";
 import { type BarCell, barCells, barText, groupReached, type Progress, StageGroup, workspaceProgress } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { createStageTracker } from "./stage-track";
-import { ATTENTION, type AgentState, glyphFor, readAgentDetail, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
+import { ATTENTION, type AgentState, glyphFor, readAgentDetail, readTooling, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
 import { DiffSeed, ensureAgentPane, seedDiffPane } from "./agent-keep";
 import { iceboxHint } from "./icebox-suggest";
 import { type SidebarLayout, sidebarLayout } from "./config";
@@ -100,6 +100,18 @@ export const Section = { Orchestration: "orchestration", Workspaces: "workspaces
 
 export type Section = (typeof Section)[keyof typeof Section];
 
+/** The divided groups of the Workspaces frame, top to bottom. */
+export const Lane = { Waiting: "waiting", Checking: "checking", Watching: "watching", Working: "working", NeedsYou: "needs you", Stopped: "stopped", Reviews: "reviews" } as const;
+
+export type Lane = (typeof Lane)[keyof typeof Lane];
+
+const LANE_ORDER: readonly Lane[] = [Lane.Waiting, Lane.Checking, Lane.Watching, Lane.Working, Lane.NeedsYou, Lane.Stopped, Lane.Reviews];
+
+/** The glyph of a workspace whose checks wait in the queue. */
+export const WAITING_GLYPH = "⏳";
+
+const LANE_GLYPH: Record<Lane, string> = { [Lane.Waiting]: WAITING_GLYPH, [Lane.Checking]: "▶", [Lane.Watching]: "👁", [Lane.Working]: "⚙", [Lane.NeedsYou]: "✋", [Lane.Stopped]: "■", [Lane.Reviews]: "◎" };
+
 export interface Entry {
   /** The tmux tab name: a workspace, or an orchestration tab such as `@root`. */
   tab: string;
@@ -147,6 +159,10 @@ export interface Entry {
   priorityIcon?: string;
   /** Its class rose, but processes started under the old class keep their nice until they restart. */
   priorityStuck?: boolean;
+  /** How many of its checks run and wait in the queue. */
+  checks?: { running: number; waiting: number };
+  /** The agent is running a command that is not a check. */
+  tooling?: boolean;
 }
 
 export { cardLabel, sidebarLabel, stripConventional } from "./top";
@@ -283,6 +299,8 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
 
   if (readPriorityReportCached().workspaces[ws]?.stuck) card.priorityStuck = true;
 
+  if (entry.state === "busy" && readTooling(ws)) card.tooling = true;
+
   return card;
 }
 
@@ -350,11 +368,22 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
   return [
     ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => entryFor(t.tab, Section.Orchestration, t.label, readBadge(t.tab, { state, queue })), t.label)),
     // watched workspaces follow the rest, under their own Watching header
-    ...[...ordered.filter((ws) => sectionOf(ws) === Section.Workspaces), ...ordered.filter((ws) => sectionOf(ws) === Section.Reviews), ...ordered.filter((ws) => sectionOf(ws) === Section.Watching)].map((ws) =>
-      guardedEntry(ws, sectionOf(ws), () => workspaceEntry(ws, workspaces[ws]!, sectionOf(ws))),
-    ),
+    ...[...ordered.filter((ws) => sectionOf(ws) === Section.Workspaces), ...ordered.filter((ws) => sectionOf(ws) === Section.Reviews), ...ordered.filter((ws) => sectionOf(ws) === Section.Watching)].map((ws) => {
+      const e = guardedEntry(ws, sectionOf(ws), () => workspaceEntry(ws, workspaces[ws]!, sectionOf(ws)));
+      const checks = checksOf(queue, ws);
+
+      return checks ? { ...e, checks } : e;
+    }),
   ];
 }
+
+/** How many of `ws`'s checks run and wait; undefined for none. */
+export const checksOf = (queue: QueueView | undefined, ws: string): Entry["checks"] => {
+  const running = queue?.running.filter((t) => t.ws === ws).length ?? 0;
+  const waiting = queue?.waiting.filter((t) => t.ws === ws).length ?? 0;
+
+  return running || waiting ? { running, waiting } : undefined;
+};
 
 /** A watch entry in a state file of any shape: the sidebar never lets one bad entry cost the list. */
 const watchedOf = (state: State): Set<string> => {
@@ -373,6 +402,27 @@ export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section">): boolea
   return e.state !== "done" || (e.section !== Section.Watching && e.finish !== Finish.Finished);
 };
 
+/** The group `e` sits in; undefined for an orchestration tab. Needs-you wins, then its checks, then watching, working, stopped. */
+export function laneOf(e: LaneFacts): Lane | undefined {
+  if (e.section === Section.Orchestration) return undefined;
+
+  // a review environment is no workspace of the user's: it keeps its own group
+  if (e.section === Section.Reviews) return Lane.Reviews;
+
+  if (e.fault || e.error || e.blocked || e.unsaved || wantsYou(e)) return Lane.NeedsYou;
+
+  if (e.checks?.running) return Lane.Checking;
+
+  if (e.checks?.waiting) return Lane.Waiting;
+
+  if (e.section === Section.Watching) return Lane.Watching;
+
+  return e.state === "busy" ? Lane.Working : Lane.Stopped;
+}
+
+/** `e` with the hourglass while its checks wait. */
+export const withWaitingGlyph = (e: Entry): Entry => (laneOf(e) === Lane.Waiting ? { ...e, glyph: WAITING_GLYPH } : e);
+
 /** Where a state sorts by status: the agents that want you first, then busy, then the rest. */
 const statusRank = (e: Entry): number => {
   if (e.fault || e.error) return 0;
@@ -386,14 +436,14 @@ const statusRank = (e: Entry): number => {
 export function sortEntries(list: Entry[], mode: SortMode): Entry[] {
   const pinned = list.filter((e) => e.section === Section.Orchestration);
 
-  const sorted = (section: Section) =>
+  const sorted = (lane: Lane) =>
     sortBy(
-      list.filter((e) => e.section === section),
+      list.filter((e) => laneOf(e) === lane),
       mode,
       (e) => ({ name: e.tab, rank: statusRank(e), since: e.since }),
     );
 
-  return [...pinned, ...sorted(Section.Workspaces), ...sorted(Section.Reviews), ...sorted(Section.Watching)];
+  return [...pinned, ...LANE_ORDER.flatMap(sorted)];
 }
 
 /** How many leading entries sit in the Orchestration frame, which never scrolls. */
@@ -497,6 +547,12 @@ function statusFor(e: Entry): StatusLine | undefined {
 
   if (e.priorityStuck && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return PRIORITY_STUCK_TEXT;
 
+  const lane = laneOf(e);
+
+  if (lane === Lane.Checking) return withTask({ text: `checking${e.checks!.running > 1 ? ` ${e.checks!.running}` : ""}`, color: "blue" }, e);
+
+  if (lane === Lane.Waiting) return withTask({ text: `waiting ${e.checks!.waiting}`, color: "grey" }, e);
+
   if (e.section === Section.Watching && isResting(e.state)) {
     return withTask({ text: "watching", color: "cyan" }, e);
   }
@@ -547,7 +603,7 @@ export function stateText(e: Entry, now = Date.now()): StatusLine {
 
   if (!state) return { text: "", color: "grey" };
   const base = STATE_TEXT[state];
-  const head = state === "bg" && e.agents ? `finished · ${plural(e.agents, "task")} running` : base.text;
+  const head = state === "bg" && e.agents ? `finished · ${plural(e.agents, "task")} running` : state === "busy" && e.tooling ? "tooling" : base.text;
   const ms = e.since === undefined ? undefined : now - e.since;
   const timed = ms !== undefined && TIMED.has(state) && (state === "busy" || ms >= 60_000) ? ` ${durationText(ms, { seconds: state === "busy" })}` : "";
   const tool = state === "waiting" && e.tool ? ` · ${e.tool}` : "";
@@ -627,21 +683,26 @@ export const entryHeight = (e: Entry, index: number, inner: number, view: CardVi
   return titleRows(e, index, inner).length + (plan.status ? 1 : 0) + (plan.stacks ? (e.stacks?.length ?? 0) + (e.receipt ? 1 : 0) : 0);
 };
 
-/** Whether entry `i` is the first watched one, which the Watching header row sits above. */
-export const startsWatching = (list: readonly Pick<Entry, "section">[], i: number): boolean => list[i]?.section === Section.Watching && list[i - 1]?.section !== Section.Watching;
+/** The entry fields that decide a lane. */
+type LaneFacts = Pick<Entry, "state" | "finish" | "section" | "fault" | "error" | "blocked" | "unsaved" | "checks">;
 
-/** The header row above the first watched workspace. */
-export const watchingHeader = (inner: number): string => dim(fit(`── ${WATCHING_GLYPH} Watching ${"─".repeat(inner)}`, inner));
+/** Whether entry `i` is the first of its lane, which the lane's header row sits above. */
+export const startsLane = (list: readonly LaneFacts[], i: number): boolean => {
+  const lane = laneOf(list[i]!);
 
-/** Whether entry `i` is the first review environment, which the Reviews header row sits above. */
-export const startsReviews = (list: readonly Pick<Entry, "section">[], i: number): boolean => list[i]?.section === Section.Reviews && list[i - 1]?.section !== Section.Reviews;
+  return lane !== undefined && (i === 0 || laneOf(list[i - 1]!) !== lane);
+};
 
-/** The header above the review environments. */
-export const reviewsHeader = (inner: number): string => dim(fit(`── Reviews ${"─".repeat(inner)}`, inner));
+/** The header row above the first workspace of `lane`. */
+export const laneHeader = (lane: Lane, inner: number): string => {
+  const head = `── ${LANE_GLYPH[lane]} ${lane[0]!.toUpperCase()}${lane.slice(1)} `;
 
-/** Row heights for the whole list in a pane `width` columns wide; the first watched or review entry carries its section header. */
+  return dim(fit(head + "─".repeat(Math.max(0, inner - textWidth(head))), inner));
+};
+
+/** Row heights for the whole list in a pane `width` columns wide; the first entry of each lane carries its header. */
 export const entryHeights = (list: Entry[], width: number, view: CardView = {}) =>
-  list.map((e, i) => entryHeight(e, i, Math.max(1, width - 4), view) + (startsWatching(list, i) || startsReviews(list, i) ? 1 : 0));
+  list.map((e, i) => entryHeight(e, i, Math.max(1, width - 4), view) + (startsLane(list, i) ? 1 : 0));
 
 /** The expanded card: the whole title, the state, the PR and CI rows and the last tool calls. */
 function expandedLines(e: Entry, index: number, selected: boolean, inner: number, view: CardView): string[] {
@@ -791,7 +852,7 @@ export function queueRows(queue: { running: Ticket[]; waiting: Ticket[] }, inner
     return ms === undefined ? "" : ` ~${formatDuration(ms)}`;
   };
 
-  const running = queue.running.map((t) => colorize(fit(`▶ ${t.ws} ${elapsed(t.runningSinceMs ?? now, now)}${done(t.ws)} ${t.command}`, inner), "blue"));
+  const running = queue.running.map((t) => colorize(fit(`▶ ${t.ws} ${elapsed(t.runningSinceMs ?? now, now)}${done(t.ws)}`, inner), "blue"));
   const waitingWs = [...new Set(queue.waiting.map((t) => t.ws))];
   const waiting = queue.waiting.length ? [dim(fit(`⧗ ${waitingWs.map((ws) => `${ws}${done(ws)}`).join(" ")}`, inner))] : [];
 
@@ -931,8 +992,10 @@ export function gather(readers: SidebarReaders, inner: number, last: Model): Mod
   const list = listed.map((raw) => {
     const e = withFinish(raw, finished.get(raw.tab));
     const fault = reaped.faults.get(e.tab);
+    const flagged = fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e;
 
-    return fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e;
+    // the hourglass goes on last: a card the reaper moved to Needs you keeps its own glyph
+    return withWaitingGlyph(flagged);
   });
 
   const status = attempt("status rows", () => readers.status(state, inner, queue), []);
@@ -958,7 +1021,7 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
   const pinned = pinnedCount(list);
 
   const cards = (from: number, to: number) =>
-    list.slice(from, to).flatMap((e, i) => [...(startsWatching(list, from + i) ? [watchingHeader(inner)] : []), ...(startsReviews(list, from + i) ? [reviewsHeader(inner)] : []), ...entryLines(e, from + i, from + i === current, inner, view)]);
+    list.slice(from, to).flatMap((e, i) => [...(startsLane(list, from + i) ? [laneHeader(laneOf(e)!, inner)] : []), ...entryLines(e, from + i, from + i === current, inner, view)]);
 
   const pinnedFrame = pinned ? [boxTop("Orchestration", width), ...cards(0, pinned).map(boxRow), boxBottom(width)] : [];
   const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - queue.length);

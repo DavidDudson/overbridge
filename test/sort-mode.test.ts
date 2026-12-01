@@ -18,9 +18,9 @@ describe("sort mode", () => {
       expect(sortBy(same, mode, (x) => ({ name: x.n, rank: 0, since: undefined })).map((x) => x.n)).toEqual(["a", "b", "c"]);
     }
   });
-  test("review environments sit after workspaces and before watched ones", () => {
+  test("review environments get their own group, after the workspace groups", () => {
     const list = [card("w", { section: Section.Watching }), card("r", { section: Section.Reviews }), card("a")];
-    expect(names(sortEntries(list, "alpha"))).toEqual(["a", "r", "w"]);
+    expect(names(sortEntries(list, "alpha"))).toEqual(["w", "a", "r"]);
   });
   test("names sort naturally", () => {
     expect(names(sortEntries([card("ws10"), card("ws2"), card("ws1")], "alpha"))).toEqual(["ws1", "ws2", "ws10"]);
@@ -53,13 +53,13 @@ describe("sidebar order", () => {
     for (const mode of SORT_MODES) expect(sortEntries(list, mode)[0]!.tab).toBe("@root");
   });
   test("alphabetical", () => {
-    expect(names(sortEntries(list, "alpha"))).toEqual(["@root", "amy", "bob", "cat", "dan", "zed"]);
+    expect(names(sortEntries(list, "alpha"))).toEqual(["@root", "zed", "bob", "cat", "amy", "dan"]);
   });
-  test("status: faults, then agents that want you, then busy, then the rest", () => {
-    expect(names(sortEntries(list, "status"))).toEqual(["@root", "cat", "bob", "zed", "amy", "dan"]);
+  test("status: working first, then faults and agents that want you, then the stopped", () => {
+    expect(names(sortEntries(list, "status"))).toEqual(["@root", "zed", "cat", "bob", "amy", "dan"]);
   });
   test("age: longest in its state first, no time last", () => {
-    expect(names(sortEntries(list, "age"))).toEqual(["@root", "amy", "zed", "bob", "cat", "dan"]);
+    expect(names(sortEntries(list, "age"))).toEqual(["@root", "zed", "bob", "cat", "amy", "dan"]);
   });
   test("an entry with an error ranks with the faults", () => {
     expect(names(sortEntries([card("amy"), card("eve", { error: "x" })], "status"))).toEqual(["eve", "amy"]);

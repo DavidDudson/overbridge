@@ -72,6 +72,37 @@ export const agentStateFile = (ws: string) => agentStatePath(metaDir(), ws);
 
 export { pidAlive };
 
+/** A `tooling` marker older than this is a hook that never saw the command end. */
+const TOOLING_MAX_MS = 30 * 60_000;
+
+/** `<meta>/agent/<ws>.tooling/`: one empty file per running Bash call that is not a check, named by its tool call id. */
+export const toolingDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.tooling`);
+
+/** Marks Bash call `id` as running for `ws`; overlapping calls each keep their own mark. */
+export function markTooling(meta: string, ws: string, id = ""): void {
+  mkdirSync(toolingDir(meta, ws), { recursive: true });
+  writeFileSync(join(toolingDir(meta, ws), markerName(id)), "");
+}
+
+/** Clears the mark of call `id`, or every mark of `ws` when no id is given. */
+export function clearTooling(meta: string, ws: string, id?: string): void {
+  rmSync(id === undefined ? toolingDir(meta, ws) : join(toolingDir(meta, ws), markerName(id)), { recursive: true, force: true });
+}
+
+/** Whether `ws` has a non-check Bash call running right now. */
+export function readTooling(ws: string, now = Date.now()): boolean {
+  try {
+    const dir = toolingDir(metaDir(), ws);
+
+    return readdirSync(dir).some((f) => now - statSync(join(dir, f)).mtimeMs < TOOLING_MAX_MS);
+  } catch {
+    return false;
+  }
+}
+
+/** Whether a Bash `command` is a check run through the queue. */
+export const isCheckCommand = (command: string): boolean => /^\s*(?:\w+=\S*\s+)*overbridge\s+check\b/.test(command);
+
 /** A subagent marker older than this is a leak (its Stop never came) and no longer counts as running. */
 export const SUBAGENT_MAX_MS = 6 * 3600_000;
 
