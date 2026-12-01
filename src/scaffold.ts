@@ -6,7 +6,7 @@ import { ensureWsTmp, ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPla
 import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";
 import { type IdeConfig, ideFromEnv } from "./ide";
-import { loadRepoConfig, resolveConfig, rootConfigPath, rootMcpServers } from "./project-config";
+import { defaultAgentGate, loadRepoConfig, loadRootLayers, resolveConfig, rootConfigPath, rootMcpServers } from "./project-config";
 import { agentOf, getWorkspace, readState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { scaffoldAgy } from "./agy";
@@ -105,6 +105,24 @@ function mcpServerSettings(ws: string): McpServerSettings {
   }
 }
 
+const agentGateWaitSeconds = () => {
+  try {
+    return loadRootLayers().agentGate.waitSeconds;
+  } catch {
+    return defaultAgentGate().waitSeconds;
+  }
+};
+
+/**
+ * The agent gate's hook, with the wait it may take: Claude reads the hook's timeout once, when the session starts, so
+ * the gate never waits past that even after `wait-seconds` changes. The timeout leaves room for the refusal.
+ */
+function agentGateHook() {
+  const waitSeconds = agentGateWaitSeconds();
+
+  return { type: "command", command: [...selfCommand(), "agent-gate", "--wait-seconds", String(waitSeconds)].map(shellQuote).join(" "), timeout: waitSeconds + 30 };
+}
+
 const hook = (sub: string) => ({ type: "command", command: [...selfCommand(), sub].map(shellQuote).join(" ") });
 
 /**
@@ -115,7 +133,7 @@ function agentStateHooks() {
   const state = [{ hooks: [hook("hook")] }];
 
   return {
-    PreToolUse: [{ matcher: "*", hooks: [hook("guard"), hook("hook")] }],
+    PreToolUse: [{ matcher: "*", hooks: [hook("guard"), hook("hook")] }, { matcher: "Agent|Task", hooks: [agentGateHook()] }],
     ...Object.fromEntries(["SessionStart", "UserPromptSubmit", "Notification", "PermissionRequest", "SubagentStart", "SubagentStop", "PreCompact", "Stop", "SessionEnd"].map((event) => [event, state])),
     PostToolUse: [{ matcher: "*", hooks: [hook("hook")] }],
     // a tool that fails never reaches PostToolUse, and its time would count as the model's

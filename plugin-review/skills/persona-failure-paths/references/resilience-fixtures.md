@@ -68,7 +68,7 @@ Then boot the app, toggle each preference, and submit a form.
 
 ## 9. Simulate a deploy and a stale chunk (RS-E1)
 
-1. Build and serve the app locally (`pnpm nx build <app>` then serve `dist`), and open it in a tab. Visit one route only.
+1. Build and serve the app locally (`overbridge check <repo> -- nx build <app>` then serve `dist`), and open it in a tab. Visit one route only.
 2. Change any source file and build again, so chunk hashes change. Delete the old hashed assets from the served folder (or serve only the new `dist`).
 3. In the old tab, navigate to a route you haven't visited. Expect one reload to the target URL, not a blank page or a dead click.
 4. Variant: DevTools > Network > Block request URL on one route chunk (`*/assets/EditConnection-*.js`) and navigate to it.

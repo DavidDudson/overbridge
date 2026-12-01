@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { DEFAULT_REQUIRE_CHECK, defaultAgentGate } from "../src/project-config";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,9 +73,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig() });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig() });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -86,13 +87,14 @@ describe("loadRootLayers", () => {
       repos: { app: { commands: { test: "bun test" } } },
       skillExtensions: [],
       personaDirs: [],
-      guard: { readPaths: [], deny: [] },
+      guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK },
       githubOrgs: [],
       checkClasses: DEFAULT_CLASSES,
       agent: "claude",
       agentRules: [],
       cpuPriority: true,
       reap: true,
+      agentGate: defaultAgentGate(),
       agentLaunch: {},
       prices: {},
       perf: { idleDays: 7, liveExport: true },
@@ -159,6 +161,17 @@ describe("loadRootLayers", () => {
     expect(loadRootLayers().cpuPriority).toBe(false);
     writeRoot("cpu-priority: sometimes\n");
     expect(thrown(() => loadRootLayers())).toContain("cpu-priority: expected true or false");
+  });
+
+  test("agent-gate takes false or its limits, and guard.require-check replaces the default list", () => {
+    writeRoot("agent-gate: false\n");
+    expect(loadRootLayers().agentGate.enabled).toBe(false);
+    writeRoot("agent-gate:\n  max-running: 3\n");
+    expect(loadRootLayers().agentGate).toEqual({ ...defaultAgentGate(), maxRunning: 3 });
+    writeRoot("agent-gate:\n  slots: 3\n");
+    expect(thrown(() => loadRootLayers())).toContain("agent-gate");
+    writeRoot("guard:\n  require-check: []\n");
+    expect(loadRootLayers().guard.requireCheck).toEqual([]);
   });
 
   test("a class may set its nice (1 to 19) and Darwin background", () => {

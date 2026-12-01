@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { agyToolDecision, fromAgy, UNREADABLE_TOOL } from "./agy-hook";
 import { recordHook } from "./agent-hook";
 import { AgentKind } from "./agent-kind";
+import { commandInvocations } from "./check-scope";
 import { checkOrchestrator } from "./guard-orchestrator";
 import { isJsonString, type JsonObject, stringField } from "./json";
 import { currentWorkspace, isInside, ORCHESTRATION_ENV, realPath, root } from "./paths";
@@ -174,6 +175,12 @@ function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope):
   if (ctx.agent === AgentKind.Agy) for (const [re, reason] of AGY_BASH_RULES) if (re.test(cmd)) return reason;
 
   for (const { pattern, reason } of ctx.extra?.deny ?? []) if (pattern.test(cmd)) return reason;
+  const unchecked = uncheckedTool(cmd, ctx.extra?.requireCheck ?? []);
+
+  if (unchecked) {
+    return `run ${unchecked} through \`overbridge check <repo> -- ${unchecked} ...\`, so it queues with every workspace's checks instead of loading the machine beside them`;
+  }
+
   const other = /--ws[=\s]+(\S+)/.exec(cmd);
 
   if (other && other[1] !== ctx.ws) return `workspace ${ctx.ws} cannot act on workspace ${other[1]}`;
@@ -183,6 +190,21 @@ function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope):
 
     if (foreign(abs)) return `${abs} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
   }
+}
+
+/**
+ * The first of `programs` that `cmd` runs directly: in command position, or unwrapped from a shell, a package runner
+ * (`npx`, `pnpm exec`, `bunx`, `yarn`), env assignments or a wrapper such as `timeout`. A command that goes through
+ * `overbridge check` runs only `overbridge`, so it never matches. Undefined when it runs none.
+ */
+export function uncheckedTool(cmd: string, programs: readonly string[]): string | undefined {
+  if (!programs.length) {
+    return undefined;
+  }
+
+  const run = new Set(commandInvocations(cmd).map((inv) => inv.program));
+
+  return programs.find((program) => run.has(program));
 }
 
 export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<number> {
