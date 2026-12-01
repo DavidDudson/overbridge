@@ -126,7 +126,9 @@ describe("shipped example", () => {
 describe("check-queue", () => {
   test("a repo file's timeout-seconds is ignored, so a branch can't raise the limit", () => {
     expect(parseConfig("check-queue:\n  timeout-seconds: 600\n", "f.yml").checkQueue.timeoutSeconds).toBe(120);
-    expect(resolveConfig({ "check-queue": { "timeout-seconds": 600 } }, "app", "f.yml", rootLayersFrom({ defaults: { "check-queue": { "timeout-seconds": 90 } } }, "config.yml")).checkQueue.timeoutSeconds).toBe(90);
+    const rootLimit = rootLayersFrom({ defaults: { "check-queue": { "timeout-seconds": 90 } } }, "config.yml");
+    expect(resolveConfig({ "check-queue": { "timeout-seconds": 600 } }, "app", "f.yml", rootLimit).checkQueue.timeoutSeconds).toBe(90);
+    expect(resolveConfig({ "check-queue": null }, "app", "f.yml", rootLimit).checkQueue.timeoutSeconds).toBe(90);
   });
 
   test("defaults apply and each key overrides its own value", () => {

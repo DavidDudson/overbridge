@@ -1500,8 +1500,12 @@ export function resolveConfig(
 /** Whether a repo file sets `check-queue.timeout-seconds`, which only the root config may set; loading ignores it. */
 export const setsRootOnlyTimeout = (raw: Json | undefined): boolean => isRecord(raw) && isRecord(raw["check-queue"]) && raw["check-queue"]["timeout-seconds"] !== undefined;
 
-/** `raw` without `check-queue.timeout-seconds`, so a repo file can never raise the root's limit. */
+/** `raw` without `check-queue.timeout-seconds`, so a repo file can never raise the root's limit. A `check-queue: null` goes too, since the overlay would drop the root's limit with it. */
 function withoutRootOnlyTimeout(raw: Json | undefined): Json | undefined {
+  if (isRecord(raw) && raw["check-queue"] === null) {
+    return Object.fromEntries(Object.entries(raw).filter(([key]) => key !== "check-queue"));
+  }
+
   if (!isRecord(raw) || !isRecord(raw["check-queue"])) {
     return raw;
   }
