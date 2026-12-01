@@ -175,6 +175,9 @@ Workspaces
   overbridge priority [apply] [--json]          each workspace's CPU priority (class, nice, Darwin background,
                                         processes still at an old nice); apply runs a pass now (the server
                                         runs one every 20 s)
+  overbridge reap [--dry-run]           end stray sessions (this root's panes in a session the live one does
+                                        not reach) and kill processes of gone workspaces; the server runs
+                                        one every minute
   overbridge whoami                             workspace for the current dir/session
   overbridge prereqs                            exit 1 unless the skills overbridge's skills depend on (gh-stack)
                                         are installed
@@ -518,6 +521,12 @@ async function main(argv: string[]): Promise<number> {
       }
 
       break;
+    }
+
+    case "reap": {
+      const { reapCommand } = await import("./reap");
+
+      return reapCommand(rest);
     }
 
     case "priority": {

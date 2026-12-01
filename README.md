@@ -1345,6 +1345,15 @@ still read `top/<ws>.json`, so the server is a faster writer, not a dependency f
 - `overbridge server status` shows uptime, the rate-limit state and, per key, hits, misses, whether a fetch is in flight and
   the last error (`--json` prints the raw `GET /status`). `overbridge server stop` lets the server finish what runs and
   exits (`--force` kills it); `overbridge server restart` stops it and starts a new one.
+- **One reachable server.** A server checks every 5 s that the pid file still names it and that `server.sock` is still
+  the socket it bound. When a racing start or a stop has taken either, no client can reach it, so it exits, and it
+  removes only the files that are still its own.
+- **Reap.** Every minute the server runs `overbridge reap`. It ends stray sessions: a zellij server still running this
+  root's panes after the session moved to tmux (or the reverse), or an older zellij server of the same name that an
+  upgrade left where the zellij CLI no longer finds it. It also kills the processes of workspaces that have no state
+  entry and no folder, such as an nx daemon or a language server that outlived its workspace. `overbridge up` runs the
+  same pass before it attaches. `overbridge reap --dry-run` lists what a pass would stop, and `reap.log` in the meta
+  folder records what passes stopped.
 - **Rate limit.** A `gh` failure that reads as a GitHub rate limit pauses every `gh` key until GitHub's reset time
   (read with `gh api rate_limit`, five minutes when it cannot be read). Paused keys serve what they hold and the top
   panel's message row says `GitHub rate limit reached: gh calls paused until …`. `status` shows the pause; `r` (a forced

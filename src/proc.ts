@@ -295,3 +295,125 @@ export function threadIds(pid: number): number[] {
     return [pid];
   }
 }
+
+/** A process with what a usage view needs: command line, CPU, memory, age, and the overbridge variables it started with. */
+export interface ProcInfo {
+  pid: number;
+  ppid: number;
+  /** The executable's name, without a path. */
+  comm: string;
+  /** The command line without the environment macOS appends to it. */
+  command: string;
+  /** CPU use as `ps` reports it (macOS: a decaying average); 0 where it is not reported (Linux `/proc`). */
+  cpuPercent: number;
+  /** CPU seconds used so far. */
+  cpuSeconds: number;
+  rssKb: number;
+  /** Seconds since the process started. */
+  elapsedSeconds: number;
+  /** The `names` variables the process has, by name. */
+  env: Readonly<Record<string, string>>;
+}
+
+/** The variables `listProcInfo` reads by default: which root and workspace a process belongs to. */
+export const PROC_ENV_NAMES: readonly string[] = ["OVERBRIDGE_ROOT", "OVERBRIDGE_NAME"];
+
+/** macOS appends `NAME=value` pairs after the arguments; the first upper-case `NAME=` word starts them. */
+const ENV_START = /\s[A-Z_][A-Z0-9_]*=/;
+
+/** `text` cut at the environment: a heuristic, since an argument that looks like `NAME=value` cuts it early. */
+export const withoutEnv = (text: string): string => {
+  const at = text.search(ENV_START);
+
+  return (at < 0 ? text : text.slice(0, at)).trim();
+};
+
+/** One line of `ps -AE -o pid=,ppid=,pcpu=,rss=,time=,etime=,command=`. */
+export function parseInfoPsLine(line: string, names: readonly string[] = PROC_ENV_NAMES): ProcInfo | undefined {
+  const m = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S.*)$/.exec(line);
+
+  if (!m) {
+    return undefined;
+  }
+
+  const cpuSeconds = parseCpuTime(m[5]!);
+  const elapsedSeconds = parseCpuTime(m[6]!.includes(":") ? m[6]! : `0:${m[6]}`);
+  const full = m[7]!;
+
+  const env = Object.fromEntries(names.flatMap((n) => {
+    const v = envValue(full, n);
+
+    return v === undefined ? [] : [[n, v] as const];
+  }));
+
+  const command = withoutEnv(full);
+
+  return {
+    pid: Number(m[1]),
+    ppid: Number(m[2]),
+    comm: basename(command.split(" ")[0] ?? ""),
+    command,
+    cpuPercent: Number(m[3]),
+    cpuSeconds: Number.isNaN(cpuSeconds) ? 0 : cpuSeconds,
+    rssKb: Number(m[4]),
+    elapsedSeconds: Number.isNaN(elapsedSeconds) ? 0 : elapsedSeconds,
+    env,
+  };
+}
+
+const CLOCK_TICKS = 100;
+const PAGE_KB = 4;
+
+function readProcInfo(pid: number, names: readonly string[], uptimeSeconds: number): ProcInfo | undefined {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+    const proc = parseStat(pid, stat);
+
+    if (!proc) {
+      return undefined;
+    }
+
+    const f = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+    const cpuSeconds = (Number(f[11]) + Number(f[12])) / CLOCK_TICKS;
+    const command = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean).join(" ") || proc.comm;
+
+    const env = Object.fromEntries(names.flatMap((n) => {
+      const v = readEnviron(pid, n);
+
+      return v === undefined ? [] : [[n, v] as const];
+    }));
+
+    return {
+      pid,
+      ppid: proc.ppid,
+      comm: proc.comm,
+      command,
+      cpuPercent: 0,
+      cpuSeconds,
+      rssKb: Number(f[21]) * PAGE_KB,
+      elapsedSeconds: Math.max(0, uptimeSeconds - Number(f[19]) / CLOCK_TICKS),
+      env,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Every process this user can read, with its usage and `names` variables; undefined when `ps` fails. */
+export function listProcInfo(names: readonly string[] = PROC_ENV_NAMES): ProcInfo[] | undefined {
+  if (hasProc) {
+    const uptimeSeconds = Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]);
+
+    return readdirSync("/proc")
+      .filter((d) => /^\d+$/.test(d))
+      .flatMap((d) => readProcInfo(Number(d), names, uptimeSeconds) ?? []);
+  }
+
+  const r = spawnSync("ps", ["-AE", "-o", "pid=,ppid=,pcpu=,rss=,time=,etime=,command="], { cwd: homedir(), encoding: "utf8", timeout: 10_000, maxBuffer: 256 * 1024 * 1024 });
+
+  if (r.status !== 0 || !r.stdout) {
+    return undefined;
+  }
+
+  return r.stdout.split("\n").flatMap((l) => parseInfoPsLine(l, names) ?? []);
+}

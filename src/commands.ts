@@ -37,6 +37,7 @@ import { type AgentLaunch, CODE_MODE_ENV, codeModeDefault, layerLaunch } from ".
 import { clearLauncher, ancestry, descendants, stopLauncherProcs, RELAUNCH_SIGNAL, relaunchExtra, takeRelaunchRequest, writeLauncher } from "./agent-supervisor";
 import { listEnvProcs, listProcs, pidAlive, pidsAlive, readProc } from "./proc";
 import { constants } from "node:os";
+import { reapForUp } from "./reap";
 import type { Subprocess } from "bun";
 
 /** What a workspace really holds in `repo`: its claim, its worktree head, and the stacks of either. */
@@ -530,6 +531,8 @@ export function up(fresh: boolean, mux: Mux = defaultMux()) {
     if (choice.conf !== undefined) writeFileSync(tmuxConfPath(), choice.conf);
   }
 
+  // a session left in the other multiplexer, or an older zellij server, keeps its agents and panes running unseen
+  reapForUp(mux, session);
   let exists = mux.sessionExists(session);
 
   if (exists && fresh) {

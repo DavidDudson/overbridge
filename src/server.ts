@@ -4,7 +4,7 @@ import { NAME_RE, metaDir, selfCommand } from "./paths";
 import { pidAlive } from "./proc";
 import { Cache, type CacheStats, errorText, type Served } from "./server-cache";
 import { CONNECTED_FRAME, createEvents, HEARTBEAT_FRAME, HEARTBEAT_MS } from "./server-events";
-import { BUILD_HEADER, pidFile, stoppingFile, socketPath, takePidFile, VERSION_HEADER } from "./server-net";
+import { BUILD_HEADER, inodeOf, pidFile, readServerPid, ServerHold, serverHold, stoppingFile, socketPath, takePidFile, VERSION_HEADER } from "./server-net";
 import { defaultSweepDeps, staleCandidates, sweepMerged } from "./merge-sweep";
 import { ghResetLookup, RateBudget, RateGate } from "./rate-limit";
 import { startWatchdog } from "./server-watchdog";
@@ -17,6 +17,7 @@ import { linksDir } from "./stats-links";
 import { readState } from "./state";
 import { claimSweep } from "./sweep-trigger";
 import { PRIORITY_PASS_MS, startPriorityPass } from "./cpu-priority-run";
+import { REAP_PASS_MS, startReapPass } from "./reap";
 import { type PrefetchedPrs, type PrView, readTopCache, type TopCache } from "./top";
 import { PrBatcher } from "./pr-batch";
 import { recordGreens } from "./pr-green";
@@ -500,6 +501,8 @@ export const workerFileGone = (worker: URL = new URL(REFRESH_WORKER, import.meta
 export interface SweepTickDeps {
   exiting: () => boolean;
   workerFileGone: () => boolean;
+  /** Whether this server still holds its pid file and socket. */
+  hold: () => ServerHold;
   shutdown: () => void;
   tick: () => void;
   log: (line: string) => void;
@@ -514,6 +517,16 @@ export function sweepTick(deps: SweepTickDeps): void {
   // a server no client calls must still go, or the sweep keeps judging workspaces from caches that never refresh
   if (deps.workerFileGone()) {
     deps.log(WORKER_GONE_MESSAGE);
+    deps.shutdown();
+
+    return;
+  }
+
+  const hold = deps.hold();
+
+  // no client reaches a server that lost its socket or pid file, so it would run on unseen
+  if (hold !== ServerHold.Held) {
+    deps.log(`server lost its ${hold === ServerHold.PidTaken ? "pid file" : "socket"} to another start; exiting`);
     deps.shutdown();
 
     return;
@@ -743,6 +756,8 @@ export async function serve(): Promise<void> {
     // the socket is already 0600 from the umask set before Bun.serve
   }
 
+  const boundInode = inodeOf(sock);
+  const hold = () => serverHold({ pidInFile: readServerPid(), pid: process.pid, socketInode: inodeOf(sock), boundInode });
   log(`serving on ${sock}`);
   // a hung server answers nothing and cannot notice: a watchdog thread kills it and starts a replacement
   const stopWatchdog = startWatchdog({ stopMarker: stoppingFile(), restart: ["sh", "-c", 'sleep 1; exec "$@"', "sh", ...selfCommand(), "serve"] });
@@ -757,8 +772,16 @@ export async function serve(): Promise<void> {
     stopWatchdog();
     handler.closeStreams();
     await server.stop();
-    rmSync(sock, { force: true });
-    rmSync(pid, { force: true });
+
+    // only what is still this server's: a server that lost them must not take the new server's files with it
+    if (inodeOf(sock) === boundInode) {
+      rmSync(sock, { force: true });
+    }
+
+    if (readServerPid() === process.pid) {
+      rmSync(pid, { force: true });
+    }
+
     process.exit(0);
   }
 
@@ -770,6 +793,7 @@ export async function serve(): Promise<void> {
       sweepTick({
         exiting: () => exiting,
         workerFileGone,
+        hold,
         shutdown: () => void shutdown(),
         tick: () => void sweeper.tick(),
         log,
@@ -792,6 +816,23 @@ export async function serve(): Promise<void> {
         priorityPassRunning = false;
       });
   }, PRIORITY_PASS_MS);
+
+  // stray sessions and the daemons of removed workspaces keep running unseen; one pass at a time, like the priority pass
+  let reapPassRunning = false;
+  setInterval(() => {
+    if (exiting || reapPassRunning) return;
+    reapPassRunning = true;
+    startReapPass()
+      .then((code) => {
+        if (code !== 0) {
+          log(`reap pass exited ${code}; run \`overbridge reap --dry-run\` to see why`);
+        }
+      })
+      .catch((e: Error) => log(`reap pass failed to start: ${e.message}`))
+      .finally(() => {
+        reapPassRunning = false;
+      });
+  }, REAP_PASS_MS);
 
   if (liveExport) {
     setInterval(() => {

@@ -9,7 +9,7 @@ import { staleCandidates } from "../src/merge-sweep";
 import { serverRefresh, serverRefreshAll } from "../src/server-client";
 import type { ServerStatus } from "../src/server-cmd";
 import { withState } from "../src/state";
-import { BUILD_HEADER, call, claimStart, notifyRefresh, socketPath, START_LOCK_MS, startServer, takePidFile, VERSION_HEADER } from "../src/server-net";
+import { BUILD_HEADER, call, claimStart, notifyRefresh, ServerHold, serverHold, socketPath, START_LOCK_MS, startServer, takePidFile, VERSION_HEADER } from "../src/server-net";
 import { pidAlive } from "../src/proc";
 import type { TopCache } from "../src/top";
 
@@ -287,13 +287,14 @@ describe("routes", () => {
 });
 
 describe("sweepTick", () => {
-  const tickDeps = (o: { exiting?: boolean; gone?: boolean }) => {
+  const tickDeps = (o: { exiting?: boolean; gone?: boolean; hold?: ServerHold }) => {
     const logged: string[] = [];
     const calls = { shutdown: 0, tick: 0, logged };
 
     const deps: SweepTickDeps = {
       exiting: () => o.exiting ?? false,
       workerFileGone: () => o.gone ?? false,
+      hold: () => o.hold ?? ServerHold.Held,
       shutdown: () => void calls.shutdown++,
       tick: () => void calls.tick++,
       log: (line) => void calls.logged.push(line),
@@ -316,10 +317,34 @@ describe("sweepTick", () => {
     expect(calls.logged).toHaveLength(1);
   });
 
+  test.each([ServerHold.PidTaken, ServerHold.SocketReplaced])("a server that lost its files (%s) shuts down instead of sweeping", (hold) => {
+    const { deps, calls } = tickDeps({ hold });
+    sweepTick(deps);
+    expect(calls.shutdown).toBe(1);
+    expect(calls.tick).toBe(0);
+    expect(calls.logged[0]).toContain("exiting");
+  });
+
   test("a server whose worker file is there sweeps", () => {
     const { deps, calls } = tickDeps({});
     sweepTick(deps);
     expect(calls).toEqual({ shutdown: 0, tick: 1, logged: [] });
+  });
+});
+
+describe("serverHold", () => {
+  test("holds while the pid file names it and the socket is the one it bound", () => {
+    expect(serverHold({ pidInFile: 7, pid: 7, socketInode: 3, boundInode: 3 })).toBe(ServerHold.Held);
+  });
+
+  test("a pid file naming another server, or none, is lost", () => {
+    expect(serverHold({ pidInFile: 8, pid: 7, socketInode: 3, boundInode: 3 })).toBe(ServerHold.PidTaken);
+    expect(serverHold({ pidInFile: undefined, pid: 7, socketInode: 3, boundInode: 3 })).toBe(ServerHold.PidTaken);
+  });
+
+  test("a socket replaced or removed under it is lost", () => {
+    expect(serverHold({ pidInFile: 7, pid: 7, socketInode: 4, boundInode: 3 })).toBe(ServerHold.SocketReplaced);
+    expect(serverHold({ pidInFile: 7, pid: 7, socketInode: undefined, boundInode: 3 })).toBe(ServerHold.SocketReplaced);
   });
 });
 

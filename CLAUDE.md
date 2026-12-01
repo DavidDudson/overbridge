@@ -64,6 +64,11 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   the server every `PRIORITY_PASS_MS`, the sidebar's sweep fallback) and writes `<meta>/cpu-priority.json`.
   A workspace with no class in its top cache yet gets no target, and the root `cpu-priority: false` stops every pass.
   Processes come from `listEnvProcs` in `src/proc.ts`. Never pass a workspace's `OVERBRIDGE_NAME` to the server.
+- Process reads: `listProcInfo` in `src/proc.ts` (command, CPU, RSS, age, `OVERBRIDGE_ROOT`/`OVERBRIDGE_NAME`) feeds `src/proc-tree.ts`, the pure
+  attribution (`workspaceOwners`: a set `OVERBRIDGE_NAME` or a pane's `--ws`, stopping at a multiplexer server), `strayHosts` (a session's
+  server of the other kind, or an older zellij server) and `orphanProcs` (processes of a root whose workspace has no state entry and no folder).
+  `src/reap.ts` is `overbridge reap`: the server runs it every `REAP_PASS_MS` and `up` before it attaches; unreadable state leaves orphans alone.
+  The server exits once `serverHold` (`src/server-net.ts`) finds its pid file or socket taken, and removes only files still its own.
 - `src/mux.ts` is the only code that runs `zellij` or `tmux`: the `Mux` interface (tabs, panes, sessions) with `zellijMux` and
   `tmuxMux`, chosen by `defaultMux` (`$TMUX`, `$ZELLIJ`, then `OVERBRIDGE_MUX`, else zellij; outside a session zellij is reached
   by `--session`). Call sites take an injectable `Mux`; tests fake the exec with `zellijMux(fake)` or `tmuxMux(fake)`. tmux
