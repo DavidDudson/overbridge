@@ -30,6 +30,7 @@ import { next } from "./next";
 import { ORCHESTRATION_TABS, orchestrationTab } from "./orchestration";
 import { ensureOrchestrationTabs } from "./orchestration-keep";
 import { moveWithHistory, readHistory, Travel, travel, visit } from "./sidebar-history";
+import { type Held, keptFindings, readHeld } from "./review-held";
 import { isIceboxed, isRemoving, isWorkspaceState, RemovalBlock, readState, type Removing, type State, tryReadState, watchState, type WorkspaceState, workspaceFault } from "./state";
 import { subscribeEvents } from "./events-client";
 import { serverOwnsSweep } from "./server-client";
@@ -217,6 +218,17 @@ const stackText = (s: { prs: number[]; current: number; reached?: Record<number,
  * The card for workspace `ws` whose state record is `w`: a fault card when the record or its top cache is malformed.
  * `w` has the type `State` declares, but a state file can hold anything, so `workspaceFault` checks it at runtime.
  */
+/** The card line of a review environment: its status and, once prepared, how many findings are held and will be sent. */
+export function reviewLine(r: NonNullable<WorkspaceState["review"]>, held: Held | undefined): string {
+  const base = `review ${r.slug}#${r.pr}`;
+
+  if (r.status === "preparing" || r.status === "queued") return `${base} · preparing`;
+
+  if (r.status === "approved" || r.status === "posted") return `${base} · ${r.status}`;
+
+  return held ? `${base} · ${keptFindings(held).length}/${held.findings.length} held` : `${base} · ready`;
+}
+
 function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Section.Workspaces): Entry {
   const recordFault = workspaceFault(w);
 
@@ -243,6 +255,9 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   if (task) {
     card.task = task;
   }
+
+  // a review environment says where its feedback is, in place of the lifecycle text of a PR that is not its own
+  if (w.review) card.task = reviewLine(w.review, readHeld(ws));
 
   if (progress) {
     card.progress = progress;
