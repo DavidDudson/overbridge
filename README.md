@@ -91,7 +91,7 @@ Orchestration tabs are never removed this way.
 
 **How a workspace finishes.** When a workspace's Claude needs you, such as for a choice, a plan to approve, or whether
 a PR can ship, it asks with the `AskUserQuestion` tool. The tool marks the card waiting, with ❓. A turn that ends on a
-question in plain text is sent back once, with a request to ask through the tool. A stopped agent is finished, with ✅,
+question in plain text, or on an offer that waits for a go-ahead ("ready to ship once you approve", "let me know if you want me to"), is sent back once, with a request to ask through the tool. A stopped agent is finished, with ✅,
 only when nothing is left. That means no uncommitted, stashed, or unpushed work, and either its PRs are open or merged,
 or it has no commits to raise one for. Otherwise the card shows ✋ `stopped · work left` and counts as needing you.
 

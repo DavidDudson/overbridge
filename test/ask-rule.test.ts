@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { endedOnQuestion, endsWithQuestion, lastAssistantText, readTail } from "../src/ask-rule";
+import { awaitsGoAhead, endedOnQuestion, endsWithQuestion, lastAssistantText, readTail } from "../src/ask-rule";
 
 const assistant = (...content: object[]) => JSON.stringify({ type: "assistant", message: { role: "assistant", content } });
 const text = (t: string) => ({ type: "text", text: t });
@@ -26,6 +26,44 @@ describe("endsWithQuestion", () => {
   test("question marks in code are not questions", () => {
     expect(endsWithQuestion("Use `a?.b ?? c?` here.")).toBe(false);
     expect(endsWithQuestion("Pattern:\n\n```ts\nconst x = y ? 1 : 2; // why?\n```")).toBe(false);
+  });
+});
+
+describe("awaitsGoAhead", () => {
+  test("offers and waits with no question mark count", () => {
+    for (const t of [
+      "All green.\n\nReady to ship once you approve.",
+      "Let me know if you want me to open the PR.",
+      "I can ship this if you'd like.",
+      "Say the word and I'll push.",
+      "Awaiting your approval before I push.",
+      "Waiting on your go-ahead.",
+      "Tests pass. Ready to push on your go-ahead.",
+      "Once you confirm, I'll merge.",
+      "Let me know whether to squash.",
+      "**Ready to ship** pending your approval.",
+    ]) {
+      expect(awaitsGoAhead(t)).toBe(true);
+    }
+  });
+
+  test("sign-offs, finished work and earlier paragraphs do not", () => {
+    for (const t of [
+      "Opened the PR and pushed.",
+      "Done. Let me know if anything breaks.",
+      "Fixed the bug.\n\nLet me know if you hit any issues.",
+      "Ready to ship once you approve.\n\nPR opened and pushed; CI is left to the watch.",
+      "Use `say the word` as the key.",
+      "The helper is ready to use.",
+      "",
+    ]) {
+      expect(awaitsGoAhead(t)).toBe(false);
+    }
+  });
+
+  test("a turn ending on such a statement ends on a question", () => {
+    expect(endedOnQuestion(transcript(assistant(text("Ready to ship once you approve."))))).toBe(true);
+    expect(endedOnQuestion(transcript(assistant(text("Ready to ship once you approve."), toolUse("AskUserQuestion"))))).toBe(false);
   });
 });
 

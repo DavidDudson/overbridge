@@ -22,7 +22,7 @@ Invoking this skill is the approval to commit, push, open the PR as a draft and 
 
 Ownership is `own` in `overbridge ship prepare` (step 1), read once:
 
-`own` (the viewer is `ADMIN`: an owner or org admin) means run without asking, public or private. Anything else is someone else's repo, where a push and a PR are visible to its owners: ask once with the `AskUserQuestion` tool, showing the title and the one-line body summary, before pushing. Every question in this skill goes through `AskUserQuestion`, never as text at the end of a turn. Every "ask" below applies only then, or when the input is genuinely ambiguous (no way to infer a branch name, a diverged lower branch).
+`own` (the viewer is `ADMIN`: an owner or org admin) means run without asking, public or private. Anything else is someone else's repo, where a push and a PR are visible to its owners: ask once with the `AskUserQuestion` tool, showing the title and the one-line body summary, before pushing. Every question in this skill goes through `AskUserQuestion`, never as text at the end of a turn, and never as a statement that waits ("ready to ship once you approve", "let me know if you want the PR"): the stop hook sends those back. Every "ask" below applies only then, or when the input is genuinely ambiguous (no way to infer a branch name, a diverged lower branch).
 
 ## Arguments
 
