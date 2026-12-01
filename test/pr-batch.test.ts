@@ -60,6 +60,11 @@ const node = {
 const reply = (prs: Record<number, JsonValue>, cost = 1) => JSON.stringify({ data: { rateLimit: { cost }, repository: Object.fromEntries(Object.entries(prs).map(([n, v]) => [`p${n}`, v])) } });
 
 describe("PR batch mapping", () => {
+  test("reads the review decision, empty when none is required, and the human threads", () => {
+    expect(mapPr({ ...node, reviewDecision: "CHANGES_REQUESTED" })).toMatchObject({ reviewDecision: "CHANGES_REQUESTED", humanUnresolved: 1 });
+    expect(mapPr({ ...node, reviewDecision: null }).reviewDecision).toBe("");
+    expect(buildBatchQuery([1])).toContain("reviewDecision");
+  });
   test("query aliases every PR and names the cost", () => {
     const q = buildBatchQuery([3, 9]);
     expect(q).toContain("p3:pullRequest(number:3){...F}");

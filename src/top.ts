@@ -16,7 +16,8 @@ import { type AppSpec, type ButtonSpec, loadRepoConfig, type ProjectManagement }
 import { type IdeConfig, IdeName } from "./ide";
 import { getWorkspace, isTaskClaim, readState } from "./state";
 import { boxBottom, boxRow, boxTop, type Color, colorize, fit, inverse, isColor, stripControl, textWidth } from "./term";
-import { parseUnresolved, REVIEWER_LOOK, type ReviewerStatus, type ReviewerView, reviewerLabel, reviewerStatuses, threadsCommand } from "./reviewers";
+import type { Decision } from "./pr-look";
+import { parseThreads, REVIEWER_LOOK, type ReviewerStatus, type ReviewerView, reviewerLabel, reviewerStatuses, threadsCommand } from "./reviewers";
 import { displayStacks, stackOf } from "./stack";
 import { restMergedHeads } from "./merge-rest";
 import { describeValue, errorMessage, run } from "./util";
@@ -56,6 +57,18 @@ export interface PrInfo {
   claimed?: boolean;
   /** Copilot and CodeRabbit, as of the last refresh. */
   reviewers?: ReviewerStatus[];
+  /** Unset on a cache from before the review decision was read. */
+  decision?: Decision;
+  /** Unresolved review threads opened by people. */
+  humanThreads?: number;
+  /** The branch is behind its base and the repo requires it up to date (`mergeStateStatus` `BEHIND`). */
+  behind?: boolean;
+  /** The PR's head commit. */
+  head?: string;
+  /** The head commit CI last failed on, kept across refreshes so a later green head shows the CI fix as done. */
+  ciFailedHead?: string;
+  /** Some check is still running. Read apart from the status, since a blocked or behind PR with green checks is `pending` too. */
+  checksPending?: boolean;
 }
 
 export interface TopLink {
@@ -106,6 +119,8 @@ export interface PrView extends ReviewerView {
 const FAILED = new Set(["FAILURE", "TIMED_OUT", "CANCELLED", "ACTION_REQUIRED", "STARTUP_FAILURE", "ERROR"]);
 const PENDING = new Set(["PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS", "WAITING", "REQUESTED"]);
 
+const checkPending = (c: NonNullable<PrView["statusCheckRollup"]>[number]): boolean => PENDING.has(c.state ?? "") || (c.status !== undefined && c.status !== "COMPLETED");
+
 /** Merged, failing build, conflicts, then pending (checks outstanding or not yet CLEAN) or mergeable (CLEAN): the first that applies. */
 export function classifyPr(pr: PrView): PrStatus {
   if (pr.state === "MERGED") return "merged";
@@ -117,7 +132,7 @@ export function classifyPr(pr: PrView): PrStatus {
 
   if (pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY") return "conflict";
 
-  if (checks.some((c) => PENDING.has(c.state ?? "") || (c.status !== undefined && c.status !== "COMPLETED"))) return "pending";
+  if (checks.some(checkPending)) return "pending";
 
   // A draft is never mergeable, whatever GitHub's merge state says.
   if (pr.isDraft || pr.mergeStateStatus === "DRAFT") return "blocked";
@@ -476,7 +491,41 @@ function writeTopCache(ws: string, cache: TopCache) {
   writeFileAtomic(cacheFile(ws), JSON.stringify(cache, null, 2) + "\n");
 }
 
-const prViewCommand = (n: number) => ["gh", "pr", "view", String(n), "--json", "url,title,isDraft,updatedAt,state,headRefOid,mergeable,mergeStateStatus,statusCheckRollup,reviewRequests,latestReviews,comments,labels,author"];
+/** PR `n` of `repo` in the previous cache, for what a refresh carries over. */
+const oldPr = (old: Pick<TopCache, "links">, repo: string, n: number): PrInfo | undefined => old.links.find((l) => l.pr?.repo === repo && l.pr.number === n)?.pr;
+
+type ProgressFields = "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead" | "checksPending";
+
+/** The progress bar's PR facts from a view. The head CI last failed on, and the human threads when this read missed them, carry over from `old`. */
+export function prProgressFacts(v: PrView, status: PrStatus, old: Pick<PrInfo, "ciFailedHead" | "humanThreads"> | undefined): Pick<PrInfo, ProgressFields> {
+  const facts: Pick<PrInfo, ProgressFields> = { checksPending: (v.statusCheckRollup ?? []).some(checkPending) };
+  const failedHead = status === "failing" ? v.headRefOid : old?.ciFailedHead;
+  const humanThreads = v.humanUnresolved ?? old?.humanThreads;
+
+  if (v.reviewDecision !== undefined) {
+    facts.decision = v.reviewDecision;
+  }
+
+  if (humanThreads !== undefined) {
+    facts.humanThreads = humanThreads;
+  }
+
+  if (v.mergeStateStatus === "BEHIND") {
+    facts.behind = true;
+  }
+
+  if (v.headRefOid !== undefined) {
+    facts.head = v.headRefOid;
+  }
+
+  if (failedHead !== undefined) {
+    facts.ciFailedHead = failedHead;
+  }
+
+  return facts;
+}
+
+const prViewCommand = (n: number) => ["gh", "pr", "view", String(n), "--json", "url,title,isDraft,updatedAt,state,headRefOid,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,reviewRequests,latestReviews,comments,labels,author"];
 
 function parsePrView(out: string | undefined): PrView | undefined {
   try {
@@ -671,15 +720,24 @@ export function refreshTop(ws: string, deps: RefreshDeps = {}): TopCache {
         const link = (n: number, v: PrView, url: string): TopLink => {
           const threads = v.unresolved === undefined ? threadsCommand(url) : undefined;
 
-          if (threads) v.unresolved = parseUnresolved(exec(threads, dir));
-          const info: PrInfo = { repo, number: n, title: v.title ?? "", draft: v.isDraft === true, dir, stack, reviewers: reviewerStatuses(v, url) };
+          if (threads) {
+            const counts = parseThreads(exec(threads, dir));
+            v.unresolved = counts?.unresolved ?? {};
+
+            if (counts) {
+              v.humanUnresolved = counts.human;
+            }
+          }
+
+          const status = classifyPr(v);
+          const info: PrInfo = { repo, number: n, title: v.title ?? "", draft: v.isDraft === true, dir, stack, reviewers: reviewerStatuses(v, url), ...prProgressFacts(v, status, oldPr(old, repo, n)) };
 
           if (stack.length) {
             info.layer = { n: stack.indexOf(n) + 1, of: stack.length };
             info.claimed = n === claimedPr;
           }
 
-          return { label: claims.length > 1 ? `${repo} #${n}` : `PR #${n}`, url, status: classifyPr(v), pr: info };
+          return { label: claims.length > 1 ? `${repo} #${n}` : `PR #${n}`, url, status, pr: info };
         };
 
         // a stack lists every layer bottom to top; only the claimed one feeds the open/merged counts below

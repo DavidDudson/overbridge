@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { barCells, barText, Cell, groupReached, StageGroup, type LocalFacts, type PrFacts, progressOf, type ProgressFacts, Stage, STAGES, workspaceProgress } from "../src/progress";
+import { barCells, barText, Cell, groupReached, StageGroup, type LocalFacts, type PrFacts, progressOf, type ProgressFacts, rawCells, Stage, STAGES, workspaceProgress } from "../src/progress";
 import { findingsToFix } from "../src/review-stats";
 import { CheckResult, clearLocalFacts, progressFactsPath, readLocalFacts, recordCheckOutcome, recordReviewFindings, recordReviewMarked, updateLocalFacts, withCheck } from "../src/progress-facts";
+import { Decision } from "../src/pr-look";
 import type { ReviewerStatus } from "../src/reviewers";
-import type { TopLink } from "../src/top";
+import { prProgressFacts, type TopLink } from "../src/top";
 
 const T0 = 1_700_000_000_000;
 
@@ -120,6 +121,80 @@ describe("progressOf", () => {
   });
   test("a closed PR says so", () => {
     expect(progressOf(facts({ pr: pr({ status: "closed" }) })).text).toBe("closed PR");
+  });
+});
+
+describe("PR review facts", () => {
+  test("CI failed on an earlier head: running while the fix builds, done once green", () => {
+    expect(progressOf(facts({ local: shipped(), pr: pr({ head: "b", ciFailedHead: "a" }) })).cells["ci-fix"]).toBe(Cell.Running);
+    expect(progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", head: "b", ciFailedHead: "a" }) })).cells["ci-fix"]).toBe(Cell.Done);
+    expect(progressOf(facts({ local: shipped(), pr: pr({ status: "blocked" }) })).cells["ci-fix"]).toBe(Cell.Clean);
+    expect(rawCells(facts({ local: shipped(), pr: pr({ head: "a", ciFailedHead: "a" }) }))["ci-fix"]).toBe(Cell.Pending);
+  });
+  test("green checks on a PR still waiting for review finish CI, so human review is current", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "pending", checksPending: false, decision: Decision.ReviewRequired }) }));
+    expect(p.cells.ci).toBe(Cell.Done);
+    expect(p.current).toBe(Stage.HumanReview);
+    expect(progressOf(facts({ local: shipped(), pr: pr({ status: "pending", checksPending: true }) })).current).toBe(Stage.Ci);
+  });
+  test("green CI outlives a local check failure", () => {
+    const local: LocalFacts = { ...shipped(), checks: { lint: { failAt: T0 }, test: { okAt: T0 } } };
+    expect(progressOf(facts({ local })).cells["check-fix"]).toBe(Cell.Failed);
+    expect(progressOf(facts({ local, pr: pr({ status: "blocked" }) })).cells["check-fix"]).toBe(Cell.Done);
+    expect(progressOf(facts({ local, pr: pr({ status: "failing" }) })).cells["check-fix"]).toBe(Cell.Failed);
+  });
+  test("a mergeable PR with review findings left open is not shown mergeable, and the failed cell stays red", () => {
+    const p = progressOf(facts({ local: { ...shipped(), review: { at: T0, findings: 2 } }, pr: pr({ status: "mergeable", decision: Decision.Approved }) }));
+    expect(p.mergeable).toBe(false);
+    expect(p.current).toBe(Stage.ReviewFix);
+    expect(barCells(p).filter((c) => c.color === "red")).toHaveLength(1);
+  });
+  test("with no review decision read, open human threads are still fixes", () => {
+    expect(progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", humanThreads: 1 }) })).cells["human-fix"]).toBe(Cell.Failed);
+  });
+  test("review required: human review is current and waiting", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", decision: Decision.ReviewRequired }) }));
+    expect(p.current).toBe(Stage.HumanReview);
+    expect(p.text).toBe("human review · waiting");
+  });
+  test("changes requested and open threads are human fixes", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", decision: Decision.ChangesRequested, humanThreads: 2 }) }));
+    expect(p.cells["human-review"]).toBe(Cell.Done);
+    expect(p.current).toBe(Stage.HumanFix);
+    expect(p.text).toBe("human fixes · changes requested, 2 unresolved");
+  });
+  test("no review required: both human cells do not apply", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "mergeable", decision: Decision.None }) }));
+    expect(p.cells["human-review"]).toBe(Cell.NotApplicable);
+    expect(p.cells["human-fix"]).toBe(Cell.NotApplicable);
+  });
+  test("approved is done and clean", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "mergeable", decision: Decision.Approved }) }));
+    expect([p.cells["human-review"], p.cells["human-fix"]]).toEqual([Cell.Done, Cell.Clean]);
+  });
+  test("behind its base fails sync main", () => {
+    const p = progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", decision: Decision.Approved, behind: true }) }));
+    expect(p.current).toBe(Stage.SyncMain);
+    expect(p.text).toBe("sync main · behind main");
+  });
+});
+
+describe("prProgressFacts", () => {
+  test("a failing head is remembered, and carried over once CI passes on a later head", () => {
+    expect(prProgressFacts({ headRefOid: "a", mergeStateStatus: "BEHIND", reviewDecision: Decision.None, humanUnresolved: 0 }, "failing", undefined)).toEqual({
+      decision: Decision.None,
+      humanThreads: 0,
+      behind: true,
+      head: "a",
+      ciFailedHead: "a",
+      checksPending: false,
+    });
+    expect(prProgressFacts({ headRefOid: "b" }, "mergeable", { ciFailedHead: "a" })).toEqual({ head: "b", ciFailedHead: "a", checksPending: false });
+    expect(prProgressFacts({}, "pending", undefined)).toEqual({ checksPending: false });
+  });
+  test("human threads carry over when the thread read fails, and running checks are noted", () => {
+    expect(prProgressFacts({ statusCheckRollup: [{ status: "IN_PROGRESS" }] }, "pending", { humanThreads: 3 })).toEqual({ humanThreads: 3, checksPending: true });
+    expect(prProgressFacts({ humanUnresolved: 0 }, "pending", { humanThreads: 3 }).humanThreads).toBe(0);
   });
 });
 

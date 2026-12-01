@@ -1,3 +1,4 @@
+import { Decision } from "./pr-look";
 import type { Layer, Phase, PhaseRecord } from "./task-status";
 import type { ReviewerStatus } from "./reviewers";
 import type { Color } from "./term";
@@ -109,6 +110,15 @@ export interface PrFacts {
   draft: boolean;
   reviewers: readonly ReviewerStatus[];
   layer?: Layer | undefined;
+  /** Unset when not read. */
+  decision?: Decision | undefined;
+  humanThreads?: number | undefined;
+  behind?: boolean | undefined;
+  head?: string | undefined;
+  /** The head commit CI last failed on. */
+  ciFailedHead?: string | undefined;
+  /** Some check is still running; unset on an older cache, where a `pending` status stands in for it. */
+  checksPending?: boolean | undefined;
 }
 
 export interface ProgressFacts {
@@ -139,7 +149,14 @@ const failingGroups = (local: LocalFacts): string[] =>
 
 const AI_SILENT: ReadonlySet<string> = new Set(["none", "skipped", "limited", "failed"]);
 
-const MERGED_LOCAL = { plan: Cell.Done, implement: Cell.Done, check: Cell.Done, "check-fix": Cell.Done, "mob-review": Cell.Done, "review-fix": Cell.Done } as const;
+const MERGED_LOCAL = {
+  [Stage.Plan]: Cell.Done,
+  [Stage.Implement]: Cell.Done,
+  [Stage.Check]: Cell.Done,
+  [Stage.CheckFix]: Cell.Done,
+  [Stage.Review]: Cell.Done,
+  [Stage.ReviewFix]: Cell.Done,
+} as const;
 
 function localCells(f: ProgressFacts, prExists: boolean): Pick<Record<Stage, Cell>, "plan" | "implement" | "check" | "check-fix" | "mob-review" | "review-fix"> {
   const phase: Phase | undefined = f.phase?.phase;
@@ -161,6 +178,35 @@ function localCells(f: ProgressFacts, prExists: boolean): Pick<Record<Stage, Cel
   };
 }
 
+/** Failed while CI fails; once a later head is green, done; green with no failure seen, clean. */
+function ciFixCell(pr: PrFacts, ci: Cell): Cell {
+  if (pr.status === "failing") {
+    return Cell.Failed;
+  }
+
+  if (ci !== Cell.Done) {
+    return pr.ciFailedHead !== undefined && pr.ciFailedHead !== pr.head ? Cell.Running : Cell.Pending;
+  }
+
+  return pr.ciFailedHead !== undefined ? Cell.Done : Cell.Clean;
+}
+
+/** The human review cells from `reviewDecision` and human threads; a cache without the decision falls back to whether the PR is mergeable. */
+function humanCells(pr: PrFacts): Pick<Record<Stage, Cell>, "human-review" | "human-fix"> {
+  const threads = pr.humanThreads ?? 0;
+
+  if (pr.decision === undefined) {
+    const approved = pr.status === "mergeable";
+
+    return { "human-review": approved ? Cell.Done : Cell.Pending, "human-fix": threads > 0 ? Cell.Failed : approved ? Cell.Clean : Cell.Pending };
+  }
+
+  const review = pr.decision === Decision.None ? Cell.NotApplicable : pr.decision === Decision.ReviewRequired ? Cell.Running : Cell.Done;
+  const fix = pr.decision === Decision.ChangesRequested || threads > 0 ? Cell.Failed : review === Cell.Done ? Cell.Clean : review === Cell.NotApplicable ? Cell.NotApplicable : Cell.Pending;
+
+  return { "human-review": review, "human-fix": fix };
+}
+
 function remoteCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stage, Cell>, "pr" | "ci" | "ci-fix"> {
   if (merged) {
     return { pr: Cell.Done, ci: Cell.Done, "ci-fix": Cell.Clean };
@@ -170,13 +216,13 @@ function remoteCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stag
     return { pr: Cell.Pending, ci: Cell.Pending, "ci-fix": Cell.Pending };
   }
 
-  // a conflicting PR runs no checks, so its CI is not known
-  const ci = pr.status === "pending" ? Cell.Running : pr.status === "unknown" || pr.status === "conflict" ? Cell.Pending : Cell.Done;
+  // a conflicting PR runs no checks, so its CI is not known; a pending PR may only wait on a review or a sync
+  const ci = pr.status === "unknown" || pr.status === "conflict" ? Cell.Pending : (pr.checksPending ?? pr.status === "pending") ? Cell.Running : Cell.Done;
 
   return {
     pr: pr.draft ? Cell.Running : Cell.Done,
     ci,
-    "ci-fix": pr.status === "failing" ? Cell.Failed : ci === Cell.Done ? Cell.Clean : Cell.Pending,
+    "ci-fix": ciFixCell(pr, ci),
   };
 }
 
@@ -192,13 +238,11 @@ function peopleCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stag
   const active = pr.reviewers.filter((r) => !AI_SILENT.has(r.state));
   const aiReview = !active.length ? Cell.NotApplicable : active.some((r) => r.state === "reviewing") ? Cell.Running : Cell.Done;
   const feedback = active.some((r) => r.state === "comments" || r.state === "changes");
-  const approved = pr.status === "mergeable";
 
   return {
     "ai-review": aiReview,
     "ai-fix": feedback ? Cell.Failed : aiReview === Cell.Done ? Cell.Clean : aiReview,
-    "human-review": approved ? Cell.Done : Cell.Pending,
-    "human-fix": approved ? Cell.Clean : Cell.Pending,
+    ...humanCells(pr),
   };
 }
 
@@ -208,7 +252,7 @@ function landCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stage,
   }
 
   return {
-    "sync-main": pr?.status === "conflict" ? Cell.Failed : pr && pr.status !== "unknown" ? Cell.Done : Cell.Pending,
+    "sync-main": pr?.status === "conflict" || pr?.behind ? Cell.Failed : pr && pr.status !== "unknown" ? Cell.Done : Cell.Pending,
     mergeable: pr?.status === "mergeable" ? Cell.Done : Cell.Pending,
     merged: Cell.Pending,
   };
@@ -221,8 +265,11 @@ export function rawCells(f: ProgressFacts): Record<Stage, Cell> {
 
   // once merged, local findings left open no longer hold the work back
   const local = f.merged ? MERGED_LOCAL : localCells(f, pr !== undefined);
+  const remote = remoteCells(pr, f.merged);
+  // green CI on the PR has run the checks again, so a local failure it outlived no longer holds the card
+  const checkFix = local[Stage.CheckFix] === Cell.Failed && pr && remote.ci === Cell.Done && pr.status !== "failing" ? Cell.Done : local[Stage.CheckFix];
 
-  return { ...local, ...remoteCells(pr, f.merged), ...peopleCells(pr, f.merged), ...landCells(pr, f.merged) };
+  return { ...local, [Stage.CheckFix]: checkFix, ...remote, ...peopleCells(pr, f.merged), ...landCells(pr, f.merged) };
 }
 
 /** A pending cell before the furthest one reached was passed over: the work moved on without it. */
@@ -240,6 +287,13 @@ export function currentOf(cells: Record<Stage, Cell>): Stage {
 
 const layerText = (l: Layer | undefined) => (l ? ` (stack ${l.n}/${l.of})` : "");
 
+function humanFixDetail(pr: PrFacts | undefined): string {
+  const threads = pr?.humanThreads ?? 0;
+  const parts = [...(pr?.decision === Decision.ChangesRequested ? ["changes requested"] : []), ...(threads > 0 ? [`${threads} unresolved`] : [])];
+
+  return parts.join(", ");
+}
+
 function detailOf(stage: Stage, cells: Record<Stage, Cell>, f: ProgressFacts): string {
   switch (stage) {
     case Stage.Implement:
@@ -252,14 +306,18 @@ function detailOf(stage: Stage, cells: Record<Stage, Cell>, f: ProgressFacts): s
       return cells[stage] === Cell.Running ? "draft" : "";
     case Stage.Ci:
       return cells[stage] === Cell.Running ? "running" : "";
-    case Stage.CiFix:
-      return cells[stage] === Cell.Failed ? "failing" : "";
     case Stage.AiReview:
       return (f.pr?.reviewers ?? []).filter((r) => r.state === "reviewing").map((r) => r.name).join(", ");
     case Stage.AiFix:
       return (f.pr?.reviewers ?? []).filter((r) => r.state === "comments" || r.state === "changes").map((r) => r.name).join(", ");
+    case Stage.CiFix:
+      return cells[stage] === Cell.Failed ? "failing" : "";
+    case Stage.HumanReview:
+      return cells[stage] === Cell.Running ? "waiting" : "";
+    case Stage.HumanFix:
+      return humanFixDetail(f.pr);
     case Stage.SyncMain:
-      return cells[stage] === Cell.Failed ? "conflicts" : "";
+      return f.pr?.status === "conflict" ? "conflicts" : f.pr?.behind ? "behind main" : "";
     default:
       return "";
   }
@@ -271,7 +329,8 @@ export function progressOf(f: ProgressFacts): Progress {
   const current = currentOf(raw);
   // a failed cell the agent is working on is being fixed
   const cells = f.busy && raw[current] === Cell.Failed ? { ...raw, [current]: Cell.Running } : raw;
-  const mergeable = cells.mergeable === Cell.Done && cells.merged !== Cell.Done;
+  const beforeMergeable = STAGES.slice(0, STAGES.indexOf(Stage.Mergeable));
+  const mergeable = cells.mergeable === Cell.Done && cells.merged !== Cell.Done && beforeMergeable.every((s) => SETTLED.has(raw[s]));
   const closed = f.pr?.status === "closed";
   const label = mergeable ? STAGE_LABEL.mergeable : STAGE_LABEL[current];
   const detail = mergeable ? "" : detailOf(current, raw, f);
@@ -284,10 +343,21 @@ export function progressOf(f: ProgressFacts): Progress {
 export const leastAdvanced = (list: readonly Progress[]): Progress | undefined =>
   list.toSorted((a, b) => Number(a.closed) - Number(b.closed) || STAGES.indexOf(a.current) - STAGES.indexOf(b.current))[0];
 
-type PrLink = Pick<TopLink, "status"> & { pr: Pick<PrInfo, "draft" | "reviewers" | "layer"> };
+type PrLink = Pick<TopLink, "status"> & { pr: Pick<PrInfo, "draft" | "reviewers" | "layer" | "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead" | "checksPending"> };
 
 /** One PR link as the bar reads it. */
-export const prFactsOfLink = (l: PrLink): PrFacts => ({ status: l.status ?? "unknown", draft: l.pr.draft, reviewers: l.pr.reviewers ?? [], layer: l.pr.layer });
+export const prFactsOfLink = (l: PrLink): PrFacts => ({
+  status: l.status ?? "unknown",
+  draft: l.pr.draft,
+  reviewers: l.pr.reviewers ?? [],
+  layer: l.pr.layer,
+  decision: l.pr.decision,
+  humanThreads: l.pr.humanThreads,
+  behind: l.pr.behind,
+  head: l.pr.head,
+  ciFailedHead: l.pr.ciFailedHead,
+  checksPending: l.pr.checksPending,
+});
 
 /** The claimed PRs of a top cache, as the bar reads them. */
 export function prFactsOf(cache: Pick<TopCache, "links">): PrFacts[] {
@@ -331,13 +401,13 @@ const CELL_LOOK: Record<Cell, BarCell> = {
 
 const SEPARATOR: BarCell = { glyph: "│", color: "grey" };
 
-/** The bar as cells, with a separator between groups. A mergeable bar is cyan; a merged one purple, like a merged PR. */
+/** The bar as cells, with a separator between groups. A mergeable bar is cyan and a merged one purple, like a merged PR; a failed cell stays red. */
 export function barCells(p: Pick<Progress, "cells" | "mergeable">): BarCell[] {
   const tone: Color | undefined = p.mergeable ? "cyan" : p.cells.merged === Cell.Done ? "purple" : undefined;
 
   return STAGES.flatMap((s, i) => {
     const look = CELL_LOOK[p.cells[s]];
-    const cell = tone && look.color !== "grey" ? { ...look, color: tone } : look;
+    const cell = tone && look.color !== "grey" && p.cells[s] !== Cell.Failed ? { ...look, color: tone } : look;
     const prev = STAGES[i - 1];
 
     return prev !== undefined && GROUP_OF[prev] !== GROUP_OF[s] ? [SEPARATOR, cell] : [cell];

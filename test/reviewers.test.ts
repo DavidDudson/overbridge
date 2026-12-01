@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { parseUnresolved, REVIEWER_LOOK, reviewerLabel, reviewerStatuses, shortDuration, threadsCommand } from "../src/reviewers";
+import { parseThreads, parseUnresolved, REVIEWER_LOOK, reviewerLabel, reviewerStatuses, shortDuration, threadsCommand } from "../src/reviewers";
 
 const PR = "https://host/o/r/pull/3";
 const limitBody = "<!-- rate limited by coderabbit.ai -->\n> ## Review limit reached\n> **Next included review available in 56 minutes.**\n";
@@ -56,12 +56,30 @@ test("durations are shortened", () => {
 });
 
 describe("unresolved threads", () => {
-  const threads = (...logins: [string, boolean][]) =>
-    JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes: logins.map(([login, isResolved]) => ({ isResolved, comments: { nodes: [{ author: { login } }] } })) } } } } });
+  const threads = (...logins: [string, boolean, string?][]) =>
+    JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes: logins.map(([login, isResolved, __typename = "User"]) => ({ isResolved, comments: { nodes: [{ author: { login, __typename } }] } })) } } } } });
 
   test("counts open threads per reviewer and ignores resolved ones and other authors", () => {
     const out = threads(["coderabbitai", false], ["coderabbitai", false], ["coderabbitai", true], ["copilot-pull-request-reviewer", false], ["someone", false]);
     expect(parseUnresolved(out)).toEqual({ CodeRabbit: 2, Copilot: 1 });
+  });
+
+  test("counts open threads people opened, leaving out every bot", () => {
+    const out = threads(
+      ["someone", false],
+      ["other", false],
+      ["someone", true],
+      ["coderabbitai", false],
+      ["copilot-pull-request-reviewer", false],
+      ["dependabot[bot]", false],
+      ["renovate-bot", false],
+      ["github-actions", false],
+      ["sonarqubecloud", false, "Bot"],
+      ["", false],
+    );
+
+    expect(parseThreads(out)?.human).toBe(2);
+    expect(parseThreads("not json")).toBeUndefined();
   });
 
   test("no output or bad JSON counts nothing", () => {
