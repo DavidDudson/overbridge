@@ -26,6 +26,7 @@ describe("workspaceOwners", () => {
       ...agent(1002, 1000, "b"),
       procInfo({ pid: 1004, ppid: 1003, comm: "node", command: "node nx daemon", env: { OVERBRIDGE_ROOT: ROOT, OVERBRIDGE_NAME: "b" } }),
     ];
+
     const owners = workspaceOwners(procs);
     expect(owners.get(1001)).toBe("a");
     expect([owners.get(1002), owners.get(1003), owners.get(1004)]).toEqual(["b", "b", "b"]);

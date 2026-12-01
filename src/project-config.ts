@@ -1073,7 +1073,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "mods-dir", "prices", "perf", "watch"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "mods-dir", "prices", "perf", "watch"];
 
 const PRICE_KEYS = ["input", "output", "cache-write-5m", "cache-write-1h", "cache-read"];
 const PERF_KEYS = ["idle-days", "live-export"];
@@ -1180,6 +1180,8 @@ export interface RootLayers {
   agentRules: AgentRule[];
   /** Whether each workspace's processes get its class's CPU priority (`cpu-priority: false` turns it off). */
   cpuPriority: boolean;
+  /** Whether `overbridge reap` ends stray sessions and kills the processes of gone workspaces (`reap: false` turns it off). */
+  reap: boolean;
   /** Env and args each kind of agent starts with (`agent-launch.<kind>`); root-only, so a branch cannot change how agents start. */
   agentLaunch: Partial<Record<AgentKind, AgentLaunch>>;
   /** The Claude Code mods folder (`mods-dir`), as written: absolute, `~/` or root-relative; unset means the default. */
@@ -1355,7 +1357,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1403,6 +1405,12 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   }
 
   layers.cpuPriority = raw["cpu-priority"] !== false;
+
+  if (raw.reap !== undefined && !isBoolean(raw.reap)) {
+    p.add("reap", "expected true or false");
+  }
+
+  layers.reap = raw.reap !== false;
   layers.agentLaunch = parseAgentLaunch(p, raw["agent-launch"]);
   const modsDir = p.string(raw, "mods-dir", "", false);
 

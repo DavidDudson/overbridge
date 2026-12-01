@@ -72,9 +72,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig() });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig() });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -92,6 +92,7 @@ describe("loadRootLayers", () => {
       agent: "claude",
       agentRules: [],
       cpuPriority: true,
+      reap: true,
       agentLaunch: {},
       prices: {},
       perf: { idleDays: 7, liveExport: true },
@@ -140,6 +141,15 @@ describe("loadRootLayers", () => {
     expect(thrown(() => loadRootLayers())).toContain("agent-launch.claude.env.OVERBRIDGE_ROOT: OVERBRIDGE_* variables are set by overbridge");
     writeRoot("agent-launch:\n  claude:\n    args: --chrome\n");
     expect(thrown(() => loadRootLayers())).toContain("agent-launch.claude.args: expected a list of strings");
+  });
+
+  test("reap is on unless set to false", () => {
+    writeRoot("version: 1\n");
+    expect(loadRootLayers().reap).toBe(true);
+    writeRoot("reap: false\n");
+    expect(loadRootLayers().reap).toBe(false);
+    writeRoot("reap: maybe\n");
+    expect(thrown(() => loadRootLayers())).toContain("reap: expected true or false");
   });
 
   test("cpu-priority is on unless set to false", () => {

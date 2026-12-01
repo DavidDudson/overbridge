@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { MuxKind } from "../src/mux";
 import type { MuxHost } from "../src/proc-tree";
-import { formatReap, lastLaunch, reap, type ReapDeps } from "../src/reap";
+import { formatReap, reap, type ReapDeps, terminate } from "../src/reap";
+import { lastLaunch, zellijListsRunning } from "../src/live-session";
+import { pidAlive } from "../src/proc";
 import { agent, procInfo, ROOT, tmuxServer, zellijServer } from "./helpers/proc-info";
 
 const procs = [
@@ -83,5 +85,26 @@ describe("formatReap", () => {
     expect(formatReap({ hosts: [{ pid: 10, kind: MuxKind.Zellij, session: "w", elapsedSeconds: 1 }], orphans: [{ ws: "g", pids: [5] }] }, true)).toBe(
       "would stop stray zellij session w (server pid 10)\nwould stop 1 process of gone workspace g (5)",
     );
+  });
+});
+
+describe("zellijListsRunning", () => {
+  test("a listed session is running unless zellij says it exited", () => {
+    const out = "workspaces [Created 1day ago] (EXITED - attach to resurrect)\nother [Created 2h ago]\n";
+    expect(zellijListsRunning(out, "other")).toBe(true);
+    expect(zellijListsRunning(out, "workspaces")).toBe(false);
+    expect(zellijListsRunning(out, "work")).toBe(false);
+  });
+});
+
+describe("terminate", () => {
+  test("ends a process on SIGTERM, and kills one that ignores it once the grace is over", async () => {
+    const polite = Bun.spawn({ cmd: ["sleep", "30"] });
+    const stubborn = Bun.spawn({ cmd: ["sh", "-c", "trap '' TERM; sleep 30"] });
+    await Bun.sleep(100);
+    terminate([polite.pid, stubborn.pid], 300);
+    await Promise.all([polite.exited, stubborn.exited]);
+    expect([pidAlive(polite.pid), pidAlive(stubborn.pid)]).toEqual([false, false]);
+    expect(stubborn.signalCode).toBe("SIGKILL");
   });
 });

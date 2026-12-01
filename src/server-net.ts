@@ -212,6 +212,29 @@ function readHolder(file: string): number {
   }
 }
 
+/** A hold check that reports a loss only on the second reading in a row: one failed read of the pid file proves nothing. */
+export function holdTracker(read: () => ServerHold): () => ServerHold {
+  let lostReadings = 0;
+
+  return () => {
+    const hold = read();
+    lostReadings = hold === ServerHold.Held ? 0 : lostReadings + 1;
+
+    return lostReadings >= 2 ? hold : ServerHold.Held;
+  };
+}
+
+/** On exit, remove the socket and pid file only while they are still this server's, so a server that lost them leaves the new server's alone. */
+export function releaseServerFiles(o: { sock: string; pidFile: string; boundInode: number | undefined; pid: number }) {
+  if (o.boundInode !== undefined && inodeOf(o.sock) === o.boundInode) {
+    rmSync(o.sock, { force: true });
+  }
+
+  if (readHolder(o.pidFile) === o.pid) {
+    rmSync(o.pidFile, { force: true });
+  }
+}
+
 /** Write `pid` into `file` if no live process holds it. Returns false when one does. */
 export function takePidFile(file: string, alive: (pid: number) => boolean, pid = process.pid): boolean {
   for (let attempt = 0; attempt < 2; attempt++) {

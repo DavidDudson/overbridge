@@ -4,7 +4,7 @@ import { NAME_RE, metaDir, selfCommand } from "./paths";
 import { pidAlive } from "./proc";
 import { Cache, type CacheStats, errorText, type Served } from "./server-cache";
 import { CONNECTED_FRAME, createEvents, HEARTBEAT_FRAME, HEARTBEAT_MS } from "./server-events";
-import { BUILD_HEADER, inodeOf, pidFile, readServerPid, ServerHold, serverHold, stoppingFile, socketPath, takePidFile, VERSION_HEADER } from "./server-net";
+import { BUILD_HEADER, holdTracker, inodeOf, pidFile, readServerPid, releaseServerFiles, ServerHold, serverHold, stoppingFile, socketPath, takePidFile, VERSION_HEADER } from "./server-net";
 import { defaultSweepDeps, staleCandidates, sweepMerged } from "./merge-sweep";
 import { ghResetLookup, RateBudget, RateGate } from "./rate-limit";
 import { startWatchdog } from "./server-watchdog";
@@ -757,7 +757,7 @@ export async function serve(): Promise<void> {
   }
 
   const boundInode = inodeOf(sock);
-  const hold = () => serverHold({ pidInFile: readServerPid(), pid: process.pid, socketInode: inodeOf(sock), boundInode });
+  const hold = holdTracker(() => serverHold({ pidInFile: readServerPid(), pid: process.pid, socketInode: inodeOf(sock), boundInode }));
   log(`serving on ${sock}`);
   // a hung server answers nothing and cannot notice: a watchdog thread kills it and starts a replacement
   const stopWatchdog = startWatchdog({ stopMarker: stoppingFile(), restart: ["sh", "-c", 'sleep 1; exec "$@"', "sh", ...selfCommand(), "serve"] });
@@ -773,14 +773,7 @@ export async function serve(): Promise<void> {
     handler.closeStreams();
     await server.stop();
 
-    // only what is still this server's: a server that lost them must not take the new server's files with it
-    if (inodeOf(sock) === boundInode) {
-      rmSync(sock, { force: true });
-    }
-
-    if (readServerPid() === process.pid) {
-      rmSync(pid, { force: true });
-    }
+    releaseServerFiles({ sock, pidFile: pid, boundInode, pid: process.pid });
 
     process.exit(0);
   }

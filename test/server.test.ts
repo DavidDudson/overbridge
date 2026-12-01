@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,7 +9,7 @@ import { staleCandidates } from "../src/merge-sweep";
 import { serverRefresh, serverRefreshAll } from "../src/server-client";
 import type { ServerStatus } from "../src/server-cmd";
 import { withState } from "../src/state";
-import { BUILD_HEADER, call, claimStart, notifyRefresh, ServerHold, serverHold, socketPath, START_LOCK_MS, startServer, takePidFile, VERSION_HEADER } from "../src/server-net";
+import { BUILD_HEADER, call, claimStart, holdTracker, notifyRefresh, releaseServerFiles, ServerHold, serverHold, socketPath, START_LOCK_MS, startServer, takePidFile, VERSION_HEADER } from "../src/server-net";
 import { pidAlive } from "../src/proc";
 import type { TopCache } from "../src/top";
 
@@ -345,6 +345,35 @@ describe("serverHold", () => {
   test("a socket replaced or removed under it is lost", () => {
     expect(serverHold({ pidInFile: 7, pid: 7, socketInode: 4, boundInode: 3 })).toBe(ServerHold.SocketReplaced);
     expect(serverHold({ pidInFile: 7, pid: 7, socketInode: undefined, boundInode: 3 })).toBe(ServerHold.SocketReplaced);
+  });
+});
+
+describe("holdTracker", () => {
+  test("reports a loss only on the second reading in a row", () => {
+    const readings = [ServerHold.PidTaken, ServerHold.Held, ServerHold.PidTaken, ServerHold.SocketReplaced];
+    const hold = holdTracker(() => readings.shift() ?? ServerHold.Held);
+    expect([hold(), hold(), hold(), hold()]).toEqual([ServerHold.Held, ServerHold.Held, ServerHold.Held, ServerHold.SocketReplaced]);
+  });
+});
+
+describe("releaseServerFiles", () => {
+  test("removes the socket and pid file only while they are still this server's", () => {
+    const dir = mkdtempSync(join(tmpdir(), "release-"));
+    const sock = join(dir, "server.sock");
+    const pid = join(dir, "server.pid");
+    writeFileSync(sock, "");
+    writeFileSync(pid, "7");
+    const boundInode = statSync(sock).ino;
+
+    // another start replaced both: they stay
+    rmSync(sock);
+    writeFileSync(sock, "");
+    writeFileSync(pid, "8");
+    releaseServerFiles({ sock, pidFile: pid, boundInode, pid: 7 });
+    expect([existsSync(sock), existsSync(pid)]).toEqual([true, true]);
+
+    releaseServerFiles({ sock, pidFile: pid, boundInode: statSync(sock).ino, pid: 8 });
+    expect([existsSync(sock), existsSync(pid)]).toEqual([false, false]);
   });
 });
 

@@ -1,10 +1,12 @@
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { type MuxHost, ancestry, byPidOf, orphanProcs, strayHosts } from "./proc-tree";
-import { type Mux, MuxKind, tmuxMux, zellijMux } from "./mux";
+import { type Mux, MuxKind } from "./mux";
+import { liveFromLog, muxOf, sessionReachable } from "./live-session";
 import { metaDir, root, selfCommand, sessionName } from "./paths";
 import { listProcInfo, pidAlive, type ProcInfo } from "./proc";
 import { tryReadState } from "./state";
+import { loadRootLayers } from "./project-config";
 import { spawnCwd } from "./util";
 
 /** How often the server runs a reap pass. */
@@ -12,16 +14,6 @@ export const REAP_PASS_MS = 60_000;
 
 /** How long a process gets to exit on SIGTERM before SIGKILL. */
 const TERM_GRACE_MS = 3_000;
-
-/** The session `overbridge up` last launched, from the last line of `launch.log`: `<time> <kind> <session> <action> ...`. */
-export function lastLaunch(text: string): { kind: MuxKind; session: string } | undefined {
-  const line = text.trimEnd().split("\n").at(-1) ?? "";
-  const [, kind, session] = line.split(" ");
-  const kinds: readonly string[] = Object.values(MuxKind);
-
-  // SAFETY: `kinds` is every MuxKind value, and `kind` is one of them
-  return kind && session && kinds.includes(kind) ? { kind: kind as MuxKind, session } : undefined;
-}
 
 /** What one pass found and stopped. */
 export interface ReapReport {
@@ -86,30 +78,6 @@ export function terminate(pids: readonly number[], graceMs = TERM_GRACE_MS) {
   pids.filter(pidAlive).forEach((pid) => signal(pid, "SIGKILL"));
 }
 
-/** zellij lists an exited session it can resurrect too; only one without `EXITED` has a server its CLI reaches. */
-function zellijRunning(name: string): boolean {
-  const r = Bun.spawnSync({ cmd: ["zellij", "list-sessions", "--no-formatting"], cwd: spawnCwd(), stdout: "pipe", stderr: "ignore" });
-
-  return r.stdout
-    .toString()
-    .split("\n")
-    .some((l) => l.split(" ")[0] === name && !l.includes("EXITED"));
-}
-
-const muxOf = (kind: MuxKind): Mux => (kind === MuxKind.Tmux ? tmuxMux() : zellijMux());
-
-const launchLog = () => join(metaDir(), "launch.log");
-
-function liveFromLog(): ReturnType<ReapDeps["live"]> {
-  try {
-    const launch = lastLaunch(readFileSync(launchLog(), "utf8"));
-
-    return launch && { ...launch, reachable: launch.kind === MuxKind.Zellij ? zellijRunning(launch.session) : muxOf(launch.kind).sessionExists(launch.session) };
-  } catch {
-    return undefined;
-  }
-}
-
 export function defaultReapDeps(o: { dryRun?: boolean; live?: ReapDeps["live"] } = {}): ReapDeps {
   const rootDir = root();
 
@@ -158,6 +126,13 @@ export function formatReap(report: ReapReport, dryRun: boolean): string {
 /** `overbridge reap [--dry-run]`: end stray sessions and kill processes of gone workspaces. */
 export function reapCommand(args: readonly string[]): number {
   const dryRun = args.includes("--dry-run");
+
+  if (!dryRun && !loadRootLayers().reap) {
+    console.log("reap is off (reap: false in the root config.yml)");
+
+    return 0;
+  }
+
   const report = reap(defaultReapDeps({ dryRun }));
 
   if (!report) {
@@ -182,7 +157,11 @@ export async function startReapPass(): Promise<number> {
 
 /** Stop the stray sessions `overbridge up` would leave beside the one it starts, for `liveKind`. */
 export function reapForUp(mux: Mux, session = sessionName()) {
-  const reachable = mux.kind === MuxKind.Zellij ? zellijRunning(session) : mux.sessionExists(session);
+  if (!loadRootLayers().reap) {
+    return;
+  }
+
+  const reachable = sessionReachable(mux.kind, session);
   const report = reap(defaultReapDeps({ live: () => ({ kind: mux.kind, session, reachable }) }));
 
   if (report && (report.hosts.length || report.orphans.length)) {

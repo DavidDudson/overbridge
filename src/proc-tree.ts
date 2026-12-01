@@ -1,6 +1,7 @@
 import { basename } from "node:path";
 import { MuxKind } from "./mux";
 import type { ProcInfo } from "./proc";
+import { WORKSPACE_ENV } from "./cpu-priority";
 
 /**
  * Pure reads over a process list: which multiplexer session hosts a process, which workspace it belongs to, and which
@@ -10,8 +11,6 @@ import type { ProcInfo } from "./proc";
 /** The variable every overbridge pane and agent starts with. */
 export const ROOT_ENV = "OVERBRIDGE_ROOT";
 
-/** The variable a workspace's agent and apps start with. */
-export const NAME_ENV = "OVERBRIDGE_NAME";
 
 /** A multiplexer server: the process every pane of its session descends from. */
 export interface MuxHost {
@@ -79,9 +78,9 @@ const AGENT_WS = /(?:cli\.ts|overbridge)\s+claude\s+([^\s-]\S*)/;
 
 /** The workspace a process names for itself: one it set in `OVERBRIDGE_NAME` (not inherited), or one its pane command names. */
 function ownWorkspace(p: ProcInfo, parent: ProcInfo | undefined): string | undefined {
-  const name = p.env[NAME_ENV];
+  const name = p.env[WORKSPACE_ENV];
 
-  if (name !== undefined && name !== parent?.env[NAME_ENV]) {
+  if (name !== undefined && name !== parent?.env[WORKSPACE_ENV]) {
     return name;
   }
 
