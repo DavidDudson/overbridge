@@ -101,6 +101,10 @@ export type WatchEntry = {
   firedAt?: string;
   /** What that trigger was, for the sidebar. */
   firedFor?: string;
+  /** Whether that trigger sent the agent to `/resolve-feedback`. */
+  feedbackFired?: boolean;
+  /** The start of the agent turn this entry was last enrolled from (ISO); a held-back `noticedAt` would otherwise re-read git every tick. */
+  turnStartedAt?: string;
   /** The @prs list has listed this PR, so its absence later means it closed or merged. */
   seen?: boolean;
   /** Why the last delivery failed, and when (ISO); the trigger is retried once `WATCH_RETRY_MS` has passed. */

@@ -46,6 +46,7 @@ export function triggersFor(entry: Pick<WatchEntry, "noticedAt" | "fired">, row:
 /** `entry` once `triggers` were delivered at `nowIso`: feedback moves the notice on, the others remember the head they fired for. */
 export function markFired(entry: WatchEntry, triggers: readonly Trigger[], nowIso: string): WatchEntry {
   const has = (kind: TriggerKind) => triggers.find((t) => t.kind === kind);
+  const feedback = has(TriggerKind.Feedback);
   const conflict = has(TriggerKind.Conflict);
   const ci = has(TriggerKind.Ci);
   const fired: WatchFired = { ...entry.fired };
@@ -58,7 +59,8 @@ export function markFired(entry: WatchEntry, triggers: readonly Trigger[], nowIs
 
   return {
     ...rest,
-    noticedAt: has(TriggerKind.Feedback) ? nowIso : entry.noticedAt,
+    noticedAt: feedback ? nowIso : entry.noticedAt,
+    feedbackFired: feedback !== undefined,
     fired,
     firedAt: nowIso,
     firedFor: triggers.map((t) => t.why).join(", "),
@@ -123,11 +125,14 @@ export function watchedClaim(w: WorkspaceState): { repo: string; branch: string;
 /**
  * The entry `enroll` writes: a new one, or `old` with its notice moved up to `readFromIso`, when the agent's last turn
  * started. Feedback that landed while that turn ran may not have been read, so it still fires.
+ * A turn a conflict or CI trigger started never read review comments, so it leaves the notice where it was.
  */
 export function enrollEntry(old: WatchEntry | undefined, fresh: Omit<WatchEntry, "since" | "noticedAt">, nowIso: string, readFromIso: string): WatchEntry {
-  const noticedAt = old && old.noticedAt > readFromIso ? old.noticedAt : readFromIso;
+  const heldBack = old?.firedAt !== undefined && old.firedAt <= readFromIso && old.feedbackFired === false;
+  const noticedAt = old && (heldBack || old.noticedAt > readFromIso) ? old.noticedAt : readFromIso;
+  const turnStartedAt = old?.turnStartedAt !== undefined && old.turnStartedAt > readFromIso ? old.turnStartedAt : readFromIso;
 
-  return { ...old, ...fresh, since: old?.since ?? nowIso, noticedAt };
+  return { ...old, ...fresh, since: old?.since ?? nowIso, noticedAt, turnStartedAt };
 }
 
 /** Whether `entry`'s workspace still holds the watched branch. */
