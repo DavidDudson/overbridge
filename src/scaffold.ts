@@ -352,7 +352,9 @@ access to other workspaces and direct branch switching. Do not try to work aroun
 
 - When you need the user, such as for a choice, a plan to approve, whether a PR can ship, or how to continue, ask
   with the \`AskUserQuestion\` tool, never as a question in text. The tool marks this workspace as waiting. A turn
-  that ends on a plain-text question is sent back to you to ask with the tool.
+  that ends on a plain-text question, or on an offer waiting for a go-ahead ("ready to ship once you approve", "let me
+  know if you want me to", "say the word"), is sent back to you to ask with the tool. Never end a turn that waits on the user
+  with a statement.
 - End a turn only when the work is done or you are waiting on the user. The sidebar marks a workspace finished
   only once nothing is left. That means no uncommitted or unpushed work, and its PR open or merged.
 - When overbridge watches the PR (\`overbridge ship prepare\` prints \`"watch": true\`: one claimed branch, no stack),

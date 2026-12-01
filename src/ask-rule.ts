@@ -11,7 +11,7 @@ export const ASK_TOOL = "AskUserQuestion";
 
 /** Told to an agent whose turn ended on a question in plain text. */
 export const ASK_TOOL_REASON =
-  `Your last message asks the user a question in plain text. Ask it with the ${ASK_TOOL} tool instead, so the workspace shows it is waiting on the user: give the question and 2 to 4 options (put your recommendation first). Do not repeat the question in text. If it was not a question for the user, end the turn without one.`;
+  `Your last message asks the user a question, or waits for their go-ahead ("ready to ship once you approve", "let me know if you want me to"), in plain text. Ask it with the ${ASK_TOOL} tool instead, so the workspace shows it is waiting on the user: give the question and 2 to 4 options (put your recommendation first). Do not repeat the question in text. If you are not waiting on the user, end the turn again.`;
 
 /** The content blocks of one transcript line when it is an assistant message, else undefined. */
 function assistantBlocks(line: string): JsonValue[] | undefined {
@@ -88,16 +88,44 @@ const withoutCode = (text: string): string => text.replace(/```[\s\S]*?(```|$)/g
 /** A line that ends in a question mark, allowing closing markdown, quotes and brackets after it. */
 const QUESTION_END = /\?[*_)\]"'”’]*\s*$/;
 
-/** Whether `text`'s last paragraph puts a question to the reader: one of its lines ends in a question mark. */
-export function endsWithQuestion(text: string): boolean {
-  const paragraphs = withoutCode(text)
+/** The last paragraph of `text` outside code, or undefined when there is none. */
+const lastParagraph = (text: string): string | undefined =>
+  withoutCode(text)
     .split(/\n\s*\n/)
     .map((p) => p.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .at(-1);
 
-  const last = paragraphs.at(-1);
+/** Whether `text`'s last paragraph puts a question to the reader: one of its lines ends in a question mark. */
+export function endsWithQuestion(text: string): boolean {
+  const last = lastParagraph(text);
 
   return last !== undefined && last.split("\n").some((l) => QUESTION_END.test(l.trim()));
+}
+
+/** Offers and stated waits that hand the next move to the user without a question mark. Each needs a decision or approval word: a bare "let me know" or "ready for review" is a sign-off. */
+const GO_AHEAD: RegExp[] = [
+  /\b(?:do you |would you )?(?:want|like) me to\b/i,
+  /\b(?:i can|i could|i'll|i will|we can|we could)\b[^.]*\bif you(?:'d| would| do)? (?:like|want|prefer|wish)\b/i,
+  /\bif you(?:'d| would| do)? (?:like|want|prefer|wish)\b[^.]*\b(?:i can|i could|i'll|i will|we can|we could)\b/i,
+  /\blet me know (?:if you(?:'d| would)? (?:like|want|prefer|approve|are happy|'re happy|are ok|'re ok)|when|whether|which|what you think|how you(?:'d| would)? like)\b/i,
+  /\bsay (?:the word|go|yes)\b/i,
+  /\bready to (?:ship|merge|push|submit|open|go|proceed|raise)\b[^.]*\b(?:approv|confirm|go-ahead|sign-off)/i,
+  /\bready for your (?:approval|go-ahead|sign-off)\b/i,
+  /\b(?:awaiting|waiting (?:for|on)|pending) (?:your|the user'?s?)\b[^.]*\b(?:approval|go-ahead|confirmation|decision|ok|okay|word|say|input|answer|reply)\b/i,
+  /\b(?:once|when|as soon as) you(?:'ve| have)? (?:approved?|confirm(?:ed)?|said|given|okay(?:ed)?|signed off|told me)\b/i,
+  /\b(?:once|when|as soon as) you(?:'re| are) (?:ready|happy|good|ok|okay)\b/i,
+  /\b(?:on|with|after|pending) your (?:go-ahead|approval|say-so|ok|okay|confirmation|word|signal)\b/i,
+];
+
+/** A finished or negated action ("merged with your approval", "no longer waiting for your approval") is not a wait. */
+const NOT_WAITING = /\b(?:no longer|not (?:waiting|awaiting|pending)|no need to wait|(?:merged|pushed|shipped|opened|landed|released|deployed|approved)\b[^.]*\b(?:with|after|on|per) your)\b/i;
+
+/** Whether `text`'s last paragraph offers or waits for the user's go-ahead without asking a question: it should be asked with the tool. */
+export function awaitsGoAhead(text: string): boolean {
+  const last = lastParagraph(text)?.replaceAll("’", "'");
+
+  return last !== undefined && !NOT_WAITING.test(last) && GO_AHEAD.some((re) => re.test(last));
 }
 
 /** The last turn's message is near the end of the transcript, so a Stop reads only this much of it. */
@@ -120,9 +148,9 @@ export function readTail(path: string, bytes: number = ASK_TAIL_BYTES): string {
   }
 }
 
-/** Whether the turn in `transcript` (a JSONL tail) ended on a plain-text question to the user. */
+/** Whether the turn in `transcript` (a JSONL tail) ended on a plain-text question or an offer waiting on the user's go-ahead. */
 export const endedOnQuestion = (transcript: string): boolean => {
   const text = lastAssistantText(transcript);
 
-  return text !== undefined && endsWithQuestion(text);
+  return text !== undefined && (endsWithQuestion(text) || awaitsGoAhead(text));
 };
