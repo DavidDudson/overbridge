@@ -1,21 +1,24 @@
 import { type Artifact, ArtifactKind } from "./artifacts";
-import { bold, cell, colorize, dim, inverse, type Color } from "./term";
+import { bold, cell, colorize, dim, inverse, stripControl, type Color } from "./term";
 import { clipAnsi, type ViewerInput } from "./diff-viewer";
 
-/** Words of `text` wrapped to `width` columns; a word longer than the width is cut. */
+/** Words of `text` wrapped to `width` columns; a word longer than the width is broken over rows. */
 export function wrapText(text: string, width: number): string[] {
   const w = Math.max(8, width);
   const out: string[] = [];
   let line = "";
 
   for (const word of text.split(/\s+/).filter(Boolean)) {
-    const piece = word.length > w ? word.slice(0, w) : word;
+    // a word longer than a row (a URL, a path) is broken over rows rather than cut
+    for (let rest = word; rest; rest = rest.slice(w)) {
+      const piece = rest.slice(0, w);
 
-    if (line && line.length + 1 + piece.length > w) {
-      out.push(line);
-      line = piece;
-    } else {
-      line = line ? `${line} ${piece}` : piece;
+      if (line && line.length + 1 + piece.length > w) {
+        out.push(line);
+        line = piece;
+      } else {
+        line = line ? `${line} ${piece}` : piece;
+      }
     }
   }
 
@@ -27,8 +30,9 @@ export function renderMarkdown(text: string, width: number): string[] {
   const out: string[] = [];
   let fenced = false;
 
-  for (const raw of text.replace(/\r/g, "").split("\n")) {
-    const line = raw.replace(/\s+$/, "");
+  // artifact text comes from files and diffs anyone may have written: no escape sequence reaches the terminal
+  for (const raw of text.replace(/\r/g, "").replaceAll("\t", "    ").split("\n")) {
+    const line = stripControl(raw).replace(/\s+$/, "");
 
     if (line.trim().startsWith("```")) {
       fenced = !fenced;

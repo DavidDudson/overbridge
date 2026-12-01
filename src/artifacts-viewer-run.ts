@@ -26,7 +26,14 @@ export function artifactsViewer(ws: string | undefined, startId?: string): Promi
 
     const reload = () => {
       const keep = list[state.sel]?.id;
-      list = scanArtifacts(state.all ? undefined : ws);
+
+      try {
+        list = scanArtifacts(state.all ? undefined : ws);
+      } catch {
+        // keep the last good list: a half-written file must not leave the terminal in raw mode
+      }
+
+
       const at = keep ? list.findIndex((a) => a.id === keep) : -1;
       const wanted = startId && keep === undefined ? list.findIndex((a) => a.id === startId || `${a.ws}:${a.id}` === startId) : -1;
       state = { ...state, sel: Math.max(0, at >= 0 ? at : wanted), top: at >= 0 ? state.top : 0 };

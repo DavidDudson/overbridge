@@ -6,7 +6,8 @@ import { handoffDir } from "./handoff";
 import { historyStore } from "./history";
 import { agentDirOf } from "./layout";
 import { PLANS_DIR, metaDir, orchestrationPlansDir, worktreePath, wsTmpPath } from "./paths";
-import { isIceboxed, readState } from "./state";
+import { stripControl } from "./term";
+import { isIceboxed, readState, tryReadState } from "./state";
 import { isNumber, isRecord, isString, type Json } from "./util";
 
 /**
@@ -59,8 +60,8 @@ const TEXT_EXTS: ReadonlySet<string> = new Set([".md", ".txt"]);
 const idOf = (key: string) => createHash("sha1").update(key).digest("hex").slice(0, 8);
 
 /** The first heading, else the first non-blank line (cut to 80 columns), else `fallback`. */
-export function titleOf(text: string, fallback: string): string {
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+export function titleOf(contents: string, fallback: string): string {
+  const lines = contents.split("\n").map((l) => stripControl(l).trim()).filter(Boolean);
   const heading = lines.find((l) => /^#{1,6}\s+\S/.test(l));
   const line = (heading ?? lines.find((l) => !l.startsWith("```") && l !== "---") ?? "").replace(/^#{1,6}\s+/, "").replace(/[*_`]/g, "");
 
@@ -95,7 +96,7 @@ export const ORCHESTRATOR = "@root";
 
 /** The workspaces with something to list: every live one in state, plus the orchestrator. */
 function stateWorkspaces(): string[] {
-  const { workspaces } = readState();
+  const { workspaces } = tryReadState().state;
 
   return [ORCHESTRATOR, ...Object.entries(workspaces).filter(([, w]) => !isIceboxed(w)).map(([name]) => name)];
 }
@@ -147,9 +148,15 @@ function filesIn(ws: string, dir: string, kind: (name: string) => ArtifactKind, 
     .filter((f) => TEXT_EXTS.has(extname(f)))
     .flatMap((f): Artifact[] => {
       const path = join(dir, f);
-      const at = mtime(path);
 
-      return at && statSync(path).isFile() ? [{ id: idOf(path), ws, kind: kind(f), title: titleOf(readText(path), f), at, source, path }] : [];
+      try {
+        const st = statSync(path);
+
+        // a file removed between the listing and here is skipped, not a failure of the whole scan
+        return st.isFile() ? [{ id: idOf(path), ws, kind: kind(f), title: titleOf(readText(path), f), at: st.mtimeMs, source, path }] : [];
+      } catch {
+        return [];
+      }
     });
 }
 
@@ -171,7 +178,7 @@ export interface Report {
   findings: { severity: string; summary: string; file: string; line: string; persona: string; category: string; detail: string; suggestion: string }[];
 }
 
-const text = (v: Json | undefined): string => (isString(v) ? v : isNumber(v) ? String(v) : "");
+const jsonString = (v: Json | undefined): string => (isString(v) ? v : isNumber(v) ? String(v) : "");
 
 /** `aggregate.json` read at the file boundary; undefined when it is not a report. */
 export function parseAggregate(raw: string): Report | undefined {
@@ -181,17 +188,17 @@ export function parseAggregate(raw: string): Report | undefined {
     if (!isRecord(v) || !Array.isArray(v.findings)) return undefined;
 
     return {
-      table: text(v.table),
-      notes: Array.isArray(v.notes) ? v.notes.map(text) : [],
+      table: jsonString(v.table),
+      notes: Array.isArray(v.notes) ? v.notes.map(jsonString) : [],
       findings: v.findings.filter(isRecord).map((f) => ({
-        severity: text(f.severity),
-        summary: text(f.summary),
-        file: text(f.file),
-        line: text(f.line),
-        persona: text(f.persona),
-        category: text(f.category),
-        detail: text(f.detail),
-        suggestion: text(f.suggestion),
+        severity: jsonString(f.severity),
+        summary: jsonString(f.summary),
+        file: jsonString(f.file),
+        line: jsonString(f.line),
+        persona: jsonString(f.persona),
+        category: jsonString(f.category),
+        detail: jsonString(f.detail),
+        suggestion: jsonString(f.suggestion),
       })),
     };
   } catch {
@@ -221,7 +228,7 @@ function checksOf(ws: string, deps: ArtifactDeps): Artifact[] {
     .map((r) => {
       const body = renderCheck(r);
 
-      return { id: `check-${r.at}`, ws, kind: ArtifactKind.Check, title: titleOf(body, r.command), at: r.at, source: "check", body };
+      return { id: `check-${r.at}-${idOf(`${r.repo} ${r.full ?? r.command}`).slice(0, 4)}`, ws, kind: ArtifactKind.Check, title: titleOf(body, r.command), at: r.at, source: "check", body };
     });
 }
 
@@ -249,7 +256,14 @@ export function scanWorkspace(ws: string, deps: ArtifactDeps = defaultArtifactDe
 
 /** Artifacts of `ws`, or of every workspace when it is undefined; newest first. */
 export function scanArtifacts(ws: string | undefined, deps: ArtifactDeps = defaultArtifactDeps()): Artifact[] {
-  return (ws === undefined ? deps.workspaces() : [ws]).flatMap((w) => scanWorkspace(w, deps)).toSorted((a, b) => b.at - a.at);
+  return (ws === undefined ? deps.workspaces() : [ws]).flatMap((w) => {
+    try {
+      return scanWorkspace(w, deps);
+    } catch {
+      // one workspace that cannot be read leaves the others listed
+      return ws === undefined ? [] : scanWorkspace(w, deps);
+    }
+  }).toSorted((a, b) => b.at - a.at);
 }
 
 /** The text of an artifact: its file, with a review's JSON turned into its report. */
@@ -277,7 +291,7 @@ export function renderReview(agg: Report): string {
   return out.join("\n");
 }
 
-/** Find one artifact: `<ws>:<id>`, or a bare id when exactly one workspace has it, or a path of a listed artifact. */
+/** Find one artifact: `<ws>:<id>`, a listed artifact's path, or an id or id prefix that matches exactly one artifact. */
 export function findArtifact(ref: string, all: readonly Artifact[]): Artifact | undefined {
   const exact = all.find((a) => `${a.ws}:${a.id}` === ref || a.path === ref);
 

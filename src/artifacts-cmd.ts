@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { type Artifact, artifactText, findArtifact, isArtifactKind, REGISTERABLE, registerArtifact, scanArtifacts, ARTIFACT_KINDS } from "./artifacts";
+import { type Artifact, ORCHESTRATOR, artifactText, findArtifact, isArtifactKind, REGISTERABLE, registerArtifact, scanArtifacts, ARTIFACT_KINDS } from "./artifacts";
 import { ago, renderMarkdown } from "./artifacts-view";
 import { requireWs } from "./commands";
-import { currentWorkspace } from "./paths";
+import { currentWorkspace, NAME_RE } from "./paths";
 import { OverbridgeError } from "./util";
 
 const USAGE = `usage: overbridge artifacts ls [--ws name | --all] [--kind k] [--json]
@@ -15,11 +15,18 @@ kinds: ${ARTIFACT_KINDS.join(", ")}`;
 // eslint-disable-next-line no-control-regex -- stripping colour codes is the point
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
+/** `ws` when it is a workspace name or the orchestrator, so a `--ws ../..` never reaches the file system. */
+function checkedWs(ws: string | undefined): string | undefined {
+  if (ws !== undefined && ws !== ORCHESTRATOR && !NAME_RE.test(ws)) throw new OverbridgeError(`not a workspace name: ${ws}`);
+
+  return ws;
+}
+
 /** The workspaces a listing covers: `--ws`, `--all`, else the current workspace, else all. */
 function scope(ws: string | undefined, all: boolean | undefined): string | undefined {
   if (all) return undefined;
 
-  return ws ?? currentWorkspace();
+  return checkedWs(ws ?? currentWorkspace());
 }
 
 /** `ls` as text rows: id, age, kind, source, title. */
@@ -52,10 +59,14 @@ export async function artifactsCommand(args: string[]): Promise<number> {
   }
 
   if (sub === "view" && positionals.length === 1) {
-    const where = values.ws ? values.ws : positionals[0]!.includes(":") ? positionals[0]!.slice(0, positionals[0]!.indexOf(":")) : currentWorkspace();
-    const found = findArtifact(positionals[0]!, scanArtifacts(where)) ?? findArtifact(positionals[0]!, scanArtifacts(undefined));
+    // the branch above guarantees one positional
+    const ref = positionals[0]!;
+    const colon = ref.indexOf(":");
+    const where = checkedWs(values.ws ?? (colon >= 0 ? ref.slice(0, colon) : currentWorkspace()));
+    const all = scanArtifacts(undefined);
+    const found = findArtifact(ref, all.filter((a) => a.ws === where)) ?? (where === undefined || values.ws === undefined ? findArtifact(ref, all) : undefined);
 
-    if (!found) throw new OverbridgeError(`no artifact ${positionals[0]}; run overbridge artifacts ls`);
+    if (!found) throw new OverbridgeError(`no artifact ${ref}; run overbridge artifacts ls`);
     const text = artifactText(found);
 
     if (values.raw) process.stdout.write(text.endsWith("\n") ? text : `${text}\n`);

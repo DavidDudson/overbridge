@@ -52,10 +52,10 @@ import { overbridgeVersion } from "./version";
 
 /** The key that jumps to the performance tab, and the tab it reaches. */
 export const PERF_KEY = "p";
+export const PERF_TAB = "@perf";
 
 /** Opens the artifacts viewer over this tab (`overbridge artifacts viewer`). */
 export const ARTIFACTS_KEY = "v";
-export const PERF_TAB = "@perf";
 
 /** Ices this sidebar's workspace (`overbridge icebox`); the @frozen tab thaws it. */
 export const FREEZE_KEY = keyOf(Action.Freeze);

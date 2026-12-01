@@ -80,6 +80,47 @@ describe("scanWorkspace", () => {
   });
 });
 
+describe("review and checks", () => {
+  test("a review artifact reads as a report; a broken one falls back to raw text", () => {
+    put("tmp/r1/plan.json", "{}", 100);
+    put("tmp/r1/aggregate.json", JSON.stringify({ findings: [{ severity: "nit", summary: "S", file: "a.ts", line: 3, persona: "p", category: "c", detail: "D", suggestion: "fix" }], table: "TABLE", notes: ["n1"] }), 2000);
+    put("tmp/r2/plan.json", "{}", 100);
+    put("tmp/r2/aggregate.json", "not json", 1000);
+    const [one, two] = scanWorkspace("w", deps());
+
+    expect(one!.title).toBe("mob-review report · 1 finding");
+    expect(artifactText(one!)).toContain("## [nit] S\na.ts:3 · p · c\n\nD\n\nSuggestion: fix");
+    expect(two!.title).toBe("mob-review report");
+    expect(artifactText(two!)).toBe("not json");
+  });
+
+  test("only the newest ten check runs list, with passed, stopped and failed titles", () => {
+    const run = (at: number, exit: number, killed?: true): CheckRecord => {
+      const record: CheckRecord = { kind: "check", at, repo: "r", command: "lint", cls: "lint", queuedMs: 0, runMs: 1000, exit };
+
+      if (killed) record.killed = killed;
+
+      return record;
+    };
+
+    const checks = [...Array.from({ length: 11 }, (_, i) => run(1000 + i, 0)), run(9000, 1), run(9001, 0, true)];
+    const list = scanWorkspace("w", deps(checks));
+
+    expect(list).toHaveLength(10);
+    expect(list.map((a) => a.title).slice(0, 3)).toEqual(["lint · stopped", "lint · failed (exit 1)", "lint · passed"]);
+  });
+});
+
+describe("terminal safety", () => {
+  test("escape sequences in text never reach the rendered lines or the title", () => {
+    const evil = "# T\x1b]52;c;abc\x07itle\nbody \x1b[2J here";
+
+    expect(titleOf(evil, "f")).toBe("T]52;c;abcitle");
+    expect(renderMarkdown(evil, 40).join("\n")).not.toContain("\x1b[2J");
+    expect(renderMarkdown(evil, 40).join("\n")).not.toContain("\x1b]");
+  });
+});
+
 describe("registerArtifact", () => {
   test("registered content shows up with its kind and a heading from the title", () => {
     const file = registerArtifact("w", ArtifactKind.PrBody, "feat: widgets", "body text", 7000, deps());
@@ -119,6 +160,7 @@ describe("renderMarkdown", () => {
   const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
   test("wraps words, bullets get a hanging indent, code is kept", () => {
+    expect(wrapText("x".repeat(20), 8)).toEqual(["xxxxxxxx", "xxxxxxxx", "xxxx"]);
     expect(wrapText("aaa bbb ccc", 7)).toEqual(["aaa bbb", "ccc"]);
     const out = renderMarkdown("- one two three four\n```\nlong code   line\n```", 12).map(plain);
 
