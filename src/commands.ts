@@ -9,7 +9,7 @@ import { CheckScopeMode, checkClassNames, configPath, getConfigValue, loadConfig
 import { aheadRows } from "./ahead";
 import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
-import { commandGroup } from "./history";
+import { redactCommand } from "./history";
 import { CheckResult, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
 import { agentDirOf, canResume, chooseLayout, userLayoutPath } from "./layout";
 import { isOrchestrationTab, orchestrationRemoveMessage, type OrchestrationTab } from "./orchestration";
@@ -888,7 +888,7 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
 
   if (tree !== undefined && passedOn(readPasses(meta), repo, command, tree, passDir)) {
     log(`overbridge check: already passed on this exact tree, not running it again (--force runs it anyway): ${command}`);
-    recordCheckOutcome(ws, commandGroup(command), CheckResult.Passed);
+    recordCheckOutcome(ws, redactCommand(command), CheckResult.Passed);
 
     return 0;
   }

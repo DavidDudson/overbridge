@@ -14,6 +14,12 @@ import { withLock, writeJsonAtomic } from "./progress-facts";
 
 export const stageFile = (ws: string, meta = metaDir()) => join(meta, "progress", `${ws}.stage.json`);
 
+/** What `stageFile` holds: the stage last recorded and when. */
+export interface StageMark {
+  stage: Stage;
+  at: number;
+}
+
 /** The stage a bar counts as: mergeable once every cell up to it is done, else its current stage. */
 export const trackedStage = (p: Pick<Progress, "current" | "mergeable">): Stage => (p.mergeable ? Stage.Mergeable : p.current);
 
@@ -64,9 +70,10 @@ export function createStageTracker(store: () => HistoryStore = historyStore, met
             }
 
             store().append(ws, record);
-            writeJsonAtomic(file, { stage, at: now });
+            writeJsonAtomic<StageMark>(file, { stage, at: now });
           }
-        });
+          // the sidebar's render waits on this, so a held lock is tried again on the next poll
+        }, 0);
 
         if (ran) {
           seen.set(ws, stage);

@@ -448,7 +448,7 @@ export interface StageLine {
 }
 
 /** One export line per stage span of `ws` inside the window. Spans come from the whole history, since a stage entered before the window still owns the time inside it. */
-export function stageLines(ws: string, all: readonly HistoryRecord[], now: number, since = 0, prices?: PriceTable): StageLine[] {
+export function stageExportLines(ws: string, all: readonly HistoryRecord[], now: number, since = 0, prices?: PriceTable): StageLine[] {
   const spans = spanStats(all, now, since, prices);
 
   return spans.map(({ span, stats: s }, i) => {
@@ -458,7 +458,8 @@ export function stageLines(ws: string, all: readonly HistoryRecord[], now: numbe
       entry: span.entry,
       start: new Date(span.start).toISOString(),
       end: new Date(span.end).toISOString(),
-      open: i === spans.length - 1,
+      // a merged span is closed at the merge, so only a span still running to the export time is open
+      open: i === spans.length - 1 && span.end >= now,
       wall_ms: s.wallMs,
       turns: s.turns,
       turn_ms: s.turnMs,
@@ -526,7 +527,7 @@ export function buildExport(input: ExportInput): object[] {
     ...traceLines(w.ws, w.records, w.links, undefined, { prices: input.prices, idle: w.idle }),
     ...w.records.flatMap((r) => (r.kind === "check" ? [ctrfReport(w.ws, r, now, input.fullCommands, runWait(spans, r, w.ws, input.maxParallel))] : [])),
     ...w.records.flatMap((r) => (r.kind === "review" ? [reviewLine(w.ws, r)] : [])),
-    ...stageLines(w.ws, w.all ?? w.records, now, input.since, input.prices),
+    ...stageExportLines(w.ws, w.all ?? w.records, now, input.since, input.prices),
   ]);
 
   return [manifest, ...lines];

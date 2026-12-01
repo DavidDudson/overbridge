@@ -1,3 +1,4 @@
+import { commandGroup } from "./history";
 import { Decision } from "./pr-look";
 import type { Layer, Phase, PhaseRecord } from "./task-status";
 import type { ReviewerStatus } from "./reviewers";
@@ -119,6 +120,8 @@ export interface PrFacts {
   ciFailedHead?: string | undefined;
   /** Some check is still running; unset on an older cache, where a `pending` status stands in for it. */
   checksPending?: boolean | undefined;
+  /** False when the PR has no checks at all; unset on an older cache. */
+  hasChecks?: boolean | undefined;
 }
 
 export interface ProgressFacts {
@@ -217,12 +220,12 @@ function remoteCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stag
   }
 
   // a conflicting PR runs no checks, so its CI is not known; a pending PR may only wait on a review or a sync
-  const ci = pr.status === "unknown" || pr.status === "conflict" ? Cell.Pending : (pr.checksPending ?? pr.status === "pending") ? Cell.Running : Cell.Done;
+  const ci = pr.status === "unknown" || pr.status === "conflict" ? Cell.Pending : pr.hasChecks === false ? Cell.NotApplicable : (pr.checksPending ?? pr.status === "pending") ? Cell.Running : Cell.Done;
 
   return {
     pr: pr.draft ? Cell.Running : Cell.Done,
     ci,
-    "ci-fix": ciFixCell(pr, ci),
+    "ci-fix": ci === Cell.NotApplicable ? Cell.NotApplicable : ciFixCell(pr, ci),
   };
 }
 
@@ -299,7 +302,7 @@ function detailOf(stage: Stage, cells: Record<Stage, Cell>, f: ProgressFacts): s
     case Stage.Implement:
       return f.phase?.layer ? `${f.phase.layer.n}/${f.phase.layer.of}` : "";
     case Stage.CheckFix:
-      return failingGroups(f.local).join(", ");
+      return [...new Set(failingGroups(f.local).map(commandGroup))].join(", ");
     case Stage.ReviewFix:
       return f.local.review ? `${f.local.review.findings} finding${f.local.review.findings === 1 ? "" : "s"}` : "";
     case Stage.Pr:
@@ -343,7 +346,7 @@ export function progressOf(f: ProgressFacts): Progress {
 export const leastAdvanced = (list: readonly Progress[]): Progress | undefined =>
   list.toSorted((a, b) => Number(a.closed) - Number(b.closed) || STAGES.indexOf(a.current) - STAGES.indexOf(b.current))[0];
 
-type PrLink = Pick<TopLink, "status"> & { pr: Pick<PrInfo, "draft" | "reviewers" | "layer" | "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead" | "checksPending"> };
+type PrLink = Pick<TopLink, "status"> & { pr: Pick<PrInfo, "draft" | "reviewers" | "layer" | "decision" | "humanThreads" | "behind" | "head" | "ciFailedHead" | "checksPending" | "hasChecks"> };
 
 /** One PR link as the bar reads it. */
 export const prFactsOfLink = (l: PrLink): PrFacts => ({
@@ -357,6 +360,7 @@ export const prFactsOfLink = (l: PrLink): PrFacts => ({
   head: l.pr.head,
   ciFailedHead: l.pr.ciFailedHead,
   checksPending: l.pr.checksPending,
+  hasChecks: l.pr.hasChecks,
 });
 
 /** The claimed PRs of a top cache, as the bar reads them. */

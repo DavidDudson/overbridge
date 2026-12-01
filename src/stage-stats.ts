@@ -1,7 +1,7 @@
 import { type CheckRecord, checkFailed, foldHistory, type HistoryRecord, type StageRecord, type SubagentRow, type TurnRow, WaitKind } from "./history";
 import type { PriceTable } from "./prices";
 import { contextOf } from "./usage";
-import { type Stage, STAGE_LABEL, STAGES } from "./progress";
+import { Stage, STAGE_LABEL, STAGES } from "./progress";
 
 /**
  * Where a workspace's time, turns, tokens and checks went per lifecycle stage. The `stage` records split the history
@@ -117,7 +117,7 @@ export const addStats = (a: StageStats, b: StageStats): StageStats =>
     return sum;
   }, emptyStats());
 
-/** The spans of `records`, oldest first, the last one open until `now`. A record that repeats the current stage starts nothing. */
+/** The spans of `records`, oldest first, the last one open until `now` unless the work merged. A record that repeats the current stage starts nothing. */
 export function stageSpans(records: readonly HistoryRecord[], now: number): StageSpan[] {
   const sorted = records.toSorted((a, b) => a.at - b.at);
   const marks = sorted.filter((r): r is StageRecord => r.kind === "stage").filter((m, i, all) => i === 0 || all[i - 1]!.stage !== m.stage);
@@ -126,7 +126,9 @@ export function stageSpans(records: readonly HistoryRecord[], now: number): Stag
 
   const spans = marks.map((m, i): StageSpan => {
     const entry = marks.slice(0, i + 1).filter((x) => x.stage === m.stage).length;
-    const span: StageSpan = { stage: m.stage, start: m.at, end: marks[i + 1]?.at ?? Math.max(now, m.at), entry };
+    // merged is the end of the work, so its span takes no time however long the workspace stays
+    const last = m.stage === Stage.Merged ? m.at : Math.max(now, m.at);
+    const span: StageSpan = { stage: m.stage, start: m.at, end: marks[i + 1]?.at ?? last, entry };
 
     if (m.from !== undefined) {
       span.from = m.from;
@@ -176,8 +178,15 @@ const subagentStats = (s: SubagentRow): StageStats => ({ ...emptyStats(), subage
 /** The span from `span.start` to `span.end`, cut to start no earlier than `since`; undefined when nothing is left. */
 const clip = (span: StageSpan, since: number): StageSpan | undefined => (span.end <= since ? undefined : { ...span, start: Math.max(span.start, since) });
 
+/** One span's cost; `entered` is false for a span that began before the window and was cut to it. */
+export interface SpanStats {
+  span: StageSpan;
+  stats: StageStats;
+  entered?: boolean;
+}
+
 /** Each span (cut to the window from `since`) with what it cost. */
-export function spanStats(records: readonly HistoryRecord[], now: number, since = 0, prices?: PriceTable): { span: StageSpan; stats: StageStats }[] {
+export function spanStats(records: readonly HistoryRecord[], now: number, since = 0, prices?: PriceTable): SpanStats[] {
   const { turns, subagents } = foldHistory(records, undefined, prices);
   const checks = records.filter((r): r is CheckRecord => r.kind === "check");
 
@@ -196,21 +205,23 @@ export function spanStats(records: readonly HistoryRecord[], now: number, since 
 
     const sum = parts.reduce(addStats, emptyStats());
     const wallMs = span.end - span.start;
-    const externalWaitMs = Math.max(0, wallMs - sum.turnMs - sum.checkQueueMs - sum.checkRunMs);
+    // checks mostly run inside turns, so only turn time comes off the wall time
+    const externalWaitMs = Math.max(0, wallMs - sum.turnMs);
 
-    return [{ span, stats: { ...sum, wallMs, externalWaitMs } }];
+    return [{ span, stats: { ...sum, wallMs, externalWaitMs }, entered: whole.start >= since }];
   });
 }
 
-/** Every stage's spans added up, in the order the stages were first entered. */
-export function stageTallies(perSpan: readonly { span: StageSpan; stats: StageStats }[]): StageTally[] {
+/** Every stage's spans added up, in the order the stages were first entered. Only spans that began in the window count as entries; a re-entry is one that came back to a stage. */
+export function stageTallies(perSpan: readonly SpanStats[]): StageTally[] {
   const order = [...new Set(perSpan.map((s) => s.span.stage))];
 
   return order.map((stage) => {
     const mine = perSpan.filter((s) => s.span.stage === stage);
-    const entries = mine.length;
+    const entered = mine.filter((s) => s.entered !== false);
+    const reentries = entered.filter((s) => s.span.entry > 1).length;
 
-    return { stage, entries, reentries: Math.max(0, entries - 1), ...mine.map((s) => s.stats).reduce(addStats, emptyStats()) };
+    return { stage, entries: entered.length, reentries, ...mine.map((s) => s.stats).reduce(addStats, emptyStats()) };
   });
 }
 

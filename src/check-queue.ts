@@ -417,7 +417,7 @@ export function recordCheck(me: Ticket, startedMs: number, endedMs: number | und
 
   // a check that never ran, or that the queue stopped for its time limit or a CPU stall, says nothing about the code
   if (endedMs !== undefined && !NO_VERDICT.has(exit)) {
-    recordCheckOutcome(me.ws, commandGroup(me.command), exit === 0 ? CheckResult.Passed : CheckResult.Failed, endedMs);
+    recordCheckOutcome(me.ws, redactCommand(me.command), exit === 0 ? CheckResult.Passed : CheckResult.Failed, endedMs);
   }
 }
 

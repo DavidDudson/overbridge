@@ -134,7 +134,7 @@ export interface ViewDeps {
 export const workspaceStages = (records: readonly HistoryRecord[], now: number, since: number, prices?: PriceTable): StageTally[] => stageTallies(spanStats(records, now, since, prices));
 
 /** One line per stage: entries, wall time and its share, turns, tokens, cost, checks and the time spent waiting on others. */
-export function stageLines(stages: readonly StageTally[]): string[] {
+export function stageTableLines(stages: readonly StageTally[]): string[] {
   const wall = stages.reduce((n, s) => n + s.wallMs, 0);
 
   return stages.map((s) => {
@@ -221,7 +221,7 @@ export function summaryLines({ ws, summary: s, stages }: WorkspaceSummary): stri
     lines.push(`  check    ${group} ${c.count}× ${duration(c.ms)} (${pct(c.ms, checkMs)})${c.failed ? ` (${c.failed} failed)` : ""}, queued ${duration(c.queuedMs)}`);
   }
 
-  for (const line of stageLines(stages ?? [])) {
+  for (const line of stageTableLines(stages ?? [])) {
     lines.push(`  stage    ${line}`);
   }
 

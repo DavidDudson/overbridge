@@ -1,7 +1,7 @@
 import { Action, Keyset, legendOf } from "./keys";
 import type { Summary, Tally } from "./history";
 import type { StageTally } from "./stage-stats";
-import { activeMs, checkTotals, type CommandRow, cycleLines, stageLines, duration, extraLines, formatTokens, pct, percent, pressureLines, prLines, tokenLines, topGroups, topSkillTokens } from "./history-report";
+import { activeMs, checkTotals, type CommandRow, cycleLines, stageTableLines, duration, extraLines, formatTokens, pct, percent, pressureLines, prLines, tokenLines, topGroups, topSkillTokens } from "./history-report";
 import type { CheckPressure } from "./check-pressure";
 import type { IdleWorkspace } from "./idle-workspaces";
 import { formatUsd } from "./prices";
@@ -143,7 +143,7 @@ export function dashboardLines(s: Summary, workspaces: number, commands: readonl
     lines.push(section("Time per stage"));
     lines.push(dim(`  ${"stage".padEnd(13)} ${"in".padStart(4)}      ${"wall".padStart(7)} ${"share".padStart(5)}  turns, turn time, tokens, cost, checks, waiting on others`));
 
-    for (const l of stageLines(extra.stages)) {
+    for (const l of stageTableLines(extra.stages)) {
       lines.push(`  ${l}`);
     }
   }

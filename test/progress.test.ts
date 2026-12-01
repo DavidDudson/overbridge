@@ -149,6 +149,16 @@ describe("PR review facts", () => {
     expect(p.current).toBe(Stage.ReviewFix);
     expect(barCells(p).filter((c) => c.color === "red")).toHaveLength(1);
   });
+  test("a PR with no checks has no CI cells and leaves a local failure failing", () => {
+    const local: LocalFacts = { ...shipped(), checks: { "eslint .": { failAt: T0 } } };
+    const p = progressOf(facts({ local, pr: pr({ status: "blocked", checksPending: false, hasChecks: false }) }));
+    expect([p.cells.ci, p.cells["ci-fix"]]).toEqual([Cell.NotApplicable, Cell.NotApplicable]);
+    expect(p.cells["check-fix"]).toBe(Cell.Failed);
+  });
+  test("failing commands are named by their tool, once each", () => {
+    const local: LocalFacts = { checks: { "just test a": { failAt: T0 }, "just test b": { failAt: T0 }, "just test c": { okAt: T0 } } };
+    expect(progressOf(facts({ local })).text).toBe("check fixes · test");
+  });
   test("with no review decision read, open human threads are still fixes", () => {
     expect(progressOf(facts({ local: shipped(), pr: pr({ status: "blocked", humanThreads: 1 }) })).cells["human-fix"]).toBe(Cell.Failed);
   });
@@ -188,12 +198,13 @@ describe("prProgressFacts", () => {
       head: "a",
       ciFailedHead: "a",
       checksPending: false,
+      hasChecks: false,
     });
-    expect(prProgressFacts({ headRefOid: "b" }, "mergeable", { ciFailedHead: "a" })).toEqual({ head: "b", ciFailedHead: "a", checksPending: false });
-    expect(prProgressFacts({}, "pending", undefined)).toEqual({ checksPending: false });
+    expect(prProgressFacts({ headRefOid: "b" }, "mergeable", { ciFailedHead: "a" })).toEqual({ head: "b", ciFailedHead: "a", checksPending: false, hasChecks: false });
+    expect(prProgressFacts({}, "pending", undefined)).toEqual({ checksPending: false, hasChecks: false });
   });
   test("human threads carry over when the thread read fails, and running checks are noted", () => {
-    expect(prProgressFacts({ statusCheckRollup: [{ status: "IN_PROGRESS" }] }, "pending", { humanThreads: 3 })).toEqual({ humanThreads: 3, checksPending: true });
+    expect(prProgressFacts({ statusCheckRollup: [{ status: "IN_PROGRESS" }] }, "pending", { humanThreads: 3 })).toEqual({ humanThreads: 3, checksPending: true, hasChecks: true });
     expect(prProgressFacts({ humanUnresolved: 0 }, "pending", { humanThreads: 3 }).humanThreads).toBe(0);
   });
 });

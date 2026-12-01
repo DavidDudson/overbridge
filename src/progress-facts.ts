@@ -76,36 +76,50 @@ function readFresh(file: string): LocalFacts {
   }
 }
 
-function acquire(dir: string): boolean {
-  const deadline = Date.now() + LOCK_WAIT_MS;
+/** One try at the lock; a lock older than `LOCK_STALE_MS` is removed so the next try can take it. */
+function tryLock(dir: string): boolean {
+  try {
+    mkdirSync(dir);
+
+    return true;
+  } catch {
+    try {
+      // a writer that died holding the lock must not block every later one
+      if (Date.now() - statSync(dir).mtimeMs > LOCK_STALE_MS) {
+        rmdirSync(dir);
+      }
+    } catch {
+      // the lock went away between the two calls
+    }
+
+    return false;
+  }
+}
+
+/** The lock, tried once and then every `LOCK_POLL_MS` until `waitMs` has passed. */
+function acquire(dir: string, waitMs: number): boolean {
+  const deadline = Date.now() + waitMs;
+
+  if (tryLock(dir)) {
+    return true;
+  }
 
   while (Date.now() < deadline) {
-    try {
-      mkdirSync(dir);
+    Bun.sleepSync(LOCK_POLL_MS);
 
+    if (tryLock(dir)) {
       return true;
-    } catch {
-      try {
-        // a writer that died holding the lock must not block every later one
-        if (Date.now() - statSync(dir).mtimeMs > LOCK_STALE_MS) {
-          rmdirSync(dir);
-        }
-      } catch {
-        // the lock went away between the two calls
-      }
-
-      Bun.sleepSync(LOCK_POLL_MS);
     }
   }
 
   return false;
 }
 
-/** Run `fn` holding the mkdir lock `dir`; false, without running it, when the lock cannot be taken within `LOCK_WAIT_MS`. */
-export function withLock(dir: string, fn: () => void): boolean {
+/** Run `fn` holding the mkdir lock `dir`; false, without running it, when the lock cannot be taken within `waitMs`. */
+export function withLock(dir: string, fn: () => void, waitMs = LOCK_WAIT_MS): boolean {
   mkdirSync(dirname(dir), { recursive: true });
 
-  if (!acquire(dir)) {
+  if (!acquire(dir, waitMs)) {
     return false;
   }
 
@@ -118,14 +132,8 @@ export function withLock(dir: string, fn: () => void): boolean {
   return true;
 }
 
-/** The stage a workspace's bar was last recorded in (`src/stage-track.ts`). */
-export interface StageMark {
-  stage: string;
-  at: number;
-}
-
 /** Write `value` as JSON by rename, so a reader never sees half a file. */
-export function writeJsonAtomic(file: string, value: LocalFacts | StageMark): void {
+export function writeJsonAtomic<T>(file: string, value: T): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(value)}\n`);

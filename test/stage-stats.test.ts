@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CheckRecord, type ClaudeRecord, type HistoryRecord, type HistoryStore, type StageRecord, type UsageRecord } from "../src/history";
-import { emptySummary, stageLines as reportLines, workspaceStages } from "../src/history-report";
+import { type CheckRecord, type ClaudeRecord, fileStore, type HistoryRecord, type HistoryStore, type StageRecord, type UsageRecord } from "../src/history";
+import { emptySummary, stageTableLines as reportLines, workspaceStages } from "../src/history-report";
 import { dashboardLines } from "../src/perf-views";
-import { stagesLine } from "../src/perf-run";
+import { stagesSummaryLine } from "../src/perf-run";
 import { Cell, Stage } from "../src/progress";
 import { mergeTallies, spanStats, STAGE_ORDER, stageLabel, stageSpans, stageTallies, UNKNOWN_STAGE } from "../src/stage-stats";
 import { createStageTracker, stageFile, trackedStage } from "../src/stage-track";
-import { stageLines } from "../src/stats-export";
+import { stageExportLines } from "../src/stats-export";
 
 const S = 1000;
 
@@ -66,6 +66,13 @@ describe("stageSpans", () => {
   test("no records, no spans", () => {
     expect(stageSpans([], 1)).toEqual([]);
   });
+  test("a merged span ends at the merge, so a finished workspace stops gaining time", () => {
+    const spans = stageSpans([stage(0, Stage.Ci), stage(10, Stage.Merged, Stage.Ci)], 1000 * S);
+    expect(spans.map((s) => [s.stage, s.start / S, s.end / S])).toEqual([
+      [Stage.Ci, 0, 10],
+      [Stage.Merged, 10, 10],
+    ]);
+  });
 });
 
 describe("spanStats and tallies", () => {
@@ -73,7 +80,7 @@ describe("spanStats and tallies", () => {
 
   test("turns, tokens and checks count against the stage they started in, and the rest is waiting", () => {
     const [impl, fix] = spanStats(records, 100 * S);
-    expect(impl!.stats).toMatchObject({ wallMs: 60 * S, turns: 1, turnMs: 20 * S, outputTokens: 10, checks: 1, checkFailures: 1, checkRunMs: 10 * S, checkQueueMs: S, externalWaitMs: 29 * S });
+    expect(impl!.stats).toMatchObject({ wallMs: 60 * S, turns: 1, turnMs: 20 * S, outputTokens: 10, checks: 1, checkFailures: 1, checkRunMs: 10 * S, checkQueueMs: S, externalWaitMs: 40 * S });
     expect(fix!.stats).toMatchObject({ wallMs: 40 * S, turns: 1, outputTokens: 30, checks: 1, checkFailures: 0 });
   });
   test("the window cuts a span that began before it, and keeps its stage", () => {
@@ -88,6 +95,20 @@ describe("spanStats and tallies", () => {
       [Stage.CheckFix, 1, 0, 40],
     ]);
   });
+  test("a window counts only the entries that began inside it, and a stage that came back as a re-entry", () => {
+    const again = [...records, stage(100, Stage.Implement, Stage.CheckFix)];
+    const tallies = stageTallies(spanStats(again, 110 * S, 70 * S));
+    expect(tallies.map((t) => [t.stage, t.entries, t.reentries])).toEqual([
+      [Stage.CheckFix, 0, 0],
+      [Stage.Implement, 1, 1],
+    ]);
+  });
+  test("an event at a stage mark counts in the new stage; a check counts where its run started", () => {
+    const edge: HistoryRecord[] = [stage(0, Stage.Implement), check(65, 10), stage(60, Stage.CheckFix, Stage.Implement), ...turn(60, 70)];
+    const [impl, fix] = spanStats(edge, 100 * S);
+    expect([impl!.stats.checks, impl!.stats.turns]).toEqual([1, 0]);
+    expect([fix!.stats.checks, fix!.stats.turns]).toEqual([0, 1]);
+  });
   test("merged tallies follow lifecycle order", () => {
     const a = stageTallies(spanStats(records, 100 * S));
     const b = stageTallies(spanStats([stage(0, Stage.Plan)], 10 * S));
@@ -101,17 +122,18 @@ describe("spanStats and tallies", () => {
     const stages = workspaceStages(records, 100 * S, 0);
     expect(reportLines(stages)[0]).toContain("implement");
     expect(dashboardLines({ ...emptySummary(), turns: 1 }, 1, [], { stages }).join("\n")).toContain("Time per stage");
-    expect(stagesLine(stages)).toBe("stages  implement 1m00s · check fixes 40s");
+    expect(stagesSummaryLine(stages)).toBe("stages  implement 1m00s · check fixes 40s");
   });
 });
 
 describe("export stage lines", () => {
   test("one line per span with its group, times and costs; only the last is open", () => {
-    const lines = stageLines("w", [stage(0, Stage.Implement), ...turn(5, 25), stage(60, Stage.Ci, Stage.Implement)], 100 * S);
+    const lines = stageExportLines("w", [stage(0, Stage.Implement), ...turn(5, 25), stage(60, Stage.Ci, Stage.Implement)], 100 * S);
     expect(lines.map((l) => [l.stage.stage, l.stage.group, l.stage.open, l.stage.wall_ms])).toEqual([
       [Stage.Implement, "local", false, 60 * S],
       [Stage.Ci, "remote", true, 40 * S],
     ]);
+    expect(stageExportLines("w", [stage(0, Stage.Ci), stage(10, Stage.Merged, Stage.Ci)], 100 * S).at(-1)!.stage).toMatchObject({ stage: Stage.Merged, open: false, wall_ms: 0 });
     expect(lines[0]!.stage).toMatchObject({ workspace: "w", entry: 1, turns: 1, output_tokens: 10, start: new Date(0).toISOString() });
     expect(lines[1]!.stage.from).toBe(Stage.Implement);
   });
@@ -146,6 +168,24 @@ describe("stage tracker", () => {
     createStageTracker(() => store, () => meta).note("w", bar(Stage.Ci), 2);
     expect(appended).toHaveLength(1);
     expect(existsSync(`${stageFile("w", meta)}.lock`)).toBe(false);
+  });
+  test("a held lock records nothing and costs no wait, and the next poll records the move", () => {
+    const t = createStageTracker(() => store, () => meta);
+    const lock = `${stageFile("w", meta)}.lock`;
+    mkdirSync(lock, { recursive: true });
+    const started = Date.now();
+    t.note("w", bar(Stage.Ci), 1);
+    expect(Date.now() - started).toBeLessThan(500);
+    expect(appended).toHaveLength(0);
+    rmdirSync(lock);
+    t.note("w", bar(Stage.Ci), 2);
+    expect(appended).toEqual([{ kind: "stage", at: 2, stage: Stage.Ci, cell: Cell.Running }]);
+  });
+  test("a stage record survives the history file", () => {
+    const files = fileStore(meta);
+    const record: StageRecord = { kind: "stage", at: 5, stage: Stage.CiFix, cell: Cell.Failed, from: Stage.Ci };
+    files.append("w", record);
+    expect(files.read("w")).toEqual([record]);
   });
   test("a mergeable bar counts as the mergeable stage", () => {
     expect(trackedStage({ current: Stage.Merged, mergeable: true })).toBe(Stage.Mergeable);

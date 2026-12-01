@@ -66,12 +66,8 @@ export function extraLine(s: Summary): string {
 /** `34.2%` cells for the Claude split, so the columns line up. */
 const split = (part: number, whole: number) => pct(part, whole).padStart(6);
 
-/**
- * The tab as screen rows: a table with one row per workspace (Claude time split into model, tools, time blocked on the user
- * and idle; check runs), the selected workspace's slowest tools and checks, and a legend. Pure.
- */
 /** The selected workspace's stages in one row, longest first: `stages CI fixes 2h10m ×2 · implement 1h05m`. */
-export function stagesLine(stages: readonly StageTally[]): string {
+export function stagesSummaryLine(stages: readonly StageTally[]): string {
   const parts = stages
     .filter((s) => s.wallMs > 0)
     .toSorted((a, b) => b.wallMs - a.wallMs)
@@ -79,6 +75,11 @@ export function stagesLine(stages: readonly StageTally[]): string {
 
   return parts.length ? `stages  ${parts.join(" · ")}` : "";
 }
+
+/**
+ * The tab as screen rows: a table with one row per workspace (Claude time split into model, tools, time blocked on the user
+ * and idle; check runs), the selected workspace's slowest tools and checks, and a legend. Pure.
+ */
 
 export function renderPerf(list: readonly WorkspaceSummary[], selected: number, offset: number, height: number, width: number, windowLabel: string, message = ""): string[] {
   const inner = width - 4;
@@ -105,7 +106,7 @@ export function renderPerf(list: readonly WorkspaceSummary[], selected: number, 
   rows.push(boxRow(fit(chosen ? waitsLine(chosen) : "", inner)));
   rows.push(boxRow(fit(chosen?.tokens.calls ? tokensLine(chosen) : "", inner)));
   rows.push(boxRow(fit(chosen ? extraLine(chosen) : "", inner)));
-  rows.push(boxRow(fit(stagesLine(list[selected]?.stages ?? []), inner)));
+  rows.push(boxRow(fit(stagesSummaryLine(list[selected]?.stages ?? []), inner)));
   rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfSessions, { [Action.Refresh]: "reload" })}   w window   b by repo`, inner))));
   rows.push(boxBottom(width, `${list.length} workspace${list.length === 1 ? "" : "s"}`));
 
