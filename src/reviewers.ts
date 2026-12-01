@@ -1,3 +1,5 @@
+import type { Decision } from "./pr-look";
+
 /**
  * What the automated reviewers (Copilot, CodeRabbit) have done on a PR, read from `gh pr view` JSON.
  * Pass/fail/running is not enough for these: a reviewer out of quota never starts, and that looks
@@ -27,8 +29,7 @@ export interface ReviewerView {
   unresolved?: Partial<Record<"Copilot" | "CodeRabbit", number>>;
   /** Unresolved review threads opened by people, not bots. */
   humanUnresolved?: number;
-  /** GitHub's `reviewDecision`: `APPROVED`, `CHANGES_REQUESTED`, `REVIEW_REQUIRED`, or empty when the repo requires no review. */
-  reviewDecision?: string;
+  reviewDecision?: Decision;
 }
 
 const COPILOT = /copilot/i;
@@ -127,7 +128,7 @@ export const REVIEWER_LOOK: Record<ReviewerState, { icon: string; color: "green"
 export const reviewerLabel = (r: ReviewerStatus) => `${REVIEWER_LOOK[r.state].icon} ${r.name}${r.detail ? ` ${r.detail}` : ""}`;
 
 /** The first comment's author on each review thread, and whether the thread is resolved: what the unresolved count reads. */
-const THREADS_QUERY = "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{author{login}}}}}}}}";
+const THREADS_QUERY = "query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){reviewThreads(first:100){nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}}}}";
 
 /** The `gh api graphql` command listing a PR's review threads, or undefined when `url` is not a GitHub PR URL. */
 export function threadsCommand(url: string): string[] | undefined {
@@ -138,7 +139,7 @@ export function threadsCommand(url: string): string[] | undefined {
   return ["gh", "api", "graphql", "-f", `query=${THREADS_QUERY}`, "-F", `owner=${m[1]}`, "-F", `repo=${m[2]}`, "-F", `number=${m[3]}`];
 }
 
-type ThreadNodes = { isResolved?: boolean; comments?: { nodes?: { author?: { login?: string } }[] } }[];
+type ThreadNodes = { isResolved?: boolean; comments?: { nodes?: { author?: { login?: string; __typename?: string } }[] } }[];
 
 /** Unresolved review threads per reviewer, from a PR's thread nodes. A thread belongs to whoever opened it. */
 export function countUnresolved(threads: ThreadNodes): NonNullable<ReviewerView["unresolved"]> {
@@ -158,20 +159,33 @@ export function countUnresolved(threads: ThreadNodes): NonNullable<ReviewerView[
 /** Logins of bots that open review threads besides Copilot and CodeRabbit. */
 const OTHER_BOT = /\[bot\]$|-bot$|^github-actions$/i;
 
-/** Unresolved review threads opened by a person: not Copilot, CodeRabbit or another bot. */
+/** Unresolved review threads opened by a person: not Copilot, CodeRabbit or another bot, by GitHub's account type or by login. */
 export const countHumanUnresolved = (threads: ThreadNodes): number =>
   threads.filter((t) => {
-    const login = t.comments?.nodes?.[0]?.author?.login ?? "";
+    const author = t.comments?.nodes?.[0]?.author;
+    const login = author?.login ?? "";
 
-    return !t.isResolved && login !== "" && !COPILOT.test(login) && !CODERABBIT.test(login) && !OTHER_BOT.test(login);
+    return !t.isResolved && login !== "" && author?.__typename !== "Bot" && !COPILOT.test(login) && !CODERABBIT.test(login) && !OTHER_BOT.test(login);
   }).length;
+
+/** Open threads per automated reviewer, and how many people opened. */
+export interface ThreadCounts {
+  unresolved: NonNullable<ReviewerView["unresolved"]>;
+  human: number;
+}
+
+/** `ThreadCounts` from one list of thread nodes. */
+export const threadCounts = (threads: ThreadNodes): ThreadCounts => ({
+  unresolved: countUnresolved(threads),
+  human: countHumanUnresolved(threads),
+});
 
 const threadNodes = (out: string | undefined): ThreadNodes => JSON.parse(out ?? "")?.data?.repository?.pullRequest?.reviewThreads?.nodes ?? [];
 
-/** Unresolved review threads opened by people, from `threadsCommand`'s output; undefined when it cannot be read. */
-export function parseHumanUnresolved(out: string | undefined): number | undefined {
+/** `threadCounts` from `threadsCommand`'s output; undefined when it cannot be read. */
+export function parseThreads(out: string | undefined): ThreadCounts | undefined {
   try {
-    return countHumanUnresolved(threadNodes(out));
+    return threadCounts(threadNodes(out));
   } catch {
     return undefined;
   }

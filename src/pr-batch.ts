@@ -1,6 +1,7 @@
 import { Cache, errorText } from "./server-cache";
 import { isJsonObject, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
-import { countHumanUnresolved, countUnresolved, reviewerStatuses, type ReviewerView } from "./reviewers";
+import { Decision, decisionOf } from "./pr-look";
+import { reviewerStatuses, type ReviewerView, threadCounts } from "./reviewers";
 import type { PrView } from "./top";
 
 /**
@@ -23,7 +24,7 @@ labels(first:20){nodes{name} pageInfo{hasNextPage}}
 reviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Bot{login} ...on Team{name}}}}
 latestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}
 comments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body createdAt url}}
-reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{login}}}}}
+reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}
 commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}`;
 
 /** The aliased query for `numbers` (`p<n>: pullRequest(number:<n>)`), with the call's cost in `rateLimit`. */
@@ -42,7 +43,7 @@ function nodes(connection: JsonValue | undefined): JsonObject[] {
 
 type Check = NonNullable<ReviewerView["statusCheckRollup"]>[number];
 
-type ThreadNodes = Parameters<typeof countUnresolved>[0];
+type ThreadNodes = Parameters<typeof threadCounts>[0];
 
 const CHECK_KEYS = ["name", "context", "status", "conclusion", "state", "detailsUrl", "targetUrl", "startedAt", "completedAt"] as const;
 
@@ -65,6 +66,20 @@ const login = (node: JsonObject): string | undefined => {
 };
 
 const optionalString = (node: JsonObject, key: string): string | undefined => stringField(node, key);
+
+/** The author's account type (`User`, `Bot`), when GitHub gave one. */
+const typename = (node: JsonObject): string | undefined => {
+  const author = objectField(node, "author");
+
+  return author ? stringField(author, "__typename") : undefined;
+};
+
+/** The thread counts under the field names `PrView` uses. */
+const threadFields = (threads: ThreadNodes): Pick<PrView, "unresolved" | "humanUnresolved"> => {
+  const { unresolved, human } = threadCounts(threads);
+
+  return { unresolved, humanUnresolved: human };
+};
 
 /** The author's login and, when the query asked for it, its GraphQL type (`Bot`, `User`). */
 const authorOf = (node: JsonObject): { login: string | undefined; type?: string } => {
@@ -89,7 +104,7 @@ const comment = (node: JsonObject): NonNullable<PrView["comments"]>[number] => (
 
 const thread = (node: JsonObject): ThreadNodes[number] => ({
   isResolved: node.isResolved === true,
-  comments: { nodes: nodes(node.comments).map((c) => ({ author: { login: login(c) } })) },
+  comments: { nodes: nodes(node.comments).map((c) => ({ author: { login: login(c), __typename: typename(c) } })) },
 });
 
 /** The node `pageInfo` of the connection `name` on `node`, when it says the page was cut short. */
@@ -142,9 +157,8 @@ export function mapPr(node: JsonObject): PrView {
     reviewRequests,
     latestReviews: nodes(node.latestReviews).map(review),
     comments: nodes(node.comments).map(comment),
-    unresolved: countUnresolved(nodes(node.reviewThreads).map(thread)),
-    humanUnresolved: countHumanUnresolved(nodes(node.reviewThreads).map(thread)),
-    reviewDecision: node.reviewDecision === null ? "" : stringField(node, "reviewDecision"),
+    ...threadFields(nodes(node.reviewThreads).map(thread)),
+    reviewDecision: node.reviewDecision === null ? Decision.None : decisionOf(stringField(node, "reviewDecision")),
     labels: nodes(node.labels).flatMap((l) => {
       const name = stringField(l, "name");
 

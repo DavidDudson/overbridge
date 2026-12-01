@@ -8,6 +8,7 @@ import type { AppSpec } from "../src/project-config";
 import { withState } from "../src/state";
 import { type ActDeps, activate, applyOptimistic, buttons, CLEANUP_ARM_MS, cell, classifyPr, cleanable, claimedCache, editorIde, hit, itemLabel, layoutTop, openTarget, pressCleanup, readTopCache, refreshTop, REST_MERGE_CHECK_MS, snapshotTop, type PrInfo, type PrView, type TopApp, type TopLink, type TopSnapshot, topRowsNeeded } from "../src/top";
 import { IdeName } from "../src/ide";
+import { Decision } from "../src/pr-look";
 import { textWidth } from "../src/term";
 import { fakeProvider } from "./helpers/fake-provider";
 import { GroupKind } from "../src/proc-usage";
@@ -357,7 +358,7 @@ describe("refreshTop", () => {
     expect(cache.headline).toBe("12 Add dark mode");
     expect(cache.links).toEqual([
       { label: "12", url: "https://fake.test/items/12", item: { id: "12", title: "Add dark mode", status: "Open" } },
-      { label: "PR #3", url: "https://host/o/r/pull/3", status: "mergeable", pr: { repo: "r", number: 3, title: "", draft: false, dir: join(tmp, "w1", "r"), stack: [], reviewers: [{ name: "Copilot", state: "none", url: "https://host/o/r/pull/3" }] } },
+      { label: "PR #3", url: "https://host/o/r/pull/3", status: "mergeable", pr: { repo: "r", number: 3, title: "", draft: false, dir: join(tmp, "w1", "r"), stack: [], reviewers: [{ name: "Copilot", state: "none", url: "https://host/o/r/pull/3" }], checksPending: false } },
     ]);
     expect(readTopCache("w1")).toEqual(cache);
   });
@@ -483,6 +484,19 @@ describe("cleanable", () => {
     refreshTop("w1", { provider: () => fakeProvider(items), exec: () => prJson(state, extra) });
 
   const headSha = () => sh(["git", "rev-parse", "HEAD"], wt);
+
+  test("the bar's PR facts carry the failed CI head and the human threads across refreshes", () => {
+    const url = "https://github.com/o/r/pull/3";
+    const threads = JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes: [{ isResolved: false, comments: { nodes: [{ author: { login: "someone", __typename: "User" } }] } }] } } } } });
+
+    const refresh = (view: Partial<PrView>, threadsOut: string | undefined) =>
+      refreshTop("w1", { provider: () => fakeProvider(items), exec: (cmd) => (cmd.includes("graphql") ? threadsOut : prJson("OPEN", { url, ...view })) });
+
+    refresh({ headRefOid: "a", reviewDecision: Decision.ChangesRequested, statusCheckRollup: [{ name: "ci", status: "COMPLETED", conclusion: "FAILURE" }] }, threads);
+    const cache = refresh({ headRefOid: "b", reviewDecision: Decision.ChangesRequested }, "not json");
+
+    expect(cache.links.find((l) => l.pr)?.pr).toMatchObject({ head: "b", ciFailedHead: "a", decision: Decision.ChangesRequested, humanThreads: 1, checksPending: false });
+  });
 
   beforeEach(() => {
     tmp = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-clean-")));

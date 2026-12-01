@@ -406,7 +406,8 @@ export const CHROME_BOTTOM = 6;
 const MAX_TITLE_ROWS = 3;
 
 /** A status line: its words and their colour. */
-type StatusLine = { text: string; color: Color; tint?: { text: string; color: Color }; bar?: BarCell[] };
+/** `barAt` is where the bar starts on the line, in code points, so a bar cut short by fitting keeps its colours. */
+type StatusLine = { text: string; color: Color; tint?: { text: string; color: Color }; bar?: BarCell[]; barAt?: number };
 
 /** The agent half of a card's status line: what Claude is doing. */
 const STATE_TEXT: Record<AgentState, StatusLine> = {
@@ -464,9 +465,14 @@ function statusFor(e: Entry): StatusLine | undefined {
 
   if (e.priorityStuck && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return PRIORITY_STUCK_TEXT;
 
-  if (e.section === Section.Watching && isResting(e.state)) return withTask({ text: "watching", color: "cyan" }, e);
+  if (e.section === Section.Watching && isResting(e.state)) {
+    return withTask({ text: "watching", color: "cyan" }, e);
+  }
 
-  if (e.state === "done" && e.finish === Finish.Stalled) return withTask({ text: STALLED_TEXT, color: "yellow" }, e);
+  if (e.state === "done" && e.finish === Finish.Stalled) {
+    return withTask({ text: STALLED_TEXT, color: "yellow" }, e);
+  }
+
   // an orchestration tab has no task, so no suffix
   const claude = e.state ? stateText(e) : e.task ? NO_SESSION_TEXT : undefined;
 
@@ -480,7 +486,7 @@ function withTask(line: StatusLine, e: Entry): StatusLine {
   if (e.progress) {
     const bar = barCells(e.progress);
 
-    return { ...line, text: `${line.text} ${barText(bar)}${e.task ? ` ${e.task}` : ""}`, bar };
+    return { ...line, text: `${line.text} ${barText(bar)}${e.task ? ` ${e.task}` : ""}`, bar, barAt: [...line.text].length + 1 };
   }
 
   return e.task ? { ...line, text: `${line.text} - ${e.task}` } : line;
@@ -645,7 +651,7 @@ const statusRow = (text: string, gauge: string | undefined, inner: number): stri
 /** `line` in the status colour, with the elapsed time in its own tint and each bar cell in its own colour, where they are still on the line after fitting. */
 function paintStatus(line: string, status: StatusLine): string {
   const chars = [...line];
-  const { tint, bar } = status;
+  const { tint, bar, barAt } = status;
 
   // positions count code points, as `chars` does
   const startOf = (part: string | undefined): number => {
@@ -655,7 +661,9 @@ function paintStatus(line: string, status: StatusLine): string {
   };
 
   const tintFrom = startOf(tint?.text);
-  const barFrom = startOf(bar ? barText(bar) : undefined);
+  // the row puts an indent before the status text, so the bar is found by the text that leads it
+  const leadFrom = barAt === undefined ? -1 : startOf([...status.text].slice(0, barAt).join(""));
+  const barFrom = barAt === undefined || leadFrom < 0 ? -1 : leadFrom + barAt;
 
   const colorAt = (i: number): Color => {
     if (bar && barFrom >= 0 && i >= barFrom && i < barFrom + bar.length) {
