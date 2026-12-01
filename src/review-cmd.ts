@@ -4,6 +4,7 @@ import { OverbridgeError } from "./util";
 const USAGE = `usage: overbridge review plan [--base <ref>] [--out <dir>]
        overbridge review aggregate <dir> [--own | --theirs]
        overbridge review mark
+       overbridge review hold <dir> [--summary <text>]
        overbridge review stats [--days <n>]`;
 
 /** The window `review stats` reads when `--days` is not given. */
@@ -15,7 +16,7 @@ export async function reviewCommand(args: string[]): Promise<number> {
 
   const { values, positionals } = parseArgs({
     args: rest,
-    options: { base: { type: "string" }, out: { type: "string" }, own: { type: "boolean" }, theirs: { type: "boolean" }, days: { type: "string" } },
+    options: { base: { type: "string" }, out: { type: "string" }, own: { type: "boolean" }, theirs: { type: "boolean" }, days: { type: "string" }, summary: { type: "string" } },
     allowPositionals: true,
     strict: true,
   });
@@ -31,6 +32,12 @@ export async function reviewCommand(args: string[]): Promise<number> {
   if (sub === "aggregate" && positionals.length === 1 && !(values.own && values.theirs)) {
     const own = values.own ? true : values.theirs ? false : undefined;
     console.log(JSON.stringify(run.reviewAggregate(positionals[0] ?? "", own)));
+
+    return 0;
+  }
+
+  if (sub === "hold" && positionals.length === 1) {
+    console.log(run.reviewHold(positionals[0] ?? "", values.summary ?? ""));
 
     return 0;
   }
