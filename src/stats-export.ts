@@ -459,7 +459,7 @@ export function stageExportLines(ws: string, all: readonly HistoryRecord[], now:
       start: new Date(span.start).toISOString(),
       end: new Date(span.end).toISOString(),
       // a merged span is closed at the merge, so only a span still running to the export time is open
-      open: i === spans.length - 1 && span.end >= now,
+      open: i === spans.length - 1 && span.end >= now && span.stage !== Stage.Merged,
       wall_ms: s.wallMs,
       turns: s.turns,
       turn_ms: s.turnMs,

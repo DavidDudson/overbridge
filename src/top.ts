@@ -786,8 +786,14 @@ export function refreshTop(ws: string, deps: RefreshDeps = {}): TopCache {
         mergedHeads[repo] = view.headRefOid;
       }
 
+      // null is GitHub saying the PR is gone, so there is no row to keep
+      const gone = Boolean(batched && "prs" in batched && batched.prs[claimedPr] === null);
+
       if (claim.branch && !view) {
         unreadRepos.add(repo);
+      }
+
+      if (claim.branch && !view && !gone) {
         // keep the PR rows this read missed, so one failed read does not look like the PR went away
         // only while the old rows were built for this branch and PR, so a re-bind never shows the PR it moved away from
         keptLinks.push(...old.links.filter((l) => l.pr?.repo === repo && old.branches?.[repo] === claim.branch && (l.pr.number === claim.pr || l.pr.stack.includes(claim.pr ?? -1))));

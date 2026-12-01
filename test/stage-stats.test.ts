@@ -147,6 +147,7 @@ describe("export stage lines", () => {
       [Stage.Ci, "remote", true, 40 * S],
     ]);
     expect(stageExportLines("w", [stage(0, Stage.Ci), stage(10, Stage.Merged, Stage.Ci)], 100 * S).at(-1)!.stage).toMatchObject({ stage: Stage.Merged, open: false, wall_ms: 0 });
+    expect(stageExportLines("w", [stage(0, Stage.Ci), stage(10, Stage.Merged, Stage.Ci)], 10 * S).at(-1)!.stage.open).toBe(false);
     expect(lines[0]!.stage).toMatchObject({ workspace: "w", entry: 1, turns: 1, output_tokens: 10, start: new Date(0).toISOString() });
     expect(lines[1]!.stage.from).toBe(Stage.Implement);
   });
