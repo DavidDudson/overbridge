@@ -95,7 +95,7 @@ overbridge config get commands.typecheck
 overbridge config get commands.test
 ```
 
-Run each through the check queue: `overbridge check <repo> -- <command>`. Exit 124 means it went over its time limit, 137 that it stopped using CPU, and 75 that no turn came: report it rather than retrying in a loop.
+Run each through the check queue: `overbridge check <repo> -- <command>`. Exit 124 means it hit the hard time limit: split it into smaller, tighter-scoped checks and run each, and report it only when one file or one project still hits the limit. Exit 137 means it stopped using CPU and 75 that no turn came: report it rather than retrying in a loop.
 
 An unset command means the repo has none. Run the smallest scope that covers the change.
 

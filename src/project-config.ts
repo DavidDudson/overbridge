@@ -126,7 +126,7 @@ export interface CheckQueue {
   maxCpuPercent: number;
   /** At most this many runs at once; unset leaves the load as the only limit. */
   maxParallel?: number;
-  /** Kill the run after this long, busy or not. */
+  /** Kill the run after this long, busy or not. Read only from the root config, and `--timeout-seconds` may only lower it, so an agent cannot give itself longer. */
   timeoutSeconds: number;
   /** Kill the run once its process group has used no CPU for this long. */
   stallSeconds: number;
@@ -163,8 +163,8 @@ export const defaultCheckScope = (): CheckScope => ({ mode: CheckScopeMode.Enfor
 export const defaultCheckQueue = (): CheckQueue => ({
   maxLoadPercent: 300,
   maxCpuPercent: 75,
-  timeoutSeconds: 180,
-  stallSeconds: 300,
+  timeoutSeconds: 120,
+  stallSeconds: 60,
   waitSeconds: 900,
   skipQueueSeconds: 10,
   binDirs: ["node_modules/.bin"],
@@ -495,7 +495,7 @@ export function isPrunablePath(path: string): boolean {
 /**
  * Validate parsed YAML. Throws one error naming `file` and every offending key. With `partial`, `raw` is
  * one layer of a merged config, so a missing required key is not an error. With `root`, the root-only keys
- * (`hooks`, `buttons`, `mcp-servers`) are allowed.
+ * (`hooks`, `buttons`, `mcp-servers`) are allowed, and `check-queue.timeout-seconds` is read rather than ignored.
  */
 export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { partial = false, root = false } = {}): ProjectConfig {
   if (raw === null || raw === undefined) return defaultConfig();
@@ -852,7 +852,12 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       set(p.positiveInt(checkQueue, "max-load-percent", "check-queue"), "maxLoadPercent");
       set(p.positiveInt(checkQueue, "max-cpu-percent", "check-queue"), "maxCpuPercent");
       set(p.positiveInt(checkQueue, "max-parallel", "check-queue"), "maxParallel");
-      set(p.positiveInt(checkQueue, "timeout-seconds", "check-queue"), "timeoutSeconds");
+      const timeoutSeconds = p.positiveInt(checkQueue, "timeout-seconds", "check-queue");
+
+      if (root) {
+        set(timeoutSeconds, "timeoutSeconds");
+      }
+
       set(p.positiveInt(checkQueue, "stall-seconds", "check-queue"), "stallSeconds");
       set(p.positiveInt(checkQueue, "wait-seconds", "check-queue"), "waitSeconds");
       set(p.wholeInt(checkQueue, "skip-queue-seconds", "check-queue"), "skipQueueSeconds");
@@ -1480,7 +1485,7 @@ export function resolveConfig(
 
   const label = sources.join(" + ") || file;
   // the repo file was checked for root-only keys above, so any left come from the root config
-  const [base, owned, own, top] = [layers.defaults, under?.layer, repoRaw, over].map(ideAsMapping);
+  const [base, owned, own, top] = [layers.defaults, under?.layer, withoutRootOnlyTimeout(repoRaw), over].map(ideAsMapping);
   const config = validateConfig(overlay(overlay(overlay(base, owned), own), top), label, { root: true });
 
   // an unknown class name falls back to the default class (`classInfo`), so a repo file naming a class this user's root lacks never blocks loading; `overbridge config check` reports it
@@ -1492,6 +1497,24 @@ export function resolveConfig(
  * `{ name, link: null }`. A plain name then layers under a mapping that sets only `github`, and naming a
  * different editor drops a lower layer's `link` for the other editor.
  */
+/** Whether a repo file sets `check-queue.timeout-seconds`, which only the root config may set; loading ignores it. */
+export const setsRootOnlyTimeout = (raw: Json | undefined): boolean => isRecord(raw) && isRecord(raw["check-queue"]) && raw["check-queue"]["timeout-seconds"] !== undefined;
+
+/** `raw` without `check-queue.timeout-seconds`, so a repo file can never raise the root's limit. A `check-queue: null` goes too, since the overlay would drop the root's limit with it. */
+function withoutRootOnlyTimeout(raw: Json | undefined): Json | undefined {
+  if (isRecord(raw) && raw["check-queue"] === null) {
+    return Object.fromEntries(Object.entries(raw).filter(([key]) => key !== "check-queue"));
+  }
+
+  if (!isRecord(raw) || !isRecord(raw["check-queue"])) {
+    return raw;
+  }
+
+  const checkQueue = Object.fromEntries(Object.entries(raw["check-queue"]).filter(([key]) => key !== "timeout-seconds"));
+
+  return { ...raw, "check-queue": checkQueue };
+}
+
 function ideAsMapping(layer: Json | undefined): Json | undefined {
   if (!isRecord(layer)) {
     return layer;

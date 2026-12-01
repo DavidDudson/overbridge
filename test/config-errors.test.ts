@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_CLASSES } from "../src/check-priority";
-import { checkClassNames, parseConfig } from "../src/project-config";
+import { checkClassNames, parseConfig, resolveConfig, rootLayersFrom, validateConfig } from "../src/project-config";
 import { errorMessage } from "../src/util";
 
 /** The message `parseConfig` throws for `yaml`, without the file-name header. */
@@ -124,13 +124,20 @@ describe("shipped example", () => {
 });
 
 describe("check-queue", () => {
+  test("a repo file's timeout-seconds is ignored, so a branch can't raise the limit", () => {
+    expect(parseConfig("check-queue:\n  timeout-seconds: 600\n", "f.yml").checkQueue.timeoutSeconds).toBe(120);
+    const rootLimit = rootLayersFrom({ defaults: { "check-queue": { "timeout-seconds": 90 } } }, "config.yml");
+    expect(resolveConfig({ "check-queue": { "timeout-seconds": 600 } }, "app", "f.yml", rootLimit).checkQueue.timeoutSeconds).toBe(90);
+    expect(resolveConfig({ "check-queue": null }, "app", "f.yml", rootLimit).checkQueue.timeoutSeconds).toBe(90);
+  });
+
   test("defaults apply and each key overrides its own value", () => {
-    expect(parseConfig("", "f.yml").checkQueue).toEqual({ maxLoadPercent: 300, maxCpuPercent: 75, timeoutSeconds: 180, stallSeconds: 300, waitSeconds: 900, skipQueueSeconds: 10, binDirs: ["node_modules/.bin"], priorityRules: [], classes: DEFAULT_CLASSES });
-    expect(parseConfig("check-queue:\n  timeout-seconds: 360\n  max-load-percent: 50\n", "f.yml").checkQueue).toEqual({
+    expect(parseConfig("", "f.yml").checkQueue).toEqual({ maxLoadPercent: 300, maxCpuPercent: 75, timeoutSeconds: 120, stallSeconds: 60, waitSeconds: 900, skipQueueSeconds: 10, binDirs: ["node_modules/.bin"], priorityRules: [], classes: DEFAULT_CLASSES });
+    expect(validateConfig({ "check-queue": { "timeout-seconds": 360, "max-load-percent": 50 } }, "f.yml", { root: true }).checkQueue).toEqual({
       maxLoadPercent: 50,
       maxCpuPercent: 75,
       timeoutSeconds: 360,
-      stallSeconds: 300,
+      stallSeconds: 60,
       waitSeconds: 900,
       skipQueueSeconds: 10,
       binDirs: ["node_modules/.bin"],
