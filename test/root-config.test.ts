@@ -650,12 +650,12 @@ describe("root watch", () => {
 describe("root review-env", () => {
   const reviewEnvOf = (yaml: string) => rootLayersFrom(parseYaml(yaml, "config.yml"), "config.yml").reviewEnv;
 
-  test("defaults to on, 3 at once, direct requests only", () => {
-    expect(rootLayersFrom(undefined, "config.yml").reviewEnv).toEqual({ enabled: true, maxActive: 3, includeTeams: false });
+  test("defaults to off, 3 at once, direct requests only", () => {
+    expect(rootLayersFrom(undefined, "config.yml").reviewEnv).toEqual({ enabled: false, maxActive: 3, includeTeams: false });
   });
 
   test("reads every key", () => {
-    expect(reviewEnvOf("review-env: { enabled: false, max-active: 5, include-teams: true }\n")).toEqual({ enabled: false, maxActive: 5, includeTeams: true });
+    expect(reviewEnvOf("review-env: { enabled: true, max-active: 5, include-teams: true }\n")).toEqual({ enabled: true, maxActive: 5, includeTeams: true });
   });
 
   test("refuses unknown keys and bad values", () => {

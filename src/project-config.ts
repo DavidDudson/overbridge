@@ -1171,7 +1171,7 @@ export interface ReviewEnvConfig {
 
 export const DEFAULT_REVIEW_ENV_MAX_ACTIVE = 3;
 
-export const defaultReviewEnvConfig = (): ReviewEnvConfig => ({ enabled: true, maxActive: DEFAULT_REVIEW_ENV_MAX_ACTIVE, includeTeams: false });
+export const defaultReviewEnvConfig = (): ReviewEnvConfig => ({ enabled: false, maxActive: DEFAULT_REVIEW_ENV_MAX_ACTIVE, includeTeams: false });
 
 function parseReviewEnv(p: Problems, raw: Json | undefined): ReviewEnvConfig {
   const config = defaultReviewEnvConfig();
@@ -1191,7 +1191,7 @@ function parseReviewEnv(p: Problems, raw: Json | undefined): ReviewEnvConfig {
   if (raw["include-teams"] !== undefined && !isBoolean(raw["include-teams"])) p.add("review-env.include-teams", "expected true or false");
 
   return {
-    enabled: raw.enabled !== false,
+    enabled: raw.enabled === true,
     maxActive: p.positiveInt(raw, "max-active", "review-env") ?? config.maxActive,
     includeTeams: raw["include-teams"] === true,
   };

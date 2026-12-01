@@ -8,15 +8,15 @@ import { Severity } from "./review-aggregate";
  * Pure: `stepChecklist` turns a key into the next state and, at most, one effect for the pane to run.
  */
 
-export const Stage = { List: "list", Confirm: "confirm" } as const;
+export const ChecklistStep = { List: "list", Confirm: "confirm" } as const;
 
-export type Stage = (typeof Stage)[keyof typeof Stage];
+export type ChecklistStep = (typeof ChecklistStep)[keyof typeof ChecklistStep];
 
 export interface Checklist {
   ws: string;
   held: Held;
   selected: number;
-  stage: Stage;
+  stage: ChecklistStep;
   event: ReviewEvent;
 }
 
@@ -31,18 +31,18 @@ export interface Step {
 }
 
 /** A checklist for `held`. `approve` opens straight at the confirm step: an approval sends the summary only. */
-export const openChecklist = (ws: string, held: Held, approve = false): Checklist => ({ ws, held, selected: 0, stage: approve ? Stage.Confirm : Stage.List, event: approve ? ReviewEvent.Approve : ReviewEvent.Comment });
+export const openChecklist = (ws: string, held: Held, approve = false): Checklist => ({ ws, held, selected: 0, stage: approve ? ChecklistStep.Confirm : ChecklistStep.List, event: approve ? ReviewEvent.Approve : ReviewEvent.Comment });
 
 const last = (c: Checklist) => Math.max(0, c.held.findings.length - 1);
 
 /** The next state for `key`. Toggling saves the held file; `y` at the confirm step sends. */
 export function stepChecklist(c: Checklist, key: string): Step {
-  if (c.stage === Stage.Confirm) {
+  if (c.stage === ChecklistStep.Confirm) {
     if (key === "y") return { state: c, effect: { kind: "send", event: c.event, withComments: c.event !== ReviewEvent.Approve } };
 
     if (key === "escape" || key === "n" || key === "q") {
       // an approval opened straight at confirm has no list to go back to
-      return c.event === ReviewEvent.Approve ? { state: c, effect: { kind: "close" } } : { state: { ...c, stage: Stage.List } };
+      return c.event === ReviewEvent.Approve ? { state: c, effect: { kind: "close" } } : { state: { ...c, stage: ChecklistStep.List } };
     }
 
     return { state: c };
@@ -77,7 +77,7 @@ export function stepChecklist(c: Checklist, key: string): Step {
     case "c":
       return { state: { ...c, event: c.event === ReviewEvent.Comment ? ReviewEvent.RequestChanges : ReviewEvent.Comment } };
     case "enter":
-      return { state: { ...c, stage: Stage.Confirm } };
+      return { state: { ...c, stage: ChecklistStep.Confirm } };
     case "escape":
     case "q":
       return { state: c, effect: { kind: "close" } };
@@ -103,7 +103,7 @@ export function renderChecklist(c: Checklist, width: number, height: number): st
   const out = [boxTop(title, width)];
   const room = Math.max(1, height - 6);
 
-  if (c.stage === Stage.Confirm) {
+  if (c.stage === ChecklistStep.Confirm) {
     const approve = c.event === ReviewEvent.Approve;
     const what = approve ? "the summary only (no line comments)" : `${kept} line comment(s) and the summary`;
     out.push(boxRow(bold(fit(`${EVENT_WORD[c.event]} ${c.held.slug}#${c.held.pr}`, inner))), boxRow(fit(`sends ${what}`, inner)), boxRow(dim(fit(c.held.summary || "(no summary)", inner))));

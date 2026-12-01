@@ -790,6 +790,7 @@ owners:               # under the repo's overbridge.yml, for every repo a GitHub
       lint: pnpm lint
 mods-dir: ~/.claude/mods   # where overbridge mods installs Claude Code mods (see Mods)
 review-env:           # a workspace per review request, feedback held (see Review environments)
+  enabled: true
   max-active: 3
 watch:                # watching finished workspaces' PRs (see How a workspace finishes)
   idle-minutes: 10    # remove a watched workspace after this long at rest
@@ -1214,7 +1215,7 @@ Its sidebar card shows the count and one icon per PR, worst first: 💥 conflict
 🟡 waiting, ⚪ draft, 🟢 ready. The sidebar's `motion = "off"` stops the pulse. The list comes from one GraphQL search per
 owner in `github-orgs`, so a refresh costs one `gh` call per owner plus one for your login.
 
-**Review environments.** Each PR whose review is asked of you directly gets its own workspace, `review-<repo>-<n>`, under a
+**Review environments.** With `review-env.enabled: true` (off by default), each PR whose review is asked of you directly gets its own workspace, `review-<repo>-<n>`, under a
 Reviews header in the sidebar (a team request only with `review-env.include-teams`; drafts never). Every minute the same
 tick as the watch reads `@reviews`, checks the PR out, and starts an agent that runs `mob-review` in hold mode: it edits,
 pushes and posts nothing, and keeps its aggregated findings with `overbridge review hold` in `<meta>/review-held/`.
@@ -1237,7 +1238,7 @@ A post refuses when the PR has new commits since the feedback was prepared, unle
 ```yaml
 # <root>/config.yml
 review-env:
-  enabled: true        # default
+  enabled: true        # default false: opt in
   max-active: 3        # review workspaces open at once
   include-teams: false # also requests made of your teams
 ```

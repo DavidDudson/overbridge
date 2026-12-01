@@ -95,7 +95,7 @@ function enroll(deps: WatchDeps, state: State, report: WatchReport) {
   Object.entries(state.workspaces).forEach(([ws, w]) => {
     const claim = watchedClaim(w);
 
-    if (!claim || isOrchestrationTab(ws) || isRemoving(w) || isIceboxed(w)) {
+    if (!claim || w.review || isOrchestrationTab(ws) || isRemoving(w) || isIceboxed(w)) {
       return;
     }
 
@@ -385,7 +385,7 @@ export async function runWatchTick(): Promise<WatchReport> {
   }
 
   try {
-    const report = await refreshAndTick(deps);
+    const report = deps.config().enabled ? await refreshAndTick(deps) : idle;
 
     if (reviewsOn) await runReviewTick();
 

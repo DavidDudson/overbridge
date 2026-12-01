@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Severity, type RankedFinding } from "../src/review-aggregate";
-import { openChecklist, renderChecklist, Stage, stepChecklist, type Checklist } from "../src/review-checklist";
+import { openChecklist, renderChecklist, ChecklistStep, stepChecklist, type Checklist } from "../src/review-checklist";
 import { holdFindings } from "../src/review-held";
 import { ReviewEvent } from "../src/review-post";
 
@@ -32,7 +32,7 @@ describe("checklist", () => {
     const list = openChecklist("w", held());
     expect(stepChecklist(list, "y").effect).toBeUndefined();
     const confirm = keys(list, "enter");
-    expect(confirm.stage).toBe(Stage.Confirm);
+    expect(confirm.stage).toBe(ChecklistStep.Confirm);
     expect(stepChecklist(confirm, "y").effect).toEqual({ kind: "send", event: ReviewEvent.Comment, withComments: true });
   });
 
@@ -42,13 +42,13 @@ describe("checklist", () => {
 
   test("esc at confirm returns to the list; esc at the list closes", () => {
     const confirm = keys(openChecklist("w", held()), "enter");
-    expect(stepChecklist(confirm, "escape").state.stage).toBe(Stage.List);
+    expect(stepChecklist(confirm, "escape").state.stage).toBe(ChecklistStep.List);
     expect(stepChecklist(openChecklist("w", held()), "escape").effect).toEqual({ kind: "close" });
   });
 
   test("an approval opens at confirm, sends the summary only, and esc closes", () => {
     const a = openChecklist("w", held(), true);
-    expect(a.stage).toBe(Stage.Confirm);
+    expect(a.stage).toBe(ChecklistStep.Confirm);
     expect(stepChecklist(a, "y").effect).toEqual({ kind: "send", event: ReviewEvent.Approve, withComments: false });
     expect(stepChecklist(a, "escape").effect).toEqual({ kind: "close" });
   });

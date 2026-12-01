@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { PrRow } from "../src/pr-rows";
-import { defaultReviewEnvConfig } from "../src/project-config";
+import { defaultReviewEnvConfig as defaults } from "../src/project-config";
 import { refreshPrompt, reviewKey, reviewPlan, reviewTick, reviewWsName, type ReviewDeps } from "../src/review-env";
 import { ReviewStatus, type State } from "../src/state";
+
+const defaultReviewEnvConfig = () => ({ ...defaults(), enabled: true });
 
 const row = (n: number, over: Partial<PrRow> = {}): PrRow => ({ repo: "acme/app", number: n, title: `pr ${n}`, url: `https://github.com/acme/app/pull/${n}`, author: "bob", draft: false, updatedAt: "2026-01-01T00:00:00Z", head: `h${n}`, group: "direct", ...over });
 
@@ -71,6 +73,13 @@ describe("reviewTick", () => {
     update: (fn) => fn(s),
     focused: () => undefined,
     log: () => {},
+  });
+
+  test("never removes the tab in view, and a refused removal is not counted", () => {
+    const s = state({ "review-app-5": env(5, ReviewStatus.Approved), "review-app-6": env(6, ReviewStatus.Posted) });
+    const calls: string[] = [];
+    const base = deps(s, [], calls);
+    expect(reviewTick({ ...base, focused: () => "review-app-5", remove: (ws) => (ws === "review-app-6" ? "has unpushed work" : undefined) }).removed).toEqual([]);
   });
 
   test("an unreadable list changes nothing", () => {

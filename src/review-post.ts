@@ -1,10 +1,9 @@
 import { CleanupCause } from "./cleanup-log";
 import { currentWorkspace } from "./paths";
 import { beginRemoval, Landing } from "./remove";
-import { commentBody, type Held, keptFindings, readHeld } from "./review-held";
+import { commentBody, type Held, keptFindings, readHeld, reviewKey } from "./review-held";
 import { readState, ReviewStatus, withState } from "./state";
 import { fail } from "./util";
-import { reviewKey } from "./review-env";
 
 /**
  * Sending held feedback to GitHub. Only the user reaches this: the guard blocks an agent from `overbridge review post|approve|dismiss`.
@@ -82,6 +81,10 @@ export function postHeld(ws: string, opts: PostOptions, gh: Gh): PostResult {
 
   if (!held) fail(`nothing is held for ${ws}: the review has not been prepared yet`);
 
+  if ((review.status === ReviewStatus.Posted || review.status === ReviewStatus.Approved) && !opts.force) {
+    fail(`${ws} was already ${review.status}; check the PR before sending again, or pass --force`);
+  }
+
   const head = currentHead(gh, held.slug, held.pr);
 
   if (head !== held.head && !opts.force) {
@@ -98,12 +101,12 @@ export function postHeld(ws: string, opts: PostOptions, gh: Gh): PostResult {
   let sent = gh(["api", "-X", "POST", url, "--input", "-"], JSON.stringify(payload));
   let used = payload;
 
-  if (!sent.ok && payload.comments.length && /422|Unprocessable|line/i.test(sent.stderr + sent.stdout)) {
+  if (!sent.ok && payload.comments.length && /HTTP 422|Unprocessable/i.test(sent.stderr + sent.stdout) && /line|position|path|diff/i.test(sent.stderr + sent.stdout)) {
     used = foldedPayload(held, opts.event, opts.withComments);
     sent = gh(["api", "-X", "POST", url, "--input", "-"], JSON.stringify(used));
   }
 
-  if (!sent.ok) fail(`GitHub refused the review: ${(sent.stderr || sent.stdout).trim()}`);
+  if (!sent.ok) fail(`the review may not have been sent (${(sent.stderr || sent.stdout).trim() || "no reply from gh"}); check the PR before trying again`);
 
   withState((s) => {
     const w = s.workspaces[ws];
@@ -122,12 +125,16 @@ export function dismissReview(ws: string): string | undefined {
 
   if (!review) return `${ws} is not a review environment`;
 
-  withState((s) => {
-    const key = reviewKey(review.slug, review.pr);
-    s.reviewDismissed = [...new Set([...(s.reviewDismissed ?? []), key])];
-  });
+  const refusal = beginRemoval(ws, { landing: Landing.IfFocused, cause: CleanupCause.Cleanup });
 
-  return beginRemoval(ws, { landing: Landing.IfFocused, cause: CleanupCause.Cleanup });
+  // only a removal that is under way stops the request coming back
+  if (!refusal) {
+    withState((s) => {
+      s.reviewDismissed = [...new Set([...(s.reviewDismissed ?? []), reviewKey(review.slug, review.pr)])];
+    });
+  }
+
+  return refusal;
 }
 
 /** The review environment a command acts on: `--ws`, else the workspace it runs in. */
@@ -139,9 +146,12 @@ export function reviewTarget(ws: string | undefined): string {
   return name;
 }
 
+/** A hung network must not freeze the pane that posts. */
+const GH_TIMEOUT_MS = 30_000;
+
 /** The real `gh`. */
 export const realGh: Gh = (args, input) => {
-  const r = Bun.spawnSync({ cmd: ["gh", ...args], stdin: input === undefined ? "ignore" : new TextEncoder().encode(input), stdout: "pipe", stderr: "pipe" });
+  const r = Bun.spawnSync({ cmd: ["gh", ...args], stdin: input === undefined ? "ignore" : new TextEncoder().encode(input), stdout: "pipe", stderr: "pipe", timeout: GH_TIMEOUT_MS });
 
   return { ok: r.exitCode === 0, stdout: r.stdout.toString(), stderr: r.stderr.toString() };
 };

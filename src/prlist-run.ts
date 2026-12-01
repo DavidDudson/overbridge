@@ -17,7 +17,7 @@ import { readHeld, writeHeld } from "./review-held";
 import { postHeld, realGh } from "./review-post";
 import { reviewDismiss } from "./review-run";
 import { decorated, forgetDecorations, reviewWsFor } from "./review-rows";
-import { readState } from "./state";
+import { tryReadState } from "./state";
 import { errorMessage } from "./util";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
 
@@ -259,7 +259,13 @@ export async function prListPane(kind: PrListKind) {
   const runEffect = (effect: Effect | undefined) => {
     if (!effect) return;
 
-    if (effect.kind === "save" && overlay) writeHeld(overlay.ws, effect.held);
+    if (effect.kind === "save" && overlay) {
+      // the agent may have held new findings (the PR moved) while this was open: never write the old ones over them
+      if (readHeld(overlay.ws)?.head !== effect.held.head) {
+        overlay = undefined;
+        message = "the feedback was refreshed while this was open; open it again";
+      } else writeHeld(overlay.ws, effect.held);
+    }
     else if (effect.kind === "close") overlay = undefined;
     else if (effect.kind === "send" && overlay) {
       const { ws } = overlay;
@@ -279,7 +285,15 @@ export async function prListPane(kind: PrListKind) {
 
   /** A key on a review request: the diff, the post checklist, an approval or a dismissal. Nothing is sent from here. */
   const onReviewKey = (row: PrRow, action: Action) => {
-    const ws = reviewWsFor(readState(), row);
+    const { state, fault } = tryReadState();
+
+    if (fault) {
+      message = `error: ${fault}`;
+
+      return;
+    }
+
+    const ws = reviewWsFor(state, row);
 
     if (!ws) {
       message = "no review environment for this PR (is review-env on, and is the repo registered?)";
