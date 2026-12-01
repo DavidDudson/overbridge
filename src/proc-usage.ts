@@ -1,3 +1,4 @@
+import { basename } from "node:path";
 import { MuxKind } from "./mux";
 import { ancestry, byPidOf, inRoot, muxHostOf, workspaceOwners } from "./proc-tree";
 import type { ProcInfo } from "./proc";
@@ -76,8 +77,7 @@ const LABEL_MAX = 160;
 /** A command line shortened for a row: a long executable path becomes its name. */
 export function shortLabel(command: string): string {
   const [exe = "", ...args] = command.split(" ");
-  const name = exe.includes("/") ? exe.slice(exe.lastIndexOf("/") + 1) : exe;
-  const text = [name, ...args].join(" ").replace(/\S*\/node_modules\/\S*\/([^/\s]+)/g, "$1");
+  const text = [basename(exe), ...args].join(" ").replace(/\S*\/node_modules\/\S*\/([^/\s]+)/g, "$1");
 
   return text.length > LABEL_MAX ? `${text.slice(0, LABEL_MAX - 1)}…` : text;
 }
