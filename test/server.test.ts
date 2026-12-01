@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -365,9 +365,10 @@ describe("releaseServerFiles", () => {
     writeFileSync(pid, "7");
     const boundInode = statSync(sock).ino;
 
-    // another start replaced both: they stay
-    rmSync(sock);
-    writeFileSync(sock, "");
+    // another start replaced both: they stay. The new socket is written beside the old one first, since Linux can give a new
+    // file the inode of one deleted a moment ago.
+    writeFileSync(`${sock}.new`, "");
+    renameSync(`${sock}.new`, sock);
     writeFileSync(pid, "8");
     releaseServerFiles({ sock, pidFile: pid, boundInode, pid: 7 });
     expect([existsSync(sock), existsSync(pid)]).toEqual([true, true]);
