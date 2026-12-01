@@ -45,7 +45,7 @@ import { bold, boxBottom, boxDivider, boxRow, boxTop, type Color, colorize, deco
 import { beginRemoval } from "./remove";
 import { cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCache, readTopCacheChecked, sidebarLabel, type PrStatus, type TopCache } from "./top";
 import { defaultMux, type Mux } from "./mux";
-import { focusClaude } from "./panes";
+import { focusClaude, openArtifactsOverlay } from "./panes";
 import { currentTab, tabOrder } from "./tab";
 import { createPainter, isFocused, readView, shouldPoll } from "./mux-view";
 import { errorMessage, isRecord, naturalSort } from "./util";
@@ -54,6 +54,9 @@ import { overbridgeVersion } from "./version";
 /** The key that jumps to the performance tab, and the tab it reaches. */
 export const PERF_KEY = "p";
 export const PERF_TAB = "@perf";
+
+/** Opens the artifacts viewer over this tab (`overbridge artifacts viewer`). */
+export const ARTIFACTS_KEY = "v";
 
 /** Ices this sidebar's workspace (`overbridge icebox`); the @frozen tab thaws it. */
 export const FREEZE_KEY = keyOf(Action.Freeze);
@@ -1604,6 +1607,15 @@ export async function sidebar(wsOpt?: string) {
             const perf = last.list.find((e) => e.tab === PERF_TAB);
 
             if (perf && perf.tab !== self) visitTab(self, perf.tab);
+
+            return;
+          }
+
+          if (input.kind === "key" && input.key === ARTIFACTS_KEY) {
+            hold("");
+            const err = openArtifactsOverlay(self);
+
+            if (err) show({ kind: FooterKind.Error, message: err });
 
             return;
           }
