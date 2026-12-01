@@ -1,7 +1,10 @@
 import { type Held, keptFindings, toggled } from "./review-held";
 import { ReviewEvent } from "./review-post";
-import { boxBottom, boxRow, boxTop, bold, colorize, dim, fit, inverse, type Color } from "./term";
+import { boxBottom, boxRow, boxTop, bold, colorize, dim, fit as fitRaw, inverse, stripControl, type Color } from "./term";
 import { Severity } from "./review-aggregate";
+
+/** Held text comes from an untrusted PR: no escape sequence may reach the terminal through it. */
+const fit = (s: string, w: number): string => fitRaw(stripControl(s), w);
 
 /**
  * The post checklist: the held findings, each toggled on or off, then a confirm step before anything is sent.
@@ -121,7 +124,7 @@ export function renderChecklist(c: Checklist, width: number, height: number): st
     const f = c.held.findings[start + i];
 
     if (!f) {
-      out.push(boxRow(fit(total === 0 && i === 0 ? dim("no findings: the panel found nothing to hold") : "", inner)));
+      out.push(boxRow(total === 0 && i === 0 ? dim(fit("no findings: the panel found nothing to hold", inner)) : fit("", inner)));
       continue;
     }
 

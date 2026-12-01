@@ -261,20 +261,22 @@ export async function prListPane(kind: PrListKind) {
 
     if (effect.kind === "save" && overlay) {
       // the agent may have held new findings (the PR moved) while this was open: never write the old ones over them
-      if (readHeld(overlay.ws)?.head !== effect.held.head) {
+      const now = readHeld(overlay.ws);
+
+      if (now?.head !== effect.held.head || now?.at !== overlay.held.at) {
         overlay = undefined;
         message = "the feedback was refreshed while this was open; open it again";
       } else writeHeld(overlay.ws, effect.held);
     }
     else if (effect.kind === "close") overlay = undefined;
     else if (effect.kind === "send" && overlay) {
-      const { ws } = overlay;
+      const { ws, held: confirmed } = overlay;
       overlay = undefined;
       message = "posting…";
       draw();
 
       try {
-        message = postHeld(ws, { event: effect.event, withComments: effect.withComments, dryRun: false, force: false }, realGh).message;
+        message = postHeld(ws, { event: effect.event, withComments: effect.withComments, dryRun: false, force: false, confirmed }, realGh).message;
       } catch (e) {
         message = `error: ${errorMessage(e)}`;
       }

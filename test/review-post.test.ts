@@ -85,6 +85,12 @@ describe("postHeld", () => {
     expect(postHeld("review-app-7", { ...opts, force: true }, fake("abc").gh).sent).toBe(true);
   });
 
+  test("refuses feedback that changed after the user confirmed it", () => {
+    const seen = held();
+    writeHeld("review-app-7", { ...seen, summary: "replaced by a new hold" });
+    expect(() => postHeld("review-app-7", { ...opts, confirmed: seen }, fake("abc").gh)).toThrow("changed after you opened it");
+  });
+
   test("a 422 that is not about a line is not retried", () => {
     const calls: string[][] = [];
     const gh: Gh = (args) => (calls.push(args), args[0] === "pr" ? { ok: true, stdout: "abc", stderr: "" } : { ok: false, stdout: "", stderr: "HTTP 422 Unprocessable Entity: review body is empty" });

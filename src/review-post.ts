@@ -55,6 +55,8 @@ export interface PostOptions {
   dryRun: boolean;
   /** Send even when the PR head is not the commit the feedback was prepared for. */
   force: boolean;
+  /** The feedback the user confirmed: refuse when the held file no longer matches it, so a re-hold is never sent unseen. */
+  confirmed?: Held;
 }
 
 export interface PostResult {
@@ -80,6 +82,10 @@ export function postHeld(ws: string, opts: PostOptions, gh: Gh): PostResult {
   if (!review) fail(`${ws} is not a review environment`);
 
   if (!held) fail(`nothing is held for ${ws}: the review has not been prepared yet`);
+
+  if (opts.confirmed && JSON.stringify(opts.confirmed) !== JSON.stringify(held)) {
+    fail("the feedback changed after you opened it; open it again to see what would be sent");
+  }
 
   if ((review.status === ReviewStatus.Posted || review.status === ReviewStatus.Approved) && !opts.force) {
     fail(`${ws} was already ${review.status}; check the PR before sending again, or pass --force`);

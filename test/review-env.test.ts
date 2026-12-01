@@ -68,11 +68,15 @@ describe("reviewTick", () => {
       if (o.row.number === 9) throw new Error("boom");
       calls.push(`open ${o.ws} ${prompt.includes(o.row.url)}`);
     },
-    tell: (ws, p) => calls.push(`tell ${ws} ${p === refreshPrompt("h1new")}`),
+    tell: (ws, p) => calls.push(`tell ${ws} ${p === refreshPrompt("h1new", 1)}`),
     remove: (ws) => (calls.push(`remove ${ws}`), undefined),
     update: (fn) => fn(s),
     focused: () => undefined,
     log: () => {},
+  });
+
+  test("a refresh tells the agent to fetch the PR ref, which also works for forks", () => {
+    expect(refreshPrompt("abcdef123456", 7)).toContain("git fetch origin pull/7/head");
   });
 
   test("never removes the tab in view, and a refused removal is not counted", () => {

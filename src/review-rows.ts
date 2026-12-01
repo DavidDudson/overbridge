@@ -1,6 +1,6 @@
 import type { PrRow } from "./pr-rows";
 import { type Held, keptFindings, readHeld } from "./review-held";
-import { readState, ReviewStatus, type State } from "./state";
+import { ReviewStatus, type State, tryReadState } from "./state";
 
 /** What the @reviews table shows about a request that has a review environment. */
 export interface ReviewInfo {
@@ -36,7 +36,12 @@ let memo: { at: number; rows: readonly PrRow[]; out: PrRow[] } | undefined;
 export function decorated(rows: readonly PrRow[], now = Date.now()): PrRow[] {
   if (memo && memo.rows === rows && now - memo.at < TTL_MS) return memo.out;
 
-  const out = decorateRows(rows, readState());
+  const { state, fault } = tryReadState();
+
+  // a state file that cannot be read leaves the rows undecorated rather than taking the pane down
+  if (fault) return [...rows];
+
+  const out = decorateRows(rows, state);
   memo = { at: now, rows, out };
 
   return out;
