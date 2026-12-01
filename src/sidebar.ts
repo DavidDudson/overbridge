@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { userLayoutPath } from "./layout";
 import { dirname, join } from "node:path";
 import { readPhase } from "./task-status";
-import { type BarCell, barCells, barText, type Progress, workspaceProgress } from "./progress";
+import { type BarCell, barCells, barText, GROUP_OF, type Progress, prFactsOf, progressOf, Stage, StageGroup, workspaceProgress } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
 import { DiffSeed, ensureAgentPane, seedDiffPane } from "./agent-keep";
@@ -112,7 +112,7 @@ export interface Entry {
   /** The session ended, but uncommitted or unpushed work keeps the workspace. */
   unsaved?: boolean;
   /** Stacked PRs of this workspace, bottom first, with the claimed one's number; one compact line each. */
-  stacks?: { prs: number[]; current: number }[];
+  stacks?: { prs: number[]; current: number; reached?: Record<number, string> }[];
   /** Its claimed PRs with their state, for the expanded card and the footer legend. */
   prs?: { number: number; status: PrStatus }[];
   /** This entry could not be read: a bad cache or state record, or a reader that threw. Replaces the status line. */
@@ -186,14 +186,33 @@ function guardedEntry(tab: string, section: Section, build: () => Entry, label =
 
 /** The stacks in `cache`: each claimed stacked PR's layers, bottom first. */
 const stacksOf = (cache: Pick<TopCache, "links">): NonNullable<Entry["stacks"]> =>
-  cache.links.flatMap((l) => (l.pr && l.pr.stack.length > 1 && l.pr.claimed !== false ? [{ prs: l.pr.stack, current: l.pr.number }] : []));
+  cache.links.flatMap((l) => (l.pr && l.pr.stack.length > 1 && l.pr.claimed !== false ? [{ prs: l.pr.stack, current: l.pr.number, reached: layerGlyphs(cache, l.pr.stack) }] : []));
+
+/** One glyph per stack layer for the group its PR has reached: local ◔, remote ◑, people ◕, land ●. A layer with no link shows none. */
+function layerGlyphs(cache: Pick<TopCache, "links">, prs: readonly number[]): Record<number, string> {
+  return Object.fromEntries(prs.flatMap((n) => {
+    const link = cache.links.find((l) => l.pr?.number === n);
+
+    if (!link?.pr) {
+      return [];
+    }
+
+    const pr = prFactsOf({ links: [{ ...link, pr: { ...link.pr, claimed: true } }] })[0];
+    const p = progressOf({ local: {}, merged: link.status === "merged", busy: false, pr: link.status === "merged" ? undefined : pr });
+
+    return [[n, GROUP_GLYPH[GROUP_OF[p.mergeable ? Stage.Mergeable : p.current]]]];
+  }));
+}
+
+const GROUP_GLYPH: Record<StageGroup, string> = { [StageGroup.Local]: "◔", [StageGroup.Remote]: "◑", [StageGroup.People]: "◕", [StageGroup.Land]: "●" };
 
 /** The claimed PRs in `cache` with their state. */
 export const prsOf = (cache: Pick<TopCache, "links">): NonNullable<Entry["prs"]> =>
   cache.links.flatMap((l) => (l.pr && l.pr.claimed !== false ? [{ number: l.pr.number, status: l.status ?? "unknown" }] : []));
 
 /** `stack 12·[13]·14`: the claimed layer in brackets, layers in order bottom to top. */
-const stackText = (s: { prs: number[]; current: number }) => `stack ${s.prs.map((n) => (n === s.current ? `[${n}]` : String(n))).join("·")}`;
+const stackText = (s: { prs: number[]; current: number; reached?: Record<number, string> }) =>
+  `stack ${s.prs.map((n) => `${n === s.current ? `[${n}]` : String(n)}${s.reached?.[n] ?? ""}`).join("·")}`;
 
 /**
  * The card for workspace `ws` whose state record is `w`: a fault card when the record or its top cache is malformed.
