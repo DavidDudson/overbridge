@@ -84,7 +84,7 @@ export function workspaceTabSpec(ws: string, self: string[], opts: TabOptions = 
 export const diffSideSpec = (ws: string, self: string[]): PaneSpec => ({
   name: `${ws} · diff`,
   cwd: wsDir(ws),
-  command: [...self, "diff", "--ws", ws, "--follow"],
+  command: [...self, "diff-pane", "--ws", ws],
   frame: true,
 });
 

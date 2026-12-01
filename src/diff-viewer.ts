@@ -265,7 +265,7 @@ export interface ViewerState {
 }
 
 /** What a key asks of the loop beyond moving: close, flip a switch, or read git again. */
-export type ViewerAction = "quit" | "mode" | "scope" | "context" | "refresh";
+export type ViewerAction = "quit" | "mode" | "scope" | "context" | "refresh" | "older" | "newer";
 
 export interface ViewerContext {
   /** First line of each file in the diff. */
@@ -285,7 +285,7 @@ export interface StepResult {
 }
 
 /** Moves the diff to where file `sel` starts and leaves the summary. */
-function jump(state: ViewerState, ctx: ViewerContext, sel: number): ViewerState {
+export function jump(state: ViewerState, ctx: ViewerContext, sel: number): ViewerState {
   const at = Math.max(0, Math.min(sel, ctx.starts.length - 1));
 
   return {
@@ -331,6 +331,10 @@ export function step(state: ViewerState, input: ViewerInput, ctx: ViewerContext)
       return { state, action: "context" };
     case "r":
       return { state, action: "refresh" };
+    case "[":
+      return { state, action: "older" };
+    case "]":
+      return { state, action: "newer" };
     case "s":
       return { state: state.summary ? jump(state, ctx, state.sel) : { ...state, summary: true, top: 0 } };
     case "up":
@@ -367,5 +371,5 @@ export function step(state: ViewerState, input: ViewerInput, ctx: ViewerContext)
 }
 
 /** The keys the footer lists. */
-export const footer = (view: DiffView, summary: boolean) =>
-  ` ↑↓ file  j/k wheel scroll  v ${view.mode === "focused" ? "full" : "focused"}  s ${summary ? "diff" : "summary"}  c ${view.relaxed ? "tight" : "relaxed"}  t ${view.scope === "turn" ? "branch" : "turn"}  r refresh  q close`;
+export const footer = (view: DiffView, summary: boolean, pane = false) =>
+  ` ↑↓ file  j/k wheel scroll  v ${view.mode === "focused" ? "full" : "focused"}  s ${summary ? "diff" : "summary"}  c ${view.relaxed ? "tight" : "relaxed"}  t ${view.scope === "turn" ? "branch" : "turn"}  [ ] recent  r refresh  q ${pane ? "refresh" : "close"}`;

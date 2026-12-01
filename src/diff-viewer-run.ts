@@ -5,16 +5,22 @@
  */
 import { DEFAULT_VIEW, headerLine, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
 import { buildDoc, focusedSummary, loadFiles, type Doc, type LoadedFile } from "./diff-viewer-data";
-import { clipAnsi, decodeViewerInput, footer, listRow, listTopFor, step, summaryLines, widths, type ViewerState } from "./diff-viewer";
+import { readFocus } from "./diff-focus";
+import { clipAnsi, decodeViewerInput, footer, jump, listRow, listTopFor, step, summaryLines, widths, type ViewerState } from "./diff-viewer";
 import { emptyMessage } from "./panes";
 import { metaDir } from "./paths";
+import { join } from "node:path";
 import { bold, dim, ENTER_SCREEN, LEAVE_SCREEN } from "./term";
 
 const red = (s: string) => `\x1b[31m${s}\x1b[0m`;
 
 const ESC = "\x1b";
 
-export function diffViewer(ws: string): Promise<void> {
+/** How often the viewer looks at the diff-focus file. */
+const FOCUS_POLL_MS = 500;
+
+/** `pane`: the tab's own diff column, which never closes: `q` reads git again instead. */
+export function diffViewer(ws: string, pane = false): Promise<void> {
   return new Promise((resolve) => {
     let view: DiffView = readDiffView(metaDir(), ws) ?? DEFAULT_VIEW;
     let files: LoadedFile[] = [];
@@ -23,6 +29,10 @@ export function diffViewer(ws: string): Promise<void> {
     let failed: string[] = [];
     let state: ViewerState = { sel: 0, top: 0, listTop: 0, summary: false };
     let last = "";
+    let seenSeq = readFocus(metaDir(), ws)?.seq ?? 0;
+    /** Which of the focus file's recent paths the diff shows: 0 is the newest. */
+    let recentAt = 0;
+    let timer: ReturnType<typeof setInterval> | undefined;
 
     const size = () => ({ cols: process.stdout.columns ?? 80, rows: process.stdout.rows ?? 24 });
 
@@ -40,6 +50,47 @@ export function diffViewer(ws: string): Promise<void> {
       const top = Math.min(doc.starts[sel] ?? 0, Math.max(0, doc.lines.length - body));
 
       state = { sel, top: state.summary ? 0 : top, listTop: listTopFor(sel, 0, body, files.length), summary: state.summary };
+    };
+
+    const ctxNow = () => {
+      const { cols, rows } = size();
+
+      return { starts: doc.starts, docLines: doc.lines.length, summaryLines: summary.length, height: Math.max(1, rows - 2), listWidth: widths(cols).list };
+    };
+
+    const absolute = () => files.map((f) => join(f.target.dir, f.file.path));
+
+    /** Show the recent path at `from` or the next older one that still has a change; false when none has. */
+    const showRecent = (from: number, dir: 1 | -1): boolean => {
+      const abs = absolute();
+      const recent = readFocus(metaDir(), ws)?.recent ?? [];
+
+      for (let i = from; i >= 0 && i < recent.length; i += dir) {
+        const at = abs.indexOf(recent[i]!);
+
+        if (at < 0) continue;
+
+        recentAt = i;
+        state = jump(state, ctxNow(), at);
+
+        return true;
+      }
+
+      return false;
+    };
+
+    /** An agent changed a file: read git again and jump to it. */
+    const followFocus = () => {
+      const focus = readFocus(metaDir(), ws);
+
+      if (!focus || focus.seq === seenSeq) return;
+
+      seenSeq = focus.seq;
+      reload();
+      state = { ...state, summary: false };
+      showRecent(0, 1);
+      last = "";
+      draw();
     };
 
     const draw = () => {
@@ -61,7 +112,7 @@ export function diffViewer(ws: string): Promise<void> {
         row(i + 1, entry ? listRow(entry, state.listTop + i === state.sel && !state.summary, list) : " ".repeat(list), i + state.top < total ? (shown[state.top + i] ?? "") : "");
       }
 
-      out.push(`${ESC}[${rows};1H${dim(footer(view, state.summary).slice(0, cols))}${ESC}[K`);
+      out.push(`${ESC}[${rows};1H${dim(footer(view, state.summary, pane).slice(0, cols))}${ESC}[K`);
 
       const frame = out.join("");
 
@@ -73,19 +124,29 @@ export function diffViewer(ws: string): Promise<void> {
 
     const onData = (buf: Buffer) => {
       for (const input of decodeViewerInput(buf.toString())) {
-        const { cols, rows } = size();
-        const ctx = { starts: doc.starts, docLines: doc.lines.length, summaryLines: summary.length, height: Math.max(1, rows - 2), listWidth: widths(cols).list };
-        const next = step(state, input, ctx);
+        const next = step(state, input, ctxNow());
 
         state = next.state;
 
-        if (next.action === "quit") return quit();
+        if (next.action === "quit") {
+          if (!pane) return quit();
+
+          reload();
+        }
 
         if (next.action === "refresh") reload();
+
+        if (next.action === "older") showRecent(recentAt + 1, 1);
+
+        if (next.action === "newer") showRecent(recentAt - 1, -1);
 
         if (next.action === "mode" || next.action === "scope" || next.action === "context") {
           view = toggled(view, next.action);
           writeDiffView(metaDir(), ws, view);
+
+          // in the tab's column the branch scope is read in less: hand the screen back to diff-pane
+          if (pane && view.scope === "branch") return quit();
+
           last = "";
           reload();
         }
@@ -101,6 +162,7 @@ export function diffViewer(ws: string): Promise<void> {
     };
 
     const quit = () => {
+      if (timer) clearInterval(timer);
       process.stdin.off("data", onData);
       process.stdout.off("resize", onResize);
       process.stdin.setRawMode(false);
@@ -115,6 +177,7 @@ export function diffViewer(ws: string): Promise<void> {
     reload();
     draw();
 
+    timer = setInterval(followFocus, FOCUS_POLL_MS);
     process.stdin.on("data", onData);
     process.stdout.on("resize", onResize);
   });

@@ -1291,7 +1291,7 @@ reason. Manual `/compact` is left alone.
 ### Pane frames
 
 The Claude and diff panes sit in the same rounded, titled frame as the Workspaces pane. Neither program can draw
-inside a frame (Claude is a full-screen TUI, the diff goes through a pager), so the frame is drawn around them:
+inside a frame (Claude is a full-screen TUI, the diff is a full-screen viewer), so the frame is drawn around them:
 tmux puts a one-cell border between every pane, so the pane's title is set into the border above it
 (`pane-border-format`).
 
@@ -1305,22 +1305,24 @@ second press within five seconds, and merges a stack atomically with `gh stack m
 (⚫ stopped, 🟡 starting, 🟢 running, 🔴 exited) and port, an editor button (`ide`), and the 💻 terminal / 🔀 diff
 buttons. PR buttons are coloured by status: 🟣 merged, 🟢 mergeable (GitHub `CLEAN` or `HAS_HOOKS`: could be squash-merged now), 🟡 pending (no conflict, but checks running or not `CLEAN`: review missing, behind, unstable), 🔴 failing build or conflicts,
 🔵 draft, ⚫ closed. Every workspace tab opens with the diff already
-beside the agent (`overbridge diff --follow`: it waits for changes and `q` in the pager refreshes it); terminal opens a shell in
+beside the agent (`overbridge diff-pane`: the branch scope in `less`, where `q` refreshes it, and the turn scope in the live diff viewer, which follows the changes; `t` flips between them); terminal opens a shell in
 the first repo, in a column to the agent's right, and a second press closes it. The diff button (`D`) always opens the diff viewer as an
 overlay (`overbridge diff-viewer`; a second press closes it, and so do `q` and Esc): a file list in the left quarter and, beside it, one
 side-by-side diff of every file that scrolls as a whole (`j`/`k`, the wheel, Space/`b`, `g`/`G`). The list only jumps: arrows or a click
 on a file move the diff to where that file starts, and scrolling moves the list's choice to the file in view. The header gives the files
-changed and the lines added (green) and deleted (red). `v` flips the focused and full views, `s` shows a summary (totals, each file's
+changed and the lines added (green) and deleted (red). While an agent works, each file it edits or deletes through a mod that runs
+`overbridge diff-focus <file>` (see `mods/compact-work`) makes every open viewer read git again and jump to it; `[` and `]` step back and forward through the
+recent ones. `v` flips the focused and full views, `s` shows a summary (totals, each file's
 counts, why the focused view hides a file, and the files and lines before and after), `c` relaxes the context, and `t` flips between
 the whole branch and the last turn.
 
-The tab's diff column (`overbridge diff --follow`) is focused by default: the changes since the default branch without their noise, as a
+`overbridge diff` prints once, with no pager, and is focused by default: the changes since the default branch without their noise, as a
 mini diff with a `⋯ imports +zod −lodash` marker where a block was hidden, a summary of everything hidden and how many of the files
 still need a read (`12 of 47 files`). `--full` renders everything inline with [difftastic](https://difftastic.wilfred.me.uk) (`difft`;
 else `delta` from your git config, else plain git), and `--side-by-side` the same side by side. `--turn` shows only what the agent's last
 turn changed: the hook records the tree of each repo when a prompt is submitted (`<meta>/turn/<ws>.json`, built in a throwaway index, so
 the repo's own index is untouched), and the diff is that tree against the tree now, so edits made before the prompt stay out and a file
-changed and changed back shows nothing. In that pager `t` flips turn and branch, `m` focused and full, and `c` relaxed context. Every
+changed and changed back shows nothing. In the tab's diff column `t` flips turn and branch (and so `less` and the viewer), `m` (`v` in the viewer) focused and full, and `c` relaxed context. Every
 diff starts with a header: the view, the files changed and `+added −deleted` counts, coloured.
 Focused diffs are aggressive about context: `diff.context` (default 1) unchanged lines either side of a change, and `diff.relaxed-context`
 (default 3) once relaxed (`c`, or `--relaxed`). Both are set in the root `config.yml`. Noise is
@@ -1338,7 +1340,7 @@ deterministic and shows anything it cannot prove is noise. `--keep comments,impo
 the files and changed lines before and after, and which noise hid how many. `diff.generated` in the root `config.yml` (a list of
 globs, never read from a repo's own file) marks more files as generated; lockfiles, minified files and a file whose own unchanged
 `@generated` header sits in its first lines always are.
-Under tmux the wheel scrolls the diff pager and Claude: an app that asked for the mouse gets it, an alternate-screen app (the pager)
+Under tmux the wheel scrolls the diff viewer and Claude: an app that asked for the mouse gets it, an alternate-screen app (the viewer)
 gets arrow keys, and any other pane scrolls its history in copy mode.
 Claude comes back by itself: when its process exits the supervisor starts it again with `--continue` (a session you ended
 with `/exit` stays closed, and quick repeated exits back off), and the focused tab's sidebar reopens a Claude pane that was closed. Click or Enter to

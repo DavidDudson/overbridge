@@ -1,0 +1,6 @@
+{
+  "name": "compact-work",
+  "version": "0.1.0",
+  "description": "Outcome, files touched and plan progress above the prompt; one-line tool rows; live jump in overbridge's diff viewer",
+  "types": "./types/index.d.ts"
+}

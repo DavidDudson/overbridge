@@ -190,7 +190,7 @@ describe("the diff pane a workspace tab opens with", () => {
     expect(spec.side).toEqual({
       name: "w1 · diff",
       cwd: wsDir("w1"),
-      command: ["overbridge", "diff", "--ws", "w1", "--follow"],
+      command: ["overbridge", "diff-pane", "--ws", "w1"],
       frame: true,
     });
     expect(orchestrationTabSpec(ORCHESTRATION_TABS[0]!, self).side).toBeUndefined();

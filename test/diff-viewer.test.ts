@@ -13,6 +13,13 @@ const ctx = (over: Partial<ViewerContext> = {}): ViewerContext => ({ starts: [0,
 
 const at = (over: Partial<ViewerState> = {}): ViewerState => ({ sel: 0, top: 0, listTop: 0, summary: false, ...over });
 
+describe("recent keys", () => {
+  test("[ and ] ask for older and newer", () => {
+    expect(step(at(), { kind: "key", key: "[" }, ctx()).action).toBe("older");
+    expect(step(at(), { kind: "key", key: "]" }, ctx()).action).toBe("newer");
+  });
+});
+
 describe("layout", () => {
   test("the list takes a quarter of the columns, the divider one, the diff the rest", () => {
     expect(widths(120)).toEqual({ list: 30, right: 89 });
