@@ -96,9 +96,9 @@ gh pr view --json mergeable,mergeStateStatus --jq '"mergeable: \(.mergeable)  st
 ```
 
 `BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: if the branch has a PR,
-do not wait on it: the watch takes a single PR and brings the workspace back when CI fails, so say CI is left to the watch.
-Only a stack, a PR the watch will not take, or a run the watch started follows `ship-pr` step 10 (fix what the update broke, push, wait
-again) and reports any check that is not green.
+do not wait on it by hand. Follow `ship-pr` step 10 (fix what the update broke, push, `overbridge ci wait`, repeat) and report any check
+that is not green; the guard allows `ci wait` only in a run the watch started or for a PR the watch will not take. If it refuses, the
+watch has this PR: say CI is left to the watch and stop.
 
 ## Rules
 

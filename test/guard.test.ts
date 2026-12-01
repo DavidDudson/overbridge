@@ -208,11 +208,17 @@ describe("ci wait", () => {
     "gh pr checks 7 --watch",
     "gh pr checks --watch 7",
     "gh run watch 123",
+    "gh -R o/r pr checks 7 --watch",
+    "gh --repo o/r run watch 1",
+    "FOO=1 overbridge ci wait app --pr 7",
+    "timeout 3000 overbridge ci wait app --pr 7",
+    "nohup overbridge ci wait app --pr 7",
   ];
 
   test.each(waits)("denies %s and points at the watch", (cmd) => {
     const reason = check(bash(cmd), ctx);
 
+    expect(reason).toContain("do not wait on CI");
     expect(reason).toContain("let overbridge's watch take the PR");
   });
 
@@ -223,7 +229,7 @@ describe("ci wait", () => {
   test("a poll loop is denied even then, and points at the watch", () => {
     const reason = check(bash("while true; do gh pr checks 7; sleep 30; done"), { ...ctx, ciWaitAllowed: () => true });
 
-    expect(reason).toContain("let overbridge's watch take the PR");
+    expect(reason).toContain("do not poll GitHub");
   });
 
   test("a one-shot read and a rerun stay allowed", () => {

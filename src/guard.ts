@@ -22,7 +22,7 @@ import { ciWaitAllowed } from "./watch-scope";
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
 export type HookInput = { cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
 
-/** `extra` is the root config's `guard` block: more paths to read and more commands to block. `ciWaitAllowed` says whether this workspace may wait on CI now (a run the watch started, or a PR the watch will not take); unset means no. */
+/** `extra` is the root config's `guard` block: more paths to read and more commands to block. `ciWaitAllowed` unset means a CI wait is denied. */
 export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; ciWaitAllowed?: () => boolean };
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
@@ -52,10 +52,14 @@ const AGY_BASH_RULES: [RegExp, string][] = [
 const CI_WAIT_REASON =
   "do not wait on CI in a workspace: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR. It brings this workspace back when CI fails, a conflict appears or a review bot comments. `overbridge pr-checks` reads the checks once";
 
+// env assignments, `env`, `time`, `nohup` and `timeout <n>` may precede the program; `gh` may take `-R`/`--repo` first
+const WRAP = String.raw`(?:(?:\w+=\S*|env|time|nohup|timeout\s+\S+)\s+)*`;
+const GH = String.raw`gh(?:\s+(?:-R|--repo)[=\s]\S+)?\s+`;
+
 const CI_WAIT_RULES: RegExp[] = [
-  new RegExp(CMD + String.raw`(?:overbridge|ws)\s+ci\s+wait\b`),
-  new RegExp(CMD + String.raw`gh\s+pr\s+checks\b[^;&|\n]*\s--watch\b`),
-  new RegExp(CMD + String.raw`gh\s+run\s+watch\b`),
+  new RegExp(CMD + WRAP + String.raw`(?:overbridge|ws)\s+ci\s+wait\b`),
+  new RegExp(CMD + WRAP + GH + String.raw`pr\s+checks\b[^;&|\n]*\s--watch\b`),
+  new RegExp(CMD + WRAP + GH + String.raw`run\s+watch\b`),
 ];
 
 const BASH_RULES: [RegExp, string][] = [
@@ -68,7 +72,7 @@ const BASH_RULES: [RegExp, string][] = [
   [
     // a loop keyword in command position (so a commit message saying "wait for it" never matches), a `do` and a `sleep` somewhere (a poll, not a plain loop over items), and a gh read or run after it
     new RegExp(CMD + String.raw`(?:for\s+\S+\s+in|while|until)\b(?=[\s\S]*\bdo\b)(?=[\s\S]*\bsleep\b)[\s\S]*\bgh\s+(?:pr|api|run)\b`),
-    "do not poll GitHub in a shell loop: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR; `overbridge pr-checks` reads the checks once",
+    "do not poll GitHub in a shell loop: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR (a PR it will not take, such as a stack, may use `overbridge ci wait`); `overbridge pr-checks` reads the checks once",
   ],
   [
     new RegExp(GH_STACK + String.raw`checkout\b`),

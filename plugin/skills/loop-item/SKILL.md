@@ -83,7 +83,7 @@ this PR finishes the item, and `Refs <id>` when it does not. Run the humanizer p
 ## 6. Green build
 
 When `ship-pr` handed a single PR to overbridge's watch (its steps 10-11), skip this step: the turn ends with the PR open, and the
-watch brings the workspace back when CI fails, a conflict appears or a review bot comments. Otherwise (a stack, a split, or a run the watch started) `ship-pr` step 10 does this; keep going until it ends. Wait only with `overbridge ci wait` (never `gh pr checks --watch`, which hangs on an approval gate, nor a `for`/`while`/`sleep` loop over `gh`; the guard refuses `ci wait` anywhere else, so stop and leave CI to the watch), read every failure's log, fix what this branch caused, push, and watch
+watch brings the workspace back when CI fails, a conflict appears or a review bot comments. Otherwise (a stack, a split, or a run the watch started) `ship-pr` step 10 does this; keep going until it ends. Wait only with `overbridge ci wait` (never `gh pr checks --watch`, which hangs on an approval gate, nor a `for`/`while`/`sleep` loop over `gh`). If the guard refuses `ci wait`, the watch has this PR: stop and leave CI to it. Where it ran, read every failure's log, fix what this branch caused, push, and watch
 again. Rerun a flaky job (a 5xx while downloading a tool in a setup step is one) at most twice. Stop
 and report when a failure is not from this branch or the rerun budget is spent, naming each check
 that is not green. Every push after this (a review fix, a merge of main) starts the watch again. Do

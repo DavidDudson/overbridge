@@ -1,12 +1,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-/**
- * Whether the turn in progress was started by overbridge's watch. Every task the watch types carries
- * `WATCH_MARKER` (`promptFor` in watch.ts), so the agent hook writes a marker file on that prompt and removes it on
- * any other. The guard reads it: only a watch-started run may wait on CI (`overbridge ci wait`).
- * Node builtins only, since the agent hook imports it.
- */
+/** Every task the watch types carries this (`promptFor`); the hook marks a turn that starts with it. Claude only: agy's hook payload has no prompt. */
 export const WATCH_MARKER = "overbridge watch:";
 
 export const isWatchPrompt = (prompt: string | undefined): boolean => prompt !== undefined && prompt.includes(WATCH_MARKER);

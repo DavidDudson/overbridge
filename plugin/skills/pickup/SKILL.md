@@ -91,10 +91,10 @@ comments it stops after a short note, which is fine.
 
 ## 6. CI
 
-Anything pushed in steps 4 and 5 starts CI again. Do not wait on it: when the watch takes this PR (one claimed branch, no stack),
-stop once everything is pushed and say CI is left to the watch, which brings the workspace back on a failure. Only a stack,
-a PR the watch will not take, or a run the watch started waits, as `ship-pr` step 10 does (`overbridge ci wait`, read each failure's
-log, fix what this branch caused, push, wait again). Never report a build green you did not see green.
+Anything pushed in steps 4 and 5 starts CI again. Try `overbridge ci wait` as `ship-pr` step 10 does; the guard allows it only in a run the watch started or for a PR the watch will not
+take (a stack, a PR you did not open). If it refuses, the watch has this PR: stop once everything is pushed and say CI is left to the watch.
+Where it ran, read each failure's
+log, fix what this branch caused, push, wait again. Never report a build green you did not see green.
 
 ## 7. Report
 
