@@ -82,6 +82,11 @@ export type WatchEntry = {
   firedAt?: string;
   /** What that trigger was, for the sidebar. */
   firedFor?: string;
+  /** The @prs list has listed this PR, so its absence later means it closed or merged. */
+  seen?: boolean;
+  /** Why the last delivery failed, and when (ISO); the trigger is retried once `WATCH_RETRY_MS` has passed. */
+  failure?: string;
+  failedAt?: string;
 };
 
 export type State = {
@@ -91,6 +96,10 @@ export type State = {
   watching?: Record<string, WatchEntry>;
   /** When a sidebar last took the watch tick (ms), so only one sidebar runs it per interval. */
   watchAt?: number;
+  /** The process running a watch tick, so two never overlap. */
+  watchPid?: number;
+  /** When the watch first ran (ms): only agents that stop after it are watched, so turning it on never sweeps old workspaces. */
+  watchSince?: number;
   /** When a sidebar last took the merged-PR sweep (ms), so only one sidebar runs it per interval. */
   mergeSweepAt?: number;
   /** Finished workspace removals, newest last, for the sidebar to list. */

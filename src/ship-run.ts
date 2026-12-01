@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { getRepo } from "./config";
+import { githubLogin } from "./gh-login";
 import { defaultBranch } from "./git";
 import { currentWorkspace, repoOf } from "./paths";
 import { providerFor } from "./pm/registry";
@@ -38,6 +39,14 @@ export function shipPrepare(): PreparedShip {
     itemLink: (id) => provider?.link(id) ?? "",
     reviewShipPr: config.review.shipPr,
     watch: loadRootLayers().watch.enabled,
+    singleClaim: Object.values(readState().workspaces[currentWorkspace() ?? ""]?.repos ?? {}).filter((c) => c.branch).length === 1,
+    viewer: () => {
+      try {
+        return githubLogin();
+      } catch {
+        return undefined;
+      }
+    },
   });
 }
 

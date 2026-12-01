@@ -239,6 +239,12 @@ describe("overbridge hook", () => {
     expect(stateOf("w1").state).toBe("done");
   });
 
+  test("under agy, a stop on a plain-text question is not sent back: agy has no AskUserQuestion", () => {
+    const file = join(tmp, "transcript.jsonl");
+    writeFileSync(file, JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "Ship it?" }] } }) + "\n");
+    expect(agyHook({ hookEventName: "Stop", transcriptPath: file }).out).toEqual({});
+  });
+
   test("an orchestration tab's plain-text question is not blocked", () => {
     const file = join(tmp, "transcript.jsonl");
     writeFileSync(file, JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "Which repo?" }] } }) + "\n");

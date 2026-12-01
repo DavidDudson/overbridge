@@ -9,6 +9,8 @@ import {
   idleExpired,
   markFired,
   newBotActivity,
+  retryHeld,
+  WATCH_RETRY_MS,
   promptFor,
   TriggerKind,
   triggersFor,
@@ -16,7 +18,11 @@ import {
   watchedWorkspaces,
   watchKey,
 } from "../src/watch";
-import { type WatchDeps, watchTick } from "../src/watch-run";
+import { freshRows, takeWatchLock, WATCH_ROWS_MAX_AGE_MS, type WatchDeps, watchTick } from "../src/watch-run";
+import { writePrList } from "../src/prlist-data";
+import { MAX_PAGE_SIZE } from "../src/prlist-probe";
+import { readState, withState } from "../src/state";
+import { claimWatch, WATCH_TICK_MS } from "../src/watch-trigger";
 
 const BOTS = defaultWatchConfig().bots;
 const T0 = "2026-12-01T00:00:00.000Z";
@@ -119,7 +125,7 @@ describe("rules", () => {
 });
 
 /** A fake world for one tick: the state lives in memory and every action is recorded. */
-function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number }>; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig> }) {
+function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig> }) {
   let state = structuredClone(opts.state);
   const removed: string[] = [];
   const delivered: { ws: string; prompt: string }[] = [];
@@ -128,7 +134,7 @@ function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: bool
     config: () => ({ ...defaultWatchConfig(), ...opts.config }),
     state: () => state,
     rows: () => (opts.rows ? { rows: opts.rows, complete: opts.complete ?? true, covers: () => opts.covers ?? true } : undefined),
-    agent: (ws) => ({ state: opts.agents?.[ws]?.state, atMs: opts.agents?.[ws]?.atMs }),
+    agent: (ws) => ({ state: opts.agents?.[ws]?.state, atMs: opts.agents?.[ws]?.atMs, turnStartMs: opts.agents?.[ws]?.turnStartMs }),
     clean: () => opts.clean ?? true,
     cache: () => ({ prsOpen: opts.prsOpen ?? true }),
     slug: (repo) => `acme/${repo}`,
@@ -139,6 +145,10 @@ function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: bool
       return undefined;
     },
     deliver: (entry, prompt) => {
+      if (opts.failDelivery) {
+        throw new Error(opts.failDelivery);
+      }
+
       delivered.push({ ws: entry.ws, prompt });
 
       return "sent";
@@ -159,14 +169,21 @@ describe("watchTick", () => {
   const entry = entryFor();
   const key = watchKey(entry.slug, entry.pr);
 
-  test("a workspace whose agent stopped with its PR open and nothing unsaved is watched from its stop", () => {
-    const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(entry) } }, agents: { ws1: { state: "done", atMs: T0_MS + 60 * 60_000 } } });
+  test("a workspace whose agent stopped with its PR open and nothing unsaved is watched from the start of its last turn", () => {
+    const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, agents: { ws1: { state: "done", atMs: T0_MS + 90 * 60_000, turnStartMs: T0_MS + 60 * 60_000 } } });
     expect(watchTick(w.deps).enrolled).toEqual([key]);
     expect(w.state().watching?.[key]).toMatchObject({ ws: "ws1", branch: "feat/1-x", noticedAt: T1 });
+    expect(watchTick(w.deps).enrolled).toEqual([]);
+  });
+
+  test("only agents that stop after the watch first ran are watched, so turning it on sweeps nothing old", () => {
+    const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(entry) } }, agents: { ws1: { state: "done", atMs: T0_MS } } });
+    expect(watchTick(w.deps).enrolled).toEqual([]);
+    expect(w.state().watchSince).toBe(T0_MS + 60 * 60_000);
   });
 
   test("unsaved work, a busy agent or a merged PR is not watched", () => {
-    const base = { state: { version: 1 as const, workspaces: { ws1: workspaceFor(entry) } }, agents: { ws1: { state: "done" as const, atMs: T0_MS } } };
+    const base = { state: { version: 1 as const, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, agents: { ws1: { state: "done" as const, atMs: T0_MS } } };
     expect(watchTick(world({ ...base, clean: false }).deps).enrolled).toEqual([]);
     expect(watchTick(world({ ...base, agents: { ws1: { state: "busy" } } }).deps).enrolled).toEqual([]);
     expect(watchTick(world({ ...base, prsOpen: false }).deps).enrolled).toEqual([]);
@@ -180,7 +197,7 @@ describe("watchTick", () => {
     expect(watchTick(world({ state, agents: { ws1: { state: "done", atMs: T0_MS + 55 * 60_000 } } }).deps).removed).toEqual([]);
   });
 
-  test("a trigger on a removed workspace's PR is marked fired, then delivered", () => {
+  test("a trigger on a removed workspace's PR is delivered, then marked fired", () => {
     const state: State = { version: 1, workspaces: {}, watching: { [key]: entry } };
     const w = world({ state, rows: [rowFor(entry, { ci: "failure" })] });
     expect(watchTick(w.deps).fired.map((f) => f.outcome)).toEqual(["sent"]);
@@ -196,9 +213,26 @@ describe("watchTick", () => {
     expect(w.state().watching?.[key]?.fired).toBeUndefined();
   });
 
-  test("a PR gone from a complete list is dropped; an incomplete or stale list drops nothing", () => {
+  test("a failed delivery leaves the trigger unfired and waits WATCH_RETRY_MS before trying again", () => {
     const state: State = { version: 1, workspaces: {}, watching: { [key]: entry } };
+    const w = world({ state, rows: [rowFor(entry, { ci: "failure" })], failDelivery: "branch claimed elsewhere" });
+    expect(watchTick(w.deps).fired[0]?.outcome).toStartWith("failed: branch claimed elsewhere");
+    expect(w.state().watching?.[key]).toMatchObject({ failure: "branch claimed elsewhere", failedAt: T1 });
+    expect(w.state().watching?.[key]?.fired).toBeUndefined();
+    expect(watchTick(w.deps).fired).toEqual([]);
+    expect(retryHeld({ failedAt: T1 }, T0_MS + 60 * 60_000 + WATCH_RETRY_MS)).toBe(false);
+  });
+
+  test("an iceboxed or departing workspace is neither removed nor sent a task", () => {
+    const iced: State = { version: 1, workspaces: { ws1: workspaceFor(entry, { iceboxed: { since: T0 } }) }, watching: { [key]: entry } };
+    const w = world({ state: iced, rows: [rowFor(entry, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS } } });
+    expect(watchTick(w.deps)).toMatchObject({ removed: [], fired: [] });
+  });
+
+  test("a PR the list showed before and no longer does is dropped; an incomplete, stale or never-seen one is kept", () => {
+    const state: State = { version: 1, workspaces: {}, watching: { [key]: { ...entry, seen: true } } };
     expect(watchTick(world({ state, rows: [] }).deps).dropped).toEqual([key]);
+    expect(watchTick(world({ state: { ...state, watching: { [key]: entry } }, rows: [] }).deps).dropped).toEqual([]);
     expect(watchTick(world({ state, rows: [], complete: false }).deps).dropped).toEqual([]);
     expect(watchTick(world({ state, rows: [], covers: false }).deps).dropped).toEqual([]);
     expect(watchTick(world({ state, rows: undefined }).deps).dropped).toEqual([]);
@@ -213,5 +247,44 @@ describe("watchTick", () => {
     const state: State = { version: 1, workspaces: { ws1: workspaceFor(entry) }, watching: { [key]: entry } };
     const w = world({ state, agents: { ws1: { state: "done", atMs: T0_MS } }, rows: [rowFor(entry, { ci: "failure" })], config: { enabled: false } });
     expect(watchTick(w.deps)).toEqual({ enrolled: [], removed: [], fired: [], dropped: [] });
+  });
+});
+
+describe("freshRows", () => {
+  const rows = (n: number): PrRow[] => Array.from({ length: n }, (_, i) => rowFor(entryFor({ pr: i + 1 })));
+
+  test("a young list is complete below the page size; an old or failed one is not used", () => {
+    writePrList("prs", { at: T0_MS, rows: rows(2) });
+    expect(freshRows(T0_MS + WATCH_ROWS_MAX_AGE_MS, [])?.complete).toBe(true);
+    expect(freshRows(T0_MS + WATCH_ROWS_MAX_AGE_MS + 1, [])).toBeUndefined();
+    writePrList("prs", { at: T0_MS, rows: rows(MAX_PAGE_SIZE) });
+    expect(freshRows(T0_MS, [])?.complete).toBe(false);
+    writePrList("prs", { at: T0_MS, rows: [], error: "rate limited" });
+    expect(freshRows(T0_MS, [])).toBeUndefined();
+  });
+
+  test("covers every owner with no github-orgs, else only those orgs, ignoring case", () => {
+    writePrList("prs", { at: T0_MS, rows: [] });
+    expect(freshRows(T0_MS, [])?.covers("acme/app")).toBe(true);
+    expect(freshRows(T0_MS, ["ACME"])?.covers("acme/app")).toBe(true);
+    expect(freshRows(T0_MS, ["other"])?.covers("acme/app")).toBe(false);
+  });
+});
+
+describe("tick turns", () => {
+  test("one sidebar claims each interval", () => {
+    expect(claimWatch(T0_MS)).toBe(true);
+    expect(claimWatch(T0_MS + WATCH_TICK_MS - 1)).toBe(false);
+    expect(claimWatch(T0_MS + WATCH_TICK_MS)).toBe(true);
+    expect(readState().watchAt).toBe(T0_MS + WATCH_TICK_MS);
+  });
+
+  test("a tick lock held by a live process refuses another; a dead holder's lock is taken", () => {
+    withState((s) => {
+      s.watchPid = 111;
+    });
+    expect(takeWatchLock(222, () => true)).toBe(false);
+    expect(takeWatchLock(222, () => false)).toBe(true);
+    expect(readState().watchPid).toBe(222);
   });
 });

@@ -6,8 +6,7 @@ import { getWorkspace, readState } from "./state";
 import { claimedCache, gitClean, type TopCache } from "./top";
 
 /**
- * Rule 2 of how a workspace finishes: an agent that stopped is finished only when nothing is left. Otherwise it stalled,
- * and the sidebar counts it as wanting you. Watching (`src/watch.ts`) takes over a finished workspace whose PR is open.
+ * An agent that stopped is finished only when nothing is left. Otherwise it stalled, and the sidebar counts it as wanting you. Watching (`src/watch.ts`) takes over a finished workspace whose PR is open.
  */
 export const Finish = { Finished: "finished", Stalled: "stalled" } as const;
 
@@ -27,8 +26,8 @@ export interface FinishFacts {
 /** Finished when everything is pushed and either the PRs are open or merged, or there are no commits to raise one for. */
 export const finishOf = (f: FinishFacts): Finish => (f.clean && (f.prsOpen || f.merged || !f.ahead) ? Finish.Finished : Finish.Stalled);
 
-/** How long one sidebar trusts a finish check before running git again. */
-export const FINISH_RECHECK_MS = 10_000;
+/** How long one sidebar trusts a finish check, or a failed one, before running git again. */
+export const FINISH_RECHECK_MS = 30_000;
 
 export interface FinisherDeps {
   facts: (ws: string) => FinishFacts;
@@ -59,7 +58,7 @@ const factsOf = (ws: string, cache: Pick<TopCache, "prsOpen" | "merged"> = claim
 
 /** Judges each stopped workspace, memoised per workspace for `FINISH_RECHECK_MS` since it runs git. */
 export function createFinisher(deps: FinisherDeps = { facts: factsOf, now: Date.now }): (stopped: readonly string[]) => ReadonlyMap<string, Finish> {
-  const memos = new Map<string, { atMs: number; finish: Finish }>();
+  const memos = new Map<string, { atMs: number; finish: Finish | undefined }>();
 
   const judge = (ws: string, now: number): Finish | undefined => {
     const memo = memos.get(ws);
@@ -74,7 +73,9 @@ export function createFinisher(deps: FinisherDeps = { facts: factsOf, now: Date.
 
       return finish;
     } catch {
-      // a workspace git cannot read gets no verdict, and its card keeps the plain agent state
+      // a workspace git cannot read gets no verdict, and its card keeps the plain agent state until the next recheck
+      memos.set(ws, { atMs: now, finish: undefined });
+
       return undefined;
     }
   };

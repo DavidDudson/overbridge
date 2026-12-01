@@ -32,9 +32,9 @@ export function startWatch(): void {
   Bun.spawn({ cmd: [...selfCommand(), "watch", "tick"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
 }
 
-/** The sidebar's watch turn: claim the tick when it is due and start it. */
-export function watchTurn(now: number = Date.now()): void {
-  if (claimWatch(now)) {
+/** The sidebar's watch turn: claim the tick when it is due and start it. `watchAt` is the poll's own read of state, so a pane that is not due reads nothing more. */
+export function watchTurn(watchAt: number | undefined, now: number = Date.now()): void {
+  if (now - (watchAt ?? 0) >= WATCH_TICK_MS && claimWatch(now)) {
     startWatch();
   }
 }

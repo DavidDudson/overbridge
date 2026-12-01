@@ -45,7 +45,10 @@ describe("the Watching group", () => {
     expect(heights[3]).toBe(heights[4]! + 1);
     const rows = plain(renderSidebar(sorted, 0, 0, 30, 30, undefined, 0));
     const header = rows.findIndex((r) => r.includes(`${WATCHING_GLYPH} Watching`));
-    expect(header).toBeGreaterThan(rows.findIndex((r) => r.includes(" b")));
+    const b = rows.findIndex((r) => /\s✅ b\s/.test(r));
+
+    expect(b).toBeGreaterThanOrEqual(0);
+    expect(header).toBeGreaterThan(b);
     expect(rows[header + 1]).toContain("w1");
   });
 

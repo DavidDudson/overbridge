@@ -106,14 +106,17 @@ workspace is removed, worktree and claim included, unless its tab is in view. Th
 `👁 <name> #<pr> watching` row under the divider lists it. Every minute, one sidebar runs `overbridge watch tick`. It
 refreshes the @prs list and fires a trigger for each watched PR where:
 
-- a login matching `watch.bots` reviewed or commented after the last notice. CodeRabbit, Copilot, and Claude match by default.
+- a bot account matching `watch.bots` reviewed or commented after the agent's last turn began. The CodeRabbit, Copilot,
+  and Claude apps match by default. A person's account never counts, whatever its login.
 - GitHub reports a merge conflict.
 - CI failed on a head commit the watch has not fired for.
 
-A trigger sends the agent a task: `/resolve-feedback` for review feedback, `/merge-main` for a conflict, or a request to
+Only agents that stop after the watch first runs are watched, so turning it on leaves existing workspaces alone. A
+trigger sends the agent a task: `/resolve-feedback` for review feedback, `/merge-main` for a conflict, or a request to
 fix the failing checks. A running agent gets it typed into its pane, and an agent that is busy or waiting on you
 finishes first. A removed workspace is recreated under the same name on the PR's branch, and Claude starts with
-`--continue`, so it has the earlier conversation. A PR that leaves the list, merged or closed, stops being watched.
+`--continue`, so it has the earlier conversation. A delivery that fails, such as a branch another workspace holds, is retried after 30 minutes. A PR that leaves the
+list, merged or closed, stops being watched. A PR the list never shows, such as one you didn't open, cannot fire.
 `overbridge watch ls` lists the watched PRs, and `overbridge watch rm <owner/repo#n>` stops watching one. Set
 `watch.enabled: false` in the root `config.yml` to turn this off.
 
@@ -792,7 +795,7 @@ owners:               # under the repo's overbridge.yml, for every repo a GitHub
 mods-dir: ~/.claude/mods   # where overbridge mods installs Claude Code mods (see Mods)
 watch:                # watching finished workspaces' PRs (see How a workspace finishes)
   idle-minutes: 10    # remove a watched workspace after this long at rest
-  bots: [coderabbit, copilot, claude]   # logins (regexes) whose review or comment brings it back
+  bots: ['^coderabbitai$', '^copilot-pull-request-reviewer$', '^claude$']   # bot logins (regexes) whose review or comment brings it back
 repos:                # over one repo's overbridge.yml, by its name in repos.toml
   app:
     commands:

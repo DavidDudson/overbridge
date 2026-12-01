@@ -34,12 +34,18 @@ describe("lastAssistantText", () => {
     expect(lastAssistantText(transcript(user("hi"), assistant(text("first")), assistant(text("Ship it?"))))).toBe("Ship it?");
   });
 
+  test("never reads back past the user's prompt into an earlier turn; a tool result is not a prompt", () => {
+    const toolResult = JSON.stringify({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "ok" }] } });
+    expect(lastAssistantText(transcript(assistant(text("Earlier question?")), user("go on")))).toBeUndefined();
+    expect(lastAssistantText(transcript(user("go"), assistant(text("Now?")), toolResult))).toBe("Now?");
+  });
+
   test("a turn that ended on a tool call has no text to judge", () => {
     expect(lastAssistantText(transcript(assistant(text("Asking."), toolUse("AskUserQuestion"))))).toBeUndefined();
   });
 
   test("skips lines that are not assistant messages or not JSON", () => {
-    expect(lastAssistantText(transcript(assistant(text("Ready?")), user("ok"), "{not json", JSON.stringify({ type: "system" })))).toBe("Ready?");
+    expect(lastAssistantText(transcript(assistant(text("Ready?")), "{not json", JSON.stringify({ type: "system" })))).toBe("Ready?");
     expect(lastAssistantText("")).toBeUndefined();
   });
 });

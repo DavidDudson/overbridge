@@ -2,8 +2,7 @@ import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { isJsonObject, parseJson, stringField, type JsonValue } from "./json";
 
 /**
- * Rule 1 of how a workspace agent finishes: when it needs the user, it asks through the AskUserQuestion tool, which
- * shows as `waiting` in the sidebar. A turn that ends on a question in plain text gives no such signal, so the agent
+ * When a workspace agent needs the user, it asks through the AskUserQuestion tool, which shows as `waiting` in the sidebar. A turn that ends on a question in plain text gives no such signal, so the agent
  * hook blocks that Stop once and tells the agent to ask with the tool. The hook imports this, so it imports only `json.ts`.
  */
 
@@ -33,6 +32,25 @@ function assistantBlocks(line: string): JsonValue[] | undefined {
   return Array.isArray(content) ? content : undefined;
 }
 
+/** Whether a transcript line is a prompt the user typed, not a tool result that the transcript also files as a user line. */
+function isUserPrompt(line: string): boolean {
+  let raw: JsonValue;
+
+  try {
+    raw = parseJson(line);
+  } catch {
+    return false;
+  }
+
+  if (!isJsonObject(raw) || raw.type !== "user" || !isJsonObject(raw.message)) {
+    return false;
+  }
+
+  const content = raw.message.content;
+
+  return !Array.isArray(content) || !content.some((b) => isJsonObject(b) && b.type === "tool_result");
+}
+
 /**
  * The text of the turn's last assistant message, from a transcript's JSONL tail: undefined when the last assistant
  * block is a tool call (the agent asked through a tool, or is still working) or there is none.
@@ -41,6 +59,11 @@ export function lastAssistantText(transcript: string): string | undefined {
   const lines = transcript.split("\n").filter((l) => l.trim());
 
   for (const line of lines.toReversed()) {
+    // the turn starts at the user's prompt: text before it is an earlier turn's
+    if (isUserPrompt(line)) {
+      return undefined;
+    }
+
     const blocks = assistantBlocks(line);
 
     if (!blocks) {

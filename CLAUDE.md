@@ -127,9 +127,10 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   `ASK_TOOL_REASON`, so the agent asks through `AskUserQuestion` and shows `waiting`). `src/finish.ts` judges a stopped agent
   finished or stalled (`finishOf`, memoised per workspace by `createFinisher`, the sidebar's `finish` reader); a stalled stop wants you
   (`wantsYou`). `src/watch.ts` is the pure watch rules (`State.watching`, keyed `owner/name#n`): `shouldWatch`, `idleExpired`,
-  `triggersFor` (bot activity after `noticedAt`, a conflict or failed CI once per head) and `promptFor`. `src/watch-run.ts` is `watchTick`
+  `triggersFor` (Bot-typed activity after `noticedAt`, a conflict or failed CI once per head) and `promptFor`; only stops after `State.watchSince` enroll,
+  a failed delivery waits `WATCH_RETRY_MS`, and `State.watchPid` keeps ticks single-flight. `src/watch-run.ts` is `watchTick`
   over injectable `WatchDeps` (enroll, remove idle with `CleanupCause.Watching`, fire triggers from the @prs cache, whose rows carry
-  `head` and `activity`), and `deliver` types the task into a live agent (`typeInto` in `src/send.ts`), reopens its pane or tab with
+  `head` and `activity`), and `sendWatchTask` types the task into a live agent (`typeInto` in `src/send.ts`), reopens its pane or tab with
   `--continue`, or recreates the removed workspace under the same name. A sidebar runs it (`watchTurn` in `src/watch-trigger.ts`, one per
   `WATCH_TICK_MS` through `State.watchAt`), not the server, since it opens tabs. Its settings are the root-only `watch` block (`WatchConfig`).
   Watched workspaces sort into `Section.Watching` after the rest, under a header row that `entryHeights` counts.

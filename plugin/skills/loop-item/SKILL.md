@@ -1,6 +1,6 @@
 ---
 name: loop-item
-description: Run a work item (GitHub issue or Jira ticket) end to end: start it, plan, implement, self-review, open the PR and get it to a green build. Runs without stopping, except when the scope gate says the item is too big or unclear. Use when the user wants the whole lifecycle driven in one go ("loop 123", "run ENG-123 end to end", "take this issue through to a PR", "do the full process on this item").
+description: Run a work item (GitHub issue or Jira ticket) end to end: start it, plan, implement, self-review, open the PR and get it to a green build, or hand it to overbridge's watch. Runs without stopping, except when the scope gate says the item is too big or unclear. Use when the user wants the whole lifecycle driven in one go ("loop 123", "run ENG-123 end to end", "take this issue through to a PR", "do the full process on this item").
 requires: gh-stack
 ---
 
@@ -91,7 +91,7 @@ not loop on human review comments: that is `resolve-feedback`, run on its own wh
 
 ## Report
 
-One line: item id, branch, PR URL, build status, and what the review left for the user. When the loop
+One line: item id, branch, PR URL, build status ("left to the watch" when step 6 was skipped), and what the review left for the user. When the loop
 spun off follow-up items, name them and say where each should run, per the table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder).
 
 ## Rules

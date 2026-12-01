@@ -100,7 +100,7 @@
       "properties": {
         "enabled": { "description": "Watch finished workspaces with an open PR: list them under Watching, remove them once idle, and bring them back when a bot reviews or comments, a conflict appears or CI fails. Default: true.", "type": "boolean" },
         "idle-minutes": { "description": "A watched workspace whose agent has been at rest this long is removed (worktree and claim); its PR stays watched. Default: 10.", "type": "integer", "minimum": 1 },
-        "bots": { "description": "GitHub logins, as case-insensitive regular expressions, whose new review or comment brings a watched workspace back. Default: coderabbit, copilot, claude.", "type": "array", "items": { "type": "string", "minLength": 1 } }
+        "bots": { "description": "Bot logins, as case-insensitive regular expressions, whose new review or comment brings a watched workspace back. Only GitHub app (Bot) accounts count, whatever the pattern. Default: ^coderabbitai$, ^copilot-pull-request-reviewer$, ^claude$.", "type": "array", "items": { "type": "string", "minLength": 1 } }
       }
     },
     "cpu-priority": {

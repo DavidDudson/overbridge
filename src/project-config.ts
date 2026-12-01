@@ -1096,12 +1096,12 @@ export interface WatchConfig {
   enabled: boolean;
   /** A watched workspace whose agent has been at rest this long is removed; its PR stays watched. */
   idleMinutes: number;
-  /** GitHub logins (case-insensitive patterns) whose new review or comment brings the workspace back. */
+  /** Bot logins (case-insensitive patterns) whose new review or comment brings the workspace back; a person's account never does. */
   bots: RegExp[];
 }
 
 export const DEFAULT_WATCH_IDLE_MINUTES = 10;
-export const DEFAULT_WATCH_BOTS: readonly string[] = ["coderabbit", "copilot", "claude"];
+export const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilot-pull-request-reviewer$", "^claude$"];
 
 export const defaultWatchConfig = (): WatchConfig => ({
   enabled: true,

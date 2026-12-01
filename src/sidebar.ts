@@ -312,7 +312,7 @@ const watchedOf = (state: State): Set<string> => {
 export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section">): boolean => {
   if (!e.state || !ATTENTION.includes(e.state)) return false;
 
-  // a stop not judged yet still wants you, as before there were verdicts
+  // a stop with no verdict yet still wants you: only a finished verdict clears it
   return e.state !== "done" || (e.section !== Section.Watching && e.finish !== Finish.Finished);
 };
 
@@ -749,7 +749,7 @@ export interface SidebarReaders {
   /** Start the merged-PR sweep when this sidebar's turn comes. */
   sweep: () => void;
   /** Start the watch tick when this sidebar's turn comes (`watchTurn`). */
-  watch?: () => void;
+  watch?: (state: State) => void;
   /** Judge the workspaces whose agent stopped: finished, or stalled with work left (`createFinisher`). */
   finish?: (stopped: readonly string[]) => ReadonlyMap<string, Finish>;
   readState: (fallback: State) => { state: State; fault?: string };
@@ -812,7 +812,7 @@ export function gather(readers: SidebarReaders, inner: number, last: Model): Mod
 
   if (!stateUnreadable) {
     attempt("merge sweep", readers.sweep, undefined);
-    attempt("watch", () => readers.watch?.(), undefined);
+    attempt("watch", () => readers.watch?.(state), undefined);
   }
 
   const queue = attempt<QueueView | undefined>("check queue", readers.queue, undefined);
@@ -1301,7 +1301,7 @@ export async function sidebar(wsOpt?: string) {
     queue: () => readQueue(),
     entries: (order, state, queue) => withReceipt(entries(order, state, queue), self),
     reap: createReaper(),
-    watch: () => watchTurn(),
+    watch: (state) => watchTurn(state.watchAt),
     finish: createFinisher(),
     status: (state, inner, queue) => [...icedRows(state, inner), ...watchRows(state, inner), ...cleanupRows(inFlightCleanups(state), cleanupRecords(state.cleanups), inner, Date.now(), state.mergeSweepAt), ...checkQueueRows(queue, inner)],
     limits: readLimits,

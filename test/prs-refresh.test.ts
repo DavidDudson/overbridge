@@ -6,18 +6,20 @@ import { botIcon, decisionIcon, prsView } from "../src/prs-view";
 import { activityOf, graphqlCommand, readMyPrs, rowsFromGraphql, searchQuery } from "../src/prs-refresh";
 
 describe("activityOf", () => {
-  test("keeps each login's newest review or comment, leaving out the author's own", () => {
+  test("keeps each bot's newest review or comment; a person's account never counts, whatever its login", () => {
+    const bot = (login: string) => ({ login, type: "Bot" });
+
     const view = {
-      latestReviews: [{ author: { login: "coderabbitai" }, submittedAt: "2026-12-01T02:00:00Z" }],
+      latestReviews: [{ author: bot("coderabbitai"), submittedAt: "2026-12-01T02:00:00Z" }],
       comments: [
-        { author: { login: "coderabbitai" }, createdAt: "2026-12-01T01:00:00Z" },
-        { author: { login: "claude" }, createdAt: "2026-12-01T03:00:00Z" },
-        { author: { login: "me" }, createdAt: "2026-12-01T04:00:00Z" },
-        { author: {}, createdAt: "2026-12-01T05:00:00Z" },
+        { author: bot("coderabbitai"), createdAt: "2026-12-01T01:00:00Z" },
+        { author: bot("claude"), createdAt: "2026-12-01T03:00:00Z" },
+        { author: { login: "coderabbitai-fan", type: "User" }, createdAt: "2026-12-01T04:00:00Z" },
+        { author: { login: "claude" }, createdAt: "2026-12-01T05:00:00Z" },
       ],
     };
 
-    expect(activityOf(view, "me")).toEqual({ coderabbitai: "2026-12-01T02:00:00Z", claude: "2026-12-01T03:00:00Z" });
+    expect(activityOf(view)).toEqual({ coderabbitai: "2026-12-01T02:00:00Z", claude: "2026-12-01T03:00:00Z" });
   });
 });
 

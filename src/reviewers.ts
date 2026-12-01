@@ -20,8 +20,8 @@ export interface ReviewerStatus {
 /** The slice of `gh pr view --json reviewRequests,latestReviews,comments,statusCheckRollup` read here. */
 export interface ReviewerView {
   reviewRequests?: { login?: string; name?: string }[];
-  latestReviews?: { author?: { login?: string }; state?: string; submittedAt?: string; url?: string }[];
-  comments?: { author?: { login?: string }; body?: string; createdAt?: string; url?: string }[];
+  latestReviews?: { author?: { login?: string; type?: string }; state?: string; submittedAt?: string; url?: string }[];
+  comments?: { author?: { login?: string; type?: string }; body?: string; createdAt?: string; url?: string }[];
   statusCheckRollup?: { name?: string; context?: string; status?: string; conclusion?: string; state?: string; detailsUrl?: string; targetUrl?: string; startedAt?: string; completedAt?: string }[];
   /** Unresolved review threads each reviewer opened, from `threadsCommand`. */
   unresolved?: Partial<Record<"Copilot" | "CodeRabbit", number>>;

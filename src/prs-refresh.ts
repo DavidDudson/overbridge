@@ -37,15 +37,18 @@ function firstError(body: JsonValue): string | undefined {
   return isJsonObject(first) ? stringField(first, "message") : undefined;
 }
 
-/** Each login's newest review or comment time on the PR, leaving out `author`'s own. */
-export function activityOf(view: Pick<PrView, "latestReviews" | "comments">, author: string): Record<string, string> {
+/** GitHub's GraphQL type for an app account: only these can wake a watched workspace, since a person can pick any login. */
+const BOT_TYPE = "Bot";
+
+/** Each bot login's newest review or comment time on the PR. */
+export function activityOf(view: Pick<PrView, "latestReviews" | "comments">): Record<string, string> {
   const events = [
-    ...(view.latestReviews ?? []).map((r) => [r.author?.login, r.submittedAt] as const),
-    ...(view.comments ?? []).map((c) => [c.author?.login, c.createdAt] as const),
-  ];
+    ...(view.latestReviews ?? []).map((r) => [r.author, r.submittedAt] as const),
+    ...(view.comments ?? []).map((c) => [c.author, c.createdAt] as const),
+  ].flatMap(([who, at]) => (who?.type === BOT_TYPE && who.login && at ? [[who.login, at] as const] : []));
 
   // oldest first, so each login keeps its newest time
-  const kept = events.filter((e): e is readonly [string, string] => Boolean(e[0] && e[1]) && e[0] !== author).toSorted((a, b) => a[1].localeCompare(b[1]));
+  const kept = events.toSorted((a, b) => a[1].localeCompare(b[1]));
 
   return Object.fromEntries(kept);
 }
@@ -77,7 +80,7 @@ function rowOf(node: JsonObject): PrRow[] {
   if (mergeable !== undefined) row.mergeable = mergeable;
 
   if (view.headRefOid) row.head = view.headRefOid;
-  const activity = activityOf(view, row.author);
+  const activity = activityOf(view);
 
   if (Object.keys(activity).length) row.activity = activity;
 

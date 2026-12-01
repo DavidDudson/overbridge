@@ -2,14 +2,7 @@ import type { AgentState } from "./agent-state";
 import type { PrRow } from "./pr-rows";
 import type { State, WatchEntry, WatchFired, WorkspaceState } from "./state";
 
-/**
- * Watching: how a workspace finishes once its PR is open (the pure rules; `src/watch-run.ts` runs them).
- * A workspace whose agent stopped with nothing unsaved and its one PR open is watched: the PR goes into
- * `State.watching`, and the sidebar lists the workspace under Watching. Once its agent has been at rest for
- * `watch.idle-minutes` the workspace is removed (worktree and claim), and the entry stays. A trigger read from the
- * @prs list (a configured bot reviewed or commented after the last notice, a conflict, or failed CI on a new head)
- * sends the workspace's agent a task, or recreates the workspace under the same name with `--continue` and that task.
- */
+/** Pure rules for watching a finished workspace's open PR (`State.watching`); `src/watch-run.ts` runs them. */
 
 /** The `State.watching` key of a PR. */
 export const watchKey = (slug: string, pr: number) => `${slug}#${pr}`;
@@ -49,7 +42,7 @@ export function triggersFor(entry: Pick<WatchEntry, "noticedAt" | "fired">, row:
   return [...feedback, ...conflict, ...ci];
 }
 
-/** `entry` once `triggers` have fired at `nowIso`: feedback moves the notice on, the others remember the head they fired for. */
+/** `entry` once `triggers` were delivered at `nowIso`: feedback moves the notice on, the others remember the head they fired for. */
 export function markFired(entry: WatchEntry, triggers: readonly Trigger[], nowIso: string): WatchEntry {
   const has = (kind: TriggerKind) => triggers.find((t) => t.kind === kind);
   const conflict = has(TriggerKind.Conflict);
@@ -60,8 +53,10 @@ export function markFired(entry: WatchEntry, triggers: readonly Trigger[], nowIs
 
   if (ci) fired.ci = ci.key;
 
+  const { failure: _f, failedAt: _a, ...rest } = entry;
+
   return {
-    ...entry,
+    ...rest,
     noticedAt: has(TriggerKind.Feedback) ? nowIso : entry.noticedAt,
     fired,
     firedAt: nowIso,
@@ -118,21 +113,52 @@ export function watchedClaim(w: WorkspaceState): { repo: string; branch: string;
   return claims.length === 1 && branches === 1 ? claims[0] : undefined;
 }
 
-/** The entry `enroll` writes: a new one, or `old` with its notice moved up to `stoppedAtIso` (the agent read what came before). */
-export function enrollEntry(old: WatchEntry | undefined, fresh: Omit<WatchEntry, "since" | "noticedAt">, nowIso: string, stoppedAtIso: string): WatchEntry {
-  const noticedAt = old && old.noticedAt > stoppedAtIso ? old.noticedAt : stoppedAtIso;
+/**
+ * The entry `enroll` writes: a new one, or `old` with its notice moved up to `readFromIso`, when the agent's last turn
+ * started. Feedback that landed while that turn ran may not have been read, so it still fires.
+ */
+export function enrollEntry(old: WatchEntry | undefined, fresh: Omit<WatchEntry, "since" | "noticedAt">, nowIso: string, readFromIso: string): WatchEntry {
+  const noticedAt = old && old.noticedAt > readFromIso ? old.noticedAt : readFromIso;
 
   return { ...old, ...fresh, since: old?.since ?? nowIso, noticedAt };
 }
 
+/** Whether `entry`'s workspace still holds the watched branch. */
+export const holdsWatchedBranch = (state: Pick<State, "workspaces">, entry: WatchEntry): boolean => state.workspaces[entry.ws]?.repos[entry.repo]?.branch === entry.branch;
+
 /** The workspaces the sidebar lists under Watching: each one a watch entry names that still holds that entry's branch. */
-export function watchedWorkspaces(state: Pick<State, "watching" | "workspaces">): Set<string> {
-  return new Set(
+export const watchedWorkspaces = (state: Pick<State, "watching" | "workspaces">): Set<string> =>
+  new Set(
     Object.values(state.watching ?? {})
-      .filter((e) => state.workspaces[e.ws]?.repos[e.repo]?.branch === e.branch)
+      .filter((e) => holdsWatchedBranch(state, e))
       .map((e) => e.ws),
   );
+
+/** Stop watching `key` in `s`; returns whether it was watched. */
+export function unwatch(s: State, key: string): boolean {
+  if (!s.watching?.[key]) {
+    return false;
+  }
+
+  const { [key]: _gone, ...rest } = s.watching;
+  s.watching = rest;
+
+  return true;
 }
+
+/** A failed delivery is retried after this long, so a refused checkout does not retry every tick. */
+export const WATCH_RETRY_MS = 30 * 60_000;
+
+/** Whether `entry`'s last delivery failed less than `WATCH_RETRY_MS` before `nowMs`. */
+export const retryHeld = (entry: Pick<WatchEntry, "failedAt">, nowMs: number): boolean =>
+  entry.failedAt !== undefined && nowMs - Date.parse(entry.failedAt) < WATCH_RETRY_MS;
+
+/** `entry` after a failed delivery at `nowIso`: the triggers stay unfired, so they fire again once the retry wait ends. */
+export const markFailed = (entry: WatchEntry, failure: string, nowIso: string): WatchEntry => ({ ...entry, failure, failedAt: nowIso });
+
+/** Whether a tick that started at `startedMs` may watch an agent that stopped at `stoppedMs`: only stops after the watch first ran count. */
+export const stoppedSinceWatch = (stoppedMs: number | undefined, watchSinceMs: number | undefined): boolean =>
+  stoppedMs !== undefined && watchSinceMs !== undefined && stoppedMs >= watchSinceMs;
 
 /** The entries whose workspace is gone: the sidebar's rows under the divider. */
 export const dormantEntries = (state: Pick<State, "watching" | "workspaces">): WatchEntry[] =>

@@ -1,5 +1,6 @@
 import { readState, withState } from "./state";
 import { OverbridgeError } from "./util";
+import { unwatch } from "./watch";
 import { runWatchTick } from "./watch-run";
 
 const USAGE = "usage: overbridge watch [ls|tick|rm <owner/repo#number>]";
@@ -35,16 +36,7 @@ export async function watchCommand(args: string[]): Promise<void> {
   if (sub === "rm" && rest.length === 1) {
     const key = rest[0]!;
 
-    const found = withState((s) => {
-      if (!s.watching?.[key]) {
-        return false;
-      }
-
-      const { [key]: _gone, ...others } = s.watching;
-      s.watching = others;
-
-      return true;
-    });
+    const found = withState((s) => unwatch(s, key));
 
     if (!found) throw new OverbridgeError(`${key} is not watched; \`overbridge watch ls\` lists the watched PRs`);
 

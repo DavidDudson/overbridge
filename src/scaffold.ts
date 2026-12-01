@@ -337,9 +337,11 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   that ends on a plain-text question is sent back to you to ask with the tool.
 - End a turn only when the work is done or you are waiting on the user. The sidebar marks a workspace finished
   only once nothing is left. That means no uncommitted or unpushed work, and its PR open or merged.
-- Once the PR is open and everything is pushed, stop: do not wait for CI or reviews. overbridge watches the PR,
-  removes this workspace once it has idled for the root \`watch.idle-minutes\` (10 by default), and brings it back
-  with \`--continue\` and a task when a review bot comments, a conflict appears or CI fails.
+- When overbridge watches the PR (\`overbridge ship prepare\` prints \`"watch": true\`: one claimed branch, no stack),
+  stop once the PR is open and everything is pushed, without waiting for CI or reviews. The watch removes this
+  workspace once it has idled for the root \`watch.idle-minutes\` (10 by default), and brings it back with
+  \`--continue\` and a task when a review bot comments, a conflict appears or CI fails. A skill run that the watch
+  started, such as \`/resolve-feedback\`, still waits for its own CI as the skill says.
 ${devShells}
 ## GitHub repos
 
