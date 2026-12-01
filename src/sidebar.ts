@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { userLayoutPath } from "./layout";
 import { dirname, join } from "node:path";
 import { readPhase } from "./task-status";
-import { type BarCell, barCells, barText, GROUP_OF, type Progress, prFactsOf, progressOf, Stage, StageGroup, workspaceProgress } from "./progress";
+import { type BarCell, barCells, barText, groupReached, type Progress, StageGroup, workspaceProgress } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
 import { DiffSeed, ensureAgentPane, seedDiffPane } from "./agent-keep";
@@ -189,22 +189,17 @@ const stacksOf = (cache: Pick<TopCache, "links">): NonNullable<Entry["stacks"]> 
   cache.links.flatMap((l) => (l.pr && l.pr.stack.length > 1 && l.pr.claimed !== false ? [{ prs: l.pr.stack, current: l.pr.number, reached: layerGlyphs(cache, l.pr.stack) }] : []));
 
 /** One glyph per stack layer for the group its PR has reached: local ◔, remote ◑, people ◕, land ●. A layer with no link shows none. */
-function layerGlyphs(cache: Pick<TopCache, "links">, prs: readonly number[]): Record<number, string> {
+function layerGlyphs(cache: Pick<TopCache, "links">, prs: readonly number[]): Record<number, GroupGlyph> {
   return Object.fromEntries(prs.flatMap((n) => {
     const link = cache.links.find((l) => l.pr?.number === n);
 
-    if (!link?.pr) {
-      return [];
-    }
-
-    const pr = prFactsOf({ links: [{ ...link, pr: { ...link.pr, claimed: true } }] })[0];
-    const p = progressOf({ local: {}, merged: link.status === "merged", busy: false, pr: link.status === "merged" ? undefined : pr });
-
-    return [[n, GROUP_GLYPH[GROUP_OF[p.mergeable ? Stage.Mergeable : p.current]]]];
+    return link?.pr ? [[n, GROUP_GLYPH[groupReached({ ...link, pr: link.pr })]]] : [];
   }));
 }
 
-const GROUP_GLYPH: Record<StageGroup, string> = { [StageGroup.Local]: "◔", [StageGroup.Remote]: "◑", [StageGroup.People]: "◕", [StageGroup.Land]: "●" };
+const GROUP_GLYPH = { [StageGroup.Local]: "◔", [StageGroup.Remote]: "◑", [StageGroup.People]: "◕", [StageGroup.Land]: "●" } as const satisfies Record<StageGroup, string>;
+
+type GroupGlyph = (typeof GROUP_GLYPH)[StageGroup];
 
 /** The claimed PRs in `cache` with their state. */
 export const prsOf = (cache: Pick<TopCache, "links">): NonNullable<Entry["prs"]> =>
@@ -241,9 +236,13 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
 
   if (!fault && cacheIsStale(cache.at, Date.now())) card.stale = true;
 
-  if (task) card.task = task;
+  if (task) {
+    card.task = task;
+  }
 
-  if (progress) card.progress = progress;
+  if (progress) {
+    card.progress = progress;
+  }
 
   if (stacks.length) card.stacks = stacks;
 
@@ -636,8 +635,8 @@ const MIN_STATUS_COLS = 8;
 const gaugeFor = (e: Entry): string | undefined =>
   e.gauge && e.state === "busy" && !(e.fault || e.error || e.blocked || e.unsaved || e.idleHint) ? gaugeText(e.gauge) : undefined;
 
-/** What shares the right edge of the status row: the gauge while working, else the PR chips when no progress bar shows the PRs. */
-const edgeFor = (e: Entry): string | undefined => gaugeFor(e) ?? (e.progress ? undefined : prChips(e));
+/** What shares the right edge of the status row: the gauge while working, else the PR chips when the bar does not already show the one PR. */
+const edgeFor = (e: Entry): string | undefined => gaugeFor(e) ?? (e.progress && (e.prs?.length ?? 0) <= 1 ? undefined : prChips(e));
 
 /** The status row: the text fitted to `inner`, or, with a gauge, to what is left of it so the gauge stays at the right edge. */
 const statusRow = (text: string, gauge: string | undefined, inner: number): string =>

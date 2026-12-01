@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordHistory } from "../src/agent-hook";
 import { bashClass, type ClaudeEvent, classifyCommand, commandLabel, type CommandClass, claudeRecord, type ClaudeRecord, fileStore, type HistoryRecord, summarize } from "../src/history";
-import { recordCheck } from "../src/check-queue";
+import { CheckExit, recordCheck, recordKilled } from "../src/check-queue";
+import { readLocalFacts } from "../src/progress-facts";
 import { duration, summaries, summaryLines } from "../src/history-report";
 
 let dir: string;
@@ -195,6 +196,31 @@ describe("recordCheck", () => {
     recordCheck(queued, 7000, undefined, 75, store);
     expect(store.read("w")[0]).toMatchObject({ queuedMs: 6000, runMs: 0, exit: 75 });
   });
+  test("a run records its outcome for the progress bar; a run that never started, timed out or was stopped records none", () => {
+    const saved = process.env.OVERBRIDGE_ROOT;
+    process.env.OVERBRIDGE_ROOT = dir;
+
+    try {
+      checkOutcomes();
+    } finally {
+      saved === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = saved);
+    }
+  });
+
+  const checkOutcomes = () => {
+    const store = fileStore(dir);
+    expect(readLocalFacts("w")).toEqual({});
+    recordCheck(queued, 4000, 9000, 1, store);
+    expect(readLocalFacts("w").checks).toEqual({ test: { failAt: 9000 } });
+    recordCheck(queued, 7000, undefined, 75, store);
+    recordKilled(queued, 7000, 8000, 130, store);
+    recordCheck(queued, 7000, 8000, CheckExit.TimedOut, store);
+    recordCheck(queued, 7000, 8000, CheckExit.Stalled, store);
+    expect(readLocalFacts("w").checks).toEqual({ test: { failAt: 9000 } });
+    recordCheck(queued, 9000, 9500, 0, store);
+    expect(readLocalFacts("w").checks).toEqual({ test: { failAt: 9000, okAt: 9500 } });
+  };
+
   test("a failing store never throws", () => {
     const broken = { append: () => { throw new Error("full"); }, read: () => [], workspaces: () => [] };
     expect(() => recordCheck(queued, 2000, 3000, 0, broken)).not.toThrow();

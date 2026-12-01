@@ -1,7 +1,7 @@
-import type { Phase, PhaseRecord } from "./task-status";
+import type { Layer, Phase, PhaseRecord } from "./task-status";
 import type { ReviewerStatus } from "./reviewers";
 import type { Color } from "./term";
-import type { PrStatus, TopCache } from "./top";
+import type { PrInfo, PrStatus, TopCache, TopLink } from "./top";
 
 /**
  * Where a workspace is in its lifecycle, as a row of cells: each gate (a check, a review, CI) is followed by the
@@ -108,7 +108,7 @@ export interface PrFacts {
   status: PrStatus;
   draft: boolean;
   reviewers: readonly ReviewerStatus[];
-  layer?: { n: number; of: number } | undefined;
+  layer?: Layer | undefined;
 }
 
 export interface ProgressFacts {
@@ -125,6 +125,8 @@ export interface Progress {
   current: Stage;
   /** Every cell up to mergeable is done: the bar turns cyan. */
   mergeable: boolean;
+  /** The PR was closed without merging. */
+  closed: boolean;
   /** The stage and one detail: `check fixes · lint`, `implement (stack 2/3)`. */
   text: string;
 }
@@ -136,6 +138,8 @@ const failingGroups = (local: LocalFacts): string[] =>
     .toSorted();
 
 const AI_SILENT: ReadonlySet<string> = new Set(["none", "skipped", "limited", "failed"]);
+
+const MERGED_LOCAL = { plan: Cell.Done, implement: Cell.Done, check: Cell.Done, "check-fix": Cell.Done, "mob-review": Cell.Done, "review-fix": Cell.Done } as const;
 
 function localCells(f: ProgressFacts, prExists: boolean): Pick<Record<Stage, Cell>, "plan" | "implement" | "check" | "check-fix" | "mob-review" | "review-fix"> {
   const phase: Phase | undefined = f.phase?.phase;
@@ -162,14 +166,12 @@ function remoteCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stag
     return { pr: Cell.Done, ci: Cell.Done, "ci-fix": Cell.Clean };
   }
 
-
   if (!pr) {
-
     return { pr: Cell.Pending, ci: Cell.Pending, "ci-fix": Cell.Pending };
-
   }
 
-  const ci = pr.status === "pending" ? Cell.Running : pr.status === "unknown" ? Cell.Pending : Cell.Done;
+  // a conflicting PR runs no checks, so its CI is not known
+  const ci = pr.status === "pending" ? Cell.Running : pr.status === "unknown" || pr.status === "conflict" ? Cell.Pending : Cell.Done;
 
   return {
     pr: pr.draft ? Cell.Running : Cell.Done,
@@ -183,11 +185,8 @@ function peopleCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stag
     return { "ai-review": Cell.Done, "ai-fix": Cell.Clean, "human-review": Cell.Done, "human-fix": Cell.Clean };
   }
 
-
   if (!pr) {
-
     return { "ai-review": Cell.Pending, "ai-fix": Cell.Pending, "human-review": Cell.Pending, "human-fix": Cell.Pending };
-
   }
 
   const active = pr.reviewers.filter((r) => !AI_SILENT.has(r.state));
@@ -208,7 +207,6 @@ function landCells(pr: PrFacts | undefined, merged: boolean): Pick<Record<Stage,
     return { "sync-main": Cell.Done, mergeable: Cell.Done, merged: Cell.Done };
   }
 
-
   return {
     "sync-main": pr?.status === "conflict" ? Cell.Failed : pr && pr.status !== "unknown" ? Cell.Done : Cell.Pending,
     mergeable: pr?.status === "mergeable" ? Cell.Done : Cell.Pending,
@@ -221,7 +219,10 @@ export function rawCells(f: ProgressFacts): Record<Stage, Cell> {
   const closed = f.pr?.status === "closed";
   const pr = closed ? undefined : f.pr;
 
-  return { ...localCells(f, pr !== undefined || f.merged), ...remoteCells(pr, f.merged), ...peopleCells(pr, f.merged), ...landCells(pr, f.merged) };
+  // once merged, local findings left open no longer hold the work back
+  const local = f.merged ? MERGED_LOCAL : localCells(f, pr !== undefined);
+
+  return { ...local, ...remoteCells(pr, f.merged), ...peopleCells(pr, f.merged), ...landCells(pr, f.merged) };
 }
 
 /** A pending cell before the furthest one reached was passed over: the work moved on without it. */
@@ -237,7 +238,7 @@ export function currentOf(cells: Record<Stage, Cell>): Stage {
   return STAGES.find((s) => cells[s] === Cell.Running || cells[s] === Cell.Failed) ?? STAGES.find((s) => !SETTLED.has(cells[s])) ?? Stage.Merged;
 }
 
-const layerText = (l: { n: number; of: number } | undefined) => (l ? ` (stack ${l.n}/${l.of})` : "");
+const layerText = (l: Layer | undefined) => (l ? ` (stack ${l.n}/${l.of})` : "");
 
 function detailOf(stage: Stage, cells: Record<Stage, Cell>, f: ProgressFacts): string {
   switch (stage) {
@@ -276,27 +277,40 @@ export function progressOf(f: ProgressFacts): Progress {
   const detail = mergeable ? "" : detailOf(current, raw, f);
   const text = closed ? "closed PR" : `${label}${detail ? ` · ${detail}` : ""}${layerText(f.pr?.layer)}`;
 
-  return { cells, current, mergeable, text };
+  return { cells, current, mergeable, closed, text };
 }
 
-/** The least advanced of several PRs' progress, so the card shows what is furthest behind. */
+/** The least advanced of several PRs' progress, so the card shows what is furthest behind. A closed PR sorts last: open work matters more. */
 export const leastAdvanced = (list: readonly Progress[]): Progress | undefined =>
-  list.toSorted((a, b) => STAGES.indexOf(a.current) - STAGES.indexOf(b.current))[0];
+  list.toSorted((a, b) => Number(a.closed) - Number(b.closed) || STAGES.indexOf(a.current) - STAGES.indexOf(b.current))[0];
+
+type PrLink = Pick<TopLink, "status"> & { pr: Pick<PrInfo, "draft" | "reviewers" | "layer"> };
+
+/** One PR link as the bar reads it. */
+export const prFactsOfLink = (l: PrLink): PrFacts => ({ status: l.status ?? "unknown", draft: l.pr.draft, reviewers: l.pr.reviewers ?? [], layer: l.pr.layer });
 
 /** The claimed PRs of a top cache, as the bar reads them. */
 export function prFactsOf(cache: Pick<TopCache, "links">): PrFacts[] {
-  return cache.links.flatMap((l) =>
-    l.pr && l.pr.claimed !== false ? [{ status: l.status ?? "unknown", draft: l.pr.draft, reviewers: l.pr.reviewers ?? [], layer: l.pr.layer }] : [],
-  );
+  return cache.links.flatMap((l) => (l.pr && l.pr.claimed !== false ? [prFactsOfLink({ ...l, pr: l.pr })] : []));
+}
+
+/** One PR's progress: a merged PR is fully done. */
+const prProgress = (base: Omit<ProgressFacts, "pr" | "merged">, pr: PrFacts): Progress => (pr.status === "merged" ? progressOf({ ...base, merged: true }) : progressOf({ ...base, merged: false, pr }));
+
+/** The group a PR link has reached, for a stack layer's glyph. */
+export function groupReached(l: PrLink): StageGroup {
+  const p = prProgress({ local: {}, busy: false }, prFactsOfLink(l));
+
+  return GROUP_OF[p.mergeable ? Stage.Mergeable : p.current];
 }
 
 /** A workspace's progress from its top cache, phase, local facts and agent state: the least advanced claimed PR, else the work before a PR. */
 export function workspaceProgress(cache: Pick<TopCache, "links" | "merged">, phase: PhaseRecord | undefined, local: LocalFacts, busy: boolean): Progress {
   const merged = cache.merged !== undefined && Object.keys(cache.merged).length > 0;
-  const base = { phase, local, merged, busy };
+  const base = { phase, local, busy };
   const prs = prFactsOf(cache);
 
-  return (merged || !prs.length ? undefined : leastAdvanced(prs.map((pr) => progressOf({ ...base, pr })))) ?? progressOf(base);
+  return (merged || !prs.length ? undefined : leastAdvanced(prs.map((pr) => prProgress(base, pr)))) ?? progressOf({ ...base, merged });
 }
 
 /** One drawn cell of the bar: its glyph and colour. */

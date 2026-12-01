@@ -9,6 +9,7 @@ import { CheckScopeMode, checkClassNames, configPath, getConfigValue, loadConfig
 import { aheadRows } from "./ahead";
 import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
+import { clearLocalFacts } from "./progress-facts";
 import { agentDirOf, canResume, chooseLayout, userLayoutPath } from "./layout";
 import { isOrchestrationTab, orchestrationRemoveMessage, type OrchestrationTab } from "./orchestration";
 import { isOrphan, strayFiles, worktreesIn } from "./orphan";
@@ -940,6 +941,12 @@ export function phase(args: string[], stack: string | undefined, clear: boolean)
   const layer = stack === undefined ? undefined : (parseLayer(stack) ?? fail("--stack takes the layer and the stack size, like 2/3"));
 
   if (layer && known !== "implement") fail("--stack only applies to the implement phase");
+
+  // planning starts new work: the last item's checks and reviews no longer describe it
+  if (known === "plan") {
+    clearLocalFacts(ws);
+  }
+
   writePhase(ws, known, layer);
 }
 

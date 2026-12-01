@@ -1092,7 +1092,7 @@ does not apply. The whole bar turns cyan once the PR is mergeable and purple onc
 `check fixes · lint`, `AI fixes · CodeRabbit` or `implement · 2/3`; a stacked PR adds `(stack n/m)`. With several claimed PRs, the least advanced one decides. On a stack line each layer carries the group its PR has reached: `stack 12●·[13]◑·14◔` (◔ local, ◑ remote, ◕ people, ● land).
 The PR stages come from the top cache. Before a PR exists, the workspace's Claude records the phase with
 `overbridge phase <plan|implement|mob-review> [--stack n/m]` (the dev-loop skills do), stored in `<meta>/phase/<ws>.json`. `overbridge check` records each
-command group's last pass and failure, `review aggregate` the panel's findings and `review mark` when the fixes are in, all in `<meta>/progress/<ws>.json`.
+command group's last pass and failure, `review aggregate` the panel's findings and `review mark` when the fixes are in, all in `<meta>/progress/<ws>.json`; `overbridge phase plan` and a re-bind clear it, since those start new work. A card with one claimed PR drops the PR chips, which the bar replaces; a card with several keeps them.
 A cleaned-up workspace has no card. Errors, failed removals, kept-by-the-sweep and unsaved-work notes replace the line.
 Each workspace's Claude session is named after it (`claude --name <ws>`), so the orchestrator's `ListAgents` and
 `SendMessage` address it by workspace name. `overbridge ahead [--json]` lists workspaces whose branch holds commits main lacks,

@@ -6,6 +6,7 @@ import { type AheadDeps, aheadRows } from "../src/ahead";
 import { phase, workspaceClaudeArgs } from "../src/commands";
 import { metaDir } from "../src/paths";
 import { progressOf } from "../src/progress";
+import { CheckResult, readLocalFacts, recordCheckOutcome } from "../src/progress-facts";
 import { colorize } from "../src/term";
 import { entries, entryLines, type Entry, Section } from "../src/sidebar";
 import { type State, withState } from "../src/state";
@@ -66,6 +67,14 @@ describe("overbridge phase", () => {
       s.workspaces.w = { created: "t", repos: {} };
     });
     process.env.OVERBRIDGE_NAME = "w";
+  });
+  test("planning clears the last item's progress facts; the other phases keep them", () => {
+    recordCheckOutcome("w", "lint", CheckResult.Failed, 5);
+    phase(["implement"], undefined, false);
+    phase(["mob-review"], undefined, false);
+    expect(readLocalFacts("w").checks).toEqual({ lint: { failAt: 5 } });
+    phase(["plan"], undefined, false);
+    expect(readLocalFacts("w")).toEqual({});
   });
   test("records a phase and its layer, and --clear forgets it", () => {
     phase(["implement"], "2/3", false);
@@ -131,6 +140,13 @@ describe("status line", () => {
     expect(line).toContain("working");
     expect(stripAnsi(line)).toContain("■■■■■□│□□□│□□□□│□□□ check fixes");
     expect(line).toContain(colorize("■", "red"));
+  });
+  test("the bar replaces the PR chips for one PR; several PRs keep them", () => {
+    const progress = progressOf({ local: {}, merged: false, busy: false });
+    const one = stripAnsi(sub(e({ state: "idle", task: progress.text, progress, prs: [{ number: 1, status: "failing" }] })));
+    const two = stripAnsi(sub(e({ state: "idle", task: progress.text, progress, prs: [{ number: 1, status: "failing" }, { number: 2, status: "conflict" }] })));
+    expect(one).not.toContain("❌");
+    expect(two).toContain("❌");
   });
   test("no recorded session still shows the task; an orchestration tab shows no task", () => {
     expect(sub(e({ task: "open PR" }))).toContain("no session - open PR");

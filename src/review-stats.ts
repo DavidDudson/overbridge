@@ -14,6 +14,9 @@ export interface PlanFacts {
 }
 
 /** The history record for one aggregated panel. */
+/** What a mob-review panel left to fix: change-requested findings and nits after the aggregate's filters, not future ones. */
+export const findingsToFix = (r: Pick<ReviewRecord, "reviewers">): number => r.reviewers.reduce((n, t) => n + t.kept.changeRequested + t.kept.nit, 0);
+
 export function reviewRecord(plan: PlanFacts | undefined, tally: readonly ReviewerTally[], own: boolean, at: number, repo: string | undefined): ReviewRecord {
   const record: ReviewRecord = { kind: "review", at, own, reviewers: [...tally], skipped: (plan?.skipped ?? []).map((s) => s.name) };
   const { branch, head, tree } = plan?.scope ?? {};

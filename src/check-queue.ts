@@ -409,9 +409,16 @@ export async function stopChecksFor(ws: string, dir = queueDir()): Promise<numbe
   return mine.length;
 }
 
-/** Append the run to the workspace's history. Never throws: a check's exit code does not depend on it. */
+const NO_VERDICT: ReadonlySet<number> = new Set<number>([CheckExit.GaveUp, CheckExit.TimedOut, CheckExit.Stalled]);
+
+/** Append the run to the workspace's history and record its outcome for the progress bar. Never throws: a check's exit code does not depend on it. */
 export function recordCheck(me: Ticket, startedMs: number, endedMs: number | undefined, exit: number, store: HistoryStore = historyStore()) {
   appendCheck(me, startedMs, endedMs, { exit }, store);
+
+  // a check that never ran, or that the queue stopped for its time limit or a CPU stall, says nothing about the code
+  if (endedMs !== undefined && !NO_VERDICT.has(exit)) {
+    recordCheckOutcome(me.ws, commandGroup(me.command), exit === 0 ? CheckResult.Passed : CheckResult.Failed, endedMs);
+  }
 }
 
 /** Append a run someone stopped (`STOP_SIGNALS`), so history does not count it as the command failing. Never throws. */
@@ -435,10 +442,6 @@ function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined,
     });
   } catch {
     // history is best effort
-  }
-
-  if (!end.killed) {
-    recordCheckOutcome(me.ws, commandGroup(me.command), end.exit === 0 ? CheckResult.Passed : CheckResult.Failed, endedMs ?? startedMs);
   }
 }
 

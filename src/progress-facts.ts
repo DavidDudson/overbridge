@@ -5,11 +5,7 @@ import { metaDir } from "./paths";
 import type { CheckOutcome, LocalFacts } from "./progress";
 import { isNumber, isRecord, type Json } from "./util";
 
-/**
- * `<meta>/progress/<ws>.json`: what the workspace's own tools found, for the progress bar. `overbridge check` writes each
- * command group's outcome, `review aggregate` the panel's findings, `review mark` when the fixes were applied. Writers
- * take a short mkdir lock so two checks ending together both land; every write is best effort.
- */
+/** `<meta>/progress/<ws>.json`: what the workspace's own checks and reviews found, for the progress bar. Writes are best effort. */
 
 export const progressFactsPath = (ws: string, meta = metaDir()) => join(meta, "progress", `${ws}.json`);
 
@@ -151,3 +147,6 @@ export const recordCheckOutcome = (ws: string, group: string, result: CheckResul
 export const recordReviewFindings = (ws: string, findings: number, at = Date.now(), meta = metaDir()) => updateLocalFacts(ws, (f) => withReview(f, findings, at), meta);
 
 export const recordReviewMarked = (ws: string, at = Date.now(), meta = metaDir()) => updateLocalFacts(ws, (f) => withMarked(f, at), meta);
+
+/** Forget `ws`'s facts under the writers' lock, so new work on the workspace does not inherit the last item's checks and reviews. */
+export const clearLocalFacts = (ws: string, meta = metaDir()) => updateLocalFacts(ws, () => ({}), meta);
