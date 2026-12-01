@@ -123,6 +123,8 @@ export type State = {
   watchSince?: number;
   /** When a sidebar last took the merged-PR sweep (ms), so only one sidebar runs it per interval. */
   mergeSweepAt?: number;
+  /** Review requests (`reviewKey`) the user dismissed; the review tick never opens an environment for them again. */
+  reviewDismissed?: string[];
   /** Finished workspace removals, newest last, for the sidebar to list. */
   cleanups?: CleanupRecord[];
 };

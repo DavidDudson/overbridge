@@ -14,6 +14,8 @@ import { fail, isRecord, isString, run } from "./util";
 import { worktreeTree } from "./turn-snapshot";
 import { historyStore, type ReviewRecord } from "./history";
 import { recordReviewFindings, recordReviewMarked } from "./progress-facts";
+import { holdFindings, writeHeld } from "./review-held";
+import { readState, ReviewStatus, withState } from "./state";
 import { findingsToFix, type PlanFacts, renderReviewStats, reviewRecord, reviewStats } from "./review-stats";
 
 /** The real git, `gh`, disk and persona folders for `overbridge review`. */
@@ -192,6 +194,30 @@ export function reviewStatsText(days: number, now = Date.now()): string {
   const records = store.workspaces().flatMap((ws) => store.read(ws, since).filter((r): r is ReviewRecord => r.kind === "review"));
 
   return renderReviewStats(reviewStats(records), days);
+}
+
+/** `review hold <dir>`: keep the panel's aggregated findings for the user to post, and mark the review environment ready. Posts nothing. */
+export function reviewHold(dir: string, summary: string): string {
+  const ws = currentWorkspace();
+  const review = ws ? readState().workspaces[ws]?.review : undefined;
+
+  if (!ws || !review) fail("review hold runs in a review environment (a workspace the review tick opened)");
+
+  const file = join(dir, "aggregate.json");
+
+  if (!existsSync(file)) fail(`${file} not found: run overbridge review aggregate ${dir} first`);
+
+  const agg: Aggregate = JSON.parse(readFileSync(file, "utf8"));
+  const head = run(["git", "rev-parse", "HEAD"], { cwd: repoDir() }).stdout;
+  writeHeld(ws, holdFindings(agg.findings, { slug: review.slug, pr: review.pr, head, at: new Date().toISOString(), summary }));
+
+  withState((s) => {
+    const w = s.workspaces[ws];
+
+    if (w?.review) w.review = { ...w.review, status: ReviewStatus.Ready, head };
+  });
+
+  return `held ${agg.findings.length} finding(s) for ${review.slug}#${review.pr}; nothing was posted`;
 }
 
 /** `review mark`: record that the worktree's tree, as it is now, has been reviewed and its fixes applied. */
