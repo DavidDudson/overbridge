@@ -5,7 +5,7 @@ import { appendRepo, getRepo, initReposFile, loadRepos, REPO_NAME_RE } from "./c
 import * as git from "./git";
 import type { PrChecksTarget } from "./pr-checks";
 import { slugOfDir } from "./repo-slug";
-import { CheckScopeMode, checkClassNames, configPath, getConfigValue, loadConfigFile, loadRepoConfig, loadRootLayers, type ProjectConfig, rootConfigPath } from "./project-config";
+import { CheckScopeMode, checkClassNames, configPath, getConfigValue, loadConfigFile, loadRepoConfig, loadRootLayers, parseYaml, type ProjectConfig, rootConfigPath, setsRootOnlyTimeout } from "./project-config";
 import { aheadRows } from "./ahead";
 import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
@@ -22,7 +22,7 @@ import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, MuxKind, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
-import { runCheck } from "./check-queue";
+import { runCheck, timeoutRefusal } from "./check-queue";
 import { refusalMessage, scopeRefusal } from "./check-scope";
 import { type ClaimContext, workspaceClass } from "./workspace-class";
 import { worklistFacts } from "./worklist-class";
@@ -857,10 +857,10 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     log(refusalMessage(`overbridge check: unscoped, running it anyway (check-scope.mode: warn): ${command}`, refusal));
   }
 
-  const limitSeconds = config.checkQueue.timeoutSeconds;
+  const tooLong = timeoutRefusal(timeoutSeconds, config.checkQueue.timeoutSeconds);
 
-  if (timeoutSeconds !== undefined && timeoutSeconds > limitSeconds) {
-    fail(`--timeout-seconds ${timeoutSeconds} is over the ${limitSeconds}s limit (check-queue.timeout-seconds in the root config.yml); it can only lower it. Split the command into smaller checks instead`);
+  if (tooLong) {
+    fail(tooLong);
   }
 
   const settings = timeoutSeconds === undefined ? config.checkQueue : { ...config.checkQueue, timeoutSeconds };
@@ -984,6 +984,11 @@ export function configCheck(arg?: string) {
   if (!present.length) fail(`${file} does not exist`);
   const config = loadConfigFile(file, repo);
   checkClassNames(config.checkQueue, config.checkQueue.classes).forEach((line) => log(`warning: ${line}; it falls back to the default class`));
+
+  if (existsSync(file) && setsRootOnlyTimeout(parseYaml(readFileSync(file, "utf8"), file))) {
+    log(`warning: ${file}: check-queue.timeout-seconds is ignored; only the root config.yml sets the check time limit`);
+  }
+
   log(`${present.join(" + ")}: ok`);
 }
 

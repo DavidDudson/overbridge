@@ -188,9 +188,9 @@
           "type": "integer",
           "minimum": 1
         },
-        "timeout-seconds": { "description": "Kill the run after this long. Only in the root config.yml; --timeout-seconds can only lower it. Default 120.", "type": "integer", "minimum": 1 },
+        "timeout-seconds": { "description": "Kill the run after this long. Read only from the root config.yml (ignored in a repo file); --timeout-seconds can only lower it. Default 120.", "type": "integer", "minimum": 1 },
         "stall-seconds": {
-          "description": "Kill the run once its processes have used no CPU for this long. Default 300.",
+          "description": "Kill the run once its processes have used no CPU for this long. Default 60.",
           "type": "integer",
           "minimum": 1
         },

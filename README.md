@@ -611,8 +611,8 @@ defaults:
    runs from the nearest one between the current directory and the repo root, as `npx` picks it, ahead of the dev
    shell's PATH. `bin-dirs: []` leaves every program to PATH.
 
-`timeout-seconds` (default 120) is a hard limit: only the root `config.yml` can set it, and `--timeout-seconds` can only
-lower it for one run. A run killed at the limit is told to split the work into smaller checks. The tab sidebar shows each running command, how long
+`timeout-seconds` (default 120) is a hard limit: only the root `config.yml` sets it (a repo file's value is ignored, and
+`overbridge config check` warns about it), and `--timeout-seconds` can only lower it for one run. A run killed at the limit is told to split the work into smaller checks. The tab sidebar shows each running command, how long
 it has run, and who is waiting, under a count of the checks running and queued.
 
 **Priority.** Each workspace has a class, and checks start by class, then by queue time. The root `config.yml`
@@ -708,7 +708,7 @@ out, so move it up if it has to run.
 | `check-queue.max-cpu-percent` | `75` | beside a running check, start another only while the CPU, measured over the last second, is less busy than this; over 100 turns the gate off |
 | `check-queue.max-parallel` | none | run at most this many commands at once; unset leaves the load as the only limit |
 | `check-queue.timeout-seconds` | `120` | kill a queued run after this long; root `config.yml` only, and `--timeout-seconds` can only lower it |
-| `check-queue.stall-seconds` | `300` | kill a queued run once its processes have used no CPU for this long |
+| `check-queue.stall-seconds` | `60` | kill a queued run once its processes have used no CPU for this long |
 | `check-queue.wait-seconds` | `900` | give up (exit 75) when a run cannot start for this long, because of the queue ahead, `max-parallel`, or the load |
 | `check-queue.skip-queue-seconds` | `10` | a check whose last passing runs (at least 3) took under this long starts at once, skipping the queue and the CPU and load gates; `0` queues every check |
 | `check-queue.bin-dirs` | `[node_modules/.bin]` | repo-relative folders a bare program in a check is looked up in, nearest the current directory first, before the dev shell's PATH; `[]` turns the lookup off |

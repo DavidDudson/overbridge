@@ -11,6 +11,7 @@ import {
   effectiveCpuPercent,
   SKIP_MIN_RUNS,
   exitFor,
+  timeoutRefusal,
   Gate,
   gateFor,
   isStalled,
@@ -113,6 +114,11 @@ describe("stall tracking", () => {
   test("each stop reason has its own exit code", () => {
     expect(exitFor(StopReason.TimedOut)).toBe(CheckExit.TimedOut);
     expect(exitFor(StopReason.Stalled)).toBe(CheckExit.Stalled);
+  });
+
+  test("--timeout-seconds may lower the limit or match it, never raise it", () => {
+    expect([undefined, 1, 119, 120].map((s) => timeoutRefusal(s, 120))).toEqual([undefined, undefined, undefined, undefined]);
+    expect(timeoutRefusal(121, 120)).toContain("--timeout-seconds 121 is over the 120s limit");
   });
 });
 
