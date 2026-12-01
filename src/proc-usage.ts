@@ -1,7 +1,9 @@
 import { basename } from "node:path";
 import { MuxKind } from "./mux";
-import { ancestry, byPidOf, inRoot, muxHostOf, workspaceOwners } from "./proc-tree";
+import { ORCHESTRATION_ENV } from "./paths";
+import { ancestry, byPidOf, hostOf, inRoot, muxHostOf, workspaceOwners } from "./proc-tree";
 import type { ProcInfo } from "./proc";
+import { stripControl } from "./term";
 
 /**
  * The usage view's model: every process of a workspaces root grouped by what it belongs to (a workspace, an
@@ -74,9 +76,9 @@ export interface UsageInput {
 /** The longest command a row keeps. */
 const LABEL_MAX = 160;
 
-/** A command line shortened for a row: a long executable path becomes its name. */
+/** A command line shortened for a row: a long executable path becomes its name. Control characters are dropped, since a terminal would run them. */
 export function shortLabel(command: string): string {
-  const [exe = "", ...args] = command.split(" ");
+  const [exe = "", ...args] = stripControl(command).split(" ");
   const text = [basename(exe), ...args].join(" ").replace(/\S*\/node_modules\/\S*\/([^/\s]+)/g, "$1");
 
   return text.length > LABEL_MAX ? `${text.slice(0, LABEL_MAX - 1)}…` : text;
@@ -98,11 +100,19 @@ export function cpuShares(procs: readonly ProcInfo[], previous: UsageSnapshot | 
 }
 
 /** Which group a process is in, by the first rule that matches: stray session, workspace, server, live session. */
-function groupOf(p: ProcInfo, chain: readonly ProcInfo[], ctx: { owners: ReadonlyMap<number, string>; input: UsageInput }): { name: string; kind: GroupKind } | undefined {
+interface GroupContext {
+  owners: ReadonlyMap<number, string>;
+  /** The multiplexer servers running at least one process of this root. */
+  rootHosts: ReadonlySet<number>;
+  input: UsageInput;
+}
+
+function groupOf(p: ProcInfo, chain: readonly ProcInfo[], ctx: GroupContext): { name: string; kind: GroupKind } | undefined {
   const hostAt = chain.findIndex((a) => muxHostOf(a) !== undefined);
   const host = hostAt < 0 ? undefined : muxHostOf(chain[hostAt]!);
-  // a pane of this root, or the server itself; another program in the same tmux server is not ours
-  const ours = hostAt === 0 || chain.slice(0, hostAt < 0 ? chain.length : hostAt).some((a) => inRoot(a, ctx.input.root));
+  const belowHost = chain.slice(0, hostAt < 0 ? chain.length : hostAt);
+  // a pane of this root, or a server running one; another program in the same tmux server is not ours
+  const ours = (hostAt === 0 && ctx.rootHosts.has(p.pid)) || belowHost.some((a) => inRoot(a, ctx.input.root));
 
   if (host && ctx.input.liveHost !== undefined && host.pid !== ctx.input.liveHost && ours) {
     return { name: `stray ${host.kind} ${host.session ?? "?"} (${host.pid})`, kind: GroupKind.Stray };
@@ -116,6 +126,13 @@ function groupOf(p: ProcInfo, chain: readonly ProcInfo[], ctx: { owners: Readonl
     }
 
     return { name: ws, kind: ctx.input.known.has(ws) ? GroupKind.Workspace : GroupKind.Gone };
+  }
+
+  // an orchestration agent blanks OVERBRIDGE_NAME, so its tab comes from the variable it starts with
+  const tab = belowHost.map((a) => a.env[ORCHESTRATION_ENV]).find((t) => t?.startsWith("@"));
+
+  if (tab !== undefined && ours) {
+    return { name: tab, kind: GroupKind.Orchestration };
   }
 
   if (ctx.input.serverPid !== undefined && chain.some((a) => a.pid === ctx.input.serverPid)) {
@@ -136,9 +153,10 @@ export function usageSnapshot(input: UsageInput): UsageSnapshot {
   const byPid = byPidOf(input.procs);
   const owners = workspaceOwners(input.procs);
   const shares = cpuShares(input.procs, input.previous, input.now);
+  const rootHosts = new Set(input.procs.flatMap((p) => (inRoot(p, input.root) ? (hostOf(byPid, p.pid)?.pid ?? []) : [])));
 
   const placed = input.procs.flatMap((p) => {
-    const group = groupOf(p, ancestry(byPid, p.pid), { owners, input });
+    const group = groupOf(p, ancestry(byPid, p.pid), { owners, rootHosts, input });
 
     return group ? [{ p, group }] : [];
   });

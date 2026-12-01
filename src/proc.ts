@@ -317,7 +317,7 @@ export interface ProcInfo {
 }
 
 /** The variables `listProcInfo` reads by default: which root and workspace a process belongs to. */
-export const PROC_ENV_NAMES: readonly string[] = ["OVERBRIDGE_ROOT", "OVERBRIDGE_NAME"];
+export const PROC_ENV_NAMES: readonly string[] = ["OVERBRIDGE_ROOT", "OVERBRIDGE_NAME", "OVERBRIDGE_TAB"];
 
 /** macOS appends `NAME=value` pairs after the arguments; the first upper-case `NAME=` word starts them. */
 const ENV_START = /\s[A-Z_][A-Z0-9_]*=/;

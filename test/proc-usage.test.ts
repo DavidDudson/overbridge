@@ -49,6 +49,21 @@ describe("usageSnapshot", () => {
     expect(snap.groups.flatMap((g) => g.roots).some((r) => r.pid === 70)).toBe(false);
   });
 
+  test("a multiplexer server that runs nothing of this root is no stray", () => {
+    const procs = [...input().procs, zellijServer(80, "unrelated"), procInfo({ pid: 81, ppid: 80, env: {} })];
+    expect(usageSnapshot(input({ procs })).groups.flatMap((g) => g.roots).some((r) => r.pid === 80)).toBe(false);
+  });
+
+  test("an orchestration agent, which blanks OVERBRIDGE_NAME, groups under the tab it started in", () => {
+    const procs = [
+      ...input().procs,
+      procInfo({ pid: 90, ppid: 20, comm: "claude", command: "claude", env: { OVERBRIDGE_ROOT: ROOT, OVERBRIDGE_NAME: "", OVERBRIDGE_TAB: "@root" } }),
+      procInfo({ pid: 91, ppid: 90, comm: "rg", command: "rg x", env: { OVERBRIDGE_ROOT: ROOT, OVERBRIDGE_NAME: "", OVERBRIDGE_TAB: "@root" } }),
+    ];
+
+    expect(usageSnapshot(input({ procs })).groups.find((g) => g.name === "@root")).toMatchObject({ kind: GroupKind.Orchestration, procs: 2 });
+  });
+
   test("puts strays and gone workspaces first", () => {
     expect(snap.groups.slice(0, 2).map((g) => g.kind)).toEqual([GroupKind.Stray, GroupKind.Gone]);
   });
@@ -89,5 +104,10 @@ describe("formatting", () => {
 
   test("a label drops the executable's path and package folders", () => {
     expect(shortLabel("/usr/bin/node /a/node_modules/.pnpm/nx@1/node_modules/nx/dist/start.js")).toBe("node start.js");
+  });
+
+  test("drops control characters, so a label cannot move the cursor or break its row", () => {
+    const esc = String.fromCharCode(27);
+    expect(shortLabel(`sh -c echo ${esc}[2Jx\ny`)).toBe("sh -c echo [2Jxy");
   });
 });

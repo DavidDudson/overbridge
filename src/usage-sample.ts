@@ -80,7 +80,7 @@ export function writeUsage(snapshot: UsageSnapshot, file = usagePath()) {
 }
 
 /** Sample every process now; `previous` turns CPU seconds into shares. Undefined when the process list cannot be read. */
-export function sampleUsage(previous: UsageSnapshot | undefined = readUsage()): UsageSnapshot | undefined {
+export function sampleUsage(previous: UsageSnapshot | undefined): UsageSnapshot | undefined {
   const procs = listProcInfo();
 
   if (!procs) {
@@ -97,18 +97,38 @@ export function sampleUsage(previous: UsageSnapshot | undefined = readUsage()): 
     procs,
     root: rootDir,
     serverPid: readServerPid(),
-    liveHost: live && liveHostOf({ procs, root: rootDir, session: live.session, liveKind: live.kind, liveReachable: live.reachable })?.pid,
+    liveHost: live && liveHostOf({ procs, root: rootDir, session: live.session, liveKind: live.kind, liveReachable: live.reachable, isLiveExe: live.isLiveExe })?.pid,
     known: new Set(Object.keys(read.state.workspaces)),
     subagents: (ws) => listSubagents(meta, ws, now),
     now,
   };
 
-  // a sample too old to compare against would average the CPU share over minutes
-  if (previous && now - previous.at < USAGE_MAX_AGE_MS * 2) {
+  if (comparable(previous, now)) {
     input.previous = previous;
   }
 
   return usageSnapshot(input);
+}
+
+/** A sample too old to compare against would average the CPU share over minutes. */
+const comparable = (previous: UsageSnapshot | undefined, now: number): previous is UsageSnapshot => previous !== undefined && now - previous.at < USAGE_MAX_AGE_MS * 2;
+
+/** How long `overbridge usage` waits between its own two samples when there is no recent one to compare with. */
+const BASELINE_MS = 1_000;
+
+/** A sample with CPU shares: against the server's last one when recent, else against a sample of its own a second ago. */
+function sampleWithBaseline(): UsageSnapshot | undefined {
+  const previous = readUsage();
+
+  if (comparable(previous, Date.now())) {
+    return sampleUsage(previous);
+  }
+
+  // Linux gives no CPU share from one sample, so take two
+  const first = sampleUsage(undefined);
+  Bun.sleepSync(BASELINE_MS);
+
+  return sampleUsage(first);
 }
 
 /** One row per group: name, kind, processes, CPU and memory. */
@@ -124,7 +144,7 @@ export function formatUsage(snapshot: UsageSnapshot): string {
 
 /** `overbridge usage [sample] [--json]`: sample now (`sample` also writes `usage.json`) and print each group. */
 export function usageCommand(args: readonly string[]): number {
-  const snapshot = sampleUsage();
+  const snapshot = args.includes("sample") ? sampleUsage(readUsage()) : sampleWithBaseline();
 
   if (!snapshot) {
     throw new Error("overbridge usage: could not list processes (ps failed or timed out)");
