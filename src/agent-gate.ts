@@ -3,6 +3,7 @@ import { cpus } from "node:os";
 import { join } from "node:path";
 import { cpuBusyPercent, cpuTimes, effectiveCpuPercent } from "./check-queue";
 import { metaDir } from "./paths";
+import { isRecord, isString } from "./util";
 import { type AgentGate, loadRootLayers } from "./project-config";
 
 /**
@@ -65,35 +66,68 @@ export function gateMessage(verdict: GateVerdict, input: GateInput, waitedSecond
 const gateDir = () => join(metaDir(), "agent-gate");
 const lockPath = () => join(gateDir(), ".lock");
 
-/** Files in `dir` (not dot files) younger than `maxMs`. */
-function youngFiles(dir: string, maxMs: number, now: number): number {
+/** The ages in ms of the files in `dir` (not dot files). */
+function fileAges(dir: string, now: number): number[] {
   try {
-    return readdirSync(dir).filter((f) => {
+    return readdirSync(dir).flatMap((f) => {
       if (f.startsWith(".")) {
-        return false;
+        return [];
       }
 
       try {
-        return now - statSync(join(dir, f)).mtimeMs < maxMs;
+        return [now - statSync(join(dir, f)).mtimeMs];
       } catch {
-        return false;
+        // removed while we listed
+        return [];
       }
-    }).length;
+    });
   } catch {
-    return 0;
+    return [];
   }
 }
 
-/** Running subagents of every workspace: the markers in `<meta>/agent/<ws>.sub/`. */
-export function runningAgents(meta: string, now: number): number {
+/** Remove the reservations older than `RESERVE_MS`: their subagent has written its own marker, or never started. */
+function pruneReservations(now: number) {
+  try {
+    readdirSync(gateDir())
+      .filter((f) => !f.startsWith("."))
+      .forEach((f) => {
+        try {
+          if (now - statSync(join(gateDir(), f)).mtimeMs >= RESERVE_MS) {
+            rmSync(join(gateDir(), f), { force: true });
+          }
+        } catch {
+          // removed while we listed
+        }
+      });
+  } catch {
+    // no reservations yet
+  }
+}
+
+export interface RunningAgents {
+  /** Every live marker. */
+  running: number;
+  /** Markers written in the last `RESERVE_MS`, which a reservation may count already. */
+  fresh: number;
+}
+
+/**
+ * Running subagents of every workspace, from the markers in `<meta>/agent/<ws>.sub/`: all of them, and those started in
+ * the last `RESERVE_MS`, which a reservation may count already.
+ */
+export function runningAgents(meta: string, now: number): RunningAgents {
   const agentDir = join(meta, "agent");
 
   try {
-    return readdirSync(agentDir)
+    const ages = readdirSync(agentDir)
       .filter((d) => d.endsWith(".sub"))
-      .reduce((total, d) => total + youngFiles(join(agentDir, d), RUNNING_MAX_MS, now), 0);
+      .flatMap((d) => fileAges(join(agentDir, d), now))
+      .filter((age) => age < RUNNING_MAX_MS);
+
+    return { running: ages.length, fresh: ages.filter((age) => age < RESERVE_MS).length };
   } catch {
-    return 0;
+    return { running: 0, fresh: 0 };
   }
 }
 
@@ -105,7 +139,12 @@ function lock(now: number): boolean {
     mkdirSync(lockPath());
 
     return true;
-  } catch {
+  } catch (e) {
+    // only a held lock waits; any other failure (a read-only or full disk) ends the hook, which then lets the call start
+    if (!(e instanceof Error && "code" in e && e.code === "EEXIST")) {
+      throw e;
+    }
+
     try {
       if (now - statSync(lockPath()).mtimeMs > LOCK_STALE_MS) {
         rmSync(lockPath(), { recursive: true, force: true });
@@ -120,11 +159,9 @@ function lock(now: number): boolean {
 
 const unlock = () => rmSync(lockPath(), { recursive: true, force: true });
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 async function cpuNow(): Promise<number | undefined> {
   const before = cpuTimes();
-  await sleep(CPU_WINDOW_MS);
+  await Bun.sleep(CPU_WINDOW_MS);
 
   return cpuBusyPercent(before, cpuTimes(), cpus().length);
 }
@@ -133,13 +170,20 @@ async function cpuNow(): Promise<number | undefined> {
 export async function waitForGate(settings: AgentGate = loadRootLayers().agentGate, now: () => number = Date.now): Promise<string | undefined> {
   const start = now();
   const meta = metaDir();
+  mkdirSync(gateDir(), { recursive: true });
 
+  // the loop ends on a start, or once waitSeconds have passed, whether or not the lock was free
   for (;;) {
     const cpuPercent = await cpuNow();
+    const waitedSeconds = Math.round((now() - start) / 1000);
 
     if (lock(now())) {
       try {
-        const input: GateInput = { running: runningAgents(meta, now()), reserved: youngFiles(gateDir(), RESERVE_MS, now()), cpuPercent, cores: cpus().length, settings };
+        pruneReservations(now());
+        const agents = runningAgents(meta, now());
+        // a subagent that started from a reservation in the last RESERVE_MS shows as a marker too: count it once
+        const reserved = Math.max(0, fileAges(gateDir(), now()).length - agents.fresh);
+        const input: GateInput = { running: agents.running, reserved, cpuPercent, cores: cpus().length, settings };
         const verdict = agentGateFor(input);
 
         if (verdict === GateVerdict.Start) {
@@ -148,24 +192,41 @@ export async function waitForGate(settings: AgentGate = loadRootLayers().agentGa
           return undefined;
         }
 
-        const waitedSeconds = Math.round((now() - start) / 1000);
-
         if (waitedSeconds >= settings.waitSeconds) {
           return gateMessage(verdict, input, waitedSeconds);
         }
       } finally {
         unlock();
       }
+    } else if (waitedSeconds >= settings.waitSeconds) {
+      return `overbridge agent gate: waited ${waitedSeconds}s for the gate's lock (${lockPath()}). Retry this subagent later.`;
     }
 
-    await sleep(POLL_MS);
+    await Bun.sleep(POLL_MS);
+  }
+}
+
+/**
+ * Whether the hook input comes from inside a subagent (it names the agent). Such a call never waits: its parent holds a
+ * slot already, and a parent waiting on a child the gate holds back would deadlock once every slot is a parent.
+ */
+export function fromSubagent(raw: string): boolean {
+  try {
+    const input: unknown = JSON.parse(raw);
+
+    return isRecord(input) && isString(input.agent_id) && input.agent_id !== "";
+  } catch {
+    return false;
   }
 }
 
 /** The hook: exit 2 with the reason refuses the `Agent` call; exit 0 lets it start. */
 export async function agentGateMain(): Promise<number> {
   try {
-    await Bun.stdin.text();
+    if (fromSubagent(await Bun.stdin.text())) {
+      return 0;
+    }
+
     const refusal = await waitForGate();
 
     if (refusal) {

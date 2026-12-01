@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentGateFor, gateMessage, type GateInput, GateVerdict, runningAgents } from "../src/agent-gate";
+import { agentGateFor, fromSubagent, gateMessage, type GateInput, GateVerdict, runningAgents, waitForGate } from "../src/agent-gate";
+import { metaDir } from "../src/paths";
 import { defaultAgentGate } from "../src/project-config";
 
 const input = (o: Partial<GateInput> = {}): GateInput => ({ running: 2, reserved: 0, cpuPercent: 40, cores: 10, settings: { ...defaultAgentGate(), maxRunning: 4, maxCpuPercent: 80 }, ...o });
@@ -50,6 +51,30 @@ describe("runningAgents", () => {
     const twoHoursAgo = (now - 2 * 3600_000) / 1000;
     utimesSync(join(meta, "agent", "b.sub", "old"), twoHoursAgo, twoHoursAgo);
     writeFileSync(join(meta, "agent", "a.json"), "{}");
-    expect(runningAgents(meta, now)).toBe(2);
+    expect(runningAgents(meta, now)).toEqual({ running: 2, fresh: 2 });
+  });
+});
+
+describe("fromSubagent", () => {
+  test("is true only for input that names an agent", () => {
+    expect(fromSubagent(JSON.stringify({ agent_id: "a1", tool_name: "Agent" }))).toBe(true);
+    expect(fromSubagent(JSON.stringify({ agent_id: "", tool_name: "Agent" }))).toBe(false);
+    expect(fromSubagent(JSON.stringify({ tool_name: "Agent" }))).toBe(false);
+    expect(fromSubagent("not json")).toBe(false);
+  });
+});
+
+describe("waitForGate", () => {
+  test("starts on an idle machine and reserves a slot, then refuses the next once the wait is over", async () => {
+    rmSync(join(metaDir(), "agent-gate"), { recursive: true, force: true });
+    const settings = { ...defaultAgentGate(), maxRunning: 1, waitSeconds: 1 };
+
+    expect(await waitForGate(settings)).toBeUndefined();
+    expect(readdirSync(join(metaDir(), "agent-gate")).filter((f) => !f.startsWith("."))).toHaveLength(1);
+
+    const clock = [0];
+    const now = () => Date.now() + (clock.shift() ?? 5_000);
+
+    expect(await waitForGate(settings, now)).toContain("1 subagents already run across the workspaces (max 1)");
   });
 });

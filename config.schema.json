@@ -117,7 +117,7 @@
           "properties": {
             "max-running": { "description": "Subagents running at once across every workspace. Default: 6.", "type": "integer", "minimum": 1 },
             "max-cpu-percent": { "description": "How busy every core may be, in percent, for a new subagent to start. Default: 85.", "type": "integer", "minimum": 1 },
-            "wait-seconds": { "description": "How long a subagent waits for room before it is refused. Default: 600.", "type": "integer", "minimum": 1 }
+            "wait-seconds": { "description": "How long a subagent waits for room before it is refused. Default: 600. A Claude session reads the hook timeout (this plus 30 s) when it starts, so a change applies to sessions started after it.", "type": "integer", "minimum": 1 }
           }
         }
       ]

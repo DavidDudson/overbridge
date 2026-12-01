@@ -1214,6 +1214,34 @@ export interface RootLayers {
   watch: WatchConfig;
 }
 
+/** `agent-gate`: false, or a mapping of `AGENT_GATE_KEYS`; unset keys take the defaults. */
+function parseAgentGate(p: Problems, raw: Json | undefined): AgentGate {
+  const d = defaultAgentGate();
+
+  if (raw === false) {
+    return { ...d, enabled: false };
+  }
+
+  if (raw === undefined || raw === null) {
+    return d;
+  }
+
+  if (!isRecord(raw)) {
+    p.add("agent-gate", `expected false or a mapping with ${AGENT_GATE_KEYS.join(", ")}`);
+
+    return d;
+  }
+
+  p.unknownKeys(raw, AGENT_GATE_KEYS, "agent-gate");
+
+  return {
+    enabled: true,
+    maxRunning: p.positiveInt(raw, "max-running", "agent-gate") ?? d.maxRunning,
+    maxCpuPercent: p.positiveInt(raw, "max-cpu-percent", "agent-gate") ?? d.maxCpuPercent,
+    waitSeconds: p.positiveInt(raw, "wait-seconds", "agent-gate") ?? d.waitSeconds,
+  };
+}
+
 /** `prices`: a mapping of model name (or a prefix of it) to `{ input, output, cache-write-5m?, cache-write-1h?, cache-read? }` in USD per million tokens. */
 function parsePrices(p: Problems, raw: Json | undefined): PriceTable {
   const out: PriceTable = {};
@@ -1433,25 +1461,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   }
 
   layers.reap = raw.reap !== false;
-  const gate = raw["agent-gate"];
-
-  if (gate === false) {
-    layers.agentGate = { ...defaultAgentGate(), enabled: false };
-  } else if (gate !== undefined && gate !== null) {
-    if (!isRecord(gate)) {
-      p.add("agent-gate", `expected false or a mapping with ${AGENT_GATE_KEYS.join(", ")}`);
-    } else {
-      p.unknownKeys(gate, AGENT_GATE_KEYS, "agent-gate");
-      const d = defaultAgentGate();
-
-      layers.agentGate = {
-        enabled: true,
-        maxRunning: p.positiveInt(gate, "max-running", "agent-gate") ?? d.maxRunning,
-        maxCpuPercent: p.positiveInt(gate, "max-cpu-percent", "agent-gate") ?? d.maxCpuPercent,
-        waitSeconds: p.positiveInt(gate, "wait-seconds", "agent-gate") ?? d.waitSeconds,
-      };
-    }
-  }
+  layers.agentGate = parseAgentGate(p, raw["agent-gate"]);
 
   layers.agentLaunch = parseAgentLaunch(p, raw["agent-launch"]);
   const modsDir = p.string(raw, "mods-dir", "", false);

@@ -192,23 +192,29 @@ function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope):
 }
 
 /** `overbridge check` in command position: what follows it runs in the queue. */
-const VIA_CHECK = new RegExp(CMD + String.raw`(?:overbridge|ws)\s+check\b`);
+/** An `overbridge check` command up to the end of its segment, which the require-check rule skips. */
+const VIA_CHECK = /(?:overbridge|ws)\s+check\b[^;&|\n]*/g;
+
+/** Env assignments and wrappers (`timeout`, `env`, `nice`, `time`) that run the next word as the command. */
+const WRAPPERS = String.raw`(?:\w+=\S*\s+|(?:timeout(?:\s+-\S+)*\s+\S+|env(?:\s+-\S+)*|nice(?:\s+-n\s*-?\d+|\s+-\S+)*|time(?:\s+-p)?|command|exec)\s+)*`;
 
 /**
  * The first of `programs` that `cmd` runs directly, in command position or through a package runner (`npx`, `pnpm`,
  * `pnpm exec`, `bunx`, `yarn`), when the command does not go through `overbridge check`. Undefined when it runs none.
  */
 export function uncheckedTool(cmd: string, programs: readonly string[]): string | undefined {
-  if (!programs.length || VIA_CHECK.test(cmd)) {
+  if (!programs.length) {
     return undefined;
   }
+
+  const rest = cmd.replace(VIA_CHECK, "");
 
   const runner = String.raw`(?:(?:npx|bunx|npm\s+exec|pnpm(?:\s+exec|\s+dlx)?|yarn|bun\s+x)\s+(?:-\S+\s+)*)?`;
 
   return programs.find((program) => {
     const name = program.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-    return new RegExp(CMD + runner + String.raw`(?:\S*/)?` + name + String.raw`(?=\s|$|;|&|\|)`).test(cmd);
+    return new RegExp(CMD + WRAPPERS + runner + String.raw`(?:\S*/)?` + name + String.raw`(?=\s|$|;|&|\|)`).test(rest);
   });
 }
 

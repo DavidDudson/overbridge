@@ -248,6 +248,14 @@ describe("uncheckedTool", () => {
     expect(uncheckedTool("cat tsconfig.json", tools)).toBeUndefined();
   });
 
+  test("checks the other commands beside an overbridge check, and sees through wrappers", () => {
+    expect(uncheckedTool("overbridge check app -- tsc --noEmit; vitest run", tools)).toBe("vitest");
+    expect(uncheckedTool("timeout 60 tsc --noEmit", tools)).toBe("tsc");
+    expect(uncheckedTool("CI=1 nice -n 10 npx vitest run a.test.ts", tools)).toBe("vitest");
+    expect(uncheckedTool("env FOO=1 nx build", tools)).toBe("nx");
+    expect(uncheckedTool("time tsc", tools)).toBe("tsc");
+  });
+
   test("an empty list turns the rule off", () => {
     expect(uncheckedTool("tsc", [])).toBeUndefined();
   });
