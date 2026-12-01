@@ -167,7 +167,7 @@ export function currentWorkspace(cwd = process.cwd()): string | undefined {
   return envVar("NAME") || workspaceOf(cwd);
 }
 
-/** argv that re-invokes this CLI, for hooks and zellij panes. */
+/** argv that re-invokes this CLI, for hooks and tmux panes. */
 export function selfCommand(): string[] {
   if (envVar("SELF")) return envVar("SELF")!.split(" ");
   const script = process.argv[1];

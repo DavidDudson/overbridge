@@ -1,6 +1,6 @@
 # overbridge
 
-Multi-repo workspaces for parallel Claude Code sessions, laid out in zellij.
+Multi-repo workspaces for parallel Claude Code sessions, laid out in tmux.
 
 - **Bare clones, not re-clones.** Each registered repo is cloned once into
   `~/workspaces/.bare/<repo>.git`; every workspace gets a `git worktree` of it.
@@ -27,18 +27,14 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in zellij.
 - **Trusted folders.** overbridge marks each workspace folder it creates as trusted in Claude's `~/.claude.json`
   (`$CLAUDE_CONFIG_DIR/.claude.json` when set), so a session started there skips the "trust this folder" prompt.
   `overbridge rm` removes the entry again. Folders made by hand under the overbridge root still prompt.
-- **Zellij tabs.** `overbridge up` opens a session whose first tab is the orchestration tab. It runs
+- **tmux tabs.** `overbridge up` opens a session whose first tab is the orchestration tab. It runs
   Claude in the overbridge root without the workspace guard, for work that spans workspaces, such as
   filing issues or starting workspaces. After it comes one tab per workspace: a sidebar down the left,
   the top panel across the top, and then the agent. Terminal and diff panes open to the agent's right
   when you press their top panel buttons. Each agent resumes with `--continue` when Claude has a
-  transcript for its folder. A file at
-  `<zellij config dir>/layouts/overbridge.kdl` replaces the generated layout;
-  `overbridge layout` prints what would be used and where it came from.
-- **zellij or tmux.** Everything that drives the terminal multiplexer goes through one adapter (`src/mux.ts`), so
-  zellij and tmux both work. zellij is the default; set `OVERBRIDGE_MUX=tmux` to build the session in tmux instead
-  (inside a session, whichever multiplexer you are in is used). With tmux, `overbridge layout` prints a tmux command
-  script rather than KDL and there is no user layout file. `overbridge up` starts the server with a generated config
+  transcript for its folder.
+  `overbridge layout` prints the generated tmux command script.
+- **tmux.** Everything that drives the terminal multiplexer goes through one adapter (`src/mux.ts`). `overbridge up` starts the server with a generated config
   (`.overbridge/tmux.conf`): no prefix key, no status bar, mouse on, extended keys on so Shift+Enter and Ctrl+Enter
   reach Claude, and pane titles left alone. Its bindings are Alt+1…9, Alt+`,`, Alt+`.` and Alt+w, which run
   `overbridge go` and `overbridge next`, plus the leader chord (Ctrl+Space by default, `[keys] leader`, `off` to disable; see Keys).
@@ -49,7 +45,7 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in zellij.
 overbridge init
 overbridge repo add app git@github.com:you/app.git
 overbridge repo add infra git@github.com:you/infra.git
-overbridge spinup                       # fresh zellij session over the existing workspaces ('scratch' if none)
+overbridge spinup                       # fresh tmux session over the existing workspaces ('scratch' if none)
 overbridge start app 12                 # workspace gh-app-12 on the issue's branch, in a new tab running /start-item
 overbridge start app ENG-123            # a Jira item: workspace ENG-123
 overbridge start app --task file-x --prompt 'file a ticket for X'   # no item yet: workspace file-x on branch task/file-x
@@ -80,7 +76,7 @@ one by itself; `overbridge cleanup` reports it once its session is at rest.
 workspace the way Cleanup does. Its tab closes, it leaves every sidebar, and a background process finishes the removal.
 It doesn't need an open PR. If a repo has uncommitted changes or unpushed commits, the workspace stays in the list,
 marked `ended · unsaved work`, and goes once that work is pushed or thrown away. `/clear` and `/resume` don't count as
-ending a session. Nor does a session that ends because zellij quit or the machine restarted, so those workspaces resume
+ending a session. Nor does a session that ends because tmux quit or the machine restarted, so those workspaces resume
 on the next `overbridge up`. If you're on another tab when it goes, you stay there.
 
 **Removal once the PR merges.** When a single-claim workspace's PR has merged (a stack's layers count as one claim),
@@ -241,7 +237,7 @@ Run `overbridge help` for every command.
   repos.toml                registry: [repos.<name>] url, default_branch?
   .bare/<repo>.git          bare clones (refspec → refs/remotes/origin/*)
   .overbridge/state.json    claims, lock-protected (.overbridge/state.lock)
-  .overbridge/layout.kdl    generated zellij layout (layout.tmux and tmux.conf under tmux; plus agent/, top/, apps state)
+  .overbridge/layout.tmux   generated tmux layout script, plus tmux.conf, agent/, top/, apps state
   .overbridge/check-queue/  one ticket per queued or running `overbridge check`
   <ws>/                     named for its work item, e.g. gh-app-12
     CLAUDE.md               generated workspace rules
@@ -456,7 +452,7 @@ hearing when an agy workspace finishes.
 
 ## Install
 
-overbridge runs on [Bun](https://bun.sh) 1.3 or later and needs `git`, `gh`, and `zellij` (or `tmux`) on PATH.
+overbridge runs on [Bun](https://bun.sh) 1.3 or later and needs `git`, `gh`, and `tmux` on PATH.
 
 ### npm, from GitHub Packages
 
@@ -497,8 +493,7 @@ treat it as a guardrail there too, not a sandbox.
 | ------------ | -------------- | ------------------------------------------ |
 | `OVERBRIDGE_ROOT`    | `~/workspaces` | workspaces root                            |
 | `OVERBRIDGE_NAME`    | –              | binds the process to a workspace (Claude)  |
-| `OVERBRIDGE_SESSION` | `workspaces`   | session name (zellij or tmux)              |
-| `OVERBRIDGE_MUX`     | `zellij`       | `tmux` builds the session in tmux          |
+| `OVERBRIDGE_SESSION` | `workspaces`   | session name (tmux)                        |
 | `OVERBRIDGE_SELF`    | script path    | how generated hooks/layouts invoke `overbridge` |
 
 ## Limits
@@ -679,7 +674,7 @@ rules give it. It has no branch until it starts, so `branch` rules never match i
 
 **CPU priority.** The class also sets how much CPU a workspace gets. Every 20 seconds the server sets the nice value of
 each workspace's processes from its class. A class with `nice` set uses that value. Otherwise the first class gets 1,
-the second 5, the third 9, and so on up to 19. Zellij or tmux and the sidebars stay at 0, so they get the CPU before any workspace. On macOS a class with
+the second 5, the third 9, and so on up to 19. tmux and the sidebars stay at 0, so they get the CPU before any workspace. On macOS a class with
 `background: true` also puts its processes in Darwin background, which runs them on the efficiency cores and slows
 their disk I/O. The built-in `low` class does this. A process belongs to a workspace when it started with
 `OVERBRIDGE_NAME` set to that workspace: its Claude, the shells and checks Claude starts, and its apps. Any process
@@ -1102,9 +1097,9 @@ A digit that could start a two-digit number waits 0.6 s for a second one, so wit
 goes to tab 12 and `1` alone goes to tab 1. If you leave the tab some other way while a digit waits, the digit is dropped.
 The legend shows the range the digits reach, such as `1-14`.
 Left/Right or `h`/`l` go back and forward through the tabs visited from the sidebar, like a browser.
-Every tab's sidebar shares one history per zellij session (`<meta>/sidebar-history/<session>.json`),
+Every tab's sidebar shares one history per tmux session (`<meta>/sidebar-history/<session>.json`),
 tabs closed since are skipped, and a failed switch leaves it as it was. Switches made outside the sidebar
-(zellij keys, the tab bar, `overbridge next`, `overbridge go`) are not recorded.
+(tmux keys, the tab bar, `overbridge next`, `overbridge go`) are not recorded.
 `p` jumps to the `@perf` tab (also `overbridge go perf`, or its number), where the legend lists it.
 
 **Agent gate.** Claude's `Agent` tool runs a hook, `overbridge agent-gate`, that paces subagents across every workspace.
@@ -1165,8 +1160,7 @@ An orchestration tab always stays open. `overbridge rm @root` refuses it, and Cl
 When its Claude session ends, a fresh one starts in the same pane; a session that keeps exiting within
 a few seconds waits a little longer each time (up to 30s). When the tab is closed, the next sidebar poll
 opens it again at the front and returns focus to the tab you were on. A lock in
-`<meta>/orchestration/@root.reopen.lock` makes sure only one sidebar reopens it. A user layout
-(`layouts/overbridge.kdl`) decides its own tabs, so nothing is reopened when one exists.
+`<meta>/orchestration/@root.reopen.lock` makes sure only one sidebar reopens it.
 
 **Keys.** Every list pane shares one key table (`src/keys.ts`), so a key means the same thing in the sidebar, `@prs`,
 `@reviews`, `@work`, `@checks`, `@perf`, `@frozen` and the explore picker; a pane answers only to the actions it has,
@@ -1188,9 +1182,7 @@ and its footer legend is built from the same table.
 (`Ctrl+Space`; set `[keys] leader = "alt-x"` in `repos.toml` for another), before Claude sees it; the next key is a
 button key of the panel (`i p u w c e t D C b m y`, `1`-`9`, plus `r` and `o`) and runs `overbridge top press <key>`,
 which hands the key to the panel of the current tab through `<meta>/top-press/`. Any other key cancels. tmux gets the
-bindings in its generated config. zellij has no user-defined modes, so `overbridge keys --zellij` prints a `keybinds`
-block (the chord borrows its `tmux` mode) to merge into `config.kdl`; its syntax is checked with `zellij setup --check`,
-but a press there opens a floating pane that closes at once. `overbridge keys` prints the table and the leader.
+bindings in its generated config. `overbridge keys` prints the table and the leader.
 
 Pane-only keys: `K`/`J`/`T`/`B` reorder a waiting check, `w` cycles the `@perf` window and `b` its grouping.
 
@@ -1262,12 +1254,12 @@ minutes old). The selected card shows a last-turn receipt (`last turn 2m14s · 3
 `<meta>/agent/<ws>.turn.json`, which the agent hook updates only on a prompt, an edit tool, a failure, a stop or a
 compaction. Both files are read mtime-cached; the sidebar never reads the history.
 
-`overbridge next` (the `a` key in the sidebar, and a zellij binding) goes to the next tab that needs you:
+`overbridge next` (the `a` key in the sidebar, and a tmux binding) goes to the next tab that needs you:
 waiting for input first, then finished, then finished with background tasks running, cycling from the current tab.
 
 `overbridge go <n>|<name>|next|prev` switches tab by its sidebar number (`go 1` is the root tab, like `⌥1`), by name,
 or to the neighbouring tab (wrapping), and lands on that tab's Claude pane. It works from outside the session too,
-so a window-manager key (say Hyprland `SUPER+ALT+<n>`) can be bound to it: without `$ZELLIJ` it targets the session by
+so a window-manager key (say Hyprland `SUPER+ALT+<n>`) can be bound to it: without `$TMUX` it targets the session by
 name, `$OVERBRIDGE_SESSION` or `workspaces`.
 #### Agent state
 
@@ -1290,11 +1282,8 @@ reason. Manual `/compact` is left alone.
 
 The Claude and diff panes sit in the same rounded, titled frame as the Workspaces pane. Neither program can draw
 inside a frame (Claude is a full-screen TUI, the diff goes through a pager), so the frame is drawn around them:
-under zellij, four one-cell `overbridge frame-edge` panes (top, bottom, left, right) surround the borderless pane,
-and each leaves once its pane is closed. tmux puts a one-cell border between every pane, which would leave gaps in
-such a frame, so there the pane's title is set into the border above it instead (`pane-border-format`). A diff pane
-opened by the diff button is not framed under zellij: `zellij action new-pane` can only split right or down and
-cannot set a size.
+tmux puts a one-cell border between every pane, so the pane's title is set into the border above it
+(`pane-border-format`).
 
 ### Top panel
 
@@ -1376,9 +1365,7 @@ still read `top/<ws>.json`, so the server is a faster writer, not a dependency f
 - **One reachable server.** A server checks every 5 s that the pid file still names it and that `server.sock` is still
   the socket it bound. When a racing start or a stop has taken either, no client can reach it, so it exits, and it
   removes only the files that are still its own.
-- **Reap.** Every minute the server runs `overbridge reap`. It ends stray sessions: a zellij server still running this
-  root's panes after the session moved to tmux (or the reverse), or an older zellij server of the same name that an
-  upgrade left where the zellij CLI no longer finds it. It also kills the processes of workspaces that have no state
+- **Reap.** Every minute the server runs `overbridge reap`. It kills the processes of workspaces that have no state
   entry and no folder, such as an nx daemon or a language server that outlived its workspace. `overbridge up` runs the
   same pass before it attaches. `overbridge reap --dry-run` lists what a pass would stop, and `reap.log` in the meta
   folder records what passes stopped. `reap: false` in the root `config.yml` turns it off.

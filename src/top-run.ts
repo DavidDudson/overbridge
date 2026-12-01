@@ -14,7 +14,7 @@ import { watchPresses } from "./top-press";
 import { ENTER_SCREEN, LEAVE_SCREEN } from "./term";
 import { errorMessage, log, spawnCwd } from "./util";
 import { subscribeEvents } from "./events-client";
-import { createPainter, isFocused, readView, shouldPoll } from "./zellij-view";
+import { createPainter, isFocused, readView, shouldPoll } from "./mux-view";
 
 const POLL_MS = 2_000;
 const REFRESH_MS = 60_000;
@@ -186,7 +186,7 @@ export async function topPanel(wsOpt?: string, panel?: PanelOptions): Promise<Pa
       return;
     }
 
-    // with focus unknown (outside zellij) a step that changes nothing may be a hidden tab, not a full one
+    // with focus unknown (outside tmux) a step that changes nothing may be a hidden tab, not a full one
     const record = (after: number) => {
       fit = after === rows && readView().focused !== ws ? fit : afterStep(fit, rows, after, needed);
     };

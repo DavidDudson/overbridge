@@ -18,15 +18,15 @@ const snapshot: UsageSnapshot = {
   groups: [
     group({ name: "busy", cpuPercent: 80, rssKb: 100 }),
     group({ name: "big", cpuPercent: 2, rssKb: 9_000_000, subagents: [{ id: "s1", type: "persona-x", startedMs: 0 }] }),
-    group({ name: "stray zellij w (5)", kind: GroupKind.Stray, cpuPercent: 0 }),
+    group({ name: "stray tmux w (5)", kind: GroupKind.Stray, cpuPercent: 0 }),
   ],
 };
 
 describe("procRows", () => {
   test("one row per group, strays first, then by the sort", () => {
     const names = (sort: ProcSort) => procRows(snapshot, { tree: false, expanded: new Set(), sort }).map((r) => r.group);
-    expect(names(ProcSort.Cpu)).toEqual(["stray zellij w (5)", "busy", "big"]);
-    expect(names(ProcSort.Mem)).toEqual(["stray zellij w (5)", "big", "busy"]);
+    expect(names(ProcSort.Cpu)).toEqual(["stray tmux w (5)", "busy", "big"]);
+    expect(names(ProcSort.Mem)).toEqual(["stray tmux w (5)", "big", "busy"]);
   });
 
   test("an expanded group shows its process tree and running subagents", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { cpuShares, formatCpu, formatKb, GroupKind, shortLabel, usageOf, type UsageInput, usageSnapshot, usageTitle } from "../src/proc-usage";
-import { agent, pane, procInfo, ROOT, tmuxServer, zellijServer } from "./helpers/proc-info";
+import { agent, pane, procInfo, ROOT, tmuxServer } from "./helpers/proc-info";
 
 const input = (o: Partial<UsageInput> = {}): UsageInput => ({
   procs: [
@@ -11,7 +11,7 @@ const input = (o: Partial<UsageInput> = {}): UsageInput => ({
     pane(24, 20, "sidebar", "@prs"),
     procInfo({ pid: 25, ppid: 20, command: "bun /x/src/cli.ts worklist" }),
     procInfo({ pid: 40, comm: "bun", command: "bun /x/src/cli.ts serve", env: { OVERBRIDGE_ROOT: ROOT, OVERBRIDGE_NAME: "" } }),
-    zellijServer(50, "w"),
+    tmuxServer(50, "w"),
     pane(51, 50, "sidebar", "a"),
     procInfo({ pid: 60, comm: "node", env: { OVERBRIDGE_ROOT: ROOT, OVERBRIDGE_NAME: "removed" } }),
     procInfo({ pid: 70, comm: "chrome", env: {} }),
@@ -41,7 +41,7 @@ describe("usageSnapshot", () => {
     expect(group("@prs")?.kind).toBe(GroupKind.Orchestration);
     expect(group("session tmux")).toMatchObject({ kind: GroupKind.Session, procs: 2 });
     expect(group("server")).toMatchObject({ kind: GroupKind.Server, procs: 1 });
-    expect(group("stray zellij w (50)")).toMatchObject({ kind: GroupKind.Stray, procs: 2 });
+    expect(group("stray tmux w (50)")).toMatchObject({ kind: GroupKind.Stray, procs: 2 });
     expect(group("removed")?.kind).toBe(GroupKind.Gone);
   });
 
@@ -50,7 +50,7 @@ describe("usageSnapshot", () => {
   });
 
   test("a multiplexer server that runs nothing of this root is no stray", () => {
-    const procs = [...input().procs, zellijServer(80, "unrelated"), procInfo({ pid: 81, ppid: 80, env: {} })];
+    const procs = [...input().procs, tmuxServer(80, "unrelated"), procInfo({ pid: 81, ppid: 80, env: {} })];
     expect(usageSnapshot(input({ procs })).groups.flatMap((g) => g.roots).some((r) => r.pid === 80)).toBe(false);
   });
 

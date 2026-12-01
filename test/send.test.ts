@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
-import { sendPause, tmuxMux, zellijMux } from "../src/mux";
+import { sendPause, tmuxMux } from "../src/mux";
 import { send } from "../src/send";
 import { withState } from "../src/state";
 
@@ -31,7 +31,7 @@ withState((s) => {
 const fake = () => {
   const sent: [string, string][] = [];
   const panes = [{ id: "7", title: "w1 · claude", tab: "w1", exited: false }];
-  const mux = { ...zellijMux(() => ({ ok: false, stdout: "" })), listPanes: () => panes, sendText: (id: string, text: string) => sent.push([id, text]) > 0 };
+  const mux = { ...tmuxMux(() => ({ ok: false, stdout: "" })), listPanes: () => panes, sendText: (id: string, text: string) => sent.push([id, text]) > 0 };
 
   return { sent, mux };
 };
@@ -55,16 +55,6 @@ describe("send", () => {
 });
 
 describe("sendText", () => {
-  test("zellij pastes the text after -- and then presses Enter in that pane", () => {
-    const calls: string[][] = [];
-    const mux = zellijMux((cmd) => (calls.push(cmd), { ok: true, stdout: "" }));
-    expect(mux.sendText("7", "-x hello")).toBe(true);
-    expect(calls.map((c) => c.slice(2))).toEqual([
-      ["paste", "--pane-id", "terminal_7", "--", "-x hello"],
-      ["send-keys", "--pane-id", "terminal_7", "Enter"],
-    ]);
-  });
-
   test("tmux types the text literally after -- and then presses Enter", () => {
     const calls: string[][] = [];
     const mux = tmuxMux((cmd) => (calls.push(cmd), { ok: true, stdout: "" }), { session: "s", env: {} });

@@ -2,22 +2,18 @@ import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { leaderKey, SIDEBAR_WIDTH, sidebarWidth } from "./config";
-import type { MuxKind } from "./mux";
 import { ORCHESTRATION_TABS, type OrchestrationTab } from "./orchestration";
 import { sessionName, worktreePath, wsDir } from "./paths";
 import { agentOf, readState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { DEFAULT_LEADER } from "./leader";
 import { layoutScript, tmuxConf } from "./tmux-layout";
-import { frameEdges } from "./frame";
-import type { PaneKind } from "./top";
 import { errorMessage } from "./util";
 
 export { SIDEBAR_WIDTH };
 
 /** Rows the top panel takes: the frame's two borders, a row per PR (one is typical) and the row of launchers. */
 export const TOP_ROWS = 5;
-const q = (s: string) => JSON.stringify(s); // JSON strings are valid KDL strings
 
 export interface LayoutOptions {
   /** Workspaces whose agent should resume its last conversation (`claude --continue`). */
@@ -46,15 +42,12 @@ export interface PaneSpec {
   command: string[];
   /** Columns (the sidebar) or rows (the top panel); the pane shares the rest equally when unset. */
   size?: number;
-  borderless?: boolean;
-  /** Close the pane when its command exits (a frame edge goes with the pane it frames). */
-  closeOnExit?: boolean;
-  /** Draw a rounded, titled frame around this pane, as the Workspaces pane has: four thin edge panes beside it. */
-  frame?: { ws: string; kind: PaneKind; self: string[] };
+  /** Show the pane's title in a rounded border above it, as the Workspaces pane has. */
+  frame?: boolean;
 }
 
 /**
- * A tab as data, so each multiplexer backend renders it its own way: the sidebar down the left, and beside it
+ * A tab as data, so the multiplexer backend renders it: the sidebar down the left, and beside it
  * the optional top panel over the main pane (the agent, or an orchestration tab's own pane).
  */
 export interface TabSpec {
@@ -80,9 +73,9 @@ export function workspaceTabSpec(ws: string, self: string[], opts: TabOptions = 
   return {
     name: ws,
     focus: opts.focus ?? false,
-    sidebar: { name: "sidebar", cwd: wsDir(ws), command: [...self, "sidebar", "--ws", ws], size: width, borderless: true },
-    top: { name: "top", cwd: wsDir(ws), command: [...self, "top", "--ws", ws], size: TOP_ROWS, borderless: true },
-    main: { name: `${ws} · claude`, cwd: opts.agentCwd ?? wsDir(ws), command: [...self, "claude", ws, ...extra], borderless: true, frame: { ws, kind: "claude", self } },
+    sidebar: { name: "sidebar", cwd: wsDir(ws), command: [...self, "sidebar", "--ws", ws], size: width },
+    top: { name: "top", cwd: wsDir(ws), command: [...self, "top", "--ws", ws], size: TOP_ROWS },
+    main: { name: `${ws} · claude`, cwd: opts.agentCwd ?? wsDir(ws), command: [...self, "claude", ws, ...extra], frame: true },
     side: diffSideSpec(ws, self),
   };
 }
@@ -92,16 +85,8 @@ export const diffSideSpec = (ws: string, self: string[]): PaneSpec => ({
   name: `${ws} · diff`,
   cwd: wsDir(ws),
   command: [...self, "diff", "--ws", ws, "--follow"],
-  borderless: true,
-  frame: { ws, kind: "diff", self },
+  frame: true,
 });
-
-/** `t` without its diff column: zellij drops a session tab too wide for the terminal's size at session start. */
-export function withoutSide(t: TabSpec): TabSpec {
-  const { side: _side, ...rest } = t;
-
-  return rest;
-}
 
 /** An orchestration tab: the sidebar down the left, Claude in the tab's folder filling the rest. No top panel. */
 export function orchestrationTabSpec(t: OrchestrationTab, self: string[], opts: Omit<TabOptions, "prompt"> = {}): TabSpec {
@@ -116,73 +101,17 @@ export function orchestrationTabSpec(t: OrchestrationTab, self: string[], opts: 
 
   // the agent is a full-screen program we cannot draw in; the tab's own panes (`@prs`, `@perf`...) frame themselves
   if (!t.pane) {
-    main.borderless = true;
-    main.frame = { ws: t.tab, kind: "claude", self };
+    main.frame = true;
   }
 
   return {
     name: t.tab,
     focus: opts.focus ?? false,
-    sidebar: { name: "sidebar", cwd: dir, command: [...self, "sidebar", "--ws", t.tab], size: width, borderless: true },
+    sidebar: { name: "sidebar", cwd: dir, command: [...self, "sidebar", "--ws", t.tab], size: width },
     main,
   };
 }
 
-
-const kdlPane = (p: PaneSpec, indent: string, focus = false): string => {
-  const [cmd, ...args] = p.command;
-
-  return `${indent}pane name=${q(p.name)} command=${q(cmd!)} cwd=${q(p.cwd)}${p.size === undefined ? "" : ` size=${p.size}`}${p.borderless ? " borderless=true" : ""}${p.closeOnExit ? " close_on_exit=true" : ""}${focus ? " focus=true" : ""} {
-${indent}  args ${args.map(q).join(" ")}
-${indent}}`;
-};
-
-/** A pane, inside its four frame edges when it has a frame: the top over [left, pane, right] over the bottom. */
-const kdlFramed = (p: PaneSpec, indent: string): string => {
-  if (!p.frame) return kdlPane(p, indent);
-  const e = frameEdges(p);
-  const inner = `${indent}  `;
-
-  return `${indent}pane split_direction="horizontal" {
-${kdlPane(e.top, inner)}
-${inner}pane split_direction="vertical" {
-${kdlPane(e.left, `${inner}  `)}
-${kdlPane(p, `${inner}  `)}
-${kdlPane(e.right, `${inner}  `)}
-${inner}}
-${kdlPane(e.bottom, inner)}
-${indent}}`;
-};
-
-/** A tab spec as a zellij `tab` node. */
-export function specKdl(t: TabSpec): string {
-  const agent = (indent: string) =>
-    t.side
-      ? `${indent}pane split_direction="vertical" {
-${kdlFramed(t.main, `${indent}  `)}
-${kdlFramed(t.side, `${indent}  `)}
-${indent}}`
-      : kdlFramed(t.main, indent);
-
-  const main = t.top
-    ? `      pane split_direction="horizontal" {
-${kdlPane(t.top, "        ")}
-${agent("        ")}
-      }`
-    : agent("      ");
-
-  return `  tab name=${q(t.name)}${t.focus ? " focus=true" : ""} {
-    pane split_direction="vertical" {
-${kdlPane(t.sidebar, "      ", true)}
-${main}
-    }
-  }`;
-}
-
-export const tabKdl = (ws: string, self: string[], opts: TabOptions = {}): string => specKdl(workspaceTabSpec(ws, self, opts));
-
-export const orchestrationTabKdl = (t: OrchestrationTab, self: string[], opts: Omit<TabOptions, "prompt"> = {}): string =>
-  specKdl(orchestrationTabSpec(t, self, opts));
 
 /** The tabs of a fresh session in order: the orchestration tabs, then one per workspace. The first has focus. */
 export function layoutSpecs(workspaces: string[], self: string[], opts: LayoutOptions = {}): TabSpec[] {
@@ -205,33 +134,6 @@ export function layoutSpecs(workspaces: string[], self: string[], opts: LayoutOp
   ];
 }
 
-/**
- * Zellij layout: the orchestration tabs (`orchestrationTabKdl`), then one tab per workspace (`tabKdl`) without its
- * diff column. The first tab has focus. A pure function of its arguments, so regenerating it is idempotent.
- */
-export function layoutKdl(workspaces: string[], self: string[], opts: LayoutOptions = {}): string {
-  return `layout {
-${layoutSpecs(workspaces, self, opts).map(withoutSide).map(specKdl).join("\n")}
-}
-`;
-}
-
-/** A layout holding just `ws`'s tab, for `zellij action new-tab --layout`. */
-export function newTabKdl(ws: string, self: string[], opts: TabOptions = {}): string {
-  return `layout {
-${tabKdl(ws, self, opts)}
-}
-`;
-}
-
-/** A layout holding just orchestration tab `t`, for reopening it with `zellij action new-tab --layout`. */
-export function newOrchestrationTabKdl(t: OrchestrationTab, self: string[], opts: Omit<TabOptions, "prompt" | "resume"> = {}): string {
-  return `layout {
-${orchestrationTabKdl(t, self, { ...opts, focus: true })}
-}
-`;
-}
-
 /** The configured leader; a bad `[keys] leader` warns and falls back to the default, so it never stops the session from starting. */
 function leaderOrDefault() {
   try {
@@ -242,16 +144,6 @@ function leaderOrDefault() {
     return DEFAULT_LEADER;
   }
 }
-
-/** Zellij's config dir: `$ZELLIJ_CONFIG_DIR`, else `$XDG_CONFIG_HOME/zellij`, else `~/.config/zellij`. */
-export function zellijConfigDir(env: Record<string, string | undefined> = process.env, home = homedir()): string {
-  if (env.ZELLIJ_CONFIG_DIR) return env.ZELLIJ_CONFIG_DIR;
-
-  return join(env.XDG_CONFIG_HOME || join(home, ".config"), "zellij");
-}
-
-/** A layout file here replaces the generated one. */
-export const userLayoutPath = (configDir = zellijConfigDir()) => join(configDir, "layouts", "overbridge.kdl");
 
 /**
  * The directory Claude keeps transcripts in for sessions started in `dir`: under `$CLAUDE_CONFIG_DIR` when it is
@@ -302,7 +194,7 @@ export const canResume = (ws: string, home?: string) => {
 
 /**
  * Workspaces and orchestration tabs with a Claude transcript to resume. Reads the disk, so callers pass the
- * result to `layoutKdl`.
+ * result to `layoutSpecs`.
  */
 export function resumable(workspaces: string[], home?: string, agentDirs: Readonly<Record<string, string>> = {}, agyWorkspaces: ReadonlySet<string> = new Set()): Set<string> {
   return new Set([
@@ -312,21 +204,18 @@ export function resumable(workspaces: string[], home?: string, agentDirs: Readon
   ]);
 }
 
-/** `text` is KDL for zellij and a command script for tmux; tmux also gets the server `conf` it starts with. */
-export type LayoutChoice = { source: "user"; path: string } | { source: "generated"; text: string; conf?: string };
+/** The generated tmux command script `up` sources, and the server `conf` it starts with. */
+export interface LayoutChoice {
+  text: string;
+  conf: string;
+}
 
-/**
- * The layout `up` would use. Zellij: the user's file when it exists, else the generated KDL. Tmux has no layout
- * file, so it is always the generated script.
- */
-export function chooseLayout(workspaces: string[], self: string[], kind: MuxKind = "zellij", session = sessionName(), userPath = userLayoutPath()): LayoutChoice {
-  if (kind === "zellij" && existsSync(userPath)) return { source: "user", path: userPath };
+/** The layout `up` would use: always the generated script, since tmux has no layout file. */
+export function chooseLayout(workspaces: string[], self: string[], session = sessionName()): LayoutChoice {
   const agentDirs = Object.fromEntries(workspaces.map((ws) => [ws, agentDirOf(ws)]));
   const state = readState();
   const agyWorkspaces = new Set(workspaces.filter((ws) => agentOf(state.workspaces[ws]) === AgentKind.Agy));
   const opts = { resume: resumable(workspaces, undefined, agentDirs, agyWorkspaces), sidebarWidth: sidebarWidth(), agentDirs };
 
-  return kind === "tmux"
-    ? { source: "generated", text: layoutScript(session, layoutSpecs(workspaces, self, opts)), conf: tmuxConf(self, leaderOrDefault()) }
-    : { source: "generated", text: layoutKdl(workspaces, self, opts) };
+  return { text: layoutScript(session, layoutSpecs(workspaces, self, opts)), conf: tmuxConf(self, leaderOrDefault()) };
 }

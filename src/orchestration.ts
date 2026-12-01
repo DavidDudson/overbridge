@@ -5,7 +5,7 @@ import { root } from "./paths";
  * `@`, which `NAME_RE` rejects, so they never clash with a workspace's tab, agent state or sidebar file.
  */
 export interface OrchestrationTab {
-  /** The zellij tab name, also the key for its agent state and sidebar pane. */
+  /** The tmux tab name, also the key for its agent state and sidebar pane. */
   tab: string;
   /** What the sidebar shows. */
   label: string;

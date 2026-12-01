@@ -13,7 +13,7 @@ import { shellInvocation } from "./shell";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
 import { PanelExit, type PanelOptions, topPanel } from "./top-run";
 import { errorMessage, exec } from "./util";
-import { createPainter, isFocused, readView } from "./zellij-view";
+import { createPainter, isFocused, readView } from "./mux-view";
 
 /** `overbridge explore shell <repo>`: the user's shell in the explore checkout, inside the repo's dev shell when it has one. */
 export function exploreShell(repo: string) {

@@ -32,7 +32,7 @@ export const flatLine = (text: string): string => text.replace(/[\x00-\x1f\x7f]+
 export function typeInto(ws: string, text: string, mux: Mux = defaultMux()) {
   const pane = findPane(mux.listPanes(), ws, "claude");
 
-  if (!pane) fail(`${ws} has no running agent pane in this ${mux.kind} session; open its tab with \`overbridge tab ${ws}\``);
+  if (!pane) fail(`${ws} has no running agent pane in this tmux session; open its tab with \`overbridge tab ${ws}\``);
 
-  if (!mux.sendText(pane.id, flatLine(text))) fail(`could not type into ${ws}'s agent pane (${pane.id}); ${mux.kind} refused the input`);
+  if (!mux.sendText(pane.id, flatLine(text))) fail(`could not type into ${ws}'s agent pane (${pane.id}); tmux refused the input`);
 }

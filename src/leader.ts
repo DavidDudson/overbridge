@@ -4,7 +4,7 @@ import { shellQuote } from "./util";
 /**
  * The leader chord: one key the multiplexer takes from the focused pane (so Claude, which owns the keyboard, never
  * sees it), then a button key of the top panel. `overbridge top press <key>` does the rest. Pure: it renders
- * the tmux bindings and the zellij keybinds block for a leader.
+ * the tmux bindings for a leader.
  *
  * The leader is `[keys] leader` in repos.toml: `ctrl-space`, `alt-space`, `ctrl-`/`alt-` and a free letter, or `off`.
  */
@@ -45,9 +45,6 @@ export function parseLeader(text: string): Leader | undefined {
 /** tmux's name for the leader: `C-Space`, `M-x`. */
 export const tmuxKey = (l: Leader): string => `${l.mod === "ctrl" ? "C" : "M"}-${l.key === "space" ? "Space" : l.key}`;
 
-/** zellij's name for the leader: `Ctrl Space`, `Alt x`. */
-export const zellijKey = (l: Leader): string => `${l.mod === "ctrl" ? "Ctrl" : "Alt"} ${l.key === "space" ? "Space" : l.key}`;
-
 const TABLE = "overbridge";
 
 const quote = (s: string) => `"${s.replace(/[\\"$`]/g, "\\$&")}"`;
@@ -57,27 +54,4 @@ export function tmuxLeaderLines(self: string[], leader: Leader): string[] {
   const cmd = self.map(shellQuote).join(" ");
 
   return [`bind -n ${tmuxKey(leader)} switch-client -T ${TABLE}`, ...PRESS_KEYS.map((k) => `bind -T ${TABLE} ${k} run-shell -b ${quote(`${cmd} top press ${k}`)}`)];
-}
-
-/**
- * The zellij keybinds block for `leader`, to merge into `config.kdl`. Zellij has no user-defined modes, so the chord
- * borrows the built-in `tmux` mode with its defaults cleared; only Esc or a press key leaves it. Each press runs
- * `overbridge top press` in a floating pane that closes at once.
- */
-export function zellijKeybinds(self: string[], leader: Leader): string {
-  const run = (k: string) => `Run ${self.map(quote).join(" ")} "top" "press" "${k}" { close_on_exit true; floating true; }`;
-  const binds = PRESS_KEYS.map((k) => `        bind ${quote(k)} { ${run(k)}; SwitchToMode "normal"; }`);
-
-  return [
-    "keybinds {",
-    '    shared_except "locked" {',
-    `        bind ${quote(zellijKey(leader))} { SwitchToMode "tmux"; }`,
-    "    }",
-    "    tmux clear-defaults=true {",
-    '        bind "Esc" { SwitchToMode "normal"; }',
-    ...binds,
-    "    }",
-    "}",
-    "",
-  ].join("\n");
 }

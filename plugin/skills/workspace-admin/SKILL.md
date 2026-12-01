@@ -1,6 +1,6 @@
 ---
 name: workspace-admin
-description: Set up and manage overbridge workspaces from outside a workspace — register repos, create/remove workspaces, add repos to a workspace, launch the zellij session, install Claude Code mods. Use when the user says "add repo X to overbridge", "install a mod", "new workspace", "spin up a workspace for …", "remove ws3", "launch workspaces", or asks how the overbridge tool works. Not for workspace-bound sessions (the guard blocks admin commands there).
+description: Set up and manage overbridge workspaces from outside a workspace — register repos, create/remove workspaces, add repos to a workspace, launch the tmux session, install Claude Code mods. Use when the user says "add repo X to overbridge", "install a mod", "new workspace", "spin up a workspace for …", "remove ws3", "launch workspaces", or asks how the overbridge tool works. Not for workspace-bound sessions (the guard blocks admin commands there).
 ---
 
 # Managing overbridge workspaces
@@ -11,7 +11,7 @@ Layout under `$OVERBRIDGE_ROOT` (default `~/workspaces`):
 repos.toml          # registry: [repos.<name>] url = "...", default_branch = "..." (optional)
 .bare/<repo>.git    # bare clones, fetched not re-cloned
 .overbridge/state.json   # claims (ws → repo → branch/pr); edit only via overbridge commands
-.overbridge/layout.kdl   # generated zellij layout (a layouts/overbridge.kdl in the zellij config dir replaces it)
+.overbridge/layout.tmux  # generated tmux layout script
 .overbridge/agent/       # per-workspace agent state written by the hook, read by the sidebar
 <ws>/<repo>/        # git worktree per repo per workspace
 <ws>/<repo>/overbridge.yml  # per-repo config: work items, apps, check commands, review, ide
@@ -64,14 +64,14 @@ overbridge frozen                                 # the @frozen tab's pane: list
 overbridge explore [sync <repo>|shell <repo>]     # the @explore tab's pane: pick a repo, run its apps and editor on a default-branch checkout; sync fast-forwards it when clean
 overbridge status --all
 
-overbridge spinup                                 # rebuild the zellij session over existing workspaces
+overbridge spinup                                 # rebuild the tmux session over existing workspaces
                                           # (creates an empty 'scratch' one if there are none; kills running panes)
-overbridge up [--fresh]                           # zellij session "workspaces": the @root tab (Claude in the
+overbridge up [--fresh]                           # tmux session "workspaces": the @root tab (Claude in the
                                           # root, guarded to coordinate only), then one tab per workspace with a sidebar,
                                           # a top panel, and the agent
 overbridge up <name>                              # inside the session: open (or show) one workspace's tab, same as `overbridge tab <name>`
-overbridge layout                                 # print the layout `up` would use (stderr says where from); a tmux script under OVERBRIDGE_MUX=tmux
-overbridge claude <name|@root>                    # run a bound Claude, or the root Claude, outside zellij
+overbridge layout                                 # print the layout `up` would use (a tmux script)
+overbridge claude <name|@root>                    # run a bound Claude, or the root Claude, outside tmux
 
 overbridge mods install <git-url|path> [--name x] # clone or link a Claude Code mod into the mods folder (root-only mods-dir in
                                           # config.yml, else mods in $CLAUDE_CONFIG_DIR or ~/.claude); runs claude plugin

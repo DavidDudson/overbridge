@@ -1,6 +1,5 @@
 import { Action, keyOf } from "./keys";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { userLayoutPath } from "./layout";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { readPhase } from "./task-status";
 import { type BarCell, barCells, barText, groupReached, type Progress, StageGroup, workspaceProgress } from "./progress";
@@ -47,7 +46,7 @@ import { cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCache, readTopCacheChec
 import { defaultMux, type Mux } from "./mux";
 import { focusClaude } from "./panes";
 import { currentTab, tabOrder } from "./tab";
-import { createPainter, isFocused, readView, shouldPoll } from "./zellij-view";
+import { createPainter, isFocused, readView, shouldPoll } from "./mux-view";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 
@@ -98,7 +97,7 @@ export const Section = { Orchestration: "orchestration", Workspaces: "workspaces
 export type Section = (typeof Section)[keyof typeof Section];
 
 export interface Entry {
-  /** The zellij tab name: a workspace, or an orchestration tab such as `@root`. */
+  /** The tmux tab name: a workspace, or an orchestration tab such as `@root`. */
   tab: string;
   section: Section;
   /** Agent state glyph. */
@@ -813,7 +812,7 @@ export function inFlightCleanups(state: State = readState(), now = Date.now()): 
 export const shouldKeepAgent = (w: WorkspaceState | undefined, endedForGood: boolean, focused: boolean): boolean =>
   w !== undefined && !w.removing && !isIceboxed(w) && !endedForGood && focused;
 
-/** What the sidebar reads on every poll. Injectable so a throwing reader can be tested without zellij, git or files. */
+/** What the sidebar reads on every poll. Injectable so a throwing reader can be tested without tmux, git or files. */
 export interface SidebarReaders {
   tabOrder: () => string[];
   /** Reopen a closed orchestration tab (a no-op under a user layout). */
@@ -1332,9 +1331,8 @@ export async function sidebar(wsOpt?: string) {
 
   // Read once at start, so a pane left running across an upgrade shows the version it runs.
   const version = overbridgeVersion();
-  const userLayout = existsSync(userLayoutPath());
-  // a user layout decides its own panes, and an orchestration tab has no diff column
-  let diffSeeded = userLayout || orchestrationTab(self) !== undefined;
+  // an orchestration tab has no diff column
+  let diffSeeded = orchestrationTab(self) !== undefined;
   // a bad `[sidebar] layout` must not close the pane before it can say so: fall back and show the message in the footer
   let layoutSetting: SidebarLayout = "auto";
   let startFault: string | undefined;
@@ -1347,8 +1345,7 @@ export async function sidebar(wsOpt?: string) {
 
   const readers: SidebarReaders = {
     tabOrder: () => readView().order,
-    // a user layout decides its own tabs, so only the generated one gets its orchestration tabs back
-    keepOrchestration: (order) => { if (!userLayout) ensureOrchestrationTabs(order); },
+    keepOrchestration: (order) => ensureOrchestrationTabs(order),
     // only on the tab being looked at: opening a pane focuses it, and whoever closed Claude's pane is there
     keepAgent: orchestrationTab(self)
       ? undefined

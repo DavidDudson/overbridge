@@ -7,7 +7,7 @@ import { historyStore } from "./history";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN, stripControl } from "./term";
 import { errorMessage } from "./util";
-import { createPainter } from "./zellij-view";
+import { createPainter } from "./mux-view";
 
 const POLL_MS = 1_000;
 

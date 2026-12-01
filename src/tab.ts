@@ -22,7 +22,7 @@ export const tabRetry = { delaysMs: [250, 500], sleep: (ms: number) => Bun.sleep
  */
 export function openTab(ws: string, prompt?: string, focus: TabFocus = TabFocus.Background, mux: Mux = defaultMux(), resume = false): MuxResult {
   if (!mux.inSession()) {
-    log(`${ws} has no tab outside ${mux.kind}; run \`overbridge up\` to open it`);
+    log(`${ws} has no tab outside tmux; run \`overbridge up\` to open it`);
 
     return { ok: true };
   }

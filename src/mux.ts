@@ -1,6 +1,5 @@
-import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { specKdl, type TabSpec } from "./layout";
+import type { TabSpec } from "./layout";
 import { type PaneBox, planWidths } from "./pane-widths";
 import { metaDir, sessionName as configuredSession } from "./paths";
 import { tabFill, tabOpen } from "./tmux-layout";
@@ -8,10 +7,6 @@ import { run, shellQuote } from "./util";
 
 /** Runs one multiplexer command; tests pass a fake to see the calls without a session. */
 export type MuxExec = (cmd: string[]) => { ok: boolean; stdout: string; stderr?: string };
-
-export const MuxKind = { Zellij: "zellij", Tmux: "tmux" } as const;
-
-export type MuxKind = (typeof MuxKind)[keyof typeof MuxKind];
 
 /** A pane as the multiplexer lists it. `id` is what `focusPane` and `closePane` take back. */
 export interface MuxPane {
@@ -34,7 +29,7 @@ export interface NewPane {
   command: string[];
   /** Close the pane when its command exits (tmux always does). */
   closeOnExit: boolean;
-  /** Open as an overlay on top of the tab (zellij floating pane, tmux popup) instead of a split. */
+  /** Open as an overlay on top of the tab (a tmux popup) instead of a split. */
   floating?: boolean;
 }
 
@@ -58,7 +53,6 @@ export interface MuxResult {
  * quoting and parsing, so no other module knows a multiplexer's command line or its output format.
  */
 export interface Mux {
-  readonly kind: MuxKind;
   /** Whether this process runs inside the multiplexer's session. */
   inSession(): boolean;
   /** The session's name, so two sessions never share a history. */
@@ -98,18 +92,6 @@ export interface Mux {
   createCommand(name: string, layout: string): string[];
 }
 
-/**
- * Whether `zellij list-sessions --no-formatting` lists `name` as running. A session it can resurrect says `EXITED`
- * after its name, so the marker is read only after the name.
- */
-export function zellijListsRunning(output: string, name: string): boolean {
-  return output.split("\n").some((l) => {
-    const [first, ...rest] = l.split(" ");
-
-    return first === name && !rest.join(" ").includes("EXITED");
-  });
-}
-
 /** `run`, but a missing binary reads as a failed call, the same as running outside a session. */
 export const safeExec: MuxExec = (cmd) => {
   try {
@@ -130,136 +112,6 @@ const settle = () => {
 
 const lines = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean);
 const result = (r: { ok: boolean; stdout: string; stderr?: string }): MuxResult => (r.ok ? { ok: true } : { ok: false, error: r.stderr || r.stdout });
-
-export interface ZellijOptions {
-  /** Reach the session by name, for a caller outside it (a window-manager key has no `$ZELLIJ`). */
-  session?: string;
-  env?: Record<string, string | undefined>;
-  metaDir?: () => string;
-}
-
-/** One pane of `zellij action list-panes --json`. */
-type ZellijPaneJson = { id: number; is_plugin?: boolean; title?: string; tab_name?: string; exited?: boolean };
-
-/** The zellij backend: `zellij action ...`, text output parsed with regexes. */
-export function zellijMux(exec: MuxExec = safeExec, opts: ZellijOptions = {}): Mux {
-  const env = opts.env ?? process.env;
-  const meta = opts.metaDir ?? metaDir;
-  const actIn = (session: string | undefined, args: string[]) => exec(session === undefined ? ["zellij", "action", ...args] : ["zellij", "--session", session, "action", ...args]);
-
-  // "There is no active session!" can be a transient miss (a busy server) while this pane's own session is alive,
-  // so ask for that session by name before giving up
-  const act = (...args: string[]) => {
-    const r = actIn(opts.session, args);
-    const ownSession = env.ZELLIJ_SESSION_NAME;
-
-    if (r.ok || opts.session !== undefined || !ownSession || !/no active session/i.test(`${r.stderr ?? ""}${r.stdout}`)) return r;
-    // a stale name fails differently; report the first error, the one that says what went wrong
-    const byName = actIn(ownSession, args);
-
-    return byName.ok ? byName : r;
-  };
-
-  const target = (id: string) => `terminal_${id}`;
-
-  const tabs = () => {
-    const r = act("query-tab-names");
-
-    return r.ok ? lines(r.stdout) : [];
-  };
-
-  const currentTab = () => {
-    const r = act("current-tab-info");
-
-    return r.ok ? /^name: (.+)$/m.exec(r.stdout)?.[1]?.trim() : undefined;
-  };
-
-  return {
-    kind: MuxKind.Zellij,
-    inSession: () => !!env.ZELLIJ,
-    sessionName: () => env.ZELLIJ_SESSION_NAME || "default",
-    ownPaneId: () => env.ZELLIJ_PANE_ID,
-    tabs,
-    currentTab,
-    goToTab(name, pane) {
-      const r = result(act("go-to-tab-name", name));
-
-      // focusing a pane that already has focus exits 2, which is fine here
-      if (r.ok && pane !== undefined) act("focus-pane-id", target(pane));
-
-      return r;
-    },
-    openTab(spec, focus) {
-      const dir = join(meta(), "tabs");
-      mkdirSync(dir, { recursive: true });
-      const file = join(dir, `${spec.name}.kdl`);
-      writeFileSync(file, `layout {\n${specKdl({ ...spec, focus: true })}\n}\n`);
-      const back = focus === TabFocus.Background ? currentTab() : undefined;
-      const r = act("new-tab", "--layout", file, "--name", spec.name);
-
-      if (!r.ok) return result(r);
-
-      // new-tab always focuses the tab it makes, so go back to the pane you left
-      if (back !== undefined) act("go-to-tab-name", back);
-
-      return { ok: true };
-    },
-    closeTab(name) {
-      const id = act("list-tabs").stdout.split("\n").flatMap((line) => {
-        const m = /^\s*(\d+)\s+\d+\s+(.+?)\s*$/.exec(line);
-
-        return m && m[2] === name ? [m[1]!] : [];
-      })[0];
-
-      return id !== undefined && act("close-tab-by-id", id).ok;
-    },
-    moveTab(name, index) {
-      const at = tabs().indexOf(name);
-      Array.from({ length: Math.max(0, at - index) }).forEach(() => act("move-tab", "left"));
-    },
-    listPanes() {
-      const r = act("list-panes", "--json");
-
-      try {
-        const panes: ZellijPaneJson[] = r.ok ? JSON.parse(r.stdout) : [];
-
-        return panes.flatMap((p) => (p.is_plugin ? [] : [{ id: String(p.id), title: p.title ?? "", tab: p.tab_name ?? "", exited: p.exited === true }]));
-      } catch {
-        return [];
-      }
-    },
-    // focusing a pane that already has focus exits 2, which callers treat as success
-    focusPane: (id) => act("focus-pane-id", target(id)).ok,
-    closePane: (id) => act("close-pane", "--pane-id", target(id)).ok,
-    resizePane: (id, change) => act("resize", change === PaneResize.Grow ? "increase" : "decrease", "down", "--pane-id", target(id)).ok,
-    // zellij sizes its layout panes itself (`size=` in the KDL) and has no resize-by-width action
-    fitWidths() {},
-    sendText: (id, text) => act("paste", "--pane-id", target(id), "--", text).ok && settle() && act("send-keys", "--pane-id", target(id), "Enter").ok,
-    newPane(req) {
-      // a floating pane has no side to open on, and zellij rejects --direction together with --floating
-      if (!req.floating) act("focus-pane-id", target(req.anchor));
-      const args = ["new-pane", ...(req.floating ? ["--floating"] : ["--direction", req.direction]), "--name", req.title, "--cwd", req.cwd];
-
-      if (req.closeOnExit) args.push("--close-on-exit");
-
-      if (req.command.length) args.push("--", ...req.command);
-
-      return act(...args).ok;
-    },
-    sessionExists: (name) => lines(exec(["zellij", "list-sessions", "--short", "--no-formatting"]).stdout).includes(name),
-    sessionRunning(name) {
-      const r = exec(["zellij", "list-sessions", "--no-formatting"]);
-
-      return r.ok ? zellijListsRunning(r.stdout, name) : undefined;
-    },
-    killSession(name) {
-      exec(["zellij", "kill-session", name]);
-      exec(["zellij", "delete-session", "--force", name]);
-    },
-    attachCommand: (name) => ["zellij", "attach", name],
-    createCommand: (name, layout) => ["zellij", "--session", name, "--new-session-with-layout", layout],
-  };
-}
 
 /** Between the fields of one `-F` row; pane titles contain spaces and dots, so a space would not do. */
 const SEP = "|||";
@@ -287,7 +139,6 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
   const windowId = (name: string) => windows().find((w) => w.name === name)?.id;
 
   return {
-    kind: MuxKind.Tmux,
     inSession: () => !!env.TMUX,
     sessionName: () => session,
     ownPaneId: () => env.TMUX_PANE,
@@ -389,31 +240,16 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
   };
 }
 
-/** Which multiplexer this process uses: the one it runs inside, else `$OVERBRIDGE_MUX`, else zellij. */
-export function muxKind(env: Record<string, string | undefined> = process.env): MuxKind {
-  if (env.TMUX) return MuxKind.Tmux;
-
-  if (env.ZELLIJ) return MuxKind.Zellij;
-
-  return env.OVERBRIDGE_MUX === MuxKind.Tmux ? MuxKind.Tmux : MuxKind.Zellij;
-}
-
 /** Where `up` writes the tmux config for the server it starts. */
 export const tmuxConfPath = () => join(metaDir(), "tmux.conf");
 
-/** Where `up` writes the generated layout: the script for tmux, KDL for zellij. */
-export const layoutPath = (kind: MuxKind) => join(metaDir(), kind === MuxKind.Tmux ? "layout.tmux" : "layout.kdl");
+/** Where `up` writes the generated layout script. */
+export const layoutPath = () => join(metaDir(), "layout.tmux");
 
 /**
  * The multiplexer for this process. Outside its session (a window-manager key) it reaches the session by name,
  * so `overbridge go` works from anywhere.
  */
 export function defaultMux(env: Record<string, string | undefined> = process.env, exec: MuxExec = safeExec): Mux {
-  if (muxKind(env) === MuxKind.Tmux) return tmuxMux(exec, { env, conf: tmuxConfPath });
-
-  const opts: ZellijOptions = { env };
-
-  if (!env.ZELLIJ) opts.session = configuredSession();
-
-  return zellijMux(exec, opts);
+  return tmuxMux(exec, { env, conf: tmuxConfPath });
 }

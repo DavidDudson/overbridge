@@ -6,7 +6,7 @@ import { launchFromFlags } from "../src/agent-launch";
 import { RELAUNCH_SIGNAL, relaunchRequestPath, SessionMode, takeRelaunchRequest } from "../src/agent-supervisor";
 import { AgentKind } from "../src/agent-kind";
 import type { AgentState } from "../src/agent-state";
-import { zellijMux } from "../src/mux";
+import { tmuxMux } from "../src/mux";
 import { type Caller, currentCaller, relaunch, type RelaunchDeps, type RelaunchOptions, switchModel } from "../src/relaunch";
 import { readState, withState, type WorkspaceState } from "../src/state";
 import type { RunResult } from "../src/util";
@@ -37,23 +37,23 @@ interface Fake {
   signals: [number, string][];
   opened: [string, string, SessionMode][];
   verified: string[];
-  zellij: string[][];
+  tmux: string[][];
 }
 
 function fake(o: { launcher?: boolean; caller?: Caller; state?: AgentState; tabs?: string; signalFails?: boolean } = {}): Fake {
   const signals: Fake["signals"] = [];
   const opened: Fake["opened"] = [];
   const verified: string[] = [];
-  const zellij: Fake["zellij"] = [];
+  const tmux: Fake["tmux"] = [];
 
   const deps: RelaunchDeps = {
-    mux: zellijMux(
+    mux: tmuxMux(
       (cmd) => {
-        zellij.push(cmd);
+        tmux.push(cmd);
 
-        return cmd[2] === "list-tabs" || cmd[2] === "query-tab-names" ? ok(o.tabs ?? "") : ok();
+        return cmd[1] === "list-windows" ? ok((o.tabs ?? "").split("\n").filter(Boolean).map((n, i) => `@${i}|||${n}`).join("\n")) : ok();
       },
-      { env: { ZELLIJ: "0" } },
+      { session: "s", env: { TMUX: "0" } },
     ),
     launcher: () => (o.launcher ? { pid: 100, child: 101 } : undefined),
     caller: () => o.caller ?? { agent: false, interactive: true },
@@ -69,7 +69,7 @@ function fake(o: { launcher?: boolean; caller?: Caller; state?: AgentState; tabs
     verify: (ws) => void verified.push(ws),
   };
 
-  return { deps, signals, opened, zellij, verified };
+  return { deps, signals, opened, tmux, verified };
 }
 
 const opts = (o: Partial<RelaunchOptions> = {}): RelaunchOptions => ({ launch: launchFromFlags({ noCodeMode: true, chrome: true }), session: SessionMode.Continue, ...o });
@@ -129,7 +129,7 @@ describe("relaunch", () => {
     addWorkspace("ws1");
     const f = fake({ caller: { ws: "ws1", agent: false, interactive: true }, tabs: "ws1" });
     expect(() => relaunch("ws1", opts(), f.deps)).toThrow("from another tab");
-    expect(f.zellij.some((c) => c.includes("close-tab-by-id") || c.includes("close-tab"))).toBe(false);
+    expect(f.tmux.some((c) => c.includes("kill-window"))).toBe(false);
   });
 
   test("an agent may set only the shorthands; the user may set env and agent arguments", () => {
@@ -172,7 +172,7 @@ describe("relaunch", () => {
     addWorkspace("ws1");
     const f = fake({ launcher: true, signalFails: true, caller: { ws: "ws1", agent: true, interactive: false }, tabs: "ws1" });
     expect(() => relaunch("ws1", opts(), f.deps)).toThrow("supervisor is gone");
-    expect(f.zellij.some((c) => c.some((w) => w.startsWith("close-tab")))).toBe(false);
+    expect(f.tmux.some((c) => c.includes("kill-window"))).toBe(false);
     expect(f.opened).toEqual([]);
     expect(existsSync(relaunchRequestPath("ws1"))).toBe(false);
   });

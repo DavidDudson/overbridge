@@ -15,10 +15,10 @@ const LOW = classTarget(DEFAULT_CLASSES, "low");
 const HIGH = classTarget(DEFAULT_CLASSES, "high");
 const NICES = classTargets(DEFAULT_CLASSES).map((t) => t.nice);
 
-/** A zellij server's panes and a workspace `ws`'s processes, as the comments on each line say. */
+/** A tmux server's panes and a workspace `ws`'s processes, as the comments on each line say. */
 const tree = (ws = "a"): EnvProc[] => [
   proc(1, 0, { comm: "launchd" }),
-  proc(10, 1, { comm: "zellij" }),
+  proc(10, 1, { comm: "tmux" }),
   proc(11, 10, { comm: "bun" }), // sidebar pane
   proc(12, 10, { comm: "bun" }), // `overbridge claude a` launcher
   proc(13, 12, { comm: "claude", env: ws }),

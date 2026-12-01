@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { agentStateFile, EndReason, sessionEndedForGood } from "../src/agent-state";
 import { createReaper } from "../src/auto-remove";
 import { CleanupCause, CleanupOutcome } from "../src/cleanup-log";
-import { zellijMux } from "../src/mux";
+import { tmuxMux } from "../src/mux";
 import { beginRemoval, finishRemoval, FINISH_FLAG, Landing, type RemovalDeps } from "../src/remove";
 import { cleanable, gitClean, taskWithoutCommits } from "../src/top";
 import { entries, entryLines } from "../src/sidebar";
@@ -13,7 +13,7 @@ import { isRemoving, readState, REMOVING_GRACE_MS, watchState, withState, type W
 import type { RunResult } from "../src/util";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
-const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "ZELLIJ", "ZELLIJ_CONFIG_DIR", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
+const ENV_KEYS = ["OVERBRIDGE_ROOT", "OVERBRIDGE_SELF", "OVERBRIDGE_NAME", "TMUX", "XDG_CACHE_HOME", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "GIT_CONFIG_GLOBAL"] as const;
 const saved = Object.fromEntries(ENV_KEYS.map((k) => [k, process.env[k]]));
 let tmp: string;
 let root: string;
@@ -32,23 +32,26 @@ const ob = (args: string[]) => sh([process.execPath, CLI, ...args], tmp);
 
 const ok = (stdout = ""): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
 
-/** Deps that record every zellij call and pretend to start a worker; `focused` is the tab zellij reports as current. */
+/** `id|||name` rows as `tmux list-windows` prints them. */
+const windows = (...tabs: [string, string][]) => tabs.map(([id, name]) => `${id}|||${name}`).join("\n");
+
+/** Deps that record every tmux call and pretend to start a worker; `focused` is the tab tmux reports as current. */
 function fakeDeps(listTabs: string, focused = "") {
   const calls: string[][] = [];
   const spawned: string[] = [];
 
   const deps: RemovalDeps = {
-    mux: zellijMux(
+    mux: tmuxMux(
       (cmd) => {
         calls.push(cmd);
 
-        if (cmd[2] === "list-tabs") {
+        if (cmd[1] === "list-windows") {
           return ok(listTabs);
         }
 
-        return cmd[2] === "current-tab-info" && focused ? ok(`name: ${focused}\n`) : ok();
+        return cmd[1] === "display-message" && focused ? ok(`${focused}\n`) : ok();
       },
-      { env: { ZELLIJ: "0" } },
+      { session: "s", env: { TMUX: "0" } },
     ),
     spawnWorker: (ws) => {
       spawned.push(ws);
@@ -82,8 +85,7 @@ beforeAll(() => {
     OVERBRIDGE_ROOT: root,
     OVERBRIDGE_SELF: `${process.execPath} ${CLI}`,
     OVERBRIDGE_NAME: "",
-    ZELLIJ: "",
-    ZELLIJ_CONFIG_DIR: join(tmp, "zellij-config"),
+    TMUX: "",
     XDG_CACHE_HOME: join(tmp, "cache"),
     GIT_AUTHOR_NAME: "t",
     GIT_AUTHOR_EMAIL: "t@t",
@@ -152,23 +154,23 @@ describe("beginRemoval", () => {
   test("marks the workspace, starts the worker, lands on the neighbour and closes the tab by id", () => {
     ob(["new", "b1", "-r", "app"]);
     ob(["new", "b2", "-r", "app"]);
-    const { deps, calls, spawned } = fakeDeps("TAB_ID  POSITION  NAME\n0  0  @root\n3  1  b1\n5  2  b2\n");
+    const { deps, calls, spawned } = fakeDeps(windows(["@0", "@root"], ["@3", "b1"], ["@5", "b2"]));
 
     expect(beginRemoval("b1", { deps })).toBeUndefined();
 
     expect(spawned).toEqual(["b1"]);
     expect(readState().workspaces.b1!.removing?.pid).toBe(process.pid);
     expect(entries().map((e) => e.tab)).not.toContain("b1");
-    expect(calls[0]).toEqual(["zellij", "action", "go-to-tab-name", "b2"]);
-    expect(calls.at(-1)).toEqual(["zellij", "action", "close-tab-by-id", "3"]);
+    expect(calls.find((c) => c[1] === "select-window")).toEqual(["tmux", "select-window", "-t", "@5"]);
+    expect(calls.at(-1)).toEqual(["tmux", "kill-window", "-t", "@3"]);
     expect(beginRemoval("b1", { deps })).toBe("b1 is already being removed");
   });
 
   test("lands on the tab the user came from when it is given", () => {
     ob(["new", "c1", "-r", "app"]);
-    const { deps, calls } = fakeDeps("");
+    const { deps, calls } = fakeDeps(windows(["@0", "@root"], ["@5", "b2"], ["@6", "c1"]));
     beginRemoval("c1", { deps, previous: "b2" });
-    expect(calls[0]).toEqual(["zellij", "action", "go-to-tab-name", "b2"]);
+    expect(calls.find((c) => c[1] === "select-window")).toEqual(["tmux", "select-window", "-t", "@5"]);
   });
 
   test("records what started the removal, for the cleanup log", () => {
@@ -188,7 +190,7 @@ describe("beginRemoval", () => {
     expect(readState().cleanups ?? []).toEqual([]);
   });
 
-  test("refuses an orchestration tab without touching zellij", () => {
+  test("refuses an orchestration tab without touching tmux", () => {
     const { deps, calls, spawned } = fakeDeps("");
     expect(beginRemoval("@root", { deps })).toContain("orchestration tab");
     expect(spawned).toEqual([]);
@@ -207,18 +209,18 @@ describe("beginRemoval", () => {
 
   test("Landing.IfFocused closes another tab without pulling the user off theirs", () => {
     ob(["new", "g1", "-r", "app"]);
-    const { deps, calls } = fakeDeps("TAB_ID  POSITION  NAME\n0  0  @root\n7  1  g1\n", "@root");
+    const { deps, calls } = fakeDeps(windows(["@0", "@root"], ["@7", "g1"]), "@root");
     expect(beginRemoval("g1", { deps, landing: Landing.IfFocused })).toBeUndefined();
-    expect(calls.some((c) => c[2] === "go-to-tab-name")).toBe(false);
-    expect(calls.at(-1)).toEqual(["zellij", "action", "close-tab-by-id", "7"]);
+    expect(calls.some((c) => c[1] === "select-window")).toBe(false);
+    expect(calls.at(-1)).toEqual(["tmux", "kill-window", "-t", "@7"]);
   });
 
   test("Landing.IfFocused still lands elsewhere when the removed tab has focus", () => {
     ob(["new", "g2", "-r", "app"]);
-    const { deps, calls } = fakeDeps("TAB_ID  POSITION  NAME\n0  0  @root\n8  1  g2\n", "g2");
+    const { deps, calls } = fakeDeps(windows(["@0", "@root"], ["@8", "g2"], ...entries().map((e, i): [string, string] => [`@${20 + i}`, e.tab])), "g2");
     expect(beginRemoval("g2", { deps, landing: Landing.IfFocused })).toBeUndefined();
-    expect(calls.some((c) => c[2] === "go-to-tab-name")).toBe(true);
-    expect(calls.at(-1)).toEqual(["zellij", "action", "close-tab-by-id", "8"]);
+    expect(calls.some((c) => c[1] === "select-window")).toBe(true);
+    expect(calls.at(-1)).toEqual(["tmux", "kill-window", "-t", "@8"]);
   });
 });
 
@@ -331,7 +333,7 @@ describe("a session closed on purpose", () => {
       return proc.pid;
     };
 
-    const deps: RemovalDeps = { mux: zellijMux(() => ok(), { env: {} }), spawnWorker: realSpawn };
+    const deps: RemovalDeps = { mux: tmuxMux(() => ok(), { session: "s", env: {} }), spawnWorker: realSpawn };
     const reap = createReaper({ endedForGood: sessionEndedForGood, gitClean, remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, deps }), now: Date.now });
 
     const { unsaved, faults } = reap(entries().filter((e) => e.tab === "i1" || e.tab === "i2"));
@@ -355,12 +357,12 @@ describe("the background worker", () => {
     return proc.pid;
   };
 
-  const noZellij = (): RemovalDeps => ({ mux: zellijMux(() => ok(), { env: {} }), spawnWorker: realSpawn });
+  const noTmux = (): RemovalDeps => ({ mux: tmuxMux(() => ok(), { session: "s", env: {} }), spawnWorker: realSpawn });
 
   test("finishes the removal after the caller returns", async () => {
     ob(["new", "e1", "-r", "app"]);
     markEmpty("e1");
-    expect(beginRemoval("e1", { deps: noZellij() })).toBeUndefined();
+    expect(beginRemoval("e1", { deps: noTmux() })).toBeUndefined();
     expect(existsSync(join(root, "e1"))).toBe(true);
     expect(await until(() => !readState().workspaces.e1)).toBe(true);
     expect(existsSync(join(root, "e1"))).toBe(false);
@@ -373,7 +375,7 @@ describe("the background worker", () => {
     writeFileSync(join(root, "config.yml"), "defaults:\n  hooks:\n    pre-remove: 'exit 1'\n");
 
     try {
-      expect(beginRemoval("f1", { deps: noZellij() })).toBeUndefined();
+      expect(beginRemoval("f1", { deps: noTmux() })).toBeUndefined();
       expect(await until(() => readState().workspaces.f1?.removeError !== undefined)).toBe(true);
     } finally {
       rmSync(join(root, "config.yml"));
@@ -397,8 +399,8 @@ describe("the background worker", () => {
     const wt = join(root, "k1", "app");
     sh(["git", "commit", "-q", "--allow-empty", "-m", "unpushed"], wt);
     writeFileSync(join(wt, "dirty.txt"), "x");
-    expect(beginRemoval("k1", { deps: noZellij() })).toContain("uncommitted changes or unpushed commits");
-    expect(beginRemoval("k1", { deps: noZellij(), cause: CleanupCause.Kill })).toBeUndefined();
+    expect(beginRemoval("k1", { deps: noTmux() })).toContain("uncommitted changes or unpushed commits");
+    expect(beginRemoval("k1", { deps: noTmux(), cause: CleanupCause.Kill })).toBeUndefined();
     expect(await until(() => !readState().workspaces.k1)).toBe(true);
     expect(existsSync(join(root, "k1"))).toBe(false);
     expect(readState().cleanups?.filter((c) => c.ws === "k1").map((c) => [c.outcome, c.cause])).toEqual([[CleanupOutcome.Removed, CleanupCause.Kill]]);

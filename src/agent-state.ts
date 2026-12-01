@@ -27,7 +27,7 @@ export type EndReason = (typeof EndReason)[keyof typeof EndReason];
 export const CONTINUING_END_REASONS: readonly string[] = [EndReason.Clear, EndReason.Resume];
 
 /**
- * Whether a session that ended for `reason` was closed on purpose, so its workspace can go. Quitting zellij or
+ * Whether a session that ended for `reason` was closed on purpose, so its workspace can go. Quitting tmux or
  * rebooting also ends every session (reason `other`), and those workspaces resume when the session is relaunched.
  */
 export const endedForGood = (reason: string | undefined): boolean => reason === EndReason.PromptInputExit;

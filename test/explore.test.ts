@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { pickerHit, pickerOffset, renderPicker, showTerminal, singleFlight, SyncStep, syncPlan, terminalTitle, toggleTerminal, type TerminalDeps } from "../src/explore";
-import { type Mux, type MuxPane, type NewPane, zellijMux } from "../src/mux";
+import { type Mux, type MuxPane, type NewPane, tmuxMux } from "../src/mux";
 import { buttons, type TopSnapshot } from "../src/top";
 import { ORCHESTRATION_TABS } from "../src/orchestration";
 
@@ -109,7 +109,7 @@ function fakeMux(panes: MuxPane[]) {
   const closed: string[] = [];
 
   const mux: Mux = {
-    ...zellijMux(() => ({ ok: false, stdout: "" })),
+    ...tmuxMux(() => ({ ok: false, stdout: "" })),
     ownPaneId: () => "self",
     listPanes: () => panes,
     newPane: (req: NewPane) => {
