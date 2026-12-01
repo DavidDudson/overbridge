@@ -118,7 +118,9 @@ conflicting, use `merge-main` (merge or rebase). On a `gh stack`, use `gh stack 
 push`: a plain rebase of one mid-stack branch orphans the layers above it.
 
 Push, then read CI from GitHub rather than running the build locally. Do not use `gh pr checks
---watch` (a check waiting on a human approval stays pending forever) nor a `for`/`while`/`sleep` loop over `gh`:
+--watch` (a check waiting on a human approval stays pending forever) nor a `for`/`while`/`sleep` loop over `gh`.
+
+**Wait only when allowed.** The guard refuses `overbridge ci wait` in a workspace the watch can take. When this run was started by the watch (its task says `overbridge watch:`), or the PR is on a stack or the watch will not take it, wait as below. Otherwise push, read the checks once with `overbridge pr-checks <repo> --pr <n>`, say CI is left to the watch and end the turn.
 
 ```sh
 overbridge ci wait <repo> --pr <n>

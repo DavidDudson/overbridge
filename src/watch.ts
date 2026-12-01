@@ -1,5 +1,6 @@
 import type { AgentState } from "./agent-state";
 import type { PrRow } from "./pr-rows";
+import { WATCH_MARKER } from "./watch-turn";
 import type { State, WatchEntry, WatchFired, WorkspaceState } from "./state";
 
 /** Pure rules for watching a finished workspace's open PR (`State.watching`); `src/watch-run.ts` runs them. */
@@ -69,7 +70,7 @@ export function markFired(entry: WatchEntry, triggers: readonly Trigger[], nowIs
  * green; a conflict alone to `/merge-main`; failed CI alone to a plain request. Each says why, so the agent knows what woke it.
  */
 export function promptFor(triggers: readonly Trigger[], url: string): string {
-  const why = `overbridge watch: ${triggers.map((t) => t.why).join(", ")} on ${url}`;
+  const why = `${WATCH_MARKER} ${triggers.map((t) => t.why).join(", ")} on ${url}`;
   const kinds = new Set(triggers.map((t) => t.kind));
 
   if (kinds.has(TriggerKind.Feedback)) {

@@ -221,7 +221,7 @@ overbridge checkout app feat/login        # adds repo if missing, claims + switc
 overbridge checkout infra '#42'           # pick up a PR
 overbridge pr                              # record PRs for claimed branches
 overbridge pr-checks                       # the PR's checks from the server's shared read, as gh pr checks --json
-overbridge ci wait app --pr 42             # block until the PR's checks finish; reruns infra flakes twice; JSON, exit 0 = green
+overbridge ci wait app --pr 42             # block until the PR's checks finish; JSON, exit 0 = green. The guard refuses it unless the watch started the run or will not take the PR
 overbridge status --all                    # claims, PRs, stacks; `from <branch>` marks a workspace re-bound from another claim
 overbridge release app
 overbridge shell app -- just test         # run a command in the repo's dev shell
@@ -324,7 +324,7 @@ Other steps the skills used to do by hand are commands too:
 - `overbridge stack verify [--fix] [--below a,b]` lines every branch below the head of a gh stack up with origin (`create`,
   `fast-forward` with `--fix`, `keep`, or a stop on `diverged`) and checks a push drops no origin commit, comparing patches.
   Exit 1 when a push would not be safe.
-- `overbridge ci wait` (above) replaces the poll loops: the guard denies a `for`/`while`/`until` loop over `gh pr|api|run`.
+- A workspace agent never waits on CI: it pushes, checks the PR is open and everything is pushed, then stops, and the watch takes the PR and brings the workspace back on a CI failure, a conflict or a review. The guard denies `overbridge ci wait`, `gh pr checks --watch`, `gh run watch` and a `for`/`while`/`until` loop over `gh pr|api|run`. Two cases may still use `ci wait`: a turn the watch started (the hook marks a prompt containing `overbridge watch:`, so `/resolve-feedback` or `/merge-main` fired by the watch waits for its own CI), and a PR the watch will not take (a stack, several claimed branches, `watch.enabled: false`, an owner outside `github-orgs`).
 
 ### Skill extensions
 
@@ -744,7 +744,7 @@ out, so move it up if it has to run.
 | `review.exclude` | `[]` | personas to skip, applied after selection |
 | `review.local-dir` | `.overbridge/personas` | repo-local personas, relative to the repo root |
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` on the committed branch and applies its fixes before it pushes and opens the PR. `false` skips that step |
-| `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). `overbridge ci wait` reports them but does not wait on them |
+| `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). `overbridge ci wait` (where allowed) reports them but does not wait on them |
 | `ide` | `$OVERBRIDGE_IDE`, then `$EDITOR` | `vscode`, `zed`, `webstorm` or `none`; the top panel's editor button opens the workspace folder. Unset or `none`, the button runs `$OVERBRIDGE_IDE` (an ide name or a command) or else `$EDITOR`; set those per user, not in the repo file. GUI editors only, as it is launched detached. The ide also sets the links agents write for file references (see [File links](#file-links)) |
 | `ide.link` | per ide | the editor link for a file reference, with `{path}` (absolute), `{line}`, `{relpath}`, `{owner}`, `{repo}` and `{sha}`; it needs `{path}` or `{relpath}`. Defaults: `zed://file{path}:{line}`, `vscode://file{path}:{line}`, `webstorm://open?file={path}&line={line}`, none for `none`. `{path}` already starts with `/` |
 | `ide.github` | `true` | add a GitHub permalink, `[↗](https://github.com/{owner}/{repo}/blob/{sha}/{relpath}#L{line})`, after the editor link |

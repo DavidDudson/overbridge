@@ -174,7 +174,9 @@ describe("bash", () => {
     "gh pr view 7 --json mergeable",
     "gh api repos/o/r/pulls/7",
     "git commit -m 'wait for CI, then do gh pr merge by hand'",
-    "overbridge ci wait app --pr 7",
+    "overbridge ci rerun app --pr 7",
+    "overbridge pr-checks app --pr 7",
+    "git commit -m 'then overbridge ci wait for it'",
     "for n in 12 15 18; do gh pr view $n --json title; done",
     "for f in a b; do echo $f; done",
     "while read l; do echo $l; done < list",
@@ -194,6 +196,39 @@ describe("bash", () => {
     "git commit -m 'gh stack checkout docs'",
   ])("allows: %s", (cmd) => {
     expect(check(bash(cmd), ctx)).toBeUndefined();
+  });
+});
+
+describe("ci wait", () => {
+  const waits = [
+    "overbridge ci wait app --pr 7",
+    "ws ci wait app --pr 7",
+    "cd app && overbridge ci wait app --pr 7 | tail",
+    "set -o pipefail; overbridge ci wait app --pr 7 | tail",
+    "gh pr checks 7 --watch",
+    "gh pr checks --watch 7",
+    "gh run watch 123",
+  ];
+
+  test.each(waits)("denies %s and points at the watch", (cmd) => {
+    const reason = check(bash(cmd), ctx);
+
+    expect(reason).toContain("let overbridge's watch take the PR");
+  });
+
+  test.each(waits)("allows %s when the watch started the run or will not take the PR", (cmd) => {
+    expect(check(bash(cmd), { ...ctx, ciWaitAllowed: () => true })).toBeUndefined();
+  });
+
+  test("a poll loop is denied even then, and points at the watch", () => {
+    const reason = check(bash("while true; do gh pr checks 7; sleep 30; done"), { ...ctx, ciWaitAllowed: () => true });
+
+    expect(reason).toContain("let overbridge's watch take the PR");
+  });
+
+  test("a one-shot read and a rerun stay allowed", () => {
+    expect(check(bash("gh pr checks 7"), ctx)).toBeUndefined();
+    expect(check(bash("overbridge ci rerun app --pr 7"), ctx)).toBeUndefined();
   });
 });
 

@@ -17,12 +17,13 @@ import { checkOrchestrator } from "./guard-orchestrator";
 import { isJsonString, type JsonObject, stringField } from "./json";
 import { currentWorkspace, isInside, ORCHESTRATION_ENV, realPath, root } from "./paths";
 import { type GuardConfig, loadRootLayers } from "./project-config";
+import { ciWaitAllowed } from "./watch-scope";
 
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
 export type HookInput = { cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
 
-/** `extra` is the root config's `guard` block: more paths to read and more commands to block. */
-export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind };
+/** `extra` is the root config's `guard` block: more paths to read and more commands to block. `ciWaitAllowed` says whether this workspace may wait on CI now (a run the watch started, or a PR the watch will not take); unset means no. */
+export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; ciWaitAllowed?: () => boolean };
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS"]);
@@ -47,6 +48,16 @@ const AGY_BASH_RULES: [RegExp, string][] = [
   ],
 ];
 
+/** Commands that block on CI. A workspace agent stops after the push and lets the watch take the PR; only a run the watch started, or a PR it will not take, may wait. */
+const CI_WAIT_REASON =
+  "do not wait on CI in a workspace: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR. It brings this workspace back when CI fails, a conflict appears or a review bot comments. `overbridge pr-checks` reads the checks once";
+
+const CI_WAIT_RULES: RegExp[] = [
+  new RegExp(CMD + String.raw`(?:overbridge|ws)\s+ci\s+wait\b`),
+  new RegExp(CMD + String.raw`gh\s+pr\s+checks\b[^;&|\n]*\s--watch\b`),
+  new RegExp(CMD + String.raw`gh\s+run\s+watch\b`),
+];
+
 const BASH_RULES: [RegExp, string][] = [
   [new RegExp(GIT + String.raw`switch\b`), "branch changes go through `overbridge checkout <repo> <branch|#pr>`, not `git switch`"],
   [
@@ -57,7 +68,7 @@ const BASH_RULES: [RegExp, string][] = [
   [
     // a loop keyword in command position (so a commit message saying "wait for it" never matches), a `do` and a `sleep` somewhere (a poll, not a plain loop over items), and a gh read or run after it
     new RegExp(CMD + String.raw`(?:for\s+\S+\s+in|while|until)\b(?=[\s\S]*\bdo\b)(?=[\s\S]*\bsleep\b)[\s\S]*\bgh\s+(?:pr|api|run)\b`),
-    "do not poll GitHub in a shell loop: `overbridge ci wait <repo> --pr <n>` waits for the checks and reruns flakes, and `overbridge pr-checks` reads them once",
+    "do not poll GitHub in a shell loop: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR; `overbridge pr-checks` reads the checks once",
   ],
   [
     new RegExp(GH_STACK + String.raw`checkout\b`),
@@ -172,6 +183,8 @@ interface ShellScope {
 function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope): string | undefined {
   for (const [re, reason] of BASH_RULES) if (re.test(cmd)) return reason;
 
+  if (CI_WAIT_RULES.some((re) => re.test(cmd)) && !ctx.ciWaitAllowed?.()) return CI_WAIT_REASON;
+
   if (ctx.agent === AgentKind.Agy) for (const [re, reason] of AGY_BASH_RULES) if (re.test(cmd)) return reason;
 
   for (const { pattern, reason } of ctx.extra?.deny ?? []) if (pattern.test(cmd)) return reason;
@@ -258,5 +271,5 @@ export function guardReason(input: HookInput, env: Record<string, string | undef
   }
 
   // a config.yml that can't be read throws, and guardMain's catch blocks: the guard fails closed
-  return check(input, { root: root(), ws, home: homedir(), extra: loadRootLayers().guard, agent });
+  return check(input, { root: root(), ws, home: homedir(), extra: loadRootLayers().guard, agent, ciWaitAllowed: () => ciWaitAllowed(ws) });
 }
