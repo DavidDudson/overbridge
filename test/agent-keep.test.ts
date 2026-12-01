@@ -183,7 +183,7 @@ describe("seedDiffPane", () => {
 
     expect(seedDiffPane("w1", { mux: m.mux, self: ["ob"] })).toBe(DiffSeed.Done);
     expect(m.opened).toEqual([
-      { anchor: "c", direction: "right", title: "w1 · diff", cwd: wsDir("w1"), command: ["ob", "diff", "--ws", "w1", "--follow"], closeOnExit: false },
+      { anchor: "c", direction: "right", title: "w1 · diff", cwd: wsDir("w1"), command: ["ob", "diff-pane", "--ws", "w1"], closeOnExit: false },
     ]);
     expect(m.focused).toEqual(["c"]);
   });

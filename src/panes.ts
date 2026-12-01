@@ -7,14 +7,14 @@ import { focusedDiff, focusedStats, type Noise } from "./focused-diff";
 import * as git from "./git";
 import { metaDir, root, selfCommand, worktreePath, wsDir } from "./paths";
 import { orchestrationTab } from "./orchestration";
-import { addNumstat, DEFAULT_VIEW, headerLine, parseNumstat, readDiffView, toggled, writeDiffView, type DiffView, type Numstat } from "./diff-view";
+import { addNumstat, DEFAULT_VIEW, headerLine, parseNumstat, type DiffView, type Numstat } from "./diff-view";
 import { loadRepoConfig, type DiffConfig } from "./project-config";
 import { getWorkspace, readState } from "./state";
 import { defaultMux, type Mux, type MuxPane } from "./mux";
 import { findPane, paneTitle } from "./pane-title";
 import type { PaneKind } from "./top";
 import { readTurnSnapshot, worktreeTree } from "./turn-snapshot";
-import { run, shellQuote, spawnCwd } from "./util";
+import { run, spawnCwd } from "./util";
 
 /**
  * The claude / terminal / diff buttons. Claude is always open at the left of the tab; terminal and
@@ -222,7 +222,7 @@ export const contextLines = (settings: DiffConfig, relaxed = false) => (relaxed 
 export const FOLLOW_POLL_MS = 5_000;
 
 /** A pager that exits sooner than this was not shown (no `less` on PATH): wait before looking again instead of spinning. */
-const PAGER_MIN_MS = 200;
+export const PAGER_MIN_MS = 200;
 
 /** The shell less runs its `!` commands in, whatever the user's login shell is. */
 const POSIX_SHELL = "/bin/sh";
@@ -278,7 +278,7 @@ export function pagerEnv(keys: PagerKeys, base: NodeJS.ProcessEnv) {
 }
 
 /** Page `out`, with the `d`, `t` and `m` keys when `keys` has them and less supports it. */
-function diffPager(out: string, keys: PagerKeys) {
+export function diffPager(out: string, keys: PagerKeys) {
   if (!lessTakesLesskey()) {
     Bun.spawnSync({ cmd: ["less", "-R"], cwd: spawnCwd(), stdin: Buffer.from(out), stdout: "inherit", stderr: "inherit" });
 
@@ -348,40 +348,6 @@ export interface DiffOptions {
   hideImports?: boolean;
 }
 
-/** Wait up to `ms` for one key; undefined on timeout or when stdin is not a terminal. Ctrl-C exits. */
-function waitKey(ms: number): Promise<string | undefined> {
-  return new Promise((resolve) => {
-    const { stdin } = process;
-
-    if (!stdin.isTTY) {
-      setTimeout(() => resolve(undefined), ms);
-
-      return;
-    }
-
-    const done = (key?: string) => {
-      clearTimeout(timer);
-      stdin.off("data", onData);
-      stdin.setRawMode(false);
-      stdin.pause();
-      resolve(key);
-    };
-
-    const onData = (chunk: Buffer) => {
-      const key = chunk.toString();
-
-      if (key === "\x03") process.exit(130);
-      done(key);
-    };
-
-    const timer = setTimeout(() => done(), ms);
-
-    stdin.setRawMode(true);
-    stdin.resume();
-    stdin.on("data", onData);
-  });
-}
-
 /** What an empty diff says, by view: a turn view with no recorded turn is told apart from a turn that changed nothing. */
 export function emptyMessage(ws: string, view: DiffView): string {
   if (view.scope === "branch") return "no changes";
@@ -390,54 +356,17 @@ export function emptyMessage(ws: string, view: DiffView): string {
 }
 
 /**
- * `overbridge diff [--follow]`: each claimed repo's changes since it left the default branch (committed
- * and uncommitted), or with the turn scope only what the agent's last turn changed. The focused mode (the default)
- * prints the diff without its noise (see `src/focused-diff.ts`); the full mode renders it inline with difftastic
- * (else delta, else plain git) and pages it. With `follow` it never exits: it waits for changes, `q` in the pager
- * refreshes, and `t` / `m` flip the scope and the mode. `sideBySide` renders the one-shot overlay that `d` opens.
+ * `overbridge diff`: each claimed repo's changes since it left the default branch (committed and uncommitted), or with the turn
+ * scope only what the agent's last turn changed, printed once. The focused mode (the default) prints the diff without its noise (see
+ * `src/focused-diff.ts`); the full mode renders it inline with difftastic (else delta, else plain git). The tab's own diff column is
+ * `overbridge diff-viewer`, which follows the changes; `sideBySide` renders the one-shot overlay text.
  */
-export async function diff(ws: string, follow = false, sideBySide = false, options: DiffOptions = { view: DEFAULT_VIEW, keep: new Set() }) {
-  const self = selfCommand();
-  const meta = metaDir();
-  const command = (...args: string[]) => [...self, "diff", "--ws", ws, ...args].map(shellQuote).join(" ");
-  let view = options.view;
+export function diff(ws: string, sideBySide = false, options: DiffOptions = { view: DEFAULT_VIEW, keep: new Set() }) {
+  const view = options.view;
+  const focus: FocusMode | undefined = view.mode === "focused" ? { keep: options.keep, stats: options.stats, relaxed: view.relaxed, hideImports: options.hideImports } : undefined;
+  const out = renderDiff(ws, process.stdout.columns ?? 80, undefined, sideBySide, focus, view);
 
-  if (follow) writeDiffView(meta, ws, view);
-
-  for (;;) {
-    if (follow) view = readDiffView(meta, ws) ?? view;
-
-    const focus: FocusMode | undefined = view.mode === "focused" ? { keep: options.keep, stats: options.stats, relaxed: view.relaxed, hideImports: options.hideImports } : undefined;
-    const out = renderDiff(ws, process.stdout.columns ?? 80, undefined, sideBySide, focus, view);
-
-    if (out) {
-      const startedMs = Date.now();
-
-      diffPager(out, {
-        overlay: sideBySide || focus ? undefined : command("--overlay"),
-        toggles: follow ? { scope: command("--toggle", "scope"), mode: command("--toggle", "mode"), context: command("--toggle", "context") } : undefined,
-      });
-
-      if (follow && Date.now() - startedMs < PAGER_MIN_MS) Bun.sleepSync(FOLLOW_POLL_MS);
-    } else {
-      if (follow) process.stdout.write("\x1b[2J\x1b[H");
-      console.log(`${emptyMessage(ws, view)}${follow ? ` \u00b7 ${view.scope} \u00b7 ${view.mode} (t: turn/branch, m: focused/full, c: relaxed)` : ""}`);
-
-      if (!follow) {
-        Bun.sleepSync(2_000);
-
-        return;
-      }
-
-      const key = await waitKey(FOLLOW_POLL_MS);
-
-      const what = key === "t" ? "scope" : key === "m" ? "mode" : key === "c" ? "context" : undefined;
-
-      if (what) writeDiffView(meta, ws, toggled(view, what));
-    }
-
-    if (!follow || sideBySide) return;
-  }
+  console.log(out || emptyMessage(ws, view));
 }
 
 /** Focused mode: show the diff without its noise; `keep` lists the noise kinds to show anyway. */

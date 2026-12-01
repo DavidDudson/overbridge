@@ -2,7 +2,7 @@
  * What the diff pane shows, and how it is kept between renders. Two switches: the scope (`branch`: everything since the
  * default branch; `turn`: only what the last agent turn changed) and the mode (`focused`: noise collapsed, the default;
  * `full`: the whole diff through difftastic or delta). The pager's `t` and `m` keys flip them by running
- * `overbridge diff --toggle`, which writes `<meta>/diff-view/<ws>.json`; the following loop reads it before every render.
+ * `overbridge diff --toggle` (run by the pager's keys) or the viewer's own keys, which write `<meta>/diff-view/<ws>.json`; the diff pane and an overlay open on that view.
  */
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

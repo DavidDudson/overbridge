@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { REQUIRED_SKILLS, requiredSkillProblems } from "./plugins";
@@ -20,6 +21,7 @@ import { commandLine, commandRows, mergeSummaries, repoLines, repoSummaries, sum
 import { defaultMux } from "./mux";
 import { next } from "./next";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
+import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
 import { diff, openDiffOverlay } from "./panes";
 import { orchestrationTab } from "./orchestration";
@@ -70,16 +72,19 @@ Setup
                                         then finished with background tasks (tmux binds it to a key)
   overbridge go <n>|<name>|next|prev            switch tab by sidebar number, name, or neighbour (wrapping);
                                         works outside tmux too, so a window-manager key can call it
-  overbridge diff [--ws name] [--follow] [--turn] [--relaxed] [--full | --side-by-side] [--keep kinds] [--hide-imports] [--stats]
+  overbridge diff [--ws name] [--turn] [--toggle scope|mode|context] [--relaxed] [--full | --side-by-side] [--keep kinds] [--hide-imports] [--stats]
                                                 changes since the default branch, focused by default: noise hidden (format, imports, moved,
                                                 comments, generated, renamed, mode, tests, docs, identifiers, threaded, modifiers, mirrors); --keep shows kinds anyway; --hide-imports drops every import change
                                                 with no marker or count; --stats prints files
                                                 and lines before and after, per noise kind; --turn shows only what the last agent turn changed;
-                                                --full renders everything via difftastic (else delta), and d opens a side-by-side overlay;
+                                                --full renders everything via difftastic (else delta);
                                                 --relaxed keeps diff.relaxed-context lines around a change, not diff.context (default 1);
-                                                the header gives files changed and +/- lines; in the pager t flips turn/branch, m focused/full, c relaxed
+                                                the header gives files changed and +/- lines; printed once (--toggle flips the view diff-pane and diff-viewer keep)
                                                 (--focused is accepted and does nothing: it is the default)
-  overbridge diff-viewer [--ws name]            the diff overlay (D): a file list beside one scrolling side-by-side diff; the list jumps to a file;
+  overbridge diff-pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff-viewer; t flips between them
+  overbridge diff-focus <file> [--ws name]      tell a running diff-viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
+                                                through the recent ones
+  overbridge diff-viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff; the list jumps to a file;
                                                 v focused/full, s summary, c relaxed context, t turn/branch, q closes
   overbridge sync                            fetch every bare repo
   overbridge sidebar [--ws name|@tab]           tab sidebar pane (run by the generated layout)
@@ -331,14 +336,14 @@ async function main(argv: string[]): Promise<number> {
     case "diff": {
       const { values } = opts(rest, {
         ...ws,
-        follow: { type: "boolean" as const },
         "side-by-side": { type: "boolean" as const },
+        follow: { type: "boolean" as const }, // accepted and ignored: older layouts still pass it
+        toggle: { type: "string" as const },
         overlay: { type: "boolean" as const },
         focused: { type: "boolean" as const },
         full: { type: "boolean" as const },
         turn: { type: "boolean" as const },
         relaxed: { type: "boolean" as const },
-        toggle: { type: "string" as const },
         keep: { type: "string" as const },
         "hide-imports": { type: "boolean" as const },
         stats: { type: "boolean" as const },
@@ -370,17 +375,37 @@ async function main(argv: string[]): Promise<number> {
       } else {
         const view: DiffView = { scope: values.turn ? "turn" : "branch", mode: full ? "full" : "focused", relaxed: values.relaxed ?? false };
 
-        await diff(name, values.follow ?? false, values["side-by-side"] ?? false, { view, keep: new Set(keep.filter(isNoise)), stats: values.stats ?? false, hideImports: values["hide-imports"] ?? false });
+        diff(name, values["side-by-side"] ?? false, { view, keep: new Set(keep.filter(isNoise)), stats: values.stats ?? false, hideImports: values["hide-imports"] ?? false });
       }
 
       break;
     }
 
-    case "diff-viewer": {
+    case "diff-focus": {
+      const { values, positionals } = opts(rest, { ...ws });
+      const path = positionals[0];
+
+      if (!path) throw new OverbridgeError("usage: overbridge diff-focus <file> [--ws name]");
+
+      writeFocus(metaDir(), cmd.requireWs(values.ws), resolve(path));
+
+      break;
+    }
+
+    case "diff-pane": {
       const { values } = opts(rest, { ...ws });
+      const { diffPane } = await import("./diff-pane");
+
+      await diffPane(cmd.requireWs(values.ws));
+
+      break;
+    }
+
+    case "diff-viewer": {
+      const { values } = opts(rest, { ...ws, pane: { type: "boolean" as const } });
       const { diffViewer } = await import("./diff-viewer-run");
 
-      await diffViewer(cmd.requireWs(values.ws));
+      await diffViewer(cmd.requireWs(values.ws), values.pane ?? false);
 
       break;
     }
