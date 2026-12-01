@@ -519,7 +519,7 @@ async function main(argv: string[]): Promise<number> {
 
       if (rest[0] === "refresh" && (rest.length === 1 || (rest.length === 2 && rest[1] === "--force"))) {
         const cache = refreshPrList(kind, Date.now(), undefined, { force: rest[1] === "--force" });
-        log(`${kind}: ${cache.rows.length} open PR(s)${cache.error ? `; ${cache.error}` : ""}`);
+        log(`${kind}: ${cache.rows.filter((r) => !r.merged).length} open PR(s)${cache.error ? `; ${cache.error}` : ""}`);
       } else if (kind === "prs" && rest[0] === "act") {
         const [, action, ref, flag, sha] = rest;
 

@@ -271,7 +271,10 @@ export function freshRows(now: number, orgs: readonly string[]): WatchRows | und
 
   const owners = new Set(orgs.map((o) => o.toLowerCase()));
 
-  return { rows: cache.rows, complete: cache.rows.length < MAX_PAGE_SIZE, covers: (slug) => !owners.size || owners.has(slug.split("/")[0]!.toLowerCase()) };
+  // recent merges ride in the same cache for the panel; to the watch a merged PR is one that left the list
+  const open = cache.rows.filter((r) => !r.merged);
+
+  return { rows: open, complete: open.length < MAX_PAGE_SIZE, covers: (slug) => !owners.size || owners.has(slug.split("/")[0]!.toLowerCase()) };
 }
 
 /**

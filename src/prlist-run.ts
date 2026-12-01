@@ -32,6 +32,47 @@ export async function actInChild(action: PrAction, row: PrRow): Promise<{ ok: bo
   return { ok: code === 0, message: first ?? `${action} exited with code ${code}` };
 }
 
+/** An action waiting for its confirmation. */
+export type Pending = { action: PrAction; row: PrRow } | undefined;
+
+export interface KeyStep {
+  /** What waits for a confirmation after this key. */
+  pending: Pending;
+  /** The action to run now. */
+  run?: { action: PrAction; row: PrRow };
+  message?: string;
+  /** Whether the key meant something to the panel; an unhandled key falls through to the pane's own keys. */
+  handled: boolean;
+}
+
+/**
+ * One key of the panel's actions. A merge asks first (`y` or enter confirms, any other key cancels) and acts on the row as the
+ * list holds it then (`current`), so a PR that has since moved, or lost the stage that allows the action, is not touched.
+ */
+export function keyStep(pending: Pending, key: string, chosen: PrRow | undefined, busy: boolean, current: (url: string) => PrRow | undefined): KeyStep {
+  if (pending) {
+    if (key !== "y" && key !== "enter") return { pending: undefined, message: "cancelled", handled: true };
+    const row = current(pending.row.url);
+
+    if (!row || !actionsOf(row).includes(pending.action)) return { pending: undefined, message: "the PR changed; not done", handled: true };
+
+    return busy ? { pending: undefined, message: "busy, try again", handled: true } : { pending: undefined, run: { action: pending.action, row }, handled: true };
+  }
+
+  const action = actionForKey(key, chosen);
+
+  if (!action || !chosen) return { pending: undefined, handled: false };
+
+  if (busy) return { pending: undefined, message: "busy, try again", handled: true };
+
+  if (action === PrAction.Merge) return { pending: { action, row: chosen }, message: confirmPrompt(chosen), handled: true };
+
+  return { pending: undefined, run: { action, row: chosen }, handled: true };
+}
+
+/** The footer text while a merge waits for its confirmation. */
+export const confirmPrompt = (row: PrRow): string => `merge ${row.repo}#${row.number}? y/enter to confirm, any other key cancels`;
+
 /** The key's panel action for `row` (`m`, `y`, `u`, `R`, `A`), when the row's stage allows it. */
 export function actionForKey(key: string, row: PrRow | undefined): PrAction | undefined {
   if (!row || row.merged) return undefined;
@@ -145,28 +186,33 @@ export async function prListPane(kind: PrListKind) {
   };
 
   let forceNext = false;
-  /** An action waiting for y/enter: a merge cannot be undone, so it asks first. */
   /** What the last action said; it outlives the refresh that follows, until the next key. */
   let note = "";
-  let confirming: { action: PrAction; row: PrRow } | undefined;
+  /** An action waiting for y/enter: a merge cannot be undone, so it asks first. */
+  let confirming: Pending;
 
   const act = (action: PrAction, row: PrRow) => {
     if (busy) return;
     busy = true;
     message = `${ACTION_KEY[action].word} ${row.repo}#${row.number}…`;
     draw();
-    void actInChild(action, row).then((result) => {
-      busy = false;
-      note = result.ok ? result.message : `error: ${result.message}`;
-      message = note;
-      draw();
+    void actInChild(action, row)
+      .catch((e: Error) => ({ ok: false, message: e.message }))
+      .then((result) => {
+        busy = false;
+        note = result.ok ? result.message : `error: ${result.message}`;
+        message = note;
+        draw();
 
-      // the change shows up in the list only after a full read
-      refresh(true);
-    });
+        // the change shows up in the list only after a full read
+        refresh(true);
+      });
   };
 
   const refresh = (force = false) => {
+    // a refresh redraws the footer, which would wipe the merge prompt the next key answers
+    if (confirming) return;
+
     if (busy) {
       // the read running may keep the old rows; the user's `r` must still get a full read once it ends
       forceNext ||= force;
@@ -207,22 +253,14 @@ export async function prListPane(kind: PrListKind) {
       note = "";
       const chosen = rowsOf()[selected];
 
-      if (confirming) {
-        const pending = confirming;
-        confirming = undefined;
+      const step = kind === "prs" ? keyStep(confirming, input.key, chosen, busy, (url) => rowsOf().find((r) => r.url === url)) : undefined;
 
-        if (input.key === "y" || input.key === "enter") act(pending.action, pending.row);
-        else message = "cancelled";
-        continue;
-      }
+      if (step?.handled) {
+        confirming = step.pending;
 
-      const panelAction = kind === "prs" ? actionForKey(input.key, chosen) : undefined;
+        if (step.message) message = step.message;
 
-      if (panelAction) {
-        if (panelAction === PrAction.Merge) {
-          confirming = { action: panelAction, row: chosen! };
-          message = `merge ${chosen!.repo}#${chosen!.number}? y/enter to confirm, any other key cancels`;
-        } else act(panelAction, chosen!);
+        if (step.run) act(step.run.action, step.run.row);
         continue;
       }
 

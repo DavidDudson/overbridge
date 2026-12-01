@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { actionsOf, nextOf, PrAction, sectionsOf, Stage, stageOf, type StageInput } from "../src/pr-stage";
+import { actionsOf, needsMe, nextOf, PrAction, sectionsOf, Stage, stageOf, type StageInput } from "../src/pr-stage";
 
 const pr = (over: Partial<StageInput> = {}): StageInput => ({ draft: false, ci: "success", decision: "APPROVED", mergeable: "MERGEABLE", mergeState: "CLEAN", ...over });
 
@@ -14,13 +14,18 @@ describe("stageOf", () => {
     expect(stageOf({ draft: false })).toBe(Stage.Ready);
   });
 
-  test("merged and queued end the story, whatever else is true", () => {
+  test("merged and queued override every other state", () => {
     expect(stageOf(pr({ merged: true, ci: "failure" }))).toBe(Stage.Merged);
     expect(stageOf(pr({ queued: true, mergeable: "CONFLICTING" }))).toBe(Stage.Queued);
     expect(nextOf(pr({ queued: true }))).toBe("in merge queue");
-    expect(nextOf(pr({ autoMerge: true }))).toBe("auto-merge on");
-    expect(actionsOf(pr({ autoMerge: true }))).toEqual([PrAction.NoAuto]);
-    expect(actionsOf(pr({ queued: true, autoMerge: true }))).toEqual([]);
+  });
+
+  test("auto-merge does not hide what blocks it", () => {
+    expect(stageOf(pr({ autoMerge: true, ci: "failure" }))).toBe(Stage.Failing);
+    expect(stageOf(pr({ autoMerge: true, mergeable: "CONFLICTING" }))).toBe(Stage.Conflict);
+    expect(nextOf(pr({ autoMerge: true, ci: "pending" }))).toBe("wait: CI+auto");
+    expect(actionsOf(pr({ autoMerge: true, ci: "pending" }))).toEqual([PrAction.NoAuto]);
+    expect(actionsOf(pr({ queued: true }))).toEqual([]);
   });
 
   test("worst first: conflict, failing, changes, behind, draft, running, review, ready", () => {
@@ -83,5 +88,24 @@ describe("sectionsOf", () => {
     const out = sectionsOf(rows);
     expect(out.map((s) => s.stage)).toEqual([Stage.Conflict, Stage.Failing, Stage.Ready]);
     expect(out[2]!.rows.map((r) => r.n)).toEqual([1, 3]);
+  });
+});
+
+describe("needsMe", () => {
+  test.each<[string, Partial<StageInput>, boolean]>([
+    ["conflict", { mergeable: "CONFLICTING" }, true],
+    ["failing", { ci: "failure" }, true],
+    ["changes", { decision: "CHANGES_REQUESTED" }, true],
+    ["behind", { mergeState: "BEHIND" }, true],
+    ["ready", {}, true],
+    ["running", { ci: "pending" }, false],
+    ["queued", { queued: true }, false],
+    ["merged", { merged: true }, false],
+    ["draft with CI pending", { draft: true, ci: "pending" }, false],
+    ["draft with CI green", { draft: true }, true],
+    ["review asked of someone", { decision: "REVIEW_REQUIRED", mergeState: "BLOCKED", reviewRequested: true }, false],
+    ["review asked of no one", { decision: "REVIEW_REQUIRED", mergeState: "BLOCKED" }, true],
+  ])("%s", (_name, over, mine) => {
+    expect(needsMe(pr(over))).toBe(mine);
   });
 });

@@ -3,22 +3,17 @@ import type { Color } from "./term";
 
 /**
  * Where one of my PRs stands, and the one thing to do about it. Pure: the list sections, its Next column, the keys it
- * offers and the sidebar badge all read this, so they agree. Fields are optional because an older cache lacks the newer ones.
+ * offers and the sidebar badge all read this, so they agree. The fields are `PrRow`'s, and optional because an older cache lacks the newer ones.
  */
 export interface StageInput {
   draft: boolean;
   mergeable?: string | undefined;
-  /** GitHub's `mergeStateStatus`. */
   mergeState?: string | undefined;
   ci?: CiState | undefined;
   decision?: string | undefined;
-  /** Unresolved review threads opened by people. */
   humanThreads?: number | undefined;
-  /** A reviewer is asked and has not answered. */
   reviewRequested?: boolean | undefined;
-  /** In GitHub's merge queue. */
   queued?: boolean | undefined;
-  /** Auto-merge is on. */
   autoMerge?: boolean | undefined;
   merged?: boolean | undefined;
 }
@@ -79,11 +74,11 @@ export const ACTION_KEY: Record<PrAction, { key: string; word: string }> = {
   "no-auto": { key: "A", word: "stop auto-merge" },
 };
 
-/** The first stage that applies; the order is the list's order, with merged and queued checked first as they end the story. */
+/** The first stage that applies. Merged and queued are checked first because they override every other state; auto-merge does not, since it cannot finish while the PR is red, conflicting or blocked. */
 export function stageOf(p: StageInput): Stage {
   if (p.merged) return Stage.Merged;
 
-  if (p.queued || p.autoMerge) return Stage.Queued;
+  if (p.queued) return Stage.Queued;
 
   if (p.mergeable === "CONFLICTING" || p.mergeState === "DIRTY") return Stage.Conflict;
 
@@ -115,49 +110,47 @@ export function actionsOf(p: StageInput): PrAction[] {
 
   if (p.draft && !p.merged) out.push(PrAction.Ready);
 
-  if (stage === Stage.Running || stage === Stage.Review || stage === Stage.Ready) out.push(PrAction.Auto);
-
-  if (stage === Stage.Queued && p.autoMerge && !p.queued) out.push(PrAction.NoAuto);
+  if (p.autoMerge) out.push(PrAction.NoAuto);
+  else if (stage === Stage.Running || stage === Stage.Review || stage === Stage.Ready) out.push(PrAction.Auto);
 
   return out;
 }
 
-/** The recommended next step in words, for the Next column. */
-export function nextOf(p: StageInput): string {
-  switch (stageOf(p)) {
-    case Stage.Merged:
-      return "done";
-    case Stage.Queued:
-      return p.queued ? "in merge queue" : "auto-merge on";
-    case Stage.Conflict:
-      return "fix conflicts";
-    case Stage.Failing:
-      return "rerun or fix CI";
-    case Stage.Changes:
-      return p.decision === "CHANGES_REQUESTED" ? "address review" : `reply to ${p.humanThreads} thread${p.humanThreads === 1 ? "" : "s"}`;
-    case Stage.Behind:
-      return "update branch";
-    case Stage.Draft:
-      return p.ci === "pending" ? "wait: CI" : "mark ready";
-    case Stage.Running:
-      return "wait: CI";
-    case Stage.Review:
-      if (p.decision !== "REVIEW_REQUIRED") return "blocked by rules";
+/** The recommended next step: its words for the Next column, and whether taking it is mine rather than waiting on CI or a reviewer. */
+export function nextStep(p: StageInput): { text: string; mine: boolean } {
+  const step = (text: string, mine: boolean) => ({ text: p.autoMerge && !p.queued && !p.merged ? `${text}+auto` : text, mine });
+  const stage = stageOf(p);
 
-      return p.reviewRequested ? "wait: reviewer" : "request review";
+  switch (stage) {
+    case Stage.Merged:
+      return step("done", false);
+    case Stage.Queued:
+      return step("in merge queue", false);
+    case Stage.Conflict:
+      return step("fix conflicts", true);
+    case Stage.Failing:
+      return step("rerun or fix CI", true);
+    case Stage.Changes:
+      return step(p.decision === "CHANGES_REQUESTED" ? "address review" : `reply to ${p.humanThreads} thread${p.humanThreads === 1 ? "" : "s"}`, true);
+    case Stage.Behind:
+      return step("update branch", true);
+    case Stage.Draft:
+      return p.ci === "pending" ? step("wait: CI", false) : step("mark ready", true);
+    case Stage.Running:
+      return step("wait: CI", false);
+    case Stage.Review:
+      if (p.decision !== "REVIEW_REQUIRED") return step("blocked by rules", true);
+
+      return p.reviewRequested ? step("wait: reviewer", false) : step("request review", true);
     case Stage.Ready:
-      return "merge";
+      return step("merge", true);
   }
 }
 
-/** Whether the next step is mine to take, as opposed to waiting on CI or a reviewer. */
-export const needsMe = (p: StageInput): boolean => {
-  const stage = stageOf(p);
+export const nextOf = (p: StageInput): string => nextStep(p).text;
 
-  if (stage === Stage.Merged || stage === Stage.Queued || stage === Stage.Running) return false;
-
-  return !(stage === Stage.Review && p.reviewRequested === true && p.decision === "REVIEW_REQUIRED") && !(stage === Stage.Draft && p.ci === "pending");
-};
+/** Whether the next step is mine to take. */
+export const needsMe = (p: StageInput): boolean => nextStep(p).mine;
 
 /** Rows grouped by stage, in list order, keeping each group's row order. Empty stages are left out. */
 export function sectionsOf<T extends StageInput>(rows: readonly T[]): { stage: Stage; rows: T[] }[] {

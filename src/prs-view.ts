@@ -16,7 +16,7 @@ export interface PrView {
   animated(rows: readonly PrRow[]): boolean;
 }
 
-const NEXT_WIDTH = 16;
+const NEXT_WIDTH = 20;
 
 const EMPTY = "no open PRs of yours";
 const LEGEND = legendOf(Keyset.prs, { [Action.Enter]: "" });

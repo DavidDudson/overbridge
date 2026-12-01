@@ -14,6 +14,8 @@ export interface PrTarget {
   stack: number[];
   /** `owner/name` when there is no worktree to read it from (the @prs panel): every `gh` call then names the repo. */
   repo?: string;
+  /** The head commit the user saw: a merge or auto-merge is refused when the branch has moved past it. */
+  head?: string;
 }
 
 /** `gh pr <args>` for the target's PR, naming the repo when the target has one. */
@@ -79,7 +81,7 @@ function mergeCall(target: PrTarget, extra: string[], exec: Exec, repoSlug: (dir
   const flag = flagFrom(slug ? cachedValue(key, MERGE_SETTINGS_TTL_MS, read) : read());
 
   if (!flag) return "could not tell which merge method the repo allows";
-  const merge = (f: string) => exec(prCmd(target, "merge", String(target.number), f, ...extra), target.dir);
+  const merge = (f: string) => exec(prCmd(target, "merge", String(target.number), f, ...(target.head ? ["--match-head-commit", target.head] : []), ...extra), target.dir);
   let r = merge(flag);
 
   if (!r.ok && slug && METHOD_REFUSED.test(r.stderr + r.stdout)) {
@@ -129,6 +131,9 @@ export function updateBranch(target: PrTarget, exec: Exec = defaultExec): string
   return r.ok ? `PR #${target.number}: branch updated` : `PR #${target.number}: ${failure(r)}`;
 }
 
+/** Workflow run conclusions a rerun of the failed jobs can fix. */
+const RERUNNABLE = new Set(["failure", "timed_out", "startup_failure"]);
+
 /** Rerun the failed jobs of every failed workflow run on the PR's head commit. Needs `target.repo` and the head `sha`. */
 export function rerunFailed(target: PrTarget, sha: string, exec: Exec = defaultExec): string {
   if (!target.repo) return `PR #${target.number}: no repo to rerun in`;
@@ -139,7 +144,7 @@ export function rerunFailed(target: PrTarget, sha: string, exec: Exec = defaultE
 
   try {
     const runs: { databaseId?: number; conclusion?: string }[] = JSON.parse(list.stdout);
-    ids = runs.flatMap((r) => (r.conclusion === "failure" && r.databaseId !== undefined ? [r.databaseId] : []));
+    ids = runs.flatMap((r) => (RERUNNABLE.has(r.conclusion ?? "") && r.databaseId !== undefined ? [r.databaseId] : []));
   } catch {
     return `PR #${target.number}: could not read the workflow runs`;
   }
