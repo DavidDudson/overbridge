@@ -70,6 +70,10 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   `src/reap.ts` is `overbridge reap`: the server runs it every `REAP_PASS_MS` and `up` before it attaches; unreadable state leaves orphans alone,
   root `reap: false` turns it off, and `src/live-session.ts` reads the live session (a failed reachability check counts as reachable).
   The server exits once `serverHold` (`src/server-net.ts`) finds its pid file or socket taken, and removes only files still its own.
+- Usage: `src/proc-usage.ts` (pure) groups a `listProcInfo` sample into `UsageGroup`s (workspace, orchestration, session, server,
+  stray, gone) with process trees and running subagents (`listSubagents`; the SubagentStart hook writes the type into the marker).
+  `src/usage-sample.ts` is `overbridge usage` and `<meta>/usage.json`, written by the server every `USAGE_PASS_MS`; the `@perf` procs view
+  (`src/perf-procs.ts`) samples itself every `PROCS_REFRESH_MS` while focused. CPU is the CPU seconds gained since the previous sample (`cpuShares`).
 - `src/mux.ts` is the only code that runs `zellij` or `tmux`: the `Mux` interface (tabs, panes, sessions) with `zellijMux` and
   `tmuxMux`, chosen by `defaultMux` (`$TMUX`, `$ZELLIJ`, then `OVERBRIDGE_MUX`, else zellij; outside a session zellij is reached
   by `--session`). Call sites take an injectable `Mux`; tests fake the exec with `zellijMux(fake)` or `tmuxMux(fake)`. tmux

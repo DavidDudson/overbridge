@@ -18,6 +18,7 @@ import { readState } from "./state";
 import { claimSweep } from "./sweep-trigger";
 import { PRIORITY_PASS_MS, startPriorityPass } from "./cpu-priority-run";
 import { REAP_PASS_MS, startReapPass } from "./reap";
+import { startUsagePass, USAGE_PASS_MS } from "./usage-sample";
 import { type PrefetchedPrs, type PrView, readTopCache, type TopCache } from "./top";
 import { PrBatcher } from "./pr-batch";
 import { recordGreens } from "./pr-green";
@@ -826,6 +827,18 @@ export async function serve(): Promise<void> {
         reapPassRunning = false;
       });
   }, REAP_PASS_MS);
+
+  // the pane titles and the @perf process view read usage.json; a pass still running is skipped over
+  let usagePassRunning = false;
+  setInterval(() => {
+    if (exiting || usagePassRunning) return;
+    usagePassRunning = true;
+    startUsagePass()
+      .catch((e: Error) => log(`usage pass failed to start: ${e.message}`))
+      .finally(() => {
+        usagePassRunning = false;
+      });
+  }, USAGE_PASS_MS);
 
   if (liveExport) {
     setInterval(() => {

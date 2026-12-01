@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentStateFile, agentStatePath, clearSubagent, clearSubagents, EndReason, markSubagent, readAgentState, runningSubagents, STALE_MS, SUBAGENT_MAX_MS } from "../src/agent-state";
+import { agentStateFile, agentStatePath, clearSubagent, clearSubagents, EndReason, listSubagents, markSubagent, readAgentState, runningSubagents, STALE_MS, SUBAGENT_MAX_MS } from "../src/agent-state";
 import { clearCompact, COMPACT_MARKER_MS, markCompact, nextState, recordState, takeCompactRestart } from "../src/agent-hook";
 import { limitColor, limitRows, readLimits, timeLeft, WEEK_SECS } from "../src/limits";
 import { landingTab, pickNext } from "../src/next";
@@ -287,6 +287,16 @@ describe("subagents", () => {
   test("a leaked marker stops counting", () => {
     markSubagent(meta2, "w1", "a1");
     expect(runningSubagents(meta2, "w1", Date.now() + SUBAGENT_MAX_MS + 1)).toBe(0);
+  });
+
+  test("lists running subagents with their type; a type that is not a plain name is dropped", () => {
+    markSubagent(meta2, "w1", "a1", "overbridge-review:persona-x");
+    markSubagent(meta2, "w1", "a2", "bad type;rm");
+    expect(listSubagents(meta2, "w1").map(({ id, type }) => ({ id, type }))).toEqual([
+      { id: "a1", type: "overbridge-review:persona-x" },
+      { id: "a2", type: "" },
+    ]);
+    expect(listSubagents(meta2, "w1", Date.now() + SUBAGENT_MAX_MS + 1)).toEqual([]);
   });
 });
 

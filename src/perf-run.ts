@@ -10,6 +10,9 @@ import { PERF_TAB } from "./sidebar";
 import { subscribeEvents } from "./events-client";
 import { COMMAND_SORTS, COMMAND_SOURCES, type CommandSort, type CommandSource, dashboardMaxOffset, dashboardLines, listCommands, nextOf, nextView, renderCommands, renderDashboard, SESSIONS_CHROME, type View, VIEW_CHROME } from "./perf-views";
 import { createPainter, readView, shouldPoll } from "./zellij-view";
+import { PROC_SORTS, procRows, type ProcRow, ProcSort, renderProcs } from "./perf-procs";
+import type { UsageSnapshot } from "./proc-usage";
+import { freshUsage, readUsage, sampleUsage } from "./usage-sample";
 import { bold, boxBottom, boxRow, boxTop, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, inverse, LEAVE_SCREEN } from "./term";
 
 export { rankedRepos, WINDOWS };
@@ -18,6 +21,9 @@ export { rankedRepos, WINDOWS };
 export type Grouping = "workspace" | "repo";
 
 export const PERF_REFRESH_MS = 5_000;
+
+/** How often the process view samples while it is on screen: htop's pace, not the server's. */
+export const PROCS_REFRESH_MS = 2_000;
 
 /** Workspaces with the most time first; those with no recorded time go last. */
 export function ranked(list: readonly WorkspaceSummary[]): WorkspaceSummary[] {
@@ -125,7 +131,12 @@ export function renderRepos(list: readonly RepoSummary[], selected: number, offs
 }
 
 /** The rows on screen, tagged with what they are, so the renderer needs no cast. */
-export type PerfList = { kind: "repo"; rows: readonly RepoSummary[] } | { kind: "workspace"; rows: readonly WorkspaceSummary[] } | { kind: "commands"; rows: readonly CommandRow[] } | { kind: "dashboard"; rows: readonly never[] };
+export type PerfList =
+  | { kind: "repo"; rows: readonly RepoSummary[] }
+  | { kind: "workspace"; rows: readonly WorkspaceSummary[] }
+  | { kind: "commands"; rows: readonly CommandRow[] }
+  | { kind: "procs"; rows: readonly ProcRow[] }
+  | { kind: "dashboard"; rows: readonly never[] };
 
 /** `overbridge perf`: the @perf tab's pane. */
 export async function perfPane() {
@@ -138,11 +149,17 @@ export async function perfPane() {
   let source: CommandSource = "all";
   let sort: CommandSort = "time";
   let views: PerfViews = loadPerf();
+  let usage: UsageSnapshot | undefined = freshUsage(readUsage());
+  let procSort: ProcSort = ProcSort.Cpu;
+  let tree = false;
+  let expanded = new Set<string>();
 
   const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure() };
 
   const rows = (): PerfList => {
     if (view === "dashboard") return { kind: "dashboard", rows: [] };
+
+    if (view === "procs") return { kind: "procs", rows: procRows(usage, { tree, expanded, sort: procSort }) };
 
     if (view === "commands") return { kind: "commands", rows: listCommands(window().commands, source, sort) };
 
@@ -156,6 +173,17 @@ export async function perfPane() {
   let forceNext = false;
   let notice = "";
   const painter = createPainter((text) => process.stdout.write(text));
+
+  /** Rebuild the list and keep the cursor on the same row (a group or process), or the nearest one left. */
+  const keepSelection = () => {
+    const key = list.kind === "procs" ? list.rows[selected]?.key : undefined;
+    list = rows();
+
+    if (list.kind === "procs" && key !== undefined) {
+      const at = list.rows.findIndex((r) => r.key === key);
+      selected = at >= 0 ? at : Math.min(selected, Math.max(0, list.rows.length - 1));
+    }
+  };
 
   /** Back to the top of a rebuilt list. */
   const reset = () => {
@@ -183,6 +211,13 @@ export async function perfPane() {
     if (selected < offset) offset = selected;
 
     if (selected >= offset + body) offset = selected - body + 1;
+
+    if (list.kind === "procs") {
+      painter.paint(frame(renderProcs(list.rows, selected, offset, height, width, { snapshot: usage, sort: procSort, tree, message: notice, now: Date.now() }), height, width));
+
+      return;
+    }
+
     const screen = list.kind === "commands" ? renderCommands(list.rows, selected, offset, height, width, label, source, sort, notice) : list.kind === "repo" ? renderRepos(list.rows, selected, offset, height, width, label, notice) : renderPerf(list.rows, selected, offset, height, width, label, notice);
     painter.paint(frame(screen, height, width));
   };
@@ -232,7 +267,8 @@ export async function perfPane() {
     for (const input of decodeInput(data)) {
       if (input.kind !== "key") continue;
 
-      const action = resolve(view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : Keyset.perfSessions, input.key);
+      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
+      const action = resolve(keyset, input.key);
 
       if (action === Action.Quit) quit();
       else if (view === "dashboard" && (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom)) {
@@ -248,6 +284,20 @@ export async function perfPane() {
       } else if (action === Action.Sort && view === "commands") {
         sort = nextOf(COMMAND_SORTS, sort);
         reset();
+      } else if (action === Action.Sort && view === "procs") {
+        procSort = nextOf(PROC_SORTS, procSort);
+        reset();
+      } else if (action === Action.Expand && list.kind === "procs") {
+        const group = list.rows[selected]?.group;
+
+        if (group !== undefined) {
+          expanded = new Set(expanded.has(group) ? [...expanded].filter((g) => g !== group) : [...expanded, group]);
+          keepSelection();
+        }
+      } else if (input.key === "t" && view === "procs") {
+        tree = !tree;
+        expanded = new Set();
+        keepSelection();
       } else if (input.key === "b" && view === "sessions") {
         grouping = grouping === "repo" ? "workspace" : "repo";
         reset();
@@ -255,6 +305,9 @@ export async function perfPane() {
         // every window is in the views already
         windowAt = (windowAt + 1) % WINDOWS.length;
         list = rows();
+      } else if (action === Action.Refresh && view === "procs") {
+        usage = sampleUsage(usage) ?? usage;
+        keepSelection();
       } else if (action === Action.Refresh) void reload(true);
     }
 
@@ -288,6 +341,14 @@ export async function perfPane() {
   setInterval(() => {
     if (shouldPoll(PERF_TAB, readView(), reloadedAtMs, Date.now(), events.live())) void reload(false);
   }, PERF_REFRESH_MS);
+
+  // the process view samples itself while it is on screen and focused, and reads the server's sample otherwise
+  setInterval(() => {
+    if (view !== "procs") return;
+    usage = readView().focused === PERF_TAB ? (sampleUsage(usage) ?? usage) : (freshUsage(readUsage()) ?? usage);
+    keepSelection();
+    draw();
+  }, PROCS_REFRESH_MS);
   draw();
   await new Promise(() => {});
 }
