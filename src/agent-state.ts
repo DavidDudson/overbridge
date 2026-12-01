@@ -80,10 +80,40 @@ export const subagentDir = (meta: string, ws: string) => join(meta, "agent", `${
 
 const markerName = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 100) || "_";
 
-/** Note that subagent `id` started running for `ws`. */
-export function markSubagent(meta: string, ws: string, id: string) {
+/** Note that subagent `id` started running for `ws`; the marker holds its type, for the usage view's tree. */
+export function markSubagent(meta: string, ws: string, id: string, type = "") {
   mkdirSync(subagentDir(meta, ws), { recursive: true });
-  writeFileSync(join(subagentDir(meta, ws), markerName(id)), "");
+  writeFileSync(join(subagentDir(meta, ws), markerName(id)), TOOL_NAME.test(type) ? type : "");
+}
+
+/** One running subagent: its marker id, type (empty when unknown) and start time. */
+export interface RunningSubagent {
+  id: string;
+  type: string;
+  startedMs: number;
+}
+
+/** The running subagents of `ws`, oldest first, ignoring leaked markers. */
+export function listSubagents(meta: string, ws: string, now = Date.now()): RunningSubagent[] {
+  const dir = subagentDir(meta, ws);
+
+  try {
+    return readdirSync(dir)
+      .flatMap((id) => {
+        try {
+          const startedMs = statSync(join(dir, id)).mtimeMs;
+          const type = readFileSync(join(dir, id), "utf8").trim();
+
+          return now - startedMs < SUBAGENT_MAX_MS ? [{ id, type: TOOL_NAME.test(type) ? type : "", startedMs }] : [];
+        } catch {
+          // its SubagentStop removed it while we listed
+          return [];
+        }
+      })
+      .toSorted((a, b) => a.startedMs - b.startedMs || a.id.localeCompare(b.id));
+  } catch {
+    return [];
+  }
 }
 
 /** Note that subagent `id` finished. */

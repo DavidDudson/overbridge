@@ -328,7 +328,7 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       // a compaction or resume keeps the session, and so its subagents; no id means no marker to tell apart
       const continuing = event === "SessionStart" ? input.source === "resume" || input.source === "compact" : input.reason !== undefined && CONTINUING_END_REASONS.includes(input.reason);
 
-      if (event === "SubagentStart" && input.agent_id) markSubagent(meta, ws, input.agent_id);
+      if (event === "SubagentStart" && input.agent_id) markSubagent(meta, ws, input.agent_id, input.agent_type);
       else if (event === "SubagentStop" && input.agent_id) clearSubagent(meta, ws, input.agent_id);
       else if ((event === "SessionStart" || event === "SessionEnd") && !continuing) clearSubagents(meta, ws);
     } catch {

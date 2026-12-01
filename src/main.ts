@@ -175,6 +175,8 @@ Workspaces
   overbridge priority [apply] [--json]          each workspace's CPU priority (class, nice, Darwin background,
                                         processes still at an old nice); apply runs a pass now (the server
                                         runs one every 20 s)
+  overbridge usage [--json]             CPU, memory and processes per workspace, orchestration tab, session
+                                        pane, server, stray session and gone workspace (the @perf procs view)
   overbridge reap [--dry-run]           end stray sessions (this root's panes in a session the live one does
                                         not reach) and kill processes of gone workspaces; the server runs
                                         one every minute
@@ -521,6 +523,12 @@ async function main(argv: string[]): Promise<number> {
       }
 
       break;
+    }
+
+    case "usage": {
+      const { usageCommand } = await import("./usage-sample");
+
+      return usageCommand(rest);
     }
 
     case "reap": {

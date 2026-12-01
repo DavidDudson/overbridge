@@ -161,6 +161,7 @@ export const Keyset = {
   perfDashboard: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Refresh, A.Quit],
   perfSessions: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Refresh, A.Quit],
   perfCommands: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Source, A.Sort, A.Refresh, A.Quit],
+  perfProcs: [A.Down, A.Up, A.Top, A.Bottom, A.Expand, A.View, A.Sort, A.Refresh, A.Quit],
   frozen: [A.Down, A.Up, A.Top, A.Bottom, A.Freeze, A.Refresh, A.Quit],
   explore: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Quit],
 } as const satisfies Record<string, readonly Action[]>;

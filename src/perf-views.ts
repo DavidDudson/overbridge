@@ -17,7 +17,7 @@ export const SESSIONS_CHROME = VIEW_CHROME + 2;
 const DASHBOARD_CHROME = 3;
 
 /** The perf tab's views, in the order `v` cycles them. */
-export const VIEWS = ["dashboard", "sessions", "commands"] as const;
+export const VIEWS = ["dashboard", "sessions", "commands", "procs"] as const;
 
 export type View = (typeof VIEWS)[number];
 

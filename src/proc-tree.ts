@@ -183,6 +183,16 @@ export function strayHosts(input: StrayInput): MuxHost[] {
   });
 }
 
+/** The live session's server: a server of `session` running this root's panes that `strayHosts` does not call a stray. */
+export function liveHostOf(input: StrayInput): MuxHost | undefined {
+  const strays = new Set(strayHosts(input).map((h) => h.pid));
+  const byPid = byPidOf(input.procs);
+
+  return input.procs
+    .flatMap((p) => (inRoot(p, input.root) ? [hostOf(byPid, p.pid)] : []))
+    .find((h): h is MuxHost => h !== undefined && h.session === input.session && h.kind === input.liveKind && !strays.has(h.pid));
+}
+
 /** Input to `orphanProcs`. */
 export interface OrphanInput {
   procs: readonly ProcInfo[];
