@@ -73,7 +73,7 @@ describe("lastLaunch", () => {
 describe("formatReap", () => {
   test("says what it stopped, or that there was nothing", () => {
     expect(formatReap({ orphans: [] }, false)).toBe("nothing to reap");
-    expect(formatReap({ orphans: [{ ws: "g", pids: [5] }] }, true)).toBe("would stop 1 process of gone workspace g (5)");
+    expect(formatReap({ orphans: [{ ws: "g", pids: [5] }] }, true)).toBe("would kill 1 process of gone workspace g (5)");
   });
 });
 

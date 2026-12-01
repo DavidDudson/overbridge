@@ -1367,8 +1367,8 @@ still read `top/<ws>.json`, so the server is a faster writer, not a dependency f
   removes only the files that are still its own.
 - **Reap.** Every minute the server runs `overbridge reap`. It kills the processes of workspaces that have no state
   entry and no folder, such as an nx daemon or a language server that outlived its workspace. `overbridge up` runs the
-  same pass before it attaches. `overbridge reap --dry-run` lists what a pass would stop, and `reap.log` in the meta
-  folder records what passes stopped. `reap: false` in the root `config.yml` turns it off.
+  same pass before it attaches. `overbridge reap --dry-run` lists what a pass would kill, and `reap.log` in the meta
+  folder records what passes killed. `reap: false` in the root `config.yml` turns it off.
 - **Rate limit.** A `gh` failure that reads as a GitHub rate limit pauses every `gh` key until GitHub's reset time
   (read with `gh api rate_limit`, five minutes when it cannot be read). Paused keys serve what they hold and the top
   panel's message row says `GitHub rate limit reached: gh calls paused until …`. `status` shows the pause; `r` (a forced

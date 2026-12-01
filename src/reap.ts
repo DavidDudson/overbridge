@@ -100,7 +100,7 @@ function record(report: ReapReport) {
 }
 
 export function formatReap(report: ReapReport, dryRun: boolean): string {
-  const verb = dryRun ? "would stop" : "stopped";
+  const verb = dryRun ? "would kill" : "killed";
 
   const lines = [
     ...report.orphans.map((o) => `${verb} ${o.pids.length} process${o.pids.length === 1 ? "" : "es"} of gone workspace ${o.ws} (${o.pids.join(", ")})`),
