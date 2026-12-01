@@ -1073,6 +1073,23 @@ outlive the workspace (a removal snapshots them, and the merge time comes from `
 documented in [docs/stats-export.md](docs/stats-export.md); within a version it only gains fields. The store sits behind the `HistoryStore` interface in `src/history.ts`, so a long-running server can take it over.
 `overbridge serve` keeps the default file current unless the root `config.yml` sets `perf: {live-export: false}`. It exports offline at most once a minute after the history changes, and reads `gh` once an hour. `.overbridge/export/status.json` records when the file was written and whether the last attempt failed. See "Live export" in [docs/stats-export.md](docs/stats-export.md).
 
+### Artifacts
+
+`overbridge artifacts` lists and shows what a workspace writes for the user besides code. Nothing needs registering for most of it: `src/artifacts.ts` scans the places the agent already writes, per workspace.
+
+| kind | found in |
+| --- | --- |
+| `plan` | plan-mode plans (`.overbridge-plans/` in the agent's folder and each worktree; `@root`'s are in `<meta>/orchestration/plans`) |
+| `handoff` | `<ws>/.overbridge/handoffs/` |
+| `review` | a mob-review scratch folder (`plan.json` beside `aggregate.json`) in the workspace's `TMPDIR`, shown as a report |
+| `check` | the last 10 `overbridge check` runs of the past week, from history |
+| `test-plan`, `pr-body`, `scratch` | `.md`/`.txt` files in `TMPDIR` (a name with `test-plan`, `handoff` or `pr-body` picks the kind), and content registered with `artifacts add` into `<meta>/artifacts/<ws>/` |
+
+- `overbridge artifacts ls [--ws name | --all] [--kind k] [--json]`: id, age, kind, source and title, newest first (the current workspace by default).
+- `overbridge artifacts view <id> [--raw]`: the artifact rendered for the terminal; `<ws>:<id>` reaches another workspace's.
+- `overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title t] [file|-]`: register content that has no file of its own (the `ship-pr` skill registers each PR body). A title with no heading in the text is added as one.
+- `overbridge artifacts viewer [--ws name | --all]`: the overlay a sidebar's `v` opens: a list on the left, the chosen artifact rendered on the right. `j/k`, space/`b` and the wheel scroll, `n/p` pick another, `w` flips between this workspace and all of them, `r` refreshes, `q` closes. On an orchestration tab `v` opens it over every workspace.
+
 ### Tab sidebar
 
 `overbridge sidebar` is the pane down the left of every tab. It lists each workspace with

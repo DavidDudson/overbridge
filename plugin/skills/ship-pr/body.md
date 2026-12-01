@@ -23,5 +23,6 @@ The body summarises in `**Label:** value` lines with no `##` headings and never 
    If the session's instructions specify a PR-body footer, end the body with exactly that line. A stacked branch uses `gh stack submit` instead (see `stacked.md`).
 3. **Record it.** `overbridge pr <repo>` so `overbridge status` and claim checks know the PR belongs to this workspace. On a stack, run it after submitting and after moving between layers.
 4. Attach screenshots now if there are any (step 7), then read the body back (`gh pr view "$pr" --json body`) and confirm what landed matches what you sent. A write can silently drop a section.
-5. If the repo has a counterpart PR in another repo (a frontend change and its e2e tests, an API and its client), name each in the other's description at the very top, in full `owner/repo#number` form, and say which one carries the change. Keep both honest as things move.
-6. Report the PR as a link and confirm: draft or ready, base branch, and what the screenshots ended up as (N images, or the reason there are none).
+5. Keep a copy for the artifacts view: write the body you sent to a file and run `overbridge artifacts add --kind pr-body --title "<PR title>" <file>` (the file is in the workspace's TMPDIR). Skip it when the command fails; the PR is the record.
+6. If the repo has a counterpart PR in another repo (a frontend change and its e2e tests, an API and its client), name each in the other's description at the very top, in full `owner/repo#number` form, and say which one carries the change. Keep both honest as things move.
+7. Report the PR as a link and confirm: draft or ready, base branch, and what the screenshots ended up as (N images, or the reason there are none).
