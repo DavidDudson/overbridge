@@ -88,6 +88,32 @@ describe("file tools", () => {
   });
 });
 
+describe("review environments", () => {
+  const review = { ...ctx, review: true };
+
+  test.each(["gh pr review 5 --approve", "gh pr comment 5 -b hi", "gh pr merge 5", "gh api -X POST repos/a/b/pulls/5/reviews", "gh api repos/a/b/issues/5/comments -f body=hi", "gh api repos/a/b/pulls/5/reviews --input x.json"])("blocks %s", (cmd) => {
+    expect(check(bash(cmd), review)).toContain("review environment");
+  });
+
+  test.each(["gh pr view 5", "gh pr diff 5", "gh api repos/a/b/pulls/5/files", "gh api -X GET repos/a/b/pulls/5"])("allows reading with %s", (cmd) => {
+    expect(check(bash(cmd), review)).toBeUndefined();
+  });
+
+  test("other workspaces may still post", () => {
+    expect(check(bash("gh pr comment 5 -b hi"), ctx)).toBeUndefined();
+  });
+
+  test.each(["overbridge review post", "overbridge review approve --with-comments", "overbridge review toggle all", "overbridge review dismiss"])("an agent never runs %s", (cmd) => {
+    expect(check(bash(cmd), ctx)).toContain("the user's");
+    expect(check(bash(cmd), review)).toContain("the user's");
+  });
+
+  test("hold and show stay allowed", () => {
+    expect(check(bash("overbridge review hold /tmp/x --summary ok"), review)).toBeUndefined();
+    expect(check(bash("overbridge review show"), review)).toBeUndefined();
+  });
+});
+
 describe("bash", () => {
   test.each([
     "git switch main",

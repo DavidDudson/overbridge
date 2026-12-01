@@ -5,6 +5,11 @@ const USAGE = `usage: overbridge review plan [--base <ref>] [--out <dir>]
        overbridge review aggregate <dir> [--own | --theirs]
        overbridge review mark
        overbridge review hold <dir> [--summary <text>]
+       overbridge review show [--ws <name>]
+       overbridge review toggle <id>...|all [--keep | --drop] [--ws <name>]
+       overbridge review post [--request-changes] [--dry-run] [--force] [--ws <name>]
+       overbridge review approve [--with-comments] [--dry-run] [--force] [--ws <name>]
+       overbridge review dismiss [--ws <name>]
        overbridge review stats [--days <n>]`;
 
 /** The window `review stats` reads when `--days` is not given. */
@@ -16,7 +21,7 @@ export async function reviewCommand(args: string[]): Promise<number> {
 
   const { values, positionals } = parseArgs({
     args: rest,
-    options: { base: { type: "string" }, out: { type: "string" }, own: { type: "boolean" }, theirs: { type: "boolean" }, days: { type: "string" }, summary: { type: "string" } },
+    options: { base: { type: "string" }, out: { type: "string" }, own: { type: "boolean" }, theirs: { type: "boolean" }, days: { type: "string" }, summary: { type: "string" }, ws: { type: "string" }, keep: { type: "boolean" }, drop: { type: "boolean" }, "dry-run": { type: "boolean" }, force: { type: "boolean" }, "request-changes": { type: "boolean" }, "with-comments": { type: "boolean" } },
     allowPositionals: true,
     strict: true,
   });
@@ -38,6 +43,32 @@ export async function reviewCommand(args: string[]): Promise<number> {
 
   if (sub === "hold" && positionals.length === 1) {
     console.log(run.reviewHold(positionals[0] ?? "", values.summary ?? ""));
+
+    return 0;
+  }
+
+  if (sub === "show" && positionals.length === 0) {
+    console.log(run.reviewShow(values.ws));
+
+    return 0;
+  }
+
+  if (sub === "toggle" && positionals.length > 0 && !(values.keep && values.drop)) {
+    console.log(run.reviewToggle(values.ws, positionals, values.keep ? true : values.drop ? false : undefined));
+
+    return 0;
+  }
+
+  if ((sub === "post" || sub === "approve") && positionals.length === 0) {
+    const approve = sub === "approve";
+    const event = approve ? "APPROVE" : values["request-changes"] ? "REQUEST_CHANGES" : "COMMENT";
+    console.log(run.reviewPost(values.ws, { event, withComments: approve ? values["with-comments"] === true : true, dryRun: values["dry-run"] === true, force: values.force === true }));
+
+    return 0;
+  }
+
+  if (sub === "dismiss" && positionals.length === 0) {
+    console.log(run.reviewDismiss(values.ws));
 
     return 0;
   }
