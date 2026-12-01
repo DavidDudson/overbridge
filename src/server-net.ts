@@ -177,6 +177,64 @@ export async function notifyRefresh(ws: string, o: { sock?: string; timeoutMs?: 
 
 const PID_WRITE_GRACE_MS = 2_000;
 
+/** The inode at `path`, or undefined when nothing is there. */
+export function inodeOf(path: string): number | undefined {
+  try {
+    return statSync(path).ino;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether a running server still holds what makes it reachable. */
+export const ServerHold = { Held: "held", PidTaken: "pid-taken", SocketReplaced: "socket-replaced" } as const;
+
+export type ServerHold = (typeof ServerHold)[keyof typeof ServerHold];
+
+/**
+ * What a server holds: the pid file naming it and the socket it bound. A start that raced it, or a stop that cleared
+ * the files, leaves it running with no client able to reach it, so it has to notice and go.
+ */
+export function serverHold(o: { pidInFile: number | undefined; pid: number; socketInode: number | undefined; boundInode: number | undefined }): ServerHold {
+  if (o.pidInFile !== o.pid) {
+    return ServerHold.PidTaken;
+  }
+
+  return o.boundInode !== undefined && o.socketInode !== o.boundInode ? ServerHold.SocketReplaced : ServerHold.Held;
+}
+
+/** The pid a pid file holds: 0 for an empty file, one with no number, or one already gone. */
+function readHolder(file: string): number {
+  try {
+    return Number(readFileSync(file, "utf8")) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** A hold check that reports a loss only on the second reading in a row: one failed read of the pid file proves nothing. */
+export function holdTracker(read: () => ServerHold): () => ServerHold {
+  let lostReadings = 0;
+
+  return () => {
+    const hold = read();
+    lostReadings = hold === ServerHold.Held ? 0 : lostReadings + 1;
+
+    return lostReadings >= 2 ? hold : ServerHold.Held;
+  };
+}
+
+/** On exit, remove the socket and pid file only while they are still this server's, so a server that lost them leaves the new server's alone. */
+export function releaseServerFiles(o: { sock: string; pidFile: string; boundInode: number | undefined; pid: number }) {
+  if (o.boundInode !== undefined && inodeOf(o.sock) === o.boundInode) {
+    rmSync(o.sock, { force: true });
+  }
+
+  if (readHolder(o.pidFile) === o.pid) {
+    rmSync(o.pidFile, { force: true });
+  }
+}
+
 /** Write `pid` into `file` if no live process holds it. Returns false when one does. */
 export function takePidFile(file: string, alive: (pid: number) => boolean, pid = process.pid): boolean {
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -186,14 +244,17 @@ export function takePidFile(file: string, alive: (pid: number) => boolean, pid =
       return true;
     } catch (e) {
       if (!(e instanceof Error && "code" in e && e.code === "EEXIST")) throw e;
-      const holder = Number(readFileSync(file, "utf8"));
+      const holder = readHolder(file);
 
       // an empty file is a server that created it a moment ago and has not written its pid yet
       if (!holder && Date.now() - statSync(file).mtimeMs < PID_WRITE_GRACE_MS) return false;
 
       if (holder && holder !== pid && alive(holder)) return false;
-      // stale: its process is gone
-      rmSync(file, { force: true });
+
+      // stale: its process is gone. Another start may have replaced it since the read, so remove only the file still naming the dead holder
+      if (readHolder(file) === holder) {
+        rmSync(file, { force: true });
+      }
     }
   }
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { getPriority } from "node:os";
-import { aliveFromPs, groupAlive, groupCpuSeconds, listEnvProcs, threadIds, listProcs, parseCpuTime, parseEnvPsLine, parseGroupLine, parsePsLine, parseStat, pidAlive, pidsAlive, readProc } from "../src/proc";
+import { parseInfoPsLine, aliveFromPs, groupAlive, groupCpuSeconds, listEnvProcs, threadIds, listProcs, parseCpuTime, parseEnvPsLine, parseGroupLine, parsePsLine, parseStat, pidAlive, pidsAlive, readProc } from "../src/proc";
 
 describe("parseStat (Linux /proc)", () => {
   test("reads state and parent, even when comm has spaces and parens", () => {
@@ -130,5 +130,31 @@ describe("aliveFromPs", () => {
   test("keeps every pid when ps times out or fails to start, so no ticket is reaped on a slow machine", () => {
     expect(aliveFromPs([10, 11], { status: null, stdout: null })).toEqual(new Set([10, 11]));
     expect(aliveFromPs([10, 11], { status: 0, error: new Error("spawnSync ps ETIMEDOUT") })).toEqual(new Set([10, 11]));
+  });
+});
+
+describe("parseInfoPsLine", () => {
+  test("reads usage, the command without its environment, and the overbridge variables", () => {
+    const line = "  321   1   12.5  40960  1:02.50  01-02:03:04 bun /x/cli.ts sidebar --ws a TERM=xterm OVERBRIDGE_ROOT=/r OVERBRIDGE_NAME=a";
+    expect(parseInfoPsLine(line)).toEqual({
+      pid: 321,
+      ppid: 1,
+      comm: "bun",
+      command: "bun /x/cli.ts sidebar --ws a",
+      cpuPercent: 12.5,
+      cpuSeconds: 62.5,
+      rssKb: 40960,
+      elapsedSeconds: 93784,
+      env: { OVERBRIDGE_ROOT: "/r", OVERBRIDGE_NAME: "a" },
+    });
+  });
+
+  test("a line that is not a process is skipped", () => {
+    expect(parseInfoPsLine("garbage")).toBeUndefined();
+  });
+
+  test("keeps a root path with spaces whole", () => {
+    const line = "  321   1   0.0  40960  0:00.10  00:05 bun x TERM=xterm OVERBRIDGE_ROOT=/Users/a/Work Trees Java_home_arm64=/j OVERBRIDGE_NAME=a";
+    expect(parseInfoPsLine(line)?.env).toEqual({ OVERBRIDGE_ROOT: "/Users/a/Work Trees", OVERBRIDGE_NAME: "a" });
   });
 });
