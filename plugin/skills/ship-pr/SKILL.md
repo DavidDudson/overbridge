@@ -1,6 +1,6 @@
 ---
 name: ship-pr
-description: Commit, run the mob-review panel and apply its fixes before anything is pushed (required; `review.ship-pr: false` turns it off), then push and open (or update) a GitHub PR from an overbridge workspace, record it against the workspace, wait for a green build, request a Copilot review (and a first CodeRabbit review only when none exists) and resolve their feedback. Handles a single PR, a stacked PR (always a real gh stack) and splitting an oversized branch into a stack. Use when the user says "ship it", "open a PR", "raise a PR", "push this up", "update the PR", "stack this on X", "on top of #123", "restack this onto X", "split this into a stack", "break this PR up", or "stacked PR".
+description: Commit, run the mob-review panel and apply its fixes before anything is pushed (required; `review.ship-pr: false` turns it off), then push and open (or update) a GitHub PR from an overbridge workspace, record it against the workspace, request a Copilot review (and a first CodeRabbit review only when none exists), and either hand the PR to overbridge's watch (a single PR) or wait for a green build and resolve the feedback. Handles a single PR, a stacked PR (always a real gh stack) and splitting an oversized branch into a stack. Use when the user says "ship it", "open a PR", "raise a PR", "push this up", "update the PR", "stack this on X", "on top of #123", "restack this onto X", "split this into a stack", "break this PR up", or "stacked PR".
 requires: gh-stack
 ---
 
@@ -18,11 +18,11 @@ At each step marked `ext: <phase>`, run `overbridge ext ship-pr <phase>` before 
 
 ## Run to completion
 
-Invoking this skill is the approval to commit, push, open the PR as a draft and drive it to a green build, with no question in between. Do steps 1 to 12 in one run. The one stop is an open behavioural gap at the gap report (step 3). Never stop to ask "want me to push / submit / write the descriptions?" and never end the turn on a list of what is not done: do it, or say in the final summary why a step was skipped.
+Invoking this skill is the approval to commit, push, open the PR as a draft and drive it to a green build (or hand it to the watch, steps 10-11), with no question in between. Do steps 1 to 12 in one run. The one stop is an open behavioural gap at the gap report (step 3). Never stop to ask "want me to push / submit / write the descriptions?" and never end the turn on a list of what is not done: do it, or say in the final summary why a step was skipped.
 
 Ownership is `own` in `overbridge ship prepare` (step 1), read once:
 
-`own` (the viewer is `ADMIN`: an owner or org admin) means run without asking, public or private. Anything else is someone else's repo, where a push and a PR are visible to its owners: show the title and the one-line body summary once and wait for a yes before pushing. Every "ask" below applies only then, or when the input is genuinely ambiguous (no way to infer a branch name, a diverged lower branch).
+`own` (the viewer is `ADMIN`: an owner or org admin) means run without asking, public or private. Anything else is someone else's repo, where a push and a PR are visible to its owners: ask once with the `AskUserQuestion` tool, showing the title and the one-line body summary, before pushing. Every question in this skill goes through `AskUserQuestion`, never as text at the end of a turn. Every "ask" below applies only then, or when the input is genuinely ambiguous (no way to infer a branch name, a diverged lower branch).
 
 ## Arguments
 
@@ -35,7 +35,7 @@ Ownership is `own` in `overbridge ship prepare` (step 1), read once:
 overbridge ship prepare
 ```
 
-One JSON blob with everything steps 1 and 2 need: `branch`, `detached`, `onDefault`, `defaultBranch`, `claimed`, `stack` (the local gh stack's layers, bottom first, or null) and `stackBase`, `permission` and `own`, `item` (`{id,title,url}` or null), `ahead` (the commits since the base: the stack base for a layer, else `origin/<default>`), `dirty`, `pr` (`{number,url,isDraft,baseRefName}` or null) `reviewShipPr` and `errors` (reads that failed: when it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them).
+One JSON blob with everything steps 1 and 2 need: `branch`, `detached`, `onDefault`, `defaultBranch`, `claimed`, `stack` (the local gh stack's layers, bottom first, or null) and `stackBase`, `permission` and `own`, `item` (`{id,title,url}` or null), `ahead` (the commits since the base: the stack base for a layer, else `origin/<default>`), `dirty`, `pr` (`{number,url,isDraft,baseRefName}` or null), `reviewShipPr`, `watch` (steps 10-11) and `errors` (reads that failed: when it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them).
 
 Confirm `claimed` is true: a branch, not `detached`, not `onDefault`. On the default branch or detached, ask for a branch name and run `overbridge checkout <repo> <branch>`; uncommitted changes carry over. If `stack` is set, or the branch was cut from another feature branch with its own open PR, this is a stacked PR: the PR must target its stack base, not the default branch (say so if the user did not ask for a stack). Read `stacked.md`.
 
@@ -87,6 +87,12 @@ Read `visual.md` now. Only when the diff has a visual surface; otherwise skip an
 ## 8-9. Fill the PR body, create the PR
 
 Read `body.md` now. Every run.
+
+## 10-11. Hand a single PR to the watch
+
+When `watch` from step 1 is true and this is a single PR (no stack, no split): read `feedback.md` and do only its **Copilot** and **CodeRabbit** requests, then do step 12 and end the turn. Do not wait for CI, start `/steward` or run the feedback loop. overbridge watches the open PR: it removes this workspace once it idles, and brings it back with the task (`/resolve-feedback`, `/merge-main` or a CI fix) when a review bot comments, a conflict appears or CI fails. Say in the summary that CI and reviews are left to the watch.
+
+Otherwise (`watch` false, a stack or a split) do steps 10 and 11 below.
 
 ## 10. Wait for a green build
 

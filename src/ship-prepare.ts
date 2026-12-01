@@ -23,9 +23,11 @@ export interface PreparedShip {
   /** `<base>..HEAD`: the commits already on the branch. */
   ahead: { sha: string; subject: string }[];
   dirty: boolean;
-  pr: { number: number; url: string; isDraft: boolean; baseRefName: string } | null;
+  pr: { number: number; url: string; isDraft: boolean; baseRefName: string; author?: { login: string } } | null;
   /** `review.ship-pr`: whether the panel runs before the push. */
   reviewShipPr: boolean;
+  /** overbridge will watch the open PR, so the skill run ends once it is open: root `watch.enabled`, one claimed branch, no stack, and a PR that is yours or not opened yet. */
+  watch: boolean;
   /** Reads that failed (git, gh), so a blank field is not mistaken for a real answer. Empty when every read worked. */
   errors: string[];
 }
@@ -41,6 +43,12 @@ export interface PrepareDeps {
   itemTitle: (id: string) => string | undefined;
   itemLink: (id: string) => string;
   reviewShipPr: boolean;
+  /** Root `watch.enabled`. */
+  watch: boolean;
+  /** The workspace claims exactly one branch: the only shape the watch takes. */
+  singleClaim: boolean;
+  /** The `gh` user's login; read only when a PR exists. */
+  viewer: () => string | undefined;
 }
 
 const isPr = (v: unknown): v is NonNullable<PreparedShip["pr"]> => isRecord(v) && "number" in v && "url" in v && "isDraft" in v && "baseRefName" in v;
@@ -104,6 +112,8 @@ export function prepareShip(deps: PrepareDeps): PreparedShip {
       return { sha, subject: subject.join("\t") };
     });
 
+  const pr = readPr(deps.gh(["pr", "view", "--json", "number,url,isDraft,baseRefName,author"]), errors);
+
   return {
     repo: deps.repo ?? null,
     branch,
@@ -118,8 +128,10 @@ export function prepareShip(deps: PrepareDeps): PreparedShip {
     item: id === undefined ? null : { id, title: deps.itemTitle(id) ?? null, url: deps.itemLink(id) },
     ahead,
     dirty: git("status", "--porcelain") !== "",
-    pr: readPr(deps.gh(["pr", "view", "--json", "number,url,isDraft,baseRefName"]), errors),
+    pr,
     reviewShipPr: deps.reviewShipPr,
+    // the @prs list the watch reads holds only your own PRs
+    watch: deps.watch && deps.singleClaim && stack === null && (pr === null || pr.author?.login === deps.viewer()),
     errors,
   };
 }

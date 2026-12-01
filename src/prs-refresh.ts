@@ -3,6 +3,7 @@ import { mapPr, PR_FRAGMENT } from "./pr-batch";
 import { MAX_PAGE_SIZE } from "./prlist-probe";
 import { ciFromRollup } from "./pr-look";
 import type { PrRow } from "./pr-rows";
+import type { PrView } from "./top";
 import { reviewerStatuses } from "./reviewers";
 import { stripControl } from "./term";
 import type { RunResult } from "./util";
@@ -36,6 +37,22 @@ function firstError(body: JsonValue): string | undefined {
   return isJsonObject(first) ? stringField(first, "message") : undefined;
 }
 
+/** GitHub's GraphQL type for an app account: only these can wake a watched workspace, since a person can pick any login. */
+const BOT_TYPE = "Bot";
+
+/** Each bot login's newest review or comment time on the PR. */
+export function activityOf(view: Pick<PrView, "latestReviews" | "comments">): Record<string, string> {
+  const events = [
+    ...(view.latestReviews ?? []).map((r) => [r.author, r.submittedAt] as const),
+    ...(view.comments ?? []).map((c) => [c.author, c.createdAt] as const),
+  ].flatMap(([who, at]) => (who?.type === BOT_TYPE && who.login && at ? [[who.login, at] as const] : []));
+
+  // oldest first, so each login keeps its newest time
+  const kept = events.toSorted((a, b) => a[1].localeCompare(b[1]));
+
+  return Object.fromEntries(kept);
+}
+
 /** One search node as a row; a node with no URL (GitHub returned it null or as another type) has none. */
 function rowOf(node: JsonObject): PrRow[] {
   const url = stringField(node, "url");
@@ -61,6 +78,11 @@ function rowOf(node: JsonObject): PrRow[] {
   const mergeable = stringField(node, "mergeable");
 
   if (mergeable !== undefined) row.mergeable = mergeable;
+
+  if (view.headRefOid) row.head = view.headRefOid;
+  const activity = activityOf(view);
+
+  if (Object.keys(activity).length) row.activity = activity;
 
   return [row];
 }

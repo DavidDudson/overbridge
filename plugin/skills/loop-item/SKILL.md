@@ -1,6 +1,6 @@
 ---
 name: loop-item
-description: Run a work item (GitHub issue or Jira ticket) end to end: start it, plan, implement, self-review, open the PR and get it to a green build. Runs without stopping, except when the scope gate says the item is too big or unclear. Use when the user wants the whole lifecycle driven in one go ("loop 123", "run ENG-123 end to end", "take this issue through to a PR", "do the full process on this item").
+description: Run a work item (GitHub issue or Jira ticket) end to end: start it, plan, implement, self-review, open the PR and get it to a green build, or hand it to overbridge's watch. Runs without stopping, except when the scope gate says the item is too big or unclear. Use when the user wants the whole lifecycle driven in one go ("loop 123", "run ENG-123 end to end", "take this issue through to a PR", "do the full process on this item").
 requires: gh-stack
 ---
 
@@ -9,7 +9,7 @@ requires: gh-stack
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
 ```
-start-item (incl. scope gate) → plan → implement → commit → self-review → ship-pr → green build
+start-item (incl. scope gate) → plan → implement → commit → self-review → ship-pr → green build (or the watch)
 ```
 
 This skill chains other skills and does not redo their steps: invoke `start-item`
@@ -82,7 +82,8 @@ this PR finishes the item, and `Refs <id>` when it does not. Run the humanizer p
 
 ## 6. Green build
 
-`ship-pr` step 10 does this; keep going until it ends. Wait with `overbridge ci wait` (never `gh pr checks --watch`, which hangs on an approval gate, nor a `for`/`while`/`sleep` loop over `gh`), read every failure's log, fix what this branch caused, push, and watch
+When `ship-pr` handed a single PR to overbridge's watch (its steps 10-11), skip this step: the turn ends with the PR open, and the
+watch brings the workspace back when CI fails, a conflict appears or a review bot comments. Otherwise `ship-pr` step 10 does this; keep going until it ends. Wait with `overbridge ci wait` (never `gh pr checks --watch`, which hangs on an approval gate, nor a `for`/`while`/`sleep` loop over `gh`), read every failure's log, fix what this branch caused, push, and watch
 again. Rerun a flaky job (a 5xx while downloading a tool in a setup step is one) at most twice. Stop
 and report when a failure is not from this branch or the rerun budget is spent, naming each check
 that is not green. Every push after this (a review fix, a merge of main) starts the watch again. Do
@@ -90,7 +91,7 @@ not loop on human review comments: that is `resolve-feedback`, run on its own wh
 
 ## Report
 
-One line: item id, branch, PR URL, build status, and what the review left for the user. When the loop
+One line: item id, branch, PR URL, build status ("left to the watch" when step 6 was skipped), and what the review left for the user. When the loop
 spun off follow-up items, name them and say where each should run, per the table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder).
 
 ## Rules

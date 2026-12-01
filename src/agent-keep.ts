@@ -13,6 +13,11 @@ export interface AgentKeepDeps {
   cwd?: (ws: string) => string;
 }
 
+/** Whether a replacement Claude given a prompt starts a new conversation or continues the last one. */
+export const Conversation = { Fresh: "fresh", Continue: "continue" } as const;
+
+export type Conversation = (typeof Conversation)[keyof typeof Conversation];
+
 const lastOpenedMs = new Map<string, number>();
 
 export const resetAgentKeep = () => lastOpenedMs.clear();
@@ -33,9 +38,9 @@ export function placement(panes: MuxPane[], ws: string): { anchor: string; direc
 /**
  * Bring Claude back into `ws`'s tab when its pane was closed or left behind exited. Does nothing unless the tab's
  * sidebar pane is listed, so a failed multiplexer query never opens panes. The caller decides when it is safe.
- * With `prompt` the new Claude starts a fresh conversation on it instead of continuing one.
+ * With `prompt` the new Claude starts on it: in a fresh conversation, or after the last one with `Conversation.Continue`.
  */
-export function ensureAgentPane(ws: string, deps: AgentKeepDeps = {}, prompt?: string): boolean {
+export function ensureAgentPane(ws: string, deps: AgentKeepDeps = {}, prompt?: string, conversation: Conversation = Conversation.Fresh): boolean {
   const mux = deps.mux ?? defaultMux();
   const now = (deps.now ?? Date.now)();
   const panes = mux.listPanes();
@@ -61,7 +66,7 @@ export function ensureAgentPane(ws: string, deps: AgentKeepDeps = {}, prompt?: s
     title: paneTitle(ws, "claude"),
     cwd: (deps.cwd ?? agentDirOf)(ws),
     // a pane that never came up has no conversation to continue, so it starts fresh on the prompt it lost
-    command: prompt ? [...self, "claude", ws, "--", "--", prompt] : [...self, "claude", ws, "--", "--continue"],
+    command: prompt ? [...self, "claude", ws, "--", ...(conversation === Conversation.Continue ? ["--continue"] : []), "--", prompt] : [...self, "claude", ws, "--", "--continue"],
     closeOnExit: false,
   });
 }

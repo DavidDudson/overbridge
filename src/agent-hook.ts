@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { snapshotTurn } from "./turn-snapshot";
 import { type AgentState, agentStatePath, TOOL_NAME, CONTINUING_END_REASONS, clearSubagent, clearSubagents, markSubagent, readAgentState, recordTurn } from "./agent-state";
 import { AgentKind } from "./agent-kind";
+import { ASK_TOOL_REASON, endedOnQuestion, readTail } from "./ask-rule";
 import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
 import { backgroundShells } from "./bg-tasks";
 import { isJsonObject, numberField, parseJson } from "./json";
@@ -184,6 +185,15 @@ export function recordState(metaDir: string, ws: string, state: AgentState, now 
   renameSync(tmp, file);
 }
 
+/** Whether the turn in the transcript at `path` ended on a plain-text question; an unreadable transcript never blocks a Stop. */
+const askedInText = (path: string): boolean => {
+  try {
+    return endedOnQuestion(readTail(path));
+  } catch {
+    return false;
+  }
+};
+
 /** Whether the top-panel cache file for `ws` is old enough to refresh. */
 export const cacheStale = (metaDir: string, ws: string, now = Date.now()): boolean => ageMs(join(metaDir, "top", `${ws}.json`), now) >= REFRESH_AFTER_MS;
 
@@ -289,6 +299,13 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       recordState(meta, ws, "busy");
 
       return source === AgentKind.Agy ? agyContinue(COMPACT_RESTART_REASON) : { decision: "block", reason: COMPACT_RESTART_REASON };
+    }
+
+    // a turn that ends on a plain-text question gives the sidebar no `waiting`: send the agent back to ask with the tool, once
+    if (event === "Stop" && workspace && source === AgentKind.Claude && !input.stop_hook_active && input.transcript_path && askedInText(input.transcript_path)) {
+      recordState(meta, ws, "busy");
+
+      return { decision: "block", reason: ASK_TOOL_REASON };
     }
 
     // after the compact restart above: a Stop the hook blocks does not end the turn

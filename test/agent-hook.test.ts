@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { JsonObject } from "../src/json";
 import { claimRefresh, COMPACT_RESTART_REASON, EVENT_STATE, markCompact, recordState, REFRESH_AFTER_MS } from "../src/agent-hook";
+import { ASK_TOOL_REASON } from "../src/ask-rule";
 import { AGENT_STATES, agentStatePath, turnPath, EndReason, endedForGood, readAgentState, sessionEndedForGood, STALE_MS } from "../src/agent-state";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
@@ -225,6 +226,29 @@ describe("overbridge hook", () => {
     expect(r).toEqual({ code: 0, out: "", err: "" });
     expect(stateOf("@root").state).toBe("done");
     expect(existsSync(join(meta, "top"))).toBe(false);
+  });
+
+  test("a stop on a plain-text question is sent back to ask with the tool, once", () => {
+    const file = join(tmp, "transcript.jsonl");
+    writeFileSync(file, JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "Open the PR now?" }] } }) + "\n");
+    const stop = (extra: Record<string, boolean> = {}) => hook(JSON.stringify({ hook_event_name: "Stop", transcript_path: file, ...extra }), "w1");
+
+    expect(JSON.parse(stop().out)).toEqual({ decision: "block", reason: ASK_TOOL_REASON });
+    expect(stateOf("w1").state).toBe("busy");
+    expect(stop({ stop_hook_active: true }).out).toBe("");
+    expect(stateOf("w1").state).toBe("done");
+  });
+
+  test("under agy, a stop on a plain-text question is not sent back: agy has no AskUserQuestion", () => {
+    const file = join(tmp, "transcript.jsonl");
+    writeFileSync(file, JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "Ship it?" }] } }) + "\n");
+    expect(agyHook({ hookEventName: "Stop", transcriptPath: file }).out).toEqual({});
+  });
+
+  test("an orchestration tab's plain-text question is not blocked", () => {
+    const file = join(tmp, "transcript.jsonl");
+    writeFileSync(file, JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "Which repo?" }] } }) + "\n");
+    expect(hook(JSON.stringify({ hook_event_name: "Stop", transcript_path: file }), undefined, { OVERBRIDGE_TAB: "@root" }).out).toBe("");
   });
 
   test("a deliberate exit records end with its reason", () => {

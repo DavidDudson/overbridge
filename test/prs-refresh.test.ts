@@ -3,7 +3,25 @@ import type { CiState } from "../src/pr-look";
 import { readPrs } from "../src/prlist-run";
 import { textWidth } from "../src/term";
 import { botIcon, decisionIcon, prsView } from "../src/prs-view";
-import { graphqlCommand, readMyPrs, rowsFromGraphql, searchQuery } from "../src/prs-refresh";
+import { activityOf, graphqlCommand, readMyPrs, rowsFromGraphql, searchQuery } from "../src/prs-refresh";
+
+describe("activityOf", () => {
+  test("keeps each bot's newest review or comment; a person's account never counts, whatever its login", () => {
+    const bot = (login: string) => ({ login, type: "Bot" });
+
+    const view = {
+      latestReviews: [{ author: bot("coderabbitai"), submittedAt: "2026-12-01T02:00:00Z" }],
+      comments: [
+        { author: bot("coderabbitai"), createdAt: "2026-12-01T01:00:00Z" },
+        { author: bot("claude"), createdAt: "2026-12-01T03:00:00Z" },
+        { author: { login: "coderabbitai-fan", type: "User" }, createdAt: "2026-12-01T04:00:00Z" },
+        { author: { login: "claude" }, createdAt: "2026-12-01T05:00:00Z" },
+      ],
+    };
+
+    expect(activityOf(view)).toEqual({ coderabbitai: "2026-12-01T02:00:00Z", claude: "2026-12-01T03:00:00Z" });
+  });
+});
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 

@@ -68,7 +68,7 @@ export function fileLinkSection(ide: IdeConfig | undefined): string {
     `- ${ide.link === undefined ? "Link" : "Editor link"}: \`${main}\`.`,
     ...(arrow ? [`- After it, a space and \`[↗](${GITHUB_LINK})\`, which opens the line on GitHub.`] : []),
     "- `{path}` is the absolute path, never a relative one; `{relpath}` is the path from the repo root; `{line}` is the line number.",
-    `  For a range, \`{line}\` is its first line${usesGithub ? ", and the GitHub link ends \`#L<start>-L<end>\`" : ""}.`,
+    `  For a range, \`{line}\` is its first line${usesGithub ? ", and the GitHub link ends `#L<start>-L<end>`" : ""}.`,
     ...(usesGithub
       ? [
           "- `{owner}` and `{repo}` come from `git remote get-url origin`; `{sha}` is `git rev-parse HEAD` in that repo, so the link",

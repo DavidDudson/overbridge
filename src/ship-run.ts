@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { getRepo } from "./config";
+import { githubLogin } from "./gh-login";
 import { defaultBranch } from "./git";
 import { currentWorkspace, repoOf } from "./paths";
 import { providerFor } from "./pm/registry";
-import { loadRepoConfig } from "./project-config";
+import { loadRepoConfig, loadRootLayers, repoOwner } from "./project-config";
 import { prepareShip, type PreparedShip } from "./ship-prepare";
 import { readState } from "./state";
 import { localStacks, stackOf } from "./stack";
@@ -18,6 +19,15 @@ const repoDir = (): string => run(["git", "rev-parse", "--show-toplevel"]).stdou
 const defaultOf = (repo: string | undefined): string => (repo ? defaultBranch(getRepo(repo)) : "main");
 
 const stackLayers = (repo: string | undefined, branch: string): string[] | undefined => (repo ? stackOf(localStacks(repo), branch)?.layers.map((l) => l.branch) : undefined);
+
+/** Whether the watch is on and its @prs list searches `repo`'s owner (`github-orgs`): it cannot see a PR it does not search. */
+function watchCovers(repo: string | undefined): boolean {
+  const root = loadRootLayers();
+  const owner = repoOwner(repo);
+  const orgs = root.githubOrgs.map((o) => o.toLowerCase());
+
+  return root.watch.enabled && (orgs.length === 0 || (owner !== undefined && orgs.includes(owner)));
+}
 
 export function shipPrepare(): PreparedShip {
   const dir = repoDir();
@@ -37,6 +47,15 @@ export function shipPrepare(): PreparedShip {
     itemTitle: (id) => provider?.title(id),
     itemLink: (id) => provider?.link(id) ?? "",
     reviewShipPr: config.review.shipPr,
+    watch: watchCovers(repo),
+    singleClaim: Object.values(readState().workspaces[currentWorkspace() ?? ""]?.repos ?? {}).filter((c) => c.branch).length === 1,
+    viewer: () => {
+      try {
+        return githubLogin();
+      } catch {
+        return undefined;
+      }
+    },
   });
 }
 

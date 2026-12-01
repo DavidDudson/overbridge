@@ -21,8 +21,8 @@ export const PR_STALE_MS = 10 * 60_000;
 export const PR_FRAGMENT = `fragment F on PullRequest{url title isDraft updatedAt state headRefOid mergeable mergeStateStatus author{login}
 labels(first:20){nodes{name} pageInfo{hasNextPage}}
 reviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Bot{login} ...on Team{name}}}}
-latestReviews(first:20){pageInfo{hasNextPage} nodes{author{login} state submittedAt url}}
-comments(last:100){pageInfo{hasPreviousPage} nodes{author{login} body createdAt url}}
+latestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}
+comments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body createdAt url}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{login}}}}}
 commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}`;
 
@@ -66,15 +66,22 @@ const login = (node: JsonObject): string | undefined => {
 
 const optionalString = (node: JsonObject, key: string): string | undefined => stringField(node, key);
 
+/** The author's login and, when the query asked for it, its GraphQL type (`Bot`, `User`). */
+const authorOf = (node: JsonObject): { login: string | undefined; type?: string } => {
+  const type = stringField(objectField(node, "author") ?? {}, "__typename");
+
+  return type === undefined ? { login: login(node) } : { login: login(node), type };
+};
+
 const review = (node: JsonObject): NonNullable<PrView["latestReviews"]>[number] => ({
-  author: { login: login(node) },
+  author: authorOf(node),
   state: optionalString(node, "state"),
   submittedAt: optionalString(node, "submittedAt"),
   url: optionalString(node, "url"),
 });
 
 const comment = (node: JsonObject): NonNullable<PrView["comments"]>[number] => ({
-  author: { login: login(node) },
+  author: authorOf(node),
   body: optionalString(node, "body"),
   createdAt: optionalString(node, "createdAt"),
   url: optionalString(node, "url"),
