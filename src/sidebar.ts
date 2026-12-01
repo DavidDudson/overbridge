@@ -352,7 +352,7 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
 }
 
 /** How many of `ws`'s checks run and wait; undefined for none. */
-const checksOf = (queue: QueueView | undefined, ws: string): Entry["checks"] => {
+export const checksOf = (queue: QueueView | undefined, ws: string): Entry["checks"] => {
   const running = queue?.running.filter((t) => t.ws === ws).length ?? 0;
   const waiting = queue?.waiting.filter((t) => t.ws === ws).length ?? 0;
 
@@ -377,7 +377,7 @@ export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section">): boolea
 };
 
 /** The group `e` sits in; undefined for an orchestration tab. Needs-you wins, then its checks, then watching, working, stopped. */
-export function laneOf(e: Pick<Entry, "state" | "finish" | "section" | "fault" | "error" | "blocked" | "unsaved" | "checks">): Lane | undefined {
+export function laneOf(e: LaneFacts): Lane | undefined {
   if (e.section === Section.Orchestration) return undefined;
 
   if (e.fault || e.error || e.blocked || e.unsaved || wantsYou(e)) return Lane.NeedsYou;
@@ -392,7 +392,7 @@ export function laneOf(e: Pick<Entry, "state" | "finish" | "section" | "fault" |
 }
 
 /** `e` with the hourglass while its checks wait. */
-export const withLane = (e: Entry): Entry => (laneOf(e) === Lane.Waiting ? { ...e, glyph: WAITING_GLYPH } : e);
+export const withWaitingGlyph = (e: Entry): Entry => (laneOf(e) === Lane.Waiting ? { ...e, glyph: WAITING_GLYPH } : e);
 
 /** Where a state sorts by status: the agents that want you first, then busy, then the rest. */
 const statusRank = (e: Entry): number => {
@@ -654,11 +654,11 @@ export const entryHeight = (e: Entry, index: number, inner: number, view: CardVi
   return titleRows(e, index, inner).length + (plan.status ? 1 : 0) + (plan.stacks ? (e.stacks?.length ?? 0) + (e.receipt ? 1 : 0) : 0);
 };
 
-/** The lane entry `i` sits in. */
-type Laned = Parameters<typeof laneOf>[0];
+/** The entry fields that decide a lane. */
+type LaneFacts = Pick<Entry, "state" | "finish" | "section" | "fault" | "error" | "blocked" | "unsaved" | "checks">;
 
 /** Whether entry `i` is the first of its lane, which the lane's header row sits above. */
-export const startsLane = (list: readonly Laned[], i: number): boolean => {
+export const startsLane = (list: readonly LaneFacts[], i: number): boolean => {
   const lane = laneOf(list[i]!);
 
   return lane !== undefined && (i === 0 || laneOf(list[i - 1]!) !== lane);
@@ -961,7 +961,7 @@ export function gather(readers: SidebarReaders, inner: number, last: Model): Mod
   const finished = attempt("finish", () => readers.finish?.(stopped) ?? new Map<string, Finish>(), new Map<string, Finish>());
 
   const list = listed.map((raw) => {
-    const e = withLane(withFinish(raw, finished.get(raw.tab)));
+    const e = withWaitingGlyph(withFinish(raw, finished.get(raw.tab)));
     const fault = reaped.faults.get(e.tab);
 
     return fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e;

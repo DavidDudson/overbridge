@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writ
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { snapshotTurn } from "./turn-snapshot";
-import { type AgentState, agentStatePath, isCheckCommand, setTooling, TOOL_NAME, CONTINUING_END_REASONS, clearSubagent, clearSubagents, markSubagent, readAgentState, recordTurn } from "./agent-state";
+import { type AgentState, agentStatePath, clearTooling, isCheckCommand, markTooling, TOOL_NAME, CONTINUING_END_REASONS, clearSubagent, clearSubagents, markSubagent, readAgentState, recordTurn } from "./agent-state";
 import { AgentKind } from "./agent-kind";
 import { ASK_TOOL_REASON, endedOnQuestion, readTail } from "./ask-rule";
 import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
@@ -316,8 +316,8 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       if (event === "PreToolUse") {
         const command = stringField(input.tool_input ?? {}, "command");
 
-        if (input.tool_name === "Bash" && command !== undefined && !isCheckCommand(command)) setTooling(meta, ws, true);
-      } else if (["PostToolUse", "PostToolUseFailure", "UserPromptSubmit", "Stop", "SessionEnd"].includes(event)) setTooling(meta, ws, false);
+        if (input.tool_name === "Bash" && command !== undefined && !isCheckCommand(command)) markTooling(meta, ws);
+      } else if (["UserPromptSubmit", "Stop", "SessionEnd"].includes(event) || (["PostToolUse", "PostToolUseFailure"].includes(event) && input.tool_name === "Bash")) clearTooling(meta, ws);
     } catch {
       // best effort
     }

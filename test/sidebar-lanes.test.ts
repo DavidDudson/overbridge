@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { type Entry, entryLines, Lane, laneOf, queueRows, Section, sortEntries, stateText, WAITING_GLYPH, withLane } from "../src/sidebar";
-import { isCheckCommand, readTooling, setTooling } from "../src/agent-state";
+import { type Entry, entryLines, Lane, laneOf, queueRows, Section, sortEntries, stateText, WAITING_GLYPH, withWaitingGlyph } from "../src/sidebar";
+import { clearTooling, isCheckCommand, markTooling, readTooling } from "../src/agent-state";
+import { recordHook } from "../src/agent-hook";
+import { AgentKind } from "../src/agent-kind";
+import { checksOf } from "../src/sidebar";
 import { metaDir } from "../src/paths";
 
 const card = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "●", label: tab, ...over });
@@ -31,7 +34,7 @@ describe("lanes", () => {
   });
 
   test("a waiting card gets the hourglass and says waiting with its count", () => {
-    const e = withLane(card("a", { state: "busy", checks: { running: 0, waiting: 2 } }));
+    const e = withWaitingGlyph(card("a", { state: "busy", checks: { running: 0, waiting: 2 } }));
     expect(e.glyph).toBe(WAITING_GLYPH);
     expect(plain(entryLines(e, 0, false, 30)).join("\n")).toContain("waiting 2");
   });
@@ -51,15 +54,66 @@ describe("lanes", () => {
   });
 
   test("the tooling marker is set and cleared", () => {
-    setTooling(metaDir(), "tw", true);
+    markTooling(metaDir(), "tw");
     expect(readTooling("tw")).toBe(true);
-    expect(readTooling("tw", Date.now() + 11 * 60_000)).toBe(false);
-    setTooling(metaDir(), "tw", false);
+    expect(readTooling("tw", Date.now() + 31 * 60_000)).toBe(false);
+    clearTooling(metaDir(), "tw");
     expect(readTooling("tw")).toBe(false);
   });
 
   test("only a queued check is not tooling", () => {
     expect(isCheckCommand("overbridge check app -- vitest run")).toBe(true);
     expect(isCheckCommand("git status")).toBe(false);
+    expect(isCheckCommand("rg 'overbridge check' src")).toBe(false);
+    expect(isCheckCommand("CI=1 overbridge check app -- vitest")).toBe(true);
+  });
+});
+
+describe("checks per workspace", () => {
+  const t = (ws: string) => ({ pid: 1, ws, repo: "r", command: "c", queuedAtMs: 0 });
+
+  test("counts each workspace's running and waiting tickets, and none for the rest", () => {
+    const queue = { running: [t("a"), t("b")], waiting: [t("a"), t("a")] };
+    expect(checksOf(queue, "a")).toEqual({ running: 1, waiting: 2 });
+    expect(checksOf(queue, "b")).toEqual({ running: 1, waiting: 0 });
+    expect(checksOf(queue, "c")).toBeUndefined();
+    expect(checksOf(undefined, "a")).toBeUndefined();
+  });
+});
+
+describe("tooling marker from the hook", () => {
+  const saved = process.env.OVERBRIDGE_NAME;
+  const fire = (hook_event_name: string, tool_name = "Bash", command = "git status") => recordHook({ hook_event_name, tool_name, tool_input: { command } }, AgentKind.Claude);
+
+  const restore = () => (saved === undefined ? delete process.env.OVERBRIDGE_NAME : (process.env.OVERBRIDGE_NAME = saved));
+
+  test("a Bash command that is not a check sets it; the matching result, a stop or a prompt clears it", async () => {
+    process.env.OVERBRIDGE_NAME = "hk";
+
+    try {
+      await fire("PreToolUse");
+      expect(readTooling("hk")).toBe(true);
+      await fire("PostToolUse", "Read");
+      expect(readTooling("hk")).toBe(true);
+      await fire("PostToolUse");
+      expect(readTooling("hk")).toBe(false);
+      await fire("PreToolUse");
+      await fire("Stop");
+      expect(readTooling("hk")).toBe(false);
+    } finally {
+      restore();
+    }
+  });
+
+  test("a check, or a tool that is not Bash, leaves it unset", async () => {
+    process.env.OVERBRIDGE_NAME = "hk2";
+
+    try {
+      await fire("PreToolUse", "Bash", "overbridge check app -- just test");
+      await fire("PreToolUse", "Read", "x");
+      expect(readTooling("hk2")).toBe(false);
+    } finally {
+      restore();
+    }
   });
 });
