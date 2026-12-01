@@ -105,29 +105,17 @@ function pruneReservations(now: number) {
   }
 }
 
-export interface RunningAgents {
-  /** Every live marker. */
-  running: number;
-  /** Markers written in the last `RESERVE_MS`, which a reservation may count already. */
-  fresh: number;
-}
-
-/**
- * Running subagents of every workspace, from the markers in `<meta>/agent/<ws>.sub/`: all of them, and those started in
- * the last `RESERVE_MS`, which a reservation may count already.
- */
-export function runningAgents(meta: string, now: number): RunningAgents {
+/** Running subagents of every workspace, from the markers in `<meta>/agent/<ws>.sub/`. */
+export function runningAgents(meta: string, now: number): number {
   const agentDir = join(meta, "agent");
 
   try {
-    const ages = readdirSync(agentDir)
+    return readdirSync(agentDir)
       .filter((d) => d.endsWith(".sub"))
       .flatMap((d) => fileAges(join(agentDir, d), now))
-      .filter((age) => age < RUNNING_MAX_MS);
-
-    return { running: ages.length, fresh: ages.filter((age) => age < RESERVE_MS).length };
+      .filter((age) => age < RUNNING_MAX_MS).length;
   } catch {
-    return { running: 0, fresh: 0 };
+    return 0;
   }
 }
 
@@ -180,10 +168,9 @@ export async function waitForGate(settings: AgentGate = loadRootLayers().agentGa
     if (lock(now())) {
       try {
         pruneReservations(now());
-        const agents = runningAgents(meta, now());
-        // a subagent that started from a reservation in the last RESERVE_MS shows as a marker too: count it once
-        const reserved = Math.max(0, fileAges(gateDir(), now()).length - agents.fresh);
-        const input: GateInput = { running: agents.running, reserved, cpuPercent, cores: cpus().length, settings };
+        // a reservation counts until it expires, even once its marker is written: a start is never matched to its marker,
+        // and counting it twice for a few seconds only delays the next start
+        const input: GateInput = { running: runningAgents(meta, now()), reserved: fileAges(gateDir(), now()).length, cpuPercent, cores: cpus().length, settings };
         const verdict = agentGateFor(input);
 
         if (verdict === GateVerdict.Start) {
@@ -220,14 +207,24 @@ export function fromSubagent(raw: string): boolean {
   }
 }
 
+/** `--wait-seconds <n>`: the wait the session's hook timeout allows; undefined when absent or not a positive number. */
+export function waitArg(args: readonly string[]): number | undefined {
+  const at = args.indexOf("--wait-seconds");
+  const n = at < 0 ? NaN : Number(args[at + 1]);
+
+  return Number.isInteger(n) && n > 0 ? n : undefined;
+}
+
 /** The hook: exit 2 with the reason refuses the `Agent` call; exit 0 lets it start. */
-export async function agentGateMain(): Promise<number> {
+export async function agentGateMain(args: readonly string[] = []): Promise<number> {
   try {
     if (fromSubagent(await Bun.stdin.text())) {
       return 0;
     }
 
-    const refusal = await waitForGate();
+    const settings = loadRootLayers().agentGate;
+    const allowed = waitArg(args);
+    const refusal = await waitForGate({ ...settings, waitSeconds: Math.min(settings.waitSeconds, allowed ?? settings.waitSeconds) });
 
     if (refusal) {
       console.error(refusal);

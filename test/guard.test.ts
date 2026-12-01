@@ -254,6 +254,15 @@ describe("uncheckedTool", () => {
     expect(uncheckedTool("CI=1 nice -n 10 npx vitest run a.test.ts", tools)).toBe("vitest");
     expect(uncheckedTool("env FOO=1 nx build", tools)).toBe("nx");
     expect(uncheckedTool("time tsc", tools)).toBe("tsc");
+    expect(uncheckedTool("env -u NODE_OPTIONS tsc --noEmit", tools)).toBe("tsc");
+    expect(uncheckedTool("timeout -s KILL 60 tsc --noEmit", tools)).toBe("tsc");
+    expect(uncheckedTool("pnpm --filter app exec tsc --noEmit", tools)).toBe("tsc");
+    expect(uncheckedTool("npx --package typescript tsc --noEmit", tools)).toBe("tsc");
+  });
+
+  test("a separator inside quotes is no command boundary", () => {
+    expect(uncheckedTool('git commit -m "fix; tsc regression"', tools)).toBeUndefined();
+    expect(uncheckedTool("echo 'a && vitest'", tools)).toBeUndefined();
   });
 
   test("an empty list turns the rule off", () => {

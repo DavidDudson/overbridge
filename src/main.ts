@@ -530,7 +530,7 @@ async function main(argv: string[]): Promise<number> {
     case "agent-gate": {
       const { agentGateMain } = await import("./agent-gate");
 
-      return agentGateMain();
+      return agentGateMain(rest);
     }
 
     case "usage": {

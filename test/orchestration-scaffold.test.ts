@@ -33,7 +33,7 @@ describe("orchestration tab scaffolding", () => {
     expect(preToolUse[0].hooks.map((h: { command: string }) => h.command).join(" ")).toMatch(/ guard .* hook$/);
     // subagents wait at the agent gate, past whose longest wait the hook may run
     expect(preToolUse[1]).toMatchObject({ matcher: "Agent|Task", hooks: [{ timeout: 630 }] });
-    expect(preToolUse[1].hooks[0].command).toMatch(/ agent-gate$/);
+    expect(preToolUse[1].hooks[0].command).toMatch(/ agent-gate --wait-seconds 600$/);
   });
 
   test("its plans are written to the meta dir, which exists and is stable across runs", () => {

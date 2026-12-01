@@ -12,6 +12,7 @@ import { join, resolve } from "node:path";
 import { agyToolDecision, fromAgy, UNREADABLE_TOOL } from "./agy-hook";
 import { recordHook } from "./agent-hook";
 import { AgentKind } from "./agent-kind";
+import { commandInvocations } from "./check-scope";
 import { checkOrchestrator } from "./guard-orchestrator";
 import { isJsonString, type JsonObject, stringField } from "./json";
 import { currentWorkspace, isInside, ORCHESTRATION_ENV, realPath, root } from "./paths";
@@ -191,31 +192,19 @@ function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope):
   }
 }
 
-/** `overbridge check` in command position: what follows it runs in the queue. */
-/** An `overbridge check` command up to the end of its segment, which the require-check rule skips. */
-const VIA_CHECK = /(?:overbridge|ws)\s+check\b[^;&|\n]*/g;
-
-/** Env assignments and wrappers (`timeout`, `env`, `nice`, `time`) that run the next word as the command. */
-const WRAPPERS = String.raw`(?:\w+=\S*\s+|(?:timeout(?:\s+-\S+)*\s+\S+|env(?:\s+-\S+)*|nice(?:\s+-n\s*-?\d+|\s+-\S+)*|time(?:\s+-p)?|command|exec)\s+)*`;
-
 /**
- * The first of `programs` that `cmd` runs directly, in command position or through a package runner (`npx`, `pnpm`,
- * `pnpm exec`, `bunx`, `yarn`), when the command does not go through `overbridge check`. Undefined when it runs none.
+ * The first of `programs` that `cmd` runs directly: in command position, or unwrapped from a shell, a package runner
+ * (`npx`, `pnpm exec`, `bunx`, `yarn`), env assignments or a wrapper such as `timeout`. A command that goes through
+ * `overbridge check` runs only `overbridge`, so it never matches. Undefined when it runs none.
  */
 export function uncheckedTool(cmd: string, programs: readonly string[]): string | undefined {
   if (!programs.length) {
     return undefined;
   }
 
-  const rest = cmd.replace(VIA_CHECK, "");
+  const run = new Set(commandInvocations(cmd).map((inv) => inv.program));
 
-  const runner = String.raw`(?:(?:npx|bunx|npm\s+exec|pnpm(?:\s+exec|\s+dlx)?|yarn|bun\s+x)\s+(?:-\S+\s+)*)?`;
-
-  return programs.find((program) => {
-    const name = program.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-    return new RegExp(CMD + WRAPPERS + runner + String.raw`(?:\S*/)?` + name + String.raw`(?=\s|$|;|&|\|)`).test(rest);
-  });
+  return programs.find((program) => run.has(program));
 }
 
 export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<number> {

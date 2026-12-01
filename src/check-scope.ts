@@ -118,6 +118,9 @@ interface Invocation {
   isPackageScript: boolean;
 }
 
+/** Every command a shell command line runs, quote-aware and unwrapped as `invocations` does. */
+export const commandInvocations = (cmd: string): Invocation[] => segmentsOf(cmd).flatMap((words) => invocations(words));
+
 /** Every command `argv` runs, unwrapped from shells, env prefixes, runners, package managers and prefixes such as `timeout`. */
 export function invocations(argv: readonly string[], depth = 0): Invocation[] {
   const { env, rest } = stripEnv(argv);

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentGateFor, fromSubagent, gateMessage, type GateInput, GateVerdict, runningAgents, waitForGate } from "../src/agent-gate";
+import { agentGateFor, fromSubagent, gateMessage, type GateInput, GateVerdict, runningAgents, waitArg, waitForGate } from "../src/agent-gate";
 import { metaDir } from "../src/paths";
 import { defaultAgentGate } from "../src/project-config";
 
@@ -51,7 +51,15 @@ describe("runningAgents", () => {
     const twoHoursAgo = (now - 2 * 3600_000) / 1000;
     utimesSync(join(meta, "agent", "b.sub", "old"), twoHoursAgo, twoHoursAgo);
     writeFileSync(join(meta, "agent", "a.json"), "{}");
-    expect(runningAgents(meta, now)).toEqual({ running: 2, fresh: 2 });
+    expect(runningAgents(meta, now)).toBe(2);
+  });
+});
+
+describe("waitArg", () => {
+  test("reads the wait the hook timeout allows, and ignores a bad one", () => {
+    expect(waitArg(["--wait-seconds", "600"])).toBe(600);
+    expect(waitArg(["--wait-seconds", "x"])).toBeUndefined();
+    expect(waitArg([])).toBeUndefined();
   });
 });
 
