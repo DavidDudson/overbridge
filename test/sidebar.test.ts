@@ -461,6 +461,11 @@ describe("stacked PRs on a card", () => {
     expect(entryHeight(stacked, 0, 30)).toBe(entryHeight(entry("a", "●", "12 Add dark mode"), 0, 30) + 1);
   });
 
+  test("each layer shows the group its PR has reached", () => {
+    const rows = entryLines({ ...stacked, stacks: [{ prs: [11, 12, 13], current: 12, reached: { 11: "●", 12: "◑", 13: "◔" } }] }, 0, false, 40);
+    expect(rows.at(-1)).toContain("stack 11●·[12]◑·13◔");
+  });
+
   test("the selected card keeps the stack line inside its inverse block", () => {
     const rows = entryLines(stacked, 0, true, 30);
     expect(rows.every((r) => r.startsWith("\x1b[7m"))).toBe(true);

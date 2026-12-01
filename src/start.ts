@@ -19,6 +19,7 @@ import { cover, hasGhStack, localStacks } from "./stack";
 import { agentOf, type Claim, claimOwner, isIceboxed, isRemoving, isTaskClaim, readState, type ReboundFrom, type State, TASK_BRANCH_PREFIX } from "./state";
 import { fail, log, must, run } from "./util";
 import { committedConfig } from "./committed-config";
+import { clearLocalFacts } from "./progress-facts";
 
 export { committedConfig };
 
@@ -149,6 +150,8 @@ function rebind(ws: string, repo: string, id: string, branch: string, claim: Cla
   if (reboundFrom) checkoutOpts.reboundFrom = reboundFrom;
 
   checkout([repo, branch], ws, checkoutOpts);
+  // the bar's checks and reviews were for the old branch
+  clearLocalFacts(ws);
 
   if (task && old) {
     if (run(["git", "-C", wt, "branch", "-d", old]).ok) log(`deleted ${old}`);

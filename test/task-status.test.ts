@@ -5,10 +5,14 @@ import { dirname, join } from "node:path";
 import { type AheadDeps, aheadRows } from "../src/ahead";
 import { phase, workspaceClaudeArgs } from "../src/commands";
 import { metaDir } from "../src/paths";
+import { progressOf } from "../src/progress";
+import { CheckResult, readLocalFacts, recordCheckOutcome } from "../src/progress-facts";
+import { colorize } from "../src/term";
 import { entries, entryLines, type Entry, Section } from "../src/sidebar";
 import { type State, withState } from "../src/state";
-import { clearPhase, parseLayer, type PhaseRecord, phasePath, readPhase, taskStatus, writePhase } from "../src/task-status";
-import type { PrStatus, TopLink } from "../src/top";
+import { clearPhase, parseLayer, type PhaseRecord, phasePath, readPhase, writePhase } from "../src/task-status";
+
+const stripAnsi = (s: string) => s.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g"), "");
 
 let tmp: string;
 const saved = { root: process.env.OVERBRIDGE_ROOT, name: process.env.OVERBRIDGE_NAME };
@@ -22,51 +26,6 @@ afterEach(() => {
   saved.root === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = saved.root);
   saved.name === undefined ? delete process.env.OVERBRIDGE_NAME : (process.env.OVERBRIDGE_NAME = saved.name);
   rmSync(tmp, { recursive: true, force: true });
-});
-
-const link = (status: PrStatus, pr: Partial<NonNullable<TopLink["pr"]>> = {}): TopLink => ({
-  label: "PR #1",
-  url: "u",
-  status,
-  pr: { repo: "app", number: 1, title: "t", draft: false, dir: "/x", stack: [], ...pr },
-});
-
-const reviewer = (state: "reviewing" | "reviewed" | "comments" | "changes") => ({ name: "Copilot" as const, state });
-
-describe("taskStatus", () => {
-  test("no PR: the recorded phase, with the stack layer on implement", () => {
-    const at = 0;
-    expect(taskStatus({ links: [] }, { phase: "plan", at })).toBe("plan");
-    expect(taskStatus({ links: [] }, { phase: "implement", layer: { n: 2, of: 3 }, at })).toBe("implement (stack 2/3)");
-    expect(taskStatus({ links: [] }, { phase: "mob-review", at })).toBe("mob review");
-  });
-  test("no PR and no phase: ticket until an item is known, then started", () => {
-    expect(taskStatus({ links: [] })).toBe("ticket");
-    expect(taskStatus({ links: [], headline: "12 Add x" })).toBe("started");
-  });
-  test.each<[string, TopLink, string]>([
-    ["draft", link("blocked", { draft: true }), "draft PR"],
-    ["open, build pending", link("pending"), "open PR"],
-    ["waiting on a reviewer", link("pending", { reviewers: [reviewer("reviewing")] }), "waiting AI review"],
-    ["comments", link("mergeable", { reviewers: [reviewer("comments")] }), "review feedback"],
-    ["changes requested", link("mergeable", { reviewers: [reviewer("changes")] }), "review feedback"],
-    ["failing beats feedback", link("failing", { reviewers: [reviewer("comments")] }), "build failing"],
-    ["conflict beats feedback", link("conflict", { reviewers: [reviewer("changes")] }), "conflicts"],
-    ["feedback beats waiting", link("mergeable", { reviewers: [reviewer("comments"), reviewer("reviewing")] }), "review feedback"],
-    ["mergeable", link("mergeable", { reviewers: [reviewer("reviewed")] }), "mergeable"],
-    ["closed", link("closed"), "closed PR"],
-    ["merged link", link("merged"), "merged"],
-    ["layer on any status", link("pending", { layer: { n: 1, of: 2 }, claimed: true, stack: [1, 2] }), "open PR (stack 1/2)"],
-  ])("a PR decides over any phase: %s", (_name, l, expected) => {
-    expect(taskStatus({ links: [l] }, { phase: "plan", at: 0 })).toBe(expected);
-  });
-  test("a PR the workspace does not claim does not decide", () => {
-    expect(taskStatus({ links: [link("pending", { claimed: false })] }, { phase: "plan", at: 0 })).toBe("plan");
-  });
-  test("merged wins, and a stacked PR shows its layer", () => {
-    expect(taskStatus({ links: [link("blocked", { draft: true })], merged: { app: "abc" } })).toBe("merged");
-    expect(taskStatus({ links: [link("blocked", { draft: true, claimed: true, stack: [1, 2, 3], layer: { n: 2, of: 3 } })] })).toBe("draft PR (stack 2/3)");
-  });
 });
 
 describe("phase store", () => {
@@ -109,6 +68,14 @@ describe("overbridge phase", () => {
     });
     process.env.OVERBRIDGE_NAME = "w";
   });
+  test("planning clears the last item's progress facts; the other phases keep them", () => {
+    recordCheckOutcome("w", "lint", CheckResult.Failed, 5);
+    phase(["implement"], undefined, false);
+    phase(["mob-review"], undefined, false);
+    expect(readLocalFacts("w").checks).toEqual({ lint: { failAt: 5 } });
+    phase(["plan"], undefined, false);
+    expect(readLocalFacts("w")).toEqual({});
+  });
   test("records a phase and its layer, and --clear forgets it", () => {
     phase(["implement"], "2/3", false);
     expect(readPhase("w")).toMatchObject({ phase: "implement", layer: { n: 2, of: 3 } });
@@ -131,10 +98,24 @@ describe("overbridge phase", () => {
 describe("sidebar card", () => {
   const state = (): State => ({ version: 1, workspaces: { w: { created: "t", repos: {} } } });
   const card = () => entries([], state()).find((c) => c.tab === "w")!;
-  test("carries the task from the recorded phase", () => {
-    expect(card().task).toBe("ticket");
-    writePhase("w", "plan");
+  test("carries the task and the progress from the recorded phase", () => {
     expect(card().task).toBe("plan");
+    expect(card().progress?.cells.plan).toBe("pending");
+    writePhase("w", "implement");
+    expect(card().task).toBe("implement");
+    expect(card().progress?.cells.plan).toBe("done");
+  });
+  test("a stacked card gets a glyph per layer for the group its PR reached", () => {
+    const pr = (number: number, claimed: boolean) => ({ repo: "app", number, title: "t", draft: false, dir: "/x", stack: [1, 2], layer: { n: number, of: 2 }, claimed });
+
+    const links = [
+      { label: "PR #1", url: "u1", status: "mergeable", pr: pr(1, false) },
+      { label: "PR #2", url: "u2", status: "pending", pr: pr(2, true) },
+    ];
+
+    mkdirSync(join(metaDir(), "top"), { recursive: true });
+    writeFileSync(join(metaDir(), "top", "w.json"), JSON.stringify({ links, at: Date.now() }));
+    expect(card().stacks).toEqual([{ prs: [1, 2], current: 2, reached: { 1: "●", 2: "◑" } }]);
   });
   test("a card whose cache is unreadable has a fault and no task", () => {
     mkdirSync(join(metaDir(), "top"), { recursive: true });
@@ -152,6 +133,20 @@ describe("status line", () => {
     expect(sub(e({ state: "busy", task: "implement (stack 2/3)" }))).toContain("working - implement (stack 2/3)");
     expect(sub(e({ state: "bg", task: "draft PR" }))).toContain("background tasks - draft PR");
     expect(sub(e({ state: "empty", task: "plan" }))).toContain("empty - plan");
+  });
+  test("a card with progress shows the bar, then the stage, each cell in its own colour", () => {
+    const progress = progressOf({ local: { checks: { lint: { failAt: 1 } } }, merged: false, busy: false, phase: { phase: "mob-review", at: 0 } });
+    const line = sub(e({ state: "busy", task: progress.text, progress }));
+    expect(line).toContain("working");
+    expect(stripAnsi(line)).toContain("■■■■■□│□□□│□□□□│□□□ check fixes");
+    expect(line).toContain(colorize("■", "red"));
+  });
+  test("the bar replaces the PR chips for one PR; several PRs keep them", () => {
+    const progress = progressOf({ local: {}, merged: false, busy: false });
+    const one = stripAnsi(sub(e({ state: "idle", task: progress.text, progress, prs: [{ number: 1, status: "failing" }] })));
+    const two = stripAnsi(sub(e({ state: "idle", task: progress.text, progress, prs: [{ number: 1, status: "failing" }, { number: 2, status: "conflict" }] })));
+    expect(one).not.toContain("❌");
+    expect(two).toContain("❌");
   });
   test("no recorded session still shows the task; an orchestration tab shows no task", () => {
     expect(sub(e({ task: "open PR" }))).toContain("no session - open PR");

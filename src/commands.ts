@@ -9,6 +9,7 @@ import { CheckScopeMode, checkClassNames, configPath, getConfigValue, loadConfig
 import { aheadRows } from "./ahead";
 import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
+import { clearLocalFacts } from "./progress-facts";
 import { agentDirOf, canResume, chooseLayout, userLayoutPath } from "./layout";
 import { isOrchestrationTab, orchestrationRemoveMessage, type OrchestrationTab } from "./orchestration";
 import { isOrphan, strayFiles, worktreesIn } from "./orphan";
@@ -221,7 +222,7 @@ function stopWorkspaceAgent(ws: string) {
   stopLauncherProcs(ws, (pid) => pidAlive(pid) && mine.has(pid) && !self.has(pid), (pid) => process.kill(pid, "SIGTERM"));
 }
 
-/** Delete `ws`'s folder and its per-workspace files outside it: top cache, PR views, agent state, phase, sidebar pane, tab layout. */
+/** Delete `ws`'s folder and its per-workspace files outside it: top cache, PR views, agent state, phase, progress facts, sidebar pane, tab layout. */
 function removeFolder(ws: string) {
   untrustFolder(wsDir(ws));
 
@@ -238,7 +239,7 @@ function removeFolder(ws: string) {
 
   rmSync(wsDir(ws), { recursive: true, force: true });
   clearSubagents(metaDir(), ws);
-  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("sidebars", ws), join("tabs", `${ws}.kdl`), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws)].forEach((f) =>
+  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("progress", `${ws}.json`), join("sidebars", ws), join("tabs", `${ws}.kdl`), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws)].forEach((f) =>
     rmSync(join(metaDir(), f), { recursive: true, force: true }),
   );
 }
@@ -940,6 +941,12 @@ export function phase(args: string[], stack: string | undefined, clear: boolean)
   const layer = stack === undefined ? undefined : (parseLayer(stack) ?? fail("--stack takes the layer and the stack size, like 2/3"));
 
   if (layer && known !== "implement") fail("--stack only applies to the implement phase");
+
+  // planning starts new work: the last item's checks and reviews no longer describe it
+  if (known === "plan") {
+    clearLocalFacts(ws);
+  }
+
   writePhase(ws, known, layer);
 }
 

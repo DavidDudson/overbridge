@@ -13,7 +13,8 @@ import { localStacks, stackOf } from "./stack";
 import { fail, isRecord, isString, run } from "./util";
 import { worktreeTree } from "./turn-snapshot";
 import { historyStore, type ReviewRecord } from "./history";
-import { type PlanFacts, renderReviewStats, reviewRecord, reviewStats } from "./review-stats";
+import { recordReviewFindings, recordReviewMarked } from "./progress-facts";
+import { findingsToFix, type PlanFacts, renderReviewStats, reviewRecord, reviewStats } from "./review-stats";
 
 /** The real git, `gh`, disk and persona folders for `overbridge review`. */
 
@@ -164,9 +165,16 @@ export function reviewAggregate(dir: string, own: boolean | undefined): Aggregat
   if (ws) {
     const top = run(["git", "rev-parse", "--show-toplevel"]).stdout;
 
+    const record = reviewRecord(plan, result.tally, input.own, Date.now(), top ? repoOf(top) : undefined);
+
+    // a panel whose outputs did not parse says nothing about the code, so the bar keeps its last review
+    if (!result.unparsed.length && record.reviewers.length) {
+      recordReviewFindings(ws, findingsToFix(record), record.at);
+    }
+
     // the report is already written: a history that cannot be written loses the stats, not the review
     try {
-      historyStore().append(ws, reviewRecord(plan, result.tally, input.own, Date.now(), top ? repoOf(top) : undefined));
+      historyStore().append(ws, record);
     } catch (e) {
       console.error(`overbridge review aggregate: could not record the panel in ${ws}'s history (${e instanceof Error ? e.message : String(e)}); review stats will not count it`);
     }
@@ -201,6 +209,11 @@ export function reviewMark(): string {
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, `${JSON.stringify({ ...readReviewed(), [dir]: marked })}\n`);
   renameSync(tmp, file);
+  const ws = currentWorkspace();
+
+  if (ws) {
+    recordReviewMarked(ws);
+  }
 
   return `${basename(dir)}: tree ${marked.slice(0, 7)} marked reviewed`;
 }
