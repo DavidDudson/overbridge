@@ -3,6 +3,7 @@ import { mapPr, PR_FRAGMENT } from "./pr-batch";
 import { MAX_PAGE_SIZE } from "./prlist-probe";
 import { ciFromRollup } from "./pr-look";
 import type { PrRow } from "./pr-rows";
+import type { PrView } from "./top";
 import { reviewerStatuses } from "./reviewers";
 import { stripControl } from "./term";
 import type { RunResult } from "./util";
@@ -36,6 +37,19 @@ function firstError(body: JsonValue): string | undefined {
   return isJsonObject(first) ? stringField(first, "message") : undefined;
 }
 
+/** Each login's newest review or comment time on the PR, leaving out `author`'s own. */
+export function activityOf(view: Pick<PrView, "latestReviews" | "comments">, author: string): Record<string, string> {
+  const events = [
+    ...(view.latestReviews ?? []).map((r) => [r.author?.login, r.submittedAt] as const),
+    ...(view.comments ?? []).map((c) => [c.author?.login, c.createdAt] as const),
+  ];
+
+  // oldest first, so each login keeps its newest time
+  const kept = events.filter((e): e is readonly [string, string] => Boolean(e[0] && e[1]) && e[0] !== author).toSorted((a, b) => a[1].localeCompare(b[1]));
+
+  return Object.fromEntries(kept);
+}
+
 /** One search node as a row; a node with no URL (GitHub returned it null or as another type) has none. */
 function rowOf(node: JsonObject): PrRow[] {
   const url = stringField(node, "url");
@@ -61,6 +75,11 @@ function rowOf(node: JsonObject): PrRow[] {
   const mergeable = stringField(node, "mergeable");
 
   if (mergeable !== undefined) row.mergeable = mergeable;
+
+  if (view.headRefOid) row.head = view.headRefOid;
+  const activity = activityOf(view, row.author);
+
+  if (Object.keys(activity).length) row.activity = activity;
 
   return [row];
 }

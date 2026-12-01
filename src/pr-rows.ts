@@ -15,6 +15,10 @@ export interface PrRow {
   updatedAt: string;
   /** GitHub's `mergeable`: `CONFLICTING` is a merge conflict. */
   mergeable?: string;
+  /** The PR's head commit. */
+  head?: string;
+  /** Login to the ISO time of their newest review or comment on the PR, the author's own left out: what the watch's bot trigger reads. */
+  activity?: Record<string, string>;
   ci?: CiState;
   /** GitHub's `reviewDecision`. */
   decision?: string;

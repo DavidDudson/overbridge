@@ -93,6 +93,30 @@ the branch's commits off the default branch. The agent does not hold removal bac
 watchers and any turn in progress stop with it. A claim with no PR, or a PR closed without merging, keeps the workspace.
 Orchestration tabs are never removed this way.
 
+**How a workspace finishes.** When a workspace's Claude needs you, such as for a choice, a plan to approve, or whether
+a PR can ship, it asks with the `AskUserQuestion` tool. The tool marks the card waiting, with ❓. A turn that ends on a
+question in plain text is sent back once, with a request to ask through the tool. A stopped agent is finished, with ✅,
+only when nothing is left. That means no uncommitted, stashed, or unpushed work, and either its PRs are open or merged,
+or it has no commits to raise one for. Otherwise the card shows ✋ `stopped · work left` and counts as needing you.
+
+**Watching.** A finished workspace with one claimed branch and its PR open is watched. `ship-pr` ends its run once a
+single PR is open and the bot reviews are requested, and leaves CI to the watch. The card moves under a 👁 Watching
+header at the end of the sidebar list. Once its agent has been at rest for `watch.idle-minutes`, 10 by default, the
+workspace is removed, worktree and claim included, unless its tab is in view. The PR stays watched, and a dim
+`👁 <name> #<pr> watching` row under the divider lists it. Every minute, one sidebar runs `overbridge watch tick`. It
+refreshes the @prs list and fires a trigger for each watched PR where:
+
+- a login matching `watch.bots` reviewed or commented after the last notice. CodeRabbit, Copilot, and Claude match by default.
+- GitHub reports a merge conflict.
+- CI failed on a head commit the watch has not fired for.
+
+A trigger sends the agent a task: `/resolve-feedback` for review feedback, `/merge-main` for a conflict, or a request to
+fix the failing checks. A running agent gets it typed into its pane, and an agent that is busy or waiting on you
+finishes first. A removed workspace is recreated under the same name on the PR's branch, and Claude starts with
+`--continue`, so it has the earlier conversation. A PR that leaves the list, merged or closed, stops being watched.
+`overbridge watch ls` lists the watched PRs, and `overbridge watch rm <owner/repo#n>` stops watching one. Set
+`watch.enabled: false` in the root `config.yml` to turn this off.
+
 **Icebox.** `overbridge icebox <name>` pauses a workspace you will not touch for a while, such as one holding a
 draft PR. It refuses while any repo has uncommitted or unpushed work. Otherwise it stops the workspace's apps and
 queued checks, writes a handoff to `<ws>/.overbridge/handoffs/` (reason `icebox`), closes its tab and marks it
@@ -766,6 +790,9 @@ owners:               # under the repo's overbridge.yml, for every repo a GitHub
     commands:
       lint: pnpm lint
 mods-dir: ~/.claude/mods   # where overbridge mods installs Claude Code mods (see Mods)
+watch:                # watching finished workspaces' PRs (see How a workspace finishes)
+  idle-minutes: 10    # remove a watched workspace after this long at rest
+  bots: [coderabbit, copilot, claude]   # logins (regexes) whose review or comment brings it back
 repos:                # over one repo's overbridge.yml, by its name in repos.toml
   app:
     commands:

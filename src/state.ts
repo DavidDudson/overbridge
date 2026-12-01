@@ -55,9 +55,42 @@ export type WorkspaceState = {
   launch?: AgentLaunch;
 };
 
+/** What a watched PR's triggers last fired for, so each fires once: the PR head commit for CI and conflicts. */
+export type WatchFired = { ci?: string; conflict?: string };
+
+/**
+ * A PR overbridge watches after its workspace finished (`src/watch.ts`). It outlives the workspace, which the watch removes
+ * once idle and recreates under the same name, on the same branch, when a trigger fires.
+ */
+export type WatchEntry = {
+  repo: string;
+  /** The GitHub `owner/name` the PR is in, as the @prs list names it. */
+  slug: string;
+  branch: string;
+  pr: number;
+  /** The workspace that opened it, and the name a respawn recreates. */
+  ws: string;
+  title?: string;
+  agent?: AgentKind;
+  launch?: AgentLaunch;
+  /** When the PR was first watched (ISO). */
+  since: string;
+  /** A bot review or comment after this (ISO) brings the workspace back: the agent's last stop, or the last trigger. */
+  noticedAt: string;
+  fired?: WatchFired;
+  /** When a trigger last brought the workspace back or sent it a task (ISO). */
+  firedAt?: string;
+  /** What that trigger was, for the sidebar. */
+  firedFor?: string;
+};
+
 export type State = {
   version: 1;
   workspaces: Record<string, WorkspaceState>;
+  /** Watched PRs by `watchKey` (`owner/name#number`). */
+  watching?: Record<string, WatchEntry>;
+  /** When a sidebar last took the watch tick (ms), so only one sidebar runs it per interval. */
+  watchAt?: number;
   /** When a sidebar last took the merged-PR sweep (ms), so only one sidebar runs it per interval. */
   mergeSweepAt?: number;
   /** Finished workspace removals, newest last, for the sidebar to list. */

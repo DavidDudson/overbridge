@@ -7,6 +7,7 @@ import { configCheck, configGet } from "../src/commands";
 import { repoOf } from "../src/paths";
 import {
   checkClassNames,
+  defaultWatchConfig,
   getConfigValue,
   loadRepoConfig,
   loadRootLayers,
@@ -71,9 +72,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true } });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig() });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true } });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig() });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -94,6 +95,7 @@ describe("loadRootLayers", () => {
       agentLaunch: {},
       prices: {},
       perf: { idleDays: 7, liveExport: true },
+      watch: defaultWatchConfig(),
     });
   });
 
@@ -595,6 +597,28 @@ describe("check-scope", () => {
     const message = thrown(() => loadRootLayers());
     expect(message).toContain('check-scope.mode: expected one of enforce, warn, off (got "loose")');
     expect(message).toContain("check-scope.max-projects: expected a whole number from 1 up (got 0)");
+  });
+});
+
+describe("root watch", () => {
+  const watchOf = (yaml: string) => rootLayersFrom(parseYaml(yaml, "config.yml"), "config.yml").watch;
+
+  test("defaults to on, 10 idle minutes and the CodeRabbit, Copilot and Claude bots", () => {
+    const watch = rootLayersFrom(undefined, "config.yml").watch;
+    expect([watch.enabled, watch.idleMinutes]).toEqual([true, 10]);
+    expect(["coderabbitai", "copilot-pull-request-reviewer", "claude"].every((login) => watch.bots.some((b) => b.test(login)))).toBe(true);
+  });
+
+  test("reads enabled, idle-minutes and bots, matching logins case-insensitively", () => {
+    const watch = watchOf("watch: { enabled: false, idle-minutes: 30, bots: ['^Rabbit'] }\n");
+    expect([watch.enabled, watch.idleMinutes, watch.bots.map((b) => b.test("rabbit-bot"))]).toEqual([false, 30, [true]]);
+  });
+
+  test("refuses unknown keys, a bad pattern and a non-positive idle time", () => {
+    expect(() => watchOf("watch: { nap: 1 }\n")).toThrow("watch");
+    expect(() => watchOf("watch: { bots: ['('] }\n")).toThrow("watch.bots[0]");
+    expect(() => watchOf("watch: { idle-minutes: 0 }\n")).toThrow("watch.idle-minutes");
+    expect(() => watchOf("watch: { enabled: maybe }\n")).toThrow("watch.enabled");
   });
 });
 

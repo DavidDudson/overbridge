@@ -26,6 +26,8 @@ export interface PreparedShip {
   pr: { number: number; url: string; isDraft: boolean; baseRefName: string } | null;
   /** `review.ship-pr`: whether the panel runs before the push. */
   reviewShipPr: boolean;
+  /** Root `watch.enabled`: overbridge watches the open PR, so a single PR's skill run ends once it is open. */
+  watch: boolean;
   /** Reads that failed (git, gh), so a blank field is not mistaken for a real answer. Empty when every read worked. */
   errors: string[];
 }
@@ -41,6 +43,7 @@ export interface PrepareDeps {
   itemTitle: (id: string) => string | undefined;
   itemLink: (id: string) => string;
   reviewShipPr: boolean;
+  watch: boolean;
 }
 
 const isPr = (v: unknown): v is NonNullable<PreparedShip["pr"]> => isRecord(v) && "number" in v && "url" in v && "isDraft" in v && "baseRefName" in v;
@@ -120,6 +123,7 @@ export function prepareShip(deps: PrepareDeps): PreparedShip {
     dirty: git("status", "--porcelain") !== "",
     pr: readPr(deps.gh(["pr", "view", "--json", "number,url,isDraft,baseRefName"]), errors),
     reviewShipPr: deps.reviewShipPr,
+    watch: deps.watch,
     errors,
   };
 }

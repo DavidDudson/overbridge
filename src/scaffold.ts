@@ -329,6 +329,17 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   \`nx run-many\` with no \`-p\`, a \`-p\` list over the cap or a \`*\`/\`tag:\` pattern, \`nx affected --all\`, a \`test\`/\`test:unit\` target or vitest or jest run
   with no \`--changed\`, \`--related\` or spec file path, and \`--skip-nx-cache\`, also inside \`sh -c\`, \`npx\` or \`pnpm exec\`. When it refuses the repo's
   configured command, scope that command as the message says (add \`--changed origin/<base>\`, after \`--\` for a package script, or spec paths); do not work around the check.
+
+## Finishing a turn
+
+- When you need the user, such as for a choice, a plan to approve, whether a PR can ship, or how to continue, ask
+  with the \`AskUserQuestion\` tool, never as a question in text. The tool marks this workspace as waiting. A turn
+  that ends on a plain-text question is sent back to you to ask with the tool.
+- End a turn only when the work is done or you are waiting on the user. The sidebar marks a workspace finished
+  only once nothing is left. That means no uncommitted or unpushed work, and its PR open or merged.
+- Once the PR is open and everything is pushed, stop: do not wait for CI or reviews. overbridge watches the PR,
+  removes this workspace once it has idled for the root \`watch.idle-minutes\` (10 by default), and brings it back
+  with \`--continue\` and a task when a review bot comments, a conflict appears or CI fails.
 ${devShells}
 ## GitHub repos
 

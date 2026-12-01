@@ -4,7 +4,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
 
 - `src/cli.ts` is a thin entry with no static imports; `src/main.ts` holds arg dispatch → `src/commands.ts`.
   `overbridge hook` (`src/agent-hook.ts`) runs on every tool call, so it is dispatched before `main.ts`
-  loads; keep its imports to `paths.ts`, `agent-state.ts`, `bg-tasks.ts`, `proc.ts`, `server-net.ts`, `version.ts`, `json.ts`, `history.ts`, `agent-kind.ts`, `agy-hook.ts` (both import only `json.ts`), `turn-snapshot.ts` (`json.ts`, `paths.ts` and node builtins), `usage.ts` (`json.ts` and node builtins; `history.ts` imports it too) and node builtins. `history.ts` also imports the pure `prices.ts`; the hook's `SubagentStop` reads a subagent's transcript through `usage.ts`.
+  loads; keep its imports to `paths.ts`, `agent-state.ts`, `bg-tasks.ts`, `proc.ts`, `server-net.ts`, `version.ts`, `json.ts`, `history.ts`, `agent-kind.ts`, `agy-hook.ts` (both import only `json.ts`), `turn-snapshot.ts` (`json.ts`, `paths.ts` and node builtins), `ask-rule.ts` (`json.ts` and node builtins), `usage.ts` (`json.ts` and node builtins; `history.ts` imports it too) and node builtins. `history.ts` also imports the pure `prices.ts`; the hook's `SubagentStop` reads a subagent's transcript through `usage.ts`.
   Process lookups go through `src/proc.ts` (`/proc` on Linux, `ps` on macOS); never read `/proc` directly.
 - Per-repo config: `src/project-config.ts` parses and validates `overbridge.yml` (`overbridge.schema.json` and
   `overbridge.example.yml` must track its keys). The root `config.yml` layers over it (`loadRootLayers`, `resolveConfig`:
@@ -123,6 +123,16 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   Only `toggleSilence` in `src/silence-refresh.ts` writes `silenced.json` (a pane's `x` or `overbridge silence toggle`), reading it with `readStoreForWrite` so a file it cannot parse is never overwritten.
   Only `refreshMentions` there writes `mentions.json` (`overbridge silence refresh`, and the claim `spawnMentionRefresh` takes first); `src/mention-scan.ts` builds the GraphQL query and parses the reply.
   `src/prlist-data.ts` holds the PR list caches so the scan reads them without loading the panes. The badges (`src/my-badges.ts`) leave silenced rows out.
+- How a workspace finishes: `src/ask-rule.ts` is the Stop rule the hook applies (a turn that ends on a plain-text question is blocked once with
+  `ASK_TOOL_REASON`, so the agent asks through `AskUserQuestion` and shows `waiting`). `src/finish.ts` judges a stopped agent
+  finished or stalled (`finishOf`, memoised per workspace by `createFinisher`, the sidebar's `finish` reader); a stalled stop wants you
+  (`wantsYou`). `src/watch.ts` is the pure watch rules (`State.watching`, keyed `owner/name#n`): `shouldWatch`, `idleExpired`,
+  `triggersFor` (bot activity after `noticedAt`, a conflict or failed CI once per head) and `promptFor`. `src/watch-run.ts` is `watchTick`
+  over injectable `WatchDeps` (enroll, remove idle with `CleanupCause.Watching`, fire triggers from the @prs cache, whose rows carry
+  `head` and `activity`), and `deliver` types the task into a live agent (`typeInto` in `src/send.ts`), reopens its pane or tab with
+  `--continue`, or recreates the removed workspace under the same name. A sidebar runs it (`watchTurn` in `src/watch-trigger.ts`, one per
+  `WATCH_TICK_MS` through `State.watchAt`), not the server, since it opens tabs. Its settings are the root-only `watch` block (`WatchConfig`).
+  Watched workspaces sort into `Section.Watching` after the rest, under a header row that `entryHeights` counts.
 - `src/icebox.ts` is `overbridge icebox`/`thaw`: a paused workspace keeps its claims and worktrees, has `iceboxed` in state and no
   tab. `icebox` refuses on `unsavedRepos`, stops apps (`stopApps`) and checks (`stopChecksFor`), writes a handoff (`src/handoff.ts`)
   and closes the tab last (`leaveTab`); `thaw` reopens it with `--continue` and `/read-handoff`. `entries()` leaves iceboxed

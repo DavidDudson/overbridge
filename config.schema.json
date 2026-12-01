@@ -93,6 +93,16 @@
         "live-export": { "description": "Whether overbridge serve keeps the stats export (<meta>/export/overbridge-stats.jsonl) current. false leaves it to overbridge stats export. Default: true.", "type": "boolean" }
       }
     },
+    "watch": {
+      "description": "How overbridge watches the open PR of a finished workspace. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "description": "Watch finished workspaces with an open PR: list them under Watching, remove them once idle, and bring them back when a bot reviews or comments, a conflict appears or CI fails. Default: true.", "type": "boolean" },
+        "idle-minutes": { "description": "A watched workspace whose agent has been at rest this long is removed (worktree and claim); its PR stays watched. Default: 10.", "type": "integer", "minimum": 1 },
+        "bots": { "description": "GitHub logins, as case-insensitive regular expressions, whose new review or comment brings a watched workspace back. Default: coderabbit, copilot, claude.", "type": "array", "items": { "type": "string", "minLength": 1 } }
+      }
+    },
     "cpu-priority": {
       "description": "Whether each workspace's processes get its priority class's nice value and, on macOS, Darwin background. false stops every pass and takes processes out of background; a nice already set stays until the process restarts. Default: true.",
       "type": "boolean"

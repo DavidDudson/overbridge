@@ -33,6 +33,9 @@ import { subscribeEvents } from "./events-client";
 import { serverOwnsSweep } from "./server-client";
 import { childError, type Finished, type Spawner, spawnAsync } from "./child";
 import { claimSweep, createSweepTrigger, startSweep } from "./sweep-trigger";
+import { createFinisher, Finish } from "./finish";
+import { dormantEntries, isResting, watchedWorkspaces } from "./watch";
+import { watchTurn } from "./watch-trigger";
 import { readPriorityReportCached } from "./cpu-priority";
 import { startPriorityPass } from "./cpu-priority-run";
 import { bold, boxBottom, boxDivider, boxRow, boxTop, type Color, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, type Input, inverse, LEAVE_SCREEN, stripControl, textWidth } from "./term";
@@ -42,7 +45,7 @@ import { defaultMux, type Mux } from "./mux";
 import { focusClaude } from "./panes";
 import { currentTab, tabOrder } from "./tab";
 import { createPainter, isFocused, readView, shouldPoll } from "./zellij-view";
-import { errorMessage, naturalSort } from "./util";
+import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 
 /** The key that jumps to the performance tab, and the tab it reaches. */
@@ -87,7 +90,7 @@ export function legend(count: number, pending = ""): string {
 const POLL_MS = 1_000;
 
 /** The sidebar frame an entry is drawn in. */
-export const Section = { Orchestration: "orchestration", Workspaces: "workspaces" } as const;
+export const Section = { Orchestration: "orchestration", Workspaces: "workspaces", Watching: "watching" } as const;
 
 export type Section = (typeof Section)[keyof typeof Section];
 
@@ -130,6 +133,8 @@ export interface Entry {
   receipt?: Receipt;
   /** A PR-listing tab: how many it lists and an icon per PR for what it needs. Replaces the status line. */
   badge?: TabBadge;
+  /** A stopped agent's verdict (`src/finish.ts`): finished, or stalled with work left, which wants you. */
+  finish?: Finish;
   /** A workspace's check queue class icon; it leads the status line, under the agent glyph. */
   priorityIcon?: string;
   /** Its class rose, but processes started under the old class keep their nice until they restart. */
@@ -190,16 +195,16 @@ const stackText = (s: { prs: number[]; current: number }) => `stack ${s.prs.map(
  * The card for workspace `ws` whose state record is `w`: a fault card when the record or its top cache is malformed.
  * `w` has the type `State` declares, but a state file can hold anything, so `workspaceFault` checks it at runtime.
  */
-function workspaceEntry(ws: string, w: WorkspaceState): Entry {
+function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Section.Workspaces): Entry {
   const recordFault = workspaceFault(w);
 
   if (recordFault !== undefined) {
-    return faultEntry(ws, Section.Workspaces, recordFault);
+    return faultEntry(ws, section, recordFault);
   }
 
   const { removeError: error, removalBlocked: blocked } = w;
   const { cache, fault } = readTopCacheChecked(ws);
-  const entry = entryFor(ws, Section.Workspaces, cardLabel(ws, cache));
+  const entry = entryFor(ws, section, cardLabel(ws, cache));
   const stacks = stacksOf(cache);
   const prs = prsOf(cache);
   const idleHint = fault ? undefined : iceboxHint(ws, cache);
@@ -281,17 +286,41 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
 
  return i < 0 ? order.length : i; };
 
+  const watched = watchedOf(state);
+  const sectionOf = (ws: string) => (watched.has(ws) ? Section.Watching : Section.Workspaces);
+  const ordered = names.toSorted((a, b) => rank(a) - rank(b));
+
   return [
     ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => entryFor(t.tab, Section.Orchestration, t.label, readBadge(t.tab, { state, queue })), t.label)),
-    ...names.toSorted((a, b) => rank(a) - rank(b)).map((ws) => guardedEntry(ws, Section.Workspaces, () => workspaceEntry(ws, workspaces[ws]!))),
+    // watched workspaces follow the rest, under their own Watching header
+    ...[...ordered.filter((ws) => !watched.has(ws)), ...ordered.filter((ws) => watched.has(ws))].map((ws) =>
+      guardedEntry(ws, sectionOf(ws), () => workspaceEntry(ws, workspaces[ws]!, sectionOf(ws))),
+    ),
   ];
 }
+
+/** A watch entry in a state file of any shape: the sidebar never lets one bad entry cost the list. */
+const watchedOf = (state: State): Set<string> => {
+  try {
+    return watchedWorkspaces({ watching: isRecord(state.watching) ? state.watching : {}, workspaces: state.workspaces });
+  } catch {
+    return new Set();
+  }
+};
+
+/** Whether `e`'s agent wants you: waiting, background work done, or stopped with work left. A finished or watched one does not. */
+export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section">): boolean => {
+  if (!e.state || !ATTENTION.includes(e.state)) return false;
+
+  // a stop not judged yet still wants you, as before there were verdicts
+  return e.state !== "done" || (e.section !== Section.Watching && e.finish !== Finish.Finished);
+};
 
 /** Where a state sorts by status: the agents that want you first, then busy, then the rest. */
 const statusRank = (e: Entry): number => {
   if (e.fault || e.error) return 0;
 
-  if (e.state && ATTENTION.includes(e.state)) return 1;
+  if (wantsYou(e)) return 1;
 
   return e.state === "busy" ? 2 : 3;
 };
@@ -299,9 +328,15 @@ const statusRank = (e: Entry): number => {
 /** The orchestration tabs as they are, then the workspaces ordered by `mode`: a name, how much each needs you, or how long it has been in its state. */
 export function sortEntries(list: Entry[], mode: SortMode): Entry[] {
   const pinned = list.filter((e) => e.section === Section.Orchestration);
-  const rest = list.filter((e) => e.section !== Section.Orchestration);
 
-  return [...pinned, ...sortBy(rest, mode, (e) => ({ name: e.tab, rank: statusRank(e), since: e.since }))];
+  const sorted = (section: Section) =>
+    sortBy(
+      list.filter((e) => e.section === section),
+      mode,
+      (e) => ({ name: e.tab, rank: statusRank(e), since: e.since }),
+    );
+
+  return [...pinned, ...sorted(Section.Workspaces), ...sorted(Section.Watching)];
 }
 
 /** How many leading entries sit in the Orchestration frame, which never scrolls. */
@@ -367,6 +402,23 @@ const BLOCK_TEXT: Record<RemovalBlock, StatusLine> = {
 };
 
 const UNSAVED_TEXT: StatusLine = { text: "ended · unsaved work", color: "red" };
+const STALLED_TEXT = "stopped · work left";
+
+/** The glyph of a stopped agent that stalled with work left. */
+export const STALLED_GLYPH = "✋";
+
+/** The glyph of a watched workspace whose agent is at rest. */
+export const WATCHING_GLYPH = "👁";
+
+/** `e` with its finish verdict and the glyph it gives: stalled, watched at rest, else the agent state's own. */
+export function withFinish(e: Entry, finish: Finish | undefined): Entry {
+  const judged = finish ? { ...e, finish } : e;
+
+  if (e.section === Section.Watching && isResting(e.state)) return { ...judged, glyph: WATCHING_GLYPH };
+
+  return e.state === "done" && finish === Finish.Stalled ? { ...judged, glyph: STALLED_GLYPH } : judged;
+}
+
 const PRIORITY_STUCK_TEXT: StatusLine = { text: "priority raised · restart to apply", color: "yellow" };
 const FAULT_COLOR: Color = "red";
 
@@ -383,6 +435,10 @@ function statusFor(e: Entry): StatusLine | undefined {
   if (e.idleHint && !(e.state && ATTENTION.includes(e.state))) return { text: e.idleHint, color: "cyan" };
 
   if (e.priorityStuck && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return PRIORITY_STUCK_TEXT;
+
+  if (e.section === Section.Watching && isResting(e.state)) return { text: e.task ? `watching - ${e.task}` : "watching", color: "cyan" };
+
+  if (e.state === "done" && e.finish === Finish.Stalled) return { text: e.task ? `${STALLED_TEXT} - ${e.task}` : STALLED_TEXT, color: "yellow" };
   // an orchestration tab has no task, so no suffix
   const claude = e.state ? stateText(e) : e.task ? NO_SESSION_TEXT : undefined;
 
@@ -432,7 +488,7 @@ export function stateText(e: Entry, now = Date.now()): StatusLine {
 
 /** The Workspaces frame title: with how many agents want you (`ATTENTION` states) once any do. */
 export function workspacesTitle(list: Entry[], mode?: SortMode): string {
-  const n = list.filter((e) => e.section === Section.Workspaces && e.state && ATTENTION.includes(e.state)).length;
+  const n = list.filter((e) => e.section !== Section.Orchestration && wantsYou(e)).length;
   const base = n ? `Workspaces · ${n} need you` : "Workspaces";
 
   return mode ? `${base} · ${SORT_LABEL[mode]}` : base;
@@ -494,8 +550,15 @@ export const entryHeight = (e: Entry, index: number, inner: number, view: CardVi
   return titleRows(e, index, inner).length + (plan.status ? 1 : 0) + (plan.stacks ? (e.stacks?.length ?? 0) + (e.receipt ? 1 : 0) : 0);
 };
 
-/** Row heights for the whole list in a pane `width` columns wide. */
-export const entryHeights = (list: Entry[], width: number, view: CardView = {}) => list.map((e, i) => entryHeight(e, i, Math.max(1, width - 4), view));
+/** Whether entry `i` is the first watched one, which the Watching header row sits above. */
+export const startsWatching = (list: readonly Pick<Entry, "section">[], i: number): boolean => list[i]?.section === Section.Watching && list[i - 1]?.section !== Section.Watching;
+
+/** The header row above the first watched workspace. */
+export const watchingHeader = (inner: number): string => dim(fit(`── ${WATCHING_GLYPH} Watching ${"─".repeat(inner)}`, inner));
+
+/** Row heights for the whole list in a pane `width` columns wide; the first watched entry carries the Watching header. */
+export const entryHeights = (list: Entry[], width: number, view: CardView = {}) =>
+  list.map((e, i) => entryHeight(e, i, Math.max(1, width - 4), view) + (startsWatching(list, i) ? 1 : 0));
 
 /** The expanded card: the whole title, the state, the PR and CI rows and the last tool calls. */
 function expandedLines(e: Entry, index: number, selected: boolean, inner: number, view: CardView): string[] {
@@ -652,6 +715,17 @@ export function icedRows(state: State, inner: number): string[] {
     });
 }
 
+/** Watched PRs whose workspace is gone, one dim row each under the divider: a trigger brings each back. */
+export function watchRows(state: State, inner: number): string[] {
+  try {
+    return dormantEntries({ watching: isRecord(state.watching) ? state.watching : {}, workspaces: state.workspaces }).map((e) =>
+      dim(fit(`${WATCHING_GLYPH} ${e.ws} #${e.pr} watching${e.firedFor ? ` · last: ${e.firedFor}` : ""}`, inner)),
+    );
+  } catch {
+    return []; // a malformed watch entry costs its rows, never the sidebar
+  }
+}
+
 /** Workspaces being removed in the background right now, labelled as their cards were; a malformed record is skipped (its card reports it). */
 export function inFlightCleanups(state: State = readState(), now = Date.now()): CleanupInFlight[] {
   return Object.entries(state.workspaces).flatMap(([ws, w]) => {
@@ -674,6 +748,10 @@ export interface SidebarReaders {
   keepAgent?: (state: State) => void;
   /** Start the merged-PR sweep when this sidebar's turn comes. */
   sweep: () => void;
+  /** Start the watch tick when this sidebar's turn comes (`watchTurn`). */
+  watch?: () => void;
+  /** Judge the workspaces whose agent stopped: finished, or stalled with work left (`createFinisher`). */
+  finish?: (stopped: readonly string[]) => ReadonlyMap<string, Finish>;
   readState: (fallback: State) => { state: State; fault?: string };
   /** The check queue, read once per poll for both the @checks card and the rows under the divider. */
   queue: () => QueueView;
@@ -734,13 +812,18 @@ export function gather(readers: SidebarReaders, inner: number, last: Model): Mod
 
   if (!stateUnreadable) {
     attempt("merge sweep", readers.sweep, undefined);
+    attempt("watch", () => readers.watch?.(), undefined);
   }
 
   const queue = attempt<QueueView | undefined>("check queue", readers.queue, undefined);
   const listed = attempt("workspace list", () => readers.entries(order, state, queue), last.list);
   const reaped = attempt("auto-remove", () => readers.reap(listed), NO_REAP);
 
-  const list = listed.map((e) => {
+  const stopped = listed.filter((e) => e.section !== Section.Orchestration && e.state === "done" && !e.fault).map((e) => e.tab);
+  const finished = attempt("finish", () => readers.finish?.(stopped) ?? new Map<string, Finish>(), new Map<string, Finish>());
+
+  const list = listed.map((raw) => {
+    const e = withFinish(raw, finished.get(raw.tab));
     const fault = reaped.faults.get(e.tab);
 
     return fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e;
@@ -767,7 +850,10 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
   const inner = Math.max(0, width - 4);
   const selected = list[current];
   const pinned = pinnedCount(list);
-  const cards = (from: number, to: number) => list.slice(from, to).flatMap((e, i) => entryLines(e, from + i, from + i === current, inner, view));
+
+  const cards = (from: number, to: number) =>
+    list.slice(from, to).flatMap((e, i) => [...(startsWatching(list, from + i) ? [watchingHeader(inner)] : []), ...entryLines(e, from + i, from + i === current, inner, view)]);
+
   const pinnedFrame = pinned ? [boxTop("Orchestration", width), ...cards(0, pinned).map(boxRow), boxBottom(width)] : [];
   const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - queue.length);
   const visible = cards(pinned + offset, list.length).slice(0, bodyRows);
@@ -1215,7 +1301,9 @@ export async function sidebar(wsOpt?: string) {
     queue: () => readQueue(),
     entries: (order, state, queue) => withReceipt(entries(order, state, queue), self),
     reap: createReaper(),
-    status: (state, inner, queue) => [...icedRows(state, inner), ...cleanupRows(inFlightCleanups(state), cleanupRecords(state.cleanups), inner, Date.now(), state.mergeSweepAt), ...checkQueueRows(queue, inner)],
+    watch: () => watchTurn(),
+    finish: createFinisher(),
+    status: (state, inner, queue) => [...icedRows(state, inner), ...watchRows(state, inner), ...cleanupRows(inFlightCleanups(state), cleanupRecords(state.cleanups), inner, Date.now(), state.mergeSweepAt), ...checkQueueRows(queue, inner)],
     limits: readLimits,
   };
 

@@ -27,6 +27,7 @@ function deps(over: { git?: Record<string, string>; gh?: Record<string, RunResul
     itemTitle: () => "Do the thing",
     itemLink: (id) => `https://example.test/${id}`,
     reviewShipPr: true,
+    watch: true,
     ...over.d,
   };
 }
@@ -54,6 +55,7 @@ describe("prepareShip", () => {
       dirty: false,
       pr: null,
       reviewShipPr: true,
+      watch: true,
       errors: [],
     });
   });

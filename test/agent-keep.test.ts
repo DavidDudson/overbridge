@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { afterAgentExit, launchArgs, withoutContinue } from "../src/agent-restart";
-import { DiffSeed, ensureAgentPane, placement, REOPEN_COOLDOWN_MS, resetAgentKeep, seedDiffPane } from "../src/agent-keep";
+import { Conversation, DiffSeed, ensureAgentPane, placement, REOPEN_COOLDOWN_MS, resetAgentKeep, seedDiffPane } from "../src/agent-keep";
 import { wsDir } from "../src/paths";
 import type { MuxPane, NewPane } from "../src/mux";
 import { QUICK_EXIT_MS } from "../src/orchestration-keep";
@@ -81,6 +81,12 @@ describe("ensureAgentPane", () => {
     const f = fakeMux([pane("1", "sidebar"), pane("3", "w1 · diff")]);
     expect(ensureAgentPane("w1", deps(f.mux), "/start-item 5")).toBe(true);
     expect(f.opened[0]?.command).toEqual(["ob", "claude", "w1", "--", "--", "/start-item 5"]);
+  });
+
+  test("with a prompt and Conversation.Continue, the reopened Claude continues, then gets the prompt", () => {
+    const f = fakeMux([pane("1", "sidebar"), pane("3", "w1 · diff")]);
+    expect(ensureAgentPane("w1", deps(f.mux), "/resolve-feedback", Conversation.Continue)).toBe(true);
+    expect(f.opened[0]?.command).toEqual(["ob", "claude", "w1", "--", "--continue", "--", "/resolve-feedback"]);
   });
 
   test("falls back to the terminal, then under the top panel", () => {

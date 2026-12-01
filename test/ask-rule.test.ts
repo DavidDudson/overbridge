@@ -1,0 +1,69 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { endedOnQuestion, endsWithQuestion, lastAssistantText, readTail } from "../src/ask-rule";
+
+const assistant = (...content: object[]) => JSON.stringify({ type: "assistant", message: { role: "assistant", content } });
+const text = (t: string) => ({ type: "text", text: t });
+const toolUse = (name: string) => ({ type: "tool_use", id: "t1", name, input: {} });
+const user = (t: string) => JSON.stringify({ type: "user", message: { role: "user", content: t } });
+const transcript = (...lines: string[]) => lines.join("\n") + "\n";
+
+describe("endsWithQuestion", () => {
+  test("a last paragraph ending in a question mark asks", () => {
+    expect(endsWithQuestion("Tests pass.\n\nWant me to open the PR?")).toBe(true);
+    expect(endsWithQuestion("Done.\n\n**Ship it now?**")).toBe(true);
+    expect(endsWithQuestion("Two options:\n- A\n- B\n\nWhich one (A or B)?\nA is simpler.")).toBe(true);
+  });
+
+  test("a question earlier in the message, or a statement at the end, does not", () => {
+    expect(endsWithQuestion("Why did it fail? The lock was stale.\n\nFixed and pushed.")).toBe(false);
+    expect(endsWithQuestion("Opened the PR.")).toBe(false);
+    expect(endsWithQuestion("")).toBe(false);
+  });
+
+  test("question marks in code are not questions", () => {
+    expect(endsWithQuestion("Use `a?.b ?? c?` here.")).toBe(false);
+    expect(endsWithQuestion("Pattern:\n\n```ts\nconst x = y ? 1 : 2; // why?\n```")).toBe(false);
+  });
+});
+
+describe("lastAssistantText", () => {
+  test("reads the last assistant text block", () => {
+    expect(lastAssistantText(transcript(user("hi"), assistant(text("first")), assistant(text("Ship it?"))))).toBe("Ship it?");
+  });
+
+  test("a turn that ended on a tool call has no text to judge", () => {
+    expect(lastAssistantText(transcript(assistant(text("Asking."), toolUse("AskUserQuestion"))))).toBeUndefined();
+  });
+
+  test("skips lines that are not assistant messages or not JSON", () => {
+    expect(lastAssistantText(transcript(assistant(text("Ready?")), user("ok"), "{not json", JSON.stringify({ type: "system" })))).toBe("Ready?");
+    expect(lastAssistantText("")).toBeUndefined();
+  });
+});
+
+describe("endedOnQuestion", () => {
+  test("a plain-text question ends on a question; one asked with the tool does not", () => {
+    expect(endedOnQuestion(transcript(assistant(text("Should I merge main first?"))))).toBe(true);
+    expect(endedOnQuestion(transcript(assistant(toolUse("AskUserQuestion"))))).toBe(false);
+  });
+});
+
+describe("readTail", () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "overbridge-ask-"));
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("keeps only whole lines from the newest bytes", () => {
+    const file = join(dir, "t.jsonl");
+    writeFileSync(file, "aaaa\nbbbb\ncccc\n");
+    expect(readTail(file, 7)).toBe("cccc\n");
+    expect(readTail(file, 1000)).toBe("aaaa\nbbbb\ncccc\n");
+  });
+});

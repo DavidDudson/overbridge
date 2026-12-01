@@ -1073,7 +1073,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "mods-dir", "prices", "perf"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "mods-dir", "prices", "perf", "watch"];
 
 const PRICE_KEYS = ["input", "output", "cache-write-5m", "cache-write-1h", "cache-read"];
 const PERF_KEYS = ["idle-days", "live-export"];
@@ -1087,6 +1087,61 @@ export interface PerfConfig {
 }
 
 export const DEFAULT_IDLE_DAYS = 7;
+
+const WATCH_KEYS = ["enabled", "idle-minutes", "bots"];
+
+/** How overbridge watches a finished workspace's open PR (`watch`, root-only). */
+export interface WatchConfig {
+  /** Whether finished workspaces with an open PR are watched, removed when idle and brought back on a trigger. */
+  enabled: boolean;
+  /** A watched workspace whose agent has been at rest this long is removed; its PR stays watched. */
+  idleMinutes: number;
+  /** GitHub logins (case-insensitive patterns) whose new review or comment brings the workspace back. */
+  bots: RegExp[];
+}
+
+export const DEFAULT_WATCH_IDLE_MINUTES = 10;
+export const DEFAULT_WATCH_BOTS: readonly string[] = ["coderabbit", "copilot", "claude"];
+
+export const defaultWatchConfig = (): WatchConfig => ({
+  enabled: true,
+  idleMinutes: DEFAULT_WATCH_IDLE_MINUTES,
+  bots: DEFAULT_WATCH_BOTS.map((b) => new RegExp(b, "i")),
+});
+
+function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
+  const config = defaultWatchConfig();
+
+  if (raw === undefined || raw === null) return config;
+
+  if (!isRecord(raw)) {
+    p.add("watch", `expected a mapping with ${WATCH_KEYS.join(", ")}`);
+
+    return config;
+  }
+
+  p.unknownKeys(raw, WATCH_KEYS, "watch");
+
+  if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("watch.enabled", "expected true or false");
+  const bots = p.stringList(raw, "bots", "watch");
+
+  const compiled = (bots ?? []).flatMap((source, i) => {
+    try {
+      return [new RegExp(source, "i")];
+    } catch (e) {
+      p.add(`watch.bots[${i}]`, `not a valid regular expression: ${errorMessage(e)}`);
+
+      return [];
+    }
+  });
+
+  return {
+    enabled: raw.enabled !== false,
+    idleMinutes: p.positiveInt(raw, "idle-minutes", "watch") ?? DEFAULT_WATCH_IDLE_MINUTES,
+    bots: bots === undefined ? config.bots : compiled,
+  };
+}
+
 const GUARD_KEYS = ["read-paths", "deny"];
 
 /**
@@ -1132,6 +1187,7 @@ export interface RootLayers {
   /** USD per million tokens by model (`prices`); empty means no cost is shown. Never built in: prices go stale. */
   prices: PriceTable;
   perf: PerfConfig;
+  watch: WatchConfig;
 }
 
 /** `prices`: a mapping of model name (or a prefix of it) to `{ input, output, cache-write-5m?, cache-write-1h?, cache-read? }` in USD per million tokens. */
@@ -1299,7 +1355,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true } };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1352,6 +1408,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
 
   if (modsDir) layers.modsDir = modsDir;
   layers.prices = parsePrices(p, raw.prices);
+  layers.watch = parseWatch(p, raw.watch);
 
   if (raw.perf !== undefined && raw.perf !== null) {
     if (!isRecord(raw.perf)) p.add("perf", `expected a mapping with ${PERF_KEYS.join(", ")}`);

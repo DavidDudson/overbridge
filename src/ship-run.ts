@@ -4,7 +4,7 @@ import { getRepo } from "./config";
 import { defaultBranch } from "./git";
 import { currentWorkspace, repoOf } from "./paths";
 import { providerFor } from "./pm/registry";
-import { loadRepoConfig } from "./project-config";
+import { loadRepoConfig, loadRootLayers } from "./project-config";
 import { prepareShip, type PreparedShip } from "./ship-prepare";
 import { readState } from "./state";
 import { localStacks, stackOf } from "./stack";
@@ -37,6 +37,7 @@ export function shipPrepare(): PreparedShip {
     itemTitle: (id) => provider?.title(id),
     itemLink: (id) => provider?.link(id) ?? "",
     reviewShipPr: config.review.shipPr,
+    watch: loadRootLayers().watch.enabled,
   });
 }
 
