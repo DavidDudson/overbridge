@@ -990,10 +990,12 @@ export function gather(readers: SidebarReaders, inner: number, last: Model): Mod
   const finished = attempt("finish", () => readers.finish?.(stopped) ?? new Map<string, Finish>(), new Map<string, Finish>());
 
   const list = listed.map((raw) => {
-    const e = withWaitingGlyph(withFinish(raw, finished.get(raw.tab)));
+    const e = withFinish(raw, finished.get(raw.tab));
     const fault = reaped.faults.get(e.tab);
+    const flagged = fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e;
 
-    return fault ? { ...e, fault } : reaped.unsaved.has(e.tab) ? { ...e, unsaved: true } : e;
+    // the hourglass goes on last: a card the reaper moved to Needs you keeps its own glyph
+    return withWaitingGlyph(flagged);
   });
 
   const status = attempt("status rows", () => readers.status(state, inner, queue), []);

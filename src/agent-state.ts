@@ -75,21 +75,26 @@ export { pidAlive };
 /** A `tooling` marker older than this is a hook that never saw the command end. */
 const TOOLING_MAX_MS = 30 * 60_000;
 
-export const toolingPath = (meta: string, ws: string) => join(meta, "agent", `${ws}.tooling`);
+/** `<meta>/agent/<ws>.tooling/`: one empty file per running Bash call that is not a check, named by its tool call id. */
+export const toolingDir = (meta: string, ws: string) => join(meta, "agent", `${ws}.tooling`);
 
-/** Marks `ws` as running a Bash command that is not an `overbridge check`. */
-export function markTooling(meta: string, ws: string): void {
-  mkdirSync(join(meta, "agent"), { recursive: true });
-  writeFileSync(toolingPath(meta, ws), "");
+/** Marks Bash call `id` as running for `ws`; overlapping calls each keep their own mark. */
+export function markTooling(meta: string, ws: string, id = ""): void {
+  mkdirSync(toolingDir(meta, ws), { recursive: true });
+  writeFileSync(join(toolingDir(meta, ws), markerName(id)), "");
 }
 
-/** Clears the mark `markTooling` left. */
-export const clearTooling = (meta: string, ws: string): void => rmSync(toolingPath(meta, ws), { force: true });
+/** Clears the mark of call `id`, or every mark of `ws` when no id is given. */
+export function clearTooling(meta: string, ws: string, id?: string): void {
+  rmSync(id === undefined ? toolingDir(meta, ws) : join(toolingDir(meta, ws), markerName(id)), { recursive: true, force: true });
+}
 
-/** Whether `ws` is running a command that is not a check right now. */
+/** Whether `ws` has a non-check Bash call running right now. */
 export function readTooling(ws: string, now = Date.now()): boolean {
   try {
-    return now - statSync(toolingPath(metaDir(), ws)).mtimeMs < TOOLING_MAX_MS;
+    const dir = toolingDir(metaDir(), ws);
+
+    return readdirSync(dir).some((f) => now - statSync(join(dir, f)).mtimeMs < TOOLING_MAX_MS);
   } catch {
     return false;
   }

@@ -83,7 +83,7 @@ describe("checks per workspace", () => {
 
 describe("tooling marker from the hook", () => {
   const saved = process.env.OVERBRIDGE_NAME;
-  const fire = (hook_event_name: string, tool_name = "Bash", command = "git status") => recordHook({ hook_event_name, tool_name, tool_input: { command } }, AgentKind.Claude);
+  const fire = (hook_event_name: string, tool_name = "Bash", command = "git status", tool_use_id = "t1") => recordHook({ hook_event_name, tool_name, tool_use_id, tool_input: { command } }, AgentKind.Claude);
 
   const restore = () => (saved === undefined ? delete process.env.OVERBRIDGE_NAME : (process.env.OVERBRIDGE_NAME = saved));
 
@@ -100,6 +100,21 @@ describe("tooling marker from the hook", () => {
       await fire("PreToolUse");
       await fire("Stop");
       expect(readTooling("hk")).toBe(false);
+    } finally {
+      restore();
+    }
+  });
+
+  test("overlapping Bash calls keep it until the last one ends", async () => {
+    process.env.OVERBRIDGE_NAME = "hk3";
+
+    try {
+      await fire("PreToolUse", "Bash", "sleep 5", "a");
+      await fire("PreToolUse", "Bash", "sleep 9", "b");
+      await fire("PostToolUse", "Bash", "sleep 5", "a");
+      expect(readTooling("hk3")).toBe(true);
+      await fire("PostToolUse", "Bash", "sleep 9", "b");
+      expect(readTooling("hk3")).toBe(false);
     } finally {
       restore();
     }

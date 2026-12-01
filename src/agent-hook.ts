@@ -51,6 +51,7 @@ type HookInput = HookPayload & {
   message?: string;
   agent_id?: string;
   prompt?: string;
+  tool_use_id?: string;
 };
 
 /**
@@ -318,8 +319,9 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       if (event === "PreToolUse") {
         const command = stringField(input.tool_input ?? {}, "command");
 
-        if (input.tool_name === "Bash" && command !== undefined && !isCheckCommand(command)) markTooling(meta, ws);
-      } else if (["UserPromptSubmit", "Stop", "SessionEnd"].includes(event) || (["PostToolUse", "PostToolUseFailure"].includes(event) && input.tool_name === "Bash")) clearTooling(meta, ws);
+        if (input.tool_name === "Bash" && command !== undefined && !isCheckCommand(command)) markTooling(meta, ws, input.tool_use_id);
+      } else if (["UserPromptSubmit", "Stop", "SessionEnd"].includes(event)) clearTooling(meta, ws);
+      else if (["PostToolUse", "PostToolUseFailure"].includes(event) && input.tool_name === "Bash") clearTooling(meta, ws, input.tool_use_id ?? "");
     } catch {
       // best effort
     }
