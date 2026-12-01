@@ -719,10 +719,18 @@ describe("check queue", () => {
     expect(r.out.trim()).toBe("nested");
   }, CHECK_TEST_MS);
 
-  test("a run over its timeout is killed with 124", () => {
+  test("a run over its timeout is killed with 124 and told to split the work", () => {
     const r = check(["--timeout-seconds", "1", "--", "sleep", "30"]);
     expect(r.code).toBe(124);
     expect(r.err).toContain("stopped after 1s");
+    expect(r.err).toContain("split it into smaller ones");
+  }, CHECK_TEST_MS);
+
+  test("--timeout-seconds cannot raise the limit", () => {
+    config();
+    const r = check(["--timeout-seconds", "121", "--", "true"]);
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("--timeout-seconds 121 is over the 120s limit");
   }, CHECK_TEST_MS);
 
   test("a run that uses no CPU for stall-seconds is killed with 137", () => {

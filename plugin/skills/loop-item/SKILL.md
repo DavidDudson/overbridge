@@ -53,7 +53,7 @@ Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` f
   ```
   Scope every run to what the branch changed: one file, one project, or the repo's affected-only mode (such as `nx affected -t <target> --base=origin/<base>` or `vitest run --changed origin/<base>`, where `<base>` is the PR's base: the stack base on a stacked layer, else the default branch; use the local branch name of the layer below when it is not on origin yet). CI runs the full suite, and `overbridge check` refuses an unscoped run: `nx run-many` with no `-p`, a `-p` list over the cap or a `*`/`tag:` pattern, `nx affected --all`, a `test`/`test:unit` target or vitest or jest run with no `--changed`, `--related` or spec file path, and `--skip-nx-cache`. When it refuses the repo's configured command, scope that command as the message says (add `--changed origin/<base>`, after `--` for a package script, or the changed spec paths) rather than working around the check.
   Run `test`, `typecheck` and `lint` through the check queue: `overbridge check <repo> -- <command>`. Run `format` through `overbridge shell <repo> -- <command>`.
-  Exit 124 means a check went over its time limit, 137 that it stopped using CPU, and 75 that it could not start in time: report
+  Exit 124 means a check went over its time limit (split it into smaller checks), 137 that it stopped using CPU, and 75 that it could not start in time: report
   it rather than retrying in a loop.
 - If the work shows the plan was wrong, re-plan in place and carry on. Stop only when the item has
   outgrown its scope (it now touches work the scope check would have called a `SPLIT`): put that to the

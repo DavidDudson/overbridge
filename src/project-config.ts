@@ -126,7 +126,7 @@ export interface CheckQueue {
   maxCpuPercent: number;
   /** At most this many runs at once; unset leaves the load as the only limit. */
   maxParallel?: number;
-  /** Kill the run after this long, busy or not. */
+  /** Kill the run after this long, busy or not; root-only, and `--timeout-seconds` may only lower it, so an agent cannot give itself longer. */
   timeoutSeconds: number;
   /** Kill the run once its process group has used no CPU for this long. */
   stallSeconds: number;
@@ -163,7 +163,7 @@ export const defaultCheckScope = (): CheckScope => ({ mode: CheckScopeMode.Enfor
 export const defaultCheckQueue = (): CheckQueue => ({
   maxLoadPercent: 300,
   maxCpuPercent: 75,
-  timeoutSeconds: 180,
+  timeoutSeconds: 120,
   stallSeconds: 300,
   waitSeconds: 900,
   skipQueueSeconds: 10,
@@ -495,7 +495,7 @@ export function isPrunablePath(path: string): boolean {
 /**
  * Validate parsed YAML. Throws one error naming `file` and every offending key. With `partial`, `raw` is
  * one layer of a merged config, so a missing required key is not an error. With `root`, the root-only keys
- * (`hooks`, `buttons`, `mcp-servers`) are allowed.
+ * (`hooks`, `buttons`, `mcp-servers`, `check-scope`, `check-queue.timeout-seconds`) are allowed.
  */
 export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { partial = false, root = false } = {}): ProjectConfig {
   if (raw === null || raw === undefined) return defaultConfig();
@@ -852,6 +852,11 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       set(p.positiveInt(checkQueue, "max-load-percent", "check-queue"), "maxLoadPercent");
       set(p.positiveInt(checkQueue, "max-cpu-percent", "check-queue"), "maxCpuPercent");
       set(p.positiveInt(checkQueue, "max-parallel", "check-queue"), "maxParallel");
+
+      if (!root && checkQueue["timeout-seconds"] !== undefined) {
+        p.add("check-queue.timeout-seconds", "only allowed in the root config.yml, so a checked-out branch can't raise it");
+      }
+
       set(p.positiveInt(checkQueue, "timeout-seconds", "check-queue"), "timeoutSeconds");
       set(p.positiveInt(checkQueue, "stall-seconds", "check-queue"), "stallSeconds");
       set(p.positiveInt(checkQueue, "wait-seconds", "check-queue"), "waitSeconds");

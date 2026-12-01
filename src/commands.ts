@@ -857,6 +857,12 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     log(refusalMessage(`overbridge check: unscoped, running it anyway (check-scope.mode: warn): ${command}`, refusal));
   }
 
+  const limitSeconds = config.checkQueue.timeoutSeconds;
+
+  if (timeoutSeconds !== undefined && timeoutSeconds > limitSeconds) {
+    fail(`--timeout-seconds ${timeoutSeconds} is over the ${limitSeconds}s limit (check-queue.timeout-seconds in the root config.yml); it can only lower it. Split the command into smaller checks instead`);
+  }
+
   const settings = timeoutSeconds === undefined ? config.checkQueue : { ...config.checkQueue, timeoutSeconds };
   const cls = workspaceClass(claimContexts(ws, repo, config), worklistFacts);
   const who: Parameters<typeof runCheck>[1] = { ws, repo, command };

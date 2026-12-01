@@ -211,6 +211,10 @@ export const sampleIntervalMs = (stallSeconds: number) => Math.min(MAX_SAMPLE_MS
 
 export const exitFor = (reason: StopReason): CheckExit => (reason === StopReason.TimedOut ? CheckExit.TimedOut : CheckExit.Stalled);
 
+/** Why a run was stopped at its time limit, and what the agent does next: the limit is fixed, so the work has to shrink. */
+export const timedOutMessage = (limitSeconds: number): string =>
+  `stopped after ${limitSeconds}s (timeout-seconds), which is the most any check may run. This task is too big for one check: split it into smaller ones (one spec file, one project, or an affected-only mode such as \`--changed origin/<base>\`) and run each as its own check. Don't rerun it unchanged`;
+
 const isRunning = (t: Ticket) => t.runPid !== undefined;
 
 /**
@@ -559,7 +563,7 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
     const now = Date.now();
 
     if (now - startedMs >= settings.timeoutSeconds * 1_000) {
-      stop(StopReason.TimedOut, `stopped after ${settings.timeoutSeconds}s (timeout-seconds; pass --timeout-seconds for longer)`);
+      stop(StopReason.TimedOut, timedOutMessage(settings.timeoutSeconds));
 
       return;
     }

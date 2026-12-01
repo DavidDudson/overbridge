@@ -77,7 +77,7 @@ ref also restores the old tip.
 ## 3. Verify, commit, push
 
 Run the repo's checks on what changed (`overbridge config get commands.typecheck`, `commands.test`; unset means
-none), each through `overbridge check <repo> -- <command>`. Exit 124 is a time limit, 137 a CPU stall, 75 no
+none), each through `overbridge check <repo> -- <command>`. Exit 124 is a time limit (split it into smaller checks), 137 a CPU stall, 75 no
 turn: report it, do not retry in a loop.
 
 **Merge:** `git commit` (default message, no AI attribution), then a plain `git push`. If rejected, fetch and
