@@ -49,6 +49,10 @@ describe("awaitsGoAhead", () => {
       "As soon as you confirm I merge.",
       "I can merge if you prefer.",
       "Let me know if you approve.",
+      "Once you've approved, I'll push.",
+      "Once you’re ready, I’ll push.",
+      "I can push this\nif you'd like.",
+      "Ready to merge pending your approval.",
     ]) {
       expect(awaitsGoAhead(t)).toBe(true);
     }
@@ -67,6 +71,11 @@ describe("awaitsGoAhead", () => {
       "Follow-ups are your call.",
       "The branch is ready to merge once CI is green.",
       "Updated your call site.",
+      "I fixed the bug; see the README if you want more detail.",
+      "If you'd like more detail, see the summary I added to the README.",
+      "Merged with your approval.",
+      "No longer waiting for your approval; the PR is merged.",
+      "Ready to merge once CI passes; you can follow progress in the PR.",
       "",
     ]) {
       expect(awaitsGoAhead(t)).toBe(false);

@@ -106,22 +106,26 @@ export function endsWithQuestion(text: string): boolean {
 /** Offers and stated waits that hand the next move to the user without a question mark. Each needs a decision or approval word: a bare "let me know" or "ready for review" is a sign-off. */
 const GO_AHEAD: RegExp[] = [
   /\b(?:do you |would you )?(?:want|like) me to\b/i,
-  /\b(?:i|i'll|i can|i could|we can)\b[^.\n]*\bif you(?:'d| would| do)? (?:like|want|prefer|wish)\b/i,
-  /\bif you(?:'d| would| do)? (?:like|want|prefer|wish)\b[^.\n]*\b(?:i|i'll|i can|i could|we can)\b/i,
+  /\b(?:i can|i could|i'll|i will|we can|we could)\b[^.]*\bif you(?:'d| would| do)? (?:like|want|prefer|wish)\b/i,
+  /\bif you(?:'d| would| do)? (?:like|want|prefer|wish)\b[^.]*\b(?:i can|i could|i'll|i will|we can|we could)\b/i,
   /\blet me know (?:if you(?:'d| would)? (?:like|want|prefer|approve|are happy|'re happy|are ok|'re ok)|when|whether|which|what you think|how you(?:'d| would)? like)\b/i,
   /\bsay (?:the word|go|yes)\b/i,
-  /\bready to (?:ship|merge|push|submit|open|go|proceed|raise)\b[^.\n]*\b(?:approv|confirm|go-ahead|sign-off|your|you)/i,
+  /\bready to (?:ship|merge|push|submit|open|go|proceed|raise)\b[^.]*\b(?:approv|confirm|go-ahead|sign-off)/i,
   /\bready for your (?:approval|go-ahead|sign-off)\b/i,
-  /\b(?:awaiting|waiting (?:for|on)|pending) (?:your|the user'?s?)\b[^.\n]*\b(?:approval|go-ahead|confirmation|decision|ok|okay|word|say|input|answer|reply)\b/i,
-  /\b(?:once|when|as soon as) you(?:'ve| have|'re| are)? (?:approve|confirm|say|give|okay|ok|sign off|are happy|'re happy|are ready|'re ready|tell me|let me know)\b/i,
+  /\b(?:awaiting|waiting (?:for|on)|pending) (?:your|the user'?s?)\b[^.]*\b(?:approval|go-ahead|confirmation|decision|ok|okay|word|say|input|answer|reply)\b/i,
+  /\b(?:once|when|as soon as) you(?:'ve| have)? (?:approved?|confirm(?:ed)?|said|given|okay(?:ed)?|signed off|told me)\b/i,
+  /\b(?:once|when|as soon as) you(?:'re| are) (?:ready|happy|good|ok|okay)\b/i,
   /\b(?:on|with|after|pending) your (?:go-ahead|approval|say-so|ok|okay|confirmation|word|signal)\b/i,
 ];
+
+/** A finished or negated action ("merged with your approval", "no longer waiting for your approval") is not a wait. */
+const NOT_WAITING = /\b(?:no longer|not (?:waiting|awaiting|pending)|no need to wait|(?:merged|pushed|shipped|opened|landed|released|deployed|approved)\b[^.]*\b(?:with|after|on|per) your)\b/i;
 
 /** Whether `text`'s last paragraph offers or waits for the user's go-ahead without asking a question: it should be asked with the tool. */
 export function awaitsGoAhead(text: string): boolean {
   const last = lastParagraph(text)?.replaceAll("’", "'");
 
-  return last !== undefined && GO_AHEAD.some((re) => re.test(last));
+  return last !== undefined && !NOT_WAITING.test(last) && GO_AHEAD.some((re) => re.test(last));
 }
 
 /** The last turn's message is near the end of the transcript, so a Stop reads only this much of it. */
