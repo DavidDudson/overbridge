@@ -891,7 +891,7 @@ export function refreshTop(ws: string, deps: RefreshDeps = {}): TopCache {
  * is never stale).
  */
 export function cleanable(ws: string): boolean {
-  if (isOrchestrationTab(ws)) {
+  if (isOrchestrationTab(ws) || readState().workspaces[ws]?.review) {
     return false;
   }
 

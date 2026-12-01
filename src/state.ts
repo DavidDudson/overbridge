@@ -34,8 +34,27 @@ export type DroppedRepo = { repo: string; branch?: string };
 /** A paused workspace: no tab, no processes, claims kept. */
 export type Iceboxed = { since: string; handoff?: string; dropped?: DroppedRepo[] };
 
+/** Where a review environment is: prepared feedback is held until the user posts or dismisses it. */
+export const ReviewStatus = { Queued: "queued", Preparing: "preparing", Ready: "ready", Approved: "approved", Posted: "posted" } as const;
+
+export type ReviewStatus = (typeof ReviewStatus)[keyof typeof ReviewStatus];
+
+/** A review environment (`src/review-env.ts`): a workspace opened to review someone else's PR. */
+export type ReviewEnv = {
+  /** The GitHub `owner/name` and number of the PR under review. */
+  slug: string;
+  pr: number;
+  /** The PR head commit the held feedback was prepared for; a new head means re-prepare. */
+  head?: string;
+  status: ReviewStatus;
+  /** When the environment was opened (ISO). */
+  since: string;
+};
+
 export type WorkspaceState = {
   created: string;
+  /** Set on a review environment; it gets its own sidebar section and is never swept, watched or cleaned up by the PR rules. */
+  review?: ReviewEnv;
   repos: Record<string, Claim>;
   /** Set while the background removal worker runs; the sidebar hides the workspace meanwhile. */
   removing?: Removing;

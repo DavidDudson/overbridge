@@ -18,6 +18,10 @@ describe("sort mode", () => {
       expect(sortBy(same, mode, (x) => ({ name: x.n, rank: 0, since: undefined })).map((x) => x.n)).toEqual(["a", "b", "c"]);
     }
   });
+  test("review environments sit after workspaces and before watched ones", () => {
+    const list = [card("w", { section: Section.Watching }), card("r", { section: Section.Reviews }), card("a")];
+    expect(names(sortEntries(list, "alpha"))).toEqual(["a", "r", "w"]);
+  });
   test("names sort naturally", () => {
     expect(names(sortEntries([card("ws10"), card("ws2"), card("ws1")], "alpha"))).toEqual(["ws1", "ws2", "ws10"]);
   });
