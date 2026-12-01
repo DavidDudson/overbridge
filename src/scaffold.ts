@@ -6,7 +6,7 @@ import { ensureWsTmp, ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPla
 import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";
 import { type IdeConfig, ideFromEnv } from "./ide";
-import { loadRepoConfig, resolveConfig, rootConfigPath, rootMcpServers } from "./project-config";
+import { defaultAgentGate, loadRepoConfig, loadRootLayers, resolveConfig, rootConfigPath, rootMcpServers } from "./project-config";
 import { agentOf, getWorkspace, readState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { scaffoldAgy } from "./agy";
@@ -105,6 +105,15 @@ function mcpServerSettings(ws: string): McpServerSettings {
   }
 }
 
+/** The agent gate's hook outlives its longest wait, so Claude never kills it mid-wait. */
+const agentGateHookSeconds = () => {
+  try {
+    return loadRootLayers().agentGate.waitSeconds + 30;
+  } catch {
+    return defaultAgentGate().waitSeconds + 30;
+  }
+};
+
 const hook = (sub: string) => ({ type: "command", command: [...selfCommand(), sub].map(shellQuote).join(" ") });
 
 /**
@@ -115,7 +124,7 @@ function agentStateHooks() {
   const state = [{ hooks: [hook("hook")] }];
 
   return {
-    PreToolUse: [{ matcher: "*", hooks: [hook("guard"), hook("hook")] }],
+    PreToolUse: [{ matcher: "*", hooks: [hook("guard"), hook("hook")] }, { matcher: "Agent|Task", hooks: [{ ...hook("agent-gate"), timeout: agentGateHookSeconds() }] }],
     ...Object.fromEntries(["SessionStart", "UserPromptSubmit", "Notification", "PermissionRequest", "SubagentStart", "SubagentStop", "PreCompact", "Stop", "SessionEnd"].map((event) => [event, state])),
     PostToolUse: [{ matcher: "*", hooks: [hook("hook")] }],
     // a tool that fails never reaches PostToolUse, and its time would count as the model's

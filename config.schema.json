@@ -107,6 +107,21 @@
       "description": "Whether `overbridge reap` (every minute from the server, and from `overbridge up`) ends stray sessions and kills the processes of workspaces with no state entry and no folder. false stops it; `overbridge reap --dry-run` still reports. Default: true. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "boolean"
     },
+    "agent-gate": {
+      "description": "Paces subagents (Claude's Agent tool) across every workspace, so a mob review in each one does not start a dozen at once: a new subagent waits while max-running run or the CPU is over max-cpu-percent busy, and is refused after wait-seconds. One always starts on an idle machine. false lets every subagent start at once. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "oneOf": [
+        { "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "max-running": { "description": "Subagents running at once across every workspace. Default: 6.", "type": "integer", "minimum": 1 },
+            "max-cpu-percent": { "description": "How busy every core may be, in percent, for a new subagent to start. Default: 85.", "type": "integer", "minimum": 1 },
+            "wait-seconds": { "description": "How long a subagent waits for room before it is refused. Default: 600.", "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
     "cpu-priority": {
       "description": "Whether each workspace's processes get its priority class's nice value and, on macOS, Darwin background. false stops every pass and takes processes out of background; a nice already set stays until the process restarts. Default: true.",
       "type": "boolean"
@@ -140,6 +155,11 @@
       "properties": {
         "read-paths": {
           "description": "Paths under the root that any workspace may read (never write). Absolute or ~/-relative.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "require-check": {
+          "description": "Programs a workspace agent may run only through `overbridge check`, so they queue with every workspace's checks: run directly, or through npx, bunx, pnpm exec or yarn, the call is blocked. An empty list turns the rule off. Default: tsc, vue-tsc, eslint, oxlint, vitest, jest, nx, playwright. Builds older than the one that added it reject this key: remove it before downgrading.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         },

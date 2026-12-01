@@ -1103,6 +1103,17 @@ tabs closed since are skipped, and a failed switch leaves it as it was. Switches
 (zellij keys, the tab bar, `overbridge next`, `overbridge go`) are not recorded.
 `p` jumps to the `@perf` tab (also `overbridge go perf`, or its number), where the legend lists it.
 
+**Agent gate.** Claude's `Agent` tool runs a hook, `overbridge agent-gate`, that paces subagents across every workspace.
+A mob review in each of several workspaces would otherwise start a dozen subagents at once. A new subagent waits while
+`max-running` subagents run on the machine (default 6) or every core is over `max-cpu-percent` busy (default 85). After
+`wait-seconds` (default 600) it is refused, and Claude starts it again later. One subagent always starts on an idle
+machine. Set the limits in the root `config.yml` under `agent-gate`, or set `agent-gate: false` to turn the gate off.
+
+The guard also makes agents run build, lint, type and test tools through `overbridge check`, so subagents queue with
+every other check: a Bash call that runs one of the root `guard.require-check` programs directly, or through `npx`,
+`bunx`, `pnpm` or `yarn`, is blocked. The default list is `tsc`, `vue-tsc`, `eslint`, `oxlint`, `vitest`, `jest`, `nx` and
+`playwright`. An empty list turns the rule off.
+
 Each workspace's top panel puts its usage in the top border after the task name: CPU, memory, processes and running
 subagents from the last sample, then the server's CPU and memory. `server down` means the last sample found no server,
 and `server not sampling` means there is no sample from the last 30 s, so the server is down or unreachable.

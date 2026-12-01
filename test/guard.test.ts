@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
 import { fromAgy } from "../src/agy-hook";
-import { check, type HookInput } from "../src/guard";
+import { check, type HookInput, uncheckedTool } from "../src/guard";
 import type { JsonObject } from "../src/json";
 
 const ctx = { root: "/w", ws: "ws1", home: "/home/u" };
@@ -227,6 +227,34 @@ describe("root config additions", () => {
     expect(check(bash("git push --force-with-lease origin x"), withExtra)).toBeUndefined();
     expect(check(bash("git switch main"), withExtra)).toContain("overbridge checkout");
     expect(check(bash("git push --force origin x"), ctx)).toBeUndefined();
+  });
+});
+
+describe("uncheckedTool", () => {
+  const tools = ["tsc", "vitest", "nx"];
+
+  test("names a listed program run directly, by path or through a package runner", () => {
+    expect(uncheckedTool("tsc --noEmit", tools)).toBe("tsc");
+    expect(uncheckedTool("cd app && npx vitest run a.test.ts", tools)).toBe("vitest");
+    expect(uncheckedTool("pnpm exec nx affected -t lint", tools)).toBe("nx");
+    expect(uncheckedTool("./node_modules/.bin/tsc -p .", tools)).toBe("tsc");
+    expect(uncheckedTool("pnpm nx build portal", tools)).toBe("nx");
+  });
+
+  test("lets the same program through overbridge check, and words that only mention it", () => {
+    expect(uncheckedTool("overbridge check app -- vitest run a.test.ts", tools)).toBeUndefined();
+    expect(uncheckedTool("set -o pipefail; overbridge check app -- tsc --noEmit | tail", tools)).toBeUndefined();
+    expect(uncheckedTool('git commit -m "run tsc and vitest"', tools)).toBeUndefined();
+    expect(uncheckedTool("cat tsconfig.json", tools)).toBeUndefined();
+  });
+
+  test("an empty list turns the rule off", () => {
+    expect(uncheckedTool("tsc", [])).toBeUndefined();
+  });
+
+  test("the guard refuses a direct run with a pointer to overbridge check", () => {
+    const ctx = { root: "/r", ws: "w", home: "/h", extra: { readPaths: [], deny: [], requireCheck: tools } };
+    expect(check({ tool_name: "Bash", tool_input: { command: "vitest run" }, cwd: "/r/w/app" }, ctx)).toContain("overbridge check <repo> -- vitest");
   });
 });
 

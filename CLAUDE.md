@@ -75,6 +75,10 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   `src/usage-sample.ts` is `overbridge usage` and `<meta>/usage.json`, written by the server every `USAGE_PASS_MS`; the `@perf` procs view
   (`src/perf-procs.ts`) samples itself every `PROCS_REFRESH_MS` while focused. `src/usage-file.ts` reads and writes `usage.json` (light: the top
   panel imports it); `snapshotTop` sets `TopSnapshot.usage` from it (`usageTitle`) and `layoutTop` puts it in the top border. CPU is the CPU seconds gained since the previous sample (`cpuShares`).
+- `src/agent-gate.ts` is `overbridge agent-gate`, a PreToolUse hook on `Agent|Task` (`agentStateHooks` in `src/scaffold.ts`, timeout past `wait-seconds`):
+  `agentGateFor` is pure; the hook counts every workspace's subagent markers plus starts reserved in the last 15 s, under an mkdir lock, and
+  waits or refuses per the root-only `agent-gate` (`AgentGate`). A gate that cannot run allows the call. `uncheckedTool` in `src/guard.ts`
+  blocks the root `guard.require-check` programs outside `overbridge check`.
 - `src/mux.ts` is the only code that runs `zellij` or `tmux`: the `Mux` interface (tabs, panes, sessions) with `zellijMux` and
   `tmuxMux`, chosen by `defaultMux` (`$TMUX`, `$ZELLIJ`, then `OVERBRIDGE_MUX`, else zellij; outside a session zellij is reached
   by `--session`). Call sites take an injectable `Mux`; tests fake the exec with `zellijMux(fake)` or `tmuxMux(fake)`. tmux

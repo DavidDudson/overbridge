@@ -174,6 +174,12 @@ function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope):
   if (ctx.agent === AgentKind.Agy) for (const [re, reason] of AGY_BASH_RULES) if (re.test(cmd)) return reason;
 
   for (const { pattern, reason } of ctx.extra?.deny ?? []) if (pattern.test(cmd)) return reason;
+  const unchecked = uncheckedTool(cmd, ctx.extra?.requireCheck ?? []);
+
+  if (unchecked) {
+    return `run ${unchecked} through \`overbridge check <repo> -- ${unchecked} ...\`, so it queues with every workspace's checks instead of loading the machine beside them`;
+  }
+
   const other = /--ws[=\s]+(\S+)/.exec(cmd);
 
   if (other && other[1] !== ctx.ws) return `workspace ${ctx.ws} cannot act on workspace ${other[1]}`;
@@ -183,6 +189,27 @@ function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope):
 
     if (foreign(abs)) return `${abs} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
   }
+}
+
+/** `overbridge check` in command position: what follows it runs in the queue. */
+const VIA_CHECK = new RegExp(CMD + String.raw`(?:overbridge|ws)\s+check\b`);
+
+/**
+ * The first of `programs` that `cmd` runs directly, in command position or through a package runner (`npx`, `pnpm`,
+ * `pnpm exec`, `bunx`, `yarn`), when the command does not go through `overbridge check`. Undefined when it runs none.
+ */
+export function uncheckedTool(cmd: string, programs: readonly string[]): string | undefined {
+  if (!programs.length || VIA_CHECK.test(cmd)) {
+    return undefined;
+  }
+
+  const runner = String.raw`(?:(?:npx|bunx|npm\s+exec|pnpm(?:\s+exec|\s+dlx)?|yarn|bun\s+x)\s+(?:-\S+\s+)*)?`;
+
+  return programs.find((program) => {
+    const name = program.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    return new RegExp(CMD + runner + String.raw`(?:\S*/)?` + name + String.raw`(?=\s|$|;|&|\|)`).test(cmd);
+  });
 }
 
 export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<number> {

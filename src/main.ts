@@ -175,6 +175,8 @@ Workspaces
   overbridge priority [apply] [--json]          each workspace's CPU priority (class, nice, Darwin background,
                                         processes still at an old nice); apply runs a pass now (the server
                                         runs one every 20 s)
+  overbridge agent-gate                 PreToolUse hook on Claude's Agent tool: waits while agent-gate.max-running
+                                        subagents run or the CPU is busy, refuses after agent-gate.wait-seconds
   overbridge usage [--json]             CPU, memory and processes per workspace, orchestration tab, session
                                         pane, server, stray session and gone workspace (the @perf procs view)
   overbridge reap [--dry-run]           end stray sessions (this root's panes in a session the live one does
@@ -523,6 +525,12 @@ async function main(argv: string[]): Promise<number> {
       }
 
       break;
+    }
+
+    case "agent-gate": {
+      const { agentGateMain } = await import("./agent-gate");
+
+      return agentGateMain();
     }
 
     case "usage": {

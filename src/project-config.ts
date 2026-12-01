@@ -1073,7 +1073,22 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "mods-dir", "prices", "perf", "watch"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "prices", "perf", "watch"];
+
+const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
+
+/** How many subagents may run at once on this machine, and how busy the CPU may be, before a new one waits. */
+export interface AgentGate {
+  /** false: every subagent starts at once. */
+  enabled: boolean;
+  /** Subagents running across every workspace. */
+  maxRunning: number;
+  maxCpuPercent: number;
+  /** How long a subagent waits for room before it is refused. */
+  waitSeconds: number;
+}
+
+export const defaultAgentGate = (): AgentGate => ({ enabled: true, maxRunning: 6, maxCpuPercent: 85, waitSeconds: 600 });
 
 const PRICE_KEYS = ["input", "output", "cache-write-5m", "cache-write-1h", "cache-read"];
 const PERF_KEYS = ["idle-days", "live-export"];
@@ -1142,7 +1157,10 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   };
 }
 
-const GUARD_KEYS = ["read-paths", "deny"];
+const GUARD_KEYS = ["read-paths", "deny", "require-check"];
+
+/** Programs an agent must run through `overbridge check`, so they queue with every other workspace's: build, lint, type and test tools. */
+export const DEFAULT_REQUIRE_CHECK: readonly string[] = ["tsc", "vue-tsc", "eslint", "oxlint", "vitest", "jest", "nx", "playwright"];
 
 /**
  * Additions to the workspace guard, from the root `config.yml` only. They can only tighten it, apart
@@ -1153,6 +1171,8 @@ export interface GuardConfig {
   readPaths: string[];
   /** Extra Bash commands to block, with the reason shown to Claude. */
   deny: { pattern: RegExp; reason: string }[];
+  /** Programs a Bash call may run only inside `overbridge check`; empty or unset turns the rule off. */
+  requireCheck?: readonly string[];
 }
 
 /**
@@ -1182,6 +1202,8 @@ export interface RootLayers {
   cpuPriority: boolean;
   /** Whether `overbridge reap` ends stray sessions and kills the processes of gone workspaces (`reap: false` turns it off). */
   reap: boolean;
+  /** The root `agent-gate`: how many subagents may run at once, and the CPU they may start into. */
+  agentGate: AgentGate;
   /** Env and args each kind of agent starts with (`agent-launch.<kind>`); root-only, so a branch cannot change how agents start. */
   agentLaunch: Partial<Record<AgentKind, AgentLaunch>>;
   /** The Claude Code mods folder (`mods-dir`), as written: absolute, `~/` or root-relative; unset means the default. */
@@ -1357,7 +1379,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [] }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1411,6 +1433,26 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   }
 
   layers.reap = raw.reap !== false;
+  const gate = raw["agent-gate"];
+
+  if (gate === false) {
+    layers.agentGate = { ...defaultAgentGate(), enabled: false };
+  } else if (gate !== undefined && gate !== null) {
+    if (!isRecord(gate)) {
+      p.add("agent-gate", `expected false or a mapping with ${AGENT_GATE_KEYS.join(", ")}`);
+    } else {
+      p.unknownKeys(gate, AGENT_GATE_KEYS, "agent-gate");
+      const d = defaultAgentGate();
+
+      layers.agentGate = {
+        enabled: true,
+        maxRunning: p.positiveInt(gate, "max-running", "agent-gate") ?? d.maxRunning,
+        maxCpuPercent: p.positiveInt(gate, "max-cpu-percent", "agent-gate") ?? d.maxCpuPercent,
+        waitSeconds: p.positiveInt(gate, "wait-seconds", "agent-gate") ?? d.waitSeconds,
+      };
+    }
+  }
+
   layers.agentLaunch = parseAgentLaunch(p, raw["agent-launch"]);
   const modsDir = p.string(raw, "mods-dir", "", false);
 
@@ -1434,6 +1476,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
     else {
       p.unknownKeys(raw.guard, GUARD_KEYS, "guard");
       layers.guard.readPaths = p.stringList(raw.guard, "read-paths", "guard") ?? [];
+      layers.guard.requireCheck = p.stringList(raw.guard, "require-check", "guard") ?? DEFAULT_REQUIRE_CHECK;
       const deny = raw.guard.deny;
 
       if (deny !== undefined && deny !== null) {
