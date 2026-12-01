@@ -1,10 +1,10 @@
-# 10. Wait for a green build
+# 10. Wait for a green build (only where waiting is allowed)
 
-The PR isn't done until CI passes. The push already happened, so CI is running.
+The push already happened, so CI is running.
 
-**Single PR: the watch in step 11 does this step.** Go to step 11, request the bot reviews and start `/steward` there. Everything below is the manual loop, for stacks, splits and sessions where no watch can start (listed in step 11).
+**Single PR: the watch does this step.** Go to the watch hand-off in step 10-11 and stop after the bot review requests. A workspace never waits on CI while the watch can take its PR: the guard refuses `overbridge ci wait`, `gh pr checks --watch` and `gh run watch`. Push, check the PR is open and everything is pushed, then stop; the watch brings the workspace back when CI fails. Waiting is allowed only in a run the watch started (its task says `overbridge watch:`) or when the watch will not take the PR (a stack, a split, `watch` false in step 1).
 
-Wait with `overbridge ci wait`; never poll with a `for`/`while`/`sleep` shell loop over `gh pr`, `gh api` or `gh run`, nor a `gh pr view` loop (the guard refuses them).
+Where waiting is allowed, wait with `overbridge ci wait`; never poll with a `for`/`while`/`sleep` shell loop over `gh pr`, `gh api` or `gh run`, nor a `gh pr view` loop (the guard refuses them).
 
 ```sh
 overbridge ci wait <repo> --pr <pr>
@@ -23,4 +23,4 @@ For each entry in `failed`, by `class`:
 - **Unrelated** (pre-existing breakage on the base, an outage affecting every PR): surface it to the user, don't chase it.
 - A failure the tail does not call `infra` that you judge a flake (passes on re-run): `overbridge ci rerun <repo> --pr <pr> --check <name>`, which shares the same budget of 2 and refuses after that.
 
-Wait again after every fix and after every later push to the PR (review fixes, a merge of main, a rebase). Stop when `green` is true, a failure is confirmed real and unfixable, or the rerun budget is spent. `noChecks` means GitHub reported no checks at all: say so, never call it green. **Never declare the build green without `green: true` from `ci wait`**, and never rerun an approval gate hoping it turns green.
+Wait again after every fix and after every later push to the PR (review fixes, a merge of main, a rebase). Stop when `green` is true, a failure is confirmed real and unfixable, or the rerun budget is spent. `noChecks` means GitHub reported no checks at all: say so, never call it green. **Never declare the build green without `green: true` from `ci wait`** (when you could not wait, say the build is left to the watch), and never rerun an approval gate hoping it turns green.
