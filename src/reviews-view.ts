@@ -36,7 +36,7 @@ const order = (rows: readonly PrRow[]): readonly PrRow[] => {
   return [...direct, ...team];
 };
 
-type Key = "merge" | "repo" | "num" | "ci" | "copilot" | "rabbit" | "via" | "author" | "age";
+type Key = "merge" | "repo" | "num" | "ci" | "copilot" | "rabbit" | "env" | "via" | "author" | "age";
 
 interface Column {
   key: Key;
@@ -54,6 +54,7 @@ const COLUMNS: readonly Column[] = [
   { key: "ci", title: "ci", width: 3 },
   { key: "copilot", title: "copilot", width: 7 },
   { key: "rabbit", title: "rabbit", width: 7 },
+  { key: "env", title: "review", width: 8, drop: 4 },
   { key: "via", title: "asked via", width: 14, drop: 2 },
   { key: "author", title: "author", width: 10, drop: 1 },
   { key: "age", title: "age", width: 4, drop: 3 },
@@ -110,6 +111,7 @@ export function cellsFor(r: PrRow, now: number, animated: boolean): Record<Key, 
     ci: { text: r.ci === "pending" && animated ? spinner(now) : ci.icon, color: ci.color },
     copilot: botCell(r.bots, "Copilot", now, animated),
     rabbit: botCell(r.bots, "CodeRabbit", now, animated),
+    env: envCell(r, now, animated),
     via: group(r) === "team" ? { text: teamNames(r.via), color: "yellow" } : { text: "you", color: "green" },
     author: { text: r.author, color: "purple" },
     age: { text: age(r.updatedAt, now), color: ageColor(r.updatedAt, now) },
@@ -118,10 +120,30 @@ export function cellsFor(r: PrRow, now: number, animated: boolean): Record<Key, 
 
 const group = groupOf;
 
+/** The review column: nothing for a request with no environment; else where its preparation is and how many findings will be sent. */
+export function envCell(r: PrRow, now: number, animated: boolean): Cell {
+  const e = r.review;
+
+  if (!e) return { text: "", color: "grey" };
+
+  switch (e.status) {
+    case "queued":
+      return { text: "· queued", color: "grey" };
+    case "preparing":
+      return { text: `${animated ? spinner(now) : "…"} prep`, color: "yellow" };
+    case "ready":
+      return { text: `● ${e.kept}/${e.total}`, color: e.total === 0 ? "green" : "cyan" };
+    case "approved":
+      return { text: "✓ approved", color: "green" };
+    default:
+      return { text: "✓ posted", color: "green" };
+  }
+}
+
 /** `org/core, org/infra` as `core, infra`: the filter keeps one owner, so the org is noise. */
 export const teamNames = (via: string | undefined): string => (via ? via.split(", ").map((t) => t.split("/").pop()).join(", ") : "team");
 
-const hasMotion = (r: PrRow) => r.mergeable === "CONFLICTING" || r.ci === "pending" || (r.bots ?? []).some((b) => b.state === "reviewing");
+const hasMotion = (r: PrRow) => r.review?.status === "preparing" || r.mergeable === "CONFLICTING" || r.ci === "pending" || (r.bots ?? []).some((b) => b.state === "reviewing");
 
 /** A fitted piece of a row; no colour is the default text. */
 interface Part {
@@ -168,7 +190,7 @@ export const windowStart = (count: number, selected: number | undefined, rows: n
   selected === undefined || count <= rows ? 0 : Math.min(count - rows, Math.max(0, selected - Math.floor(rows / 2)));
 
 const footer = (message: string, inner: number, sort: SortMode) =>
-  message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legendOf(Keyset.reviews, { [Action.Enter]: "", [Action.Sort]: `sort: ${SORT_LABEL[sort]}` }), inner));
+  message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legendOf(Keyset.reviews, { [Action.Enter]: "", [Action.Sort]: `sort: ${SORT_LABEL[sort]}`, [Action.View]: "diff" }), inner));
 
 /** The Reviews tab as screen rows: two tables, same columns, direct requests above team requests. Pure, so it is snapshot-tested. */
 function render(rows: readonly PrRow[], { selected, height, width, message, now, sort = DEFAULT_REVIEWS_SORT, silenced = new Set() }: ViewState): string[] {

@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
 import { fromAgy } from "../src/agy-hook";
-import { check, type HookInput, uncheckedTool } from "../src/guard";
+import { check, type HookInput, tryReview, uncheckedTool } from "../src/guard";
+import { ReviewStatus, withState } from "../src/state";
 import type { JsonObject } from "../src/json";
 
 const ctx = { root: "/w", ws: "ws1", home: "/home/u" };
@@ -85,6 +86,40 @@ describe("file tools", () => {
 
   test("workspace name prefix is not a match", () => {
     expect(check(tool("Read", { file_path: "/w/ws10/app" }), ctx)).toBeDefined();
+  });
+});
+
+describe("review environments", () => {
+  const review = { ...ctx, review: true };
+
+  test.each(["bash -c 'gh pr review 5 --approve'", "env X=1 gh pr comment 5 -b hi", "gh issue comment 5 -b hi", "gh pr create", "git push origin HEAD", "gh pr close 5", "gh pr ready 5", "gh api --method=DELETE repos/a/b/pulls/5", "gh api graphql --raw-field query=x", "cd x && gh pr merge 5", "gh pr review 5 --approve", "gh pr comment 5 -b hi", "gh pr merge 5", "gh api -X POST repos/a/b/pulls/5/reviews", "gh api repos/a/b/issues/5/comments -f body=hi", "gh api repos/a/b/pulls/5/reviews --input x.json"])("blocks %s", (cmd) => {
+    expect(check(bash(cmd), review)).toContain("review environment");
+  });
+
+  test.each(["gh pr view 5", "gh pr diff 5", "gh api repos/a/b/pulls/5/files", "gh api -X GET repos/a/b/pulls/5", "gh pr list --search x", "gh search prs foo"])("allows reading with %s", (cmd) => {
+    expect(check(bash(cmd), review)).toBeUndefined();
+  });
+
+  test("other workspaces may still post", () => {
+    expect(check(bash("gh pr comment 5 -b hi"), ctx)).toBeUndefined();
+  });
+
+  test.each(["bash -c 'overbridge review post'", "overbridge review post", "overbridge review approve --with-comments", "overbridge review toggle all", "overbridge review dismiss"])("an agent never runs %s", (cmd) => {
+    expect(check(bash(cmd), ctx)).toContain("the user's");
+    expect(check(bash(cmd), review)).toContain("the user's");
+  });
+
+  test("tryReview flags only workspaces with a review record", () => {
+    withState((s) => {
+      s.workspaces["review-app-3"] = { created: "x", repos: {}, review: { slug: "a/b", pr: 3, status: ReviewStatus.Ready, since: "x" } };
+      s.workspaces["plain"] = { created: "x", repos: {} };
+    });
+    expect([tryReview("review-app-3"), tryReview("plain"), tryReview("missing")]).toEqual([true, false, false]);
+  });
+
+  test("hold and show stay allowed", () => {
+    expect(check(bash("overbridge review hold /tmp/x --summary ok"), review)).toBeUndefined();
+    expect(check(bash("overbridge review show"), review)).toBeUndefined();
   });
 });
 

@@ -8,6 +8,7 @@ import { configCheck, configGet } from "../src/commands";
 import { repoOf } from "../src/paths";
 import {
   checkClassNames,
+  defaultReviewEnvConfig,
   defaultWatchConfig,
   getConfigValue,
   loadRepoConfig,
@@ -73,9 +74,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -99,6 +100,7 @@ describe("loadRootLayers", () => {
       prices: {},
       perf: { idleDays: 7, liveExport: true },
       watch: defaultWatchConfig(),
+      reviewEnv: defaultReviewEnvConfig(),
     });
   });
 
@@ -642,6 +644,24 @@ describe("root watch", () => {
     expect(() => watchOf("watch: { bots: ['('] }\n")).toThrow("watch.bots[0]");
     expect(() => watchOf("watch: { idle-minutes: 0 }\n")).toThrow("watch.idle-minutes");
     expect(() => watchOf("watch: { enabled: maybe }\n")).toThrow("watch.enabled");
+  });
+});
+
+describe("root review-env", () => {
+  const reviewEnvOf = (yaml: string) => rootLayersFrom(parseYaml(yaml, "config.yml"), "config.yml").reviewEnv;
+
+  test("defaults to off, 3 at once, direct requests only", () => {
+    expect(rootLayersFrom(undefined, "config.yml").reviewEnv).toEqual({ enabled: false, maxActive: 3, includeTeams: false });
+  });
+
+  test("reads every key", () => {
+    expect(reviewEnvOf("review-env: { enabled: true, max-active: 5, include-teams: true }\n")).toEqual({ enabled: true, maxActive: 5, includeTeams: true });
+  });
+
+  test("refuses unknown keys and bad values", () => {
+    expect(() => reviewEnvOf("review-env: { nap: 1 }\n")).toThrow("review-env");
+    expect(() => reviewEnvOf("review-env: { max-active: 0 }\n")).toThrow("review-env.max-active");
+    expect(() => reviewEnvOf("review-env: { include-teams: maybe }\n")).toThrow("review-env.include-teams");
   });
 });
 

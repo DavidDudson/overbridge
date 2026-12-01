@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { sortPrRows } from "../src/pr-sort";
 import type { PrRow } from "../src/pr-rows";
-import { Section, sortEntries, workspacesTitle, type Entry } from "../src/sidebar";
+import { reviewLine, Section, sortEntries, workspacesTitle, type Entry } from "../src/sidebar";
 import { nextSort, sortBy, SORT_MODES } from "../src/sort-mode";
 
 const card = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "●", label: tab, ...over });
@@ -18,8 +18,24 @@ describe("sort mode", () => {
       expect(sortBy(same, mode, (x) => ({ name: x.n, rank: 0, since: undefined })).map((x) => x.n)).toEqual(["a", "b", "c"]);
     }
   });
+  test("review environments sit after workspaces and before watched ones", () => {
+    const list = [card("w", { section: Section.Watching }), card("r", { section: Section.Reviews }), card("a")];
+    expect(names(sortEntries(list, "alpha"))).toEqual(["a", "r", "w"]);
+  });
   test("names sort naturally", () => {
     expect(names(sortEntries([card("ws10"), card("ws2"), card("ws1")], "alpha"))).toEqual(["ws1", "ws2", "ws10"]);
+  });
+});
+
+describe("review card line", () => {
+  const r = (status: "preparing" | "ready" | "posted") => ({ slug: "acme/app", pr: 7, status, since: "x" });
+  const held = { slug: "acme/app", pr: 7, head: "h", at: "t", summary: "", findings: [{ id: 0, severity: "nit" as const, persona: "p", file: "a", line: 1, summary: "s", detail: "", suggestion: "", keep: true }, { id: 1, severity: "nit" as const, persona: "p", file: "b", line: 1, summary: "s", detail: "", suggestion: "", keep: false }] };
+
+  test("says what stage the review is in", () => {
+    expect(reviewLine(r("preparing"), undefined)).toBe("review acme/app#7 · preparing");
+    expect(reviewLine(r("ready"), held)).toBe("review acme/app#7 · 1/2 held");
+    expect(reviewLine(r("ready"), undefined)).toBe("review acme/app#7 · ready");
+    expect(reviewLine(r("posted"), held)).toBe("review acme/app#7 · posted");
   });
 });
 

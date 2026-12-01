@@ -111,6 +111,9 @@ export const shouldWatch = (f: EnrollFacts): boolean => f.state === "done" && f.
 
 /** The one claimed repo of `w` with its PR, or undefined when it holds none or several. */
 export function watchedClaim(w: WorkspaceState): { repo: string; branch: string; pr: number } | undefined {
+  // a review environment holds someone else's PR for the user to decide on: nothing may be sent to it or close it
+  if (w.review) return undefined;
+
   const claims = Object.entries(w.repos).flatMap(([repo, c]) => (c.branch && c.pr !== undefined ? [{ repo, branch: c.branch, pr: c.pr }] : []));
   const branches = Object.values(w.repos).filter((c) => c.branch).length;
 
