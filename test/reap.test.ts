@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatReap, holdsWorkspace, reap, reapCommand, type ReapDeps, stopWorkspaceProcs, terminate } from "../src/reap";
+import { formatReap, holdsWorkspace, moveAside, REAPED_KEEP_MS, reap, reapCommand, type ReapDeps, stopWorkspaceProcs, terminate } from "../src/reap";
+import { metaDir, wsDir } from "../src/paths";
 import { lastLaunch } from "../src/live-session";
 import { pidAlive } from "../src/proc";
 import { agent, procInfo, ROOT, tmuxServer } from "./helpers/proc-info";
@@ -13,9 +14,10 @@ const procs = [
   procInfo({ pid: 50, comm: "node", env: { OVERBRIDGE_ROOT: ROOT, OVERBRIDGE_NAME: "gone" } }),
 ];
 
-const deps = (o: Partial<ReapDeps> = {}): ReapDeps & { killed: number[]; removed: string[] } => {
+const deps = (o: Partial<ReapDeps> = {}): ReapDeps & { killed: number[]; removed: string[]; calls: string[] } => {
   const killed: number[] = [];
   const removed: string[] = [];
+  const calls: string[] = [];
 
   return {
     procs: () => procs,
@@ -23,9 +25,10 @@ const deps = (o: Partial<ReapDeps> = {}): ReapDeps & { killed: number[]; removed
     known: () => new Set(["live"]),
     holdsWorkspace: () => false,
     folderExists: () => false,
-    removeFolder: (ws) => void removed.push(ws),
-    kill: (pids) => void killed.push(...pids),
+    removeFolder: (ws) => void (removed.push(ws), calls.push(`rm:${ws}`)),
+    kill: (pids) => void (killed.push(...pids), calls.push(...pids.map((p) => `kill:${p}`))),
     removed,
+    calls,
     self: 999,
     dryRun: false,
     killed,
@@ -43,14 +46,19 @@ describe("reap", () => {
 
   test("a folder the gone workspace's process re-created does not shield it, and goes once the process is stopped", () => {
     const d = deps({ folderExists: (ws) => ws === "gone" });
-    expect(reap(d)).toEqual({ orphans: [{ ws: "gone", pids: [50] }], husks: ["gone"] });
+    expect(reap(d)).toEqual({ orphans: [{ ws: "gone", pids: [50] }], husks: ["gone"], failed: [] });
+    expect(d.calls).toEqual(["kill:50", "rm:gone"]);
+  });
+
+  test("a folder that cannot be moved is reported, and the kills before it still are", () => {
+    const d = deps({ folderExists: () => true, removeFolder: () => { throw new Error("EBUSY"); } });
+    expect(reap(d)).toEqual({ orphans: [{ ws: "gone", pids: [50] }], husks: [], failed: [{ ws: "gone", error: "EBUSY" }] });
     expect(d.killed).toEqual([50]);
-    expect(d.removed).toEqual(["gone"]);
   });
 
   test("a folder that still holds a workspace keeps its processes and its files", () => {
     const d = deps({ folderExists: () => true, holdsWorkspace: (ws) => ws === "gone" });
-    expect(reap(d)).toEqual({ orphans: [], husks: [] });
+    expect(reap(d)).toEqual({ orphans: [], husks: [], failed: [] });
     expect([d.killed, d.removed]).toEqual([[], []]);
   });
 
@@ -63,13 +71,13 @@ describe("reap", () => {
 
   test("a dry run reports and kills nothing", () => {
     const d = deps({ dryRun: true, folderExists: () => true });
-    expect(reap(d)).toEqual({ orphans: [{ ws: "gone", pids: [50] }], husks: ["gone"] });
+    expect(reap(d)).toEqual({ orphans: [{ ws: "gone", pids: [50] }], husks: ["gone"], failed: [] });
     expect([d.killed, d.removed]).toEqual([[], []]);
   });
 
   test("unreadable state leaves orphans alone", () => {
     const d = deps({ known: () => undefined });
-    expect(reap(d)).toEqual({ orphans: [], husks: [] });
+    expect(reap(d)).toEqual({ orphans: [], husks: [], failed: [] });
     expect(d.killed).toEqual([]);
   });
 
@@ -87,15 +95,41 @@ describe("reap", () => {
 describe("holdsWorkspace", () => {
   const dir = () => mkdtempSync(join(tmpdir(), "reap-"));
 
-  test("a worktree or generated settings hold a workspace; a cache tree alone does not", () => {
-    const cacheOnly = dir();
-    mkdirSync(join(cacheOnly, "web", "libs", "ui", "node_modules", ".cache"), { recursive: true });
-    const worktree = dir();
-    mkdirSync(join(worktree, "web"));
-    writeFileSync(join(worktree, "web", ".git"), "gitdir: /x\n");
-    const settings = dir();
-    mkdirSync(join(settings, ".claude"));
-    expect([holdsWorkspace(cacheOnly), holdsWorkspace(worktree), holdsWorkspace(settings), holdsWorkspace(join(cacheOnly, "missing"))]).toEqual([false, true, true, false]);
+  const folder = (setup: (d: string) => void) => {
+    const d = dir();
+    setup(d);
+
+    return d;
+  };
+
+  test.each([
+    ["a cache tree alone", false, (d: string) => mkdirSync(join(d, "web", "libs", "ui", "node_modules", ".cache"), { recursive: true })],
+    ["a worktree", true, (d: string) => (mkdirSync(join(d, "web")), writeFileSync(join(d, "web", ".git"), "gitdir: /x\n"))],
+    [".claude", true, (d: string) => mkdirSync(join(d, ".claude"))],
+    [".agents", true, (d: string) => mkdirSync(join(d, ".agents"))],
+  ])("%s: holds a workspace is %p", (_name, holds, setup) => {
+    expect(holdsWorkspace(folder(setup))).toBe(holds);
+  });
+
+  test("a missing folder holds none; one that cannot be read counts as holding one", () => {
+    expect(holdsWorkspace(join(dir(), "missing"))).toBe(false);
+    const file = join(dir(), "plain");
+    writeFileSync(file, "x");
+    expect(holdsWorkspace(file)).toBe(true);
+  });
+});
+
+describe("moveAside", () => {
+  test("moves the folder into the reaped folder and deletes ones past their keep time", () => {
+    const nowMs = 10 * REAPED_KEEP_MS;
+    const reaped = join(metaDir(), "reaped");
+    mkdirSync(join(reaped, `old-${nowMs - REAPED_KEEP_MS - 1}`), { recursive: true });
+    mkdirSync(join(reaped, `recent-${nowMs - 1}`), { recursive: true });
+    mkdirSync(join(wsDir("husk"), "cache"), { recursive: true });
+    moveAside("husk", nowMs);
+    expect(existsSync(wsDir("husk"))).toBe(false);
+    expect(readdirSync(reaped).toSorted()).toEqual([`husk-${nowMs}`, `recent-${nowMs - 1}`]);
+    expect(existsSync(join(reaped, `husk-${nowMs}`, "cache"))).toBe(true);
   });
 });
 
@@ -105,6 +139,10 @@ describe("stopWorkspaceProcs", () => {
     const list = [...procs, procInfo({ pid: 70, ppid: 50, env: { OVERBRIDGE_ROOT: ROOT } }), procInfo({ pid: 71, ppid: 50, env: { OVERBRIDGE_ROOT: ROOT } })];
     const pids = stopWorkspaceProcs("gone", { procs: () => list, root: ROOT, kill: (p) => void killed.push(...p), self: 71 });
     expect([pids, killed]).toEqual([[70], [70]]);
+  });
+
+  test("a failed process list is reported, not read as no processes", () => {
+    expect(stopWorkspaceProcs("gone", { procs: () => undefined, root: ROOT, kill: () => {}, self: 1 })).toBeUndefined();
   });
 });
 
@@ -123,9 +161,11 @@ describe("lastLaunch", () => {
 
 describe("formatReap", () => {
   test("says what it stopped, or that there was nothing", () => {
-    expect(formatReap({ orphans: [], husks: [] }, false)).toBe("nothing to reap");
-    expect(formatReap({ orphans: [], husks: ["g"] }, false)).toBe("removed the folder of gone workspace g, which held no workspace");
-    expect(formatReap({ orphans: [{ ws: "g", pids: [5] }], husks: [] }, true)).toBe("would kill 1 process of gone workspace g (5)");
+    expect(formatReap({ orphans: [], husks: [], failed: [] }, false)).toBe("nothing to reap");
+    expect(formatReap({ orphans: [], husks: ["g"], failed: [] }, false)).toContain("moved the folder of gone workspace g, which held no workspace, to ");
+    expect(formatReap({ orphans: [], husks: ["g"], failed: [] }, true)).toContain("would move the folder of gone workspace g");
+    expect(formatReap({ orphans: [], husks: [], failed: [{ ws: "g", error: "EBUSY" }] }, false)).toBe("could not move the folder of gone workspace g: EBUSY");
+    expect(formatReap({ orphans: [{ ws: "g", pids: [5] }], husks: [], failed: [] }, true)).toBe("would kill 1 process of gone workspace g (5)");
   });
 });
 

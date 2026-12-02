@@ -1428,7 +1428,8 @@ still read `top/<ws>.json`, so the server is a faster writer, not a dependency f
 - **Reap.** Every minute the server runs `overbridge reap`. It kills the processes of workspaces that have no state
   entry and no folder holding a workspace, such as an nx daemon, a language server, or a dev server that outlived its
   workspace. A folder holds a workspace when it has a worktree, `.claude`, or `.agents`. A folder that such a process
-  re-created by writing its cache holds none, so the pass kills the process and then deletes the folder. `overbridge up` runs the same pass before it attaches.
+  re-created by writing its cache holds none, so the pass kills the process and then moves the folder to `reaped` in
+  the meta folder, where it stays for seven days before a later pass deletes it. `overbridge up` runs the same pass before it attaches.
   `overbridge reap --dry-run` lists what a pass would kill, and `reap.log` in the meta folder records what passes
   killed. `reap: false` in the root `config.yml` turns it off. `overbridge rm` stops the workspace's processes
   before it removes the worktrees.

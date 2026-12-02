@@ -1,15 +1,19 @@
-import { appendFileSync, existsSync, readdirSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { ancestry, byPidOf, orphanProcs, workspacePids } from "./proc-tree";
 import { metaDir, NAME_RE, root, selfCommand, wsDir } from "./paths";
 import { listProcInfo, pidAlive, type ProcInfo } from "./proc";
 import { tryReadState } from "./state";
-import { AGY_DIR } from "./agy";
+import { holdsGenerated } from "./orphan";
+import { errorMessage } from "./util";
 import { loadRootLayers } from "./project-config";
 import { spawnCwd } from "./util";
 
 /** How often the server runs a reap pass. */
 export const REAP_PASS_MS = 60_000;
+
+/** How long a folder reap moved aside stays in `<meta>/reaped` before a pass deletes it. */
+export const REAPED_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** How long a process gets to exit on SIGTERM before SIGKILL. */
 const TERM_GRACE_MS = 3_000;
@@ -17,8 +21,10 @@ const TERM_GRACE_MS = 3_000;
 /** What one pass found and stopped. */
 export interface ReapReport {
   orphans: { ws: string; pids: number[] }[];
-  /** Folders of gone workspaces that only those processes kept re-creating, removed once they stopped. */
+  /** Folders of gone workspaces that only those processes kept re-creating, moved to `<meta>/reaped` once they stopped. */
   husks: string[];
+  /** Husks that could not be moved, with why; the next pass tries again. */
+  failed: { ws: string; error: string }[];
 }
 
 export interface ReapDeps {
@@ -52,34 +58,69 @@ export function reap(deps: ReapDeps): ReapReport | undefined {
   }
 
   // OVERBRIDGE_NAME comes from a process's environment, so a name that is not a workspace name never reaches a path
-  const husks = orphans.map((o) => o.ws).filter((ws) => NAME_RE.test(ws) && deps.folderExists(ws) && !deps.holdsWorkspace(ws));
+  const candidates = orphans.map((o) => o.ws).filter((ws) => NAME_RE.test(ws) && deps.folderExists(ws) && !deps.holdsWorkspace(ws));
 
-  if (!deps.dryRun) {
-    husks.forEach((ws) => deps.removeFolder(ws));
+  if (deps.dryRun) {
+    return { orphans, husks: candidates, failed: [] };
   }
 
-  return { orphans, husks };
+  const moved = candidates.map((ws) => {
+    try {
+      deps.removeFolder(ws);
+
+      return { ws };
+    } catch (e) {
+      return { ws, error: errorMessage(e) };
+    }
+  });
+
+  return {
+    orphans,
+    husks: moved.flatMap((m) => (m.error === undefined ? [m.ws] : [])),
+    failed: moved.flatMap((m) => (m.error === undefined ? [] : [{ ws: m.ws, error: m.error }])),
+  };
 }
 
-/** Whether `dir` holds a workspace: overbridge's generated folders, or a child with a `.git` (a worktree). */
+/**
+ * Whether `dir` holds a workspace: overbridge's generated folders, or a child with a `.git` (a worktree). This reads no
+ * bare repo, unlike `isOrphan`, so a pass stays cheap. A folder it cannot read counts as holding one.
+ */
 export function holdsWorkspace(dir: string): boolean {
-  if (existsSync(join(dir, ".claude")) || existsSync(join(dir, AGY_DIR))) {
+  if (holdsGenerated(dir)) {
     return true;
   }
 
   try {
     return readdirSync(dir).some((entry) => existsSync(join(dir, entry, ".git")));
-  } catch {
-    return false;
+  } catch (e) {
+    // SAFETY: readdirSync throws only node system errors, which carry a code
+    return (e as NodeJS.ErrnoException).code !== "ENOENT";
   }
+}
+
+const reapedDir = () => join(metaDir(), "reaped");
+
+/** Move a husk into `<meta>/reaped`, so a wrong call can be undone for `REAPED_KEEP_MS`, and delete older ones. */
+export function moveAside(ws: string, nowMs = Date.now()) {
+  mkdirSync(reapedDir(), { recursive: true });
+  renameSync(wsDir(ws), join(reapedDir(), `${ws}-${nowMs}`));
+  readdirSync(reapedDir())
+    .filter((entry) => nowMs - Number(entry.slice(entry.lastIndexOf("-") + 1)) > REAPED_KEEP_MS)
+    .forEach((entry) => rmSync(join(reapedDir(), entry), { recursive: true, force: true }));
 }
 
 /**
  * Stop every process of `ws` (an app, a dev server, a daemon its agent started) apart from the caller and its
- * ancestors, so nothing writes into the worktree while it is removed. Returns the pids it stopped.
+ * ancestors, so nothing writes into the worktree while it is removed. Returns the pids it stopped, or undefined when
+ * the process list could not be read.
  */
-export function stopWorkspaceProcs(ws: string, deps: Pick<ReapDeps, "procs" | "root" | "kill" | "self"> = defaultReapDeps()): number[] {
-  const procs = deps.procs() ?? [];
+export function stopWorkspaceProcs(ws: string, deps: Pick<ReapDeps, "procs" | "root" | "kill" | "self"> = defaultReapDeps()): number[] | undefined {
+  const procs = deps.procs();
+
+  if (!procs) {
+    return undefined;
+  }
+
   const keep = new Set(ancestry(byPidOf(procs), deps.self).map((p) => p.pid));
   const pids = workspacePids({ procs, root: deps.root, ws, keep });
 
@@ -123,7 +164,7 @@ export function defaultReapDeps(o: { dryRun?: boolean } = {}): ReapDeps {
     },
     holdsWorkspace: (ws) => holdsWorkspace(join(rootDir, ws)),
     folderExists: (ws) => existsSync(join(rootDir, ws)),
-    removeFolder: (ws) => rmSync(wsDir(ws), { recursive: true, force: true }),
+    removeFolder: (ws) => moveAside(ws),
     kill: (pids) => terminate(pids),
     self: process.pid,
     dryRun: o.dryRun ?? false,
@@ -134,7 +175,8 @@ export function defaultReapDeps(o: { dryRun?: boolean } = {}): ReapDeps {
 function record(report: ReapReport) {
   const lines = [
     ...report.orphans.map((o) => `gone workspace ${o.ws} pids=${o.pids.join(",")}`),
-    ...report.husks.map((ws) => `removed folder of gone workspace ${ws}`),
+    ...report.husks.map((ws) => `moved the folder of gone workspace ${ws} to ${reapedDir()}`),
+    ...report.failed.map((f) => `could not move the folder of gone workspace ${f.ws}: ${f.error}`),
   ];
 
   try {
@@ -149,7 +191,8 @@ export function formatReap(report: ReapReport, dryRun: boolean): string {
 
   const lines = [
     ...report.orphans.map((o) => `${verb} ${o.pids.length} process${o.pids.length === 1 ? "" : "es"} of gone workspace ${o.ws} (${o.pids.join(", ")})`),
-    ...report.husks.map((ws) => `${dryRun ? "would remove" : "removed"} the folder of gone workspace ${ws}, which held no workspace`),
+    ...report.husks.map((ws) => `${dryRun ? "would move" : "moved"} the folder of gone workspace ${ws}, which held no workspace, to ${reapedDir()}`),
+    ...report.failed.map((f) => `could not move the folder of gone workspace ${f.ws}: ${f.error}`),
   ];
 
   return lines.length ? lines.join("\n") : "nothing to reap";
@@ -204,7 +247,7 @@ export function reapForUp() {
 
   const report = reap(defaultReapDeps());
 
-  if (report?.orphans.length || report?.husks.length) {
+  if (report?.orphans.length || report?.husks.length || report?.failed.length) {
     record(report);
     console.log(formatReap(report, false));
   }

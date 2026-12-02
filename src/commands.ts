@@ -196,7 +196,11 @@ export function removeWorkspace(ws: string, force: boolean) {
       git.removeWorktree(getRepo(r), worktreePath(ws, r), force);
     } catch (e) {
       const cause = `removing the ${r} worktree failed: ${errorMessage(e)}`;
-      fail(removed.length ? `${ws} is partly removed (the ${removed.join(", ")} worktrees are gone); ${cause}` : `${ws}: ${cause}; nothing was removed`);
+      fail(
+        removed.length
+          ? `${ws} is partly removed (the ${removed.join(", ")} worktrees are gone, its tab, agent and processes stopped); ${cause}`
+          : `${ws}: ${cause}; no files were removed, but its tab, agent and processes were stopped (reopen it with: overbridge tab ${ws})`,
+      );
     }
 
     removed.push(r);
@@ -211,7 +215,7 @@ export function removeWorkspace(ws: string, force: boolean) {
 }
 
 /**
- * Close `ws`'s tab and stop its agent once the removal is certain to go ahead (a plain `rm` closes nothing itself).
+ * Close `ws`'s tab and stop its agent once every check before a removal has passed, before its worktrees go.
  * Never touches the caller: not its own tab, and not a supervisor or agent it runs under. A launcher file left by a
  * crash can name a reused pid, so only a process carrying this workspace's `OVERBRIDGE_NAME` is signalled.
  */
@@ -227,6 +231,12 @@ function stopWorkspaceAgent(ws: string) {
 /** Stop what still runs as `ws` (apps, dev servers, daemons), so nothing writes into the folder once it is deleted. */
 function stopLeftoverProcs(ws: string) {
   const pids = stopWorkspaceProcs(ws);
+
+  if (!pids) {
+    log(`warning: could not list processes (ps failed or timed out), so processes of ${ws} still running were not stopped; the server's reap pass stops them later`);
+
+    return;
+  }
 
   if (pids.length) {
     log(`stopped ${pids.length} process${pids.length === 1 ? "" : "es"} of ${ws} (${pids.join(", ")})`);

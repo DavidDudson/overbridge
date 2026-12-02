@@ -141,11 +141,7 @@ export interface OrphanInput {
   root: string;
   /** Every workspace state lists, removing and iceboxed ones too. */
   known: ReadonlySet<string>;
-  /**
-   * Whether the workspace's folder still holds a workspace (a worktree or its generated settings): such a folder with no
-   * state entry is an orphan for `overbridge cleanup`, not a process to kill. A folder that a leftover process only
-   * re-created by writing a cache into it holds none, so it does not shield that process.
-   */
+  /** Whether the folder holds a workspace; one a leftover process re-created with a cache holds none, so it shields nothing. */
   holdsWorkspace: (ws: string) => boolean;
   /** Never killed: the caller and its ancestors. */
   keep: ReadonlySet<number>;
