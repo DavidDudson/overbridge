@@ -1426,9 +1426,13 @@ still read `top/<ws>.json`, so the server is a faster writer, not a dependency f
   the socket it bound. When a racing start or a stop has taken either, no client can reach it, so it exits, and it
   removes only the files that are still its own.
 - **Reap.** Every minute the server runs `overbridge reap`. It kills the processes of workspaces that have no state
-  entry and no folder, such as an nx daemon or a language server that outlived its workspace. `overbridge up` runs the
-  same pass before it attaches. `overbridge reap --dry-run` lists what a pass would kill, and `reap.log` in the meta
-  folder records what passes killed. `reap: false` in the root `config.yml` turns it off.
+  entry and no folder holding a workspace, such as an nx daemon, a language server, or a dev server that outlived its
+  workspace. A folder holds a workspace when it has a worktree, `.claude`, or `.agents`. A folder that such a process
+  re-created by writing its cache holds none, so the pass kills the process and then moves the folder to `reaped` in
+  the meta folder, where it stays for seven days before a later pass deletes it. `overbridge up` runs the same pass before it attaches.
+  `overbridge reap --dry-run` lists what a pass would kill, and `reap.log` in the meta folder records what passes
+  killed. `reap: false` in the root `config.yml` turns it off. `overbridge rm` stops the workspace's processes
+  before it removes the worktrees.
 - **Rate limit.** A `gh` failure that reads as a GitHub rate limit pauses every `gh` key until GitHub's reset time
   (read with `gh api rate_limit`, five minutes when it cannot be read). Paused keys serve what they hold and the top
   panel's message row says `GitHub rate limit reached: gh calls paused until …`. `status` shows the pause; `r` (a forced

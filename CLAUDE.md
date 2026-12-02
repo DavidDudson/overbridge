@@ -67,9 +67,10 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   A workspace with no class in its top cache yet gets no target, and the root `cpu-priority: false` stops every pass.
   Processes come from `listEnvProcs` in `src/proc.ts`. Never pass a workspace's `OVERBRIDGE_NAME` to the server.
 - Process reads: `listProcInfo` in `src/proc.ts` (command, CPU, RSS, age, `OVERBRIDGE_ROOT`/`OVERBRIDGE_NAME`) feeds `src/proc-tree.ts`, the pure
-  attribution (`workspaceOwners`: a set `OVERBRIDGE_NAME` or a pane's `--ws`, stopping at a multiplexer server), `liveHostOf` (the live session's server) and `orphanProcs` (processes of a root whose workspace has no state entry and no folder).
+  attribution (`workspaceOwners`: a set `OVERBRIDGE_NAME` or a pane's `--ws`, stopping at a multiplexer server), `liveHostOf` (the live session's server) and `orphanProcs` (processes of a root whose workspace has no state entry and no folder that `holdsWorkspace`; a folder a leftover process re-created holds none) and `workspacePids` (one workspace's processes).
   `src/reap.ts` is `overbridge reap`: the server runs it every `REAP_PASS_MS` and `up` before it attaches; unreadable state leaves orphans alone,
-  root `reap: false` turns it off, and `src/live-session.ts` reads the live session from `launch.log`.
+  root `reap: false` turns it off, and `src/live-session.ts` reads the live session from `launch.log`. A pass moves the folder of a gone workspace to `<meta>/reaped`
+  (`moveAside`, deleted after `REAPED_KEEP_MS`) once its processes stop, only when it holds no workspace (`holdsWorkspace`, `ReapReport.husks`); a move that fails is retried from `<meta>/reap-pending.json`. `removeWorkspace` and `removeOrphan` run `stopWorkspaceProcs` before removing worktrees.
   The server exits once `serverHold` (`src/server-net.ts`) finds its pid file or socket taken, and removes only files still its own.
 - Usage: `src/proc-usage.ts` (pure) groups a `listProcInfo` sample into `UsageGroup`s (workspace, orchestration, session, server,
   stray, gone) with process trees and running subagents (`listSubagents`; the SubagentStart hook writes the type into the marker).

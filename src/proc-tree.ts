@@ -141,8 +141,8 @@ export interface OrphanInput {
   root: string;
   /** Every workspace state lists, removing and iceboxed ones too. */
   known: ReadonlySet<string>;
-  /** Whether the workspace's folder is still there; a folder with no state entry is an orphan for `overbridge cleanup`, not a process to kill. */
-  folderExists: (ws: string) => boolean;
+  /** Whether the folder holds a workspace; one a leftover process re-created with a cache holds none, so it shields nothing. */
+  holdsWorkspace: (ws: string) => boolean;
   /** Never killed: the caller and its ancestors. */
   keep: ReadonlySet<number>;
 }
@@ -151,11 +151,20 @@ export interface OrphanInput {
  * Processes left by workspaces that are gone (no state entry, no folder): daemons a workspace's agent started (an nx
  * daemon, a language server) that outlived its tab, or panes of a stray session. Orchestration tabs never count.
  */
+/**
+ * Whether the process belongs to root `root`: its own `OVERBRIDGE_ROOT`, else its nearest ancestor's. macOS hides a
+ * system binary's environment from `ps`, so a `sleep` or `git` under a workspace process carries none of its own.
+ */
+function underRoot(byPid: ReadonlyMap<number, ProcInfo>, p: ProcInfo, root: string): boolean {
+  return ancestry(byPid, p.pid).find((a) => a.env[ROOT_ENV] !== undefined)?.env[ROOT_ENV] === root;
+}
+
 export function orphanProcs(input: OrphanInput): { ws: string; pids: number[] }[] {
   const owners = workspaceOwners(input.procs);
-  const gone = (ws: string) => !ws.startsWith("@") && !input.known.has(ws) && !input.folderExists(ws);
+  const byPid = byPidOf(input.procs);
+  const gone = (ws: string) => !ws.startsWith("@") && !input.known.has(ws) && !input.holdsWorkspace(ws);
 
-  const byWs = Map.groupBy(input.procs.filter((p) => inRoot(p, input.root) && !input.keep.has(p.pid)).flatMap((p) => {
+  const byWs = Map.groupBy(input.procs.filter((p) => underRoot(byPid, p, input.root) && !input.keep.has(p.pid)).flatMap((p) => {
     const ws = owners.get(p.pid);
 
     return ws && gone(ws) ? [{ ws, pid: p.pid }] : [];
@@ -164,3 +173,19 @@ export function orphanProcs(input: OrphanInput): { ws: string; pids: number[] }[
   return [...byWs].map(([ws, list]) => ({ ws, pids: list.map((e) => e.pid) })).toSorted((a, b) => a.ws.localeCompare(b.ws));
 }
 
+/** Input to `workspacePids`. */
+export interface WorkspacePidsInput {
+  procs: readonly ProcInfo[];
+  root: string;
+  ws: string;
+  /** Never listed: the caller and its ancestors. */
+  keep: ReadonlySet<number>;
+}
+
+/** Every process of root `root` that belongs to `ws` (`workspaceOwners`), apart from `keep`. */
+export function workspacePids(input: WorkspacePidsInput): number[] {
+  const owners = workspaceOwners(input.procs);
+  const byPid = byPidOf(input.procs);
+
+  return input.procs.filter((p) => underRoot(byPid, p, input.root) && !input.keep.has(p.pid) && owners.get(p.pid) === input.ws).map((p) => p.pid);
+}

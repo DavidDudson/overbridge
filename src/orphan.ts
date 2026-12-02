@@ -62,6 +62,9 @@ const isDir = (path: string): boolean => {
   }
 };
 
+/** Whether `dir` holds the folders overbridge generates in a workspace: `.claude` or `.agents`. */
+export const holdsGenerated = (dir: string): boolean => isDir(join(dir, ".claude")) || isDir(join(dir, AGY_DIR));
+
 /**
  * Whether `name` is a folder under the root that state does not list and that was a workspace: it holds a
  * registered worktree or a generated `.claude` or `.agents` folder. Any other folder under the root is not overbridge's.
@@ -71,7 +74,7 @@ export function isOrphan(name: string, state: State): boolean {
     return false;
   }
 
-  return isDir(join(wsDir(name), ".claude")) || isDir(join(wsDir(name), AGY_DIR)) || worktreesIn(name).length > 0;
+  return holdsGenerated(wsDir(name)) || worktreesIn(name).length > 0;
 }
 
 /** Every orphan under the root. */

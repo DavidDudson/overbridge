@@ -244,6 +244,17 @@ describe("workflow", () => {
     expect(existsSync(join(root, ".overbridge", "pr-view", "gone"))).toBe(false);
   });
 
+  test("rm stops the workspace's processes before it removes the folder", async () => {
+    expect(ws(["new", "busy", "-r", "app"]).code).toBe(0);
+    // macOS hides the environment of a system binary such as sleep from ps, so the child is bun
+    const child = Bun.spawn({ cmd: [process.execPath, "-e", "setTimeout(() => {}, 60_000)"], env: { ...env(), OVERBRIDGE_NAME: "busy" }, stdout: "ignore", stderr: "ignore" });
+    const r = ws(["rm", "busy"]);
+    expect(r.code).toBe(0);
+    expect(r.out + r.err).toContain(`stopped 1 process of busy (${child.pid})`);
+    await child.exited;
+    expect(existsSync(join(root, "busy"))).toBe(false);
+  });
+
   test("a gh-stack stack is claimed as a unit", () => {
     const bare = join(root, ".bare", "app.git");
 
