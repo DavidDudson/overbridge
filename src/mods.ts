@@ -206,6 +206,15 @@ export const bundledModsDir = (pkg = packageRoot()) => join(pkg, "mods");
 
 const REINSTALL_HINT = "reinstall overbridge";
 
+/** The root config's `bundled-mods`; an unreadable root config leaves them on, as a launch must not fail on it. */
+export function bundledModsEnabled(): boolean {
+  try {
+    return loadRootLayers().bundledMods;
+  } catch {
+    return true;
+  }
+}
+
 /** The plugin names that `settings` enables from the user's mods marketplace. */
 export function userModNames(settings: PluginSettings): Set<string> {
   const suffix = `@${MODS_MARKETPLACE}`;
@@ -241,6 +250,8 @@ export interface ModsDeps {
   dir: string;
   /** The bundled mods folder `ls` also lists; unset lists only the user's mods. */
   bundled?: string;
+  /** False when the root config's `bundled-mods` turns them off; `ls` then shows each as not loaded. */
+  bundledEnabled?: boolean;
   run: Runner;
   out: (line: string) => void;
 }
@@ -254,7 +265,7 @@ const safeRun: Runner = (cmd, opts) => {
   }
 };
 
-const defaultDeps = (): ModsDeps => ({ dir: configuredModsDir(), bundled: bundledModsDir(), run: safeRun, out: (line) => console.log(line) });
+const defaultDeps = (): ModsDeps => ({ dir: configuredModsDir(), bundled: bundledModsDir(), bundledEnabled: bundledModsEnabled(), run: safeRun, out: (line) => console.log(line) });
 
 function validate(deps: ModsDeps, dir: string): RunResult {
   return deps.run(["claude", "plugin", "validate", dir]);
@@ -483,8 +494,8 @@ function readBundledEntries(dir: string): MarketplaceEntry[] | string {
   }
 }
 
-/** The bundled mod folders the package's marketplace lists but does not hold, each with its fix. */
-export function bundledModProblems(dir = bundledModsDir()): string[] {
+/** The bundled mod folders the package's marketplace lists but does not hold, leaving out `overridden` names, each with its fix. */
+export function bundledModProblems(dir = bundledModsDir(), overridden: ReadonlySet<string> = new Set()): string[] {
   const entries = readBundledEntries(dir);
 
   if (isJsonString(entries)) {
@@ -492,9 +503,15 @@ export function bundledModProblems(dir = bundledModsDir()): string[] {
   }
 
   return entries
+    .filter((p) => !overridden.has(p.name))
     .map((p) => join(dir, p.source))
     .filter((folder) => !existsSync(folder))
     .map((folder) => `bundled mod folder ${folder} is missing. Reinstall overbridge.`);
+}
+
+/** Problems with the bundled mods a workspace Claude would load: none when `bundled-mods` is off, and none for a mod the user overrides. */
+export function activeBundledModProblems(dir = bundledModsDir()): string[] {
+  return bundledModsEnabled() ? bundledModProblems(dir, userModNames(modsSettings())) : [];
 }
 
 /** One `ls` line per bundled mod. A user mod with the same marketplace name overrides it, and a bad bundled marketplace is one line. */
@@ -509,8 +526,9 @@ function bundledModLines(deps: ModsDeps, userEntries: readonly MarketplaceEntry[
     return [["(bundled)", "-", `bundled ${deps.bundled}`, `not loaded: ${shipped}`].join("\t")];
   }
 
-  const loaded = sourcesOf(shipped);
-  const notLoaded = "this overbridge build's mods/.claude-plugin/marketplace.json does not list it";
+  const off = deps.bundledEnabled === false;
+  const loaded = off ? new Set<string>() : sourcesOf(shipped);
+  const notLoaded = off ? "bundled-mods is false in the root config.yml" : "this overbridge build's mods/.claude-plugin/marketplace.json does not list it";
 
   return listMods(deps.bundled).map((m) => {
     const name = shipped.find((p) => p.source === `./${m.folder}`)?.name ?? m.plugin;

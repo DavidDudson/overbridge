@@ -2,8 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isJsonObject, isJsonString, type JsonValue } from "./json";
-import { bundledModProblems, bundledModsDir, bundledModsSettings, modsSettings, userModNames } from "./mods";
-import { loadRootLayers } from "./project-config";
+import { activeBundledModProblems, bundledModsDir, bundledModsEnabled, bundledModsSettings, modsSettings, userModNames } from "./mods";
 import { packageRoot } from "./paths";
 import { log, run } from "./util";
 
@@ -67,15 +66,6 @@ export interface PluginSettings {
   enabledPlugins?: Record<string, boolean>;
 }
 
-/** The root config's `bundled-mods`; an unreadable root config leaves them on, as a launch must not fail on it. */
-function bundledModsEnabled(): boolean {
-  try {
-    return loadRootLayers().bundledMods;
-  } catch {
-    return true;
-  }
-}
-
 const mergeSettings = (into: PluginSettings, add: PluginSettings): PluginSettings =>
   add.extraKnownMarketplaces
     ? {
@@ -129,9 +119,13 @@ export type PluginProblems = { errors: string[]; warnings: string[] };
 /**
  * Check the installed package can supply the plugins. A missing bundle is an error. A marketplace of the
  * same name registered from elsewhere is a warning: its skills still load, but they may not match this
- * overbridge.
+ * overbridge. A bundled mod that would load but can't is a warning too, since the plugins still work without it.
  */
-export function pluginProblems(root = packageRoot(), known: () => KnownMarketplace[] = knownMarketplaces): PluginProblems {
+export function pluginProblems(
+  root = packageRoot(),
+  known: () => KnownMarketplace[] = knownMarketplaces,
+  bundled: (dir: string) => string[] = activeBundledModProblems,
+): PluginProblems {
   const marketplace = readMarketplace(root);
 
   if (isJsonString(marketplace)) {
@@ -145,14 +139,14 @@ export function pluginProblems(root = packageRoot(), known: () => KnownMarketpla
 
   const clash = known().find((m) => m.name === marketplace.name && !(m.source === "directory" && m.path === root));
 
-  const warnings = clash
+  const clashes = clash
     ? [
         `Claude has a '${clash.name}' marketplace from ${clash.path ?? clash.repo ?? clash.url ?? clash.source}, not this install (${root}), so its skills may not match. ` +
           `Remove it with \`claude plugin marketplace remove ${clash.name}\`.`,
       ]
     : [];
 
-  return { errors: [...missing, ...bundledModProblems(bundledModsDir(root))], warnings };
+  return { errors: missing, warnings: [...clashes, ...bundled(bundledModsDir(root))] };
 }
 
 /** Skills the overbridge skills build on. Each overbridge skill that needs one lists it in its `requires:` frontmatter. */

@@ -464,7 +464,18 @@ describe("bundled mods packaging and config", () => {
     expect(bundledModProblems(pkg)[0]).toContain("reinstall overbridge");
   });
 
-  test("ls skips validating an overridden bundled mod; a listed folder that is missing is a problem", () => {
+  test("ls shows bundled mods as not loaded when bundled-mods is off", () => {
+    const pkg = join(tmp, `offpkg-${n}`, "mods");
+    makePlugin(join(pkg, "cw"), "cw");
+    mkdirSync(join(pkg, ".claude-plugin"), { recursive: true });
+    writeFileSync(join(pkg, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: BUNDLED_MODS_MARKETPLACE, plugins: [{ name: "cw", source: "./cw" }] }));
+
+    expect(listModLines({ ...deps, bundled: pkg, bundledEnabled: false })).toEqual([
+      `cw\t-\tbundled ${join(pkg, "cw")}\tvalid, not loaded: bundled-mods is false in the root config.yml`,
+    ]);
+  });
+
+  test("ls skips validating an overridden bundled mod; a listed folder that is missing is a problem unless overridden", () => {
     const pkg = join(tmp, `ovpkg-${n}`, "mods");
     makePlugin(join(pkg, "cw"), "cw");
     mkdirSync(join(pkg, ".claude-plugin"), { recursive: true });
@@ -476,5 +487,6 @@ describe("bundled mods packaging and config", () => {
     expect(listModLines({ ...deps, bundled: pkg })[1]).toBe(`cw\t-\tbundled ${join(pkg, "cw")}\toverridden by your mod cw-dev`);
     expect(deps.calls.filter((c) => c.includes(join(pkg, "cw")))).toEqual([]);
     expect(bundledModProblems(pkg)).toEqual([`bundled mod folder ${join(pkg, "gone")} is missing. Reinstall overbridge.`]);
+    expect(bundledModProblems(pkg, new Set(["gone"]))).toEqual([]);
   });
 });
