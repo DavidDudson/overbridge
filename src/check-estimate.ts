@@ -142,22 +142,6 @@ export const etaSlots = (runningCount: number, maxParallel?: number) => Math.min
 /** When the last of `doneMsList` finishes, or undefined when any of them is unknown. */
 export const lastDoneMs = (doneMsList: readonly (number | undefined)[]) => (doneMsList.every((ms) => ms !== undefined) ? Math.max(0, ...doneMsList) : undefined);
 
-/** When each workspace's queued checks should all be done, as ms from now; a workspace with any unknown `doneMs` is left out. */
-export function workspaceDone(queue: { running: readonly Ticket[]; waiting: readonly Ticket[] }, etas: ReadonlyMap<string, Eta>, nameOf: (t: Ticket) => string): Map<string, number> {
-  const byWs = [...queue.running, ...queue.waiting].reduce(
-    (acc, t) => acc.set(t.ws, [...(acc.get(t.ws) ?? []), etas.get(nameOf(t))?.doneMs]),
-    new Map<string, (number | undefined)[]>(),
-  );
-
-  return new Map(
-    [...byWs].flatMap(([ws, doneMsList]) => {
-      const doneMs = lastDoneMs(doneMsList);
-
-      return doneMs === undefined ? [] : [[ws, doneMs] as const];
-    }),
-  );
-}
-
 /** `; estimated start in ~2m, run ~3m10s`, with each part only when it is known, or empty when neither is. */
 export function etaSummary(eta: Eta | undefined): string {
   const parts = [

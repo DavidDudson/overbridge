@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type EstimateStore, estimateFor, estimateKey, estimatesFile, etaSlots, etaSummary, formatDuration, lastDoneMs, seedRuns, KEPT_RUNS, queueEtas, readEstimates, recordRunTime, seedEstimates, withRun, workspaceDone } from "../src/check-estimate";
+import { type EstimateStore, estimateFor, estimateKey, estimatesFile, etaSlots, etaSummary, formatDuration, lastDoneMs, seedRuns, KEPT_RUNS, queueEtas, readEstimates, recordRunTime, seedEstimates, withRun } from "../src/check-estimate";
 import type { Ticket } from "../src/check-queue";
 import type { CheckRecord } from "../src/history";
 
@@ -91,18 +91,6 @@ describe("queueEtas", () => {
     const etas = queueEtas({ running: [], waiting: [ticket(1, { command: "make lint" }), ticket(2)] }, store, 1, NOW_MS, name);
     expect(etas.get("1")).toEqual({ startMs: 0, doneMs: undefined, runMs: undefined });
     expect(etas.get("2")?.startMs).toBeUndefined();
-  });
-
-  test("a workspace is done when its last check is", () => {
-    const queue = { running: [ticket(1, { runPid: 10, runningSinceMs: NOW_MS, ws: "a" })], waiting: [ticket(2, { ws: "b" }), ticket(3, { ws: "a" })] };
-    const done = workspaceDone(queue, queueEtas(queue, store, 1, NOW_MS, name), name);
-    expect(done).toEqual(new Map([["a", 180_000], ["b", 120_000]]));
-  });
-
-  test("a workspace with any check that cannot be estimated has no done time", () => {
-    const queue = { running: [ticket(1, { runPid: 10, runningSinceMs: NOW_MS, ws: "a" })], waiting: [ticket(2, { ws: "b", command: "make lint" })] };
-    const done = workspaceDone(queue, queueEtas(queue, store, 2, NOW_MS, name), name);
-    expect(done).toEqual(new Map([["a", 60_000]]));
   });
 
   test("lanes follow what runs now, at least one, at most max-parallel", () => {

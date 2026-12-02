@@ -972,6 +972,11 @@ export type Footer =
   | { kind: typeof FooterKind.Busy; id: string; verb?: BusyVerb }
   | { kind: typeof FooterKind.Error; message: string };
 
+/** A footer that shows a row: a prompt, a busy note or an error. */
+export type ActiveFooter = Exclude<Footer, { kind: typeof FooterKind.Idle }>;
+
+export type PromptFooter = Extract<Footer, { kind: typeof FooterKind.Prompt }>;
+
 export const IDLE_FOOTER: Footer = { kind: FooterKind.Idle };
 
 /** The footer to draw: the user's prompt or message first, else the last key press's fault, else this poll's, else none. */
@@ -981,7 +986,7 @@ export function footerToDraw(footer: Footer, inputFault: string | undefined, pol
   return footer.kind === FooterKind.Idle && fault ? { kind: FooterKind.Error, message: fault } : footer;
 }
 
-export const EMPTY_PROMPT: Extract<Footer, { kind: typeof FooterKind.Prompt }> = { kind: FooterKind.Prompt, prompt: { text: "" } };
+export const EMPTY_PROMPT: PromptFooter = { kind: FooterKind.Prompt, prompt: { text: "" } };
 
 export const promptLabel = (p: Prompt) => (p.id === undefined ? "new ws: " : `repo for ${p.id}: `);
 
@@ -1000,7 +1005,7 @@ function fitTail(text: string, width: number): string {
 export const footerRows = (footer: Footer, inner: number): string[] => (footer.kind === FooterKind.Idle ? [] : [footerRow(footer, inner)]);
 
 /** A footer that is not idle as one row `inner` columns wide. */
-export function footerRow(footer: Exclude<Footer, { kind: typeof FooterKind.Idle }>, inner: number): string {
+export function footerRow(footer: ActiveFooter, inner: number): string {
   switch (footer.kind) {
     case FooterKind.Prompt:
     {

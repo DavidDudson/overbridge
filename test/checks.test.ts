@@ -184,8 +184,6 @@ describe("queue estimates", () => {
     expect(lines.at(-1)).toContain("1 running · 2 waiting");
     expect(lines.at(-1)).not.toContain("clear");
     expect(estimates.clearMs).toBeUndefined();
-    expect(estimates.wsDoneMs.get("w2")).toBe(100_000);
-    expect(estimates.wsDoneMs.has("w3")).toBe(false);
   });
 
   test("the border shows when the queue clears once every check has an estimate", () => {

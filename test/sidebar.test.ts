@@ -467,6 +467,7 @@ describe("new workspace prompt", () => {
     expect(rows.at(-2)).toContain("new ws: █");
     expect(rows).toHaveLength(20);
     expect(footerRows(IDLE_FOOTER, 20)).toEqual([]);
+    expect(bodyRowsFor(20, 0, footerRows(EMPTY_PROMPT, 60).length)).toBe(bodyRowsFor(20) - 1);
   });
 
   test("printable keys type, including sidebar keys; backspace deletes one character", () => {
