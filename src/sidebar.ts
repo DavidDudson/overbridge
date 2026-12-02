@@ -1494,8 +1494,9 @@ export async function sidebar(wsOpt?: string) {
       return true;
     }
 
+    // no draw here: the input is still placed on the layout the user saw, and the chunk's draw follows
     if (footer.kind === FooterKind.Error) {
-      show(IDLE_FOOTER);
+      footer = IDLE_FOOTER;
     }
 
     if (input.kind === "key" && input.key === NEW_KEY) {
