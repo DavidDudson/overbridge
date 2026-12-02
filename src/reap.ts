@@ -1,9 +1,10 @@
-import { appendFileSync, existsSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { ancestry, byPidOf, orphanProcs } from "./proc-tree";
-import { metaDir, root, selfCommand } from "./paths";
+import { ancestry, byPidOf, orphanProcs, workspacePids } from "./proc-tree";
+import { metaDir, NAME_RE, root, selfCommand, wsDir } from "./paths";
 import { listProcInfo, pidAlive, type ProcInfo } from "./proc";
 import { tryReadState } from "./state";
+import { AGY_DIR } from "./agy";
 import { loadRootLayers } from "./project-config";
 import { spawnCwd } from "./util";
 
@@ -16,6 +17,8 @@ const TERM_GRACE_MS = 3_000;
 /** What one pass found and stopped. */
 export interface ReapReport {
   orphans: { ws: string; pids: number[] }[];
+  /** Folders of gone workspaces that only those processes kept re-creating, removed once they stopped. */
+  husks: string[];
 }
 
 export interface ReapDeps {
@@ -23,7 +26,10 @@ export interface ReapDeps {
   root: string;
   /** Every workspace state lists; undefined when state cannot be read, which leaves orphans alone. */
   known: () => ReadonlySet<string> | undefined;
+  /** Whether the folder still holds a workspace: a worktree, or overbridge's generated `.claude` or `.agents`. */
+  holdsWorkspace: (ws: string) => boolean;
   folderExists: (ws: string) => boolean;
+  removeFolder: (ws: string) => void;
   kill: (pids: readonly number[]) => void;
   self: number;
   dryRun: boolean;
@@ -39,13 +45,49 @@ export function reap(deps: ReapDeps): ReapReport | undefined {
 
   const keep = new Set(ancestry(byPidOf(procs), deps.self).map((p) => p.pid));
   const known = deps.known();
-  const orphans = known ? orphanProcs({ procs, root: deps.root, known, folderExists: deps.folderExists, keep }) : [];
+  const orphans = known ? orphanProcs({ procs, root: deps.root, known, holdsWorkspace: deps.holdsWorkspace, keep }) : [];
 
   if (!deps.dryRun) {
     deps.kill(orphans.flatMap((o) => o.pids));
   }
 
-  return { orphans };
+  // OVERBRIDGE_NAME comes from a process's environment, so a name that is not a workspace name never reaches a path
+  const husks = orphans.map((o) => o.ws).filter((ws) => NAME_RE.test(ws) && deps.folderExists(ws) && !deps.holdsWorkspace(ws));
+
+  if (!deps.dryRun) {
+    husks.forEach((ws) => deps.removeFolder(ws));
+  }
+
+  return { orphans, husks };
+}
+
+/** Whether `dir` holds a workspace: overbridge's generated folders, or a child with a `.git` (a worktree). */
+export function holdsWorkspace(dir: string): boolean {
+  if (existsSync(join(dir, ".claude")) || existsSync(join(dir, AGY_DIR))) {
+    return true;
+  }
+
+  try {
+    return readdirSync(dir).some((entry) => existsSync(join(dir, entry, ".git")));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Stop every process of `ws` (an app, a dev server, a daemon its agent started) apart from the caller and its
+ * ancestors, so nothing writes into the worktree while it is removed. Returns the pids it stopped.
+ */
+export function stopWorkspaceProcs(ws: string, deps: Pick<ReapDeps, "procs" | "root" | "kill" | "self"> = defaultReapDeps()): number[] {
+  const procs = deps.procs() ?? [];
+  const keep = new Set(ancestry(byPidOf(procs), deps.self).map((p) => p.pid));
+  const pids = workspacePids({ procs, root: deps.root, ws, keep });
+
+  if (pids.length) {
+    deps.kill(pids);
+  }
+
+  return pids;
 }
 
 /** SIGTERM, then SIGKILL whatever is left after the grace. */
@@ -79,7 +121,9 @@ export function defaultReapDeps(o: { dryRun?: boolean } = {}): ReapDeps {
 
       return read.fault ? undefined : new Set(Object.keys(read.state.workspaces));
     },
+    holdsWorkspace: (ws) => holdsWorkspace(join(rootDir, ws)),
     folderExists: (ws) => existsSync(join(rootDir, ws)),
+    removeFolder: (ws) => rmSync(wsDir(ws), { recursive: true, force: true }),
     kill: (pids) => terminate(pids),
     self: process.pid,
     dryRun: o.dryRun ?? false,
@@ -90,6 +134,7 @@ export function defaultReapDeps(o: { dryRun?: boolean } = {}): ReapDeps {
 function record(report: ReapReport) {
   const lines = [
     ...report.orphans.map((o) => `gone workspace ${o.ws} pids=${o.pids.join(",")}`),
+    ...report.husks.map((ws) => `removed folder of gone workspace ${ws}`),
   ];
 
   try {
@@ -104,6 +149,7 @@ export function formatReap(report: ReapReport, dryRun: boolean): string {
 
   const lines = [
     ...report.orphans.map((o) => `${verb} ${o.pids.length} process${o.pids.length === 1 ? "" : "es"} of gone workspace ${o.ws} (${o.pids.join(", ")})`),
+    ...report.husks.map((ws) => `${dryRun ? "would remove" : "removed"} the folder of gone workspace ${ws}, which held no workspace`),
   ];
 
   return lines.length ? lines.join("\n") : "nothing to reap";
@@ -158,7 +204,7 @@ export function reapForUp() {
 
   const report = reap(defaultReapDeps());
 
-  if (report?.orphans.length) {
+  if (report?.orphans.length || report?.husks.length) {
     record(report);
     console.log(formatReap(report, false));
   }

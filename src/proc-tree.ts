@@ -141,8 +141,12 @@ export interface OrphanInput {
   root: string;
   /** Every workspace state lists, removing and iceboxed ones too. */
   known: ReadonlySet<string>;
-  /** Whether the workspace's folder is still there; a folder with no state entry is an orphan for `overbridge cleanup`, not a process to kill. */
-  folderExists: (ws: string) => boolean;
+  /**
+   * Whether the workspace's folder still holds a workspace (a worktree or its generated settings): such a folder with no
+   * state entry is an orphan for `overbridge cleanup`, not a process to kill. A folder that a leftover process only
+   * re-created by writing a cache into it holds none, so it does not shield that process.
+   */
+  holdsWorkspace: (ws: string) => boolean;
   /** Never killed: the caller and its ancestors. */
   keep: ReadonlySet<number>;
 }
@@ -153,7 +157,7 @@ export interface OrphanInput {
  */
 export function orphanProcs(input: OrphanInput): { ws: string; pids: number[] }[] {
   const owners = workspaceOwners(input.procs);
-  const gone = (ws: string) => !ws.startsWith("@") && !input.known.has(ws) && !input.folderExists(ws);
+  const gone = (ws: string) => !ws.startsWith("@") && !input.known.has(ws) && !input.holdsWorkspace(ws);
 
   const byWs = Map.groupBy(input.procs.filter((p) => inRoot(p, input.root) && !input.keep.has(p.pid)).flatMap((p) => {
     const ws = owners.get(p.pid);
@@ -164,3 +168,18 @@ export function orphanProcs(input: OrphanInput): { ws: string; pids: number[] }[
   return [...byWs].map(([ws, list]) => ({ ws, pids: list.map((e) => e.pid) })).toSorted((a, b) => a.ws.localeCompare(b.ws));
 }
 
+/** Input to `workspacePids`. */
+export interface WorkspacePidsInput {
+  procs: readonly ProcInfo[];
+  root: string;
+  ws: string;
+  /** Never listed: the caller and its ancestors. */
+  keep: ReadonlySet<number>;
+}
+
+/** Every process of root `root` that belongs to `ws` (`workspaceOwners`), apart from `keep`. */
+export function workspacePids(input: WorkspacePidsInput): number[] {
+  const owners = workspaceOwners(input.procs);
+
+  return input.procs.filter((p) => inRoot(p, input.root) && !input.keep.has(p.pid) && owners.get(p.pid) === input.ws).map((p) => p.pid);
+}

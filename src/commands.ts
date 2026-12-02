@@ -39,7 +39,7 @@ import { type AgentLaunch, CODE_MODE_ENV, codeModeDefault, layerLaunch } from ".
 import { clearLauncher, ancestry, descendants, stopLauncherProcs, RELAUNCH_SIGNAL, relaunchExtra, takeRelaunchRequest, writeLauncher } from "./agent-supervisor";
 import { listEnvProcs, listProcs, pidAlive, pidsAlive, readProc } from "./proc";
 import { constants } from "node:os";
-import { reapForUp } from "./reap";
+import { reapForUp, stopWorkspaceProcs } from "./reap";
 import type { Subprocess } from "bun";
 
 /** What a workspace really holds in `repo`: its claim, its worktree head, and the stacks of either. */
@@ -186,6 +186,9 @@ export function removeWorkspace(ws: string, force: boolean) {
     if (!ok && !force) fail(`a pre-remove hook for ${ws}/${repo} failed; nothing was removed (use --force to remove anyway): ${detail}`);
   }
 
+  stopWorkspaceAgent(ws);
+  stopLeftoverProcs(ws);
+
   const removed: string[] = [];
 
   for (const r of Object.keys(w.repos)) {
@@ -198,8 +201,6 @@ export function removeWorkspace(ws: string, force: boolean) {
 
     removed.push(r);
   }
-
-  stopWorkspaceAgent(ws);
 
   for (const repo of Object.keys(w.repos)) untrustFolder(worktreePath(ws, repo)); // the agent may have started in one
   removeFolder(ws);
@@ -221,6 +222,15 @@ function stopWorkspaceAgent(ws: string) {
   const mine = new Set((listEnvProcs("OVERBRIDGE_NAME") ?? []).filter((p) => p.env === ws).map((p) => p.pid));
   const self = new Set(ancestry(process.pid, (pid) => readProc(pid)?.ppid));
   stopLauncherProcs(ws, (pid) => pidAlive(pid) && mine.has(pid) && !self.has(pid), (pid) => process.kill(pid, "SIGTERM"));
+}
+
+/** Stop what still runs as `ws` (apps, dev servers, daemons), so nothing writes into the folder once it is deleted. */
+function stopLeftoverProcs(ws: string) {
+  const pids = stopWorkspaceProcs(ws);
+
+  if (pids.length) {
+    log(`stopped ${pids.length} process${pids.length === 1 ? "" : "es"} of ${ws} (${pids.join(", ")})`);
+  }
 }
 
 /** Delete `ws`'s folder and its per-workspace files outside it: top cache, PR views, agent state, phase, progress facts, sidebar pane, tab layout. */
@@ -267,6 +277,7 @@ export function removeOrphan(name: string, force: boolean) {
     }
   }
 
+  stopLeftoverProcs(name);
   worktrees.forEach((w) => {
     git.removeWorktree(getRepo(w.repo), w.path, force);
     untrustFolder(w.path);
