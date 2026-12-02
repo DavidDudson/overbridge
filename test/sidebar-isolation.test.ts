@@ -2,11 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type JsonObject, type JsonValue } from "../src/json";
+import { type JsonValue } from "../src/json";
 import { agentStateFile, UNKNOWN_GLYPH } from "../src/agent-state";
-import { CleanupCause, CleanupOutcome, cleanupRecords, cleanupRows } from "../src/cleanup-log";
 import { metaDir } from "../src/paths";
-import { EMPTY_MODEL, type Entry, entries, entryLines, type Footer, FooterKind, footerToDraw, gather, inFlightCleanups, LEGEND_FOOTER, type Model, renderSidebar, Section, type SidebarReaders } from "../src/sidebar";
+import { EMPTY_MODEL, type Entry, entries, entryLines, type Footer, FooterKind, footerToDraw, gather, IDLE_FOOTER, type Model, renderSidebar, Section, type SidebarReaders } from "../src/sidebar";
 import { type State, tryReadState, withState, type WorkspaceState, workspaceFault } from "../src/state";
 import { readTopCache, readTopCacheChecked, topCacheFault } from "../src/top";
 
@@ -23,8 +22,6 @@ const workspace = () => ({ created: "now", repos: { r: { branch: "b" } } });
 /** `value` as `readState` would get it back from the file, whatever shape it has: a malformed record is one `State` forbids. */
 const asRead = <T>(value: JsonValue): T => JSON.parse(JSON.stringify(value));
 
-/** A state whose records are raw JSON shapes, including malformed ones `State` forbids. */
-const malformedState = (workspaces: JsonObject): State => asRead<State>({ version: 1, workspaces });
 const byTab = (list: Entry[]) => Object.fromEntries(list.flatMap((e): [string, Entry][] => (e.section === Section.Workspaces ? [[e.tab, e]] : [])));
 
 let tmp: string;
@@ -173,18 +170,6 @@ describe("one bad workspace in the list", () => {
     const raw = entryLines({ tab: "bad", section: Section.Workspaces, glyph: UNKNOWN_GLYPH, label: "bad", fault: "x" }, 0, false, 20)[1]!;
     expect(raw).toContain("\x1b[31m");
   });
-
-  test("a malformed removing record is left out of the cleanups in flight", () => {
-    const since = new Date().toISOString();
-
-    const state = malformedState({
-      going: { ...workspace(), removing: { since } },
-      broken: { ...workspace(), removing: {} },
-      gone: null,
-    });
-
-    expect(inFlightCleanups(state).map((r) => r.label)).toEqual(["going"]);
-  });
 });
 
 describe("one poll of the sidebar", () => {
@@ -199,7 +184,6 @@ describe("one poll of the sidebar", () => {
     queue: () => ({ running: [], waiting: [] }),
     entries: (_order, state) => list(state),
     reap: () => ({ unsaved: new Set(), faults: new Map() }),
-    status: () => ["🧹 next check 10s"],
     limits: () => undefined,
   });
 
@@ -208,14 +192,13 @@ describe("one poll of the sidebar", () => {
   };
 
   test("a good poll has no fault", () => {
-    const model = gather(okReaders(), 26, EMPTY_MODEL);
+    const model = gather(okReaders(), EMPTY_MODEL);
     expect(model.fault).toBeUndefined();
     expect(model.list.map((e) => e.tab)).toEqual(["w1", "w2"]);
-    expect(model.status).toEqual(["🧹 next check 10s"]);
     expect(model.state).toBe(good);
   });
 
-  test("the queue is read once and handed to both the cards and the status rows; a failed read gives neither", () => {
+  test("the queue is read once and handed to the cards; a failed read gives none", () => {
     const reads: string[] = [];
     const queue = { running: [], waiting: [] };
     const seen: unknown[] = [];
@@ -232,36 +215,30 @@ describe("one poll of the sidebar", () => {
       return list(state);
     };
 
-    readers.status = (_state, _inner, q) => {
-      seen.push(q);
-
-      return [];
-    };
-
-    gather(readers, 26, EMPTY_MODEL);
+    gather(readers, EMPTY_MODEL);
     expect(reads).toEqual(["read"]);
-    expect(seen).toEqual([queue, queue]);
+    expect(seen).toEqual([queue]);
     readers.queue = throwing("queue");
     seen.length = 0;
-    expect(gather(readers, 26, EMPTY_MODEL).fault).toContain("queue broke");
-    expect(seen).toEqual([undefined, undefined]);
+    expect(gather(readers, EMPTY_MODEL).fault).toContain("queue broke");
+    expect(seen).toEqual([undefined]);
   });
 
   test("a state file that will not parse keeps the last good list and names the file; the next poll recovers", () => {
-    const first = gather(okReaders(), 26, EMPTY_MODEL);
+    const first = gather(okReaders(), EMPTY_MODEL);
     const readers = okReaders();
     readers.readState = (fallback) => ({ state: fallback, fault: "state.json: Unexpected token" });
     readers.entries = (_order, state) => list(state);
-    const broken = gather(readers, 26, first);
+    const broken = gather(readers, first);
     expect(broken.fault).toBe("state.json: Unexpected token");
     expect(broken.list.map((e) => e.tab)).toEqual(["w1", "w2"]);
     expect(broken.state).toBe(good);
-    const recovered = gather(okReaders(), 26, broken);
+    const recovered = gather(okReaders(), broken);
     expect(recovered.fault).toBeUndefined();
   });
 
   test("each reader that throws is reported once and the rest still run", () => {
-    const last = gather(okReaders(), 26, EMPTY_MODEL);
+    const last = gather(okReaders(), EMPTY_MODEL);
 
     const cases: [keyof SidebarReaders, (m: Model) => void][] = [
       ["tabOrder", (m) => expect(m.list.map((e) => e.tab)).toEqual(["w1", "w2"])],
@@ -271,13 +248,12 @@ describe("one poll of the sidebar", () => {
       ["queue", (m) => expect(m.list).toHaveLength(2)],
       ["entries", (m) => expect(m.list).toEqual(last.list)],
       ["reap", (m) => expect(m.list).toHaveLength(2)],
-      ["status", (m) => expect(m.status).toEqual([])],
       ["limits", (m) => expect(m.limits).toBeUndefined()],
     ];
 
     for (const [name, check] of cases) {
       const readers: SidebarReaders = { ...okReaders(), [name]: throwing(name) };
-      const model = gather(readers, 26, last);
+      const model = gather(readers, last);
       expect(model.fault).toContain(`${name} broke`);
       check(model);
     }
@@ -292,32 +268,32 @@ describe("one poll of the sidebar", () => {
     };
 
     readers.readState = (fallback) => ({ state: fallback, fault: "state.json: JSON Parse error" });
-    expect(gather(readers, 26, EMPTY_MODEL).fault).toBe("state.json: JSON Parse error");
+    expect(gather(readers, EMPTY_MODEL).fault).toBe("state.json: JSON Parse error");
     readers.readState = throwing("state");
-    expect(gather(readers, 26, EMPTY_MODEL).fault).toBe("state: state broke");
+    expect(gather(readers, EMPTY_MODEL).fault).toBe("state: state broke");
     expect(sweeps).toEqual([]);
     readers.readState = () => ({ state: good });
-    expect(gather(readers, 26, EMPTY_MODEL).fault).toBe("merge sweep: JSON Parse error");
+    expect(gather(readers, EMPTY_MODEL).fault).toBe("merge sweep: JSON Parse error");
     expect(sweeps).toEqual(["ran"]);
   });
 
   test("the reaper's faults land on their cards; its unsaved ones keep their mark", () => {
     const readers = okReaders();
     readers.reap = () => ({ unsaved: new Set(["w2"]), faults: new Map([["w1", "no workspace 'w1'"]]) });
-    const model = gather(readers, 26, EMPTY_MODEL);
+    const model = gather(readers, EMPTY_MODEL);
     expect(model.list[0]).toMatchObject({ tab: "w1", fault: "no workspace 'w1'" });
     expect(model.list[1]).toMatchObject({ tab: "w2", unsaved: true });
     expect(model.fault).toBeUndefined();
   });
 
-  test("the footer shows the user's prompt first, then the last key's fault, then the poll's, then the legend", () => {
+  test("the footer shows the user's prompt first, then the last key's fault, then the poll's, else none", () => {
     const prompt: Footer = { kind: FooterKind.Prompt, prompt: { text: "12" } };
 
     for (const [footer, input, poll, want] of [
-      [LEGEND_FOOTER, undefined, undefined, LEGEND_FOOTER],
-      [LEGEND_FOOTER, undefined, "state.json: bad", { kind: FooterKind.Error, message: "state.json: bad" }],
-      [LEGEND_FOOTER, "key: boom", "state.json: bad", { kind: FooterKind.Error, message: "key: boom" }],
-      [LEGEND_FOOTER, "key: boom", undefined, { kind: FooterKind.Error, message: "key: boom" }],
+      [IDLE_FOOTER, undefined, undefined, IDLE_FOOTER],
+      [IDLE_FOOTER, undefined, "state.json: bad", { kind: FooterKind.Error, message: "state.json: bad" }],
+      [IDLE_FOOTER, "key: boom", "state.json: bad", { kind: FooterKind.Error, message: "key: boom" }],
+      [IDLE_FOOTER, "key: boom", undefined, { kind: FooterKind.Error, message: "key: boom" }],
       [prompt, "key: boom", "state.json: bad", prompt],
       [{ kind: FooterKind.Busy, id: "12" }, undefined, "state.json: bad", { kind: FooterKind.Busy, id: "12" }],
     ] as const) {
@@ -326,28 +302,9 @@ describe("one poll of the sidebar", () => {
   });
 
   test("a fault footer renders inside the frame", () => {
-    const rows = renderSidebar(list(good), 0, 0, 12, 30, undefined, 0, "", [], { kind: "error", message: "state.json: bad" });
+    const rows = renderSidebar(list(good), 0, 0, 12, 30, undefined, 0, "", { kind: "error", message: "state.json: bad" });
     expect(rows).toHaveLength(12);
-    expect(plain(rows).at(-3)).toContain("state.json: bad");
+    expect(plain(rows).at(-2)).toContain("state.json: bad");
   });
 });
 
-describe("cleanup records from state", () => {
-  test("a record without a label or a time is left out, and so is a log that is not a list", () => {
-    const now = 100_000;
-    const good = { ws: "a", label: "#a fix", atMs: now - 1000, outcome: CleanupOutcome.Removed, cause: CleanupCause.Cleanup };
-
-    const log = [
-      good,
-      { ws: "b", atMs: now - 1000, outcome: CleanupOutcome.Removed, cause: CleanupCause.Cleanup },
-      { ws: "c", label: "#c fix", outcome: CleanupOutcome.Failed, cause: CleanupCause.Cleanup },
-      { ws: "d", label: 7, atMs: "then" },
-      null,
-    ];
-
-    expect(cleanupRecords(log)).toEqual([good]);
-    expect(cleanupRecords(undefined)).toEqual([]);
-    expect(cleanupRecords({ a: good })).toEqual([]);
-    expect(plain(cleanupRows([], cleanupRecords(log), 30, now, now - 5000)).slice(1)).toEqual(["🧹 removed #a fix"]);
-  });
-});

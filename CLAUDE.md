@@ -122,7 +122,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   whose budget is separate, at most every `REST_MERGE_CHECK_MS`; a failed REST read leaves `merged` unset. The gate skips it only when REST is limited too (`RateGate.restMessage`).
   The sidebar starts the sweep; `claimSweep` (`src/sweep-trigger.ts`) lets one sidebar run it per `MERGE_SWEEP_MS`.
   Every removal is visible: `beginRemoval` stores its `CleanupCause` in `removing`, `finishRemoval` appends the outcome to
-  `State.cleanups` (`src/cleanup-log.ts`), and the sidebar shows a countdown to the next sweep, the removals in flight and those finished since the last sweep (`cleanupRows`).
+  `State.cleanups` (`src/cleanup-log.ts`).
 - GitHub rate limit: every steady `gh` read is sized for 20+ sessions on one 5,000-point GraphQL budget.
   The `@prs`/`@reviews` lists (`src/prlist-refresh.ts`) run a one-point probe first (`src/prlist-probe.ts`) and read in full,
   sized to the probe's count, only when it changed or the rows are `FULL_MAX_AGE_MS` old; the panes refresh through the
@@ -150,7 +150,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
 - `src/icebox.ts` is `overbridge icebox`/`thaw`: a paused workspace keeps its claims and worktrees, has `iceboxed` in state and no
   tab. `icebox` refuses on `unsavedRepos`, stops apps (`stopApps`) and checks (`stopChecksFor`), writes a handoff (`src/handoff.ts`)
   and closes the tab last (`leaveTab`); `thaw` reopens it with `--continue` and `/read-handoff`. `entries()` leaves iceboxed
-  workspaces out (they have no tab, so no digit; the sidebar lists them under `icedRows`), and `workspaceNames()` skips them for
+  workspaces out (they have no tab, so no digit), and `workspaceNames()` skips them for
   `up`/`layout`. Any new code that lists workspaces for tabs must skip `isIceboxed`.
   `z` in a sidebar runs `icebox` on its own workspace in a child (`runFreeze`); the `@frozen` tab (`src/frozen.ts` pure rows and
   render, `src/frozen-run.ts` pane) lists iceboxed workspaces from state and `z` runs `thaw` in a child (`runThaw`).

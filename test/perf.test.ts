@@ -3,7 +3,7 @@ import { summarize, type HistoryRecord } from "../src/history";
 import type { WorkspaceSummary } from "../src/history-report";
 import { ranked, renderPerf } from "../src/perf-run";
 import { orchestrationTab } from "../src/orchestration";
-import { legend, PERF_KEY, PERF_TAB } from "../src/sidebar";
+import { PERF_KEY, PERF_TAB } from "../src/sidebar";
 import { emptyTokens } from "../src/usage";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
@@ -21,7 +21,6 @@ describe("perf tab", () => {
     expect(orchestrationTab("@perf")).toMatchObject({ pane: "perf" });
     expect(PERF_KEY).toBe("p");
     expect(PERF_TAB).toBe("@perf");
-    expect(legend(3)).toContain("p perf");
   });
 
   test("ranks the busiest workspace first, then by name", () => {

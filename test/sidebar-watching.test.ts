@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Finish } from "../src/finish";
-import { type Entry, entryHeights, renderSidebar, Section, sortEntries, STALLED_GLYPH, startsLane, wantsYou, WATCHING_GLYPH, watchRows, withFinish, workspacesTitle } from "../src/sidebar";
-import type { State } from "../src/state";
+import { type Entry, entryHeights, renderSidebar, Section, sortEntries, STALLED_GLYPH, startsLane, wantsYou, WATCHING_GLYPH, withFinish, workspacesTitle } from "../src/sidebar";
 
 const card = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "✅", label: tab, ...over });
 const plain = (rows: string[]) => rows.map((r) => r.replace(/\x1b\[[0-9;]*m/g, ""));
@@ -58,16 +57,4 @@ describe("the Watching group", () => {
     expect(rows[header + 1]).toContain("w1");
   });
 
-  test("a watched PR whose workspace is gone gets a row under the divider", () => {
-    const state: State = {
-      version: 1,
-      workspaces: { live: { created: "2026-12-01T00:00:00Z", repos: { app: { branch: "b1", pr: 1 } } } },
-      watching: {
-        "acme/app#1": { repo: "app", slug: "acme/app", branch: "b1", pr: 1, ws: "live", since: "x", noticedAt: "x" },
-        "acme/app#2": { repo: "app", slug: "acme/app", branch: "b2", pr: 2, ws: "gone", since: "x", noticedAt: "x", firedFor: "CI failed" },
-      },
-    };
-
-    expect(plain(watchRows(state, 60)).map((r) => r.trimEnd())).toEqual([`${WATCHING_GLYPH} gone #2 watching · last: CI failed`]);
-  });
 });
