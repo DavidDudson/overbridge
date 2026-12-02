@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ancestry, byPidOf, orphanProcs, workspacePids } from "./proc-tree";
 import { metaDir, NAME_RE, root, selfCommand, wsDir } from "./paths";
@@ -6,6 +6,7 @@ import { listProcInfo, pidAlive, type ProcInfo } from "./proc";
 import { tryReadState } from "./state";
 import { holdsGenerated } from "./orphan";
 import { errorMessage } from "./util";
+import { isJsonString, parseJson } from "./json";
 import { loadRootLayers } from "./project-config";
 import { spawnCwd } from "./util";
 
@@ -38,6 +39,9 @@ export interface ReapDeps {
   removeFolder: (ws: string) => void;
   /** Delete folders moved aside more than `REAPED_KEEP_MS` ago. */
   prune: () => void;
+  /** Folders an earlier pass could not move; their processes are gone, so only this list brings them back. */
+  pending: () => readonly string[];
+  setPending: (ws: readonly string[]) => void;
   kill: (pids: readonly number[]) => void;
   self: number;
   dryRun: boolean;
@@ -59,8 +63,10 @@ export function reap(deps: ReapDeps): ReapReport | undefined {
     deps.kill(orphans.flatMap((o) => o.pids));
   }
 
+  const retries = known ? deps.pending().filter((ws) => !known.has(ws)) : [];
+
   // OVERBRIDGE_NAME comes from a process's environment, so a name that is not a workspace name never reaches a path
-  const candidates = orphans.map((o) => o.ws).filter((ws) => NAME_RE.test(ws) && deps.folderExists(ws) && !deps.holdsWorkspace(ws));
+  const candidates = [...new Set([...orphans.map((o) => o.ws), ...retries])].filter((ws) => NAME_RE.test(ws) && deps.folderExists(ws) && !deps.holdsWorkspace(ws));
 
   if (deps.dryRun) {
     return { orphans, husks: candidates, failed: [] };
@@ -77,12 +83,10 @@ export function reap(deps: ReapDeps): ReapReport | undefined {
   });
 
   deps.prune();
+  const failed = moved.flatMap((m) => (m.error === undefined ? [] : [{ ws: m.ws, error: m.error }]));
+  deps.setPending(failed.map((f) => f.ws));
 
-  return {
-    orphans,
-    husks: moved.flatMap((m) => (m.error === undefined ? [m.ws] : [])),
-    failed: moved.flatMap((m) => (m.error === undefined ? [] : [{ ws: m.ws, error: m.error }])),
-  };
+  return { orphans, husks: moved.flatMap((m) => (m.error === undefined ? [m.ws] : [])), failed };
 }
 
 /**
@@ -95,10 +99,42 @@ export function holdsWorkspace(dir: string): boolean {
   }
 
   try {
-    return readdirSync(dir).some((entry) => existsSync(join(dir, entry, ".git")));
+    return readdirSync(dir).some((entry) => present(join(dir, entry, ".git")));
   } catch (e) {
-    // SAFETY: readdirSync throws only node system errors, which carry a code
-    return (e as NodeJS.ErrnoException).code !== "ENOENT";
+    // SAFETY: node:fs throws only system errors, which carry a code
+    return !isMissing(e as NodeJS.ErrnoException);
+  }
+}
+
+const isMissing = (e: NodeJS.ErrnoException) => ["ENOENT", "ENOTDIR"].includes(e.code ?? "");
+
+/** Whether `path` exists; one that cannot be checked (EACCES) counts as there, unlike `existsSync`. */
+function present(path: string): boolean {
+  try {
+    statSync(path);
+
+    return true;
+  } catch (e) {
+    // SAFETY: node:fs throws only system errors, which carry a code
+    return !isMissing(e as NodeJS.ErrnoException);
+  }
+}
+
+const pendingPath = () => join(metaDir(), "reap-pending.json");
+
+function readPending(): string[] {
+  try {
+    const value = parseJson(readFileSync(pendingPath(), "utf8"));
+
+    return Array.isArray(value) ? value.filter(isJsonString) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writePending(ws: readonly string[]) {
+  if (ws.length || existsSync(pendingPath())) {
+    writeFileSync(pendingPath(), JSON.stringify(ws) + "\n");
   }
 }
 
@@ -182,6 +218,8 @@ export function defaultReapDeps(o: { dryRun?: boolean } = {}): ReapDeps {
     folderExists: (ws) => existsSync(join(rootDir, ws)),
     removeFolder: (ws) => moveAside(ws),
     prune: () => pruneReaped(),
+    pending: readPending,
+    setPending: writePending,
     kill: (pids) => terminate(pids),
     self: process.pid,
     dryRun: o.dryRun ?? false,

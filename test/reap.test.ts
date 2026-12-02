@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { formatReap, holdsWorkspace, moveAside, pruneReaped, REAPED_KEEP_MS, reap, reapCommand, type ReapDeps, stopWorkspaceProcs, terminate } from "../src/reap";
@@ -27,6 +27,8 @@ const deps = (o: Partial<ReapDeps> = {}): ReapDeps & { killed: number[]; removed
     folderExists: () => false,
     removeFolder: (ws) => void (removed.push(ws), calls.push(`rm:${ws}`)),
     prune: () => void calls.push("prune"),
+    pending: () => [],
+    setPending: (ws) => void calls.push(`pending:${ws.join(",")}`),
     kill: (pids) => void (killed.push(...pids), calls.push(...pids.map((p) => `kill:${p}`))),
     removed,
     calls,
@@ -48,13 +50,20 @@ describe("reap", () => {
   test("a folder the gone workspace's process re-created does not shield it, and goes once the process is stopped", () => {
     const d = deps({ folderExists: (ws) => ws === "gone" });
     expect(reap(d)).toEqual({ orphans: [{ ws: "gone", pids: [50] }], husks: ["gone"], failed: [] });
-    expect(d.calls).toEqual(["kill:50", "rm:gone", "prune"]);
+    expect(d.calls).toEqual(["kill:50", "rm:gone", "prune", "pending:"]);
   });
 
-  test("a folder that cannot be moved is reported, and the kills before it still are", () => {
+  test("a folder that cannot be moved is reported and kept for the next pass, and the kills before it still are", () => {
     const d = deps({ folderExists: () => true, removeFolder: () => { throw new Error("EBUSY"); } });
     expect(reap(d)).toEqual({ orphans: [{ ws: "gone", pids: [50] }], husks: [], failed: [{ ws: "gone", error: "EBUSY" }] });
     expect(d.killed).toEqual([50]);
+    expect(d.calls).toContain("pending:gone");
+  });
+
+  test("a pending folder is moved once its processes are gone, unless state lists the name again", () => {
+    const quiet = deps({ procs: () => [], pending: () => ["was", "back"], known: () => new Set(["back"]), folderExists: () => true });
+    expect(reap(quiet)).toEqual({ orphans: [], husks: ["was"], failed: [] });
+    expect(quiet.removed).toEqual(["was"]);
   });
 
   test("a folder that still holds a workspace keeps its processes and its files", () => {
@@ -112,11 +121,21 @@ describe("holdsWorkspace", () => {
     expect(holdsWorkspace(folder(setup))).toBe(holds);
   });
 
+  test("a child whose .git cannot be checked counts as a worktree", () => {
+    const d = dir();
+    mkdirSync(join(d, "repo"));
+    writeFileSync(join(d, "repo", ".git"), "gitdir: /x\n");
+    chmodSync(join(d, "repo"), 0o000);
+    expect(holdsWorkspace(d)).toBe(true);
+    chmodSync(join(d, "repo"), 0o755);
+  });
+
   test("a missing folder holds none; one that cannot be read counts as holding one", () => {
     expect(holdsWorkspace(join(dir(), "missing"))).toBe(false);
-    const file = join(dir(), "plain");
-    writeFileSync(file, "x");
-    expect(holdsWorkspace(file)).toBe(true);
+    const locked = dir();
+    chmodSync(locked, 0o000);
+    expect(holdsWorkspace(locked)).toBe(true);
+    chmodSync(locked, 0o755);
   });
 });
 

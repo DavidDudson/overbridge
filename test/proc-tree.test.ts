@@ -83,4 +83,10 @@ describe("workspacePids", () => {
     const procs = [nx(10, "ws"), procInfo({ pid: 11, ppid: 10, comm: "esbuild" }), nx(12, "other"), nx(13, "ws", "/elsewhere"), nx(14, "ws")];
     expect(workspacePids({ procs, root: ROOT, ws: "ws", keep: new Set([14]) })).toEqual([10, 11]);
   });
+
+  test("a child whose environment ps cannot read takes its root from its parent", () => {
+    const procs = [nx(10, "ws"), procInfo({ pid: 11, ppid: 10, comm: "sleep", env: {} }), nx(12, "ws", "/elsewhere"), procInfo({ pid: 13, ppid: 12, env: {} })];
+    expect(workspacePids({ procs, root: ROOT, ws: "ws", keep: new Set() })).toEqual([10, 11]);
+    expect(orphanProcs({ procs, root: ROOT, known: new Set(), holdsWorkspace: () => false, keep: new Set() })).toEqual([{ ws: "ws", pids: [10, 11] }]);
+  });
 });

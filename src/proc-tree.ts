@@ -151,11 +151,20 @@ export interface OrphanInput {
  * Processes left by workspaces that are gone (no state entry, no folder): daemons a workspace's agent started (an nx
  * daemon, a language server) that outlived its tab, or panes of a stray session. Orchestration tabs never count.
  */
+/**
+ * Whether the process belongs to root `root`: its own `OVERBRIDGE_ROOT`, else its nearest ancestor's. macOS hides a
+ * system binary's environment from `ps`, so a `sleep` or `git` under a workspace process carries none of its own.
+ */
+function underRoot(byPid: ReadonlyMap<number, ProcInfo>, p: ProcInfo, root: string): boolean {
+  return ancestry(byPid, p.pid).find((a) => a.env[ROOT_ENV] !== undefined)?.env[ROOT_ENV] === root;
+}
+
 export function orphanProcs(input: OrphanInput): { ws: string; pids: number[] }[] {
   const owners = workspaceOwners(input.procs);
+  const byPid = byPidOf(input.procs);
   const gone = (ws: string) => !ws.startsWith("@") && !input.known.has(ws) && !input.holdsWorkspace(ws);
 
-  const byWs = Map.groupBy(input.procs.filter((p) => inRoot(p, input.root) && !input.keep.has(p.pid)).flatMap((p) => {
+  const byWs = Map.groupBy(input.procs.filter((p) => underRoot(byPid, p, input.root) && !input.keep.has(p.pid)).flatMap((p) => {
     const ws = owners.get(p.pid);
 
     return ws && gone(ws) ? [{ ws, pid: p.pid }] : [];
@@ -176,6 +185,7 @@ export interface WorkspacePidsInput {
 /** Every process of root `root` that belongs to `ws` (`workspaceOwners`), apart from `keep`. */
 export function workspacePids(input: WorkspacePidsInput): number[] {
   const owners = workspaceOwners(input.procs);
+  const byPid = byPidOf(input.procs);
 
-  return input.procs.filter((p) => inRoot(p, input.root) && !input.keep.has(p.pid) && owners.get(p.pid) === input.ws).map((p) => p.pid);
+  return input.procs.filter((p) => underRoot(byPid, p, input.root) && !input.keep.has(p.pid) && owners.get(p.pid) === input.ws).map((p) => p.pid);
 }
