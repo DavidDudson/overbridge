@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatReap, holdsWorkspace, moveAside, REAPED_KEEP_MS, reap, reapCommand, type ReapDeps, stopWorkspaceProcs, terminate } from "../src/reap";
+import { formatReap, holdsWorkspace, moveAside, pruneReaped, REAPED_KEEP_MS, reap, reapCommand, type ReapDeps, stopWorkspaceProcs, terminate } from "../src/reap";
 import { metaDir, wsDir } from "../src/paths";
 import { lastLaunch } from "../src/live-session";
 import { pidAlive } from "../src/proc";
@@ -26,6 +26,7 @@ const deps = (o: Partial<ReapDeps> = {}): ReapDeps & { killed: number[]; removed
     holdsWorkspace: () => false,
     folderExists: () => false,
     removeFolder: (ws) => void (removed.push(ws), calls.push(`rm:${ws}`)),
+    prune: () => void calls.push("prune"),
     kill: (pids) => void (killed.push(...pids), calls.push(...pids.map((p) => `kill:${p}`))),
     removed,
     calls,
@@ -47,7 +48,7 @@ describe("reap", () => {
   test("a folder the gone workspace's process re-created does not shield it, and goes once the process is stopped", () => {
     const d = deps({ folderExists: (ws) => ws === "gone" });
     expect(reap(d)).toEqual({ orphans: [{ ws: "gone", pids: [50] }], husks: ["gone"], failed: [] });
-    expect(d.calls).toEqual(["kill:50", "rm:gone"]);
+    expect(d.calls).toEqual(["kill:50", "rm:gone", "prune"]);
   });
 
   test("a folder that cannot be moved is reported, and the kills before it still are", () => {
@@ -119,8 +120,8 @@ describe("holdsWorkspace", () => {
   });
 });
 
-describe("moveAside", () => {
-  test("moves the folder into the reaped folder and deletes ones past their keep time", () => {
+describe("moveAside and pruneReaped", () => {
+  test("a husk moves into the reaped folder, and a prune deletes only the ones past their keep time", () => {
     const nowMs = 10 * REAPED_KEEP_MS;
     const reaped = join(metaDir(), "reaped");
     mkdirSync(join(reaped, `old-${nowMs - REAPED_KEEP_MS - 1}`), { recursive: true });
@@ -128,8 +129,9 @@ describe("moveAside", () => {
     mkdirSync(join(wsDir("husk"), "cache"), { recursive: true });
     moveAside("husk", nowMs);
     expect(existsSync(wsDir("husk"))).toBe(false);
-    expect(readdirSync(reaped).toSorted()).toEqual([`husk-${nowMs}`, `recent-${nowMs - 1}`]);
     expect(existsSync(join(reaped, `husk-${nowMs}`, "cache"))).toBe(true);
+    pruneReaped(nowMs);
+    expect(readdirSync(reaped).toSorted()).toEqual([`husk-${nowMs}`, `recent-${nowMs - 1}`]);
   });
 });
 

@@ -187,8 +187,7 @@ export function removeWorkspace(ws: string, force: boolean) {
   }
 
   stopWorkspaceAgent(ws);
-  stopLeftoverProcs(ws);
-
+  const stopped = stopLeftoverProcs(ws) ? "its tab, agent and processes" : "its tab and agent";
   const removed: string[] = [];
 
   for (const r of Object.keys(w.repos)) {
@@ -198,8 +197,8 @@ export function removeWorkspace(ws: string, force: boolean) {
       const cause = `removing the ${r} worktree failed: ${errorMessage(e)}`;
       fail(
         removed.length
-          ? `${ws} is partly removed (the ${removed.join(", ")} worktrees are gone, its tab, agent and processes stopped); ${cause}`
-          : `${ws}: ${cause}; no files were removed, but its tab, agent and processes were stopped (reopen it with: overbridge tab ${ws})`,
+          ? `${ws} is partly removed (the ${removed.join(", ")} worktrees are gone, ${stopped} stopped); ${cause}`
+          : `${ws}: ${cause}; no files were removed, but ${stopped} were stopped (reopen it with: overbridge tab ${ws})`,
       );
     }
 
@@ -228,19 +227,24 @@ function stopWorkspaceAgent(ws: string) {
   stopLauncherProcs(ws, (pid) => pidAlive(pid) && mine.has(pid) && !self.has(pid), (pid) => process.kill(pid, "SIGTERM"));
 }
 
-/** Stop what still runs as `ws` (apps, dev servers, daemons), so nothing writes into the folder once it is deleted. */
-function stopLeftoverProcs(ws: string) {
+/**
+ * Stop what still runs as `ws` (apps, dev servers, daemons), so nothing writes into the folder once it is deleted.
+ * Returns false when the process list could not be read.
+ */
+function stopLeftoverProcs(ws: string): boolean {
   const pids = stopWorkspaceProcs(ws);
 
   if (!pids) {
     log(`warning: could not list processes (ps failed or timed out), so processes of ${ws} still running were not stopped; the server's reap pass stops them later`);
 
-    return;
+    return false;
   }
 
   if (pids.length) {
     log(`stopped ${pids.length} process${pids.length === 1 ? "" : "es"} of ${ws} (${pids.join(", ")})`);
   }
+
+  return true;
 }
 
 /** Delete `ws`'s folder and its per-workspace files outside it: top cache, PR views, agent state, phase, progress facts, sidebar pane, tab layout. */

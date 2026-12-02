@@ -36,6 +36,8 @@ export interface ReapDeps {
   holdsWorkspace: (ws: string) => boolean;
   folderExists: (ws: string) => boolean;
   removeFolder: (ws: string) => void;
+  /** Delete folders moved aside more than `REAPED_KEEP_MS` ago. */
+  prune: () => void;
   kill: (pids: readonly number[]) => void;
   self: number;
   dryRun: boolean;
@@ -74,6 +76,8 @@ export function reap(deps: ReapDeps): ReapReport | undefined {
     }
   });
 
+  deps.prune();
+
   return {
     orphans,
     husks: moved.flatMap((m) => (m.error === undefined ? [m.ws] : [])),
@@ -100,13 +104,25 @@ export function holdsWorkspace(dir: string): boolean {
 
 const reapedDir = () => join(metaDir(), "reaped");
 
-/** Move a husk into `<meta>/reaped`, so a wrong call can be undone for `REAPED_KEEP_MS`, and delete older ones. */
+/** Move a husk into `<meta>/reaped`, so a wrong call can be undone for `REAPED_KEEP_MS`. */
 export function moveAside(ws: string, nowMs = Date.now()) {
   mkdirSync(reapedDir(), { recursive: true });
   renameSync(wsDir(ws), join(reapedDir(), `${ws}-${nowMs}`));
-  readdirSync(reapedDir())
+}
+
+/** Delete the folders `moveAside` moved more than `REAPED_KEEP_MS` ago; one that cannot be deleted waits for the next pass. */
+export function pruneReaped(nowMs = Date.now()) {
+  const entries = existsSync(reapedDir()) ? readdirSync(reapedDir()) : [];
+
+  entries
     .filter((entry) => nowMs - Number(entry.slice(entry.lastIndexOf("-") + 1)) > REAPED_KEEP_MS)
-    .forEach((entry) => rmSync(join(reapedDir(), entry), { recursive: true, force: true }));
+    .forEach((entry) => {
+      try {
+        rmSync(join(reapedDir(), entry), { recursive: true, force: true });
+      } catch {
+        // retried on the next pass
+      }
+    });
 }
 
 /**
@@ -165,6 +181,7 @@ export function defaultReapDeps(o: { dryRun?: boolean } = {}): ReapDeps {
     holdsWorkspace: (ws) => holdsWorkspace(join(rootDir, ws)),
     folderExists: (ws) => existsSync(join(rootDir, ws)),
     removeFolder: (ws) => moveAside(ws),
+    prune: () => pruneReaped(),
     kill: (pids) => terminate(pids),
     self: process.pid,
     dryRun: o.dryRun ?? false,
