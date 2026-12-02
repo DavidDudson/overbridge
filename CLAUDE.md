@@ -215,7 +215,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   nix-home (`nix flake update ws`, own commit + PR) or the installed `ws` stays on the old rev.
 - `src/plugins.ts` enables both plugins from the installed package (`packageRoot()`) as a directory marketplace,
   through each workspace's settings.json and `claude --settings` (`scaffoldPlugins`); `start` refuses when the
-  package ships no plugins. The flake copies `.claude-plugin`, `plugin` and `plugin-review` beside `src`.
+  package ships no plugins. The flake copies `.claude-plugin`, `plugin`, `plugin-review` and `mods` beside `src`.
 - Plugin skills in `plugin/skills/`; keep them in sync with CLI commands/flags. Skills mark extension points with
   `ext: <phase>` lines (`src/ext.ts`, `overbridge ext`); a new or renamed phase goes in the skill's Extensions
   section and the README's phase table.
@@ -225,6 +225,10 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   `$CLAUDE_CONFIG_DIR/mods` or `~/.claude/mods`). Only install/update/rm write `<mods>/.claude-plugin/marketplace.json` (`writeModsMarketplace`),
   after `checkMod` (plugin name, `claude plugin validate`, name clash); a launch only reads it (`modsSettings`), so an unchecked folder never loads.
   `workspacePluginSettings` in `src/plugins.ts` merges it with `pluginSettings` for workspace Claudes; orchestration tabs get no mods.
+  Bundled mods are the package's `mods/` folder (shipped in `package.json` `files` and the flake): its own `mods/.claude-plugin/marketplace.json`, loaded
+  in place as `BUNDLED_MODS_MARKETPLACE` (`bundledModsSettings`), so an upgrade brings new versions with no install step. A user mod with the same
+  marketplace name overrides one (`userModNames`); the root-only `bundled-mods: false` turns them off; `mods ls` lists them after the user's.
+  A new bundled mod needs an entry in that marketplace.json (`test/mods.test.ts` checks it).
   An agent may only run `mods ls`: `agentModsRefusal` refuses on `CLAUDECODE` or a `claude` ancestor (`ancestorNames`), and the guard blocks the rest, since a mod's hooks run outside the guard. git and `claude plugin
   validate` go through an injectable `Runner`. `rm` unlinks a linked mod and never deletes its target.
 - Review panel is a second plugin, `plugin-review/` (`overbridge-review`): `mob-review`, `review-pr`, `update-personas`,

@@ -1,5 +1,5 @@
 import { parseArgs } from "node:util";
-import { agentModsRefusal, ancestorNames, configuredModsDir, installMod, listModLines, removeMod, updateMods } from "./mods";
+import { agentModsRefusal, ancestorNames, configuredModsDir, installMod, listModLines, listMods, removeMod, updateMods } from "./mods";
 import { OverbridgeError } from "./util";
 
 const USAGE = "usage: overbridge mods install <git-url|path> [--name x] | update [name] | ls | rm <name>";
@@ -30,8 +30,9 @@ export function modsCommand(args: string[]): number {
   }
 
   if (sub === "ls" && arg === undefined) {
-    const lines = listModLines();
-    console.log(lines.length ? lines.join("\n") : `no mods installed in ${configuredModsDir()}`);
+    const dir = configuredModsDir();
+    const hint = listMods(dir).length ? [] : [`no mods installed in ${dir}`];
+    console.log([...hint, ...listModLines()].join("\n"));
 
     return 0;
   }

@@ -6,6 +6,7 @@ import {
   agentModsRefusal,
   BUNDLED_MODS_MARKETPLACE,
   bundledModsDir,
+  bundledModProblems,
   bundledModsSettings,
   defaultModName,
   installMod,
@@ -425,5 +426,55 @@ describe("bundled mods", () => {
       `mine\t-\tbundled ${join(pkg, "mine")}\toverridden by your mod my-own`,
       `unlisted\t-\tbundled ${join(pkg, "unlisted")}\tvalid, not loaded: this overbridge build's mods/.claude-plugin/marketplace.json does not list it`,
     ]);
+  });
+});
+
+describe("bundled mods packaging and config", () => {
+  test("the npm package and the flake ship mods/ beside the plugins", () => {
+    const pkg = JSON.parse(readFileSync(join(import.meta.dir, "..", "package.json"), "utf8"));
+    const flake = readFileSync(join(import.meta.dir, "..", "flake.nix"), "utf8");
+
+    expect(pkg.files).toEqual(expect.arrayContaining(["src", "plugin", "plugin-review", ".claude-plugin", "mods"]));
+    expect(flake).toMatch(/cp -r src [^\n]*\bmods\b/);
+  });
+
+  test("bundled-mods in the root config turns them off, and defaults to on", () => {
+    expect(rootLayersFrom(parseYaml("bundled-mods: false\n", "c.yml"), "c.yml").bundledMods).toBe(false);
+    expect(rootLayersFrom(undefined, "c.yml").bundledMods).toBe(true);
+  });
+
+  test("workspace settings by default leave out a bundled mod the user installed under the same name", () => {
+    installMod(makePlugin(join(tmp, `dflt-${n}`), "compact-work"), "compact-dev", deps);
+    const enabled = Object.keys(workspacePluginSettings({}, modsSettings(deps.dir)).enabledPlugins ?? {});
+
+    expect(enabled).toContain(`compact-work@${MODS_MARKETPLACE}`);
+    expect(enabled).not.toContain(`compact-work@${BUNDLED_MODS_MARKETPLACE}`);
+  });
+
+  test("ls reports an unreadable bundled marketplace in one line and still lists the user's mods", () => {
+    installMod(makePlugin(join(tmp, `u-${n}`), "mine"), "mine", deps);
+    const pkg = join(tmp, `badpkg-${n}`, "mods");
+    mkdirSync(join(pkg, ".claude-plugin"), { recursive: true });
+    writeFileSync(join(pkg, ".claude-plugin", "marketplace.json"), "{");
+    const lines = listModLines({ ...deps, bundled: pkg });
+
+    expect(lines[0]).toStartWith("mine\t");
+    expect(lines[1]).toContain("not loaded:");
+    expect(lines[1]).toContain("reinstall overbridge");
+    expect(bundledModProblems(pkg)[0]).toContain("reinstall overbridge");
+  });
+
+  test("ls skips validating an overridden bundled mod; a listed folder that is missing is a problem", () => {
+    const pkg = join(tmp, `ovpkg-${n}`, "mods");
+    makePlugin(join(pkg, "cw"), "cw");
+    mkdirSync(join(pkg, ".claude-plugin"), { recursive: true });
+    const plugins = [{ name: "cw", source: "./cw" }, { name: "gone", source: "./gone" }];
+    writeFileSync(join(pkg, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: BUNDLED_MODS_MARKETPLACE, plugins }));
+    installMod(makePlugin(join(tmp, `ov-${n}`), "cw"), "cw-dev", deps);
+    deps.calls.length = 0;
+
+    expect(listModLines({ ...deps, bundled: pkg })[1]).toBe(`cw\t-\tbundled ${join(pkg, "cw")}\toverridden by your mod cw-dev`);
+    expect(deps.calls.filter((c) => c.includes(join(pkg, "cw")))).toEqual([]);
+    expect(bundledModProblems(pkg)).toEqual([`bundled mod folder ${join(pkg, "gone")} is missing. Reinstall overbridge.`]);
   });
 });

@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isJsonObject, isJsonString, type JsonValue } from "./json";
-import { bundledModsSettings, modsSettings, userModNames } from "./mods";
+import { bundledModProblems, bundledModsDir, bundledModsSettings, modsSettings, userModNames } from "./mods";
+import { loadRootLayers } from "./project-config";
 import { packageRoot } from "./paths";
 import { log, run } from "./util";
 
@@ -66,6 +67,15 @@ export interface PluginSettings {
   enabledPlugins?: Record<string, boolean>;
 }
 
+/** The root config's `bundled-mods`; an unreadable root config leaves them on, as a launch must not fail on it. */
+function bundledModsEnabled(): boolean {
+  try {
+    return loadRootLayers().bundledMods;
+  } catch {
+    return true;
+  }
+}
+
 const mergeSettings = (into: PluginSettings, add: PluginSettings): PluginSettings =>
   add.extraKnownMarketplaces
     ? {
@@ -78,7 +88,7 @@ const mergeSettings = (into: PluginSettings, add: PluginSettings): PluginSetting
 export function workspacePluginSettings(
   base: PluginSettings = pluginSettings(),
   mods: PluginSettings = modsSettings(undefined, log),
-  bundled: PluginSettings = bundledModsSettings(undefined, userModNames(mods), log),
+  bundled: PluginSettings = bundledModsEnabled() ? bundledModsSettings(undefined, userModNames(mods), log) : {},
 ): PluginSettings {
   return [mods, bundled].reduce(mergeSettings, base);
 }
@@ -142,7 +152,7 @@ export function pluginProblems(root = packageRoot(), known: () => KnownMarketpla
       ]
     : [];
 
-  return { errors: missing, warnings };
+  return { errors: [...missing, ...bundledModProblems(bundledModsDir(root))], warnings };
 }
 
 /** Skills the overbridge skills build on. Each overbridge skill that needs one lists it in its `requires:` frontmatter. */

@@ -395,7 +395,7 @@ Mods that ship with overbridge sit in the package's `mods/` folder, such as `com
 place from the installed package, as the `overbridge-bundled-mods` directory marketplace, so every upgrade brings their
 new versions and there is nothing to install. `ls` lists them after your own mods, with `bundled` and their path as the
 source. A mod you install with the same plugin name overrides the bundled one, so a linked checkout of it loads
-instead, never both.
+instead, never both. Set `bundled-mods: false` in the root `config.yml` to turn them all off.
 
 A mod's hooks run in every workspace, outside the workspace guard, so `install`, `update`, and `rm` refuse to run
 under Claude: when `CLAUDECODE` is set, or a `claude` process is above them. That includes a `!` command typed in
@@ -791,6 +791,7 @@ owners:               # under the repo's overbridge.yml, for every repo a GitHub
     commands:
       lint: pnpm lint
 mods-dir: ~/.claude/mods   # where overbridge mods installs Claude Code mods (see Mods)
+bundled-mods: true         # false stops workspace Claudes loading the mods that ship with overbridge
 review-env:           # a workspace per review request, feedback held (see Review environments)
   enabled: true
   max-active: 3

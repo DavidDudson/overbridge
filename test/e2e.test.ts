@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { estimateKey, estimatesFile } from "../src/check-estimate";
 import { HELD_ENV, readTickets, stopTicket } from "../src/check-queue";
+import { listMods } from "../src/mods";
 import { shellQuote } from "../src/util";
 
 const CLI = join(import.meta.dir, "..", "src", "cli.ts");
@@ -101,7 +102,9 @@ describe("workflow", () => {
     const marketplace = settings.extraKnownMarketplaces.overbridge.source;
     expect(marketplace.source).toBe("directory");
     expect(existsSync(join(marketplace.path, ".claude-plugin", "marketplace.json"))).toBe(true);
-    expect(settings.enabledPlugins).toEqual({ "overbridge@overbridge": true, "overbridge-review@overbridge": true, "compact-work@overbridge-bundled-mods": true });
+    const bundled = listMods(join(marketplace.path, "mods")).map((m) => [`${m.plugin}@overbridge-bundled-mods`, true]);
+    expect(bundled.length).toBeGreaterThan(0);
+    expect(settings.enabledPlugins).toEqual({ "overbridge@overbridge": true, "overbridge-review@overbridge": true, ...Object.fromEntries(bundled) });
     expect(settings.extraKnownMarketplaces["overbridge-bundled-mods"].source.path).toBe(join(marketplace.path, "mods"));
 
     for (const event of ["SessionStart", "UserPromptSubmit", "PostToolUse", "Notification", "PermissionRequest", "SubagentStart", "SubagentStop", "PreCompact", "Stop", "SessionEnd"]) {

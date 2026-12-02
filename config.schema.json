@@ -68,6 +68,10 @@
       "type": "string",
       "minLength": 1
     },
+    "bundled-mods": {
+      "description": "Whether every workspace Claude loads the mods that ship with overbridge (the package's mods/ folder, such as compact-work). They load in place from the installed package, so each upgrade brings their new versions. false turns them all off. Root-only. Default: true.",
+      "type": "boolean"
+    },
     "prices": {
       "description": "What each model costs, in USD per million tokens, so `overbridge history`, the @perf tab and `overbridge stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-5` also prices a dated id of it); the longest match wins. Nothing is built in, because prices change: with no price for a model its turns have no cost (shown as n/a), never 0. Cache prices left out leave a turn that used that kind of token unpriced. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",
