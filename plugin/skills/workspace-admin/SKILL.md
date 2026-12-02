@@ -79,7 +79,7 @@ overbridge mods install <git-url|path> [--name x] # clone or link a Claude Code 
                                           # it loads it. install, update and rm refuse under Claude (a ! command too): ask
                                           # the user to run them in a terminal outside Claude
 overbridge mods update [name]                     # git pull --ff-only each cloned mod, then validate it again (a failure is reset); skips linked ones
-overbridge mods ls                                # name, version, source (git remote or link target), valid or not
+overbridge mods ls                                # name, version, source (git remote, link target or bundled), valid or not; bundled mods load from the package
 overbridge mods rm <name>                         # remove a mod; a linked mod's target is never deleted
 ```
 

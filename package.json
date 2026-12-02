@@ -17,6 +17,7 @@
     "src",
     "plugin",
     "plugin-review",
+    "mods",
     ".claude-plugin",
     "overbridge.schema.json",
     "config.schema.json",

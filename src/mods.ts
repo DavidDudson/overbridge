@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import { homedir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { isJsonObject, isJsonString } from "./json";
-import { NAME_RE, root } from "./paths";
+import { NAME_RE, packageRoot, root } from "./paths";
 import type { PluginSettings } from "./plugins";
 import { listProcs } from "./proc";
 import { ancestry } from "./agent-supervisor";
@@ -165,22 +165,55 @@ function marketplaceEntries(dir: string): { name: string; source: string }[] {
   return plugins.flatMap((p) => (isJsonObject(p) && isJsonString(p.name) && isJsonString(p.source) ? [{ name: p.name, source: p.source }] : []));
 }
 
+/** Settings that register `dir` as the directory marketplace `marketplace` and enable `plugins` from it; none for no plugins. */
+function directorySettings(marketplace: string, dir: string, plugins: readonly string[]): PluginSettings {
+  if (!plugins.length) {
+    return {};
+  }
+
+  return {
+    extraKnownMarketplaces: { [marketplace]: { source: { source: "directory", path: dir } } },
+    enabledPlugins: Object.fromEntries(plugins.map((p) => [`${p}@${marketplace}`, true])),
+  };
+}
+
 /** Claude settings that register the mods folder as a directory marketplace and enable each mod; a failure warns and loads none. */
 export function modsSettings(dir?: string, warn: (msg: string) => void = () => {}): PluginSettings {
   try {
     const at = dir ?? configuredModsDir();
-    const plugins = marketplaceEntries(at).map((p) => p.name);
 
-    if (!plugins.length) {
-      return {};
-    }
-
-    return {
-      extraKnownMarketplaces: { [MODS_MARKETPLACE]: { source: { source: "directory", path: at } } },
-      enabledPlugins: Object.fromEntries(plugins.map((p) => [`${p}@${MODS_MARKETPLACE}`, true])),
-    };
+    return directorySettings(MODS_MARKETPLACE, at, marketplaceEntries(at).map((p) => p.name));
   } catch (e) {
     warn(`warning: could not load the Claude Code mods: ${errorMessage(e)}`);
+
+    return {};
+  }
+}
+
+/** The marketplace the installed package's `mods/` folder declares; each bundled mod is enabled as `<name>@${BUNDLED_MODS_MARKETPLACE}`. */
+export const BUNDLED_MODS_MARKETPLACE = "overbridge-bundled-mods";
+
+/** The mods that ship with overbridge, loaded in place from the installed package, so an upgrade brings their new versions. */
+export const bundledModsDir = (pkg = packageRoot()) => join(pkg, "mods");
+
+/** The plugin names that `settings` enables from the user's mods marketplace. */
+export function userModNames(settings: PluginSettings): Set<string> {
+  const suffix = `@${MODS_MARKETPLACE}`;
+
+  return new Set(Object.keys(settings.enabledPlugins ?? {}).flatMap((k) => (k.endsWith(suffix) ? [k.slice(0, -suffix.length)] : [])));
+}
+
+/**
+ * Claude settings that load the bundled mods from `dir`, leaving out each one whose plugin name is in `overridden`
+ * (a mod the user installed under that name wins, so it never loads twice). A failure warns and loads none.
+ */
+export function bundledModsSettings(dir = bundledModsDir(), overridden: ReadonlySet<string> = new Set(), warn: (msg: string) => void = () => {}): PluginSettings {
+  try {
+    const plugins = marketplaceEntries(dir).map((p) => p.name).filter((p) => !overridden.has(p));
+
+    return directorySettings(BUNDLED_MODS_MARKETPLACE, dir, plugins);
+  } catch (e) {
+    warn(`warning: could not load the mods bundled with overbridge: ${errorMessage(e)}`);
 
     return {};
   }
@@ -196,6 +229,8 @@ export function defaultModName(source: string): string {
 
 export interface ModsDeps {
   dir: string;
+  /** The bundled mods folder `ls` also lists; unset lists only the user's mods. */
+  bundled?: string;
   run: Runner;
   out: (line: string) => void;
 }
@@ -209,7 +244,7 @@ const safeRun: Runner = (cmd, opts) => {
   }
 };
 
-const defaultDeps = (): ModsDeps => ({ dir: configuredModsDir(), run: safeRun, out: (line) => console.log(line) });
+const defaultDeps = (): ModsDeps => ({ dir: configuredModsDir(), bundled: bundledModsDir(), run: safeRun, out: (line) => console.log(line) });
 
 function validate(deps: ModsDeps, dir: string): RunResult {
   return deps.run(["claude", "plugin", "validate", dir]);
@@ -400,16 +435,44 @@ function sourceOf(mod: Mod, deps: ModsDeps): string {
   return "folder";
 }
 
-/** `overbridge mods ls`: one tab-separated line per mod: folder, version, source, and valid, invalid or not loaded. */
-export function listModLines(deps: ModsDeps = defaultDeps()): string[] {
-  const loaded = new Set(marketplaceEntries(deps.dir).map((p) => p.source));
+const firstLine = (r: RunResult) => combinedOutput(r).split("\n")[0] ?? "";
 
-  return listMods(deps.dir).map((m) => {
+/** `overbridge mods ls`: one tab-separated line per mod, the user's then the bundled ones: folder, version, source, and valid, invalid or not loaded. */
+export function listModLines(deps: ModsDeps = defaultDeps()): string[] {
+  const entries = marketplaceEntries(deps.dir);
+  const loaded = new Set(entries.map((p) => p.source));
+
+  const own = listMods(deps.dir).map((m) => {
     const validation = validate(deps, m.dir);
     const loadState = loaded.has(`./${m.folder}`) ? "valid" : "valid, not loaded: 'overbridge mods update' adds it unless another mod has its plugin name";
-    const state = validation.ok ? loadState : `invalid: ${combinedOutput(validation).split("\n")[0] ?? ""}`;
+    const state = validation.ok ? loadState : `invalid: ${firstLine(validation)}`;
 
     return [m.folder, m.version ?? "-", sourceOf(m, deps), state].join("\t");
+  });
+
+  return [...own, ...bundledModLines(deps, entries)];
+}
+
+/** One `ls` line per bundled mod; a user mod with the same plugin name overrides it. */
+function bundledModLines(deps: ModsDeps, userEntries: readonly { name: string; source: string }[]): string[] {
+  if (deps.bundled === undefined) {
+    return [];
+  }
+
+  const shipped = new Set(marketplaceEntries(deps.bundled).map((p) => p.source));
+
+  return listMods(deps.bundled).map((m) => {
+    const override = userEntries.find((p) => p.name === m.plugin);
+    const validation = validate(deps, m.dir);
+    const loadState = shipped.has(`./${m.folder}`) ? "valid" : "valid, not loaded: this overbridge build's mods/.claude-plugin/marketplace.json does not list it";
+
+    const state = override
+      ? `overridden by your mod ${override.source.replace(/^\.\//, "")}`
+      : validation.ok
+        ? loadState
+        : `invalid: ${firstLine(validation)}`;
+
+    return [m.folder, m.version ?? "-", `bundled ${m.dir}`, state].join("\t");
   });
 }
 

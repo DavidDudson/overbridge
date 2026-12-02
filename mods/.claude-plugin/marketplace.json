@@ -1,0 +1,13 @@
+{
+  "name": "overbridge-bundled-mods",
+  "owner": {
+    "name": "overbridge"
+  },
+  "description": "Claude Code mods that ship with overbridge",
+  "plugins": [
+    {
+      "name": "compact-work",
+      "source": "./compact-work"
+    }
+  ]
+}

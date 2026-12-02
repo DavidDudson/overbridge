@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   agentModsRefusal,
+  BUNDLED_MODS_MARKETPLACE,
+  bundledModsDir,
+  bundledModsSettings,
   defaultModName,
   installMod,
   isGitUrl,
@@ -17,6 +20,7 @@ import {
   type ModsDeps,
   removeMod,
   updateMods,
+  userModNames,
 } from "../src/mods";
 import { root } from "../src/paths";
 import { workspacePluginSettings } from "../src/plugins";
@@ -328,14 +332,14 @@ describe("settings", () => {
       enabledPlugins: { "overbridge@overbridge": true },
     };
 
-    expect(workspacePluginSettings(base, mods)).toEqual({
+    expect(workspacePluginSettings(base, mods, {})).toEqual({
       extraKnownMarketplaces: {
         overbridge: { source: { source: "directory", path: "/pkg" } },
         [MODS_MARKETPLACE]: { source: { source: "directory", path: deps.dir } },
       },
       enabledPlugins: { "overbridge@overbridge": true, [`shiny@${MODS_MARKETPLACE}`]: true },
     });
-    expect(workspacePluginSettings(base, {})).toEqual(base);
+    expect(workspacePluginSettings(base, {}, {})).toEqual(base);
   });
 
   test("warns and loads nothing when marketplace.json can't be read", () => {
@@ -357,5 +361,69 @@ describe("settings", () => {
     removeMod("kept", deps);
 
     expect(Object.keys(modsSettings(deps.dir).enabledPlugins ?? {})).toEqual([`other@${MODS_MARKETPLACE}`]);
+  });
+});
+
+describe("bundled mods", () => {
+  const shipped = bundledModsDir();
+
+  test("the package's mods/ marketplace lists every bundled mod under the bundled marketplace name", () => {
+    const listed = marketplace(shipped);
+
+    expect(listed.name).toBe(BUNDLED_MODS_MARKETPLACE);
+    expect(listed.plugins).toEqual(modsMarketplace(listMods(shipped)).plugins);
+    expect(listed.plugins.map((p: { name: string }) => p.name)).toContain("compact-work");
+  });
+
+  test("load in place from the package, unless the user has a mod with the same plugin name", () => {
+    expect(bundledModsSettings(shipped)).toEqual({
+      extraKnownMarketplaces: { [BUNDLED_MODS_MARKETPLACE]: { source: { source: "directory", path: shipped } } },
+      enabledPlugins: Object.fromEntries(listMods(shipped).map((m) => [`${m.plugin}@${BUNDLED_MODS_MARKETPLACE}`, true])),
+    });
+
+    installMod(makePlugin(join(tmp, `cw-${n}`), "compact-work"), "my-compact", deps);
+    const own = modsSettings(deps.dir);
+
+    expect([...userModNames(own)]).toEqual(["compact-work"]);
+    expect(Object.keys(bundledModsSettings(shipped, userModNames(own)).enabledPlugins ?? {})).not.toContain(`compact-work@${BUNDLED_MODS_MARKETPLACE}`);
+  });
+
+  test("none, with a warning, from a package whose mods marketplace is unreadable; none from one without mods/", () => {
+    const broken = join(tmp, `broken-${n}`);
+    mkdirSync(join(broken, ".claude-plugin", "marketplace.json"), { recursive: true });
+    const warnings: string[] = [];
+
+    expect(bundledModsSettings(broken, new Set(), (m) => warnings.push(m))).toEqual({});
+    expect(warnings[0]).toContain("could not load the mods bundled with overbridge");
+    expect(bundledModsSettings(join(tmp, "no-package"))).toEqual({});
+  });
+
+  test("workspace settings add them beside the overbridge plugins and the user's mods", () => {
+    const base = { extraKnownMarketplaces: { overbridge: { source: { source: "directory", path: "/pkg" } } }, enabledPlugins: { "overbridge@overbridge": true } };
+    const bundled = bundledModsSettings(shipped);
+    const merged = workspacePluginSettings(base, {}, bundled);
+
+    expect(merged.extraKnownMarketplaces?.[BUNDLED_MODS_MARKETPLACE]?.source.path).toBe(shipped);
+    expect(merged.enabledPlugins?.[`compact-work@${BUNDLED_MODS_MARKETPLACE}`]).toBe(true);
+    expect(merged.enabledPlugins?.["overbridge@overbridge"]).toBe(true);
+  });
+
+  test("ls lists them after the user's mods: valid, invalid, unlisted or overridden", () => {
+    const pkg = join(tmp, `pkg-${n}`, "mods");
+    makePlugin(join(pkg, "good"), "good", { version: "0.1.0" });
+    makePlugin(join(pkg, "broken"), "broken", { bad: true });
+    makePlugin(join(pkg, "unlisted"), "unlisted");
+    makePlugin(join(pkg, "mine"), "mine");
+    mkdirSync(join(pkg, ".claude-plugin"), { recursive: true });
+    const plugins = ["good", "broken", "mine"].map((p) => ({ name: p, source: `./${p}` }));
+    writeFileSync(join(pkg, ".claude-plugin", "marketplace.json"), JSON.stringify({ name: BUNDLED_MODS_MARKETPLACE, plugins }));
+    installMod(makePlugin(join(tmp, `mine-${n}`), "mine"), "my-own", deps);
+
+    expect(listModLines({ ...deps, bundled: pkg }).slice(1)).toEqual([
+      `broken\t-\tbundled ${join(pkg, "broken")}\tinvalid: plugin.json: name is invalid`,
+      `good\t0.1.0\tbundled ${join(pkg, "good")}\tvalid`,
+      `mine\t-\tbundled ${join(pkg, "mine")}\toverridden by your mod my-own`,
+      `unlisted\t-\tbundled ${join(pkg, "unlisted")}\tvalid, not loaded: this overbridge build's mods/.claude-plugin/marketplace.json does not list it`,
+    ]);
   });
 });

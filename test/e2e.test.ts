@@ -101,7 +101,8 @@ describe("workflow", () => {
     const marketplace = settings.extraKnownMarketplaces.overbridge.source;
     expect(marketplace.source).toBe("directory");
     expect(existsSync(join(marketplace.path, ".claude-plugin", "marketplace.json"))).toBe(true);
-    expect(settings.enabledPlugins).toEqual({ "overbridge@overbridge": true, "overbridge-review@overbridge": true });
+    expect(settings.enabledPlugins).toEqual({ "overbridge@overbridge": true, "overbridge-review@overbridge": true, "compact-work@overbridge-bundled-mods": true });
+    expect(settings.extraKnownMarketplaces["overbridge-bundled-mods"].source.path).toBe(join(marketplace.path, "mods"));
 
     for (const event of ["SessionStart", "UserPromptSubmit", "PostToolUse", "Notification", "PermissionRequest", "SubagentStart", "SubagentStop", "PreCompact", "Stop", "SessionEnd"]) {
       expect(settings.hooks[event][0].hooks[0].command).toMatch(/ hook$/);

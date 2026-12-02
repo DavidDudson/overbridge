@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { isJsonObject, isJsonString, type JsonValue } from "./json";
-import { modsSettings } from "./mods";
+import { bundledModsSettings, modsSettings, userModNames } from "./mods";
 import { packageRoot } from "./paths";
 import { log, run } from "./util";
 
@@ -66,16 +66,21 @@ export interface PluginSettings {
   enabledPlugins?: Record<string, boolean>;
 }
 
-/** The overbridge plugins plus the user's mods (`overbridge mods`): what a workspace Claude loads. */
-export function workspacePluginSettings(base: PluginSettings = pluginSettings(), mods: PluginSettings = modsSettings(undefined, log)): PluginSettings {
-  if (!mods.extraKnownMarketplaces) {
-    return base;
-  }
+const mergeSettings = (into: PluginSettings, add: PluginSettings): PluginSettings =>
+  add.extraKnownMarketplaces
+    ? {
+        extraKnownMarketplaces: { ...into.extraKnownMarketplaces, ...add.extraKnownMarketplaces },
+        enabledPlugins: { ...into.enabledPlugins, ...add.enabledPlugins },
+      }
+    : into;
 
-  return {
-    extraKnownMarketplaces: { ...base.extraKnownMarketplaces, ...mods.extraKnownMarketplaces },
-    enabledPlugins: { ...base.enabledPlugins, ...mods.enabledPlugins },
-  };
+/** The overbridge plugins, the user's mods (`overbridge mods`) and the mods bundled with overbridge: what a workspace Claude loads. */
+export function workspacePluginSettings(
+  base: PluginSettings = pluginSettings(),
+  mods: PluginSettings = modsSettings(undefined, log),
+  bundled: PluginSettings = bundledModsSettings(undefined, userModNames(mods), log),
+): PluginSettings {
+  return [mods, bundled].reduce(mergeSettings, base);
 }
 
 /** Marketplaces Claude knows, or none when `claude` is missing or the call fails: a probe never blocks a start. */

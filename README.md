@@ -364,7 +364,7 @@ workspace Claude loads each mod in it. The orchestration tabs load only the over
 ```sh
 overbridge mods install <git-url|path> [--name x]   # clone a git URL, or link a local folder
 overbridge mods update [name]                       # git pull --ff-only each cloned mod
-overbridge mods ls                                  # name, version, source, valid or not
+overbridge mods ls                                  # name, version, source, valid or not (bundled mods too)
 overbridge mods rm <name>                           # remove one
 ```
 
@@ -390,6 +390,12 @@ enables each mod it lists as `<name>@overbridge-mods`, in the same settings that
 reads a directory marketplace in place, so an edit to an installed linked mod applies after `/reload-plugins`, with
 no reinstall. A newly installed mod loads in each workspace Claude started after the install. A folder added to the mods folder by hand loads only after `overbridge mods update` adds it to the
 marketplace, and `ls` shows it as `not loaded` until then.
+
+Mods that ship with overbridge sit in the package's `mods/` folder, such as `compact-work`. A workspace Claude loads them in
+place from the installed package, as the `overbridge-bundled-mods` directory marketplace, so every upgrade brings their
+new versions and there is nothing to install. `ls` lists them after your own mods, with `bundled` and their path as the
+source. A mod you install with the same plugin name overrides the bundled one, so a linked checkout of it loads
+instead, never both.
 
 A mod's hooks run in every workspace, outside the workspace guard, so `install`, `update`, and `rm` refuse to run
 under Claude: when `CLAUDECODE` is set, or a `claude` process is above them. That includes a `!` command typed in
