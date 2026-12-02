@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Entry, entryLines, Lane, laneOf, queueRows, Section, sortEntries, stateText, WAITING_GLYPH, withWaitingGlyph } from "../src/sidebar";
+import { type Entry, entryLines, Lane, laneOf, Section, sortEntries, stateText, WAITING_GLYPH, withWaitingGlyph } from "../src/sidebar";
 import { clearTooling, isCheckCommand, markTooling, readTooling } from "../src/agent-state";
 import { recordHook } from "../src/agent-hook";
 import { AgentKind } from "../src/agent-kind";
@@ -46,11 +46,6 @@ describe("lanes", () => {
   test("a busy card running a non-check command says tooling", () => {
     expect(stateText(card("a", { state: "busy", tooling: true })).text).toStartWith("tooling");
     expect(stateText(card("a", { state: "busy" })).text).toStartWith("working");
-  });
-
-  test("the queue rows no longer list the command", () => {
-    const t = { pid: 1, ws: "w", repo: "r", command: "just test", queuedAtMs: 0, runPid: 9, runningSinceMs: 0 };
-    expect(plain(queueRows({ running: [t], waiting: [] }, 40, 5_000)).join("\n")).not.toContain("just test");
   });
 
   test("the tooling marker is set and cleared", () => {

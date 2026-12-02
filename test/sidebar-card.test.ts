@@ -5,11 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sidebarLayout } from "../src/config";
 import { reposFile } from "../src/paths";
-import { type Entry, EMPTY_PROMPT, prsOf, entryHeight, entryHeights, entryLines, FooterKind, legend, queueRows, renderSidebar, Section } from "../src/sidebar";
-import { COMPACT_BELOW, type CardView, contextLegend, detailRows, isCompact, needsAttention, promptWithHint, viewFor } from "../src/sidebar-card";
+import { type Entry, EMPTY_PROMPT, prsOf, entryHeight, entryHeights, entryLines, FooterKind, renderSidebar, Section } from "../src/sidebar";
+import { COMPACT_BELOW, type CardView, detailRows, isCompact, needsAttention, promptWithHint, viewFor } from "../src/sidebar-card";
 import { parseToolCalls, recentToolCalls } from "../src/history-tail";
 import type { Limits } from "../src/limits";
-import { fit, textWidth } from "../src/term";
+import { textWidth } from "../src/term";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const entry = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "🔄", label: tab, ...over });
@@ -91,23 +91,11 @@ describe("expanded card", () => {
   });
 });
 
-describe("context legend", () => {
-  const base = legend(3);
-  test("changes with the selected card", () => {
-    expect(contextLegend(entry("a"), base, false)).toEndWith("␣ more");
-    expect(contextLegend(entry("a", { error: "x" }), base, false)).toStartWith("⚠ cleanup failed");
-    expect(contextLegend(entry("a", { prs: [{ number: 1, status: "mergeable" }] }), base, false)).toStartWith("✓ mergeable");
-    expect(contextLegend(entry("a"), base, true)).toStartWith("␣ close");
-    expect(contextLegend(undefined, base, false)).toBe(base);
-    expect(plain(renderSidebar([entry("a")], 0, 0, 20, 40, undefined, 0, "", [], undefined, "1").at(-3)!)).toContain("1…");
-    expect(plain(renderSidebar([entry("a")], 0, 0, 20, 40, undefined, 0, "", [], undefined, "1").at(-3)!)).not.toContain("more");
-  });
-
-  test.each([["fault", "fault"], ["error", "cleanup failed"], ["blocked", "blocked"], ["unsaved", "unsaved"]] as const)("a card with %s says %s, and keeps its status row when compact", (flag, word) => {
+describe("attention and prompt hints", () => {
+  test.each(["fault", "error", "blocked", "unsaved"] as const)("a card with %s keeps its status row when compact", (flag) => {
     const over: Partial<Entry> = flag === "fault" ? { fault: "x" } : flag === "error" ? { error: "x" } : flag === "blocked" ? { blocked: "merged-unsaved" } : { unsaved: true };
     const e = entry("a", over);
     expect(needsAttention(e)).toBe(true);
-    expect(contextLegend(e, base, false)).toStartWith(`⚠ ${word}`);
     expect(entryHeight(e, 0, 30, { compact: true })).toBe(2);
   });
 
@@ -203,8 +191,6 @@ describe("no row spills past the pane", () => {
   ];
 
   const limits: Limits = { at: 1, fiveHour: { pct: 91, resetsAt: 9e9 }, weekly: { pct: 40, resetsAt: 9e9 } };
-  const queueText = ["▶ ws 12s npm run a-very-long-command-line-indeed", "⧗ 3 waiting: aaaa bbbb cccc"];
-  const queueFor = (width: number) => queueText.map((q) => fit(q, width - 4));
 
   const footers = [
     undefined,
@@ -224,7 +210,7 @@ describe("no row spills past the pane", () => {
             if (expanded) view.expanded = { tab: list[current]!.tab, now: 10_000, toolCalls: [{ label: "Bash:typecheck", at: 1000 }, { label: "mcp__server__a_long_tool_name", at: 2000 }] };
 
             for (const footer of footers) {
-              const rows = renderSidebar(list, current, 0, 30, width, limits, 5e8, "v1.2.3-a-long-version", queueFor(width), footer, "", view);
+              const rows = renderSidebar(list, current, 0, 30, width, limits, 5e8, "v1.2.3-a-long-version", footer, view);
               expect(rows).toHaveLength(30);
 
               for (const r of rows) expect(textWidth(plain(r))).toBe(width);

@@ -4,7 +4,6 @@ import { defaultWatchConfig, type WatchConfig } from "../src/project-config";
 import type { PrRow } from "../src/pr-rows";
 import type { State, WatchEntry, WorkspaceState } from "../src/state";
 import {
-  dormantEntries,
   enrollEntry,
   idleExpired,
   markFired,
@@ -143,7 +142,7 @@ describe("rules", () => {
     expect(enrollEntry(entryFor({ noticedAt: T2, turnStartedAt: T2 }), fresh, T2, T1)).toMatchObject({ turnStartedAt: T2 });
   });
 
-  test("a workspace on the watched branch is watching; a gone one is dormant", () => {
+  test("only a workspace on the watched branch is watching", () => {
     const live = entryFor();
     const gone = entryFor({ ws: "ws2", pr: 8 });
     const moved = entryFor({ ws: "ws3", pr: 9 });
@@ -154,7 +153,6 @@ describe("rules", () => {
     };
 
     expect([...watchedWorkspaces(state)]).toEqual(["ws1"]);
-    expect(dormantEntries(state).map((e) => e.ws)).toEqual(["ws2"]);
   });
 });
 

@@ -8,7 +8,7 @@ import { Motion, sidebarMotion, sidebarWidth } from "../src/config";
 import { animate, BUSY_FRAMES, busyFrame, FRAME_MS } from "../src/sidebar-motion";
 import { SIDEBAR_WIDTH } from "../src/layout";
 import { metaDir, reposFile } from "../src/paths";
-import { BusyVerb, bodyRowsFor, KILL_KEY, killStep, KillStepKind, clampScroll, commitDigit, EMPTY_PROMPT, type Entry, entryAt, entryHeight, entryLines, type Footer, FooterKind, footerRow, footerRows, legendRows, legend, LEGEND_FOOTER, parseStart, pinnedCount, pinnedRowsFor, promptInput, queueRows, PromptStepKind, renderSidebar, runFreeze, runStart, scrollFor, Section, sidebarLabel, StartPlanKind, clickTab, stepFor, stripConventional, switchTab, targetFor, travelTab, visitTab, wrapText } from "../src/sidebar";
+import { BusyVerb, bodyRowsFor, KILL_KEY, killStep, KillStepKind, clampScroll, commitDigit, EMPTY_PROMPT, type Entry, entryAt, entryHeight, entryLines, type Footer, FooterKind, footerRow, footerRows, IDLE_FOOTER, parseStart, pinnedCount, pinnedRowsFor, promptInput, PromptStepKind, renderSidebar, runFreeze, runStart, scrollFor, Section, sidebarLabel, StartPlanKind, clickTab, stepFor, stripConventional, switchTab, targetFor, travelTab, visitTab, wrapText } from "../src/sidebar";
 import { readHistory, Travel, writeHistory } from "../src/sidebar-history";
 import type { Finished } from "../src/child";
 import { type Input, textWidth } from "../src/term";
@@ -101,7 +101,7 @@ describe("orchestration frame", () => {
   test("a click picks a pinned card, or a workspace card through the offset; borders pick nothing", () => {
     const h = Array(withRoot.length).fill(2);
     const rows = bodyRowsFor(20, pinnedRowsFor(h, 1));
-    expect(rows).toBe(9);
+    expect(rows).toBe(11);
     const click = (row: number, current = 3) => targetFor({ kind: "click", col: 3, row }, current, 2, h, rows, 1);
     expect(click(0)).toBeUndefined();
     expect(click(1)).toBe(0);
@@ -237,47 +237,6 @@ describe("commitDigit", () => {
     expect(commitDigit("1", list, "w3", "w5")).toBeUndefined();
     expect(commitDigit("1", list, "w3", undefined)).toBeUndefined();
     expect(commitDigit("", list, "w3", "w3")).toBeUndefined();
-  });
-});
-
-describe("legend rows", () => {
-  test("splits on whole items, keeping every key readable in two rows", () => {
-    const [a, b] = legendRows(legend(14), 36);
-
-    expect(a.length).toBeLessThanOrEqual(36);
-    expect(b.length).toBeLessThanOrEqual(36);
-    expect(`${a.trimEnd()}  ${b.trimEnd()}`).toBe(legend(14));
-  });
-
-  test("an item that exactly fills the row stays on it", () => {
-    expect(legendRows("aaaa  bbbb  cc", 10)[0].trimEnd()).toBe("aaaa  bbbb");
-    expect(legendRows("aaaa  bbbb  cc", 9)[0].trimEnd()).toBe("aaaa");
-  });
-
-  test("a wide pane keeps all on the first row", () => {
-    expect(legendRows(legend(3), 200)[1].trim()).toBe("");
-  });
-
-  test("a non-legend footer takes the first row and leaves the second blank", () => {
-    const rows = footerRows({ kind: FooterKind.Busy, id: "79" }, 20);
-
-    expect(rows[0].replace(/\x1b\[[0-9;]*m/g, "").trimEnd()).toBe("starting 79…");
-    expect(rows[1].trim()).toBe("");
-  });
-});
-
-describe("legend", () => {
-  test("shows the range the digits reach", () => {
-    expect(legend(14)).toStartWith("1-14 go");
-    expect(legend(1)).toStartWith("1 go");
-    expect(legend(0)).toStartWith("←→");
-  });
-
-  test("shows the held digit while it waits", () => {
-    expect(legend(14, "1")).toBe("1…");
-    const rows = renderSidebar(list, 0, 0, 20, 40, undefined, 0, "", [], LEGEND_FOOTER, "1");
-    expect(rows.join("\n")).toContain("1…");
-    expect(renderSidebar(list, 0, 0, 20, 40, undefined, 0).join("\n")).toContain("1-12 go");
   });
 });
 
@@ -495,10 +454,20 @@ describe("new workspace prompt", () => {
       return step.prompt;
     }, start);
 
-  test("the legend names the n key and shows in the footer by default", () => {
-    expect(legend(12)).toContain("n new ws");
-    const rows = renderSidebar(list, 0, 0, 20, 60, undefined, 0);
-    expect(strip(rows.at(-3)!) + strip(rows.at(-2)!)).toContain("n new ws");
+  test("an idle footer takes no row: only the two limit rows sit above the bottom border", () => {
+    const rows = renderSidebar(list, 0, 0, 20, 60, undefined, 0).map(strip);
+    expect(rows.at(-3)).toContain("Hourly");
+    expect(rows.at(-2)).toContain("Weekly");
+    expect(rows).toHaveLength(20);
+  });
+
+  test("a prompt takes one row under the limits and the frame keeps its height", () => {
+    const rows = renderSidebar(list, 0, 0, 20, 60, undefined, 0, "", EMPTY_PROMPT).map(strip);
+    expect(rows.at(-3)).toContain("Weekly");
+    expect(rows.at(-2)).toContain("new ws: █");
+    expect(rows).toHaveLength(20);
+    expect(footerRows(IDLE_FOOTER, 20)).toEqual([]);
+    expect(bodyRowsFor(20, 0, footerRows(EMPTY_PROMPT, 60).length)).toBe(bodyRowsFor(20) - 1);
   });
 
   test("printable keys type, including sidebar keys; backspace deletes one character", () => {
@@ -569,16 +538,12 @@ describe("killStep", () => {
   test("an orchestration tab is refused, armed or not", () => {
     expect(killStep("@root", 1_000, 1_500)).toEqual({ kind: KillStepKind.Refuse, message: "@root is an orchestration tab; only a workspace can be killed" });
   });
-
-  test("the legend names the key", () => {
-    expect(legend(3)).toContain(`${KILL_KEY} kill`);
-  });
 });
 
 describe("runFreeze", () => {
-  test("runs overbridge icebox on the workspace and returns to the legend on success", async () => {
+  test("runs overbridge icebox on the workspace and returns to idle on success", async () => {
     const calls: string[][] = [];
-    expect(await runFreeze("w1", async (cmd) => (calls.push(cmd), { code: 0, stderr: "" }))).toEqual({ kind: FooterKind.Legend });
+    expect(await runFreeze("w1", async (cmd) => (calls.push(cmd), { code: 0, stderr: "" }))).toEqual(IDLE_FOOTER);
     expect(calls[0]!.slice(-2)).toEqual(["icebox", "w1"]);
   });
 
@@ -595,8 +560,7 @@ describe("runFreeze", () => {
     expect(footer).toEqual({ kind: FooterKind.Error, message: "could not run overbridge icebox: ENOENT" });
   });
 
-  test("the legend names the key and the busy footer says what runs", () => {
-    expect(legend(3)).toContain("z freeze");
+  test("the busy footer says what runs", () => {
     expect(footerRow({ kind: FooterKind.Busy, id: "w1", verb: BusyVerb.Freezing }, 20).replace(/[[0-9;]*m/g, "").trimEnd()).toBe("freezing w1…");
   });
 });
@@ -608,9 +572,9 @@ describe("runStart", () => {
     return { calls, spawn: async (cmd: string[]) => (calls.push(cmd), result) };
   };
 
-  test("runs overbridge start with the repo and id, and returns to the legend on success", async () => {
+  test("runs overbridge start with the repo and id, and returns to idle on success", async () => {
     const s = spawner({ code: 0, stderr: "ENG-1 already exists; switching to it\n" });
-    expect(await runStart("web-monorepo", "ENG-1", s.spawn)).toEqual({ kind: FooterKind.Legend });
+    expect(await runStart("web-monorepo", "ENG-1", s.spawn)).toEqual(IDLE_FOOTER);
     expect(s.calls[0]!.slice(-3)).toEqual(["start", "web-monorepo", "ENG-1"]);
   });
 
@@ -629,38 +593,6 @@ describe("runStart", () => {
     });
 
     expect(footer).toEqual({ kind: FooterKind.Error, message: "could not run overbridge start: ENOENT" });
-  });
-});
-
-describe("check queue rows", () => {
-  const plain = (rows: string[]) => rows.map((r) => r.replace(/\x1b\[[0-9;]*m/g, "").trimEnd());
-  const t = (ws: string, extra = {}) => ({ pid: 1, ws, repo: "app", command: "just test", queuedAtMs: 0, ...extra });
-
-  test("nothing when the queue is empty", () => {
-    expect(queueRows({ running: [], waiting: [] }, 30, 0)).toEqual([]);
-    expect(plain(queueRows({ running: [t("67", { runPid: 9, runningSinceMs: 0 })], waiting: [t("68"), t("68")] }, 60, 5_000, new Map([["67", 40_000], ["68", 100_000]])))).toEqual(["checks: 1 running · 2 waiting", "▶ 67 5s ~40s", "⧗ 68 ~1m40s"]);
-  });
-
-  test("the running command with its time, then who waits", () => {
-    const rows = queueRows({ running: [t("67", { runPid: 9, runningSinceMs: 0 })], waiting: [t("68"), t("70")] }, 40, 83_000);
-    expect(plain(rows)).toEqual(["checks: 1 running · 2 waiting", "▶ 67 1m23s", "⧗ 68 70"]);
-  });
-
-  test("only waiting checks still get the summary", () => {
-    expect(plain(queueRows({ running: [], waiting: [t("68")] }, 40, 0))).toEqual(["checks: 0 running · 1 waiting", "⧗ 68"]);
-  });
-
-  test("a row for each running command", () => {
-    const running = [t("67", { runPid: 9, runningSinceMs: 0 }), t("68", { runPid: 10, runningSinceMs: 60_000, command: "just lint" })];
-    expect(plain(queueRows({ running, waiting: [t("70")] }, 40, 83_000))).toEqual(["checks: 2 running · 1 waiting", "▶ 67 1m23s", "▶ 68 23s", "⧗ 70"]);
-  });
-
-  test("the rows take space from the list, so the frame keeps its height", () => {
-    const queue = queueRows({ running: [t("67", { runPid: 9, runningSinceMs: 0 })], waiting: [t("68")] }, 26, 5_000);
-    const rows = renderSidebar(list, 0, 0, 20, 30, undefined, 0, "", queue);
-    expect(rows).toHaveLength(20);
-    expect(rows.join("\n")).toContain("▶ 67 5s");
-    expect(rows.findIndex((r) => r.includes("▶"))).toBeGreaterThan(rows.findIndex((r) => r.includes("├")));
   });
 });
 

@@ -98,8 +98,7 @@ or it has no commits to raise one for. Otherwise the card shows ✋ `stopped · 
 **Watching.** A finished workspace with one claimed branch and its PR open is watched. `ship-pr` ends its run once a
 single PR is open and the bot reviews are requested, and leaves CI to the watch. The card moves under a 👁 Watching
 header at the end of the sidebar list. Once its agent has been at rest for `watch.idle-minutes`, 10 by default, the
-workspace is removed, worktree and claim included, unless its tab is in view. The PR stays watched, and a dim
-`👁 <name> #<pr> watching` row under the divider lists it. Every minute, one sidebar runs `overbridge watch tick`. It
+workspace is removed, worktree and claim included, unless its tab is in view. The PR stays watched. Every minute, one sidebar runs `overbridge watch tick`. It
 refreshes the @prs list and fires a trigger for each watched PR where:
 
 - a bot account matching `watch.bots` reviewed or commented after the agent's last turn began. The CodeRabbit, Copilot,
@@ -120,8 +119,8 @@ watched again, and a stack's layers are never watched.
 **Icebox.** `overbridge icebox <name>` pauses a workspace you will not touch for a while, such as one holding a
 draft PR. It refuses while any repo has uncommitted or unpushed work. Otherwise it stops the workspace's apps and
 queued checks, writes a handoff to `<ws>/.overbridge/handoffs/` (reason `icebox`), closes its tab and marks it
-iceboxed. Claims and worktrees stay, so nothing else can take its branch or PR. The sidebar lists it as a dim
-`❄ <name> iceboxed` row, `status` marks it `iceboxed`, and `up`/`layout` leave it out. `z` in a workspace's sidebar
+iceboxed. Claims and worktrees stay, so nothing else can take its branch or PR. It has no sidebar card,
+`status` marks it `iceboxed`, and `up`/`layout` leave it out. `z` in a workspace's sidebar
 iceboxes that workspace; a refusal (unsaved work) shows in the sidebar footer. The `@frozen` orchestration tab
 (`overbridge frozen`) lists every iceboxed workspace with its age and claims; `z` there thaws the selected one. Its
 sidebar card shows the count and a 🧊 per iceboxed workspace.
@@ -145,7 +144,7 @@ marked `when: feature-branch` are not offered. `q` closes the pane.
 Nothing is reclaimed unless you ask. `icebox <name> --prune` deletes the paths listed in the repo's
 `icebox.prune` (`node_modules`, `target`) once the workspace is marked iceboxed, skipping anything git does not ignore,
 anything it tracks, and anything that leaves the repo through a symlink. `.git` and `.claude` are never valid paths. `icebox <name> --drop-worktree` removes the worktrees, keeping every claimed branch, so the
-workspace folder is empty (the name stays reserved by its claims) and the sidebar row reads `❄ <name> iceboxed · dropped`. `thaw` recreates each worktree
+workspace folder is empty (the name stays reserved by its claims). `thaw` recreates each worktree
 on its claimed branch under the same workspace name; it refuses, leaving the workspace iceboxed, when a folder is in
 the way or git cannot check the branch out. It refuses up front when a worktree holds ignored files (a `.env`) that
 `--prune` would not delete, since git does not count them as unsaved work. Both flags can be combined.
@@ -189,10 +188,7 @@ model, and `overbridge model <name>` with no model prints the one its agent star
 orchestrator for any workspace, a workspace's agent for its own. A later `relaunch` replaces every setting, the model
 included.
 
-**Seeing what was removed.** The bottom of the sidebar shows `🧹 next check 42s`, a countdown to the next merged-PR check.
-Below it, a yellow `🧹 removing <title>` row shows a removal in progress and a grey `🧹 removed <title>` row one that finished;
-a failed one shows red as `✗ failed <title>`. Finished rows stay until the next check, then drop off. The sidebar shows at most
-three removal rows, and `state.json` keeps the last 20 under `cleanups`.
+**Seeing what was removed.** `state.json` keeps the last 20 removals under `cleanups`, each with its outcome and cause.
 
 **What the merged-PR check leaves behind.** `overbridge cleanup` reports on every workspace the check does not remove, and
 on orphans: workspace folders under the root that `overbridge status` does not list. It removes nothing. Each one gets a
@@ -702,7 +698,7 @@ The `@checks` orchestration tab (`overbridge checks`) lists the queue: running c
 the order they will start. Its sidebar card shows the count and one icon per check: 🔄 running, then ⏳ waiting.
 `j`/`k` select a check, `K`/`J` move a waiting one up or down, `T` moves it to the top
 and `B` to the bottom. `d` then `y` kills the selected check, running or waiting: its `overbridge check` exits
-with 143 and the run is recorded as killed. Each row shows `est`, the median of the last 20 runs of exactly that command in the repo, and `eta`: when a waiting check should start, or how long a running one has left. The bottom border shows when the queue should be clear, and the sidebar shows when each workspace's checks should be done. A waiting `overbridge check` prints its estimated start and run time too. A command that has never finished in the repo has no estimate (`?`), and nothing that waits behind it gets a start, clear or done time. Run times live in `.overbridge/check-estimates.json`, built from the last week of history the first time the tab opens. `v` switches to the checks that finished in the last 24 hours, newest
+with 143 and the run is recorded as killed. Each row shows `est`, the median of the last 20 runs of exactly that command in the repo, and `eta`: when a waiting check should start, or how long a running one has left. The bottom border shows when the queue should be clear. A waiting `overbridge check` prints its estimated start and run time too. A command that has never finished in the repo has no estimate (`?`), and nothing that waits behind it gets a start, clear or done time. Run times live in `.overbridge/check-estimates.json`, built from the last week of history the first time the tab opens. `v` switches to the checks that finished in the last 24 hours, newest
 first, with each one's result, queue wait and run time, and the totals in the bottom border. A move is saved in `.overbridge/check-queue/order.state` and lasts until the check leaves the
 queue. A running check never moves. A low class can wait behind a stream of higher ones until `wait-seconds` runs
 out, so move it up if it has to run.
@@ -1115,12 +1111,11 @@ and the orchestrator's `revisit` skill uses it to ask each one's Claude whether 
 Up/Down or `j`/`k` step to the neighbouring tab, a click picks a row and focuses its Claude pane, and a tab's number jumps to it.
 A digit that could start a two-digit number waits 0.6 s for a second one, so with 14 tabs `1` then `2`
 goes to tab 12 and `1` alone goes to tab 1. If you leave the tab some other way while a digit waits, the digit is dropped.
-The legend shows the range the digits reach, such as `1-14`.
 Left/Right or `h`/`l` go back and forward through the tabs visited from the sidebar, like a browser.
 Every tab's sidebar shares one history per tmux session (`<meta>/sidebar-history/<session>.json`),
 tabs closed since are skipped, and a failed switch leaves it as it was. Switches made outside the sidebar
 (tmux keys, `overbridge next`, `overbridge go`) are not recorded.
-`p` jumps to the `@perf` tab (also `overbridge go perf`, or its number), where the legend lists it.
+`p` jumps to the `@perf` tab (also `overbridge go perf`, or its number).
 
 **Agent gate.** Claude's `Agent` tool runs a hook, `overbridge agent-gate`, that paces subagents across every workspace.
 A mob review in each of several workspaces would otherwise start a dozen subagents at once. A new subagent waits while
@@ -1292,17 +1287,17 @@ A narrow pane (under 36 columns) under `auto`, or `layout = "compact"`, draws co
 status row (a card that needs attention, such as a failed cleanup, keeps it). `wide` always draws the full card.
 
 Space expands this tab's card: the whole title, its PR numbers, the CI state and the last three tool calls (read from
-the end of the history file, only while expanded). Space again collapses it. The key legend follows the selected card: it
-adds `⚠ blocked` (or `fault`, `unsaved`, `cleanup failed`) or `✓ mergeable` where they apply, and the new-workspace prompt shows its keys when there is room.
+the end of the history file, only while expanded). Space again collapses it.
 
-`n` opens a one-line prompt at the foot of the sidebar. Type `<repo> <id>`, such as `overbridge 79` or
+`n` opens a one-line prompt at the foot of the sidebar, with its keys shown when there is room. Type `<repo> <id>`, such as `overbridge 79` or
 `web-monorepo ENG-123`. If the tab's workspace holds one repo, the id alone is enough; otherwise the prompt asks for
 the repo next. Enter runs `overbridge start`, which opens the item's workspace in a new background tab, or switches to its tab if
 it already has one. Esc cancels. While the prompt is open, every key goes into it. If the start fails (unknown repo,
 item not found, or a refused claim), the footer shows the error until you press another key.
 
 At the foot sit Claude's usage limits (Hourly = 5-hour window, Weekly), coloured green, yellow or red by
-projected usage at reset, and a key legend. Claude's statusline script writes them to
+projected usage at reset, and nothing else. A prompt, a running start or freeze, or an error takes one row below them
+while it lasts. Claude's statusline script writes them to
 `<meta>/limits.json` as `{"at": <ms>, "fiveHour": {"pct", "resetsAt"}, "weekly": {...}}` (`resetsAt` in epoch
 seconds); unknown or over six hours old shows `–`.
 

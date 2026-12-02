@@ -8,7 +8,7 @@ import { handoffStamp, HandoffReason, renderHandoff } from "../src/handoff";
 import { tmuxMux } from "../src/mux";
 import { icebox, type IceboxDeps, prunable, thaw } from "../src/icebox";
 import { THAW_PROMPT, thawFirstMessage } from "../src/handoff";
-import { entries, icedRows } from "../src/sidebar";
+import { entries } from "../src/sidebar";
 import { isJsonObject, parseJson } from "../src/json";
 import { isIceboxed, readState, withState } from "../src/state";
 import { workspaceTabSpec } from "../src/layout";
@@ -137,9 +137,8 @@ describe("icebox and thaw", () => {
     await expect(icebox("calm", {}, fakeDeps("").deps)).rejects.toThrow("already iceboxed");
   });
 
-  test("an iceboxed workspace has no sidebar card, only a row, and shows in status --json", () => {
+  test("an iceboxed workspace has no sidebar card and shows in status --json", () => {
     expect(entries([]).map((e) => e.tab)).not.toContain("calm");
-    expect(icedRows(readState(), 40).join("\n")).toContain("calm");
     const parsed = parseJson(ob(["status", "--all", "--json"]));
     const rows = Array.isArray(parsed) ? parsed.filter(isJsonObject) : [];
     expect(rows.find((r) => r.ws === "calm")?.iceboxed).toBe(true);
@@ -229,7 +228,6 @@ describe("opt-in reclaim", () => {
     const w = readState().workspaces.drop!;
     expect(w.iceboxed?.dropped).toEqual([{ repo: "app", branch: "feat/drop" }]);
     expect(w.repos.app?.branch).toBe("feat/drop");
-    expect(icedRows(readState(), 40).join("\n")).toContain("drop iceboxed · dropped");
     const opened: string[] = [];
     thaw("drop", {}, { open: (ws) => void opened.push(ws) });
     expect(sh(["git", "branch", "--show-current"], wt)).toBe("feat/drop");

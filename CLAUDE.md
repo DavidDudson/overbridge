@@ -52,7 +52,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   `priority-rules`; classes are the root-only `priority-classes`, `src/check-priority.ts`), recorded in the ticket when
   queued, then queue time, unless `order.state` (written only by the `@checks` tab, `src/checks.ts` pure rows/render +
   `src/checks-run.ts` pane) holds an override key. The tab kills a check with `stopTicket` (the owner kills the group, records the run as killed and keeps its ticket until the group is gone; `stopChecksFor` awaits that) and
-  its `v` view lists finished runs from history (`recentChecks`, `renderRecent`). The time limit (`timeout-seconds`) is read only from the root config (`resolveConfig` drops a repo file's value) and `--timeout-seconds` can only lower it (`timeoutRefusal`); `timedOutMessage` tells the agent to split the work. `src/check-estimate.ts` keeps the last run times per repo and command (`<meta>/check-estimates.json`, written as each run ends) and simulates the queue into ETAs (`queueEtas`) for the tab, the sidebar and the wait message. A ticket with no `rank` is from an older build: `comparatorFor`
+  its `v` view lists finished runs from history (`recentChecks`, `renderRecent`). The time limit (`timeout-seconds`) is read only from the root config (`resolveConfig` drops a repo file's value) and `--timeout-seconds` can only lower it (`timeoutRefusal`); `timedOutMessage` tells the agent to split the work. `src/check-estimate.ts` keeps the last run times per repo and command (`<meta>/check-estimates.json`, written as each run ends) and simulates the queue into ETAs (`queueEtas`) for the tab and the wait message. A ticket with no `rank` is from an older build: `comparatorFor`
   then sorts everyone by time, as that build does. The caps in `gateFor` count every running ticket, not only those
   ahead. `refreshTop` stores the workspace class in `TopCache.priority`/`priorityIcon` for the sidebar card.
 - `src/check-scope.ts` is the pure refusal rules `check()` runs before queueing (`scopeRefusal`, `invocations`, which unwraps
@@ -122,8 +122,8 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   When GraphQL could not read a claimed PR (rate limited, or `gh` paused), `refreshTop` asks REST (`restMergedHeads` in `src/merge-rest.ts`),
   whose budget is separate, at most every `REST_MERGE_CHECK_MS`; a failed REST read leaves `merged` unset. The gate skips it only when REST is limited too (`RateGate.restMessage`).
   The sidebar starts the sweep; `claimSweep` (`src/sweep-trigger.ts`) lets one sidebar run it per `MERGE_SWEEP_MS`.
-  Every removal is visible: `beginRemoval` stores its `CleanupCause` in `removing`, `finishRemoval` appends the outcome to
-  `State.cleanups` (`src/cleanup-log.ts`), and the sidebar shows a countdown to the next sweep, the removals in flight and those finished since the last sweep (`cleanupRows`).
+  Every removal is recorded: `beginRemoval` stores its `CleanupCause` in `removing`, `finishRemoval` appends the outcome to
+  `State.cleanups` (`src/cleanup-log.ts`).
 - GitHub rate limit: every steady `gh` read is sized for 20+ sessions on one 5,000-point GraphQL budget.
   The `@prs`/`@reviews` lists (`src/prlist-refresh.ts`) run a one-point probe first (`src/prlist-probe.ts`) and read in full,
   sized to the probe's count, only when it changed or the rows are `FULL_MAX_AGE_MS` old; the panes refresh through the
@@ -151,7 +151,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
 - `src/icebox.ts` is `overbridge icebox`/`thaw`: a paused workspace keeps its claims and worktrees, has `iceboxed` in state and no
   tab. `icebox` refuses on `unsavedRepos`, stops apps (`stopApps`) and checks (`stopChecksFor`), writes a handoff (`src/handoff.ts`)
   and closes the tab last (`leaveTab`); `thaw` reopens it with `--continue` and `/read-handoff`. `entries()` leaves iceboxed
-  workspaces out (they have no tab, so no digit; the sidebar lists them under `icedRows`), and `workspaceNames()` skips them for
+  workspaces out (they have no tab, so no digit), and `workspaceNames()` skips them for
   `up`/`layout`. Any new code that lists workspaces for tabs must skip `isIceboxed`.
   `z` in a sidebar runs `icebox` on its own workspace in a child (`runFreeze`); the `@frozen` tab (`src/frozen.ts` pure rows and
   render, `src/frozen-run.ts` pane) lists iceboxed workspaces from state and `z` runs `thaw` in a child (`runThaw`).

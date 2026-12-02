@@ -24,9 +24,6 @@ export interface CardView {
 /** The card's extra lines hold something to act on, so even a compact card keeps its status row. */
 export const needsAttention = (e: Entry): boolean => Boolean(e.fault || e.error || e.blocked || e.unsaved);
 
-/** What needs attention on `e`, in a word. */
-const attentionWord = (e: Entry): string => (e.fault ? "fault" : e.error ? "cleanup failed" : e.blocked ? "blocked" : "unsaved");
-
 /** Which optional rows `e`'s card shows under `view`. */
 export interface CardPlan {
   status: boolean;
@@ -72,17 +69,6 @@ const ago = (ms: number): string => {
 
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`;
 };
-
-/** The legend row for the selected entry: what it can do now, then the usual keys. `base` is the plain legend, which alone shows while a digit is held. */
-export function contextLegend(e: Entry | undefined, base: string, expanded: boolean): string {
-  if (expanded) return `␣ close  ${base}`;
-
-  if (e && needsAttention(e)) return `⚠ ${attentionWord(e)}  ${base}`;
-
-  if (e?.prs?.some((p) => p.status === "mergeable")) return `✓ mergeable  ${base}`;
-
-  return e ? `${base}  ␣ more` : base;
-}
 
 const PROMPT_HINT = "⏎ go  esc cancel";
 

@@ -171,9 +171,3 @@ export const markFailed = (entry: WatchEntry, failure: string, nowIso: string): 
 /** Whether a tick that started at `startedMs` may watch an agent that stopped at `stoppedMs`: only stops after the watch first ran count. */
 export const stoppedSinceWatch = (stoppedMs: number | undefined, watchSinceMs: number | undefined): boolean =>
   stoppedMs !== undefined && watchSinceMs !== undefined && stoppedMs >= watchSinceMs;
-
-/** The entries whose workspace is gone: the sidebar's rows under the divider. */
-export const dormantEntries = (state: Pick<State, "watching" | "workspaces">): WatchEntry[] =>
-  Object.values(state.watching ?? {})
-    .filter((e) => state.workspaces[e.ws] === undefined)
-    .toSorted((a, b) => a.ws.localeCompare(b.ws));

@@ -1,6 +1,6 @@
 import { Outcome, outcomeOf, type QueueView, type Ticket, ticketKey, ticketName } from "./check-queue";
 import { type Move, movedIndex, type QueueOverrides, spreadKeys } from "./check-priority";
-import { type EstimateStore, type Eta, etaSlots, formatDuration, lastDoneMs, queueEtas, workspaceDone } from "./check-estimate";
+import { type EstimateStore, type Eta, etaSlots, formatDuration, lastDoneMs, queueEtas } from "./check-estimate";
 import type { CheckRecord, HistoryStore } from "./history";
 import { type BadgeIcon, badgeFromIcons, type TabBadge } from "./tab-badge";
 import { Action, Keyset, legendOf } from "./keys";
@@ -78,20 +78,19 @@ export interface ChecksView {
   now: number;
 }
 
-/** The queue view's estimates: each ticket's ETA by `ticketName`, each workspace's done time, and when the queue should be empty. */
+/** The queue view's estimates: each ticket's ETA by `ticketName`, and when the queue should be empty. */
 export interface QueueEstimates {
   etas: ReadonlyMap<string, Eta>;
-  wsDoneMs: ReadonlyMap<string, number>;
   clearMs?: number;
 }
 
-const NO_ESTIMATES: QueueEstimates = { etas: new Map(), wsDoneMs: new Map() };
+const NO_ESTIMATES: QueueEstimates = { etas: new Map() };
 
 /** Estimates for a live queue from past run times; `maxParallel` caps the lanes when known. */
 export function queueEstimates(queue: QueueView, store: EstimateStore, now: number, maxParallel?: number): QueueEstimates {
   const etas = queueEtas(queue, store, etaSlots(queue.running.length, maxParallel), now, ticketName);
 
-  return { etas, wsDoneMs: workspaceDone(queue, etas, ticketName), clearMs: lastDoneMs([...etas.values()].map((eta) => eta.doneMs)) };
+  return { etas, clearMs: lastDoneMs([...etas.values()].map((eta) => eta.doneMs)) };
 }
 
 const EST_COLUMNS = 7;

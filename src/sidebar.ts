@@ -1,6 +1,6 @@
 import { Action, keyOf } from "./keys";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { readPhase } from "./task-status";
 import { type BarCell, barCells, barText, groupReached, type Progress, StageGroup, workspaceProgress } from "./progress";
 import { readLocalFacts } from "./progress-facts";
@@ -10,14 +10,12 @@ import { DiffSeed, ensureAgentPane, seedDiffPane } from "./agent-keep";
 import { iceboxHint } from "./icebox-suggest";
 import { type SidebarLayout, sidebarLayout } from "./config";
 import { prHealthInput, timeTint, titleTone } from "./card-look";
-import { type CardView, cardPlan, contextLegend, detailRows, isExpanded, promptWithHint, viewFor } from "./sidebar-card";
+import { type CardView, cardPlan, detailRows, isExpanded, promptWithHint, viewFor } from "./sidebar-card";
 import { recentToolCalls } from "./history-tail";
 import { createReaper, type ReapResult } from "./auto-remove";
 import { requireWs } from "./commands";
-import { formatDuration, readEstimates } from "./check-estimate";
-import { queueDir, type QueueView, readQueue, type Ticket } from "./check-queue";
-import { queueEstimates } from "./checks";
-import { CleanupCause, type CleanupInFlight, cleanupRecords, cleanupRows } from "./cleanup-log";
+import { type QueueView, readQueue } from "./check-queue";
+import { CleanupCause } from "./cleanup-log";
 import { Motion, sidebarMotion } from "./config";
 import { animate } from "./sidebar-motion";
 import { nextSort, SORT_LABEL, type SortMode, sortBy } from "./sort-mode";
@@ -37,13 +35,13 @@ import { serverOwnsSweep } from "./server-client";
 import { childError, type Finished, type Spawner, spawnAsync } from "./child";
 import { claimSweep, createSweepTrigger, startSweep } from "./sweep-trigger";
 import { createFinisher, Finish } from "./finish";
-import { dormantEntries, isResting, watchedWorkspaces } from "./watch";
+import { isResting, watchedWorkspaces } from "./watch";
 import { watchTurn } from "./watch-trigger";
 import { readPriorityReportCached } from "./cpu-priority";
 import { startPriorityPass } from "./cpu-priority-run";
 import { bold, boxBottom, boxDivider, boxRow, boxTop, type Color, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, type Input, inverse, LEAVE_SCREEN, stripControl, textWidth } from "./term";
 import { beginRemoval } from "./remove";
-import { cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCache, readTopCacheChecked, sidebarLabel, type PrStatus, type TopCache } from "./top";
+import { cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCacheChecked, type PrStatus, type TopCache } from "./top";
 import { defaultMux, type Mux } from "./mux";
 import { focusClaude, openArtifactsOverlay } from "./panes";
 import { currentTab, tabOrder } from "./tab";
@@ -75,17 +73,6 @@ export const NEXT_KEY = "a";
 
 /** How long a held digit waits for a second one before it goes to its one-digit tab. */
 export const DIGIT_MS = 600;
-
-/** The key legend: the tab numbers the digits reach for `count` tabs, or the digit held while one waits. */
-export function legend(count: number, pending = ""): string {
-  if (pending) {
-    return `${pending}…`;
-  }
-
-  const digits = count > 1 ? `1-${count} go  ` : count === 1 ? "1 go  " : "";
-
-  return `${digits}←→ back  ${NEXT_KEY} next  ${NEW_KEY} new ws  ${SORT_KEY} sort  ${FREEZE_KEY} freeze  ${KILL_KEY} kill  ${PERF_KEY} perf`;
-}
 
 /**
  * The vertical tab sidebar. Every tab runs its own copy, which marks its own tab as current.
@@ -129,7 +116,7 @@ export interface Entry {
   unsaved?: boolean;
   /** Stacked PRs of this workspace, bottom first, with the claimed one's number; one compact line each. */
   stacks?: { prs: number[]; current: number; reached?: Record<number, string> }[];
-  /** Its claimed PRs with their state, for the expanded card and the footer legend. */
+  /** Its claimed PRs with their state, for the expanded card. */
   prs?: { number: number; status: PrStatus }[];
   /** This entry could not be read: a bad cache or state record, or a reader that threw. Replaces the status line. */
   fault?: string;
@@ -454,10 +441,10 @@ export const pinnedRowsFor = (heights: number[], pinned: number) => (pinned ? 2 
 
 /**
  * Rows between the Workspaces frame's top border and its divider, for a pane `height` rows tall, after the
- * Orchestration frame and the status rows (cleanups, check queue) under the divider.
+ * Orchestration frame and the footer rows (a prompt, a busy note or an error) under the divider.
  */
-export const bodyRowsFor = (height: number, pinnedRows = 0, queueRowCount = 0) =>
-  Math.max(1, height - pinnedRows - CHROME_TOP - CHROME_BOTTOM - queueRowCount);
+export const bodyRowsFor = (height: number, pinnedRows = 0, footerRowCount = 0) =>
+  Math.max(1, height - pinnedRows - CHROME_TOP - CHROME_BOTTOM - footerRowCount);
 
 /** The scroll offset closest to `offset` that shows entry `selected`, given each entry's row `heights`. */
 export function scrollFor(selected: number, offset: number, heights: number[], rows: number): number {
@@ -480,9 +467,9 @@ export function clampScroll(offset: number, heights: number[], rows: number): nu
   return start;
 }
 
-/** Rows above the workspace list (top border) and below it (divider, two limit rows, two key legend rows, bottom border). */
+/** Rows above the workspace list (top border) and below it (divider, two limit rows, bottom border). */
 export const CHROME_TOP = 1;
-export const CHROME_BOTTOM = 6;
+export const CHROME_BOTTOM = 4;
 
 /** Longest a title may wrap to. */
 const MAX_TITLE_ROWS = 3;
@@ -827,81 +814,6 @@ export function entryLines(e: Entry, index: number, selected: boolean, inner: nu
   return e.stale ? lines.map(dim) : lines;
 }
 
-const elapsed = (sinceMs: number, now: number) => {
-  const secs = Math.max(0, Math.round((now - sinceMs) / 1000));
-
-  return secs < 60 ? `${secs}s` : `${Math.floor(secs / 60)}m${String(secs % 60).padStart(2, "0")}s`;
-};
-
-/** The live queue's rows, each workspace with when its checks should be done; none when the queue could not be read. */
-function checkQueueRows(queue: QueueView | undefined, inner: number): string[] {
-  if (!queue) {
-    return [];
-  }
-
-  const now = Date.now();
-
-  return queueRows(queue, inner, now, queueEstimates(queue, readEstimates(dirname(queueDir())), now).wsDoneMs);
-}
-
-/** The check queue under the divider: how many run and wait, a row per running command, then who waits; none when it is empty. */
-export function queueRows(queue: { running: Ticket[]; waiting: Ticket[] }, inner: number, now = Date.now(), wsDoneMs: ReadonlyMap<string, number> = new Map()): string[] {
-  const done = (ws: string) => {
-    const ms = wsDoneMs.get(ws);
-
-    return ms === undefined ? "" : ` ~${formatDuration(ms)}`;
-  };
-
-  const running = queue.running.map((t) => colorize(fit(`▶ ${t.ws} ${elapsed(t.runningSinceMs ?? now, now)}${done(t.ws)}`, inner), "blue"));
-  const waitingWs = [...new Set(queue.waiting.map((t) => t.ws))];
-  const waiting = queue.waiting.length ? [dim(fit(`⧗ ${waitingWs.map((ws) => `${ws}${done(ws)}`).join(" ")}`, inner))] : [];
-
-  if (!running.length && !waiting.length) {
-    return [];
-  }
-
-  const summary = fit(`checks: ${queue.running.length} running · ${queue.waiting.length} waiting`, inner);
-
-  return [summary, ...running, ...waiting];
-}
-
-/** ` · dropped` when an iceboxed workspace gave back its worktrees. */
-const droppedLabel = (w: WorkspaceState): string => (w.iceboxed?.dropped?.length ? " · dropped" : "");
-
-/** Iceboxed workspaces, one dim row each under the divider; they have no tab, so no card and no digit. */
-export function icedRows(state: State, inner: number): string[] {
-  const workspaces = state.workspaces;
-
-  return Object.keys(workspaces)
-    .filter((ws) => isIced(workspaces, ws))
-    .sort(naturalSort)
-    .map((ws) => {
-      const w = workspaces[ws];
-
-      return dim(fit(`❄ ${ws} iceboxed${isWorkspaceState(w) ? droppedLabel(w) : ""}`, inner));
-    });
-}
-
-/** Watched PRs whose workspace is gone, one dim row each under the divider: a trigger brings each back. */
-export function watchRows(state: State, inner: number): string[] {
-  try {
-    return dormantEntries({ watching: isRecord(state.watching) ? state.watching : {}, workspaces: state.workspaces }).map((e) =>
-      dim(fit(`${WATCHING_GLYPH} ${e.ws} #${e.pr} watching${e.firedFor ? ` · last: ${e.firedFor}` : ""}`, inner)),
-    );
-  } catch {
-    return []; // a malformed watch entry costs its rows, never the sidebar
-  }
-}
-
-/** Workspaces being removed in the background right now, labelled as their cards were; a malformed record is skipped (its card reports it). */
-export function inFlightCleanups(state: State = readState(), now = Date.now()): CleanupInFlight[] {
-  return Object.entries(state.workspaces).flatMap(([ws, w]) => {
-    const record = removingRecord(w, now);
-
-    return record ? [{ label: sidebarLabel(ws, readTopCache(ws)), sinceMs: Date.parse(record.since) }] : [];
-  });
-}
-
 /** Whether this sidebar should bring its Claude pane back: the workspace is live, the user did not end the session, and its tab is the one in view (opening a pane focuses it). */
 export const shouldKeepAgent = (w: WorkspaceState | undefined, endedForGood: boolean, focused: boolean): boolean =>
   w !== undefined && !w.removing && !isIceboxed(w) && !endedForGood && focused;
@@ -920,19 +832,16 @@ export interface SidebarReaders {
   /** Judge the workspaces whose agent stopped: finished, or stalled with work left (`createFinisher`). */
   finish?: (stopped: readonly string[]) => ReadonlyMap<string, Finish>;
   readState: (fallback: State) => { state: State; fault?: string };
-  /** The check queue, read once per poll for both the @checks card and the rows under the divider. */
+  /** The check queue, read once per poll for the cards' checking and waiting lanes. */
   queue: () => QueueView;
   entries: (order: string[], state: State, queue: QueueView | undefined) => Entry[];
   reap: (list: Entry[]) => ReapResult;
-  /** The rows under the divider: cleanups, then the check queue. */
-  status: (state: State, inner: number, queue: QueueView | undefined) => string[];
   limits: () => Limits | undefined;
 }
 
 /** One poll's result. The last good one is kept, so a poll that fails keeps the list on screen. */
 export interface Model {
   list: Entry[];
-  status: string[];
   limits: Limits | undefined;
   /** The last state that parsed. */
   state: State;
@@ -940,7 +849,7 @@ export interface Model {
   fault?: string;
 }
 
-export const EMPTY_MODEL: Model = { list: [], status: [], limits: undefined, state: { version: 1, workspaces: {} } };
+export const EMPTY_MODEL: Model = { list: [], limits: undefined, state: { version: 1, workspaces: {} } };
 
 const NO_REAP: ReapResult = { unsaved: new Set(), faults: new Map() };
 
@@ -949,7 +858,7 @@ const NO_REAP: ReapResult = { unsaved: new Set(), faults: new Map() };
  * empty one. State is read first, so a bad state file is reported as itself, not as whatever reader hit it next; the
  * merge sweep, which would only hit it again, waits for the file to be readable.
  */
-export function gather(readers: SidebarReaders, inner: number, last: Model): Model {
+export function gather(readers: SidebarReaders, last: Model): Model {
   const faults: string[] = [];
 
   const attempt = <T>(what: string, fn: () => T, fallback: T): T => {
@@ -998,10 +907,9 @@ export function gather(readers: SidebarReaders, inner: number, last: Model): Mod
     return withWaitingGlyph(flagged);
   });
 
-  const status = attempt("status rows", () => readers.status(state, inner, queue), []);
   const limits = attempt("limits", readers.limits, undefined);
 
-  const model: Model = { list, status, limits, state };
+  const model: Model = { list, limits, state };
 
   if (faults[0]) model.fault = faults[0];
 
@@ -1011,20 +919,20 @@ export function gather(readers: SidebarReaders, inner: number, last: Model): Mod
 /**
  * The whole sidebar as `height` rows of `width` columns. A rounded frame titled "Orchestration" holds a card per
  * orchestration tab; below it a frame titled "Workspaces" holds a card per workspace (title wraps), scrolled by
- * `offset` (an index into the workspaces), then a divider, the `queue` rows (recent cleanups, then the check queue), the usage limits and the key legend,
+ * `offset` (an index into the workspaces), then a divider, the usage limits and any `footer` row,
  * with `version` set into the bottom border. `current` indexes the whole list. `view` picks compact cards and the one
- * expanded card; the legend follows the selected entry.
+ * expanded card.
  */
-export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", queue: string[] = [], footer: Footer = LEGEND_FOOTER, pending = "", view: CardView = {}): string[] {
+export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}): string[] {
   const inner = Math.max(0, width - 4);
-  const selected = list[current];
+  const footerLines = footerRows(footer, inner);
   const pinned = pinnedCount(list);
 
   const cards = (from: number, to: number) =>
     list.slice(from, to).flatMap((e, i) => [...(startsLane(list, from + i) ? [laneHeader(laneOf(e)!, inner)] : []), ...entryLines(e, from + i, from + i === current, inner, view)]);
 
   const pinnedFrame = pinned ? [boxTop("Orchestration", width), ...cards(0, pinned).map(boxRow), boxBottom(width)] : [];
-  const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - queue.length);
+  const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - footerLines.length);
   const visible = cards(pinned + offset, list.length).slice(0, bodyRows);
   const body = [...visible, ...Array<string>(bodyRows - visible.length).fill(" ".repeat(inner))];
 
@@ -1033,15 +941,14 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
     boxTop(workspacesTitle(list, view.sort), width),
     ...body.slice(0, bodyRows).map(boxRow),
     boxDivider(width),
-    ...queue.map(boxRow),
     ...limitRows(limits, inner, now).map(boxRow),
-    ...footerRows(footer, inner, pending ? legend(list.length, pending) : contextLegend(selected, legend(list.length), selected !== undefined && isExpanded(selected, view))).map(boxRow),
+    ...footerLines.map(boxRow),
     boxBottom(width, version, "grey"),
   ];
 }
 
-/** What the sidebar's last row shows. */
-export const FooterKind = { Legend: "legend", Prompt: "prompt", Busy: "busy", Error: "error" } as const;
+/** What the row under the limits shows; idle shows no row. */
+export const FooterKind = { Idle: "idle", Prompt: "prompt", Busy: "busy", Error: "error" } as const;
 
 export type FooterKind = (typeof FooterKind)[keyof typeof FooterKind];
 
@@ -1060,21 +967,26 @@ export interface Prompt {
 }
 
 export type Footer =
-  | { kind: typeof FooterKind.Legend }
+  | { kind: typeof FooterKind.Idle }
   | { kind: typeof FooterKind.Prompt; prompt: Prompt }
   | { kind: typeof FooterKind.Busy; id: string; verb?: BusyVerb }
   | { kind: typeof FooterKind.Error; message: string };
 
-export const LEGEND_FOOTER: Footer = { kind: FooterKind.Legend };
+/** A footer that shows a row: a prompt, a busy note or an error. */
+export type ActiveFooter = Exclude<Footer, { kind: typeof FooterKind.Idle }>;
 
-/** The footer to draw: the user's prompt or message first, else the last key press's fault, else this poll's, else the legend. */
+export type PromptFooter = Extract<Footer, { kind: typeof FooterKind.Prompt }>;
+
+export const IDLE_FOOTER: Footer = { kind: FooterKind.Idle };
+
+/** The footer to draw: the user's prompt or message first, else the last key press's fault, else this poll's, else none. */
 export function footerToDraw(footer: Footer, inputFault: string | undefined, pollFault: string | undefined): Footer {
   const fault = inputFault ?? pollFault;
 
-  return footer.kind === FooterKind.Legend && fault ? { kind: FooterKind.Error, message: fault } : footer;
+  return footer.kind === FooterKind.Idle && fault ? { kind: FooterKind.Error, message: fault } : footer;
 }
 
-export const EMPTY_PROMPT: Footer = { kind: FooterKind.Prompt, prompt: { text: "" } };
+export const EMPTY_PROMPT: PromptFooter = { kind: FooterKind.Prompt, prompt: { text: "" } };
 
 export const promptLabel = (p: Prompt) => (p.id === undefined ? "new ws: " : `repo for ${p.id}: `);
 
@@ -1089,32 +1001,12 @@ function fitTail(text: string, width: number): string {
   return fit(`…${tail}`, width);
 }
 
-/** `text` (items split by two spaces) as two rows of `inner` columns: as many whole items as fit on the first, the rest on the second. */
-export function legendRows(text: string, inner: number): [string, string] {
-  const items = text.split("  ").filter(Boolean);
-  let count = 1;
+/** The footer's rows: none when idle, else its one row. */
+export const footerRows = (footer: Footer, inner: number): string[] => (footer.kind === FooterKind.Idle ? [] : [footerRow(footer, inner)]);
 
-  while (count < items.length && textWidth(items.slice(0, count + 1).join("  ")) <= inner) count++;
-
-  const first = items.slice(0, count).join("  ");
-  const rest = items.slice(count).join("  ");
-
-  return [fit(first, inner), fit(rest, inner)];
-}
-
-/** The footer as two rows: the legend wrapped over both, any other footer on the first with the second blank. */
-export function footerRows(footer: Footer, inner: number, legendText = legend(0)): [string, string] {
-  if (footer.kind !== FooterKind.Legend) return [footerRow(footer, inner, legendText), " ".repeat(inner)];
-  const [a, b] = legendRows(legendText, inner);
-
-  return [dim(a), dim(b)];
-}
-
-/** The footer as one row `inner` columns wide; the legend kind shows `legendText`. */
-export function footerRow(footer: Footer, inner: number, legendText = legend(0)): string {
+/** A footer that is not idle as one row `inner` columns wide. */
+export function footerRow(footer: ActiveFooter, inner: number): string {
   switch (footer.kind) {
-    case FooterKind.Legend:
-      return dim(fit(legendText, inner));
     case FooterKind.Prompt:
     {
       const typed = `${promptLabel(footer.prompt)}${footer.prompt.text}█`;
@@ -1209,12 +1101,12 @@ export function startError(repo: string, id: string, result: Finished): string {
 /**
  * Run `overbridge start <repo> <id>` as a child process, so its git fetch does not freeze the pane and its
  * output does not draw over it. The child inherits the session's environment, so it opens the new tab or focuses an existing one.
- * Resolves to the footer to show next: the legend on success, the error otherwise.
+ * Resolves to the footer to show next: idle on success, the error otherwise.
  */
 export async function runStart(repo: string, id: string, spawn: Spawner = spawnAsync): Promise<Footer> {
   const result = await spawn([...selfCommand(), "start", repo, id]).catch((cause: unknown): Finished => ({ code: -1, stderr: `could not run overbridge start: ${errorMessage(cause)}` }));
 
-  return result.code === 0 ? LEGEND_FOOTER : { kind: FooterKind.Error, message: startError(repo, id, result) };
+  return result.code === 0 ? IDLE_FOOTER : { kind: FooterKind.Error, message: startError(repo, id, result) };
 }
 
 export const KillStepKind = { Refuse: "refuse", Arm: "arm", Kill: "kill" } as const;
@@ -1239,11 +1131,11 @@ export function killStep(ws: string, armedAtMs: number | undefined, nowMs: numbe
   return { kind: KillStepKind.Arm, armedAtMs: nowMs, message: `press ${KILL_KEY} again within ${CLEANUP_ARM_MS / 1000}s to kill ${ws}; unsaved work is lost` };
 }
 
-/** Runs `overbridge icebox <ws>` as a child; resolves to the legend, or the error when icebox refuses. */
+/** Runs `overbridge icebox <ws>` as a child; resolves to idle, or the error when icebox refuses. */
 export async function runFreeze(ws: string, spawn: Spawner = spawnAsync): Promise<Footer> {
   const result = await spawn([...selfCommand(), "icebox", ws]).catch((cause: unknown): Finished => ({ code: -1, stderr: `could not run overbridge icebox: ${errorMessage(cause)}` }));
 
-  return result.code === 0 ? LEGEND_FOOTER : { kind: FooterKind.Error, message: childError(`overbridge icebox ${ws}`, result) };
+  return result.code === 0 ? IDLE_FOOTER : { kind: FooterKind.Error, message: childError(`overbridge icebox ${ws}`, result) };
 }
 
 /**
@@ -1470,14 +1362,13 @@ export async function sidebar(wsOpt?: string) {
     reap: createReaper(),
     watch: (state) => watchTurn(state.watchAt),
     finish: createFinisher(),
-    status: (state, inner, queue) => [...icedRows(state, inner), ...watchRows(state, inner), ...cleanupRows(inFlightCleanups(state), cleanupRecords(state.cleanups), inner, Date.now(), state.mergeSweepAt), ...checkQueueRows(queue, inner)],
     limits: readLimits,
   };
 
   let last: Model = EMPTY_MODEL;
   let offset = 0;
-  let footer: Footer = LEGEND_FOOTER;
-  let statusRowCount = 0;
+  let footer: Footer = IDLE_FOOTER;
+  let footerRowCount = 0;
   let pending = "";
   /** Space shows this pane's own card in full. Nothing extra is read until it is on. */
   let expanded = false;
@@ -1542,7 +1433,7 @@ export async function sidebar(wsOpt?: string) {
     try {
       // a half-typed two-digit number must keep meaning the same workspace, so the list holds still until it ends
       if (!pending) {
-        last = gather(readers, inner, last);
+        last = gather(readers, last);
         last = { ...last, list: sortEntries(last.list, sortMode) };
       }
     } catch (e) {
@@ -1550,18 +1441,18 @@ export async function sidebar(wsOpt?: string) {
     }
 
     try {
-      const { status } = last;
       const list = animate(last.list, Date.now(), motion);
       const current = Math.max(0, list.findIndex((e) => e.tab === self));
       view = { ...viewFor(layoutSetting, width, expanded ? self : undefined, recentToolCalls), sort: sortMode };
       const heights = entryHeights(list, width, view);
       const pinned = pinnedCount(list);
       const workspaceHeights = heights.slice(pinned);
-      statusRowCount = status.length;
-      const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), statusRowCount);
+      const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault);
+      footerRowCount = footerRows(drawn, inner).length;
+      const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount);
       const scrolled = current >= pinned ? scrollFor(current - pinned, offset, workspaceHeights, rows) : offset;
       offset = clampScroll(scrolled, workspaceHeights, rows);
-      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, status, footerToDraw(footer, inputFault, last.fault ?? startFault), pending, view), height, width));
+      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view), height, width));
     } catch (e) {
       painter.paint(frame([colorize(fit(`sidebar: ${errorMessage(e)}`, width), FAULT_COLOR)], height, width));
     }
@@ -1593,7 +1484,7 @@ export async function sidebar(wsOpt?: string) {
       const step = promptInput(footer.prompt, input);
 
       if (step.kind === PromptStepKind.Cancel) {
-        show(LEGEND_FOOTER);
+        show(IDLE_FOOTER);
       } else if (step.kind === PromptStepKind.Submit) {
         submit(step.prompt);
       } else {
@@ -1604,7 +1495,7 @@ export async function sidebar(wsOpt?: string) {
     }
 
     if (footer.kind === FooterKind.Error) {
-      show(LEGEND_FOOTER);
+      show(IDLE_FOOTER);
     }
 
     if (input.kind === "key" && input.key === NEW_KEY) {
@@ -1729,7 +1620,7 @@ export async function sidebar(wsOpt?: string) {
           if (input.kind === "key" && input.key === " ") {
             hold("");
 
-            if (footer.kind === FooterKind.Legend) expanded = !expanded;
+            if (footer.kind === FooterKind.Idle) expanded = !expanded;
 
             return;
           }
@@ -1740,7 +1631,7 @@ export async function sidebar(wsOpt?: string) {
           const { height, width } = size();
           const heights = entryHeights(list, width, view);
           const pinned = pinnedCount(list);
-          const step = stepFor(input, current, offset, heights, bodyRowsFor(height, pinnedRowsFor(heights, pinned), statusRowCount), pinned, pending);
+          const step = stepFor(input, current, offset, heights, bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount), pinned, pending);
           hold(step.pending);
 
           if (step.clicked !== undefined) {

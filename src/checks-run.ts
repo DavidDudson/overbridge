@@ -55,7 +55,7 @@ export async function checksPane() {
   // a store from before this build: build it from the last week of history once
   seedEstimates(dirname(dir), seedRuns(recentChecks(historyStore(), Date.now() - SEED_WINDOW_MS, Number.POSITIVE_INFINITY)));
 
-  let estimates: QueueEstimates = { etas: new Map(), wsDoneMs: new Map() };
+  let estimates: QueueEstimates = { etas: new Map() };
   let rows = read();
   let recent: RecentCheck[] = [];
   let recentReadMs = 0;
