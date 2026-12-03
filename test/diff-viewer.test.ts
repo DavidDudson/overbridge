@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_VIEW } from "../src/diff-view";
 import { clampTop, clipAnsi, decodeViewerInput, fileAt, inlineRows, listRow, listTopFor, pairRows, sgrOnly, step, summaryLines, ViewerLayout, widths, type ViewerContext, type ViewerFile, type ViewerState } from "../src/diff-viewer";
+import { buildDoc } from "../src/diff-viewer-data";
 import { analyze, focusedDiff, parseDiff, sideRows } from "../src/focused-diff";
 import { validateConfig } from "../src/project-config";
 
@@ -31,9 +32,6 @@ describe("layout", () => {
   });
 
   test("inlineRows shows context once and a run of changes as its removed lines, then its added lines", () => {
-    // eslint-disable-next-line no-control-regex -- colour codes are what is stripped
-    const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "").trimEnd();
-
     const rows = inlineRows(
       [
         { note: "@@" },
@@ -46,9 +44,35 @@ describe("layout", () => {
       20,
     );
 
-    expect(rows.map(strip)).toEqual(["@@", " same", "-a", "-b", "+A", "+B", "+C", " end"]);
+    expect(rows.map((r) => strip(r).trimEnd())).toEqual(["@@", " same", "-a", "-b", "+A", "+B", "+C", " end"]);
     expect(rows[2]).toContain("\x1b[31m");
     expect(rows[4]).toContain("\x1b[32m");
+  });
+
+  test("inlineRows fits every row to the width, signs first, tabs expanded", () => {
+    const rows = inlineRows([{ left: { text: "a long removed line that does not fit", removed: true } }, { right: { text: "\tx", added: true } }], 10).map(strip);
+
+    expect(rows).toEqual(["-a long r…", "+  x      "]);
+  });
+
+  test("buildDoc lays the focused diff out inline for the pane and side by side for the overlay", () => {
+    const diff = ["diff --git a/f.ts b/f.ts", "--- a/f.ts", "+++ b/f.ts", "@@ -1,3 +1,3 @@", " keep", "-const old = 1;", "+const renamed = 2;", " tail", ""].join("\n");
+
+    const loaded = analyze(parseDiff(diff)).map((f) => ({
+      file: f,
+      target: { repo: "r", dir: "/nowhere", base: "HEAD" },
+      settings: { generated: [], context: 1, relaxedContext: 3 },
+      entry: file(f.path),
+      findings: [],
+    }));
+
+    const inline = buildDoc(loaded, DEFAULT_VIEW, 40, ViewerLayout.Inline).lines.map((l) => strip(l).trimEnd());
+    const split = buildDoc(loaded, DEFAULT_VIEW, 40, ViewerLayout.Split).lines.map(strip);
+
+    expect(inline).toContain("-const old = 1;");
+    expect(inline).toContain("+const renamed = 2;");
+    expect(inline.some((l) => l.includes("│"))).toBe(false);
+    expect(split.some((l) => l.includes("const old = 1;") && l.includes("│") && l.includes("const renamed = 2;"))).toBe(true);
   });
 
   test("pairRows puts removed lines left in red and added lines right in green, notes across", () => {

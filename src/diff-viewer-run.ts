@@ -113,14 +113,23 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
       const head = files.length && failed.length ? `${base} ${red(`· ${failed.length} repo${failed.length > 1 ? "s" : ""} failed: ${failed[0]}`)}` : base;
       const out: string[] = [];
 
-      const row = (y: number, left: string, rightText: string) =>
-        out.push(`${ESC}[${y + 1};1H${layout === ViewerLayout.Split ? `${left}${dim("│")}` : ""}${clipAnsi(rightText, right)}${ESC}[K`);
+      /** The list column and its divider for screen row `y`; the inline layout has none. */
+      const listCell =
+        layout === ViewerLayout.Split
+          ? (y: number) => {
+              const entry = files[state.listTop + y - 1]?.entry;
+              const cell = y === 0 ? bold(` Files (${files.length})`.padEnd(list).slice(0, list)) : entry ? listRow(entry, state.listTop + y - 1 === state.sel && !state.summary, list) : " ".repeat(list);
 
-      row(0, bold(` Files (${files.length})`.padEnd(list).slice(0, list)), head);
+              return `${cell}${dim("│")}`;
+            }
+          : () => "";
+
+      const row = (y: number, rightText: string) => out.push(`${ESC}[${y + 1};1H${listCell(y)}${clipAnsi(rightText, right)}${ESC}[K`);
+
+      row(0, head);
 
       for (let i = 0; i < body; i++) {
-        const entry = files[state.listTop + i]?.entry;
-        row(i + 1, entry ? listRow(entry, state.listTop + i === state.sel && !state.summary, list) : " ".repeat(list), i + state.top < total ? (shown[state.top + i] ?? "") : "");
+        row(i + 1, i + state.top < total ? (shown[state.top + i] ?? "") : "");
       }
 
       out.push(`${ESC}[${rows};1H${dim(footer(view, state.summary, pane).slice(0, cols))}${ESC}[K`);
