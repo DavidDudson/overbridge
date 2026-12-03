@@ -24,16 +24,6 @@ export interface CardView {
   sort?: SortMode;
 }
 
-/** Which rows a card shows under `view`: a compact card is its title clipped to one row. */
-export interface CardPlan {
-  status: boolean;
-  stacks: boolean;
-  /** At most this many title rows; undefined keeps the card's own limit. */
-  titleRows?: number;
-}
-
-export const cardPlan = (view: CardView): CardPlan => (view.compact ? { status: false, stacks: false, titleRows: 1 } : { status: true, stacks: true });
-
 export const isExpanded = (e: Entry, view: CardView): boolean => view.expanded?.tab === e.tab;
 
 const CI_RANK: Partial<Record<PrStatus, { rank: number; text: string }>> = {

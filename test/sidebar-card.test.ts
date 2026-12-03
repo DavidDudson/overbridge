@@ -1,16 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { JsonValue } from "../src/json";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sidebarLayout } from "../src/config";
 import { reposFile } from "../src/paths";
 import { type Entry, EMPTY_PROMPT, prsOf, entryHeight, entryHeights, entryLines, FooterKind, renderSidebar, Section } from "../src/sidebar";
 import { COMPACT_BELOW, type CardView, detailRows, isCompact, promptWithHint, toggledLayout, viewFor } from "../src/sidebar-card";
-import { layoutChoiceFile, readLayoutChoice, writeLayoutChoice } from "../src/sidebar-layout-choice";
+import { layoutChoiceFile, layoutOf, readLayoutChoice, toggleLayoutChoice } from "../src/sidebar-layout-choice";
+import { barCells, barText, progressOf } from "../src/progress";
 import { parseToolCalls, recentToolCalls } from "../src/history-tail";
 import type { Limits } from "../src/limits";
-import { textWidth } from "../src/term";
+import { inverse, textWidth } from "../src/term";
+import { cardId, cardLabel } from "../src/top";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const entry = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "🔄", label: tab, ...over });
@@ -45,22 +47,48 @@ describe("layout", () => {
     expect(() => sidebarLayout()).toThrow("sidebar.layout");
   });
 
-  test("a compact card is one row: its title clipped, no status or stack lines", () => {
-    const compact = entryLines(stacked, 0, false, 20, { compact: true });
-    expect(compact).toHaveLength(1);
-    expect(entryLines(stacked, 0, false, 20).length).toBeGreaterThan(1);
-    expect(plain(compact[0]!)).toContain("12 Add");
-    expect(textWidth(plain(compact[0]!))).toBe(20);
-    expect(entryHeight(stacked, 0, 20, { compact: true })).toBe(1);
+  const withBar = { ...stacked, itemId: "#12", progress: progressOf({ local: {}, merged: false, busy: true }) };
+
+  test("a compact card is one row: the item id and the progress bar, no title, status or stack lines", () => {
+    const row = entryLines(withBar, 0, false, 40, { compact: true });
+    expect(row).toHaveLength(1);
+    expect(plain(row[0]!)).toContain("#12 ");
+    expect(plain(row[0]!)).toContain(barText(barCells(withBar.progress)));
+    expect(plain(row[0]!)).not.toContain("dark mode");
+    expect(textWidth(plain(row[0]!))).toBe(40);
+    expect(entryHeight(withBar, 0, 40, { compact: true })).toBe(1);
+  });
+
+  test("a compact card drops the bar when it does not fit, and falls back to the label with no item id", () => {
+    expect(plain(entryLines(withBar, 0, false, 12, { compact: true })[0]!).trim()).toBe("⌥1 🔄 #12");
+    expect(plain(entryLines(entry("task-x"), 0, false, 30, { compact: true })[0]!)).toContain("task-x");
+  });
+
+  test("the selected compact card is one highlighted row that keeps the id and bar", () => {
+    const row = entryLines(withBar, 0, true, 40, { compact: true });
+    expect(row).toEqual([inverse(plain(row[0]!))]);
+    expect(plain(row[0]!)).toContain(`#12 ${barText(barCells(withBar.progress))}`);
+    expect(textWidth(plain(row[0]!))).toBe(40);
+  });
+
+  test.each([[{ headline: "12 Add x" }, "#12"], [{ headline: "ENG-123 Add x" }, "ENG-123"], [{}, undefined], [{ headline: "" }, undefined]] as const)("cardId of %o is %p", (cache, id) => {
+    expect(cardId(cache)).toBe(id);
+  });
+
+  test("cardLabel leads with the card id", () => {
+    expect(cardLabel("ws", { headline: "12 x", title: "Add x" })).toStartWith("#12: ");
   });
 
   test.each([{ fault: "x" }, { error: "x" }, { blocked: "merged-unsaved" }, { unsaved: true }] as const)("a compact card with a problem is still one row: %o", (over) => {
-    expect(entryHeight(entry("b", over), 0, 30, { compact: true })).toBe(1);
+    const e = entry("b", over);
+    expect(entryLines(e, 0, false, 30, { compact: true })).toHaveLength(1);
+    expect(entryHeight(e, 0, 30, { compact: true })).toBe(1);
   });
 
   test("orchestration cards stay whole when compact", () => {
     const root = entry("@root", { section: Section.Orchestration, state: "busy" });
     expect(entryHeight(root, 0, 30, { compact: true })).toBe(entryHeight(root, 0, 30));
+    expect(entryLines(root, 0, false, 30, { compact: true })).toHaveLength(entryHeight(root, 0, 30, { compact: true }));
   });
 
   test("the view key flips whatever draws now", () => {
@@ -70,13 +98,25 @@ describe("layout", () => {
     expect(toggledLayout("wide", 12)).toBe("compact");
   });
 
-  test("the chosen layout is shared through a file; anything else in it is ignored", () => {
+  test("the saved choice wins over the setting; none falls back to it", () => {
+    expect(layoutOf("wide", "compact")).toBe("wide");
+    expect(layoutOf(undefined, "compact")).toBe("compact");
+  });
+
+  test("toggling is shared through a file, which goes away once the setting draws the same", () => {
     expect(readLayoutChoice()).toBeUndefined();
-    writeLayoutChoice("compact");
+    toggleLayoutChoice("auto", 60);
     expect(readLayoutChoice()).toBe("compact");
-    writeLayoutChoice("wide");
+    toggleLayoutChoice("auto", 60);
+    expect(readLayoutChoice()).toBeUndefined();
+    expect(existsSync(layoutChoiceFile())).toBe(false);
+    toggleLayoutChoice("compact", 60);
     expect(readLayoutChoice()).toBe("wide");
-    writeFileSync(layoutChoiceFile(), "tiny\n");
+  });
+
+  test("a choice file holding anything else is ignored", () => {
+    mkdirSync(join(tmp, ".overbridge"), { recursive: true });
+    writeFileSync(layoutChoiceFile(), '"tiny"');
     expect(readLayoutChoice()).toBeUndefined();
   });
 });

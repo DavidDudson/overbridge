@@ -375,14 +375,25 @@ export function sidebarLabel(ws: string, cache: Pick<TopCache, "headline" | "tit
 
 /** The sidebar card's label: the item id, then the task name (`ENG-12: add dark mode`; GitHub ids as `#12`); the task name alone when no item is known. */
 export function cardLabel(ws: string, cache: Pick<TopCache, "headline" | "title">): string {
-  const id = cache.headline?.split(/\s+/)[0];
+  const id = cardId(cache);
   const name = sidebarLabel(ws, cache);
 
   if (!id) {
     return name;
   }
 
-  return `${/^\d+$/.test(id) ? `#${id}` : id}: ${name}`;
+  return `${id}: ${name}`;
+}
+
+/** The work item id a card shows: `#12` for a numeric id, else the key as written; undefined with no headline. */
+export function cardId(cache: Pick<TopCache, "headline">): string | undefined {
+  const id = cache.headline?.split(/\s+/)[0];
+
+  if (!id) {
+    return undefined;
+  }
+
+  return /^\d+$/.test(id) ? `#${id}` : id;
 }
 
 export interface TopSnapshot {

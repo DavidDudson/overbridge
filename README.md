@@ -1320,11 +1320,13 @@ frames that changed. `off` keeps the glyph still. The setting is read when the p
 and the glyph stays still.
 
 A narrow pane (under 36 columns) under `auto`, or `layout = "compact"`, draws compact cards in the Workspaces frame: one
-row per workspace, its title clipped to fit, with no status row or stack lines. The title's colour still marks a card that
-waits for you or has a problem. `wide` always draws the full card. Orchestration cards are always full.
+row per workspace with its item id (the workspace name when it has no item) and the progress bar, and no title, status
+row or stack lines. The id's colour still marks a card that waits for you or has a problem. `wide` always draws the full
+card. Orchestration cards are always full.
 
 `v` flips the Workspaces cards between compact and wide in every tab's sidebar. The choice is kept in
-`<meta>/sidebar-layout` and wins over `layout` until you press `v` again.
+`<meta>/sidebar-layout.json` and wins over `layout`. When a press lands on what `layout` would draw anyway, the file is
+removed and `layout` applies again.
 
 Space expands this tab's card: the whole title, its PR numbers, the CI state and the last three tool calls (read from
 the end of the history file, only while expanded). Space again collapses it.
