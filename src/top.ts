@@ -153,8 +153,8 @@ export function classifyPr(pr: PrView): PrStatus {
 export const PR_LOOK: Record<PrStatus, { icon: string; color: Color }> = {
   merged: { icon: ICON.Merged, color: "purple" },
   mergeable: { icon: ICON.Ok, color: "green" },
-  failing: { icon: ICON.Alert, color: "red" },
-  conflict: { icon: ICON.Alert, color: "red" },
+  failing: { icon: ICON.Fail, color: "red" },
+  conflict: { icon: ICON.Flash, color: "red" },
   pending: { icon: ICON.Pending, color: "yellow" },
   blocked: { icon: ICON.Blocked, color: "blue" },
   closed: { icon: ICON.Off, color: "grey" },

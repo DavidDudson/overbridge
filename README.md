@@ -684,10 +684,10 @@ class among them, and each check it queues records that class and its rank. For 
 
 ```yaml
 priority-classes:
-  - { name: feature, icon: "🚀" }
-  - { name: overbridge, icon: "🌉" }
-  - { name: tip, icon: "💡" }
-  - { name: tech-debt, icon: "🧹" }
+  - { name: feature, icon: "󰑣" }
+  - { name: overbridge, icon: "󰘘" }
+  - { name: tip, icon: "󰌵" }
+  - { name: tech-debt, icon: "󰃢" }
 defaults:
   check-queue:
     priority-rules:
@@ -725,8 +725,8 @@ On Linux each thread has its own nice value, so the pass renices every thread of
 
 ```yaml
 priority-classes:
-  - { name: feature, icon: "🚀", nice: 1 }
-  - { name: tech-debt, icon: "🧹", nice: 10, background: true }
+  - { name: feature, icon: "󰑣", nice: 1 }
+  - { name: tech-debt, icon: "󰃢", nice: 10, background: true }
 ```
 
 While a check queued by an older overbridge is waiting or running, every process sorts by queue time alone, as the

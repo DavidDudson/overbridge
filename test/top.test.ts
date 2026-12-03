@@ -151,7 +151,7 @@ describe("PR rows", () => {
     const merge = rowOf("Merge");
     expect(merge.row).toBe(1);
     expect(merge.col + merge.width).toBe(98);
-    expect(f.placed.filter((p) => p.row === 2).map((p) => p.button.label)).toEqual(["󰀨 web #2 feat: add x", "󰏫 Draft"]);
+    expect(f.placed.filter((p) => p.row === 2).map((p) => p.button.label)).toEqual(["󰅙 web #2 feat: add x", "󰏫 Draft"]);
   });
 
   test("a long PR name is clipped to leave room for its actions", () => {

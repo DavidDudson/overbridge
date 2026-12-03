@@ -24,7 +24,7 @@ export const decisionOf = (value: string | undefined): Decision | undefined => D
 
 /** Merge conflicts are the loudest cue a row has: red, and animated by the views. */
 export function conflictLook(mergeable: string | undefined): Look {
-  if (mergeable === "CONFLICTING") return { icon: ICON.Conflict, color: "red", label: "conflict" };
+  if (mergeable === "CONFLICTING") return { icon: ICON.Flash, color: "red", label: "conflict" };
 
   if (mergeable === "MERGEABLE") return { icon: ICON.Ok, color: "green", label: "clean" };
 
@@ -55,7 +55,7 @@ export function ciFromRollup(state: string | undefined): CiState {
 export type PrHealth = "conflict" | "changes" | "failing" | "waiting" | "draft" | "ready";
 
 export const HEALTH_LOOK: Record<PrHealth, Look & { rank: number; alt: string }> = {
-  conflict: { icon: ICON.Conflict, alt: ICON.Fire, color: "red", label: "merge conflict", rank: 0 },
+  conflict: { icon: ICON.Flash, alt: ICON.Fire, color: "red", label: "merge conflict", rank: 0 },
   changes: { icon: ICON.Alert, alt: ICON.Alert, color: "red", label: "changes requested", rank: 1 },
   failing: { icon: ICON.Fail, alt: ICON.Fail, color: "red", label: "checks failing", rank: 2 },
   waiting: { icon: ICON.Pending, alt: ICON.Pending, color: "yellow", label: "waiting", rank: 3 },

@@ -8,7 +8,7 @@ export const ICON = {
   Off: "\u{f0765}", // md-circle
   Blocked: "\u{f0376}", // md-minus_circle
   Merged: "\u{f062d}", // md-source_merge
-  Conflict: "\u{f0241}", // md-flash
+  Flash: "\u{f0241}", // md-flash
   Fire: "\u{f0238}", // md-fire
   Done: "\u{f012c}", // md-check
   Sync: "\u{f04e6}", // md-sync
@@ -40,6 +40,8 @@ export const ICON = {
   Clock3: "\u{f144d}", // md-clock_time_three_outline
   Clock6: "\u{f1450}", // md-clock_time_six_outline
   Clock9: "\u{f1453}", // md-clock_time_nine_outline
+  PlayCircle: "\u{f040c}", // md-play_circle
+  BranchSync: "\u{f14ce}", // md-source_branch_sync
 } as const;
 
 export type Icon = (typeof ICON)[keyof typeof ICON];

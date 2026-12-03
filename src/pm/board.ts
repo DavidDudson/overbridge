@@ -291,7 +291,7 @@ export interface SlotInfo {
   glyph: string;
 }
 
-const READINESS_MARK: Record<Readiness, string> = { ready: ICON.Ok, active: ICON.Blocked, blocked: ICON.Alert, done: ICON.Off };
+const READINESS_MARK: Record<Readiness, string> = { ready: ICON.Ok, active: ICON.PlayCircle, blocked: ICON.Alert, done: ICON.Off };
 
 /**
  * The panel's rows for a pane `width` wide: a frame titled with the counts, a header, then a row per ranked item

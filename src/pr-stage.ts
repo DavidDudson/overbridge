@@ -48,10 +48,10 @@ export interface StageLook {
 }
 
 export const STAGE_LOOK: Record<Stage, StageLook> = {
-  conflict: { icon: ICON.Conflict, alt: ICON.Fire, color: "red", title: "Conflicting", rank: 0 },
+  conflict: { icon: ICON.Flash, alt: ICON.Fire, color: "red", title: "Conflicting", rank: 0 },
   failing: { icon: ICON.Fail, color: "red", title: "Checks failing", rank: 1 },
   changes: { icon: ICON.Alert, color: "red", title: "Changes requested", rank: 2 },
-  behind: { icon: ICON.Sync, color: "yellow", title: "Behind base", rank: 3 },
+  behind: { icon: ICON.BranchSync, color: "yellow", title: "Behind base", rank: 3 },
   draft: { icon: ICON.Unknown, color: "grey", title: "Draft", rank: 4 },
   running: { icon: ICON.Pending, color: "yellow", title: "Checks running", rank: 5 },
   review: { icon: ICON.Review, color: "yellow", title: "Needs review", rank: 6 },

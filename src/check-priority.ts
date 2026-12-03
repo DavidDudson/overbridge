@@ -6,7 +6,7 @@ import { ICON } from "./icons";
 /** A check queue class from the root `priority-classes`; the list is highest first. */
 export interface PriorityClass {
   name: string;
-  /** Two columns wide, like the agent glyphs, so card rows stay aligned. */
+  /** One column wide, like the agent glyphs, so card rows stay aligned. A two-column emoji pushes the status row one column right. */
   icon: string;
   /** The class a claim gets when no rule or repo setting names one; the first class when none is marked. */
   default?: boolean;

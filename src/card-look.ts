@@ -30,11 +30,11 @@ export function timeTint(state: AgentState | undefined, ms: number): Color | und
   return steps?.findLast((s) => ms >= s.from)?.color;
 }
 
-/** Glyph pairs of one width a state pulses between: a bell on a wait, an hourglass turning over for background work, a burst on unsaved work. */
+/** Glyph pairs of one width a state pulses between: a bell on a wait, an hourglass turning over for background work, a flash on unsaved work. */
 const PULSE: Partial<Record<AgentState, readonly [string, string]>> = {
   waiting: [GLYPHS.waiting, ICON.Bell],
   bg: [GLYPHS.bg, ICON.HourglassDone],
-  end: [GLYPHS.end, ICON.Conflict],
+  end: [GLYPHS.end, ICON.Flash],
 };
 
 /** The pair a card in `state` showing `glyph` pulses between; an ended card pulses only with unsaved work. */

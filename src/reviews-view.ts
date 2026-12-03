@@ -1,7 +1,7 @@
 import { alternate, spinner } from "./anim";
 import { age, type PrRow, type ViewState } from "./pr-rows";
 import { silencedTitle } from "./silence";
-import { ciLook, conflictLook } from "./pr-look";
+import { ciLook, conflictLook, HEALTH_LOOK } from "./pr-look";
 import type { PrView } from "./prs-view";
 import { Action, Keyset, legendOf } from "./keys";
 import { SORT_LABEL, type SortMode } from "./sort-mode";
@@ -106,7 +106,7 @@ export function cellsFor(r: PrRow, now: number, animated: boolean): Record<Key, 
   const ci = ciLook(r.ci);
 
   return {
-    merge: { text: `${conflict && animated ? alternate(ICON.Conflict, ICON.Fire, now) : merge.icon} ${conflict ? "conflict" : merge.label}`.slice(0, 11), color: merge.color },
+    merge: { text: `${conflict && animated ? alternate(HEALTH_LOOK.conflict.icon, HEALTH_LOOK.conflict.alt, now) : merge.icon} ${conflict ? "conflict" : merge.label}`.slice(0, 11), color: merge.color },
     repo: { text: r.repo, color: "cyan" },
     num: { text: String(r.number), color: "grey" },
     ci: { text: r.ci === "pending" && animated ? spinner(now) : ci.icon, color: ci.color },

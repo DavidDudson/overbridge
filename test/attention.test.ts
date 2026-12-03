@@ -65,6 +65,7 @@ describe("term width", () => {
   test("Nerd Font glyphs take one column", () => {
     expect(textWidth("󰗠 ab")).toBe(4);
     expect(fit("󰗠󰗠󰗠󰗠", 3)).toBe("󰗠󰗠…");
+    expect(textWidth(String.fromCodePoint(0xe000, 0xf8ff, 0xf0000))).toBe(3);
     expect(textWidth(fit("🟢🟢🟢", 5))).toBe(5);
   });
 });
