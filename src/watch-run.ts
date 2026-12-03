@@ -490,7 +490,7 @@ async function runReviewTick(): Promise<void> {
   try {
     const served = await serverRefreshPrList("reviews");
 
-    if (!served) refreshPrList("reviews");
+    if (!served) await refreshPrList("reviews");
     const r = reviewTick(defaultReviewDeps());
     log(`review: opened ${r.opened.length}, refreshed ${r.refreshed.length}, removed ${r.removed.length}, failed ${r.failed.length}`);
   } catch (e) {
@@ -502,7 +502,7 @@ async function refreshAndTick(deps: WatchDeps): Promise<WatchReport> {
   try {
     const served = await serverRefreshPrList("prs");
 
-    if (!served) refreshPrList("prs");
+    if (!served) await refreshPrList("prs");
   } catch (e) {
     log(`watch: @prs refresh failed: ${errorMessage(e)}`);
   }

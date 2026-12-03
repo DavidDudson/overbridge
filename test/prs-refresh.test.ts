@@ -3,7 +3,8 @@ import type { CiState } from "../src/pr-look";
 import { readPrs } from "../src/prlist-run";
 import { textWidth } from "../src/term";
 import { botIcon, decisionIcon, prsView } from "../src/prs-view";
-import { activityOf, graphqlCommand, readMyPrs, rowsFromGraphql, searchQuery } from "../src/prs-refresh";
+import { activityOf, detailCommand, graphqlCommand, PARALLEL_CALLS, PRS_PER_CALL, readMyPrs, rowsFromGraphql, searchFromGraphql, searchQuery } from "../src/prs-refresh";
+import type { RunResult } from "../src/util";
 
 describe("activityOf", () => {
   test("keeps each bot's newest review or comment; a person's account never counts, whatever its login", () => {
@@ -41,7 +42,28 @@ const node = (over: { number?: number; mergeable?: string; title?: string } = {}
   ...over,
 });
 
-const reply = (...nodes: unknown[]) => JSON.stringify({ data: { search: { nodes } } });
+const reply = (...nodes: unknown[]) => JSON.stringify({ data: { nodes } });
+
+const ok = (stdout: string): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
+
+/** The search reply naming `count` PRs by id. */
+const searchReply = (count: number, recent: unknown[] = []) =>
+  JSON.stringify({ data: { search: { nodes: Array.from({ length: count }, (_, i) => ({ id: `PR_${i}` })) }, recent: { nodes: recent } } });
+
+const idsOf = (cmd: string[]) => cmd.flatMap((a) => (a.startsWith("ids[]=") ? [a.slice(6)] : []));
+
+/** A GitHub that answers the search with `count` ids and each detail call with a node per id, numbered from its id. */
+const github = (count: number, detail: (cmd: string[]) => RunResult = (cmd) => ok(reply(...idsOf(cmd).map((id) => node({ number: Number(id.slice(3)) }))))) => {
+  const calls: string[][] = [];
+
+  const runner = (cmd: string[]): RunResult => {
+    calls.push(cmd);
+
+    return cmd.some((a) => a.includes("nodes(ids")) ? detail(cmd) : ok(searchReply(count));
+  };
+
+  return { runner, calls };
+};
 
 describe("my PRs read", () => {
   test("search scopes to author, state and orgs", () => {
@@ -54,12 +76,18 @@ describe("my PRs read", () => {
     expect(row).toMatchObject({ repo: "o/r", number: 7, mergeable: "MERGEABLE", ci: "success", decision: "APPROVED", draft: false });
     expect(row!.bots?.find((b) => b.name === "Copilot")?.state).toBe("reviewed");
   });
-  test("a reply with no search is a failure; gh stderr wins when there is no data", () => {
-    expect(() => rowsFromGraphql("{}")).toThrow();
-    expect(() => readMyPrs([], () => ({ ok: false, code: 1, stdout: "", stderr: "boom\nmore" }))).toThrow("boom");
+  test("a reply with no search or nodes is a failure; gh stderr wins when there is no data", async () => {
+    expect(() => rowsFromGraphql("{}")).toThrow("no pull requests");
+    expect(() => searchFromGraphql("{}")).toThrow("no search results");
+    await expect(readMyPrs([], () => ({ ok: false, code: 1, stdout: "", stderr: "boom\nmore" }))).rejects.toThrow("boom");
   });
-  test("a node with errors but data still reads", () => {
-    expect(readMyPrs([], () => ({ ok: false, code: 1, stdout: reply(node(), null), stderr: "partial" }))).toHaveLength(1);
+  test("a node with errors but data still reads", async () => {
+    const { runner } = github(1, () => ({ ok: false, code: 1, stdout: reply(node(), null), stderr: "partial" }));
+    expect(await readMyPrs([], runner)).toHaveLength(1);
+  });
+  test("a failed detail call fails the read", async () => {
+    const { runner } = github(9, (cmd) => (idsOf(cmd).includes("PR_8") ? { ok: false, code: 1, stdout: "", stderr: "HTTP 502" } : ok(reply(node()))));
+    await expect(readMyPrs([], runner)).rejects.toThrow("gh api graphql failed: HTTP 502");
   });
 });
 
@@ -97,21 +125,16 @@ describe("my PRs read, edge cases", () => {
     const withState = { ...node(), commits: { nodes: [{ commit: { statusCheckRollup: { state, contexts: { nodes: [] } } } }] } };
     expect(rowsFromGraphql(reply(withState))[0]!.ci).toBe(expected);
   });
-  test("readPrs routes prs through the GraphQL read", () => {
-    const calls: string[][] = [];
-
-    const rows = readPrs("prs", [], (cmd) => {
-      calls.push(cmd);
-
-      return { ok: true, code: 0, stdout: reply(node()), stderr: "" };
-    });
+  test("readPrs routes prs through the GraphQL read", async () => {
+    const { runner, calls } = github(1);
+    const rows = await readPrs("prs", [], runner);
 
     expect(rows).toHaveLength(1);
-    expect(calls[0]!.slice(0, 3)).toEqual(["gh", "api", "graphql"]);
+    expect(calls.map((c) => c.slice(0, 3))).toEqual([["gh", "api", "graphql"], ["gh", "api", "graphql"]]);
   });
-  test("one page of 100, and a failure with no output still names the exit code", () => {
+  test("one page of 100, and a failure with no output still names the exit code", async () => {
     expect(graphqlCommand([]).join(" ")).toContain("first:100");
-    expect(() => readMyPrs([], () => ({ ok: false, code: 4, stdout: "", stderr: "" }))).toThrow("exit 4");
+    await expect(readMyPrs([], () => ({ ok: false, code: 4, stdout: "", stderr: "" }))).rejects.toThrow("exit 4");
   });
   test("control characters in API text never reach a row", () => {
     const [row] = rowsFromGraphql(reply(node({ title: "evil\x1b]0;x\x07title" })));
@@ -122,5 +145,41 @@ describe("my PRs read, edge cases", () => {
 describe("sized reads", () => {
   test("the full read asks for the page it is given", () => {
     expect(graphqlCommand([], 7).join(" ")).toContain("first:7");
+  });
+  test("the search asks only for ids, so its cost does not grow with the details", () => {
+    const search = graphqlCommand([]).join(" ");
+    expect(search).not.toContain("mergeStateStatus");
+    expect(search).not.toContain("reviewThreads");
+    expect(detailCommand(["PR_a", "PR_b"])).toEqual(expect.arrayContaining(["ids[]=PR_a", "ids[]=PR_b"]));
+  });
+  test("details come in calls of PRS_PER_CALL, no more than PARALLEL_CALLS at once, rows in search order, merges last", async () => {
+    const count = PRS_PER_CALL * PARALLEL_CALLS + 3;
+    const merged = { number: 99, url: "https://github.com/o/r/pull/99", title: "Done", state: "MERGED", mergedAt: "2026-11-11T00:00:00Z", repository: { nameWithOwner: "o/r" } };
+    const calls: string[][] = [];
+    let inFlight = 0;
+    let most = 0;
+
+    const runner = async (cmd: string[]): Promise<RunResult> => {
+      calls.push(cmd);
+
+      if (!cmd.some((a) => a.includes("nodes(ids"))) {
+        return ok(JSON.stringify({ data: { search: JSON.parse(searchReply(count)).data.search, recent: { nodes: [merged] } } }));
+      }
+
+      inFlight += 1;
+      most = Math.max(most, inFlight);
+      await Bun.sleep(1);
+      inFlight -= 1;
+
+      return ok(reply(...idsOf(cmd).map((id) => node({ number: Number(id.slice(3)) }))));
+    };
+
+    const rows = await readMyPrs([], runner);
+    const details = calls.slice(1).map(idsOf);
+
+    expect(details.map((d) => d.length)).toEqual([...Array<number>(PARALLEL_CALLS).fill(PRS_PER_CALL), 3]);
+    expect(most).toBe(PARALLEL_CALLS);
+    expect(rows.map((r) => r.number)).toEqual([...Array.from({ length: count }, (_, i) => i), 99]);
+    expect(rows.at(-1)!.merged).toBe(true);
   });
 });

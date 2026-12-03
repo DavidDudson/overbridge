@@ -5,7 +5,7 @@ import type { PrRow } from "./pr-rows";
 import { readMyPrs, searchQuery } from "./prs-refresh";
 import { filterOrgs, mergeRows, REVIEW_PAGE_SIZE, reviewCommand, rowsFromReviews, searchString } from "./review-batch";
 import { carrySeenAt } from "./silence";
-import { errorMessage, run, type RunResult } from "./util";
+import { errorMessage, run, runAsync, type RunResult } from "./util";
 import { githubLogin } from "./gh-login";
 
 /** Reading the two PR lists into their caches, with no pane code, so the server's worker can run it. */
@@ -38,8 +38,9 @@ export function readReviews(orgs: readonly string[], runner: Runner = run, pageS
 }
 
 /** Read one list in full. `pageSizes` sizes each search. Throws with `gh`'s message when a search fails. */
-export function readPrs(kind: PrListKind, orgs: readonly string[], runner: Runner = run, pageSizes: readonly number[] = [], login?: string): PrRow[] {
-  return kind === "reviews" ? readReviews(orgs, runner, pageSizes, login) : readMyPrs(orgs, runner, pageSizes[0] ?? MAX_PAGE_SIZE);
+export async function readPrs(kind: PrListKind, orgs: readonly string[], runner: Runner = run, pageSizes: readonly number[] = [], login?: string): Promise<PrRow[]> {
+  // the real runner blocks, so @prs's parallel detail calls get its async twin
+  return kind === "reviews" ? readReviews(orgs, runner, pageSizes, login) : readMyPrs(orgs, runner === run ? runAsync : runner, pageSizes[0] ?? MAX_PAGE_SIZE);
 }
 
 /** Probe each search the full read of `kind` runs, in the same order. */
@@ -59,7 +60,7 @@ export const keepRows = (old: PrListCache, signature: string, now: number): bool
  * `overbridge prs refresh` / `reviews refresh`: probe the list and read it in full only when the probe changed, the rows
  * are old, the last read failed, or `force` (the user's `r`). A failed read keeps the old rows.
  */
-export function refreshPrList(kind: PrListKind, now = Date.now(), runner: Runner = run, o: { force?: boolean } = {}): PrListCache {
+export async function refreshPrList(kind: PrListKind, now = Date.now(), runner: Runner = run, o: { force?: boolean } = {}): Promise<PrListCache> {
   const orgs = loadRootLayers().githubOrgs;
   const old = readPrList(kind);
   let cache: PrListCache;
@@ -73,7 +74,7 @@ export function refreshPrList(kind: PrListKind, now = Date.now(), runner: Runner
       cache = { ...old, at: now };
     } else {
       const pageSizes = probes.map((p) => Math.min(kind === "reviews" ? REVIEW_PAGE_SIZE : MAX_PAGE_SIZE, pageSizeFor(p.count)));
-      const rows = carrySeenAt(readPrs(kind, orgs, runner, pageSizes, login), old.rows, new Date(now).toISOString());
+      const rows = carrySeenAt(await readPrs(kind, orgs, runner, pageSizes, login), old.rows, new Date(now).toISOString());
       cache = { at: now, rows, signature, fullAt: now };
     }
   } catch (e) {

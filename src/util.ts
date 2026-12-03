@@ -39,6 +39,17 @@ export function run(cmd: string[], opts: { cwd?: string } = {}): RunResult {
   };
 }
 
+/** `run` without blocking, so several commands can be awaited together. */
+export async function runAsync(cmd: string[], opts: { cwd?: string } = {}): Promise<RunResult> {
+  const p = Bun.spawn({ cmd, cwd: spawnCwd(opts.cwd), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const [stdout, stderr, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+
+  return { ok: code === 0, code, stdout: stdout.trim(), stderr: stderr.trim() };
+}
+
+/** A command runner that may answer now or later: `run`, `runAsync` or a test's fake. */
+export type AnyRunner = (cmd: string[]) => RunResult | Promise<RunResult>;
+
 /** Run a command, failing with its stderr if it exits non-zero. Returns trimmed stdout. */
 export function must(cmd: string[], opts: { cwd?: string } = {}): string {
   const r = run(cmd, opts);
