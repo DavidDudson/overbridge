@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { rank, type WorkRow } from "../src/pm/worklist";
 import type { ProjectManagement } from "../src/project-config";
 import { boardSources, keepLastGood, openItem, pickRepo, readBoards, refreshInChild, renderWorklist, repoPrompt, showWorklist } from "../src/worklist-run";
+import { textWidth } from "../src/term";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -23,7 +24,7 @@ describe("renderWorklist", () => {
   test("rows fit the width and the height", () => {
     const rows = renderWorklist(list, 0, 0, 12, 60);
     expect(rows).toHaveLength(12);
-    expect(rows.every((r) => strip(r).length <= 60)).toBe(true);
+    expect(rows.every((r) => textWidth(strip(r)) <= 60)).toBe(true);
   });
 
   test("lists items in rank order with readiness, and explains the selected one", () => {

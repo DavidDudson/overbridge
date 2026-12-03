@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { summarize, type HistoryRecord } from "../src/history";
 import type { WorkspaceSummary } from "../src/history-report";
-import { ranked, renderPerf } from "../src/perf-run";
+import { checksModeOf, ranked, renderPerf } from "../src/perf-run";
+import { ChecksMode } from "../src/checks";
 import { orchestrationTab } from "../src/orchestration";
 import { PERF_KEY, PERF_TAB } from "../src/sidebar";
 import { emptyTokens } from "../src/usage";
@@ -68,5 +69,13 @@ describe("perf tab", () => {
     const text = renderPerf(list, 7, 6, 12, 80, "all").map(strip).join("\n");
     expect(text).toContain("w7");
     expect(text).not.toContain("w0");
+  });
+});
+
+describe("checksModeOf", () => {
+  test("the check views show the queue and the recent runs; the history views show neither", () => {
+    expect(checksModeOf("checks")).toBe(ChecksMode.Queue);
+    expect(checksModeOf("check runs")).toBe(ChecksMode.Recent);
+    expect(checksModeOf("dashboard")).toBeUndefined();
   });
 });

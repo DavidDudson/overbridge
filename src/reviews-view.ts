@@ -1,27 +1,22 @@
 import { alternate, spinner } from "./anim";
-import { age, type PrRow, type ViewState } from "./pr-rows";
+import { age, CHROME, type PrRow, scrollLines, type ViewState } from "./pr-rows";
 import { silencedTitle } from "./silence";
-import { ciLook, conflictLook } from "./pr-look";
+import { ciLook, conflictLook, HEALTH_LOOK } from "./pr-look";
 import type { PrView } from "./prs-view";
 import { Action, Keyset, legendOf } from "./keys";
 import { SORT_LABEL, type SortMode } from "./sort-mode";
 import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";
 import { bold, boxBottom, boxRow, boxTop, type Color, colorize, dim, fit, inverse } from "./term";
-
-/** Rows a table spends besides its PR rows: top border, header, bottom border. */
-const TABLE_CHROME = 3;
-
-/** The one footer row under both tables. */
-const FOOTER_ROWS = 1;
+import { ICON } from "./icons";
 
 /** How the reviews are ordered until the user cycles it: what needs doing first. */
 export const DEFAULT_REVIEWS_SORT: SortMode = "status";
 
 export type Group = "direct" | "team";
 
-const GROUPS: Record<Group, { title: string; empty: string; unit: string }> = {
-  direct: { title: "Asked of me", empty: "nothing asked of you directly", unit: "direct" },
-  team: { title: "Asked of my teams", empty: "nothing asked of your teams", unit: "via teams" },
+const GROUPS: Record<Group, { title: string; unit: string }> = {
+  direct: { title: "Asked of me", unit: "direct" },
+  team: { title: "Asked of my teams", unit: "via teams" },
 };
 
 const groupOf = (r: PrRow): Group => r.group ?? "direct";
@@ -91,7 +86,7 @@ const ageColor = (iso: string, now: number): Color => {
 const botCell = (bots: readonly ReviewerStatus[] | undefined, name: ReviewerStatus["name"], now: number, animated: boolean): Cell => {
   const b = bots?.find((x) => x.name === name);
 
-  if (!b) return { text: name === "CodeRabbit" ? "" : "⚪", color: "grey" };
+  if (!b) return { text: name === "CodeRabbit" ? "" : ICON.Unknown, color: "grey" };
   const look = REVIEWER_LOOK[b.state];
   const text = `${look.icon}${b.detail ? ` ${b.detail}` : ""}`;
 
@@ -105,7 +100,7 @@ export function cellsFor(r: PrRow, now: number, animated: boolean): Record<Key, 
   const ci = ciLook(r.ci);
 
   return {
-    merge: { text: `${conflict && animated ? alternate("💥", "🔥", now) : merge.icon} ${conflict ? "conflict" : merge.label}`.slice(0, 11), color: merge.color },
+    merge: { text: `${conflict && animated ? alternate(HEALTH_LOOK.conflict.icon, HEALTH_LOOK.conflict.alt, now) : merge.icon} ${conflict ? "conflict" : merge.label}`.slice(0, 11), color: merge.color },
     repo: { text: r.repo, color: "cyan" },
     num: { text: String(r.number), color: "grey" },
     ci: { text: r.ci === "pending" && animated ? spinner(now) : ci.icon, color: ci.color },
@@ -166,64 +161,56 @@ export function rowText(r: PrRow, cols: readonly Column[], inner: number, select
 const headerText = (cols: readonly Column[], inner: number) =>
   dim(fit([...cols.map((c) => c.title.padEnd(c.width)), "title"].join(" "), inner));
 
-/**
- * How many PR rows each table gets out of `body` rows. Each table shows what it has when both fit; otherwise
- * the shorter one keeps its rows and the other gets the rest, so neither is squeezed out. An empty table keeps one row for its note.
- */
-export interface Share {
-  direct: number;
-  team: number;
+const EMPTY = "nothing waiting for your review";
+
+const GROUP_COLOR: Record<Group, Color> = { direct: "cyan", team: "yellow" };
+
+/** One screen line of the list: a section header, or the PR at `row` of the ordered rows. */
+type Line = { header: Group; count: number } | { row: number };
+
+/** The ordered rows as screen lines: a header before each group that has rows, direct requests first. */
+export function linesOf(rows: readonly PrRow[]): Line[] {
+  const groups = split(rows);
+  const direct = groups.direct.length;
+
+  return (["direct", "team"] as const).flatMap((g): Line[] => {
+    const list = groups[g];
+    const first = g === "direct" ? 0 : direct;
+
+    return list.length ? [{ header: g, count: list.length }, ...list.map((_, i) => ({ row: first + i }))] : [];
+  });
 }
 
-export function allocate(direct: number, team: number, body: number): Share {
-  const need: Share = { direct: Math.max(1, direct), team: Math.max(1, team) };
+const scroll = (rows: readonly PrRow[], selected: number, offset: number, body: number): number => scrollLines(linesOf(rows), selected, offset, body);
 
-  if (need.direct + need.team <= body) return need;
-  const half = Math.floor(body / 2);
-  const d = need.direct <= half ? need.direct : need.team <= body - half ? body - need.team : half;
+const legend = (sort: SortMode) => legendOf(Keyset.reviews, { [Action.Enter]: "", [Action.Sort]: `sort: ${SORT_LABEL[sort]}`, [Action.View]: "diff" });
 
-  return { direct: Math.max(1, d), team: Math.max(1, body - Math.max(1, d)) };
-}
-
-/** First row of a window of `rows` rows over `count` that keeps `selected` in view, roughly centred. */
-export const windowStart = (count: number, selected: number | undefined, rows: number): number =>
-  selected === undefined || count <= rows ? 0 : Math.min(count - rows, Math.max(0, selected - Math.floor(rows / 2)));
-
-const footer = (message: string, inner: number, sort: SortMode) =>
-  message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legendOf(Keyset.reviews, { [Action.Enter]: "", [Action.Sort]: `sort: ${SORT_LABEL[sort]}`, [Action.View]: "diff" }), inner));
-
-/** The Reviews tab as screen rows: two tables, same columns, direct requests above team requests. Pure, so it is snapshot-tested. */
-function render(rows: readonly PrRow[], { selected, height, width, message, now, sort = DEFAULT_REVIEWS_SORT, silenced = new Set() }: ViewState): string[] {
+/** The Pull Request Reviews panel as screen rows: one table, the requests asked of you above those asked of your teams, each under its own header. Pure, so it is snapshot-tested. */
+function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, sort = DEFAULT_REVIEWS_SORT, silenced = new Set() }: ViewState): string[] {
   const inner = width - 4;
   const cols = columnsFor(inner);
-  const groups = split(rows);
-  const body = Math.max(2, height - 2 * TABLE_CHROME - FOOTER_ROWS);
-  const share = allocate(groups.direct.length, groups.team.length, body);
+  const ordered = order(rows);
+  const body = Math.max(1, height - CHROME);
   const busy = message.startsWith("refreshing");
-  const out: string[] = [];
+  const title = `${busy ? `${spinner(now)} ` : ""}Pull Request Reviews`;
+  const visible = linesOf(rows).slice(offset, offset + body);
 
-  for (const g of ["direct", "team"] as const) {
-    const list = groups[g];
-    const first = g === "direct" ? 0 : groups.direct.length;
-    const mine = selected >= first && selected < first + list.length ? selected - first : undefined;
-    const rowsHere = share[g];
-    const start = windowStart(list.length, mine, rowsHere);
-    const title = `${busy ? `${spinner(now)} ` : ""}${GROUPS[g].title} · ${list.length}`;
-
-    out.push(boxTop(title, width), boxRow(headerText(cols, inner)));
-
-    for (let i = 0; i < rowsHere; i++) {
-      const r = list[start + i];
-      out.push(boxRow(r ? rowText(r, cols, inner, mine === start + i, now, true, silenced.has(r.url)) : list.length === 0 && i === 0 ? dim(fit(GROUPS[g].empty, inner)) : fit("", inner)));
+  const drawn = visible.map((line) => {
+    if ("header" in line) {
+      return boxRow(bold(colorize(fit(`${GROUPS[line.header].title} (${line.count})`, inner), GROUP_COLOR[line.header])));
     }
 
-    out.push(boxBottom(width, list.length > rowsHere ? `${start + 1}-${Math.min(list.length, start + rowsHere)} of ${list.length}` : GROUPS[g].unit, g === "direct" ? "cyan" : "yellow"));
-  }
+    const r = ordered[line.row]!;
 
-  while (out.length < height - FOOTER_ROWS) out.push(fit("", width));
-  out.push(footer(message, width, sort));
+    return boxRow(rowText(r, cols, inner, line.row === selected, now, true, silenced.has(r.url)));
+  });
 
-  return out;
+  const padding = Array.from({ length: body - visible.length }, (_, i) => boxRow(rows.length === 0 && i === 0 ? dim(fit(EMPTY, inner)) : fit("", inner)));
+  const footer = message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legend(sort), inner));
+  const { direct, team } = split(rows);
+  const parts = [`${direct.length} ${GROUPS.direct.unit}`, `${team.length} ${GROUPS.team.unit}`];
+
+  return [boxTop(title, width), boxRow(headerText(cols, inner)), ...drawn, ...padding, boxRow(footer), boxBottom(width, parts.join(" · "), direct.length ? "cyan" : "yellow")];
 }
 
-export const reviewsView: PrView = { order, render, animated: (rows) => rows.some(hasMotion) };
+export const reviewsView: PrView = { order, scroll, render, animated: (rows) => rows.some(hasMotion) };

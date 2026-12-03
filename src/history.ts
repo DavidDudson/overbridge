@@ -276,7 +276,7 @@ export interface CheckRecord {
   /** Time the command ran. */
   runMs: number;
   exit: number;
-  /** Someone stopped the run (the @checks tab, Ctrl-C): not a failure of the command. */
+  /** Someone stopped the run (the @perf check queue view, Ctrl-C): not a failure of the command. */
   killed?: true;
 }
 

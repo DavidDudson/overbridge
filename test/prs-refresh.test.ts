@@ -72,12 +72,12 @@ describe("my PRs view", () => {
     expect(prsView.animated([rows[0]!])).toBe(false);
     const a = prsView.render(rows, { ...ui, now: 0 }).map(strip).join("\n");
     const b = prsView.render(rows, { ...ui, now: 500 }).map(strip).join("\n");
-    expect(a).toContain("💥");
-    expect(b).toContain("🔥");
+    expect(a).toContain("󰉁");
+    expect(b).toContain("󰈸");
     expect(a).toContain("1 conflicting");
   });
   test("glyphs", () => {
-    expect(decisionIcon("APPROVED")).toBe("✅");
+    expect(decisionIcon("APPROVED")).toBe("󰄬");
     expect(decisionIcon("")).toBe("·");
     expect(botIcon(undefined, "CodeRabbit")).toBe("·");
   });

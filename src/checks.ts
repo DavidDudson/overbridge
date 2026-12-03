@@ -5,8 +5,9 @@ import type { CheckRecord, HistoryStore } from "./history";
 import { type BadgeIcon, badgeFromIcons, type TabBadge } from "./tab-badge";
 import { Action, Keyset, legendOf } from "./keys";
 import { bold, boxBottom, type Color, boxRow, boxTop, cell, colorize, dim, fit, inverse, stripControl, textWidth } from "./term";
+import { ICON } from "./icons";
 
-/** One check as the @checks tab lists it. */
+/** One check as the check queue view lists it. */
 export interface CheckRow {
   ticket: Ticket;
   /** Sort key under the current overrides. */
@@ -47,17 +48,16 @@ export function movedOverrides(rows: readonly CheckRow[], selected: number, move
   return { ...Object.fromEntries(kept), ...Object.fromEntries(reordered.map((r, i) => [ticketName(r.ticket), keys[i] ?? r.key])) };
 }
 
-/** What the @checks tab shows: the live queue, or the runs that finished recently. */
+/** What the check views of the @perf tab show: the live queue, or the runs that finished recently. */
 export const ChecksMode = { Queue: "queue", Recent: "recent" } as const;
 
 export type ChecksMode = (typeof ChecksMode)[keyof typeof ChecksMode];
 
-export const nextChecksMode = (mode: ChecksMode): ChecksMode => (mode === ChecksMode.Queue ? ChecksMode.Recent : ChecksMode.Queue);
 
 const EMPTY = "no checks queued; `overbridge check <repo> -- <cmd>` queues one";
-const LEGEND = `${legendOf(Keyset.checksQueue, { [Action.Down]: "select", [Action.Delete]: "kill", [Action.View]: "recent" })}   K/J T/B reorder`;
+const LEGEND = `${legendOf(Keyset.checksQueue, { [Action.Down]: "select", [Action.Delete]: "kill" })}   K/J T/B reorder`;
 const RECENT_EMPTY = "no checks finished in this window";
-const RECENT_LEGEND = legendOf(Keyset.checksRecent, { [Action.Down]: "select", [Action.View]: "queue" });
+const RECENT_LEGEND = legendOf(Keyset.checksRecent, { [Action.Down]: "select" });
 
 /** Rows the frame takes beyond the list: top border, header, footer, bottom border. */
 export const CHECKS_CHROME = 4;
@@ -129,7 +129,7 @@ const rowText = (r: CheckRow, now: number, estimates: QueueEstimates) => {
 /** The bottom border's estimate: when the queue as a whole should be empty. */
 const queueDoneText = ({ clearMs }: QueueEstimates) => (clearMs !== undefined && clearMs > 0 ? ` · clear ~${formatDuration(clearMs)}` : "");
 
-/** The @checks panel as screen rows. Pure, so it is snapshot-tested. */
+/** The check queue view as screen rows. Pure, so it is snapshot-tested. */
 export function renderChecks(rows: readonly CheckRow[], { selected, offset, height, width, message, now }: ChecksView, estimates: QueueEstimates = NO_ESTIMATES): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - CHECKS_CHROME);
@@ -220,7 +220,7 @@ export function recentTotals(rows: readonly RecentCheck[]): string {
   return `${rows.length} runs · ${failed} not ok · ran ${formatDuration(runMs)} · waited ${formatDuration(queuedMs)}`;
 }
 
-/** The recent view of the @checks panel as screen rows: finished runs, newest first. Pure, so it is snapshot-tested. */
+/** The check runs view as screen rows: finished runs, newest first. Pure, so it is snapshot-tested. */
 export function renderRecent(rows: readonly RecentCheck[], { selected, offset, height, width, message, now }: ChecksView): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - CHECKS_CHROME);
@@ -239,11 +239,11 @@ export function renderRecent(rows: readonly RecentCheck[], { selected, offset, h
   return [boxTop("Recent checks (24h)", width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, recentTotals(rows), "blue")];
 }
 
-export const CHECK_RUNNING_ICON: BadgeIcon = { icon: "🔄", color: "yellow", rank: 0 };
+export const CHECK_RUNNING_ICON: BadgeIcon = { icon: ICON.Sync, color: "yellow", rank: 0 };
 
-export const CHECK_WAITING_ICON: BadgeIcon = { icon: "⏳", color: "grey", rank: 1 };
+export const CHECK_WAITING_ICON: BadgeIcon = { icon: ICON.Hourglass, color: "grey", rank: 1 };
 
-/** The @checks card's badge: an icon per running check, then one per waiting check; none when the queue is empty. */
+/** The @perf card's badge: an icon per running check, then one per waiting check; none when the queue is empty. */
 export function checksBadge(queue: QueueView): TabBadge | undefined {
   const icons = [...queue.running.map(() => CHECK_RUNNING_ICON), ...queue.waiting.map(() => CHECK_WAITING_ICON)];
 

@@ -47,12 +47,12 @@ describe("tab badge", () => {
   });
   test("conflict pulses between same-width glyphs", () => {
     const b = badgeOf(rows);
-    expect(badgeText(b, 20, 0, true)).toStartWith("💥");
-    expect(badgeText(b, 20, 600, true)).toStartWith("🔥");
-    expect(badgeText(b, 20, 600, false)).toStartWith("💥");
+    expect(badgeText(b, 20, 0, true)).toStartWith("󰉁");
+    expect(badgeText(b, 20, 600, true)).toStartWith("󰈸");
+    expect(badgeText(b, 20, 600, false)).toStartWith("󰉁");
   });
   test("overflow becomes +N", () => {
-    expect(badgeText(badgeOf(rows), 5)).toBe("💥 +2");
+    expect(badgeText(badgeOf(rows), 4)).toBe("󰉁 +2");
   });
 });
 
@@ -61,7 +61,6 @@ import { entryLines, type Entry } from "../src/sidebar";
 import { Motion } from "../src/config";
 import { readBadge } from "../src/tab-badge-read";
 import { CHECK_RUNNING_ICON, CHECK_WAITING_ICON, checksBadge } from "../src/checks";
-import { FROZEN_ICON } from "../src/frozen";
 import { pulsesIcon } from "../src/tab-badge";
 import type { Ticket } from "../src/check-queue";
 
@@ -72,21 +71,18 @@ describe("sidebar badge", () => {
     const e = card([{ draft: false, mergeable: "CONFLICTING" }, { draft: false }]);
     const plain = (es: Entry[], now: number) => entryLines(animate(es, now, Motion.WhileActive)[0]!, 0, false, 30).join("\n").replace(/\x1b\[[0-9;]*m/g, "");
     expect(plain([e], 0)).toContain("reviews 2");
-    expect(plain([e], 0)).toContain("💥");
-    expect(plain([e], 600)).toContain("🔥");
+    expect(plain([e], 0)).toContain("󰉁");
+    expect(plain([e], 600)).toContain("󰈸");
     expect(animate([e], 600, Motion.Off)[0]).toBe(e);
   });
-  const empty = { version: 1 as const, workspaces: {} };
-  const frozen = { version: 1 as const, workspaces: { a: { created: "", repos: {}, iceboxed: { since: "2026-11-01T00:00:00Z" } } } };
   const ticket: Ticket = { ws: "w", repo: "r", command: "just test", queuedAtMs: 0, pid: 1 };
 
   test("a tab without a list has no badge", () => {
-    expect(readBadge("@root", { state: empty })).toBeUndefined();
+    expect(readBadge("@root")).toBeUndefined();
   });
-  test("@frozen reads state and @checks the queue it is given; with no queue @checks has none", () => {
-    expect(readBadge("@frozen", { state: frozen })?.icons).toEqual([FROZEN_ICON]);
-    expect(readBadge("@checks", { state: frozen, queue: { running: [ticket], waiting: [ticket] } })?.icons).toEqual([CHECK_RUNNING_ICON, CHECK_WAITING_ICON]);
-    expect(readBadge("@checks", { state: frozen })).toBeUndefined();
+  test("@perf shows the check queue it is given; with no queue it has none", () => {
+    expect(readBadge("@perf", { queue: { running: [ticket], waiting: [ticket] } })?.icons).toEqual([CHECK_RUNNING_ICON, CHECK_WAITING_ICON]);
+    expect(readBadge("@perf")).toBeUndefined();
   });
   test("only an icon with a second glyph pulses, so a still badge never stamps the clock", () => {
     expect(pulsesIcon(HEALTH_LOOK.conflict)).toBe(true);

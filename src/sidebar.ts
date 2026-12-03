@@ -26,7 +26,7 @@ import { metaDir, selfCommand } from "./paths";
 import { type Gauge, gaugeText, readGauge, readReceipt, type Receipt, receiptText } from "./gauge";
 import { type Limits, limitRows, readLimits } from "./limits";
 import { next } from "./next";
-import { ORCHESTRATION_TABS, orchestrationTab } from "./orchestration";
+import { ORCHESTRATION_TABS, type OrchestrationTab, orchestrationTab } from "./orchestration";
 import { ensureOrchestrationTabs } from "./orchestration-keep";
 import { moveWithHistory, readHistory, Travel, travel, visit } from "./sidebar-history";
 import { type Held, keptFindings, readHeld } from "./review-held";
@@ -49,6 +49,7 @@ import { currentTab, tabOrder } from "./tab";
 import { createPainter, isFocused, readView, shouldPoll } from "./mux-view";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
+import { ICON } from "./icons";
 
 /** The key that jumps to the performance tab, and the tab it reaches. */
 export const PERF_KEY = "p";
@@ -60,7 +61,7 @@ export const ARTIFACTS_KEY = "A";
 /** Flips the Workspaces cards between compact (one row each) and wide, for every sidebar. */
 export const LAYOUT_KEY = keyOf(Action.View);
 
-/** Ices this sidebar's workspace (`overbridge icebox`); the @frozen tab thaws it. */
+/** Ices this sidebar's workspace (`overbridge icebox`); the Tickets tab's frozen view thaws it. */
 export const FREEZE_KEY = keyOf(Action.Freeze);
 
 /** Pressed twice within `CLEANUP_ARM_MS`, removes this sidebar's workspace and discards its unsaved work. */
@@ -99,9 +100,9 @@ export type Lane = (typeof Lane)[keyof typeof Lane];
 const LANE_ORDER: readonly Lane[] = [Lane.Waiting, Lane.Checking, Lane.Watching, Lane.Working, Lane.NeedsYou, Lane.Stopped, Lane.Reviews];
 
 /** The glyph of a workspace whose checks wait in the queue. */
-export const WAITING_GLYPH = "⏳";
+export const WAITING_GLYPH = ICON.Hourglass;
 
-const LANE_GLYPH: Record<Lane, string> = { [Lane.Waiting]: WAITING_GLYPH, [Lane.Checking]: "▶", [Lane.Watching]: "👁", [Lane.Working]: "⚙", [Lane.NeedsYou]: "✋", [Lane.Stopped]: "■", [Lane.Reviews]: "◎" };
+const LANE_GLYPH: Record<Lane, string> = { [Lane.Waiting]: WAITING_GLYPH, [Lane.Checking]: "▶", [Lane.Watching]: ICON.Watching, [Lane.Working]: ICON.Cog, [Lane.NeedsYou]: ICON.Hand, [Lane.Stopped]: "■", [Lane.Reviews]: "◎" };
 
 export interface Entry {
   /** The tmux tab name: a workspace, or an orchestration tab such as `@root`. */
@@ -339,7 +340,7 @@ const hiddenByRemoval = (workspaces: State["workspaces"], ws: string): boolean =
 
 /**
  * The orchestration tabs, then every workspace in tab order, so the Alt+digit keys match the digits shown.
- * The generated layout opens the orchestration tabs first, so their digits come first in tab order too.
+ * Only workspaces have digits: the generated layout opens the orchestration tabs first, and digits count from the first workspace.
  * Each card is built on its own: a workspace whose files are bad or whose readers throw gets a fault card.
  */
 export function entries(order: string[] = tabOrder(), state: State = readState(), queue?: QueueView): Entry[] {
@@ -364,7 +365,7 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
   const ordered = names.toSorted((a, b) => rank(a) - rank(b));
 
   return [
-    ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => entryFor(t.tab, Section.Orchestration, t.label, readBadge(t.tab, { state, queue })), t.label)),
+    ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => orchestrationEntry(t, queue), t.label)),
     // watched workspaces follow the rest, under their own Watching header
     ...[...ordered.filter((ws) => sectionOf(ws) === Section.Workspaces), ...ordered.filter((ws) => sectionOf(ws) === Section.Reviews), ...ordered.filter((ws) => sectionOf(ws) === Section.Watching)].map((ws) => {
       const e = guardedEntry(ws, sectionOf(ws), () => workspaceEntry(ws, workspaces[ws]!, sectionOf(ws)));
@@ -373,6 +374,19 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
       return checks ? { ...e, checks } : e;
     }),
   ];
+}
+
+/** An orchestration tab's card: a list tab's badge, or for one with an agent (the Orchestrator) its last turn. */
+function orchestrationEntry(t: OrchestrationTab, queue: QueueView | undefined): Entry {
+  const entry = entryFor(t.tab, Section.Orchestration, t.label, readBadge(t.tab, { queue }));
+
+  if (t.pane !== undefined || entry.state === "busy") {
+    return entry;
+  }
+
+  const receipt = readReceipt(t.tab);
+
+  return receipt ? { ...entry, receipt } : entry;
 }
 
 /** How many of `ws`'s checks run and wait; undefined for none. */
@@ -511,10 +525,10 @@ const UNSAVED_TEXT: StatusLine = { text: "ended · unsaved work", color: "red" }
 const STALLED_TEXT = "stopped · work left";
 
 /** The glyph of a stopped agent that stalled with work left. */
-export const STALLED_GLYPH = "✋";
+export const STALLED_GLYPH = ICON.Hand;
 
 /** The glyph of a watched workspace whose agent is at rest. */
-export const WATCHING_GLYPH = "👁";
+export const WATCHING_GLYPH = ICON.Watching;
 
 /** `e` with its finish verdict and the glyph it gives: stalled, watched at rest, else the agent state's own. */
 export function withFinish(e: Entry, finish: Finish | undefined): Entry {
@@ -660,12 +674,16 @@ export function wrapText(text: string, width: number): string[] {
   return lines.length ? lines : [""];
 }
 
-/** What starts a card's first row: the digit hint and the agent glyph. */
-const leadOf = (e: Entry, index: number): string => `${index < 9 ? `⌥${index + 1}` : String(index + 1).padStart(2)} ${e.glyph} `;
+/** What starts a card's first row: a workspace's digit hint and agent glyph; an orchestration card shows neither. */
+const leadOf = (e: Entry, workspaceIndex: number): string =>
+  e.section === Section.Orchestration ? "" : `${workspaceIndex < 9 ? `⌥${workspaceIndex + 1}` : String(workspaceIndex + 1).padStart(2)} ${e.glyph} `;
 
-/** The unstyled title rows of an entry: the digit hint and glyph lead the first, the rest are indented under the text. */
-function titleRows(e: Entry, index: number, inner: number, maxRows = MAX_TITLE_ROWS): string[] {
-  const lead = leadOf(e, index);
+/**
+ * The unstyled title rows of an entry: a workspace's digit hint and glyph lead the first, the rest are indented under the text.
+ * `workspaceIndex` is the entry's place among the workspaces, negative for an orchestration card, which shows neither.
+ */
+function titleRows(e: Entry, workspaceIndex: number, inner: number, maxRows = MAX_TITLE_ROWS): string[] {
+  const lead = leadOf(e, workspaceIndex);
   const lines = wrapText(e.label, Math.max(1, inner - textWidth(lead)));
   const clipped = lines.length > maxRows ? [...lines.slice(0, maxRows - 1), `${lines.slice(maxRows - 1).join(" ")}`] : lines;
 
@@ -679,12 +697,14 @@ const EXPANDED_TITLE_ROWS = Number.POSITIVE_INFINITY;
 const drawsCompactRow = (e: Entry, view: CardView): boolean => Boolean(view.compact) && e.section !== Section.Orchestration;
 
 /** Screen rows one entry takes: its wrapped title, a status line, its stack lines and receipt; a compact card is one row. */
-export const entryHeight = (e: Entry, index: number, inner: number, view: CardView = {}) => {
-  if (isExpanded(e, view)) return expandedLines(e, index, false, inner, view).length;
+export const entryHeight = (e: Entry, workspaceIndex: number, inner: number, view: CardView = {}) => {
+  if (isExpanded(e, view)) return expandedLines(e, workspaceIndex, false, inner, view).length;
 
-  if (drawsCompactRow(e, view)) return 1;
+  if (isOneLine(e) || drawsCompactRow(e, view)) {
+    return 1;
+  }
 
-  return titleRows(e, index, inner).length + 1 + (e.stacks?.length ?? 0) + (e.receipt ? 1 : 0);
+  return titleRows(e, workspaceIndex, inner).length + 1 + (e.stacks?.length ?? 0) + (e.receipt ? 1 : 0);
 };
 
 /** The entry fields that decide a lane. */
@@ -705,15 +725,18 @@ export const laneHeader = (lane: Lane, inner: number): string => {
 };
 
 /** Row heights for the whole list in a pane `width` columns wide; the first entry of each lane carries its header. */
-export const entryHeights = (list: Entry[], width: number, view: CardView = {}) =>
-  list.map((e, i) => entryHeight(e, i, Math.max(1, width - 4), view) + (startsLane(list, i) ? 1 : 0));
+export const entryHeights = (list: Entry[], width: number, view: CardView = {}) => {
+  const pinned = pinnedCount(list);
+
+  return list.map((e, i) => entryHeight(e, i - pinned, Math.max(1, width - 4), view) + (startsLane(list, i) ? 1 : 0));
+};
 
 /** The expanded card: the whole title, the state, the PR and CI rows and the last tool calls. */
-function expandedLines(e: Entry, index: number, selected: boolean, inner: number, view: CardView): string[] {
+function expandedLines(e: Entry, workspaceIndex: number, selected: boolean, inner: number, view: CardView): string[] {
   const { toolCalls = [], now = 0 } = view.expanded ?? {};
   const indent = statusIndent(e);
   const status = statusFor(e);
-  const titles = titleRows(e, index, inner, EXPANDED_TITLE_ROWS).map((r) => fit(r, inner));
+  const titles = titleRows(e, workspaceIndex, inner, EXPANDED_TITLE_ROWS).map((r) => fit(r, inner));
   const statusRow = status ? [fit(`${indent}${status.text}`, inner)] : [];
   const details = detailRows(e, toolCalls, now).map((r) => fit(`${" ".repeat(textWidth(indent))}${r}`, inner));
 
@@ -725,7 +748,11 @@ function expandedLines(e: Entry, index: number, selected: boolean, inner: number
 }
 
 /** What leads a status row: the priority icon under the agent glyph, else blanks as wide as the title's lead. */
-export function statusIndent(e: Pick<Entry, "glyph" | "priorityIcon">): string {
+export function statusIndent(e: Pick<Entry, "glyph" | "priorityIcon" | "section">): string {
+  if (e.section === Section.Orchestration) {
+    return ORCHESTRATION_INDENT;
+  }
+
   const width = 3 + textWidth(e.glyph) + 1;
 
   if (!e.priorityIcon) {
@@ -837,12 +864,43 @@ function compactRow(e: Entry, index: number, selected: boolean, inner: number): 
   return e.stale ? dim(row) : row;
 }
 
-/** The rows of one entry, each `inner` columns wide: the current one inverse, others with a coloured status line; `view` can make it compact or the expanded card. */
-export function entryLines(e: Entry, index: number, selected: boolean, inner: number, view: CardView = {}): string[] {
-  if (isExpanded(e, view)) return expandedLines(e, index, selected, inner, view);
+/** What leads an orchestration card's status row, which has no digit or glyph above it. */
+const ORCHESTRATION_INDENT = "  ";
 
-  if (drawsCompactRow(e, view)) return [compactRow(e, index, selected, inner)];
-  const titles = titleRows(e, index, inner).map((l) => fit(l, inner));
+/** An orchestration tab with an agent and no pane (the Orchestrator) is one row: its name, then what its agent did. A fault keeps its own row. */
+const isOneLine = (e: Entry): boolean => e.section === Section.Orchestration && orchestrationTab(e.tab)?.pane === undefined && !e.fault;
+
+/** The one row of a one-line card: the name, then the agent's state and its last turn, in the state's colour. */
+function oneLine(e: Entry, selected: boolean, inner: number): string {
+  const status = e.state ? stateText(e) : undefined;
+  const detail = [status?.text, e.receipt && e.state !== "busy" ? receiptText(e.receipt) : undefined].filter(Boolean).join(" · ");
+  const head = `${e.label}  `;
+  const rest = inner - textWidth(head);
+
+  if (selected) {
+    return inverse(fit(detail ? `${head}${detail}` : e.label, inner));
+  }
+
+  if (!detail || rest <= 0) {
+    return fit(e.label, inner);
+  }
+
+  return `${head}${colorize(fit(detail, rest), status?.color ?? "grey")}`;
+}
+
+/** The rows of one entry, each `inner` columns wide: the current one inverse, others with a coloured status line; `view` can make it compact or the expanded card. */
+export function entryLines(e: Entry, workspaceIndex: number, selected: boolean, inner: number, view: CardView = {}): string[] {
+  if (isExpanded(e, view)) return expandedLines(e, workspaceIndex, selected, inner, view);
+
+  if (isOneLine(e)) {
+    return [oneLine(e, selected, inner)];
+  }
+
+  if (drawsCompactRow(e, view)) {
+    return [compactRow(e, workspaceIndex, selected, inner)];
+  }
+
+  const titles = titleRows(e, workspaceIndex, inner).map((l) => fit(l, inner));
   const indent = statusIndent(e);
   const status = e.badge ? { text: badgeText(e.badge, Math.max(1, inner - textWidth(indent))), color: badgeColor(e.badge) } : statusFor(e);
   const sub = statusRow(`${indent}${status?.text ?? ""}`, edgeFor(e), inner);
@@ -972,7 +1030,7 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
   const pinned = pinnedCount(list);
 
   const cards = (from: number, to: number) =>
-    list.slice(from, to).flatMap((e, i) => [...(startsLane(list, from + i) ? [laneHeader(laneOf(e)!, inner)] : []), ...entryLines(e, from + i, from + i === current, inner, view)]);
+    list.slice(from, to).flatMap((e, i) => [...(startsLane(list, from + i) ? [laneHeader(laneOf(e)!, inner)] : []), ...entryLines(e, from + i - pinned, from + i === current, inner, view)]);
 
   const pinnedFrame = pinned ? [boxTop("Orchestration", width), ...cards(0, pinned).map(boxRow), boxBottom(width)] : [];
   const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - footerLines.length);
@@ -1241,18 +1299,20 @@ export interface Step {
 }
 
 /**
- * Like `targetFor`, plus ←/`h` and →/`l` for the history and one- or two-digit tab numbers. A digit is held in
- * `pending` only when a two-digit number could start with it; a second digit then picks that tab, falling back to the
- * held digit's own tab when the number is past the end. Any other input drops a held digit.
+ * Like `targetFor`, plus ←/`h` and →/`l` for the history and one- or two-digit workspace numbers. Numbers count the
+ * workspaces only: the first `pinned` (orchestration) entries have none. A digit is held in `pending` only when a
+ * two-digit number could start with it; a second digit then picks that workspace, falling back to the held digit's own
+ * when the number is past the end. Any other input drops a held digit.
  */
 export function stepFor(input: Input, current: number, offset: number, heights: number[], rows: number, pinned = 0, pending = ""): Step {
   const count = heights.length;
+  const numbered = count - pinned;
 
   if (input.kind === "key" && /^[0-9]$/.test(input.key)) {
     if (pending) {
       const number = Number(pending + input.key);
 
-      return { target: inRange((number <= count ? number : Number(pending)) - 1, count, current), pending: "" };
+      return { target: inRange(pinned + (number <= numbered ? number : Number(pending)) - 1, count, current), pending: "" };
     }
 
     const held = Number(input.key);
@@ -1261,7 +1321,7 @@ export function stepFor(input: Input, current: number, offset: number, heights: 
       return { pending: "" };
     }
 
-    return count >= held * 10 ? { pending: input.key } : { target: inRange(held - 1, count, current), pending: "" };
+    return numbered >= held * 10 ? { pending: input.key } : { target: held <= numbered ? inRange(pinned + held - 1, count, current) : undefined, pending: "" };
   }
 
   if (input.kind === "key" && (input.key === "left" || input.key === "h")) {
@@ -1302,7 +1362,7 @@ export function commitDigit(pending: string, list: Entry[], self: string, focuse
     return undefined;
   }
 
-  return inRange(Number(pending) - 1, list.length, list.findIndex((e) => e.tab === self));
+  return inRange(pinnedCount(list) + Number(pending) - 1, list.length, list.findIndex((e) => e.tab === self));
 }
 
 /** Each sidebar records its multiplexer pane id here, so another tab's sidebar can focus it. */

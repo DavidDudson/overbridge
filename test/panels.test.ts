@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { AppStatus } from "../src/apps";
 import type { AppSpec } from "../src/project-config";
 import { type Entry, renderSidebar, Section } from "../src/sidebar";
-import { ENTER_SCREEN, frame, LEAVE_SCREEN } from "../src/term";
+import { ENTER_SCREEN, frame, LEAVE_SCREEN, textWidth } from "../src/term";
 import { cell, layoutTop, paintTop, type TopApp, type TopSnapshot } from "../src/top";
 import { Screen } from "./helpers/screen";
 
@@ -38,7 +38,7 @@ describe("sidebar on screen", () => {
   test("a rounded frame with a padded two-line card per workspace; the current card is inverse", () => {
     const s = draw(1, 0, 16, 34);
     expect(s.line(0)).toMatch(/^╭─ Workspaces · 2 need you ─+╮$/);
-    expect(s.line(1)).toMatch(/^│ ── ⚙ Working ─+ │$/);
+    expect(s.line(1)).toMatch(/^│ ── 󰒓 Working ─+ │$/);
     expect(s.line(2)).toMatch(/^│ ⌥1 ● 12 Add dark mode +│$/);
     expect(s.line(3)).toMatch(/^│ +working +│$/);
     expect(s.line(5)).toMatch(/^│ ⌥2 \? ws2 +│$/);
@@ -61,7 +61,7 @@ describe("sidebar on screen", () => {
     expect(s.line(3)).toBe("│      redirect loop   │");
     expect(s.line(4)).toMatch(/^│ +finished +│$/);
 
-    for (let y = 0; y < 20; y++) expect(s.line(y).length).toBeLessThanOrEqual(24);
+    for (let y = 0; y < 20; y++) expect(textWidth(s.line(y))).toBeLessThanOrEqual(24);
   });
 
   test("a scrolled window starts at the offset", () => {
@@ -109,10 +109,10 @@ describe("top panel on screen", () => {
     const { f, s } = draw(160, 0, 3);
     expect(f.rows).toHaveLength(3);
     expect(s.line(0)).toMatch(/^╭─ Add dark mode ─+╮$/);
-    expect(s.line(1)).toMatch(/^│ \[ 📋 12.*\] +│$/);
+    expect(s.line(1)).toMatch(/^│ \[ 󰅍 12.*\] +│$/);
     expect(s.line(2)).toMatch(/^╰─ refresh failed ─+╯$/);
     expect(new Set(f.placed.map((p) => p.row))).toEqual(new Set([1]));
-    expect(f.placed.map((p) => p.button.label)).toEqual(["📋 12", "📋 PR #3", "🟢 web :3000", "⚫ db", "📝 zed", "💻 terminal", "🔀 diff"]);
+    expect(f.placed.map((p) => p.button.label)).toEqual(["󰅍 12", "󰅍 PR #3", "󰗠 web :3000", "󰝥 db", "󰏫 zed", "󰆍 terminal", "󰢪 diff"]);
 
     for (const p of f.placed) expect(s.line(1)).toContain(cell(p.button));
   });
@@ -120,7 +120,7 @@ describe("top panel on screen", () => {
   test("the cursor button is the only inverse text", () => {
     const { s } = draw(160, 2);
     expect(s.inverseRows()).toEqual([1]);
-    expect(s.inverseText(1)).toBe("[ 🟢 web :3000 · 1 ]");
+    expect(s.inverseText(1)).toBe("[ 󰗠 web :3000 · 1 ]");
   });
 
   test("the title is bold", () => {

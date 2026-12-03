@@ -8,6 +8,7 @@
 
 import { boxBottom, boxRow, boxTop, fit, inverse, textWidth } from "../term";
 import { isString, naturalSort } from "../util";
+import { ICON } from "../icons";
 
 /** A board column or status, normalised across providers. */
 export const BoardStatus = { Backlog: "backlog", Ready: "ready", InProgress: "in-progress", InReview: "in-review", Done: "done", Unknown: "unknown" } as const;
@@ -290,7 +291,7 @@ export interface SlotInfo {
   glyph: string;
 }
 
-const READINESS_MARK: Record<Readiness, string> = { ready: "🟢", active: "🔵", blocked: "🔴", done: "⚫" };
+const READINESS_MARK: Record<Readiness, string> = { ready: ICON.Ok, active: ICON.PlayCircle, blocked: ICON.Alert, done: ICON.Off };
 
 /**
  * The panel's rows for a pane `width` wide: a frame titled with the counts, a header, then a row per ranked item

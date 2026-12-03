@@ -1,11 +1,12 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { errorMessage, isNumber, isRecord } from "./util";
+import { ICON } from "./icons";
 
 /** A check queue class from the root `priority-classes`; the list is highest first. */
 export interface PriorityClass {
   name: string;
-  /** Two columns wide, like the agent glyphs, so card rows stay aligned. */
+  /** One column wide, like the agent glyphs, so card rows stay aligned. A two-column emoji pushes the status row one column right. */
   icon: string;
   /** The class a claim gets when no rule or repo setting names one; the first class when none is marked. */
   default?: boolean;
@@ -16,9 +17,9 @@ export interface PriorityClass {
 }
 
 export const DEFAULT_CLASSES: readonly PriorityClass[] = [
-  { name: "high", icon: "🔺" },
-  { name: "normal", icon: "🔹", default: true },
-  { name: "low", icon: "🔻", background: true },
+  { name: "high", icon: ICON.High },
+  { name: "normal", icon: ICON.Normal, default: true },
+  { name: "low", icon: ICON.Low, background: true },
 ];
 
 /** The lowest nice a workspace gets: the multiplexer and the sidebars stay at 0, above every workspace. */
@@ -111,7 +112,7 @@ export const highest = (classes: readonly ClassInfo[]): ClassInfo | undefined =>
 /** Wider than any `queuedAtMs`, so a class's keys never overlap the next class's. */
 const CLASS_SPAN_MS = 1e14;
 
-/** Sort keys the @checks tab set, by ticket file name. */
+/** Sort keys the @perf check queue view set, by ticket file name. */
 export type QueueOverrides = Readonly<Record<string, number>>;
 
 export const defaultKey = (rank: number, queuedAtMs: number) => rank * CLASS_SPAN_MS + queuedAtMs;
@@ -162,7 +163,7 @@ export function readOverridesForWrite(dir: string): QueueOverrides {
   }
 }
 
-/** Only the @checks tab writes this file. */
+/** Only the @perf check queue view writes this file. */
 export function writeOverrides(dir: string, overrides: QueueOverrides) {
   const file = overridesPath(dir);
   const tmp = `${file}.${process.pid}.tmp`;

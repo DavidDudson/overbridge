@@ -28,8 +28,11 @@ export const colorize = (s: string, color: Color) => `${ESC}[${COLORS[color]}m${
 /** Emoji below U+1F000 that terminals draw two columns wide. Every other emoji the panes use is astral. */
 const WIDE_BMP = new Set([0x231b, 0x23f3, 0x2705, 0x2753, 0x274c, 0x26aa, 0x26ab]);
 
+/** Private use code points: Nerd Font glyphs, one column wide in a Nerd Font Mono. */
+const isPrivateUse = (cp: number) => (cp >= 0xe000 && cp <= 0xf8ff) || cp >= 0xf0000;
+
 /** Columns one code point takes: 2 for emoji, 0 for variation selectors and joiners, else 1. */
-const cpWidth = (cp: number) => (cp === 0xfe0f || cp === 0x200d ? 0 : cp >= 0x1f000 || WIDE_BMP.has(cp) ? 2 : 1);
+const cpWidth = (cp: number) => (cp === 0xfe0f || cp === 0x200d ? 0 : isPrivateUse(cp) ? 1 : cp >= 0x1f000 || WIDE_BMP.has(cp) ? 2 : 1);
 
 /** Terminal columns `text` takes (no escape sequences). */
 export const textWidth = (text: string): number => [...text].reduce((n, ch) => n + cpWidth(ch.codePointAt(0)!), 0);

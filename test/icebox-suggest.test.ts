@@ -95,7 +95,7 @@ describe("iceboxHint", () => {
 });
 
 describe("the card", () => {
-  const card = (extra: Partial<Entry>): Entry => ({ tab: "w1", section: Section.Workspaces, glyph: "💤", label: "w1", state: "idle", ...extra });
+  const card = (extra: Partial<Entry>): Entry => ({ tab: "w1", section: Section.Workspaces, glyph: "󰒲", label: "w1", state: "idle", ...extra });
   const text = (e: Entry) => entryLines(e, 0, false, 40).join("\n");
 
   test("shows the hint on an idle card", () => {

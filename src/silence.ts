@@ -4,6 +4,7 @@ import { isJsonObject, isJsonString, type JsonObject, type JsonValue, numberFiel
 import { cachedRead } from "./gauge";
 import { isGithubItem } from "./mention-scan";
 import { metaDir } from "./paths";
+import { ICON } from "./icons";
 
 /**
  * Silenced list items: a silenced issue or PR stays in its tab, drawn dim, and leaves the sidebar badges.
@@ -213,7 +214,7 @@ export function silencedNow(): (item: Silenceable) => boolean {
 }
 
 /** The title as drawn: a silenced row leads with a struck bell. */
-export const silencedTitle = (title: string, silenced: boolean): string => (silenced ? `🔕 ${title}` : title);
+export const silencedTitle = (title: string, silenced: boolean): string => (silenced ? `${ICON.Muted} ${title}` : title);
 
 /** `rows` with each one's first sighting: kept from `previous` for a URL already listed, else `now`. */
 export function carrySeenAt<T extends { url: string; seenAt?: string }>(rows: readonly T[], previous: readonly T[], now: string): T[] {

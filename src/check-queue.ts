@@ -83,10 +83,10 @@ export type TicketComparator = (a: Ticket, b: Ticket) => number;
 /** Queue order by time alone, as an older overbridge sorts. */
 export const byQueueOrder: TicketComparator = (a, b) => a.queuedAtMs - b.queuedAtMs || a.pid - b.pid;
 
-/** A ticket's place in the queue: the @checks tab's override, else its class rank and when it was queued. */
+/** A ticket's place in the queue: the check queue view's override, else its class rank and when it was queued. */
 export const ticketKey = (t: Ticket, overrides: QueueOverrides = {}) => overrides[ticketName(t)] ?? defaultKey(t.rank ?? 0, t.queuedAtMs);
 
-/** Queue order by class, then time, under the @checks tab's overrides. */
+/** Queue order by class, then time, under the check queue view's overrides. */
 export const queueComparator =
   (overrides: QueueOverrides = {}): TicketComparator =>
   (a, b) =>
@@ -300,7 +300,7 @@ export function queueView(tickets: Ticket[]): QueueView {
   return { running: tickets.filter(isRunning), waiting: tickets.filter((t) => !isRunning(t)) };
 }
 
-/** The live queue as the sidebar and the @checks tab show it. */
+/** The live queue as the sidebar and the @perf check queue view show it. */
 export function readQueue(dir = queueDir(), overrides: QueueOverrides = readOverrides(dir)): QueueView {
   const { live } = splitLive(readTickets(dir, overrides));
 
@@ -511,7 +511,7 @@ const signalExitOf = (signal: NodeJS.Signals | number) => (isNumber(signal) ? 12
 
 const signalExit = (signal: NodeJS.Signals) => 128 + (constants.signals[signal] ?? 0);
 
-/** The signals that stop an `overbridge check` from outside: the @checks tab's kill, Ctrl-C, a closed terminal. */
+/** The signals that stop an `overbridge check` from outside: the check queue view's kill, Ctrl-C, a closed terminal. */
 const STOP_SIGNALS: readonly NodeJS.Signals[] = ["SIGINT", "SIGTERM", "SIGHUP"];
 
 /** How a check run ended, from its exit code. */

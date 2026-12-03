@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { isJsonNumber, isJsonObject, numberField, parseJson, stringField, type JsonValue } from "./json";
 import { metaDir } from "./paths";
 import { pidAlive } from "./proc";
+import { ICON } from "./icons";
 
 /**
  * What a workspace's agent is doing. `empty` is a session just started or cleared: no conversation to lose. `bg` is never recorded: it is `done` read while background
@@ -39,13 +40,13 @@ export const AT_REST: ReadonlySet<AgentState | undefined> = new Set<AgentState |
 export const UNKNOWN_GLYPH = "·";
 
 export const GLYPHS: Record<AgentState, string> = {
-  empty: "🆕",
-  idle: "💤",
-  busy: "🔄",
-  done: "✅",
-  bg: "⏳",
-  waiting: "❓",
-  end: "❌",
+  empty: ICON.New,
+  idle: ICON.Idle,
+  busy: ICON.Sync,
+  done: ICON.Done,
+  bg: ICON.Hourglass,
+  waiting: ICON.Question,
+  end: ICON.Fail,
 };
 
 /** States that want the user, most urgent first: what `overbridge next` cycles through. */
