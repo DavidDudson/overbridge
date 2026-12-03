@@ -212,6 +212,9 @@ export async function exploreList() {
   draw();
 
   if (last !== undefined && existsSync(exploreDir(last))) await choose(last);
+
+  // q exits the process; until then the list stays, since the CLI exits once this resolves
+  await new Promise<never>(() => {});
 }
 
 /**
@@ -220,6 +223,11 @@ export async function exploreList() {
  */
 async function openRepo(repo: string, deps: TerminalDeps, progress: (line: string) => void): Promise<string | undefined> {
   let message: string | undefined;
+
+  if (openPanelRepo(deps.mux.listPanes()) === repo && existsSync(exploreDir(repo))) {
+    // an open panel does not restart, so its startup sync does not run; a pick still brings the checkout up to date
+    return (await sync(repo)) || undefined;
+  }
 
   if (!existsSync(exploreDir(repo))) {
     progress(`checking out ${repo} on ${git.defaultBranch(getRepo(repo))}…`);
@@ -247,28 +255,31 @@ async function openRepo(repo: string, deps: TerminalDeps, progress: (line: strin
 /** `overbridge explore panel <repo>`: the top panel over `repo`'s checkout, beside the list, with its terminal below. */
 export async function explorePanel(repo: string) {
   if (!process.stdin.isTTY) throw new Error("overbridge explore panel needs a terminal");
-  const deps: TerminalDeps = { mux: defaultMux(), self: selfCommand() };
-  const sink = messageSink();
-  const message = showTerminal(repo, deps);
-
-  void sync(repo).then(sink.report);
-
-  const timer = setInterval(() => {
-    if (isFocused(EXPLORE_TAB, readView())) void sync(repo).then(sink.report);
-  }, SYNC_MS);
-
-  const panel: PanelOptions = {
-    name: EXPLORE_TAB,
-    scope: { dir: exploreDir(repo), repos: [{ repo, dir: exploreDir(repo), claim: { branch: git.defaultBranch(getRepo(repo)) } }], panes: ["terminal"] },
-    pane: () => toggleTerminal(repo, deps),
-    onMessage: sink.bind,
-  };
-
-  if (message) {
-    panel.message = message;
-  }
+  let timer: ReturnType<typeof setInterval> | undefined;
 
   try {
+    const deps: TerminalDeps = { mux: defaultMux(), self: selfCommand() };
+    const branch = git.defaultBranch(getRepo(repo));
+    const sink = messageSink();
+    const message = showTerminal(repo, deps);
+
+    void sync(repo).then(sink.report);
+
+    timer = setInterval(() => {
+      if (isFocused(EXPLORE_TAB, readView())) void sync(repo).then(sink.report);
+    }, SYNC_MS);
+
+    const panel: PanelOptions = {
+      name: EXPLORE_TAB,
+      scope: { dir: exploreDir(repo), repos: [{ repo, dir: exploreDir(repo), claim: { branch } }], panes: ["terminal"] },
+      pane: () => toggleTerminal(repo, deps),
+      onMessage: sink.bind,
+    };
+
+    if (message) {
+      panel.message = message;
+    }
+
     await topPanel(undefined, panel);
   } catch (e) {
     await holdError(`overbridge explore panel: ${repo}'s panel stopped: ${errorMessage(e)}`);
