@@ -1355,7 +1355,7 @@ second press within five seconds, and merges a stack atomically with `gh stack m
 (⚫ stopped, 🟡 starting, 🟢 running, 🔴 exited) and port, an editor button (`ide`), and the 💻 terminal / 🔀 diff
 buttons. PR buttons are coloured by status: 🟣 merged, 🟢 mergeable (GitHub `CLEAN` or `HAS_HOOKS`: could be squash-merged now), 🟡 pending (no conflict, but checks running or not `CLEAN`: review missing, behind, unstable), 🔴 failing build or conflicts,
 🔵 draft, ⚫ closed. Every workspace tab opens with the diff already
-beside the agent (`overbridge diff-pane`: the branch scope in `less`, where `q` refreshes it, and the turn scope in the live diff viewer, which follows the changes; `t` flips between them); terminal opens a shell in
+beside the agent (`overbridge diff-pane`: the branch scope in `less`, where `q` refreshes it, and the turn scope in the live diff viewer, inline with no file list, which follows the changes; `t` flips between them); terminal opens a shell in
 the first repo, in a column to the agent's right, and a second press closes it. The diff button (`D`) always opens the diff viewer as an
 overlay (`overbridge diff-viewer`; a second press closes it, and so do `q` and Esc): a file list in the left quarter and, beside it, one
 side-by-side diff of every file that scrolls as a whole (`j`/`k`, the wheel, Space/`b`, `g`/`G`). The list only jumps: arrows or a click

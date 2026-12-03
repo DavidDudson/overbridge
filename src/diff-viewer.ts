@@ -31,8 +31,17 @@ export interface Widths {
   right: number;
 }
 
-/** Columns of the list and of the diff beside it; one column between them holds the divider. */
-export function widths(columns: number): Widths {
+/** How the viewer lays out: the file list beside a side-by-side diff (the overlay), or the diff alone, one column, inline (the tab's diff column). */
+export const ViewerLayout = { Split: "split", Inline: "inline" } as const;
+
+export type ViewerLayout = (typeof ViewerLayout)[keyof typeof ViewerLayout];
+
+/** Columns of the list and of the diff beside it; one column between them holds the divider. The inline layout has no list. */
+export function widths(columns: number, layout: ViewerLayout = ViewerLayout.Split): Widths {
+  if (layout === ViewerLayout.Inline) {
+    return { list: 0, right: Math.max(1, columns) };
+  }
+
   const list = Math.min(Math.max(LIST_MIN_COLUMNS, Math.floor(columns * 0.25)), Math.max(1, columns - 2));
 
   return { list, right: Math.max(1, columns - list - 1) };
@@ -140,6 +149,38 @@ export function pairRows(rows: readonly SideRow[], width: number): string[] {
     const right = row.right ? cell(row.right.text, row.right.added ? GREEN : "") : " ".repeat(half);
 
     return `${left}${dim(" │ ")}${right}`;
+  });
+}
+
+/**
+ * The same rows as `pairRows`, one column wide: context once, and each run of changes as its removed lines in red, then
+ * its added lines in green, so a narrow pane never splits the diff in two.
+ */
+export function inlineRows(rows: readonly SideRow[], width: number): string[] {
+  const line = (sign: string, text: string, color: string) => `${color}${fit(`${sign}${text.replaceAll("\t", "  ")}`, width)}${color ? RESET : ""}`;
+  const isChange = (row: SideRow) => !("note" in row) && (row.left?.removed === true || row.right?.added === true);
+
+  return rows.flatMap((row, i) => {
+    if ("note" in row) {
+      return [dim(fit(row.note, width))];
+    }
+
+    if (!isChange(row)) {
+      const text = row.right?.text ?? row.left?.text ?? "";
+
+      return [line(" ", text, "")];
+    }
+
+    if (i > 0 && isChange(rows[i - 1]!)) {
+      return [];
+    }
+
+    const end = rows.findIndex((r, j) => j > i && !isChange(r));
+    const run = rows.slice(i, end < 0 ? rows.length : end).filter((r): r is Exclude<SideRow, { note: string }> => !("note" in r));
+    const removed = run.flatMap((r) => (r.left ? [line("-", r.left.text, r.left.removed ? RED : "")] : []));
+    const added = run.flatMap((r) => (r.right ? [line("+", r.right.text, r.right.added ? GREEN : "")] : []));
+
+    return [...removed, ...added];
   });
 }
 

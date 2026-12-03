@@ -7,7 +7,7 @@ import type { DiffView } from "./diff-view";
 import { analyze, changes, countChangedLines, type AnalyzedFile, parseDiff, renderStats, showsFile, sideRows, statsOf } from "./focused-diff";
 import { contextLines, diffSettings, diffTargets, pickDiffTool, rawFocusedDiff, renderRepo, type DiffTarget } from "./panes";
 import type { DiffConfig } from "./project-config";
-import { pairRows, sgrOnly, type ViewerFile } from "./diff-viewer";
+import { inlineRows, pairRows, sgrOnly, ViewerLayout, type ViewerFile } from "./diff-viewer";
 import { type HeldFinding, readHeld } from "./review-held";
 import { findingRows, labelWithFindings } from "./review-marks";
 
@@ -69,10 +69,12 @@ const DIM = "\x1b[2m";
 const RESET = "\x1b[0m";
 
 /**
- * The whole diff as lines `width` columns wide. Focused: the mini diff's rows, side by side, `diff.context` lines (or the
- * relaxed count) around each change. Full: difftastic's side-by-side for each file (delta or git when it is missing).
+ * The whole diff as lines `width` columns wide. Focused: the mini diff's rows, `diff.context` lines (or the relaxed count)
+ * around each change. Full: difftastic for each file (delta or git when it is missing). The split layout shows both side
+ * by side, the inline one in a single column.
  */
-export function buildDoc(files: readonly LoadedFile[], view: DiffView, width: number): Doc {
+export function buildDoc(files: readonly LoadedFile[], view: DiffView, width: number, layout: ViewerLayout = ViewerLayout.Split): Doc {
+  const split = layout === ViewerLayout.Split;
   const lines: string[] = [];
   const starts: number[] = [];
   const tool = pickDiffTool({ difft: !!Bun.which("difft"), delta: !!Bun.which("delta") });
@@ -83,9 +85,11 @@ export function buildDoc(files: readonly LoadedFile[], view: DiffView, width: nu
     lines.push(...findingRows(findings, file.path, width));
 
     if (view.mode === "focused") {
-      lines.push(...pairRows(sideRows(file, undefined, contextLines(settings, view.relaxed)), width));
+      const rows = sideRows(file, undefined, contextLines(settings, view.relaxed));
+
+      lines.push(...(split ? pairRows(rows, width) : inlineRows(rows, width)));
     } else {
-      const text = renderRepo(target.dir, target.base, width, tool, true, target.target, [...new Set([file.oldPath, file.path])]);
+      const text = renderRepo(target.dir, target.base, width, tool, split, target.target, [...new Set([file.oldPath, file.path])]);
       const body = sgrOnly(text).replace(/\n+$/, "").split("\n");
 
       lines.push(...(text.trim() ? body : [`${DIM}(no content change)${RESET}`]));

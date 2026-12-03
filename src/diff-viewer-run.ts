@@ -1,12 +1,13 @@
 /**
  * `overbridge diff-viewer`: the tty loop of the diff overlay. A file list in the left quarter, the whole diff side by side on
- * the right (scroll it with j/k, the wheel, page keys); choosing a file in the list only jumps the diff to it. `v` flips
+ * the right (scroll it with j/k, the wheel, page keys); choosing a file in the list only jumps the diff to it. In the tab's
+ * diff column (`pane`) it has no list and shows the diff inline, since the column is too narrow to split. `v` flips
  * focused/full, `c` relaxes the context, `t` flips branch/turn, `s` shows the summary, `q` closes.
  */
 import { DEFAULT_VIEW, headerLine, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
 import { buildDoc, focusedSummary, loadFiles, type Doc, type LoadedFile } from "./diff-viewer-data";
 import { readFocus } from "./diff-focus";
-import { clipAnsi, decodeViewerInput, footer, jump, listRow, listTopFor, step, summaryLines, widths, type ViewerState } from "./diff-viewer";
+import { clipAnsi, decodeViewerInput, footer, jump, listRow, listTopFor, step, summaryLines, ViewerLayout, widths, type ViewerState } from "./diff-viewer";
 import { emptyMessage } from "./panes";
 import { metaDir } from "./paths";
 import { join } from "node:path";
@@ -25,6 +26,7 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) return Promise.resolve();
 
   return new Promise((resolve) => {
+    const layout = pane ? ViewerLayout.Inline : ViewerLayout.Split;
     let view: DiffView = readDiffView(metaDir(), ws) ?? DEFAULT_VIEW;
     let files: LoadedFile[] = [];
     let doc: Doc = { lines: [], starts: [] };
@@ -41,11 +43,11 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
 
     /** Read git again and rebuild the lines; the chosen file stays chosen when it is still there. */
     const reload = () => {
-      const { right } = widths(size().cols);
+      const { right } = widths(size().cols, layout);
       const chosen = files[state.sel]?.entry.label;
 
       ({ files, failed } = loadFiles(ws, view));
-      doc = buildDoc(files, view, right);
+      doc = buildDoc(files, view, right, layout);
       summary = summaryLines(files.map((f) => f.entry), view, focusedSummary(files));
 
       const sel = Math.max(0, files.findIndex((f) => f.entry.label === chosen));
@@ -58,7 +60,7 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
     const ctxNow = () => {
       const { cols, rows } = size();
 
-      return { starts: doc.starts, docLines: doc.lines.length, summaryLines: summary.length, height: Math.max(1, rows - 2), listWidth: widths(cols).list };
+      return { starts: doc.starts, docLines: doc.lines.length, summaryLines: summary.length, height: Math.max(1, rows - 2), listWidth: widths(cols, layout).list };
     };
 
     const absolute = () => files.map((f) => join(f.target.dir, f.file.path));
@@ -103,7 +105,7 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
 
     const draw = () => {
       const { cols, rows } = size();
-      const { list, right } = widths(cols);
+      const { list, right } = widths(cols, layout);
       const body = Math.max(1, rows - 2);
       const total = state.summary ? summary.length : doc.lines.length;
       const shown = state.summary ? summary : doc.lines;
@@ -111,7 +113,8 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
       const head = files.length && failed.length ? `${base} ${red(`· ${failed.length} repo${failed.length > 1 ? "s" : ""} failed: ${failed[0]}`)}` : base;
       const out: string[] = [];
 
-      const row = (y: number, left: string, rightText: string) => out.push(`${ESC}[${y + 1};1H${left}${dim("│")}${clipAnsi(rightText, right)}${ESC}[K`);
+      const row = (y: number, left: string, rightText: string) =>
+        out.push(`${ESC}[${y + 1};1H${layout === ViewerLayout.Split ? `${left}${dim("│")}` : ""}${clipAnsi(rightText, right)}${ESC}[K`);
 
       row(0, bold(` Files (${files.length})`.padEnd(list).slice(0, list)), head);
 

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_VIEW } from "../src/diff-view";
-import { clampTop, clipAnsi, decodeViewerInput, fileAt, listRow, listTopFor, pairRows, sgrOnly, step, summaryLines, widths, type ViewerContext, type ViewerFile, type ViewerState } from "../src/diff-viewer";
+import { clampTop, clipAnsi, decodeViewerInput, fileAt, inlineRows, listRow, listTopFor, pairRows, sgrOnly, step, summaryLines, ViewerLayout, widths, type ViewerContext, type ViewerFile, type ViewerState } from "../src/diff-viewer";
 import { analyze, focusedDiff, parseDiff, sideRows } from "../src/focused-diff";
 import { validateConfig } from "../src/project-config";
 
@@ -24,6 +24,31 @@ describe("layout", () => {
   test("the list takes a quarter of the columns, the divider one, the diff the rest", () => {
     expect(widths(120)).toEqual({ list: 30, right: 89 });
     expect(widths(40).list).toBe(14);
+  });
+
+  test("the inline layout has no list and gives the diff every column", () => {
+    expect(widths(60, ViewerLayout.Inline)).toEqual({ list: 0, right: 60 });
+  });
+
+  test("inlineRows shows context once and a run of changes as its removed lines, then its added lines", () => {
+    // eslint-disable-next-line no-control-regex -- colour codes are what is stripped
+    const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "").trimEnd();
+
+    const rows = inlineRows(
+      [
+        { note: "@@" },
+        { left: { text: "same", removed: false }, right: { text: "same", added: false } },
+        { left: { text: "a", removed: true }, right: { text: "A", added: true } },
+        { left: { text: "b", removed: true }, right: { text: "B", added: true } },
+        { right: { text: "C", added: true } },
+        { left: { text: "end", removed: false }, right: { text: "end", added: false } },
+      ],
+      20,
+    );
+
+    expect(rows.map(strip)).toEqual(["@@", " same", "-a", "-b", "+A", "+B", "+C", " end"]);
+    expect(rows[2]).toContain("\x1b[31m");
+    expect(rows[4]).toContain("\x1b[32m");
   });
 
   test("pairRows puts removed lines left in red and added lines right in green, notes across", () => {
