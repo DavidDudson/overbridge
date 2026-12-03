@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { killApp, recordIds, stopApp } from "./apps";
 import { spawnAsync } from "./child";
 import { getRepo } from "./config";
-import { exploreDir, exploreRepos, pickerHit, type PickerView, readSelected, renderPicker, showTerminal, singleFlight, SYNC_MS, type TerminalDeps, toggleTerminal, writeSelected } from "./explore";
+import { exploreDir, exploreRepos, LIST_POLL_MS, openPanelRepo, pickerHit, type PickerView, readSelected, renderPicker, showPanel, showTerminal, singleFlight, SYNC_MS, type TerminalDeps, toggleTerminal, writeSelected } from "./explore";
 import * as git from "./git";
 import { defaultMux } from "./mux";
 import { EXPLORE_TAB } from "./orchestration";
@@ -11,7 +11,7 @@ import { selfCommand } from "./paths";
 import { loadRepoConfig } from "./project-config";
 import { shellInvocation } from "./shell";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
-import { PanelExit, type PanelOptions, topPanel } from "./top-run";
+import { type PanelOptions, topPanel } from "./top-run";
 import { errorMessage, exec } from "./util";
 import { createPainter, isFocused, readView } from "./mux-view";
 
@@ -102,11 +102,15 @@ function messageSink() {
   };
 }
 
-/** Show the picker until a repo is chosen; resolves to it, or exits on `q`. */
-function pick(initial: string | undefined, initialMessage?: string): Promise<string> {
+/** The repo list on the left of the @explore tab: Enter or a click opens that repo's panel beside it. */
+export async function explorePane() {
+  if (!process.stdin.isTTY) throw new Error("overbridge explore needs a terminal");
+  const deps: TerminalDeps = { mux: defaultMux(), self: selfCommand() };
   const repos = exploreRepos();
-  let selected = Math.max(0, initial ? repos.indexOf(initial) : 0);
-  let message = initialMessage;
+  const last = readSelected();
+  let selected = Math.max(0, last ? repos.indexOf(last) : 0);
+  let message: string | undefined;
+  let choosing = false;
   const painter = createPainter((text) => process.stdout.write(text));
   const height = () => process.stdout.rows ?? 24;
 
@@ -114,120 +118,118 @@ function pick(initial: string | undefined, initialMessage?: string): Promise<str
     const width = process.stdout.columns ?? 80;
     const checkedOut = new Set(repos.filter((r) => existsSync(exploreDir(r))));
     const view: PickerView = { repos, selected, checkedOut, width, height: height() };
+    const open = openPanelRepo(deps.mux.listPanes());
+
+    if (open !== undefined) view.open = open;
 
     if (message) view.message = message;
     painter.paint(frame(renderPicker(view), height(), width));
   };
 
-  return new Promise((resolve) => {
-    const leave = (repo: string) => {
-      process.stdin.removeAllListeners("data");
-      process.stdout.removeAllListeners("resize");
-      process.stdout.write(LEAVE_SCREEN);
-      resolve(repo);
-    };
-
-    process.stdout.write(ENTER_SCREEN);
-    painter.invalidate();
-    process.stdin.setRawMode?.(true);
-    process.stdin.resume();
-    process.stdin.on("data", (data) => {
-      for (const input of decodeInput(data.toString())) {
-        message = undefined;
-
-        if (input.kind === "click") {
-          const hit = pickerHit(input.row, repos, selected, height());
-
-          if (hit !== undefined) return leave(hit);
-          continue;
-        }
-
-        const current = repos[selected];
-
-        const action = resolveKey(Keyset.explore, input.key);
-
-        if (action === Action.Quit) {
-          process.stdout.write(LEAVE_SCREEN);
-          process.exit(0);
-        } else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) selected = moveSelection(action, selected, repos.length);
-        else if ((action === Action.Enter || input.key === " ") && current !== undefined) return leave(current);
-      }
-
-      draw();
-    });
-    process.stdout.on("resize", () => {
-      painter.invalidate();
-      draw();
-    });
-    draw();
-  });
-}
-
-/** The repo to open first: the last one picked while its checkout is still there, else the picker's choice. */
-async function firstRepo(): Promise<string> {
-  const last = readSelected();
-
-  return last && existsSync(exploreDir(last)) ? last : pick(last);
-}
-
-/** The @explore pane: a repo picker, then the top panel and a terminal over that repo's default-branch checkout. */
-export async function explorePane() {
-  if (!process.stdin.isTTY) throw new Error("overbridge explore needs a terminal");
-  const deps: TerminalDeps = { mux: defaultMux(), self: selfCommand() };
-  let repo = await firstRepo();
-  let shown: string | undefined;
-
-  for (;;) {
-    const chosen = repo;
-    let message: string | undefined;
-    let justSynced = false;
-
-    if (!existsSync(exploreDir(chosen))) {
-      process.stdout.write(`${ENTER_SCREEN}\x1b[1;1Hchecking out ${chosen} on ${git.defaultBranch(getRepo(chosen))}…`);
-      message = await sync(chosen);
-      justSynced = true;
-      process.stdout.write(LEAVE_SCREEN);
-
-      if (!existsSync(exploreDir(chosen))) {
-        repo = await pick(chosen, message);
-        continue;
-      }
-    }
-
-    if (shown !== undefined && shown !== chosen) message = stopExploreApps(shown) ?? message;
-    writeSelected(chosen);
-
-    // the terminal opens on a new repo only, so one the user closed stays closed on a return to the same repo
-    if (shown !== chosen) message = showTerminal(chosen, deps) ?? message;
-    shown = chosen;
-
-    const sink = messageSink();
-
-    if (!justSynced) void sync(chosen).then(sink.report);
-
-    const timer = setInterval(() => {
-      if (isFocused(EXPLORE_TAB, readView())) void sync(chosen).then(sink.report);
-    }, SYNC_MS);
-
-    const panel: PanelOptions = {
-      name: EXPLORE_TAB,
-      scope: { dir: exploreDir(chosen), repos: [{ repo: chosen, dir: exploreDir(chosen), claim: { branch: git.defaultBranch(getRepo(chosen)) } }], panes: ["terminal"] },
-      back: `${chosen} · repos`,
-      pane: () => toggleTerminal(chosen, deps),
-      onMessage: sink.bind,
-    };
-
-    if (message) panel.message = message;
-
-    let exit: PanelExit;
+  /** Check `repo` out if it has no checkout yet, stop the last repo's apps, and show its panel. */
+  const choose = async (repo: string) => {
+    if (choosing) return;
+    choosing = true;
 
     try {
-      exit = await topPanel(undefined, panel);
+      if (!existsSync(exploreDir(repo))) {
+        message = `checking out ${repo} on ${git.defaultBranch(getRepo(repo))}…`;
+        draw();
+
+        const note = await sync(repo);
+
+        if (!existsSync(exploreDir(repo))) {
+          message = note || `could not check out ${repo}`;
+
+          return;
+        }
+
+        message = note || undefined;
+      }
+
+      const previous = readSelected();
+
+      if (previous !== undefined && previous !== repo) message = stopExploreApps(previous) ?? message;
+      writeSelected(repo);
+      message = showPanel(repo, deps) ?? message;
     } finally {
-      clearInterval(timer);
+      choosing = false;
+      draw();
+    }
+  };
+
+  process.stdout.write(ENTER_SCREEN);
+  process.stdin.setRawMode?.(true);
+  process.stdin.resume();
+  process.stdin.on("data", (data) => {
+    for (const input of decodeInput(data.toString())) {
+      message = undefined;
+
+      if (input.kind === "click") {
+        const hit = pickerHit(input.row, repos, selected, height());
+
+        if (hit !== undefined) {
+          selected = repos.indexOf(hit);
+          void choose(hit);
+        }
+
+        continue;
+      }
+
+      const current = repos[selected];
+      const action = resolveKey(Keyset.explore, input.key);
+
+      if (action === Action.Quit) {
+        process.stdout.write(LEAVE_SCREEN);
+        process.exit(0);
+      } else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) selected = moveSelection(action, selected, repos.length);
+      else if ((action === Action.Enter || input.key === " ") && current !== undefined) void choose(current);
     }
 
-    if (exit === PanelExit.Quit) process.exit(0);
-    repo = await pick(chosen);
+    draw();
+  });
+  process.stdout.on("resize", () => {
+    painter.invalidate();
+    draw();
+  });
+
+  // the open marker follows a panel closed with q; the painter writes only when the frame changed
+  setInterval(() => {
+    if (isFocused(EXPLORE_TAB, readView())) draw();
+  }, LIST_POLL_MS);
+
+  draw();
+
+  if (last !== undefined && existsSync(exploreDir(last))) await choose(last);
+}
+
+/** `overbridge explore panel <repo>`: the top panel over `repo`'s checkout, beside the list, with its terminal below. */
+export async function explorePanel(repo: string) {
+  if (!process.stdin.isTTY) throw new Error("overbridge explore panel needs a terminal");
+  const deps: TerminalDeps = { mux: defaultMux(), self: selfCommand() };
+  const sink = messageSink();
+  const message = showTerminal(repo, deps);
+
+  void sync(repo).then(sink.report);
+
+  const timer = setInterval(() => {
+    if (isFocused(EXPLORE_TAB, readView())) void sync(repo).then(sink.report);
+  }, SYNC_MS);
+
+  const panel: PanelOptions = {
+    name: EXPLORE_TAB,
+    scope: { dir: exploreDir(repo), repos: [{ repo, dir: exploreDir(repo), claim: { branch: git.defaultBranch(getRepo(repo)) } }], panes: ["terminal"] },
+    pane: () => toggleTerminal(repo, deps),
+    onMessage: sink.bind,
+  };
+
+  if (message) panel.message = message;
+
+  try {
+    await topPanel(undefined, panel);
+  } finally {
+    clearInterval(timer);
   }
+
+  process.exit(0);
 }

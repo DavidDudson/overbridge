@@ -13,7 +13,12 @@ import { run } from "./util";
 /**
  * The @explore tab: a detached checkout of each repo's default branch at `<root>/@explore/<repo>`, to run its apps and
  * open it in the editor without claiming anything. `syncPlan` moves it only when that loses no local work.
+ * The tab is split like the diff viewer: the repo list on the left, and beside it the chosen repo's panel with its
+ * terminal below.
  */
+
+/** How often the repo list redraws while its tab is focused, so its open marker follows the panel. */
+export const LIST_POLL_MS = 2_000;
 
 /** How often the chosen repo's checkout is fast-forwarded while its tab is focused. */
 export const SYNC_MS = 5 * 60_000;
@@ -119,6 +124,57 @@ export const terminalTitle = (repo: string) => `${TERMINAL_PREFIX} · ${repo}`;
 
 const terminalsIn = (panes: MuxPane[]) => panes.filter((p) => !p.exited && p.tab === EXPLORE_TAB && p.title.startsWith(TERMINAL_PREFIX));
 
+const PANEL_PREFIX = `${EXPLORE_TAB} · panel`;
+
+export const panelTitle = (repo: string) => `${PANEL_PREFIX} · ${repo}`;
+
+const panelsIn = (panes: MuxPane[]) => panes.filter((p) => !p.exited && p.tab === EXPLORE_TAB && p.title.startsWith(`${PANEL_PREFIX} · `));
+
+/** The panel's share of the tab beside the repo list. */
+export const PANEL_SIZE = "75%";
+
+/** The repo whose panel is open beside the list, if one is. */
+export function openPanelRepo(panes: MuxPane[]): string | undefined {
+  const open = panelsIn(panes)[0];
+
+  return open ? open.title.slice(`${PANEL_PREFIX} · `.length) : undefined;
+}
+
+/**
+ * Leave one panel open beside the list, on `repo`: another repo's panel and terminal are closed, a missing panel opened.
+ * A missing panel takes the terminals with it, so the new one opens its own below itself, not beside a stray one.
+ */
+export function showPanel(repo: string, deps: TerminalDeps): string | undefined {
+  const panes = deps.mux.listPanes();
+  const panels = panelsIn(panes);
+  const isOpen = panels.some((p) => p.title === panelTitle(repo));
+  const staleTerminals = terminalsIn(panes).filter((p) => !isOpen || p.title !== terminalTitle(repo));
+
+  for (const p of [...panels.filter((p) => p.title !== panelTitle(repo)), ...staleTerminals]) deps.mux.closePane(p.id);
+
+  if (isOpen) {
+    return undefined;
+  }
+
+  const anchor = deps.mux.ownPaneId();
+
+  if (!anchor) {
+    return "could not find this pane to open the panel beside";
+  }
+
+  const opened = deps.mux.newPane({
+    anchor,
+    direction: "right",
+    size: PANEL_SIZE,
+    title: panelTitle(repo),
+    cwd: exploreDir(repo),
+    command: [...deps.self, "explore", "panel", repo],
+    closeOnExit: true,
+  });
+
+  return opened ? undefined : "could not open the panel";
+}
+
 export interface TerminalDeps {
   mux: Mux;
   self: string[];
@@ -179,25 +235,27 @@ export interface PickerView {
   selected: number;
   /** Repos with a checkout already, marked in the list. */
   checkedOut: ReadonlySet<string>;
+  /** The repo whose panel is open beside the list. */
+  open?: string;
   width: number;
   height: number;
   message?: string;
 }
 
-/** The repo picker: the registered repos that fit, the selected one inverted. */
+/** The repo list: the registered repos that fit, the selected one inverted, the open one marked `▸`. */
 export function renderPicker(v: PickerView): string[] {
   const offset = pickerOffset(v.selected, v.repos.length, v.height);
   const shown = v.repos.slice(offset, offset + pickerBody(v.height));
 
   const list = shown.map((repo, i) => {
-    const line = fit(`  ${v.checkedOut.has(repo) ? "●" : "○"} ${repo}`, v.width);
+    const line = fit(`${repo === v.open ? "▸" : " "} ${v.checkedOut.has(repo) ? "●" : "○"} ${repo}`, v.width);
 
     return offset + i === v.selected ? inverse(line) : line;
   });
 
   const empty = v.repos.length ? [] : [fit("  no repos registered; add one with `overbridge repo add <name> <url>`", v.width)];
 
-  return [fit(" explore: pick a repo to run on its default branch", v.width), "", ...empty, ...list, "", fit(v.message ?? dim(` ${legendOf(Keyset.explore, { [Action.Enter]: "open" })}   click open`), v.width)];
+  return [fit(" Explore · default branches", v.width), "", ...empty, ...list, "", fit(v.message ?? dim(` ${legendOf(Keyset.explore, { [Action.Enter]: "open" })}`), v.width)];
 }
 
 /** The repo at 0-based screen `row`, if that row shows one. */

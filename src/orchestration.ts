@@ -26,7 +26,7 @@ export const ORCHESTRATION_TABS: readonly OrchestrationTab[] = [
   { tab: "@perf", label: "performance", dir: root, pane: "perf" },
   { tab: "@checks", label: "check queue", dir: root, pane: "checks" },
   { tab: "@frozen", label: "frozen", dir: root, pane: "frozen" },
-  { tab: EXPLORE_TAB, label: "explore", dir: root, pane: "explore" },
+  { tab: EXPLORE_TAB, label: "Explore", dir: root, pane: "explore" },
 ];
 
 export const orchestrationTab = (tab: string): OrchestrationTab | undefined => ORCHESTRATION_TABS.find((t) => t.tab === tab);
