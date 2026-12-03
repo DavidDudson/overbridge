@@ -7,7 +7,6 @@ import type { PrRow } from "../src/pr-rows";
 import { MERGED_PAGE_SIZE, mergedQuery, graphqlCommand, rowsFromGraphql } from "../src/prs-refresh";
 import { legendFor, linesOf, prsView, watchSummary } from "../src/prs-view";
 import { badgeText } from "../src/tab-badge";
-import { textWidth } from "../src/term";
 import type { Json } from "../src/util";
 import { textWidth } from "../src/term";
 
