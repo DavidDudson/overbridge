@@ -1,13 +1,12 @@
 import { dirname } from "node:path";
 import { queueDir, readQueue, stopTicket, ticketName } from "./check-queue";
 import { Move, readOverrides, readOverridesForWrite, writeOverrides } from "./check-priority";
-import { CHECKS_CHROME, type CheckRow, checkRows, ChecksMode, queueEstimates, type QueueEstimates, movedOverrides, nextChecksMode, RECENT_WINDOW_MS, type RecentCheck, recentChecks, recentKey, renderChecks, renderRecent } from "./checks";
+import { CHECKS_CHROME, type CheckRow, checkRows, ChecksMode, queueEstimates, type QueueEstimates, movedOverrides, RECENT_WINDOW_MS, type RecentCheck, recentChecks, recentKey, renderChecks, renderRecent } from "./checks";
 import { readEstimates, seedEstimates, seedRuns } from "./check-estimate";
 import { historyStore } from "./history";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
-import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN, stripControl } from "./term";
+import { stripControl } from "./term";
 import { errorMessage } from "./util";
-import { createPainter } from "./mux-view";
 
 const POLL_MS = 1_000;
 
@@ -23,12 +22,28 @@ const MOVE_KEYS = new Map<string, Move>([
   ["B", Move.Bottom],
 ]);
 
-/** `overbridge checks`: the pane of the @checks tab, over the check queue and the runs that finished recently. */
-export async function checksPane() {
+/** The check queue as a view another pane hosts (the @perf tab): it draws into the rows it is given and takes the keys that pane does not. */
+export interface ChecksController {
+  /** Show the live queue or the recent runs, from the top of the list. */
+  show(mode: ChecksMode): void;
+  /** The view as `height` rows of `width` columns. */
+  lines(height: number, width: number): string[];
+  /** Act on `key`; quitting and switching views stay with the host. */
+  key(key: string): void;
+  /** Re-read on the host's tick: the queue every call, the recent runs at most every `RECENT_POLL_MS`. */
+  tick(): void;
+}
+
+/** How often the host should call `tick` while the view is on screen. */
+export const CHECKS_POLL_MS = POLL_MS;
+
+/** The check queue and the runs that finished recently, as a view over `<meta>/check-queue`. Reads nothing until first shown. */
+export function createChecksController(): ChecksController {
   const dir = queueDir();
 
   /** `fault` is why order.state is ignored, shown until the file reads again. */
   let fault = "";
+  let seeded = false;
 
   const read = (): CheckRow[] => {
     const overrides = (() => {
@@ -52,42 +67,20 @@ export async function checksPane() {
 
   const readRecent = (): RecentCheck[] => recentChecks(historyStore(), Date.now() - RECENT_WINDOW_MS);
 
-  // a store from before this build: build it from the last week of history once
-  seedEstimates(dirname(dir), seedRuns(recentChecks(historyStore(), Date.now() - SEED_WINDOW_MS, Number.POSITIVE_INFINITY)));
-
   let estimates: QueueEstimates = { etas: new Map() };
-  let rows = read();
+  let rows: CheckRow[] = [];
   let recent: RecentCheck[] = [];
   let recentReadMs = 0;
   let mode: ChecksMode = ChecksMode.Queue;
-  /** The ticket `x` asked to kill, until `y` confirms or another key cancels. */
+  /** The ticket `d` asked to kill, until `y` confirms or another key cancels. */
   let killing: string | undefined;
   let selected = 0;
   let offset = 0;
   let message = "";
 
   const listLength = () => (mode === ChecksMode.Queue ? rows.length : recent.length);
-  const painter = createPainter((text) => process.stdout.write(text));
 
-  const draw = () => {
-    const height = process.stdout.rows ?? 24;
-    const width = process.stdout.columns ?? 80;
-    selected = Math.min(selected, Math.max(0, listLength() - 1));
-    const body = Math.max(1, height - CHECKS_CHROME);
-
-    if (selected < offset) {
-      offset = selected;
-    }
-
-    if (selected >= offset + body) {
-      offset = selected - body + 1;
-    }
-
-    const view = { selected, offset, height, width, message: message || fault, now: Date.now() };
-    painter.paint(frame(mode === ChecksMode.Queue ? renderChecks(rows, view, estimates) : renderRecent(recent, view), height, width));
-  };
-
-  /** Re-read the queue; the cursor stays on the same check while it is queued. */
+  /** Re-read the list on screen; the cursor stays on the same check while it is listed. */
   const reload = () => {
     if (mode === ChecksMode.Recent) {
       const shown = recent[selected];
@@ -98,8 +91,6 @@ export async function checksPane() {
       if (at >= 0) {
         selected = at;
       }
-
-      draw();
 
       return;
     }
@@ -112,8 +103,6 @@ export async function checksPane() {
     if (at >= 0) {
       selected = at;
     }
-
-    draw();
   };
 
   const moveSelected = (move: Move) => {
@@ -176,44 +165,48 @@ export async function checksPane() {
     reload();
   };
 
-  const switchMode = () => {
-    mode = nextChecksMode(mode);
-    selected = 0;
-    offset = 0;
-    reload();
-  };
-
-  const quit = () => {
-    process.stdout.write(LEAVE_SCREEN);
-    process.stdin.setRawMode?.(false);
-    process.exit(0);
-  };
-
-  process.stdout.write(ENTER_SCREEN);
-  painter.invalidate();
-  process.stdin.setRawMode?.(true);
-  process.stdin.setEncoding("utf8");
-  process.stdin.on("data", (data: string) => {
-    for (const input of decodeInput(data)) {
-      if (input.kind !== "key") {
-        continue;
+  return {
+    show(next) {
+      if (!seeded) {
+        seeded = true;
+        // a store from before this build: build it from the last week of history once
+        seedEstimates(dirname(dir), seedRuns(recentChecks(historyStore(), Date.now() - SEED_WINDOW_MS, Number.POSITIVE_INFINITY)));
       }
 
+      mode = next;
+      selected = 0;
+      offset = 0;
+      killing = undefined;
       message = "";
-      const move = mode === ChecksMode.Queue ? MOVE_KEYS.get(input.key) : undefined;
+      reload();
+    },
+    lines(height, width) {
+      selected = Math.min(selected, Math.max(0, listLength() - 1));
+      const body = Math.max(1, height - CHECKS_CHROME);
+
+      if (selected < offset) {
+        offset = selected;
+      }
+
+      if (selected >= offset + body) {
+        offset = selected - body + 1;
+      }
+
+      const view = { selected, offset, height, width, message: message || fault, now: Date.now() };
+
+      return mode === ChecksMode.Queue ? renderChecks(rows, view, estimates) : renderRecent(recent, view);
+    },
+    key(key) {
+      message = "";
+      const move = mode === ChecksMode.Queue ? MOVE_KEYS.get(key) : undefined;
       const pending = killing;
       killing = undefined;
+      const action = resolve(mode === ChecksMode.Queue ? Keyset.checksQueue : Keyset.checksRecent, key);
 
-      const action = resolve(mode === ChecksMode.Queue ? Keyset.checksQueue : Keyset.checksRecent, input.key);
-
-      if (action === Action.Quit) {
-        quit();
-      } else if (pending && input.key === "y") {
+      if (pending && key === "y") {
         confirmKill(pending);
       } else if (action === Action.Delete) {
         askKill();
-      } else if (action === Action.View) {
-        switchMode();
       } else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) {
         selected = moveSelection(action, selected, listLength());
       } else if (move) {
@@ -221,19 +214,11 @@ export async function checksPane() {
       } else if (action === Action.Refresh) {
         reload();
       }
-    }
-
-    draw();
-  });
-  process.stdout.on("resize", () => {
-    painter.invalidate();
-    draw();
-  });
-  setInterval(() => {
-    if (mode === ChecksMode.Queue || Date.now() - recentReadMs >= RECENT_POLL_MS) {
-      reload();
-    }
-  }, POLL_MS);
-  draw();
-  await new Promise(() => {});
+    },
+    tick() {
+      if (mode === ChecksMode.Queue || Date.now() - recentReadMs >= RECENT_POLL_MS) {
+        reload();
+      }
+    },
+  };
 }

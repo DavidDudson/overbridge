@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Move, type QueueOverrides } from "../src/check-priority";
 import { Outcome, outcomeOf, queueComparator, queueView, type Ticket, ticketName } from "../src/check-queue";
-import { CHECK_RUNNING_ICON, CHECK_WAITING_ICON, checksBadge, type CheckRow, checkRows, formatDuration, movedOverrides, queueEstimates, nextChecksMode, ChecksMode, recentChecks, recentTotals, renderChecks, renderRecent } from "../src/checks";
+import { CHECK_RUNNING_ICON, CHECK_WAITING_ICON, checksBadge, type CheckRow, checkRows, formatDuration, movedOverrides, queueEstimates, recentChecks, recentTotals, renderChecks, renderRecent } from "../src/checks";
 import { withRun } from "../src/check-estimate";
 import { badgeColor } from "../src/tab-badge";
 import type { CheckRecord, HistoryRecord, HistoryStore } from "../src/history";
@@ -136,11 +136,6 @@ describe("recent checks", () => {
     expect([0, 42_000, 185_000, 7_620_000].map(formatDuration)).toEqual(["0s", "42s", "3m05s", "2h07m"]);
   });
 
-  test("the view toggles between the queue and the recent runs", () => {
-    expect(nextChecksMode(ChecksMode.Queue)).toBe(ChecksMode.Recent);
-    expect(nextChecksMode(ChecksMode.Recent)).toBe(ChecksMode.Queue);
-  });
-
   test("totals count runs that were not ok and the time run and waited", () => {
     const rows = [checkRecord(1, { exit: 1 }), checkRecord(2), checkRecord(3, { exit: 143, runMs: 0, killed: true })].map((record) => ({ ws: "w", record }));
     expect(recentTotals(rows)).toBe("3 runs · 2 not ok · ran 2m10s · waited 15s");
@@ -159,7 +154,7 @@ describe("recent checks", () => {
     expect(lines[0]).toContain("Recent checks (24h)");
     expect(lines[2]).toMatch(/30s ago\s+alpha\s+app\s+✗ exit 2\s+5s\s+1m05s\s+just test --all/);
     expect(lines[3]).toMatch(/2m00s ago\s+beta\s+app\s+⧗ gave up\s+5s\s+-\s+just test /);
-    expect(lines.at(-2)).toContain("v queue");
+    expect(lines.at(-2)).toContain("v view");
     expect(lines.at(-1)).toContain("2 runs · 2 not ok");
   });
 

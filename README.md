@@ -131,9 +131,9 @@ draft PR. It refuses while any repo has uncommitted or unpushed work. Otherwise 
 queued checks, writes a handoff to `<ws>/.overbridge/handoffs/` (reason `icebox`), closes its tab and marks it
 iceboxed. Claims and worktrees stay, so nothing else can take its branch or PR. It has no sidebar card,
 `status` marks it `iceboxed`, and `up`/`layout` leave it out. `z` in a workspace's sidebar
-iceboxes that workspace; a refusal (unsaved work) shows in the sidebar footer. The `@frozen` orchestration tab
-(`overbridge frozen`) lists every iceboxed workspace with its age and claims; `z` there thaws the selected one. Its
-sidebar card shows the count and a 🧊 per iceboxed workspace.
+iceboxes that workspace; a refusal (unsaved work) shows in the sidebar footer. In the Tickets tab (`@work`), `v`
+switches to the frozen view. It lists every iceboxed workspace with its age and claims, including task workspaces that
+have no ticket, and `z` there thaws the selected one. `v` again goes back to the tickets.
 `overbridge thaw <name>` reopens the tab, the agent continuing its conversation and reading the handoff. `--prompt <text>`
 gives it a request to carry out after the handoff, in place of the handoff's Next line. The orchestrator thaws this way
 when asked to pick up a PR whose branch an iceboxed workspace claims, and `overbridge start` or `overbridge tab` passes
@@ -729,11 +729,12 @@ priority-classes:
 While a check queued by an older overbridge is waiting or running, every process sorts by queue time alone, as the
 older one does, so the two never wait on each other. Classes and moves apply again once it has left the queue.
 
-The `@checks` orchestration tab (`overbridge checks`) lists the queue: running checks first, then the waiting ones in
-the order they will start. Its sidebar card shows the count and one icon per check: 🔄 running, then ⏳ waiting.
+The Performance tab (`@perf`) shows the queue as its checks view, which `v` reaches after the procs view. It lists
+running checks first, then the waiting ones in the order they will start. The Performance card in the sidebar shows the
+count and one icon per check: 🔄 running, then ⏳ waiting.
 `j`/`k` select a check, `K`/`J` move a waiting one up or down, `T` moves it to the top
 and `B` to the bottom. `d` then `y` kills the selected check, running or waiting: its `overbridge check` exits
-with 143 and the run is recorded as killed. Each row shows `est`, the median of the last 20 runs of exactly that command in the repo, and `eta`: when a waiting check should start, or how long a running one has left. The bottom border shows when the queue should be clear. A waiting `overbridge check` prints its estimated start and run time too. A command that has never finished in the repo has no estimate (`?`), and nothing that waits behind it gets a start, clear or done time. Run times live in `.overbridge/check-estimates.json`, built from the last week of history the first time the tab opens. `v` switches to the checks that finished in the last 24 hours, newest
+with 143 and the run is recorded as killed. Each row shows `est`, the median of the last 20 runs of exactly that command in the repo, and `eta`: when a waiting check should start, or how long a running one has left. The bottom border shows when the queue should be clear. A waiting `overbridge check` prints its estimated start and run time too. A command that has never finished in the repo has no estimate (`?`), and nothing that waits behind it gets a start, clear or done time. Run times live in `.overbridge/check-estimates.json`, built from the last week of history the first time the view opens. The next view, check runs, lists the checks that finished in the last 24 hours, newest
 first, with each one's result, queue wait and run time, and the totals in the bottom border. A move is saved in `.overbridge/check-queue/order.state` and lasts until the check leaves the
 queue. A running check never moves. A low class can wait behind a stream of higher ones until `wait-seconds` runs
 out, so move it up if it has to run.
@@ -1129,7 +1130,7 @@ documented in [docs/stats-export.md](docs/stats-export.md); within a version it 
 
 `overbridge sidebar` is the pane down the left of every tab. It lists each workspace with
 an agent state emoji (🆕 empty: just started or cleared, 💤 idle, 🔄 busy, ✅ done, ⏳ done but background shells or subagents still running, ❓ blocked on you (a permission prompt or question), ❌ ended, `·` unknown)
-and its item id and title when cached (`ENG-1234: add dark mode`, GitHub ids as `#12: ...`; no conventional-commit prefix; the workspace name until then), with its number in tab order (`⌥1` to `⌥9`, then `10` and up). Each tab runs its own copy and marks its own tab.
+and its item id and title when cached (`ENG-1234: add dark mode`, GitHub ids as `#12: ...`; no conventional-commit prefix; the workspace name until then), with its number in tab order (`⌥1` to `⌥9`, then `10` and up). Only workspaces have numbers, so `⌥1` is the first workspace. Each tab runs its own copy and marks its own tab.
 Under each title a status line reads `claude status ■■│■▪■□│… stage · detail`, led by the workspace's check queue class icon under the agent glyph (see [Check queue](#check-queue)). Claude status is `empty`, `working`, `needs input`,
 `finished`, `background tasks`, `idle`, `ended` or `no session`. The bar shows where the work is in its lifecycle (`src/progress.ts`), one cell per stage in four groups:
 local (plan, implement, local check, check fixes, mob review, review fixes), remote (PR, CI, CI fixes), people (AI review, AI fixes, human review,
@@ -1176,14 +1177,19 @@ tree, with the subagents its Claude is running under it, and `t` opens every tre
 While the view is focused it samples every 2 s. Otherwise it reads `usage.json`, which the server writes every 10 s.
 CPU is the share of one core used since the last sample. `overbridge usage` prints the same groups (`--json` for the
 groups with their trees).
-`z` iceboxes the sidebar's own workspace (see Icebox); `@frozen` thaws it.
+`z` iceboxes the sidebar's own workspace (see Icebox); the Tickets tab's frozen view thaws it.
 `d` pressed twice within 5 s kills the sidebar's own workspace: it is removed like Cleanup, but whatever its state,
 so uncommitted changes and unpushed commits are lost. An orchestration tab refuses it.
 The new tab's sidebar takes focus so stepping continues. The list scrolls to keep the
 current tab visible. Long titles wrap under their text (up to three rows).
 
 The sidebar has two frames. The Orchestration frame is on top, lists the orchestration tabs, and does
-not scroll. It has one tab, `@root`, which runs Claude in the overbridge root (`$OVERBRIDGE_ROOT`,
+not scroll. Its cards have no number and no agent glyph. They are Orchestrator (`@root`), Tickets (`@work`), Pull
+Requests (`@prs`), Pull Request Reviews (`@reviews`), Performance (`@perf`), and Explore (`@explore`). Each list tab
+shows its count and a badge line. The Orchestrator card is one line: its state and its last turn, such as
+`Orchestrator  finished 4m · last turn 2m14s · 3 edits`. A session that still has an `@checks` or `@frozen` tab from
+an older build has it closed on the next sidebar poll.
+The Orchestrator tab runs Claude in the overbridge root (`$OVERBRIDGE_ROOT`,
 `~/workspaces` by default). That Claude coordinates and doesn't do the work itself. It loads the
 agent-state hooks and a guard through `claude --settings <meta>/orchestration/@root.settings.json`, and gets
 a brief through `--append-system-prompt`. The guard lets it read anything, run read-only `git` and `gh`
@@ -1197,8 +1203,8 @@ branch. If one exists, it sends that workspace's Claude `/pickup #<pr> <the rest
 `SendMessage` (asking to be told when it goes idle) rather than opening a duplicate workspace; only when no
 workspace holds the branch does it run `overbridge start ... --prompt '/pickup #<pr> ...'`. `/whip` there
 messages every workspace whose work is still outstanding to continue, `/revisit` asks the Claude of every workspace whose branch is ahead of main whether its commits are still relevant, and `/cleanup` finds the workspaces
-that can go (see [Claude Code plugin](#claude-code-plugin)). The Workspaces frame is below it. Keys,
-clicks, and `overbridge next` treat both frames as one list, so `⌥1` goes to the root tab.
+that can go (see [Claude Code plugin](#claude-code-plugin)). The Workspaces frame is below it. Up, down, clicks, and `overbridge next` treat both frames as one list. Digits count
+the workspaces only, so `1` goes to the first workspace.
 `s` cycles how the workspaces are ordered: a-z (the default), by status (faults, then agents that want you, then busy,
 then the rest) or by age (longest in its state first). The mode shows in the Workspaces title, every mode ends in the
 workspace name so the order never shifts between redraws, and the Orchestration tabs stay first. Digits typed in the
@@ -1214,7 +1220,7 @@ opens it again at the front and returns focus to the tab you were on. A lock in
 `<meta>/orchestration/@root.reopen.lock` makes sure only one sidebar reopens it.
 
 **Keys.** Every list pane shares one key table (`src/keys.ts`), so a key means the same thing in the sidebar, `@prs`,
-`@reviews`, `@work`, `@checks`, `@perf`, `@frozen` and the explore picker; a pane answers only to the actions it has,
+`@reviews`, `@work` (and its frozen view), `@perf` (and its check views), and the explore picker; a pane answers only to the actions it has,
 and its footer legend is built from the same table.
 
 | Key | Action | Key | Action |
@@ -1346,7 +1352,7 @@ compaction. Both files are read mtime-cached; the sidebar never reads the histor
 `overbridge next` (the `a` key in the sidebar, and a tmux binding) goes to the next tab that needs you:
 waiting for input first, then finished, then finished with background tasks running, cycling from the current tab.
 
-`overbridge go <n>|<name>|next|prev` switches tab by its sidebar number (`go 1` is the root tab, like `⌥1`), by name,
+`overbridge go <n>|<name>|next|prev` switches tab by its sidebar number (`go 1` is the first workspace, like `⌥1`), by name (`go root` is the Orchestrator),
 or to the neighbouring tab (wrapping), and lands on that tab's Claude pane. It works from outside the session too,
 so a window-manager key (say Hyprland `SUPER+ALT+<n>`) can be bound to it: without `$TMUX` it targets the session by
 name, `$OVERBRIDGE_SESSION` or `workspaces`.

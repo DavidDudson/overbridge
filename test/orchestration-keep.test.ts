@@ -76,22 +76,22 @@ const opened = (calls: string[][]) => calls.filter((c) => c[1] === "new-window")
 
 describe("ensureOrchestrationTabs", () => {
   test("a closed @root tab reopens at the front and focus returns to the tab the user was on", () => {
-    const z = fakeTmux(["@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "w1", "w2"], "w2");
+    const z = fakeTmux(["@work", "@prs", "@reviews", "@perf", "@explore", "w1", "w2"], "w2");
     expect(ensureOrchestrationTabs(z.tabs, deps(z.exec))).toEqual(["@root"]);
-    expect(z.tabs).toEqual(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "w1", "w2"]);
+    expect(z.tabs).toEqual(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "w1", "w2"]);
     expect(z.state.focused).toBe("w2");
     expect(existsSync(reopenLockPath("@root"))).toBe(false);
   });
 
   test("does nothing when the tab is there, or outside tmux", () => {
-    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "w1"]);
+    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "w1"]);
     expect(ensureOrchestrationTabs(z.tabs, deps(z.exec))).toEqual([]);
     expect(ensureOrchestrationTabs([], deps(z.exec))).toEqual([]);
     expect(z.calls).toEqual([]);
   });
 
   test("two sidebars noticing at once open one copy: the second re-checks under the lock", () => {
-    const z = fakeTmux(["@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "w1"]);
+    const z = fakeTmux(["@work", "@prs", "@reviews", "@perf", "@explore", "w1"]);
     const stale = [...z.tabs];
     ensureOrchestrationTabs(stale, deps(z.exec));
     ensureOrchestrationTabs(stale, deps(z.exec));
@@ -100,15 +100,22 @@ describe("ensureOrchestrationTabs", () => {
   });
 
   test("a live lock held by another sidebar means hands off", () => {
-    const z = fakeTmux(["@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "w1"]);
+    const z = fakeTmux(["@work", "@prs", "@reviews", "@perf", "@explore", "w1"]);
     mkdirSync(dirname(reopenLockPath("@root")), { recursive: true });
     writeFileSync(reopenLockPath("@root"), "");
     expect(ensureOrchestrationTabs(z.tabs, deps(z.exec))).toEqual([]);
     expect(z.calls).toEqual([]);
   });
 
+  test("closes a tab an older build opened that no longer exists", () => {
+    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "w1"]);
+    expect(ensureOrchestrationTabs(z.tabs, deps(z.exec))).toEqual([]);
+    expect(z.calls.filter((c) => c[1] === "kill-window")).toHaveLength(2);
+    expect(opened(z.calls)).toBe(0);
+  });
+
   test("a stale lock from a dead sidebar is taken over", () => {
-    const z = fakeTmux(["@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "w1"]);
+    const z = fakeTmux(["@work", "@prs", "@reviews", "@perf", "@explore", "w1"]);
     mkdirSync(dirname(reopenLockPath("@root")), { recursive: true });
     writeFileSync(reopenLockPath("@root"), "");
     const old = (Date.now() - REOPEN_LOCK_STALE_MS - 1_000) / 1_000;

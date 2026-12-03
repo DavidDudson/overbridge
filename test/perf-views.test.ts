@@ -126,10 +126,11 @@ describe("dashboard and commands", () => {
     expect(listCommands(rows, "bash", "mean")[0]!.label).toBe("bun test");
   });
 
-  test("v cycles dashboard, sessions, commands, procs", () => {
-    expect(VIEWS).toEqual(["dashboard", "sessions", "commands", "procs"]);
+  test("v cycles dashboard, sessions, commands, procs, then the check queue and its recent runs", () => {
+    expect(VIEWS).toEqual(["dashboard", "sessions", "commands", "procs", "checks", "check runs"]);
     expect(nextView("commands")).toBe("procs");
-    expect(nextView("procs")).toBe("dashboard");
+    expect(nextView("procs")).toBe("checks");
+    expect(nextView("check runs")).toBe("dashboard");
   });
 
   test("renders both views to the frame height", () => {

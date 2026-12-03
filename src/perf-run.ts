@@ -16,6 +16,8 @@ import type { UsageSnapshot } from "./proc-usage";
 import { sampleUsage } from "./usage-sample";
 import { freshUsage, readUsage } from "./usage-file";
 import { bold, boxBottom, boxRow, boxTop, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, inverse, LEAVE_SCREEN } from "./term";
+import { CHECKS_POLL_MS, createChecksController } from "./checks-run";
+import { ChecksMode } from "./checks";
 
 export { rankedRepos, WINDOWS };
 
@@ -150,7 +152,11 @@ export type PerfList =
   | { kind: "workspace"; rows: readonly WorkspaceSummary[] }
   | { kind: "commands"; rows: readonly CommandRow[] }
   | { kind: "procs"; rows: readonly ProcRow[] }
-  | { kind: "dashboard"; rows: readonly never[] };
+  | { kind: "dashboard"; rows: readonly never[] }
+  | { kind: "checks"; rows: readonly never[] };
+
+/** The check queue's mode for a perf view, or undefined for a view of the history. */
+export const checksModeOf = (view: View): ChecksMode | undefined => (view === "checks" ? ChecksMode.Queue : view === "check runs" ? ChecksMode.Recent : undefined);
 
 /** `overbridge perf`: the @perf tab's pane. */
 export async function perfPane() {
@@ -167,11 +173,14 @@ export async function perfPane() {
   let procSort: ProcSort = ProcSort.Cpu;
   let tree = false;
   let expanded = new Set<string>();
+  const checks = createChecksController();
 
   const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure(), stages: [] };
 
   const rows = (): PerfList => {
     if (view === "dashboard") return { kind: "dashboard", rows: [] };
+
+    if (checksModeOf(view) !== undefined) return { kind: "checks", rows: [] };
 
     if (view === "procs") return { kind: "procs", rows: procRows(usage, { tree, expanded, sort: procSort }) };
 
@@ -210,6 +219,12 @@ export async function perfPane() {
     const width = process.stdout.columns ?? 80;
     selected = Math.min(selected, Math.max(0, list.rows.length - 1));
     const label = WINDOWS[windowAt]!.label;
+
+    if (list.kind === "checks") {
+      painter.paint(frame(checks.lines(height, width), height, width));
+
+      return;
+    }
 
     if (list.kind === "dashboard") {
       const w = window();
@@ -285,14 +300,18 @@ export async function perfPane() {
       const action = resolve(keyset, input.key);
 
       if (action === Action.Quit) quit();
+      else if (action === Action.View) {
+        view = nextView(view);
+        const mode = checksModeOf(view);
+
+        if (mode !== undefined) checks.show(mode);
+        reset();
+      } else if (checksModeOf(view) !== undefined) checks.key(input.key);
       else if (view === "dashboard" && (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom)) {
         // Bottom overshoots on purpose: the draw clamps the scroll to the last line
         scroll = action === Action.Down ? scroll + 1 : action === Action.Up ? scroll - 1 : action === Action.Top ? 0 : Number.MAX_SAFE_INTEGER;
       } else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) selected = moveSelection(action, selected, list.rows.length);
-      else if (action === Action.View) {
-        view = nextView(view);
-        reset();
-      } else if (action === Action.Source && view === "commands") {
+      else if (action === Action.Source && view === "commands") {
         source = nextOf(COMMAND_SOURCES, source);
         reset();
       } else if (action === Action.Sort && view === "commands") {
@@ -355,6 +374,13 @@ export async function perfPane() {
   setInterval(() => {
     if (shouldPoll(PERF_TAB, readView(), reloadedAtMs, Date.now(), events.live())) void reload(false);
   }, PERF_REFRESH_MS);
+
+  // the check queue moves by the second, so its views re-read it on their own tick
+  setInterval(() => {
+    if (checksModeOf(view) === undefined) return;
+    checks.tick();
+    draw();
+  }, CHECKS_POLL_MS);
 
   // the process view samples itself while it is on screen and focused, and reads the server's sample otherwise
   setInterval(() => {

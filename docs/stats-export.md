@@ -151,7 +151,7 @@ The working time is not a span: it is `overbridge.turn.working_ms`.
 
 One report per `overbridge check` run in the window: `reportFormat: "CTRF"`, `specVersion` `0.0.0`, a `reportId` derived from the run, `generatedBy: "overbridge"`.
 `results.tool.name` is `overbridge check`. `results.tests` has one test: `name` is the command group (`check`, `lint`), `status` is `passed`,
-`failed` or `other` (a killed run, such as a stop from the @checks tab or a timeout, is not a failure of the command), `duration` is the
+`failed` or `other` (a killed run, such as a stop from the @perf check queue view or a timeout, is not a failure of the command), `duration` is the
 run time in ms, `suite` is the repo, and `extra` is `{cls, command, exit, queue_ms, killed}` (`command` is the short command label, or with `--full-commands` the redacted command line).
 `results.summary` has the CTRF counts and `start`/`stop` in epoch ms. `results.extra` is `{workspace, repo, queue_ms}`.
 
