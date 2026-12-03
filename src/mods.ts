@@ -7,6 +7,7 @@ import type { PluginSettings } from "./plugins";
 import { listProcs } from "./proc";
 import { ancestry } from "./agent-supervisor";
 import { loadRootLayers } from "./project-config";
+import { isNewerRelease } from "./version";
 import { errorMessage, OverbridgeError, run, type RunResult } from "./util";
 
 /** The marketplace overbridge writes into the mods folder; each mod is enabled as `<name>@${MODS_MARKETPLACE}`. */
@@ -257,7 +258,7 @@ export interface ModsDeps {
 }
 
 /** `run`, with a program that cannot start (not on PATH) reported as a failed run instead of a throw. */
-const safeRun: Runner = (cmd, opts) => {
+export const safeRun: Runner = (cmd, opts) => {
   try {
     return run(cmd, opts);
   } catch (e) {
@@ -271,7 +272,8 @@ function validate(deps: ModsDeps, dir: string): RunResult {
   return deps.run(["claude", "plugin", "validate", dir]);
 }
 
-const combinedOutput = (r: RunResult) => [r.stdout, r.stderr].flatMap((s) => (s.trim() ? [s.trim()] : [])).join("\n");
+/** A command's stdout and stderr, trimmed and joined, for an error message. */
+export const combinedOutput = (r: RunResult) => [r.stdout, r.stderr].flatMap((s) => (s.trim() ? [s.trim()] : [])).join("\n");
 
 function removeModFolder(path: string) {
   if (isLink(path)) {
@@ -555,4 +557,99 @@ export function removeMod(name: string, deps: ModsDeps = defaultDeps()) {
   removeModFolder(path);
   writeModsMarketplace(deps.dir, { drop: [name] });
   deps.out(linked ? `removed the link ${path} (its target is untouched)` : `removed ${path}`);
+}
+
+/** How a user mod that overrides a bundled one compares with it. `Dead` and `Stale` are moved aside on upgrade; `Newer` stays. */
+export const ShadowState = { Dead: "dead", Stale: "stale", Newer: "newer" } as const;
+
+export type ShadowState = (typeof ShadowState)[keyof typeof ShadowState];
+
+/** A user mod whose plugin name a bundled mod also has, so the bundled one does not load. */
+export interface ShadowingMod {
+  folder: string;
+  plugin: string;
+  state: ShadowState;
+  detail: string;
+}
+
+const releaseOf = (version: string | undefined) => (version === undefined ? undefined : `v${version.replace(/^v/, "")}`);
+
+/** Judge one user marketplace entry that shares its plugin name with a bundled mod at `bundledVersion`. */
+function judgeShadow(dir: string, entry: MarketplaceEntry, bundledVersion: string | undefined): ShadowingMod {
+  const folder = entry.source.replace(/^\.\//, "");
+  const base = { folder, plugin: entry.name };
+  const { name, version } = readManifest(join(dir, folder));
+
+  if (name === undefined) {
+    return { ...base, state: ShadowState.Dead, detail: "its folder is gone or has no plugin.json" };
+  }
+
+  const userRelease = releaseOf(version);
+  const bundledRelease = releaseOf(bundledVersion);
+
+  if (userRelease !== undefined && bundledRelease !== undefined && isNewerRelease(userRelease, bundledRelease)) {
+    return { ...base, state: ShadowState.Newer, detail: `version ${version} is newer than the bundled ${bundledVersion}` };
+  }
+
+  return { ...base, state: ShadowState.Stale, detail: `version ${version ?? "unknown"} is not newer than the bundled ${bundledVersion ?? "unknown"}` };
+}
+
+/** The user's mods in `dir` that override a mod bundled in `bundledDir`, each judged dead, stale or newer. */
+export function shadowingMods(dir: string, bundledDir: string): ShadowingMod[] {
+  const shipped = readBundledEntries(bundledDir);
+
+  if (isJsonString(shipped)) {
+    return [];
+  }
+
+  return marketplaceEntries(dir).flatMap((entry) => {
+    const bundled = shipped.find((p) => p.name === entry.name);
+
+    return bundled ? [judgeShadow(dir, entry, readManifest(join(bundledDir, bundled.source)).version)] : [];
+  });
+}
+
+/** Where `removeShadowingMods` moves a mod folder; a dot folder, so `listMods` never reads it as a mod. */
+export const SHADOWED_DIR = ".shadowed";
+
+/** Take one shadowing mod out of `dir`: unlink a link, move a folder to `SHADOWED_DIR`, drop the entry either way. Returns what happened. */
+function setAside(dir: string, folder: string, stamp: string): string {
+  const path = join(dir, folder);
+  const inside = NAME_RE.test(folder) && existsOrIsLink(path);
+
+  writeModsMarketplace(dir, { drop: [folder] });
+
+  if (!inside) {
+    return `dropped ${folder} from ${join(dir, MARKETPLACE_FILE)}`;
+  }
+
+  if (isLink(path)) {
+    unlinkSync(path);
+
+    return `removed the link ${path} (its target is untouched)`;
+  }
+
+  const aside = join(dir, SHADOWED_DIR, `${folder}-${stamp}`);
+  mkdirSync(join(dir, SHADOWED_DIR), { recursive: true });
+  renameSync(path, aside);
+
+  return `moved ${path} to ${aside}`;
+}
+
+/**
+ * Take each user mod that shadows a bundled one and is dead or not newer out of the mods marketplace, so the
+ * bundled mod loads. Nothing is deleted: a folder moves to `SHADOWED_DIR` and a link loses only itself.
+ * Returns the newer ones, which stay.
+ */
+export function removeShadowingMods(bundledDir: string, deps: Pick<ModsDeps, "dir" | "out">, stamp = new Date().toISOString().replace(/[:.]/g, "-")): ShadowingMod[] {
+  const shadows = shadowingMods(deps.dir, bundledDir);
+
+  shadows
+    .filter((s) => s.state !== ShadowState.Newer)
+    .forEach((s) => {
+      const done = setAside(deps.dir, s.folder, stamp);
+      deps.out(`mod ${s.folder} overrides the bundled ${s.plugin} and is ${s.state} (${s.detail}): ${done}, so the bundled one loads`);
+    });
+
+  return shadows.filter((s) => s.state === ShadowState.Newer);
 }
