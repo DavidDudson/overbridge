@@ -18,6 +18,7 @@
     "plugin",
     "plugin-review",
     ".claude-plugin",
+    "mods",
     "overbridge.schema.json",
     "config.schema.json",
     "overbridge.example.yml"

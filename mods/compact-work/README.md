@@ -9,4 +9,10 @@ A Claude Code mod for overbridge workspaces.
 - Each file change runs `overbridge diff-focus <file>`: an open `overbridge diff-viewer` re-reads git and jumps to that file.
   In the viewer, `[` and `]` step back and forward through the recent files. A file line in the band is a button that does the same.
 
-Install: `overbridge mods install ./mods/compact-work` (from outside a workspace; agents cannot install mods), then start a new Claude.
+Install it from the installed package (from outside a workspace; agents cannot install mods), then start a new Claude:
+
+```sh
+overbridge mods install "$(pnpm root -g)/@daviddudson/overbridge/mods/compact-work"   # or $(npm root -g)
+```
+
+From a checkout, `overbridge mods install ./mods/compact-work` links that checkout instead.

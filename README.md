@@ -384,6 +384,16 @@ The mods folder is `mods` in Claude's config folder (`~/.claude/mods`, or `$CLAU
 `mods-dir` in the root `config.yml` to use another folder. It takes an absolute path, a `~/` path, or a path relative
 to the root. Only the root `config.yml` can set it.
 
+The package ships its own mods in `mods/`, such as `compact-work`. Install one by linking it from the installed
+package:
+
+```sh
+overbridge mods install "$(pnpm root -g)/@daviddudson/overbridge/mods/compact-work"   # or $(npm root -g)
+```
+
+Link the package path as it is, not a `readlink -f` of it. The resolved path names one version's folder, which an
+upgrade deletes and leaves the link dead. The package path follows each upgrade, so the mod updates with overbridge.
+
 `install`, `update`, and `rm` write `<mods folder>/.claude-plugin/marketplace.json`, with one entry per mod, named
 for its `plugin.json`. A workspace Claude registers that folder as the `overbridge-mods` directory marketplace and
 enables each mod it lists as `<name>@overbridge-mods`, in the same settings that load the overbridge plugins. Claude
