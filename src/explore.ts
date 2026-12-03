@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { getRepo, loadRepos } from "./config";
 import * as git from "./git";
 import { isJsonObject, isJsonString, type JsonValue } from "./json";
-import type { Mux, MuxPane } from "./mux";
+import type { Mux, MuxPane, NewPane } from "./mux";
 import { EXPLORE_TAB } from "./orchestration";
 import { metaDir, worktreePath } from "./paths";
 import { dim, fit, inverse } from "./term";
@@ -118,17 +118,24 @@ export function syncExplore(repo: string): string | undefined {
   }
 }
 
-const TERMINAL_PREFIX = `${EXPLORE_TAB} · terminal`;
+/** What follows the tab name in an explore pane's title, before the repo. */
+const PaneKind = { Terminal: "terminal", Panel: "panel" } as const;
 
-export const terminalTitle = (repo: string) => `${TERMINAL_PREFIX} · ${repo}`;
+type PaneKind = (typeof PaneKind)[keyof typeof PaneKind];
 
-const terminalsIn = (panes: MuxPane[]) => panes.filter((p) => !p.exited && p.tab === EXPLORE_TAB && p.title.startsWith(TERMINAL_PREFIX));
+const titlePrefix = (kind: PaneKind) => `${EXPLORE_TAB} · ${kind} · `;
 
-const PANEL_PREFIX = `${EXPLORE_TAB} · panel`;
+const paneTitle = (kind: PaneKind, repo: string) => `${titlePrefix(kind)}${repo}`;
 
-export const panelTitle = (repo: string) => `${PANEL_PREFIX} · ${repo}`;
+const explorePanes = (panes: MuxPane[], kind: PaneKind) => panes.filter((p) => !p.exited && p.tab === EXPLORE_TAB && p.title.startsWith(titlePrefix(kind)));
 
-const panelsIn = (panes: MuxPane[]) => panes.filter((p) => !p.exited && p.tab === EXPLORE_TAB && p.title.startsWith(`${PANEL_PREFIX} · `));
+export const terminalTitle = (repo: string) => paneTitle(PaneKind.Terminal, repo);
+
+export const panelTitle = (repo: string) => paneTitle(PaneKind.Panel, repo);
+
+const terminalsIn = (panes: MuxPane[]) => explorePanes(panes, PaneKind.Terminal);
+
+const panelsIn = (panes: MuxPane[]) => explorePanes(panes, PaneKind.Panel);
 
 /** The panel's share of the tab beside the repo list. */
 export const PANEL_SIZE = "75%";
@@ -137,8 +144,54 @@ export const PANEL_SIZE = "75%";
 export function openPanelRepo(panes: MuxPane[]): string | undefined {
   const open = panelsIn(panes)[0];
 
-  return open ? open.title.slice(`${PANEL_PREFIX} · `.length) : undefined;
+  return open ? open.title.slice(titlePrefix(PaneKind.Panel).length) : undefined;
 }
+
+export interface TerminalDeps {
+  mux: Mux;
+  self: string[];
+}
+
+interface PaneSpec {
+  direction: NewPane["direction"];
+  /** Where the pane sits from this one, for the error when it cannot open. */
+  place: string;
+  size?: string;
+  /** The `overbridge explore` subcommand the pane runs. */
+  subcommand: string;
+}
+
+const PANE_SPECS: Record<PaneKind, PaneSpec> = {
+  [PaneKind.Terminal]: { direction: "down", place: "under", subcommand: "shell" },
+  [PaneKind.Panel]: { direction: "right", place: "beside", size: PANEL_SIZE, subcommand: "panel" },
+};
+
+/** Open `repo`'s explore pane of `kind` from this process's own pane; returns what failed, for the panel. */
+function openExplorePane(repo: string, kind: PaneKind, deps: TerminalDeps): string | undefined {
+  const spec = PANE_SPECS[kind];
+  const anchor = deps.mux.ownPaneId();
+
+  if (!anchor) {
+    return `could not find this pane to open the ${kind} ${spec.place}`;
+  }
+
+  const pane: NewPane = {
+    anchor,
+    direction: spec.direction,
+    title: paneTitle(kind, repo),
+    cwd: exploreDir(repo),
+    command: [...deps.self, "explore", spec.subcommand, repo],
+    closeOnExit: true,
+  };
+
+  if (spec.size) {
+    pane.size = spec.size;
+  }
+
+  return deps.mux.newPane(pane) ? undefined : `could not open the ${kind}`;
+}
+
+const openTerminal = (repo: string, deps: TerminalDeps) => openExplorePane(repo, PaneKind.Terminal, deps);
 
 /**
  * Leave one panel open beside the list, on `repo`: another repo's panel and terminal are closed, a missing panel opened.
@@ -156,46 +209,18 @@ export function showPanel(repo: string, deps: TerminalDeps): string | undefined 
     return undefined;
   }
 
-  const anchor = deps.mux.ownPaneId();
-
-  if (!anchor) {
-    return "could not find this pane to open the panel beside";
-  }
-
-  const opened = deps.mux.newPane({
-    anchor,
-    direction: "right",
-    size: PANEL_SIZE,
-    title: panelTitle(repo),
-    cwd: exploreDir(repo),
-    command: [...deps.self, "explore", "panel", repo],
-    closeOnExit: true,
-  });
-
-  return opened ? undefined : "could not open the panel";
+  return openExplorePane(repo, PaneKind.Panel, deps);
 }
 
-export interface TerminalDeps {
-  mux: Mux;
-  self: string[];
+/** Close every panel and terminal, so the list does not leave them behind when it quits. */
+export function closeExplorePanes(deps: TerminalDeps) {
+  const panes = deps.mux.listPanes();
+
+  for (const p of [...panelsIn(panes), ...terminalsIn(panes)]) deps.mux.closePane(p.id);
 }
 
-function openTerminal(repo: string, deps: TerminalDeps): string | undefined {
-  const anchor = deps.mux.ownPaneId();
-
-  if (!anchor) return "could not find this pane to open the terminal under";
-
-  const opened = deps.mux.newPane({
-    anchor,
-    direction: "down",
-    title: terminalTitle(repo),
-    cwd: exploreDir(repo),
-    command: [...deps.self, "explore", "shell", repo],
-    closeOnExit: true,
-  });
-
-  return opened ? undefined : "could not open the terminal";
-}
+/** The repo whose apps to stop when `next` opens: the one open before it, unless that is `next` itself. */
+export const appsToStop = (previous: string | undefined, next: string): string | undefined => (previous === next ? undefined : previous);
 
 /** Leave one terminal open, on `repo`: another repo's is closed, a missing one opened. */
 export function showTerminal(repo: string, deps: TerminalDeps): string | undefined {

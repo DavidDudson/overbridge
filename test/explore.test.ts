@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { openPanelRepo, PANEL_SIZE, panelTitle, pickerHit, pickerOffset, renderPicker, showPanel, showTerminal, singleFlight, SyncStep, syncPlan, terminalTitle, toggleTerminal, type TerminalDeps } from "../src/explore";
+import { appsToStop, closeExplorePanes, openPanelRepo, PANEL_SIZE, panelTitle, pickerHit, pickerOffset, renderPicker, showPanel, showTerminal, singleFlight, SyncStep, syncPlan, terminalTitle, toggleTerminal, type TerminalDeps } from "../src/explore";
 import { type Mux, type MuxPane, type NewPane, tmuxMux } from "../src/mux";
 import { buttons, type TopSnapshot } from "../src/top";
 import { ORCHESTRATION_TABS } from "../src/orchestration";
@@ -111,7 +111,7 @@ describe("renderPicker", () => {
   });
 });
 
-function fakeMux(panes: MuxPane[]) {
+function fakeMux(panes: MuxPane[], overrides: Partial<Mux> = {}) {
   const opened: NewPane[] = [];
   const closed: string[] = [];
 
@@ -129,6 +129,7 @@ function fakeMux(panes: MuxPane[]) {
 
       return true;
     },
+    ...overrides,
   };
 
   const deps: TerminalDeps = { mux, self: ["overbridge"] };
@@ -200,6 +201,27 @@ describe("explore panel pane", () => {
     showPanel("web", orphan.deps);
     expect(orphan.closed).toEqual(["2"]);
     expect(orphan.opened).toHaveLength(1);
+  });
+
+  test("showPanel says why the panel did not open", () => {
+    const noAnchor = fakeMux([], { ownPaneId: () => undefined });
+
+    expect(showPanel("web", noAnchor.deps)).toBe("could not find this pane to open the panel beside");
+    expect(noAnchor.opened).toEqual([]);
+    expect(showPanel("web", fakeMux([], { newPane: () => false }).deps)).toBe("could not open the panel");
+  });
+
+  test("closeExplorePanes closes every panel and terminal, and nothing else", () => {
+    const { deps, closed } = fakeMux([pane("1", panelTitle("web")), pane("2", terminalTitle("web")), pane("3", "@explore · explore")]);
+
+    closeExplorePanes(deps);
+    expect(closed).toEqual(["1", "2"]);
+  });
+
+  test("appsToStop names the repo left behind, never the one opening", () => {
+    expect(appsToStop(undefined, "web")).toBeUndefined();
+    expect(appsToStop("web", "web")).toBeUndefined();
+    expect(appsToStop("api", "web")).toBe("api");
   });
 
   test("openPanelRepo names the repo of the open panel", () => {

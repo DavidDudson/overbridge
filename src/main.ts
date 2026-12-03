@@ -479,8 +479,8 @@ async function main(argv: string[]): Promise<number> {
       const [sub, repo, ...extra] = rest;
 
       if (sub === undefined) {
-        const { explorePane } = await import("./explore-run");
-        await explorePane();
+        const { exploreList } = await import("./explore-run");
+        await exploreList();
       } else if (sub === "sync" && repo && !extra.length) {
         const { syncExplore } = await import("./explore");
         const note = syncExplore(repo);
