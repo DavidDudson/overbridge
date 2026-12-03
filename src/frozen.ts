@@ -3,10 +3,8 @@ import { isIceboxed, type State } from "./state";
 import { age } from "./pr-rows";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse } from "./term";
 import { naturalSort } from "./util";
-import { type BadgeIcon, badgeFromIcons, type TabBadge } from "./tab-badge";
-import { ICON } from "./icons";
 
-/** One iceboxed workspace as the @frozen tab lists it. */
+/** One iceboxed workspace as the Tickets tab's frozen view lists it. */
 export interface FrozenRow {
   ws: string;
   /** When it was iceboxed (ISO). */
@@ -38,7 +36,7 @@ export function frozenRows(state: State): FrozenRow[] {
 }
 
 const EMPTY = "nothing frozen; press z in a workspace's sidebar to freeze it";
-const LEGEND = legendOf(Keyset.frozen, { [Action.Freeze]: "thaw" });
+const LEGEND = legendOf(Keyset.frozen, { [Action.Freeze]: "thaw", [Action.View]: "tickets" });
 
 /** Rows the frame takes beyond the list: top border, header, footer, bottom border. */
 export const FROZEN_CHROME = 4;
@@ -55,7 +53,7 @@ export interface FrozenView {
   now: number;
 }
 
-/** The @frozen panel as screen rows. Pure, so it is snapshot-tested. */
+/** The frozen view as screen rows. Pure, so it is snapshot-tested. */
 export function renderFrozen(rows: readonly FrozenRow[], { selected, offset, height, width, message, now }: FrozenView): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - FROZEN_CHROME);
@@ -73,13 +71,4 @@ export function renderFrozen(rows: readonly FrozenRow[], { selected, offset, hei
   const footer = message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(LEGEND, inner));
 
   return [boxTop("Frozen", width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, `${rows.length} frozen`, "blue")];
-}
-
-export const FROZEN_ICON: BadgeIcon = { icon: ICON.Frozen, color: "blue", rank: 0 };
-
-/** The @frozen card's badge: an icon per iceboxed workspace; none when nothing is frozen. */
-export function frozenBadge(state: State): TabBadge | undefined {
-  const rows = frozenRows(state);
-
-  return rows.length ? badgeFromIcons(rows.map(() => FROZEN_ICON)) : undefined;
 }

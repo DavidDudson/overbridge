@@ -1,6 +1,10 @@
-import { describe, expect, test } from "bun:test";
-import { FROZEN_ICON, frozenBadge, frozenRows, renderFrozen } from "../src/frozen";
-import { runThaw } from "../src/frozen-run";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { frozenRows, renderFrozen } from "../src/frozen";
+import { createFrozenController, runThaw } from "../src/frozen-run";
+import { withState } from "../src/state";
 import type { State } from "../src/state";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -48,6 +52,7 @@ describe("renderFrozen", () => {
     expect(out[2]).toContain("· dropped");
     expect(out[3]).toContain("app:feat/b #12");
     expect(out[6]).toContain("z thaw");
+    expect(out[6]).toContain("v tickets");
     expect(out[7]).toContain("2 frozen");
   });
 
@@ -73,12 +78,30 @@ describe("runThaw", () => {
   });
 });
 
-describe("frozenBadge", () => {
-  test("counts the iceboxed workspaces, one icon each", () => {
-    expect(frozenBadge(state)).toEqual({ count: 2, icons: [FROZEN_ICON, FROZEN_ICON] });
+describe("createFrozenController", () => {
+  let tmp: string;
+  const savedRoot = process.env.OVERBRIDGE_ROOT;
+
+  beforeEach(() => {
+    tmp = mkdtempSync(join(tmpdir(), "overbridge-frozen-"));
+    process.env.OVERBRIDGE_ROOT = tmp;
   });
 
-  test("nothing frozen has no badge", () => {
-    expect(frozenBadge({ version: 1, workspaces: {} })).toBeUndefined();
+  afterEach(() => {
+    savedRoot === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = savedRoot);
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  test("lists the iceboxed workspaces from state and z thaws the selected one", async () => {
+    withState((s) => {
+      s.workspaces = structuredClone(state.workspaces);
+    });
+    const thawed: string[] = [];
+    const frozen = createFrozenController(async (ws) => (thawed.push(ws), ""));
+    frozen.reload();
+    expect(frozen.lines(8, 80).map(strip)[2]).toContain("older");
+    frozen.key("j", () => {});
+    await new Promise<void>((done) => frozen.key("z", done));
+    expect(thawed).toEqual(["newer"]);
   });
 });

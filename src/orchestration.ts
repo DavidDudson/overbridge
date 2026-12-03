@@ -22,15 +22,16 @@ export const EXPLORE_TAB = "@explore";
 export const ROOT_TAB = "@root";
 
 export const ORCHESTRATION_TABS: readonly OrchestrationTab[] = [
-  { tab: ROOT_TAB, label: "overbridge root", dir: root },
-  { tab: "@work", label: "work list", dir: root, pane: "worklist" },
-  { tab: "@prs", label: "my PRs", dir: root, pane: "prs" },
-  { tab: "@reviews", label: "reviews", dir: root, pane: "reviews" },
-  { tab: "@perf", label: "performance", dir: root, pane: "perf" },
-  { tab: "@checks", label: "check queue", dir: root, pane: "checks" },
-  { tab: "@frozen", label: "frozen", dir: root, pane: "frozen" },
-  { tab: EXPLORE_TAB, label: "explore", dir: root, pane: "explore" },
+  { tab: ROOT_TAB, label: "Orchestrator", dir: root },
+  { tab: "@work", label: "Tickets", dir: root, pane: "worklist" },
+  { tab: "@prs", label: "Pull Requests", dir: root, pane: "prs" },
+  { tab: "@reviews", label: "Pull Request Reviews", dir: root, pane: "reviews" },
+  { tab: "@perf", label: "Performance", dir: root, pane: "perf" },
+  { tab: EXPLORE_TAB, label: "Explore", dir: root, pane: "explore" },
 ];
+
+/** Orchestration tabs that older builds opened and this one closes: the check queue lives in @perf, frozen workspaces in @work. */
+export const RETIRED_TABS: readonly string[] = ["@checks", "@frozen"];
 
 export const orchestrationTab = (tab: string): OrchestrationTab | undefined => ORCHESTRATION_TABS.find((t) => t.tab === tab);
 
