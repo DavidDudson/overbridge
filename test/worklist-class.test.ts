@@ -11,8 +11,8 @@ import { readWorklist, worklistPath } from "../src/worklist-data";
 const CLASSES: readonly PriorityClass[] = [
   { name: "feature", icon: "🚀" },
   { name: "tip", icon: "💡" },
-  { name: "normal", icon: "🔹", default: true },
-  { name: "tech-debt", icon: "🧹" },
+  { name: "normal", icon: "󰜋", default: true },
+  { name: "tech-debt", icon: "󰃢" },
 ];
 
 const queue = (o: Partial<CheckQueue> = {}): CheckQueue => ({
@@ -36,7 +36,7 @@ describe("rowClassOf", () => {
     expect(classOf(row("ENG-1", { type: "Story" }))?.name).toBe("feature");
     expect(classOf(row("TIP-2", { type: "Task" }))?.name).toBe("tip");
     expect(classOf(row("ENG-3", { type: "Task", labels: ["frontend", "tech-debt"] }))?.name).toBe("tech-debt");
-    expect(classOf(row("ENG-4", { type: "Bug" }))).toEqual({ name: "normal", rank: 2, icon: "🔹" });
+    expect(classOf(row("ENG-4", { type: "Bug" }))).toEqual({ name: "normal", rank: 2, icon: "󰜋" });
   });
 
   test("a row has no branch, so a branch rule never matches it", () => {

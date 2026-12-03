@@ -90,13 +90,13 @@ watchers and any turn in progress stop with it. A claim with no PR, or a PR clos
 Orchestration tabs are never removed this way.
 
 **How a workspace finishes.** When a workspace's Claude needs you, such as for a choice, a plan to approve, or whether
-a PR can ship, it asks with the `AskUserQuestion` tool. The tool marks the card waiting, with ❓. A turn that ends on a
-question in plain text, or on an offer that waits for a go-ahead ("ready to ship once you approve", "let me know if you want me to"), is sent back once, with a request to ask through the tool. A stopped agent is finished, with ✅,
+a PR can ship, it asks with the `AskUserQuestion` tool. The tool marks the card waiting, with 󰋗. A turn that ends on a
+question in plain text, or on an offer that waits for a go-ahead ("ready to ship once you approve", "let me know if you want me to"), is sent back once, with a request to ask through the tool. A stopped agent is finished, with 󰄬,
 only when nothing is left. That means no uncommitted, stashed, or unpushed work, and either its PRs are open or merged,
-or it has no commits to raise one for. Otherwise the card shows ✋ `stopped · work left` and counts as needing you.
+or it has no commits to raise one for. Otherwise the card shows 󰹇 `stopped · work left` and counts as needing you.
 
 **Watching.** A finished workspace with one claimed branch and its PR open is watched. `ship-pr` ends its run once a
-single PR is open and the bot reviews are requested, and leaves CI to the watch. The card moves under a 👁 Watching
+single PR is open and the bot reviews are requested, and leaves CI to the watch. The card moves under a 󰛐 Watching
 header at the end of the sidebar list. Once its agent has been at rest for `watch.idle-minutes`, 10 by default, the
 workspace is removed, worktree and claim included, unless its tab is in view. The PR stays watched. Every minute, one sidebar runs `overbridge watch tick`. It
 refreshes the @prs list and fires a trigger for each watched PR where:
@@ -133,7 +133,7 @@ iceboxed. Claims and worktrees stay, so nothing else can take its branch or PR. 
 `status` marks it `iceboxed`, and `up`/`layout` leave it out. `z` in a workspace's sidebar
 iceboxes that workspace; a refusal (unsaved work) shows in the sidebar footer. The `@frozen` orchestration tab
 (`overbridge frozen`) lists every iceboxed workspace with its age and claims; `z` there thaws the selected one. Its
-sidebar card shows the count and a 🧊 per iceboxed workspace.
+sidebar card shows the count and a 󰜗 per iceboxed workspace.
 `overbridge thaw <name>` reopens the tab, the agent continuing its conversation and reading the handoff. `--prompt <text>`
 gives it a request to carry out after the handoff, in place of the handoff's Next line. The orchestrator thaws this way
 when asked to pick up a PR whose branch an iceboxed workspace claims, and `overbridge start` or `overbridge tab` passes
@@ -466,6 +466,9 @@ hearing when an agy workspace finishes.
 
 overbridge runs on [Bun](https://bun.sh) 1.3 or later and needs `git`, `gh`, and `tmux` on PATH.
 
+The panes draw their icons with [Nerd Font](https://www.nerdfonts.com) Material Design glyphs (`src/icons.ts`), so the
+terminal needs a Nerd Font. A Mono variant, such as FiraCode Nerd Font Mono, keeps each glyph one column wide.
+
 ### npm, from GitHub Packages
 
 Releases are published as `@daviddudson/overbridge`. GitHub Packages needs a token with `read:packages`, even for a
@@ -681,10 +684,10 @@ class among them, and each check it queues records that class and its rank. For 
 
 ```yaml
 priority-classes:
-  - { name: feature, icon: "🚀" }
-  - { name: overbridge, icon: "🌉" }
-  - { name: tip, icon: "💡" }
-  - { name: tech-debt, icon: "🧹" }
+  - { name: feature, icon: "󰑣" }
+  - { name: overbridge, icon: "󰘘" }
+  - { name: tip, icon: "󰌵" }
+  - { name: tech-debt, icon: "󰃢" }
 defaults:
   check-queue:
     priority-rules:
@@ -722,15 +725,15 @@ On Linux each thread has its own nice value, so the pass renices every thread of
 
 ```yaml
 priority-classes:
-  - { name: feature, icon: "🚀", nice: 1 }
-  - { name: tech-debt, icon: "🧹", nice: 10, background: true }
+  - { name: feature, icon: "󰑣", nice: 1 }
+  - { name: tech-debt, icon: "󰃢", nice: 10, background: true }
 ```
 
 While a check queued by an older overbridge is waiting or running, every process sorts by queue time alone, as the
 older one does, so the two never wait on each other. Classes and moves apply again once it has left the queue.
 
 The `@checks` orchestration tab (`overbridge checks`) lists the queue: running checks first, then the waiting ones in
-the order they will start. Its sidebar card shows the count and one icon per check: 🔄 running, then ⏳ waiting.
+the order they will start. Its sidebar card shows the count and one icon per check: 󰓦 running, then 󰔟 waiting.
 `j`/`k` select a check, `K`/`J` move a waiting one up or down, `T` moves it to the top
 and `B` to the bottom. `d` then `y` kills the selected check, running or waiting: its `overbridge check` exits
 with 143 and the run is recorded as killed. Each row shows `est`, the median of the last 20 runs of exactly that command in the repo, and `eta`: when a waiting check should start, or how long a running one has left. The bottom border shows when the queue should be clear. A waiting `overbridge check` prints its estimated start and run time too. A command that has never finished in the repo has no estimate (`?`), and nothing that waits behind it gets a start, clear or done time. Run times live in `.overbridge/check-estimates.json`, built from the last week of history the first time the tab opens. `v` switches to the checks that finished in the last 24 hours, newest
@@ -1128,7 +1131,7 @@ documented in [docs/stats-export.md](docs/stats-export.md); within a version it 
 ### Tab sidebar
 
 `overbridge sidebar` is the pane down the left of every tab. It lists each workspace with
-an agent state emoji (🆕 empty: just started or cleared, 💤 idle, 🔄 busy, ✅ done, ⏳ done but background shells or subagents still running, ❓ blocked on you (a permission prompt or question), ❌ ended, `·` unknown)
+an agent state emoji (󰎔 empty: just started or cleared, 󰒲 idle, 󰓦 busy, 󰄬 done, 󰔟 done but background shells or subagents still running, 󰋗 blocked on you (a permission prompt or question), 󰅙 ended, `·` unknown)
 and its item id and title when cached (`ENG-1234: add dark mode`, GitHub ids as `#12: ...`; no conventional-commit prefix; the workspace name until then), with its number in tab order (`⌥1` to `⌥9`, then `10` and up). Each tab runs its own copy and marks its own tab.
 Under each title a status line reads `claude status ■■│■▪■□│… stage · detail`, led by the workspace's check queue class icon under the agent glyph (see [Check queue](#check-queue)). Claude status is `empty`, `working`, `needs input`,
 `finished`, `background tasks`, `idle`, `ended` or `no session`. The bar shows where the work is in its lifecycle (`src/progress.ts`), one cell per stage in four groups:
@@ -1248,7 +1251,7 @@ It is coloured when the step is yours and dim when you are waiting. The footer l
 `m` merge (asks `y` to confirm, then merges only the commit the row showed; the repo's first allowed method: squash, merge, rebase), `y` mark ready, `u` update
 branch, `R` rerun the failed workflow runs, `A` turn auto-merge on (or off when it is on; the row then reads `+auto`, in the section of whatever still blocks it). A key a stage does not allow
 does nothing, so a draft or red PR cannot be merged from here. Each runs `overbridge prs act <action> <owner/repo#n>` in a
-child, so the pane keeps drawing, then re-reads the list. The sidebar card shows a count per stage (`💥1 ❌2 🟢1`) instead of an icon per PR.
+child, so the pane keeps drawing, then re-reads the list. The sidebar card shows a count per stage (`󰉁1 󰅙2 󰗠1`) instead of an icon per PR.
 `github-orgs` in the root `config.yml` limits both to some owners, so each machine can differ:
 
 ```yaml
@@ -1258,9 +1261,9 @@ github-orgs: [DavidDudson]   # a work machine: [megaport]; leave out for every o
 
 `@reviews` draws two tables with the same columns: reviews asked of you directly, and reviews asked of a team of yours
 (the `asked via` column names the team). Each row shows merge state (a conflict is red and pulses), CI, and Copilot and
-CodeRabbit status (a spinner while a reviewer is working, `💬 n` for its unresolved threads, `🚫` when rate limited).
-Its sidebar card shows the count and one icon per PR, worst first: 💥 conflict, 🔴 changes requested, ❌ checks failing,
-🟡 waiting, ⚪ draft, 🟢 ready. The sidebar's `motion = "off"` stops the pulse. The list comes from one GraphQL search per
+CodeRabbit status (a spinner while a reviewer is working, `󰆈 n` for its unresolved threads, `󰜺` when rate limited).
+Its sidebar card shows the count and one icon per PR, worst first: 󰉁 conflict, 󰀨 changes requested, 󰅙 checks failing,
+󰦖 waiting, 󰝦 draft, 󰗠 ready. The sidebar's `motion = "off"` stops the pulse. The list comes from one GraphQL search per
 owner in `github-orgs`, so a refresh costs one `gh` call per owner plus one for your login.
 
 **Review environments.** With `review-env.enabled: true` (off by default), each PR whose review is asked of you directly gets its own workspace, `review-<repo>-<n>`, under a
@@ -1292,7 +1295,7 @@ review-env:
 ```
 
 `x` in `@prs`, `@reviews`, or `@work` silences the selected item, and `x` again brings it back. A silenced item stays in
-its list, dim and marked 🔕, but its sidebar card leaves it out of the count and icons. A review asked only of a team of
+its list, dim and marked 󰂛, but its sidebar card leaves it out of the count and icons. A review asked only of a team of
 yours starts silenced. A comment that mentions you (`@<your login>`) after the silence started lifts it: after each list
 refresh, `overbridge silence refresh` reads the comments, review bodies, and review comments of every silenced GitHub
 item in one `gh api graphql` call per 20 items, at most every 30 seconds. Silences live in `<meta>/silenced.json`, keyed
@@ -1313,7 +1316,7 @@ motion = "while-active"   # or "off"
 layout = "auto"           # auto, compact or wide
 ```
 
-With `motion = "while-active"` (the default) a card's 🔄 becomes a clock hand turning a quarter each second, only
+With `motion = "while-active"` (the default) a card's 󰓦 becomes a clock hand turning a quarter each second, only
 while its agent is working. It is computed from the clock when the frame is drawn, so it adds no polling, timer or file read: it moves at the
 sidebar's existing redraw rate (once a second on the focused tab, slower on hidden ones), and the sidebar still writes only
 frames that changed. `off` keeps the glyph still. The setting is read when the pane starts; a bad value shows in the footer
@@ -1380,10 +1383,10 @@ tmux puts a one-cell border between every pane, so the pane's title is set into 
 message, e.g. a refresh error, sits in the bottom border): one row per PR, as
 status icon, repo, number and title with its actions at the right (**Ready**/**Draft** flips the PR, or every PR of
 its stack, between draft and ready for review; **Merge** appears once the PR is green and not a draft, asks for a
-second press within five seconds, and merges a stack atomically with `gh stack merge`). Between the PR and its actions sit Copilot and CodeRabbit chips: 🟡 reviewing, 🟢 reviewed, 🔴 changes requested or failed, 💬 (blue, with a count) unresolved review threads that reviewer opened, which win over every other state, 🚫 out of quota (CodeRabbit says when it is back, e.g. `🚫 CodeRabbit 56m`), ⚪ skipped or no review. Copilot has no check of its own, so ⚪ also covers a Copilot out of premium requests, a request never made and a repo without Copilot review: GitHub accepts the request and does nothing, so they look the same, a button for the item. With PR rows showing, the launchers get their own section under an `── actions ──` divider, left-aligned: a toggle per app with its state
-(⚫ stopped, 🟡 starting, 🟢 running, 🔴 exited) and port, an editor button (`ide`), and the 💻 terminal / 🔀 diff
-buttons. PR buttons are coloured by status: 🟣 merged, 🟢 mergeable (GitHub `CLEAN` or `HAS_HOOKS`: could be squash-merged now), 🟡 pending (no conflict, but checks running or not `CLEAN`: review missing, behind, unstable), 🔴 failing build or conflicts,
-🔵 draft, ⚫ closed. Every workspace tab opens with the diff already
+second press within five seconds, and merges a stack atomically with `gh stack merge`). Between the PR and its actions sit Copilot and CodeRabbit chips: 󰦖 reviewing, 󰗠 reviewed, 󰀨 changes requested or failed, 󰆈 (blue, with a count) unresolved review threads that reviewer opened, which win over every other state, 󰜺 out of quota (CodeRabbit says when it is back, e.g. `󰜺 CodeRabbit 56m`), 󰝦 skipped or no review. Copilot has no check of its own, so 󰝦 also covers a Copilot out of premium requests, a request never made and a repo without Copilot review: GitHub accepts the request and does nothing, so they look the same, a button for the item. With PR rows showing, the launchers get their own section under an `── actions ──` divider, left-aligned: a toggle per app with its state
+(󰝥 stopped, 󰦖 starting, 󰗠 running, 󰀨 exited) and port, an editor button (`ide`), and the 󰆍 terminal / 󰢪 diff
+buttons. PR buttons are coloured by status: 󰘭 merged, 󰗠 mergeable (GitHub `CLEAN` or `HAS_HOOKS`: could be squash-merged now), 󰦖 pending (no conflict, but checks running or not `CLEAN`: review missing, behind, unstable), 󰀨 failing build or conflicts,
+󰍶 draft, 󰝥 closed. Every workspace tab opens with the diff already
 beside the agent (`overbridge diff-pane`: the branch scope in `less`, where `q` refreshes it, and the turn scope in the live diff viewer, inline with no file list, which follows the changes; `t` flips between them); terminal opens a shell in
 the first repo, in a column to the agent's right, and a second press closes it. The diff button (`D`) always opens the diff viewer as an
 overlay (`overbridge diff-viewer`; a second press closes it, and so do `q` and Esc): a file list in the left quarter and, beside it, one

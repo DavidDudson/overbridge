@@ -71,7 +71,7 @@ function stageInputs(row: Json): StageInput[] {
   return [input];
 }
 
-/** The `@prs` badge: one icon per PR by stage, and a count per stage as its status line (`💥1 ❌2 🟢1`). */
+/** The `@prs` badge: one icon per PR by stage, and a count per stage as its status line (`󰉁1 󰅙2 󰗠1`). */
 function stageBadge(rows: Json[], silenced: SilencedTest): TabBadge {
   const stages = rows.filter(loud(silenced)).flatMap(stageInputs).map(stageOf);
 

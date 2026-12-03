@@ -598,7 +598,7 @@ describe("check queue", () => {
     config("  priority: low\n");
     const r = check(["--", "sh", "-c", `cat ${queue()}/*.json`]);
     expect(r.code).toBe(0);
-    expect(JSON.parse(r.out.trim())).toMatchObject({ priority: "low", rank: 2, icon: "🔻" });
+    expect(JSON.parse(r.out.trim())).toMatchObject({ priority: "low", rank: 2, icon: "󰜮" });
   }, CHECK_TEST_MS);
 
   test("a waiting check moved in order.state starts before the one queued ahead of it", async () => {

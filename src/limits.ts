@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { isJsonObject, type JsonValue, numberField, parseJson } from "./json";
 import { metaDir } from "./paths";
 import { type Color, colorize, dim, fit } from "./term";
+import { ICON } from "./icons";
 
 /**
  * Claude's usage limits, shown at the foot of the sidebar. Claude's statusline script writes
@@ -91,5 +92,5 @@ export function limitRows(limits: Limits | undefined, width: number, now = Date.
   const fresh = limits && now - limits.at < LIMITS_STALE_MS ? limits : undefined;
   const secs = now / 1000;
 
-  return [row("⏳", "Hourly", fresh?.fiveHour, FIVE_HOUR_SECS, secs, width), row("📅", "Weekly", fresh?.weekly, WEEK_SECS, secs, width)];
+  return [row(ICON.Hourglass, "Hourly", fresh?.fiveHour, FIVE_HOUR_SECS, secs, width), row(ICON.Calendar, "Weekly", fresh?.weekly, WEEK_SECS, secs, width)];
 }

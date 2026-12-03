@@ -30,7 +30,7 @@ describe("CodeRabbit", () => {
   test("a rate-limit comment is limited, with how long until it is back", () => {
     const s = by("CodeRabbit", { statusCheckRollup: [rabbitCheck("NEUTRAL")], comments: [{ author: { login: "coderabbitai" }, body: limitBody, createdAt: "2026-01-01T10:00:00Z", url: "c" }] });
     expect(s).toEqual({ name: "CodeRabbit", state: "limited", detail: "56m", url: "c" });
-    expect(reviewerLabel(s!)).toBe("🚫 CodeRabbit 56m");
+    expect(reviewerLabel(s!)).toBe("󰜺 CodeRabbit 56m");
   });
 
   test("a review newer than the rate-limit comment wins; an older one does not", () => {
@@ -93,7 +93,7 @@ describe("unresolved threads", () => {
   test("a reviewer with open threads shows a blue speech bubble and the count, over any other state", () => {
     const rabbit = by("CodeRabbit", { latestReviews: [{ author: { login: "coderabbitai" }, state: "COMMENTED" }], unresolved: { CodeRabbit: 2 } });
     expect(rabbit).toMatchObject({ state: "comments", detail: "2" });
-    expect(reviewerLabel(rabbit!)).toBe("💬 CodeRabbit 2");
+    expect(reviewerLabel(rabbit!)).toBe("󰆈 CodeRabbit 2");
     expect(REVIEWER_LOOK.comments.color).toBe("blue");
     expect(by("Copilot", { unresolved: { Copilot: 1 } })).toMatchObject({ state: "comments", detail: "1" });
   });

@@ -1,12 +1,13 @@
 import { alternate, spinner } from "./anim";
 import { age, type PrRow, type ViewState } from "./pr-rows";
 import { silencedTitle } from "./silence";
-import { ciLook, conflictLook } from "./pr-look";
+import { ciLook, conflictLook, HEALTH_LOOK } from "./pr-look";
 import type { PrView } from "./prs-view";
 import { Action, Keyset, legendOf } from "./keys";
 import { SORT_LABEL, type SortMode } from "./sort-mode";
 import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";
 import { bold, boxBottom, boxRow, boxTop, type Color, colorize, dim, fit, inverse } from "./term";
+import { ICON } from "./icons";
 
 /** Rows a table spends besides its PR rows: top border, header, bottom border. */
 const TABLE_CHROME = 3;
@@ -91,7 +92,7 @@ const ageColor = (iso: string, now: number): Color => {
 const botCell = (bots: readonly ReviewerStatus[] | undefined, name: ReviewerStatus["name"], now: number, animated: boolean): Cell => {
   const b = bots?.find((x) => x.name === name);
 
-  if (!b) return { text: name === "CodeRabbit" ? "" : "⚪", color: "grey" };
+  if (!b) return { text: name === "CodeRabbit" ? "" : ICON.Unknown, color: "grey" };
   const look = REVIEWER_LOOK[b.state];
   const text = `${look.icon}${b.detail ? ` ${b.detail}` : ""}`;
 
@@ -105,7 +106,7 @@ export function cellsFor(r: PrRow, now: number, animated: boolean): Record<Key, 
   const ci = ciLook(r.ci);
 
   return {
-    merge: { text: `${conflict && animated ? alternate("💥", "🔥", now) : merge.icon} ${conflict ? "conflict" : merge.label}`.slice(0, 11), color: merge.color },
+    merge: { text: `${conflict && animated ? alternate(HEALTH_LOOK.conflict.icon, HEALTH_LOOK.conflict.alt, now) : merge.icon} ${conflict ? "conflict" : merge.label}`.slice(0, 11), color: merge.color },
     repo: { text: r.repo, color: "cyan" },
     num: { text: String(r.number), color: "grey" },
     ci: { text: r.ci === "pending" && animated ? spinner(now) : ci.icon, color: ci.color },

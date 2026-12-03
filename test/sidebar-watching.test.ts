@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Finish } from "../src/finish";
 import { type Entry, entryHeights, renderSidebar, Section, sortEntries, STALLED_GLYPH, startsLane, wantsYou, WATCHING_GLYPH, withFinish, workspacesTitle } from "../src/sidebar";
 
-const card = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "✅", label: tab, ...over });
+const card = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "󰄬", label: tab, ...over });
 const plain = (rows: string[]) => rows.map((r) => r.replace(/\x1b\[[0-9;]*m/g, ""));
 
 describe("finish verdicts on cards", () => {
@@ -10,7 +10,7 @@ describe("finish verdicts on cards", () => {
     const stalled = withFinish(card("a", { state: "done" }), Finish.Stalled);
     const finished = withFinish(card("b", { state: "done" }), Finish.Finished);
     expect([stalled.glyph, wantsYou(stalled)]).toEqual([STALLED_GLYPH, true]);
-    expect([finished.glyph, wantsYou(finished)]).toEqual(["✅", false]);
+    expect([finished.glyph, wantsYou(finished)]).toEqual(["󰄬", false]);
   });
 
   test("a stop with no verdict yet still wants you; waiting always does", () => {
@@ -26,7 +26,7 @@ describe("finish verdicts on cards", () => {
   test("a watched workspace at rest shows the watching glyph and never wants you", () => {
     const watched = withFinish(card("w", { state: "done", section: Section.Watching }), Finish.Finished);
     expect([watched.glyph, wantsYou(watched)]).toEqual([WATCHING_GLYPH, false]);
-    expect(withFinish(card("w", { state: "busy", section: Section.Watching, glyph: "🔄" }), undefined).glyph).toBe("🔄");
+    expect(withFinish(card("w", { state: "busy", section: Section.Watching, glyph: "󰓦" }), undefined).glyph).toBe("󰓦");
   });
 
   test("the title counts only the cards that want you", () => {
@@ -49,7 +49,7 @@ describe("the Watching group", () => {
     expect(heights[1]).toBe(heights[2]! + 1);
     const rows = plain(renderSidebar(sorted, 0, 0, 30, 30, undefined, 0));
     const header = rows.findIndex((r) => r.includes(`${WATCHING_GLYPH} Watching`));
-    const b = rows.findIndex((r) => /\s✅ b\s/.test(r));
+    const b = rows.findIndex((r) => /\s󰄬 b\s/.test(r));
 
     expect(b).toBeGreaterThanOrEqual(0);
     expect(header).toBeGreaterThanOrEqual(0);

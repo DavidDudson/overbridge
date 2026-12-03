@@ -7,8 +7,8 @@ import type { PrRow } from "../src/pr-rows";
 import { MERGED_PAGE_SIZE, mergedQuery, graphqlCommand, rowsFromGraphql } from "../src/prs-refresh";
 import { legendFor, linesOf, prsView, watchSummary } from "../src/prs-view";
 import { badgeText } from "../src/tab-badge";
-import { textWidth } from "../src/term";
 import type { Json } from "../src/util";
+import { textWidth } from "../src/term";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -99,7 +99,7 @@ describe("sections", () => {
   });
 
   test("every line is one width, with a selected, a quiet and a coloured row", () => {
-    const widths = new Set(prsView.render(ordered, { ...ui, selected: 1 }).map((l) => strip(l).length));
+    const widths = new Set(prsView.render(ordered, { ...ui, selected: 1 }).map((l) => textWidth(strip(l))));
     expect(widths.size).toBe(1);
   });
 
@@ -137,9 +137,9 @@ describe("badge", () => {
   test("@prs counts each stage, worst first, and leaves out merged rows", () => {
     const b = prBadgeFromCache(cache([row({ merged: true }), row(), row({ ci: "failure" }), row({ mergeable: "CONFLICTING" }), row()]), () => false, "prs");
     expect(b?.count).toBe(4);
-    expect(b?.summary).toBe("💥1 ❌1 🟢2");
-    expect(badgeText(b!, 30)).toBe("💥1 ❌1 🟢2");
-    expect(badgeText(b!, 9)).toBe("💥1 ❌1 …");
+    expect(b?.summary).toBe("󰉁1 󰅙1 󰗠2");
+    expect(badgeText(b!, 30)).toBe("󰉁1 󰅙1 󰗠2");
+    expect(badgeText(b!, 7)).toBe("󰉁1 󰅙1 …");
   });
 
   test("the reviews badge keeps one icon per PR", () => {
@@ -253,10 +253,10 @@ describe("watching", () => {
 
   test("a watched row shows an eye, a paused one a sleep sign, and the border when the watch last ran", () => {
     const out = prsView.render([watched], { ...ui, watch: { marks, checkedAt: now - 3 * 60_000 } }).map(strip).join("\n");
-    expect(out).toContain("👁");
-    expect(out).toContain("👁 1 checked 3m ago");
-    expect(prsView.render([watched], { ...ui, watch: { marks: new Map([[watched.url, WatchMark.Paused]]) } }).map(strip).join("\n")).toContain("💤");
-    expect(prsView.render([watched], ui).map(strip).join("\n")).not.toContain("👁");
+    expect(out).toContain("󰛐");
+    expect(out).toContain("󰛐 1 checked 3m ago");
+    expect(prsView.render([watched], { ...ui, watch: { marks: new Map([[watched.url, WatchMark.Paused]]) } }).map(strip).join("\n")).toContain("󰒲");
+    expect(prsView.render([watched], ui).map(strip).join("\n")).not.toContain("󰛐");
   });
 
   test("every line keeps the frame width with the eye column", () => {
@@ -272,7 +272,7 @@ describe("watching", () => {
 
   test("the border names nothing when nothing is watched and the watch never ran", () => {
     expect(watchSummary(undefined, now)).toEqual([]);
-    expect(watchSummary({ marks: new Map(), checkedAt: now - 30_000 }, now)).toEqual(["👁 0 checked just now"]);
+    expect(watchSummary({ marks: new Map(), checkedAt: now - 30_000 }, now)).toEqual(["󰛐 0 checked just now"]);
   });
 
   test("w toggles any open row; W wakes only a watched one", () => {

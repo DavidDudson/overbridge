@@ -101,9 +101,9 @@ describe("reviews view", () => {
   test("conflict shows and pulses", () => {
     const r = mk(1, "direct");
     expect(cellsFor(r, 0, true).merge).toMatchObject({ color: "red" });
-    expect(cellsFor(r, 0, true).merge.text).toContain("💥");
-    expect(cellsFor(r, 600, true).merge.text).toContain("🔥");
-    expect(cellsFor(r, 600, false).merge.text).toContain("💥");
+    expect(cellsFor(r, 0, true).merge.text).toContain("󰉁");
+    expect(cellsFor(r, 600, true).merge.text).toContain("󰈸");
+    expect(cellsFor(r, 600, false).merge.text).toContain("󰉁");
   });
   test("both tables share column positions and fill the screen", () => {
     const rows = [mk(1, "direct"), mk(2, "team")];
