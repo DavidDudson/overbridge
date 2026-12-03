@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { orchestrationArgs } from "../src/commands";
-import { orchestratorPrompt, scaffoldOrchestration } from "../src/scaffold";
+import { firstSessionArgs, orchestrationArgs } from "../src/commands";
+import { orchestratorLaunchPrompt, orchestratorPrompt, scaffoldOrchestration } from "../src/scaffold";
 
 let tmp: string;
 const savedRoot = process.env.OVERBRIDGE_ROOT;
@@ -95,5 +95,13 @@ describe("orchestration tab scaffolding", () => {
   test("claude starts with the settings and the brief appended to the system prompt", () => {
     const args = orchestrationArgs("/s.json", ["--resume"]);
     expect(args).toEqual(["claude", "--settings", "/s.json", "--append-system-prompt", orchestratorPrompt(), "--resume"]);
+  });
+
+  test("the orchestrator's first session triages every open PR, also when it resumes, unless given a prompt", () => {
+    expect(firstSessionArgs({ tab: "@root" }, [])).toEqual(["--", orchestratorLaunchPrompt()]);
+    expect(firstSessionArgs({ tab: "@root" }, ["--continue"])).toEqual(["--continue", "--", orchestratorLaunchPrompt()]);
+    expect(firstSessionArgs({ tab: "@root" }, ["--", "hi"])).toEqual(["--", "hi"]);
+    expect(firstSessionArgs({ tab: "@other" }, [])).toEqual([]);
+    expect(orchestratorLaunchPrompt()).toContain("overbridge prs triage");
   });
 });
