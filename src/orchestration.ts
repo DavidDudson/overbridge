@@ -18,8 +18,11 @@ export interface OrchestrationTab {
 /** The tab that runs a repo's apps and editor on its default branch (`src/explore.ts`). */
 export const EXPLORE_TAB = "@explore";
 
+/** The orchestrator: the one orchestration tab that runs Claude. */
+export const ROOT_TAB = "@root";
+
 export const ORCHESTRATION_TABS: readonly OrchestrationTab[] = [
-  { tab: "@root", label: "Orchestrator", dir: root },
+  { tab: ROOT_TAB, label: "Orchestrator", dir: root },
   { tab: "@work", label: "Tickets", dir: root, pane: "worklist" },
   { tab: "@prs", label: "Pull Requests", dir: root, pane: "prs" },
   { tab: "@reviews", label: "Pull Request Reviews", dir: root, pane: "reviews" },

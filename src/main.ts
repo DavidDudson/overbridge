@@ -528,8 +528,11 @@ async function main(argv: string[]): Promise<number> {
         // a failed action exits non-zero with its message, so the pane shows it as an error
         if (!actionSucceeded(message)) throw new OverbridgeError(message);
         log(message);
+      } else if (kind === "prs" && rest[0] === "triage") {
+        const { triageCommand } = await import("./pr-triage-run");
+        await triageCommand(rest.slice(1));
       } else if (rest[0] !== undefined) {
-        throw new OverbridgeError(`usage: overbridge ${kind} [refresh [--force]]`);
+        throw new OverbridgeError(`usage: overbridge ${kind} [refresh [--force]${kind === "prs" ? "|triage [--json] [--cached]" : ""}]`);
       } else {
         await prListPane(kind);
       }

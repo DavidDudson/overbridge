@@ -12,7 +12,7 @@ import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
 import { redactCommand } from "./history";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
 import { agentDirOf, canResume, chooseLayout } from "./layout";
-import { isOrchestrationTab, orchestrationRemoveMessage, type OrchestrationTab } from "./orchestration";
+import { isOrchestrationTab, orchestrationRemoveMessage, ROOT_TAB, type OrchestrationTab } from "./orchestration";
 import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
@@ -21,7 +21,7 @@ import { passedOn, readPasses, recordPass, shouldRecord } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
 import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
-import { orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
+import { orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
 import { runCheck, timeoutRefusal } from "./check-queue";
@@ -786,8 +786,8 @@ const rootCodeMode = (): Record<string, string> => {
 
 /**
  * Run an orchestration tab's Claude in its folder, with the agent-state hooks, the orchestrator guard and its
- * brief, and start a fresh session each time one ends, so the tab always has one. `extra` applies to the first
- * session only. Closing the tab or the session (a hang-up or terminate signal) stops the loop.
+ * brief, and start a fresh session each time one ends, so the tab always has one. `extra` and the launch
+ * triage apply to the first session only. Closing the tab or the session (a hang-up or terminate signal) stops the loop.
  * `OVERBRIDGE_NAME` is blanked so a value inherited from the launching shell cannot bind it to a workspace.
  */
 export function claudeOrchestration(t: OrchestrationTab, extra: string[]): never {
@@ -815,7 +815,14 @@ export function claudeOrchestration(t: OrchestrationTab, extra: string[]): never
     return session([], next.streak);
   };
 
-  return session(extra, 0);
+  return session(firstSessionArgs(t, extra), 0);
+}
+
+/** The first session's args: unless they carry a prompt (a word that is not a flag, or anything after `--`), the orchestrator triages every open PR as it opens. */
+export function firstSessionArgs(t: Pick<OrchestrationTab, "tab">, extra: readonly string[]): string[] {
+  const hasPrompt = extra.some((a) => a === "--" || !a.startsWith("-"));
+
+  return t.tab === ROOT_TAB && !hasPrompt ? [...extra, "--", orchestratorLaunchPrompt()] : [...extra];
 }
 
 /** `overbridge shell <repo> -- <cmd>`: run `cmd` in the repo's dev shell, or as it is when the repo has none. */

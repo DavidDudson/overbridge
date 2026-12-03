@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { DEFAULT_LEADER, DEFAULT_LEADER_TEXT, type Leader, LEADER_OFF, parseLeader } from "./leader";
 import { reposFile } from "./paths";
+import { ownerRepo } from "./repo-slug";
 import { fail, isNumber, isRecord, isString, type Json } from "./util";
 
 export type RepoSpec = { name: string; url: string; defaultBranch?: string };
@@ -122,4 +123,24 @@ export function sidebarLayout(): SidebarLayout {
   const known = SIDEBAR_LAYOUTS.find((l) => l === layout);
 
   return known ?? fail(`repos.toml: sidebar.layout must be one of ${SIDEBAR_LAYOUTS.join(", ")}`);
+}
+
+/** GitHub `owner/name` of a registered repo, or undefined when it is not registered or not on GitHub. */
+export function registeredSlug(name: string): string | undefined {
+  try {
+    return ownerRepo(getRepo(name).url);
+  } catch {
+    return undefined;
+  }
+}
+
+/** The registered repo whose remote is GitHub `slug` (case-insensitive), if any. */
+export function repoBySlug(slug: string): string | undefined {
+  const want = slug.toLowerCase();
+
+  try {
+    return Object.keys(loadRepos()).find((name) => registeredSlug(name)?.toLowerCase() === want);
+  } catch {
+    return undefined;
+  }
 }
