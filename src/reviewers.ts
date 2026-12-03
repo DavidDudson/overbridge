@@ -1,4 +1,5 @@
 import type { Decision } from "./pr-look";
+import { ICON } from "./icons";
 
 /**
  * What the automated reviewers (Copilot, CodeRabbit) have done on a PR, read from `gh pr view` JSON.
@@ -114,17 +115,17 @@ export function reviewerStatuses(view: ReviewerView, pr: string): ReviewerStatus
 }
 
 export const REVIEWER_LOOK: Record<ReviewerState, { icon: string; color: "green" | "yellow" | "red" | "blue" | "grey" | "cyan" }> = {
-  reviewing: { icon: "🟡", color: "yellow" },
-  reviewed: { icon: "🟢", color: "green" },
-  changes: { icon: "🔴", color: "red" },
-  comments: { icon: "💬", color: "blue" },
-  limited: { icon: "🚫", color: "yellow" },
-  skipped: { icon: "⚪", color: "grey" },
-  failed: { icon: "🔴", color: "red" },
-  none: { icon: "⚪", color: "grey" },
+  reviewing: { icon: ICON.Pending, color: "yellow" },
+  reviewed: { icon: ICON.Ok, color: "green" },
+  changes: { icon: ICON.Alert, color: "red" },
+  comments: { icon: ICON.Comments, color: "blue" },
+  limited: { icon: ICON.Limited, color: "yellow" },
+  skipped: { icon: ICON.Unknown, color: "grey" },
+  failed: { icon: ICON.Alert, color: "red" },
+  none: { icon: ICON.Unknown, color: "grey" },
 };
 
-/** The button text: `🟢 Copilot`, `🚫 CodeRabbit 56m`. */
+/** The button text: `󰗠 Copilot`, `󰜺 CodeRabbit 56m`. */
 export const reviewerLabel = (r: ReviewerStatus) => `${REVIEWER_LOOK[r.state].icon} ${r.name}${r.detail ? ` ${r.detail}` : ""}`;
 
 /** The first comment's author on each review thread, and whether the thread is resolved: what the unresolved count reads. */

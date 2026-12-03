@@ -1,12 +1,13 @@
 import { alternate, spinner } from "./anim";
 import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
 import { silencedTitle } from "./silence";
-import { ciLook, conflictLook } from "./pr-look";
+import { ciLook, conflictLook, HEALTH_LOOK } from "./pr-look";
 import { type PrView, scrollLines } from "./prs-view";
 import { Action, Keyset, legendOf } from "./keys";
 import { SORT_LABEL, type SortMode } from "./sort-mode";
 import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";
 import { bold, boxBottom, boxRow, boxTop, type Color, colorize, dim, fit, inverse } from "./term";
+import { ICON } from "./icons";
 
 /** How the reviews are ordered until the user cycles it: what needs doing first. */
 export const DEFAULT_REVIEWS_SORT: SortMode = "status";
@@ -85,7 +86,7 @@ const ageColor = (iso: string, now: number): Color => {
 const botCell = (bots: readonly ReviewerStatus[] | undefined, name: ReviewerStatus["name"], now: number, animated: boolean): Cell => {
   const b = bots?.find((x) => x.name === name);
 
-  if (!b) return { text: name === "CodeRabbit" ? "" : "⚪", color: "grey" };
+  if (!b) return { text: name === "CodeRabbit" ? "" : ICON.Unknown, color: "grey" };
   const look = REVIEWER_LOOK[b.state];
   const text = `${look.icon}${b.detail ? ` ${b.detail}` : ""}`;
 
@@ -99,7 +100,7 @@ export function cellsFor(r: PrRow, now: number, animated: boolean): Record<Key, 
   const ci = ciLook(r.ci);
 
   return {
-    merge: { text: `${conflict && animated ? alternate("💥", "🔥", now) : merge.icon} ${conflict ? "conflict" : merge.label}`.slice(0, 11), color: merge.color },
+    merge: { text: `${conflict && animated ? alternate(HEALTH_LOOK.conflict.icon, HEALTH_LOOK.conflict.alt, now) : merge.icon} ${conflict ? "conflict" : merge.label}`.slice(0, 11), color: merge.color },
     repo: { text: r.repo, color: "cyan" },
     num: { text: String(r.number), color: "grey" },
     ci: { text: r.ci === "pending" && animated ? spinner(now) : ci.icon, color: ci.color },

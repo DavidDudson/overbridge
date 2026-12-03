@@ -150,7 +150,7 @@
         "required": ["name", "icon"],
         "properties": {
           "name": { "type": "string", "minLength": 1 },
-          "icon": { "description": "Shown on the sidebar card and in the @perf check queue view; two columns wide, like an emoji.", "type": "string", "minLength": 1 },
+          "icon": { "description": "Shown on the sidebar card and in the @perf check queue view; one column wide, such as a Nerd Font glyph, so card rows stay aligned.", "type": "string", "minLength": 1 },
           "default": { "description": "The class a claim gets when no rule or repo priority names one. Default: the first class.", "type": "boolean" },
           "nice": { "description": "The nice value of the workspace's processes. 0 is kept for the multiplexer and the sidebars. Default: 1 + 4 × the class's place in the list, capped at 19.", "type": "integer", "minimum": 1, "maximum": 19 },
           "background": { "description": "On macOS, also run the workspace's processes in Darwin background (efficiency cores, throttled disk I/O). Default: false, except for the built-in low class.", "type": "boolean" }

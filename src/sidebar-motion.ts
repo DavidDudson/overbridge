@@ -4,9 +4,10 @@ import { Motion as Modes } from "./config";
 import { pulseGlyph, pulses } from "./card-look";
 import type { Entry } from "./sidebar";
 import { pulsesIcon, type TabBadge } from "./tab-badge";
+import { ICON } from "./icons";
 
-/** A quarter turn of a clock hand per frame; every frame is two columns wide like the static glyph, so no card reflows. */
-export const BUSY_FRAMES = ["🕛", "🕒", "🕕", "🕘"] as const;
+/** A quarter turn of a clock hand per frame; every frame is one column wide like the static glyph, so no card reflows. */
+export const BUSY_FRAMES = [ICON.Clock12, ICON.Clock3, ICON.Clock6, ICON.Clock9] as const;
 
 /** Milliseconds each frame shows. A frame cannot change faster than the sidebar redraws. */
 export const FRAME_MS = 1_000;

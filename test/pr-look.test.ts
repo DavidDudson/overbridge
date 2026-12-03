@@ -47,12 +47,12 @@ describe("tab badge", () => {
   });
   test("conflict pulses between same-width glyphs", () => {
     const b = badgeOf(rows);
-    expect(badgeText(b, 20, 0, true)).toStartWith("💥");
-    expect(badgeText(b, 20, 600, true)).toStartWith("🔥");
-    expect(badgeText(b, 20, 600, false)).toStartWith("💥");
+    expect(badgeText(b, 20, 0, true)).toStartWith("󰉁");
+    expect(badgeText(b, 20, 600, true)).toStartWith("󰈸");
+    expect(badgeText(b, 20, 600, false)).toStartWith("󰉁");
   });
   test("overflow becomes +N", () => {
-    expect(badgeText(badgeOf(rows), 5)).toBe("💥 +2");
+    expect(badgeText(badgeOf(rows), 4)).toBe("󰉁 +2");
   });
 });
 
@@ -71,8 +71,8 @@ describe("sidebar badge", () => {
     const e = card([{ draft: false, mergeable: "CONFLICTING" }, { draft: false }]);
     const plain = (es: Entry[], now: number) => entryLines(animate(es, now, Motion.WhileActive)[0]!, 0, false, 30).join("\n").replace(/\x1b\[[0-9;]*m/g, "");
     expect(plain([e], 0)).toContain("reviews 2");
-    expect(plain([e], 0)).toContain("💥");
-    expect(plain([e], 600)).toContain("🔥");
+    expect(plain([e], 0)).toContain("󰉁");
+    expect(plain([e], 600)).toContain("󰈸");
     expect(animate([e], 600, Motion.Off)[0]).toBe(e);
   });
   const empty = { version: 1 as const, workspaces: {} };

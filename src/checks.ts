@@ -5,6 +5,7 @@ import type { CheckRecord, HistoryStore } from "./history";
 import { type BadgeIcon, badgeFromIcons, type TabBadge } from "./tab-badge";
 import { Action, Keyset, legendOf } from "./keys";
 import { bold, boxBottom, type Color, boxRow, boxTop, cell, colorize, dim, fit, inverse, stripControl, textWidth } from "./term";
+import { ICON } from "./icons";
 
 /** One check as the check queue view lists it. */
 export interface CheckRow {
@@ -238,9 +239,9 @@ export function renderRecent(rows: readonly RecentCheck[], { selected, offset, h
   return [boxTop("Recent checks (24h)", width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, recentTotals(rows), "blue")];
 }
 
-export const CHECK_RUNNING_ICON: BadgeIcon = { icon: "🔄", color: "yellow", rank: 0 };
+export const CHECK_RUNNING_ICON: BadgeIcon = { icon: ICON.Sync, color: "yellow", rank: 0 };
 
-export const CHECK_WAITING_ICON: BadgeIcon = { icon: "⏳", color: "grey", rank: 1 };
+export const CHECK_WAITING_ICON: BadgeIcon = { icon: ICON.Hourglass, color: "grey", rank: 1 };
 
 /** The @perf card's badge: an icon per running check, then one per waiting check; none when the queue is empty. */
 export function checksBadge(queue: QueueView): TabBadge | undefined {

@@ -260,9 +260,9 @@ describe("commitDigit", () => {
 
 describe("agent state", () => {
   test("glyphs for known states, a dot for none", () => {
-    expect(glyphFor("busy")).toBe("🔄");
-    expect(glyphFor("waiting")).toBe("❓");
-    expect(glyphFor("bg")).toBe("⏳");
+    expect(glyphFor("busy")).toBe("󰓦");
+    expect(glyphFor("waiting")).toBe("󰋗");
+    expect(glyphFor("bg")).toBe("󰔟");
     expect(glyphFor(undefined)).toBe(UNKNOWN_GLYPH);
   });
 

@@ -48,6 +48,7 @@ import { currentTab, tabOrder } from "./tab";
 import { createPainter, isFocused, readView, shouldPoll } from "./mux-view";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
+import { ICON } from "./icons";
 
 /** The key that jumps to the performance tab, and the tab it reaches. */
 export const PERF_KEY = "p";
@@ -95,9 +96,9 @@ export type Lane = (typeof Lane)[keyof typeof Lane];
 const LANE_ORDER: readonly Lane[] = [Lane.Waiting, Lane.Checking, Lane.Watching, Lane.Working, Lane.NeedsYou, Lane.Stopped, Lane.Reviews];
 
 /** The glyph of a workspace whose checks wait in the queue. */
-export const WAITING_GLYPH = "⏳";
+export const WAITING_GLYPH = ICON.Hourglass;
 
-const LANE_GLYPH: Record<Lane, string> = { [Lane.Waiting]: WAITING_GLYPH, [Lane.Checking]: "▶", [Lane.Watching]: "👁", [Lane.Working]: "⚙", [Lane.NeedsYou]: "✋", [Lane.Stopped]: "■", [Lane.Reviews]: "◎" };
+const LANE_GLYPH: Record<Lane, string> = { [Lane.Waiting]: WAITING_GLYPH, [Lane.Checking]: "▶", [Lane.Watching]: ICON.Watching, [Lane.Working]: ICON.Cog, [Lane.NeedsYou]: ICON.Hand, [Lane.Stopped]: "■", [Lane.Reviews]: "◎" };
 
 export interface Entry {
   /** The tmux tab name: a workspace, or an orchestration tab such as `@root`. */
@@ -513,10 +514,10 @@ const UNSAVED_TEXT: StatusLine = { text: "ended · unsaved work", color: "red" }
 const STALLED_TEXT = "stopped · work left";
 
 /** The glyph of a stopped agent that stalled with work left. */
-export const STALLED_GLYPH = "✋";
+export const STALLED_GLYPH = ICON.Hand;
 
 /** The glyph of a watched workspace whose agent is at rest. */
-export const WATCHING_GLYPH = "👁";
+export const WATCHING_GLYPH = ICON.Watching;
 
 /** `e` with its finish verdict and the glyph it gives: stalled, watched at rest, else the agent state's own. */
 export function withFinish(e: Entry, finish: Finish | undefined): Entry {

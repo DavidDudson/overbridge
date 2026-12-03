@@ -6,6 +6,7 @@ import { silencedTitle } from "./silence";
 import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";
 import { WatchMark } from "./watch";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse, textWidth } from "./term";
+import { ICON } from "./icons";
 
 /** How one PR list draws itself. `order` is the rows in cursor order, which is how the pane indexes them. */
 export interface PrView {
@@ -65,11 +66,11 @@ export function scrollLines(lines: readonly ({ header: unknown } | { row: number
 
 /** Review decision as one glyph: approved, changes requested, review still required, or nothing required. */
 export function decisionIcon(decision: string | undefined): string {
-  if (decision === "APPROVED") return "✅";
+  if (decision === "APPROVED") return ICON.Done;
 
-  if (decision === "CHANGES_REQUESTED") return "🔴";
+  if (decision === "CHANGES_REQUESTED") return ICON.Alert;
 
-  if (decision === "REVIEW_REQUIRED") return "🟡";
+  if (decision === "REVIEW_REQUIRED") return ICON.Pending;
 
   return "·";
 }
@@ -83,9 +84,9 @@ export function botIcon(bots: readonly ReviewerStatus[] | undefined, name: Revie
 
 /** A watched row's glyph: an eye while triggers fire, a sleep sign while paused. */
 export function watchIcon(mark: WatchMark | undefined): string {
-  if (mark === WatchMark.Watching) return "👁";
+  if (mark === WatchMark.Watching) return ICON.Watching;
 
-  if (mark === WatchMark.Paused) return "💤";
+  if (mark === WatchMark.Paused) return ICON.Idle;
 
   return "";
 }
@@ -121,7 +122,7 @@ export function watchSummary(watch: ViewState["watch"], now: number): string[] {
 
   if (!watching && !checked) return [];
 
-  return [[`👁 ${watching}`, checked].filter(Boolean).join(" ")];
+  return [[`${ICON.Watching} ${watching}`, checked].filter(Boolean).join(" ")];
 }
 
 /** The Pull Requests panel as screen rows: PRs in sections by stage, each with what to do next. Pure, so it is snapshot-tested. */

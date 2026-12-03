@@ -60,6 +60,12 @@ describe("term width", () => {
     expect(textWidth("🟢 ab")).toBe(5);
     expect(textWidth("✅")).toBe(2);
     expect(fit("🟢🟢🟢", 5)).toBe("🟢🟢…");
+  });
+
+  test("Nerd Font glyphs take one column", () => {
+    expect(textWidth("󰗠 ab")).toBe(4);
+    expect(fit("󰗠󰗠󰗠󰗠", 3)).toBe("󰗠󰗠…");
+    expect(textWidth(String.fromCodePoint(0xe000, 0xf8ff, 0xf0000))).toBe(3);
     expect(textWidth(fit("🟢🟢🟢", 5))).toBe(5);
   });
 });
@@ -82,8 +88,8 @@ describe("limits", () => {
   test("rows show both limits, and a dash when unknown or stale", () => {
     const l = { at: now, fiveHour: { pct: 42, resetsAt: secs + 7800 }, weekly: { pct: 12, resetsAt: secs + 3 * 86400 } };
     const rows = limitRows(l, 30, now);
-    expect(rows[0]).toContain("⏳ Hourly 42% 2h10m");
-    expect(rows[1]).toContain("📅 Weekly 12% 3d0h");
+    expect(rows[0]).toContain("󰔟 Hourly 42% 2h10m");
+    expect(rows[1]).toContain("󰃭 Weekly 12% 3d0h");
     expect(limitRows(undefined, 30, now).join("")).toContain("–");
     expect(limitRows({ ...l, at: now - 7 * 3600_000 }, 30, now).join("")).not.toContain("42%");
   });

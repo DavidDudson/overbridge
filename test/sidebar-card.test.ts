@@ -12,7 +12,7 @@ import type { Limits } from "../src/limits";
 import { textWidth } from "../src/term";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
-const entry = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "🔄", label: tab, ...over });
+const entry = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "󰓦", label: tab, ...over });
 const stacked = entry("a", { label: "12 Add dark mode to the settings page", state: "busy", stacks: [{ prs: [1, 2, 3], current: 2 }], prs: [{ number: 2, status: "failing" }] });
 
 let tmp: string;
@@ -185,7 +185,7 @@ describe("no row spills past the pane", () => {
   const list: Entry[] = [
     entry("@root", { section: Section.Orchestration, glyph: "🧭", label: "Root" }),
     stacked,
-    entry("b", { glyph: "❓", state: "waiting", label: "日本語のとても長いタイトルが入ります and more words", error: "the pre-remove hook failed with a long message" }),
+    entry("b", { glyph: "󰋗", state: "waiting", label: "日本語のとても長いタイトルが入ります and more words", error: "the pre-remove hook failed with a long message" }),
     entry("c", { label: "supercalifragilisticexpialidocious-unbroken-word", state: "done", blocked: "merged-unsaved", prs: [{ number: 7, status: "mergeable" }] }),
     entry("d", { fault: "bad cache", label: "d" }),
   ];

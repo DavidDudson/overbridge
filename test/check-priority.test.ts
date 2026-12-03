@@ -26,7 +26,7 @@ const ticket = (pid: number, queuedAtMs: number, extra: Partial<Ticket> = {}): T
 const CLASSES: readonly PriorityClass[] = [
   { name: "feature", icon: "🚀" },
   { name: "tool", icon: "🌉" },
-  { name: "debt", icon: "🧹" },
+  { name: "debt", icon: "󰃢" },
 ];
 
 describe("classes", () => {
@@ -36,8 +36,8 @@ describe("classes", () => {
   });
 
   test("classInfo ranks a name by its place; an unknown name gets the default's", () => {
-    expect(classInfo(CLASSES, "debt")).toEqual({ name: "debt", rank: 2, icon: "🧹" });
-    expect(classInfo(DEFAULT_CLASSES, "renamed")).toEqual({ name: "normal", rank: 1, icon: "🔹" });
+    expect(classInfo(CLASSES, "debt")).toEqual({ name: "debt", rank: 2, icon: "󰃢" });
+    expect(classInfo(DEFAULT_CLASSES, "renamed")).toEqual({ name: "normal", rank: 1, icon: "󰜋" });
   });
 
   test("highest picks the lowest rank, or none for no claims", () => {
