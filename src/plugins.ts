@@ -13,6 +13,9 @@ type Marketplace = { name: string; plugins: { name: string; source: string }[] }
 /** A marketplace Claude already knows, as `claude plugin marketplace list --json` prints it. */
 export type KnownMarketplace = { name: string; source: string; path?: string; repo?: string; url?: string };
 
+/** Whether Claude's marketplace `m` is the directory install at `root`. */
+export const isMarketplaceAt = (m: KnownMarketplace, root: string) => m.source === "directory" && m.path === root;
+
 /** The marketplace `value` describes, or undefined when it has no name or plugin list. */
 function decodeMarketplace(value: JsonValue | undefined): Marketplace | undefined {
   if (!isJsonObject(value) || !isJsonString(value.name) || !Array.isArray(value.plugins)) return undefined;
@@ -138,7 +141,7 @@ export function pluginProblems(
     .filter((dir) => !existsSync(dir))
     .map((dir) => `plugin folder ${dir} is missing. Reinstall overbridge.`);
 
-  const clash = known().find((m) => m.name === marketplace.name && !(m.source === "directory" && m.path === root));
+  const clash = known().find((m) => m.name === marketplace.name && !isMarketplaceAt(m, root));
 
   const clashes = clash
     ? [

@@ -478,14 +478,17 @@ pnpm installs each version in its own folder. The command points Claude's `overb
 folder, then installs and updates each plugin in it.
 
 A mod you installed with `overbridge mods` stops a bundled mod with the same plugin name from loading. The command
-removes such a mod when its folder is gone, `claude plugin validate` rejects it, or its version is not newer than the
-bundled one. It keeps a newer mod and prints a warning. A linked mod loses only its link.
+takes such a mod out of the mods marketplace when its folder or `plugin.json` is gone, or its version is not newer than
+the bundled one. It deletes nothing: a folder moves to `<mods>/.shadowed/`, and a linked mod loses only its link. A
+newer mod stays, with a warning. Under Claude, and with `bundled-mods: false`, the command leaves mods alone, like
+`overbridge mods rm`.
 
 Last, the new CLI runs `overbridge mods ls` and checks the root `config.yml`. The command exits 1 when that check fails.
 
 When pnpm cannot reach a registry (`ERR_SOCKET_TIMEOUT`, `FetchError`), the command stops before it changes any
-plugin. A private registry needs its VPN, so connect it and run the command again. Running Claude sessions keep the old
-plugins until they restart.
+plugin. A private registry needs its VPN, so connect it and run the command again. When adding the new marketplace
+fails, the command adds the previous one back. Restart running Claude sessions afterwards, since they still load the
+plugins from the previous folder.
 
 ### Nix
 

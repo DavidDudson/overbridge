@@ -1,8 +1,8 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, isJsonString } from "./json";
-import { bundledModsDir, removeShadowingMods, type Runner } from "./mods";
-import { parseKnownMarketplaces, readMarketplace, type KnownMarketplace } from "./plugins";
+import { bundledModsDir, combinedOutput, removeShadowingMods, type Runner } from "./mods";
+import { isMarketplaceAt, parseKnownMarketplaces, readMarketplace, type KnownMarketplace } from "./plugins";
 import { OverbridgeError, type RunResult } from "./util";
 
 /** The npm package overbridge is published as. */
@@ -14,14 +14,17 @@ export const UPGRADE_USAGE = "usage: overbridge upgrade [<version>]";
 export interface UpgradeDeps {
   run: Runner;
   out: (line: string) => void;
-  /** The user's mods folder. */
   modsDir: string;
-  /** The overbridge root, where the new CLI checks the root config. */
+  /** The working directory for the new CLI's checks. */
   root: string;
-  /** The root config.yml the new CLI checks. */
   rootConfig: string;
-  /** The bun that runs the newly installed CLI. */
   bun: string;
+  /** The root config's `bundled-mods`; false leaves shadowing user mods alone, since no bundled mod would replace them. */
+  bundledEnabled: boolean;
+  /** Why this process may not change the user's mods (it runs under an agent), or undefined when it may. */
+  modsRefusal: string | undefined;
+  /** The package folder this process runs from, to warn when PATH runs another install. */
+  running: string;
 }
 
 const VERSION_RE = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
@@ -29,13 +32,11 @@ const VERSION_RE = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/;
 /** pnpm's words for a registry it could not reach, which on a private registry usually means the VPN is off. */
 const UNREACHABLE_RE = /ERR_SOCKET_TIMEOUT|FetchError|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN/;
 
-const outputOf = (r: RunResult) => [r.stdout, r.stderr].flatMap((s) => (s.trim() ? [s.trim()] : [])).join("\n");
-
 const lastLine = (s: string) => s.trim().split("\n").at(-1)?.trim() ?? "";
 
 /** The error for a failed command; a registry pnpm could not reach says to connect the VPN rather than retry. */
 export function commandFailure(cmd: readonly string[], r: RunResult): OverbridgeError {
-  const text = outputOf(r);
+  const text = combinedOutput(r);
   const unreachable = UNREACHABLE_RE.exec(text)?.[0];
 
   if (cmd[0] === "pnpm" && unreachable !== undefined) {
@@ -47,7 +48,8 @@ export function commandFailure(cmd: readonly string[], r: RunResult): Overbridge
   return new OverbridgeError(`\`${cmd.join(" ")}\` failed:\n${text}`);
 }
 
-function must(deps: UpgradeDeps, cmd: string[]): string {
+/** Run `cmd` and return its stdout, or throw `commandFailure`. */
+function stdoutOf(deps: UpgradeDeps, cmd: string[]): string {
   const r = deps.run(cmd);
 
   if (!r.ok) {
@@ -81,7 +83,23 @@ export function marketplaceStep(known: readonly KnownMarketplace[], name: string
     return MarketplaceStep.Add;
   }
 
-  return current.source === "directory" && current.path === root ? MarketplaceStep.Keep : MarketplaceStep.Replace;
+  return isMarketplaceAt(current, root) ? MarketplaceStep.Keep : MarketplaceStep.Replace;
+}
+
+/** Add `pkg` as a marketplace; when that fails after `previous` was removed, add `previous` back so Claude keeps working plugins. */
+function addMarketplace(pkg: string, previous: KnownMarketplace | undefined, deps: UpgradeDeps) {
+  const cmd = ["claude", "plugin", "marketplace", "add", pkg];
+  const added = deps.run(cmd);
+
+  if (added.ok) {
+    return;
+  }
+
+  const source = previous?.path ?? previous?.repo ?? previous?.url;
+  const restored = source !== undefined && deps.run(["claude", "plugin", "marketplace", "add", source]).ok;
+  const after = source === undefined ? "" : restored ? ` The previous marketplace (${source}) was added back.` : ` Add the previous one back with 'claude plugin marketplace add ${source}'.`;
+
+  throw new OverbridgeError(`${commandFailure(cmd, added).message}${after}`);
 }
 
 /** Point the plugin marketplace at the install in `pkg` (pnpm's versioned folder), then install and update every plugin in it. */
@@ -92,15 +110,15 @@ function repointPlugins(pkg: string, deps: UpgradeDeps) {
     throw new OverbridgeError(`${marketplace}. Reinstall overbridge.`);
   }
 
-  const known = parseKnownMarketplaces(must(deps, ["claude", "plugin", "marketplace", "list", "--json"]));
+  const known = parseKnownMarketplaces(stdoutOf(deps, ["claude", "plugin", "marketplace", "list", "--json"]));
   const step = marketplaceStep(known, marketplace.name, pkg);
 
   if (step === MarketplaceStep.Replace) {
-    must(deps, ["claude", "plugin", "marketplace", "remove", marketplace.name]);
+    stdoutOf(deps, ["claude", "plugin", "marketplace", "remove", marketplace.name]);
   }
 
   if (step !== MarketplaceStep.Keep) {
-    must(deps, ["claude", "plugin", "marketplace", "add", pkg]);
+    addMarketplace(pkg, known.find((m) => m.name === marketplace.name), deps);
   }
 
   deps.out(step === MarketplaceStep.Keep ? `marketplace ${marketplace.name} already points at ${pkg}` : `marketplace ${marketplace.name} now points at ${pkg}`);
@@ -111,7 +129,7 @@ function repointPlugins(pkg: string, deps: UpgradeDeps) {
     const update = deps.run(["claude", "plugin", "update", "--scope", "user", id]);
 
     if (!install.ok && !update.ok) {
-      throw new OverbridgeError(`could not install or update the ${id} plugin:\n${outputOf(install)}\n${outputOf(update)}`);
+      throw new OverbridgeError(`could not install or update the ${id} plugin:\n${combinedOutput(install)}\n${combinedOutput(update)}`);
     }
 
     deps.out(`plugin ${id}: ${lastLine(update.ok ? update.stdout : install.stdout) || "up to date"}`);
@@ -128,7 +146,7 @@ function targetVersion(requested: string | undefined, deps: UpgradeDeps): string
     return requested.replace(/^v/, "");
   }
 
-  const latest = lastLine(must(deps, ["pnpm", "view", PACKAGE_NAME, "version"]));
+  const latest = lastLine(stdoutOf(deps, ["pnpm", "view", PACKAGE_NAME, "version"]));
 
   if (!VERSION_RE.test(latest)) {
     throw new OverbridgeError(`pnpm view ${PACKAGE_NAME} version printed '${latest}', not a version`);
@@ -137,13 +155,30 @@ function targetVersion(requested: string | undefined, deps: UpgradeDeps): string
   return latest;
 }
 
+/** Take the user mods that shadow a bundled mod out of the way, or say why not. */
+function clearShadowingMods(pkg: string, deps: UpgradeDeps) {
+  if (!deps.bundledEnabled) {
+    return;
+  }
+
+  if (deps.modsRefusal !== undefined) {
+    deps.out(`mods left alone: ${deps.modsRefusal}. Run 'overbridge upgrade' there to clear user mods that shadow a bundled one.`);
+
+    return;
+  }
+
+  removeShadowingMods(bundledModsDir(pkg), { dir: deps.modsDir, out: deps.out }).forEach((m) =>
+    deps.out(`warning: mod ${m.folder} overrides the bundled ${m.plugin} (${m.detail}); remove it with 'overbridge mods rm ${m.folder}' to use the bundled one`),
+  );
+}
+
 /**
  * `overbridge upgrade [version]`: install the release with pnpm, point the plugin marketplace at its versioned
- * folder, reinstall the plugins, remove user mods that shadow a bundled one and are dead or stale, then have the
+ * folder, reinstall the plugins, move aside user mods that shadow a bundled one and are dead or stale, then have the
  * new CLI list the mods and check the root config. Returns the exit code.
  */
 export function upgrade(requested: string | undefined, deps: UpgradeDeps): number {
-  const link = join(lastLine(must(deps, ["pnpm", "root", "-g"])), PACKAGE_NAME);
+  const link = join(lastLine(stdoutOf(deps, ["pnpm", "root", "-g"])), PACKAGE_NAME);
   const before = installedVersion(link);
   const target = targetVersion(requested, deps);
 
@@ -151,7 +186,7 @@ export function upgrade(requested: string | undefined, deps: UpgradeDeps): numbe
     deps.out(`${PACKAGE_NAME}@${target} is already installed`);
   } else {
     deps.out(`installing ${PACKAGE_NAME}@${target} (installed: ${before ?? "none"})`);
-    must(deps, ["pnpm", "add", "-g", `${PACKAGE_NAME}@${target}`]);
+    stdoutOf(deps, ["pnpm", "add", "-g", `${PACKAGE_NAME}@${target}`]);
   }
 
   if (!existsSync(link)) {
@@ -160,10 +195,7 @@ export function upgrade(requested: string | undefined, deps: UpgradeDeps): numbe
 
   const pkg = realpathSync(link);
   repointPlugins(pkg, deps);
-
-  removeShadowingMods(bundledModsDir(pkg), { dir: deps.modsDir, run: deps.run, out: deps.out }).forEach((m) =>
-    deps.out(`warning: mod ${m.folder} overrides the bundled ${m.plugin} (${m.detail}); remove it with 'overbridge mods rm ${m.folder}' to use the bundled one`),
-  );
+  clearShadowingMods(pkg, deps);
 
   const cli = join(pkg, "src", "cli.ts");
 
@@ -172,14 +204,16 @@ export function upgrade(requested: string | undefined, deps: UpgradeDeps): numbe
     ["config", "check", deps.rootConfig],
   ].map((args) => {
     const r = deps.run([deps.bun, cli, ...args], { cwd: deps.root });
-    deps.out(r.ok ? outputOf(r) : commandFailure(["overbridge", ...args], r).message);
+    deps.out(r.ok ? combinedOutput(r) : commandFailure(["overbridge", ...args], r).message);
 
     return r.ok;
   });
 
-  deps.out(
-    `overbridge ${before ?? "none"} -> ${target}. Running Claude sessions keep the old plugins until they restart; the old package folder stays until 'pnpm store prune'.`,
-  );
+  if (deps.running !== pkg) {
+    deps.out(`warning: this overbridge runs from ${deps.running}, not the pnpm install at ${pkg}; put the pnpm one first on PATH, or update the other install its own way`);
+  }
+
+  deps.out(`overbridge ${before ?? "none"} -> ${target}. Restart running Claude sessions: they still load the plugins from the previous folder.`);
 
   return checks.every(Boolean) ? 0 : 1;
 }

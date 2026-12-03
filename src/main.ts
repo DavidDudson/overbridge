@@ -60,9 +60,9 @@ Setup
   overbridge repo add <name> <url> [--branch b] register + bare-clone a repo
   overbridge repo ls                            list registered repos
   overbridge upgrade [version]                  pnpm add -g the latest release (or version), point the overbridge
-                                        plugin marketplace at it, reinstall its plugins, remove user mods
-                                        that shadow a bundled mod and are dead or stale, then mods ls and
-                                        check the root config.yml with the new CLI
+                                        plugin marketplace at it, reinstall its plugins, move aside user mods
+                                        that shadow a bundled mod and are dead or stale (not under Claude),
+                                        then mods ls and check the root config.yml with the new CLI
   overbridge config check|show [path]           validate / print a repo's overbridge.yml
   overbridge config get <key> [path]            print one value, e.g. commands.test
   overbridge config set <key> <value> [--repo name]
@@ -577,18 +577,29 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "upgrade": {
-      const [{ upgrade, UPGRADE_USAGE }, { configuredModsDir, safeRun }, { root }, { rootConfigPath }] = await Promise.all([
+      const [{ upgrade, UPGRADE_USAGE }, mods, { packageRoot, root }, { rootConfigPath }, { realpathSync }] = await Promise.all([
         import("./upgrade"),
         import("./mods"),
         import("./paths"),
         import("./project-config"),
+        import("node:fs"),
       ]);
 
       if (rest.length > 1) {
         throw new OverbridgeError(UPGRADE_USAGE);
       }
 
-      return upgrade(rest[0], { run: safeRun, out: (line) => console.log(line), modsDir: configuredModsDir(), root: root(), rootConfig: rootConfigPath(), bun: process.execPath });
+      return upgrade(rest[0], {
+        run: mods.safeRun,
+        out: (line) => console.log(line),
+        modsDir: mods.configuredModsDir(),
+        root: root(),
+        rootConfig: rootConfigPath(),
+        bun: process.execPath,
+        bundledEnabled: mods.bundledModsEnabled(),
+        modsRefusal: mods.agentModsRefusal(process.env, mods.ancestorNames()),
+        running: realpathSync(packageRoot()),
+      });
     }
 
     case "mods": {

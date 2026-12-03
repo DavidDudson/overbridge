@@ -1,8 +1,8 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ShadowState, shadowingMods, writeModsMarketplace } from "../src/mods";
+import { SHADOWED_DIR, ShadowState, shadowingMods, writeModsMarketplace } from "../src/mods";
 import { commandFailure, installedVersion, MarketplaceStep, marketplaceStep, PACKAGE_NAME, upgrade, type UpgradeDeps } from "../src/upgrade";
 import type { KnownMarketplace } from "../src/plugins";
 import type { RunResult } from "../src/util";
@@ -47,7 +47,7 @@ function makeRelease(store: string, version: string, bundledModVersion = "1.0.0"
   return dir;
 }
 
-let n = 0;
+let folderCount = 0;
 
 /** The marketplaces the fake `claude plugin marketplace list` reports. */
 interface KnownList {
@@ -65,7 +65,7 @@ interface World {
 }
 
 function world(installed?: string, latest = "2.0.0"): World {
-  const base = join(tmp, `w-${++n}`);
+  const base = join(tmp, `w-${++folderCount}`);
   const globalRoot = join(base, "global", "node_modules");
   const store = join(base, "store");
   const link = join(globalRoot, PACKAGE_NAME);
@@ -124,6 +124,9 @@ function world(installed?: string, latest = "2.0.0"): World {
     root: base,
     rootConfig: join(base, "config.yml"),
     bun: "bun",
+    bundledEnabled: true,
+    modsRefusal: undefined,
+    running: join(store, "running"),
   };
 
   return { deps, lines, calls, link, store, known, responses };
@@ -189,57 +192,144 @@ describe("upgrade", () => {
     expect(w.lines.some((l) => l.includes("unknown key x"))).toBe(true);
   });
 
-  test("removes a stale or dead user mod that shadows a bundled one, and keeps a newer one", () => {
+  test("rolls back a failed marketplace add to the previous one", () => {
     const w = world("1.0.0");
-    const mods = w.deps.modsDir;
-    makePlugin(join(mods, "compact-work"), "compact-work", "0.9.0");
-    writeModsMarketplace(mods, { add: ["compact-work"] });
+    const old = join(w.store, "overbridge@1.0.0");
+    w.known.value = [{ name: "overbridge", source: "directory", path: old }];
+    const run = w.deps.run;
+    const deps = { ...w.deps, run: (cmd: string[]) => (cmd[3] === "add" && cmd[4] !== old ? failed("bad marketplace") : run(cmd)) };
 
+    expect(() => upgrade(undefined, deps)).toThrow(`The previous marketplace (${old}) was added back.`);
+    expect(commands(w.calls, "claude")).toContain(`claude plugin marketplace add ${old}`);
+  });
+
+  test("goes on when only one of install and update fails a plugin, and stops when both fail", () => {
+    const w = world("2.0.0");
+    w.responses.set("claude plugin install", failed("already installed"));
+    expect(upgrade(undefined, w.deps)).toBe(0);
+
+    w.responses.set("claude plugin update", failed("not found"));
+    expect(() => upgrade(undefined, w.deps)).toThrow("could not install or update the overbridge@overbridge plugin");
+  });
+
+  test("warns when the running overbridge is not the pnpm install", () => {
+    const w = world("2.0.0");
     upgrade(undefined, w.deps);
+    expect(w.lines.some((l) => l.startsWith("warning: this overbridge runs from"))).toBe(true);
 
+    const same = world("2.0.0");
+    upgrade(undefined, { ...same.deps, running: join(same.store, "overbridge@2.0.0") });
+    expect(same.lines.some((l) => l.startsWith("warning: this overbridge runs from"))).toBe(false);
+  });
+});
+
+describe("upgrade and shadowing user mods", () => {
+  const listed = (mods: string) => readFileSync(join(mods, ".claude-plugin", "marketplace.json"), "utf8").includes("compact-work");
+
+  function withUserMod(version: string) {
+    const w = world("1.0.0");
+    makePlugin(join(w.deps.modsDir, "compact-work"), "compact-work", version);
+    writeModsMarketplace(w.deps.modsDir, { add: ["compact-work"] });
+
+    return w;
+  }
+
+  test("moves a stale mod folder aside, deleting nothing, so the bundled one loads", () => {
+    const w = withUserMod("0.9.0");
+    const mods = w.deps.modsDir;
+
+    expect(upgrade(undefined, w.deps)).toBe(0);
     expect(existsSync(join(mods, "compact-work"))).toBe(false);
-    expect(readFileSync(join(mods, ".claude-plugin", "marketplace.json"), "utf8")).not.toContain("compact-work");
-    expect(w.lines.some((l) => l.includes("is stale"))).toBe(true);
+    expect(readdirSync(join(mods, SHADOWED_DIR)).some((f) => f.startsWith("compact-work-"))).toBe(true);
+    expect(listed(mods)).toBe(false);
+    expect(w.lines.some((l) => l.includes("is stale") && l.includes("moved"))).toBe(true);
+  });
+
+  test("keeps a newer mod and warns", () => {
+    const w = withUserMod("9.0.0");
+
+    expect(upgrade(undefined, w.deps)).toBe(0);
+    expect(existsSync(join(w.deps.modsDir, "compact-work"))).toBe(true);
+    expect(listed(w.deps.modsDir)).toBe(true);
+    expect(w.lines.some((l) => l.startsWith("warning: mod compact-work overrides the bundled compact-work"))).toBe(true);
+  });
+
+  test("drops the entry of a mod whose folder is gone", () => {
+    const w = world("1.0.0");
+    makePlugin(join(w.deps.modsDir, "compact-work"), "compact-work", "1.0.0");
+    writeModsMarketplace(w.deps.modsDir, { add: ["compact-work"] });
+    rmSync(join(w.deps.modsDir, "compact-work"), { recursive: true });
+
+    expect(upgrade(undefined, w.deps)).toBe(0);
+    expect(listed(w.deps.modsDir)).toBe(false);
+  });
+
+  test("removes only the link of a dead linked mod", () => {
+    const w = world("1.0.0");
+    const target = makePlugin(join(w.store, "dev-compact-work"), "compact-work", "1.0.0");
+    mkdirSync(w.deps.modsDir, { recursive: true });
+    symlinkSync(target, join(w.deps.modsDir, "compact-work"));
+    writeModsMarketplace(w.deps.modsDir, { add: ["compact-work"] });
+    rmSync(join(target, ".claude-plugin"), { recursive: true });
+
+    expect(upgrade(undefined, w.deps)).toBe(0);
+    expect(lstatSync(join(w.deps.modsDir, "compact-work"), { throwIfNoEntry: false })).toBeUndefined();
+    expect(existsSync(target)).toBe(true);
+  });
+
+  test("leaves mods alone under an agent, and when bundled mods are off", () => {
+    const agent = withUserMod("0.9.0");
+    upgrade(undefined, { ...agent.deps, modsRefusal: "only the user may change mods" });
+    expect(existsSync(join(agent.deps.modsDir, "compact-work"))).toBe(true);
+    expect(agent.lines.some((l) => l.startsWith("mods left alone: only the user may change mods"))).toBe(true);
+
+    const off = withUserMod("0.9.0");
+    upgrade(undefined, { ...off.deps, bundledEnabled: false });
+    expect(existsSync(join(off.deps.modsDir, "compact-work"))).toBe(true);
   });
 });
 
 describe("shadowingMods", () => {
   let dir: string;
-  let bundled: string;
-  const run = (cmd: string[]) => (existsSync(join(cmd[3] ?? "", "BAD")) ? failed("invalid") : ok());
+  let store: string;
 
   beforeEach(() => {
-    dir = join(tmp, `mods-${++n}`);
-    bundled = join(makeRelease(join(tmp, `store-${n}`), "2.0.0", "1.2.0"), "mods");
+    dir = join(tmp, `mods-${++folderCount}`);
+    store = join(tmp, `store-${folderCount}`);
   });
 
-  const judge = () => shadowingMods({ dir, run, out: () => {} }, bundled).map((s) => [s.folder, s.state]);
+  const judge = (bundledVersion = "1.2.0") => shadowingMods(dir, join(makeRelease(store, "2.0.0", bundledVersion), "mods")).map((s) => [s.folder, s.state]);
 
-  test("judges a user mod by its version against the bundled one", () => {
-    makePlugin(join(dir, "older"), "compact-work", "1.1.9");
-    writeModsMarketplace(dir, { add: ["older"] });
-    expect(judge()).toEqual([["older", ShadowState.Stale]]);
+  test.each([
+    ["1.1.9", "1.2.0", ShadowState.Stale],
+    ["1.2.0", "1.2.0", ShadowState.Stale],
+    ["1.2.1", "1.2.0", ShadowState.Newer],
+    ["v1.3.0", "1.2.0", ShadowState.Newer],
+    [undefined, "1.2.0", ShadowState.Stale],
+    ["1.3.0", undefined, ShadowState.Stale],
+  ])("a user mod at %p against a bundled %p is %p", (user, bundled, expected) => {
+    makePlugin(join(dir, "mine"), "compact-work", user);
+    writeModsMarketplace(dir, { add: ["mine"] });
+    const base = join(makeRelease(store, "2.0.0"), "mods");
+    makePlugin(join(base, "compact-work"), "compact-work", bundled);
 
-    makePlugin(join(dir, "older"), "compact-work", "1.3.0");
-    expect(judge()).toEqual([["older", ShadowState.Newer]]);
+    expect(shadowingMods(dir, base).map((s) => s.state)).toEqual([expected]);
   });
 
-  test("calls a mod dead when its link target is gone or validation rejects it", () => {
-    const target = makePlugin(join(tmp, `target-${n}`), "compact-work", "9.0.0");
+  test("calls a mod dead when its link target is gone", () => {
+    const target = makePlugin(join(tmp, `target-${folderCount}`), "compact-work", "9.0.0");
     mkdirSync(dir, { recursive: true });
     symlinkSync(target, join(dir, "linked"));
     writeModsMarketplace(dir, { add: ["linked"] });
-    writeFileSync(join(target, "BAD"), "");
-    expect(judge()).toEqual([["linked", ShadowState.Dead]]);
-
     rmSync(target, { recursive: true });
+
     expect(judge()).toEqual([["linked", ShadowState.Dead]]);
-    unlinkSync(join(dir, "linked"));
   });
 
   test("ignores user mods that share no name with a bundled one", () => {
     makePlugin(join(dir, "other"), "other", "1.0.0");
     writeModsMarketplace(dir, { add: ["other"] });
+
     expect(judge()).toEqual([]);
   });
 });
