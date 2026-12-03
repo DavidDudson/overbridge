@@ -199,16 +199,16 @@ describe("recommend", () => {
 describe("renderBoard", () => {
   test("fits the pane, shows the counts, the slot of a started item and why a blocked one waits", () => {
     const ranked = rank(FIXTURE);
-    const slots = new Map([["20", { ws: "gh-pioneer-20", glyph: "🔄" }]]);
+    const slots = new Map([["20", { ws: "gh-pioneer-20", glyph: "󰓦" }]]);
     const width = 100;
     const rows = renderBoard(ranked, slots, 0, width, 14);
     const screen = new Screen(width, rows.length).write(rows.map((r, y) => `\x1b[${y + 1};1H${r}`).join(""));
     const lines = screen.lines();
     expect(lines[0]).toContain("Board · 5 ready · 1 active · 4 blocked");
     expect(lines[1]).toContain("slot / waits on");
-    expect(lines[2]).toMatch(/^│ 🟢 10 p0 3 Engine: rules core/);
+    expect(lines[2]).toMatch(/^│ 󰗠 10 p0 3 Engine: rules core/);
     expect(screen.inverseRows()).toEqual([2]);
-    expect(lines.find((l) => l.includes(" 20 "))).toContain("🔄 gh-pioneer-20");
+    expect(lines.find((l) => l.includes(" 20 "))).toContain("󰓦 gh-pioneer-20");
     expect(lines.find((l) => l.includes(" 11 "))).toContain("blocked by 10 (ready)");
     expect(lines.find((l) => l.includes(" 40 "))).toContain("assumed open");
     expect(lines.at(-1)).toContain("⏎ start in a slot");

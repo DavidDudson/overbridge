@@ -14,7 +14,7 @@ export interface BadgeIcon {
 export interface TabBadge {
   count: number;
   icons: BadgeIcon[];
-  /** What the status line says instead of one icon per row, when the tab has something better (`💥1 ❌2 🟢1`). */
+  /** What the status line says instead of one icon per row, when the tab has something better (`󰉁1 󰅙2 󰗠1`). */
   summary?: string;
   /** The clock the sidebar animates this badge at (`animate`); unset draws it still. */
   at?: number;

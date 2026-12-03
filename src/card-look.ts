@@ -3,6 +3,7 @@ import { alternate } from "./anim";
 import type { HealthInput } from "./pr-look";
 import type { Color } from "./term";
 import type { PrStatus } from "./top";
+import { ICON } from "./icons";
 
 // Pure mapping from a workspace card's facts to how it looks.
 
@@ -31,9 +32,9 @@ export function timeTint(state: AgentState | undefined, ms: number): Color | und
 
 /** Glyph pairs of one width a state pulses between: a bell on a wait, an hourglass turning over for background work, a burst on unsaved work. */
 const PULSE: Partial<Record<AgentState, readonly [string, string]>> = {
-  waiting: [GLYPHS.waiting, "🔔"],
-  bg: [GLYPHS.bg, "⌛"],
-  end: [GLYPHS.end, "💥"],
+  waiting: [GLYPHS.waiting, ICON.Bell],
+  bg: [GLYPHS.bg, ICON.HourglassDone],
+  end: [GLYPHS.end, ICON.Conflict],
 };
 
 /** The pair a card in `state` showing `glyph` pulses between; an ended card pulses only with unsaved work. */

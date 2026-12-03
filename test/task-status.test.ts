@@ -145,8 +145,8 @@ describe("status line", () => {
     const progress = progressOf({ local: {}, merged: false, busy: false });
     const one = stripAnsi(sub(e({ state: "idle", task: progress.text, progress, prs: [{ number: 1, status: "failing" }] })));
     const two = stripAnsi(sub(e({ state: "idle", task: progress.text, progress, prs: [{ number: 1, status: "failing" }, { number: 2, status: "conflict" }] })));
-    expect(one).not.toContain("❌");
-    expect(two).toContain("❌");
+    expect(one).not.toContain("󰅙");
+    expect(two).toContain("󰅙");
   });
   test("no recorded session still shows the task; an orchestration tab shows no task", () => {
     expect(sub(e({ task: "open PR" }))).toContain("no session - open PR");

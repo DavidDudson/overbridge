@@ -5,6 +5,7 @@ import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
 import { silencedTitle } from "./silence";
 import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse, textWidth } from "./term";
+import { ICON } from "./icons";
 
 /** How one PR list draws itself. `order` is the rows in cursor order, which is how the pane indexes them. */
 export interface PrView {
@@ -62,11 +63,11 @@ function scroll(rows: readonly PrRow[], selected: number, offset: number, body: 
 
 /** Review decision as one glyph: approved, changes requested, review still required, or nothing required. */
 export function decisionIcon(decision: string | undefined): string {
-  if (decision === "APPROVED") return "✅";
+  if (decision === "APPROVED") return ICON.Done;
 
-  if (decision === "CHANGES_REQUESTED") return "🔴";
+  if (decision === "CHANGES_REQUESTED") return ICON.Alert;
 
-  if (decision === "REVIEW_REQUIRED") return "🟡";
+  if (decision === "REVIEW_REQUIRED") return ICON.Pending;
 
   return "·";
 }

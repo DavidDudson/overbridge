@@ -24,6 +24,7 @@ import { describeValue, errorMessage, run } from "./util";
 import { usageTitle } from "./proc-usage";
 import { freshUsage, readUsageCached } from "./usage-file";
 import { serverDisabled } from "./server-net";
+import { ICON } from "./icons";
 
 const safeStacks = (repo: string) => {
   try {
@@ -150,14 +151,14 @@ export function classifyPr(pr: PrView): PrStatus {
 }
 
 export const PR_LOOK: Record<PrStatus, { icon: string; color: Color }> = {
-  merged: { icon: "🟣", color: "purple" },
-  mergeable: { icon: "🟢", color: "green" },
-  failing: { icon: "🔴", color: "red" },
-  conflict: { icon: "🔴", color: "red" },
-  pending: { icon: "🟡", color: "yellow" },
-  blocked: { icon: "🔵", color: "blue" },
-  closed: { icon: "⚫", color: "grey" },
-  unknown: { icon: "⚪", color: "grey" },
+  merged: { icon: ICON.Merged, color: "purple" },
+  mergeable: { icon: ICON.Ok, color: "green" },
+  failing: { icon: ICON.Alert, color: "red" },
+  conflict: { icon: ICON.Alert, color: "red" },
+  pending: { icon: ICON.Pending, color: "yellow" },
+  blocked: { icon: ICON.Blocked, color: "blue" },
+  closed: { icon: ICON.Off, color: "grey" },
+  unknown: { icon: ICON.Unknown, color: "grey" },
 };
 
 /** What `refreshTop` stores. `message` is the last problem it hit, shown on the message row. */
@@ -1081,10 +1082,10 @@ export interface Button {
 }
 
 const MARKS: Record<AppStatus, string> = {
-  [AppStatus.Stopped]: "⚫",
-  [AppStatus.Starting]: "🟡",
-  [AppStatus.Running]: "🟢",
-  [AppStatus.Exited]: "🔴",
+  [AppStatus.Stopped]: ICON.Off,
+  [AppStatus.Starting]: ICON.Pending,
+  [AppStatus.Running]: ICON.Ok,
+  [AppStatus.Exited]: ICON.Alert,
 };
 
 const APP_COLORS: Record<AppStatus, Color | undefined> = {
@@ -1095,8 +1096,8 @@ const APP_COLORS: Record<AppStatus, Color | undefined> = {
 };
 
 export const PANE_BUTTONS: { pane: PaneKind; label: string }[] = [
-  { pane: "terminal", label: "💻 terminal" },
-  { pane: "diff", label: "🔀 diff" },
+  { pane: "terminal", label: `${ICON.Terminal} terminal` },
+  { pane: "diff", label: `${ICON.Diff} diff` },
 ];
 
 /** Where the editor commands live when the usual name is not on PATH (nixpkgs ships Zed as `zeditor`). */
@@ -1196,7 +1197,7 @@ export function buttons(snap: TopSnapshot): Button[] {
     const look = l.status ? PR_LOOK[l.status] : undefined;
     const pr = l.pr;
     const name = pr ? `${pr.repo} #${pr.number}${pr.layer ? ` ${pr.layer.n}/${pr.layer.of}` : ""}${pr.title ? ` ${pr.title}` : ""}` : l.item ? itemLabel(l.item) : l.label;
-    const linkButton: Button = { label: look ? `${look.icon} ${name}` : `📋 ${name}`, action: { kind: "link", url: l.url }, side: "left" };
+    const linkButton: Button = { label: look ? `${look.icon} ${name}` : `${ICON.Clipboard} ${name}`, action: { kind: "link", url: l.url }, side: "left" };
 
     if (pr) linkButton.prRow = prRow;
 
@@ -1215,14 +1216,14 @@ export function buttons(snap: TopSnapshot): Button[] {
       for (const r of pr.reviewers ?? []) out.push({ label: reviewerLabel(r), action: { kind: "link", url: r.url ?? l.url }, side: "right", color: REVIEWER_LOOK[r.state].color, prRow: row });
 
       if (l.status !== "merged" && l.status !== "closed" && pr.claimed !== false) {
-        out.push({ label: pr.draft ? "✅ Ready" : "📝 Draft", action: { kind: "ready", pr }, side: "right", prRow: row });
+        out.push({ label: pr.draft ? `${ICON.Done} Ready` : `${ICON.Edit} Draft`, action: { kind: "ready", pr }, side: "right", prRow: row });
 
-        if (l.status === "mergeable" && !pr.draft) out.push({ label: pr.stack.length > 1 ? "🟣 Merge stack" : "🟣 Merge", action: { kind: "merge", pr }, side: "right", color: "purple", prRow: row });
+        if (l.status === "mergeable" && !pr.draft) out.push({ label: pr.stack.length > 1 ? `${ICON.Merged} Merge stack` : `${ICON.Merged} Merge`, action: { kind: "merge", pr }, side: "right", color: "purple", prRow: row });
       }
     }
   }
 
-  if (snap.cleanup) out.push({ label: "🧹 Cleanup", action: { kind: "cleanup" }, side: "left" });
+  if (snap.cleanup) out.push({ label: `${ICON.Broom} Cleanup`, action: { kind: "cleanup" }, side: "left" });
   const repos = new Set((snap.custom ?? []).map((c) => c.repo));
 
   for (const c of snap.custom ?? []) {
@@ -1246,7 +1247,7 @@ export function buttons(snap: TopSnapshot): Button[] {
 
   const editor = snap.ide ? { label: snap.ide, cmd: [IDE_COMMANDS[snap.ide]] } : editorFromEnv(snap.editor);
 
-  if (editor) out.push({ label: `📝 ${editor.label}`, action: { kind: "editor", cmd: editor.cmd, dir: snap.dir }, side: "right" });
+  if (editor) out.push({ label: `${ICON.Edit} ${editor.label}`, action: { kind: "editor", cmd: editor.cmd, dir: snap.dir }, side: "right" });
 
   for (const p of PANE_BUTTONS) {
     if (!snap.panes || snap.panes.includes(p.pane)) out.push({ label: p.label, action: { kind: "pane", pane: p.pane }, side: "right" });

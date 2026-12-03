@@ -14,7 +14,7 @@ const ticket = (pid: number, queuedAtMs: number, extra: Partial<Ticket> = {}): T
 const running = ticket(1, 1_000, { runPid: 11, runningSinceMs: 2_000 });
 const a = ticket(2, 3_000);
 const b = ticket(3, 4_000, { rank: 1, icon: "💡" });
-const c = ticket(4, 5_000, { rank: 2, icon: "🧹" });
+const c = ticket(4, 5_000, { rank: 2, icon: "󰃢" });
 const all = [running, a, b, c];
 
 const rowsFor = (tickets: Ticket[], overrides: QueueOverrides): CheckRow[] => checkRows(queueView(tickets.toSorted(queueComparator(overrides))), overrides);
@@ -85,7 +85,7 @@ describe("renderChecks", () => {
     expect(out[2]).toContain("🚀 w1");
     expect(out[2]).toContain("▶ 4s");
     expect(out[4]).toContain("💡 w3");
-    expect(out[5]).toContain("🧹 w4");
+    expect(out[5]).toContain("󰃢  w4");
     expect(out.at(-1)).toContain("1 running · 3 waiting");
   });
 

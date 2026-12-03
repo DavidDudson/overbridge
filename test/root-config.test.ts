@@ -113,10 +113,10 @@ describe("loadRootLayers", () => {
   });
 
   test("priority-classes replaces the built-in classes, and resolveConfig checks names against it", () => {
-    writeRoot("priority-classes:\n  - { name: feature, icon: '🚀' }\n  - { name: debt, icon: '🧹' }\ndefaults:\n  check-queue:\n    priority-rules:\n      - { priority: debt, branch: '^chore/' }\n");
+    writeRoot("priority-classes:\n  - { name: feature, icon: '🚀' }\n  - { name: debt, icon: '󰃢' }\ndefaults:\n  check-queue:\n    priority-rules:\n      - { priority: debt, branch: '^chore/' }\n");
     expect(loadRootLayers().checkClasses).toEqual([
       { name: "feature", icon: "🚀" },
-      { name: "debt", icon: "🧹" },
+      { name: "debt", icon: "󰃢" },
     ]);
     expect(resolveConfig(undefined, "app", "overbridge.yml").checkQueue.classes.map((c) => c.name)).toEqual(["feature", "debt"]);
     const foreign = resolveConfig({ "check-queue": { priority: "high" } }, "app", "overbridge.yml").checkQueue;

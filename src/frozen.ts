@@ -4,6 +4,7 @@ import { age } from "./pr-rows";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse } from "./term";
 import { naturalSort } from "./util";
 import { type BadgeIcon, badgeFromIcons, type TabBadge } from "./tab-badge";
+import { ICON } from "./icons";
 
 /** One iceboxed workspace as the @frozen tab lists it. */
 export interface FrozenRow {
@@ -74,7 +75,7 @@ export function renderFrozen(rows: readonly FrozenRow[], { selected, offset, hei
   return [boxTop("Frozen", width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, `${rows.length} frozen`, "blue")];
 }
 
-export const FROZEN_ICON: BadgeIcon = { icon: "🧊", color: "blue", rank: 0 };
+export const FROZEN_ICON: BadgeIcon = { icon: ICON.Frozen, color: "blue", rank: 0 };
 
 /** The @frozen card's badge: an icon per iceboxed workspace; none when nothing is frozen. */
 export function frozenBadge(state: State): TabBadge | undefined {

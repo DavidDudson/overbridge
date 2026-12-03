@@ -1,4 +1,5 @@
 import type { Color } from "./term";
+import { ICON } from "./icons";
 
 /** How a PR looks in a list: one glyph, one colour, one word. Shared by every PR-listing tab. */
 export interface Look {
@@ -23,18 +24,18 @@ export const decisionOf = (value: string | undefined): Decision | undefined => D
 
 /** Merge conflicts are the loudest cue a row has: red, and animated by the views. */
 export function conflictLook(mergeable: string | undefined): Look {
-  if (mergeable === "CONFLICTING") return { icon: "💥", color: "red", label: "conflict" };
+  if (mergeable === "CONFLICTING") return { icon: ICON.Conflict, color: "red", label: "conflict" };
 
-  if (mergeable === "MERGEABLE") return { icon: "🟢", color: "green", label: "clean" };
+  if (mergeable === "MERGEABLE") return { icon: ICON.Ok, color: "green", label: "clean" };
 
-  return { icon: "⚪", color: "grey", label: "unknown" };
+  return { icon: ICON.Unknown, color: "grey", label: "unknown" };
 }
 
 const CI_LOOK: Record<CiState, Look> = {
-  success: { icon: "🟢", color: "green", label: "passing" },
-  failure: { icon: "🔴", color: "red", label: "failing" },
-  pending: { icon: "🟡", color: "yellow", label: "running" },
-  none: { icon: "⚪", color: "grey", label: "no checks" },
+  success: { icon: ICON.Ok, color: "green", label: "passing" },
+  failure: { icon: ICON.Alert, color: "red", label: "failing" },
+  pending: { icon: ICON.Pending, color: "yellow", label: "running" },
+  none: { icon: ICON.Unknown, color: "grey", label: "no checks" },
 };
 
 export const ciLook = (ci: CiState | undefined): Look => CI_LOOK[ci ?? "none"];
@@ -54,12 +55,12 @@ export function ciFromRollup(state: string | undefined): CiState {
 export type PrHealth = "conflict" | "changes" | "failing" | "waiting" | "draft" | "ready";
 
 export const HEALTH_LOOK: Record<PrHealth, Look & { rank: number; alt: string }> = {
-  conflict: { icon: "💥", alt: "🔥", color: "red", label: "merge conflict", rank: 0 },
-  changes: { icon: "🔴", alt: "🔴", color: "red", label: "changes requested", rank: 1 },
-  failing: { icon: "❌", alt: "❌", color: "red", label: "checks failing", rank: 2 },
-  waiting: { icon: "🟡", alt: "🟡", color: "yellow", label: "waiting", rank: 3 },
-  draft: { icon: "⚪", alt: "⚪", color: "grey", label: "draft", rank: 4 },
-  ready: { icon: "🟢", alt: "🟢", color: "green", label: "ready", rank: 5 },
+  conflict: { icon: ICON.Conflict, alt: ICON.Fire, color: "red", label: "merge conflict", rank: 0 },
+  changes: { icon: ICON.Alert, alt: ICON.Alert, color: "red", label: "changes requested", rank: 1 },
+  failing: { icon: ICON.Fail, alt: ICON.Fail, color: "red", label: "checks failing", rank: 2 },
+  waiting: { icon: ICON.Pending, alt: ICON.Pending, color: "yellow", label: "waiting", rank: 3 },
+  draft: { icon: ICON.Unknown, alt: ICON.Unknown, color: "grey", label: "draft", rank: 4 },
+  ready: { icon: ICON.Ok, alt: ICON.Ok, color: "green", label: "ready", rank: 5 },
 };
 
 export interface HealthInput {

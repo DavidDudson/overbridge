@@ -7,6 +7,7 @@ import { MERGED_PAGE_SIZE, mergedQuery, graphqlCommand, rowsFromGraphql } from "
 import { legendFor, linesOf, prsView } from "../src/prs-view";
 import { badgeText } from "../src/tab-badge";
 import type { Json } from "../src/util";
+import { textWidth } from "../src/term";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -97,7 +98,7 @@ describe("sections", () => {
   });
 
   test("every line is one width, with a selected, a quiet and a coloured row", () => {
-    const widths = new Set(prsView.render(ordered, { ...ui, selected: 1 }).map((l) => strip(l).length));
+    const widths = new Set(prsView.render(ordered, { ...ui, selected: 1 }).map((l) => textWidth(strip(l))));
     expect(widths.size).toBe(1);
   });
 
@@ -135,9 +136,9 @@ describe("badge", () => {
   test("@prs counts each stage, worst first, and leaves out merged rows", () => {
     const b = prBadgeFromCache(cache([row({ merged: true }), row(), row({ ci: "failure" }), row({ mergeable: "CONFLICTING" }), row()]), () => false, "prs");
     expect(b?.count).toBe(4);
-    expect(b?.summary).toBe("💥1 ❌1 🟢2");
-    expect(badgeText(b!, 30)).toBe("💥1 ❌1 🟢2");
-    expect(badgeText(b!, 9)).toBe("💥1 ❌1 …");
+    expect(b?.summary).toBe("󰉁1 󰅙1 󰗠2");
+    expect(badgeText(b!, 30)).toBe("󰉁1 󰅙1 󰗠2");
+    expect(badgeText(b!, 7)).toBe("󰉁1 󰅙1 …");
   });
 
   test("the reviews badge keeps one icon per PR", () => {

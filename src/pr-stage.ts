@@ -1,5 +1,6 @@
 import type { CiState } from "./pr-look";
 import type { Color } from "./term";
+import { ICON } from "./icons";
 
 /**
  * Where one of my PRs stands, and the one thing to do about it. Pure: the list sections, its Next column, the keys it
@@ -47,16 +48,16 @@ export interface StageLook {
 }
 
 export const STAGE_LOOK: Record<Stage, StageLook> = {
-  conflict: { icon: "💥", alt: "🔥", color: "red", title: "Conflicting", rank: 0 },
-  failing: { icon: "❌", color: "red", title: "Checks failing", rank: 1 },
-  changes: { icon: "🔴", color: "red", title: "Changes requested", rank: 2 },
-  behind: { icon: "🔄", color: "yellow", title: "Behind base", rank: 3 },
-  draft: { icon: "⚪", color: "grey", title: "Draft", rank: 4 },
-  running: { icon: "🟡", color: "yellow", title: "Checks running", rank: 5 },
-  review: { icon: "👀", color: "yellow", title: "Needs review", rank: 6 },
-  ready: { icon: "🟢", color: "green", title: "Ready to merge", rank: 7 },
-  queued: { icon: "🚦", color: "blue", title: "Merge queue", rank: 8 },
-  merged: { icon: "🟣", color: "purple", title: "Merged", rank: 9 },
+  conflict: { icon: ICON.Conflict, alt: ICON.Fire, color: "red", title: "Conflicting", rank: 0 },
+  failing: { icon: ICON.Fail, color: "red", title: "Checks failing", rank: 1 },
+  changes: { icon: ICON.Alert, color: "red", title: "Changes requested", rank: 2 },
+  behind: { icon: ICON.Sync, color: "yellow", title: "Behind base", rank: 3 },
+  draft: { icon: ICON.Unknown, color: "grey", title: "Draft", rank: 4 },
+  running: { icon: ICON.Pending, color: "yellow", title: "Checks running", rank: 5 },
+  review: { icon: ICON.Review, color: "yellow", title: "Needs review", rank: 6 },
+  ready: { icon: ICON.Ok, color: "green", title: "Ready to merge", rank: 7 },
+  queued: { icon: ICON.Queue, color: "blue", title: "Merge queue", rank: 8 },
+  merged: { icon: ICON.Merged, color: "purple", title: "Merged", rank: 9 },
 };
 
 /** A thing the panel can do to a PR. */
