@@ -31,6 +31,8 @@ export interface NewPane {
   closeOnExit: boolean;
   /** Open as an overlay on top of the tab (a tmux popup) instead of a split. */
   floating?: boolean;
+  /** The new pane's share of the split, such as `75%`; unset splits evenly. */
+  size?: string;
 }
 
 /** Where focus ends up after a tab opens: back on the tab you were on, or on the new tab. */
@@ -221,7 +223,7 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
     sendText: (id, text) => tmux("send-keys", "-t", id, "-l", "--", text).ok && settle() && tmux("send-keys", "-t", id, "Enter").ok,
     newPane(req) {
       if (req.floating) return tmux("display-popup", "-E", "-w", "90%", "-h", "90%", "-T", req.title, "-d", req.cwd, req.command.map(shellQuote).join(" ")).ok;
-      const args = ["split-window", "-P", "-F", "#{pane_id}", "-t", req.anchor, ...SPLIT_FLAGS[req.direction], "-c", req.cwd];
+      const args = ["split-window", "-P", "-F", "#{pane_id}", "-t", req.anchor, ...SPLIT_FLAGS[req.direction], ...(req.size ? ["-l", req.size] : []), "-c", req.cwd];
 
       if (req.command.length) args.push(req.command.map(shellQuote).join(" "));
       const r = tmux(...args);

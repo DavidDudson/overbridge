@@ -92,6 +92,12 @@ describe("tmuxMux argv", () => {
     ]);
   });
 
+  test("a new pane with a size takes that share of the split", () => {
+    const t = mux((cmd) => (cmd[1] === "split-window" ? ok("%9\n") : ok()));
+    t.mux.newPane({ anchor: "%3", direction: "right", size: "75%", title: "w · panel", cwd: "/d", command: ["ob", "panel"], closeOnExit: true });
+    expect(t.calls[0]).toEqual(["tmux", "split-window", "-P", "-F", "#{pane_id}", "-t", "%3", "-h", "-l", "75%", "-c", "/d", "ob panel"]);
+  });
+
   test("focusing a pane selects its window first", () => {
     const t = mux();
     expect(t.mux.focusPane("%4")).toBe(true);

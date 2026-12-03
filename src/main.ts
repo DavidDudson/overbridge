@@ -107,8 +107,8 @@ Setup
                                         (w in @prs); wake sends its workspace the task now (W in @prs)
   overbridge worklist [refresh|show]            Tickets pane (the @work tab; v shows frozen workspaces, z thaws); refresh reads every board into its cache; show prints it
   overbridge prs [refresh]                      PRs you opened (the @prs tab); reviews [refresh]: PRs waiting for your review (@reviews)
-  overbridge explore [sync <repo>|shell <repo>] the @explore tab: pick a repo, then its apps, editor and a terminal on a
-                                        checkout of its default branch; sync fast-forwards that checkout when clean
+  overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
+                                        terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (v in the sidebar)
   overbridge perf                               performance pane (the @perf tab): dashboard, sessions, commands, procs, check queue, check runs (v switches; K/J T/B move a check, d kills)
   overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost
@@ -477,18 +477,21 @@ async function main(argv: string[]): Promise<number> {
       const [sub, repo, ...extra] = rest;
 
       if (sub === undefined) {
-        const { explorePane } = await import("./explore-run");
-        await explorePane();
+        const { exploreList } = await import("./explore-run");
+        await exploreList();
       } else if (sub === "sync" && repo && !extra.length) {
         const { syncExplore } = await import("./explore");
         const note = syncExplore(repo);
 
         if (note) log(note);
+      } else if (sub === "panel" && repo && !extra.length) {
+        const { explorePanel } = await import("./explore-run");
+        await explorePanel(repo);
       } else if (sub === "shell" && repo && !extra.length) {
         const { exploreShell } = await import("./explore-run");
         exploreShell(repo);
       } else {
-        throw new OverbridgeError("usage: overbridge explore [sync <repo>|shell <repo>]");
+        throw new OverbridgeError("usage: overbridge explore [sync <repo>|panel <repo>|shell <repo>]");
       }
 
       break;

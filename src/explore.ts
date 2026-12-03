@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { getRepo, loadRepos } from "./config";
 import * as git from "./git";
 import { isJsonObject, isJsonString, type JsonValue } from "./json";
-import type { Mux, MuxPane } from "./mux";
+import type { Mux, MuxPane, NewPane } from "./mux";
 import { EXPLORE_TAB } from "./orchestration";
 import { metaDir, worktreePath } from "./paths";
 import { dim, fit, inverse } from "./term";
@@ -13,7 +13,12 @@ import { run } from "./util";
 /**
  * The @explore tab: a detached checkout of each repo's default branch at `<root>/@explore/<repo>`, to run its apps and
  * open it in the editor without claiming anything. `syncPlan` moves it only when that loses no local work.
+ * The tab is split like the diff viewer: the repo list on the left, and beside it the chosen repo's panel with its
+ * terminal below.
  */
+
+/** How often the repo list redraws while its tab is focused, so its open marker follows the panel. */
+export const LIST_POLL_MS = 2_000;
 
 /** How often the chosen repo's checkout is fast-forwarded while its tab is focused. */
 export const SYNC_MS = 5 * 60_000;
@@ -113,33 +118,109 @@ export function syncExplore(repo: string): string | undefined {
   }
 }
 
-const TERMINAL_PREFIX = `${EXPLORE_TAB} · terminal`;
+/** What follows the tab name in an explore pane's title, before the repo. */
+const PaneKind = { Terminal: "terminal", Panel: "panel" } as const;
 
-export const terminalTitle = (repo: string) => `${TERMINAL_PREFIX} · ${repo}`;
+type PaneKind = (typeof PaneKind)[keyof typeof PaneKind];
 
-const terminalsIn = (panes: MuxPane[]) => panes.filter((p) => !p.exited && p.tab === EXPLORE_TAB && p.title.startsWith(TERMINAL_PREFIX));
+const titlePrefix = (kind: PaneKind) => `${EXPLORE_TAB} · ${kind} · `;
+
+const paneTitle = (kind: PaneKind, repo: string) => `${titlePrefix(kind)}${repo}`;
+
+const explorePanes = (panes: MuxPane[], kind: PaneKind) => panes.filter((p) => !p.exited && p.tab === EXPLORE_TAB && p.title.startsWith(titlePrefix(kind)));
+
+export const terminalTitle = (repo: string) => paneTitle(PaneKind.Terminal, repo);
+
+export const panelTitle = (repo: string) => paneTitle(PaneKind.Panel, repo);
+
+const terminalsIn = (panes: MuxPane[]) => explorePanes(panes, PaneKind.Terminal);
+
+const panelsIn = (panes: MuxPane[]) => explorePanes(panes, PaneKind.Panel);
+
+/** The panel's share of the tab beside the repo list. */
+export const PANEL_SIZE = "75%";
+
+/** The repo whose panel is open beside the list, if one is. */
+export function openPanelRepo(panes: MuxPane[]): string | undefined {
+  const open = panelsIn(panes)[0];
+
+  return open ? open.title.slice(titlePrefix(PaneKind.Panel).length) : undefined;
+}
 
 export interface TerminalDeps {
   mux: Mux;
   self: string[];
 }
 
-function openTerminal(repo: string, deps: TerminalDeps): string | undefined {
+interface PaneSpec {
+  direction: NewPane["direction"];
+  /** Where the pane sits from this one, for the error when it cannot open. */
+  place: string;
+  size?: string;
+  /** The `overbridge explore` subcommand the pane runs. */
+  subcommand: string;
+}
+
+const PANE_SPECS: Record<PaneKind, PaneSpec> = {
+  [PaneKind.Terminal]: { direction: "down", place: "under", subcommand: "shell" },
+  [PaneKind.Panel]: { direction: "right", place: "beside", size: PANEL_SIZE, subcommand: "panel" },
+};
+
+/** Open `repo`'s explore pane of `kind` from this process's own pane; returns what failed, for the panel. */
+function openExplorePane(repo: string, kind: PaneKind, deps: TerminalDeps): string | undefined {
+  const spec = PANE_SPECS[kind];
   const anchor = deps.mux.ownPaneId();
 
-  if (!anchor) return "could not find this pane to open the terminal under";
+  if (!anchor) {
+    return `could not find this pane to open the ${kind} ${spec.place}`;
+  }
 
-  const opened = deps.mux.newPane({
+  const pane: NewPane = {
     anchor,
-    direction: "down",
-    title: terminalTitle(repo),
+    direction: spec.direction,
+    title: paneTitle(kind, repo),
     cwd: exploreDir(repo),
-    command: [...deps.self, "explore", "shell", repo],
+    command: [...deps.self, "explore", spec.subcommand, repo],
     closeOnExit: true,
-  });
+  };
 
-  return opened ? undefined : "could not open the terminal";
+  if (spec.size) {
+    pane.size = spec.size;
+  }
+
+  return deps.mux.newPane(pane) ? undefined : `could not open the ${kind}`;
 }
+
+const openTerminal = (repo: string, deps: TerminalDeps) => openExplorePane(repo, PaneKind.Terminal, deps);
+
+/**
+ * Leave one panel open beside the list, on `repo`: another repo's panel and terminal are closed, a missing panel opened.
+ * A missing panel takes the terminals with it, so the new one opens its own below itself, not beside a stray one.
+ */
+export function showPanel(repo: string, deps: TerminalDeps): string | undefined {
+  const panes = deps.mux.listPanes();
+  const panels = panelsIn(panes);
+  const isOpen = panels.some((p) => p.title === panelTitle(repo));
+  const staleTerminals = terminalsIn(panes).filter((p) => !isOpen || p.title !== terminalTitle(repo));
+
+  for (const p of [...panels.filter((p) => p.title !== panelTitle(repo)), ...staleTerminals]) deps.mux.closePane(p.id);
+
+  if (isOpen) {
+    return undefined;
+  }
+
+  return openExplorePane(repo, PaneKind.Panel, deps);
+}
+
+/** Close every panel and terminal, so the list does not leave them behind when it quits. */
+export function closeExplorePanes(deps: TerminalDeps) {
+  const panes = deps.mux.listPanes();
+
+  for (const p of [...panelsIn(panes), ...terminalsIn(panes)]) deps.mux.closePane(p.id);
+}
+
+/** The repo whose apps to stop when `next` opens: the one open before it, unless that is `next` itself. */
+export const appsToStop = (previous: string | undefined, next: string): string | undefined => (previous === next ? undefined : previous);
 
 /** Leave one terminal open, on `repo`: another repo's is closed, a missing one opened. */
 export function showTerminal(repo: string, deps: TerminalDeps): string | undefined {
@@ -179,25 +260,27 @@ export interface PickerView {
   selected: number;
   /** Repos with a checkout already, marked in the list. */
   checkedOut: ReadonlySet<string>;
+  /** The repo whose panel is open beside the list. */
+  open?: string;
   width: number;
   height: number;
   message?: string;
 }
 
-/** The repo picker: the registered repos that fit, the selected one inverted. */
+/** The repo list: the registered repos that fit, the selected one inverted, the open one marked `▸`. */
 export function renderPicker(v: PickerView): string[] {
   const offset = pickerOffset(v.selected, v.repos.length, v.height);
   const shown = v.repos.slice(offset, offset + pickerBody(v.height));
 
   const list = shown.map((repo, i) => {
-    const line = fit(`  ${v.checkedOut.has(repo) ? "●" : "○"} ${repo}`, v.width);
+    const line = fit(`${repo === v.open ? "▸" : " "} ${v.checkedOut.has(repo) ? "●" : "○"} ${repo}`, v.width);
 
     return offset + i === v.selected ? inverse(line) : line;
   });
 
   const empty = v.repos.length ? [] : [fit("  no repos registered; add one with `overbridge repo add <name> <url>`", v.width)];
 
-  return [fit(" explore: pick a repo to run on its default branch", v.width), "", ...empty, ...list, "", fit(v.message ?? dim(` ${legendOf(Keyset.explore, { [Action.Enter]: "open" })}   click open`), v.width)];
+  return [fit(" Explore · default branches", v.width), "", ...empty, ...list, "", fit(v.message ?? dim(` ${legendOf(Keyset.explore, { [Action.Enter]: "open" })}`), v.width)];
 }
 
 /** The repo at 0-based screen `row`, if that row shows one. */
