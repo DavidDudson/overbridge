@@ -23,11 +23,12 @@ import {
   outcomeOf,
   parseFenceDiff,
   relTo,
+  type Input,
   type Row,
   rowOf,
   Tone,
   ToolName,
-  type TurnPart,
+  TurnPartKind,
   turnParts,
 } from './summary'
 
@@ -52,8 +53,6 @@ const INSTRUCTION = [
   'Do not paste diffs into your replies; the diff column shows the files you changed.',
 ].join(' ')
 
-type Input = Record<string, any>
-
 /** Theme keys, so the colours follow the person's theme. */
 const GLYPH_COLOR: Record<Outcome, string> = {
   [Outcome.Running]: 'claude',
@@ -68,6 +67,14 @@ const TONE_COLOR: Record<Tone, string> = {
   [Tone.Run]: 'bashBorder',
   [Tone.Agent]: 'planMode',
   [Tone.Meta]: 'permission',
+}
+
+const PART_COLOR: Record<TurnPartKind, string | undefined> = {
+  [TurnPartKind.Duration]: undefined,
+  [TurnPartKind.Tools]: 'suggestion',
+  [TurnPartKind.Failed]: 'error',
+  [TurnPartKind.Files]: 'claude',
+  [TurnPartKind.Git]: 'merged',
 }
 
 const TAIL_COLOR: Partial<Record<Outcome, string>> = {
@@ -142,8 +149,9 @@ const merge = (list: FileChange[], c: FileChange): FileChange[] => {
   ]
 }
 
-/** Tells overbridge's diff viewer a file changed: it re-reads git and jumps there. */
-const diffFocusArgv = (path: string): string[] => ['overbridge', 'diff-focus', path]
+/** Tells overbridge's diff viewer a file changed: it re-reads git and jumps there. A failure is not the agent's concern. */
+const focusDiff = ($: { process: { run(argv: string[]): Promise<unknown> } }, path: string): void =>
+  void $.process.run(['overbridge', 'diff-focus', path]).catch(() => undefined)
 
 const cwdOf = async ($: { session: { cwd(): Promise<string> } }): Promise<string> => {
   try {
@@ -180,6 +188,9 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     if (e.agentId === undefined) {
+      if (e.isAborted) {
+        await update($, todos, () => [])
+      }
       const done = { ...(await read($, turn)), durationMs: e.durationMs }
       await update($, turns, list => [...list, done].slice(-MAX_TURNS))
     }
@@ -197,9 +208,7 @@ export const register: Register = on => {
     }
 
     if (e.tool === ToolName.TodoWrite) {
-      const list = (input.todos ?? []) as Todo[]
-      await update($, todos, () => list)
-      return next(e)
+      await update($, todos, () => (input.todos ?? []) as Todo[])
     }
 
     const ran = await next(e)
@@ -215,7 +224,7 @@ export const register: Register = on => {
       if (c) {
         await update($, files, list => merge(list, c))
         await noteFiles([c.path])
-        void $.process.run(diffFocusArgv(c.path)).catch(() => undefined)
+        focusDiff($, c.path)
       }
     } else if (e.tool === ToolName.Bash && typeof input.command === 'string') {
       const fromDiff = result ? bashChanges(result, cwd) : []
@@ -224,7 +233,7 @@ export const register: Register = on => {
         : removedBy(input.command, cwd).map(path => ({ path, rel: relTo(cwd, path), kind: ChangeKind.Delete, added: 0, removed: 0 }))
       await update($, files, list => changed.reduce(merge, list))
       await noteFiles(changed.map(c => c.path))
-      changed.forEach(c => void $.process.run(diffFocusArgv(c.path)).catch(() => undefined))
+      changed.forEach(c => focusDiff($, c.path))
 
       const events = result ? gitEventsOf(result) : []
       if (isMain && events.length) {
@@ -257,7 +266,7 @@ export const register: Register = on => {
           {focus ? <Text> </Text> : null}
         </Text>
         {focus ? (
-          <Button key={`eye:${e.props.tool_use_id}`} plain label={EYE} dimColor onPress={() => void $.process.run(diffFocusArgv(focus)).catch(() => undefined)} />
+          <Button key={`eye:${e.props.tool_use_id}`} plain label={EYE} dimColor onPress={() => focusDiff($, focus)} />
         ) : null}
       </Box>
     )
@@ -298,14 +307,6 @@ export const register: Register = on => {
     const summary = (await read($, turns)).findLast(t => t.durationMs === e.props.durationMs)
     if (!summary) return next(e)
     const { Box, Text } = $.ui.resolve(e)
-    const PART_COLOR: Record<TurnPart['kind'], string | undefined> = {
-      duration: undefined,
-      tools: 'suggestion',
-      failed: 'error',
-      files: 'claude',
-      git: 'merged',
-    }
-
     return (
       <Box>
         <Text>
@@ -345,7 +346,7 @@ export const register: Register = on => {
           <Text dimColor>{target ? ' ' : ' · folded, /copy for the text'}</Text>
         </Text>
         {target ? (
-          <Button key={`eye:${target.path}`} plain label={EYE} dimColor onPress={() => void $.process.run(diffFocusArgv(target.path)).catch(() => undefined)} />
+          <Button key={`eye:${target.path}`} plain label={EYE} dimColor onPress={() => focusDiff($, target.path)} />
         ) : null}
       </Box>
     )

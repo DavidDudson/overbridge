@@ -17,6 +17,7 @@ import {
   parseFenceDiff,
   rowLine,
   rowOf,
+  rowText,
   Tone,
   ToolName,
   truncatePath,
@@ -135,6 +136,27 @@ describe("rowLine", () => {
     expect(rowOf(call(ToolName.Bash, { command: "sd x y b.ts" }, { output }), CWD).focus).toBe("/repo/b.ts");
   });
 
+  test("counts a created file's lines, less its trailing newline", () => {
+    const output = { type: "create", filePath: "/repo/a.ts", content: "a\nb\n", structuredPatch: [] };
+    expect(rowLine(call(ToolName.Write, { file_path: "/repo/a.ts" }, { output }), CWD)).toBe("Create  a.ts +2");
+  });
+
+  test("reads a Write over no original file as a create", () => {
+    const output = { filePath: "/repo/a.ts", content: "a", originalFile: null, structuredPatch: [] };
+    expect(rowLine(call(ToolName.Write, { file_path: "/repo/a.ts" }, { output }), CWD)).toBe("Create  a.ts +1");
+  });
+
+  test("prefers git's counts over the patch", () => {
+    const output = { filePath: "/repo/a.ts", originalFile: "", structuredPatch: [{ lines: ["+x"] }], gitDiff: { additions: 5, deletions: 2 } };
+    expect(rowLine(call(ToolName.Edit, { file_path: "/repo/a.ts" }, { output }), CWD)).toBe("Update  a.ts +5/-2");
+  });
+
+  test("gives no 👁 to an edit that failed", () => {
+    const row = rowOf(call(ToolName.Edit, { file_path: "/repo/a.ts" }, { isErrored: true, output: "old_string not found" }), CWD);
+    expect(row.focus).toBeUndefined();
+    expect(rowText(row)).toBe("Update  a.ts · old_string not found");
+  });
+
   test("marks an interrupted call", () => {
     expect(rowLine(call(ToolName.Bash, { command: "sleep 9" }, { isInterrupted: true }), CWD)).toBe("Bash  sleep 9 · interrupted");
   });
@@ -206,8 +228,14 @@ describe("bashChanges", () => {
     ]);
   });
 
-  test("gives nothing when the diff is unavailable", () => {
-    expect(bashChanges({ bashEditDiff: { files: [], moreFiles: 0, unavailable: true } }, CWD)).toEqual([]);
+  test.each(["unavailable", "skipped"])("gives nothing when the diff is %s", (flag) => {
+    const diff = { files: [{ filePath: "/repo/a.ts", hunks: [{ lines: ["+x"] }] }], moreFiles: 0, changedFiles: ["/repo/a.ts"], [flag]: true };
+    expect(bashChanges({ bashEditDiff: diff }, CWD)).toEqual([]);
+  });
+
+  test("resolves relative changed paths so a file is listed once", () => {
+    const diff = { files: [{ filePath: "a.ts", hunks: [] }], moreFiles: 0, changedFiles: ["a.ts"], createdFiles: ["a.ts"] };
+    expect(bashChanges({ bashEditDiff: diff }, CWD).map((c) => c.path)).toEqual(["/repo/a.ts"]);
   });
 });
 
@@ -233,6 +261,11 @@ describe("diff fences", () => {
   test("reads the files and line counts, not the headers", () => {
     expect(parseFenceDiff(PATCH)).toEqual({ files: ["src/a.ts"], added: 2, removed: 1 });
     expect(fenceLine(parseFenceDiff(PATCH)).text).toBe("Diff  a.ts +2/-1");
+  });
+
+  test("counts body lines that look like headers once a hunk has started", () => {
+    const sql = ["--- a/q.sql", "+++ b/q.sql", "@@ -1 +1 @@", "--- note", "+++ x"].join("\n");
+    expect(parseFenceDiff(sql)).toEqual({ files: ["q.sql"], added: 1, removed: 1 });
   });
 
   test("matches the files changed in this request", () => {

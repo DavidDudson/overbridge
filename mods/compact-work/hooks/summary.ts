@@ -1,6 +1,10 @@
 import type { FileChange, TurnSummary } from '../types'
 
-type Input = Record<string, any>
+/** A tool's input or result as the engine hands it over: shapes vary by tool and build. */
+export type Input = Record<string, any>
+
+/** A call's input as a record, empty when it has none. */
+export const inputOf = (raw: unknown): Input => (raw ?? {}) as Input
 
 /** The tools a row knows by name. */
 export const ToolName = {
@@ -25,7 +29,7 @@ export const ToolName = {
 } as const
 export type ToolName = (typeof ToolName)[keyof typeof ToolName]
 
-export const ChangeKind = { Update: 'update', Create: 'create', Delete: 'delete' } as const
+export const ChangeKind = { Update: 'update', Create: 'create', Delete: 'delete' } as const satisfies Record<string, FileChange['kind']>
 export type ChangeKind = (typeof ChangeKind)[keyof typeof ChangeKind]
 
 /** How a finished call went, for the row's glyph and colour. */
@@ -43,7 +47,9 @@ export type Call = {
 }
 
 const EDIT_TOOLS: ReadonlySet<string> = new Set([ToolName.Edit, ToolName.Write, ToolName.MultiEdit, ToolName.NotebookEdit])
-const PATH_MAX = 60
+const PATH_MAX_CHARS = 60
+const TARGET_CHARS = 70
+const GROUP_TARGET_CHARS = 30
 const GROUP_TARGETS = 2
 
 export const isEditTool = (tool: string): boolean => EDIT_TOOLS.has(tool)
@@ -60,7 +66,7 @@ export const absOf = (cwd: string, path: string): string =>
   path.startsWith('/') ? path : cwd + '/' + path
 
 /** Cuts a path from the front, at a separator where it can, since the end names the file. */
-export const truncatePath = (path: string, max = PATH_MAX): string => {
+export const truncatePath = (path: string, max = PATH_MAX_CHARS): string => {
   if (path.length <= max) {
     return path
   }
@@ -130,9 +136,10 @@ export const bashChanges = (result: Input, cwd: string): FileChange[] => {
     return { path, rel: relTo(cwd, path), kind, added, removed }
   })
   const known = new Set(shown.map(f => f.path))
-  const created = new Set<string>(diff.createdFiles ?? [])
-  const deleted = new Set<string>(diff.deletedFiles ?? [])
+  const created = new Set<string>(((diff.createdFiles ?? []) as string[]).map(p => absOf(cwd, p)))
+  const deleted = new Set<string>(((diff.deletedFiles ?? []) as string[]).map(p => absOf(cwd, p)))
   const rest: FileChange[] = ((diff.changedFiles ?? []) as string[])
+    .map(p => absOf(cwd, p))
     .filter(p => !known.has(p))
     .map(p => ({
       path: p,
@@ -172,44 +179,62 @@ export type Tone = (typeof Tone)[keyof typeof Tone]
 /** The call's verb, its target and the kind of work. */
 export type Head = { verb: string; target: string; tone: Tone }
 
-const head = (verb: string, target: string, tone: Tone): Head => ({ verb, target, tone })
+const TONE_OF: Partial<Record<string, Tone>> = {
+  [ToolName.Read]: Tone.Look,
+  [ToolName.Grep]: Tone.Look,
+  [ToolName.Glob]: Tone.Look,
+  [ToolName.WebFetch]: Tone.Look,
+  [ToolName.WebSearch]: Tone.Look,
+  [ToolName.Bash]: Tone.Run,
+  [ToolName.Repl]: Tone.Run,
+  [ToolName.Agent]: Tone.Agent,
+  [ToolName.Task]: Tone.Agent,
+  [ToolName.Edit]: Tone.Change,
+  [ToolName.Write]: Tone.Change,
+  [ToolName.MultiEdit]: Tone.Change,
+  [ToolName.NotebookEdit]: Tone.Change,
+}
+
+export const toneOf = (tool: string): Tone => TONE_OF[tool] ?? Tone.Meta
+
+const makeHead = (tool: string, verb: string, target: string): Head => ({ verb, target, tone: toneOf(tool) })
 
 /** What the call is about: the tool's short name and its target. */
 export const headOf = (tool: string, raw: unknown, cwd: string): Head => {
-  const input = (raw ?? {}) as Input
+  const input = inputOf(raw)
   switch (tool) {
     case ToolName.Read:
-      return head('Read', shortPath(cwd, input.file_path), Tone.Look)
+      return makeHead(tool, 'Read', shortPath(cwd, input.file_path))
     case ToolName.Bash:
-      return head('Bash', clip(input.description ?? input.command, 80), Tone.Run)
+      return makeHead(tool, 'Bash', clip(input.description ?? input.command))
     case ToolName.Repl:
-      return head('Run', clip(input.description ?? input.code, 80), Tone.Run)
+      return makeHead(tool, 'Run', clip(input.description ?? input.code))
     case ToolName.Grep:
-      return head('Grep', `${clip(input.pattern, 50)}${input.path ? ' in ' + shortPath(cwd, input.path) : ''}`, Tone.Look)
+      return makeHead(tool, 'Grep', `${clip(input.pattern, 50)}${input.path ? ' in ' + shortPath(cwd, input.path) : ''}`)
     case ToolName.Glob:
-      return head('Glob', clip(input.pattern, 60), Tone.Look)
+      return makeHead(tool, 'Glob', clip(input.pattern, 60))
     case ToolName.Agent:
     case ToolName.Task:
-      return head('Agent', `${clip(input.description, 70)}${input.subagent_type ? ` (${input.subagent_type})` : ''}`, Tone.Agent)
+      return makeHead(tool, 'Agent', `${clip(input.description, TARGET_CHARS)}${input.subagent_type ? ` (${input.subagent_type})` : ''}`)
     case ToolName.Skill:
-      return head('Skill', String(input.skill ?? ''), Tone.Meta)
+      return makeHead(tool, 'Skill', String(input.skill ?? ''))
     case ToolName.ToolSearch:
-      return head('Load tools', clip(toolSearchQuery(String(input.query ?? '')), 70), Tone.Meta)
+      return makeHead(tool, 'Load tools', clip(toolSearchQuery(String(input.query ?? '')), TARGET_CHARS))
     case ToolName.AskUserQuestion:
-      return head('Ask', clip(input.questions?.[0]?.question, 70), Tone.Meta)
+      return makeHead(tool, 'Ask', clip(input.questions?.[0]?.question, TARGET_CHARS))
     case ToolName.WebFetch:
-      return head('Fetch', clip(input.url, 70), Tone.Look)
+      return makeHead(tool, 'Fetch', clip(input.url, TARGET_CHARS))
     case ToolName.WebSearch:
-      return head('Search', clip(input.query, 70), Tone.Look)
+      return makeHead(tool, 'Search', clip(input.query, TARGET_CHARS))
     case ToolName.TodoWrite: {
       const todos = (input.todos ?? []) as { status: string; activeForm?: string }[]
       const current = todos.find(t => t.status === 'in_progress')
       const done = todos.filter(t => t.status === 'completed').length
-      return head('Plan', `${done}/${todos.length}${current?.activeForm ? ' · ' + current.activeForm : ''}`, Tone.Meta)
+      return makeHead(tool, 'Plan', `${done}/${todos.length}${current?.activeForm ? ' · ' + current.activeForm : ''}`)
     }
     default: {
       const first = Object.values(input).find(v => typeof v === 'string')
-      return head(mcpName(tool), first ? clip(first, 60) : '', Tone.Meta)
+      return makeHead(tool, mcpName(tool), first ? clip(first, 60) : '')
     }
   }
 }
@@ -219,14 +244,13 @@ export type Row = Head & { added?: number; removed?: number; tail: string; focus
 
 const editRow = (tool: string, input: Input, output: unknown, cwd: string): Row => {
   const target = shortPath(cwd, input.file_path ?? input.notebook_path)
-  const focus = input.file_path ?? input.notebook_path ? absOf(cwd, String(input.file_path ?? input.notebook_path)) : undefined
   const c = output && typeof output === 'object' ? changeOf(tool, output as Input, cwd, input) : undefined
   if (!c) {
-    return { ...head(tool === ToolName.Write ? 'Write' : 'Update', target, Tone.Change), tail: '', focus }
+    return { ...makeHead(tool, tool === ToolName.Write ? 'Write' : 'Update', target), tail: '' }
   }
   return c.kind === ChangeKind.Create
-    ? { ...head('Create', target, Tone.Change), added: c.added, tail: '', focus: c.path }
-    : { ...head('Update', target, Tone.Change), added: c.added, removed: c.removed, tail: '', focus: c.path }
+    ? { ...makeHead(tool, 'Create', target), added: c.added, tail: '', focus: c.path }
+    : { ...makeHead(tool, 'Update', target), added: c.added, removed: c.removed, tail: '', focus: c.path }
 }
 
 const readResult = (out: Input): string => {
@@ -299,7 +323,7 @@ export const resultOf = (tool: string, output: unknown): string => {
       return Array.isArray(out.matches) ? plural(out.matches.length, 'tool') : ''
     case ToolName.AskUserQuestion: {
       const answers = Object.values((out.answers ?? {}) as Record<string, string>).filter(Boolean)
-      return clip(answers.length ? answers.join('; ') : out.response, 60)
+      return clip(answers.length ? answers.join('; ') : out.response, TARGET_CHARS)
     }
     default:
       return ''
@@ -335,19 +359,19 @@ export const GLYPH: Record<Outcome, string> = {
 
 /** A tool call as coloured parts: what it did and how it went, not what it printed. */
 export const rowOf = (call: Call, cwd: string): Row => {
-  const input = (call.input ?? {}) as Input
+  const input = inputOf(call.input)
   if (isEditTool(call.tool)) {
-    return call.isInterrupted ? { ...editRow(call.tool, input, undefined, cwd), tail: 'interrupted' } : {
-      ...editRow(call.tool, input, call.output, cwd),
-      tail: call.isErrored ? errorOf(call.output) : '',
+    if (call.isInterrupted || call.isErrored) {
+      return { ...editRow(call.tool, input, undefined, cwd), tail: call.isInterrupted ? 'interrupted' : errorOf(call.output) }
     }
+    return editRow(call.tool, input, call.output, cwd)
   }
   const base = headOf(call.tool, input, cwd)
   if (call.isInterrupted) {
     return { ...base, tail: 'interrupted' }
   }
   const out = call.output as Input | undefined
-  const changed = call.tool === ToolName.Bash && out && typeof out === 'object' ? bashChanges(out, cwd) : []
+  const changed = call.tool === ToolName.Bash && !call.isErrored && out && typeof out === 'object' ? bashChanges(out, cwd) : []
   const focus = changed.find(f => f.kind !== ChangeKind.Delete)?.path
   const tail = call.isErrored ? errorOf(call.output) : call.isRunning ? '' : resultOf(call.tool, call.output)
   return { ...base, tail, focus }
@@ -365,17 +389,17 @@ export const rowLine = (call: Call, cwd: string): string => rowText(rowOf(call, 
 
 /** The short target a group line names for one call: a file name, a pattern, a description. */
 const targetOf = (call: Call): string => {
-  const input = (call.input ?? {}) as Input
+  const input = inputOf(call.input)
   switch (call.tool) {
     case ToolName.Read:
       return baseName(input.file_path)
     case ToolName.Grep:
     case ToolName.Glob:
-      return clip(input.pattern, 30)
+      return clip(input.pattern, GROUP_TARGET_CHARS)
     case ToolName.Bash:
-      return clip(input.description ?? input.command, 30)
+      return clip(input.description ?? input.command, GROUP_TARGET_CHARS)
     default:
-      return clip(Object.values(input).find(v => typeof v === 'string'), 30)
+      return clip(Object.values(input).find(v => typeof v === 'string'), GROUP_TARGET_CHARS)
   }
 }
 
@@ -391,7 +415,7 @@ export const groupParts = (calls: readonly Call[]): GroupPart[] =>
     const more = targets.length > GROUP_TARGETS ? ` +${targets.length - GROUP_TARGETS}` : ''
     return {
       verb: VERB[tool] ?? mcpName(tool),
-      tone: headOf(tool, {}, '').tone,
+      tone: toneOf(tool),
       targets: targets.slice(0, GROUP_TARGETS).join(', ') + more,
     }
   })
@@ -413,18 +437,21 @@ export const isQuiet = (call: Call): boolean => call.tool === ToolName.Poll && o
 export const emptyTurn = (): Omit<TurnSummary, 'durationMs'> => ({ tools: 0, failed: 0, files: [], git: [] })
 
 /** One piece of a turn's closing line, which the renderer colours by kind. */
-export type TurnPart = { kind: 'duration' | 'tools' | 'failed' | 'files' | 'git'; text: string }
+export const TurnPartKind = { Duration: 'duration', Tools: 'tools', Failed: 'failed', Files: 'files', Git: 'git' } as const
+export type TurnPartKind = (typeof TurnPartKind)[keyof typeof TurnPartKind]
+
+export type TurnPart = { kind: TurnPartKind; text: string }
 
 /** The turn's closing line in parts: `Baked for 1m 4s`, `12 tools`, `1 failed`, `3 files`, then each git event. */
 export const turnParts = (word: string, turn: TurnSummary): TurnPart[] => [
-  { kind: 'duration', text: `${word} for ${durationOf(turn.durationMs)}` },
-  ...(turn.tools > 0 ? [{ kind: 'tools' as const, text: plural(turn.tools, 'tool') }] : []),
-  ...(turn.failed > 0 ? [{ kind: 'failed' as const, text: `${turn.failed} failed` }] : []),
-  ...(turn.files.length > 0 ? [{ kind: 'files' as const, text: plural(turn.files.length, 'file') }] : []),
-  ...turn.git.map(text => ({ kind: 'git' as const, text })),
+  { kind: TurnPartKind.Duration, text: `${word} for ${durationOf(turn.durationMs)}` },
+  ...(turn.tools > 0 ? [{ kind: TurnPartKind.Tools, text: plural(turn.tools, 'tool') }] : []),
+  ...(turn.failed > 0 ? [{ kind: TurnPartKind.Failed, text: `${turn.failed} failed` }] : []),
+  ...(turn.files.length > 0 ? [{ kind: TurnPartKind.Files, text: plural(turn.files.length, 'file') }] : []),
+  ...turn.git.map(text => ({ kind: TurnPartKind.Git, text })),
 ]
 
-/** The turn's closing line as text: `Baked for 1m 4s · 12 tools · 1 failed · 3 files · committed 1a2b3c4`. */
+/** turnParts joined with ` · `. */
 export const turnLine = (word: string, turn: TurnSummary): string =>
   turnParts(word, turn).map(p => p.text).join(' · ')
 
@@ -438,23 +465,35 @@ const DIFF_HEAD_RE = /^(diff --git |--- |\+\+\+ |@@ )/m
 export const isDiffFence = (language: string, source: string): boolean =>
   DIFF_LANGUAGES.has(language) || (language === '' && DIFF_HEAD_RE.test(source) && /^@@ /m.test(source))
 
-const diffPathOf = (line: string): string | undefined => {
-  const git = /^diff --git a\/(\S+) b\/(\S+)/.exec(line)
+type DiffLine = { text: string; isHeader: boolean }
+
+/** Marks the lines of each file's header: from its start or `diff --git` up to its first `@@`, where `---` and `+++` name files. */
+const tagHeaders = (lines: readonly string[]): DiffLine[] =>
+  lines.reduce<{ out: DiffLine[]; inHeader: boolean }>(
+    (acc, text) => {
+      const inHeader = text.startsWith('diff --git ') ? true : text.startsWith('@@') ? false : acc.inHeader
+      return { out: [...acc.out, { text, isHeader: inHeader }], inHeader }
+    },
+    { out: [], inHeader: true },
+  ).out
+
+const diffPathOf = ({ text, isHeader }: DiffLine): string | undefined => {
+  const git = /^diff --git a\/(\S+) b\/(\S+)/.exec(text)
   if (git) {
     return git[2]
   }
-  const plus = /^\+\+\+ (?:b\/)?(\S+)/.exec(line)
+  const plus = isHeader ? /^\+\+\+ (?:b\/)?(\S+)/.exec(text) : null
   return plus && plus[1] !== '/dev/null' ? plus[1] : undefined
 }
 
-/** The files and line counts of a unified diff; headers are not counted as lines. */
+/** The files and line counts of a unified diff; header lines are not counted. */
 export const parseFenceDiff = (source: string): FenceDiff => {
-  const lines = source.split('\n')
-  const isHeader = (l: string): boolean => /^(\+\+\+|---) /.test(l)
+  const lines = tagHeaders(source.split('\n'))
+  const body = lines.filter(l => !l.isHeader).map(l => l.text)
   return {
     files: [...new Set(lines.map(diffPathOf).filter((p): p is string => Boolean(p)))],
-    added: lines.filter(l => l.startsWith('+') && !isHeader(l)).length,
-    removed: lines.filter(l => l.startsWith('-') && !isHeader(l)).length,
+    added: body.filter(l => l.startsWith('+')).length,
+    removed: body.filter(l => l.startsWith('-')).length,
   }
 }
 
