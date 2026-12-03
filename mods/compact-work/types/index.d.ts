@@ -6,6 +6,15 @@ export type FileChange = {
   removed: number
 }
 
+/** What the main loop did in one turn, keyed by the duration its closing line shows. */
+export type TurnSummary = {
+  durationMs: number
+  tools: number
+  failed: number
+  files: string[]
+  git: string[]
+}
+
 export type Todo = {
   content: string
   activeForm: string
@@ -15,9 +24,10 @@ export type Todo = {
 declare module 'claude-code' {
   interface PluginState {
     'compact-work': {
-      outcome: string | null
       files: Shaped<FileChange[]>
       todos: Shaped<Todo[]>
+      turn: Shaped<Omit<TurnSummary, 'durationMs'>>
+      turns: Shaped<TurnSummary[]>
     }
   }
 }
