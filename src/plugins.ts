@@ -25,8 +25,8 @@ function decodeMarketplace(value: JsonValue | undefined): Marketplace | undefine
   return { name: value.name, plugins };
 }
 
-/** The overbridge marketplace shipped in the installed package, or why it can't be read. */
-function readMarketplace(root: string): Marketplace | string {
+/** The overbridge marketplace shipped in the package at `root`, or why it can't be read. */
+export function readMarketplace(root: string): Marketplace | string {
   const file = join(root, MARKETPLACE_FILE);
 
   if (!existsSync(file)) {
@@ -87,12 +87,13 @@ export function workspacePluginSettings(
 export function knownMarketplaces(): KnownMarketplace[] {
   const r = run(["claude", "plugin", "marketplace", "list", "--json"]);
 
-  if (!r.ok) {
-    return [];
-  }
+  return r.ok ? parseKnownMarketplaces(r.stdout) : [];
+}
 
+/** The marketplaces in `claude plugin marketplace list --json` output; none when it is not JSON. */
+export function parseKnownMarketplaces(stdout: string): KnownMarketplace[] {
   try {
-    const parsed: unknown = JSON.parse(r.stdout);
+    const parsed: unknown = JSON.parse(stdout);
     const known: KnownMarketplace[] = [];
 
     for (const m of Array.isArray(parsed) ? parsed : []) {

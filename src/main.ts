@@ -59,6 +59,10 @@ Setup
   overbridge init                               create ~/workspaces (or $OVERBRIDGE_ROOT)
   overbridge repo add <name> <url> [--branch b] register + bare-clone a repo
   overbridge repo ls                            list registered repos
+  overbridge upgrade [version]                  pnpm add -g the latest release (or version), point the overbridge
+                                        plugin marketplace at it, reinstall its plugins, remove user mods
+                                        that shadow a bundled mod and are dead or stale, then mods ls and
+                                        check the root config.yml with the new CLI
   overbridge config check|show [path]           validate / print a repo's overbridge.yml
   overbridge config get <key> [path]            print one value, e.g. commands.test
   overbridge config set <key> <value> [--repo name]
@@ -570,6 +574,21 @@ async function main(argv: string[]): Promise<number> {
       const { priorityCommand } = await import("./cpu-priority-run");
       priorityCommand(rest);
       break;
+    }
+
+    case "upgrade": {
+      const [{ upgrade, UPGRADE_USAGE }, { configuredModsDir, safeRun }, { root }, { rootConfigPath }] = await Promise.all([
+        import("./upgrade"),
+        import("./mods"),
+        import("./paths"),
+        import("./project-config"),
+      ]);
+
+      if (rest.length > 1) {
+        throw new OverbridgeError(UPGRADE_USAGE);
+      }
+
+      return upgrade(rest[0], { run: safeRun, out: (line) => console.log(line), modsDir: configuredModsDir(), root: root(), rootConfig: rootConfigPath(), bun: process.execPath });
     }
 
     case "mods": {

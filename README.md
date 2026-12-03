@@ -471,6 +471,22 @@ npm install -g @daviddudson/overbridge --@daviddudson:registry=https://npm.pkg.g
 Set `OVERBRIDGE_SELF=overbridge` in your shell profile. Generated hooks and layouts then call `overbridge` on PATH,
 not the installed script's path, which changes on upgrade.
 
+### Upgrading
+
+`overbridge upgrade` installs the latest release with `pnpm add -g`, or the version you name (`overbridge upgrade 1.2.3`).
+pnpm installs each version in its own folder. The command points Claude's `overbridge` plugin marketplace at that
+folder, then installs and updates each plugin in it.
+
+A mod you installed with `overbridge mods` stops a bundled mod with the same plugin name from loading. The command
+removes such a mod when its folder is gone, `claude plugin validate` rejects it, or its version is not newer than the
+bundled one. It keeps a newer mod and prints a warning. A linked mod loses only its link.
+
+Last, the new CLI runs `overbridge mods ls` and checks the root `config.yml`. The command exits 1 when that check fails.
+
+When pnpm cannot reach a registry (`ERR_SOCKET_TIMEOUT`, `FetchError`), the command stops before it changes any
+plugin. A private registry needs its VPN, so connect it and run the command again. Running Claude sessions keep the old
+plugins until they restart.
+
 ### Nix
 
 `packages.<system>.default` wraps `bun src/cli.ts` and sets `OVERBRIDGE_SELF=overbridge` for you. `ws` is kept as an

@@ -7,6 +7,7 @@ import type { PluginSettings } from "./plugins";
 import { listProcs } from "./proc";
 import { ancestry } from "./agent-supervisor";
 import { loadRootLayers } from "./project-config";
+import { isNewerRelease } from "./version";
 import { errorMessage, OverbridgeError, run, type RunResult } from "./util";
 
 /** The marketplace overbridge writes into the mods folder; each mod is enabled as `<name>@${MODS_MARKETPLACE}`. */
@@ -257,7 +258,7 @@ export interface ModsDeps {
 }
 
 /** `run`, with a program that cannot start (not on PATH) reported as a failed run instead of a throw. */
-const safeRun: Runner = (cmd, opts) => {
+export const safeRun: Runner = (cmd, opts) => {
   try {
     return run(cmd, opts);
   } catch (e) {
@@ -555,4 +556,82 @@ export function removeMod(name: string, deps: ModsDeps = defaultDeps()) {
   removeModFolder(path);
   writeModsMarketplace(deps.dir, { drop: [name] });
   deps.out(linked ? `removed the link ${path} (its target is untouched)` : `removed ${path}`);
+}
+
+/** How a user mod that overrides a bundled one compares with it. `Dead` and `Stale` are removed on upgrade; `Newer` stays. */
+export const ShadowState = { Dead: "dead", Stale: "stale", Newer: "newer" } as const;
+
+export type ShadowState = (typeof ShadowState)[keyof typeof ShadowState];
+
+/** A user mod whose plugin name a bundled mod also has, so the bundled one does not load. */
+export interface ShadowingMod {
+  folder: string;
+  plugin: string;
+  state: ShadowState;
+  detail: string;
+}
+
+const releaseOf = (version: string | undefined) => (version === undefined ? undefined : `v${version.replace(/^v/, "")}`);
+
+/** Judge one user marketplace entry that shares its plugin name with a bundled mod at `bundledVersion`. */
+function judgeShadow(deps: ModsDeps, entry: MarketplaceEntry, bundledVersion: string | undefined): ShadowingMod {
+  const folder = entry.source.replace(/^\.\//, "");
+  const base = { folder, plugin: entry.name };
+  const { name, version } = readManifest(join(deps.dir, folder));
+
+  if (name === undefined) {
+    return { ...base, state: ShadowState.Dead, detail: "its folder is gone or has no plugin.json" };
+  }
+
+  const validation = validate(deps, join(deps.dir, folder));
+
+  if (!validation.ok) {
+    return { ...base, state: ShadowState.Dead, detail: `claude plugin validate rejects it: ${firstLine(validation)}` };
+  }
+
+  const mine = releaseOf(version);
+  const shipped = releaseOf(bundledVersion);
+
+  if (mine !== undefined && shipped !== undefined && isNewerRelease(mine, shipped)) {
+    return { ...base, state: ShadowState.Newer, detail: `version ${version} is newer than the bundled ${bundledVersion}` };
+  }
+
+  return { ...base, state: ShadowState.Stale, detail: `version ${version ?? "unknown"} is not newer than the bundled ${bundledVersion ?? "unknown"}` };
+}
+
+/** The user's mods that override a mod bundled in `bundledDir`, each judged dead, stale or newer. */
+export function shadowingMods(deps: ModsDeps, bundledDir: string): ShadowingMod[] {
+  const shipped = readBundledEntries(bundledDir);
+
+  if (isJsonString(shipped)) {
+    return [];
+  }
+
+  return marketplaceEntries(deps.dir).flatMap((entry) => {
+    const bundled = shipped.find((p) => p.name === entry.name);
+
+    return bundled ? [judgeShadow(deps, entry, readManifest(join(bundledDir, bundled.source)).version)] : [];
+  });
+}
+
+/**
+ * Remove each user mod that shadows a bundled one and is dead or not newer, so the bundled mod loads; a linked
+ * mod loses only its link. Returns the newer ones, which stay.
+ */
+export function removeShadowingMods(bundledDir: string, deps: ModsDeps): ShadowingMod[] {
+  const shadows = shadowingMods(deps, bundledDir);
+
+  shadows
+    .filter((s) => s.state !== ShadowState.Newer)
+    .forEach((s) => {
+      deps.out(`mod ${s.folder} overrides the bundled ${s.plugin} and is ${s.state} (${s.detail}): removing it so the bundled one loads`);
+
+      if (existsOrIsLink(join(deps.dir, s.folder))) {
+        removeMod(s.folder, deps);
+      } else {
+        writeModsMarketplace(deps.dir, { drop: [s.folder] });
+      }
+    });
+
+  return shadows.filter((s) => s.state === ShadowState.Newer);
 }
