@@ -377,7 +377,7 @@ export async function perfPane() {
 
   // the check queue moves by the second, so its views re-read it on their own tick
   setInterval(() => {
-    if (checksModeOf(view) === undefined) return;
+    if (checksModeOf(view) === undefined || readView().focused !== PERF_TAB) return;
     checks.tick();
     draw();
   }, CHECKS_POLL_MS);

@@ -1,4 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { frozenRows, renderFrozen } from "../src/frozen";
 import { createFrozenController, runThaw } from "../src/frozen-run";
 import { withState } from "../src/state";
@@ -76,6 +79,19 @@ describe("runThaw", () => {
 });
 
 describe("createFrozenController", () => {
+  let tmp: string;
+  const savedRoot = process.env.OVERBRIDGE_ROOT;
+
+  beforeEach(() => {
+    tmp = mkdtempSync(join(tmpdir(), "overbridge-frozen-"));
+    process.env.OVERBRIDGE_ROOT = tmp;
+  });
+
+  afterEach(() => {
+    savedRoot === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = savedRoot);
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
   test("lists the iceboxed workspaces from state and z thaws the selected one", async () => {
     withState((s) => {
       s.workspaces = structuredClone(state.workspaces);

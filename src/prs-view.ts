@@ -1,7 +1,7 @@
 import { alternate } from "./anim";
 import { Action, Keyset, legendOf } from "./keys";
 import { ACTION_KEY, actionsOf, needsMe, WATCH_KEY, nextOf, sectionsOf, Stage, STAGE_LOOK, stageOf } from "./pr-stage";
-import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
+import { age, CHROME, type PrRow, scrollLines, type ViewState } from "./pr-rows";
 import { silencedTitle } from "./silence";
 import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";
 import { WatchMark } from "./watch";
@@ -47,22 +47,6 @@ const order = (rows: readonly PrRow[]): readonly PrRow[] => sectionsOf(rows).fla
 
 /** The line offset that keeps the selected row, and its section header when it is the first, in the `body` lines. */
 const scroll = (rows: readonly PrRow[], selected: number, offset: number, body: number): number => scrollLines(linesOf(rows), selected, offset, body);
-
-/** The offset into `lines` (section headers and rows) that keeps row `selected`, and its header when it leads a section, in `body` lines. */
-export function scrollLines(lines: readonly ({ header: unknown } | { row: number })[], selected: number, offset: number, body: number): number {
-  const at = lines.findIndex((l) => "row" in l && l.row === selected);
-
-  if (at < 0) return 0;
-  const first = lines[at - 1] && "header" in lines[at - 1]!;
-  const top = first ? at - 1 : at;
-  let next = offset;
-
-  if (top < next) next = top;
-
-  if (at >= next + body) next = at - body + 1;
-
-  return Math.max(0, Math.min(next, Math.max(0, lines.length - body)));
-}
 
 /** Review decision as one glyph: approved, changes requested, review still required, or nothing required. */
 export function decisionIcon(decision: string | undefined): string {

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync }
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { tmuxMux } from "../src/mux";
-import { ensureOrchestrationTabs, QUICK_EXIT_MS, REOPEN_LOCK_STALE_MS, reopenLockPath, restartAfter } from "../src/orchestration-keep";
+import { ensureOrchestrationTabs, QUICK_EXIT_MS, REOPEN_LOCK_STALE_MS, reopenLockPath, restartAfter, retiredMarkerPath } from "../src/orchestration-keep";
 
 let tmp: string;
 const savedRoot = process.env.OVERBRIDGE_ROOT;
@@ -107,11 +107,17 @@ describe("ensureOrchestrationTabs", () => {
     expect(z.calls).toEqual([]);
   });
 
-  test("closes a tab an older build opened that no longer exists", () => {
+  test("closes a tab an older build opened that no longer exists, once per root", () => {
     const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "w1"]);
     expect(ensureOrchestrationTabs(z.tabs, deps(z.exec))).toEqual([]);
-    expect(z.calls.filter((c) => c[1] === "kill-window")).toHaveLength(2);
+    expect(z.calls.filter((c) => c[1] === "kill-window").map((c) => c.at(-1))).toEqual(["@6", "@7"]);
     expect(opened(z.calls)).toBe(0);
+    expect(existsSync(retiredMarkerPath("@checks"))).toBe(true);
+
+    // a sidebar on the older build reopened them: this build leaves them be
+    const again = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "w1"]);
+    ensureOrchestrationTabs(again.tabs, deps(again.exec));
+    expect(again.calls.filter((c) => c[1] === "kill-window")).toEqual([]);
   });
 
   test("a stale lock from a dead sidebar is taken over", () => {

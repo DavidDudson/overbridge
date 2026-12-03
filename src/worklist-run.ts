@@ -25,6 +25,9 @@ export const WorkView = { Tickets: "tickets", Frozen: "frozen" } as const;
 
 export type WorkView = (typeof WorkView)[keyof typeof WorkView];
 
+/** How often the frozen view re-reads state, so ages move and a missed watch event is caught. */
+const FROZEN_REFRESH_MS = 30_000;
+
 const LIST_LEGEND = legendOf(Keyset.worklist, { [Action.Enter]: "", [Action.In]: "detail", [Action.New]: "start", [Action.View]: "frozen" });
 const DETAIL_LEGEND = legendOf(Keyset.worklistDetail, { [Action.New]: "start in a workspace" });
 
@@ -362,7 +365,7 @@ export async function worklistPane() {
   };
 
   watchState(reloadFrozen);
-  setInterval(reloadFrozen, 30_000);
+  setInterval(reloadFrozen, FROZEN_REFRESH_MS);
   // a spinner turns on every item in progress, so the pane redraws on a short tick while one is listed
   setInterval(() => {
     if (view === WorkView.Tickets && !detail && (busy || workAnimated(ranked()))) draw();

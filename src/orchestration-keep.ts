@@ -1,4 +1,4 @@
-import { closeSync, mkdirSync, openSync, rmSync, statSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sidebarWidth } from "./config";
 import { orchestrationTabSpec, type TabSpec } from "./layout";
@@ -78,9 +78,19 @@ function reopen(t: OrchestrationTab, index: number, mux: Mux, spec: (t: Orchestr
   return true;
 }
 
-/** Close the tabs an older build opened that no longer exist, such as `@checks`; a failed close is tried again next poll. */
+export const retiredMarkerPath = (tab: string) => join(orchestrationDir(), `${tab}.retired`);
+
+/**
+ * Close the tabs an older build opened that no longer exist, such as `@checks`, once per root: a sidebar still on that
+ * build reopens them, and closing on every poll would make the two fight. A failed close is tried again next poll.
+ */
 function closeRetired(tabs: readonly string[], mux: Mux) {
-  RETIRED_TABS.filter((t) => tabs.includes(t)).forEach((t) => mux.closeTab(t));
+  RETIRED_TABS.filter((t) => tabs.includes(t) && !existsSync(retiredMarkerPath(t))).forEach((t) => {
+    if (mux.closeTab(t)) {
+      mkdirSync(orchestrationDir(), { recursive: true });
+      writeFileSync(retiredMarkerPath(t), "");
+    }
+  });
 }
 
 /**

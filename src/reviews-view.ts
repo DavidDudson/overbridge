@@ -1,8 +1,8 @@
 import { alternate, spinner } from "./anim";
-import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
+import { age, CHROME, type PrRow, scrollLines, type ViewState } from "./pr-rows";
 import { silencedTitle } from "./silence";
 import { ciLook, conflictLook, HEALTH_LOOK } from "./pr-look";
-import { type PrView, scrollLines } from "./prs-view";
+import type { PrView } from "./prs-view";
 import { Action, Keyset, legendOf } from "./keys";
 import { SORT_LABEL, type SortMode } from "./sort-mode";
 import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";

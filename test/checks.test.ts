@@ -1,7 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createChecksController } from "../src/checks-run";
 import { Move, type QueueOverrides } from "../src/check-priority";
-import { Outcome, outcomeOf, queueComparator, queueView, type Ticket, ticketName } from "../src/check-queue";
-import { CHECK_RUNNING_ICON, CHECK_WAITING_ICON, checksBadge, type CheckRow, checkRows, formatDuration, movedOverrides, queueEstimates, recentChecks, recentTotals, renderChecks, renderRecent } from "../src/checks";
+import { Outcome, outcomeOf, queueComparator, queueDir, queueView, type Ticket, ticketName } from "../src/check-queue";
+import { CHECK_RUNNING_ICON, CHECK_WAITING_ICON, ChecksMode, checksBadge, type CheckRow, checkRows, formatDuration, movedOverrides, queueEstimates, recentChecks, recentTotals, renderChecks, renderRecent } from "../src/checks";
 import { withRun } from "../src/check-estimate";
 import { badgeColor } from "../src/tab-badge";
 import type { CheckRecord, HistoryRecord, HistoryStore } from "../src/history";
@@ -211,5 +215,78 @@ describe("checksBadge", () => {
 
   test("an empty queue has no badge", () => {
     expect(checksBadge({ running: [], waiting: [] })).toBeUndefined();
+  });
+});
+
+describe("createChecksController", () => {
+  let tmp: string;
+  const savedRoot = process.env.OVERBRIDGE_ROOT;
+
+  beforeEach(() => {
+    tmp = mkdtempSync(join(tmpdir(), "overbridge-checks-"));
+    process.env.OVERBRIDGE_ROOT = tmp;
+  });
+
+  afterEach(() => {
+    savedRoot === undefined ? delete process.env.OVERBRIDGE_ROOT : (process.env.OVERBRIDGE_ROOT = savedRoot);
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  /** A waiting check owned by a throwaway `sleep`, so it reads as live and a kill signals only that child. */
+  const queued = () => {
+    const owner = Bun.spawn(["sleep", "30"]);
+    const ticket: Ticket = { ws: "w", repo: "r", command: "just test", queuedAtMs: 1, pid: owner.pid };
+    mkdirSync(queueDir(), { recursive: true });
+    writeFileSync(join(queueDir(), ticketName(ticket)), JSON.stringify(ticket));
+    owners.push(owner);
+
+    return owner;
+  };
+
+  const owners: ReturnType<typeof Bun.spawn>[] = [];
+  afterEach(() => owners.splice(0).forEach((o) => o.kill()));
+
+  /** Whether `owner` is still running a moment after the keys, by when a signal would have landed. */
+  const alive = async (owner: ReturnType<typeof Bun.spawn>) => {
+    await Bun.sleep(50);
+
+    return owner.exitCode === null && owner.signalCode === null;
+  };
+
+  const plain = (rows: string[]) => rows.join("\n").replace(/\x1b\[[0-9;]*m/g, "");
+
+  test("d asks before a kill and any other key cancels it; d then y kills it", async () => {
+    const owner = queued();
+    const checks = createChecksController();
+    checks.show(ChecksMode.Queue);
+    expect(plain(checks.lines(10, 100))).toContain("just test");
+    checks.key("d");
+    expect(plain(checks.lines(10, 100))).toContain("y to confirm");
+    checks.key("x");
+    checks.key("y");
+    expect(await alive(owner)).toBe(true);
+    checks.key("d");
+    checks.key("y");
+    expect(await alive(owner)).toBe(false);
+  });
+
+  test("switching views drops a pending kill, so a later y kills nothing", async () => {
+    const owner = queued();
+    const checks = createChecksController();
+    checks.show(ChecksMode.Queue);
+    checks.key("d");
+    checks.show(ChecksMode.Recent);
+    checks.show(ChecksMode.Queue);
+    checks.key("y");
+    expect(await alive(owner)).toBe(true);
+  });
+
+  test("the check runs view lists no queue and moves no ticket", () => {
+    queued();
+    const checks = createChecksController();
+    checks.show(ChecksMode.Recent);
+    expect(plain(checks.lines(10, 100))).toContain("Recent checks");
+    checks.key("K");
+    expect(plain(checks.lines(10, 100))).not.toContain("already started");
   });
 });

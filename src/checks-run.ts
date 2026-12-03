@@ -37,13 +37,12 @@ export interface ChecksController {
 /** How often the host should call `tick` while the view is on screen. */
 export const CHECKS_POLL_MS = POLL_MS;
 
-/** The check queue and the runs that finished recently, as a view over `<meta>/check-queue`. Reads nothing until first shown. */
+/** The check queue and the runs that finished recently, as a view over `<meta>/check-queue`. Seeds the run-time store at once; reads the queue when first shown. */
 export function createChecksController(): ChecksController {
   const dir = queueDir();
 
   /** `fault` is why order.state is ignored, shown until the file reads again. */
   let fault = "";
-  let seeded = false;
 
   const read = (): CheckRow[] => {
     const overrides = (() => {
@@ -66,6 +65,9 @@ export function createChecksController(): ChecksController {
   };
 
   const readRecent = (): RecentCheck[] => recentChecks(historyStore(), Date.now() - RECENT_WINDOW_MS);
+
+  // a store from before this build: build it from the last week of history once, when the host pane starts
+  seedEstimates(dirname(dir), seedRuns(recentChecks(historyStore(), Date.now() - SEED_WINDOW_MS, Number.POSITIVE_INFINITY)));
 
   let estimates: QueueEstimates = { etas: new Map() };
   let rows: CheckRow[] = [];
@@ -167,12 +169,6 @@ export function createChecksController(): ChecksController {
 
   return {
     show(next) {
-      if (!seeded) {
-        seeded = true;
-        // a store from before this build: build it from the last week of history once
-        seedEstimates(dirname(dir), seedRuns(recentChecks(historyStore(), Date.now() - SEED_WINDOW_MS, Number.POSITIVE_INFINITY)));
-      }
-
       mode = next;
       selected = 0;
       offset = 0;

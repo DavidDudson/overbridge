@@ -75,15 +75,14 @@ describe("sidebar badge", () => {
     expect(plain([e], 600)).toContain("󰈸");
     expect(animate([e], 600, Motion.Off)[0]).toBe(e);
   });
-  const empty = { version: 1 as const, workspaces: {} };
   const ticket: Ticket = { ws: "w", repo: "r", command: "just test", queuedAtMs: 0, pid: 1 };
 
   test("a tab without a list has no badge", () => {
-    expect(readBadge("@root", { state: empty })).toBeUndefined();
+    expect(readBadge("@root")).toBeUndefined();
   });
   test("@perf shows the check queue it is given; with no queue it has none", () => {
-    expect(readBadge("@perf", { state: empty, queue: { running: [ticket], waiting: [ticket] } })?.icons).toEqual([CHECK_RUNNING_ICON, CHECK_WAITING_ICON]);
-    expect(readBadge("@perf", { state: empty })).toBeUndefined();
+    expect(readBadge("@perf", { queue: { running: [ticket], waiting: [ticket] } })?.icons).toEqual([CHECK_RUNNING_ICON, CHECK_WAITING_ICON]);
+    expect(readBadge("@perf")).toBeUndefined();
   });
   test("only an icon with a second glyph pulses, so a still badge never stamps the clock", () => {
     expect(pulsesIcon(HEALTH_LOOK.conflict)).toBe(true);

@@ -1,17 +1,15 @@
 import type { QueueView } from "./check-queue";
 import { checksBadge } from "./checks";
 import { prListBadge, workBadge } from "./my-badges";
-import type { State } from "./state";
 import type { TabBadge } from "./tab-badge";
 
 /** What the badges read besides their own caches. With no `queue`, the @perf card has no badge. */
 export interface BadgeSources {
-  state: State;
   queue?: QueueView;
 }
 
 /** The badge of orchestration tab `tab`. A tab with no list has none; @perf shows the check queue it holds. */
-export function readBadge(tab: string, { queue }: BadgeSources): TabBadge | undefined {
+export function readBadge(tab: string, { queue }: BadgeSources = {}): TabBadge | undefined {
   switch (tab) {
     case "@reviews":
       return prListBadge("reviews");

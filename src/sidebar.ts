@@ -354,7 +354,7 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
   const ordered = names.toSorted((a, b) => rank(a) - rank(b));
 
   return [
-    ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => orchestrationEntry(t, state, queue), t.label)),
+    ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => orchestrationEntry(t, queue), t.label)),
     // watched workspaces follow the rest, under their own Watching header
     ...[...ordered.filter((ws) => sectionOf(ws) === Section.Workspaces), ...ordered.filter((ws) => sectionOf(ws) === Section.Reviews), ...ordered.filter((ws) => sectionOf(ws) === Section.Watching)].map((ws) => {
       const e = guardedEntry(ws, sectionOf(ws), () => workspaceEntry(ws, workspaces[ws]!, sectionOf(ws)));
@@ -366,8 +366,8 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
 }
 
 /** An orchestration tab's card: a list tab's badge, or for one with an agent (the Orchestrator) its last turn. */
-function orchestrationEntry(t: OrchestrationTab, state: State, queue: QueueView | undefined): Entry {
-  const entry = entryFor(t.tab, Section.Orchestration, t.label, readBadge(t.tab, { state, queue }));
+function orchestrationEntry(t: OrchestrationTab, queue: QueueView | undefined): Entry {
+  const entry = entryFor(t.tab, Section.Orchestration, t.label, readBadge(t.tab, { queue }));
 
   if (t.pane !== undefined || entry.state === "busy") {
     return entry;
@@ -663,9 +663,12 @@ export function wrapText(text: string, width: number): string[] {
   return lines.length ? lines : [""];
 }
 
-/** The unstyled title rows of an entry: a workspace's digit hint and glyph lead the first, the rest are indented under the text. An orchestration tab has neither. */
-function titleRows(e: Entry, index: number, inner: number, maxRows = MAX_TITLE_ROWS): string[] {
-  const digit = index < 9 ? `⌥${index + 1}` : String(index + 1).padStart(2);
+/**
+ * The unstyled title rows of an entry: a workspace's digit hint and glyph lead the first, the rest are indented under the text.
+ * `workspaceIndex` is the entry's place among the workspaces, negative for an orchestration card, which shows neither.
+ */
+function titleRows(e: Entry, workspaceIndex: number, inner: number, maxRows = MAX_TITLE_ROWS): string[] {
+  const digit = workspaceIndex < 9 ? `⌥${workspaceIndex + 1}` : String(workspaceIndex + 1).padStart(2);
   const lead = e.section === Section.Orchestration ? "" : `${digit} ${e.glyph} `;
   const lines = wrapText(e.label, Math.max(1, inner - textWidth(lead)));
   const clipped = lines.length > maxRows ? [...lines.slice(0, maxRows - 1), `${lines.slice(maxRows - 1).join(" ")}`] : lines;
@@ -677,8 +680,8 @@ function titleRows(e: Entry, index: number, inner: number, maxRows = MAX_TITLE_R
 const EXPANDED_TITLE_ROWS = Number.POSITIVE_INFINITY;
 
 /** Screen rows one entry takes: its wrapped title, a status line, its stack lines and receipt (a compact card drops the last two). */
-export const entryHeight = (e: Entry, index: number, inner: number, view: CardView = {}) => {
-  if (isExpanded(e, view)) return expandedLines(e, index, false, inner, view).length;
+export const entryHeight = (e: Entry, workspaceIndex: number, inner: number, view: CardView = {}) => {
+  if (isExpanded(e, view)) return expandedLines(e, workspaceIndex, false, inner, view).length;
 
   if (isOneLine(e)) {
     return 1;
@@ -686,7 +689,7 @@ export const entryHeight = (e: Entry, index: number, inner: number, view: CardVi
 
   const plan = cardPlan(e, view);
 
-  return titleRows(e, index, inner).length + (plan.status ? 1 : 0) + (plan.stacks ? (e.stacks?.length ?? 0) + (e.receipt ? 1 : 0) : 0);
+  return titleRows(e, workspaceIndex, inner).length + (plan.status ? 1 : 0) + (plan.stacks ? (e.stacks?.length ?? 0) + (e.receipt ? 1 : 0) : 0);
 };
 
 /** The entry fields that decide a lane. */
@@ -714,11 +717,11 @@ export const entryHeights = (list: Entry[], width: number, view: CardView = {}) 
 };
 
 /** The expanded card: the whole title, the state, the PR and CI rows and the last tool calls. */
-function expandedLines(e: Entry, index: number, selected: boolean, inner: number, view: CardView): string[] {
+function expandedLines(e: Entry, workspaceIndex: number, selected: boolean, inner: number, view: CardView): string[] {
   const { toolCalls = [], now = 0 } = view.expanded ?? {};
   const indent = statusIndent(e);
   const status = statusFor(e);
-  const titles = titleRows(e, index, inner, EXPANDED_TITLE_ROWS).map((r) => fit(r, inner));
+  const titles = titleRows(e, workspaceIndex, inner, EXPANDED_TITLE_ROWS).map((r) => fit(r, inner));
   const statusRow = status ? [fit(`${indent}${status.text}`, inner)] : [];
   const details = detailRows(e, toolCalls, now).map((r) => fit(`${" ".repeat(textWidth(indent))}${r}`, inner));
 
@@ -824,8 +827,8 @@ function toneRows(rows: string[], e: Entry): string[] {
 /** What leads an orchestration card's status row, which has no digit or glyph above it. */
 const ORCHESTRATION_INDENT = "  ";
 
-/** An orchestration tab with an agent and no list (the Orchestrator) is one row: its name, then what its agent did. */
-const isOneLine = (e: Entry): boolean => e.section === Section.Orchestration && !e.badge && !e.fault;
+/** An orchestration tab with an agent and no pane (the Orchestrator) is one row: its name, then what its agent did. A fault keeps its own row. */
+const isOneLine = (e: Entry): boolean => e.section === Section.Orchestration && orchestrationTab(e.tab)?.pane === undefined && !e.fault;
 
 /** The one row of a one-line card: the name, then the agent's state and its last turn, in the state's colour. */
 function oneLine(e: Entry, selected: boolean, inner: number): string {
@@ -846,15 +849,15 @@ function oneLine(e: Entry, selected: boolean, inner: number): string {
 }
 
 /** The rows of one entry, each `inner` columns wide: the current one inverse, others with a coloured status line; `view` can make it compact or the expanded card. */
-export function entryLines(e: Entry, index: number, selected: boolean, inner: number, view: CardView = {}): string[] {
-  if (isExpanded(e, view)) return expandedLines(e, index, selected, inner, view);
+export function entryLines(e: Entry, workspaceIndex: number, selected: boolean, inner: number, view: CardView = {}): string[] {
+  if (isExpanded(e, view)) return expandedLines(e, workspaceIndex, selected, inner, view);
 
   if (isOneLine(e)) {
     return [oneLine(e, selected, inner)];
   }
 
   const plan = cardPlan(e, view);
-  const titles = titleRows(e, index, inner).map((l) => fit(l, inner));
+  const titles = titleRows(e, workspaceIndex, inner).map((l) => fit(l, inner));
   const indent = statusIndent(e);
   const status = e.badge ? { text: badgeText(e.badge, Math.max(1, inner - textWidth(indent))), color: badgeColor(e.badge) } : statusFor(e);
   const sub = statusRow(`${indent}${status?.text ?? ""}`, edgeFor(e), inner);

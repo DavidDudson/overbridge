@@ -97,6 +97,20 @@ describe("orchestration frame", () => {
     expect(lines[0]).toContain("\x1b[32m");
   });
 
+  test("the Orchestrator drops its last turn while busy and draws inverse when selected", () => {
+    const busy: Entry = { ...root, state: "busy", since: Date.now(), receipt: { ms: 134_000, edits: 3, errors: 0 } };
+    expect(plain(entryLines(busy, 0, false, 70))[0]).not.toContain("last turn");
+    expect(entryLines({ ...root, state: "done" }, 0, true, 70)[0]).toContain("\x1b[7m");
+  });
+
+  test("a list tab with nothing listed keeps its two rows, so the frame does not jump", () => {
+    expect(entryLines(entry("@perf", "○", "Performance", Section.Orchestration), 0, false, 30)).toHaveLength(2);
+  });
+
+  test("a digit past the workspace count goes nowhere", () => {
+    expect(stepFor(key("9"), 0, 0, Array(4).fill(2), 10, 1)).toEqual({ target: undefined, pending: "" });
+  });
+
   test("a list tab shows its name and badge line, with no number or glyph", () => {
     const tickets: Entry = { ...entry("@work", "○", "Tickets 1", Section.Orchestration), badge: { count: 1, icons: [{ icon: "🟢", color: "green", rank: 0 }] } };
     const lines = plain(entryLines(tickets, 0, false, 30));
