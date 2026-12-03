@@ -1,13 +1,12 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getRepo, loadRepos } from "./config";
+import { registeredSlug, repoBySlug } from "./config";
 import { metaDir } from "./paths";
 import { readPrList } from "./prlist-data";
 import { refreshPrList } from "./prlist-refresh";
-import { ownerRepo } from "./repo-slug";
 import { serverRefreshPrList } from "./server-client";
 import { isSilenced, readMentions, readStore } from "./silence";
-import { cover, displayStacks } from "./stack";
+import { cover, displayStacks, type Stack } from "./stack";
 import { isIceboxed, isRemoving, readState, type State } from "./state";
 import { triage, triageLines, type TriageClaim, type TriageEntry } from "./pr-triage";
 import { errorMessage, log, OverbridgeError } from "./util";
@@ -20,54 +19,54 @@ export const triagePath = () => join(metaDir(), "pr-triage.json");
 
 export interface TriageRecord {
   at: string;
-  /** Why the PR list could not be read fresh, when it could not. */
+  /** When the @prs list the decisions came from was read; absent when it never was. */
+  listAt?: string;
+  /** Why the PR list could not be read fresh, when it could not: the decisions may be out of date. */
   error?: string;
   entries: TriageEntry[];
 }
 
-const slugOf = (repo: string): string | undefined => {
-  try {
-    return ownerRepo(getRepo(repo).url);
-  } catch {
-    return undefined;
-  }
-};
-
-const repoBySlug = (slug: string): string | undefined => {
-  const want = slug.toLowerCase();
-
-  try {
-    return Object.keys(loadRepos()).find((name) => slugOf(name)?.toLowerCase() === want);
-  } catch {
-    return undefined;
-  }
-};
+export interface ClaimReaders {
+  slugOf: (repo: string) => string | undefined;
+  /** A repo's stacks; throws when its catalog cannot be read. */
+  stacksOf: (repo: string) => Stack[];
+}
 
 /** Every claim's PRs, widened to the whole stack it sits in. A stack catalog that cannot be read counts only the claimed PR. */
-function claimsOf(state: State): TriageClaim[] {
-  return Object.entries(state.workspaces).flatMap(([ws, w]) =>
-    isRemoving(w)
-      ? []
-      : Object.entries(w.repos).flatMap(([repo, c]) => {
-          const slug = slugOf(repo);
+export function claimsOf(state: Pick<State, "workspaces">, readers: ClaimReaders): TriageClaim[] {
+  const stacksOr = (repo: string): Stack[] => {
+    try {
+      return readers.stacksOf(repo);
+    } catch {
+      return [];
+    }
+  };
 
-          if (!slug || (!c.branch && c.pr === undefined)) {
-            return [];
-          }
+  return Object.entries(state.workspaces).flatMap(([ws, w]) => {
+    if (isRemoving(w)) {
+      return [];
+    }
 
-          const stacks = (() => {
-            try {
-              return displayStacks(repo);
-            } catch {
-              return [];
-            }
-          })();
+    return Object.entries(w.repos).flatMap(([repo, c]) => {
+      const slug = readers.slugOf(repo);
 
-          const prs = cover(stacks, [c.branch], [c.pr]).prs;
+      if (!slug || (!c.branch && c.pr === undefined)) {
+        return [];
+      }
 
-          return [{ ws, slug, prs, iceboxed: isIceboxed(w) }];
-        }),
-  );
+      return [{ ws, slug, prs: cover(stacksOr(repo), [c.branch], [c.pr]).prs, iceboxed: isIceboxed(w) }];
+    });
+  });
+}
+
+/** Whether an unpaused watch entry holds `slug#pr`. */
+export function watchedIn(state: Pick<State, "watching">): (slug: string, pr: number) => boolean {
+  return (slug, pr) => {
+    const key = findWatchKey(state.watching, slug, pr);
+    const entry = key ? state.watching?.[key] : undefined;
+
+    return entry !== undefined && !isPaused(entry);
+  };
 }
 
 function writeRecord(record: TriageRecord) {
@@ -77,33 +76,55 @@ function writeRecord(record: TriageRecord) {
   renameSync(tmp, triagePath());
 }
 
-/** Triage every open PR from the @prs cache and record the result in `pr-triage.json`. */
-export function triageNow(now = new Date()): TriageRecord {
+/** Triage every open PR from the @prs cache and record the result in `pr-triage.json`; `refreshError` is a failed refresh the cache does not show. */
+export function triageNow(now = new Date(), refreshError?: string): TriageRecord {
   const state = readState();
   const store = readStore();
   const { mentions } = readMentions();
   const cache = readPrList("prs");
 
   const entries = triage(cache.rows, {
-    claims: claimsOf(state),
-    watched: (slug, pr) => {
-      const key = findWatchKey(state.watching, slug, pr);
-      const entry = key ? state.watching?.[key] : undefined;
-
-      return entry !== undefined && !isPaused(entry);
-    },
+    claims: claimsOf(state, { slugOf: registeredSlug, stacksOf: displayStacks }),
+    watched: watchedIn(state),
     silenced: (row) => isSilenced(row, store, mentions),
     repoOf: repoBySlug,
   });
 
-  const record: TriageRecord = cache.error ? { at: now.toISOString(), error: cache.error, entries } : { at: now.toISOString(), entries };
+  const error = cache.error ?? refreshError ?? (cache.at ? undefined : "the @prs list has never been read");
 
-  writeRecord(record);
+  const record: TriageRecord = { at: now.toISOString(), entries };
+
+  const readAt = cache.fullAt ?? cache.at;
+
+  if (readAt) {
+    record.listAt = new Date(readAt).toISOString();
+  }
+
+  if (error) {
+    record.error = error;
+  }
 
   return record;
 }
 
-/** `overbridge prs triage`: refresh the @prs list (through the server when it runs), then give every open PR one decision. */
+/** Refresh the @prs list through the server when it runs, else in this process; returns why it failed, if it did. */
+async function refreshList(): Promise<string | undefined> {
+  try {
+    const served = await serverRefreshPrList("prs");
+
+    if (!served) {
+      refreshPrList("prs");
+
+      return undefined;
+    }
+
+    return served.ok ? undefined : served.error;
+  } catch (e) {
+    return errorMessage(e);
+  }
+}
+
+/** `overbridge prs triage`: refresh the @prs list, then give every open PR one decision and record it. */
 export async function triageCommand(args: readonly string[]): Promise<void> {
   const known = new Set(["--json", "--cached"]);
 
@@ -111,23 +132,18 @@ export async function triageCommand(args: readonly string[]): Promise<void> {
     throw new OverbridgeError(USAGE);
   }
 
-  if (!args.includes("--cached")) {
-    try {
-      const served = await serverRefreshPrList("prs");
+  const refreshError = args.includes("--cached") ? undefined : await refreshList();
+  const record = triageNow(new Date(), refreshError);
 
-      if (!served) refreshPrList("prs");
-    } catch (e) {
-      log(`prs triage: @prs refresh failed, using the cached list: ${errorMessage(e)}`);
-    }
-  }
-
-  const record = triageNow();
+  writeRecord(record);
 
   if (args.includes("--json")) {
     console.log(JSON.stringify(record, null, 2));
   } else {
     console.log(triageLines(record.entries).join("\n"));
 
-    if (record.error) log(`prs triage: ${record.error}`);
+    if (record.error) {
+      log(`prs triage: ${record.error}; the decisions come from the list read at ${record.listAt ?? "never"}`);
+    }
   }
 }

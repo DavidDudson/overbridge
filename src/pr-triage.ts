@@ -48,13 +48,13 @@ export interface TriageEntry {
   /** The workspace that holds it. */
   ws?: string;
   /** The registered repo to start a workspace in. */
-  repo?: string;
+  registeredRepo?: string;
   head?: string;
 }
 
 const sameSlug = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-function decide(row: PrRow, facts: TriageFacts): Pick<TriageEntry, "decision" | "reason" | "ws" | "repo"> {
+function decide(row: PrRow, facts: TriageFacts): Pick<TriageEntry, "decision" | "reason" | "ws" | "registeredRepo"> {
   if (facts.silenced(row)) {
     return { decision: Triage.Silenced, reason: "silenced: no action" };
   }
@@ -73,13 +73,13 @@ function decide(row: PrRow, facts: TriageFacts): Pick<TriageEntry, "decision" | 
     return { decision: Triage.Waiting, reason: `waiting: ${nextOf(row)}` };
   }
 
-  const repo = facts.repoOf(row.repo);
+  const registeredRepo = facts.repoOf(row.repo);
 
-  if (!repo) {
+  if (!registeredRepo) {
     return { decision: Triage.Unregistered, reason: `${nextOf(row)}, but ${row.repo} is not registered (overbridge repo add)` };
   }
 
-  return { decision: Triage.PickUp, reason: `unclaimed: ${nextOf(row)}`, repo };
+  return { decision: Triage.PickUp, reason: `unclaimed: ${nextOf(row)}`, registeredRepo };
 }
 
 /** One decision per open PR in `rows`, in the order given; merged rows are left out. */

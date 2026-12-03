@@ -138,11 +138,13 @@ Each entry has a `decision`:
 | `pickup` | start a workspace for it (below) |
 | `unregistered` | report it: its repo needs `overbridge repo add` first |
 
-For each `pickup` entry, unless `--dry-run`, start a workspace as the orchestrator brief says for a PR with
+When the record has an `error`, the @prs list could not be read fresh (`listAt` says when it last was), so a
+`pickup` may be a PR that has since merged or been claimed: start none, and list them with the error under the
+table. Otherwise, for each `pickup` entry, unless `--dry-run`, start a workspace as the orchestrator brief says for a PR with
 no workspace: find its head branch with `gh pr view <url> --json headRefName -q .headRefName`, its item with
 `overbridge item from-branch <branch>`, then
 `overbridge start <repo> <id> --prompt '/pickup <url>'` (with no item, `--task pr-<number>` instead of the id).
-`<repo>` is the entry's `repo`. If `start` refuses because another workspace holds the branch, message that
+`<repo>` is the entry's `registeredRepo`. If `start` refuses because another workspace holds the branch, message that
 workspace's session as in step 4 instead.
 
 ## 4. Send

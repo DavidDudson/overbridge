@@ -818,9 +818,11 @@ export function claudeOrchestration(t: OrchestrationTab, extra: string[]): never
   return session(firstSessionArgs(t, extra), 0);
 }
 
-/** The first session's args: unless they carry a prompt (after `--`), the orchestrator triages every open PR as it opens. */
+/** The first session's args: unless they carry a prompt (a word that is not a flag, or anything after `--`), the orchestrator triages every open PR as it opens. */
 export function firstSessionArgs(t: Pick<OrchestrationTab, "tab">, extra: readonly string[]): string[] {
-  return t.tab === ROOT_TAB && !extra.includes("--") ? [...extra, "--", orchestratorLaunchPrompt()] : [...extra];
+  const hasPrompt = extra.some((a) => a === "--" || !a.startsWith("-"));
+
+  return t.tab === ROOT_TAB && !hasPrompt ? [...extra, "--", orchestratorLaunchPrompt()] : [...extra];
 }
 
 /** `overbridge shell <repo> -- <cmd>`: run `cmd` in the repo's dev shell, or as it is when the repo has none. */

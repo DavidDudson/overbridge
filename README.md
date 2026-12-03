@@ -1264,8 +1264,9 @@ github-orgs: [DavidDudson]   # a work machine: [megaport]; leave out for every o
 included. `watched` means the watch reopens its workspace when a trigger fires. `waiting` means CI, a reviewer, or the
 merge queue has the next step. `pickup` is a PR that needs you and that nothing holds, and `unregistered` is the same
 in a repo with no `overbridge repo add`. Each run writes the decisions to `<meta>/pr-triage.json`, with each PR's head
-commit and the list's read error when there was one. The orchestrator runs it as its first message each time its tab
-opens, and asks which `pickup` PRs to start. `/whip` runs it too and starts a workspace for each `pickup` PR.
+commit, when the list was read (`listAt`), and the read error when the list could not be refreshed. The orchestrator runs it as its first message each time its tab
+opens, and asks which `pickup` PRs to start. `/whip` runs it too and starts a workspace for each `pickup` PR, but starts none
+when the record has an error, since a stale list can name a PR that has merged since.
 `--json` prints the record, and `--cached` skips the refresh.
 
 `@reviews` draws two tables with the same columns: reviews asked of you directly, and reviews asked of a team of yours

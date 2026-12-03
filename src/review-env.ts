@@ -1,13 +1,12 @@
 import { CleanupCause } from "./cleanup-log";
 import { checkout, createWorkspace, removeWorkspace } from "./commands";
-import { getRepo, loadRepos } from "./config";
+import { repoBySlug } from "./config";
 import { defaultMux, type Mux } from "./mux";
 import { readPrList } from "./prlist-data";
 import { REVIEW_PAGE_SIZE } from "./review-batch";
 import type { PrRow } from "./pr-rows";
 import { loadRootLayers, type ReviewEnvConfig } from "./project-config";
 import { beginRemoval, Landing } from "./remove";
-import { ownerRepo } from "./repo-slug";
 import { scaffold } from "./scaffold";
 import { typeInto } from "./send";
 import { reviewKey } from "./review-held";
@@ -193,24 +192,6 @@ export function freshReviewRows(now: number): { rows: PrRow[]; complete: boolean
 
   return { rows: cache.rows, complete: cache.rows.length < REVIEW_PAGE_SIZE };
 }
-
-const repoBySlug = (slug: string): string | undefined => {
-  const want = slug.toLowerCase();
-
-  try {
-    return Object.keys(loadRepos()).find((name) => slugOf(name)?.toLowerCase() === want);
-  } catch {
-    return undefined;
-  }
-};
-
-const slugOf = (repo: string): string | undefined => {
-  try {
-    return ownerRepo(getRepo(repo).url);
-  } catch {
-    return undefined;
-  }
-};
 
 export const defaultReviewDeps = (mux: Mux = defaultMux()): ReviewDeps => ({
   config: () => loadRootLayers().reviewEnv,

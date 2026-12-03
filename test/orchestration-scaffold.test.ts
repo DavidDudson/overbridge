@@ -101,6 +101,8 @@ describe("orchestration tab scaffolding", () => {
     expect(firstSessionArgs({ tab: "@root" }, [])).toEqual(["--", orchestratorLaunchPrompt()]);
     expect(firstSessionArgs({ tab: "@root" }, ["--continue"])).toEqual(["--continue", "--", orchestratorLaunchPrompt()]);
     expect(firstSessionArgs({ tab: "@root" }, ["--", "hi"])).toEqual(["--", "hi"]);
+    // `overbridge claude @root -- hi` reaches here with its `--` already stripped
+    expect(firstSessionArgs({ tab: "@root" }, ["hi"])).toEqual(["hi"]);
     expect(firstSessionArgs({ tab: "@other" }, [])).toEqual([]);
     expect(orchestratorLaunchPrompt()).toContain("overbridge prs triage");
   });
