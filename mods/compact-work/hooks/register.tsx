@@ -2,66 +2,77 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { FileChange, Todo } from '../types'
+import {
+  absOf,
+  bashChanges,
+  type Call,
+  ChangeKind,
+  changedIn,
+  changeOf,
+  clip,
+  emptyTurn,
+  fenceLine,
+  GLYPH,
+  gitEventsOf,
+  groupOutcome,
+  groupParts,
+  isDiffFence,
+  isEditTool,
+  isQuiet,
+  Outcome,
+  outcomeOf,
+  parseFenceDiff,
+  relTo,
+  type Row,
+  rowOf,
+  Tone,
+  ToolName,
+  type TurnPart,
+  turnParts,
+} from './summary'
 
-const outcome = atom({ plugin: 'compact-work', key: 'outcome' } as const, null)
 const files = atom({ plugin: 'compact-work', key: 'files' } as const, [], {
   shape: 'files-1',
 })
 const todos = atom({ plugin: 'compact-work', key: 'todos' } as const, [], {
   shape: 'todos-1',
 })
+const turn = atom({ plugin: 'compact-work', key: 'turn' } as const, emptyTurn(), {
+  shape: 'turn-1',
+})
+const turns = atom({ plugin: 'compact-work', key: 'turns' } as const, [], {
+  shape: 'turns-1',
+})
 
-const OUTCOME_RE = /^[ \t]*Outcome:[ \t]*(.+)$/im
-const MAX_FILES = 8
-const MAX_UPCOMING = 3
+const MAX_TURNS = 200
+const EYE = '👁'
 
 const INSTRUCTION = [
-  'Start each task with one line: "Outcome: <what you are achieving, under 12 words>".',
   'Use TodoWrite for any task of 3+ steps; name each step by what it does ("Adding a button to x/y", "Implementing AC D: Eat Pasta").',
-  'Do not paste diffs into your replies; the UI lists the files you changed.',
+  'Do not paste diffs into your replies; the diff column shows the files you changed.',
 ].join(' ')
 
 type Input = Record<string, any>
 
-const clip = (s: unknown, n = 80): string => {
-  const line = String(s ?? '').split('\n')[0]!.trim()
-  return line.length > n ? line.slice(0, n - 1) + '…' : line
+/** Theme keys, so the colours follow the person's theme. */
+const GLYPH_COLOR: Record<Outcome, string> = {
+  [Outcome.Running]: 'claude',
+  [Outcome.Ok]: 'success',
+  [Outcome.Warn]: 'warning',
+  [Outcome.Failed]: 'error',
 }
 
-const relTo = (cwd: string, path: string): string =>
-  cwd && path.startsWith(cwd + '/') ? path.slice(cwd.length + 1) : path
-
-const absOf = (cwd: string, path: string): string =>
-  path.startsWith('/') ? path : cwd + '/' + path
-
-const countPatch = (patch: unknown): { added: number; removed: number } => {
-  let added = 0
-  let removed = 0
-  if (Array.isArray(patch))
-    for (const hunk of patch)
-      for (const line of (hunk?.lines ?? []) as string[]) {
-        if (line.startsWith('+')) added++
-        else if (line.startsWith('-')) removed++
-      }
-  return { added, removed }
+const TONE_COLOR: Record<Tone, string> = {
+  [Tone.Look]: 'suggestion',
+  [Tone.Change]: 'claude',
+  [Tone.Run]: 'bashBorder',
+  [Tone.Agent]: 'planMode',
+  [Tone.Meta]: 'permission',
 }
 
-/** The change one finished Edit or Write made, from the tool's own result. */
-const changeOf = (
-  tool: string,
-  result: Input,
-  cwd: string,
-  input: Input,
-): FileChange | undefined => {
-  const raw = input.file_path ?? input.notebook_path ?? result.filePath
-  if (!raw) return undefined
-  const path = absOf(cwd, String(raw))
-  const git = result.gitDiff
-  const patch = countPatch(result.structuredPatch)
-  const isCreate = tool === 'Write' && (result.type === 'create' || result.originalFile === null)
-  const added = git?.additions ?? (isCreate ? String(result.content ?? '').replace(/\n$/, '').split('\n').length : patch.added)
-  const removed = git?.deletions ?? patch.removed
-  return { path, rel: relTo(cwd, path), kind: isCreate ? 'create' : 'update', added, removed }
+const TAIL_COLOR: Partial<Record<Outcome, string>> = {
+  [Outcome.Warn]: 'warning',
+  [Outcome.Failed]: 'error',
 }
 
 /** Splits a shell command line into words, honouring quotes and backslash escapes. */
@@ -119,69 +130,28 @@ const removedBy = (command: string, cwd: string): string[] => {
 const merge = (list: FileChange[], c: FileChange): FileChange[] => {
   const prev = list.find(f => f.path === c.path)
   const rest = list.filter(f => f.path !== c.path)
-  if (!prev || c.kind === 'delete') return [...rest, c]
+  if (!prev || c.kind === ChangeKind.Delete) return [...rest, c]
   return [
     ...rest,
     {
       ...c,
-      kind: prev.kind === 'create' ? 'create' : c.kind,
+      kind: prev.kind === ChangeKind.Create ? ChangeKind.Create : c.kind,
       added: prev.added + c.added,
       removed: prev.removed + c.removed,
     },
   ]
 }
 
-const fileLine = (f: FileChange): string =>
-  f.kind === 'delete'
-    ? `Deleted ${f.rel}`
-    : f.kind === 'create'
-      ? `Created ${f.rel} +${f.added}`
-      : `Update ${f.rel} +${f.added}/-${f.removed}`
-
-const progress = (list: Todo[]): { done: number; total: number; current?: Todo } => ({
-  done: list.filter(t => t.status === 'completed').length,
-  total: list.length,
-  current: list.find(t => t.status === 'in_progress'),
-})
-
-/** One line for a tool call: what it did, not what it printed. */
-const summarize = (tool: string, input: Input, output: any): string => {
-  switch (tool) {
-    case 'Edit':
-    case 'Write':
-    case 'MultiEdit': {
-      const name = String(input.file_path ?? '').split('/').slice(-2).join('/')
-      const c = output && typeof output === 'object' ? changeOf(tool, output, '', input) : undefined
-      if (!c) return `${tool === 'Write' ? 'Write' : 'Update'} ${name}`
-      return `${c.kind === 'create' ? 'Create' : 'Update'} ${name} +${c.added}/-${c.removed}`
-    }
-    case 'Bash':
-      return `Bash  ${clip(input.description ?? input.command, 90)}`
-    case 'Read':
-      return `Read  ${String(input.file_path ?? '').split('/').slice(-2).join('/')}`
-    case 'Grep':
-    case 'Glob':
-      return `${tool}  ${clip(input.pattern, 60)}`
-    case 'TodoWrite': {
-      const p = progress((input.todos ?? []) as Todo[])
-      return `Plan  ${p.done}/${p.total}${p.current ? ' · ' + p.current.activeForm : ''}`
-    }
-    case 'Agent':
-    case 'Task':
-      return `Agent  ${clip(input.description, 80)}`
-    case 'WebFetch':
-      return `Fetch  ${clip(input.url, 80)}`
-    case 'WebSearch':
-      return `Search  ${clip(input.query, 80)}`
-    default: {
-      const first = Object.values(input).find(v => typeof v === 'string')
-      return `${tool}${first ? '  ' + clip(first, 70) : ''}`
-    }
-  }
-}
-
 /** Tells overbridge's diff viewer a file changed: it re-reads git and jumps there. */
 const diffFocusArgv = (path: string): string[] => ['overbridge', 'diff-focus', path]
+
+const cwdOf = async ($: { session: { cwd(): Promise<string> } }): Promise<string> => {
+  try {
+    return await $.session.cwd()
+  } catch {
+    return ''
+  }
+}
 
 export const register: Register = on => {
   on('prompt.compose', async ($, e, next) => {
@@ -189,129 +159,194 @@ export const register: Register = on => {
     return {
       sections: [
         ...out.sections,
-        { id: 'compact-work:outcome', text: INSTRUCTION, scope: 'session' as const },
+        { id: 'compact-work:instruction', text: INSTRUCTION, scope: 'session' as const },
       ],
     }
   })
 
-  // A new request starts a new outcome and file list; the plan stays.
+  // A new request starts a new file list; the plan stays.
   on('prompt.submit', async ($, e, next) => {
-    await update($, outcome, () => null)
     await update($, files, () => [])
     return next(e)
   })
 
-  // The model's own "Outcome:" line becomes the headline.
-  on('session.append', async ($, e, next) => {
-    const msg = e.message as Input
-    if (msg.type === 'assistant' && Array.isArray(msg.content))
-      for (const block of msg.content)
-        if (block?.type === 'text') {
-          const m = OUTCOME_RE.exec(String(block.text ?? ''))
-          if (m) {
-            await update($, outcome, () => clip(m[1], 100))
-            break
-          }
-        }
+  // Each main-loop turn counts its own work; the closing line reads it back by duration.
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      await update($, turn, () => emptyTurn())
+    }
+    return next(e)
+  })
+
+  on('turn.complete', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      const done = { ...(await read($, turn)), durationMs: e.durationMs }
+      await update($, turns, list => [...list, done].slice(-MAX_TURNS))
+    }
     return next(e)
   })
 
   on('tool.call', async ($, e, next) => {
     const input = e as unknown as Input
     const cwd = await $.session.cwd()
+    const isMain = e.agentId === undefined
+    const noteFiles = async (paths: string[]): Promise<void> => {
+      if (isMain && paths.length) {
+        await update($, turn, t => ({ ...t, files: [...new Set([...t.files, ...paths])] }))
+      }
+    }
 
-    if (e.tool === 'TodoWrite') {
+    if (e.tool === ToolName.TodoWrite) {
       const list = (input.todos ?? []) as Todo[]
       await update($, todos, () => list)
-      const p = progress(list)
-      $.ui.status(
-        p.total === 0 || p.done === p.total
-          ? undefined
-          : `${p.done}/${p.total} ${p.current?.activeForm ?? ''}`.trim(),
-      )
       return next(e)
     }
 
     const ran = await next(e)
-    if (ran.deny !== undefined || ran.isError === true) return ran
+    const isFailed = ran.deny !== undefined || ran.isError === true
+    if (isMain && e.tool !== ToolName.Poll) {
+      await update($, turn, t => ({ ...t, tools: t.tools + 1, failed: t.failed + (isFailed ? 1 : 0) }))
+    }
+    if (isFailed) return ran
+    const result = ran.result && typeof ran.result === 'object' ? (ran.result as Input) : undefined
 
-    if ((e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'MultiEdit' || e.tool === 'NotebookEdit') && ran.result && typeof ran.result === 'object') {
-      const c = changeOf(e.tool, ran.result as Input, cwd, input)
+    if (isEditTool(e.tool) && result) {
+      const c = changeOf(e.tool, result, cwd, input)
       if (c) {
         await update($, files, list => merge(list, c))
+        await noteFiles([c.path])
         void $.process.run(diffFocusArgv(c.path)).catch(() => undefined)
       }
-    } else if (e.tool === 'Bash' && typeof input.command === 'string') {
-      for (const path of removedBy(input.command, cwd)) {
-        await update($, files, list =>
-          merge(list, { path, rel: relTo(cwd, path), kind: 'delete', added: 0, removed: 0 }),
-        )
-        void $.process.run(diffFocusArgv(path)).catch(() => undefined)
+    } else if (e.tool === ToolName.Bash && typeof input.command === 'string') {
+      const fromDiff = result ? bashChanges(result, cwd) : []
+      const changed = fromDiff.length
+        ? fromDiff
+        : removedBy(input.command, cwd).map(path => ({ path, rel: relTo(cwd, path), kind: ChangeKind.Delete, added: 0, removed: 0 }))
+      await update($, files, list => changed.reduce(merge, list))
+      await noteFiles(changed.map(c => c.path))
+      changed.forEach(c => void $.process.run(diffFocusArgv(c.path)).catch(() => undefined))
+
+      const events = result ? gitEventsOf(result) : []
+      if (isMain && events.length) {
+        await update($, turn, t => ({ ...t, git: [...t.git, ...events] }))
       }
     }
     return ran
   })
 
-  // Tool rows: one line, no output unless it failed or ctrl+o is on.
+  // Tool rows: one coloured line with the target and a short result, and 👁 on a row that changed a
+  // file, which jumps the diff column there. Output stays hidden unless ctrl+o is on.
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     if (e.props.isExpanded) return next(e)
-    const { Box, Text } = $.ui.resolve(e)
-    const input = (e.props.input ?? {}) as Input
-    const out = e.props.output as any
-    const glyph = e.props.isRunning ? '…' : e.props.isErrored || e.props.isInterrupted ? '✗' : '✓'
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const call: Call = e.props
+    if (isQuiet(call)) return <Box />
+    const state = outcomeOf(call)
+    const row: Row = rowOf(call, await cwdOf($))
+    const focus = row.focus
 
     return (
       <Box>
-        <Text dimColor={!e.props.isErrored} color={e.props.isErrored ? 'red' : undefined}>
-          {glyph} {summarize(e.props.tool, input, out)}
-          {e.props.isErrored ? '  ' + clip(typeof out === 'string' ? out : '', 80) : ''}
+        <Text>
+          <Text color={GLYPH_COLOR[state]}>{GLYPH[state]} </Text>
+          <Text color={TONE_COLOR[row.tone]} bold>{row.verb}</Text>
+          {row.target ? <Text>  {row.target}</Text> : null}
+          {row.added !== undefined ? <Text color="success"> +{row.added}</Text> : null}
+          {row.removed !== undefined ? <Text color="error">/-{row.removed}</Text> : null}
+          {row.tail ? <Text color={TAIL_COLOR[state]} dimColor={!TAIL_COLOR[state]}> · {row.tail}</Text> : null}
+          {focus ? <Text> </Text> : null}
+        </Text>
+        {focus ? (
+          <Button key={`eye:${e.props.tool_use_id}`} plain label={EYE} dimColor onPress={() => void $.process.run(diffFocusArgv(focus)).catch(() => undefined)} />
+        ) : null}
+      </Box>
+    )
+  })
+
+  // The row already names the error, so the result block stays hidden too.
+  on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
+    if (e.props.isExpanded) return next(e)
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
+
+  // A folded run of reads and searches names what it touched, not only how many.
+  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
+    if (e.props.isExpanded || e.props.isCallsOnly !== true || e.props.calls.length === 0) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    const state = groupOutcome(e.props.calls)
+
+    return (
+      <Box>
+        <Text>
+          <Text color={GLYPH_COLOR[state]}>{GLYPH[state]}</Text>
+          {groupParts(e.props.calls).map((p, i) => (
+            <Text key={String(i)}>
+              {i > 0 ? <Text dimColor> ·</Text> : null}
+              <Text color={TONE_COLOR[p.tone]} bold> {p.verb}</Text>
+              {p.targets ? <Text> {p.targets}</Text> : null}
+            </Text>
+          ))}
         </Text>
       </Box>
     )
   })
 
-  on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
-    if (e.props.isExpanded || e.props.isErrored) return next(e)
-    const { Box } = $.ui.resolve(e)
-    return <Box />
-  })
-
-  // The Outcome line shows in the band, so the reply drops it.
-  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
-    if (typeof e.props.text !== 'string' || !OUTCOME_RE.test(e.props.text)) return next(e)
-    const text = e.props.text.replace(OUTCOME_RE, '').trim()
-    if (text) return next({ ...e, props: { ...e.props, text } })
-    const { Box } = $.ui.resolve(e)
-    return <Box />
-  })
-
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const goal = await read($, outcome)
-    const changed = await read($, files)
-    const plan = await read($, todos)
-    if (!goal && changed.length === 0 && plan.length === 0) return next(e)
-
-    const { Box, Button, Text } = $.ui.resolve(e)
-    const p = progress(plan)
-    const shown = changed.slice(-MAX_FILES)
-    const upcoming = plan.filter(t => t.status === 'pending').slice(0, MAX_UPCOMING)
+  // The closing line says what the turn did, not only how long it took.
+  on('ui.render', { component: 'TurnDuration' }, async ($, e, next) => {
+    if (e.props.isExpanded || e.props.waitingFor) return next(e)
+    const summary = (await read($, turns)).findLast(t => t.durationMs === e.props.durationMs)
+    if (!summary) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    const PART_COLOR: Record<TurnPart['kind'], string | undefined> = {
+      duration: undefined,
+      tools: 'suggestion',
+      failed: 'error',
+      files: 'claude',
+      git: 'merged',
+    }
 
     return (
-      <Box flexDirection="column">
-        {goal && <Text bold>{goal}</Text>}
-        {changed.length > shown.length && (
-          <Text dimColor>  … {changed.length - shown.length} earlier</Text>
-        )}
-        {shown.map(f => (
-          <Button key={f.path} label={'- ' + fileLine(f)} onPress={() => void $.process.run(diffFocusArgv(f.path)).catch(() => undefined)} />
-        ))}
-        {p.total > 0 && p.done < p.total && (
-          <Text dimColor>
-            Plan {p.done}/{p.total}
-            {p.current ? ' · ' + p.current.activeForm : ''}
-            {upcoming.length ? ' · next: ' + upcoming.map(t => t.content).join(' → ') : ''}
-          </Text>
-        )}
+      <Box>
+        <Text>
+          {turnParts(e.props.word, summary).map((p, i) => (
+            <Text key={String(i)}>
+              {i > 0 ? <Text dimColor> · </Text> : null}
+              <Text color={PART_COLOR[p.kind]} dimColor={!PART_COLOR[p.kind]}>{p.text}</Text>
+            </Text>
+          ))}
+        </Text>
+      </Box>
+    )
+  })
+
+  // While a plan runs, the spinner names the step in progress, not a random word.
+  on('ui.render', { component: 'Spinner' }, async ($, e, next) => {
+    const current = (await read($, todos)).find(t => t.status === 'in_progress')
+    if (!current || e.props.message !== null) return next(e)
+    return next({ ...e, props: { ...e.props, word: clip(current.activeForm, 60) } })
+  })
+
+  // A diff pasted in a reply folds to one line. When it names a file changed in this request, 👁
+  // jumps the diff column there, which shows the real diff.
+  on('ui.render', { component: 'CodeBlock' }, async ($, e, next) => {
+    if (!e.props.isClosed || !isDiffFence(e.props.language, e.props.source)) return next(e)
+    const diff = parseFenceDiff(e.props.source)
+    const target = changedIn(diff, await read($, files))[0]
+    const { Box, Button, Text } = $.ui.resolve(e)
+
+    return (
+      <Box>
+        <Text>
+          <Text color="claude" bold>Diff</Text>
+          <Text>  {fenceLine(diff).names}</Text>
+          <Text color="success"> +{diff.added}</Text>
+          <Text color="error">/-{diff.removed}</Text>
+          <Text dimColor>{target ? ' ' : ' · folded, /copy for the text'}</Text>
+        </Text>
+        {target ? (
+          <Button key={`eye:${target.path}`} plain label={EYE} dimColor onPress={() => void $.process.run(diffFocusArgv(target.path)).catch(() => undefined)} />
+        ) : null}
       </Box>
     )
   })
