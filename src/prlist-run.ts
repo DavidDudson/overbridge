@@ -6,7 +6,7 @@ import { spinner } from "./anim";
 import { serverRefreshPrList } from "./server-client";
 import { mentionScanError, silencedSet, spawnMentionRefresh, toggleMessage } from "./silence-refresh";
 import { prsView } from "./prs-view";
-import { ACTION_KEY, actionsOf, PrAction } from "./pr-stage";
+import { ACTION_KEY, actionsOf, PrAction, WATCH_KEY } from "./pr-stage";
 import { DEFAULT_REVIEWS_SORT, reviewsView } from "./reviews-view";
 import { sortPrRows } from "./pr-sort";
 import { nextSort, type SortMode } from "./sort-mode";
@@ -18,7 +18,8 @@ import { postHeld, realGh } from "./review-post";
 import { reviewDismiss } from "./review-run";
 import { decorated, forgetDecorations, reviewWsFor } from "./review-rows";
 import { type State, tryReadState } from "./state";
-import { WATCH_KEY, type WatchMark, watchMarks } from "./watch";
+import { type WatchMark, watchMarks } from "./watch";
+import { loadRootLayers } from "./project-config";
 import { errorMessage } from "./util";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
 
@@ -44,16 +45,16 @@ async function selfInChild(args: readonly string[]): Promise<{ ok: boolean; mess
   return { ok: code === 0, message: first ?? `${args.join(" ")} exited with code ${code}` };
 }
 
-/** What a watch key does to `row`: the `overbridge watch` arguments to run and the word to show meanwhile, or a message. */
-export function watchKeyStep(key: string, row: PrRow | undefined, mark: WatchMark | undefined): { args: string[]; word: string } | { message: string } | undefined {
+/** What a watch key does to `row`: the `overbridge watch` arguments to run and the progress to show meanwhile, or a message. */
+export function watchKeyStep(key: string, row: PrRow | undefined, mark: WatchMark | undefined): { args: string[]; progress: string } | { message: string } | undefined {
   if (!row || row.merged || (key !== WATCH_KEY.toggle && key !== WATCH_KEY.wake)) return undefined;
   const ref = `${row.repo}#${row.number}`;
 
-  if (key === WATCH_KEY.toggle) return { args: ["watch", "toggle", ref], word: "toggling watch on" };
+  if (key === WATCH_KEY.toggle) return { args: ["watch", "toggle", ref], progress: "toggling watch on" };
 
   if (!mark) return { message: `${ref} is not watched, so it has no workspace to wake` };
 
-  return { args: ["watch", "wake", ref], word: "waking the workspace of" };
+  return { args: ["watch", "wake", ref], progress: "waking the workspace of" };
 }
 
 /** The watch part of the view: watched rows by URL and when the watch last ran. */
@@ -186,6 +187,17 @@ export async function prListPane(kind: PrListKind) {
   let message = cache.error ? `error: ${cache.error}` : "";
   let busy = false;
   let startedAt = 0;
+  // with the watch off, its old entries are not shown, so W cannot act on them
+  const watchOn = kind === "prs" && loadRootLayers().watch.enabled;
+  /** The watch entries and last tick, re-read on the slow tick and after a watch key; a state it cannot read shows nothing watched. */
+  let watchFacts: Pick<State, "watching" | "watchAt"> = {};
+
+  const readWatchFacts = () => {
+    const { state } = tryReadState();
+    watchFacts = watchOn ? { watching: state.watching, watchAt: state.watchAt } : {};
+  };
+
+  readWatchFacts();
 
   const draw = () => {
     const height = process.stdout.rows ?? 24;
@@ -211,19 +223,9 @@ export async function prListPane(kind: PrListKind) {
 
     const ui: ViewState = { selected, offset, height, width, message: busy ? `${spinner(Date.now())} ${message}` : message, now: Date.now(), sort, silenced: silencedSet(rows) };
 
-    if (kind === "prs") ui.watch = watchViewOf(watchFacts, rows);
+    if (watchOn) ui.watch = watchViewOf(watchFacts, rows);
     process.stdout.write(frame(view.render(rows, ui), height, width));
   };
-
-  /** The watch entries and last tick, re-read on the slow tick and after a watch key; a state it cannot read shows nothing watched. */
-  let watchFacts: Pick<State, "watching" | "watchAt"> = {};
-
-  const readWatchFacts = () => {
-    const { state } = tryReadState();
-    watchFacts = { watching: state.watching, watchAt: state.watchAt };
-  };
-
-  readWatchFacts();
 
   /** Replace the rows; the cursor stays on the same PR when the new order moves it. */
   const installCache = (next: typeof cache) => {
@@ -240,40 +242,32 @@ export async function prListPane(kind: PrListKind) {
   /** An action waiting for y/enter: a merge cannot be undone, so it asks first. */
   let confirming: Pending;
 
-  const act = (action: PrAction, row: PrRow) => {
+  /** Run `run` in a child while the footer shows `progress`, then show its message and run `after`. */
+  const runChild = (progress: string, row: PrRow, run: () => Promise<{ ok: boolean; message: string }>, after: () => void) => {
     if (busy) return;
     busy = true;
-    message = `${ACTION_KEY[action].word} ${row.repo}#${row.number}…`;
+    message = `${progress} ${row.repo}#${row.number}…`;
     draw();
-    void actInChild(action, row)
+    void run()
       .catch((e: Error) => ({ ok: false, message: e.message }))
       .then((result) => {
         busy = false;
         note = result.ok ? result.message : `error: ${result.message}`;
         message = note;
         draw();
-
-        // the change shows up in the list only after a full read
-        refresh(true);
+        after();
       });
   };
 
-  /** Run a watch key's `overbridge watch` command; a wake can recreate the workspace, so it runs in a child. */
-  const watchAct = (args: string[], word: string, row: PrRow) => {
-    if (busy) return;
-    busy = true;
-    message = `${word} ${row.repo}#${row.number}…`;
-    draw();
-    void selfInChild(args)
-      .catch((e: Error) => ({ ok: false, message: e.message }))
-      .then((result) => {
-        busy = false;
-        note = result.ok ? result.message : `error: ${result.message}`;
-        message = note;
-        readWatchFacts();
-        draw();
-      });
-  };
+  // the change shows up in the list only after a full read
+  const act = (action: PrAction, row: PrRow) => runChild(ACTION_KEY[action].word, row, () => actInChild(action, row), () => refresh(true));
+
+  // a wake can recreate the workspace, so it runs in a child too
+  const watchAct = (args: string[], progress: string, row: PrRow) =>
+    runChild(progress, row, () => selfInChild(args), () => {
+      readWatchFacts();
+      draw();
+    });
 
   const refresh = (force = false) => {
     // a refresh redraws the footer, which would wipe the merge prompt the next key answers
@@ -416,11 +410,11 @@ export async function prListPane(kind: PrListKind) {
         continue;
       }
 
-      const watchStep = kind === "prs" && !step?.pending ? watchKeyStep(input.key, chosen, chosen ? watchViewOf(watchFacts, [chosen]).marks.get(chosen.url) : undefined) : undefined;
+      const watchStep = watchOn && !step?.pending ? watchKeyStep(input.key, chosen, chosen ? watchViewOf(watchFacts, [chosen]).marks.get(chosen.url) : undefined) : undefined;
 
       if (watchStep && chosen) {
         if ("message" in watchStep) message = watchStep.message;
-        else watchAct(watchStep.args, watchStep.word, chosen);
+        else watchAct(watchStep.args, watchStep.progress, chosen);
         continue;
       }
 

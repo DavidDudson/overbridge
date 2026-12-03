@@ -1,10 +1,10 @@
 import { alternate } from "./anim";
 import { Action, Keyset, legendOf } from "./keys";
-import { ACTION_KEY, actionsOf, needsMe, nextOf, sectionsOf, Stage, STAGE_LOOK, stageOf } from "./pr-stage";
+import { ACTION_KEY, actionsOf, needsMe, WATCH_KEY, nextOf, sectionsOf, Stage, STAGE_LOOK, stageOf } from "./pr-stage";
 import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
 import { silencedTitle } from "./silence";
 import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";
-import { WATCH_KEY, WatchMark } from "./watch";
+import { WatchMark } from "./watch";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse, textWidth } from "./term";
 
 /** How one PR list draws itself. `order` is the rows in cursor order, which is how the pane indexes them. */
@@ -104,11 +104,18 @@ export function legendFor(row: PrRow | undefined, mark?: WatchMark): string {
   return [...keys, LEGEND].join("   ");
 }
 
+function checkedLabel(checkedAt: number | undefined, now: number): string {
+  if (checkedAt === undefined) return "";
+
+  if (now - checkedAt < 60_000) return "checked just now";
+
+  return `checked ${age(new Date(checkedAt).toISOString(), now)} ago`;
+}
+
 /** The bottom border's watch part: how many PRs are watched and when the watch tick last ran. */
 export function watchSummary(watch: ViewState["watch"], now: number): string[] {
   const watching = [...(watch?.marks.values() ?? [])].filter((m) => m === WatchMark.Watching).length;
-  const sinceMs = watch?.checkedAt === undefined ? undefined : now - watch.checkedAt;
-  const checked = sinceMs === undefined ? "" : sinceMs < 60_000 ? "checked just now" : `checked ${age(new Date(watch!.checkedAt!).toISOString(), now)} ago`;
+  const checked = checkedLabel(watch?.checkedAt, now);
 
   if (!watching && !checked) return [];
 

@@ -142,6 +142,8 @@ describe("bash", () => {
     'overbridge relaunch ws1 "--env" A=1',
     "overbridge relaunch ws1 '--' --dangerously-skip-permissions",
     "overbridge spinup -p 2",
+    "overbridge watch wake o/r#1",
+    "cd app && ws watch toggle o/r#1",
     "printf 'xyq' | overbridge checks",
     "overbridge config set guard.deny '[]'",
     "overbridge mods install https://example.test/x.git",

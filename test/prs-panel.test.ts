@@ -276,8 +276,8 @@ describe("watching", () => {
   });
 
   test("w toggles any open row; W wakes only a watched one", () => {
-    expect(watchKeyStep("w", watched, undefined)).toEqual({ args: ["watch", "toggle", "o/r#1"], word: "toggling watch on" });
-    expect(watchKeyStep("W", watched, WatchMark.Watching)).toEqual({ args: ["watch", "wake", "o/r#1"], word: "waking the workspace of" });
+    expect(watchKeyStep("w", watched, undefined)).toEqual({ args: ["watch", "toggle", "o/r#1"], progress: "toggling watch on" });
+    expect(watchKeyStep("W", watched, WatchMark.Watching)).toEqual({ args: ["watch", "wake", "o/r#1"], progress: "waking the workspace of" });
     expect(watchKeyStep("W", watched, undefined)).toEqual({ message: "o/r#1 is not watched, so it has no workspace to wake" });
     expect(watchKeyStep("W", row({ merged: true }), WatchMark.Watching)).toBeUndefined();
     expect(watchKeyStep("x", watched, WatchMark.Watching)).toBeUndefined();

@@ -3,7 +3,8 @@ import { readPrList } from "./prlist-data";
 import { readState, withState } from "./state";
 import { OverbridgeError } from "./util";
 import { toggleWatch, unwatch } from "./watch";
-import { defaultWatchDeps, runWatchTick, wakeWatched } from "./watch-run";
+import { loadRootLayers } from "./project-config";
+import { defaultWatchDeps, openPrRow, releaseWatchLock, runWatchTick, takeWatchLock, wakeWatched } from "./watch-run";
 
 const USAGE = "usage: overbridge watch [ls|tick|rm <owner/repo#number>|toggle <owner/repo#number>|wake <owner/repo#number>]";
 
@@ -30,6 +31,33 @@ export function watchList(): string {
   });
 
   return rows.length ? rows.join("\n") : "no watched PRs";
+}
+
+/** `overbridge watch wake`: the PR must be open on the @prs list, the watch on, and no tick running, so a task is never sent twice. */
+function wake(ref: string): string {
+  const { repo, number } = refOf(ref);
+
+  if (!loadRootLayers().watch.enabled) {
+    throw new OverbridgeError("the watch is off (watch.enabled: false in the root config.yml)");
+  }
+
+  const row = openPrRow(readPrList("prs").rows, repo, number);
+
+  if (!row) {
+    throw new OverbridgeError(`${ref} is not open on the @prs list; refresh it with r first`);
+  }
+
+  if (!takeWatchLock(process.pid)) {
+    throw new OverbridgeError("a watch tick is running; wake it again in a minute");
+  }
+
+  try {
+    return wakeWatched(defaultWatchDeps(), repo, number, row);
+  } catch (e) {
+    throw new OverbridgeError(e instanceof Error ? e.message : String(e));
+  } finally {
+    releaseWatchLock(process.pid);
+  }
 }
 
 /** `overbridge watch`: list watched PRs, run one tick, or stop watching one. */
@@ -70,14 +98,7 @@ export async function watchCommand(args: string[]): Promise<void> {
   }
 
   if (sub === "wake" && rest.length === 1) {
-    const { repo, number } = refOf(rest[0]!);
-    const row = readPrList("prs").rows.find((r) => r.repo.toLowerCase() === repo.toLowerCase() && r.number === number);
-
-    try {
-      return console.log(wakeWatched(defaultWatchDeps(), repo, number, row));
-    } catch (e) {
-      throw new OverbridgeError(e instanceof Error ? e.message : String(e));
-    }
+    return console.log(wake(rest[0]!));
   }
 
   throw new OverbridgeError(USAGE);

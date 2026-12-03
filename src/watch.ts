@@ -13,18 +13,19 @@ export const WatchMark = { Watching: "watching", Paused: "paused" } as const;
 
 export type WatchMark = (typeof WatchMark)[keyof typeof WatchMark];
 
-/** The @prs pane's watch keys. Pane-only, like `ACTION_KEY`, so `keys.ts` (whose keys buttons must avoid) is untouched. */
-export const WATCH_KEY = { toggle: "w", wake: "W" } as const;
-
 /** Whether the user paused `entry` from @prs: no trigger fires and its workspace is not removed while idle. */
 export const isPaused = (entry: Pick<WatchEntry, "paused">): boolean => entry.paused !== undefined;
 
-/** The `State.watching` key of `slug#pr`, matched without case, since GitHub and a remote URL may spell the owner differently. */
-export function findWatchKey(watching: Readonly<Record<string, WatchEntry>> | undefined, slug: string, pr: number): string | undefined {
+/** The one of `keys` naming `slug#pr`, matched without case, since GitHub and a remote URL may spell the owner differently. */
+export function matchWatchKey(keys: readonly string[], slug: string, pr: number): string | undefined {
   const want = watchKey(slug, pr).toLowerCase();
 
-  return Object.keys(watching ?? {}).find((k) => k.toLowerCase() === want);
+  return keys.find((k) => k.toLowerCase() === want);
 }
+
+/** The `State.watching` key of `slug#pr`. */
+export const findWatchKey = (watching: Readonly<Record<string, WatchEntry>> | undefined, slug: string, pr: number): string | undefined =>
+  matchWatchKey(Object.keys(watching ?? {}), slug, pr);
 
 /** Each watched row's mark, by URL. */
 export function watchMarks(state: Pick<State, "watching">, rows: readonly Pick<PrRow, "repo" | "number" | "url">[]): Map<string, WatchMark> {
@@ -38,10 +39,7 @@ export function watchMarks(state: Pick<State, "watching">, rows: readonly Pick<P
   );
 }
 
-/**
- * Pause or resume watching `slug#pr` in `s` at `nowIso`, or let enrollment take a PR `overbridge watch rm` opted out.
- * Returns what it did.
- */
+/** Pause or resume watching `slug#pr`, or let enrollment retake a PR `watch rm` opted out; returns what it did. */
 export function toggleWatch(s: State, slug: string, pr: number, nowIso: string): string {
   const key = findWatchKey(s.watching, slug, pr);
   const entry = key ? s.watching?.[key] : undefined;
@@ -53,8 +51,7 @@ export function toggleWatch(s: State, slug: string, pr: number, nowIso: string):
     return isPaused(entry) ? `watching ${key} again` : `paused watching ${key}`;
   }
 
-  const want = watchKey(slug, pr).toLowerCase();
-  const optedOut = (s.unwatched ?? []).find((k) => k.toLowerCase() === want);
+  const optedOut = matchWatchKey(s.unwatched ?? [], slug, pr);
 
   if (optedOut) {
     s.unwatched = (s.unwatched ?? []).filter((k) => k !== optedOut);
@@ -124,11 +121,14 @@ export function markFired(entry: WatchEntry, triggers: readonly Trigger[], nowIs
   };
 }
 
-/** The triggers a wake from @prs sends: a conflict and failed CI when the PR has them, else a pass over the review feedback. */
+/**
+ * The triggers a wake from @prs sends: a conflict and failed CI when the PR has them, else a pass over the review feedback.
+ * The head-keyed kinds need the head, so the tick knows they fired.
+ */
 export function manualTriggers(row: Partial<WatchRow>): Trigger[] {
-  const head = row.head ?? "";
-  const conflict: Trigger[] = row.mergeable === "CONFLICTING" ? [{ kind: TriggerKind.Conflict, key: head, why: "merge conflict" }] : [];
-  const ci: Trigger[] = row.ci === "failure" ? [{ kind: TriggerKind.Ci, key: head, why: "CI failed" }] : [];
+  const head = row.head;
+  const conflict: Trigger[] = head && row.mergeable === "CONFLICTING" ? [{ kind: TriggerKind.Conflict, key: head, why: "merge conflict" }] : [];
+  const ci: Trigger[] = head && row.ci === "failure" ? [{ kind: TriggerKind.Ci, key: head, why: "CI failed" }] : [];
   const found = [...conflict, ...ci];
 
   return found.length ? found : [{ kind: TriggerKind.Feedback, key: "", why: "woken from @prs" }];
