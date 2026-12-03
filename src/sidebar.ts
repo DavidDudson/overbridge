@@ -10,7 +10,8 @@ import { DiffSeed, ensureAgentPane, seedDiffPane } from "./agent-keep";
 import { iceboxHint } from "./icebox-suggest";
 import { type SidebarLayout, sidebarLayout } from "./config";
 import { prHealthInput, timeTint, titleTone } from "./card-look";
-import { type CardView, cardPlan, detailRows, isExpanded, promptWithHint, viewFor } from "./sidebar-card";
+import { type CardView, cardPlan, detailRows, isExpanded, promptWithHint, toggledLayout, viewFor } from "./sidebar-card";
+import { readLayoutChoice, writeLayoutChoice } from "./sidebar-layout-choice";
 import { recentToolCalls } from "./history-tail";
 import { createReaper, type ReapResult } from "./auto-remove";
 import { requireWs } from "./commands";
@@ -54,7 +55,10 @@ export const PERF_KEY = "p";
 export const PERF_TAB = "@perf";
 
 /** Opens the artifacts viewer over this tab (`overbridge artifacts viewer`). */
-export const ARTIFACTS_KEY = "v";
+export const ARTIFACTS_KEY = "A";
+
+/** Flips the Workspaces cards between compact (one row each) and wide, for every sidebar. */
+export const LAYOUT_KEY = keyOf(Action.View);
 
 /** Ices this sidebar's workspace (`overbridge icebox`); the @frozen tab thaws it. */
 export const FREEZE_KEY = keyOf(Action.Freeze);
@@ -662,12 +666,15 @@ function titleRows(e: Entry, index: number, inner: number, maxRows = MAX_TITLE_R
 /** The expanded card never clips its title. */
 const EXPANDED_TITLE_ROWS = Number.POSITIVE_INFINITY;
 
-/** Screen rows one entry takes: its wrapped title, a status line, its stack lines and receipt (a compact card drops the last two). */
+/** The view `e` is drawn with: compact applies to the Workspaces frame only, so orchestration cards stay whole. */
+const viewOf = (e: Entry, view: CardView): CardView => (e.section === Section.Orchestration ? { ...view, compact: false } : view);
+
+/** Screen rows one entry takes: its wrapped title, a status line, its stack lines and receipt (a compact card is one row). */
 export const entryHeight = (e: Entry, index: number, inner: number, view: CardView = {}) => {
   if (isExpanded(e, view)) return expandedLines(e, index, false, inner, view).length;
-  const plan = cardPlan(e, view);
+  const plan = cardPlan(viewOf(e, view));
 
-  return titleRows(e, index, inner).length + (plan.status ? 1 : 0) + (plan.stacks ? (e.stacks?.length ?? 0) + (e.receipt ? 1 : 0) : 0);
+  return titleRows(e, index, inner, plan.titleRows).length + (plan.status ? 1 : 0) + (plan.stacks ? (e.stacks?.length ?? 0) + (e.receipt ? 1 : 0) : 0);
 };
 
 /** The entry fields that decide a lane. */
@@ -798,8 +805,8 @@ function toneRows(rows: string[], e: Entry): string[] {
 /** The rows of one entry, each `inner` columns wide: the current one inverse, others with a coloured status line; `view` can make it compact or the expanded card. */
 export function entryLines(e: Entry, index: number, selected: boolean, inner: number, view: CardView = {}): string[] {
   if (isExpanded(e, view)) return expandedLines(e, index, selected, inner, view);
-  const plan = cardPlan(e, view);
-  const titles = titleRows(e, index, inner).map((l) => fit(l, inner));
+  const plan = cardPlan(viewOf(e, view));
+  const titles = titleRows(e, index, inner, plan.titleRows).map((l) => fit(l, inner));
   const indent = statusIndent(e);
   const status = e.badge ? { text: badgeText(e.badge, Math.max(1, inner - textWidth(indent))), color: badgeColor(e.badge) } : statusFor(e);
   const sub = statusRow(`${indent}${status?.text ?? ""}`, edgeFor(e), inner);
@@ -1443,7 +1450,7 @@ export async function sidebar(wsOpt?: string) {
     try {
       const list = animate(last.list, Date.now(), motion);
       const current = Math.max(0, list.findIndex((e) => e.tab === self));
-      view = { ...viewFor(layoutSetting, width, expanded ? self : undefined, recentToolCalls), sort: sortMode };
+      view = { ...viewFor(readLayoutChoice() ?? layoutSetting, width, expanded ? self : undefined, recentToolCalls), sort: sortMode };
       const heights = entryHeights(list, width, view);
       const pinned = pinnedCount(list);
       const workspaceHeights = heights.slice(pinned);
@@ -1613,6 +1620,13 @@ export async function sidebar(wsOpt?: string) {
             hold("");
             sortMode = nextSort(sortMode);
             last = { ...last, list: sortEntries(last.list, sortMode) };
+
+            return;
+          }
+
+          if (input.kind === "key" && input.key === LAYOUT_KEY) {
+            hold("");
+            writeLayoutChoice(toggledLayout(readLayoutChoice() ?? layoutSetting, size().width));
 
             return;
           }

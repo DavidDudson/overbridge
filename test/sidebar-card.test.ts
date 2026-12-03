@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { sidebarLayout } from "../src/config";
 import { reposFile } from "../src/paths";
 import { type Entry, EMPTY_PROMPT, prsOf, entryHeight, entryHeights, entryLines, FooterKind, renderSidebar, Section } from "../src/sidebar";
-import { COMPACT_BELOW, type CardView, detailRows, isCompact, needsAttention, promptWithHint, viewFor } from "../src/sidebar-card";
+import { COMPACT_BELOW, type CardView, detailRows, isCompact, promptWithHint, toggledLayout, viewFor } from "../src/sidebar-card";
+import { layoutChoiceFile, readLayoutChoice, writeLayoutChoice } from "../src/sidebar-layout-choice";
 import { parseToolCalls, recentToolCalls } from "../src/history-tail";
 import type { Limits } from "../src/limits";
 import { textWidth } from "../src/term";
@@ -44,19 +45,39 @@ describe("layout", () => {
     expect(() => sidebarLayout()).toThrow("sidebar.layout");
   });
 
-  test("a compact card drops the stack lines and the status row", () => {
-    const wide = entryLines(stacked, 0, false, 30);
-    const compact = entryLines(stacked, 0, false, 30, { compact: true });
-    expect(wide.length - compact.length).toBe(2);
-    expect(plain(compact.join("\n"))).not.toContain("stack");
-    expect(plain(compact.join("\n"))).not.toContain("working");
-    expect(entryHeight(stacked, 0, 30, { compact: true })).toBe(compact.length);
+  test("a compact card is one row: its title clipped, no status or stack lines", () => {
+    const compact = entryLines(stacked, 0, false, 20, { compact: true });
+    expect(compact).toHaveLength(1);
+    expect(entryLines(stacked, 0, false, 20).length).toBeGreaterThan(1);
+    expect(plain(compact[0]!)).toContain("12 Add");
+    expect(textWidth(plain(compact[0]!))).toBe(20);
+    expect(entryHeight(stacked, 0, 20, { compact: true })).toBe(1);
   });
 
-  test("a compact card keeps its status row when something needs attention", () => {
-    const blocked = entry("b", { blocked: "merged-unsaved" });
-    expect(plain(entryLines(blocked, 0, false, 30, { compact: true }).join("\n"))).toContain("merged · unsaved work");
-    expect(entryHeight(blocked, 0, 30, { compact: true })).toBe(2);
+  test.each([{ fault: "x" }, { error: "x" }, { blocked: "merged-unsaved" }, { unsaved: true }] as const)("a compact card with a problem is still one row: %o", (over) => {
+    expect(entryHeight(entry("b", over), 0, 30, { compact: true })).toBe(1);
+  });
+
+  test("orchestration cards stay whole when compact", () => {
+    const root = entry("@root", { section: Section.Orchestration, state: "busy" });
+    expect(entryHeight(root, 0, 30, { compact: true })).toBe(entryHeight(root, 0, 30));
+  });
+
+  test("the view key flips whatever draws now", () => {
+    expect(toggledLayout("auto", COMPACT_BELOW - 1)).toBe("wide");
+    expect(toggledLayout("auto", COMPACT_BELOW)).toBe("compact");
+    expect(toggledLayout("compact", 200)).toBe("wide");
+    expect(toggledLayout("wide", 12)).toBe("compact");
+  });
+
+  test("the chosen layout is shared through a file; anything else in it is ignored", () => {
+    expect(readLayoutChoice()).toBeUndefined();
+    writeLayoutChoice("compact");
+    expect(readLayoutChoice()).toBe("compact");
+    writeLayoutChoice("wide");
+    expect(readLayoutChoice()).toBe("wide");
+    writeFileSync(layoutChoiceFile(), "tiny\n");
+    expect(readLayoutChoice()).toBeUndefined();
   });
 });
 
@@ -91,14 +112,7 @@ describe("expanded card", () => {
   });
 });
 
-describe("attention and prompt hints", () => {
-  test.each(["fault", "error", "blocked", "unsaved"] as const)("a card with %s keeps its status row when compact", (flag) => {
-    const over: Partial<Entry> = flag === "fault" ? { fault: "x" } : flag === "error" ? { error: "x" } : flag === "blocked" ? { blocked: "merged-unsaved" } : { unsaved: true };
-    const e = entry("a", over);
-    expect(needsAttention(e)).toBe(true);
-    expect(entryHeight(e, 0, 30, { compact: true })).toBe(2);
-  });
-
+describe("prompt hints", () => {
   test("the prompt row gets a key hint only when it fits", () => {
     expect(plain(promptWithHint("new ws: █", 40)!)).toContain("esc cancel");
     expect(textWidth(plain(promptWithHint("new ws: █", 40)!))).toBe(40);

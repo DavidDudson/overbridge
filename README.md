@@ -1123,7 +1123,7 @@ documented in [docs/stats-export.md](docs/stats-export.md); within a version it 
 - `overbridge artifacts ls [--ws name | --all] [--kind k] [--json]`: id, age, kind, source and title, newest first (the current workspace by default).
 - `overbridge artifacts view <id> [--raw]`: the artifact rendered for the terminal; `<ws>:<id>` reaches another workspace's.
 - `overbridge artifacts add --kind pr-body|test-plan|plan|scratch [--title t] [file|-]`: register content that has no file of its own (the `ship-pr` skill registers each PR body). A title with no heading in the text is added as one.
-- `overbridge artifacts viewer [--ws name | --all]`: the overlay a sidebar's `v` opens: a list on the left, the chosen artifact rendered on the right. `j/k`, space/`b` and the wheel scroll, `n/p` pick another, `w` flips between this workspace and all of them, `r` refreshes, `q` closes. On an orchestration tab `v` opens it over every workspace.
+- `overbridge artifacts viewer [--ws name | --all]`: the overlay a sidebar's `A` opens: a list on the left, the chosen artifact rendered on the right. `j/k`, space/`b` and the wheel scroll, `n/p` pick another, `w` flips between this workspace and all of them, `r` refreshes, `q` closes. On an orchestration tab `A` opens it over every workspace.
 
 ### Tab sidebar
 
@@ -1319,8 +1319,12 @@ sidebar's existing redraw rate (once a second on the focused tab, slower on hidd
 frames that changed. `off` keeps the glyph still. The setting is read when the pane starts; a bad value shows in the footer
 and the glyph stays still.
 
-A narrow pane (under 36 columns) under `auto`, or `layout = "compact"`, draws compact cards: no stack lines and no
-status row (a card that needs attention, such as a failed cleanup, keeps it). `wide` always draws the full card.
+A narrow pane (under 36 columns) under `auto`, or `layout = "compact"`, draws compact cards in the Workspaces frame: one
+row per workspace, its title clipped to fit, with no status row or stack lines. The title's colour still marks a card that
+waits for you or has a problem. `wide` always draws the full card. Orchestration cards are always full.
+
+`v` flips the Workspaces cards between compact and wide in every tab's sidebar. The choice is kept in
+`<meta>/sidebar-layout` and wins over `layout` until you press `v` again.
 
 Space expands this tab's card: the whole title, its PR numbers, the CI state and the last three tool calls (read from
 the end of the history file, only while expanded). Space again collapses it.
