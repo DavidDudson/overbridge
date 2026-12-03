@@ -1,9 +1,10 @@
 import { alternate } from "./anim";
 import { Action, Keyset, legendOf } from "./keys";
-import { ACTION_KEY, actionsOf, needsMe, nextOf, sectionsOf, Stage, STAGE_LOOK, stageOf } from "./pr-stage";
+import { ACTION_KEY, actionsOf, needsMe, WATCH_KEY, nextOf, sectionsOf, Stage, STAGE_LOOK, stageOf } from "./pr-stage";
 import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
 import { silencedTitle } from "./silence";
 import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";
+import { WatchMark } from "./watch";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse, textWidth } from "./term";
 
 /** How one PR list draws itself. `order` is the rows in cursor order, which is how the pane indexes them. */
@@ -78,18 +79,55 @@ export function botIcon(bots: readonly ReviewerStatus[] | undefined, name: Revie
   return b ? REVIEWER_LOOK[b.state].icon : "·";
 }
 
+/** A watched row's glyph: an eye while triggers fire, a sleep sign while paused. */
+export function watchIcon(mark: WatchMark | undefined): string {
+  if (mark === WatchMark.Watching) return "👁";
+
+  if (mark === WatchMark.Paused) return "💤";
+
+  return "";
+}
+
+/** The watch keys a row offers: wake and pause on a watched PR, resume on a paused one. */
+function watchLegend(mark: WatchMark | undefined): string[] {
+  if (mark === WatchMark.Watching) return [`${WATCH_KEY.wake} wake`, `${WATCH_KEY.toggle} pause watch`];
+
+  if (mark === WatchMark.Paused) return [`${WATCH_KEY.wake} wake`, `${WATCH_KEY.toggle} resume watch`];
+
+  return [];
+}
+
 /** The footer legend: the keys that act on the selected row first, then the movement keys. */
-export function legendFor(row: PrRow | undefined): string {
-  const keys = row && !row.merged ? actionsOf(row).map((a) => `${ACTION_KEY[a].key} ${ACTION_KEY[a].word}`) : [];
+export function legendFor(row: PrRow | undefined, mark?: WatchMark): string {
+  const keys = row && !row.merged ? [...actionsOf(row).map((a) => `${ACTION_KEY[a].key} ${ACTION_KEY[a].word}`), ...watchLegend(mark)] : [];
 
   return [...keys, LEGEND].join("   ");
 }
 
+function checkedLabel(checkedAt: number | undefined, now: number): string {
+  if (checkedAt === undefined) return "";
+
+  if (now - checkedAt < 60_000) return "checked just now";
+
+  return `checked ${age(new Date(checkedAt).toISOString(), now)} ago`;
+}
+
+/** The bottom border's watch part: how many PRs are watched and when the watch tick last ran. */
+export function watchSummary(watch: ViewState["watch"], now: number): string[] {
+  const watching = [...(watch?.marks.values() ?? [])].filter((m) => m === WatchMark.Watching).length;
+  const checked = checkedLabel(watch?.checkedAt, now);
+
+  if (!watching && !checked) return [];
+
+  return [[`👁 ${watching}`, checked].filter(Boolean).join(" ")];
+}
+
 /** The My PRs panel as screen rows: PRs in sections by stage, each with what to do next. Pure, so it is snapshot-tested. */
-function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, silenced = new Set() }: ViewState): string[] {
+function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, silenced = new Set(), watch }: ViewState): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - CHROME);
-  const head = `${cell("repo", 20)} ${cell("#", 5)} ${cell("cop", 3)} ${cell("rab", 3)} ${cell("age", 4)} ${cell("next", NEXT_WIDTH)} title`;
+  const markOf = (r: PrRow | undefined) => (r ? watch?.marks.get(r.url) : undefined);
+  const head = `${cell("repo", 20)} ${cell("#", 5)} ${cell("", 2)} ${cell("cop", 3)} ${cell("rab", 3)} ${cell("age", 4)} ${cell("next", NEXT_WIDTH)} title`;
   const out: string[] = [boxTop("My PRs", width), boxRow(dim(fit(head, inner)))];
   const visible = linesOf(rows).slice(offset, offset + body);
 
@@ -109,7 +147,7 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
     const nextCell = cell(nextOf(r), NEXT_WIDTH);
 
     // widths are measured on plain text, so the colour goes on after each cell is fitted
-    const before = [cell(r.repo.slice(0, 20), 20), cell(String(r.number), 5), cell(botIcon(r.bots, "Copilot"), 3), cell(botIcon(r.bots, "CodeRabbit"), 3), cell(age(r.updatedAt, now), 4)].join(" ");
+    const before = [cell(r.repo.slice(0, 20), 20), cell(String(r.number), 5), cell(watchIcon(markOf(r)), 2), cell(botIcon(r.bots, "Copilot"), 3), cell(botIcon(r.bots, "CodeRabbit"), 3), cell(age(r.updatedAt, now), 4)].join(" ");
     const titleWidth = Math.max(0, inner - textWidth(before) - NEXT_WIDTH - 2);
     const title = fit(silencedTitle(r.title, silenced.has(r.url)), titleWidth);
     const draw = (nextText: string) => `${before} ${nextText} ${title}`;
@@ -121,11 +159,11 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
   }
 
   for (let i = visible.length; i < body; i++) out.push(boxRow(rows.length === 0 && i === 0 ? dim(fit(EMPTY, inner)) : fit("", inner)));
-  out.push(boxRow(message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legendFor(rows[selected]), inner))));
+  out.push(boxRow(message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legendFor(rows[selected], markOf(rows[selected])), inner))));
   const open = rows.filter((r) => !r.merged);
   const conflicts = open.filter(isConflict).length;
   const mine = open.filter(needsMe).length;
-  const parts = [`${open.length} open`, ...(mine > 0 ? [`${mine} need you`] : []), ...(conflicts > 0 ? [`${conflicts} conflicting`] : [])];
+  const parts = [`${open.length} open`, ...(mine > 0 ? [`${mine} need you`] : []), ...(conflicts > 0 ? [`${conflicts} conflicting`] : []), ...watchSummary(watch, now)];
 
   out.push(boxBottom(width, parts.join(" · "), conflicts > 0 ? "red" : "yellow"));
 

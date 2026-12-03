@@ -1,9 +1,22 @@
+import { parseRef } from "./pr-panel-actions";
+import { readPrList } from "./prlist-data";
 import { readState, withState } from "./state";
 import { OverbridgeError } from "./util";
-import { unwatch } from "./watch";
-import { runWatchTick } from "./watch-run";
+import { toggleWatch, unwatch } from "./watch";
+import { loadRootLayers } from "./project-config";
+import { defaultWatchDeps, openPrRow, releaseWatchLock, runWatchTick, takeWatchLock, wakeWatched } from "./watch-run";
 
-const USAGE = "usage: overbridge watch [ls|tick|rm <owner/repo#number>]";
+const USAGE = "usage: overbridge watch [ls|tick|rm <owner/repo#number>|toggle <owner/repo#number>|wake <owner/repo#number>]";
+
+const refOf = (ref: string): { repo: string; number: number } => {
+  const parsed = parseRef(ref);
+
+  if (!parsed) {
+    throw new OverbridgeError(`not a PR reference: ${ref}; pass owner/repo#number`);
+  }
+
+  return parsed;
+};
 
 /** One line per watched PR: key, workspace (and whether it is live), and the last trigger. */
 export function watchList(): string {
@@ -12,11 +25,39 @@ export function watchList(): string {
   const rows = Object.entries(state.watching ?? {}).map(([key, e]) => {
     const live = state.workspaces[e.ws] ? "live" : "removed";
     const fired = e.firedAt ? `  last: ${e.firedFor ?? "trigger"} at ${e.firedAt}` : "";
+    const paused = e.paused ? `  paused ${e.paused}` : "";
 
-    return `${key}  ${e.ws} (${live}) ${e.branch}  noticed ${e.noticedAt}${fired}`;
+    return `${key}  ${e.ws} (${live}) ${e.branch}  noticed ${e.noticedAt}${fired}${paused}`;
   });
 
   return rows.length ? rows.join("\n") : "no watched PRs";
+}
+
+/** `overbridge watch wake`: the PR must be open on the @prs list, the watch on, and no tick running, so a task is never sent twice. */
+function wake(ref: string): string {
+  const { repo, number } = refOf(ref);
+
+  if (!loadRootLayers().watch.enabled) {
+    throw new OverbridgeError("the watch is off (watch.enabled: false in the root config.yml)");
+  }
+
+  const row = openPrRow(readPrList("prs").rows, repo, number);
+
+  if (!row) {
+    throw new OverbridgeError(`${ref} is not open on the @prs list; refresh it with r first`);
+  }
+
+  if (!takeWatchLock(process.pid)) {
+    throw new OverbridgeError("a watch tick is running; wake it again in a minute");
+  }
+
+  try {
+    return wakeWatched(defaultWatchDeps(), repo, number, row);
+  } catch (e) {
+    throw new OverbridgeError(e instanceof Error ? e.message : String(e));
+  } finally {
+    releaseWatchLock(process.pid);
+  }
 }
 
 /** `overbridge watch`: list watched PRs, run one tick, or stop watching one. */
@@ -48,6 +89,16 @@ export async function watchCommand(args: string[]): Promise<void> {
     if (!found) throw new OverbridgeError(`${key} is not watched; \`overbridge watch ls\` lists the watched PRs`);
 
     return console.log(`stopped watching ${key}`);
+  }
+
+  if (sub === "toggle" && rest.length === 1) {
+    const { repo, number } = refOf(rest[0]!);
+
+    return console.log(withState((s) => toggleWatch(s, repo, number, new Date().toISOString())));
+  }
+
+  if (sub === "wake" && rest.length === 1) {
+    return console.log(wake(rest[0]!));
   }
 
   throw new OverbridgeError(USAGE);

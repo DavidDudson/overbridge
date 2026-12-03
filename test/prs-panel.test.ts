@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { prBadgeFromCache } from "../src/my-badges";
 import { actionSucceeded, parseRef, runPanelAction } from "../src/pr-panel-actions";
-import { actionForKey, keyStep } from "../src/prlist-run";
+import { actionForKey, keyStep, watchKeyStep } from "../src/prlist-run";
+import { WatchMark } from "../src/watch";
 import type { PrRow } from "../src/pr-rows";
 import { MERGED_PAGE_SIZE, mergedQuery, graphqlCommand, rowsFromGraphql } from "../src/prs-refresh";
-import { legendFor, linesOf, prsView } from "../src/prs-view";
+import { legendFor, linesOf, prsView, watchSummary } from "../src/prs-view";
 import { badgeText } from "../src/tab-badge";
+import { textWidth } from "../src/term";
 import type { Json } from "../src/util";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -240,5 +242,44 @@ describe("runPanelAction", () => {
     expect(runPanelAction("rerun", "o/r#7", undefined, exec, "/d")).toContain("no head commit known");
     expect(runPanelAction("merge", "nope", "abc", exec, "/d")).toBe("not a PR reference: nope");
     expect(calls).toEqual([]);
+  });
+});
+
+describe("watching", () => {
+  const now = Date.parse("2026-12-01T00:10:00Z");
+  const ui = { selected: 0, offset: 0, height: 12, width: 120, message: "", now };
+  const watched = row();
+  const marks = new Map([[watched.url, WatchMark.Watching]]);
+
+  test("a watched row shows an eye, a paused one a sleep sign, and the border when the watch last ran", () => {
+    const out = prsView.render([watched], { ...ui, watch: { marks, checkedAt: now - 3 * 60_000 } }).map(strip).join("\n");
+    expect(out).toContain("👁");
+    expect(out).toContain("👁 1 checked 3m ago");
+    expect(prsView.render([watched], { ...ui, watch: { marks: new Map([[watched.url, WatchMark.Paused]]) } }).map(strip).join("\n")).toContain("💤");
+    expect(prsView.render([watched], ui).map(strip).join("\n")).not.toContain("👁");
+  });
+
+  test("every line keeps the frame width with the eye column", () => {
+    const widths = new Set(prsView.render([watched, row({ number: 2, url: "u2" })], { ...ui, watch: { marks } }).map((l) => textWidth(strip(l))));
+    expect(widths.size).toBe(1);
+  });
+
+  test("the legend offers wake and pause on a watched row, resume on a paused one, neither on others", () => {
+    expect(legendFor(watched, WatchMark.Watching)).toContain("W wake   w pause watch");
+    expect(legendFor(watched, WatchMark.Paused)).toContain("w resume watch");
+    expect(legendFor(watched)).not.toContain("W wake");
+  });
+
+  test("the border names nothing when nothing is watched and the watch never ran", () => {
+    expect(watchSummary(undefined, now)).toEqual([]);
+    expect(watchSummary({ marks: new Map(), checkedAt: now - 30_000 }, now)).toEqual(["👁 0 checked just now"]);
+  });
+
+  test("w toggles any open row; W wakes only a watched one", () => {
+    expect(watchKeyStep("w", watched, undefined)).toEqual({ args: ["watch", "toggle", "o/r#1"], progress: "toggling watch on" });
+    expect(watchKeyStep("W", watched, WatchMark.Watching)).toEqual({ args: ["watch", "wake", "o/r#1"], progress: "waking the workspace of" });
+    expect(watchKeyStep("W", watched, undefined)).toEqual({ message: "o/r#1 is not watched, so it has no workspace to wake" });
+    expect(watchKeyStep("W", row({ merged: true }), WatchMark.Watching)).toBeUndefined();
+    expect(watchKeyStep("x", watched, WatchMark.Watching)).toBeUndefined();
   });
 });

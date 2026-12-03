@@ -1,6 +1,7 @@
 import type { ReviewerStatus } from "./reviewers";
 import type { CiState } from "./pr-look";
 import type { SortMode } from "./sort-mode";
+import type { WatchMark } from "./watch";
 
 /** Rows the frame uses besides the PR rows: top border, header, legend, bottom border. */
 export const CHROME = 4;
@@ -72,4 +73,6 @@ export interface ViewState {
   sort?: SortMode;
   /** URLs of the rows silenced now, drawn dim with a bell. */
   silenced?: ReadonlySet<string>;
+  /** Watched rows by URL, and when a sidebar last ran the watch tick (ms). */
+  watch?: { marks: ReadonlyMap<string, WatchMark>; checkedAt?: number | undefined };
 }

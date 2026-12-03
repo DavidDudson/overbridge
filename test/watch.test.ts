@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { AgentState } from "../src/agent-state";
 import { defaultWatchConfig, type WatchConfig } from "../src/project-config";
 import type { PrRow } from "../src/pr-rows";
-import type { State, WatchEntry, WorkspaceState } from "../src/state";
+import type { ReviewEnv, State, WatchEntry, WorkspaceState } from "../src/state";
 import {
   enrollEntry,
   idleExpired,
@@ -16,8 +16,12 @@ import {
   watchedClaim,
   watchedWorkspaces,
   watchKey,
+  manualTriggers,
+  toggleWatch,
+  watchMarks,
+  WatchMark,
 } from "../src/watch";
-import { freshRows, takeWatchLock, WATCH_ROWS_MAX_AGE_MS, type WatchDeps, watchTick } from "../src/watch-run";
+import { freshRows, openPrRow, takeWatchLock, wakeWatched, WATCH_ROWS_MAX_AGE_MS, type WatchDeps, watchTick } from "../src/watch-run";
 import { writePrList } from "../src/prlist-data";
 import { MAX_PAGE_SIZE } from "../src/prlist-probe";
 import { readState, withState } from "../src/state";
@@ -294,6 +298,99 @@ describe("watchTick", () => {
     const state: State = { version: 1, workspaces: { ws1: workspaceFor(entry) }, watching: { [key]: entry } };
     const w = world({ state, agents: { ws1: { state: "done", atMs: T0_MS } }, rows: [rowFor(entry, { ci: "failure" })], config: { enabled: false } });
     expect(watchTick(w.deps)).toEqual({ enrolled: [], removed: [], fired: [], dropped: [] });
+  });
+});
+
+describe("watching from @prs", () => {
+  const entry = entryFor();
+  const key = watchKey(entry.slug, entry.pr);
+  const paused = { ...entry, paused: T0 };
+  const idle = { ws1: { state: "done" as const, atMs: T0_MS } };
+
+  test("a paused PR fires nothing, keeps its idle workspace and leaves the Watching section; an unpaused one is removed", () => {
+    const state: State = { version: 1, workspaces: { ws1: workspaceFor(entry) }, watching: { [key]: paused }, watchSince: T0_MS };
+    const w = world({ state, rows: [rowFor(entry, { ci: "failure" })], agents: idle });
+    expect(watchTick(w.deps)).toMatchObject({ enrolled: [], removed: [], fired: [] });
+    expect(w.state().watching?.[key]?.fired).toBeUndefined();
+    expect(watchedWorkspaces(state)).toEqual(new Set());
+    expect(watchTick(world({ state: { ...state, watching: { [key]: entry } }, agents: idle }).deps).removed).toEqual(["ws1"]);
+  });
+
+  test("a paused entry stored under another spelling of the owner still blocks enrollment, and no second entry appears", () => {
+    const upper = watchKey("Acme/app", 7);
+    const state: State = { version: 1, workspaces: { ws1: workspaceFor(entry) }, watching: { [upper]: { ...paused, slug: "Acme/app" } }, watchSince: T0_MS };
+    const w = world({ state, agents: { ws1: { state: "done", atMs: T0_MS + 30 * 60_000 } } });
+    expect(watchTick(w.deps).enrolled).toEqual([]);
+    expect(Object.keys(w.state().watching ?? {})).toEqual([upper]);
+  });
+
+  test("a paused PR that closed is still dropped", () => {
+    const state: State = { version: 1, workspaces: {}, watching: { [key]: { ...paused, seen: true } } };
+    expect(watchTick(world({ state, rows: [] }).deps).dropped).toEqual([key]);
+  });
+
+  test("toggle pauses, then resumes, matching the key without case", () => {
+    const s: State = { version: 1, workspaces: {}, watching: { [key]: entry } };
+    expect(toggleWatch(s, "ACME/app", 7, T1)).toBe(`paused watching ${key}`);
+    expect(s.watching?.[key]?.paused).toBe(T1);
+    expect(toggleWatch(s, "acme/app", 7, T2)).toBe(`watching ${key} again`);
+    expect(s.watching?.[key]).toEqual(entry);
+  });
+
+  test("toggle on an opted-out PR lets enrollment take it again; on any other PR it changes nothing", () => {
+    const s: State = { version: 1, workspaces: {}, unwatched: [key, "o/x#1"] };
+    expect(toggleWatch(s, "Acme/app", 7, T1)).toContain("watched again once its workspace finishes");
+    expect(s.unwatched).toEqual(["o/x#1"]);
+    expect(toggleWatch(s, "o/y", 2, T1)).toContain("is not watched");
+    expect(s.watching).toBeUndefined();
+  });
+
+  test("marks show which rows are watched and which are paused", () => {
+    const other = entryFor({ pr: 8 });
+    const marks = watchMarks({ watching: { [key]: entry, [watchKey("acme/app", 8)]: { ...other, paused: T0 } } }, [rowFor(entry), rowFor(other), rowFor(entryFor({ pr: 9 }))]);
+    expect([...marks.values()]).toEqual([WatchMark.Watching, WatchMark.Paused]);
+  });
+
+  test("a wake sends a conflict or failed CI when the PR has them and its head is known, else a feedback pass", () => {
+    expect(manualTriggers(rowFor(entry, { mergeable: "CONFLICTING", ci: "failure" })).map((t) => t.kind)).toEqual([TriggerKind.Conflict, TriggerKind.Ci]);
+    expect(manualTriggers(rowFor(entry)).map((t) => t.kind)).toEqual([TriggerKind.Feedback]);
+    expect(manualTriggers(rowFor(entry, { ci: "failure", head: undefined })).map((t) => t.kind)).toEqual([TriggerKind.Feedback]);
+  });
+
+  test("the open row is found without case, and a merged row is not", () => {
+    const rows = [rowFor(entry, { merged: true }), rowFor(entry, { mergeable: "CONFLICTING" })];
+    expect(openPrRow(rows, "ACME/app", 7)?.mergeable).toBe("CONFLICTING");
+    expect(openPrRow([rowFor(entry, { merged: true })], "acme/app", 7)).toBeUndefined();
+  });
+
+  test("wake delivers now, even while paused, and marks the triggers fired so the tick does not repeat them", () => {
+    const state: State = { version: 1, workspaces: {}, watching: { [key]: paused } };
+    const w = world({ state });
+    expect(wakeWatched(w.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }))).toBe(`${key}: sent`);
+    expect(w.delivered[0]?.ws).toBe("ws1");
+    expect(w.state().watching?.[key]).toMatchObject({ fired: { ci: "h1" }, firedFor: "CI failed", paused: T0 });
+  });
+
+  test("a failed wake leaves the triggers unfired, so the tick still sends them", () => {
+    const w = world({ state: { version: 1, workspaces: {}, watching: { [key]: entry } }, failDelivery: "no tab" });
+    expect(() => wakeWatched(w.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }))).toThrow("no tab");
+    expect(w.state().watching?.[key]?.fired).toBeUndefined();
+  });
+
+  test("wake refuses an unwatched PR, and a workspace that is busy, iceboxed, departing, a review or on another branch", () => {
+    const row = rowFor(entry);
+
+    const live = (over: Partial<WorkspaceState>, agent: AgentState = "done") =>
+      world({ state: { version: 1, workspaces: { ws1: workspaceFor(entry, over) }, watching: { [key]: entry } }, agents: { ws1: { state: agent } } });
+
+    expect(() => wakeWatched(world({ state: { version: 1, workspaces: {} } }).deps, "acme/app", 7, row)).toThrow("is not watched");
+    expect(() => wakeWatched(live({}, "busy").deps, "acme/app", 7, row)).toThrow("agent is busy");
+    expect(() => wakeWatched(live({ iceboxed: { since: T0 } }).deps, "acme/app", 7, row)).toThrow("iceboxed");
+    expect(() => wakeWatched(live({ removing: { since: new Date().toISOString() } }).deps, "acme/app", 7, row)).toThrow("being removed");
+    // SAFETY: wakeWatched reads only that `review` is set, so the other ReviewEnv fields are left out
+    const review = { slug: "acme/app", pr: 7 } as ReviewEnv;
+    expect(() => wakeWatched(live({ review }).deps, "acme/app", 7, row)).toThrow("review environment");
+    expect(() => wakeWatched(live({ repos: { app: { branch: "other" } } }).deps, "acme/app", 7, row)).toThrow("moved off");
   });
 });
 
