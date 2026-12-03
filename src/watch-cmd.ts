@@ -1,9 +1,21 @@
+import { parseRef } from "./pr-panel-actions";
+import { readPrList } from "./prlist-data";
 import { readState, withState } from "./state";
 import { OverbridgeError } from "./util";
-import { unwatch } from "./watch";
-import { runWatchTick } from "./watch-run";
+import { toggleWatch, unwatch } from "./watch";
+import { defaultWatchDeps, runWatchTick, wakeWatched } from "./watch-run";
 
-const USAGE = "usage: overbridge watch [ls|tick|rm <owner/repo#number>]";
+const USAGE = "usage: overbridge watch [ls|tick|rm <owner/repo#number>|toggle <owner/repo#number>|wake <owner/repo#number>]";
+
+const refOf = (ref: string): { repo: string; number: number } => {
+  const parsed = parseRef(ref);
+
+  if (!parsed) {
+    throw new OverbridgeError(`not a PR reference: ${ref}; pass owner/repo#number`);
+  }
+
+  return parsed;
+};
 
 /** One line per watched PR: key, workspace (and whether it is live), and the last trigger. */
 export function watchList(): string {
@@ -12,8 +24,9 @@ export function watchList(): string {
   const rows = Object.entries(state.watching ?? {}).map(([key, e]) => {
     const live = state.workspaces[e.ws] ? "live" : "removed";
     const fired = e.firedAt ? `  last: ${e.firedFor ?? "trigger"} at ${e.firedAt}` : "";
+    const paused = e.paused ? `  paused ${e.paused}` : "";
 
-    return `${key}  ${e.ws} (${live}) ${e.branch}  noticed ${e.noticedAt}${fired}`;
+    return `${key}  ${e.ws} (${live}) ${e.branch}  noticed ${e.noticedAt}${fired}${paused}`;
   });
 
   return rows.length ? rows.join("\n") : "no watched PRs";
@@ -48,6 +61,23 @@ export async function watchCommand(args: string[]): Promise<void> {
     if (!found) throw new OverbridgeError(`${key} is not watched; \`overbridge watch ls\` lists the watched PRs`);
 
     return console.log(`stopped watching ${key}`);
+  }
+
+  if (sub === "toggle" && rest.length === 1) {
+    const { repo, number } = refOf(rest[0]!);
+
+    return console.log(withState((s) => toggleWatch(s, repo, number, new Date().toISOString())));
+  }
+
+  if (sub === "wake" && rest.length === 1) {
+    const { repo, number } = refOf(rest[0]!);
+    const row = readPrList("prs").rows.find((r) => r.repo.toLowerCase() === repo.toLowerCase() && r.number === number);
+
+    try {
+      return console.log(wakeWatched(defaultWatchDeps(), repo, number, row));
+    } catch (e) {
+      throw new OverbridgeError(e instanceof Error ? e.message : String(e));
+    }
   }
 
   throw new OverbridgeError(USAGE);

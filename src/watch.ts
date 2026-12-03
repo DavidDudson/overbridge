@@ -8,6 +8,63 @@ import type { State, WatchEntry, WatchFired, WorkspaceState } from "./state";
 /** The `State.watching` key of a PR. */
 export const watchKey = (slug: string, pr: number) => `${slug}#${pr}`;
 
+/** How a PR on the @prs list is watched: triggers fire, or the user paused it. */
+export const WatchMark = { Watching: "watching", Paused: "paused" } as const;
+
+export type WatchMark = (typeof WatchMark)[keyof typeof WatchMark];
+
+/** The @prs pane's watch keys. Pane-only, like `ACTION_KEY`, so `keys.ts` (whose keys buttons must avoid) is untouched. */
+export const WATCH_KEY = { toggle: "w", wake: "W" } as const;
+
+/** Whether the user paused `entry` from @prs: no trigger fires and its workspace is not removed while idle. */
+export const isPaused = (entry: Pick<WatchEntry, "paused">): boolean => entry.paused !== undefined;
+
+/** The `State.watching` key of `slug#pr`, matched without case, since GitHub and a remote URL may spell the owner differently. */
+export function findWatchKey(watching: Readonly<Record<string, WatchEntry>> | undefined, slug: string, pr: number): string | undefined {
+  const want = watchKey(slug, pr).toLowerCase();
+
+  return Object.keys(watching ?? {}).find((k) => k.toLowerCase() === want);
+}
+
+/** Each watched row's mark, by URL. */
+export function watchMarks(state: Pick<State, "watching">, rows: readonly Pick<PrRow, "repo" | "number" | "url">[]): Map<string, WatchMark> {
+  return new Map(
+    rows.flatMap((r) => {
+      const key = findWatchKey(state.watching, r.repo, r.number);
+      const entry = key ? state.watching?.[key] : undefined;
+
+      return entry ? [[r.url, isPaused(entry) ? WatchMark.Paused : WatchMark.Watching] as const] : [];
+    }),
+  );
+}
+
+/**
+ * Pause or resume watching `slug#pr` in `s` at `nowIso`, or let enrollment take a PR `overbridge watch rm` opted out.
+ * Returns what it did.
+ */
+export function toggleWatch(s: State, slug: string, pr: number, nowIso: string): string {
+  const key = findWatchKey(s.watching, slug, pr);
+  const entry = key ? s.watching?.[key] : undefined;
+
+  if (key && entry) {
+    const { paused: _p, ...resumed } = entry;
+    s.watching = { ...s.watching, [key]: isPaused(entry) ? resumed : { ...entry, paused: nowIso } };
+
+    return isPaused(entry) ? `watching ${key} again` : `paused watching ${key}`;
+  }
+
+  const want = watchKey(slug, pr).toLowerCase();
+  const optedOut = (s.unwatched ?? []).find((k) => k.toLowerCase() === want);
+
+  if (optedOut) {
+    s.unwatched = (s.unwatched ?? []).filter((k) => k !== optedOut);
+
+    return `${optedOut} is watched again once its workspace finishes`;
+  }
+
+  return `${watchKey(slug, pr)} is not watched: the watch takes a PR once its workspace finishes with it open`;
+}
+
 /** What brings a watched workspace back. */
 export const TriggerKind = { Feedback: "feedback", Conflict: "conflict", Ci: "ci" } as const;
 
@@ -65,6 +122,16 @@ export function markFired(entry: WatchEntry, triggers: readonly Trigger[], nowIs
     firedAt: nowIso,
     firedFor: triggers.map((t) => t.why).join(", "),
   };
+}
+
+/** The triggers a wake from @prs sends: a conflict and failed CI when the PR has them, else a pass over the review feedback. */
+export function manualTriggers(row: Partial<WatchRow>): Trigger[] {
+  const head = row.head ?? "";
+  const conflict: Trigger[] = row.mergeable === "CONFLICTING" ? [{ kind: TriggerKind.Conflict, key: head, why: "merge conflict" }] : [];
+  const ci: Trigger[] = row.ci === "failure" ? [{ kind: TriggerKind.Ci, key: head, why: "CI failed" }] : [];
+  const found = [...conflict, ...ci];
+
+  return found.length ? found : [{ kind: TriggerKind.Feedback, key: "", why: "woken from @prs" }];
 }
 
 /**
@@ -142,7 +209,7 @@ export const holdsWatchedBranch = (state: Pick<State, "workspaces">, entry: Watc
 export const watchedWorkspaces = (state: Pick<State, "watching" | "workspaces">): Set<string> =>
   new Set(
     Object.values(state.watching ?? {})
-      .filter((e) => holdsWatchedBranch(state, e))
+      .filter((e) => !isPaused(e) && holdsWatchedBranch(state, e))
       .map((e) => e.ws),
   );
 

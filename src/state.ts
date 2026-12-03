@@ -110,6 +110,8 @@ export type WatchEntry = {
   /** Why the last delivery failed, and when (ISO); the trigger is retried once `WATCH_RETRY_MS` has passed. */
   failure?: string;
   failedAt?: string;
+  /** When the user paused watching from @prs (ISO): no trigger fires and the workspace is not removed while idle. */
+  paused?: string;
 };
 
 export type State = {
@@ -121,7 +123,7 @@ export type State = {
   watchAt?: number;
   /** The process running a watch tick, so two never overlap. */
   watchPid?: number;
-  /** PRs (`watchKey`) the user stopped watching with `overbridge watch rm`; enrollment never adds them back. */
+  /** PRs (`watchKey`) the user stopped watching with `overbridge watch rm`; enrollment never adds them back until `watch toggle`. */
   unwatched?: string[];
   /** When the watch first ran (ms): only agents that stop after it are watched, so turning it on never sweeps old workspaces. */
   watchSince?: number;

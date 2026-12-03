@@ -29,7 +29,9 @@ import {
   enrollEntry,
   holdsWatchedBranch,
   idleExpired,
+  isPaused,
   isResting,
+  manualTriggers,
   markFailed,
   markFired,
   promptFor,
@@ -39,7 +41,9 @@ import {
   triggersFor,
   unwatch,
   WATCH_RETRY_MS,
+  type WatchRow,
   watchedClaim,
+  findWatchKey,
   watchKey,
 } from "./watch";
 
@@ -112,7 +116,12 @@ function enroll(deps: WatchDeps, state: State, report: WatchReport) {
       return;
     }
 
-    const old = state.watching?.[key];
+    const old = state.watching?.[findWatchKey(state.watching, slug, claim.pr) ?? key];
+
+    if (old && isPaused(old)) {
+      return;
+    }
+
     const readFrom = iso(agent.turnStartMs ?? agent.atMs ?? now);
 
     // already watched from this turn: no git read needed
@@ -151,7 +160,7 @@ function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
     .forEach((e) => {
       const w = state.workspaces[e.ws];
 
-      if (!actionable(w) || deps.focused() === e.ws) {
+      if (!actionable(w) || isPaused(e) || deps.focused() === e.ws) {
         return;
       }
 
@@ -196,6 +205,10 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
 
         if (current) s.watching = { ...s.watching, [key]: { ...current, seen: true } };
       });
+    }
+
+    if (isPaused(entry)) {
+      return;
     }
 
     const triggers = triggersFor(entry, row, config.bots);
@@ -260,6 +273,41 @@ export function watchTick(deps: WatchDeps): WatchReport {
   fire(deps, deps.state(), config, report);
 
   return report;
+}
+
+/**
+ * Wake `slug#pr`'s watched workspace now, from @prs: send it the task `manualTriggers` picks for `row` (the PR's @prs row,
+ * when listed) and mark those triggers fired, so the next tick does not send them again. Throws when it cannot.
+ */
+export function wakeWatched(deps: Pick<WatchDeps, "state" | "agent" | "deliver" | "update" | "now">, slug: string, pr: number, row: WatchRow | undefined): string {
+  const state = deps.state();
+  const key = findWatchKey(state.watching, slug, pr);
+  const entry = key ? state.watching?.[key] : undefined;
+
+  if (!key || !entry) {
+    throw new Error(`${watchKey(slug, pr)} is not watched, so it has no workspace to wake`);
+  }
+
+  const w = state.workspaces[entry.ws];
+
+  if (w && !actionable(w)) {
+    throw new Error(`${entry.ws} is ${isIceboxed(w) ? "iceboxed; thaw it first" : "being removed; try again once it is gone"}`);
+  }
+
+  if (w && !isResting(deps.agent(entry.ws).state)) {
+    throw new Error(`${entry.ws}'s agent is busy; wake it once it stops`);
+  }
+
+  const triggers = manualTriggers(row ?? {});
+  const outcome = deps.deliver(entry, promptFor(triggers, row?.url ?? `https://github.com/${entry.slug}/pull/${entry.pr}`));
+  const nowIso = iso(deps.now());
+  deps.update((s) => {
+    const current = s.watching?.[key];
+
+    if (current) s.watching = { ...s.watching, [key]: markFired(current, triggers, nowIso) };
+  });
+
+  return `${key}: ${outcome}`;
 }
 
 /** The @prs list when young enough to act on. A list as long as the page size may be cut off, so it never proves a PR closed. */

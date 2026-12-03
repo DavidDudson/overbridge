@@ -98,8 +98,9 @@ Setup
   overbridge keys                               the shared key table and the leader chord
   overbridge top press <key>                    press a top panel button from outside it (the leader chord runs this)
   overbridge top sweep                         remove every workspace whose PRs have all merged (sidebars run it every minute)
-  overbridge watch [ls|tick|rm <owner/repo#n>]  watched PRs of finished workspaces; tick enrolls, removes idle ones and fires
-                                        triggers (sidebars run it every minute); rm stops watching one
+  overbridge watch [ls|tick|rm|toggle|wake <owner/repo#n>]  watched PRs of finished workspaces; tick enrolls, removes idle ones and fires
+                                        triggers (sidebars run it every minute); rm stops watching one; toggle pauses or resumes one
+                                        (w in @prs); wake sends its workspace the task now (W in @prs)
   overbridge worklist [refresh|show]            work list pane (the @work tab); refresh reads every board into its cache; show prints it
   overbridge prs [refresh]                      PRs you opened (the @prs tab); reviews [refresh]: PRs waiting for your review (@reviews)
   overbridge checks                             the check queue (the @checks tab); K/J/t/b move, x kills, v recent runs

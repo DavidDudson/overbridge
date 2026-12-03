@@ -116,6 +116,14 @@ watched again, and a stack's layers are never watched.
 `overbridge watch ls` lists the watched PRs, and `overbridge watch rm <owner/repo#n>` stops watching one. Set
 `watch.enabled: false` in the root `config.yml` to turn this off.
 
+The @prs tab marks a watched PR with 👁 and a paused one with 💤. Its bottom border counts the watched PRs and says when a
+sidebar last ran the watch tick. On a selected PR, `W` (`overbridge watch wake <owner/repo#n>`) sends its workspace a task
+now: `/merge-main` for a conflict, a request to fix failed CI, or `/resolve-feedback` when the PR has neither. It recreates
+a removed workspace the same way a trigger does, refuses while the agent is busy, and marks the triggers it sent as fired.
+`w` (`overbridge watch toggle <owner/repo#n>`) pauses a watched PR or resumes a paused one. A paused PR fires no triggers,
+and its workspace stays when idle. On a PR `watch rm` opted out, `w` lets the watch take it again once its workspace
+finishes.
+
 **Icebox.** `overbridge icebox <name>` pauses a workspace you will not touch for a while, such as one holding a
 draft PR. It refuses while any repo has uncommitted or unpushed work. Otherwise it stops the workspace's apps and
 queued checks, writes a handoff to `<ws>/.overbridge/handoffs/` (reason `icebox`), closes its tab and marks it

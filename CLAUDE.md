@@ -140,7 +140,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   `ASK_TOOL_REASON`, so the agent asks through `AskUserQuestion` and shows `waiting`). `src/finish.ts` judges a stopped agent
   finished or stalled (`finishOf`, memoised per workspace by `createFinisher`, the sidebar's `finish` reader); a stalled stop wants you
   (`wantsYou`). `src/watch.ts` is the pure watch rules (`State.watching`, keyed `owner/name#n`): `shouldWatch`, `idleExpired`,
-  `triggersFor` (Bot-typed activity after `noticedAt`, a conflict or failed CI once per head) and `promptFor`; only stops after `State.watchSince` enroll,
+  `triggersFor` (Bot-typed activity after `noticedAt`, a conflict or failed CI once per head) and `promptFor`; the @prs pane's `w`/`W` (`WATCH_KEY`) run `watch toggle` (`toggleWatch`: `WatchEntry.paused` stops triggers and idle removal) and `watch wake` (`wakeWatched` over `manualTriggers`), and rows show `watchMarks`; only stops after `State.watchSince` enroll,
   a failed delivery waits `WATCH_RETRY_MS`, and `State.watchPid` keeps ticks single-flight. `src/watch-run.ts` is `watchTick`
   over injectable `WatchDeps` (enroll, remove idle with `CleanupCause.Watching`, fire triggers from the @prs cache, whose rows carry
   `head` and `activity`), and `sendWatchTask` types the task into a live agent (`typeInto` in `src/send.ts`), reopens its pane or tab with
