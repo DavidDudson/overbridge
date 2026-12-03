@@ -41,7 +41,7 @@ describe("the key table", () => {
 
 describe("legendOf", () => {
   test("pairs movement and names every other action by its key", () => {
-    expect(legendOf(Keyset.frozen, { [Action.Freeze]: "thaw" })).toBe("j/k move   g/G ends   z thaw   r refresh   q quit");
+    expect(legendOf(Keyset.frozen, { [Action.Freeze]: "thaw" })).toBe("j/k move   g/G ends   z thaw   v view   r refresh   q quit");
   });
 
   test("an empty word leaves the action out", () => {

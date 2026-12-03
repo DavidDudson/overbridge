@@ -8,7 +8,7 @@ import { isRecord } from "./util";
  * How long a check usually runs, and when each queued check should start and finish. Run times come from
  * `<meta>/check-estimates.json`: the last `KEPT_RUNS` run times per repo and exact command, appended as each run ends.
  * Only that exact command's runs count, since a similar command can take far longer or shorter. Reading it is one
- * small file, so the sidebar, the @checks tab and `overbridge check` all use it.
+ * small file, so the sidebar, the @perf check queue view and `overbridge check` all use it.
  */
 
 /** Recent run times (ms, oldest first) per key from `estimateKey`. */

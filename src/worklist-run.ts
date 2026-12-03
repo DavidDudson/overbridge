@@ -17,8 +17,18 @@ import { statusGlyph, workAnimated } from "./worklist-look";
 import { loadQueues, rowClassOf } from "./worklist-class";
 import { Action, Keyset, legendOf, moveSelection, resolve } from "./keys";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, inverse, LEAVE_SCREEN, stripControl } from "./term";
+import { createFrozenController } from "./frozen-run";
+import { watchState } from "./state";
 
-const LIST_LEGEND = legendOf(Keyset.worklist, { [Action.Enter]: "", [Action.In]: "detail", [Action.New]: "start" });
+/** What the Tickets tab shows: the ranked tickets, or the frozen workspaces, ticketed or not. */
+export const WorkView = { Tickets: "tickets", Frozen: "frozen" } as const;
+
+export type WorkView = (typeof WorkView)[keyof typeof WorkView];
+
+/** How often the frozen view re-reads state, so ages move and a missed watch event is caught. */
+const FROZEN_REFRESH_MS = 30_000;
+
+const LIST_LEGEND = legendOf(Keyset.worklist, { [Action.Enter]: "", [Action.In]: "detail", [Action.New]: "start", [Action.View]: "frozen" });
 const DETAIL_LEGEND = legendOf(Keyset.worklistDetail, { [Action.New]: "start in a workspace" });
 
 /** Rows the frame uses besides the item rows: top border, header, reasons, legend, bottom border. */
@@ -107,7 +117,7 @@ export function renderWorklist(list: Ranked[], selected: number, offset: number,
   // the epic column shows only when the title still gets MIN_TITLE_WIDTH columns beside it
   const hasEpic = list.some((r) => r.epic) && inner >= ROW_PREFIX_WIDTH + EPIC_WIDTH + 1 + MIN_TITLE_WIDTH;
   const epicColumn = (text: string) => (hasEpic ? `${fit(text, EPIC_WIDTH)} ` : "");
-  const rows: string[] = [boxTop("Work", width), boxRow(dim(fit(`${"".padEnd(2)} ${"#".padEnd(3)} ${"ready".padEnd(5)} ${"stream".padEnd(6)} ${"item".padEnd(14)} ${epicColumn("epic")}title`, inner)))];
+  const rows: string[] = [boxTop("Tickets", width), boxRow(dim(fit(`${"".padEnd(2)} ${"#".padEnd(3)} ${"ready".padEnd(5)} ${"stream".padEnd(6)} ${"item".padEnd(14)} ${epicColumn("epic")}title`, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, r] of visible.entries()) {
@@ -135,7 +145,7 @@ export function renderDetail(item: Ranked, all: readonly Ranked[], height: numbe
   const body = Math.max(1, height - 3);
   const lines = detailLines(item, all).slice(0, body);
 
-  return [boxTop("Work item", width), ...lines.map((l) => boxRow(fit(l, inner))), ...Array.from({ length: body - lines.length }, () => boxRow(fit("", inner))), boxRow(message ? bold(fit(message, inner)) : dim(fit(DETAIL_LEGEND, inner))), boxBottom(width, item.key)];
+  return [boxTop("Ticket", width), ...lines.map((l) => boxRow(fit(l, inner))), ...Array.from({ length: body - lines.length }, () => boxRow(fit("", inner))), boxRow(message ? bold(fit(message, inner)) : dim(fit(DETAIL_LEGEND, inner))), boxBottom(width, item.key)];
 }
 
 /** Open `item` in the browser; the message to show, which explains an item with no link. */
@@ -149,9 +159,11 @@ export function openItem(item: Pick<Ranked, "key" | "url">, open: (url: string) 
   return "";
 }
 
-/** `overbridge worklist`: the @work tab's pane. */
+/** `overbridge worklist`: the @work tab's pane, the Tickets list with the frozen workspaces as its second view. */
 export async function worklistPane() {
   let cache = readWorklist();
+  let view: WorkView = WorkView.Tickets;
+  const frozen = createFrozenController();
   let selected = 0;
   let offset = 0;
   let message = "";
@@ -188,7 +200,7 @@ export async function worklistPane() {
     if (selected >= offset + body) offset = selected - body + 1;
     const width = process.stdout.columns ?? 80;
     const shown = typing ? `/${filter}▏` : "";
-    const rows = detail ? renderDetail(detail, everything(), height, width, message) : renderWorklist(list, selected, offset, height, width, typing ? shown : busy ? `${spinner(Date.now())} ${message}` : message, cache.notes, filter, Date.now(), silencedSet(list));
+    const rows = view === WorkView.Frozen ? frozen.lines(height, width) : detail ? renderDetail(detail, everything(), height, width, message) : renderWorklist(list, selected, offset, height, width, typing ? shown : busy ? `${spinner(Date.now())} ${message}` : message, cache.notes, filter, Date.now(), silencedSet(list));
     process.stdout.write(frame(rows, height, width));
   };
 
@@ -232,6 +244,16 @@ export async function worklistPane() {
       if (input.kind !== "key") continue;
       const list = ranked();
       const chosen = list[selected];
+
+      if (view === WorkView.Frozen) {
+        const action = resolve(Keyset.frozen, input.key);
+
+        if (action === Action.Quit) quit();
+        else if (action === Action.View) view = WorkView.Tickets;
+        else frozen.key(input.key, draw);
+
+        continue;
+      }
 
       if (typing) {
         if (input.key === "enter") typing = false;
@@ -286,7 +308,11 @@ export async function worklistPane() {
 
       if (action === Action.Quit) quit();
       else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) selected = moveSelection(action, selected, list.length);
-      else if (action === Action.Refresh) refresh(true);
+      else if (action === Action.View) {
+        view = WorkView.Frozen;
+        message = "";
+        frozen.reload();
+      } else if (action === Action.Refresh) refresh(true);
       else if (action === Action.Silence && chosen) message = toggleMessage(chosen, chosen.key);
       else if (action === Action.Open && chosen) {
         message = openItem(chosen);
@@ -330,9 +356,19 @@ export async function worklistPane() {
     },
   });
   setInterval(pickUp, 5000);
+
+  // a freeze or thaw from anywhere changes state, and ages move, so the frozen view re-reads on both
+  const reloadFrozen = () => {
+    if (view !== WorkView.Frozen) return;
+    frozen.reload();
+    draw();
+  };
+
+  watchState(reloadFrozen);
+  setInterval(reloadFrozen, FROZEN_REFRESH_MS);
   // a spinner turns on every item in progress, so the pane redraws on a short tick while one is listed
   setInterval(() => {
-    if (!detail && (busy || workAnimated(ranked()))) draw();
+    if (view === WorkView.Tickets && !detail && (busy || workAnimated(ranked()))) draw();
   }, 200);
   draw();
 
