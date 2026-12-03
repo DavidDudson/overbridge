@@ -132,7 +132,7 @@ describe("one bad workspace in the list", () => {
       const cards = byTab(entries([]));
       expect(cards.bad!.label).toBe("bad");
       expect(cards.bad!.fault).toContain("top cache");
-      expect(cards.good).toMatchObject({ label: "Add dark mode", state: "waiting", glyph: "❓" });
+      expect(cards.good).toMatchObject({ label: "Add dark mode", state: "waiting", glyph: "󰋗" });
       expect(cards.good!.fault).toBeUndefined();
       expect(cards.other).toMatchObject({ label: "Fix login" });
     }

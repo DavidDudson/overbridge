@@ -105,14 +105,12 @@ Setup
   overbridge watch [ls|tick|rm|toggle|wake <owner/repo#n>]  watched PRs of finished workspaces; tick enrolls, removes idle ones and fires
                                         triggers (sidebars run it every minute); rm stops watching one; toggle pauses or resumes one
                                         (w in @prs); wake sends its workspace the task now (W in @prs)
-  overbridge worklist [refresh|show]            work list pane (the @work tab); refresh reads every board into its cache; show prints it
+  overbridge worklist [refresh|show]            Tickets pane (the @work tab; v shows frozen workspaces, z thaws); refresh reads every board into its cache; show prints it
   overbridge prs [refresh]                      PRs you opened (the @prs tab); reviews [refresh]: PRs waiting for your review (@reviews)
-  overbridge checks                             the check queue (the @checks tab); K/J/t/b move, x kills, v recent runs
-  overbridge frozen                             iceboxed workspaces (the @frozen tab); t thaws the selected one
   overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (v in the sidebar)
-  overbridge perf                               performance pane (the @perf tab): dashboard, sessions, commands (v switches)
+  overbridge perf                               performance pane (the @perf tab): dashboard, sessions, commands, procs, check queue, check runs (v switches; K/J T/B move a check, d kills)
   overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
 
@@ -496,20 +494,6 @@ async function main(argv: string[]): Promise<number> {
         throw new OverbridgeError("usage: overbridge explore [sync <repo>|panel <repo>|shell <repo>]");
       }
 
-      break;
-    }
-
-    case "checks": {
-      opts(rest, {});
-      const { checksPane } = await import("./checks-run");
-      await checksPane();
-      break;
-    }
-
-    case "frozen": {
-      opts(rest, {});
-      const { frozenPane } = await import("./frozen-run");
-      await frozenPane();
       break;
     }
 

@@ -163,7 +163,7 @@ const A = Action;
 export const Keyset = {
   prs: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Open, A.Silence, A.Refresh, A.Quit],
   reviews: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.View, A.Post, A.Approve, A.Dismiss, A.Open, A.Sort, A.Silence, A.Refresh, A.Quit],
-  worklist: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.In, A.New, A.Open, A.Filter, A.Silence, A.Refresh, A.Quit],
+  worklist: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.In, A.New, A.Open, A.Filter, A.Silence, A.View, A.Refresh, A.Quit],
   worklistDetail: [A.New, A.Open, A.Back, A.Quit],
   checksQueue: [A.Down, A.Up, A.Top, A.Bottom, A.Delete, A.View, A.Refresh, A.Quit],
   checksRecent: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Refresh, A.Quit],
@@ -171,7 +171,7 @@ export const Keyset = {
   perfSessions: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Refresh, A.Quit],
   perfCommands: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Source, A.Sort, A.Refresh, A.Quit],
   perfProcs: [A.Down, A.Up, A.Top, A.Bottom, A.Expand, A.View, A.Sort, A.Refresh, A.Quit],
-  frozen: [A.Down, A.Up, A.Top, A.Bottom, A.Freeze, A.Refresh, A.Quit],
+  frozen: [A.Down, A.Up, A.Top, A.Bottom, A.Freeze, A.View, A.Refresh, A.Quit],
   explore: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Quit],
 } as const satisfies Record<string, readonly Action[]>;
 

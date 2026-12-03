@@ -1,11 +1,12 @@
 import { alternate } from "./anim";
 import { Action, Keyset, legendOf } from "./keys";
 import { ACTION_KEY, actionsOf, needsMe, WATCH_KEY, nextOf, sectionsOf, Stage, STAGE_LOOK, stageOf } from "./pr-stage";
-import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
+import { age, CHROME, type PrRow, scrollLines, type ViewState } from "./pr-rows";
 import { silencedTitle } from "./silence";
 import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";
 import { WatchMark } from "./watch";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse, textWidth } from "./term";
+import { ICON } from "./icons";
 
 /** How one PR list draws itself. `order` is the rows in cursor order, which is how the pane indexes them. */
 export interface PrView {
@@ -45,29 +46,15 @@ export function linesOf(rows: readonly PrRow[]): Line[] {
 const order = (rows: readonly PrRow[]): readonly PrRow[] => sectionsOf(rows).flatMap((s) => s.rows);
 
 /** The line offset that keeps the selected row, and its section header when it is the first, in the `body` lines. */
-function scroll(rows: readonly PrRow[], selected: number, offset: number, body: number): number {
-  const lines = linesOf(rows);
-  const at = lines.findIndex((l) => "row" in l && l.row === selected);
-
-  if (at < 0) return 0;
-  const first = lines[at - 1] && "header" in lines[at - 1]!;
-  const top = first ? at - 1 : at;
-  let next = offset;
-
-  if (top < next) next = top;
-
-  if (at >= next + body) next = at - body + 1;
-
-  return Math.max(0, Math.min(next, Math.max(0, lines.length - body)));
-}
+const scroll = (rows: readonly PrRow[], selected: number, offset: number, body: number): number => scrollLines(linesOf(rows), selected, offset, body);
 
 /** Review decision as one glyph: approved, changes requested, review still required, or nothing required. */
 export function decisionIcon(decision: string | undefined): string {
-  if (decision === "APPROVED") return "✅";
+  if (decision === "APPROVED") return ICON.Done;
 
-  if (decision === "CHANGES_REQUESTED") return "🔴";
+  if (decision === "CHANGES_REQUESTED") return ICON.Alert;
 
-  if (decision === "REVIEW_REQUIRED") return "🟡";
+  if (decision === "REVIEW_REQUIRED") return ICON.Pending;
 
   return "·";
 }
@@ -81,9 +68,9 @@ export function botIcon(bots: readonly ReviewerStatus[] | undefined, name: Revie
 
 /** A watched row's glyph: an eye while triggers fire, a sleep sign while paused. */
 export function watchIcon(mark: WatchMark | undefined): string {
-  if (mark === WatchMark.Watching) return "👁";
+  if (mark === WatchMark.Watching) return ICON.Watching;
 
-  if (mark === WatchMark.Paused) return "💤";
+  if (mark === WatchMark.Paused) return ICON.Idle;
 
   return "";
 }
@@ -119,16 +106,16 @@ export function watchSummary(watch: ViewState["watch"], now: number): string[] {
 
   if (!watching && !checked) return [];
 
-  return [[`👁 ${watching}`, checked].filter(Boolean).join(" ")];
+  return [[`${ICON.Watching} ${watching}`, checked].filter(Boolean).join(" ")];
 }
 
-/** The My PRs panel as screen rows: PRs in sections by stage, each with what to do next. Pure, so it is snapshot-tested. */
+/** The Pull Requests panel as screen rows: PRs in sections by stage, each with what to do next. Pure, so it is snapshot-tested. */
 function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, silenced = new Set(), watch }: ViewState): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - CHROME);
   const markOf = (r: PrRow | undefined) => (r ? watch?.marks.get(r.url) : undefined);
   const head = `${cell("repo", 20)} ${cell("#", 5)} ${cell("", 2)} ${cell("cop", 3)} ${cell("rab", 3)} ${cell("age", 4)} ${cell("next", NEXT_WIDTH)} title`;
-  const out: string[] = [boxTop("My PRs", width), boxRow(dim(fit(head, inner)))];
+  const out: string[] = [boxTop("Pull Requests", width), boxRow(dim(fit(head, inner)))];
   const visible = linesOf(rows).slice(offset, offset + body);
 
   for (const line of visible) {

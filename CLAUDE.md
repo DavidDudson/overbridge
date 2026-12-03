@@ -4,7 +4,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
 
 - `src/cli.ts` is a thin entry with no static imports; `src/main.ts` holds arg dispatch → `src/commands.ts`.
   `overbridge hook` (`src/agent-hook.ts`) runs on every tool call, so it is dispatched before `main.ts`
-  loads; keep its imports to `paths.ts`, `agent-state.ts`, `bg-tasks.ts`, `proc.ts`, `server-net.ts`, `version.ts`, `json.ts`, `history.ts`, `agent-kind.ts`, `agy-hook.ts` (both import only `json.ts`), `turn-snapshot.ts` (`json.ts`, `paths.ts` and node builtins), `watch-turn.ts` (node builtins only), `ask-rule.ts` (`json.ts` and node builtins), `usage.ts` (`json.ts` and node builtins; `history.ts` imports it too) and node builtins. `history.ts` also imports the pure `prices.ts`; the hook's `SubagentStop` reads a subagent's transcript through `usage.ts`.
+  loads; keep its imports to `paths.ts`, `agent-state.ts`, `bg-tasks.ts`, `proc.ts`, `server-net.ts`, `version.ts`, `json.ts`, `history.ts`, `agent-kind.ts`, `agy-hook.ts` (both import only `json.ts`), `icons.ts` (no imports), `turn-snapshot.ts` (`json.ts`, `paths.ts` and node builtins), `watch-turn.ts` (node builtins only), `ask-rule.ts` (`json.ts` and node builtins), `usage.ts` (`json.ts` and node builtins; `history.ts` imports it too) and node builtins. `history.ts` also imports the pure `prices.ts`; the hook's `SubagentStop` reads a subagent's transcript through `usage.ts`.
   Process lookups go through `src/proc.ts` (`/proc` on Linux, `ps` on macOS); never read `/proc` directly.
 - Per-repo config: `src/project-config.ts` parses and validates `overbridge.yml` (`overbridge.schema.json` and
   `overbridge.example.yml` must track its keys). The root `config.yml` layers over it (`loadRootLayers`, `resolveConfig`:
@@ -50,9 +50,9 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   (`groupCpuSeconds` in `src/proc.ts`). Its pure parts are unit-tested; `test/e2e.test.ts` drives the real queue.
   Tickets sort by `queueComparator`: the workspace's class rank (`src/workspace-class.ts` over `check-queue.priority` and
   `priority-rules`; classes are the root-only `priority-classes`, `src/check-priority.ts`), recorded in the ticket when
-  queued, then queue time, unless `order.state` (written only by the `@checks` tab, `src/checks.ts` pure rows/render +
-  `src/checks-run.ts` pane) holds an override key. The tab kills a check with `stopTicket` (the owner kills the group, records the run as killed and keeps its ticket until the group is gone; `stopChecksFor` awaits that) and
-  its `v` view lists finished runs from history (`recentChecks`, `renderRecent`). The time limit (`timeout-seconds`) is read only from the root config (`resolveConfig` drops a repo file's value) and `--timeout-seconds` can only lower it (`timeoutRefusal`); `timedOutMessage` tells the agent to split the work. `src/check-estimate.ts` keeps the last run times per repo and command (`<meta>/check-estimates.json`, written as each run ends) and simulates the queue into ETAs (`queueEtas`) for the tab and the wait message. A ticket with no `rank` is from an older build: `comparatorFor`
+  queued, then queue time, unless `order.state` (written only by the `@perf` tab's checks view, `src/checks.ts` pure rows/render +
+  `src/checks-run.ts` controller, `createChecksController`, which `src/perf-run.ts` hosts as its `checks` and `check runs` views) holds an override key. The view kills a check with `stopTicket` (the owner kills the group, records the run as killed and keeps its ticket until the group is gone; `stopChecksFor` awaits that) and
+  the `check runs` view lists finished runs from history (`recentChecks`, `renderRecent`). The time limit (`timeout-seconds`) is read only from the root config (`resolveConfig` drops a repo file's value) and `--timeout-seconds` can only lower it (`timeoutRefusal`); `timedOutMessage` tells the agent to split the work. `src/check-estimate.ts` keeps the last run times per repo and command (`<meta>/check-estimates.json`, written as each run ends) and simulates the queue into ETAs (`queueEtas`) for the tab and the wait message. A ticket with no `rank` is from an older build: `comparatorFor`
   then sorts everyone by time, as that build does. The caps in `gateFor` count every running ticket, not only those
   ahead. `refreshTop` stores the workspace class in `TopCache.priority`/`priorityIcon` for the sidebar card.
 - `src/check-scope.ts` is the pure refusal rules `check()` runs before queueing (`scopeRefusal`, `invocations`, which unwraps
@@ -90,7 +90,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
 - `src/layout.ts` describes each tab as data (`TabSpec`: `workspaceTabSpec`, `orchestrationTabSpec`, `layoutSpecs`); `chooseLayout`
   renders them as the tmux script and config. There is no user layout file.
 - `src/orchestration.ts` lists the orchestration tabs (`@root`: Claude in the root). Their names start with `@` so they never
-  match `NAME_RE`. The sidebar pins them in its Orchestration frame; their Claude gets the agent-state hooks, the orchestrator guard
+  match `NAME_RE`. Their sidebar cards have no digit or glyph (digits count workspaces only: `stepFor`, `commitDigit`, `pickGo` take the pinned count), and `@root` is one line (`isOneLine`). `RETIRED_TABS` are closed by `ensureOrchestrationTabs`. The sidebar pins them in its Orchestration frame; their Claude gets the agent-state hooks, the orchestrator guard
   (`src/guard-orchestrator.ts`: an allow list, fail closed) and a brief (`orchestratorPrompt`) through `claude --settings`
   (`scaffoldOrchestration`); `OVERBRIDGE_TAB` with no `OVERBRIDGE_NAME` selects that guard.
   The brief routes a PR request to the workspace already claiming its head branch (`overbridge status --all`, then
@@ -153,8 +153,8 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   and closes the tab last (`leaveTab`); `thaw` reopens it with `--continue` and `/read-handoff`. `entries()` leaves iceboxed
   workspaces out (they have no tab, so no digit), and `workspaceNames()` skips them for
   `up`/`layout`. Any new code that lists workspaces for tabs must skip `isIceboxed`.
-  `z` in a sidebar runs `icebox` on its own workspace in a child (`runFreeze`); the `@frozen` tab (`src/frozen.ts` pure rows and
-  render, `src/frozen-run.ts` pane) lists iceboxed workspaces from state and `z` runs `thaw` in a child (`runThaw`).
+  `z` in a sidebar runs `icebox` on its own workspace in a child (`runFreeze`); the Tickets tab's frozen view (`v` in `@work`; `src/frozen.ts` pure rows and
+  render, `createFrozenController` in `src/frozen-run.ts`, hosted by `src/worklist-run.ts`) lists iceboxed workspaces from state and `z` runs `thaw` in a child (`runThaw`).
 - `src/relaunch.ts` is `overbridge relaunch`: a handoff, the workspace's `WorkspaceState.launch`, then a restart. `claude()` in
   `src/commands.ts` supervises the agent (async spawn, one `RELAUNCH_SIGNAL` handler for its life, `<meta>/agent/<ws>.launcher.json`)
   and restarts it when that signal arrives with a request file; it stops the agent's whole process tree, since a dev-shell

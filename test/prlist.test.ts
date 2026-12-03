@@ -24,13 +24,13 @@ describe("pr lists", () => {
     expect(age("nope", now)).toBe("");
   });
   test("render marks selection and empty state", () => {
-    expect(renderPrList("reviews", [], 0, 0, 10, 80).join("\n")).toContain("nothing asked of you directly");
+    expect(renderPrList("reviews", [], 0, 0, 10, 80).join("\n")).toContain("nothing waiting for your review");
     expect(renderPrList("prs", rowsFromSearch(JSON.stringify([hit])), 0, 0, 10, 80).join("\n")).toContain("o/r");
   });
 });
 
 import { type Node, mergeRows, filterOrgs, requestedOf, rowFromNode, rowsFromReviews, searchString } from "../src/review-batch";
-import { allocate, cellsFor, columnsFor, split, windowStart } from "../src/reviews-view";
+import { cellsFor, columnsFor, linesOf, reviewsView, split } from "../src/reviews-view";
 import { textWidth } from "../src/term";
 
 const node = (over: Partial<Node> = {}): Node => ({
@@ -82,14 +82,18 @@ describe("reviews data", () => {
 describe("reviews view", () => {
   const mk = (n: number, group: "direct" | "team") => ({ ...rowFromNode(node({ number: n }), "me"), group });
 
-  test("split and allocation", () => {
-    expect(split([mk(1, "direct"), mk(2, "team"), mk(3, "team")])).toMatchObject({ direct: [{ number: 1 }], team: [{ number: 2 }, { number: 3 }] });
-    expect(allocate(2, 3, 20)).toEqual({ direct: 2, team: 3 });
-    expect(allocate(0, 0, 20)).toEqual({ direct: 1, team: 1 });
-    expect(allocate(1, 30, 10)).toEqual({ direct: 1, team: 9 });
-    expect(allocate(30, 30, 10)).toEqual({ direct: 5, team: 5 });
-    expect(windowStart(30, 20, 10)).toBe(15);
-    expect(windowStart(5, 4, 10)).toBe(0);
+  test("split into sections, a header before each group that has rows", () => {
+    const rows = [mk(2, "team"), mk(1, "direct"), mk(3, "team")];
+    expect(split(rows)).toMatchObject({ direct: [{ number: 1 }], team: [{ number: 2 }, { number: 3 }] });
+    expect(linesOf(rows)).toEqual([{ header: "direct", count: 1 }, { row: 0 }, { header: "team", count: 2 }, { row: 1 }, { row: 2 }]);
+    expect(linesOf([mk(2, "team")])).toEqual([{ header: "team", count: 1 }, { row: 0 }]);
+  });
+  test("scrolling keeps the selected row and the header that leads its section on screen", () => {
+    const rows = [mk(1, "direct"), ...Array.from({ length: 10 }, (_, i) => mk(10 + i, "team"))];
+    expect(reviewsView.scroll!(rows, 1, 0, 4)).toBe(0);
+    expect(reviewsView.scroll!(rows, 4, 0, 4)).toBe(3);
+    expect(reviewsView.scroll!(rows, 10, 0, 4)).toBe(9);
+    expect(reviewsView.scroll!(rows, 0, 9, 4)).toBe(0);
   });
   test("narrow panes drop optional columns, never the repo or the bots", () => {
     const keys = columnsFor(70).map((c) => c.key);
@@ -101,25 +105,25 @@ describe("reviews view", () => {
   test("conflict shows and pulses", () => {
     const r = mk(1, "direct");
     expect(cellsFor(r, 0, true).merge).toMatchObject({ color: "red" });
-    expect(cellsFor(r, 0, true).merge.text).toContain("💥");
-    expect(cellsFor(r, 600, true).merge.text).toContain("🔥");
-    expect(cellsFor(r, 600, false).merge.text).toContain("💥");
+    expect(cellsFor(r, 0, true).merge.text).toContain("󰉁");
+    expect(cellsFor(r, 600, true).merge.text).toContain("󰈸");
+    expect(cellsFor(r, 600, false).merge.text).toContain("󰉁");
   });
-  test("both tables share column positions and fill the screen", () => {
+  test("one frame like Pull Requests: a column header, a section per group, the legend and counts", () => {
     const rows = [mk(1, "direct"), mk(2, "team")];
     const out = renderPrList("reviews", rows, 0, 0, 24, 120);
     expect(out).toHaveLength(24);
     expect(out.every((l) => textWidth(l.replace(/\x1b\[[0-9;]*m/g, "")) === 120)).toBe(true);
     const plain = out.map((l) => l.replace(/\x1b\[[0-9;]*m/g, ""));
-    const headers = plain.filter((l) => l.includes("copilot"));
-    expect(headers).toHaveLength(2);
-    expect(headers[0]!.indexOf("copilot")).toBe(headers[1]!.indexOf("copilot"));
-    expect(plain.join("\n")).toContain("Asked of my teams");
+    expect(plain[0]).toContain("Pull Request Reviews");
+    expect(plain.filter((l) => l.includes("copilot"))).toHaveLength(1);
+    expect(plain[2]).toContain("Asked of me (1)");
+    expect(plain[4]).toContain("Asked of my teams (1)");
     expect(plain.join("\n")).toContain("core");
+    expect(plain.at(-1)).toContain("1 direct · 1 via teams");
   });
-  test("empty tables say so", () => {
+  test("an empty list says so", () => {
     const text = renderPrList("reviews", [], 0, 0, 20, 100).join("\n");
-    expect(text).toContain("nothing asked of you directly");
-    expect(text).toContain("nothing asked of your teams");
+    expect(text).toContain("nothing waiting for your review");
   });
 });

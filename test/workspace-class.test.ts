@@ -5,9 +5,9 @@ import { defaultCheckQueue, defaultConfig, type ProjectConfig } from "../src/pro
 import { type ClaimContext, workspaceClass } from "../src/workspace-class";
 
 const CLASSES: readonly PriorityClass[] = [
-  { name: "high", icon: "🔺" },
-  { name: "normal", icon: "🔹", default: true },
-  { name: "low", icon: "🔻" },
+  { name: "high", icon: "󰜷" },
+  { name: "normal", icon: "󰜋", default: true },
+  { name: "low", icon: "󰜮" },
 ];
 
 /** A provider whose item id is the branch's second segment, such as `feat/TIP-3-x` giving `TIP-3`. */
@@ -28,7 +28,7 @@ describe("workspaceClass", () => {
   test("takes the highest class across claims, with item rules resolved from the branch", () => {
     const lowRepo = claim({ priority: "low" }, "chore/ENG-1-x");
     const tipRepo = claim({ priorityRules: [{ priority: "high", item: "^TIP-" }] }, "feat/TIP-3-x");
-    expect(workspaceClass([lowRepo, tipRepo], noFacts, make)).toEqual({ name: "high", rank: 0, icon: "🔺" });
+    expect(workspaceClass([lowRepo, tipRepo], noFacts, make)).toEqual({ name: "high", rank: 0, icon: "󰜷" });
   });
 
   test("a claim no rule or repo priority names gets the default class", () => {

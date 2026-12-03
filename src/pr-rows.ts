@@ -76,3 +76,22 @@ export interface ViewState {
   /** Watched rows by URL, and when a sidebar last ran the watch tick (ms). */
   watch?: { marks: ReadonlyMap<string, WatchMark>; checkedAt?: number | undefined };
 }
+
+/** One screen line of a sectioned PR list: a section header, or the row at `row` of the ordered rows. */
+export type ScrollLine = { header: unknown } | { row: number };
+
+/** The offset into `lines` (section headers and rows) that keeps row `selected`, and its header when it leads a section, in `body` lines. */
+export function scrollLines(lines: readonly ScrollLine[], selected: number, offset: number, body: number): number {
+  const at = lines.findIndex((l) => "row" in l && l.row === selected);
+
+  if (at < 0) return 0;
+  const first = lines[at - 1] && "header" in lines[at - 1]!;
+  const top = first ? at - 1 : at;
+  let next = offset;
+
+  if (top < next) next = top;
+
+  if (at >= next + body) next = at - body + 1;
+
+  return Math.max(0, Math.min(next, Math.max(0, lines.length - body)));
+}

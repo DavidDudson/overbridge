@@ -200,10 +200,10 @@ describe("workflow", () => {
     expect(r.out).toContain("nothing assigned to you");
   });
 
-  test("layout opens the orchestration tabs (root, work list, PRs, reviews, performance, check queue, frozen, explore), then one tab per workspace, each with sidebar and top panel", () => {
+  test("layout opens the orchestration tabs (Orchestrator, Tickets, Pull Requests, Pull Request Reviews, Performance, Explore), then one tab per workspace, each with sidebar and top panel", () => {
     for (const n of ["ws3", "ws4", "ws5"]) ws(["new", n]);
     const script = ws(["layout"]).out;
-    expect(script.match(/^"(?:new-session|new-window)"/gm)?.length).toBe(13);
+    expect(script.match(/^"(?:new-session|new-window)"/gm)?.length).toBe(11);
     expect(script.indexOf('"@root"')).toBeLessThan(script.indexOf('"ws3"'));
     expect(script).toMatch(/claude.* @root/);
     expect(script).toContain("worklist");
@@ -598,7 +598,7 @@ describe("check queue", () => {
     config("  priority: low\n");
     const r = check(["--", "sh", "-c", `cat ${queue()}/*.json`]);
     expect(r.code).toBe(0);
-    expect(JSON.parse(r.out.trim())).toMatchObject({ priority: "low", rank: 2, icon: "🔻" });
+    expect(JSON.parse(r.out.trim())).toMatchObject({ priority: "low", rank: 2, icon: "󰜮" });
   }, CHECK_TEST_MS);
 
   test("a waiting check moved in order.state starts before the one queued ahead of it", async () => {

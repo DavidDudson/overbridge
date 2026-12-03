@@ -40,7 +40,7 @@ describe("buttons and layout", () => {
       apps: [app("web", AppStatus.Running, 3000), app("db", AppStatus.Stopped), app("api", AppStatus.Starting, 3001), app("job", AppStatus.Exited, 3002)],
     });
 
-    expect(buttons(s).map((b) => b.label)).toEqual(["📋 PR #3", "🟢 web :3000", "⚫ db", "🟡 api :3001", "🔴 job :3002", "📝 zed", "💻 terminal", "🔀 diff"]);
+    expect(buttons(s).map((b) => b.label)).toEqual(["󰅍 PR #3", "󰗠 web :3000", "󰝥 db", "󰦖 api :3001", "󰀨 job :3002", "󰏫 zed", "󰆍 terminal", "󰢪 diff"]);
     expect(buttons(s).filter((b) => b.side === "left")).toHaveLength(1);
     expect(buttons(s).find((b) => b.label.includes("web"))!.color).toBe("green");
     expect(buttons(s).find((b) => b.label.includes("job"))!.color).toBe("red");
@@ -59,7 +59,7 @@ describe("buttons and layout", () => {
     expect(f.placed[0]!.col).toBe(2);
     const last = f.placed.at(-1)!;
     expect(last.col + last.width).toBe(78);
-    expect(f.placed.map((p) => p.button.label)).toEqual(["📋 PR #3", "💻 terminal", "🔀 diff"]);
+    expect(f.placed.map((p) => p.button.label)).toEqual(["󰅍 PR #3", "󰆍 terminal", "󰢪 diff"]);
   });
 
   test("falls back to the workspace name without a title", () => {
@@ -81,7 +81,7 @@ describe("buttons and layout", () => {
     for (const row of f.rows) expect(textWidth(row)).toBeLessThanOrEqual(24);
 
     for (const p of f.placed) expect(p.col + p.width).toBeLessThanOrEqual(22);
-    expect(f.placed.map((p) => p.button.label).slice(0, 4)).toEqual(["📋 alpha", "📋 bravo", "📋 charlie", "📋 delta"]);
+    expect(f.placed.map((p) => p.button.label).slice(0, 4)).toEqual(["󰅍 alpha", "󰅍 bravo", "󰅍 charlie", "󰅍 delta"]);
   });
 
   test("clips an over-long title inside the border", () => {
@@ -107,21 +107,21 @@ describe("PR rows", () => {
 
   test("a PR is named by repo, number and title, with draft and merge actions at its right", () => {
     const b = buttons(withPr("mergeable", info()));
-    expect(b.filter((x) => x.prRow === 0).map((x) => x.label)).toEqual(["🟢 api #7 feat: add x", "📝 Draft", "🟣 Merge"]);
-    expect(b.find((x) => x.label === "📝 Draft")!.key).toBe("y");
-    expect(b.find((x) => x.label === "🟣 Merge")!.key).toBe("m");
+    expect(b.filter((x) => x.prRow === 0).map((x) => x.label)).toEqual(["󰗠 api #7 feat: add x", "󰏫 Draft", "󰘭 Merge"]);
+    expect(b.find((x) => x.label === "󰏫 Draft")!.key).toBe("y");
+    expect(b.find((x) => x.label === "󰘭 Merge")!.key).toBe("m");
   });
 
   test("the reviewers sit between the PR and its actions", () => {
     const reviewers = [{ name: "Copilot" as const, state: "none" as const }, { name: "CodeRabbit" as const, state: "limited" as const, detail: "56m" }];
     const b = buttons(withPr("mergeable", info({ reviewers })));
-    expect(b.filter((x) => x.prRow === 0).map((x) => x.label)).toEqual(["🟢 api #7 feat: add x", "⚪ Copilot", "🚫 CodeRabbit 56m", "📝 Draft", "🟣 Merge"]);
+    expect(b.filter((x) => x.prRow === 0).map((x) => x.label)).toEqual(["󰗠 api #7 feat: add x", "󰝦 Copilot", "󰜺 CodeRabbit 56m", "󰏫 Draft", "󰘭 Merge"]);
   });
 
   test("a draft offers Ready and no Merge; merge needs a green PR", () => {
-    expect(buttons(withPr("mergeable", info({ draft: true }))).filter((x) => x.prRow === 0).map((x) => x.label)).toEqual(["🟢 api #7 feat: add x", "✅ Ready"]);
-    expect(buttons(withPr("failing", info())).map((x) => x.label)).not.toContain("🟣 Merge");
-    expect(buttons(withPr("pending", info())).map((x) => x.label)).not.toContain("🟣 Merge");
+    expect(buttons(withPr("mergeable", info({ draft: true }))).filter((x) => x.prRow === 0).map((x) => x.label)).toEqual(["󰗠 api #7 feat: add x", "󰄬 Ready"]);
+    expect(buttons(withPr("failing", info())).map((x) => x.label)).not.toContain("󰘭 Merge");
+    expect(buttons(withPr("pending", info())).map((x) => x.label)).not.toContain("󰘭 Merge");
   });
 
   test("a three-layer stack lists every PR bottom to top, numbered; actions only on the claimed layer", () => {
@@ -129,15 +129,15 @@ describe("PR rows", () => {
     const layer = (n: number) => ({ number: n, stack, layer: { n: stack.indexOf(n) + 1, of: 3 }, claimed: n === 12 });
     const links = stack.map((n) => ({ label: `PR #${n}`, url: `u${n}`, status: "mergeable" as const, pr: info(layer(n)) }));
     const b = buttons(snap({ links }));
-    expect(b.filter((x) => x.action.kind === "link").map((x) => x.label)).toEqual(["🟢 api #11 1/3 feat: add x", "🟢 api #12 2/3 feat: add x", "🟢 api #13 3/3 feat: add x"]);
-    expect(b.filter((x) => x.prRow === 0 || x.prRow === 2).map((x) => x.label)).toEqual(["🟢 api #11 1/3 feat: add x", "🟢 api #13 3/3 feat: add x"]);
-    expect(b.filter((x) => x.prRow === 1).map((x) => x.label)).toEqual(["🟢 api #12 2/3 feat: add x", "📝 Draft", "🟣 Merge stack"]);
+    expect(b.filter((x) => x.action.kind === "link").map((x) => x.label)).toEqual(["󰗠 api #11 1/3 feat: add x", "󰗠 api #12 2/3 feat: add x", "󰗠 api #13 3/3 feat: add x"]);
+    expect(b.filter((x) => x.prRow === 0 || x.prRow === 2).map((x) => x.label)).toEqual(["󰗠 api #11 1/3 feat: add x", "󰗠 api #13 3/3 feat: add x"]);
+    expect(b.filter((x) => x.prRow === 1).map((x) => x.label)).toEqual(["󰗠 api #12 2/3 feat: add x", "󰏫 Draft", "󰘭 Merge stack"]);
   });
 
   test("merged and closed PRs have no actions; a stack merges as a stack", () => {
     expect(buttons(withPr("merged", info())).filter((x) => x.prRow === 0)).toHaveLength(1);
     expect(buttons(withPr("closed", info())).filter((x) => x.prRow === 0)).toHaveLength(1);
-    expect(buttons(withPr("mergeable", info({ stack: [6, 7] }))).map((x) => x.label)).toContain("🟣 Merge stack");
+    expect(buttons(withPr("mergeable", info({ stack: [6, 7] }))).map((x) => x.label)).toContain("󰘭 Merge stack");
   });
 
   test("each PR gets its own row, actions right-aligned, the launchers in their own section below", () => {
@@ -151,7 +151,7 @@ describe("PR rows", () => {
     const merge = rowOf("Merge");
     expect(merge.row).toBe(1);
     expect(merge.col + merge.width).toBe(98);
-    expect(f.placed.filter((p) => p.row === 2).map((p) => p.button.label)).toEqual(["🔴 web #2 feat: add x", "📝 Draft"]);
+    expect(f.placed.filter((p) => p.row === 2).map((p) => p.button.label)).toEqual(["󰅙 web #2 feat: add x", "󰏫 Draft"]);
   });
 
   test("a long PR name is clipped to leave room for its actions", () => {
@@ -200,7 +200,7 @@ describe("activate", () => {
 
   test("with no ide configured, the editor button falls back to $EDITOR", () => {
     const b = editorButton(snap({ editor: "/usr/bin/code -w" }));
-    expect(b!.label).toBe("📝 code");
+    expect(b!.label).toBe("󰏫 code");
     activate(b!, deps);
     expect(calls).toEqual(["spawn /usr/bin/code -w /w/w1"]);
   });
@@ -221,7 +221,7 @@ describe("activate", () => {
   });
 
   test("a configured ide wins over $EDITOR; neither means no editor button", () => {
-    expect(editorButton(snap({ ide: "zed", editor: "vim" }))!.label).toBe("📝 zed");
+    expect(editorButton(snap({ ide: "zed", editor: "vim" }))!.label).toBe("󰏫 zed");
     expect(editorButton(snap({ editor: "  " }))).toBeUndefined();
   });
 
@@ -446,8 +446,8 @@ describe("refreshTop", () => {
 describe("cleanup", () => {
   test("Cleanup follows the links at the left, and only when the workspace can be wiped", () => {
     const base = snap({ links: [{ label: "PR #3", url: "u3" }], ide: "zed", apps: [app("web", AppStatus.Stopped)] });
-    expect(buttons(base).map((b) => b.label)).not.toContain("🧹 Cleanup");
-    expect(buttons({ ...base, cleanup: true }).filter((b) => b.side === "left").map((b) => b.label)).toEqual(["📋 PR #3", "🧹 Cleanup"]);
+    expect(buttons(base).map((b) => b.label)).not.toContain("󰃢 Cleanup");
+    expect(buttons({ ...base, cleanup: true }).filter((b) => b.side === "left").map((b) => b.label)).toEqual(["󰅍 PR #3", "󰃢 Cleanup"]);
   });
 
   test("activating Cleanup calls the cleanup dep and shows its message", () => {
@@ -705,7 +705,7 @@ describe("classifyPr", () => {
   });
   test("PR links are coloured by status", () => {
     const b = buttons(snap({ links: [{ label: "PR #3", url: "u", status: "merged" }] }))[0]!;
-    expect(b).toMatchObject({ label: "🟣 PR #3", color: "purple" });
+    expect(b).toMatchObject({ label: "󰘭 PR #3", color: "purple" });
   });
 });
 
@@ -720,16 +720,16 @@ describe("button keys", () => {
 
     const keys = Object.fromEntries(buttons(s).map((b) => [b.label, b.key]));
     expect(keys).toEqual({
-      "📋 12": "i",
-      "🟢 PR #3": "p",
-      "🧹 Cleanup": "C",
-      "🟢 web :3000": "1",
-      "⚫ db": "2",
-      "📝 zed": "e",
-      "💻 terminal": "t",
-      "🔀 diff": "D",
+      "󰅍 12": "i",
+      "󰗠 PR #3": "p",
+      "󰃢 Cleanup": "C",
+      "󰗠 web :3000": "1",
+      "󰝥 db": "2",
+      "󰏫 zed": "e",
+      "󰆍 terminal": "t",
+      "󰢪 diff": "D",
     });
-    expect(cell(buttons(s)[1]!)).toBe("[ 🟢 PR #3 · p ]");
+    expect(cell(buttons(s)[1]!)).toBe("[ 󰗠 PR #3 · p ]");
   });
 
   test("item links read ENG-12 (status): title, each on its own row, and only the claimed item gets i", () => {
@@ -737,9 +737,9 @@ describe("button keys", () => {
     const s = snap({ links: [item("ENG-1", "Initiative"), item("ENG-2", "Epic"), item("ENG-3", "Task"), { label: "PR #3", url: "up", status: "mergeable" }] });
     const b = buttons(s);
     expect(b.slice(0, 3).map((x) => [x.label, x.key, x.itemRow])).toEqual([
-      ["📋 ENG-1 (In Progress): Initiative", undefined, 0],
-      ["📋 ENG-2 (In Progress): Epic", undefined, 1],
-      ["📋 ENG-3 (In Progress): Task", "i", 2],
+      ["󰅍 ENG-1 (In Progress): Initiative", undefined, 0],
+      ["󰅍 ENG-2 (In Progress): Epic", undefined, 1],
+      ["󰅍 ENG-3 (In Progress): Task", "i", 2],
     ]);
     const f = layoutTop(s, 200);
     expect(f.placed.slice(0, 3).map((p) => [p.row, p.col])).toEqual([[1, 2], [2, 2], [3, 2]]);

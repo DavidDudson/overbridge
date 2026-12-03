@@ -74,24 +74,54 @@ describe("entry cards", () => {
 });
 
 describe("orchestration frame", () => {
-  const root = entry("@root", "○", "overbridge root", Section.Orchestration);
+  const root = entry("@root", "○", "Orchestrator", Section.Orchestration);
   const withRoot = [root, ...list];
   const plain = (rows: string[]) => rows.map((r) => r.replace(/\x1b\[[0-9;]*m/g, ""));
 
-  test("draws above Workspaces, takes ⌥1, and the workspace window scrolls under it", () => {
+  test("draws above Workspaces with no number or glyph, and the workspaces number from ⌥1 under it", () => {
     const rows = plain(renderSidebar(withRoot, 0, 2, 20, 30, undefined, 0));
     expect(rows).toHaveLength(20);
     expect(rows[0]).toContain("Orchestration");
-    expect(rows[1]).toContain("⌥1 ○ overbridge root");
-    expect(rows[3]).toMatch(/^╰─+╯$/);
-    expect(rows[4]).toContain("Workspaces");
-    expect(rows[5]).toContain("⌥4 ○ w3");
+    expect(rows[1]).toBe("│ Orchestrator               │");
+    expect(rows[2]).toMatch(/^╰─+╯$/);
+    expect(rows[3]).toContain("Workspaces");
+    expect(rows[4]).toContain("⌥3 ○ w3");
+  });
+
+  test("the Orchestrator is one line: its name, then its state and last turn, with no symbol", () => {
+    const done: Entry = { ...root, state: "done", since: Date.now() - 4 * 60_000, receipt: { ms: 134_000, edits: 3, errors: 0 } };
+    const lines = entryLines(done, 0, false, 70, {});
+    expect(lines).toHaveLength(1);
+    expect(entryHeight(done, 0, 70)).toBe(1);
+    expect(plain(lines)[0]!.trimEnd()).toBe("Orchestrator  finished 4m · last turn 2m14s · 3 edits");
+    expect(lines[0]).toContain("\x1b[32m");
+  });
+
+  test("the Orchestrator drops its last turn while busy and draws inverse when selected", () => {
+    const busy: Entry = { ...root, state: "busy", since: Date.now(), receipt: { ms: 134_000, edits: 3, errors: 0 } };
+    expect(plain(entryLines(busy, 0, false, 70))[0]).not.toContain("last turn");
+    expect(entryLines({ ...root, state: "done" }, 0, true, 70)[0]).toContain("\x1b[7m");
+  });
+
+  test("a list tab with nothing listed keeps its two rows, so the frame does not jump", () => {
+    expect(entryLines(entry("@perf", "○", "Performance", Section.Orchestration), 0, false, 30)).toHaveLength(2);
+  });
+
+  test("a digit past the workspace count goes nowhere", () => {
+    expect(stepFor(key("9"), 0, 0, Array(4).fill(2), 10, 1)).toEqual({ target: undefined, pending: "" });
+  });
+
+  test("a list tab shows its name and badge line, with no number or glyph", () => {
+    const tickets: Entry = { ...entry("@work", "○", "Tickets 1", Section.Orchestration), badge: { count: 1, icons: [{ icon: "🟢", color: "green", rank: 0 }] } };
+    const lines = plain(entryLines(tickets, 0, false, 30));
+    expect(lines[0]!.trimEnd()).toBe("Tickets 1");
+    expect(lines[1]!.trimEnd()).toBe("  🟢");
   });
 
   test("the current entry is inverse in either frame", () => {
     expect(renderSidebar(withRoot, 0, 0, 20, 30, undefined, 0)[1]).toContain("\x1b[7m");
     expect(renderSidebar(withRoot, 1, 0, 20, 30, undefined, 0)[1]).not.toContain("\x1b[7m");
-    expect(renderSidebar(withRoot, 1, 0, 20, 30, undefined, 0)[6]).toContain("\x1b[7m");
+    expect(renderSidebar(withRoot, 1, 0, 20, 30, undefined, 0)[5]).toContain("\x1b[7m");
   });
 
   test("no orchestration entries, no frame", () => {
@@ -117,7 +147,9 @@ describe("orchestration frame", () => {
     expect(targetFor(key("up"), 1, 0, h, 10, 1)).toBe(0);
     expect(targetFor(key("down"), 0, 0, h, 10, 1)).toBe(1);
     expect(stepFor(key("1"), 4, 0, h, 10, 1)).toEqual({ pending: "1" });
-    expect(commitDigit("1", withRoot, withRoot[4]!.tab, withRoot[4]!.tab)).toBe(0);
+    expect(stepFor(key("3"), 0, 0, h, 10, 1)).toEqual({ target: 3, pending: "" });
+    expect(stepFor(key("2"), 0, 0, h, 10, 1, "1")).toEqual({ target: 12, pending: "" });
+    expect(commitDigit("1", withRoot, withRoot[4]!.tab, withRoot[4]!.tab)).toBe(1);
   });
 
   test("pinnedCount counts the orchestration entries", () => {
@@ -242,9 +274,9 @@ describe("commitDigit", () => {
 
 describe("agent state", () => {
   test("glyphs for known states, a dot for none", () => {
-    expect(glyphFor("busy")).toBe("🔄");
-    expect(glyphFor("waiting")).toBe("❓");
-    expect(glyphFor("bg")).toBe("⏳");
+    expect(glyphFor("busy")).toBe("󰓦");
+    expect(glyphFor("waiting")).toBe("󰋗");
+    expect(glyphFor("bg")).toBe("󰔟");
     expect(glyphFor(undefined)).toBe(UNKNOWN_GLYPH);
   });
 

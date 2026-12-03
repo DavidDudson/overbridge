@@ -223,15 +223,15 @@ describe("views draw a silenced row dim with a bell", () => {
   const view = { selected: 9, offset: 0, height: 12, width: 120, message: "", now: Date.parse(T2) };
 
   test("my PRs and reviews", () => {
-    expect(strip(prsView.render([pr()], { ...view, silenced: new Set([URL_A]) }))).toContain("🔕 Fix");
-    expect(strip(prsView.render([pr()], view))).not.toContain("🔕");
-    expect(strip(reviewsView.render([pr({ group: "team" })], { ...view, silenced: new Set([URL_A]) }))).toContain("🔕 Fix");
+    expect(strip(prsView.render([pr()], { ...view, silenced: new Set([URL_A]) }))).toContain("󰂛 Fix");
+    expect(strip(prsView.render([pr()], view))).not.toContain("󰂛");
+    expect(strip(reviewsView.render([pr({ group: "team" })], { ...view, silenced: new Set([URL_A]) }))).toContain("󰂛 Fix");
     expect(strip(renderPrList("reviews", [], 0, 0, 12, 120))).toContain("x silence");
   });
 
   test("work", () => {
     const out = strip(renderWorklist(rank([work()]), 9, 0, 12, 120, "", [], "", Date.parse(T2), new Set([URL_B])));
-    expect(out).toContain("🔕 Issue");
+    expect(out).toContain("󰂛 Issue");
     expect(out).toContain("x silence");
   });
 });
