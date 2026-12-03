@@ -99,6 +99,7 @@ const BASH_RULES: [RegExp, string][] = [
     "only `gh stack init/add/up/down/top/bottom/push/submit/rebase/sync/view` are allowed here; ask the user to run other stack commands",
   ],
   [new RegExp(GIT + String.raw`worktree\b`), "worktrees are managed by overbridge; ask the user"],
+  [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+watch\s+(?:wake|toggle)\b`), "waking or pausing a watched PR is the user's, from the @prs tab"],
   [new RegExp(String.raw`\b(?:overbridge|ws)\s+review\s+(?:post|approve|toggle|dismiss)\b`), "posting, approving and dismissing a review are the user's: hold the feedback with `overbridge review hold` and stop"],
   [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+(?:new|rm|up|claude|send|init|layout|spinup|checks|config\s+set|mods\s+(?:install|update|rm))\b`),"workspace admin commands are for the user, not a workspace Claude"],
   [

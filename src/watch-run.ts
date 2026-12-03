@@ -27,10 +27,14 @@ import { claimedCache, gitClean, type TopCache } from "./top";
 import { errorMessage, log } from "./util";
 import {
   enrollEntry,
+  findWatchKey,
   holdsWatchedBranch,
   idleExpired,
+  isPaused,
   isResting,
+  manualTriggers,
   markFailed,
+  matchWatchKey,
   markFired,
   promptFor,
   retryHeld,
@@ -41,6 +45,7 @@ import {
   WATCH_RETRY_MS,
   watchedClaim,
   watchKey,
+  type WatchRow,
 } from "./watch";
 
 /** The @prs list is trusted for triggers while younger than this; the tick refreshes it first. */
@@ -106,13 +111,19 @@ function enroll(deps: WatchDeps, state: State, report: WatchReport) {
       return;
     }
 
-    const key = watchKey(slug, claim.pr);
+    // an entry stored under another spelling of the owner is the same PR: read and write it under that key
+    const key = findWatchKey(state.watching, slug, claim.pr) ?? watchKey(slug, claim.pr);
 
-    if (state.unwatched?.includes(key) || deps.stacked(claim.repo, claim.branch)) {
+    if (matchWatchKey(state.unwatched ?? [], slug, claim.pr) || deps.stacked(claim.repo, claim.branch)) {
       return;
     }
 
     const old = state.watching?.[key];
+
+    if (old && isPaused(old)) {
+      return;
+    }
+
     const readFrom = iso(agent.turnStartMs ?? agent.atMs ?? now);
 
     // already watched from this turn: no git read needed
@@ -151,7 +162,7 @@ function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
     .forEach((e) => {
       const w = state.workspaces[e.ws];
 
-      if (!actionable(w) || deps.focused() === e.ws) {
+      if (!actionable(w) || isPaused(e) || deps.focused() === e.ws) {
         return;
       }
 
@@ -196,6 +207,10 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
 
         if (current) s.watching = { ...s.watching, [key]: { ...current, seen: true } };
       });
+    }
+
+    if (isPaused(entry)) {
+      return;
     }
 
     const triggers = triggersFor(entry, row, config.bots);
@@ -260,6 +275,57 @@ export function watchTick(deps: WatchDeps): WatchReport {
   fire(deps, deps.state(), config, report);
 
   return report;
+}
+
+/** Send `slug#pr`'s watched workspace its task now and mark the triggers fired, so the next tick does not repeat them; throws when it cannot. */
+export function wakeWatched(deps: Pick<WatchDeps, "state" | "agent" | "deliver" | "update" | "now">, slug: string, pr: number, row: WatchRow & Pick<PrRow, "url">): string {
+  const state = deps.state();
+  const key = findWatchKey(state.watching, slug, pr);
+  const entry = key ? state.watching?.[key] : undefined;
+
+  if (!key || !entry) {
+    throw new Error(`${watchKey(slug, pr)} is not watched, so it has no workspace to wake`);
+  }
+
+  const w = state.workspaces[entry.ws];
+
+  if (w) {
+    refuseWake(entry, w, state, deps.agent(entry.ws).state);
+  }
+
+  const triggers = manualTriggers(row);
+  const outcome = deps.deliver(entry, promptFor(triggers, row.url));
+  const nowIso = iso(deps.now());
+  deps.update((s) => {
+    const current = s.watching?.[key];
+
+    if (current) s.watching = { ...s.watching, [key]: markFired(current, triggers, nowIso) };
+  });
+
+  return `${key}: ${outcome}`;
+}
+
+/** Throw why `entry`'s live workspace `w` cannot take a wake now. */
+function refuseWake(entry: WatchEntry, w: WorkspaceState, state: State, agent: AgentState | undefined) {
+  if (w.review) {
+    throw new Error(`${entry.ws} is a review environment; the watch never sends it tasks`);
+  }
+
+  if (isIceboxed(w)) {
+    throw new Error(`${entry.ws} is iceboxed; thaw it first`);
+  }
+
+  if (isRemoving(w)) {
+    throw new Error(`${entry.ws} is being removed; wake it again once it is gone, and the watch recreates it`);
+  }
+
+  if (!holdsWatchedBranch(state, entry)) {
+    throw new Error(`${entry.ws} moved off ${entry.branch}; the next watch tick stops watching this PR`);
+  }
+
+  if (!isResting(agent)) {
+    throw new Error(`${entry.ws}'s agent is ${agent ?? "in an unknown state"}; wake it once it stops`);
+  }
 }
 
 /** The @prs list when young enough to act on. A list as long as the page size may be cut off, so it never proves a PR closed. */
@@ -391,11 +457,20 @@ export async function runWatchTick(): Promise<WatchReport> {
 
     return report;
   } finally {
-    withState((s) => {
-      if (s.watchPid === process.pid) delete s.watchPid;
-    });
+    releaseWatchLock(process.pid);
   }
 }
+
+/** Free the watch tick `pid` holds. */
+export function releaseWatchLock(pid: number): void {
+  withState((s) => {
+    if (s.watchPid === pid) delete s.watchPid;
+  });
+}
+
+/** `slug#pr`'s open row on the @prs list, matched without case. */
+export const openPrRow = (rows: readonly PrRow[], slug: string, pr: number): PrRow | undefined =>
+  rows.find((r) => !r.merged && r.number === pr && r.repo.toLowerCase() === slug.toLowerCase());
 
 /** Take the watch tick for `pid` unless a live process holds it, so a slow tick (a respawn's fetch) never overlaps the next. */
 export function takeWatchLock(pid: number, alive: (pid: number) => boolean = pidAlive): boolean {

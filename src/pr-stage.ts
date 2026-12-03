@@ -75,6 +75,9 @@ export const ACTION_KEY: Record<PrAction, { key: string; word: string }> = {
   "no-auto": { key: "A", word: "stop auto-merge" },
 };
 
+/** The @prs pane's watch keys: `w` pauses or resumes a watched PR, `W` wakes its workspace now. Pane-only, like `ACTION_KEY`. */
+export const WATCH_KEY = { toggle: "w", wake: "W" } as const;
+
 /** The first stage that applies. Merged and queued are checked first because they override every other state; auto-merge does not, since it cannot finish while the PR is red, conflicting or blocked. */
 export function stageOf(p: StageInput): Stage {
   if (p.merged) return Stage.Merged;

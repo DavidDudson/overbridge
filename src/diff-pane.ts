@@ -1,6 +1,6 @@
 /**
  * `overbridge diff-pane`: the tab's diff column. The branch scope reads in `less` (scrollback, search; `q` reads git again), the turn scope
- * in the live diff viewer, which follows what the agent edits. `t` flips the scope in either, so it flips between the two.
+ * in the live diff viewer (inline, no file list: only the overlay goes side by side), which follows what the agent edits. `t` flips the scope in either, so it flips between the two.
  */
 import { diffViewer } from "./diff-viewer-run";
 import { DEFAULT_VIEW, readDiffView, type DiffView } from "./diff-view";

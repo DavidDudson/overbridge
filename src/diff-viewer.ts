@@ -1,6 +1,6 @@
 /**
- * The diff viewer overlay, pure parts: a file list in the left quarter and, beside it, one scrolling side-by-side diff
- * of every file. The list only jumps: choosing a file moves the diff to where that file starts. Layout, key handling and
+ * The diff viewer, pure parts. As an overlay: a file list in the left quarter and, beside it, one scrolling side-by-side
+ * diff of every file. As the tab's diff column (`ViewerLayout.Inline`): the same diff alone, one column, no list. The list only jumps: choosing a file moves the diff to where that file starts. Layout, key handling and
  * the summary view live here so they are unit-tested; `diff-viewer-data.ts` reads git and `diff-viewer-run.ts` owns the tty.
  */
 import { type DiffView, headerLine, type Numstat } from "./diff-view";
@@ -31,8 +31,17 @@ export interface Widths {
   right: number;
 }
 
-/** Columns of the list and of the diff beside it; one column between them holds the divider. */
-export function widths(columns: number): Widths {
+/** How the viewer lays out: the file list beside a side-by-side diff (the overlay), or the diff alone, one column, inline (the tab's diff column). */
+export const ViewerLayout = { Split: "split", Inline: "inline" } as const;
+
+export type ViewerLayout = (typeof ViewerLayout)[keyof typeof ViewerLayout];
+
+/** Columns of the list and of the diff beside it; one column between them holds the divider. The inline layout has no list. */
+export function widths(columns: number, layout: ViewerLayout = ViewerLayout.Split): Widths {
+  if (layout === ViewerLayout.Inline) {
+    return { list: 0, right: Math.max(1, columns) };
+  }
+
   const list = Math.min(Math.max(LIST_MIN_COLUMNS, Math.floor(columns * 0.25)), Math.max(1, columns - 2));
 
   return { list, right: Math.max(1, columns - list - 1) };
@@ -128,10 +137,13 @@ export function listTopFor(sel: number, top: number, height: number, count: numb
   return Math.min(top, max);
 }
 
+/** `text` in `color`, tabs expanded, fitted to `width` columns. */
+const colourCell = (text: string, width: number, color: string) => `${color}${fit(text.replaceAll("\t", "  "), width)}${color ? RESET : ""}`;
+
 /** Side-by-side rows laid out in `width` columns: the old line on the left, red when removed, the new one on the right, green when added. */
 export function pairRows(rows: readonly SideRow[], width: number): string[] {
   const half = Math.max(1, Math.floor((width - 3) / 2));
-  const cell = (text: string, color: string) => `${color}${fit(text.replaceAll("\t", "  "), half)}${color ? RESET : ""}`;
+  const cell = (text: string, color: string) => colourCell(text, half, color);
 
   return rows.map((row) => {
     if ("note" in row) return dim(fit(row.note, width));
@@ -140,6 +152,38 @@ export function pairRows(rows: readonly SideRow[], width: number): string[] {
     const right = row.right ? cell(row.right.text, row.right.added ? GREEN : "") : " ".repeat(half);
 
     return `${left}${dim(" │ ")}${right}`;
+  });
+}
+
+/**
+ * The same rows as `pairRows`, one column wide: context once, and each run of changes as its removed lines in red, then
+ * its added lines in green, so a narrow pane never splits the diff in two.
+ */
+export function inlineRows(rows: readonly SideRow[], width: number): string[] {
+  const line = (sign: string, text: string, color: string) => colourCell(`${sign}${text}`, width, color);
+  const isChange = (row: SideRow) => !("note" in row) && (row.left?.removed === true || row.right?.added === true);
+
+  return rows.flatMap((row, i) => {
+    if ("note" in row) {
+      return [dim(fit(row.note, width))];
+    }
+
+    if (!isChange(row)) {
+      const text = row.right?.text ?? row.left?.text ?? "";
+
+      return [line(" ", text, "")];
+    }
+
+    if (i > 0 && isChange(rows[i - 1]!)) {
+      return [];
+    }
+
+    const after = rows.slice(i + 1).findIndex((r) => !isChange(r));
+    const run = rows.slice(i, after < 0 ? rows.length : i + 1 + after).filter((r): r is Exclude<SideRow, { note: string }> => !("note" in r));
+    const removed = run.flatMap((r) => (r.left ? [line("-", r.left.text, r.left.removed ? RED : "")] : []));
+    const added = run.flatMap((r) => (r.right ? [line("+", r.right.text, r.right.added ? GREEN : "")] : []));
+
+    return [...removed, ...added];
   });
 }
 

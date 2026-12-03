@@ -59,6 +59,10 @@ Setup
   overbridge init                               create ~/workspaces (or $OVERBRIDGE_ROOT)
   overbridge repo add <name> <url> [--branch b] register + bare-clone a repo
   overbridge repo ls                            list registered repos
+  overbridge upgrade [version]                  pnpm add -g the latest release (or version), point the overbridge
+                                        plugin marketplace at it, reinstall its plugins, move aside user mods
+                                        that shadow a bundled mod and are dead or stale (not under Claude),
+                                        then mods ls and check the root config.yml with the new CLI
   overbridge config check|show [path]           validate / print a repo's overbridge.yml
   overbridge config get <key> [path]            print one value, e.g. commands.test
   overbridge config set <key> <value> [--repo name]
@@ -84,7 +88,7 @@ Setup
   overbridge diff-pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff-viewer; t flips between them
   overbridge diff-focus <file> [--ws name]      tell a running diff-viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
                                                 through the recent ones
-  overbridge diff-viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff; the list jumps to a file;
+  overbridge diff-viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
                                                 v focused/full, s summary, c relaxed context, t turn/branch, q closes
   overbridge sync                            fetch every bare repo
   overbridge sidebar [--ws name|@tab]           tab sidebar pane (run by the generated layout)
@@ -98,8 +102,9 @@ Setup
   overbridge keys                               the shared key table and the leader chord
   overbridge top press <key>                    press a top panel button from outside it (the leader chord runs this)
   overbridge top sweep                         remove every workspace whose PRs have all merged (sidebars run it every minute)
-  overbridge watch [ls|tick|rm <owner/repo#n>]  watched PRs of finished workspaces; tick enrolls, removes idle ones and fires
-                                        triggers (sidebars run it every minute); rm stops watching one
+  overbridge watch [ls|tick|rm|toggle|wake <owner/repo#n>]  watched PRs of finished workspaces; tick enrolls, removes idle ones and fires
+                                        triggers (sidebars run it every minute); rm stops watching one; toggle pauses or resumes one
+                                        (w in @prs); wake sends its workspace the task now (W in @prs)
   overbridge worklist [refresh|show]            work list pane (the @work tab); refresh reads every board into its cache; show prints it
   overbridge prs [refresh]                      PRs you opened (the @prs tab); reviews [refresh]: PRs waiting for your review (@reviews)
   overbridge checks                             the check queue (the @checks tab); K/J/t/b move, x kills, v recent runs
@@ -570,6 +575,32 @@ async function main(argv: string[]): Promise<number> {
       const { priorityCommand } = await import("./cpu-priority-run");
       priorityCommand(rest);
       break;
+    }
+
+    case "upgrade": {
+      const [{ upgrade, UPGRADE_USAGE }, mods, { packageRoot, root }, { rootConfigPath }, { realpathSync }] = await Promise.all([
+        import("./upgrade"),
+        import("./mods"),
+        import("./paths"),
+        import("./project-config"),
+        import("node:fs"),
+      ]);
+
+      if (rest.length > 1) {
+        throw new OverbridgeError(UPGRADE_USAGE);
+      }
+
+      return upgrade(rest[0], {
+        run: mods.safeRun,
+        out: (line) => console.log(line),
+        modsDir: mods.configuredModsDir(),
+        root: root(),
+        rootConfig: rootConfigPath(),
+        bun: process.execPath,
+        bundledEnabled: mods.bundledModsEnabled(),
+        modsRefusal: mods.agentModsRefusal(process.env, mods.ancestorNames()),
+        running: realpathSync(packageRoot()),
+      });
     }
 
     case "mods": {

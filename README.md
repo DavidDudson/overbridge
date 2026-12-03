@@ -116,6 +116,16 @@ watched again, and a stack's layers are never watched.
 `overbridge watch ls` lists the watched PRs, and `overbridge watch rm <owner/repo#n>` stops watching one. Set
 `watch.enabled: false` in the root `config.yml` to turn this off.
 
+The @prs tab marks a watched PR with 👁 and a paused one with 💤. Its bottom border counts the watched PRs and says when a
+sidebar last ran the watch tick. On a selected PR, `W` (`overbridge watch wake <owner/repo#n>`) sends its workspace a task
+now: `/merge-main` for a conflict, a request to fix failed CI, or `/resolve-feedback` when the PR has neither. It recreates
+a removed workspace the same way a trigger does and marks the triggers it sent as fired. It refuses while a watch tick
+runs, while the agent is busy, and when the watch is off. With `watch.enabled: false`, @prs shows no watch marks or keys.
+The guard keeps `watch wake` and `watch toggle` for the user, so a workspace agent cannot run them.
+`w` (`overbridge watch toggle <owner/repo#n>`) pauses a watched PR or resumes a paused one. A paused PR fires no triggers,
+and its workspace stays when idle. On a PR `watch rm` opted out, `w` lets the watch take it again once its workspace
+finishes.
+
 **Icebox.** `overbridge icebox <name>` pauses a workspace you will not touch for a while, such as one holding a
 draft PR. It refuses while any repo has uncommitted or unpushed work. Otherwise it stops the workspace's apps and
 queued checks, writes a handoff to `<ws>/.overbridge/handoffs/` (reason `icebox`), closes its tab and marks it
@@ -473,6 +483,25 @@ npm install -g @daviddudson/overbridge --@daviddudson:registry=https://npm.pkg.g
 
 Set `OVERBRIDGE_SELF=overbridge` in your shell profile. Generated hooks and layouts then call `overbridge` on PATH,
 not the installed script's path, which changes on upgrade.
+
+### Upgrading
+
+`overbridge upgrade` installs the latest release with `pnpm add -g`, or the version you name (`overbridge upgrade 1.2.3`).
+pnpm installs each version in its own folder. The command points Claude's `overbridge` plugin marketplace at that
+folder, then installs and updates each plugin in it.
+
+A mod you installed with `overbridge mods` stops a bundled mod with the same plugin name from loading. The command
+takes such a mod out of the mods marketplace when its folder or `plugin.json` is gone, or its version is not newer than
+the bundled one. It deletes nothing: a folder moves to `<mods>/.shadowed/`, and a linked mod loses only its link. A
+newer mod stays, with a warning. Under Claude, and with `bundled-mods: false`, the command leaves mods alone, like
+`overbridge mods rm`.
+
+Last, the new CLI runs `overbridge mods ls` and checks the root `config.yml`. The command exits 1 when that check fails.
+
+When pnpm cannot reach a registry (`ERR_SOCKET_TIMEOUT`, `FetchError`), the command stops before it changes any
+plugin. A private registry needs its VPN, so connect it and run the command again. When adding the new marketplace
+fails, the command adds the previous one back. Restart running Claude sessions afterwards, since they still load the
+plugins from the previous folder.
 
 ### Nix
 
@@ -1358,7 +1387,7 @@ second press within five seconds, and merges a stack atomically with `gh stack m
 (󰝥 stopped, 󰦖 starting, 󰗠 running, 󰀨 exited) and port, an editor button (`ide`), and the 󰆍 terminal / 󰢪 diff
 buttons. PR buttons are coloured by status: 󰘭 merged, 󰗠 mergeable (GitHub `CLEAN` or `HAS_HOOKS`: could be squash-merged now), 󰦖 pending (no conflict, but checks running or not `CLEAN`: review missing, behind, unstable), 󰀨 failing build or conflicts,
 󰍶 draft, 󰝥 closed. Every workspace tab opens with the diff already
-beside the agent (`overbridge diff-pane`: the branch scope in `less`, where `q` refreshes it, and the turn scope in the live diff viewer, which follows the changes; `t` flips between them); terminal opens a shell in
+beside the agent (`overbridge diff-pane`: the branch scope in `less`, where `q` refreshes it, and the turn scope in the live diff viewer, inline with no file list, which follows the changes; `t` flips between them); terminal opens a shell in
 the first repo, in a column to the agent's right, and a second press closes it. The diff button (`D`) always opens the diff viewer as an
 overlay (`overbridge diff-viewer`; a second press closes it, and so do `q` and Esc): a file list in the left quarter and, beside it, one
 side-by-side diff of every file that scrolls as a whole (`j`/`k`, the wheel, Space/`b`, `g`/`G`). The list only jumps: arrows or a click
