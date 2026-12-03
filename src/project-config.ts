@@ -1073,7 +1073,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "prices", "perf", "watch", "review-env"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1248,6 +1248,8 @@ export interface RootLayers {
   agentLaunch: Partial<Record<AgentKind, AgentLaunch>>;
   /** The Claude Code mods folder (`mods-dir`), as written: absolute, `~/` or root-relative; unset means the default. */
   modsDir?: string;
+  /** Whether workspace Claudes load the mods that ship with overbridge (`bundled-mods: false` turns them off). */
+  bundledMods: boolean;
   /** USD per million tokens by model (`prices`); empty means no cost is shown. Never built in: prices go stale. */
   prices: PriceTable;
   perf: PerfConfig;
@@ -1448,7 +1450,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1508,6 +1510,12 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   const modsDir = p.string(raw, "mods-dir", "", false);
 
   if (modsDir) layers.modsDir = modsDir;
+
+  if (raw["bundled-mods"] !== undefined && !isBoolean(raw["bundled-mods"])) {
+    p.add("bundled-mods", "expected true or false");
+  }
+
+  layers.bundledMods = raw["bundled-mods"] !== false;
   layers.prices = parsePrices(p, raw.prices);
   layers.watch = parseWatch(p, raw.watch);
   layers.reviewEnv = parseReviewEnv(p, raw["review-env"]);

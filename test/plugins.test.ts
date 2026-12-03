@@ -48,6 +48,22 @@ describe("pluginProblems", () => {
     expect(pluginProblems(root, none).errors).toEqual([`plugin folder ${join(root, "plugin-review")} is missing. Reinstall overbridge.`]);
   });
 
+  test("a problem with a bundled mod that would load is a warning, never an error", () => {
+    const seen: string[] = [];
+
+    const bundled = (dir: string) => {
+      seen.push(dir);
+
+      return ["bundled mod folder x is missing. Reinstall overbridge."];
+    };
+
+    const { errors, warnings } = pluginProblems(packageRoot(), none, bundled);
+
+    expect(seen).toEqual([join(packageRoot(), "mods")]);
+    expect(errors).toEqual([]);
+    expect(warnings).toEqual(["bundled mod folder x is missing. Reinstall overbridge."]);
+  });
+
   test("an overbridge marketplace from elsewhere is a warning with the remove command", () => {
     const known = () => [{ name: "overbridge", source: "github", repo: "DavidDudson/overbridge" }];
     const { errors, warnings } = pluginProblems(packageRoot(), known);
