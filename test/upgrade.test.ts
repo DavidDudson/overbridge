@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SHADOWED_DIR, ShadowState, shadowingMods, writeModsMarketplace } from "../src/mods";
@@ -7,7 +7,8 @@ import { commandFailure, installedVersion, MarketplaceStep, marketplaceStep, PAC
 import type { KnownMarketplace } from "../src/plugins";
 import type { RunResult } from "../src/util";
 
-const tmp = mkdtempSync(join(tmpdir(), "overbridge-upgrade-"));
+// realpath, since upgrade compares the realpath of the install with the paths these tests build (macOS /var is a link)
+const tmp = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-upgrade-")));
 
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
 
