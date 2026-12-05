@@ -66,7 +66,7 @@ export const KILL_KEY = keyOf(Action.Delete);
 /** Cycles how the workspaces are ordered: a-z, by status, by age. */
 export const SORT_KEY = keyOf(Action.Sort);
 
-/** Toggles the focused list: only the workspaces that are done or want you. */
+/** Toggles the focused list: only the workspaces that want you, have stopped, or are review environments. */
 export const FOCUS_KEY = "f";
 
 /** Opens the new-workspace prompt. */
@@ -460,6 +460,14 @@ export const focusEntries = (list: Entry[], keep?: string): Entry[] =>
 
     return lane === undefined || e.tab === keep || FOCUS_LANES.includes(lane);
   });
+
+/** `list` in the order `mode` gives, trimmed by `focusEntries` when `focused`; `hidden` is how many it left out. */
+export function arrangeEntries(list: Entry[], mode: SortMode, focused: boolean, keep?: string): { list: Entry[]; hidden: number } {
+  const sorted = sortEntries(list, mode);
+  const shown = focused ? focusEntries(sorted, keep) : sorted;
+
+  return { list: shown, hidden: sorted.length - shown.length };
+}
 
 /** How many leading entries sit in the Orchestration frame, which never scrolls. */
 export const pinnedCount = (list: Entry[]) => list.filter((e) => e.section === Section.Orchestration).length;
@@ -1451,25 +1459,9 @@ export async function sidebar(wsOpt?: string) {
   let sortMode: SortMode = "alpha";
   /** The focused view (`FOCUS_KEY`): working and watched workspaces are left out of the list. */
   let focused = false;
-  let hiddenCount = 0;
   /** The gathered list before the focused view trims it, so toggling needs no new read. */
   let full: Entry[] = [];
 
-  /** `list` in the chosen order, and trimmed to what wants you while focused. */
-  const arrange = (list: Entry[]): Entry[] => {
-    const sorted = sortEntries(list, sortMode);
-
-    if (!focused) {
-      hiddenCount = 0;
-
-      return sorted;
-    }
-
-    const shown = focusEntries(sorted, self);
-    hiddenCount = sorted.length - shown.length;
-
-    return shown;
-  };
   let killArmedAtMs: number | undefined;
   let digitTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -1531,7 +1523,7 @@ export async function sidebar(wsOpt?: string) {
       if (!pending) {
         last = gather(readers, { ...last, list: full });
         full = last.list;
-        last = { ...last, list: arrange(full) };
+        last = { ...last, list: arrangeEntries(full, sortMode, focused, self).list };
       }
     } catch (e) {
       last = { ...last, fault: `sidebar: ${errorMessage(e)}` };
@@ -1540,7 +1532,7 @@ export async function sidebar(wsOpt?: string) {
     try {
       const list = animate(last.list, Date.now(), motion);
       const current = Math.max(0, list.findIndex((e) => e.tab === self));
-      view = { ...viewFor(layoutSetting, width, expanded ? self : undefined, recentToolCalls), sort: sortMode, hidden: focused ? hiddenCount : undefined };
+      view = { ...viewFor(layoutSetting, width, expanded ? self : undefined, recentToolCalls), sort: sortMode, hidden: focused ? arrangeEntries(full, sortMode, focused, self).hidden : undefined };
       const heights = entryHeights(list, width, view);
       const pinned = pinnedCount(list);
       const workspaceHeights = heights.slice(pinned);
@@ -1709,7 +1701,7 @@ export async function sidebar(wsOpt?: string) {
           if (input.kind === "key" && input.key === SORT_KEY) {
             hold("");
             sortMode = nextSort(sortMode);
-            last = { ...last, list: arrange(full) };
+            last = { ...last, list: arrangeEntries(full, sortMode, focused, self).list };
 
             return;
           }
@@ -1717,7 +1709,7 @@ export async function sidebar(wsOpt?: string) {
           if (input.kind === "key" && input.key === FOCUS_KEY) {
             hold("");
             focused = !focused;
-            last = { ...last, list: arrange(full) };
+            last = { ...last, list: arrangeEntries(full, sortMode, focused, self).list };
 
             return;
           }
