@@ -71,6 +71,9 @@ export const KILL_KEY = keyOf(Action.Delete);
 /** Cycles how the workspaces are ordered: a-z, by status, by age. */
 export const SORT_KEY = keyOf(Action.Sort);
 
+/** Toggles the focused list: only the workspaces that want you, have stopped, or are review environments. */
+export const FOCUS_KEY = "f";
+
 /** Opens the new-workspace prompt. */
 export const NEW_KEY = keyOf(Action.New);
 
@@ -467,6 +470,31 @@ export function sortEntries(list: Entry[], mode: SortMode): Entry[] {
   return [...pinned, ...LANE_ORDER.flatMap(sorted)];
 }
 
+/** The groups the focused view keeps: what wants you, what has stopped, and review environments. Working, checking, waiting and watching hide. */
+const FOCUS_LANES: readonly Lane[] = [Lane.NeedsYou, Lane.Stopped, Lane.Reviews];
+
+/** `list` without the workspaces that are working, tooling, checking, waiting or watching. Orchestration tabs and `keep` (the pane's own tab, so the list never loses its place) stay. */
+export const focusEntries = (list: Entry[], keep?: string): Entry[] =>
+  list.filter((e) => {
+    const lane = laneOf(e);
+
+    return lane === undefined || e.tab === keep || FOCUS_LANES.includes(lane);
+  });
+
+/** The list the sidebar draws, and how many workspaces the focused view left out of it. */
+export interface Arranged {
+  list: Entry[];
+  hidden: number;
+}
+
+/** `list` in the order `mode` gives, trimmed by `focusEntries` when `focused`; `hidden` is how many it left out. */
+export function arrangeEntries(list: Entry[], mode: SortMode, focused: boolean, keep?: string): Arranged {
+  const sorted = sortEntries(list, mode);
+  const shown = focused ? focusEntries(sorted, keep) : sorted;
+
+  return { list: shown, hidden: sorted.length - shown.length };
+}
+
 /** How many leading entries sit in the Orchestration frame, which never scrolls. */
 export const pinnedCount = (list: Entry[]) => list.filter((e) => e.section === Section.Orchestration).length;
 
@@ -641,11 +669,12 @@ export function stateText(e: Entry, now = Date.now()): StatusLine {
 }
 
 /** The Workspaces frame title: with how many agents want you (`ATTENTION` states) once any do. */
-export function workspacesTitle(list: Entry[], mode?: SortMode): string {
+export function workspacesTitle(list: Entry[], mode?: SortMode, hidden?: number): string {
   const n = list.filter((e) => e.section !== Section.Orchestration && wantsYou(e)).length;
   const base = n ? `Workspaces · ${n} need you` : "Workspaces";
+  const sorted = mode ? `${base} · ${SORT_LABEL[mode]}` : base;
 
-  return mode ? `${base} · ${SORT_LABEL[mode]}` : base;
+  return hidden === undefined ? sorted : `${sorted} · focus, ${hidden} hidden`;
 }
 
 /** `text` broken at spaces into lines of at most `width` columns; an over-long word is split. */
@@ -1048,7 +1077,7 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
 
   return [
     ...pinnedFrame,
-    boxTop(workspacesTitle(list, view.sort), width),
+    boxTop(workspacesTitle(list, view.sort, view.hidden), width),
     ...body.slice(0, bodyRows).map(boxRow),
     boxDivider(width),
     ...limitRows(limits, inner, now).map(boxRow),
@@ -1486,6 +1515,11 @@ export async function sidebar(wsOpt?: string) {
   let expanded = false;
   let view: CardView = {};
   let sortMode: SortMode = "alpha";
+  /** The focused view (`FOCUS_KEY`): working and watched workspaces are left out of the list. */
+  let focused = false;
+  /** The gathered list before the focused view trims it, so toggling needs no new read. */
+  let full: Entry[] = [];
+
   let killArmedAtMs: number | undefined;
   let digitTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -1545,8 +1579,9 @@ export async function sidebar(wsOpt?: string) {
     try {
       // a half-typed two-digit number must keep meaning the same workspace, so the list holds still until it ends
       if (!pending) {
-        last = gather(readers, last);
-        last = { ...last, list: sortEntries(last.list, sortMode) };
+        last = gather(readers, { ...last, list: full });
+        full = last.list;
+        last = { ...last, list: arrangeEntries(full, sortMode, focused, self).list };
 
         // the focused sidebar's numbering is the one the user's keys follow; the @prs panel reads it. Unknown focus keeps the last mapping.
         if (readView().focused === self) publishDigits(last.list);
@@ -1558,7 +1593,7 @@ export async function sidebar(wsOpt?: string) {
     try {
       const list = animate(last.list, Date.now(), motion);
       const current = Math.max(0, list.findIndex((e) => e.tab === self));
-      view = { ...viewFor(layoutOf(readLayoutChoice(), layoutSetting), width, expanded ? self : undefined, recentToolCalls), sort: sortMode };
+      view = { ...viewFor(layoutOf(readLayoutChoice(), layoutSetting), width, expanded ? self : undefined, recentToolCalls), sort: sortMode, hidden: focused ? arrangeEntries(full, sortMode, focused, self).hidden : undefined };
       const heights = entryHeights(list, width, view);
       const pinned = pinnedCount(list);
       const workspaceHeights = heights.slice(pinned);
@@ -1727,7 +1762,15 @@ export async function sidebar(wsOpt?: string) {
           if (input.kind === "key" && input.key === SORT_KEY) {
             hold("");
             sortMode = nextSort(sortMode);
-            last = { ...last, list: sortEntries(last.list, sortMode) };
+            last = { ...last, list: arrangeEntries(full, sortMode, focused, self).list };
+
+            return;
+          }
+
+          if (input.kind === "key" && input.key === FOCUS_KEY) {
+            hold("");
+            focused = !focused;
+            last = { ...last, list: arrangeEntries(full, sortMode, focused, self).list };
 
             return;
           }

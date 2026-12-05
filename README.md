@@ -739,7 +739,7 @@ running checks first, then the waiting ones in the order they will start. The Pe
 count and one icon per check: 󰓦 running, then 󰔟 waiting.
 `j`/`k` select a check, `K`/`J` move a waiting one up or down, `T` moves it to the top
 and `B` to the bottom. `d` then `y` kills the selected check, running or waiting: its `overbridge check` exits
-with 143 and the run is recorded as killed. Each row shows `est`, the median of the last 20 runs of exactly that command in the repo, and `eta`: when a waiting check should start, or how long a running one has left. The bottom border shows when the queue should be clear. A waiting `overbridge check` prints its estimated start and run time too. A command that has never finished in the repo has no estimate (`?`), and nothing that waits behind it gets a start, clear or done time. Run times live in `.overbridge/check-estimates.json`, built from the last week of history the first time the view opens. The next view, check runs, lists the checks that finished in the last 24 hours, newest
+with 143 and the run is recorded as killed. Each row shows `est`, the median of the last 20 runs of exactly that command in the repo, and `eta`: when a waiting check should start, or how long a running one has left. The bottom border shows when the queue should be clear. A waiting `overbridge check` prints its estimated start and run time too. A command that has never finished in the repo has no estimate (`?`), and nothing that waits behind it gets a start, clear or done time. Run times live in `.overbridge/check-estimates.json`, built from the last week of history the first time the view opens. The next views are check runs, then bash calls, repl calls and tool calls (the last hour's Claude Bash calls, REPL calls, or every tool call, newest first, with result, time and class; a Bash call shows its program and task; history never keeps a command, code or description, so any other tool shows its name). Check runs lists the checks that finished in the last 24 hours, newest
 first, with each one's result, queue wait and run time, and the totals in the bottom border. A move is saved in `.overbridge/check-queue/order.state` and lasts until the check leaves the
 queue. A running check never moves. A low class can wait behind a stream of higher ones until `wait-seconds` runs
 out, so move it up if it has to run.
@@ -772,6 +772,7 @@ out, so move it up if it has to run.
 | `check-queue.wait-seconds` | `900` | give up (exit 75) when a run cannot start for this long, because of the queue ahead, `max-parallel`, or the load |
 | `check-queue.skip-queue-seconds` | `10` | a check whose last passing runs (at least 3) took under this long starts at once, skipping the queue and the CPU and load gates; `0` queues every check |
 | `check-queue.bin-dirs` | `[node_modules/.bin]` | repo-relative folders a bare program in a check is looked up in, nearest the current directory first, before the dev shell's PATH; `[]` turns the lookup off |
+| `check-queue.threads` | `2` | workers each check may use: `NX_PARALLEL`, `GOMAXPROCS` (esbuild), `NG_BUILD_MAX_WORKERS`, `VITEST_MAX_WORKERS`, `UV_THREADPOOL_SIZE`; also turns the nx daemon off and points `NX_CACHE_DIRECTORY` (unless already set) at one cache per repo shared by every workspace except review environments; `0` turns all of it off; root `config.yml` only |
 | `check-queue.priority` | the default class | the class this repo's claims get when no rule matches: a name from the root `priority-classes` |
 | `check-queue.priority-rules` | none | list of `{ priority, branch?, item?, type?, label? }`; the first rule whose regexes all match the claim or work item sets the class, for the check queue and the `@work` list |
 | `icebox.idle-days` | none | suggest iceboxing a workspace whose claimed PRs are all drafts and idle this many days (last commit, PR update and agent activity, whichever is latest). The sidebar card shows `draft PRs idle <n>d · icebox?`; nothing is iceboxed automatically. Unset turns it off. Set it for every repo in the root `config.yml` under `defaults.icebox` |
@@ -1167,8 +1168,10 @@ machine. Set the limits in the root `config.yml` under `agent-gate`, or set `age
 
 The guard also makes agents run build, lint, type and test tools through `overbridge check`, so subagents queue with
 every other check: a Bash call that runs one of the root `guard.require-check` programs directly, or through `npx`,
-`bunx`, `pnpm` or `yarn`, is blocked. The default list is `tsc`, `vue-tsc`, `eslint`, `oxlint`, `vitest`, `jest`, `nx` and
-`playwright`. An empty list turns the rule off.
+`bunx`, `pnpm` or `yarn`, is blocked. The default list is `tsc`, `vue-tsc`, `eslint`, `oxlint`, `vitest`, `jest`, `nx`, `playwright`, `ng`, `ngc`,
+`ng-packagr`, `karma`, `cypress`, `webpack`, `vite`, `esbuild`, `rollup`, `rspack`, `turbo`, `storybook` and `bun test`. An empty list turns the rule
+off. `guard.require-check-scripts` does the same for package scripts (`pnpm build`, `npm run test:unit`): by
+default `build`, `test`, `lint`, `typecheck`, `e2e` and `compile`. A server or watcher cannot stay up under `overbridge check` (it is killed at the time limit): run it with `overbridge app`.
 
 Each workspace's top panel puts its usage in the top border after the task name: CPU, memory, processes and running
 subagents from the last sample, then the server's CPU and memory. `server down` means the last sample found no server,
@@ -1238,7 +1241,7 @@ and its footer legend is built from the same table.
 | `/` | filter | `␣` | expand |
 | `s` | cycle sort | `q` | quit |
 | `v` | cycle view | `a` | sidebar: next tab that needs you |
-| `f` | cycle source filter | `n` | new (sidebar: workspace; `@work`: start item) |
+| `f` | cycle source filter (sidebar: focus, hiding working, tooling, checking and watched workspaces) | `n` | new (sidebar: workspace; `@work`: start item) |
 
 **Pressing a top panel button while Claude has the keyboard.** The multiplexer takes one chord, the leader
 (`Ctrl+Space`; set `[keys] leader = "alt-x"` in `repos.toml` for another), before Claude sees it; the next key is a

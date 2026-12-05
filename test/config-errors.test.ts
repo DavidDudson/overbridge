@@ -132,7 +132,7 @@ describe("check-queue", () => {
   });
 
   test("defaults apply and each key overrides its own value", () => {
-    expect(parseConfig("", "f.yml").checkQueue).toEqual({ maxLoadPercent: 300, maxCpuPercent: 75, timeoutSeconds: 120, stallSeconds: 60, waitSeconds: 900, skipQueueSeconds: 10, binDirs: ["node_modules/.bin"], priorityRules: [], classes: DEFAULT_CLASSES });
+    expect(parseConfig("", "f.yml").checkQueue).toEqual({ maxLoadPercent: 300, maxCpuPercent: 75, timeoutSeconds: 120, stallSeconds: 60, waitSeconds: 900, skipQueueSeconds: 10, binDirs: ["node_modules/.bin"], threads: 2, priorityRules: [], classes: DEFAULT_CLASSES });
     expect(validateConfig({ "check-queue": { "timeout-seconds": 360, "max-load-percent": 50 } }, "f.yml", { root: true }).checkQueue).toEqual({
       maxLoadPercent: 50,
       maxCpuPercent: 75,
@@ -141,9 +141,16 @@ describe("check-queue", () => {
       waitSeconds: 900,
       skipQueueSeconds: 10,
       binDirs: ["node_modules/.bin"],
+      threads: 2,
       priorityRules: [],
       classes: DEFAULT_CLASSES,
     });
+  });
+
+  test("threads is read from the root config only, and 0 is allowed", () => {
+    expect(validateConfig({ "check-queue": { threads: 4 } }, "f.yml", { root: true }).checkQueue.threads).toBe(4);
+    expect(validateConfig({ "check-queue": { threads: 4 } }, "f.yml").checkQueue.threads).toBe(2);
+    expect(validateConfig({ "check-queue": { threads: 0 } }, "f.yml", { root: true }).checkQueue.threads).toBe(0);
   });
 
   test("priority and priority-rules parse, and bad ones name their key", () => {
@@ -177,7 +184,7 @@ describe("check-queue", () => {
 
   test("bad values name their key", () => {
     expect(problems("check-queue: 5\n")).toEqual([
-      "check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, bin-dirs, priority, priority-rules",
+      "check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, bin-dirs, threads, priority, priority-rules",
     ]);
     expect(problems("check-queue:\n  max-load-percent: 1.5\n")).toEqual(["check-queue.max-load-percent: expected a whole number from 1 up (got 1.5)"]);
     expect(parseConfig("check-queue:\n  max-load-percent: 400\n", "f.yml").checkQueue.maxLoadPercent).toBe(400);

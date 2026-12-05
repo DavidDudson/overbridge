@@ -173,7 +173,12 @@
           "items": { "type": "string", "minLength": 1 }
         },
         "require-check": {
-          "description": "Programs a workspace agent may run only through `overbridge check`, so they queue with every workspace's checks: run directly, or through npx, bunx, pnpm exec or yarn, the call is blocked. An empty list turns the rule off. Default: tsc, vue-tsc, eslint, oxlint, vitest, jest, nx, playwright. Builds older than the one that added it reject this key: remove it before downgrading.",
+          "description": "Programs a workspace agent may run only through `overbridge check`, so they queue with every workspace's checks: run directly, or through npx, bunx, pnpm exec or yarn, the call is blocked. An empty list turns the rule off. Default: tsc, vue-tsc, eslint, oxlint, vitest, jest, nx, playwright, ng, ngc, ng-packagr, karma, cypress, webpack, vite, esbuild, rollup, rspack, turbo, storybook, bun test. Builds older than the one that added it reject this key: remove it before downgrading.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "require-check-scripts": {
+          "description": "Package script names (the part before any colon) an agent may run only through `overbridge check`: `pnpm build` and `npm run test:unit` are blocked. An empty list turns the rule off. Default: build, test, lint, typecheck, e2e, compile.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         },
