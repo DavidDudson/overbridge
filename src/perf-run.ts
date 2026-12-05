@@ -156,7 +156,7 @@ export type PerfList =
   | { kind: "checks"; rows: readonly never[] };
 
 /** The check queue's mode for a perf view, or undefined for a view of the history. */
-export const checksModeOf = (view: View): ChecksMode | undefined => (view === "checks" ? ChecksMode.Queue : view === "check runs" ? ChecksMode.Recent : undefined);
+export const checksModeOf = (view: View): ChecksMode | undefined => (view === "checks" ? ChecksMode.Queue : view === "check runs" ? ChecksMode.Recent : view === "bash calls" ? ChecksMode.BashCalls : view === "repl calls" ? ChecksMode.ReplCalls : view === "tool calls" ? ChecksMode.ToolCalls : undefined);
 
 /** `overbridge perf`: the @perf tab's pane. */
 export async function perfPane() {

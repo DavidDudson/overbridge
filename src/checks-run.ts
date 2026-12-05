@@ -4,6 +4,7 @@ import { Move, readOverrides, readOverridesForWrite, writeOverrides } from "./ch
 import { CHECKS_CHROME, type CheckRow, checkRows, ChecksMode, queueEstimates, type QueueEstimates, movedOverrides, RECENT_WINDOW_MS, type RecentCheck, recentChecks, recentKey, renderChecks, renderRecent } from "./checks";
 import { readEstimates, seedEstimates, seedRuns } from "./check-estimate";
 import { historyStore } from "./history";
+import { CALLS_CHROME, CALLS_WINDOW_MS, CallTool, callKey, type RecentCall, recentCalls, renderCalls } from "./recent-calls";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
 import { stripControl } from "./term";
 import { errorMessage } from "./util";
@@ -72,6 +73,7 @@ export function createChecksController(): ChecksController {
   let estimates: QueueEstimates = { etas: new Map() };
   let rows: CheckRow[] = [];
   let recent: RecentCheck[] = [];
+  let calls: RecentCall[] = [];
   let recentReadMs = 0;
   let mode: ChecksMode = ChecksMode.Queue;
   /** The ticket `d` asked to kill, until `y` confirms or another key cancels. */
@@ -80,10 +82,26 @@ export function createChecksController(): ChecksController {
   let offset = 0;
   let message = "";
 
-  const listLength = () => (mode === ChecksMode.Queue ? rows.length : recent.length);
+  const callTool = () => (mode === ChecksMode.ReplCalls ? CallTool.Repl : mode === ChecksMode.ToolCalls ? CallTool.All : CallTool.Bash);
+  const isCalls = () => mode === ChecksMode.BashCalls || mode === ChecksMode.ReplCalls || mode === ChecksMode.ToolCalls;
+
+  const listLength = () => (mode === ChecksMode.Queue ? rows.length : isCalls() ? calls.length : recent.length);
 
   /** Re-read the list on screen; the cursor stays on the same check while it is listed. */
   const reload = () => {
+    if (isCalls()) {
+      const shown = calls[selected];
+      calls = recentCalls(historyStore(), callTool(), Date.now() - CALLS_WINDOW_MS, Date.now());
+      recentReadMs = Date.now();
+      const at = shown ? calls.findIndex((c) => callKey(c) === callKey(shown)) : -1;
+
+      if (at >= 0) {
+        selected = at;
+      }
+
+      return;
+    }
+
     if (mode === ChecksMode.Recent) {
       const shown = recent[selected];
       recent = readRecent();
@@ -178,7 +196,7 @@ export function createChecksController(): ChecksController {
     },
     lines(height, width) {
       selected = Math.min(selected, Math.max(0, listLength() - 1));
-      const body = Math.max(1, height - CHECKS_CHROME);
+      const body = Math.max(1, height - (isCalls() ? CALLS_CHROME : CHECKS_CHROME));
 
       if (selected < offset) {
         offset = selected;
@@ -189,6 +207,10 @@ export function createChecksController(): ChecksController {
       }
 
       const view = { selected, offset, height, width, message: message || fault, now: Date.now() };
+
+      if (isCalls()) {
+        return renderCalls(calls, callTool(), view);
+      }
 
       return mode === ChecksMode.Queue ? renderChecks(rows, view, estimates) : renderRecent(recent, view);
     },
