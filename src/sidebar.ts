@@ -46,6 +46,7 @@ import { defaultMux, type Mux } from "./mux";
 import { focusClaude, openArtifactsOverlay } from "./panes";
 import { currentTab, tabOrder } from "./tab";
 import { createPainter, isFocused, readView, shouldPoll } from "./mux-view";
+import { publishDigits } from "./digits";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 import { ICON } from "./icons";
@@ -1503,6 +1504,9 @@ export async function sidebar(wsOpt?: string) {
       if (!pending) {
         last = gather(readers, last);
         last = { ...last, list: sortEntries(last.list, sortMode) };
+
+        // the focused sidebar's numbering is the one the user's keys follow; the @prs panel reads it
+        if (isFocused(self, readView())) publishDigits(last.list);
       }
     } catch (e) {
       last = { ...last, fault: `sidebar: ${errorMessage(e)}` };

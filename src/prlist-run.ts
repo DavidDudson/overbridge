@@ -25,6 +25,7 @@ import { registeredSlug } from "./config";
 import { displayStacks } from "./stack";
 import { readAgentState } from "./agent-state";
 import { tabOrder } from "./tab";
+import { readDigits } from "./digits";
 import { inWatchTurn } from "./watch-turn";
 import { entries as sidebarEntries, Section, sortEntries } from "./sidebar";
 import { loadRootLayers } from "./project-config";
@@ -81,12 +82,14 @@ export const watchViewOf = (state: Pick<State, "watching" | "watchAt">, rows: re
 
 /** The workspace behind each PR of `rows`, from the real state, tab order and agent records. */
 export function workspacesOf(state: State, rows: readonly PrRow[]): Map<string, WsCell> {
-  // the digits the sidebar shows: its list in its default sort, workspaces counted after the pinned orchestration tabs
-  const numbers = new Map(
-    sortEntries(sidebarEntries(tabOrder(), state), "alpha")
-      .filter((e) => e.section !== Section.Orchestration)
-      .map((e, i) => [e.tab, i + 1] as const),
-  );
+  // the numbers the focused sidebar published; before it has, the default order
+  const numbers =
+    readDigits() ??
+    new Map(
+      sortEntries(sidebarEntries(tabOrder(), state), "alpha")
+        .filter((e) => e.section !== Section.Orchestration)
+        .map((e, i) => [e.tab, i + 1] as const),
+    );
 
   return wsCells(rows, {
     claims: claimsOf(state, { slugOf: registeredSlug, stacksOf: displayStacks }),
