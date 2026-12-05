@@ -1,4 +1,4 @@
-import { selfCommand } from "./paths";
+import { metaDir, selfCommand } from "./paths";
 import { type PrListKind, readPrList } from "./prlist-data";
 import { spawnCwd } from "./util";
 import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
@@ -18,7 +18,16 @@ import { postHeld, realGh } from "./review-post";
 import { reviewDismiss } from "./review-run";
 import { decorated, forgetDecorations, reviewWsFor } from "./review-rows";
 import { type State, tryReadState } from "./state";
-import { type WatchMark, watchMarks } from "./watch";
+import { findWatchKey, type WatchMark, watchMarks } from "./watch";
+import { wsCells, type WsCell } from "./pr-workspace";
+import { claimsOf } from "./pr-triage-run";
+import { registeredSlug } from "./config";
+import { displayStacks } from "./stack";
+import { readAgentState } from "./agent-state";
+import { tabOrder } from "./tab";
+import { readDigits } from "./digits";
+import { inWatchTurn } from "./watch-turn";
+import { entries as sidebarEntries, Section, sortEntries } from "./sidebar";
 import { loadRootLayers } from "./project-config";
 import { errorMessage } from "./util";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
@@ -58,7 +67,51 @@ export function watchKeyStep(key: string, row: PrRow | undefined, mark: WatchMar
 }
 
 /** The watch part of the view: watched rows by URL and when the watch last ran. */
-export const watchViewOf = (state: Pick<State, "watching" | "watchAt">, rows: readonly PrRow[]) => ({ marks: watchMarks(state, rows), checkedAt: state.watchAt });
+export const watchViewOf = (state: Pick<State, "watching" | "watchAt">, rows: readonly PrRow[]) => ({
+  marks: watchMarks(state, rows),
+  checkedAt: state.watchAt,
+  entries: new Map(
+    rows.flatMap((r) => {
+      const key = findWatchKey(state.watching, r.repo, r.number);
+      const entry = key ? state.watching?.[key] : undefined;
+
+      return entry ? [[r.url, entry] as const] : [];
+    }),
+  ),
+});
+
+/** `read` remembered per repo, for one pass only, so claims in one repo read its stack catalogs once. A throw is not remembered. */
+function memoByRepo<T>(read: (repo: string) => T): (repo: string) => T {
+  const seen = new Map<string, T>();
+
+  return (repo) => {
+    if (!seen.has(repo)) seen.set(repo, read(repo));
+
+    return seen.get(repo)!;
+  };
+}
+
+/** The workspace behind each PR of `rows`, from the real state, tab order and agent records. */
+export function workspacesOf(state: State, rows: readonly PrRow[]): Map<string, WsCell> {
+  // the numbers the focused sidebar published; before it has, the default order
+  const numbers =
+    readDigits() ??
+    new Map(
+      sortEntries(sidebarEntries(tabOrder(), state), "alpha")
+        .filter((e) => e.section !== Section.Orchestration)
+        .map((e, i) => [e.tab, i + 1] as const),
+    );
+
+  return wsCells(rows, {
+    claims: claimsOf(state, { slugOf: registeredSlug, stacksOf: memoByRepo(displayStacks) }),
+    watching: state.watching,
+    numbers,
+    exists: (ws) => state.workspaces[ws] !== undefined,
+    stateOf: (ws) => readAgentState(ws),
+    inWatchTurn: (ws) => inWatchTurn(metaDir(), ws),
+    agentOf: (ws) => state.workspaces[ws]?.agent,
+  });
+}
 
 /** An action waiting for its confirmation. */
 export type Pending = { action: PrAction; row: PrRow } | undefined;
@@ -191,10 +244,18 @@ export async function prListPane(kind: PrListKind) {
   const watchOn = kind === "prs" && loadRootLayers().watch.enabled;
   /** The watch entries and last tick, re-read on the slow tick and after a watch key; a state it cannot read shows nothing watched. */
   let watchFacts: Pick<State, "watching" | "watchAt"> = {};
+  let wsFacts: ReadonlyMap<string, WsCell> = new Map();
 
   const readWatchFacts = () => {
     const { state } = tryReadState();
     watchFacts = watchOn ? { watching: state.watching, watchAt: state.watchAt } : {};
+
+    try {
+      wsFacts = kind === "prs" ? workspacesOf(state, cache.rows) : new Map();
+    } catch {
+      // a workspace column that cannot be read is left empty, never a dead pane
+      wsFacts = new Map();
+    }
   };
 
   readWatchFacts();
@@ -204,7 +265,7 @@ export async function prListPane(kind: PrListKind) {
     const width = process.stdout.columns ?? 80;
     const rows = rowsOf();
     selected = Math.min(selected, Math.max(0, rows.length - 1));
-    const body = Math.max(1, height - CHROME);
+    const body = Math.max(1, height - (view.chrome ?? CHROME));
 
     // a view that draws more lines than rows (section headers) scrolls by line
     if (view.scroll) {
@@ -224,6 +285,8 @@ export async function prListPane(kind: PrListKind) {
     const ui: ViewState = { selected, offset, height, width, message: busy ? `${spinner(Date.now())} ${message}` : message, now: Date.now(), sort, silenced: silencedSet(rows) };
 
     if (watchOn) ui.watch = watchViewOf(watchFacts, rows);
+
+    if (kind === "prs") ui.workspaces = wsFacts;
     process.stdout.write(frame(view.render(rows, ui), height, width));
   };
 
@@ -234,6 +297,8 @@ export async function prListPane(kind: PrListKind) {
     const moved = rowsOf().findIndex((r) => r.url === url);
 
     if (moved >= 0) selected = moved;
+
+    if (kind === "prs") readWatchFacts();
   };
 
   let forceNext = false;

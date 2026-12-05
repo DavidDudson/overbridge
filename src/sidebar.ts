@@ -47,6 +47,7 @@ import { defaultMux, type Mux } from "./mux";
 import { focusClaude, openArtifactsOverlay } from "./panes";
 import { currentTab, tabOrder } from "./tab";
 import { createPainter, isFocused, readView, shouldPoll } from "./mux-view";
+import { publishDigits } from "./digits";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 import { ICON } from "./icons";
@@ -348,6 +349,22 @@ const hiddenByRemoval = (workspaces: State["workspaces"], ws: string): boolean =
  */
 export function entries(order: string[] = tabOrder(), state: State = readState(), queue?: QueueView): Entry[] {
   const workspaces = state.workspaces;
+  const ordered = workspaceOrder(order, state);
+
+  return [
+    ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => orchestrationEntry(t, queue), t.label)),
+    ...ordered.map(({ ws, section }) => {
+      const e = guardedEntry(ws, section, () => workspaceEntry(ws, workspaces[ws]!, section));
+      const checks = checksOf(queue, ws);
+
+      return checks ? { ...e, checks } : e;
+    }),
+  ];
+}
+
+/** The workspaces with a card, in the order the sidebar lists them (and numbers them): the main list, review environments, then watched ones. */
+export function workspaceOrder(order: string[], state: State): { ws: string; section: Section }[] {
+  const workspaces = state.workspaces;
   const names = Object.keys(workspaces).filter((ws) => !hiddenByRemoval(workspaces, ws) && !isIced(workspaces, ws)).sort(naturalSort);
 
   const rank = (ws: string) => { const i = order.indexOf(ws);
@@ -365,18 +382,10 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
     }
   };
 
-  const ordered = names.toSorted((a, b) => rank(a) - rank(b));
+  const byTab = names.toSorted((a, b) => rank(a) - rank(b));
 
-  return [
-    ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => orchestrationEntry(t, queue), t.label)),
-    // watched workspaces follow the rest, under their own Watching header
-    ...[...ordered.filter((ws) => sectionOf(ws) === Section.Workspaces), ...ordered.filter((ws) => sectionOf(ws) === Section.Reviews), ...ordered.filter((ws) => sectionOf(ws) === Section.Watching)].map((ws) => {
-      const e = guardedEntry(ws, sectionOf(ws), () => workspaceEntry(ws, workspaces[ws]!, sectionOf(ws)));
-      const checks = checksOf(queue, ws);
-
-      return checks ? { ...e, checks } : e;
-    }),
-  ];
+  // watched workspaces follow the rest, under their own Watching header
+  return [Section.Workspaces, Section.Reviews, Section.Watching].flatMap((section) => byTab.filter((ws) => sectionOf(ws) === section).map((ws) => ({ ws, section })));
 }
 
 /** An orchestration tab's card: a list tab's badge, or for one with an agent (the Orchestrator) its last turn. */
@@ -1573,6 +1582,9 @@ export async function sidebar(wsOpt?: string) {
         last = gather(readers, { ...last, list: full });
         full = last.list;
         last = { ...last, list: arrangeEntries(full, sortMode, focused, self).list };
+
+        // the focused sidebar's numbering is the one the user's keys follow; the @prs panel reads it. Unknown focus keeps the last mapping.
+        if (readView().focused === self) publishDigits(last.list);
       }
     } catch (e) {
       last = { ...last, fault: `sidebar: ${errorMessage(e)}` };
