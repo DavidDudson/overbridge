@@ -77,6 +77,9 @@ export const truncatePath = (path: string, max = PATH_MAX_CHARS): string => {
 
 const shortPath = (cwd: string, path: unknown): string => truncatePath(relTo(cwd, String(path ?? '')))
 
+/** The folder and file name only (`hooks/summary.ts`), which is enough to place a file. */
+export const folderFile = (path: string): string => path.split('/').filter(Boolean).slice(-2).join('/')
+
 const baseName = (path: unknown): string => String(path ?? '').split('/').filter(Boolean).at(-1) ?? ''
 
 const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g
@@ -243,7 +246,7 @@ export const headOf = (tool: string, raw: unknown, cwd: string): Head => {
 export type Row = Head & { added?: number; removed?: number; tail: string; focus?: string }
 
 const editRow = (tool: string, input: Input, output: unknown, cwd: string): Row => {
-  const target = shortPath(cwd, input.file_path ?? input.notebook_path)
+  const target = folderFile(relTo(cwd, String(input.file_path ?? input.notebook_path ?? '')))
   const c = output && typeof output === 'object' ? changeOf(tool, output as Input, cwd, input) : undefined
   if (!c) {
     return { ...makeHead(tool, tool === ToolName.Write ? 'Write' : 'Update', target), tail: '' }
@@ -398,6 +401,8 @@ const targetOf = (call: Call): string => {
       return clip(input.pattern, GROUP_TARGET_CHARS)
     case ToolName.Bash:
       return clip(input.description ?? input.command, GROUP_TARGET_CHARS)
+    case ToolName.Repl:
+      return clip(input.description ?? input.code, GROUP_TARGET_CHARS)
     default:
       return clip(Object.values(input).find(v => typeof v === 'string'), GROUP_TARGET_CHARS)
   }
@@ -430,8 +435,15 @@ export const groupOutcome = (calls: readonly Call[]): Outcome => {
   return [Outcome.Running, Outcome.Failed, Outcome.Warn].find(o => all.includes(o)) ?? Outcome.Ok
 }
 
-/** A row worth no line of its own when it went well, such as Code Mode's `Poll`. */
-export const isQuiet = (call: Call): boolean => call.tool === ToolName.Poll && outcomeOf(call) === Outcome.Ok
+const SKILL_ONLY_RE = /^\s*(?:await\s+)?tools\.Skill\(\s*\{[^{}]*\}\s*\)\s*;?\s*$/
+
+/** A REPL call that only starts a skill: the Skill row that follows already says so. */
+export const isSkillRun = (call: Call): boolean =>
+  call.tool === ToolName.Repl && SKILL_ONLY_RE.test(String(inputOf(call.input).code ?? ''))
+
+/** A row worth no line of its own when it went well: Code Mode's `Poll`, and a REPL call that only starts a skill. */
+export const isQuiet = (call: Call): boolean =>
+  (call.tool === ToolName.Poll || isSkillRun(call)) && outcomeOf(call) === Outcome.Ok
 
 /** An empty count of the main loop's work in one turn. */
 export const emptyTurn = (): Omit<TurnSummary, 'durationMs'> => ({ tools: 0, failed: 0, files: [], git: [] })

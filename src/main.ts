@@ -23,7 +23,7 @@ import { next } from "./next";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
 import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
-import { diff, openDiffOverlay } from "./panes";
+import { diff, openDiffOverlay, showDiffViewer } from "./panes";
 import { orchestrationTab } from "./orchestration";
 import { currentTab, sidebar } from "./sidebar";
 import { FINISH_FLAG, finishRemoval } from "./remove";
@@ -85,8 +85,9 @@ Setup
                                                 --relaxed keeps diff.relaxed-context lines around a change, not diff.context (default 1);
                                                 the header gives files changed and +/- lines; printed once (--toggle flips the view diff-pane and diff-viewer keep)
                                                 (--focused is accepted and does nothing: it is the default)
+  overbridge open-file <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
   overbridge diff-pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff-viewer; t flips between them
-  overbridge diff-focus <file> [--ws name]      tell a running diff-viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
+  overbridge diff-focus <file> [--open] [--ws name] tell a running diff-viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
                                                 through the recent ones
   overbridge diff-viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
                                                 v focused/full, s summary, c relaxed context, t turn/branch, q closes
@@ -109,7 +110,7 @@ Setup
   overbridge prs [refresh]                      PRs you opened (the @prs tab); reviews [refresh]: PRs waiting for your review (@reviews)
   overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
-  overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (v in the sidebar)
+  overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
   overbridge perf                               performance pane (the @perf tab): dashboard, sessions, commands, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
   overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
@@ -385,12 +386,34 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "diff-focus": {
-      const { values, positionals } = opts(rest, { ...ws });
+      const { values, positionals } = opts(rest, { ...ws, open: { type: "boolean" as const } });
       const path = positionals[0];
 
-      if (!path) throw new OverbridgeError("usage: overbridge diff-focus <file> [--ws name]");
+      if (!path) throw new OverbridgeError("usage: overbridge diff-focus <file> [--open] [--ws name]");
 
-      writeFocus(metaDir(), cmd.requireWs(values.ws), resolve(path));
+      const name = cmd.requireWs(values.ws);
+
+      writeFocus(metaDir(), name, resolve(path));
+
+      if (values.open) {
+        const err = showDiffViewer(name);
+
+        if (err) throw new OverbridgeError(err);
+      }
+
+      break;
+    }
+
+    case "open-file": {
+      const { values, positionals } = opts(rest, { editor: { type: "boolean" as const }, web: { type: "boolean" as const } });
+      const path = positionals[0];
+
+      if (!path || values.editor === values.web) throw new OverbridgeError("usage: overbridge open-file <file> --editor|--web");
+
+      const { openFile } = await import("./open-file");
+      const err = openFile(path, values.web ? "web" : "editor");
+
+      if (err) throw new OverbridgeError(err);
 
       break;
     }

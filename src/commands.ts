@@ -1,6 +1,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
+import { runnerRefusal } from "./runner-ban";
 import { appendRepo, getRepo, initReposFile, loadRepos, REPO_NAME_RE } from "./config";
 import * as git from "./git";
 import type { PrChecksTarget } from "./pr-checks";
@@ -860,6 +861,12 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     (here && repos.includes(here) ? here : undefined) ??
     (repos.length === 1 ? repos[0] : undefined) ??
     fail(`name the repo to check in: overbridge check <repo> -- <cmd> (${ws} holds ${repos.join(", ") || "no repos"})`);
+
+  const runner = runnerRefusal(cmd.join(" "));
+
+  if (runner) {
+    fail(runner);
+  }
 
   const chained = chainRefusal(cmd, repo);
 

@@ -27,6 +27,7 @@ import {
   type Row,
   rowOf,
   Tone,
+  toneOf,
   ToolName,
   TurnPartKind,
   turnParts,
@@ -46,11 +47,39 @@ const turns = atom({ plugin: 'compact-work', key: 'turns' } as const, [], {
 })
 
 const MAX_TURNS = 200
+
+/**
+ * Collapses repeat updates of one file within a request into the row of the first. Rows decide once, on first render,
+ * and keep that answer, so a re-render never flips a row. The first row is not redrawn when a later edit lands, so its
+ * counts are read from the `files` atom each time it does render.
+ */
+const firstUpdate = new Map<string, string>()
+const hiddenRows = new Map<string, boolean>()
+const updatesOf = new Map<string, number>()
+
+const resetUpdates = (): void => {
+  firstUpdate.clear()
+  updatesOf.clear()
+}
+
+/** True when this Update row repeats an earlier one to the same file (and so draws nothing); counts it otherwise. */
+const isRepeatUpdate = (id: string | undefined, path: string): boolean => {
+  if (!id) return false
+  const known = hiddenRows.get(id)
+  if (known !== undefined) return known
+  const first = firstUpdate.get(path)
+  const isRepeat = first !== undefined && first !== id
+  if (!isRepeat) firstUpdate.set(path, id)
+  hiddenRows.set(id, isRepeat)
+  updatesOf.set(path, (updatesOf.get(path) ?? 0) + 1)
+  return isRepeat
+}
 const EYE = '👁'
 
 const INSTRUCTION = [
   'Use TodoWrite for any task of 3+ steps; name each step by what it does ("Adding a button to x/y", "Implementing AC D: Eat Pasta").',
   'Do not paste diffs into your replies; the diff column shows the files you changed.',
+  'Before each tool call, or each batch of calls made together, write one short line saying why you are making it (the goal it serves, not the command). The row under it shows what.',
 ].join(' ')
 
 /** Theme keys, so the colours follow the person's theme. */
@@ -150,8 +179,8 @@ const merge = (list: FileChange[], c: FileChange): FileChange[] => {
 }
 
 /** Tells overbridge's diff viewer a file changed: it re-reads git and jumps there. A failure is not the agent's concern. */
-const focusDiff = ($: { process: { run(argv: string[]): Promise<unknown> } }, path: string): void =>
-  void $.process.run(['overbridge', 'diff-focus', path]).catch(() => undefined)
+const focusDiff = ($: { process: { run(argv: string[]): Promise<unknown> } }, path: string, shouldOpenViewer = false): void =>
+  void $.process.run(['overbridge', 'diff-focus', ...(shouldOpenViewer ? ['--open'] : []), path]).catch(() => undefined)
 
 const cwdOf = async ($: { session: { cwd(): Promise<string> } }): Promise<string> => {
   try {
@@ -159,6 +188,39 @@ const cwdOf = async ($: { session: { cwd(): Promise<string> } }): Promise<string
   } catch {
     return ''
   }
+}
+
+/** Tool rows sit this far in, so they read as belonging to the message above. */
+const INDENT = '  '
+
+type Ui = { ui: { resolve(e: any): any } }
+
+/** Opens `path` in the editor or on GitHub, as the links in replies do. */
+const openFile = ($: { process: { run(argv: string[]): Promise<unknown> } }, path: string, via: 'editor' | 'web'): void =>
+  void $.process.run(['overbridge', 'open-file', `--${via}`, path]).catch(() => undefined)
+
+/** One row as parts, with the buttons for the file it changed. */
+const rowView = ($: any, e: any, row: Row, state: Outcome, key: string) => {
+  const { Box, Button, Text } = ($ as Ui).ui.resolve(e)
+  const focus = row.focus
+
+  return (
+    <Box>
+      <Text>
+        <Text>{INDENT}</Text>
+        <Text color={GLYPH_COLOR[state]}>{GLYPH[state]} </Text>
+        <Text color={TONE_COLOR[row.tone]} bold>{row.verb}</Text>
+        {row.target ? <Text>  {row.target}</Text> : null}
+        {row.added !== undefined ? <Text color="success"> +{row.added}</Text> : null}
+        {row.removed !== undefined ? <Text color="error">/-{row.removed}</Text> : null}
+        {row.tail ? <Text color={TAIL_COLOR[state]} dimColor={!TAIL_COLOR[state]}> · {row.tail}</Text> : null}
+        {focus ? <Text> </Text> : null}
+      </Text>
+      {focus ? <Button key={`eye:${key}`} plain label={EYE} dimColor onPress={() => focusDiff($, focus, true)} /> : null}
+      {focus ? <Button key={`edit:${key}`} plain label=" ✎" dimColor onPress={() => openFile($, focus, 'editor')} /> : null}
+      {focus ? <Button key={`web:${key}`} plain label=" ↗" dimColor onPress={() => openFile($, focus, 'web')} /> : null}
+    </Box>
+  )
 }
 
 export const register: Register = on => {
@@ -175,6 +237,7 @@ export const register: Register = on => {
   // A new request starts a new file list; the plan stays.
   on('prompt.submit', async ($, e, next) => {
     await update($, files, () => [])
+    resetUpdates()
     return next(e)
   })
 
@@ -243,33 +306,31 @@ export const register: Register = on => {
     return ran
   })
 
-  // Tool rows: one coloured line with the target and a short result, and 👁 on a row that changed a
-  // file, which jumps the diff column there. Output stays hidden unless ctrl+o is on.
+  // Tool rows: one coloured line with the target and a short result, indented under the message they
+  // belong to. A row that changed a file also gets 👁 (diff), ✎ (open in the editor) and ↗ (open on GitHub).
+  // Output stays hidden unless ctrl+o is on.
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     if (e.props.isExpanded) return next(e)
-    const { Box, Button, Text } = $.ui.resolve(e)
+    const { Box } = $.ui.resolve(e)
     const call: Call = e.props
     if (isQuiet(call)) return <Box />
+    const cwd = await cwdOf($)
+    const row = rowOf(call, cwd)
     const state = outcomeOf(call)
-    const row: Row = rowOf(call, await cwdOf($))
-    const focus = row.focus
 
-    return (
-      <Box>
-        <Text>
-          <Text color={GLYPH_COLOR[state]}>{GLYPH[state]} </Text>
-          <Text color={TONE_COLOR[row.tone]} bold>{row.verb}</Text>
-          {row.target ? <Text>  {row.target}</Text> : null}
-          {row.added !== undefined ? <Text color="success"> +{row.added}</Text> : null}
-          {row.removed !== undefined ? <Text color="error">/-{row.removed}</Text> : null}
-          {row.tail ? <Text color={TAIL_COLOR[state]} dimColor={!TAIL_COLOR[state]}> · {row.tail}</Text> : null}
-          {focus ? <Text> </Text> : null}
-        </Text>
-        {focus ? (
-          <Button key={`eye:${e.props.tool_use_id}`} plain label={EYE} dimColor onPress={() => focusDiff($, focus)} />
-        ) : null}
-      </Box>
-    )
+    // A second Update of a file already shown in this request folds into that file's row.
+    const focus = row.focus
+    const isUpdate = isEditTool(call.tool) && row.verb === 'Update' && state === Outcome.Ok && focus !== undefined
+    if (isUpdate && isRepeatUpdate(e.props.tool_use_id, focus)) return <Box />
+    const total = isUpdate ? (await read($, files)).find(f => f.path === focus) : undefined
+    const editCount = isUpdate ? (updatesOf.get(focus) ?? 1) : 1
+    if (total && editCount > 1) {
+      row.added = total.added
+      row.removed = total.removed
+      row.tail = `${editCount} edits`
+    }
+
+    return rowView($, e, row, state, String(e.props.tool_use_id ?? row.target))
   })
 
   // The row already names the error, so the result block stays hidden too.
@@ -279,17 +340,39 @@ export const register: Register = on => {
     return <Box />
   })
 
-  // A folded run of reads and searches names what it touched, not only how many.
+  // A folded run of reads and searches names what it touched, not only how many. Any other run (shell
+  // commands, REPL scripts, edits) lists each call as a row, so each is explained. Quiet calls such as Poll are left out.
   on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
-    if (e.props.isExpanded || e.props.isCallsOnly !== true || e.props.calls.length === 0) return next(e)
+    if (e.props.isExpanded || e.props.calls.length === 0) return next(e)
     const { Box, Text } = $.ui.resolve(e)
-    const state = groupOutcome(e.props.calls)
+    const calls: Call[] = e.props.calls
+
+    const visible = calls.filter(c => !isQuiet(c))
+    if (visible.length === 0) return <Box />
+
+    if (e.props.isCallsOnly !== true || !visible.every(c => toneOf(c.tool) === Tone.Look)) {
+      const cwd = await cwdOf($)
+      return (
+        <Box flexDirection="column">
+          {visible.map((c, i) => {
+            const id = String((c as Input).tool_use_id ?? i)
+            const row = rowOf(c, cwd)
+            const isUpdate = isEditTool(c.tool) && row.verb === 'Update' && outcomeOf(c) === Outcome.Ok && row.focus !== undefined
+            if (isUpdate && isRepeatUpdate((c as Input).tool_use_id, row.focus!)) return null
+            return rowView($, e, row, outcomeOf(c), `group:${id}`)
+          })}
+        </Box>
+      )
+    }
+
+    const state = groupOutcome(visible)
 
     return (
       <Box>
         <Text>
+          <Text>{INDENT}</Text>
           <Text color={GLYPH_COLOR[state]}>{GLYPH[state]}</Text>
-          {groupParts(e.props.calls).map((p, i) => (
+          {groupParts(visible).map((p, i) => (
             <Text key={String(i)}>
               {i > 0 ? <Text dimColor> ·</Text> : null}
               <Text color={TONE_COLOR[p.tone]} bold> {p.verb}</Text>
@@ -346,7 +429,7 @@ export const register: Register = on => {
           <Text dimColor>{target ? ' ' : ' · folded, /copy for the text'}</Text>
         </Text>
         {target ? (
-          <Button key={`eye:${target.path}`} plain label={EYE} dimColor onPress={() => focusDiff($, target.path)} />
+          <Button key={`eye:${target.path}`} plain label={EYE} dimColor onPress={() => focusDiff($, target.path, true)} />
         ) : null}
       </Box>
     )
