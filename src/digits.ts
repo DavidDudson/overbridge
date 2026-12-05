@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isJsonNumber, isJsonObject, parseJson } from "./json";
 import { metaDir } from "./paths";
 
 /**
@@ -16,12 +17,11 @@ export interface DigitEntry {
 }
 
 /** Workspace name to its number (from 1), counting the list in order and skipping the orchestration tabs. */
-export function digitsOf(list: readonly DigitEntry[]): Record<string, number> {
-  const out: Record<string, number> = {};
-  let n = 0;
+export function digitsOf(list: readonly DigitEntry[]): Map<string, number> {
+  const out = new Map<string, number>();
 
   for (const e of list) {
-    if (e.section !== "orchestration") out[e.tab] = ++n;
+    if (e.section !== "orchestration") out.set(e.tab, out.size + 1);
   }
 
   return out;
@@ -30,11 +30,11 @@ export function digitsOf(list: readonly DigitEntry[]): Record<string, number> {
 /** The published numbers; undefined when none were published or the file is unreadable. */
 export function readDigits(path: string = digitsPath()): ReadonlyMap<string, number> | undefined {
   try {
-    const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
+    const raw = parseJson(readFileSync(path, "utf8"));
 
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+    if (!isJsonObject(raw)) return undefined;
 
-    return new Map(Object.entries(raw).filter((kv): kv is [string, number] => Number.isInteger(kv[1])));
+    return new Map(Object.entries(raw).flatMap(([ws, n]) => (isJsonNumber(n) && Number.isInteger(n) ? [[ws, n] as const] : [])));
   } catch {
     return undefined;
   }
@@ -43,7 +43,7 @@ export function readDigits(path: string = digitsPath()): ReadonlyMap<string, num
 /** Publish `list`'s numbers, writing only when they changed. Never throws: a failed write leaves the old file, and the panel falls back. */
 export function publishDigits(list: readonly DigitEntry[], path: string = digitsPath()): void {
   try {
-    const next = JSON.stringify(digitsOf(list));
+    const next = JSON.stringify(Object.fromEntries(digitsOf(list)));
     let current: string | undefined;
 
     try {

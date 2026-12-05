@@ -17,6 +17,7 @@ describe("mergeability", () => {
     expect(mergeability(row({ ci: "failure", mergeState: "UNSTABLE" }))).toEqual({ ok: true, label: "yes CI✗" });
     expect(mergeability(row({ ci: "pending" })).ok).toBe(true);
   });
+
   test("conflicts, drafts, behind and blocked do not", () => {
     expect(mergeability(row({ mergeable: "CONFLICTING", mergeState: "DIRTY" })).label).toBe("conflict");
     expect(mergeability(row({ draft: true, mergeState: "DRAFT" })).label).toBe("draft");
@@ -43,6 +44,14 @@ describe("workspace cells", () => {
     expect(wsText(cell)).toContain("3");
     expect(wsText(cell)).toContain("busy");
   });
+
+  test("agy has no watch-turn marker, so its trigger turn lasts until the watch enrolls it again", () => {
+    const f = { ...facts({ "o/r#7": entry({ firedAt: "2026-01-01T00:10:00Z", turnStartedAt: "2026-01-01T00:00:00Z" }) }), inWatchTurn: () => false, agentOf: () => "agy" };
+    expect(wsCells([row()], f).get("u7")?.watchTurn).toBe(true);
+    const enrolled = { ...facts({ "o/r#7": entry({ firedAt: "2026-01-01T00:10:00Z", turnStartedAt: "2026-01-01T00:20:00Z" }) }), inWatchTurn: () => false, agentOf: () => "agy" };
+    expect(wsCells([row()], enrolled).get("u7")?.watchTurn).toBeUndefined();
+  });
+
   test("a watched PR whose workspace was removed is asleep; a PR nobody holds has no cell", () => {
     const f = { ...facts({ "o/r#8": entry({ pr: 8, ws: "gone" }) }), claims: [] };
     expect(wsText(wsCells([row({ number: 8, url: "u8" })], f).get("u8"))).toBe("asleep");
@@ -57,6 +66,7 @@ describe("watch activity", () => {
     expect(doingOf("CI failed")).toBe("fixing CI");
     expect(doingOf("CodeRabbit reviewed or commented")).toBe("handling feedback");
   });
+
   test("counts only workspaces at work in a watch turn", () => {
     const busy = { ws: "a", state: "busy" as const, iceboxed: false, asleep: false, watchTurn: true };
     const idle = { ...busy, state: "idle" as const };
@@ -86,6 +96,7 @@ describe("pull requests view columns", () => {
     expect(out).toContain("checked 5m ago");
     expect(out).toContain("1 resolving conflicts");
   });
+
   test("rows never run past the frame, and narrow panes drop the extra columns", () => {
     const long = { ...cell, digit: 10, state: "waiting" as const };
     const u = { ...ui, workspaces: new Map([["u7", long]]) };
@@ -97,9 +108,11 @@ describe("pull requests view columns", () => {
     expect(narrow).not.toContain("workspace  ");
     expect(narrow).not.toContain("yes");
   });
+
   test("the frame keeps its height", () => {
     expect(prsView.render([row()], ui)).toHaveLength(ui.height);
   });
+
   test("details are empty for a PR nothing holds", () => {
     expect(detailLine(row(), undefined, undefined, now)).toBe("");
     expect(watchSummary(ui.watch, now, ui.workspaces)[1]).toBe("1 resolving conflicts");

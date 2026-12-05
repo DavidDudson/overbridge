@@ -12,7 +12,7 @@ const list = [
 
 describe("sidebar digits", () => {
   test("numbers workspaces in list order and skips the orchestration tabs", () => {
-    expect(digitsOf(list)).toEqual({ b: 1, a: 2 });
+    expect([...digitsOf(list)]).toEqual([["b", 1], ["a", 2]]);
   });
   test("published numbers read back; a missing or bad file reads as none", () => {
     const path = join(mkdtempSync(join(tmpdir(), "digits-")), "d.json");

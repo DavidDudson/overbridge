@@ -27,17 +27,29 @@ export interface WsFacts {
   stateOf: (ws: string) => AgentState | undefined;
   /** Whether the workspace's current turn is a watch turn. */
   inWatchTurn: (ws: string) => boolean;
+  /** The agent the workspace runs; Claude when unset. agy's hook has no prompt, so it never sets the watch-turn marker. */
+  agentOf?: (ws: string) => string | undefined;
 }
 
 const sameSlug = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
-function cellOf(f: WsFacts, ws: string, iceboxed: boolean): WsCell {
+/**
+ * Whether the agent's current turn is the watch's. Claude's hook marks it exactly. agy's cannot, so its turn counts as the
+ * trigger's until the watch enrolls it again, which moves `turnStartedAt` past `firedAt`.
+ */
+function inTriggerTurn(f: WsFacts, ws: string, entry: Pick<WatchEntry, "firedAt" | "turnStartedAt"> | undefined): boolean {
+  if (f.agentOf?.(ws) !== "agy") return f.inWatchTurn(ws);
+
+  return entry?.firedAt !== undefined && (entry.turnStartedAt === undefined || entry.turnStartedAt < entry.firedAt);
+}
+
+function cellOf(f: WsFacts, ws: string, iceboxed: boolean, entry?: WatchEntry): WsCell {
   const cell: WsCell = { ws, state: f.stateOf(ws), iceboxed, asleep: false };
   const digit = f.numbers.get(ws);
 
   if (digit !== undefined) cell.digit = digit;
 
-  if (f.inWatchTurn(ws)) cell.watchTurn = true;
+  if (inTriggerTurn(f, ws, entry)) cell.watchTurn = true;
 
   return cell;
 }
@@ -49,16 +61,16 @@ export function wsCells(rows: readonly Pick<PrRow, "repo" | "number" | "url">[],
   for (const r of rows) {
     const claim = f.claims.find((c) => sameSlug(c.slug, r.repo) && c.prs.has(r.number));
 
-    if (claim) {
-      out.set(r.url, cellOf(f, claim.ws, claim.iceboxed));
-      continue;
-    }
-
     const key = findWatchKey(f.watching, r.repo, r.number);
     const entry = key ? f.watching?.[key] : undefined;
 
+    if (claim) {
+      out.set(r.url, cellOf(f, claim.ws, claim.iceboxed, entry?.ws === claim.ws ? entry : undefined));
+      continue;
+    }
+
     if (entry) {
-      out.set(r.url, f.exists(entry.ws) ? cellOf(f, entry.ws, false) : { ws: entry.ws, iceboxed: false, asleep: true });
+      out.set(r.url, f.exists(entry.ws) ? cellOf(f, entry.ws, false, entry) : { ws: entry.ws, iceboxed: false, asleep: true });
     }
   }
 

@@ -98,6 +98,7 @@ export function workspacesOf(state: State, rows: readonly PrRow[]): Map<string, 
     exists: (ws) => state.workspaces[ws] !== undefined,
     stateOf: (ws) => readAgentState(ws),
     inWatchTurn: (ws) => inWatchTurn(metaDir(), ws),
+    agentOf: (ws) => state.workspaces[ws]?.agent,
   });
 }
 

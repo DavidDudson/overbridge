@@ -27,6 +27,7 @@ export const PRS_CHROME = CHROME + 1;
 const NEXT_WIDTH = 20;
 const MERGE_WIDTH = 8;
 const WS_WIDTH = 12;
+
 /** The repo to age columns and their gaps, and the least title width a row keeps before the extra columns give way. */
 const BEFORE_WIDTH = 42;
 const MIN_TITLE = 12;
