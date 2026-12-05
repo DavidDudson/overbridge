@@ -9,7 +9,16 @@ prompt and no status line entry.
   A failed call is cut to its exit code and last line (`✗ Bash  tsc · exit 1 · TS2322: ...`); a run whose output reports failed tests behind
   exit 0 is a warning (`! Bash  just test · tests failed`). Paths are relative to the cwd and cut from the front. Result blocks stay hidden;
   ctrl+o shows them.
-- A row that changed a file (an edit, or a shell command that wrote one) ends in 👁: press it to jump the diff column to that file.
+- Repeat updates of one file in a request fold into the first row (`✓ Update  a.ts +9/-3 · 3 edits`); the later ones draw nothing.
+- The mod adds a prompt instruction asking Claude for one line of why before each call or batch; the indented row under it is the what. It is a
+  request, not enforcement: a call made with no text before it still shows its row.
+- Tool rows are indented under the message they belong to. A run of calls that is not just reads and searches (shell commands, say)
+  lists each call as its own row, with the command's description, instead of `Ran 6 shell commands`.
+- An edit or write row names the file by folder and file name (`deep/a.ts`) and has ✎ (open in the editor, `zed://`) and ↗ (open at HEAD on
+  GitHub) beside 👁, the same links replies carry (`overbridge open-file`).
+- A row that changed a file (an edit, or a shell command that wrote one) ends in 👁: press it to show that file's diff. It runs
+  `overbridge diff-focus --open <file>`: a live viewer (the overlay, or the tab's column in the turn scope) jumps to the file; with
+  neither open (the branch scope reads in `less`, which cannot follow) it opens the diff overlay on that file.
 - A folded run of reads and searches names what it touched (`✓ Read top.ts, sidebar.ts +3 · Grep TODO`), not only how many.
 - The line that closes a turn says what the turn did: `Baked for 1m 4s · 12 tools · 1 failed · 3 files · committed 1a2b3c4`.
 - A diff pasted in a reply folds to one line with its files and counts, in every view (ctrl+o does not unfold it). When it names a file

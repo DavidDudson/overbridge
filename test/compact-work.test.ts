@@ -151,6 +151,11 @@ describe("rowLine", () => {
     expect(rowLine(call(ToolName.Edit, { file_path: "/repo/a.ts" }, { output }), CWD)).toBe("Update  a.ts +5/-2");
   });
 
+  test("names an edited file by its folder and file name only", () => {
+    const output = { filePath: "/repo/src/deep/a.ts", structuredPatch: [], originalFile: "" };
+    expect(rowLine(call(ToolName.Edit, { file_path: "/repo/src/deep/a.ts" }, { output }), CWD)).toBe("Update  deep/a.ts +0/-0");
+  });
+
   test("gives no 👁 to an edit that failed", () => {
     const row = rowOf(call(ToolName.Edit, { file_path: "/repo/a.ts" }, { isErrored: true, output: "old_string not found" }), CWD);
     expect(row.focus).toBeUndefined();

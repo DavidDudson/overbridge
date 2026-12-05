@@ -77,6 +77,9 @@ export const truncatePath = (path: string, max = PATH_MAX_CHARS): string => {
 
 const shortPath = (cwd: string, path: unknown): string => truncatePath(relTo(cwd, String(path ?? '')))
 
+/** The folder and file name only (`hooks/summary.ts`), which is enough to place a file. */
+export const folderFile = (path: string): string => path.split('/').filter(Boolean).slice(-2).join('/')
+
 const baseName = (path: unknown): string => String(path ?? '').split('/').filter(Boolean).at(-1) ?? ''
 
 const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g
@@ -243,7 +246,7 @@ export const headOf = (tool: string, raw: unknown, cwd: string): Head => {
 export type Row = Head & { added?: number; removed?: number; tail: string; focus?: string }
 
 const editRow = (tool: string, input: Input, output: unknown, cwd: string): Row => {
-  const target = shortPath(cwd, input.file_path ?? input.notebook_path)
+  const target = folderFile(relTo(cwd, String(input.file_path ?? input.notebook_path ?? '')))
   const c = output && typeof output === 'object' ? changeOf(tool, output as Input, cwd, input) : undefined
   if (!c) {
     return { ...makeHead(tool, tool === ToolName.Write ? 'Write' : 'Update', target), tail: '' }

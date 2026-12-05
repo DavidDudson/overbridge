@@ -7,7 +7,7 @@ import { focusedDiff, focusedStats, type Noise } from "./focused-diff";
 import * as git from "./git";
 import { metaDir, root, selfCommand, worktreePath, wsDir } from "./paths";
 import { orchestrationTab } from "./orchestration";
-import { addNumstat, DEFAULT_VIEW, headerLine, parseNumstat, type DiffView, type Numstat } from "./diff-view";
+import { addNumstat, DEFAULT_VIEW, headerLine, parseNumstat, readDiffView, type DiffView, type Numstat } from "./diff-view";
 import { loadRepoConfig, type DiffConfig } from "./project-config";
 import { getWorkspace, readState } from "./state";
 import { defaultMux, type Mux, type MuxPane } from "./mux";
@@ -114,6 +114,18 @@ function toggleDiffOverlay(ws: string, panes: MuxPane[], claude: MuxPane | undef
 
     return undefined;
   }
+
+  return openDiffOverlay(ws, deps);
+}
+
+/**
+ * The 👁 button: show the diff viewer, which jumps to the newest focused file as it opens. Nothing to do when the overlay is already
+ * open or the tab's column is the live viewer (the turn scope), since both follow `diff-focus`; the branch scope reads in `less`, which does not.
+ */
+export function showDiffViewer(ws: string, deps: PaneDeps = defaultDeps()): string | undefined {
+  const isOpen = deps.mux.listPanes().some((p) => !p.exited && p.tab === ws && p.title === overlayTitle(ws));
+
+  if (isOpen || (readDiffView(metaDir(), ws) ?? DEFAULT_VIEW).scope === "turn") return undefined;
 
   return openDiffOverlay(ws, deps);
 }
