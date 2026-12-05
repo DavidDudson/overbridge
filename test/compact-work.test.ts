@@ -156,6 +156,11 @@ describe("rowLine", () => {
     expect(rowLine(call(ToolName.Edit, { file_path: "/repo/src/deep/a.ts" }, { output }), CWD)).toBe("Update  deep/a.ts +0/-0");
   });
 
+  test("names a REPL call in a group by its description, not its code", () => {
+    const calls = [call(ToolName.Repl, { description: "Read the config", code: "const R = 1" })];
+    expect(groupLine(calls)).toBe("Ran Read the config");
+  });
+
   test("gives no 👁 to an edit that failed", () => {
     const row = rowOf(call(ToolName.Edit, { file_path: "/repo/a.ts" }, { isErrored: true, output: "old_string not found" }), CWD);
     expect(row.focus).toBeUndefined();

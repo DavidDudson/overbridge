@@ -401,6 +401,8 @@ const targetOf = (call: Call): string => {
       return clip(input.pattern, GROUP_TARGET_CHARS)
     case ToolName.Bash:
       return clip(input.description ?? input.command, GROUP_TARGET_CHARS)
+    case ToolName.Repl:
+      return clip(input.description ?? input.code, GROUP_TARGET_CHARS)
     default:
       return clip(Object.values(input).find(v => typeof v === 'string'), GROUP_TARGET_CHARS)
   }

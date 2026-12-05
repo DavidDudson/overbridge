@@ -27,6 +27,7 @@ import {
   type Row,
   rowOf,
   Tone,
+  toneOf,
   ToolName,
   TurnPartKind,
   turnParts,
@@ -340,17 +341,20 @@ export const register: Register = on => {
   })
 
   // A folded run of reads and searches names what it touched, not only how many. Any other run (shell
-  // commands, say) lists each call as a row, so each command is explained.
+  // commands, REPL scripts, edits) lists each call as a row, so each is explained. Quiet calls such as Poll are left out.
   on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
     if (e.props.isExpanded || e.props.calls.length === 0) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     const calls: Call[] = e.props.calls
 
-    if (e.props.isCallsOnly !== true) {
+    const visible = calls.filter(c => !isQuiet(c))
+    if (visible.length === 0) return <Box />
+
+    if (e.props.isCallsOnly !== true || !visible.every(c => toneOf(c.tool) === Tone.Look)) {
       const cwd = await cwdOf($)
       return (
         <Box flexDirection="column">
-          {calls.filter(c => !isQuiet(c)).map((c, i) => {
+          {visible.map((c, i) => {
             const id = String((c as Input).tool_use_id ?? i)
             const row = rowOf(c, cwd)
             const isUpdate = isEditTool(c.tool) && row.verb === 'Update' && outcomeOf(c) === Outcome.Ok && row.focus !== undefined
@@ -361,14 +365,14 @@ export const register: Register = on => {
       )
     }
 
-    const state = groupOutcome(calls)
+    const state = groupOutcome(visible)
 
     return (
       <Box>
         <Text>
           <Text>{INDENT}</Text>
           <Text color={GLYPH_COLOR[state]}>{GLYPH[state]}</Text>
-          {groupParts(calls).map((p, i) => (
+          {groupParts(visible).map((p, i) => (
             <Text key={String(i)}>
               {i > 0 ? <Text dimColor> ·</Text> : null}
               <Text color={TONE_COLOR[p.tone]} bold> {p.verb}</Text>
