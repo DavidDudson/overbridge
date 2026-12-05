@@ -10,7 +10,8 @@ import { DiffSeed, ensureAgentPane, seedDiffPane } from "./agent-keep";
 import { iceboxHint } from "./icebox-suggest";
 import { type SidebarLayout, sidebarLayout } from "./config";
 import { prHealthInput, timeTint, titleTone } from "./card-look";
-import { type CardView, cardPlan, detailRows, isExpanded, promptWithHint, viewFor } from "./sidebar-card";
+import { type CardView, detailRows, isExpanded, promptWithHint, viewFor } from "./sidebar-card";
+import { layoutOf, readLayoutChoice, toggleLayoutChoice } from "./sidebar-layout-choice";
 import { recentToolCalls } from "./history-tail";
 import { createReaper, type ReapResult } from "./auto-remove";
 import { requireWs } from "./commands";
@@ -41,7 +42,7 @@ import { readPriorityReportCached } from "./cpu-priority";
 import { startPriorityPass } from "./cpu-priority-run";
 import { bold, boxBottom, boxDivider, boxRow, boxTop, type Color, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, type Input, inverse, LEAVE_SCREEN, stripControl, textWidth } from "./term";
 import { beginRemoval } from "./remove";
-import { cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCacheChecked, type PrStatus, type TopCache } from "./top";
+import { cardId, cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCacheChecked, type PrStatus, type TopCache } from "./top";
 import { defaultMux, type Mux } from "./mux";
 import { focusClaude, openArtifactsOverlay } from "./panes";
 import { currentTab, tabOrder } from "./tab";
@@ -55,7 +56,10 @@ export const PERF_KEY = "p";
 export const PERF_TAB = "@perf";
 
 /** Opens the artifacts viewer over this tab (`overbridge artifacts viewer`). */
-export const ARTIFACTS_KEY = "v";
+export const ARTIFACTS_KEY = "A";
+
+/** Flips the Workspaces cards between compact (one row each) and wide, for every sidebar. */
+export const LAYOUT_KEY = keyOf(Action.View);
 
 /** Ices this sidebar's workspace (`overbridge icebox`); the Tickets tab's frozen view thaws it. */
 export const FREEZE_KEY = keyOf(Action.Freeze);
@@ -109,6 +113,8 @@ export interface Entry {
   state?: AgentState | undefined;
   /** Item id and title when known, else the workspace name. */
   label: string;
+  /** The work item id alone (`#12`, `ENG-123`), which a compact card shows in place of the label. */
+  itemId?: string;
   /** Why the last background removal failed; replaces the status line. */
   error?: string;
   /** Why the merged-PR sweep kept this workspace; replaces the agent status line. */
@@ -254,6 +260,11 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   const gauge = entry.state === "busy" ? readGauge(ws) : undefined;
 
   const card: Entry = { ...entry };
+  const itemId = cardId(cache);
+
+  if (itemId) {
+    card.itemId = itemId;
+  }
 
   if (gauge) card.gauge = gauge;
 
@@ -663,13 +674,16 @@ export function wrapText(text: string, width: number): string[] {
   return lines.length ? lines : [""];
 }
 
+/** What starts a card's first row: a workspace's digit hint and agent glyph; an orchestration card shows neither. */
+const leadOf = (e: Entry, workspaceIndex: number): string =>
+  e.section === Section.Orchestration ? "" : `${workspaceIndex < 9 ? `⌥${workspaceIndex + 1}` : String(workspaceIndex + 1).padStart(2)} ${e.glyph} `;
+
 /**
  * The unstyled title rows of an entry: a workspace's digit hint and glyph lead the first, the rest are indented under the text.
  * `workspaceIndex` is the entry's place among the workspaces, negative for an orchestration card, which shows neither.
  */
 function titleRows(e: Entry, workspaceIndex: number, inner: number, maxRows = MAX_TITLE_ROWS): string[] {
-  const digit = workspaceIndex < 9 ? `⌥${workspaceIndex + 1}` : String(workspaceIndex + 1).padStart(2);
-  const lead = e.section === Section.Orchestration ? "" : `${digit} ${e.glyph} `;
+  const lead = leadOf(e, workspaceIndex);
   const lines = wrapText(e.label, Math.max(1, inner - textWidth(lead)));
   const clipped = lines.length > maxRows ? [...lines.slice(0, maxRows - 1), `${lines.slice(maxRows - 1).join(" ")}`] : lines;
 
@@ -679,17 +693,18 @@ function titleRows(e: Entry, workspaceIndex: number, inner: number, maxRows = MA
 /** The expanded card never clips its title. */
 const EXPANDED_TITLE_ROWS = Number.POSITIVE_INFINITY;
 
-/** Screen rows one entry takes: its wrapped title, a status line, its stack lines and receipt (a compact card drops the last two). */
+/** Whether `e` is drawn as a compact card under `view`: only in the Workspaces frame, so orchestration cards stay whole. */
+const drawsCompactRow = (e: Entry, view: CardView): boolean => Boolean(view.compact) && e.section !== Section.Orchestration;
+
+/** Screen rows one entry takes: its wrapped title, a status line, its stack lines and receipt; a compact card is one row. */
 export const entryHeight = (e: Entry, workspaceIndex: number, inner: number, view: CardView = {}) => {
   if (isExpanded(e, view)) return expandedLines(e, workspaceIndex, false, inner, view).length;
 
-  if (isOneLine(e)) {
+  if (isOneLine(e) || drawsCompactRow(e, view)) {
     return 1;
   }
 
-  const plan = cardPlan(e, view);
-
-  return titleRows(e, workspaceIndex, inner).length + (plan.status ? 1 : 0) + (plan.stacks ? (e.stacks?.length ?? 0) + (e.receipt ? 1 : 0) : 0);
+  return titleRows(e, workspaceIndex, inner).length + 1 + (e.stacks?.length ?? 0) + (e.receipt ? 1 : 0);
 };
 
 /** The entry fields that decide a lane. */
@@ -824,6 +839,31 @@ function toneRows(rows: string[], e: Entry): string[] {
   return rows.map(paint);
 }
 
+/**
+ * The one row of a compact card, `inner` columns wide: digit, glyph, the item id (the label when it has none) in the
+ * card's title tone, then the progress bar in its cell colours when it fits.
+ */
+function compactRow(e: Entry, index: number, selected: boolean, inner: number): string {
+  const head = `${leadOf(e, index)}${e.itemId ?? e.label}`;
+  const cells = e.progress ? barCells(e.progress) : [];
+  const glyphs = barText(cells);
+  const used = textWidth(head) + 1 + textWidth(glyphs);
+
+  if (cells.length === 0 || used > inner) {
+    const row = selected ? inverse(fit(head, inner)) : toneRows([fit(head, inner)], e)[0]!;
+
+    return e.stale && !selected ? dim(row) : row;
+  }
+
+  if (selected) {
+    return inverse(fit(`${head} ${glyphs}`, inner));
+  }
+
+  const row = `${toneRows([head], e)[0]!} ${cells.map((c) => colorize(c.glyph, c.color)).join("")}${" ".repeat(inner - used)}`;
+
+  return e.stale ? dim(row) : row;
+}
+
 /** What leads an orchestration card's status row, which has no digit or glyph above it. */
 const ORCHESTRATION_INDENT = "  ";
 
@@ -856,17 +896,20 @@ export function entryLines(e: Entry, workspaceIndex: number, selected: boolean, 
     return [oneLine(e, selected, inner)];
   }
 
-  const plan = cardPlan(e, view);
+  if (drawsCompactRow(e, view)) {
+    return [compactRow(e, workspaceIndex, selected, inner)];
+  }
+
   const titles = titleRows(e, workspaceIndex, inner).map((l) => fit(l, inner));
   const indent = statusIndent(e);
   const status = e.badge ? { text: badgeText(e.badge, Math.max(1, inner - textWidth(indent))), color: badgeColor(e.badge) } : statusFor(e);
   const sub = statusRow(`${indent}${status?.text ?? ""}`, edgeFor(e), inner);
   const pad = " ".repeat(textWidth(indent));
-  const stacks = (plan.stacks ? (e.stacks ?? []) : []).map((st) => fit(`${pad}${stackText(st)}`, inner));
-  const receipt = plan.stacks && e.receipt ? [fit(`${pad}${receiptText(e.receipt)}`, inner)] : [];
-  const subRow = plan.status ? [status ? paintStatus(sub, status) : sub] : [];
+  const stacks = (e.stacks ?? []).map((st) => fit(`${pad}${stackText(st)}`, inner));
+  const receipt = e.receipt ? [fit(`${pad}${receiptText(e.receipt)}`, inner)] : [];
+  const subRow = [status ? paintStatus(sub, status) : sub];
 
-  if (selected) return [...titles, ...(plan.status ? [sub] : []), ...stacks, ...receipt].map(inverse);
+  if (selected) return [...titles, sub, ...stacks, ...receipt].map(inverse);
   const lines = [...toneRows(titles, e), ...subRow, ...stacks.map(dim), ...receipt.map(dim)];
 
   return e.stale ? lines.map(dim) : lines;
@@ -1503,7 +1546,7 @@ export async function sidebar(wsOpt?: string) {
     try {
       const list = animate(last.list, Date.now(), motion);
       const current = Math.max(0, list.findIndex((e) => e.tab === self));
-      view = { ...viewFor(layoutSetting, width, expanded ? self : undefined, recentToolCalls), sort: sortMode };
+      view = { ...viewFor(layoutOf(readLayoutChoice(), layoutSetting), width, expanded ? self : undefined, recentToolCalls), sort: sortMode };
       const heights = entryHeights(list, width, view);
       const pinned = pinnedCount(list);
       const workspaceHeights = heights.slice(pinned);
@@ -1673,6 +1716,13 @@ export async function sidebar(wsOpt?: string) {
             hold("");
             sortMode = nextSort(sortMode);
             last = { ...last, list: sortEntries(last.list, sortMode) };
+
+            return;
+          }
+
+          if (input.kind === "key" && input.key === LAYOUT_KEY) {
+            hold("");
+            toggleLayoutChoice(layoutSetting, size().width);
 
             return;
           }
