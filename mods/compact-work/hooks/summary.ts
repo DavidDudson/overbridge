@@ -435,8 +435,15 @@ export const groupOutcome = (calls: readonly Call[]): Outcome => {
   return [Outcome.Running, Outcome.Failed, Outcome.Warn].find(o => all.includes(o)) ?? Outcome.Ok
 }
 
-/** A row worth no line of its own when it went well, such as Code Mode's `Poll`. */
-export const isQuiet = (call: Call): boolean => call.tool === ToolName.Poll && outcomeOf(call) === Outcome.Ok
+const SKILL_ONLY_RE = /^\s*(?:await\s+)?tools\.Skill\(\s*\{[^{}]*\}\s*\)\s*;?\s*$/
+
+/** A REPL call that only starts a skill: the Skill row that follows already says so. */
+export const isSkillRun = (call: Call): boolean =>
+  call.tool === ToolName.Repl && SKILL_ONLY_RE.test(String(inputOf(call.input).code ?? ''))
+
+/** A row worth no line of its own when it went well: Code Mode's `Poll`, and a REPL call that only starts a skill. */
+export const isQuiet = (call: Call): boolean =>
+  (call.tool === ToolName.Poll || isSkillRun(call)) && outcomeOf(call) === Outcome.Ok
 
 /** An empty count of the main loop's work in one turn. */
 export const emptyTurn = (): Omit<TurnSummary, 'durationMs'> => ({ tools: 0, failed: 0, files: [], git: [] })

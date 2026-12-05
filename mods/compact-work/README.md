@@ -23,8 +23,8 @@ prompt and no status line entry.
 - The line that closes a turn says what the turn did: `Baked for 1m 4s · 12 tools · 1 failed · 3 files · committed 1a2b3c4`.
 - A diff pasted in a reply folds to one line with its files and counts, in every view (ctrl+o does not unfold it). When it names a file
   changed in this request, 👁 jumps the diff column there; otherwise `/copy` still has the text.
-- While a TodoWrite plan runs, the spinner names the step in progress in place of its random word. Code Mode's `Poll` rows are hidden
-  unless one fails.
+- While a TodoWrite plan runs, the spinner names the step in progress in place of its random word. Code Mode's `Poll` rows, and a REPL call whose
+  only job is `tools.Skill({...})` (the Skill row already says so), are hidden unless one fails.
 - Each file change runs `overbridge diff-focus <file>`: an open `overbridge diff-viewer` re-reads git and jumps to that file.
   In the viewer, `[` and `]` step back and forward through the recent files.
 
