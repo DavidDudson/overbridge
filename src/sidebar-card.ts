@@ -22,6 +22,8 @@ export interface CardView {
   expanded?: { tab: string; toolCalls: ToolCall[] | undefined; now: number };
   /** How the workspaces are ordered, shown in the Workspaces title. */
   sort?: SortMode;
+  /** How many workspaces the focused view hides; undefined when the view is not focused. */
+  hidden?: number;
 }
 
 export const isExpanded = (e: Entry, view: CardView): boolean => view.expanded?.tab === e.tab;
