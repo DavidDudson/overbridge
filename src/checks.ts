@@ -48,7 +48,7 @@ export function movedOverrides(rows: readonly CheckRow[], selected: number, move
   return { ...Object.fromEntries(kept), ...Object.fromEntries(reordered.map((r, i) => [ticketName(r.ticket), keys[i] ?? r.key])) };
 }
 
-/** What the check views of the @perf tab show: the live queue, the runs that finished recently, or the recent Bash or REPL calls. */
+/** What the check views of the @perf tab show: the live queue, the runs that finished recently, or the recent Bash, REPL or all tool calls. */
 export const ChecksMode = { Queue: "queue", Recent: "recent", BashCalls: "bash", ReplCalls: "repl", ToolCalls: "tools" } as const;
 
 export type ChecksMode = (typeof ChecksMode)[keyof typeof ChecksMode];

@@ -434,10 +434,7 @@ export function claudeRecord(input: HookPayload, at = Date.now()): ClaudeRecord 
   const command = tool === "Bash" && isJsonString(text) ? text : undefined;
   const skillName = input.tool_input?.skill;
   const skill = tool === "Skill" && isJsonString(skillName) ? skillName.slice(0, 80) : undefined;
-  const desc = input.tool_input?.description;
-  // a REPL call has code, not a command: keep the call's own one-line description, never the code
-  const replLabel = tool === "REPL" && isJsonString(desc) ? desc.trim().slice(0, 80) || undefined : undefined;
-  const label = command === undefined ? (skill ?? replLabel) : bashLabel(command) || undefined;
+  const label = command === undefined ? skill : bashLabel(command) || undefined;
   const record: ClaudeRecord = { kind: "claude", at, event };
 
   if (tool) record.tool = tool;

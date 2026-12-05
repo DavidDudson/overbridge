@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CallTool, recentCalls, renderCalls, callTotals } from "../src/recent-calls";
+import { CALL_OPEN_MAX_MS, CallTool, recentCalls, renderCalls, callTotals } from "../src/recent-calls";
 import { claudeRecord, type HistoryRecord, type HistoryStore } from "../src/history";
 
 // eslint-disable-next-line no-control-regex -- stripping colour codes is the point
@@ -49,11 +49,26 @@ describe("recentCalls", () => {
   });
 });
 
-describe("REPL history label", () => {
-  test("keeps the call's description, never its code", () => {
+describe("history stores no REPL text", () => {
+  test("a REPL or Agent call keeps neither its code nor its description", () => {
     const r = claudeRecord({ hook_event_name: "PreToolUse", tool_name: "REPL", tool_use_id: "x", tool_input: { code: "await $`rm -rf /`", description: "Read the files" } }, 1);
-    expect(r?.label).toBe("Read the files");
+    expect(r).not.toHaveProperty("label");
     expect(JSON.stringify(r)).not.toContain("rm -rf");
-    expect(claudeRecord({ hook_event_name: "PreToolUse", tool_name: "REPL", tool_use_id: "y", tool_input: { code: "1" } }, 1)).not.toHaveProperty("label");
+    expect(claudeRecord({ hook_event_name: "PreToolUse", tool_name: "Agent", tool_use_id: "y", tool_input: { description: "x" } }, 1)).not.toHaveProperty("label");
+  });
+});
+
+describe("open calls", () => {
+  const open = (extra: HistoryRecord[]) => storeOf({ w: [ev(1_000, "PreToolUse", "Bash", "a", "git status"), ...extra] });
+  const ids = (s: HistoryStore, now: number) => recentCalls(s, CallTool.Bash, 0, now).map((c) => c.id);
+
+  test("show while young, hide at the cutoff and after the turn ends", () => {
+    expect(ids(open([]), 1_000 + CALL_OPEN_MAX_MS - 1)).toEqual(["a"]);
+    expect(ids(open([]), 1_000 + CALL_OPEN_MAX_MS)).toEqual([]);
+    expect(ids(open([{ kind: "claude", at: 1_500, event: "Stop" }]), 2_000)).toEqual([]);
+  });
+
+  test("a result with no start is skipped", () => {
+    expect(ids(storeOf({ w: [ev(1_000, "PostToolUse", "Bash", "z")] }), 2_000)).toEqual([]);
   });
 });

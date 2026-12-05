@@ -14,6 +14,13 @@ const POLL_MS = 1_000;
 /** Reading every workspace's history is heavier than the queue, so the recent view refreshes less often. */
 const RECENT_POLL_MS = 5_000;
 
+/** The calls views: which tool each lists. */
+const CALL_MODES = new Map<ChecksMode, CallTool>([
+  [ChecksMode.BashCalls, CallTool.Bash],
+  [ChecksMode.ReplCalls, CallTool.Repl],
+  [ChecksMode.ToolCalls, CallTool.All],
+]);
+
 const SEED_WINDOW_MS = 7 * 24 * 60 * 60_000;
 
 const MOVE_KEYS = new Map<string, Move>([
@@ -82,8 +89,8 @@ export function createChecksController(): ChecksController {
   let offset = 0;
   let message = "";
 
-  const callTool = () => (mode === ChecksMode.ReplCalls ? CallTool.Repl : mode === ChecksMode.ToolCalls ? CallTool.All : CallTool.Bash);
-  const isCalls = () => mode === ChecksMode.BashCalls || mode === ChecksMode.ReplCalls || mode === ChecksMode.ToolCalls;
+  const callTool = () => CALL_MODES.get(mode) ?? CallTool.Bash;
+  const isCalls = () => CALL_MODES.has(mode);
 
   const listLength = () => (mode === ChecksMode.Queue ? rows.length : isCalls() ? calls.length : recent.length);
 
