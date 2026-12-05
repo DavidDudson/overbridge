@@ -47,6 +47,11 @@ describe("triage", () => {
 
     expect(entry).toMatchObject({ decision: Triage.PickUp, registeredRepo: "web-monorepo", stage: Stage.Conflict, next: "fix conflicts", head: "abc123" });  });
 
+  test("a silenced PR the watch holds says it is still watched", () => {
+    const [entry] = triage([prRow()], facts({ silenced: () => true, watched: () => true }));
+    expect(entry?.reason).toBe("silenced: badges muted, still watched");
+  });
+
   test("a silenced PR records that it needs no action, even when it needs me", () => {
     const row = conflicting();
     const [entry] = triage([row], facts({ silenced: (r) => r.url === row.url }));

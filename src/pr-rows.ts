@@ -24,6 +24,10 @@ export interface PrRow {
   mergeState?: string;
   /** Unresolved review threads opened by people. */
   humanThreads?: number;
+  /** Unresolved review threads opened by bots (Copilot, CodeRabbit, ...): what the watch sends an agent to resolve, whenever they were opened. */
+  botThreads?: number;
+  /** The PR's head branch, so the watch can recreate a workspace on it. */
+  branch?: string;
   /** A reviewer is asked and has not answered yet. */
   reviewRequested?: boolean;
   /** In GitHub's merge queue. */

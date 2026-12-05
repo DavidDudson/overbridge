@@ -1,9 +1,12 @@
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { metaDir } from "./paths";
 import { Conversation, ensureAgentPane } from "./agent-keep";
 import { agentOf } from "./state";
 import { readAgentDetail, readAgentAt, type AgentState } from "./agent-state";
 import { CleanupCause } from "./cleanup-log";
 import { checkout, createWorkspace, removeWorkspace } from "./commands";
-import { getRepo } from "./config";
+import { getRepo, repoBySlug } from "./config";
 import { pidAlive } from "./proc";
 import { defaultMux, type Mux } from "./mux";
 import { isOrchestrationTab } from "./orchestration";
@@ -73,6 +76,8 @@ export interface WatchDeps {
   slug: (repo: string) => string | undefined;
   /** Whether `branch` is a layer of a multi-layer stack: the watch reads one PR, so a stack keeps its session. */
   stacked: (repo: string, branch: string) => boolean;
+  /** The registered repo name for a GitHub `owner/name`: a PR with no workspace can only be watched when its repo is registered. */
+  repoOf: (slug: string) => string | undefined;
   /** The tab in view: never removed under the user. */
   focused: () => string | undefined;
   remove: (ws: string) => string | undefined;
@@ -89,7 +94,19 @@ export interface WatchReport {
   removed: string[];
   fired: { key: string; prompt: string; outcome: string }[];
   dropped: string[];
+  /** Open PRs on the @prs list the watch does not hold, each with why (paused, opted out, stack, repo not registered). */
+  notWatched: { key: string; reason: string }[];
+  /** Why the tick could read no PR state: the @prs list was too old or failed to refresh, so nothing was enrolled or fired. */
+  error?: string;
 }
+
+const emptyReport = (): WatchReport => ({ enrolled: [], removed: [], fired: [], dropped: [], notWatched: [] });
+
+/** Most workspaces a tick recreates for PRs that have none, so a first start with many conflicting PRs does not open them all at once. */
+export const MAX_RESPAWNS_PER_TICK = 2;
+
+/** The name of the workspace the watch creates for a PR no workspace holds. */
+export const watchWorkspaceName = (repo: string, pr: number): string => `watch-${repo}-${pr}`;
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -152,6 +169,64 @@ function enroll(deps: WatchDeps, state: State, report: WatchReport) {
   });
 }
 
+/** The workspace and claim holding `slug#pr`, any layer of any claim; the watch delivers to it. */
+function claimOf(deps: WatchDeps, state: State, slug: string, pr: number, branch?: string): { ws: string; w: WorkspaceState; repo: string; branch: string } | undefined {
+  for (const [ws, w] of Object.entries(state.workspaces)) {
+    // a workspace being removed still holds the branch until it is gone: fire waits for it, so no second one is made
+    if (w.review || isOrchestrationTab(ws)) continue;
+
+    for (const [repo, c] of Object.entries(w.repos)) {
+      const holds = c.pr === pr || (branch !== undefined && c.branch === branch);
+
+      if (holds && c.branch && deps.slug(repo)?.toLowerCase() === slug.toLowerCase()) return { ws, w, repo, branch: c.branch };
+    }
+  }
+
+  return undefined;
+}
+
+/** Watch every open PR on the @prs list that no entry holds, whatever its workspace does or its silence; a PR it cannot hold goes in the report with why. */
+function enrollListed(deps: WatchDeps, state: State, read: WatchRows, report: WatchReport) {
+  const nowIso = iso(deps.now());
+
+  read.rows
+    .filter((r) => !r.merged)
+    .forEach((row) => {
+      const key = findWatchKey(state.watching, row.repo, row.number) ?? watchKey(row.repo, row.number);
+      const held = state.watching?.[key];
+      const skip = (reason: string) => void report.notWatched.push({ key, reason });
+
+      if (held) return isPaused(held) ? skip("paused from @prs (w resumes it)") : undefined;
+
+      if (matchWatchKey(state.unwatched ?? [], row.repo, row.number)) return skip("stopped with watch rm (watch toggle resumes it)");
+
+      const claim = claimOf(deps, state, row.repo, row.number, row.branch);
+
+      if (claim && deps.stacked(claim.repo, claim.branch)) return skip(`a layer of a stack in ${claim.ws}: the watch reads one PR`);
+
+      const base = { slug: row.repo, pr: row.number, title: row.title, since: nowIso, noticedAt: nowIso, seen: true, listed: true } as const;
+      let entry: WatchEntry;
+
+      if (claim) {
+        entry = { ...base, repo: claim.repo, branch: claim.branch, ws: claim.ws, agent: agentOf(claim.w) };
+
+        if (claim.w.launch) entry.launch = claim.w.launch;
+      } else {
+        const repo = deps.repoOf(row.repo);
+
+        if (!repo) return skip(`${row.repo} is not registered (overbridge repo add), so no workspace can be made for it`);
+
+        if (!row.branch) return skip("its head branch is not on the list yet; the next refresh reads it");
+        entry = { ...base, repo, branch: row.branch, ws: watchWorkspaceName(repo, row.number) };
+      }
+
+      deps.update((s) => {
+        s.watching = { ...s.watching, [key]: entry };
+      });
+      report.enrolled.push(key);
+    });
+}
+
 /** A workspace the watch may act on: there, not being removed and not iceboxed (thaw brings that one back). */
 const actionable = (w: WorkspaceState | undefined): w is WorkspaceState => w !== undefined && !w.review && !isRemoving(w) && !isIceboxed(w);
 
@@ -162,7 +237,7 @@ function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
     .forEach((e) => {
       const w = state.workspaces[e.ws];
 
-      if (!actionable(w) || isPaused(e) || deps.focused() === e.ws) {
+      if (!actionable(w) || isPaused(e) || e.listed || deps.focused() === e.ws) {
         return;
       }
 
@@ -180,8 +255,8 @@ function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
 }
 
 /** Fire each entry's triggers, and drop entries whose PR left the list (closed or merged) or whose workspace moved to another branch. */
-function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport) {
-  const read = deps.rows();
+function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport, read: WatchRows | undefined) {
+  let respawns = 0;
 
   Object.entries(state.watching ?? {}).forEach(([key, entry]) => {
     const w = state.workspaces[entry.ws];
@@ -213,6 +288,18 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
       return;
     }
 
+    // threads all resolved: forget the count, so a new thread with the same count fires again
+    if (entry.fired?.threads !== undefined && !row.botThreads) {
+      deps.update((s) => {
+        const current = s.watching?.[key];
+
+        if (current?.fired) {
+          const { threads: _t, ...fired } = current.fired;
+          s.watching = { ...s.watching, [key]: { ...current, fired } };
+        }
+      });
+    }
+
     const triggers = triggersFor(entry, row, config.bots);
     const now = deps.now();
 
@@ -220,6 +307,13 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
     if (!triggers.length || retryHeld(entry, now) || (w && (!actionable(w) || !isResting(deps.agent(entry.ws).state)))) {
       return;
     }
+
+    // creating a workspace is costly: the rest wait for the next tick
+    if (!w && respawns >= MAX_RESPAWNS_PER_TICK) {
+      return;
+    }
+
+    if (!w) respawns++;
 
     const prompt = promptFor(triggers, row.url);
     const nowIso = iso(now);
@@ -257,7 +351,7 @@ function drop(deps: WatchDeps, key: string, report: WatchReport) {
 /** One watch tick: enroll finished workspaces, remove idle ones, then fire triggers from the @prs list. */
 export function watchTick(deps: WatchDeps): WatchReport {
   const config = deps.config();
-  const report: WatchReport = { enrolled: [], removed: [], fired: [], dropped: [] };
+  const report = emptyReport();
 
   if (!config.enabled) {
     return report;
@@ -270,9 +364,18 @@ export function watchTick(deps: WatchDeps): WatchReport {
     });
   }
 
+  const read = deps.rows();
+
   enroll(deps, deps.state(), report);
+
+  if (read) {
+    enrollListed(deps, deps.state(), read, report);
+  } else {
+    report.error = "the @prs list is older than 15 minutes or failed to refresh: nothing was read, so no PR was enrolled or checked";
+  }
+
   reap(deps, deps.state(), config, report);
-  fire(deps, deps.state(), config, report);
+  fire(deps, deps.state(), config, report, read);
 
   return report;
 }
@@ -431,6 +534,7 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   cache: (ws) => claimedCache(ws),
   slug: slugOf,
   stacked: (repo, branch) => (stackOf(localStacks(repo), branch)?.layers.length ?? 0) > 1,
+  repoOf: repoBySlug,
   focused: () => (mux.inSession() ? mux.currentTab() : undefined),
   remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, cause: CleanupCause.Watching }),
   deliver: (entry, prompt) => sendWatchTask(entry, prompt, mux),
@@ -442,7 +546,7 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
 /** `overbridge watch tick`: refresh the @prs list (through the server when it answers), then run one tick. */
 export async function runWatchTick(): Promise<WatchReport> {
   const deps = defaultWatchDeps();
-  const idle: WatchReport = { enrolled: [], removed: [], fired: [], dropped: [] };
+  const idle = emptyReport();
 
   const reviewsOn = loadRootLayers().reviewEnv.enabled;
 
@@ -498,6 +602,35 @@ async function runReviewTick(): Promise<void> {
   }
 }
 
+/** What the last tick left unwatched and why, for `overbridge watch ls`. */
+export const watchStatusPath = () => join(metaDir(), "watch-status.json");
+
+export interface WatchStatus {
+  at: string;
+  watched: number;
+  notWatched: WatchReport["notWatched"];
+  error?: string;
+}
+
+/** Record the tick's gaps (atomic rename), so a PR left unwatched is visible, not silent. Best effort. */
+function writeStatus(deps: WatchDeps, report: WatchReport) {
+  try {
+    const status: WatchStatus = { at: iso(deps.now()), watched: Object.keys(deps.state().watching ?? {}).length, notWatched: report.notWatched };
+
+    if (report.error) status.error = report.error;
+    mkdirSync(metaDir(), { recursive: true });
+    const tmp = `${watchStatusPath()}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(status, null, 2) + "\n");
+    renameSync(tmp, watchStatusPath());
+
+    if (report.error || report.notWatched.length) {
+      deps.log(`watch: ${report.error ?? ""}${report.notWatched.map((n) => `${n.key}: ${n.reason}`).join("; ")}`);
+    }
+  } catch (e) {
+    deps.log(`watch: could not write status: ${errorMessage(e)}`);
+  }
+}
+
 async function refreshAndTick(deps: WatchDeps): Promise<WatchReport> {
   try {
     const served = await serverRefreshPrList("prs");
@@ -507,5 +640,8 @@ async function refreshAndTick(deps: WatchDeps): Promise<WatchReport> {
     log(`watch: @prs refresh failed: ${errorMessage(e)}`);
   }
 
-  return watchTick(deps);
+  const report = watchTick(deps);
+  writeStatus(deps, report);
+
+  return report;
 }

@@ -56,7 +56,8 @@ const sameSlug = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 function decide(row: PrRow, facts: TriageFacts): Pick<TriageEntry, "decision" | "reason" | "ws" | "registeredRepo"> {
   if (facts.silenced(row)) {
-    return { decision: Triage.Silenced, reason: "silenced: no action" };
+    // silence mutes the PR's badges and the pane's nudges; it never stops the watch, so the PR may still be acted on
+    return { decision: Triage.Silenced, reason: facts.watched(row.repo, row.number) ? "silenced: badges muted, still watched" : "silenced: no action" };
   }
 
   const claim = facts.claims.find((c) => sameSlug(c.slug, row.repo) && c.prs.has(row.number));

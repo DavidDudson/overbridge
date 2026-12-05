@@ -69,6 +69,8 @@ export type TriggerKind = (typeof TriggerKind)[keyof typeof TriggerKind];
 
 export interface Trigger {
   kind: TriggerKind;
+  /** For feedback: how many bot review threads were open when it fired. */
+  threads?: number;
   /** What it fired for: the newest bot activity time for feedback, the PR head for the others. */
   key: string;
   /** For people: `CodeRabbit commented`, `CI failed`. */
@@ -76,7 +78,7 @@ export interface Trigger {
 }
 
 /** The row fields a trigger reads. */
-export type WatchRow = Pick<PrRow, "url" | "mergeable" | "ci" | "head" | "activity">;
+export type WatchRow = Pick<PrRow, "url" | "mergeable" | "ci" | "head" | "activity" | "botThreads">;
 
 /** The newest review or comment by a login that matches `bots` after `since` (ISO), with its login. */
 export function newBotActivity(row: Pick<PrRow, "activity">, bots: readonly RegExp[], since: string): { login: string; at: string } | undefined {
@@ -86,11 +88,21 @@ export function newBotActivity(row: Pick<PrRow, "activity">, bots: readonly RegE
     .reduce<{ login: string; at: string } | undefined>((best, a) => (best === undefined || a.at > best.at ? a : best), undefined);
 }
 
-/** The triggers `row` fires for `entry`: each once per bot activity or per head commit. */
+/**
+ * The triggers `row` fires for `entry`: each once per bot activity, per head commit, or per count of open bot threads.
+ * Feedback and conflicts read the PR as it is now (open bot threads, `mergeable`), so what was there before the watch
+ * began fires too; only bot activity needs a time to compare with.
+ */
 export function triggersFor(entry: Pick<WatchEntry, "noticedAt" | "fired">, row: WatchRow, bots: readonly RegExp[]): Trigger[] {
   const head = row.head ?? "";
   const activity = newBotActivity(row, bots, entry.noticedAt);
-  const feedback: Trigger[] = activity ? [{ kind: TriggerKind.Feedback, key: activity.at, why: `${activity.login} reviewed or commented` }] : [];
+  const threads = row.botThreads ?? 0;
+  const newThreads = threads > 0 && entry.fired?.threads !== String(threads);
+  const why = [activity ? `${activity.login} reviewed or commented` : undefined, newThreads ? `${threads} unresolved bot review thread${threads === 1 ? "" : "s"}` : undefined].filter((w) => w !== undefined).join(", ");
+  const feedbackTrigger: Trigger = { kind: TriggerKind.Feedback, key: activity?.at ?? "", why };
+
+  if (threads > 0) feedbackTrigger.threads = threads;
+  const feedback: Trigger[] = activity || newThreads ? [feedbackTrigger] : [];
   const conflict: Trigger[] = row.mergeable === "CONFLICTING" && entry.fired?.conflict !== head ? [{ kind: TriggerKind.Conflict, key: head, why: "merge conflict" }] : [];
   const ci: Trigger[] = row.ci === "failure" && entry.fired?.ci !== head ? [{ kind: TriggerKind.Ci, key: head, why: "CI failed" }] : [];
 
@@ -106,6 +118,9 @@ export function markFired(entry: WatchEntry, triggers: readonly Trigger[], nowIs
   const fired: WatchFired = { ...entry.fired };
 
   if (conflict) fired.conflict = conflict.key;
+
+  if (feedback?.threads !== undefined) fired.threads = String(feedback.threads);
+  else if (feedback) delete fired.threads;
 
   if (ci) fired.ci = ci.key;
 
@@ -131,7 +146,13 @@ export function manualTriggers(row: Partial<WatchRow>): Trigger[] {
   const ci: Trigger[] = head && row.ci === "failure" ? [{ kind: TriggerKind.Ci, key: head, why: "CI failed" }] : [];
   const found = [...conflict, ...ci];
 
-  return found.length ? found : [{ kind: TriggerKind.Feedback, key: "", why: "woken from @prs" }];
+  const threads = row.botThreads ?? 0;
+  // carry the open count, so the next tick does not send the same threads again
+  const feedback: Trigger = { kind: TriggerKind.Feedback, key: "", why: "woken from @prs" };
+
+  if (threads > 0) feedback.threads = threads;
+
+  return found.length ? found : [feedback];
 }
 
 /**
@@ -199,7 +220,10 @@ export function enrollEntry(old: WatchEntry | undefined, fresh: Omit<WatchEntry,
   const noticedAt = old && (heldBack || old.noticedAt > readFromIso) ? old.noticedAt : readFromIso;
   const turnStartedAt = old?.turnStartedAt !== undefined && old.turnStartedAt > readFromIso ? old.turnStartedAt : readFromIso;
 
-  return { ...old, ...fresh, since: old?.since ?? nowIso, noticedAt, turnStartedAt };
+  // a finished workspace is watched as such from here on: its idle workspace may be removed
+  const { listed: _listed, ...kept } = old ?? {};
+
+  return { ...kept, ...fresh, since: old?.since ?? nowIso, noticedAt, turnStartedAt };
 }
 
 /** Whether `entry`'s workspace still holds the watched branch. */

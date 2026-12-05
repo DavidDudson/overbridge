@@ -75,7 +75,12 @@ export type WorkspaceState = {
 };
 
 /** What a watched PR's triggers last fired for, so each fires once: the PR head commit for CI and conflicts. */
-export type WatchFired = { ci?: string; conflict?: string };
+export type WatchFired = {
+  ci?: string;
+  conflict?: string;
+  /** The count (as text) of open bot threads the feedback trigger last fired for; cleared once none are open. */
+  threads?: string;
+};
 
 /**
  * A PR overbridge watches after its workspace finished (`src/watch.ts`). It outlives the workspace, which the watch removes
@@ -110,6 +115,8 @@ export type WatchEntry = {
   /** Why the last delivery failed, and when (ISO); the trigger is retried once `WATCH_RETRY_MS` has passed. */
   failure?: string;
   failedAt?: string;
+  /** Enrolled from the @prs list, not from a finished workspace: the watch never removes its workspace as idle, since the agent may not have finished. */
+  listed?: true;
   /** When the user paused watching from @prs (ISO): no trigger fires and the workspace is not removed while idle. */
   paused?: string;
 };
