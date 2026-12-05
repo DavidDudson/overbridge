@@ -1548,8 +1548,8 @@ export async function sidebar(wsOpt?: string) {
         last = gather(readers, last);
         last = { ...last, list: sortEntries(last.list, sortMode) };
 
-        // the focused sidebar's numbering is the one the user's keys follow; the @prs panel reads it
-        if (isFocused(self, readView())) publishDigits(last.list);
+        // the focused sidebar's numbering is the one the user's keys follow; the @prs panel reads it. Unknown focus keeps the last mapping.
+        if (readView().focused === self) publishDigits(last.list);
       }
     } catch (e) {
       last = { ...last, fault: `sidebar: ${errorMessage(e)}` };

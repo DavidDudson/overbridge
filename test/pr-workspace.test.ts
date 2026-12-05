@@ -104,6 +104,7 @@ describe("pull requests view columns", () => {
     for (const width of [70, 80, 90, 100, 130]) {
       for (const line of prsView.render([row()], { ...u, width })) expect(textWidth(strip(line))).toBeLessThanOrEqual(width);
     }
+
     const narrow = prsView.render([row()], { ...u, width: 80 }).map(strip).join("\n");
     expect(narrow).not.toContain("workspace  ");
     expect(narrow).not.toContain("yes");

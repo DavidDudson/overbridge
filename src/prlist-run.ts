@@ -80,6 +80,17 @@ export const watchViewOf = (state: Pick<State, "watching" | "watchAt">, rows: re
   ),
 });
 
+/** `read` remembered per repo, for one pass only, so claims in one repo read its stack catalogs once. A throw is not remembered. */
+function memoByRepo<T>(read: (repo: string) => T): (repo: string) => T {
+  const seen = new Map<string, T>();
+
+  return (repo) => {
+    if (!seen.has(repo)) seen.set(repo, read(repo));
+
+    return seen.get(repo)!;
+  };
+}
+
 /** The workspace behind each PR of `rows`, from the real state, tab order and agent records. */
 export function workspacesOf(state: State, rows: readonly PrRow[]): Map<string, WsCell> {
   // the numbers the focused sidebar published; before it has, the default order
@@ -92,7 +103,7 @@ export function workspacesOf(state: State, rows: readonly PrRow[]): Map<string, 
     );
 
   return wsCells(rows, {
-    claims: claimsOf(state, { slugOf: registeredSlug, stacksOf: displayStacks }),
+    claims: claimsOf(state, { slugOf: registeredSlug, stacksOf: memoByRepo(displayStacks) }),
     watching: state.watching,
     numbers,
     exists: (ws) => state.workspaces[ws] !== undefined,
