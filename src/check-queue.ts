@@ -544,25 +544,39 @@ export function outcomeOf({ exit, killed }: Pick<CheckRecord, "exit" | "killed">
   return Outcome.Failed;
 }
 
+/** The variables `checkEnv` sets; `NX_CACHE_DIRECTORY` is left out when the caller already exports one. */
+export interface CheckEnv {
+  NX_DAEMON?: string;
+  NX_PARALLEL?: string;
+  NX_CACHE_DIRECTORY?: string;
+  NG_BUILD_MAX_WORKERS?: string;
+  GOMAXPROCS?: string;
+  UV_THREADPOOL_SIZE?: string;
+  VITEST_MAX_WORKERS?: string;
+}
+
 /**
  * The environment a check gets before the command's own assignments (which still win): each tool capped at `threads` workers,
  * and one nx cache per repo shared by every workspace but a review one, which builds someone else's code. `threads: 0` adds nothing.
  */
-export function checkEnv(settings: Pick<CheckQueue, "threads">, who: { repo: string; ws: string; review: boolean }, meta: string = metaDir(), env: Record<string, string | undefined> = process.env): Record<string, string> {
+export function checkEnv(settings: Pick<CheckQueue, "threads">, who: { repo: string; ws: string; review: boolean }, meta: string = metaDir(), env: Record<string, string | undefined> = process.env): CheckEnv {
   if (settings.threads === 0) return {};
 
   const threads = String(settings.threads);
 
-  return {
+  const caps: CheckEnv = {
     // the daemon outlives the run's process group
     NX_DAEMON: "false",
     NX_PARALLEL: threads,
-    ...(env.NX_CACHE_DIRECTORY ? {} : { NX_CACHE_DIRECTORY: join(meta, "nx-cache", who.repo, ...(who.review ? [who.ws] : [])) }),
     NG_BUILD_MAX_WORKERS: threads,
     GOMAXPROCS: threads,
     UV_THREADPOOL_SIZE: threads,
     VITEST_MAX_WORKERS: threads,
   };
+
+  if (!env.NX_CACHE_DIRECTORY) caps.NX_CACHE_DIRECTORY = join(meta, "nx-cache", who.repo, ...(who.review ? [who.ws] : []));
+
+  return caps;
 }
 
 /** Run the command in its own process group and watch it until it exits, times out or stalls. */
