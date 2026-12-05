@@ -76,6 +76,9 @@ describe("checksModeOf", () => {
   test("the check views show the queue and the recent runs; the history views show neither", () => {
     expect(checksModeOf("checks")).toBe(ChecksMode.Queue);
     expect(checksModeOf("check runs")).toBe(ChecksMode.Recent);
+    expect(checksModeOf("bash calls")).toBe(ChecksMode.BashCalls);
+    expect(checksModeOf("repl calls")).toBe(ChecksMode.ReplCalls);
+    expect(checksModeOf("tool calls")).toBe(ChecksMode.ToolCalls);
     expect(checksModeOf("dashboard")).toBeUndefined();
   });
 });
