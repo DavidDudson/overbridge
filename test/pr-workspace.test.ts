@@ -3,6 +3,7 @@ import { mergeability } from "../src/pr-stage";
 import { doingOf, watchActivity, wsCells, wsText } from "../src/pr-workspace";
 import { detailLine, prsView, watchSummary } from "../src/prs-view";
 import { WatchMark } from "../src/watch";
+import { textWidth } from "../src/term";
 import type { PrRow } from "../src/pr-rows";
 import type { WatchEntry } from "../src/state";
 
@@ -62,6 +63,12 @@ describe("watch activity", () => {
     expect(watchActivity([{ entry: fired, cell: busy }, { entry: fired, cell: busy }, { entry: fired, cell: idle }, { entry: { firedAt: "t", firedFor: "CI failed" }, cell: busy }])).toBe("2 resolving conflicts, 1 fixing CI");
     expect(watchActivity([])).toBe("");
   });
+  test("a turn after the trigger's own is not counted", () => {
+    const busy = { ws: "a", state: "busy" as const, iceboxed: false, asleep: false };
+    const later = { firedAt: "2026-01-01T00:00:00Z", firedFor: "CI failed", turnStartedAt: "2026-01-01T00:05:00Z" };
+    expect(watchActivity([{ entry: later, cell: busy }])).toBe("");
+    expect(watchActivity([{ entry: { ...later, turnStartedAt: "2025-12-31T23:00:00Z" }, cell: busy }])).toBe("1 fixing CI");
+  });
 });
 
 describe("pull requests view columns", () => {
@@ -80,6 +87,17 @@ describe("pull requests view columns", () => {
     expect(out).toContain("workspace w1: #3 busy");
     expect(out).toContain("checked 5m ago");
     expect(out).toContain("1 resolving conflicts");
+  });
+  test("rows never run past the frame, and narrow panes drop the extra columns", () => {
+    const long = { ...cell, digit: 10, state: "waiting" as const };
+    const u = { ...ui, workspaces: new Map([["u7", long]]) };
+
+    for (const width of [70, 80, 90, 100, 130]) {
+      for (const line of prsView.render([row()], { ...u, width })) expect(textWidth(strip(line))).toBeLessThanOrEqual(width);
+    }
+    const narrow = prsView.render([row()], { ...u, width: 80 }).map(strip).join("\n");
+    expect(narrow).not.toContain("workspace  ");
+    expect(narrow).not.toContain("yes");
   });
   test("the frame keeps its height", () => {
     expect(prsView.render([row()], ui)).toHaveLength(ui.height);

@@ -26,7 +26,10 @@ export const PRS_CHROME = CHROME + 1;
 
 const NEXT_WIDTH = 20;
 const MERGE_WIDTH = 8;
-const WS_WIDTH = 11;
+const WS_WIDTH = 12;
+/** The repo to age columns and their gaps, and the least title width a row keeps before the extra columns give way. */
+const BEFORE_WIDTH = 42;
+const MIN_TITLE = 12;
 
 const EMPTY = "no open PRs of yours";
 const LEGEND = legendOf(Keyset.prs, { [Action.Enter]: "" });
@@ -151,7 +154,11 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
   const inner = width - 4;
   const body = Math.max(1, height - PRS_CHROME);
   const markOf = (r: PrRow | undefined) => (r ? watch?.marks.get(r.url) : undefined);
-  const head = `${cell("repo", 20)} ${cell("#", 5)} ${cell("", 2)} ${cell("cop", 3)} ${cell("rab", 3)} ${cell("age", 4)} ${cell("merge", MERGE_WIDTH)} ${cell("workspace", WS_WIDTH)} ${cell("next", NEXT_WIDTH)} title`;
+  // a narrow pane drops the workspace column first, then the merge one, so a row never runs past the frame
+  const room = inner - BEFORE_WIDTH - NEXT_WIDTH - 2 - MIN_TITLE;
+  const showMerge = room >= MERGE_WIDTH + 1;
+  const showWs = showMerge && room >= MERGE_WIDTH + WS_WIDTH + 2;
+  const head = `${cell("repo", 20)} ${cell("#", 5)} ${cell("", 2)} ${cell("cop", 3)} ${cell("rab", 3)} ${cell("age", 4)} ${showMerge ? `${cell("merge", MERGE_WIDTH)} ` : ""}${showWs ? `${cell("workspace", WS_WIDTH)} ` : ""}${cell("next", NEXT_WIDTH)} title`;
   const out: string[] = [boxTop("Pull Requests", width), boxRow(dim(fit(head, inner)))];
   const visible = linesOf(rows).slice(offset, offset + body);
 
@@ -171,13 +178,13 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
     const nextCell = cell(nextOf(r), NEXT_WIDTH);
     const merge = mergeability(r);
     const mergeCell = cell(merge.label, MERGE_WIDTH);
-    const wsCell = cell(wsText(workspaces?.get(r.url)), WS_WIDTH);
+    const wsCell = showWs ? `${cell(fit(wsText(workspaces?.get(r.url)), WS_WIDTH), WS_WIDTH)} ` : "";
 
     // widths are measured on plain text, so the colour goes on after each cell is fitted
     const before = [cell(r.repo.slice(0, 20), 20), cell(String(r.number), 5), cell(watchIcon(markOf(r)), 2), cell(botIcon(r.bots, "Copilot"), 3), cell(botIcon(r.bots, "CodeRabbit"), 3), cell(age(r.updatedAt, now), 4)].join(" ");
-    const titleWidth = Math.max(0, inner - textWidth(before) - MERGE_WIDTH - WS_WIDTH - NEXT_WIDTH - 4);
+    const titleWidth = Math.max(0, inner - textWidth(before) - NEXT_WIDTH - 2 - (showMerge ? MERGE_WIDTH + 1 : 0) - (showWs ? WS_WIDTH + 1 : 0));
     const title = fit(silencedTitle(r.title, silenced.has(r.url)), titleWidth);
-    const draw = (nextText: string, mergeText = mergeCell) => `${before} ${mergeText} ${wsCell} ${nextText} ${title}`;
+    const draw = (nextText: string, mergeText = mergeCell) => `${before} ${showMerge ? `${mergeText} ` : ""}${wsCell}${nextText} ${title}`;
 
     // the next step is coloured when it is mine to take; a selected or quiet row is drawn as one piece
     if (isSelected) out.push(boxRow(inverse(draw(nextCell))));

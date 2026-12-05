@@ -81,14 +81,20 @@ export function doingOf(firedFor: string | undefined): string {
   return "handling feedback";
 }
 
+/**
+ * Whether the turn a trigger started may still be running. A watched workspace is enrolled again once its agent stops, which
+ * moves `turnStartedAt` past `firedAt`; until then the busy turn is the trigger's, and after it an unrelated prompt is not.
+ */
+const triggerTurnOpen = (e: Pick<WatchEntry, "firedAt" | "turnStartedAt">): boolean => e.firedAt !== undefined && (e.turnStartedAt === undefined || e.turnStartedAt < e.firedAt);
+
 const WORKING: readonly AgentState[] = ["busy", "bg", "waiting"];
 
 /** How many watched workspaces are at work on a trigger, by what they do: `2 resolving conflicts, 1 fixing CI`. Empty when none. */
-export function watchActivity(items: Iterable<{ entry: Pick<WatchEntry, "firedFor" | "firedAt" | "paused">; cell: WsCell | undefined }>): string {
+export function watchActivity(items: Iterable<{ entry: Pick<WatchEntry, "firedFor" | "firedAt" | "paused" | "turnStartedAt">; cell: WsCell | undefined }>): string {
   const counts = new Map<string, number>();
 
   for (const { entry, cell } of items) {
-    if (entry.firedAt && !entry.paused && cell?.state && WORKING.includes(cell.state)) counts.set(doingOf(entry.firedFor), (counts.get(doingOf(entry.firedFor)) ?? 0) + 1);
+    if (triggerTurnOpen(entry) && !entry.paused && cell?.state && WORKING.includes(cell.state)) counts.set(doingOf(entry.firedFor), (counts.get(doingOf(entry.firedFor)) ?? 0) + 1);
   }
 
   return [...counts].map(([what, n]) => `${n} ${what}`).join(", ");
