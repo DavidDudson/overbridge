@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { DEFAULT_REQUIRE_CHECK, defaultAgentGate } from "../src/project-config";
+import { DEFAULT_REQUIRE_CHECK, DEFAULT_REQUIRE_CHECK_SCRIPTS, defaultAgentGate } from "../src/project-config";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -74,9 +74,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -88,7 +88,7 @@ describe("loadRootLayers", () => {
       repos: { app: { commands: { test: "bun test" } } },
       skillExtensions: [],
       personaDirs: [],
-      guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK },
+      guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS },
       githubOrgs: [],
       checkClasses: DEFAULT_CLASSES,
       agent: "claude",
@@ -545,7 +545,7 @@ describe("guard hook", () => {
   test("applies the root config's deny rules", () => {
     writeRoot("guard:\n  deny:\n    - pattern: '\\bnpm publish\\b'\n      reason: no publishing from a workspace\n");
     expect(guard(call("npm publish"))).toEqual({ code: 2, err: "overbridge guard: no publishing from a workspace\n" });
-    expect(guard(call("npm test")).code).toBe(0);
+    expect(guard(call("npm ls")).code).toBe(0);
   });
 
   const agyGuard = (CommandLine: string) => {
@@ -564,9 +564,9 @@ describe("guard hook", () => {
 
   test("under agy, exits 0: a JSON deny, nothing on stdout to allow (agy reads {} as a deny), and a deny on an internal error", () => {
     expect(agyGuard("git switch main")).toEqual({ code: 0, out: { decision: "deny", reason: expect.stringContaining("overbridge checkout") } });
-    expect(agyGuard("bun test")).toEqual({ code: 0, out: "" });
+    expect(agyGuard("bun --version")).toEqual({ code: 0, out: "" });
     writeRoot("guard: [x]\n");
-    expect(agyGuard("bun test").out).toEqual({ decision: "deny", reason: expect.stringContaining("internal error, blocking to be safe") });
+    expect(agyGuard("bun --version").out).toEqual({ decision: "deny", reason: expect.stringContaining("internal error, blocking to be safe") });
   });
 
   test("a root config that can't be read blocks everything", () => {

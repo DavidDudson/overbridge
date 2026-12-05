@@ -80,7 +80,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
 - `src/agent-gate.ts` is `overbridge agent-gate`, a PreToolUse hook on `Agent|Task` (`agentStateHooks` in `src/scaffold.ts`, timeout past `wait-seconds`):
   `agentGateFor` is pure; the hook counts every workspace's subagent markers plus starts reserved in the last 15 s, under an mkdir lock, and
   waits or refuses per the root-only `agent-gate` (`AgentGate`). A gate that cannot run allows the call. `uncheckedTool` in `src/guard.ts`
-  blocks the root `guard.require-check` programs outside `overbridge check`.
+  blocks the root `guard.require-check` programs and `guard.require-check-scripts` package scripts (`pnpm build`) outside `overbridge check`; `checkEnv` in `src/check-queue.ts` caps each check's threads (`check-queue.threads`), turns the nx daemon off and shares one nx cache per repo.
 - `src/mux.ts` is the only code that runs `tmux`: the `Mux` interface (tabs, panes, sessions) with `tmuxMux`, built by `defaultMux`.
   Call sites take an injectable `Mux`; tests fake the exec with `tmuxMux(fake)`. tmux
   addresses windows by id or index, never by name: a name starting with `@` (an orchestration tab) reads as a window id even

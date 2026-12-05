@@ -136,6 +136,8 @@ export interface CheckQueue {
   skipQueueSeconds: number;
   /** Repo-relative folders a bare program in a check is looked up in, nearest the cwd first, before PATH. */
   binDirs: readonly string[];
+  /** Worker threads each check may use: caps nx (`NX_PARALLEL`), esbuild (`GOMAXPROCS`), Angular, vitest and libuv, so one build cannot spawn hundreds of processes. Root config only. */
+  threads: number;
   /** The class a claim's checks queue at; higher classes start first. */
   priority?: string;
   /** Tried in order before `priority`; the first whose patterns match the claim names its class. */
@@ -168,6 +170,7 @@ export const defaultCheckQueue = (): CheckQueue => ({
   waitSeconds: 900,
   skipQueueSeconds: 10,
   binDirs: ["node_modules/.bin"],
+  threads: 2,
   priorityRules: [],
   classes: DEFAULT_CLASSES,
 });
@@ -255,7 +258,7 @@ export const defaultConfig = (): ProjectConfig => ({
 const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-scope", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const SHELL_KEYS = ["enter", "env", "key"];
-const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "priority", "priority-rules"];
+const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "threads", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
 const ICEBOX_KEYS = ["prune", "idle-days"];
 const DIFF_KEYS = ["generated", "context", "relaxed-context"];
@@ -858,6 +861,12 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
         set(timeoutSeconds, "timeoutSeconds");
       }
 
+      const threads = p.positiveInt(checkQueue, "threads", "check-queue");
+
+      if (root) {
+        set(threads, "threads");
+      }
+
       set(p.positiveInt(checkQueue, "stall-seconds", "check-queue"), "stallSeconds");
       set(p.positiveInt(checkQueue, "wait-seconds", "check-queue"), "waitSeconds");
       set(p.wholeInt(checkQueue, "skip-queue-seconds", "check-queue"), "skipQueueSeconds");
@@ -1197,10 +1206,13 @@ function parseReviewEnv(p: Problems, raw: Json | undefined): ReviewEnvConfig {
   };
 }
 
-const GUARD_KEYS = ["read-paths", "deny", "require-check"];
+const GUARD_KEYS = ["read-paths", "deny", "require-check", "require-check-scripts"];
 
 /** Programs an agent must run through `overbridge check`, so they queue with every other workspace's: build, lint, type and test tools. */
-export const DEFAULT_REQUIRE_CHECK: readonly string[] = ["tsc", "vue-tsc", "eslint", "oxlint", "vitest", "jest", "nx", "playwright"];
+export const DEFAULT_REQUIRE_CHECK: readonly string[] = ["tsc", "vue-tsc", "eslint", "oxlint", "vitest", "jest", "nx", "playwright", "ng", "ngc", "ng-packagr", "karma", "cypress", "webpack", "vite", "esbuild", "rollup", "rspack", "turbo", "storybook", "bun test"];
+
+/** Package script names (the part before any `:`) an agent must run through `overbridge check`: `pnpm build`, `npm run test:unit`, `yarn start` run these tools behind the guard's back. */
+export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test", "lint", "typecheck", "e2e", "start", "serve", "watch", "dev", "compile"];
 
 /**
  * Additions to the workspace guard, from the root `config.yml` only. They can only tighten it, apart
@@ -1213,6 +1225,8 @@ export interface GuardConfig {
   deny: { pattern: RegExp; reason: string }[];
   /** Programs a Bash call may run only inside `overbridge check`; empty or unset turns the rule off. */
   requireCheck?: readonly string[];
+  /** Package script names a Bash call may run only inside `overbridge check`; empty or unset turns the rule off. */
+  requireCheckScripts?: readonly string[];
 }
 
 /**
@@ -1450,7 +1464,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1537,6 +1551,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
       p.unknownKeys(raw.guard, GUARD_KEYS, "guard");
       layers.guard.readPaths = p.stringList(raw.guard, "read-paths", "guard") ?? [];
       layers.guard.requireCheck = p.stringList(raw.guard, "require-check", "guard") ?? DEFAULT_REQUIRE_CHECK;
+      layers.guard.requireCheckScripts = p.stringList(raw.guard, "require-check-scripts", "guard") ?? DEFAULT_REQUIRE_CHECK_SCRIPTS;
       const deny = raw.guard.deny;
 
       if (deny !== undefined && deny !== null) {

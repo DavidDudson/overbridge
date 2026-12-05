@@ -200,6 +200,11 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         },
+        "threads": {
+          "description": "Worker threads each check may use: sets NX_PARALLEL, GOMAXPROCS (esbuild), NG_BUILD_MAX_WORKERS, VITEST_MAX_WORKERS and UV_THREADPOOL_SIZE, turns the nx daemon off and shares one nx cache per repo across workspaces. Read only from the root config. Default 2.",
+          "type": "integer",
+          "minimum": 1
+        },
         "skip-queue-seconds": {
           "description": "A check whose last passing runs (at least 3 of the exact command) took under this long (the median) starts at once, skipping the queue and the CPU and load gates. 0 queues every check. Default 10.",
           "type": "integer",

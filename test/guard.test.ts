@@ -336,6 +336,20 @@ describe("uncheckedTool", () => {
     expect(uncheckedTool("pnpm nx build portal", tools)).toBe("nx");
   });
 
+  test("names Angular tools and package scripts such as pnpm build", () => {
+    const more = ["ng", "bun test"];
+    const scripts = ["build", "test", "start"];
+
+    expect(uncheckedTool("ng build --configuration production", more, scripts)).toBe("ng");
+    expect(uncheckedTool("pnpm build", more, scripts)).toBe("build");
+    expect(uncheckedTool("npm run test:unit -- --watch", more, scripts)).toBe("test:unit");
+    expect(uncheckedTool("cd app && yarn start", more, scripts)).toBe("start");
+    expect(uncheckedTool("bun test a.test.ts", more, scripts)).toBe("bun test");
+    expect(uncheckedTool("pnpm install", more, scripts)).toBeUndefined();
+    expect(uncheckedTool("overbridge check app -- pnpm build", more, scripts)).toBeUndefined();
+    expect(uncheckedTool("pnpm build", more, [])).toBeUndefined();
+  });
+
   test("lets the same program through overbridge check, and words that only mention it", () => {
     expect(uncheckedTool("overbridge check app -- vitest run a.test.ts", tools)).toBeUndefined();
     expect(uncheckedTool("set -o pipefail; overbridge check app -- tsc --noEmit | tail", tools)).toBeUndefined();

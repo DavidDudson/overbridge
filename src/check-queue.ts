@@ -543,12 +543,31 @@ export function outcomeOf({ exit, killed }: Pick<CheckRecord, "exit" | "killed">
   return Outcome.Failed;
 }
 
+/**
+ * The environment every check gets before the command's own assignments: each tool capped at `threads` workers, the nx
+ * daemon off (it outlives the run's process group) and one nx cache per repo shared by every workspace, so a second
+ * worktree restores what the first compiled. An `FOO=1` prefix in the command still wins.
+ */
+export function checkEnv(settings: Pick<CheckQueue, "threads">, repo: string, meta: string = metaDir()): Record<string, string> {
+  const n = String(settings.threads);
+
+  return {
+    NX_DAEMON: "false",
+    NX_PARALLEL: n,
+    NX_CACHE_DIRECTORY: join(meta, "nx-cache", repo),
+    NG_BUILD_MAX_WORKERS: n,
+    GOMAXPROCS: n,
+    UV_THREADPOOL_SIZE: n,
+    VITEST_MAX_WORKERS: n,
+  };
+}
+
 /** Run the command in its own process group and watch it until it exits, times out or stalls. */
 async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings: CheckQueue, onStart: (pid: number) => void): Promise<number> {
   const child = Bun.spawn({
     cmd: inv.cmd,
     cwd: inv.cwd,
-    env: { ...process.env, ...inv.env, [HELD_ENV]: "1" },
+    env: { ...process.env, ...checkEnv(settings, me.repo), ...inv.env, [HELD_ENV]: "1" },
     stdin: "inherit",
     stdout: "inherit",
     stderr: "inherit",
