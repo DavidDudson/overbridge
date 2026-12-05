@@ -2,7 +2,7 @@
 name: persona-failure-paths
 description: "Staff failure-path reviewer for error handling (swallowed, misrouted or context-free failures, Kotlin/Java exception and logging discipline), async state (races, late responses, stale or fake data on screen) and resilience (session expiry, other tabs, the network or a deploy changing under a task). Use when the user asks for a failure-path, error-handling, race-condition, stale-state or resilience review, or invoke via mob-review."
 disable-model-invocation: true
-guard-files: ["**/*.{ts,tsx,js,jsx,vue,svelte,py,kt,java}"]
+guard-files: ["**/*.{ts,tsx,js,jsx,mjs,cjs,vue,svelte,py,kt,java}"]
 guard-lines: "catch|except|finally|throw|raise|\\.then\\(|reject|onError|captureException|captureMessage|console\\.|fetch|response\\.ok|Promise\\.|Error\\b|log\\.error|logger\\.error|MDC\\.|ThreadContext\\.|getLogger\\(|System\\.(out|err)|println\\(|@SneakyThrows|\\bawait\\b|useEffect|\\bwatch(Effect)?\\(|useMutation|mutate|isPending|initialData|placeholderData|AbortController|\\bsignal\\b|onWatcherCleanup|\\$reset|[Ll]ogout|[Aa]ccount|axios|[Ii]nterceptor|401|403|[Ss]ession|[Aa]uth|retry|networkMode|BroadcastChannel|storage|import\\(|\\bPUT\\b|\\bPATCH\\b|\\.put\\(|\\.patch\\("
 guard-tests: "exclude"
 judge-hunks: true
@@ -23,7 +23,7 @@ Lint reaches only the crudest cases (`no-empty`, `no-console`, `no-floating-prom
 
 Run only if the **changed lines** of non-test source touch one of these. Judge the hunks, not the file; otherwise return zero findings and stop.
 
-- **Error handling** (`.ts`/`.tsx`/`.js`/`.jsx`/`.vue`/`.py`/`.kt`/`.java`): `catch`, `except`, `finally`, `throw`, `raise`, `.catch(`, `.then(`, `reject`, `onError`, an error-reporter call, `console.`, `fetch(`, `response.ok`, `Promise.`, a `*Error` type; in backend `.kt`/`.java` also `log.error`/`logger.error`, `MDC.`/`ThreadContext.`, `getLogger(`, `System.out`/`System.err`/`println(`, `captureMessage`, `@SneakyThrows`.
+- **Error handling** (`.ts`/`.tsx`/`.js`/`.jsx`/`.mjs`/`.cjs`/`.vue`/`.py`/`.kt`/`.java`; repo tooling such as CLI scripts counts): `catch`, `except`, `finally`, `throw`, `raise`, `.catch(`, `.then(`, `reject`, `onError`, an error-reporter call, `console.`, `fetch(`, `response.ok`, `Promise.`, a `*Error` type; in backend `.kt`/`.java` also `log.error`/`logger.error`, `MDC.`/`ThreadContext.`, `getLogger(`, `System.out`/`System.err`/`println(`, `captureMessage`, `@SneakyThrows`.
 - **Async state** (frontend source, `.svelte` included): `await`, an async watcher or effect, a mutation call, pending/fetching/error flags, `initialData`/`placeholderData`, `AbortController`/`signal`, effect cleanup, a store reset, logout or account-switch handler, or a route read inside an async callback.
 - **Resilience** (frontend source): an HTTP client or interceptor, 401/403 handling, the auth or session store, data-fetching client config (`retry`, `networkMode`, refetch and polling options), `BroadcastChannel` or `storage` events, `localStorage`/`sessionStorage`, router error or dynamic-import handling, or a PUT/PATCH that sends a whole resource.
 
@@ -35,7 +35,7 @@ Scope rules: [../mob-review/persona-common.md](../mob-review/persona-common.md) 
 
 ```bash
 git fetch origin main --quiet
-git diff --merge-base origin/main HEAD -- '*.ts' '*.tsx' '*.js' '*.jsx' '*.vue' '*.svelte' '*.py' ':!*.spec.*' ':!*.test.*' ':!test_*' ':!*_test.py'
+git diff --merge-base origin/main HEAD -- '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.vue' '*.svelte' '*.py' ':!*.spec.*' ':!*.test.*' ':!test_*' ':!*_test.py'
 git diff --merge-base origin/main HEAD -- '*.kt' '*.java' ':!*Test.kt' ':!*IT.kt' ':!*Test.java'
 ```
 
