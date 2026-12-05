@@ -1453,6 +1453,7 @@ export async function sidebar(wsOpt?: string) {
   const version = overbridgeVersion();
   // an orchestration tab has no diff column
   let diffSeeded = orchestrationTab(self) !== undefined;
+  let watchStarted = false;
   // a bad `[sidebar] layout` must not close the pane before it can say so: fall back and show the message in the footer
   let layoutSetting: SidebarLayout = "auto";
   let startFault: string | undefined;
@@ -1492,7 +1493,10 @@ export async function sidebar(wsOpt?: string) {
     queue: () => readQueue(),
     entries: (order, state, queue) => withReceipt(entries(order, state, queue), self),
     reap: createReaper(),
-    watch: (state) => watchTurn(state.watchAt),
+    watch: (state) => {
+      watchTurn(state.watchAt, Date.now(), !watchStarted);
+      watchStarted = true;
+    },
     finish: createFinisher(),
     limits: readLimits,
   };

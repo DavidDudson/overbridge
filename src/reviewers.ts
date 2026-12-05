@@ -30,6 +30,8 @@ export interface ReviewerView {
   unresolved?: Partial<Record<"Copilot" | "CodeRabbit", number>>;
   /** Unresolved review threads opened by people, not bots. */
   humanUnresolved?: number;
+  /** Unresolved review threads opened by bots; read from the batch reply, which has every thread's author. */
+  botUnresolved?: number;
   reviewDecision?: Decision;
 }
 
@@ -167,6 +169,15 @@ export const countHumanUnresolved = (threads: ThreadNodes): number =>
     const login = author?.login ?? "";
 
     return !t.isResolved && login !== "" && author?.__typename !== "Bot" && !COPILOT.test(login) && !CODERABBIT.test(login) && !OTHER_BOT.test(login);
+  }).length;
+
+/** Unresolved review threads opened by an automated reviewer (Copilot, CodeRabbit or any other bot): the ones the watch sends an agent to resolve. */
+export const countBotUnresolved = (threads: ThreadNodes): number =>
+  threads.filter((t) => {
+    const author = t.comments?.nodes?.[0]?.author;
+    const login = author?.login ?? "";
+
+    return !t.isResolved && login !== "" && (author?.__typename === "Bot" || COPILOT.test(login) || CODERABBIT.test(login) || OTHER_BOT.test(login));
   }).length;
 
 /** Open threads per automated reviewer, and how many people opened. */

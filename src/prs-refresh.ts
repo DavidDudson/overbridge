@@ -92,6 +92,12 @@ function rowOf(node: JsonObject): PrRow[] {
 
   if (view.humanUnresolved) row.humanThreads = view.humanUnresolved;
 
+  if (view.botUnresolved) row.botThreads = view.botUnresolved;
+
+  const branch = stringField(node, "headRefName");
+
+  if (branch) row.branch = branch;
+
   if ((view.reviewRequests ?? []).length > 0) row.reviewRequested = true;
 
   if (node.isInMergeQueue === true) row.queued = true;
