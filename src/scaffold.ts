@@ -347,6 +347,7 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   goes over its time limit (exit 124: split it into smaller checks, the limit can't be raised) or stops using CPU (exit 137). If it cannot start in time, it gives up with exit 75.
 - One check is one command: never chain commands inside it (\`sh -c 'a; b'\`, \`a && b\`). Queue each as its own
   \`overbridge check\`, \`cd\` before the call, and pipe the check's output with \`pipefail\` on, so a failed check still fails (\`set -o pipefail; overbridge check <repo> -- vitest run a.ts | tail\`).
+  Never run \`npx\`, \`bunx\`, \`pnpx\` or \`pnpm dlx\`: the guard blocks them. Use an installed tool, or stop and ask the user.
   Run package bins by name (\`nx\`, \`vitest\`, \`eslint\`, \`tsc\`): they run from \`node_modules/.bin\` with no \`npx\` or \`sh -c\`.
 - Scope each check to what the branch changed: one file, one project, or an affected-only mode (\`nx affected -t <target> --base=origin/<base>\`,
   \`vitest run --changed origin/<base>\`, \`<base>\` being the PR's base branch). CI runs the full suite. \`overbridge check\` refuses an unscoped run:

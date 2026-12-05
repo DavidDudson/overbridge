@@ -626,7 +626,7 @@ in `.overbridge/check-passes.json`, keyed by repo and exact command. A command t
 `nx run-many` with no `-p`/`--projects`, with more than `max-projects` of them, or with a `*` or `tag:` pattern;
 `nx affected --all`; a `test` or `test:unit` target (an nx target or a package script) or a vitest or jest run with
 no `--changed`, `--related`, narrow `--include` glob or spec file path; and `--skip-nx-cache` or `NX_SKIP_NX_CACHE`. It reads through env
-prefixes, `sh -c`/`bash -c`, `npx`, `pnpm exec`, `pnpm dlx`, `pnpm nx`, `timeout` and `nice`. The message names the
+prefixes, `sh -c`/`bash -c`, `npx` (which the guard and `overbridge check` refuse, with `bunx`, `pnpx`, `pnpm dlx`, `yarn dlx`, `bun x` and `npm exec`: an agent that thinks it needs one must ask the user), `pnpm exec`, `pnpm dlx`, `pnpm nx`, `timeout` and `nice`. The message names the
 rule and a scoped form: `nx affected -t <target> --base=origin/<base>`, `vitest run --changed origin/<base>`, or the
 refused test command with `--changed origin/<base>` or spec paths added. A narrow `--include` glob names a file stem with no
 wildcard (`**/a.spec.ts`, `**/{a,b}.spec.ts`) or a literal folder path two levels deep (`libs/app/**`); every `--include`
