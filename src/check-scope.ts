@@ -121,6 +121,43 @@ interface Invocation {
 /** Every command a shell command line runs, quote-aware and unwrapped as `invocations` does. */
 export const commandInvocations = (cmd: string): Invocation[] => segmentsOf(cmd).flatMap((words) => invocations(words));
 
+/** The package runner (`npx`, `pnpm dlx`, `bun x`, `npm exec` ...) a shell command line runs in command position, unwrapped like `invocations`; undefined when it runs none. Quoted text never matches. */
+export const runnerIn = (cmd: string): string | undefined => segmentsOf(cmd).map((words) => runnerOf(words)).find((r) => r !== undefined);
+
+function runnerOf(argv: readonly string[], depth = 0): string | undefined {
+  const { rest } = stripEnv(argv);
+  const program = basename(rest[0] ?? "");
+
+  if (!program || depth > MAX_UNWRAP_DEPTH) {
+    return undefined;
+  }
+
+  if (SHELLS.has(program)) {
+    const flag = rest.findIndex((w, i) => i > 0 && /^-[a-z]*c[a-z]*$/.test(w));
+    const script = flag < 0 ? undefined : rest[flag + 1];
+
+    return script === undefined ? undefined : segmentsOf(script).map((w) => runnerOf(w, depth + 1)).find((r) => r !== undefined);
+  }
+
+  const prefix = PREFIXES.get(program);
+
+  if (prefix) {
+    return runnerOf(rest.slice(firstPositional(rest, 1, prefix.valueFlags) + prefix.positionals), depth + 1);
+  }
+
+  if (RUNNERS.has(program)) {
+    return program;
+  }
+
+  if (PACKAGE_MANAGERS.has(program)) {
+    const sub = rest[firstPositional(rest, 1, PM_VALUE_FLAGS)];
+
+    return (sub === "dlx" && program !== "bun") || (program === "bun" && sub === "x") || (program === "npm" && sub === "exec") ? `${program} ${sub}` : undefined;
+  }
+
+  return undefined;
+}
+
 /** Every command `argv` runs, unwrapped from shells, env prefixes, runners, package managers and prefixes such as `timeout`. */
 export function invocations(argv: readonly string[], depth = 0): Invocation[] {
   const { env, rest } = stripEnv(argv);
