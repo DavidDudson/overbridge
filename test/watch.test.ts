@@ -25,7 +25,7 @@ import { freshRows, openPrRow, takeWatchLock, wakeWatched, WATCH_ROWS_MAX_AGE_MS
 import { writePrList } from "../src/prlist-data";
 import { MAX_PAGE_SIZE } from "../src/prlist-probe";
 import { readState, withState } from "../src/state";
-import { claimWatch, WATCH_TICK_MS } from "../src/watch-trigger";
+import { claimWatch, WATCH_STARTUP_MS, WATCH_TICK_MS } from "../src/watch-trigger";
 
 const BOTS = defaultWatchConfig().bots;
 const T0 = "2026-12-01T00:00:00.000Z";
@@ -471,7 +471,7 @@ describe("watching every PR on the list", () => {
     expect(done.state().watching?.[key]?.listed).toBeUndefined();
   });
 
-  test("a silenced or blocked PR is watched too; paused, opted out, stacked and unregistered ones say why not", () => {
+  test("a blocked PR is watched (silence is not an input: it only mutes badges); paused, opted out, stacked, unregistered and branchless ones say why not", () => {
     const rows = [rowFor(entry, { mergeState: "BLOCKED" })];
     expect(watchTick(world({ state: empty, rows: rows.map((r) => ({ ...r, branch: "b" })) }).deps).enrolled).toEqual([key]);
     const paused = world({ state: { ...empty, watching: { [key]: { ...entry, paused: T1 } } }, rows });
@@ -505,5 +505,52 @@ describe("watching every PR on the list", () => {
     const report = watchTick(world({ state: empty, rows }).deps);
     expect(report.enrolled).toHaveLength(3);
     expect(report.fired).toHaveLength(2);
+  });
+
+  test("feedback with no open threads clears the remembered thread count", () => {
+    const e = entryFor({ fired: { threads: "3" } });
+    expect(markFired(e, [{ kind: TriggerKind.Feedback, key: T1, why: "coderabbitai reviewed or commented" }], T2).fired?.threads).toBeUndefined();
+  });
+
+  test("the third PR over the respawn cap fires on the next tick", () => {
+    const rows = [1, 2, 3].map((n) => rowFor(entryFor({ pr: n }), { mergeable: "CONFLICTING", branch: `b${n}` }));
+    const w = world({ state: empty, rows });
+    watchTick(w.deps);
+    expect(watchTick(w.deps).fired).toHaveLength(1);
+    expect(w.delivered).toHaveLength(3);
+  });
+
+  test("a branch held by a workspace with no PR recorded, or one being removed, is not given a second workspace", () => {
+    const rows = [rowFor(entry, { mergeable: "CONFLICTING", branch: "feat/1-x" })];
+    const noPr: State = { version: 1, workspaces: { ws1: { created: T0, repos: { app: { branch: "feat/1-x" } } } } };
+    const a = world({ state: noPr, rows, agents: { ws1: { state: "idle", atMs: T0_MS } } });
+    watchTick(a.deps);
+    expect(a.state().watching?.[key]?.ws).toBe("ws1");
+    const removing: State = { version: 1, workspaces: { ws1: { ...workspaceFor(entry), removing: { since: new Date().toISOString() } } } };
+    const b = world({ state: removing, rows, agents: { ws1: { state: "idle", atMs: T0_MS } } });
+    watchTick(b.deps);
+    expect(b.state().watching?.[key]?.ws).toBe("ws1");
+    expect(b.delivered).toEqual([]);
+  });
+
+  test("a manual wake keeps the open thread count, so the next tick does not repeat the task", () => {
+    const e = entryFor();
+    const triggers = manualTriggers(rowFor(e, { botThreads: 2 }));
+    expect(markFired(e, triggers, T1).fired?.threads).toBe("2");
+    expect(triggersFor(markFired(e, triggers, T1), rowFor(e, { botThreads: 2 }), BOTS)).toEqual([]);
+  });
+});
+
+describe("startup tick", () => {
+  test("the startup interval claims a tick the regular one would not", () => {
+    // the tick is only started (a detached process) when the claim is taken; the claim itself is what shows here
+    const now = Date.now();
+    const at = (ms: number) => now - ms;
+    expect(WATCH_STARTUP_MS).toBeLessThan(WATCH_TICK_MS);
+    withState((s) => {
+      s.watchAt = at(WATCH_STARTUP_MS + 1000);
+    });
+    expect(claimWatch(now, WATCH_TICK_MS)).toBe(false);
+    expect(claimWatch(now, WATCH_STARTUP_MS)).toBe(true);
   });
 });

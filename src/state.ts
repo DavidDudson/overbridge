@@ -75,7 +75,12 @@ export type WorkspaceState = {
 };
 
 /** What a watched PR's triggers last fired for, so each fires once: the PR head commit for CI and conflicts. */
-export type WatchFired = { ci?: string; conflict?: string; /** The count of open bot threads the feedback trigger last fired for; cleared once none are open. */ threads?: string };
+export type WatchFired = {
+  ci?: string;
+  conflict?: string;
+  /** The count (as text) of open bot threads the feedback trigger last fired for; cleared once none are open. */
+  threads?: string;
+};
 
 /**
  * A PR overbridge watches after its workspace finished (`src/watch.ts`). It outlives the workspace, which the watch removes

@@ -36,9 +36,7 @@ export function startWatch(): void {
 }
 
 /** The sidebar's watch turn: claim the tick when it is due and start it. `watchAt` is the poll's own read of state, so a pane that is not due reads nothing more. */
-export function watchTurn(watchAt: number | undefined, now: number = Date.now(), startup = false): void {
-  const interval = startup ? WATCH_STARTUP_MS : WATCH_TICK_MS;
-
+export function watchTurn(watchAt: number | undefined, now: number = Date.now(), interval: number = WATCH_TICK_MS): void {
   if (now - (watchAt ?? 0) >= interval && claimWatch(now, interval)) {
     startWatch();
   }

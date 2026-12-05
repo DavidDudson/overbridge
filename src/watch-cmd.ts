@@ -37,8 +37,9 @@ export function watchList(): string {
     const live = state.workspaces[e.ws] ? "live" : "removed";
     const fired = e.firedAt ? `  last: ${e.firedFor ?? "trigger"} at ${e.firedAt}` : "";
     const paused = e.paused ? `  paused ${e.paused}` : "";
+    const failing = e.failure ? `  FAILING since ${e.failedAt ?? "?"}: ${e.failure}` : "";
 
-    return `${key}  ${e.ws} (${live}) ${e.branch}  noticed ${e.noticedAt}${fired}${paused}`;
+    return `${key}  ${e.ws} (${live}) ${e.branch}  noticed ${e.noticedAt}${fired}${paused}${failing}`;
   });
 
   const gaps = readWatchStatus();

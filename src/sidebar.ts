@@ -37,7 +37,7 @@ import { childError, type Finished, type Spawner, spawnAsync } from "./child";
 import { claimSweep, createSweepTrigger, startSweep } from "./sweep-trigger";
 import { createFinisher, Finish } from "./finish";
 import { isResting, watchedWorkspaces } from "./watch";
-import { watchTurn } from "./watch-trigger";
+import { WATCH_STARTUP_MS, WATCH_TICK_MS, watchTurn } from "./watch-trigger";
 import { readPriorityReportCached } from "./cpu-priority";
 import { startPriorityPass } from "./cpu-priority-run";
 import { bold, boxBottom, boxDivider, boxRow, boxTop, type Color, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, type Input, inverse, LEAVE_SCREEN, stripControl, textWidth } from "./term";
@@ -1494,7 +1494,7 @@ export async function sidebar(wsOpt?: string) {
     entries: (order, state, queue) => withReceipt(entries(order, state, queue), self),
     reap: createReaper(),
     watch: (state) => {
-      watchTurn(state.watchAt, Date.now(), !watchStarted);
+      watchTurn(state.watchAt, Date.now(), watchStarted ? WATCH_TICK_MS : WATCH_STARTUP_MS);
       watchStarted = true;
     },
     finish: createFinisher(),

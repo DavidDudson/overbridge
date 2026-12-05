@@ -99,10 +99,10 @@ export function triggersFor(entry: Pick<WatchEntry, "noticedAt" | "fired">, row:
   const threads = row.botThreads ?? 0;
   const newThreads = threads > 0 && entry.fired?.threads !== String(threads);
   const why = [activity ? `${activity.login} reviewed or commented` : undefined, newThreads ? `${threads} unresolved bot review thread${threads === 1 ? "" : "s"}` : undefined].filter((w) => w !== undefined).join(", ");
-  const found: Trigger = { kind: TriggerKind.Feedback, key: activity?.at ?? "", why };
+  const feedbackTrigger: Trigger = { kind: TriggerKind.Feedback, key: activity?.at ?? "", why };
 
-  if (threads > 0) found.threads = threads;
-  const feedback: Trigger[] = activity || newThreads ? [found] : [];
+  if (threads > 0) feedbackTrigger.threads = threads;
+  const feedback: Trigger[] = activity || newThreads ? [feedbackTrigger] : [];
   const conflict: Trigger[] = row.mergeable === "CONFLICTING" && entry.fired?.conflict !== head ? [{ kind: TriggerKind.Conflict, key: head, why: "merge conflict" }] : [];
   const ci: Trigger[] = row.ci === "failure" && entry.fired?.ci !== head ? [{ kind: TriggerKind.Ci, key: head, why: "CI failed" }] : [];
 
@@ -146,7 +146,13 @@ export function manualTriggers(row: Partial<WatchRow>): Trigger[] {
   const ci: Trigger[] = head && row.ci === "failure" ? [{ kind: TriggerKind.Ci, key: head, why: "CI failed" }] : [];
   const found = [...conflict, ...ci];
 
-  return found.length ? found : [{ kind: TriggerKind.Feedback, key: "", why: "woken from @prs" }];
+  const threads = row.botThreads ?? 0;
+  // carry the open count, so the next tick does not send the same threads again
+  const feedback: Trigger = { kind: TriggerKind.Feedback, key: "", why: "woken from @prs" };
+
+  if (threads > 0) feedback.threads = threads;
+
+  return found.length ? found : [feedback];
 }
 
 /**

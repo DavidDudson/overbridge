@@ -170,24 +170,22 @@ function enroll(deps: WatchDeps, state: State, report: WatchReport) {
 }
 
 /** The workspace and claim holding `slug#pr`, any layer of any claim; the watch delivers to it. */
-function claimOf(deps: WatchDeps, state: State, slug: string, pr: number): { ws: string; w: WorkspaceState; repo: string; branch: string } | undefined {
+function claimOf(deps: WatchDeps, state: State, slug: string, pr: number, branch?: string): { ws: string; w: WorkspaceState; repo: string; branch: string } | undefined {
   for (const [ws, w] of Object.entries(state.workspaces)) {
-    if (w.review || isOrchestrationTab(ws) || isRemoving(w)) continue;
+    // a workspace being removed still holds the branch until it is gone: fire waits for it, so no second one is made
+    if (w.review || isOrchestrationTab(ws)) continue;
 
     for (const [repo, c] of Object.entries(w.repos)) {
-      if (c.pr === pr && c.branch && deps.slug(repo)?.toLowerCase() === slug.toLowerCase()) return { ws, w, repo, branch: c.branch };
+      const holds = c.pr === pr || (branch !== undefined && c.branch === branch);
+
+      if (holds && c.branch && deps.slug(repo)?.toLowerCase() === slug.toLowerCase()) return { ws, w, repo, branch: c.branch };
     }
   }
 
   return undefined;
 }
 
-/**
- * Watch every open PR on the @prs list that is not watched yet, whatever its workspace is doing (running, idle, iceboxed,
- * gone, never made) and whether or not it is silenced or blocked: silence only mutes the PR's badges, and the watch
- * is stopped only by `watch toggle` / `watch rm`. What is read from the list is the PR's state now, so conflicts and
- * bot threads that predate enrollment fire too. A PR it cannot hold is reported with why.
- */
+/** Watch every open PR on the @prs list that no entry holds, whatever its workspace does or its silence; a PR it cannot hold goes in the report with why. */
 function enrollListed(deps: WatchDeps, state: State, read: WatchRows, report: WatchReport) {
   const nowIso = iso(deps.now());
 
@@ -202,7 +200,7 @@ function enrollListed(deps: WatchDeps, state: State, read: WatchRows, report: Wa
 
       if (matchWatchKey(state.unwatched ?? [], row.repo, row.number)) return skip("stopped with watch rm (watch toggle resumes it)");
 
-      const claim = claimOf(deps, state, row.repo, row.number);
+      const claim = claimOf(deps, state, row.repo, row.number, row.branch);
 
       if (claim && deps.stacked(claim.repo, claim.branch)) return skip(`a layer of a stack in ${claim.ws}: the watch reads one PR`);
 
