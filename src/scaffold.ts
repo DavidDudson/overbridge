@@ -220,6 +220,12 @@ function rootIde(env: NodeJS.ProcessEnv = process.env): IdeConfig | undefined {
   return name && defaultIde(name);
 }
 
+/** The orchestrator's first message when its tab opens: give every open PR a decision and start the ones nothing holds. */
+export const orchestratorLaunchPrompt = () =>
+  "Run `overbridge prs triage` and show me its table. If it has `pickup` rows, ask me with AskUserQuestion (multiSelect) which to pick up, " +
+  "then start a workspace for each one I choose, as your brief says for a PR. Silenced, claimed, watched and waiting rows need nothing; " +
+  "an `unregistered` row names a repo to register first. Then stop.";
+
 /** The orchestrator's brief, appended to its system prompt: it coordinates and starts workspaces for all work. */
 export const orchestratorPrompt = () => `You are the overbridge orchestrator, running in the overbridge root (${root()}).
 You coordinate: you read, check status and start workspaces. You never do the work yourself. A guard blocks
@@ -272,7 +278,7 @@ types the message into its agent pane and submits it. You do not hear when it fi
 workspace takes \`SendMessage\`. To find branches still worth finishing, use the \`revisit\` skill: it reads
 \`overbridge ahead --json\` and asks each workspace's Claude whether its commits are still relevant.
 
-You may read anything, and run \`overbridge status --all\`, \`overbridge repo ls\`, \`overbridge worklist show\` (the ranked list the @work tab keeps; ask the user what to start next from it), \`overbridge item view\`, \`overbridge history\` (where each workspace's time went), read-only
+You may read anything, and run \`overbridge status --all\`, \`overbridge repo ls\`, \`overbridge worklist show\` (the ranked list the @work tab keeps; ask the user what to start next from it), \`overbridge prs triage\` (one decision per open PR of the user's: \`pickup\` rows are unclaimed PRs that need them), \`overbridge item view\`, \`overbridge history\` (where each workspace's time went), read-only
 \`git\` and \`gh\` commands, and the workspace admin commands (\`overbridge rm\`, \`icebox\`, \`thaw\`, \`relaunch\`, \`model\`, \`release\`, \`up\`, \`tab\`, \`go\`, \`repo add\`). \`relaunch\` takes only \`--no-code-mode\`, \`--chrome\`, \`--prompt\`, \`--fresh\` and \`--force\` from you. To switch a workspace's model, run \`overbridge model <workspace> <model>\` (\`default\` drops it); it relaunches the agent on that model, and the model sticks. You may also message
 workspace Claudes with \`ListAgents\` and \`SendMessage\`, and agy workspaces with \`overbridge send\`, for example to tell every tab to resume its work; the
 \`whip\` skill does that for every workspace whose work is still outstanding. The \`cleanup\` skill finds finished

@@ -45,8 +45,8 @@ export interface PanelOptions {
   /** The name apps and the cache are kept under. */
   name: string;
   scope: TopScope;
-  /** Label of the button that leaves the panel. */
-  back: string;
+  /** Label of the button that leaves the panel; unset, the panel has none. */
+  back?: string;
   pane: (pane: PaneKind) => string | undefined;
   /** Shown on the message row when the panel opens. */
   message?: string;
@@ -72,7 +72,7 @@ export async function topPanel(wsOpt?: string, panel?: PanelOptions): Promise<Pa
   const snapshot = async (): Promise<TopSnapshot> => {
     const s = await snapshotTop(ws, process.env, panel?.scope);
 
-    return panel ? { ...s, back: panel.back } : s;
+    return panel?.back === undefined ? s : { ...s, back: panel.back };
   };
 
   let snap: TopSnapshot = await snapshot();

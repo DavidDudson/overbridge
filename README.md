@@ -144,7 +144,9 @@ iceboxing a workspace whose claimed PRs are all drafts and untouched that long: 
 
 **Explore.** The `@explore` orchestration tab (`overbridge explore`) is for looking at a repo as it is on its default
 branch, with nothing claimed. Pick a repo and it gets a detached checkout of `origin/<default>` at `<root>/@explore/<repo>`,
-the top panel's app and editor buttons over it, and a terminal below in the repo's dev shell. `b` goes back to the picker.
+the top panel's app and editor buttons over it, and a terminal below in the repo's dev shell. The tab is split like the diff
+viewer: the repo list stays on the left (`▸` marks the open repo, `●` one with a checkout), and Enter or a click on
+another repo swaps the panel beside it.
 The checkout moves to the latest default branch on every pick, and every 5 minutes while the tab is focused. It moves
 only when no tracked file is changed and it has no commits of its own; untracked files don't block it. Run
 `overbridge explore sync <repo>` to do it by hand. When a sync leaves the checkout where it is, the panel says why.
@@ -1223,7 +1225,7 @@ opens it again at the front and returns focus to the tab you were on. A lock in
 `<meta>/orchestration/@root.reopen.lock` makes sure only one sidebar reopens it.
 
 **Keys.** Every list pane shares one key table (`src/keys.ts`), so a key means the same thing in the sidebar, `@prs`,
-`@reviews`, `@work` (and its frozen view), `@perf` (and its check views), and the explore picker; a pane answers only to the actions it has,
+`@reviews`, `@work` (and its frozen view), `@perf` (and its check views), and the explore repo list; a pane answers only to the actions it has,
 and its footer legend is built from the same table.
 
 | Key | Action | Key | Action |
@@ -1264,6 +1266,16 @@ child, so the pane keeps drawing, then re-reads the list. The sidebar card shows
 # <root>/config.yml
 github-orgs: [DavidDudson]   # a work machine: [megaport]; leave out for every owner
 ```
+
+**Every open PR gets a decision.** `overbridge prs triage` reads the `@prs` list and gives each open PR one decision.
+`silenced` means you silenced it, so it needs nothing. `claimed` names the workspace that holds it, stack layers
+included. `watched` means the watch reopens its workspace when a trigger fires. `waiting` means CI, a reviewer, or the
+merge queue has the next step. `pickup` is a PR that needs you and that nothing holds, and `unregistered` is the same
+in a repo with no `overbridge repo add`. Each run writes the decisions to `<meta>/pr-triage.json`, with each PR's head
+commit, when the list was read (`listAt`), and the read error when the list could not be refreshed. The orchestrator runs it as its first message each time its tab
+opens, and asks which `pickup` PRs to start. `/whip` runs it too and starts a workspace for each `pickup` PR, but starts none
+when the record has an error, since a stale list can name a PR that has merged since.
+`--json` prints the record, and `--cached` skips the refresh.
 
 `@reviews` draws two tables with the same columns: reviews asked of you directly, and reviews asked of a team of yours
 (the `asked via` column names the team). Each row shows merge state (a conflict is red and pulses), CI, and Copilot and

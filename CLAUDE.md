@@ -148,6 +148,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   `WATCH_TICK_MS` through `State.watchAt`), not the server, since it opens tabs. Its settings are the root-only `watch` block (`WatchConfig`).
   Watched workspaces sort into `Section.Watching` after the rest, under a header row that `entryHeights` counts.
 - Review environments: `src/review-env.ts` (`reviewPlan` pure, `reviewTick` over `ReviewDeps`) opens a `review-<repo>-<n>` workspace per direct review request from the @reviews cache, run by `runWatchTick` (one sidebar per `WATCH_TICK_MS`) under the root-only `review-env` block. `WorkspaceState.review` marks one: it gets `Section.Reviews`, and the merge sweep, Cleanup and the watch skip it. The agent runs `mob-review` in hold mode and `overbridge review hold` writes `<meta>/review-held/<ws>.json` (`src/review-held.ts`). `src/review-post.ts` is the only thing that posts (`gh` injected): `post|approve|toggle|dismiss` are user-only in `BASH_RULES`, and `GuardCtx.review` blocks `gh` writes. `src/review-checklist.ts` (pure) is the post overlay in `prlist-run.ts`; `src/review-rows.ts` decorates @reviews rows and `src/review-marks.ts` marks findings in the diff viewer. Keep any new posting path behind a confirm step.
+- `src/pr-triage.ts` is the pure decision for every open PR of mine (`Triage`: silenced, claimed, watched, waiting, pickup, unregistered), so none falls through the watch; `src/pr-triage-run.ts` is `overbridge prs triage`, which reads the @prs cache, state (claims widened by `cover`), the watch and silence, and writes `<meta>/pr-triage.json`. The orchestrator's first session runs it (`firstSessionArgs`, `orchestratorLaunchPrompt`), and `whip` starts a workspace per `pickup`.
 - `src/icebox.ts` is `overbridge icebox`/`thaw`: a paused workspace keeps its claims and worktrees, has `iceboxed` in state and no
   tab. `icebox` refuses on `unsavedRepos`, stops apps (`stopApps`) and checks (`stopChecksFor`), writes a handoff (`src/handoff.ts`)
   and closes the tab last (`leaveTab`); `thaw` reopens it with `--continue` and `/read-handoff`. `entries()` leaves iceboxed
@@ -163,8 +164,10 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   Launch settings are the root-only `agent-launch.<kind>` under the workspace's own (`agentLaunchOf`), so `up`, `tab`, and `thaw` keep them.
   An agent (under a supervisor, or `CLAUDECODE=1`) may relaunch only its own workspace and only with `onlyShorthands`; both guards block `--env` and `--` args.
   `overbridge model` (`switchModel`) relaunches with `LaunchChange.Model`, where an agent may pass only the launch `onlyModelChanged` accepts: the stored one with a new valid model (`withModel`). A workspace model replaces the root's (`layerLaunch`).
-- `src/explore.ts` is the `@explore` tab (`overbridge explore`, pane in `src/explore-run.ts`): a repo picker, then the top
-  panel (`topPanel` with `PanelOptions`: its own `TopScope`, only the terminal pane, a `back` button) over a detached
+- `src/explore.ts` is the `@explore` tab (`overbridge explore`, panes in `src/explore-run.ts`), split like the diff viewer:
+  the repo list (`exploreList`) stays on the left and opens the chosen repo's panel beside it (`showPanel`, a pane running
+  `overbridge explore panel <repo>`: `topPanel` with `PanelOptions`, its own `TopScope`, only the terminal pane, which opens
+  below it). The list finds the open panel by pane title (`openPanelRepo`) and closes it on quit. The panel is over a detached
   checkout of the default branch at `<root>/@explore/<repo>`. `syncPlan` moves that checkout only while it is clean and on
   the default branch's history (untracked files do not block it); syncs are single-flight and run only while the tab is focused. App ports count `EXPLORE_TAB` (in `src/orchestration.ts`) as a holder (`holders` in `src/apps.ts`); leaving a repo stops its explore apps.
 - `overbridge cleanup` reports what the sweep leaves behind and removes nothing: `src/cleanup-scan.ts` is the pure `classify`

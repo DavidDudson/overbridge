@@ -157,6 +157,7 @@ const OVERBRIDGE_ALLOWED = new Map<string, readonly string[]>(
     config: ["get", "check", "show"],
     ext: [],
     worklist: ["show"],
+    prs: ["triage"],
   }),
 );
 
