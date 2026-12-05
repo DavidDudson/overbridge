@@ -151,6 +151,23 @@ describe("rowLine", () => {
     expect(rowLine(call(ToolName.Edit, { file_path: "/repo/a.ts" }, { output }), CWD)).toBe("Update  a.ts +5/-2");
   });
 
+  test("names an edited file by its folder and file name only", () => {
+    const output = { filePath: "/repo/src/deep/a.ts", structuredPatch: [], originalFile: "" };
+    expect(rowLine(call(ToolName.Edit, { file_path: "/repo/src/deep/a.ts" }, { output }), CWD)).toBe("Update  deep/a.ts +0/-0");
+  });
+
+  test("names a REPL call in a group by its description, not its code", () => {
+    const calls = [call(ToolName.Repl, { description: "Read the config", code: "const R = 1" })];
+    expect(groupLine(calls)).toBe("Ran Read the config");
+  });
+
+  test("hides a REPL call that only starts a skill, unless it failed", () => {
+    const code = "await tools.Skill({skill: 'overbridge:resolve-feedback', args: 'x'})";
+    expect(isQuiet(call(ToolName.Repl, { code }))).toBe(true);
+    expect(isQuiet(call(ToolName.Repl, { code }, { isErrored: true }))).toBe(false);
+    expect(isQuiet(call(ToolName.Repl, { code: "await tools.Skill({skill: 'a'}); await $`ls`" }))).toBe(false);
+  });
+
   test("gives no 👁 to an edit that failed", () => {
     const row = rowOf(call(ToolName.Edit, { file_path: "/repo/a.ts" }, { isErrored: true, output: "old_string not found" }), CWD);
     expect(row.focus).toBeUndefined();
