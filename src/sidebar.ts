@@ -461,8 +461,14 @@ export const focusEntries = (list: Entry[], keep?: string): Entry[] =>
     return lane === undefined || e.tab === keep || FOCUS_LANES.includes(lane);
   });
 
+/** The list the sidebar draws, and how many workspaces the focused view left out of it. */
+export interface Arranged {
+  list: Entry[];
+  hidden: number;
+}
+
 /** `list` in the order `mode` gives, trimmed by `focusEntries` when `focused`; `hidden` is how many it left out. */
-export function arrangeEntries(list: Entry[], mode: SortMode, focused: boolean, keep?: string): { list: Entry[]; hidden: number } {
+export function arrangeEntries(list: Entry[], mode: SortMode, focused: boolean, keep?: string): Arranged {
   const sorted = sortEntries(list, mode);
   const shown = focused ? focusEntries(sorted, keep) : sorted;
 

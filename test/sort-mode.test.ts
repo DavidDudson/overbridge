@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { sortPrRows } from "../src/pr-sort";
 import type { PrRow } from "../src/pr-rows";
 import { arrangeEntries, focusEntries, reviewLine, Section, sortEntries, workspacesTitle, type Entry } from "../src/sidebar";
+import { Finish } from "../src/finish";
 import { nextSort, sortBy, SORT_MODES } from "../src/sort-mode";
 
 const card = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "●", label: tab, ...over });
@@ -33,10 +34,10 @@ describe("focused view", () => {
     card("busy", { state: "busy" }),
     card("tool", { state: "busy", tooling: true }),
     card("watch", { section: Section.Watching, state: "done" }),
-    card("check", { checks: { running: 1 } as Entry["checks"] }),
+    card("check", { checks: { running: 1, waiting: 0 } }),
     card("ask", { state: "waiting" }),
     card("err", { error: "x" }),
-    card("stop", { state: "done", finish: "finished" as Entry["finish"] }),
+    card("stop", { state: "done", finish: Finish.Finished }),
     card("rev", { section: Section.Reviews }),
   ];
 
