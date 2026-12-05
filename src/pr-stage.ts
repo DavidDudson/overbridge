@@ -101,8 +101,13 @@ export function stageOf(p: StageInput): Stage {
   return Stage.Ready;
 }
 
+export interface Mergeability {
+  ok: boolean;
+  label: string;
+}
+
 /** Whether GitHub offers its merge button, and one word for why not. Red checks do not count against it: only a state that blocks the button does. */
-export function mergeability(p: StageInput): { ok: boolean; label: string } {
+export function mergeability(p: StageInput): Mergeability {
   if (p.merged) return { ok: false, label: "merged" };
 
   if (p.queued) return { ok: false, label: "queued" };

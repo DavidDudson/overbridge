@@ -6,7 +6,7 @@ import { WatchMark } from "../src/watch";
 import type { PrRow } from "../src/pr-rows";
 import type { WatchEntry } from "../src/state";
 
-const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
+const strip = (s: string) => s.replace(new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g"), "");
 const row = (over: Partial<PrRow> = {}): PrRow => ({ repo: "o/r", number: 7, title: "Fix", url: "u7", author: "me", draft: false, updatedAt: "2026-01-01T00:00:00Z", mergeable: "MERGEABLE", mergeState: "CLEAN", ci: "success", decision: "APPROVED", ...over });
 const entry = (over: Partial<WatchEntry> = {}): WatchEntry => ({ repo: "r", slug: "o/r", branch: "b", pr: 7, ws: "w1", since: "2026-01-01T00:00:00Z", noticedAt: "2026-01-01T00:00:00Z", ...over });
 

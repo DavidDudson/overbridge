@@ -27,6 +27,15 @@ export interface WsFacts {
 
 const sameSlug = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+function cellOf(f: WsFacts, ws: string, iceboxed: boolean): WsCell {
+  const cell: WsCell = { ws, state: f.stateOf(ws), iceboxed, asleep: false };
+  const digit = f.numbers.get(ws);
+
+  if (digit !== undefined) cell.digit = digit;
+
+  return cell;
+}
+
 /** The workspace each row's PR belongs to, by URL: the one claiming it, else the one a watch entry names (asleep when removed). */
 export function wsCells(rows: readonly Pick<PrRow, "repo" | "number" | "url">[], f: WsFacts): Map<string, WsCell> {
   const out = new Map<string, WsCell>();
@@ -35,7 +44,7 @@ export function wsCells(rows: readonly Pick<PrRow, "repo" | "number" | "url">[],
     const claim = f.claims.find((c) => sameSlug(c.slug, r.repo) && c.prs.has(r.number));
 
     if (claim) {
-      out.set(r.url, { ws: claim.ws, ...(f.numbers.has(claim.ws) ? { digit: f.numbers.get(claim.ws)! } : {}), state: f.stateOf(claim.ws), iceboxed: claim.iceboxed, asleep: false });
+      out.set(r.url, cellOf(f, claim.ws, claim.iceboxed));
       continue;
     }
 
@@ -43,7 +52,7 @@ export function wsCells(rows: readonly Pick<PrRow, "repo" | "number" | "url">[],
     const entry = key ? f.watching?.[key] : undefined;
 
     if (entry) {
-      out.set(r.url, f.exists(entry.ws) ? { ws: entry.ws, ...(f.numbers.has(entry.ws) ? { digit: f.numbers.get(entry.ws)! } : {}), state: f.stateOf(entry.ws), iceboxed: false, asleep: false } : { ws: entry.ws, iceboxed: false, asleep: true });
+      out.set(r.url, f.exists(entry.ws) ? cellOf(f, entry.ws, false) : { ws: entry.ws, iceboxed: false, asleep: true });
     }
   }
 
