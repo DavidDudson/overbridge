@@ -34,11 +34,12 @@ describe("workspace cells", () => {
     numbers: new Map([["w1", 3]]),
     exists: (ws: string) => ws === "w1",
     stateOf: () => "busy" as const,
+    inWatchTurn: (ws: string) => ws === "w1",
   });
 
   test("a claim gives the hotkey number and state", () => {
     const cell = wsCells([row()], facts()).get("u7");
-    expect(cell).toMatchObject({ ws: "w1", digit: 3, state: "busy", asleep: false });
+    expect(cell).toMatchObject({ ws: "w1", digit: 3, state: "busy", asleep: false, watchTurn: true });
     expect(wsText(cell)).toContain("3");
     expect(wsText(cell)).toContain("busy");
   });
@@ -56,25 +57,22 @@ describe("watch activity", () => {
     expect(doingOf("CI failed")).toBe("fixing CI");
     expect(doingOf("CodeRabbit reviewed or commented")).toBe("handling feedback");
   });
-  test("counts only workspaces at work", () => {
-    const busy = { ws: "a", state: "busy" as const, iceboxed: false, asleep: false };
+  test("counts only workspaces at work in a watch turn", () => {
+    const busy = { ws: "a", state: "busy" as const, iceboxed: false, asleep: false, watchTurn: true };
     const idle = { ...busy, state: "idle" as const };
+    const user = { ...busy, watchTurn: false };
     const fired = { firedAt: "t", firedFor: "merge conflict" };
     expect(watchActivity([{ entry: fired, cell: busy }, { entry: fired, cell: busy }, { entry: fired, cell: idle }, { entry: { firedAt: "t", firedFor: "CI failed" }, cell: busy }])).toBe("2 resolving conflicts, 1 fixing CI");
+    // a prompt the user typed after the trigger's turn finished is not the trigger's work, even before the watch enrolls again
+    expect(watchActivity([{ entry: fired, cell: user }])).toBe("");
     expect(watchActivity([])).toBe("");
-  });
-  test("a turn after the trigger's own is not counted", () => {
-    const busy = { ws: "a", state: "busy" as const, iceboxed: false, asleep: false };
-    const later = { firedAt: "2026-01-01T00:00:00Z", firedFor: "CI failed", turnStartedAt: "2026-01-01T00:05:00Z" };
-    expect(watchActivity([{ entry: later, cell: busy }])).toBe("");
-    expect(watchActivity([{ entry: { ...later, turnStartedAt: "2025-12-31T23:00:00Z" }, cell: busy }])).toBe("1 fixing CI");
   });
 });
 
 describe("pull requests view columns", () => {
   const now = Date.parse("2026-01-01T01:00:00Z");
   const e = entry({ firedAt: "2026-01-01T00:55:00Z", firedFor: "merge conflict" });
-  const cell = { ws: "w1", digit: 3, state: "busy" as const, iceboxed: false, asleep: false };
+  const cell = { ws: "w1", digit: 3, state: "busy" as const, iceboxed: false, asleep: false, watchTurn: true };
   const ui = { selected: 0, offset: 0, height: 14, width: 130, message: "", now, watch: { marks: new Map([["u7", WatchMark.Watching]]), checkedAt: now - 300_000, entries: new Map([["u7", e]]) }, workspaces: new Map([["u7", cell]]) };
 
   test("merge and workspace columns, the detail line and the summary", () => {

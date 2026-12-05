@@ -13,6 +13,8 @@ export interface WsCell {
   iceboxed: boolean;
   /** The watch removed the workspace and recreates it when a trigger fires. */
   asleep: boolean;
+  /** The agent's current turn was started by the watch (its prompt carried the watch marker), not by the user. */
+  watchTurn?: boolean;
 }
 
 export interface WsFacts {
@@ -23,6 +25,8 @@ export interface WsFacts {
   /** Whether the workspace exists in state. */
   exists: (ws: string) => boolean;
   stateOf: (ws: string) => AgentState | undefined;
+  /** Whether the workspace's current turn is a watch turn. */
+  inWatchTurn: (ws: string) => boolean;
 }
 
 const sameSlug = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -32,6 +36,8 @@ function cellOf(f: WsFacts, ws: string, iceboxed: boolean): WsCell {
   const digit = f.numbers.get(ws);
 
   if (digit !== undefined) cell.digit = digit;
+
+  if (f.inWatchTurn(ws)) cell.watchTurn = true;
 
   return cell;
 }
@@ -81,20 +87,14 @@ export function doingOf(firedFor: string | undefined): string {
   return "handling feedback";
 }
 
-/**
- * Whether the turn a trigger started may still be running. A watched workspace is enrolled again once its agent stops, which
- * moves `turnStartedAt` past `firedAt`; until then the busy turn is the trigger's, and after it an unrelated prompt is not.
- */
-const triggerTurnOpen = (e: Pick<WatchEntry, "firedAt" | "turnStartedAt">): boolean => e.firedAt !== undefined && (e.turnStartedAt === undefined || e.turnStartedAt < e.firedAt);
-
 const WORKING: readonly AgentState[] = ["busy", "bg", "waiting"];
 
 /** How many watched workspaces are at work on a trigger, by what they do: `2 resolving conflicts, 1 fixing CI`. Empty when none. */
-export function watchActivity(items: Iterable<{ entry: Pick<WatchEntry, "firedFor" | "firedAt" | "paused" | "turnStartedAt">; cell: WsCell | undefined }>): string {
+export function watchActivity(items: Iterable<{ entry: Pick<WatchEntry, "firedFor" | "firedAt" | "paused">; cell: WsCell | undefined }>): string {
   const counts = new Map<string, number>();
 
   for (const { entry, cell } of items) {
-    if (triggerTurnOpen(entry) && !entry.paused && cell?.state && WORKING.includes(cell.state)) counts.set(doingOf(entry.firedFor), (counts.get(doingOf(entry.firedFor)) ?? 0) + 1);
+    if (cell?.watchTurn && !entry.paused && cell.state && WORKING.includes(cell.state)) counts.set(doingOf(entry.firedFor), (counts.get(doingOf(entry.firedFor)) ?? 0) + 1);
   }
 
   return [...counts].map(([what, n]) => `${n} ${what}`).join(", ");

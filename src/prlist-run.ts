@@ -1,4 +1,4 @@
-import { selfCommand } from "./paths";
+import { metaDir, selfCommand } from "./paths";
 import { type PrListKind, readPrList } from "./prlist-data";
 import { spawnCwd } from "./util";
 import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
@@ -25,6 +25,7 @@ import { registeredSlug } from "./config";
 import { displayStacks } from "./stack";
 import { readAgentState } from "./agent-state";
 import { tabOrder } from "./tab";
+import { inWatchTurn } from "./watch-turn";
 import { entries as sidebarEntries, Section, sortEntries } from "./sidebar";
 import { loadRootLayers } from "./project-config";
 import { errorMessage } from "./util";
@@ -93,6 +94,7 @@ export function workspacesOf(state: State, rows: readonly PrRow[]): Map<string, 
     numbers,
     exists: (ws) => state.workspaces[ws] !== undefined,
     stateOf: (ws) => readAgentState(ws),
+    inWatchTurn: (ws) => inWatchTurn(metaDir(), ws),
   });
 }
 
