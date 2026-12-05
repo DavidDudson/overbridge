@@ -2,6 +2,8 @@ import type { ReviewerStatus } from "./reviewers";
 import type { CiState } from "./pr-look";
 import type { SortMode } from "./sort-mode";
 import type { WatchMark } from "./watch";
+import type { WsCell } from "./pr-workspace";
+import type { WatchEntry } from "./state";
 
 /** Rows the frame uses besides the PR rows: top border, header, legend, bottom border. */
 export const CHROME = 4;
@@ -74,7 +76,9 @@ export interface ViewState {
   /** URLs of the rows silenced now, drawn dim with a bell. */
   silenced?: ReadonlySet<string>;
   /** Watched rows by URL, and when a sidebar last ran the watch tick (ms). */
-  watch?: { marks: ReadonlyMap<string, WatchMark>; checkedAt?: number | undefined };
+  watch?: { marks: ReadonlyMap<string, WatchMark>; checkedAt?: number | undefined; /** The watch entry of each watched row, by URL. */ entries?: ReadonlyMap<string, WatchEntry> };
+  /** The workspace behind each row's PR, by URL. */
+  workspaces?: ReadonlyMap<string, WsCell>;
 }
 
 /** One screen line of a sectioned PR list: a section header, or the row at `row` of the ordered rows. */
