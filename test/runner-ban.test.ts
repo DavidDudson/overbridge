@@ -3,7 +3,7 @@ import { check } from "../src/guard";
 import { runnerRefusal } from "../src/runner-ban";
 
 test("refuses package runners", () => {
-  for (const cmd of ["npx vitest", "bunx oxlint", "pnpx foo", "pnpm dlx x", "yarn dlx x", "bun x y", "npm exec z", "cd a && npx tsc", "CI=1 nice -n 5 bunx tsc", "sh -c 'npx tsc'", "/usr/bin/npx tsc", "timeout 9 npx tsc"]) {
+  for (const cmd of ["npx vitest", "bunx oxlint", "pnpx foo", "pnpm dlx x", "yarn dlx x", "bun x y", "npm exec z", "cd a && npx tsc", "CI=1 nice -n 5 bunx tsc", "sh -c 'npx tsc'", "/usr/bin/npx tsc", "timeout 9 npx tsc", "echo $(npx x)", "a; bunx x", "a | npx x", "x\nnpx y", "timeout 9s npx x", "env -u X npx x"]) {
     expect(runnerRefusal(cmd)).toContain("ask the user");
   }
 });
@@ -15,7 +15,7 @@ test("guard blocks a runner", () => {
 });
 
 test("allows commands that only mention runners", () => {
-  for (const cmd of ["git commit -m 'ban npx and bunx'", "rg npx src", "echo bunx", "tsc --noEmit", "bun test", "pnpm exec tsc"]) {
+  for (const cmd of ["git commit -m 'ban npx and bunx'", "rg npx src", "echo bunx", "tsc --noEmit", "bun test", "pnpm exec tsc", "git commit -m 'fix: x; npx is banned'", "rg \"foo|npx\" src", "bun test"]) {
     expect(runnerRefusal(cmd)).toBeUndefined();
   }
 });

@@ -541,6 +541,7 @@ describe("check queue", () => {
       expect(check(["--", "nx", "run-many", "-t", "lint", "-p", "a,b,c"]).err).toContain("over the cap of 2 (check-scope.max-projects)");
       expect(check(["--", "nx", "affected", "-t", "lint", "--skip-nx-cache"]).err).toContain("--skip-nx-cache turns off the nx cache");
       expect(check(["--", "pnpm", "test"]).err).toContain("the test script runs every test");
+      expect(check(["--", "npx", "vitest"]).err).toContain("ask the user");
       expect(tickets()).toEqual([]);
 
       writeFileSync(rootConfig, "defaults:\n  check-scope:\n    mode: warn\n");
