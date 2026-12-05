@@ -136,7 +136,7 @@ export interface CheckQueue {
   skipQueueSeconds: number;
   /** Repo-relative folders a bare program in a check is looked up in, nearest the cwd first, before PATH. */
   binDirs: readonly string[];
-  /** Worker threads each check may use: caps nx (`NX_PARALLEL`), esbuild (`GOMAXPROCS`), Angular, vitest and libuv, so one build cannot spawn hundreds of processes. Root config only. */
+  /** Worker threads each check may use (0 turns the caps off): caps nx (`NX_PARALLEL`), esbuild (`GOMAXPROCS`), Angular, vitest and libuv, so one build cannot spawn hundreds of processes. Root config only. */
   threads: number;
   /** The class a claim's checks queue at; higher classes start first. */
   priority?: string;
@@ -861,7 +861,7 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
         set(timeoutSeconds, "timeoutSeconds");
       }
 
-      const threads = p.positiveInt(checkQueue, "threads", "check-queue");
+      const threads = p.wholeInt(checkQueue, "threads", "check-queue");
 
       if (root) {
         set(threads, "threads");
@@ -1211,8 +1211,8 @@ const GUARD_KEYS = ["read-paths", "deny", "require-check", "require-check-script
 /** Programs an agent must run through `overbridge check`, so they queue with every other workspace's: build, lint, type and test tools. */
 export const DEFAULT_REQUIRE_CHECK: readonly string[] = ["tsc", "vue-tsc", "eslint", "oxlint", "vitest", "jest", "nx", "playwright", "ng", "ngc", "ng-packagr", "karma", "cypress", "webpack", "vite", "esbuild", "rollup", "rspack", "turbo", "storybook", "bun test"];
 
-/** Package script names (the part before any `:`) an agent must run through `overbridge check`: `pnpm build`, `npm run test:unit`, `yarn start` run these tools behind the guard's back. */
-export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test", "lint", "typecheck", "e2e", "start", "serve", "watch", "dev", "compile"];
+/** Package script names (the part before any `:`) an agent must run through `overbridge check`: `pnpm build`, `npm run test:unit` run these tools behind the guard's back. */
+export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test", "lint", "typecheck", "e2e", "compile"];
 
 /**
  * Additions to the workspace guard, from the root `config.yml` only. They can only tighten it, apart

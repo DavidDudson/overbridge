@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { defaultKey, type QueueOverrides, readOverrides } from "./check-priority";
 import { type CheckRecord, classifyCommand, commandGroup, commandLabel, redactCommand, type HistoryStore, historyStore } from "./history";
 import { type Estimate, estimateFor, etaSlots, etaSummary, queueEtas, readEstimates, recordRunTime } from "./check-estimate";
+import { tryReview } from "./guard";
 import { metaDir } from "./paths";
 import { CheckResult, checkKey, recordCheckOutcome } from "./progress-facts";
 import { groupAlive, groupCpuSeconds, pidsAlive } from "./proc";
@@ -544,21 +545,23 @@ export function outcomeOf({ exit, killed }: Pick<CheckRecord, "exit" | "killed">
 }
 
 /**
- * The environment every check gets before the command's own assignments: each tool capped at `threads` workers, the nx
- * daemon off (it outlives the run's process group) and one nx cache per repo shared by every workspace, so a second
- * worktree restores what the first compiled. An `FOO=1` prefix in the command still wins.
+ * The environment a check gets before the command's own assignments (which still win): each tool capped at `threads` workers,
+ * and one nx cache per repo shared by every workspace but a review one, which builds someone else's code. `threads: 0` adds nothing.
  */
-export function checkEnv(settings: Pick<CheckQueue, "threads">, repo: string, meta: string = metaDir()): Record<string, string> {
-  const n = String(settings.threads);
+export function checkEnv(settings: Pick<CheckQueue, "threads">, who: { repo: string; ws: string; review: boolean }, meta: string = metaDir(), env: Record<string, string | undefined> = process.env): Record<string, string> {
+  if (settings.threads === 0) return {};
+
+  const threads = String(settings.threads);
 
   return {
+    // the daemon outlives the run's process group
     NX_DAEMON: "false",
-    NX_PARALLEL: n,
-    NX_CACHE_DIRECTORY: join(meta, "nx-cache", repo),
-    NG_BUILD_MAX_WORKERS: n,
-    GOMAXPROCS: n,
-    UV_THREADPOOL_SIZE: n,
-    VITEST_MAX_WORKERS: n,
+    NX_PARALLEL: threads,
+    ...(env.NX_CACHE_DIRECTORY ? {} : { NX_CACHE_DIRECTORY: join(meta, "nx-cache", who.repo, ...(who.review ? [who.ws] : [])) }),
+    NG_BUILD_MAX_WORKERS: threads,
+    GOMAXPROCS: threads,
+    UV_THREADPOOL_SIZE: threads,
+    VITEST_MAX_WORKERS: threads,
   };
 }
 
@@ -567,7 +570,7 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
   const child = Bun.spawn({
     cmd: inv.cmd,
     cwd: inv.cwd,
-    env: { ...process.env, ...checkEnv(settings, me.repo), ...inv.env, [HELD_ENV]: "1" },
+    env: { ...process.env, ...checkEnv(settings, { repo: me.repo, ws: me.ws, review: tryReview(me.ws) }), ...inv.env, [HELD_ENV]: "1" },
     stdin: "inherit",
     stdout: "inherit",
     stderr: "inherit",

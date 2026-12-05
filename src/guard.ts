@@ -230,7 +230,7 @@ function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope):
   const unchecked = uncheckedTool(cmd, ctx.extra?.requireCheck ?? [], ctx.extra?.requireCheckScripts ?? []);
 
   if (unchecked) {
-    return `run ${unchecked} through \`overbridge check <repo> -- ${unchecked} ...\`, so it queues with every workspace's checks instead of loading the machine beside them`;
+    return `run ${unchecked} through \`overbridge check <repo> -- <the same command>\`, so it queues with every workspace's checks instead of loading the machine beside them (a long-running server goes through \`overbridge app\`)`;
   }
 
   const other = /--ws[=\s]+(\S+)/.exec(cmd);

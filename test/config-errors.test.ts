@@ -147,6 +147,12 @@ describe("check-queue", () => {
     });
   });
 
+  test("threads is read from the root config only, and 0 is allowed", () => {
+    expect(validateConfig({ "check-queue": { threads: 4 } }, "f.yml", { root: true }).checkQueue.threads).toBe(4);
+    expect(validateConfig({ "check-queue": { threads: 4 } }, "f.yml").checkQueue.threads).toBe(2);
+    expect(validateConfig({ "check-queue": { threads: 0 } }, "f.yml", { root: true }).checkQueue.threads).toBe(0);
+  });
+
   test("priority and priority-rules parse, and bad ones name their key", () => {
     const yml = "check-queue:\n  priority: low\n  priority-rules:\n    - { priority: high, item: '^TIP-' }\n    - { priority: low, branch: '^chore/' }\n";
     const queue = parseConfig(yml, "f.yml").checkQueue;

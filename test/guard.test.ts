@@ -337,17 +337,17 @@ describe("uncheckedTool", () => {
   });
 
   test("names Angular tools and package scripts such as pnpm build", () => {
-    const more = ["ng", "bun test"];
-    const scripts = ["build", "test", "start"];
+    const programs = ["ng", "bun test"];
+    const scripts = ["build", "test", "lint"];
 
-    expect(uncheckedTool("ng build --configuration production", more, scripts)).toBe("ng");
-    expect(uncheckedTool("pnpm build", more, scripts)).toBe("build");
-    expect(uncheckedTool("npm run test:unit -- --watch", more, scripts)).toBe("test:unit");
-    expect(uncheckedTool("cd app && yarn start", more, scripts)).toBe("start");
-    expect(uncheckedTool("bun test a.test.ts", more, scripts)).toBe("bun test");
-    expect(uncheckedTool("pnpm install", more, scripts)).toBeUndefined();
-    expect(uncheckedTool("overbridge check app -- pnpm build", more, scripts)).toBeUndefined();
-    expect(uncheckedTool("pnpm build", more, [])).toBeUndefined();
+    expect(uncheckedTool("ng build --configuration production", programs, scripts)).toBe("ng");
+    expect(uncheckedTool("pnpm build", programs, scripts)).toBe("build");
+    expect(uncheckedTool("npm run test:unit -- --watch", programs, scripts)).toBe("test:unit");
+    expect(uncheckedTool("cd app && yarn lint", programs, scripts)).toBe("lint");
+    expect(uncheckedTool("bun test a.test.ts", programs, scripts)).toBe("bun test");
+    expect(uncheckedTool("pnpm install", programs, scripts)).toBeUndefined();
+    expect(uncheckedTool("overbridge check app -- pnpm build", programs, scripts)).toBeUndefined();
+    expect(uncheckedTool("pnpm build", programs, [])).toBeUndefined();
   });
 
   test("lets the same program through overbridge check, and words that only mention it", () => {
@@ -380,7 +380,10 @@ describe("uncheckedTool", () => {
 
   test("the guard refuses a direct run with a pointer to overbridge check", () => {
     const ctx = { root: "/r", ws: "w", home: "/h", extra: { readPaths: [], deny: [], requireCheck: tools } };
-    expect(check({ tool_name: "Bash", tool_input: { command: "vitest run" }, cwd: "/r/w/app" }, ctx)).toContain("overbridge check <repo> -- vitest");
+    expect(check({ tool_name: "Bash", tool_input: { command: "vitest run" }, cwd: "/r/w/app" }, ctx)).toContain("overbridge check <repo> -- <the same command>");
+    const withScripts = { ...ctx, extra: { ...ctx.extra, requireCheckScripts: ["build"] } };
+    expect(check({ tool_name: "Bash", tool_input: { command: "pnpm build" }, cwd: "/r/w/app" }, withScripts)).toContain("run build through");
+    expect(check({ tool_name: "Bash", tool_input: { command: "pnpm build" }, cwd: "/r/w/app" }, ctx)).toBeUndefined();
   });
 });
 

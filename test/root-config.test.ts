@@ -173,6 +173,8 @@ describe("loadRootLayers", () => {
     expect(loadRootLayers().agentGate).toEqual({ ...defaultAgentGate(), maxRunning: 3 });
     writeRoot("agent-gate:\n  slots: 3\n");
     expect(thrown(() => loadRootLayers())).toContain("agent-gate");
+    writeRoot("guard:\n  require-check-scripts: []\n");
+    expect(loadRootLayers().guard.requireCheckScripts).toEqual([]);
     writeRoot("guard:\n  require-check: []\n");
     expect(loadRootLayers().guard.requireCheck).toEqual([]);
   });

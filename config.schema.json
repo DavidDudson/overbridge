@@ -178,7 +178,7 @@
           "items": { "type": "string", "minLength": 1 }
         },
         "require-check-scripts": {
-          "description": "Package script names (the part before any colon) an agent may run only through `overbridge check`: `pnpm build`, `npm run test:unit` and `yarn start` are blocked. An empty list turns the rule off. Default: build, test, lint, typecheck, e2e, start, serve, watch, dev, compile.",
+          "description": "Package script names (the part before any colon) an agent may run only through `overbridge check`: `pnpm build` and `npm run test:unit` are blocked. An empty list turns the rule off. Default: build, test, lint, typecheck, e2e, compile.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         },
