@@ -1238,6 +1238,7 @@ and its footer legend is built from the same table.
 | `/` | filter | `␣` | expand |
 | `s` | cycle sort | `q` | quit |
 | `v` | cycle view | `a` | sidebar: next tab that needs you |
+| `f` | sidebar: focus (hide working, tooling, checking and watched workspaces) |
 | `f` | cycle source filter | `n` | new (sidebar: workspace; `@work`: start item) |
 
 **Pressing a top panel button while Claude has the keyboard.** The multiplexer takes one chord, the leader

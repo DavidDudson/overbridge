@@ -19,6 +19,8 @@ export interface CardView {
   expanded?: { tab: string; toolCalls: ToolCall[] | undefined; now: number };
   /** How the workspaces are ordered, shown in the Workspaces title. */
   sort?: SortMode;
+  /** How many workspaces the focused view hides; undefined when the view is not focused. */
+  hidden?: number;
 }
 
 /** The card's extra lines hold something to act on, so even a compact card keeps its status row. */

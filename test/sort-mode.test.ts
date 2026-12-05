@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { sortPrRows } from "../src/pr-sort";
 import type { PrRow } from "../src/pr-rows";
-import { reviewLine, Section, sortEntries, workspacesTitle, type Entry } from "../src/sidebar";
+import { focusEntries, reviewLine, Section, sortEntries, workspacesTitle, type Entry } from "../src/sidebar";
 import { nextSort, sortBy, SORT_MODES } from "../src/sort-mode";
 
 const card = (tab: string, over: Partial<Entry> = {}): Entry => ({ tab, section: Section.Workspaces, glyph: "●", label: tab, ...over });
@@ -24,6 +24,30 @@ describe("sort mode", () => {
   });
   test("names sort naturally", () => {
     expect(names(sortEntries([card("ws10"), card("ws2"), card("ws1")], "alpha"))).toEqual(["ws1", "ws2", "ws10"]);
+  });
+});
+
+describe("focused view", () => {
+  const list = [
+    card("@root", { section: Section.Orchestration }),
+    card("busy", { state: "busy" }),
+    card("tool", { state: "busy", tooling: true }),
+    card("watch", { section: Section.Watching, state: "done" }),
+    card("check", { checks: { running: 1 } as Entry["checks"] }),
+    card("ask", { state: "waiting" }),
+    card("err", { error: "x" }),
+    card("stop", { state: "done", finish: "finished" as Entry["finish"] }),
+    card("rev", { section: Section.Reviews }),
+  ];
+
+  test("hides working, tooling, checking and watched cards", () => {
+    expect(names(focusEntries(list))).toEqual(["@root", "ask", "err", "stop", "rev"]);
+  });
+  test("keeps the pane's own tab", () => {
+    expect(names(focusEntries(list, "busy"))).toContain("busy");
+  });
+  test("the title says how many are hidden", () => {
+    expect(workspacesTitle([], "alpha", 3)).toBe("Workspaces · a-z · focus, 3 hidden");
   });
 });
 
