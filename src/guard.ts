@@ -227,10 +227,10 @@ function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope):
   if (ctx.agent === AgentKind.Agy) for (const [re, reason] of AGY_BASH_RULES) if (re.test(cmd)) return reason;
 
   for (const { pattern, reason } of ctx.extra?.deny ?? []) if (pattern.test(cmd)) return reason;
-  const unchecked = uncheckedTool(cmd, ctx.extra?.requireCheck ?? []);
+  const unchecked = uncheckedTool(cmd, ctx.extra?.requireCheck ?? [], ctx.extra?.requireCheckScripts ?? []);
 
   if (unchecked) {
-    return `run ${unchecked} through \`overbridge check <repo> -- ${unchecked} ...\`, so it queues with every workspace's checks instead of loading the machine beside them`;
+    return `run ${unchecked} through \`overbridge check <repo> -- <the same command>\`, so it queues with every workspace's checks instead of loading the machine beside them (a long-running server goes through \`overbridge app\`)`;
   }
 
   const other = /--ws[=\s]+(\S+)/.exec(cmd);
@@ -247,16 +247,17 @@ function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope):
 /**
  * The first of `programs` that `cmd` runs directly: in command position, or unwrapped from a shell, a package runner
  * (`npx`, `pnpm exec`, `bunx`, `yarn`), env assignments or a wrapper such as `timeout`. A command that goes through
- * `overbridge check` runs only `overbridge`, so it never matches. Undefined when it runs none.
+ * `overbridge check` runs only `overbridge`, so it never matches. A package script (`pnpm build`, `npm run test:unit`)
+ * matches when its name, before any `:`, is one of `scripts`; it comes back as written. Undefined when it runs none.
  */
-export function uncheckedTool(cmd: string, programs: readonly string[]): string | undefined {
-  if (!programs.length) {
-    return undefined;
-  }
+export function uncheckedTool(cmd: string, programs: readonly string[], scripts: readonly string[] = []): string | undefined {
+  const calls = commandInvocations(cmd);
+  const run = new Set(calls.map((inv) => inv.program));
+  const program = programs.find((p) => run.has(p));
 
-  const run = new Set(commandInvocations(cmd).map((inv) => inv.program));
+  if (program) return program;
 
-  return programs.find((program) => run.has(program));
+  return calls.find((inv) => inv.isPackageScript && scripts.includes(inv.program.split(":")[0]!))?.program;
 }
 
 export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<number> {
