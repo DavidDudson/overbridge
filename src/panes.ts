@@ -119,8 +119,7 @@ function toggleDiffOverlay(ws: string, panes: MuxPane[], claude: MuxPane | undef
 }
 
 /**
- * The 👁 button: show the diff viewer, which jumps to the newest focused file as it opens. Nothing to do when the overlay is already
- * open or the tab's column is the live viewer (the turn scope), since both follow `diff-focus`; the branch scope reads in `less`, which does not.
+ * Opens the diff overlay unless a live viewer already follows `diff-focus`; the branch scope reads in `less`, which cannot.
  */
 export function showDiffViewer(ws: string, deps: PaneDeps = defaultDeps()): string | undefined {
   const isOpen = deps.mux.listPanes().some((p) => !p.exited && p.tab === ws && p.title === overlayTitle(ws));

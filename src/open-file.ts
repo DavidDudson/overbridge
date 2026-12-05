@@ -1,6 +1,5 @@
 /**
- * `overbridge open-file <path> --editor|--web`: the links a reply shows for a file, from the 👁 row of the compact-work mod.
- * The editor link is `zed://file<abs>`; the web link is the file at the checkout's HEAD on GitHub.
+ * `overbridge open-file <path> --editor|--web`. The editor link is `zed://file<abs>`; the web link is the file at the checkout's HEAD on GitHub.
  */
 import { dirname, relative, resolve } from "node:path";
 import { openBrowser } from "./apps";

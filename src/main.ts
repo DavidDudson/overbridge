@@ -85,7 +85,7 @@ Setup
                                                 --relaxed keeps diff.relaxed-context lines around a change, not diff.context (default 1);
                                                 the header gives files changed and +/- lines; printed once (--toggle flips the view diff-pane and diff-viewer keep)
                                                 (--focused is accepted and does nothing: it is the default)
-  overbridge open-file <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub, as the 👁 rows of the compact-work mod do
+  overbridge open-file <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
   overbridge diff-pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff-viewer; t flips between them
   overbridge diff-focus <file> [--open] [--ws name] tell a running diff-viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
                                                 through the recent ones

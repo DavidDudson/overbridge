@@ -178,8 +178,8 @@ const merge = (list: FileChange[], c: FileChange): FileChange[] => {
 }
 
 /** Tells overbridge's diff viewer a file changed: it re-reads git and jumps there. A failure is not the agent's concern. */
-const focusDiff = ($: { process: { run(argv: string[]): Promise<unknown> } }, path: string, isOpen = false): void =>
-  void $.process.run(['overbridge', 'diff-focus', ...(isOpen ? ['--open'] : []), path]).catch(() => undefined)
+const focusDiff = ($: { process: { run(argv: string[]): Promise<unknown> } }, path: string, shouldOpenViewer = false): void =>
+  void $.process.run(['overbridge', 'diff-focus', ...(shouldOpenViewer ? ['--open'] : []), path]).catch(() => undefined)
 
 const cwdOf = async ($: { session: { cwd(): Promise<string> } }): Promise<string> => {
   try {
@@ -322,11 +322,11 @@ export const register: Register = on => {
     const isUpdate = isEditTool(call.tool) && row.verb === 'Update' && state === Outcome.Ok && focus !== undefined
     if (isUpdate && isRepeatUpdate(e.props.tool_use_id, focus)) return <Box />
     const total = isUpdate ? (await read($, files)).find(f => f.path === focus) : undefined
-    const times = isUpdate ? (updatesOf.get(focus) ?? 1) : 1
-    if (total && times > 1) {
+    const editCount = isUpdate ? (updatesOf.get(focus) ?? 1) : 1
+    if (total && editCount > 1) {
       row.added = total.added
       row.removed = total.removed
-      row.tail = `${times} edits`
+      row.tail = `${editCount} edits`
     }
 
     return rowView($, e, row, state, String(e.props.tool_use_id ?? row.target))
@@ -352,7 +352,10 @@ export const register: Register = on => {
         <Box flexDirection="column">
           {calls.filter(c => !isQuiet(c)).map((c, i) => {
             const id = String((c as Input).tool_use_id ?? i)
-            return rowView($, e, rowOf(c, cwd), outcomeOf(c), `group:${id}`)
+            const row = rowOf(c, cwd)
+            const isUpdate = isEditTool(c.tool) && row.verb === 'Update' && outcomeOf(c) === Outcome.Ok && row.focus !== undefined
+            if (isUpdate && isRepeatUpdate((c as Input).tool_use_id, row.focus!)) return null
+            return rowView($, e, row, outcomeOf(c), `group:${id}`)
           })}
         </Box>
       )
