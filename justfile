@@ -7,13 +7,13 @@ test *args:
     bun test/run.ts "$@"
 
 lint:
-    bunx oxlint
+    bun run lint
 
 lint-skills:
     bun src/cli.ts skills lint plugin plugin-review
 
 typecheck:
-    bunx tsc --noEmit
+    bun run typecheck
 
 # Run the CLI from source
 overbridge *args:

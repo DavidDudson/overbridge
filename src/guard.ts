@@ -13,6 +13,7 @@ import { agyToolDecision, fromAgy, UNREADABLE_TOOL } from "./agy-hook";
 import { recordHook } from "./agent-hook";
 import { AgentKind } from "./agent-kind";
 import { commandInvocations } from "./check-scope";
+import { runnerRefusal } from "./runner-ban";
 import { checkOrchestrator } from "./guard-orchestrator";
 import { isJsonString, type JsonObject, stringField } from "./json";
 import { currentWorkspace, isInside, ORCHESTRATION_ENV, realPath, root } from "./paths";
@@ -212,6 +213,10 @@ const GH_WRITES: [RegExp, string][] = [
 /** Why the shell command `cmd` is blocked, by the branch, admin and deny rules and the paths it names, or undefined. */
 function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope): string | undefined {
   for (const [re, reason] of BASH_RULES) if (re.test(cmd)) return reason;
+
+  const runner = runnerRefusal(cmd);
+
+  if (runner) return runner;
 
   const waiter = ciWaiter(cmd);
 
