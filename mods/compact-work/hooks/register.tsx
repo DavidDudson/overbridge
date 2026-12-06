@@ -178,9 +178,24 @@ const merge = (list: FileChange[], c: FileChange): FileChange[] => {
   ]
 }
 
+/** Opens (or, pressed again, closes) overbridge's targeted diff panel: one edit's hunk, or one turn's change set. A failure is not the agent's concern. */
+const toggleDiffPanel = ($: { process: { run(argv: string[]): Promise<unknown> } }, args: string[]): void =>
+  void $.process.run(['overbridge', 'diff-panel', 'toggle', ...args]).catch(() => undefined)
+
+/** The first turn a tool call was seen in, so a button on an older row opens the turn that call belonged to. */
+const turnOf = new Map<string, number>()
+
+const turnArgs = (startedAt: number | undefined): string[] => (startedAt === undefined ? [] : ['--turn-at', String(startedAt)])
+
+/** What 👁 on a row that changed `path` opens: that call's edit, falling back to the file in the turn it ran in. */
+const editArgs = (id: string, path: string, startedAt: number | undefined): string[] => {
+  if (startedAt !== undefined && !turnOf.has(id)) turnOf.set(id, startedAt)
+  return ['--edit', id, '--path', path, ...turnArgs(turnOf.get(id))]
+}
+
 /** Tells overbridge's diff viewer a file changed: it re-reads git and jumps there. A failure is not the agent's concern. */
-const focusDiff = ($: { process: { run(argv: string[]): Promise<unknown> } }, path: string, shouldOpenViewer = false): void =>
-  void $.process.run(['overbridge', 'diff-focus', ...(shouldOpenViewer ? ['--open'] : []), path]).catch(() => undefined)
+const focusDiff = ($: { process: { run(argv: string[]): Promise<unknown> } }, path: string): void =>
+  void $.process.run(['overbridge', 'diff-focus', path]).catch(() => undefined)
 
 const cwdOf = async ($: { session: { cwd(): Promise<string> } }): Promise<string> => {
   try {
@@ -200,7 +215,7 @@ const openFile = ($: { process: { run(argv: string[]): Promise<unknown> } }, pat
   void $.process.run(['overbridge', 'open-file', `--${via}`, path]).catch(() => undefined)
 
 /** One row as parts, with the buttons for the file it changed. */
-const rowView = ($: any, e: any, row: Row, state: Outcome, key: string) => {
+const rowView = ($: any, e: any, row: Row, state: Outcome, key: string, callId: string, startedAt: number | undefined) => {
   const { Box, Button, Text } = ($ as Ui).ui.resolve(e)
   const focus = row.focus
 
@@ -216,7 +231,7 @@ const rowView = ($: any, e: any, row: Row, state: Outcome, key: string) => {
         {row.tail ? <Text color={TAIL_COLOR[state]} dimColor={!TAIL_COLOR[state]}> · {row.tail}</Text> : null}
         {focus ? <Text> </Text> : null}
       </Text>
-      {focus ? <Button key={`eye:${key}`} plain label={EYE} dimColor onPress={() => focusDiff($, focus, true)} /> : null}
+      {focus ? <Button key={`eye:${key}`} plain label={EYE} dimColor onPress={() => toggleDiffPanel($, editArgs(callId, focus, startedAt))} /> : null}
       {focus ? <Button key={`edit:${key}`} plain label=" ✎" dimColor onPress={() => openFile($, focus, 'editor')} /> : null}
       {focus ? <Button key={`web:${key}`} plain label=" ↗" dimColor onPress={() => openFile($, focus, 'web')} /> : null}
     </Box>
@@ -244,7 +259,7 @@ export const register: Register = on => {
   // Each main-loop turn counts its own work; the closing line reads it back by duration.
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
-      await update($, turn, () => emptyTurn())
+      await update($, turn, () => ({ ...emptyTurn(), startedAt: Date.now() }))
     }
     return next(e)
   })
@@ -330,7 +345,9 @@ export const register: Register = on => {
       row.tail = `${editCount} edits`
     }
 
-    return rowView($, e, row, state, String(e.props.tool_use_id ?? row.target))
+    const callId = String(e.props.tool_use_id ?? row.target)
+
+    return rowView($, e, row, state, callId, callId, (await read($, turn)).startedAt)
   })
 
   // The row already names the error, so the result block stays hidden too.
@@ -352,6 +369,7 @@ export const register: Register = on => {
 
     if (e.props.isCallsOnly !== true || !visible.every(c => toneOf(c.tool) === Tone.Look)) {
       const cwd = await cwdOf($)
+      const startedAt = (await read($, turn)).startedAt
       return (
         <Box flexDirection="column">
           {visible.map((c, i) => {
@@ -359,7 +377,7 @@ export const register: Register = on => {
             const row = rowOf(c, cwd)
             const isUpdate = isEditTool(c.tool) && row.verb === 'Update' && outcomeOf(c) === Outcome.Ok && row.focus !== undefined
             if (isUpdate && isRepeatUpdate((c as Input).tool_use_id, row.focus!)) return null
-            return rowView($, e, row, outcomeOf(c), `group:${id}`)
+            return rowView($, e, row, outcomeOf(c), `group:${id}`, id, startedAt)
           })}
         </Box>
       )
@@ -389,7 +407,9 @@ export const register: Register = on => {
     if (e.props.isExpanded || e.props.waitingFor) return next(e)
     const summary = (await read($, turns)).findLast(t => t.durationMs === e.props.durationMs)
     if (!summary) return next(e)
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const startedAt = summary.startedAt
+    const hasChanges = summary.files.length > 0 && startedAt !== undefined
     return (
       <Box>
         <Text>
@@ -399,7 +419,9 @@ export const register: Register = on => {
               <Text color={PART_COLOR[p.kind]} dimColor={!PART_COLOR[p.kind]}>{p.text}</Text>
             </Text>
           ))}
+          {hasChanges ? <Text> </Text> : null}
         </Text>
+        {hasChanges ? <Button key={`eye:turn:${startedAt}`} plain label={EYE} dimColor onPress={() => toggleDiffPanel($, turnArgs(startedAt))} /> : null}
       </Box>
     )
   })
@@ -412,11 +434,12 @@ export const register: Register = on => {
   })
 
   // A diff pasted in a reply folds to one line. When it names a file changed in this request, 👁
-  // jumps the diff column there, which shows the real diff.
+  // opens the targeted panel on the turn that is running (or ran last), which shows the real diff.
   on('ui.render', { component: 'CodeBlock' }, async ($, e, next) => {
     if (!e.props.isClosed || !isDiffFence(e.props.language, e.props.source)) return next(e)
     const diff = parseFenceDiff(e.props.source)
     const target = changedIn(diff, await read($, files))[0]
+    const startedAt = (await read($, turn)).startedAt
     const { Box, Button, Text } = $.ui.resolve(e)
 
     return (
@@ -429,7 +452,7 @@ export const register: Register = on => {
           <Text dimColor>{target ? ' ' : ' · folded, /copy for the text'}</Text>
         </Text>
         {target ? (
-          <Button key={`eye:${target.path}`} plain label={EYE} dimColor onPress={() => focusDiff($, target.path, true)} />
+          <Button key={`eye:${target.path}`} plain label={EYE} dimColor onPress={() => toggleDiffPanel($, editArgs(`fold:${target.path}`, target.path, startedAt))} />
         ) : null}
       </Box>
     )

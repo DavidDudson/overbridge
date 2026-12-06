@@ -18,9 +18,8 @@ Scope comes before the branch: if the item splits, the branch belongs to the fir
 
 ## Extensions
 
-Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run
-`overbridge ext start-item <phase>` before you do the step, and follow what it prints as well as this skill. Where
-the two conflict, the extension wins. It prints nothing when there is no extension. Its phases: `read-item`, `plan`.
+Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, read it from the `overbridge skill begin` call in step 1 (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
+the two conflict, the extension wins. Its phases: `read-item`, `plan`.
 
 ## Arguments
 
@@ -29,10 +28,8 @@ An item id (`123`, `#123`, `ENG-123`). Ask for it if missing.
 ## 1. Orient
 
 ```sh
-overbridge whoami                  # must name a workspace; if not, stop and say so
-overbridge status                  # which repos this workspace holds, and their claims
+overbridge skill begin start-item --phase read-item,plan   # prereqs, workspace, claims, ext text, project-management.name; ok:false means stop and say why
 overbridge config check            # the repo's overbridge.yml must validate
-overbridge config get project-management.name
 ```
 
 If the item belongs to a repo this workspace does not hold yet, `overbridge checkout <repo> <branch>`
@@ -40,7 +37,7 @@ adds it in step 4. If `project-management` is unset, stop: tell the user to add 
 
 ## 2. Read the item
 
-`ext: read-item`: run `overbridge ext start-item read-item` first (what to read and record about the item).
+`ext: read-item`: use `ext.read-item` from `skill begin` if present (what to read and record about the item).
 
 ```sh
 overbridge item brief <id>
@@ -52,7 +49,7 @@ workspaces claiming it (`claimedBy`, `mine`) and its `proposedBranch`. A body pa
 and go on from that step (a Jira item has no body or comments in it: use `jira issue view <id> --comments 20`).
 Extract: the goal, the acceptance criteria by letter (`A`, `B`), linked or blocking items, and any
 clarification in the comments. Unlettered criteria on an older item: letter them in order for the
-plan, and offer to write the letters back with `overbridge item edit`.
+plan, and offer to write the letters back with `overbridge item edit <id> --body-file -` (body on stdin, no shell quoting).
 
 If `prs` holds an open PR that covers it, stop and offer `pickup` instead of starting again.
 
@@ -65,7 +62,7 @@ On `SPLIT`, continue with the first slice's id only. Keep the verdict and its on
 
 Each item gets its own workspace, named for it (`ENG-123`, `gh-app-12`). Look at `overbridge status`:
 
-- **This workspace is already on this item** (`mine` in the brief, or a claimed branch whose `overbridge item from-branch` is `<id>`):
+- **This workspace is already on this item** (`mine` in the brief, or a claimed branch whose `overbridge item from-branch` is `<id>`; `null` means the branch names no item):
   `overbridge start` opened it for you. Go to step 5.
 - **This workspace holds no claims** (a fresh `scratch` or by-hand workspace): claim in place.
 - **Anything else** (a stack, an item that builds on this workspace's open PR, a `task/` branch with no PR, a claim for a different item): read `claim.md` (this skill's folder) and follow the case that matches.
@@ -85,7 +82,7 @@ If the branch already exists with commits, say so and ask whether to continue on
 
 Run `overbridge phase plan` so the sidebar shows the workspace as planning.
 
-`ext: plan`: run `overbridge ext start-item plan` first (what the plan must cover).
+`ext: plan`: use `ext.plan` from `skill begin` if present (what the plan must cover).
 
 Enter plan mode. The plan has these sections:
 

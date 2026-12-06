@@ -2,6 +2,7 @@
  * `overbridge diff-pane`: the tab's diff column. The branch scope reads in `less` (scrollback, search; `q` reads git again), the turn scope
  * in the live diff viewer (inline, no file list: only the overlay goes side by side), which follows what the agent edits. `t` flips the scope in either, so it flips between the two.
  */
+import { readPanel } from "./diff-panel";
 import { diffViewer } from "./diff-viewer-run";
 import { DEFAULT_VIEW, readDiffView, type DiffView } from "./diff-view";
 import { diffPager, FOLLOW_POLL_MS, PAGER_MIN_MS, renderDiff, type FocusMode } from "./panes";
@@ -21,7 +22,8 @@ export async function diffPane(ws: string): Promise<void> {
 
     const startedMs = Date.now();
 
-    if (rendererFor(view) === "viewer") {
+    // an open panel takes the column in every scope: the pager cannot show it
+    if (rendererFor(view) === "viewer" || readPanel(meta, ws).open) {
       await diffViewer(ws, true);
 
       // a viewer that could not run (no tty) returns at once: wait instead of spinning

@@ -76,6 +76,8 @@ export interface Mux {
   listPanes(): MuxPane[];
   focusPane(id: string): boolean;
   closePane(id: string): boolean;
+  /** Replace what pane `id` runs with `command`, keeping the pane, its title and its place; whatever ran there is killed. */
+  respawnPane(id: string, command: string[]): boolean;
   /** Move pane `id`'s bottom border by one multiplexer step: down to grow the pane, up to shrink it. */
   resizePane(id: string, change: PaneResize): boolean;
   /**
@@ -215,6 +217,7 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
     },
     focusPane: (id) => tmux("select-window", "-t", id).ok && tmux("select-pane", "-t", id).ok,
     closePane: (id) => tmux("kill-pane", "-t", id).ok,
+    respawnPane: (id, command) => tmux("respawn-pane", "-k", "-t", id, command.map(shellQuote).join(" ")).ok,
     resizePane: (id, change) => tmux("resize-pane", "-t", id, change === PaneResize.Grow ? "-D" : "-U", "1").ok,
     fitWidths() {
       for (let pass = 0; pass < fitPause.max; pass++) {

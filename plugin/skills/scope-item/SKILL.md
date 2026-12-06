@@ -12,9 +12,8 @@ transitioned here.
 
 ## Extensions
 
-Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run
-`overbridge ext scope-item <phase>` before you do the step, and follow what it prints as well as this skill. Where
-the two conflict, the extension wins. It prints nothing when there is no extension. Its phases: `verdict`.
+Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run `overbridge skill begin scope-item --phase verdict` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
+the two conflict, the extension wins. Its phases: `verdict`.
 
 ## Arguments
 
@@ -45,7 +44,7 @@ Check each of these against the body, and quote the line that decides it:
 
 ## Verdict
 
-`ext: verdict`: run `overbridge ext scope-item verdict` first (what to record with the verdict, such as an estimate).
+`ext: verdict`: use `ext.verdict` from `skill begin` if present (what to record with the verdict, such as an estimate).
 
 Print exactly one of:
 

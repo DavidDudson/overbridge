@@ -13,6 +13,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__whoami` | `overbridge whoami` | none | any |
 | `mcp__overbridge__prereqs` | `overbridge prereqs` | none | workspace |
 | `mcp__overbridge__ext` | `overbridge ext` | `skill`, `?phase` | any |
+| `mcp__overbridge__skill_begin` | `overbridge skill begin` | `skill`, `?phase`, `?config` | any |
 | `mcp__overbridge__phase` | `overbridge phase` | `?phase`, `?stack`, `?clear` | workspace |
 | `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?agent` | any |
 | `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |
@@ -25,6 +26,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__checkout` | `overbridge checkout` | `?repo`, `ref` | workspace |
 | `mcp__overbridge__release` | `overbridge release` | `?repo` | any |
 | `mcp__overbridge__pr_record` | `overbridge pr` | `?repo` | workspace |
+| `mcp__overbridge__pr_context` | `overbridge pr context` | `?repo`, `?pr`, `?fresh`, `?full` | any |
 | `mcp__overbridge__pr_reply` | `overbridge pr reply` | `thread`, `?body` | workspace |
 | `mcp__overbridge__pr_resolve` | `overbridge pr resolve` | `thread` | workspace |
 | `mcp__overbridge__item_view` | `overbridge item view` | `id` | any |
