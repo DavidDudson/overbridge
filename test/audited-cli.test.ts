@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HELD_ENV } from "../src/check-queue";
@@ -43,6 +43,15 @@ const tree = (ws: string) => join(root, ws, "app");
 const gitdirOf = (ws: string) => sh(["git", "rev-parse", "--absolute-git-dir"], tree(ws));
 const bare = () => join(root, ".bare", "app.git");
 const audits = (ws: string) => readFileSync(join(root, ".overbridge", "history", `${ws}.jsonl`), "utf8").split("\n").filter((l) => l.includes('"kind":"audit"')).map((l) => JSON.parse(l));
+
+const readlinkOk = (pid: number) => {
+  try {
+    return readFileSync(`/proc/${pid}/comm`, "utf8").trim() === "git";
+  } catch {
+    return false;
+  }
+};
+
 const old = (file: string, secondsAgo: number) => utimesSync(file, new Date(Date.now() - secondsAgo * 1000), new Date(Date.now() - secondsAgo * 1000));
 
 beforeAll(() => {
@@ -114,6 +123,25 @@ describe("repo unlock", () => {
     rmSync(lock);
   });
 
+  test("an agent running from outside every workspace cannot borrow another workspace's name; its own scratch folder is fine", () => {
+    const lock = join(gitdirOf("u2"), "index.lock");
+    writeFileSync(lock, "");
+    old(lock, 300);
+
+    const agent = (as: string, cwd: string) => {
+      const p = Bun.spawnSync({ cmd: [process.execPath, CLI, "repo", "unlock", "app"], cwd, env: { ...env(as), CLAUDECODE: "1" }, stdout: "pipe", stderr: "pipe" });
+
+      return { code: p.exitCode, err: p.stderr.toString().trim() };
+    };
+
+    expect(agent("u2", tmp).err).toContain("outside every workspace");
+    expect(existsSync(lock)).toBe(true);
+    const own = join(root, ".overbridge", "tmp", "u2");
+    mkdirSync(own, { recursive: true });
+    expect(agent("u2", own).code).toBe(0);
+    expect(existsSync(lock)).toBe(false);
+  });
+
   test.skipIf(process.platform !== "linux")("a live git in the worktree keeps the lock", async () => {
     const lock = join(gitdirOf("u1"), "index.lock");
     writeFileSync(lock, "");
@@ -121,7 +149,8 @@ describe("repo unlock", () => {
     const live = Bun.spawn({ cmd: ["git", "cat-file", "--batch"], cwd: tree("u1"), stdin: "pipe", stdout: "ignore", stderr: "ignore" });
 
     try {
-      await Bun.sleep(200);
+      // wait until the child is a git process in the worktree, not a fixed time
+      for (let i = 0; i < 100 && !readlinkOk(live.pid); i++) await Bun.sleep(50);
       const r = ob(["repo", "unlock"], "u1", tree("u1"));
 
       expect(r.code).toBe(1);
@@ -199,16 +228,37 @@ describe("scratch-tree", () => {
     expect(ob(["scratch-tree", "rm", real], "u1", tree("u1")).code).toBe(0);
   });
 
-  test("removing the workspace unregisters its scratch trees and deletes the folder", () => {
-    const before = readdirSync(scratch("u2")).length;
+  test("a scratch folder that is a symlink is never trusted: nothing is created, listed, removed or dropped through it", () => {
+    const victim = ob(["scratch-tree", "app", "origin/main"], "u1", tree("u1")).out;
+    const folder = scratch("u1");
+    const moved = join(tmp, "moved-scratch");
+    renameSync(folder, moved);
+    symlinkSync(join(root, "u1"), folder);
 
-    expect(before).toBeGreaterThan(0);
+    try {
+      expect(ob(["scratch-tree", "app", "origin/main"], "u1", tree("u1")).err).toContain("not a plain folder");
+      expect(ob(["scratch-tree", "ls"], "u1", tree("u1")).out).toBe("");
+      expect(ob(["scratch-tree", "rm", tree("u1")], "u1", tree("u1")).code).toBe(1);
+      expect(existsSync(tree("u1"))).toBe(true);
+    } finally {
+      rmSync(folder);
+      renameSync(moved, folder);
+    }
+
+    expect(ob(["scratch-tree", "rm", victim], "u1", tree("u1")).code).toBe(0);
+  });
+
+  test("removing the workspace unregisters its scratch trees and deletes the folder", () => {
+    ob(["scratch-tree", "app", "origin/main"], "u2", tree("u2"));
+    expect(readdirSync(scratch("u2")).length).toBeGreaterThan(0);
+    const keep = ob(["scratch-tree", "app", "origin/main"], "u1", tree("u1")).out;
     const r = ob(["rm", "u2", "--force"]);
 
     expect(r.code).toBe(0);
     expect(existsSync(join(root, ".overbridge", "tmp", "u2"))).toBe(false);
     expect(sh(["git", "worktree", "list", "--porcelain"], bare())).not.toContain("/u2/");
-    expect(sh(["git", "worktree", "list", "--porcelain"], bare())).toContain("/u1/scratch/");
+    expect(sh(["git", "worktree", "list", "--porcelain"], bare())).toContain(keep);
+    expect(ob(["scratch-tree", "rm", keep], "u1", tree("u1")).code).toBe(0);
   });
 });
 
@@ -218,6 +268,15 @@ describe("pr reply and resolve", () => {
     expect(ob(["pr", "resolve", "PRRT_abc12345", "--body", "x"], "u1", tree("u1")).err).toContain("usage");
     expect(ob(["pr", "reply", "PRRT_abc12345", "--body", "x", "--body-file", "-"], "u1", tree("u1")).err).toContain("usage");
     expect(ob(["pr", "resolve", "PRRT_abc12345"], "", tmp).code).toBe(1);
+  });
+
+  test("--body-file outside the workspace is refused and logged without reading it", () => {
+    const secret = join(tmp, "secret.txt");
+    writeFileSync(secret, "token");
+    const r = ob(["pr", "reply", "PRRT_abc12345", "--body-file", secret], "u1", tree("u1"));
+
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("must be inside");
   });
 
   test("a malformed id is refused and logged without calling GitHub", () => {

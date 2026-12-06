@@ -49,7 +49,7 @@ CI or approvals gating.
 
 ## 1. Fetch the comments
 
-Review bodies, inline comments (keep each `id` for replies) and thread node ids (needed to resolve):
+Review bodies, inline comments (the `id` only locates the finding) and thread node ids (needed to reply and resolve):
 
 ```sh
 gh api --paginate repos/{owner}/{repo}/pulls/<n>/reviews  --jq '.[] | {author: .user.login, type: .user.type, body}'

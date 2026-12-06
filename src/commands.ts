@@ -271,7 +271,9 @@ function removeFolder(ws: string) {
 
   try {
     // scratch trees are registered in the shared clones: unregister them before their folder goes
-    dropScratchTrees(ws);
+    const stuck = dropScratchTrees(ws);
+
+    if (stuck.length) log(`warning: could not unregister ${stuck.join(", ")} from the shared clone; run git worktree prune there`);
   } catch (e) {
     log(`warning: could not remove ${ws}'s scratch trees: ${errorMessage(e)}`);
   }

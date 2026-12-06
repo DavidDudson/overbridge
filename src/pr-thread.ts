@@ -1,11 +1,14 @@
 import { registeredSlug } from "./config";
-import { audit, AuditAction } from "./audit";
+import { audit, type Refuse, refuser } from "./audit";
+import { AuditAction } from "./history";
 import { holdings } from "./commands";
 import { localStacks } from "./stack";
 import { getWorkspace, readState } from "./state";
 import { realGh, type Gh } from "./review-post";
 import { isJsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
+import { realPath, isInside, UNRESOLVABLE, wsDir, wsTmpPath } from "./paths";
 import { fail } from "./util";
+import { statSync } from "node:fs";
 
 /**
  * `overbridge pr reply|resolve <thread-id>`: answer or resolve a review thread that a bot opened, on a PR this workspace claims.
@@ -15,6 +18,8 @@ import { fail } from "./util";
 
 /** GitHub's limit on a comment body. */
 export const MAX_BODY = 65_536;
+
+const THREAD_ID_RE = /^[A-Za-z0-9_=-]{8,200}$/;
 
 export interface ThreadFacts {
   id: string;
@@ -26,8 +31,8 @@ export interface ThreadFacts {
   fork: boolean;
   /** Who `gh` is signed in as: the replies this command made are theirs. */
   viewer: string;
-  /** Every comment's author: `type` is GitHub's `__typename` (`Bot`, `User`, ...); a deleted account has none. */
-  comments: { login: string; type: string }[];
+  /** Every comment's author: `type` is GitHub's `__typename` (`Bot`, `User`, ...); a deleted account has none. `ours` is a reply this command posted (it carries `REPLY_MARKER`). */
+  comments: { login: string; type: string; ours: boolean }[];
   /** More comments exist than were read. */
   truncated: boolean;
 }
@@ -39,12 +44,15 @@ export interface Held {
   branches: ReadonlySet<string>;
 }
 
-export const Op = { Reply: "reply", Resolve: "resolve" } as const;
+/** Ends every reply this command posts, so a later run can tell it from something the user typed with the same login. Invisible in the rendered comment. */
+export const REPLY_MARKER = "<!-- overbridge:audited-reply -->";
 
-export type Op = (typeof Op)[keyof typeof Op];
+export const ThreadOp = { Reply: "reply", Resolve: "resolve" } as const;
+
+export type ThreadOp = (typeof ThreadOp)[keyof typeof ThreadOp];
 
 /** Why `op` on this thread is refused, or undefined when allowed. Pure. */
-export function threadRefusal(t: ThreadFacts, held: readonly Held[], op: Op): string | undefined {
+export function threadRefusal(t: ThreadFacts, held: readonly Held[], op: ThreadOp): string | undefined {
   const mine = held.find((h) => h.slug.toLowerCase() === t.slug.toLowerCase() && (h.prs.has(t.pr) || (!t.fork && h.branches.has(t.headRef))));
 
   if (!mine) return `${t.slug}#${t.pr} is not a PR this workspace claims`;
@@ -55,22 +63,23 @@ export function threadRefusal(t: ThreadFacts, held: readonly Held[], op: Op): st
 
   if (first.type !== "Bot") return `the thread was opened by ${first.login || "someone"}, not a bot; answer it yourself or ask the user`;
 
-  const other = t.comments.find((c) => c.type !== "Bot" && c.login !== t.viewer);
+  // the signed-in user's own comments count as a person's unless this command posted them: the user may have asked a question in the thread
+  const other = t.comments.find((c) => c.type !== "Bot" && !(c.ours && c.login === t.viewer));
 
   if (other) return `${other.login || "a person"} wrote in this thread; a human thread is the user's to answer and resolve`;
 
-  if (op === Op.Resolve && t.isResolved) return "already resolved";
+  if (op === ThreadOp.Resolve && t.isResolved) return "already resolved";
 
   return undefined;
 }
 
 const THREAD_QUERY = `query($id:ID!){ viewer{ login } node(id:$id){ __typename ... on PullRequestReviewThread{ id isResolved
   pullRequest{ number headRefName isCrossRepository repository{ nameWithOwner } }
-  comments(first:100){ totalCount nodes{ author{ login __typename } } } } } }`;
+  comments(first:100){ totalCount nodes{ body author{ login __typename } } } } } }`;
 
-/** Read a thread through `gh`; a message when GitHub did not return a review thread by that id. */
 export type ThreadRead = { thread: ThreadFacts } | { error: string };
 
+/** Read a thread through `gh`; an error message when GitHub did not return a review thread by that id. */
 export function readThread(gh: Gh, id: string): ThreadRead {
   const r = gh(["api", "graphql", "-f", `query=${THREAD_QUERY}`, "-f", `id=${id}`]);
 
@@ -107,7 +116,7 @@ export function readThread(gh: Gh, id: string): ThreadRead {
     comments: list.map((n) => {
       const author = isJsonObject(n) ? objectField(n, "author") : undefined;
 
-      return { login: (author && stringField(author, "login")) || "", type: (author && stringField(author, "__typename")) || "" };
+      return { login: (author && stringField(author, "login")) || "", type: (author && stringField(author, "__typename")) || "", ours: (isJsonObject(n) ? stringField(n, "body") ?? "" : "").trimEnd().endsWith(REPLY_MARKER) };
     }),
     truncated: (numberField(comments, "totalCount") ?? Number.POSITIVE_INFINITY) > list.length,
   };
@@ -140,27 +149,24 @@ const REPLY = `mutation($id:ID!,$body:String!){ addPullRequestReviewThreadReply(
 const RESOLVE = `mutation($id:ID!){ resolveReviewThread(input:{threadId:$id}){ thread{ isResolved } } }`;
 
 /** Reply to (`body` given) or resolve a bot's review thread for `ws`. Fails with the reason when it may not; returns what it did. */
-export function threadAction(ws: string, op: Op, id: string, body: string | undefined, deps: ThreadDeps = defaultThreadDeps()): string {
-  const action = op === Op.Reply ? AuditAction.PrReply : AuditAction.PrResolve;
+export function threadAction(ws: string, op: ThreadOp, id: string, body: string | undefined, deps: ThreadDeps = defaultThreadDeps()): string {
+  const action = op === ThreadOp.Reply ? AuditAction.PrReply : AuditAction.PrResolve;
   let target = id;
+  const refuse: Refuse = refuser(deps.record, ws, action, () => target);
 
-  const refuse = (why: string): never => {
-    deps.record(ws, action, target, false, why);
-
-    return fail(why);
-  };
-
-  if (!/^[A-Za-z0-9_=-]{8,200}$/.test(id)) refuse("expected a review thread id (the `threadId` of the resolve-feedback listing)");
+  if (!THREAD_ID_RE.test(id)) refuse("expected a review thread id (the `threadId` of the resolve-feedback listing)");
 
   if (deps.isReview(ws)) refuse("this is a review environment: nothing is posted to GitHub from here; hold the feedback and the user posts it");
 
-  if (op === Op.Reply && (body === undefined || !body.trim())) refuse("a reply needs text: --body or --body-file");
+  const text = op === ThreadOp.Reply ? body?.trim() : undefined;
 
-  if (op === Op.Reply && body!.length > MAX_BODY) refuse(`the reply is longer than GitHub's ${MAX_BODY} characters`);
+  if (op === ThreadOp.Reply && !text) refuse("a reply needs text: --body or --body-file");
+
+  if (text && text.length > MAX_BODY - REPLY_MARKER.length - 1) refuse(`the reply is longer than GitHub's ${MAX_BODY} characters`);
 
   const read = readThread(deps.gh, id);
 
-  if ("error" in read) return refuse(read.error);
+  if ("error" in read) refuse(read.error);
   const { thread } = read;
 
   target = `${thread.slug}#${thread.pr} ${id}`;
@@ -168,12 +174,36 @@ export function threadAction(ws: string, op: Op, id: string, body: string | unde
 
   if (why) refuse(why);
 
-  const sent =
-    op === Op.Reply ? deps.gh(["api", "graphql", "-f", `query=${REPLY}`, "-f", `id=${id}`, "-f", `body=${body}`]) : deps.gh(["api", "graphql", "-f", `query=${RESOLVE}`, "-f", `id=${id}`]);
+  const sent = text
+    ? deps.gh(["api", "graphql", "-f", `query=${REPLY}`, "-f", `id=${id}`, "-f", `body=${text}\n\n${REPLY_MARKER}`])
+    : deps.gh(["api", "graphql", "-f", `query=${RESOLVE}`, "-f", `id=${id}`]);
 
   if (!sent.ok) refuse(`GitHub refused: ${(sent.stderr || sent.stdout).trim().split("\n")[0] || "gh failed"}`);
 
-  deps.record(ws, action, target, true, op === Op.Reply ? `${body!.length} characters` : undefined);
+  deps.record(ws, action, target, true, text ? `${text.length} characters` : undefined);
 
-  return op === Op.Reply ? `replied on ${target}` : `resolved ${target}`;
+  return text ? `replied on ${target}` : `resolved ${target}`;
+}
+
+/** Where a `--body-file` may be read from: this workspace's folder and its scratch folder. Never anywhere else, so the command cannot post a file the guard keeps from the agent. */
+export function bodyFileRefusal(ws: string, path: string): string | undefined {
+  const file = realPath(path);
+
+  if (file === UNRESOLVABLE) return `${path} cannot be read`;
+
+  const roots = [realPath(wsDir(ws)), realPath(wsTmpPath(ws))].filter((r) => r !== UNRESOLVABLE);
+
+  if (!roots.some((r) => isInside(file, r))) return `--body-file must be inside this workspace's folder or its scratch folder; ${path} is not`;
+
+  let size: ReturnType<typeof statSync>;
+
+  try {
+    size = statSync(file);
+  } catch {
+    return `${path} cannot be read`;
+  }
+
+  if (!size.isFile()) return `${path} is not a file`;
+
+  return size.size > MAX_BODY * 4 ? `${path} is larger than a comment can be` : undefined;
 }

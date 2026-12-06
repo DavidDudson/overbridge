@@ -286,10 +286,10 @@ async function main(argv: string[]): Promise<number> {
         const { positionals } = opts(r, {});
 
         if (positionals.length > 1) throw new OverbridgeError("usage: overbridge repo unlock [repo]");
-        const { repoUnlock, unlockRepo } = await import("./repo-unlock");
+        const { repoUnlock, repoToUnlock } = await import("./repo-unlock");
         const { auditedWs } = await import("./audit");
         const who = auditedWs(() => cmd.requireWs());
-        console.log(repoUnlock(who, unlockRepo(who, positionals[0])));
+        console.log(repoUnlock(who, repoToUnlock(who, positionals[0])));
       } else throw new OverbridgeError("usage: overbridge repo add|ls|unlock");
       break;
     }
@@ -796,7 +796,7 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "pr": {
-      if (rest[0] === "reply" || rest[0] === "resolve") {
+      if ((rest[0] === "reply" || rest[0] === "resolve") && !(await import("./config")).loadRepos()[rest[0]]) {
         const { values, positionals } = opts(rest.slice(1), { body: { type: "string" }, "body-file": { type: "string" } });
         const reply = rest[0] === "reply";
 
@@ -804,10 +804,15 @@ async function main(argv: string[]): Promise<number> {
           throw new OverbridgeError("usage: overbridge pr reply <thread-id> (--body <text> | --body-file <file|->)\n       overbridge pr resolve <thread-id>");
         }
 
-        const text = values.body ?? (values["body-file"] === undefined ? undefined : values["body-file"] === "-" ? await Bun.stdin.text() : await Bun.file(values["body-file"]).text());
-        const { Op, threadAction } = await import("./pr-thread");
+        const { ThreadOp, threadAction, bodyFileRefusal } = await import("./pr-thread");
         const { auditedWs } = await import("./audit");
-        console.log(threadAction(auditedWs(() => cmd.requireWs()), reply ? Op.Reply : Op.Resolve, positionals[0]!, text));
+        const who = auditedWs(() => cmd.requireWs());
+        const path = values["body-file"];
+        const refused = path === undefined || path === "-" ? undefined : bodyFileRefusal(who, path);
+
+        if (refused) throw new OverbridgeError(refused);
+        const text = values.body ?? (path === undefined ? undefined : path === "-" ? await Bun.stdin.text() : await Bun.file(path).text());
+        console.log(threadAction(who, reply ? ThreadOp.Reply : ThreadOp.Resolve, positionals[0]!, text));
         break;
       }
 
