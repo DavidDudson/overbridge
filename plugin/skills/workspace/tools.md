@@ -17,6 +17,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__phase` | `overbridge phase` | `?phase`, `?stack`, `?clear` | workspace |
 | `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?agent`, `?zero-comments`, `?no-zero-comments` | any |
 | `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |
+| `mcp__overbridge__block` | `overbridge block` | `workspace`, `?on` | any |
 | `mcp__overbridge__tab` | `overbridge tab` | `workspace`, `?prompt` | orchestrator |
 | `mcp__overbridge__rm` | `overbridge rm` | `workspace`, `?force` | orchestrator |
 | `mcp__overbridge__cleanup` | `overbridge cleanup` | `?no-fetch` | orchestrator |
@@ -29,6 +30,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__cleanup_unmark` | `overbridge cleanup unmark` | none | workspace |
 | `mcp__overbridge__pr_record` | `overbridge pr` | `?repo` | workspace |
 | `mcp__overbridge__pr_context` | `overbridge pr context` | `?repo`, `?pr`, `?fresh`, `?full` | any |
+| `mcp__overbridge__pr_status` | `overbridge pr status` | `?repo`, `?pr`, `?fresh` | any |
 | `mcp__overbridge__pr_reply` | `overbridge pr reply` | `thread`, `?body` | workspace |
 | `mcp__overbridge__pr_resolve` | `overbridge pr resolve` | `thread` | workspace |
 | `mcp__overbridge__item_view` | `overbridge item view` | `id` | any |
@@ -48,6 +50,8 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__review_outcome` | `overbridge review outcome` | `dir`, `?fixed`, `?skipped`, `?confirmed`, `?contradicted` | workspace |
 | `mcp__overbridge__review_mark` | `overbridge review mark` | none | workspace |
 | `mcp__overbridge__ship_prepare` | `overbridge ship prepare` | none | workspace |
+| `mcp__overbridge__comment_recommend_table` | `overbridge comment-recommend table` | `file` | workspace |
+| `mcp__overbridge__comment_recommend_apply` | `overbridge comment-recommend apply` | `file`, `?all`, `?pick` | workspace |
 | `mcp__overbridge__sync_main` | `overbridge sync-main` | `?rebase` | workspace |
 | `mcp__overbridge__stack_verify` | `overbridge stack verify` | `?fix`, `?below` | workspace |
 | `mcp__overbridge__ci_rerun` | `overbridge ci rerun` | `?repo`, `?check` | workspace |

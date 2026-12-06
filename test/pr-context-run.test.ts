@@ -21,6 +21,8 @@ const bundle = (slug: string, pr: number): PrContext => ({
   updatedAt: "2026-01-01T00:00:00Z",
   threads: [],
   reviews: [],
+  requested: [],
+  rows: [],
   truncated: [],
   builtAt: 1,
   key: "k",

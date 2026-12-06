@@ -17,7 +17,7 @@ export const rerunsFile = (meta: string) => join(meta, "ci-reruns.json");
 
 const KEPT_KEYS = 200;
 
-const keyOf = (t: PrChecksTarget, name: string) => `${t.slug}#${t.pr}@${t.head ?? ""}|${name}`;
+export const keyOf = (t: PrChecksTarget, name: string) => `${t.slug}#${t.pr}@${t.head ?? ""}|${name}`;
 
 export function readRerunCounts(meta: string): Record<string, number> {
   try {

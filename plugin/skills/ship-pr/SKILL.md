@@ -72,6 +72,10 @@ If there are uncommitted changes:
 
 All changes already committed: skip.
 
+## 4a. Comment recommendation
+
+Only when `zeroComments` is `true` (step 1's `overbridge ship prepare`); otherwise skip it, with no change. Run the `comment-recommend` skill now, after the checks and the commit and **before** the review panel. It leaves the comments the user chose as an uncommitted edit, so the panel (which reviews committed work) sees the diff without them. Commit them as their own commit once the panel is done, and before the push (step 6). With none chosen there is nothing to commit.
+
 ## 5. Review panel
 
 Read `review.md` now. Every run unless `review.ship-pr` is `false`.

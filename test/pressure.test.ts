@@ -144,7 +144,7 @@ describe("victims", () => {
   test("a top-class workspace and a protected name or program are never taken", () => {
     const groups = [ws("hi-1", [checkTree(10, 700)]), ws("mid-a", [checkTree(20, 300)]), ws("mid-b", [checkTree(30, 300)])];
     const p = until(hotCpu, groups, { ...emptyPressureState(), level: 1 }, cfg({ protect: ["mid-a"] }));
-    const victims = p.actions.flatMap((a) => (a.type === "resume" ? [] : [a.victim.ws]));
+    const victims = p.actions.flatMap((a) => ("victim" in a ? [a.victim.ws] : []));
     expect(victims).not.toContain("hi-1");
     expect(victims).not.toContain("mid-a");
     expect(rankVictims(groups.flatMap((x) => victimsOf(x, machine, 3)), { classRank: rank, config: cfg({ protect: ["nx"] }) }, false)).toEqual([]);
@@ -391,6 +391,38 @@ describe("pressurePass", () => {
     expect(h.state().asleep).toEqual([]);
   });
 
+  test("a failed thaw puts the workspace back in the paused list so a later pass retries; a refused removal does too, with its clock restarted", async () => {
+    const h = harness({ unpause: () => "no session", remove: () => "a claimed branch has no PR" }, () => []);
+    h.setCpu(5);
+    await pressurePass(h.deps);
+    h.tick();
+    h.setState({ ...h.state(), clear: 10, paused: [{ ws: "idle", since: 1, idle: true }] });
+    await pressurePass(h.deps);
+    expect(h.state().paused.map((p) => p.ws)).toEqual(["idle"]);
+    expect(h.logs.join("|")).toContain("kept paused idle: a claimed branch has no PR");
+
+    // a busy pause that fails to thaw is kept as well
+    h.setState({ ...h.state(), clear: 10, paused: [{ ws: "busy", since: 4_999_000 }] });
+    h.tick(1000);
+    await pressurePass(h.deps);
+    expect(h.state().paused.map((p) => p.ws)).toEqual(["busy"]);
+    expect(h.logs.join("|")).toContain("could not unpause busy: no session");
+  });
+
+  test("a refused pause is skipped for the episode, so the ladder moves on to a stop", async () => {
+    const h = harness({ pausable: () => true, pause: async () => "no multiplexer session" });
+    await pressurePass(h.deps);
+    h.tick();
+    await pressurePass(h.deps);
+    h.tick();
+    await pressurePass(h.deps);
+    h.tick();
+    await pressurePass(h.deps);
+    expect(h.state().pauseFailed).toContain("lo-b");
+    expect(h.state().paused).toEqual([]);
+    expect(h.records.map(([, r]) => r.action)).toContain("sleep");
+  });
+
   test("a kill continues the tree first, TERMs it, KILLs what survives, and tells the agent", async () => {
     const h = harness({}, () => [ws("lo-b", [checkTree(20, 600)])], () => ({ ...defaultReclaimConfig(), machine: cfg({ samples: 1, cooldownSeconds: 1, memoryCritical: 90 }) }));
     h.deps.raw = () => ({ at: 5_000_001, cpu: { busy: 1, total: 100 }, memTotalKb: 16_000_000, memAvailKb: 100_000, swapTotalKb: 0, swapFreeKb: 0 });
@@ -505,5 +537,107 @@ describe("@perf rows", () => {
     const rows = reclaimRows([{ ws: "web", records: [rec(1, {}), rec(2, { action: "sleep" }), rec(3, { action: "resume", sleptMs: 180_000 }), rec(4, { action: "deprioritise" })] }]);
     expect(rows[0]).toMatchObject({ count: 1, slept: 1, reniced: 1, sleptMs: 180_000 });
     expect(reclaimLines(rows)[0]).toContain("1 asleep 3m, 1 reniced");
+  });
+});
+
+describe("pausing a workspace before stopping a tree", () => {
+  const groups = () => [ws("lo-b", [checkTree(20, 600)])];
+
+  /** Passes, hot every time, until the first action that is not a renice. */
+  function firstStep(pausable: ((w: string) => boolean) | undefined, config = cfg()) {
+    let st = emptyPressureState();
+
+    for (let i = 0; i < 20; i++) {
+      const p = planPressure({ sample: hotCpu, groups: groups(), machine, classRank: rank, classCount: 3, config, state: st, now: (clock += 61_000), pausable });
+      st = p.state;
+      const step = p.actions.find((a) => a.type !== "deprioritise");
+
+      if (step) return { step, state: st };
+    }
+
+    throw new Error("no step");
+  }
+
+  test("pauses the worst workspace when it may be paused, ahead of SIGSTOP", () => {
+    const { step, state } = firstStep(() => true);
+    expect(step.type).toBe("pause");
+    expect(state.paused.map((p) => p.ws)).toEqual(["lo-b"]);
+    expect(state.asleep).toEqual([]);
+    expect(state.level).toBe(2);
+  });
+
+  test("falls through to SIGSTOP when the workspace cannot be paused, or pausing is off or unavailable", () => {
+    expect(firstStep(() => false).step.type).toBe("sleep");
+    expect(firstStep(() => true, cfg({ pause: false })).step.type).toBe("sleep");
+    expect(firstStep(undefined).step.type).toBe("sleep");
+  });
+
+  test("a workspace is paused once; the next step goes on to a stop", () => {
+    const st = { ...emptyPressureState(), level: 2, hot: 5, actedAt: 0, paused: [{ ws: "lo-b", since: clock }] };
+    const p = planPressure({ sample: hotCpu, groups: groups(), machine, classRank: rank, classCount: 3, config: cfg(), state: { ...st, deprioritised: ["lo-b"] }, now: (clock += 61_000), pausable: () => true });
+    expect(p.actions.map((a) => a.type)).toEqual(["sleep"]);
+  });
+
+  test("calm thaws one paused workspace at a time, oldest first, after any sleeper", () => {
+    const calm = sample({ cpuPercent: 10, memUsedPercent: 30 });
+    const st: PressureState = { ...emptyPressureState(), clear: 10, paused: [{ ws: "newer", since: clock + 5 }, { ws: "older", since: clock }] };
+    const p = planPressure({ sample: calm, groups: [], machine, classRank: rank, classCount: 3, config: cfg(), state: st, now: clock + 10 });
+    expect(p.actions).toMatchObject([{ type: "unpause", paused: { ws: "older" }, why: "calm" }]);
+    expect(p.state.paused.map((x) => x.ws)).toEqual(["newer"]);
+
+    const both = planPressure({ sample: calm, groups: [], machine, classRank: rank, classCount: 3, config: cfg(), state: { ...st, asleep: [{ ws: "s", pids: [9], label: "x", since: clock }] }, now: clock + 10 });
+    expect(both.actions.map((a) => a.type)).toEqual(["resume"]);
+  });
+
+  test("nothing stays paused past sleep-max-seconds", () => {
+    const st: PressureState = { ...emptyPressureState(), hot: 1, paused: [{ ws: "old", since: clock }] };
+    const p = planPressure({ sample: hotCpu, groups: [], machine, classRank: rank, classCount: 3, config: cfg({ sleepMaxSeconds: 100 }), state: st, now: clock + 100_000 });
+    expect(p.actions).toMatchObject([{ type: "unpause", paused: { ws: "old" }, why: "expired" }]);
+  });
+
+  test("the paused list survives the state file", () => {
+    expect(parsePressureState({ paused: [{ ws: "a", since: 5 }, { nope: 1 }] }).paused).toEqual([{ ws: "a", since: 5 }]);
+    expect(parsePressureState({}).paused).toEqual([]);
+  });
+});
+
+describe("idle workspaces", () => {
+  const now = () => (clock += 61_000);
+  const quiet = [ws("lo-idle", [node(30, "claude ws", 0, 900_000)]), ws("lo-busy", [checkTree(40, 600)])];
+  const base = (over: Partial<Parameters<typeof planPressure>[0]> = {}) => ({ sample: hotCpu, groups: quiet, machine, classRank: rank, classCount: 3, config: cfg(), state: { ...emptyPressureState(), level: 1, deprioritised: ["lo-busy", "lo-idle"] }, now: now(), pausable: () => true, idle: (w: string) => w === "lo-idle", ...over });
+
+  test("an idle agent is paused before a busy workspace, and marked idle", () => {
+    const p = planPressure({ ...base(), state: { ...emptyPressureState(), hot: 5, level: 1, deprioritised: ["lo-busy", "lo-idle"] } });
+    expect(p.actions).toMatchObject([{ type: "pause", victim: { ws: "lo-idle", kind: VictimKind.Idle } }]);
+    expect(p.state.paused).toMatchObject([{ ws: "lo-idle", idle: true }]);
+  });
+
+  test("with nothing idle, a busy workspace is paused as before; protected ones never", () => {
+    const p = planPressure({ ...base({ idle: () => false }), state: { ...emptyPressureState(), hot: 5, level: 1, deprioritised: ["lo-busy", "lo-idle"] } });
+    expect(p.state.paused.map((x) => x.ws)).toEqual(["lo-busy"]);
+    expect(p.state.paused[0]!.idle).toBeUndefined();
+    const protectedRun = planPressure({ ...base({ config: cfg({ protect: ["lo-idle"] }) }), state: { ...emptyPressureState(), hot: 5, level: 1, deprioritised: ["lo-busy", "lo-idle"] } });
+    expect(protectedRun.state.paused.map((x) => x.ws)).toEqual(["lo-busy"]);
+  });
+
+  test("an idle pause is removed after pause-die-seconds and has no sleep cap; a busy one still thaws at the cap", () => {
+    const st: PressureState = { ...emptyPressureState(), hot: 1, paused: [{ ws: "idle", since: clock, idle: true }, { ws: "busy", since: clock }] };
+    const early = planPressure({ sample: hotCpu, groups: [], machine, classRank: rank, classCount: 3, config: cfg({ sleepMaxSeconds: 100, pauseDieSeconds: 1000 }), state: st, now: clock + 200_000 });
+    expect(early.actions).toMatchObject([{ type: "unpause", paused: { ws: "busy" }, why: "expired" }]);
+    const late = planPressure({ sample: hotCpu, groups: [], machine, classRank: rank, classCount: 3, config: cfg({ sleepMaxSeconds: 100, pauseDieSeconds: 1000 }), state: early.state, now: clock + 1_000_000 });
+    expect(late.actions).toMatchObject([{ type: "remove", paused: { ws: "idle" } }]);
+    expect(late.state.paused).toEqual([]);
+  });
+
+  test("pause-die-seconds 0 never removes", () => {
+    const st: PressureState = { ...emptyPressureState(), hot: 1, paused: [{ ws: "idle", since: clock, idle: true }] };
+    const p = planPressure({ sample: hotCpu, groups: [], machine, classRank: rank, classCount: 3, config: cfg({ pauseDieSeconds: 0 }), state: st, now: clock + 99_000_000 });
+    expect(p.actions).toEqual([]);
+  });
+
+  test("calm thaws an idle pause before it can die", () => {
+    const st: PressureState = { ...emptyPressureState(), clear: 10, paused: [{ ws: "idle", since: clock, idle: true }] };
+    const p = planPressure({ sample: sample({ cpuPercent: 10, memUsedPercent: 30 }), groups: [], machine, classRank: rank, classCount: 3, config: cfg(), state: st, now: clock + 10 });
+    expect(p.actions).toMatchObject([{ type: "unpause", why: "calm" }]);
   });
 });

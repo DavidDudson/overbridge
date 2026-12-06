@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ADMIN_ASK } from "../src/admin";
@@ -8,6 +8,7 @@ import { createWorkspace } from "../src/commands";
 import { scaffold, workspaceSettingsPath } from "../src/scaffold";
 import { isAdminWorkspace } from "../src/request-cmd";
 import { withState } from "../src/state";
+import { zeroCommentsMarker } from "../src/zero-comments-nudge";
 
 let tmp: string;
 const saved = { ...process.env };
@@ -38,6 +39,23 @@ describe("admin workspace settings", () => {
   test("asks before every write, commit and push, and a plain workspace does not", () => {
     expect(permissions("admin-home").ask).toEqual([...ADMIN_ASK]);
     expect(permissions("plain").ask).toBeUndefined();
+  });
+
+  test("the zero-comments marker follows the workspace's mode on every scaffold", () => {
+    const marker = zeroCommentsMarker(join(process.env.OVERBRIDGE_ROOT!, ".overbridge"), "plain");
+
+    scaffold("plain");
+    expect(existsSync(marker)).toBe(false);
+    withState((s) => {
+      s.workspaces.plain!.zeroComments = true;
+    });
+    scaffold("plain");
+    expect(existsSync(marker)).toBe(true);
+    withState((s) => {
+      s.workspaces.plain!.zeroComments = false;
+    });
+    scaffold("plain");
+    expect(existsSync(marker)).toBe(false);
   });
 
   test("state marks only the admin workspace, and an unreadable state counts as admin", () => {

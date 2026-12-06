@@ -1,3 +1,4 @@
+import { resolveBlocked } from "./block";
 import { isOrchestrationTab } from "./orchestration";
 import { isAdmin } from "./admin";
 import { CleanupCause } from "./cleanup-log";
@@ -115,6 +116,7 @@ export function sweepMerged(deps: SweepDeps = defaultSweepDeps()): Record<string
   const candidates = sweepCandidates();
   const verdicts = Object.fromEntries(candidates.map((ws) => [ws, checkOne(ws, deps)] as const));
   recordBlocks(verdicts);
+  resolveBlocked();
   Object.entries(verdicts)
     .filter(([, v]) => v === Verdict.Remove)
     .forEach(([ws]) => {
