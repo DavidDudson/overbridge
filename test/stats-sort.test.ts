@@ -2,8 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { Action, Keyset, legendOf, resolve } from "../src/keys";
 import { type HistoryRecord, summarize } from "../src/history";
 import { commandRows } from "../src/history-report";
-import { dashboardView } from "../src/perf-views";
-import { COMMAND_COLUMNS, COMMAND_DEFAULT, COMMAND_PRESETS, DENIAL_DEFAULT, listCommands, listDenials, renderCommands, renderDenials } from "../src/perf-views";
+import { COMMAND_COLUMNS, dashboardView, COMMAND_DEFAULT, COMMAND_PRESETS, DENIAL_DEFAULT, listCommands, listDenials, renderCommands, renderDenials } from "../src/perf-views";
 import { type CommandRow, emptySummary, type WorkspaceSummary } from "../src/history-report";
 import type { RepoSummary } from "../src/history";
 import type { DenialRow } from "../src/denial";
@@ -307,24 +306,40 @@ describe("the dashboard's tables", () => {
     expect(text.filter((l) => l.startsWith("▸ "))).toEqual(["▸ Time in each tool"]);
   });
 
-  test("sorting one table leaves the others in their order", () => {
-    const base = dashboardView(s, 1, commandRows(s));
-    const sorted = dashboardView(s, 1, commandRows(s), { sorts: new Map([["tools", { column: "calls", desc: true }]]) });
+  test("sorting one table leaves the other tables as they were", () => {
+    const idle = [{ ws: "a", idleDays: 9 }, { ws: "b", idleDays: 30 }];
+    const base = dashboardView(s, 1, commandRows(s), { idle });
+    const sorted = dashboardView(s, 1, commandRows(s), { idle, sorts: new Map([["tools", { column: "calls", desc: true }]]) });
+    const tools = base.tables.find((table) => table.id === "tools")!;
+    const after = base.tables.find((table) => table.id === "idle")!.line;
 
-    expect(sorted.lines.length).toBe(base.lines.length);
-    expect(sorted.tables.map((t) => t.line)).toEqual(base.tables.map((t) => t.line));
+    expect(sorted.tables.map((table) => table.line)).toEqual(base.tables.map((table) => table.line));
+    expect(sorted.lines.slice(0, tools.line)).toEqual(base.lines.slice(0, tools.line));
+    expect(after).toBeGreaterThan(tools.line);
+    expect(sorted.lines.slice(after)).toEqual(base.lines.slice(after));
   });
 
-  test("the extra tables sort too: idle claims by days and denials by count", () => {
+  test("the extra tables sort too, and a column sorts every row, not only the default top", () => {
     const idle = [{ ws: "a", idleDays: 9 }, { ws: "b", idleDays: 30 }];
-    const denials = [denial("x", { count: 1 }), denial("y", { count: 9 })];
+    const denials = [denial("x", { count: 9 }), denial("y", { count: 1 })];
     const sorts = new Map<string, SortState>([["idle", { column: "idle", desc: true }], ["denials", { column: "rule", desc: true }]]);
-    const text = dashboardView(s, 1, [], { idle, denials, sorts }).lines.map(strip);
+    const view = dashboardView(s, 1, [], { idle, denials, sorts });
+    const text = view.lines.map(strip);
     const at = (prefix: string) => text.findIndex((l) => l.startsWith(prefix));
 
     expect(at("  b ")).toBeGreaterThan(-1);
     expect(at("  b ")).toBeLessThan(at("  a "));
     expect(at("  guard      y")).toBeLessThan(at("  guard      x"));
-    expect(dashboardView(s, 1, [], { idle, denials, sorts }).tables.map((t) => t.id)).toEqual(expect.arrayContaining(["idle", "denials"]));
+    expect(view.tables.map((table) => table.id)).toEqual(expect.arrayContaining(["idle", "denials"]));
+
+    const many = Array.from({ length: 9 }, (_, i) => denial(`r${i}`, { count: 9 - i }));
+    const lowest = dashboardView(s, 1, [], { denials: many, sorts: new Map([["denials", { column: "count", desc: false }]]) }).lines.map(strip);
+
+    expect(lowest.some((l) => l.includes("r8"))).toBe(true);
+    expect(lowest.some((l) => l.includes("r0"))).toBe(false);
+  });
+
+  test("a table with no rows is not focusable", () => {
+    expect(dashboardView(s, 1, [], { idle: [] }).tables.map((table) => table.id)).not.toContain("idle");
   });
 });

@@ -196,6 +196,9 @@ const CHECKS_MODES: Partial<Record<View, ChecksMode>> = {
 };
 
 /** The columns of a list view, for the sort keys. */
+/** The actions the dashboard's tables take: focus moves and the sort keys. */
+const DASH_KEYS: ReadonlySet<Action> = new Set([Action.NextTable, Action.PrevTable, Action.SortNext, Action.SortPrev, Action.SortDir]);
+
 const sortColumns = (kind: Exclude<PerfList["kind"], "dashboard" | "checks">): readonly Column<never>[] => ({ workspace: WORKSPACE_COLUMNS, repo: REPO_COLUMNS, commands: COMMAND_COLUMNS, denials: DENIAL_COLUMNS, reviewers: REVIEWER_COLUMNS, "review runs": RUN_COLUMNS, procs: PROC_COLUMNS })[kind];
 
 /** The columns `s` steps through in a list view; none for a view that has no presets. */
@@ -486,7 +489,7 @@ export async function perfPane() {
         checks.setWindow(WINDOWS[windowAt]!.label, WINDOWS[windowAt]!.ms);
         list = rows();
       } else if (checksModeOf(view) !== undefined) checks.key(input.key);
-      else if (view === "dashboard" && (action === Action.NextTable || action === Action.PrevTable || action === Action.SortNext || action === Action.SortPrev || action === Action.SortDir)) dashKey(action);
+      else if (view === "dashboard" && action !== undefined && DASH_KEYS.has(action)) dashKey(action);
       else if (view === "dashboard" && (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom)) {
         // Bottom overshoots on purpose: the draw clamps the scroll to the last line
         scroll = action === Action.Down ? scroll + 1 : action === Action.Up ? scroll - 1 : action === Action.Top ? 0 : Number.MAX_SAFE_INTEGER;

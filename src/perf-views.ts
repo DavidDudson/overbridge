@@ -101,6 +101,7 @@ const RECLAIM_COLUMNS: readonly Column<ReclaimRow>[] = [
 ];
 
 const PR_COLUMNS: readonly Column<PrRow>[] = [
+  // the number is zero-padded so #12 sorts after #2 as text
   { id: "pr", label: "pr", kind: ColumnKind.String, value: (p) => `${p.repo}#${String(p.number).padStart(6, "0")}` },
   { id: "state", label: "state", kind: ColumnKind.String, value: (p) => p.state },
   { id: "workspace", label: "workspace", kind: ColumnKind.String, value: (p) => p.ws },
@@ -136,7 +137,6 @@ export interface DashboardView {
   tables: DashTable[];
 }
 
-/** The dashboard as plain lines (colour aside): totals, where Claude's time went, then the top tools, Bash classes, checks, skills and slowest commands. */
 /** Extras the dashboard shows beyond the summary: PRs, cycles, queue pressure and idle claims. */
 export interface DashboardExtra {
   prs?: readonly PrRow[];
@@ -154,6 +154,7 @@ export interface DashboardExtra {
   focus?: string;
 }
 
+/** The dashboard as plain lines (colour aside): totals, where Claude's time went, then the top tools, Bash classes, checks, skills and slowest commands. */
 export const dashboardLines = (s: Summary, workspaces: number, commands: readonly CommandRow[], extra: DashboardExtra = {}): string[] => dashboardView(s, workspaces, commands, extra).lines;
 
 /** `dashboardLines` with the sortable tables in it: each is sorted by `extra.sorts`, and `extra.focus` marks one. */
@@ -163,16 +164,23 @@ export function dashboardView(s: Summary, workspaces: number, commands: readonly
   const lines: string[] = [];
   const tables: DashTable[] = [];
 
-  /** Start a sortable table: its title (marked when focused, with the sort in force) and its rows in that sort. */
-  const open = <T>(id: string, title: string, columns: readonly Column<T>[], rows: readonly T[]) => {
+  /**
+   * Start a sortable table: its title (marked when focused, with the sort in force) and the first `limit` of `rows` in that
+   * sort. `rows` are in the table's default order and all of them take part in the sort, so another column shows its own
+   * extremes and not a reordering of the default top. An empty table is not focusable.
+   */
+  const open = <T>(id: string, title: string, columns: readonly Column<T>[], rows: readonly T[], limit = rows.length) => {
     const state = extra.sorts?.get(id);
     const by = sortTitle(state, columns);
 
-    tables.push({ id, line: lines.length, columns });
+    if (rows.length) tables.push({ id, line: lines.length, columns });
     lines.push(section(`${extra.focus === id ? "▸ " : ""}${title}${by ? ` · ${by}` : ""}`));
 
-    return { rows: sortRows(rows, columns, state), state };
+    return { rows: sortRows(rows, columns, state).slice(0, limit), state };
   };
+
+  /** The header-cell marker for a table's sort. */
+  const markHeader = (state: SortState | undefined) => (label: string, padded: string, id: string) => markCell(padded, label, state, id);
 
   // a window can hold only waiting, such as a PR in review, which still shows as stage time
   if (s.turns === 0 && s.sessions === 0 && s.toolMs === 0 && checks.count === 0 && commands.length === 0 && !extra.stages?.length && !extra.reclaims?.length && !extra.denials?.length) {
@@ -207,20 +215,20 @@ export function dashboardView(s: Summary, workspaces: number, commands: readonly
     lines.push(...more);
   }
 
-  const skillTokens = topSkillTokens(s).slice(0, 8);
+  const skillTokens = topSkillTokens(s);
 
   if (skillTokens.length) {
     lines.push("");
 
-    for (const [name, k] of open("skill tokens", "Top skills by tokens", SKILL_TOKEN_COLUMNS, skillTokens).rows) lines.push(`  ${name.slice(0, 28).padEnd(28)} ${String(k.turns).padStart(4)} turns ${formatTokens(k.tokens).padStart(7)} tokens ${k.priced ? formatUsd(k.usd).padStart(8) : "     n/a"}`);
+    for (const [name, k] of open("skill tokens", "Top skills by tokens", SKILL_TOKEN_COLUMNS, skillTokens, 8).rows) lines.push(`  ${name.slice(0, 28).padEnd(28)} ${String(k.turns).padStart(4)} turns ${formatTokens(k.tokens).padStart(7)} tokens ${k.priced ? formatUsd(k.usd).padStart(8) : "     n/a"}`);
   }
 
   const tools = byMs(s.tools);
   const toolTotal = tools.reduce((n, [, t]) => n + t.ms, 0);
 
   lines.push("");
-  const toolTable = open("tools", "Time in each tool", TALLY_COLUMNS, tools.slice(0, 10));
-  const m = (label: string, padded: string, id: string) => markCell(padded, label, toolTable.state, id);
+  const toolTable = open("tools", "Time in each tool", TALLY_COLUMNS, tools, 10);
+  const m = markHeader(toolTable.state);
 
   if (!tools.length) lines.push(dim("  none yet"));
   else lines.push(dim(`  ${m("tool", "tool".padEnd(18), "name")} ${m("calls", "calls".padStart(6), "calls")} ${m("time", "time".padStart(8), "time")} ${m("share", "share".padStart(6), "share")} ${m("mean", "mean".padStart(8), "mean")}`));
@@ -241,7 +249,7 @@ export function dashboardView(s: Summary, workspaces: number, commands: readonly
   if (groups.length) {
     lines.push("");
 
-    for (const [name, g] of open("checks", "Checks", CHECK_COLUMNS, groups.slice(0, 6)).rows) lines.push(`${tallyRow(name, 18, g, checks.ms)}${g.failed ? colorize(`  ${g.failed} failed`, "red") : ""}${g.queuedMs > 0 ? dim(`  queued ${duration(g.queuedMs)}`) : ""}`);
+    for (const [name, g] of open("checks", "Checks", CHECK_COLUMNS, groups, 6).rows) lines.push(`${tallyRow(name, 18, g, checks.ms)}${g.failed ? colorize(`  ${g.failed} failed`, "red") : ""}${g.queuedMs > 0 ? dim(`  queued ${duration(g.queuedMs)}`) : ""}`);
   }
 
   const skills = byMs(s.skills);
@@ -249,13 +257,13 @@ export function dashboardView(s: Summary, workspaces: number, commands: readonly
   if (skills.length) {
     lines.push("");
 
-    for (const [name, t] of open("skills", "Skills", SKILL_COLUMNS, skills.sort(([, a], [, b]) => b.count - a.count).slice(0, 8)).rows) lines.push(`  ${name.slice(0, 32).padEnd(32)} ${String(t.count).padStart(4)}×`);
+    for (const [name, t] of open("skills", "Skills", SKILL_COLUMNS, skills.sort(([, a], [, b]) => b.count - a.count), 8).rows) lines.push(`  ${name.slice(0, 32).padEnd(32)} ${String(t.count).padStart(4)}×`);
   }
 
   if (extra.stages?.length) {
     lines.push("");
     const stageTable = open("stages", "Time per stage", STAGE_COLUMNS, extra.stages);
-    const sm = (label: string, padded: string, id: string) => markCell(padded, label, stageTable.state, id);
+    const sm = markHeader(stageTable.state);
 
     lines.push(dim(`  ${sm("stage", "stage".padEnd(13), "stage")} ${sm("in", "in".padStart(4), "in")}      ${sm("wall", "wall".padStart(7), "wall")} ${"share".padStart(5)}  turns, turn time, tokens, cost, checks, waiting on others`));
 
@@ -267,25 +275,25 @@ export function dashboardView(s: Summary, workspaces: number, commands: readonly
   if (extra.reclaims?.length) {
     lines.push("");
 
-    for (const l of reclaimLines(open("reclaims", "Reclaimed (a workspace held most of the machine; its builds were stopped)", RECLAIM_COLUMNS, extra.reclaims.slice(0, 12)).rows)) lines.push(`  ${l}`);
+    for (const l of reclaimLines(open("reclaims", "Reclaimed (a workspace held most of the machine; its builds were stopped)", RECLAIM_COLUMNS, extra.reclaims, 12).rows)) lines.push(`  ${l}`);
   }
 
   if (extra.denials?.length) {
     lines.push("");
 
-    for (const l of denialTableLines(open("denials", "Tool denials (the denials view has every case)", DENIAL_COLUMNS, extra.denials.slice(0, 8)).rows)) lines.push(`  ${l}`);
+    for (const l of denialTableLines(open("denials", "Tool denials (the denials view has every case)", DENIAL_COLUMNS, extra.denials, 8).rows)) lines.push(`  ${l}`);
   }
 
   if (extra.prs?.length) {
     lines.push("");
 
-    for (const l of prLines(open("prs", "Pull requests", PR_COLUMNS, extra.prs.slice(0, 12)).rows)) lines.push(`  ${l}`);
+    for (const l of prLines(open("prs", "Pull requests", PR_COLUMNS, extra.prs, 12).rows)) lines.push(`  ${l}`);
   }
 
   if (extra.cycles?.length) {
     lines.push("");
 
-    for (const l of cycleLines(open("cycles", "Cycle time per item", CYCLE_COLUMNS, extra.cycles.slice(0, 12)).rows)) lines.push(`  ${l}`);
+    for (const l of cycleLines(open("cycles", "Cycle time per item", CYCLE_COLUMNS, extra.cycles, 12).rows)) lines.push(`  ${l}`);
   }
 
   const pressure = extra.pressure ? pressureLines(extra.pressure) : [];
@@ -300,13 +308,13 @@ export function dashboardView(s: Summary, workspaces: number, commands: readonly
   if (extra.idle?.length) {
     lines.push("");
 
-    for (const w of open("idle", `Idle claims (no turn in ${extra.idleDays ?? 7}+ days): icebox candidates`, IDLE_COLUMNS, extra.idle.slice(0, 12)).rows) lines.push(`  ${w.ws.slice(0, 28).padEnd(28)} idle ${w.idleDays}d${w.lastTurnAt === undefined ? " (never had a turn)" : ""}`);
+    for (const w of open("idle", `Idle claims (no turn in ${extra.idleDays ?? 7}+ days): icebox candidates`, IDLE_COLUMNS, extra.idle, 12).rows) lines.push(`  ${w.ws.slice(0, 28).padEnd(28)} idle ${w.idleDays}d${w.lastTurnAt === undefined ? " (never had a turn)" : ""}`);
   }
 
   if (commands.length) {
     lines.push("");
 
-    for (const c of open("commands", "Slowest commands (by worst run)", COMMAND_COLUMNS, [...commands].sort((a, b) => b.maxMs - a.maxMs).slice(0, 5)).rows) lines.push(`  ${c.label.slice(0, 28).padEnd(28)} ${c.source.padEnd(5)} ${c.cls.padEnd(9)} worst ${duration(c.maxMs).padStart(7)}  ${c.count}×`);
+    for (const c of open("commands", "Slowest commands (by worst run)", COMMAND_COLUMNS, [...commands].sort((a, b) => b.maxMs - a.maxMs), 5).rows) lines.push(`  ${c.label.slice(0, 28).padEnd(28)} ${c.source.padEnd(5)} ${c.cls.padEnd(9)} worst ${duration(c.maxMs).padStart(7)}  ${c.count}×`);
   }
 
   return { lines, tables };
