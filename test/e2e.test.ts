@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { estimateKey, estimatesFile } from "../src/check-estimate";
-import { HELD_ENV, readTickets, stopTicket } from "../src/check-queue";
+import { HELD_ENV, KILL_GRACE_ENV, readTickets, stopTicket } from "../src/check-queue";
 import { listMods } from "../src/mods";
 import { shellQuote } from "../src/util";
 
@@ -492,8 +492,8 @@ describe("check queue", () => {
   /** A shell wait that gives up after about 10 s, so a regression fails the test's own assertions instead of hanging it. */
   const waitIn = (condition: string) => `i=0; until ${condition}; do i=$((i+1)); [ $i -gt 200 ] && exit 1; sleep 0.05; done`;
 
-  const spawnCheck = (args: string[]) =>
-    Bun.spawn({ cmd: [process.execPath, CLI, "check", ...args], cwd: cq(), env: env(), stdout: "pipe", stderr: "pipe" });
+  const spawnCheck = (args: string[], extraEnv: Record<string, string> = {}) =>
+    Bun.spawn({ cmd: [process.execPath, CLI, "check", ...args], cwd: cq(), env: { ...env(), ...extraEnv }, stdout: "pipe", stderr: "pipe" });
 
   /** Tickets only: a holder rewrites its ticket through a `.tmp` file, so the directory briefly holds both. */
   const tickets = () => readdirSync(queue()).filter((name) => name.endsWith(".json"));
@@ -641,10 +641,10 @@ describe("check queue", () => {
   test("a killed check that ignores TERM keeps its ticket until KILL ends its group", async () => {
     config();
     const marker = join(tmp, "stubborn.started");
-    const run = spawnCheck(script("stubborn", `trap "" TERM; touch ${marker}; sleep 30`));
+    const run = spawnCheck(script("stubborn", `trap "" TERM; touch ${marker}; sleep 30`), { [KILL_GRACE_ENV]: "1000" });
     await waitFor(() => existsSync(marker) && readTickets(queue()).some((t) => t.runPid !== undefined));
     readTickets(queue()).forEach((t) => stopTicket(t, queue()));
-    await Bun.sleep(1_000);
+    await Bun.sleep(300);
     expect(tickets()).toHaveLength(1);
     expect(await run.exited).toBe(143);
     expect(tickets()).toEqual([]);
