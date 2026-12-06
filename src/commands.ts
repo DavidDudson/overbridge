@@ -26,6 +26,8 @@ import { orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchest
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
 import { runCheck, timeoutRefusal } from "./check-queue";
+import { graphBuild, readGraphFile, removeGraphFile } from "./graph-build";
+import { isHeavy } from "./heavy";
 import { refusalMessage, scopeRefusal } from "./check-scope";
 import { type ClaimContext, workspaceClass } from "./workspace-class";
 import { worklistFacts } from "./worklist-class";
@@ -851,7 +853,7 @@ export function shell(repo: string, cmd: string[], wsOpt?: string) {
  * `overbridge check [repo] -- <cmd>`: run `cmd` in the repo's dev shell through the shared check queue. The repo
  * defaults to the one the cwd is in, then to the workspace's only repo.
  */
-export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false): Promise<number> {
+export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string): Promise<number> {
   const ws = requireWs(wsOpt);
   const repos = Object.keys(getWorkspace(readState(), ws).repos);
   const here = repoOf(process.cwd());
@@ -875,6 +877,9 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   }
 
   const { config, inv } = inRepoShell(ws, repo, cmd, (repoConfig, cwd, dir) => withLocalBin(cmd, cwd, dir, repoConfig.checkQueue.binDirs));
+
+  if (stdoutFile) inv.stdout = stdoutFile;
+
   const command = cmd.map(shellQuote).join(" ");
   const scope = config.checkScope;
   const refusal = scope.mode === CheckScopeMode.Off ? undefined : scopeRefusal(cmd, scope.maxProjects, process.env);
@@ -896,6 +901,8 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   const settings = timeoutSeconds === undefined ? config.checkQueue : { ...config.checkQueue, timeoutSeconds };
   const cls = workspaceClass(claimContexts(ws, repo, config), worklistFacts);
   const who: Parameters<typeof runCheck>[1] = { ws, repo, command };
+
+  if (isHeavy(cmd)) who.heavy = true;
 
   if (cls) {
     who.priority = cls.name;
@@ -924,6 +931,27 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   if (tree !== undefined && shouldRecord(code, tree, worktreeTree(worktree))) recordPass(meta, repo, command, tree, Date.now(), passDir);
 
   return code;
+}
+
+/** What `overbridge check --graph-build` takes besides the target. */
+export interface GraphBuildArgs {
+  target: string;
+  projects?: string[] | undefined;
+  only?: boolean | undefined;
+  affected?: boolean | undefined;
+  base?: string | undefined;
+}
+
+/** `overbridge check [repo] --graph-build <target>`: each project's target as its own check, dependencies first, stopping at the first failure. */
+export async function checkGraphBuild(repoArg: string | undefined, args: GraphBuildArgs, wsOpt?: string, timeoutSeconds?: number, force = false): Promise<number> {
+  const ws = requireWs(wsOpt);
+  const graphFile = join(ensureWsTmp(ws), `nx-graph-${process.pid}.json`);
+
+  return graphBuild(
+    { target: args.target, projects: args.projects, only: args.only, affected: args.affected, base: args.base, graphFile, affectedFile: `${graphFile}.affected` },
+    // a step that prints to a file is always run: a pass on this tree would leave the file empty
+    { step: (cmd, stdout) => check(repoArg, cmd, wsOpt, timeoutSeconds, force || stdout !== undefined, stdout), read: readGraphFile, remove: removeGraphFile, log },
+  );
 }
 
 const READS_A_REF = /\borigin\/|--(?:changed|base|since|related)\b|=origin\b/;

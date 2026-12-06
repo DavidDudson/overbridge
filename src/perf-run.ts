@@ -183,7 +183,7 @@ export async function perfPane() {
   let expanded = new Set<string>();
   const checks = createChecksController();
 
-  const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure(), stages: [] };
+  const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure(), stages: [], reclaims: [] };
 
   const rows = (): PerfList => {
     if (view === "dashboard") return { kind: "dashboard", rows: [] };
@@ -236,7 +236,7 @@ export async function perfPane() {
 
     if (list.kind === "dashboard") {
       const w = window();
-      const lines = dashboardLines(w.dashboard, w.workspaces.length, w.commands, { prs: w.prs, cycles: w.cycles, pressure: w.pressure, idle: views.idle, idleDays: views.idleDays, stages: w.stages });
+      const lines = dashboardLines(w.dashboard, w.workspaces.length, w.commands, { prs: w.prs, cycles: w.cycles, pressure: w.pressure, idle: views.idle, idleDays: views.idleDays, stages: w.stages, reclaims: w.reclaims });
       scroll = Math.max(0, Math.min(scroll, dashboardMaxOffset(lines.length, height)));
       painter.paint(frame(renderDashboard(lines, scroll, height, width, label, notice), height, width));
 

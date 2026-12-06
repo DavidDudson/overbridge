@@ -8,6 +8,7 @@ import { configCheck, configGet } from "../src/commands";
 import { repoOf } from "../src/paths";
 import {
   checkClassNames,
+  defaultReclaimConfig,
   defaultReviewEnvConfig,
   defaultWatchConfig,
   getConfigValue,
@@ -74,9 +75,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig() });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig() });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -102,6 +103,7 @@ describe("loadRootLayers", () => {
       perf: { idleDays: 7, liveExport: true },
       watch: defaultWatchConfig(),
       reviewEnv: defaultReviewEnvConfig(),
+      reclaim: defaultReclaimConfig(),
     });
   });
 
@@ -146,6 +148,18 @@ describe("loadRootLayers", () => {
     expect(thrown(() => loadRootLayers())).toContain("agent-launch.claude.env.OVERBRIDGE_ROOT: OVERBRIDGE_* variables are set by overbridge");
     writeRoot("agent-launch:\n  claude:\n    args: --chrome\n");
     expect(thrown(() => loadRootLayers())).toContain("agent-launch.claude.args: expected a list of strings");
+  });
+
+  test("reclaim defaults, overrides and bad values", () => {
+    expect(loadRootLayers().reclaim).toEqual({ enabled: true, cpuPercent: 80, memoryPercent: 80, samples: 3, graceSeconds: 5 });
+    writeRoot("reclaim:\n  cpu-percent: 60\n  memory-percent: 90\n  samples: 5\n  grace-seconds: 2\n");
+    expect(loadRootLayers().reclaim).toEqual({ enabled: true, cpuPercent: 60, memoryPercent: 90, samples: 5, graceSeconds: 2 });
+    writeRoot("reclaim: false\n");
+    expect(loadRootLayers().reclaim.enabled).toBe(false);
+    writeRoot("reclaim:\n  cpu-percent: 150\n");
+    expect(thrown(() => loadRootLayers())).toContain("reclaim.cpu-percent");
+    writeRoot("reclaim:\n  cpus: 1\n");
+    expect(thrown(() => loadRootLayers())).toContain("reclaim.cpus: unknown key");
   });
 
   test("reap is on unless set to false", () => {

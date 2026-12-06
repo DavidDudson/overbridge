@@ -121,6 +121,23 @@
       "description": "Whether `overbridge reap` (every minute from the server, and from `overbridge up`) ends stray sessions and kills the processes of workspaces with no state entry and no folder. false stops it; `overbridge reap --dry-run` still reports. Default: true. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "boolean"
     },
+    "reclaim": {
+      "description": "The server force-stops the build and test processes (nx, ng, ngc, tsc, bundlers, test runners) of a workspace that alone holds more than cpu-percent of the machine's CPU or memory-percent of its memory for samples passes in a row (one pass every 20 seconds), then tells its agent to use CI or ask the user. It never touches the agent, overbridge, the multiplexer, an orchestration tab or the server. false turns it off. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "oneOf": [
+        { "type": "boolean", "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "description": "false turns the reclaimer off. Default true.", "type": "boolean" },
+            "cpu-percent": { "description": "Share of the machine's CPU (all cores = 100) one workspace may hold. Default 80.", "type": "integer", "minimum": 1, "maximum": 100 },
+            "memory-percent": { "description": "Share of the machine's memory one workspace may hold. Default 80.", "type": "integer", "minimum": 1, "maximum": 100 },
+            "samples": { "description": "Passes in a row over a limit before anything is stopped. Default 3.", "type": "integer", "minimum": 1 },
+            "grace-seconds": { "description": "Seconds between TERM and KILL. Default 5.", "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
     "agent-gate": {
       "description": "Paces subagents (Claude's Agent tool) across every workspace, so a mob review in each one does not start a dozen at once: a new subagent waits while max-running run or the CPU is over max-cpu-percent busy, and is refused after wait-seconds. One always starts on an idle machine. false lets every subagent start at once. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "oneOf": [

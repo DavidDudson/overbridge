@@ -18,6 +18,7 @@ import { readState } from "./state";
 import { claimSweep } from "./sweep-trigger";
 import { PRIORITY_PASS_MS, startPriorityPass } from "./cpu-priority-run";
 import { REAP_PASS_MS, startReapPass } from "./reap";
+import { RECLAIM_PASS_MS, startReclaimPass } from "./reclaim-run";
 import { startUsagePass } from "./usage-sample";
 import { USAGE_PASS_MS } from "./usage-file";
 import { type PrefetchedPrs, type PrView, readTopCache, type TopCache } from "./top";
@@ -811,6 +812,23 @@ export async function serve(): Promise<void> {
         priorityPassRunning = false;
       });
   }, PRIORITY_PASS_MS);
+
+  // a workspace that holds most of the machine for a minute loses its build and test processes; one pass at a time, like the priority pass
+  let reclaimPassRunning = false;
+  setInterval(() => {
+    if (exiting || reclaimPassRunning) return;
+    reclaimPassRunning = true;
+    startReclaimPass()
+      .then((code) => {
+        if (code !== 0) {
+          log(`reclaim pass exited ${code}; run \`overbridge reclaim apply --dry-run\` to see why`);
+        }
+      })
+      .catch((e: Error) => log(`reclaim pass failed to start: ${e.message}`))
+      .finally(() => {
+        reclaimPassRunning = false;
+      });
+  }, RECLAIM_PASS_MS);
 
   // stray sessions and the daemons of removed workspaces keep running unseen; one pass at a time, like the priority pass
   let reapPassRunning = false;

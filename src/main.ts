@@ -150,6 +150,9 @@ Workspaces
   overbridge shell <repo> [--ws name] -- <cmd>  run a command in the repo's dev shell (its shell key in
                                         overbridge.yml); as it is when the repo has none
   overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>
+  overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]
+                                        one nx run <project>:<target> per project as its own check, in project-graph
+                                        order (dependencies first), stopping at the first failure
                                         run a heavy command (lint, typecheck, test, build) in the repo's
                                         dev shell, queued across workspaces, several at once while the load allows;
                                         killed on timeout or when it stops using CPU (check-queue in overbridge.yml)
@@ -185,6 +188,11 @@ Workspaces
   overbridge priority [apply] [--json]          each workspace's CPU priority (class, nice, Darwin background,
                                         processes still at an old nice); apply runs a pass now (the server
                                         runs one every 20 s)
+  overbridge reclaim [apply [--dry-run]] [--json]
+                                        passes in a row each workspace has been over reclaim.cpu-percent or
+                                        memory-percent; apply runs a pass now, which force-stops the build and test
+                                        processes of a workspace that held most of the machine (the server runs
+                                        one every 20 s) and tells its agent to use CI instead
   overbridge agent-gate                 PreToolUse hook on Claude's Agent tool: waits while agent-gate.max-running
                                         subagents run or the CPU is busy, refuses after agent-gate.wait-seconds
   overbridge usage [--json]             CPU, memory and processes per workspace, orchestration tab, session
@@ -584,6 +592,12 @@ async function main(argv: string[]): Promise<number> {
       return reapCommand(rest);
     }
 
+    case "reclaim": {
+      const { reclaimCommand } = await import("./reclaim-run");
+
+      return reclaimCommand(rest);
+    }
+
     case "priority": {
       const { priorityCommand } = await import("./cpu-priority-run");
       priorityCommand(rest);
@@ -972,15 +986,33 @@ async function main(argv: string[]): Promise<number> {
     case "check": {
       // everything after `--` belongs to the child: never parse its flags
       const cut = rest.indexOf("--");
-      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>...";
-      const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), { ...ws, "timeout-seconds": { type: "string" }, force: { type: "boolean" } });
+      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]";
 
-      if (positionals.length > 1 || cut < 0 || cut === rest.length - 1) throw new OverbridgeError(usage);
+      const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), {
+        ...ws,
+        "timeout-seconds": { type: "string" },
+        force: { type: "boolean" },
+        "graph-build": { type: "string" },
+        projects: { type: "string", short: "p" },
+        only: { type: "boolean" },
+        affected: { type: "boolean" },
+        base: { type: "string" },
+      });
+
+      const graphTarget = values["graph-build"];
+
+      if (positionals.length > 1 || (graphTarget === undefined && (cut < 0 || cut === rest.length - 1)) || (graphTarget !== undefined && cut >= 0)) throw new OverbridgeError(usage);
       const timeout = values["timeout-seconds"];
       const timeoutSeconds = timeout === undefined ? undefined : Number(timeout);
 
       if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1))
         throw new OverbridgeError(`--timeout-seconds expects a whole number of seconds above 0 (got '${timeout}')\n${usage}`);
+
+      if (graphTarget !== undefined) {
+        const projects = values.projects?.split(",").map((s) => s.trim()).filter(Boolean);
+
+        return cmd.checkGraphBuild(positionals[0], { target: graphTarget, projects, only: values.only, affected: values.affected, base: values.base }, values.ws, timeoutSeconds, !!values.force);
+      }
 
       return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force);
     }

@@ -11,6 +11,8 @@ export interface ShellInvocation {
   cwd: string;
   /** Overlaid on the caller's env. */
   env: Record<string, string>;
+  /** A file the command's stdout goes to, in place of this process's own. */
+  stdout?: string;
 }
 
 export type Env = Record<string, string>;
