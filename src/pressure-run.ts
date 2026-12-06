@@ -11,6 +11,15 @@ import { loadRootLayers, type ReclaimConfig } from "./project-config";
 import { programOf } from "./reclaim";
 import { typeInto } from "./send";
 import { readTopCache } from "./top";
+import { isAdmin } from "./admin";
+import { AT_REST, readAgentState } from "./agent-state";
+import { CleanupCause } from "./cleanup-log";
+import { beginRemoval, Landing } from "./remove";
+import { defaultMux } from "./mux";
+import { icebox, thaw, unsavedRepos } from "./icebox";
+import { isOrchestrationTab } from "./orchestration";
+import { IceboxReason, iceboxReason, isIceboxed, isRemoving, readState } from "./state";
+import { errorMessage } from "./util";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -32,6 +41,16 @@ export interface PressureDeps {
   watchdog: (pids: number[], seconds: number) => void;
   record: (ws: string, r: ReclaimRecord) => void;
   tell: (ws: string, text: string) => boolean;
+  /** Whether `ws` may be paused now: an agent workspace that is not iceboxed or going, with nothing unsaved. Unset: the loop never pauses. */
+  pausable?: (ws: string) => boolean;
+  /** Pause `ws` (stop its checks and apps, write a handoff saying `note`, close its tab, ice it as paused); resolves "" once paused, else the refusal. */
+  pause?: (ws: string, note: string) => Promise<string | undefined>;
+  /** Whether `ws`'s agent is at rest; such a workspace is paused first. */
+  idle?: (ws: string) => boolean;
+  /** Remove a paused idle `ws` that stayed paused too long; resolves a refusal, or undefined once under way. */
+  remove?: (ws: string) => string | undefined;
+  /** Thaw `ws` if it is still paused (a workspace thawed or frozen by hand since is left alone). */
+  unpause?: (ws: string) => void;
   log: (line: string) => void;
   now: () => number;
 }
@@ -57,6 +76,7 @@ export async function pressurePass(deps: PressureDeps, forceDry = false): Promis
     const before = deps.readState();
 
     for (const s of before.asleep) s.pids.forEach((pid) => deps.kill(pid, "SIGCONT"));
+    for (const p of before.paused) deps.unpause?.(p.ws);
 
     if (!reclaim.enabled || !c.enabled) {
       deps.writeState(emptyPressureState());
@@ -64,7 +84,7 @@ export async function pressurePass(deps: PressureDeps, forceDry = false): Promis
       return undefined;
     }
 
-    deps.writeState({ ...before, asleep: [], deprioritised: [] });
+    deps.writeState({ ...before, asleep: [], paused: [], deprioritised: [] });
   }
 
   const state = deps.readState();
@@ -85,7 +105,7 @@ export async function pressurePass(deps: PressureDeps, forceDry = false): Promis
 
   const classes = deps.classes();
   const machine = deps.machine();
-  const plan = planPressure({ sample, state: live, groups: snapshot.groups, machine, classRank: classes.rank, classCount: classes.count, config: c, now: deps.now() });
+  const plan = planPressure({ sample, state: live, groups: snapshot.groups, machine, classRank: classes.rank, classCount: classes.count, config: c, now: deps.now(), pausable: deps.pausable, idle: deps.idle });
   const note: PressureNote = { machine: machineLine(sample), reasons: plan.assessment.reasons, sleepMaxSeconds: c.sleepMaxSeconds };
 
   // a dry run records what it would do and keeps nothing asleep
@@ -93,6 +113,7 @@ export async function pressurePass(deps: PressureDeps, forceDry = false): Promis
 
   if (dryRun) {
     kept.asleep = [];
+    kept.paused = [];
     kept.deprioritised = [];
   }
 
@@ -122,6 +143,22 @@ async function apply(deps: PressureDeps, action: PressureAction, note: PressureN
     return;
   }
 
+  if (action.type === "unpause") {
+    deps.unpause?.(action.paused.ws);
+    deps.record(action.paused.ws, { ...base, procs: 0, killed: [], told: false, action: "unpause", command: "paused workspace", sleptMs: deps.now() - action.paused.since });
+    deps.log(`unpaused ${action.paused.ws} (${action.why})`);
+
+    return;
+  }
+
+  if (action.type === "remove") {
+    const refusal = deps.remove?.(action.paused.ws) ?? "removing is not available";
+    deps.record(action.paused.ws, { ...base, procs: 0, killed: [], told: false, action: "remove", command: "paused idle workspace", sleptMs: deps.now() - action.paused.since });
+    deps.log(refusal ? `kept paused ${action.paused.ws}: ${refusal}` : `removing ${action.paused.ws}: idle and paused too long`);
+
+    return;
+  }
+
   const v = action.victim;
   const record = (told: boolean) => deps.record(v.ws, { ...base, procs: v.pids.length, killed: [programOf(v.label) ?? "unknown"], told, action: action.type, command: v.label });
 
@@ -129,6 +166,24 @@ async function apply(deps: PressureDeps, action: PressureAction, note: PressureN
     deps.renice(MAX_NICE, v.pids);
     record(false);
     deps.log(`deprioritised ${v.ws}: ${v.label.slice(0, 80)} (${note.machine})`);
+
+    return;
+  }
+
+  if (action.type === "pause") {
+    const refusal = (await deps.pause?.(v.ws, pressureMessage(action, note))) ?? "pausing is not available";
+
+    if (refusal !== "") {
+      // not paused after all: forget it, so the next pass can climb to a stop
+      const now = deps.readState();
+      deps.writeState({ ...now, paused: now.paused.filter((p) => p.ws !== v.ws), actedAt: 0 });
+      deps.log(`could not pause ${v.ws}: ${refusal}`);
+
+      return;
+    }
+
+    record(false);
+    deps.log(`paused ${v.ws}: ${v.label.slice(0, 80)} (${note.machine})`);
 
     return;
   }
@@ -185,6 +240,51 @@ export const defaultPressureDeps = (sample: () => UsageSnapshot | undefined): Pr
       historyStore().append(ws, record);
     } catch {
       // history is best effort
+    }
+  },
+  pausable: (ws) => {
+    const w = readState().workspaces[ws];
+
+    return w !== undefined && !isOrchestrationTab(ws) && !w.review && !isAdmin(w) && !isIceboxed(w) && !isRemoving(w) && unsavedRepos(ws).length === 0;
+  },
+  pause: async (ws, note) => {
+    try {
+      // icebox closes the tab only from inside the session; without it the agent would keep running under a paused mark
+      if (!defaultMux().inSession()) return "no multiplexer session to close the tab in";
+
+      await icebox(ws, { reason: IceboxReason.Paused, next: note });
+
+      return "";
+    } catch (e) {
+      return errorMessage(e);
+    }
+  },
+  idle: (ws) => {
+    const s = readAgentState(ws);
+
+    return s !== undefined && AT_REST.has(s);
+  },
+  remove: (ws) => {
+    const i = readState().workspaces[ws]?.iceboxed;
+
+    if (!i || iceboxReason(i) !== IceboxReason.Paused) return "no longer paused";
+
+    // a paused workspace is clean by construction; work done since a manual thaw and re-freeze is checked again
+    return unsavedRepos(ws).length ? "holds unsaved work" : beginRemoval(ws, { landing: Landing.IfFocused, cause: CleanupCause.Paused });
+  },
+  unpause: (ws) => {
+    const i = readState().workspaces[ws]?.iceboxed;
+
+    if (!i || iceboxReason(i) !== IceboxReason.Paused) return;
+
+    try {
+      thaw(ws, { prompt: "The machine is calm again: you were paused because it was overloaded. Carry on, but push and use overbridge pr-checks rather than starting heavy local work at once." });
+    } catch (e) {
+      try {
+        appendFileSync(pressureLogPath(), `${new Date().toISOString()} could not thaw ${ws}: ${errorMessage(e)}\n`);
+      } catch {
+        // the log is best effort
+      }
     }
   },
   tell: (ws, text) => {

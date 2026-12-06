@@ -37,6 +37,7 @@ import { worklistFacts } from "./worklist-class";
 import { trustFolder, untrustFolder } from "./claude-trust";
 import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
+import { iceboxLabel } from "./block";
 import { agentOf, type Claim, claimOwner, type ReboundFrom, getWorkspace, isIceboxed, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
@@ -498,6 +499,8 @@ type StatusRow = {
   head: string;
   dirty: boolean;
   iceboxed: boolean;
+  /** Why it is iceboxed (`frozen`, `blocked on …`, `paused`); unset when it is not. */
+  reason: string | undefined;
   stack: Stack | undefined;
   reboundFrom: ReboundFrom | undefined;
 };
@@ -510,10 +513,12 @@ export function status(all: boolean, json: boolean) {
   const rows = names.flatMap((ws): StatusRow[] => {
     const repos = Object.entries(getWorkspace(s, ws).repos);
     const iceboxed = isIceboxed(getWorkspace(s, ws));
+    const frozen = getWorkspace(s, ws).iceboxed;
+    const reason = frozen ? iceboxLabel(frozen) : undefined;
     const agent = agentOf(getWorkspace(s, ws));
 
     if (!repos.length)
-      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, stack: undefined, reboundFrom: undefined }];
+      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, reason, stack: undefined, reboundFrom: undefined }];
 
     return repos.map(([repo, c]) => {
       const wt = worktreePath(ws, repo);
@@ -521,7 +526,7 @@ export function status(all: boolean, json: boolean) {
       const stacks = displayStacks(repo);
       const stack = stackOf(stacks, head) ?? stackOf(stacks, c.branch);
 
-      return { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: git.isDirty(wt), iceboxed, stack, reboundFrom: c.reboundFrom };
+      return { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: git.isDirty(wt), iceboxed, reason, stack, reboundFrom: c.reboundFrom };
     });
   });
 
@@ -544,7 +549,7 @@ export function status(all: boolean, json: boolean) {
       r.pr ? `#${r.pr}` : "",
       r.head === r.branch ? "" : r.head,
       stackCell(r),
-      [r.agent === AgentKind.Claude ? "" : r.agent, r.iceboxed ? "iceboxed" : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
+      [r.agent === AgentKind.Claude ? "" : r.agent, r.reason ?? "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
     ]),
   );
 }

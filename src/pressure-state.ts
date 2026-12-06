@@ -20,6 +20,15 @@ export interface Sleeper {
   since: number;
 }
 
+/** A workspace the loop paused (iceboxed with reason `paused`); only these are thawed when the machine is calm. */
+export interface Paused {
+  ws: string;
+  /** Epoch ms it was paused. */
+  since: number;
+  /** It was paused for being idle, not for a heavy tree: it is removed after `pause-die-seconds` and has no `sleep-max-seconds` cap. */
+  idle?: boolean;
+}
+
 export interface PressureState {
   at: number;
   /** Passes in a row over a limit, and passes in a row calm. */
@@ -32,13 +41,14 @@ export interface PressureState {
   /** Workspaces whose build trees were reniced in this episode, so each is niced once. */
   deprioritised: string[];
   asleep: Sleeper[];
+  paused: Paused[];
   /** The read the next sample's rates are measured against. */
   prev?: MachineRaw | undefined;
   last?: MachineSample | undefined;
   reasons: string[];
 }
 
-export const emptyPressureState = (): PressureState => ({ at: 0, hot: 0, clear: 0, level: 0, actedAt: 0, deprioritised: [], asleep: [], reasons: [] });
+export const emptyPressureState = (): PressureState => ({ at: 0, hot: 0, clear: 0, level: 0, actedAt: 0, deprioritised: [], asleep: [], paused: [], reasons: [] });
 
 export const pressureStatePath = () => join(metaDir(), "pressure.json");
 
@@ -85,6 +95,7 @@ export function parsePressureState(raw: Json): PressureState {
     actedAt: num(raw.actedAt),
     deprioritised: strings(raw.deprioritised),
     asleep: Array.isArray(raw.asleep) ? raw.asleep.flatMap(parseSleeper) : [],
+    paused: Array.isArray(raw.paused) ? raw.paused.flatMap((v): Paused[] => (isRecord(v) && isString(v.ws) ? [{ ws: v.ws, since: num(v.since), ...(v.idle === true ? { idle: true } : {}) }] : [])) : [],
     prev: parseRaw(raw.prev),
     last: parseSample(raw.last),
     reasons: strings(raw.reasons),

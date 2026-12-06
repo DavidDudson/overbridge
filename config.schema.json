@@ -174,6 +174,8 @@
                     "clear-samples": { "description": "Calm passes in a row before one sleeper resumes. Default 4.", "type": "integer", "minimum": 1 },
                     "cooldown-seconds": { "description": "Seconds between two steps of the ladder. Default 60.", "type": "integer", "minimum": 1 },
                     "sleep-max-seconds": { "description": "The longest a tree stays stopped. Default 600.", "type": "integer", "minimum": 1 },
+                    "pause": { "description": "Before stopping a tree, pause the whole workspace (checks and apps stopped, handoff written, tab closed, iceboxed as paused) when it holds no unsaved work; it thaws when the machine is calm. Default true.", "type": "boolean" },
+                    "pause-die-seconds": { "description": "An idle workspace the loop paused is removed (it holds nothing unsaved) after staying paused this long, unless the machine calmed first; 0 never removes. Default 3600.", "type": "integer", "minimum": 0 },
                     "min-share": { "description": "A tree under this percent of the machine's CPU and memory is never a victim. Default 3.", "type": "integer", "minimum": 1, "maximum": 100 },
                     "protect": { "description": "Workspace names and program names that are never touched, besides the highest priority class.", "type": "array", "items": { "type": "string", "minLength": 1 } }
                   }

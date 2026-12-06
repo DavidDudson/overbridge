@@ -1,4 +1,5 @@
 import { Action, Keyset, legendOf } from "./keys";
+import { iceboxLabel } from "./block";
 import { isIceboxed, type State } from "./state";
 import { age } from "./pr-rows";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse } from "./term";
@@ -13,6 +14,8 @@ export interface FrozenRow {
   claims: string[];
   /** Whether `icebox --drop-worktree` gave back its worktrees. */
   dropped: boolean;
+  /** Why it is frozen: `frozen`, `paused`, or what it waits on (`overbridge block`, or that its blocker went without merging). */
+  why: string;
 }
 
 /** The iceboxed workspaces of `state`, oldest first; a record that cannot be read shows as `unreadable record`. */
@@ -27,9 +30,9 @@ export function frozenRows(state: State): FrozenRow[] {
         const claims = Object.entries(w.repos ?? {}).map(([repo, c]) => `${repo}:${c.branch ?? "?"}${c.pr ? ` #${c.pr}` : ""}`);
 
         // a hand-edited `since` may not be a string, and the sort below must never throw
-        return [{ ws, since: String(w.iceboxed.since ?? ""), claims, dropped: (w.iceboxed.dropped?.length ?? 0) > 0 }];
+        return [{ ws, since: String(w.iceboxed.since ?? ""), claims, dropped: (w.iceboxed.dropped?.length ?? 0) > 0, why: iceboxLabel(w.iceboxed) }];
       } catch {
-        return [{ ws, since: "", claims: ["unreadable record"], dropped: false }];
+        return [{ ws, since: "", claims: ["unreadable record"], dropped: false, why: "frozen" }];
       }
     })
     .toSorted((a, b) => a.since.localeCompare(b.since) || naturalSort(a.ws, b.ws));
@@ -61,7 +64,7 @@ export function renderFrozen(rows: readonly FrozenRow[], { selected, offset, hei
   const visible = rows.slice(offset, offset + body);
 
   const lines = visible.map((r, i) => {
-    const text = fit(`${cell(r.ws.slice(0, WS_COLUMNS), WS_COLUMNS)} ${cell(age(r.since, now), AGE_COLUMNS)} ${r.claims.join("  ")}${r.dropped ? "  · dropped" : ""}`, inner);
+    const text = fit(`${cell(r.ws.slice(0, WS_COLUMNS), WS_COLUMNS)} ${cell(age(r.since, now), AGE_COLUMNS)} ${r.claims.join("  ")}${r.dropped ? "  · dropped" : ""}  · ${r.why}`, inner);
 
     return boxRow(offset + i === selected ? inverse(text) : text);
   });

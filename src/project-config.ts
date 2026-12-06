@@ -1378,7 +1378,7 @@ function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
 }
 
 const RECLAIM_KEYS = ["enabled", "cpu-percent", "memory-percent", "samples", "grace-seconds", "machine"];
-const MACHINE_KEYS = ["enabled", "dry-run", "cpu-limit", "memory-percent", "memory-critical", "swap-rate", "psi-memory", "psi-cpu", "samples", "clear-samples", "cooldown-seconds", "sleep-max-seconds", "min-share", "protect"];
+const MACHINE_KEYS = ["enabled", "dry-run", "cpu-limit", "memory-percent", "memory-critical", "swap-rate", "psi-memory", "psi-cpu", "samples", "clear-samples", "cooldown-seconds", "sleep-max-seconds", "pause", "pause-die-seconds", "min-share", "protect"];
 
 /**
  * `reclaim.machine`: the machine-level control loop. When the whole machine (not one workspace) is over a limit for `samples`
@@ -1408,15 +1408,19 @@ export interface MachineConfig {
   clearSamples: number;
   /** Seconds between two steps of the ladder. */
   cooldownSeconds: number;
-  /** The longest a workspace stays stopped. */
+  /** The longest a workspace stays stopped or paused. */
   sleepMaxSeconds: number;
+  /** Before stopping a tree, pause the whole workspace (stop its checks and apps, write a handoff, close its tab: iceboxed as `paused`) when it holds nothing unsaved; calm thaws it. */
+  pause: boolean;
+  /** An idle workspace the loop paused is removed (clean, branch pushed) once it has stayed paused this long; 0 never removes. */
+  pauseDieSeconds: number;
   /** A tree under this share of the machine's CPU or memory (percent) is never a victim. */
   minShare: number;
   /** Workspace names and program names that are never touched, besides the highest priority class. */
   protect: string[];
 }
 
-export const defaultMachineConfig = (): MachineConfig => ({ enabled: true, dryRun: false, cpuLimit: 90, memoryPercent: 92, memoryCritical: 97, swapRate: 500, psiMemory: 25, psiCpu: 0, samples: 3, clearSamples: 4, cooldownSeconds: 60, sleepMaxSeconds: 600, minShare: 3, protect: [] });
+export const defaultMachineConfig = (): MachineConfig => ({ enabled: true, dryRun: false, cpuLimit: 90, memoryPercent: 92, memoryCritical: 97, swapRate: 500, psiMemory: 25, psiCpu: 0, samples: 3, clearSamples: 4, cooldownSeconds: 60, sleepMaxSeconds: 600, pause: true, pauseDieSeconds: 3600, minShare: 3, protect: [] });
 
 function parseMachine(p: Problems, raw: Json | undefined): MachineConfig {
   const d = defaultMachineConfig();
@@ -1433,7 +1437,7 @@ function parseMachine(p: Problems, raw: Json | undefined): MachineConfig {
 
   p.unknownKeys(raw, MACHINE_KEYS, "reclaim.machine");
 
-  for (const key of ["enabled", "dry-run"]) if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`reclaim.machine.${key}`, "expected true or false");
+  for (const key of ["enabled", "dry-run", "pause"]) if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`reclaim.machine.${key}`, "expected true or false");
 
   const int = (key: string, fallback: number, max?: number) => p.positiveInt(raw, key, "reclaim.machine", max) ?? fallback;
   const zeroOr = (key: string, fallback: number) => p.wholeInt(raw, key, "reclaim.machine") ?? fallback;
@@ -1451,6 +1455,8 @@ function parseMachine(p: Problems, raw: Json | undefined): MachineConfig {
     clearSamples: int("clear-samples", d.clearSamples),
     cooldownSeconds: int("cooldown-seconds", d.cooldownSeconds),
     sleepMaxSeconds: int("sleep-max-seconds", d.sleepMaxSeconds),
+    pause: raw.pause !== false,
+    pauseDieSeconds: zeroOr("pause-die-seconds", d.pauseDieSeconds),
     minShare: int("min-share", d.minShare, 100),
     protect: p.stringList(raw, "protect", "reclaim.machine") ?? d.protect,
   };

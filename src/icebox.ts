@@ -12,7 +12,7 @@ import { loadRepoConfig, normalizePrunePath } from "./project-config";
 import { defaultDeps, leaveTab, type RemovalDeps, stopApps } from "./remove";
 import { entries } from "./sidebar";
 import { scaffold } from "./scaffold";
-import { type DroppedRepo, getWorkspace, isIceboxed, isRemoving, readState, withState } from "./state";
+import { type Blocked, type DroppedRepo, IceboxReason, getWorkspace, isIceboxed, isRemoving, readState, withState } from "./state";
 import { type HookContext, runHooks } from "./hooks";
 import { requireTab, TabFocus } from "./tab";
 import { errorMessage, fail, log, run } from "./util";
@@ -44,6 +44,12 @@ export interface IceboxOptions {
   prune?: boolean | undefined;
   /** Remove the worktrees, keeping every claimed branch; `thaw` recreates them. */
   dropWorktree?: boolean | undefined;
+  /** Freeze it as waiting on another workspace (`overbridge block`); `thaw` clears it. */
+  blocked?: Blocked | undefined;
+  /** Why it is iceboxed; `frozen` by default, `blocked` when `blocked` is given. */
+  reason?: IceboxReason | undefined;
+  /** The handoff's Next line, in place of the thaw one. */
+  next?: string | undefined;
 }
 
 /** `prunable`'s reason for a configured path that is simply absent; the caller does not log it. */
@@ -177,10 +183,10 @@ export async function icebox(ws: string, opts: IceboxOptions = {}, deps: IceboxD
   await deps.stopApps(ws);
   await deps.stopChecks(ws);
 
-  const handoff = writeHandoff({ ws, reason: HandoffReason.Icebox, next: `\`overbridge thaw ${ws}\` was run${opts.dropWorktree ? " and recreated the worktrees" : ""}; check each PR and branch, then carry on`, rows: handoffRows(ws) });
+  const handoff = writeHandoff({ ws, reason: HandoffReason.Icebox, next: opts.next ?? `\`overbridge thaw ${ws}\` was run${opts.dropWorktree ? " and recreated the worktrees" : ""}; check each PR and branch, then carry on`, rows: handoffRows(ws) });
   withState((s) => {
     const current = getWorkspace(s, ws);
-    s.workspaces[ws] = { ...current, iceboxed: { since: new Date().toISOString(), handoff } };
+    s.workspaces[ws] = { ...current, iceboxed: { since: new Date().toISOString(), handoff, reason: opts.reason ?? (opts.blocked ? IceboxReason.Blocked : IceboxReason.Frozen), ...(opts.blocked ? { blocked: opts.blocked } : {}) } };
   });
   // the reclaim comes last, after every step that can fail without losing anything; a failure still closes the tab
   let reclaimError: unknown;

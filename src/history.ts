@@ -454,7 +454,7 @@ export interface ReclaimRecord {
    * What the machine-level loop did (`src/pressure-run.ts`); unset is a per-workspace kill. `deprioritise` reniced a build tree,
    * `sleep` stopped it with SIGSTOP, `resume` continued it, `kill` ended it.
    */
-  action?: "kill" | "sleep" | "resume" | "deprioritise";
+  action?: "kill" | "sleep" | "resume" | "deprioritise" | "pause" | "unpause" | "remove";
   /** The full command line of the tree acted on. */
   command?: string;
   /** For `resume`: how long it was stopped, in ms. */
