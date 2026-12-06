@@ -1256,7 +1256,7 @@ then cut to the newest half). Two things write it:
 
 Four more events are recorded: `PreCompact` (with its trigger), `SessionStart` with source `compact`, and `SubagentStart`/`SubagentStop`; on a subagent's stop the hook reads the subagent's own transcript for a `subagent` record of its token counts. The transcript's compaction boundary lines give the context size before and after each compaction.
 
-`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures`, `--idle`, `--json`) folds that into time totals: turn time split into model,
+`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts`, `--idle`, `--json`) folds that into time totals: turn time split into model,
 tool time, time **blocked on the user** and **idle** time, and the checks by group. Blocked is the agent unable to go on: a
 permission or elicitation prompt (`permission`, from the prompt to the tool running) or an `AskUserQuestion`/`ExitPlanMode` call
 (`question`, the whole call). Idle is the turn having ended with nothing running until someone sends more (Stop to the next prompt);
@@ -1277,7 +1277,7 @@ window and both groupings into `.overbridge/perf.json` (`POST /refresh/perf`, re
 reads that file while it is under 30 seconds old and computes the views itself otherwise, so it works with no server.
 The `perf-recommend` skill reads this history and recommends where to get time back.
 
-The call views read what the hook records about each Bash call, never its text: `--by patterns` groups calls by a normalised pattern (programs, subcommands and flag names; every other word becomes a placeholder), `output` ranks what came back to context, `retries` shows whether the call after a failure repeated, tweaked or changed course, `repl` shows how many Bash calls ran inside a REPL call, `chains` lists runs of 3+ same-pattern calls in a turn, and `failures` counts failures by program and fixed class. Records from before these fields group by label.
+The call views read what the hook records about each Bash call, never its text: `--by patterns` groups calls by a normalised pattern (programs, subcommands and flag names; every other word becomes a placeholder), `output` ranks what came back to context, `retries` shows whether the call after a failure repeated, tweaked or changed course, `repl` shows how many Bash calls ran inside a REPL call, `chains` lists runs of 3+ same-pattern calls in a turn, `failures` counts failures by program and fixed class, and `scripts` groups interpreter calls (`python3`, `node`, …) by interpreter from the script profile: calls, workspaces, how many handle JSON, how many of those also write files (rewrites) and how many only read, calls with no readable body, failures, run times and the imports seen most. Records from before these fields group by label.
 
 #### Stats export
 
