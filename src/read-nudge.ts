@@ -2,14 +2,21 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 /**
- * Advice, after the call, for a Bash command that only reads part of a file: `cat`, `head`, `tail` or `sed -n` on a file point to the
- * Read tool with an offset and a limit, and a `sed -n` on a file `rg` just searched points to `rg -C`. It never blocks: the hook adds
- * the text as context once the command has run. Pure over the command text (already data-free, from `shellView`) and an injected
- * store, and it imports nothing but node builtins, since the agent hook runs it on every tool call.
- *
- * It matches only a plain read of a named file. A pipeline that transforms the data, a redirect, `sed` edits (`-i`, `s///`), a
- * follow (`tail -f`) and a command with no file (`git log | head`) are left alone.
+ * After-the-call advice for a Bash command that only reads part of a named file: Read with offset and limit, or `rg -C` after a
+ * search of the same file. Never blocks. Pure over `shellView` text and an injected store; node builtins only, since the hook runs it.
  */
+
+/** What `head` and `tail` print with no count. */
+const DEFAULT_LINES = 10;
+
+/** `rg -C` radius when the `sed -n` range is unknown. */
+const DEFAULT_CONTEXT = 3;
+
+/** rg/grep flags that take a value, so the value is not the pattern or a file. */
+const VALUE_FLAGS = new Set(["-A", "-B", "-C", "-g", "-e", "-t", "-m", "-j", "-f", "--glob", "--type", "--regexp", "--max-count", "--context", "--after-context", "--before-context"]);
+
+/** A word the shell would expand or run, so it is no plain file name. */
+const SHELL_SYNTAX = /[$\x60*?{}]/;
 
 export const ReadKind = { Cat: "cat", Head: "head", Tail: "tail", SedPrint: "sed -n" } as const;
 
@@ -30,9 +37,9 @@ export interface Search {
 }
 
 const SPLIT = /\s*(?:&&|\|\||;|\n)\s*/;
-const REDIRECT = /(?:^|\s)\d*>>?|<<|&>/;
+const REDIRECT = /[<>&]/;
 const word = (w: string) => w.replace(/^(["'])(.*)\1$/, "$2");
-const isFile = (w: string) => w !== "" && w !== "-" && !w.startsWith("-") && !/[$\x60*?{}]/.test(w);
+const isFile = (w: string) => w !== "" && w !== "-" && !w.startsWith("-") && !SHELL_SYNTAX.test(w);
 
 function tokens(segment: string): string[] {
   return (segment.match(/"(?:[^"\\]|\\.)*"|'[^']*'|\S+/g) ?? []).map(word);
@@ -47,7 +54,10 @@ function printScript(script: string): { from?: number; lines?: number } | undefi
 
   if (parts.length !== 1 || !m) return {};
 
-  return { from: Number(m[1]), lines: m[2] ? Number(m[2]) - Number(m[1]) + 1 : 1 };
+  const lines = m[2] ? Number(m[2]) - Number(m[1]) + 1 : 1;
+
+  // a reversed range prints one line
+  return { from: Number(m[1]), lines: Math.max(1, lines) };
 }
 
 function sedRead(args: string[]): FileRead | undefined {
@@ -62,7 +72,7 @@ function sedRead(args: string[]): FileRead | undefined {
     else if (/^-[a-zA-Z]*i/.test(a) || a === "--in-place" || a.startsWith("--in-place=") || a === "-f" || a === "-e" || a === "-s") return undefined;
     else if (/^-[a-zA-Z]+$/.test(a)) {
       // -n combined with other flags that do not edit, such as -nE
-      if (!a.includes("n")) return undefined;
+      if (!a.includes("n") || /[ef]/.test(a)) return undefined;
       quiet = true;
     } else if (a.startsWith("-")) return undefined;
     else if (script === undefined) script = a;
@@ -79,6 +89,7 @@ function sedRead(args: string[]): FileRead | undefined {
 
 function headTail(kind: ReadKind, args: string[]): FileRead | undefined {
   let lines: number | undefined;
+  let from: number | undefined;
   const files: string[] = [];
 
   for (let i = 0; i < args.length; i++) {
@@ -86,10 +97,13 @@ function headTail(kind: ReadKind, args: string[]): FileRead | undefined {
     const n = /^-n(\d+)$/.exec(a) ?? /^--lines=(\d+)$/.exec(a) ?? /^-(\d+)$/.exec(a);
 
     if (a === "-n" || a === "--lines") {
-      const v = /^\+?(\d+)$/.exec(args[++i] ?? "");
+      const v = /^(\+?)(\d+)$/.exec(args[++i] ?? "");
 
       if (!v) return undefined;
-      lines = Number(v[1]);
+
+      // `tail -n +N` starts at line N
+      if (v[1] && kind === ReadKind.Tail) from = Number(v[2]);
+      else lines = Number(v[2]);
     } else if (n) lines = Number(n[1]);
     else if (/^-[fF]$|^--follow|^-c$|^--bytes|^-[a-zA-Z]*f/.test(a)) return undefined;
     else if (a.startsWith("-") && a !== "-q" && a !== "-v") return undefined;
@@ -98,9 +112,12 @@ function headTail(kind: ReadKind, args: string[]): FileRead | undefined {
 
   if (files.length === 0 || !files.every(isFile)) return undefined;
 
-  const read: FileRead = { kind, files, lines: lines ?? 10 };
+  const read: FileRead = { kind, files };
+
+  if (from === undefined) read.lines = lines ?? DEFAULT_LINES;
 
   if (kind === ReadKind.Head) read.from = 1;
+  else if (from !== undefined) read.from = from;
 
   return read;
 }
@@ -138,15 +155,19 @@ export function searchOf(segment: string): Search | undefined {
 
   if (name !== "rg" && name !== "grep") return undefined;
   const positional: string[] = [];
+  // `-e`/`-f` give the pattern, so every positional word is a file
+  let patternGiven = false;
 
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!;
 
-    if (/^-[ABCgetmjf]$|^--(?:glob|type|regexp|max-count|context|after-context|before-context)$/.test(a)) i++;
-    else if (!a.startsWith("-")) positional.push(a);
+    if (VALUE_FLAGS.has(a)) {
+      if (a === "-e" || a === "-f" || a === "--regexp") patternGiven = true;
+      i++;
+    } else if (!a.startsWith("-")) positional.push(a);
   }
 
-  const files = positional.slice(1).filter(isFile);
+  const files = positional.slice(patternGiven ? 0 : 1).filter(isFile);
 
   return files.length ? { files } : undefined;
 }
@@ -168,26 +189,28 @@ export function pathsInOutput(stdout: string): string[] {
 
 const same = (a: string, b: string) => a.replace(/^\.\//, "") === b.replace(/^\.\//, "");
 
-const first = (r: FileRead) => r.files[0]!;
-
 /** The Read call that replaces `r`. */
 function readAdvice(r: FileRead): string {
-  const file = r.files.length > 1 ? "each file" : first(r);
-  const call = (extra: string) => "Read " + (r.files.length > 1 ? "each file" : "`" + file + "`") + extra;
+  const target = r.files.length > 1 ? "each file" : "`" + r.files[0]! + "`";
 
   switch (r.kind) {
     case ReadKind.Cat:
-      return call(" with the Read tool (add offset and limit for a part)");
+      return "Read " + target + " with the Read tool (add offset and limit for a part)";
     case ReadKind.Head:
-      return call(" with offset 1, limit " + (r.lines ?? 10));
+      return "Read " + target + " with offset 1, limit " + r.lines!;
     case ReadKind.Tail:
-      return call(" with the Read tool: offset near the end, limit " + (r.lines ?? 10) + " (Read reports the line count)");
+      return r.from !== undefined ? "Read " + target + " with offset " + r.from : "Read " + target + " with the Read tool: offset near the end, limit " + r.lines! + " (Read reports the line count)";
     case ReadKind.SedPrint:
-      return r.from === undefined ? call(" with the Read tool (offset, limit)") : call(" with offset " + r.from + ", limit " + (r.lines ?? 1));
+      return r.from === undefined ? "Read " + target + " with the Read tool (offset, limit)" : "Read " + target + " with offset " + r.from + ", limit " + (r.lines ?? 1);
   }
 }
 
-const WHY = "Read takes offset and limit, shows line numbers and needs no shell round trip; `" + "rg -C <n>` returns the match with its context";
+const READ_WHY = "Read takes offset and limit, shows line numbers and needs no shell round trip";
+
+const RG_WHY = "rg -C returns the match with its surroundings in one call";
+
+/** The `rg -C` radius that covers a `sed -n` range: half the range each side. */
+const contextAround = (lines?: number): number => (lines === undefined ? DEFAULT_CONTEXT : Math.max(1, Math.ceil((lines - 1) / 2)));
 
 /** Advice for one Bash command, or undefined. `prior` are the files recent searches named; `searched` is filled with this command's. */
 export function readNudge(view: string, prior: readonly string[], searched: Set<string> = new Set()): string | undefined {
@@ -208,10 +231,10 @@ export function readNudge(view: string, prior: readonly string[], searched: Set<
     const hit = read.kind === ReadKind.SedPrint ? read.files.find((f) => [...prior, ...searched].some((p) => same(p, f))) : undefined;
 
     if (hit) {
-      const around = read.lines !== undefined ? Math.max(1, Math.ceil((read.lines - 1) / 2)) : 3;
+      const around = contextAround(read.lines);
 
-      advice.push("`sed -n` on `" + hit + "` right after a search of it: add context to the search instead, `rg -n -C " + around + " <pattern> " + hit + "` (or -A/-B), which returns the match and its surroundings in one call (" + WHY + ")");
-    } else advice.push("`" + read.kind + "` only reads " + (read.files.length > 1 ? "files" : "a file") + ": " + readAdvice(read) + " (" + WHY + "). Advice only; the command ran");
+      advice.push("`sed -n` on `" + hit + "` right after a search of it: add context to the search instead, `rg -n -C " + around + " <pattern> " + hit + "` (or -A/-B) (" + RG_WHY + ")");
+    } else advice.push("`" + read.kind + "` only reads " + (read.files.length > 1 ? "files" : "a file") + ": " + readAdvice(read) + " (" + READ_WHY + "). Advice only; the command ran");
   }
 
   return advice.length ? advice.join(". ") : undefined;
@@ -250,15 +273,31 @@ export function readAdviceFor(view: string, stdout: string, d: ReadDeps): string
   return advice;
 }
 
+/** How long a search stays in mind for a `sed -n` on the same file. */
+const WINDOW_MS = 5 * 60_000;
+
+/**
+ * What the agent hook calls for a finished Bash command (`view` as `shellView` reads it): the advice text, or undefined. Off when
+ * `OVERBRIDGE_NO_READ_NUDGE` is set, so a noisy rule can be silenced without a new build.
+ */
+export function hookAdvice(view: string, stdout: string, metaDir: string, ws: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  if (env.OVERBRIDGE_NO_READ_NUDGE) return undefined;
+
+  return readAdviceFor(view, stdout, { ...readNudgeStore(join(metaDir, "read-nudge"), ws), now: Date.now, windowMs: WINDOW_MS });
+}
+
 /** One small file per workspace under `dir`. A file that cannot be read or written means no advice, never an error. */
-export function fileStore(dir: string, ws: string): Pick<ReadDeps, "load" | "save"> {
+export function readNudgeStore(dir: string, ws: string): Pick<ReadDeps, "load" | "save"> {
   const file = join(dir, ws + ".json");
 
   return {
     load: () => {
       try {
-        // SAFETY: written by `save` below; a bad shape only skips the advice
-        return JSON.parse(readFileSync(file, "utf8")) as ReadState;
+        // SAFETY: written by `save` below; the shape is checked next, so a file of another shape is read as none and rewritten
+        const state = JSON.parse(readFileSync(file, "utf8")) as Partial<ReadState> | null;
+
+        // SAFETY: `searches` is an array; its entries are only read through optional-safe filters in `readAdviceFor`
+        return Array.isArray(state?.searches) ? (state as ReadState) : undefined;
       } catch {
         return undefined;
       }

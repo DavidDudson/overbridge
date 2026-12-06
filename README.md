@@ -1561,10 +1561,6 @@ kind and repo within `window-seconds` (120) in separate calls is answered **once
 call is never blocked twice. `gh` writes, `--web` and `--comments` reads are never touched, and a command another rule blocks is not recorded.
 State is `<meta>/gh-nudge/<ws>.json`. A `gh run view` has no bulk equivalent yet and is not nudged.
 
-### Read advice
-
-After a Bash command that only reads part of a file (`cat`, `head`, `tail` or `sed -n '10,20p'` on a named file), the agent hook adds a line of context pointing to the Read tool with an `offset` and `limit`. A `sed -n` on a file that `rg` or `grep` just searched (the same command, or within five minutes) points to `rg -n -C <n>` instead. It is advice only: the command has already run and nothing is blocked. Pipelines that transform data, redirects, `sed` edits (`-i`, `s///`), `tail -f` and commands with no file are left alone. State is `<meta>/read-nudge/<ws>.json`.
-
 The root `config.yml` `gh-bulk` block (root-only; `false` turns the cache and the nudge off) holds the policy, in seconds:
 
 ```yaml
@@ -1582,6 +1578,10 @@ gh-bulk:
   nudge: true                    # the guard's nudge off per-item gh reads
   window-seconds: 120
 ```
+
+### Read advice
+
+After a Bash command that only reads part of a file (`cat`, `head`, `tail` or `sed -n '10,20p'` on a named file), the agent hook adds a line of context pointing to the Read tool with an `offset` and `limit`. A `sed -n` on a file that `rg` or `grep` just searched (the same command, or within five minutes) points to `rg -n -C <n>` instead. It is advice only: the command has already run and nothing is blocked. Pipelines that transform data, redirects, `sed` edits (`-i`, `s///`), `tail -f` and commands with no file are left alone. State is `<meta>/read-nudge/<ws>.json`. Set `OVERBRIDGE_NO_READ_NUDGE` in the environment to turn it off.
 
 ### The server
 

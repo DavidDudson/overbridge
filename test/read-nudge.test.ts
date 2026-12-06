@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { fileRead, pathsInOutput, readAdviceFor, readNudge, type ReadDeps, type ReadState } from "../src/read-nudge";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileRead, hookAdvice, pathsInOutput, readAdviceFor, readNudge, readNudgeStore, type ReadDeps, type ReadState } from "../src/read-nudge";
 import { shellView } from "../src/shell-view";
 
 const advise = (cmd: string, prior: string[] = []) => readNudge(shellView(cmd), prior);
@@ -16,6 +19,8 @@ describe("plain reads of a file", () => {
     ["sed -n 5p src/a.ts", "sed -n", "offset 5, limit 1"],
     ["sed -n '120,180p' ./src/a.ts", "sed -n", "offset 120, limit 61"],
     ["cd x && cat a.ts", "cat", "Read `a.ts`"],
+    ["tail -n +100 src/a.ts", "tail", "offset 100"],
+    ["sed -n '20,10p' src/a.ts", "sed -n", "limit 1"],
   ])("%s", (cmd, kind, text) => {
     const out = advise(cmd);
 
@@ -50,6 +55,8 @@ describe("commands that must not match", () => {
     ["sed fed by a pipe", "git show HEAD | sed -n '1,5p'"],
     ["sed with a script file", "sed -n -f s.sed a.ts"],
     ["cat of stdin", "cat -"],
+    ["a redirect with no space", "cat <src/a.ts"],
+    ["a combined sed script flag", "sed -ne '1,5p' a.ts"],
     ["a glob", "cat src/*.ts"],
     ["a variable", "cat $FILE"],
     ["an unrelated command", "ls -la src"],
@@ -75,6 +82,11 @@ describe("rg then sed -n on the same file", () => {
 
   test("another file is a plain read", () => {
     expect(advise("sed -n '40,60p' src/b.ts", ["src/a.ts"])).toContain("only reads");
+  });
+
+  test("grep counts as a search, and its flag values are not files", () => {
+    expect(advise("grep -n foo src/a.ts; sed -n 1,3p src/a.ts")).toContain("rg -n -C");
+    expect(advise("grep -e foo -m 3 src/a.ts && sed -n 1,3p src/a.ts")).toContain("rg -n -C");
   });
 
   test("a search with a pattern flag value is not a file", () => {
@@ -109,13 +121,38 @@ describe("the hook's decision", () => {
     expect(run("sed -n '1,30p' src/a.ts", "", deps)).toContain("only reads");
   });
 
-  test("a failed store gives no advice and no error", () => {
-    const deps: ReadDeps = { load: () => undefined, save: () => {}, now: () => 0, windowMs: 1 };
+  test("a store that cannot load or save still gives the advice", () => {
+    const broken: ReadDeps = { load: () => undefined, save: () => void 0, now: () => 0, windowMs: 1 };
 
-    expect(run("ls", "", deps)).toBeUndefined();
+    expect(() => run("sed -n '1,3p' a.ts", "", broken)).not.toThrow();
+    expect(run("sed -n '1,3p' a.ts", "", broken)).toContain("only reads");
   });
 
   test("paths come only from match lines", () => {
     expect(pathsInOutput("src/a.ts:1:x\nsrc/b.ts:2:y\nplain text here\nsrc/c.ts-4-ctx")).toEqual(["src/a.ts", "src/b.ts"]);
+  });
+});
+
+describe("the store file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "read-nudge-"));
+
+  test("a file of another shape is read as none, so the next save replaces it", () => {
+    mkdirSync(join(dir, "s"), { recursive: true });
+    writeFileSync(join(dir, "s", "w.json"), "{}");
+    const store = readNudgeStore(join(dir, "s"), "w");
+
+    expect(store.load()).toBeUndefined();
+    store.save({ searches: [{ at: 1, files: ["a.ts"] }] });
+    expect(store.load()).toEqual({ searches: [{ at: 1, files: ["a.ts"] }] });
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("the hook entry gives advice, and is silent with the switch set", () => {
+    const meta = mkdtempSync(join(tmpdir(), "read-nudge-meta-"));
+    const view = shellView("cat src/a.ts");
+
+    expect(hookAdvice(view, "", meta, "w", {})).toContain("only reads");
+    expect(hookAdvice(view, "", meta, "w", { OVERBRIDGE_NO_READ_NUDGE: "1" })).toBeUndefined();
+    rmSync(meta, { recursive: true, force: true });
   });
 });

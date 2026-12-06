@@ -14,7 +14,7 @@ import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWar
 import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
 import { call, notifyRefresh } from "./server-net";
 import { recordWatchTurn } from "./watch-turn";
-import { fileStore as readStore, readAdviceFor } from "./read-nudge";
+import { hookAdvice } from "./read-nudge";
 import { shellView } from "./shell-view";
 import { ghWrites } from "./gh-writes";
 /**
@@ -66,9 +66,6 @@ type HookInput = HookPayload & {
 export interface HookContext {
   hookSpecificOutput: { hookEventName: "PostToolUse"; additionalContext: string };
 }
-
-/** How long a search stays in mind for a `sed -n` on the same file. */
-const READ_NUDGE_WINDOW_MS = 5 * 60_000;
 
 /**
  * The state a hook event records, given the session's current state. A session just started or cleared is
@@ -379,7 +376,7 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       const command = event === "PostToolUse" && source === AgentKind.Claude && input.tool_name === "Bash" ? stringField(input.tool_input ?? {}, "command") : undefined;
 
       if (command !== undefined && !isCheckCommand(command)) {
-        const text = readAdviceFor(shellView(command), input.tool_response?.stdout ?? "", { ...readStore(join(meta, "read-nudge"), ws), now: Date.now, windowMs: READ_NUDGE_WINDOW_MS });
+        const text = hookAdvice(shellView(command), input.tool_response?.stdout ?? "", meta, ws);
 
         if (text) advice = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } };
       }
