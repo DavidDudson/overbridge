@@ -566,7 +566,8 @@ describe("check queue", () => {
   test("two runs overlap while the load allows", async () => {
     config();
     const log = join(tmp, "overlap.log");
-    const step = (name: string) => script(`overlap-${name}`, `echo start ${name} >> ${log}; sleep 2; echo end ${name} >> ${log}`);
+    // each run waits for the other's start line, so only a real overlap lets both finish
+    const step = (name: string) => script(`overlap-${name}`, `echo start ${name} >> ${log}; until [ $(wc -l < ${log}) -ge 2 ]; do sleep 0.05; done; echo end ${name} >> ${log}`);
     const first = spawnCheck(step("a"));
     await waitFor(() => existsSync(log));
     const second = spawnCheck(step("b"));
@@ -605,16 +606,18 @@ describe("check queue", () => {
   test("a waiting check moved in order.state starts before the one queued ahead of it", async () => {
     config("  max-parallel: 1\n");
     const log = join(tmp, "moved.log");
-    const step = (name: string, secs: number) => script(`moved-${name}`, `echo ${name} >> ${log}; sleep ${secs}`);
-    const first = spawnCheck(step("a", 2));
+    const release = join(tmp, "moved.release");
+    const step = (name: string, hold: boolean) => script(`moved-${name}`, `echo ${name} >> ${log}; ${hold ? `until [ -e ${release} ]; do sleep 0.05; done` : "true"}`);
+    const first = spawnCheck(step("a", true));
     await waitFor(() => existsSync(log));
-    const second = spawnCheck(step("b", 0));
+    const second = spawnCheck(step("b", false));
     await waitFor(() => tickets().length === 2);
-    const third = spawnCheck(step("c", 0));
+    const third = spawnCheck(step("c", false));
     await waitFor(() => tickets().length === 3);
     const thirdTicket = tickets().toSorted().at(-1);
     expect(thirdTicket).toBeDefined();
     writeFileSync(join(queue(), "order.state"), JSON.stringify({ [thirdTicket ?? ""]: 0 }));
+    writeFileSync(release, "");
     expect([await first.exited, await second.exited, await third.exited]).toEqual([0, 0, 0]);
     expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["a", "c", "b"]);
   }, CHECK_TEST_MS);
@@ -756,7 +759,7 @@ describe("check queue", () => {
     const quick = script("skip-quick", `echo quick >> ${log}`);
     const command = quick.slice(1).map(shellQuote).join(" ");
     writeFileSync(estimatesFile(join(root, ".overbridge")), JSON.stringify({ [estimateKey("app", command)]: [100, 100, 100] }));
-    const slow = spawnCheck(script("skip-slow", `echo start >> ${log}; sleep 3; echo end >> ${log}`));
+    const slow = spawnCheck(script("skip-slow", `echo start >> ${log}; until grep -q quick ${log}; do sleep 0.05; done; echo end >> ${log}`));
     await waitFor(() => existsSync(log));
     expect(check(quick).code).toBe(0);
     expect(await slow.exited).toBe(0);
@@ -804,9 +807,11 @@ describe("check queue", () => {
 
   test("a waiter gives up with 75 after wait-seconds", async () => {
     config("  wait-seconds: 1\n  max-parallel: 1\n");
-    const holder = spawnCheck(["--", "sleep", "3"]);
+    const release = join(tmp, "busy.release");
+    const holder = spawnCheck(script("busy", `until [ -e ${release} ]; do sleep 0.05; done`));
     await waitFor(() => tickets().length === 1);
     const r = check(["--", "true"]);
+    writeFileSync(release, "");
     expect(r.code).toBe(75);
     expect(r.err).toContain("still busy after 1s");
     expect(await holder.exited).toBe(0);
