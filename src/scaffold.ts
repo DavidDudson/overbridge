@@ -232,7 +232,8 @@ You coordinate: you read, check status and start workspaces. You never do the wo
 editing files, changing branches, committing, pushing, and creating or changing PRs and issues here.
 
 When the user asks for any task (fixing something, filing a ticket, planning a spike, picking up or reviewing
-a PR), start a workspace for it first, passing their request on, then stop:
+a PR), start a workspace for it first, passing their request on, then stop. To look at issues and PRs, use
+\`overbridge gh issues <n>...\` (any number, one cached GraphQL call), \`overbridge gh prs --head <branch>...\` and \`overbridge gh pr-state\`, not a \`gh\` call per item:
 
 - For a work item: \`overbridge start <repo> <id> --prompt "<the request, in the user's words>"\`
 - For a PR (pick up, fix, resolve a conflict or review feedback, rebase): first look for the workspace that
@@ -371,6 +372,12 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   stop once the PR is open and everything is pushed, without waiting for CI or reviews. The watch removes this
   workspace once it has idled for the root \`watch.idle-minutes\` (10 by default), and brings it back with
   \`--continue\` and a task when a review bot comments, a conflict appears or CI fails.
+- Read GitHub through \`overbridge gh\`, not one \`gh issue view\` / \`gh pr view\` / \`gh pr list\` per item: \`overbridge gh issues <n>...\` (issues and PRs
+  mixed, in one GraphQL call), \`overbridge gh pr-state [<n>...]\` (checks, mergeability, review decision, unresolved threads),
+  \`overbridge gh linked <n>...\`, \`overbridge gh prs --head <branch>... | --search <text>\`, \`overbridge gh search <query>\`. They come
+  from the server's shared cache and print how old each answer is; add \`--fresh\` before you act on one (right after a push, before a
+  merge, when resolving review threads). Merged PRs and closed issues never change, so they are not re-read. The guard sends a loop of
+  per-item \`gh\` reads back with the exact command, and answers a second one within two minutes once. Writes stay \`gh\`.
 - Never wait on CI: no \`overbridge ci wait\`, \`gh pr checks --watch\`, \`gh run watch\` or poll loop. The guard refuses them. Push, then
   stop and let the watch take the PR. Only a task the watch typed (\`overbridge watch:\` in it, such as \`/resolve-feedback\`), or a PR
   the watch will not take (a stack, several claimed branches, a PR you did not open), may wait with \`overbridge ci wait\`.

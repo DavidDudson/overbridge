@@ -29,7 +29,7 @@ the two conflict, the extension wins. It prints nothing when there is no extensi
 An optional PR number. Without one, use the current branch's PR:
 
 ```sh
-gh pr list --head "$(git branch --show-current)" --json number,url --jq '.[0]'
+overbridge gh pr-state    # no number: this workspace's PR (number, url, checks, mergeability, unresolved threads)
 ```
 
 ## 0. Sync first
@@ -39,7 +39,7 @@ GitHub, which is authoritative:
 
 ```sh
 git fetch origin <default-branch>
-gh pr view <n> --json mergeable,mergeStateStatus --jq '"mergeable: \(.mergeable)  state: \(.mergeStateStatus)"'
+overbridge gh pr-state <n> --fresh    # merge:<mergeable>/<mergeStateStatus>, read live
 git rev-list --left-right --count origin/<default-branch>...HEAD    # "<behind> <ahead>"
 ```
 

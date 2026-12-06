@@ -92,7 +92,7 @@ rebase again; never a bare `--force`. Leave the backup ref and name it in the re
 Then confirm the PR is mergeable:
 
 ```sh
-gh pr view --json mergeable,mergeStateStatus --jq '"mergeable: \(.mergeable)  state: \(.mergeStateStatus)"'
+overbridge gh pr-state --fresh    # merge:<mergeable>/<mergeStateStatus>, read live
 ```
 
 `BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: if the branch has a PR,

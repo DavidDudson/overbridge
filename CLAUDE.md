@@ -4,7 +4,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
 
 - `src/cli.ts` is a thin entry with no static imports; `src/main.ts` holds arg dispatch → `src/commands.ts`.
   `overbridge hook` (`src/agent-hook.ts`) runs on every tool call, so it is dispatched before `main.ts`
-  loads; keep its imports to `paths.ts`, `agent-state.ts`, `bg-tasks.ts`, `proc.ts`, `server-net.ts`, `version.ts`, `json.ts`, `history.ts`, `agent-kind.ts`, `agy-hook.ts` (both import only `json.ts`), `icons.ts` (no imports), `turn-snapshot.ts` (`json.ts`, `paths.ts` and node builtins), `watch-turn.ts` (node builtins only), `ask-rule.ts` (`json.ts` and node builtins), `usage.ts` (`json.ts` and node builtins; `history.ts` imports it too) and node builtins. `history.ts` also imports the pure `prices.ts`; the hook's `SubagentStop` reads a subagent's transcript through `usage.ts`.
+  loads; keep its imports to `gh-writes.ts` (no imports), `paths.ts`, `agent-state.ts`, `bg-tasks.ts`, `proc.ts`, `server-net.ts`, `version.ts`, `json.ts`, `history.ts`, `agent-kind.ts`, `agy-hook.ts` (both import only `json.ts`), `icons.ts` (no imports), `turn-snapshot.ts` (`json.ts`, `paths.ts` and node builtins), `watch-turn.ts` (node builtins only), `ask-rule.ts` (`json.ts` and node builtins), `usage.ts` (`json.ts` and node builtins; `history.ts` imports it too) and node builtins. `history.ts` also imports the pure `prices.ts`; the hook's `SubagentStop` reads a subagent's transcript through `usage.ts`.
   Process lookups go through `src/proc.ts` (`/proc` on Linux, `ps` on macOS); never read `/proc` directly.
 - Per-repo config: `src/project-config.ts` parses and validates `overbridge.yml` (`overbridge.schema.json` and
   `overbridge.example.yml` must track its keys). The root `config.yml` layers over it (`loadRootLayers`, `resolveConfig`:
@@ -24,6 +24,15 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   `src/server-net.ts` is the node-only client (the hook imports it: `call`, `notifyRefresh`, `startServer` throttled by `server.start`);
   `src/server-client.ts` is `serverRefresh` for the panel and sweep. A caller that gets `undefined` runs its old path, so keep every
   new caller falling back, and keep panes reading cache files. Tests that call a client pass `start: false` so none starts a real server.
+- Bulk GitHub reads: `src/gh-bulk.ts` is `overbridge gh`'s pure core (`buildItemsQuery`: one `issueOrPullRequest` alias per number, `buildHeadsQuery`, `buildSearchQuery`;
+  `GhBulk`, the server's item store: `read` splits a request into hits, stale entries and misses, and every miss of a repo inside one window is one query; `ttlOf`
+  and `GhBulkPolicy` are the per-data-type TTLs, immutable items (merged, closed) never expire by default, `seed` takes the claimed-PR batch's views, `invalidate`
+  takes a write; `hold` is the rate-limit pause (hard, no call) or too few points left (soft, only misses are read)). `src/gh-bulk-api.ts` is the request/reply
+  shape (`POST /gh/read`, `runGhRequest` runs it on the server's store or a throwaway one with no server), `src/gh-bulk-cmd.ts` the arg parsing and rendering,
+  `src/gh-bulk-run.ts` the real server and stdio. `POST /gh/invalidate` is called by the agent hook on a `gh` write or a push (`src/gh-writes.ts`, imports
+  nothing). `src/gh-nudge.ts` is the guard's nudge (`GuardCtx.ghNudge`, run last in `shellReason`): a loop or chain of per-item reads is refused with the exact
+  bulk command, a second read of a kind in the window once (state in `<meta>/gh-nudge/<ws>.json`). Config is the root-only `gh-bulk` block (`GhBulkConfig`; keep
+  `config.schema.json` and the README's Bulk GitHub reads section in step). A new bulk field goes in the fragments of `gh-bulk.ts`, `mapItem` and `ITEM_FIELDS`.
 - Work items: `src/pm/` (`Provider` interface, `github.ts`, `jira.ts`, title cache); `src/item.ts` is `overbridge item`.
   `Provider.lineage` returns an item and its parents, top first (Initiative, Epic, Task, Subtask). `refreshLineage` in `src/pm/cache.ts`
   keeps it in `<meta>/lineage.json` for `TITLE_TTL_MS`, and the top panel shows one link row per level, with `i` on the claimed item.
