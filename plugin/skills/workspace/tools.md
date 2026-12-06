@@ -15,7 +15,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__ext` | `overbridge ext` | `skill`, `?phase` | any |
 | `mcp__overbridge__skill_begin` | `overbridge skill begin` | `skill`, `?phase`, `?config` | any |
 | `mcp__overbridge__phase` | `overbridge phase` | `?phase`, `?stack`, `?clear` | workspace |
-| `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?agent` | any |
+| `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?agent`, `?zero-comments`, `?no-zero-comments` | any |
 | `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |
 | `mcp__overbridge__tab` | `overbridge tab` | `workspace`, `?prompt` | orchestrator |
 | `mcp__overbridge__rm` | `overbridge rm` | `workspace`, `?force` | orchestrator |
