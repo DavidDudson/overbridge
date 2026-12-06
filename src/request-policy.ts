@@ -60,6 +60,7 @@ const PROGRAMS: readonly [Set<string>, string][] = [
     "nix-build nix-env nix-instantiate nix-store home-manager nixos-rebuild darwin-rebuild tmux screen zellij byobu systemctl xdg-open gio open",
     "it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it",
   ),
+  group("sqlite sqlite3 cpio", "it can run a program from inside (sqlite3 .shell, cpio --rsh-command)"),
   group("gpg gpg2 gpg-agent pass op age sops security secret-tool keyctl", "secret stores and key tools are the user's"),
   group(
     "dd shred wipefs fdisk sfdisk parted mount umount losetup cryptsetup crontab at batch reboot shutdown poweroff halt init telinit passwd chpasswd useradd userdel usermod groupadd visudo kill pkill killall iptables nft ufw chattr",
@@ -201,6 +202,16 @@ export function programVerdict(argv: readonly string[]): Verdict {
 
   if (name === "tar" && args.some((a) => TAR_DENIED.some((o) => abbrev(a, o)) || /^-[A-Za-z]*[IF]/.test(a))) return deny("tar options that run a program never run from a request");
 
+  if (name === "fd" && args.some((a) => a === "-x" || a === "-X" || /^-[A-Za-z]*[xX]/.test(a) || abbrev(a, "exec") || abbrev(a, "exec-batch"))) return deny("fd -x runs a program for each match");
+
+  if (name === "rg" && args.some((a) => abbrev(a, "pre"))) return deny("rg --pre runs a program on each file");
+
+  if ((name === "bat" || name === "batcat") && args.some((a) => abbrev(a, "pager"))) return deny("bat --pager runs a program");
+
+  if (name === "zip" && args.some((a) => a === "-TT" || abbrev(a, "unzip-command"))) return deny("zip -TT runs a program");
+
+  if (["gcc", "g++", "cc", "c++", "clang", "clang++"].includes(name) && args.some((a) => a === "-wrapper" || a.startsWith("-wrapper"))) return deny("a compiler -wrapper runs a program");
+
   if (name === "curl" && args.some((a) => a === "-K" || abbrev(a, "config"))) return deny("curl -K reads commands from a file");
 
   if (name === "wget" && args.some((a) => a === "-e" || abbrev(a, "execute"))) return deny("wget -e runs wgetrc commands");
@@ -263,6 +274,13 @@ function candidates(arg: string): string[] {
 
   if (eq > 0) out.push(arg.slice(eq + 1));
   else if (/^-[A-Za-z]./.test(arg)) out.push(arg.slice(2));
+
+  // `@file` (curl -d @path, gh api -F x=@path) reads the file: check what follows the @ as well
+  for (const c of [...out]) {
+    const at = c.indexOf("@");
+
+    if (at >= 0) out.push(c.slice(at + 1));
+  }
 
   return out.filter((c) => c !== "");
 }
