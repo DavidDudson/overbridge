@@ -127,10 +127,9 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
   const tool = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
 
-  const expand = (p: string) =>
-    realPath(resolve(cwd, p === "~" || p.startsWith("~/") ? join(ctx.home, p.slice(1)) : p));
-
   const expandIn = (dir: string, p: string) => realPath(resolve(dir, p === "~" || p.startsWith("~/") ? join(ctx.home, p.slice(1)) : p));
+
+  const expand = (p: string) => expandIn(cwd, p);
 
   const readable = (ctx.extra?.readPaths ?? []).map(expand);
 
@@ -184,7 +183,8 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
 
     for (const [i, each] of [String(ti.command ?? ""), ...literals].entries()) {
       // only the Bash command is shell text; an agy script literal keeps every string visible
-      const reason = shellReason(each.replace(/\$\{?HOME\}?/g, ctx.home), { ctx, wsPath, expand, expandIn, foreign, cwd: expand(cwd) }, i === 0);
+      const isBashCommand = i === 0;
+      const reason = shellReason(each.replace(/\$\{?HOME\}?/g, ctx.home), { ctx, wsPath, expand, expandIn, foreign, cwd: expand(cwd) }, isBashCommand);
 
       if (reason) {
         return reason;
@@ -220,7 +220,7 @@ const GH_WRITES: [RegExp, string][] = [
 ];
 
 /** Why the shell command `cmd` is blocked, by the branch, admin and deny rules and the paths it names, or undefined. */
-function shellReason(cmd: string, { ctx, wsPath, expand, expandIn, foreign, cwd }: ShellScope, isShell = true): string | undefined {
+function shellReason(cmd: string, { ctx, wsPath, expandIn, foreign, cwd }: ShellScope, isShell = true): string | undefined {
   // the text rules read the command without its data (heredoc bodies, commit messages, echo strings), which they would otherwise take for commands and paths
   const view = isShell ? shellView(cmd) : cmd;
 
@@ -249,21 +249,30 @@ function shellReason(cmd: string, { ctx, wsPath, expand, expandIn, foreign, cwd 
   if (other && other[1] !== ctx.ws) return `workspace ${ctx.ws} cannot act on workspace ${other[1]}`;
 
   // a relative path means what it does after the `cd` that came before it: `cd app && rg x ../lib`
-  let dir = cwd;
+  // a cd that may have failed (`cd x || ...`, `cd x; ...`) leaves the shell where it was, so both folders count
+  let dirs = [cwd];
+  const parts = (isShell ? pathView(view) : view).split(/(&&|\|\||;|\n)/);
 
-  for (const piece of (isShell ? pathView(view) : view).split(/&&|\|\||;|\n/)) {
-    for (const m of piece.matchAll(PATH_TOKEN)) {
-      const abs = expandIn(dir, m[1]!);
+  for (let i = 0; i < parts.length; i += 2) {
+    const piece = parts[i]!;
 
-      if (foreign(abs)) return `${abs} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
+    for (const dir of dirs) {
+      for (const m of piece.matchAll(PATH_TOKEN)) {
+        const abs = expandIn(dir, m[1]!);
+
+        if (foreign(abs)) return `${abs} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
+      }
     }
 
     const target = isShell ? cdTarget(piece) : undefined;
 
     if (target !== undefined) {
-      dir = expandIn(dir, target);
+      const moved = dirs.map((d) => expandIn(d, target));
+      const bad = moved.find(foreign);
 
-      if (foreign(dir)) return `${dir} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
+      if (bad !== undefined) return `${bad} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
+
+      dirs = parts[i + 1] === "&&" ? moved : [...new Set([...dirs, ...moved])];
     }
   }
 }

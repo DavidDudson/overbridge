@@ -12,8 +12,11 @@
 /** Words whose heredoc body runs as commands, so it stays visible. */
 const CODE_RECEIVERS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish", "csh", "tcsh", "eval", "source", "."]);
 
+/** A pipe into a stage that runs what it reads, so text piped there is code. */
+const CODE_PIPE = new RegExp(String.raw`\|(?!\|)\s*(?:\S*\/)?(?:${[...CODE_RECEIVERS].filter((w) => w !== ".").join("|")}|xargs|env|sudo|doas|ssh|exec)\b`);
+
 /** Flags whose quoted value is text for a person (a commit message, a PR body), never a command. */
-const DATA_FLAGS = String.raw`(?:-m|--message|--body|--title|--comment|--notes|--description|--subject)`;
+const DATA_FLAGS = String.raw`(?<![\w-])(?:-m|--message|--body|--title|--comment|--notes|--description|--subject)`;
 
 const QUOTED = String.raw`"(?:[^"\\]|\\[\s\S])*"|'[^']*'`;
 
@@ -22,7 +25,9 @@ const SUBSTITUTION = /\$\((?:[^()]|\([^()]*\))*\)|`[^`]*`/g;
 const basename = (w: string) => w.slice(w.lastIndexOf("/") + 1);
 
 /** Whether text before a `<<` hands its heredoc to something that executes it. An unclear receiver counts as one, so the body stays visible. */
-function receivesCode(before: string): boolean {
+function receivesCode(before: string, after: string): boolean {
+  if (CODE_PIPE.test(after)) return true;
+
   const last = before.split(/[;&|(\x60]|\$\(/).at(-1) ?? "";
   const words = last.trim().split(/\s+/).filter((w) => w !== "" && !/^\w+=/.test(w));
 
@@ -65,7 +70,8 @@ export function stripHeredocs(cmd: string): string {
     for (const op of line.matchAll(/(?<!<)<<(-?)\s*(?:'([^']*)'|"([^"]*)"|\\?([A-Za-z_]\w*))/g)) {
       const before = line.slice(0, op.index);
 
-      if (insideQuote(before)) continue;
+      // quote state runs across lines: an earlier open quote makes this << text
+      if (insideQuote([...out.slice(0, -1), before].join("\n"))) continue;
 
       const word = op[2] ?? op[3] ?? op[4] ?? "";
       const end = terminatorAt(lines, next, word, op[1] === "-");
@@ -75,7 +81,7 @@ export function stripHeredocs(cmd: string): string {
         break;
       }
 
-      if (receivesCode(before)) out.push(...lines.slice(next, end));
+      if (receivesCode(before, line.slice(op.index + op[0].length))) out.push(...lines.slice(next, end));
 
       out.push(lines[end]!);
       next = end + 1;
@@ -103,11 +109,13 @@ function blank(span: string): string {
 /** `cmd` read as the guard's text rules should: heredoc data bodies, message flags' values and `echo`/`printf` strings removed. */
 export function shellView(cmd: string): string {
   const flagged = new RegExp(String.raw`(${DATA_FLAGS}(?:=|\s+))(${QUOTED})`, "g");
-  const printed = /((?:^|[;&|\n(]\s*)(?:echo|printf)\b)([^;&|\n]*)/g;
+  const printed = new RegExp(String.raw`((?:^|[;&|\n(]\s*)(?:echo|printf)\b)([^;&|\n]*)(${CODE_PIPE.source})?`, "g");
 
   return stripHeredocs(cmd)
     .replace(flagged, (_all, flag: string, span: string) => flag + blank(span))
-    .replace(printed, (_all, head: string, rest: string) => head + rest.replace(new RegExp(QUOTED, "g"), blank));
+    .replace(printed, (all, head: string, rest: string, piped?: string) =>
+      piped === undefined ? head + rest.replace(new RegExp(QUOTED, "g"), blank) : all, // text piped to a shell runs
+    );
 }
 
 /** The folder a leading `cd` in one simple command moves to, as written, or undefined for no `cd`, an option-only one or a target that expands (`$X`, `*`, `-`). */
@@ -133,7 +141,12 @@ export function pathView(view: string): string {
   return view.replace(new RegExp(QUOTED, "g"), (span: string, offset: number) => {
     const inner = span.slice(1, -1);
 
-    if (!/\s/.test(inner) || /^\s*(?:~|\.\.|\/)/.test(inner)) return span;
+    const first = inner.trim().split(/\s+/)[0] ?? "";
+
+    if (!/\s/.test(inner) || /^(?:~|\/)/.test(first) || /(?:^|\/)\.\.(?:\/|$)/.test(first)) return span;
+
+    // a phrase piped into a shell runs
+    if (new RegExp(String.raw`^[^;&|\n]*${CODE_PIPE.source}`).test(view.slice(offset + span.length))) return span;
 
     const previous = view.slice(0, offset).trimEnd().split(/\s+/).at(-1) ?? "";
 

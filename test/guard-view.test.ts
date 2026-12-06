@@ -122,6 +122,32 @@ describe("guard: what still blocks", () => {
     blocked("cd ../.. && rg x ../ws2");
   });
 
+  test("text piped to a shell runs", () => {
+    blocked("cat <<EOF | bash\ncat /w/ws2/x\nEOF");
+    blocked("cat <<EOF | sh -s\ngit checkout main\nEOF");
+    blocked('echo "cat /w/ws2/x" | sh');
+    blocked("printf 'git checkout main' | xargs bash -c");
+    allowed('echo "see ../../ws2" | tee note.txt');
+  });
+
+  test("a cd that may fail does not move the scan", () => {
+    blocked("cd missing; cat ../../ws2/x");
+    blocked("cd missing || cat ../../ws2/x");
+    blocked("cd ../../ws2/..\ncat ../ws2/x");
+    allowed("cd libs && cat ../lib/x");
+  });
+
+  test("a heredoc marker inside a multi-line quote hides nothing", () => {
+    blocked("echo 'a\ncat <<EOF\n'; cat ../../ws2/x\nEOF");
+  });
+
+  test("an agy script literal keeps its strings visible", () => {
+    const literal: HookInput = { cwd: "/w/ws1/app", tool_name: "Bash", tool_input: { command: "", commands: ['echo "hi ../../ws2/x"'] } };
+
+    expect(check(literal, ctx)).toBeDefined();
+    allowed('echo "../../ws2/x"');
+  });
+
   test("other quoted scripts and later commands", () => {
     blocked('bash -c "cat /w/ws2/x"');
     blocked('git commit -m ok && git checkout main');
