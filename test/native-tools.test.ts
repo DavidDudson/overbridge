@@ -160,6 +160,25 @@ describe("toArgv", () => {
     expect(toArgv(spec("history"), { hours: -1 })).toMatchObject({ why: expect.stringContaining("got -1 (number)") });
   });
 
+  test("text keeps its whitespace; ids and numbers are trimmed", () => {
+    expect(toArgv(spec("item_edit"), { id: " 12 ", body: "    code\n" })).toEqual({ argv: ["item", "edit", "--body", "    code\n", "12"] });
+    expect(toArgv(spec("send"), { workspace: "ws1", text: "  indented\n" })).toEqual({ argv: ["send", "ws1", "--", "  indented\n"] });
+    expect(toArgv(spec("item_edit"), { id: "1", body: "   " })).toMatchObject({ why: expect.stringContaining("body must be a non-empty string") });
+  });
+
+  test("numeric strings the CLI reads with Number() stay accepted", () => {
+    expect(toArgv(spec("history"), { hours: ".5" })).toEqual({ argv: ["history", "--hours", ".5", "--json"] });
+    expect(toArgv(spec("history"), { hours: "1e2" })).toEqual({ argv: ["history", "--hours", "1e2", "--json"] });
+    expect(toArgv(spec("history"), { hours: "0" })).toMatchObject({ why: expect.stringContaining("got \"0\"") });
+    expect(toArgv(spec("history"), { hours: "Infinity" })).toMatchObject({ why: expect.stringContaining("got \"Infinity\"") });
+  });
+
+  test("examples are complete: phase, item_create and item_edit show the arguments the CLI needs", () => {
+    expect(exampleArgs(spec("phase"))).toMatchObject({ phase: "implement" });
+    expect(exampleArgs(spec("item_create"))).toMatchObject({ title: expect.any(String), body: expect.any(String) });
+    expect(exampleArgs(spec("item_edit"))).toMatchObject({ id: "123", body: expect.any(String) });
+  });
+
   test("an empty optional argument is left out, an empty required one is missing", () => {
     expect(toArgv(spec("history"), { hours: "", by: "" })).toEqual({ argv: ["history", "--json"] });
     expect(toArgv(spec("gh_issues"), { numbers: [] })).toMatchObject({ why: expect.stringContaining("missing numbers") });

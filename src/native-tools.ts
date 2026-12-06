@@ -35,6 +35,8 @@ export interface Positional {
 export interface Flag {
   name: string;
   description: string;
+  /** A string flag that is an id: a JSON number is accepted as well as a string or key. */
+  numeric?: boolean;
   /** `number`: a number or numeric string (hours, a PR number); `list`: an array of words or one comma-separated string. */
   type: "boolean" | "string" | "number" | "list";
   example?: JsonValue;
@@ -63,6 +65,9 @@ const word = (name: string, description: string, required = false, example?: Jso
 /** An item id or number: `123`, `"123"` or a key such as `"ENG-123"`. */
 const idWord = (name: string, description: string, required = false): Positional => ({ name, description, required, numeric: true, example: "123" });
 
+/** A flag that is an item id or key: a number, a numeric string or a key such as "ENG-1". */
+const idFlag = (name: string, description: string, example: JsonValue): Flag => ({ name, description, type: "string", numeric: true, example });
+
 const prFlag = flag("pr", "PR number, such as 12 (default: this branch's PR)", "number", 12);
 const repoWord = word("repo", "Repo name; omit when the workspace holds one repo");
 
@@ -87,7 +92,7 @@ export const TOOLS: readonly ToolSpec[] = [
   spec({ tool: "prereqs", cli: ["prereqs"], description: "Fails unless the skills overbridge's skills depend on are installed.", readOnly: true, scope: "workspace" }),
   spec({ tool: "ext", cli: ["ext"], description: "Extra instructions for a skill phase from skill-extensions and the repo's .overbridge/ext; empty when none. skill=list lists every file.", positionals: [word("skill", "Skill name, or 'list'", true), word("phase", "Phase name")], readOnly: true }),
   spec({ tool: "skill_begin", cli: ["skill", "begin"], description: "A skill's preamble in one call: prereqs, workspace, claims, the non-empty ext phases and config, as JSON {ok, workspace, claim, ext, config}; a failed step is {ok:false, step, done, next}.", positionals: [word("skill", "Skill name", true)], flags: [flag("phase", "Ext phases to read, as an array or comma-separated", "list", ["plan", "implement"]), flag("config", "Extra config keys (project-management.name is always read), as an array or comma-separated", "list", ["commands.test"])], readOnly: true }),
-  spec({ tool: "phase", cli: ["phase"], description: "Record where this workspace's work is (plan, implement, mob-review) for the sidebar; clear=true removes it.", positionals: [word("phase", "plan, implement or mob-review")], flags: [flag("stack", "Layer, as n/m", "string", "2/3"), flag("clear", "Remove the phase", "boolean")], scope: "workspace" }),
+  spec({ tool: "phase", cli: ["phase"], description: "Record where this workspace's work is (plan, implement, mob-review) for the sidebar; clear=true removes it.", positionals: [word("phase", "plan, implement or mob-review", false, "implement")], flags: [flag("stack", "Layer, as n/m", "string", "2/3"), flag("clear", "Remove the phase", "boolean")], scope: "workspace" }),
   spec({
     tool: "start",
     cli: ["start"],
@@ -106,16 +111,16 @@ export const TOOLS: readonly ToolSpec[] = [
   spec({ tool: "release", cli: ["release"], description: "Drop a branch's claim and detach the worktree in place.", positionals: [repoWord] }),
   spec({ tool: "pr_record", cli: ["pr"], description: "Record the open PR against this workspace after gh pr create.", positionals: [repoWord], scope: "workspace" }),
   spec({ tool: "pr_context", cli: ["pr", "context"], description: "The PR's context bundle from the server's cache: unresolved review threads (id, author, bot, text, path, line, hunk), reviews, failing checks with a log tail, conflict facts, with its age. fresh=true reads GitHub again; full=true keeps whole bodies.", positionals: [repoWord], flags: [prFlag, flag("fresh", "Read GitHub again instead of the held bundle", "boolean"), flag("full", "Whole comment bodies, hunks and log tails", "boolean")], json: true, readOnly: true }),
-  spec({ tool: "pr_reply", cli: ["pr", "reply"], description: "Reply to a bot's review thread on a PR this workspace claims; audited.", positionals: [word("thread", "Thread id", true)], flags: [flag("body", "Reply text")], scope: "workspace" }),
+  spec({ tool: "pr_reply", cli: ["pr", "reply"], description: "Reply to a bot's review thread on a PR this workspace claims; audited.", positionals: [word("thread", "Thread id", true)], flags: [flag("body", "Reply text", "string", "Claude says: Resolved")], scope: "workspace" }),
   spec({ tool: "pr_resolve", cli: ["pr", "resolve"], description: "Resolve a bot's review thread on a PR this workspace claims; audited.", positionals: [word("thread", "Thread id", true)], scope: "workspace" }),
   spec({ tool: "item_view", cli: ["item", "view"], description: "{id,title,url} of a work item.", positionals: [idWord("id", "Item id: a number or key", true)], readOnly: true }),
   spec({ tool: "item_brief", cli: ["item", "brief"], description: "One JSON document for a work item: title, body, newest comments, lineage, open PRs and branches naming it, the workspaces claiming it and its proposed branch. On failure {ok:false,step,done,next}.", positionals: [idWord("id", "Item id: a number or key", true)], flags: [flag("fresh", "Read live, ignoring the cache", "boolean")], readOnly: true }),
   spec({ tool: "item_from_branch", cli: ["item", "from-branch"], description: "The item id a branch names, or null when it names none (default: current branch).", positionals: [word("branch", "Branch")], readOnly: true }),
   spec({ tool: "item_branch", cli: ["item", "branch"], description: "A branch name for an item.", positionals: [idWord("id", "Item id: a number or key", true)], flags: [flag("title", "Item title")], readOnly: true }),
   spec({ tool: "item_assigned", cli: ["item", "assigned"], description: "Open items assigned to the user.", readOnly: true }),
-  spec({ tool: "item_create", cli: ["item", "create"], description: "File a work item.", flags: [flag("title", "Title"), flag("body", "Body"), flag("parent", "Parent item id: a number or key", "string", "100"), flag("tech-debt", "File under the tech-debt container", "boolean")], scope: "workspace" }),
+  spec({ tool: "item_create", cli: ["item", "create"], description: "File a work item.", flags: [flag("title", "Title", "string", "Fix the login redirect"), flag("body", "Body", "string", "Steps to reproduce."), idFlag("parent", "Parent item id: a number or key", "100"), flag("tech-debt", "File under the tech-debt container", "boolean")], scope: "workspace" }),
   spec({ tool: "item_close", cli: ["item", "close"], description: "Close an item (done) or comment on it (partial) and file the gap under the same parent. Safe to rerun; on failure returns {ok:false,step,done,next}.", positionals: [idWord("id", "Item id: a number or key", true)], flags: [flag("done", "Close the item", "boolean"), flag("partial", "Leave it open and comment", "boolean"), flag("gap", "What was left undone; filed as a new item under the same parent")], scope: "workspace" }),
-  spec({ tool: "item_edit", cli: ["item", "edit"], description: "Replace a work item's body.", positionals: [idWord("id", "Item id: a number or key", true)], flags: [flag("body", "New body")], scope: "workspace" }),
+  spec({ tool: "item_edit", cli: ["item", "edit"], description: "Replace a work item's body.", positionals: [idWord("id", "Item id: a number or key", true)], flags: [flag("body", "New body", "string", "The new body text.")], scope: "workspace" }),
   spec({ tool: "config_get", cli: ["config", "get"], description: "One resolved config value.", positionals: [word("key", "Config key", true)], readOnly: true }),
   spec({ tool: "config_show", cli: ["config", "show"], description: "The resolved config.", readOnly: true }),
   spec({ tool: "config_check", cli: ["config", "check"], description: "Validate the repo's overbridge.yml.", readOnly: true }),
@@ -258,7 +263,7 @@ export function toArgs(s: ToolSpec, rest: readonly string[]): { args: JsonObject
 /** The kind of an argument, which decides what it accepts. */
 export type Kind = "string" | "id" | "number" | "boolean" | "list";
 
-export const kindOf = (p: Positional | Flag): Kind => ("type" in p ? p.type : p.rest ? "list" : p.numeric ? "id" : "string");
+export const kindOf = (p: Positional | Flag): Kind => ("type" in p ? (p.type === "string" && p.numeric ? "id" : p.type) : p.rest ? "list" : p.numeric ? "id" : "string");
 
 const EXAMPLES = new Map<string, JsonValue>([["repo", "app"], ["workspace", "ws1"], ["id", "123"], ["ref", "#12"], ["skill", "ship-pr"], ["key", "commands.test"], ["dir", "/tmp/review"], ["name", "app"], ["url", "git@github.com:acme/app.git"], ["text", "continue"], ["thread", "PRRT_kwDOAbc123"], ["phase", "plan"], ["branch", "feat/123-x"], ["title", "A title"], ["body", "text"], ["check", "build"], ["base", "main"], ["prompt", "Start on this"]]);
 
@@ -301,9 +306,9 @@ function show(v: JsonValue | undefined): string {
   return cut + " (" + (v === null ? "null" : isJsonString(v) ? "string" : isJsonNumber(v) ? "number" : isJsonBoolean(v) ? "boolean" : "undefined") + ")";
 }
 
-/** One word from a string or a finite number; undefined for anything else, and for an empty string. */
-function wordOf(v: JsonValue | undefined): string | undefined {
-  if (isJsonString(v)) return v.trim() === "" ? undefined : v.trim();
+/** One word from a string or a finite number; undefined for anything else, and for a blank string. `keep` leaves a string as it was sent (text, a body), else it is trimmed. */
+function wordOf(v: JsonValue | undefined, keep = false): string | undefined {
+  if (isJsonString(v)) return v.trim() === "" ? undefined : keep ? v : v.trim();
 
   return isJsonNumber(v) && Number.isFinite(v) ? String(v) : undefined;
 }
@@ -359,10 +364,11 @@ export function toArgv(s: ToolSpec, args: JsonObject): { argv: string[] } | { wh
     } else if (f.type === "number") {
       const n = wordOf(v)?.replace(/^#/, "");
 
-      if (n === undefined || !/^\d+(\.\d+)?$/.test(n)) return bad(f.name, "a positive number or numeric string, such as " + JSON.stringify(f.example ?? 24), v);
+      // the CLI reads it with Number(), so ".5" and "1e2" stay accepted; a zero, negative or non-finite one is not a window
+      if (n === undefined || !(Number(n) > 0) || !Number.isFinite(Number(n))) return bad(f.name, "a positive number or numeric string, such as " + JSON.stringify(f.example ?? 24), v);
       argv.push("--" + f.name, n);
     } else {
-      const w = wordOf(v);
+      const w = wordOf(v, f.numeric !== true);
 
       if (w === undefined) return bad(f.name, "a non-empty string", v);
       argv.push("--" + f.name, w);
@@ -388,12 +394,12 @@ export function toArgv(s: ToolSpec, args: JsonObject): { argv: string[] } | { wh
       continue;
     }
 
-    const w = wordOf(v);
+    const w = wordOf(v, p.text === true || p.numeric !== true);
 
     if (w === undefined) return bad(p.name, p.numeric ? "a number or non-empty string" : "a non-empty string", v);
 
     if (p.text) tail.push("--", w);
-    else if (w.startsWith("-")) return { why: p.name + " must not start with -, got " + JSON.stringify(w) + "." + eg };
+    else if (w.trimStart().startsWith("-")) return { why: p.name + " must not start with -, got " + JSON.stringify(w) + "." + eg };
     else tail.push(w);
   }
 

@@ -134,6 +134,13 @@ describe("call", () => {
     expect(anyOf(definition(TOOLS.find((t) => t.tool === "history")!).inputSchema.properties.hours)).toContainEqual({ type: "number" });
   });
 
+  test("the parent flag advertises numbers as well as keys", () => {
+    const create = definition(TOOLS.find((t) => t.tool === "item_create")!).inputSchema.properties;
+
+    expect(anyOf(create.parent)).toContainEqual({ type: "number" });
+    expect(anyOf(create.parent)).toContainEqual({ type: "string" });
+  });
+
   test("a tool outside the caller's scope is unknown, and runs nothing", async () => {
     ran.length = 0;
     const r = await call("workspace", "send", { workspace: "ws2", text: "hi" }, exec());
