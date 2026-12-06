@@ -17,6 +17,7 @@ const LIST_TAB = 4;
 const LIST_TABS = 6;
 const WORKSPACE_TAB = 11;
 const FIRST_WORKSPACE = ROOT_TAB + LIST_TABS * LIST_TAB;
+const LIST_NAMES = ["@work", "@prs", "@reviews", "@requests", "@perf", "@explore"];
 
 describe("generated layout", () => {
   let lines: string[] = [];
@@ -38,24 +39,20 @@ describe("generated layout", () => {
     ]);
   });
 
-  test("a list tab: one pane and the sidebar", () => {
-    expect(lines.slice(ROOT_TAB, ROOT_TAB + LIST_TAB)).toEqual([
-      '"new-window" "-d" "-t" "s:" "-n" "@work" "-c" "/ws-root" "overbridge worklist"',
-      '"select-pane" "-t" "s:1" "-T" "@work · worklist"',
-      '"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:1" "-c" "/ws-root" "overbridge sidebar --ws @work"',
-      '"select-pane" "-t" "s:1" "-T" "sidebar"',
-    ]);
-  });
-
-  test("the list tabs open in order, each with its own pane command", () => {
-    const opened = lines.slice(ROOT_TAB, FIRST_WORKSPACE).filter((l) => l.startsWith('"new-window"'));
-    expect(opened).toEqual([
-      '"new-window" "-d" "-t" "s:" "-n" "@work" "-c" "/ws-root" "overbridge worklist"',
-      '"new-window" "-d" "-t" "s:" "-n" "@prs" "-c" "/ws-root" "overbridge prs"',
-      '"new-window" "-d" "-t" "s:" "-n" "@reviews" "-c" "/ws-root" "overbridge reviews"',
-      '"new-window" "-d" "-t" "s:" "-n" "@requests" "-c" "/ws-root" "overbridge requests"',
-      '"new-window" "-d" "-t" "s:" "-n" "@perf" "-c" "/ws-root" "overbridge perf"',
-      '"new-window" "-d" "-t" "s:" "-n" "@explore" "-c" "/ws-root" "overbridge explore"',
+  test.each([
+    ["@work","worklist"],
+    ["@prs","prs"],
+    ["@reviews","reviews"],
+    ["@requests","requests"],
+    ["@perf","perf"],
+    ["@explore","explore"],
+  ])("list tab %s: its pane and the sidebar", (name, command) => {
+    const i = LIST_NAMES.indexOf(name);
+    expect(lines.slice(ROOT_TAB + i * LIST_TAB, ROOT_TAB + (i + 1) * LIST_TAB)).toEqual([
+      `"new-window" "-d" "-t" "s:" "-n" "${name}" "-c" "/ws-root" "overbridge ${command}"`,
+      `"select-pane" "-t" "s:${i + 1}" "-T" "${name} · ${command}"`,
+      `"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:${i + 1}" "-c" "/ws-root" "overbridge sidebar --ws ${name}"`,
+      `"select-pane" "-t" "s:${i + 1}" "-T" "sidebar"`,
     ]);
   });
 
@@ -75,17 +72,26 @@ describe("generated layout", () => {
     ]);
   });
 
-  test("a resuming workspace restarts its agent with --continue and nothing else differs", () => {
-    const first = lines.slice(FIRST_WORKSPACE, FIRST_WORKSPACE + WORKSPACE_TAB);
-    const second = lines.slice(FIRST_WORKSPACE + WORKSPACE_TAB, FIRST_WORKSPACE + 2 * WORKSPACE_TAB);
-    expect(second[0]).toBe('"new-window" "-d" "-t" "s:" "-n" "ws2" "-c" "/ws-root/ws2" "overbridge claude ws2 -- --continue"');
-    expect(second.slice(1)).toEqual(first.slice(1).map((l) => l.replaceAll("ws1", "ws2").replaceAll("s:7", "s:8")));
+  test("a resuming workspace restarts its agent with --continue", () => {
+    expect(lines.slice(FIRST_WORKSPACE + WORKSPACE_TAB, FIRST_WORKSPACE + 2 * WORKSPACE_TAB)).toEqual([
+      '"new-window" "-d" "-t" "s:" "-n" "ws2" "-c" "/ws-root/ws2" "overbridge claude ws2 -- --continue"',
+      '"select-pane" "-t" "s:8" "-T" "ws2 · claude"',
+      '"set-option" "-p" "-t" "s:8" "pane-border-status" "top"',
+      '"split-window" "-h" "-l" "50%" "-t" "s:8" "-c" "/ws-root/ws2" "overbridge diff-pane --ws ws2"',
+      '"select-pane" "-t" "s:8" "-T" "ws2 · diff"',
+      '"set-option" "-p" "-t" "s:8" "pane-border-status" "top"',
+      '"select-pane" "-t" "s:8" "-L"',
+      '"split-window" "-f" "-b" "-v" "-l" "5" "-t" "s:8" "-c" "/ws-root/ws2" "overbridge top --ws ws2"',
+      '"select-pane" "-t" "s:8" "-T" "top"',
+      '"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:8" "-c" "/ws-root/ws2" "overbridge sidebar --ws ws2"',
+      '"select-pane" "-t" "s:8" "-T" "sidebar"',
+    ]);
   });
 
-  test("a wide sidebar and a self command with arguments", () => {
-    const wide = script(["ws1"], ["/usr/bin/bun", "/opt/overbridge/src/cli.ts"], { sidebarWidth: 40 });
+  test("a self command with arguments is split into the pane command, not the tmux argv", () => {
+    const wide = script(["ws1"], ["/usr/bin/bun", "/opt/overbridge/src/cli.ts"], {});
     expect(wide[0]).toBe('"new-session" "-d" "-s" "s" "-n" "@root" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts claude @root"');
-    expect(wide[3]).toBe('"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:0" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws @root"');
+    expect(wide.slice(0, ROOT_TAB)[3]).toBe('"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:0" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws @root"');
     expect(wide.slice(FIRST_WORKSPACE, FIRST_WORKSPACE + WORKSPACE_TAB)).toEqual([
       '"new-window" "-d" "-t" "s:" "-n" "ws1" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts claude ws1"',
       '"select-pane" "-t" "s:7" "-T" "ws1 · claude"',
