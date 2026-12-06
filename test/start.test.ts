@@ -403,6 +403,15 @@ describe("tabs", () => {
     expect(z.newWindow()).toContain("claude fresh");
   });
 
+  test("showTab refuses a workspace being removed and opens nothing", () => {
+    const z = fakeTmux("mine", true, ["mine"]);
+    withState((s) => {
+      s.workspaces.leaving = { created: "now", repos: {}, removing: { since: "now", pid: process.pid } };
+    });
+    expect(() => showTab("leaving", {}, z.mux)).toThrow("is being removed");
+    expect(z.actions()).toEqual([]);
+  });
+
   test("showTab reopens a closed tab in front with the prompt", () => {
     const z = fakeTmux("mine", true, ["mine"]);
     showTab("fresh", { prompt: "carry on" }, z.mux);

@@ -11,7 +11,7 @@ import { getRepo, repoBySlug } from "./config";
 import { pidAlive } from "./proc";
 import { defaultMux, type Mux } from "./mux";
 import { isOrchestrationTab } from "./orchestration";
-import { findPane } from "./panes";
+import { findPane, hasAgentPane } from "./panes";
 import { readTurn } from "./gauge";
 import { readPrList } from "./prlist-data";
 import { defaultReviewDeps, reviewTick } from "./review-env";
@@ -91,8 +91,8 @@ export interface WatchDeps extends Partial<Pick<NudgeDeps, "stackLayers" | "main
   repoOf: (slug: string) => string | undefined;
   /** The tab in view: never removed under the user. */
   focused: () => string | undefined;
-  /** Whether `ws` has an agent pane running. A workspace with none has no turn to finish, so its task goes out whatever its last recorded state. Absent: assume one runs. */
-  live?: (ws: string) => boolean;
+  /** Whether `ws` has its agent pane open; absent means yes. */
+  hasAgentPane?: (ws: string) => boolean;
   remove: (ws: string) => string | undefined;
   /** The held context bundle of `slug#pr` and the file it is in: a cache read, never a GitHub call. Absent: no digest. */
   context?: (slug: string, pr: number) => { bundle: PrContext; file: string } | undefined;
@@ -135,6 +135,9 @@ function taskFor(deps: Pick<WatchDeps, "context" | "now">, triggers: readonly Tr
 }
 
 const emptyReport = (): WatchReport => ({ enrolled: [], removed: [], fired: [], dropped: [], notWatched: [], ...emptyNudgeReport() });
+
+/** How long after a fire a missing agent pane still counts as starting. */
+export const AGENT_START_GRACE_MS = 5 * 60_000;
 
 /** Most workspaces a tick recreates for PRs that have none, so a first start with many conflicting PRs does not open them all at once. */
 export const MAX_RESPAWNS_PER_TICK = 2;
@@ -268,8 +271,12 @@ export const actionable = (w: WorkspaceState | undefined): w is WorkspaceState =
 const rowOf = (read: WatchRows | undefined, entry: Pick<WatchEntry, "slug" | "pr">): PrRow | undefined =>
   read?.rows.find((r) => r.repo.toLowerCase() === entry.slug.toLowerCase() && r.number === entry.pr);
 
-/** Whether `entry`'s PR has a trigger waiting on this tick's rows. */
+/** Whether `entry`'s PR has a trigger waiting on this tick's rows that the watch can still deliver. */
 function hasPending(entry: WatchEntry, read: WatchRows | undefined, config: WatchConfig): boolean {
+  if (entry.failure !== undefined) {
+    return false;
+  }
+
   const row = rowOf(read, entry);
 
   return row !== undefined && triggersFor({ ...entry, fired: rearmFired(entry.fired, row) }, row, config.bots).length > 0;
@@ -341,16 +348,20 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
       deps.update((s) => {
         const current = s.watching?.[key];
 
-        if (current) s.watching = { ...s.watching, [key]: { ...current, fired: rearmFired(current.fired, row) ?? {} } };
+        if (current) {
+          s.watching = { ...s.watching, [key]: { ...current, fired: rearmFired(current.fired, row) ?? {} } };
+        }
       });
     }
 
     const triggers = triggersFor({ ...entry, fired: rearmed }, row, config.bots);
     const now = deps.now();
-    const running = (ws: string) => deps.live?.(ws) ?? true;
+    // a pane the last fire opened may not be titled yet, so it counts as open until AGENT_START_GRACE_MS has passed
+    const justFired = entry.firedAt !== undefined && now - Date.parse(entry.firedAt) < AGENT_START_GRACE_MS;
+    const paneOpen = justFired || (deps.hasAgentPane?.(entry.ws) ?? true);
 
-    // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first; one with no agent running has nothing to finish
-    if (!triggers.length || retryHeld(entry, now) || (w && (!actionable(w) || (running(entry.ws) && !isResting(deps.agent(entry.ws).state))))) {
+    // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first; one with no agent pane has nothing to finish
+    if (!triggers.length || retryHeld(entry, now) || (w && (!actionable(w) || (paneOpen && !isResting(deps.agent(entry.ws).state))))) {
       return;
     }
 
@@ -587,7 +598,7 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   stacked: (repo, branch) => (stackOf(localStacks(repo), branch)?.layers.length ?? 0) > 1,
   repoOf: repoBySlug,
   focused: () => (mux.inSession() ? mux.currentTab() : undefined),
-  live: (ws) => !mux.inSession() || (mux.tabs().includes(ws) && findPane(mux.listPanes(), ws, "claude") !== undefined),
+  hasAgentPane: (ws) => hasAgentPane(ws, mux),
   remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, cause: CleanupCause.Watching }),
   context: (slug, pr) => {
     const bundle = readStored(metaDir(), slug, pr);

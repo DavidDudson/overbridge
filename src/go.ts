@@ -2,7 +2,7 @@ import { focusClaude } from "./panes";
 import { orchestrationTab } from "./orchestration";
 import { entries, pinnedCount } from "./sidebar";
 import { defaultMux, type Mux } from "./mux";
-import { isIceboxed, isRemoving, readState } from "./state";
+import { isIceboxed, isRemoving, tryReadState } from "./state";
 import { OverbridgeError } from "./util";
 
 export const GO_USAGE = "usage: overbridge go <n>|<name>|next|prev";
@@ -40,7 +40,7 @@ export function pickGo(tabs: string[], current: string | undefined, arg: string,
 }
 
 /** Why a workspace named `arg` has no tab, and what opens it; empty when state holds no such workspace. */
-export function tablessHint(arg: string, workspaces = readState().workspaces): string {
+export function tablessHint(arg: string, workspaces = tryReadState().state.workspaces): string {
   const w = workspaces[arg];
 
   if (!w) {

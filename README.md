@@ -110,8 +110,9 @@ refreshes the @prs list and fires a trigger for each watched PR where:
 - a bot account matching `watch.bots` reviewed or commented after the agent's last turn began. The CodeRabbit, Copilot,
   and Claude apps match by default. A person's account never counts, whatever its login.
 - GitHub reports a merge conflict.
-- CI failed on a head commit the watch has not fired for. Once CI on that head stops failing (a rerun starts or passes), the
-  head is forgotten, so a rerun that fails again fires again.
+- CI failed on a head commit the watch has not fired for. When a tick sees CI on that head running or passing again (a
+  rerun), the head is forgotten once, so a rerun that fails again fires a second time. A rerun that starts and fails
+  between two ticks is not seen.
 
 Only agents that stop after the watch first runs are watched, so turning it on leaves existing workspaces alone. A
 trigger sends the agent a task: `/resolve-feedback` for review feedback, `/merge-main` for a conflict, or a request to

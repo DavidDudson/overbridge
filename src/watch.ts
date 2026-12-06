@@ -112,14 +112,11 @@ export function triggersFor(entry: Pick<WatchEntry, "noticedAt" | "fired">, row:
   return [...feedback, ...conflict, ...ci];
 }
 
-/**
- * `fired` with each remembered key the PR no longer shows taken out, so the same state coming back fires again: no open
- * bot threads forgets the count, and CI that is no longer failing forgets the head, since a rerun on that head can fail again.
- * Returns `fired` itself when nothing changes.
- */
+/** `fired` minus what the PR no longer shows, so the same state coming back fires again; `fired` itself when nothing changes. */
 export function rearmFired(fired: WatchFired | undefined, row: Pick<WatchRow, "ci" | "botThreads">): WatchFired | undefined {
   const dropThreads = fired?.threads !== undefined && !row.botThreads;
-  const dropCi = fired?.ci !== undefined && row.ci !== undefined && row.ci !== "failure";
+  // `none` can be a list read that missed the rollup, so only a running or passing CI proves the failure went away
+  const dropCi = fired?.ci !== undefined && fired.ciRearmed !== fired.ci && (row.ci === "pending" || row.ci === "success");
 
   if (!fired || (!dropThreads && !dropCi)) {
     return fired;
@@ -132,6 +129,7 @@ export function rearmFired(fired: WatchFired | undefined, row: Pick<WatchRow, "c
   }
 
   if (dropCi) {
+    next.ciRearmed = next.ci;
     delete next.ci;
   }
 

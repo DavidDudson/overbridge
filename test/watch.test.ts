@@ -189,7 +189,7 @@ describe("rules", () => {
 });
 
 /** A fake world for one tick: the state lives in memory and every action is recorded. */
-function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacked?: boolean; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; live?: (ws: string) => boolean }) {
+function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacked?: boolean; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; hasAgentPane?: (ws: string) => boolean }) {
   let state = structuredClone(opts.state);
   const removed: string[] = [];
   const delivered: { ws: string; prompt: string }[] = [];
@@ -204,7 +204,7 @@ function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: bool
     slug: (repo) => `acme/${repo}`,
     repoOf: (slug) => (opts.registered === false ? undefined : slug.split("/")[1]),
     stacked: () => opts.stacked ?? false,
-    live: opts.live ?? (() => true),
+    hasAgentPane: opts.hasAgentPane ?? (() => true),
     focused: () => opts.focused,
     remove: (ws) => {
       removed.push(ws);
@@ -632,12 +632,12 @@ describe("a watched PR whose workspace lost its tab", () => {
 
   test("a workspace with no agent pane gets the task even when its last recorded state is busy or unknown", () => {
     const rows = [rowFor(entry, { ci: "failure", botThreads: 1 })];
-    const stale = world({ state: held, rows, agents: { ws1: { state: "busy", atMs: T0_MS } }, live: () => false });
+    const stale = world({ state: held, rows, agents: { ws1: { state: "busy", atMs: T0_MS } }, hasAgentPane: () => false });
     expect(watchTick(stale.deps).fired.map((f) => f.key)).toEqual([key]);
     expect(stale.delivered[0]?.prompt).toStartWith("/resolve-feedback");
-    const unknown = world({ state: held, rows, agents: { ws1: { state: undefined } }, live: () => false });
+    const unknown = world({ state: held, rows, agents: { ws1: { state: undefined } }, hasAgentPane: () => false });
     expect(watchTick(unknown.deps).fired).toHaveLength(1);
-    const running = world({ state: held, rows, agents: { ws1: { state: "busy", atMs: T0_MS } }, live: () => true });
+    const running = world({ state: held, rows, agents: { ws1: { state: "busy", atMs: T0_MS } }, hasAgentPane: () => true });
     expect(watchTick(running.deps).fired).toEqual([]);
   });
 
@@ -650,6 +650,20 @@ describe("a watched PR whose workspace lost its tab", () => {
     expect(rerun.state().watching?.[key]?.fired?.ci).toBeUndefined();
     const again = world({ state: rerun.state(), rows: [rowFor(entry, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
     expect(watchTick(again.deps).fired.map((f) => f.prompt)[0]).toContain("CI failed");
+    const flap = world({ state: again.state(), rows: [rowFor(entry, { ci: "pending" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
+    watchTick(flap.deps);
+    const third = world({ state: flap.state(), rows: [rowFor(entry, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
+    expect(watchTick(third.deps).fired).toEqual([]);
+  });
+
+  test("a pane the last fire opened counts as starting for a while, so a second task does not chase the first", () => {
+    const rows = [rowFor(entry, { mergeable: "CONFLICTING", head: "h2" })];
+    const firedAt = new Date(T0_MS + 58 * 60_000).toISOString();
+    const recent: State = { ...held, watching: { [key]: { ...entry, firedAt } } };
+    const starting = world({ state: recent, rows, agents: { ws1: { state: "busy", atMs: T0_MS } }, hasAgentPane: () => false });
+    expect(watchTick(starting.deps).fired).toEqual([]);
+    const old: State = { ...held, watching: { [key]: { ...entry, firedAt: T0 } } };
+    expect(watchTick(world({ state: old, rows, agents: { ws1: { state: "busy", atMs: T0_MS } }, hasAgentPane: () => false }).deps).fired).toHaveLength(1);
   });
 
   test("an idle watched workspace with a trigger waiting is sent the task, not removed", () => {
@@ -661,12 +675,23 @@ describe("a watched PR whose workspace lost its tab", () => {
     expect(watchTick(world({ state: held, rows: [rowFor(entry)], agents: idle }).deps).removed).toEqual(["ws1"]);
   });
 
+  test("a trigger whose delivery failed does not keep its idle workspace", () => {
+    const failing: State = { ...held, watching: { [key]: { ...entry, failure: "no pane", failedAt: T1 } } };
+    const w = world({ state: failing, rows: [rowFor(entry, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS } } });
+    expect(watchTick(w.deps).removed).toEqual(["ws1"]);
+  });
+
   test("rearmFired forgets a thread count with no open threads and a CI head that is no longer failing, and keeps the rest", () => {
     const fired = { ci: "h1", threads: "2", conflict: "h1" };
     expect(rearmFired(fired, { ci: "failure", botThreads: 2 })).toBe(fired);
-    expect(rearmFired(fired, { ci: "pending", botThreads: 2 })).toEqual({ threads: "2", conflict: "h1" });
+    expect(rearmFired(fired, { ci: "pending", botThreads: 2 })).toEqual({ threads: "2", conflict: "h1", ciRearmed: "h1" });
+    expect(rearmFired(fired, { ci: "success", botThreads: 2 })).toEqual({ threads: "2", conflict: "h1", ciRearmed: "h1" });
     expect(rearmFired(fired, { ci: "failure", botThreads: 0 })).toEqual({ ci: "h1", conflict: "h1" });
     expect(rearmFired(fired, { ci: undefined, botThreads: 2 })).toBe(fired);
+    expect(rearmFired(fired, { ci: "none", botThreads: 2 })).toBe(fired);
+    const once = { ci: "h1", ciRearmed: "h1" };
+    expect(rearmFired(once, { ci: "pending" })).toBe(once);
+    expect(rearmFired({ ci: "h2", ciRearmed: "h1" }, { ci: "pending" })).toEqual({ ciRearmed: "h2" });
     expect(rearmFired(undefined, { ci: "success" })).toBeUndefined();
   });
 });

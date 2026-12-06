@@ -129,6 +129,8 @@ export type WatchFired = {
   conflict?: string;
   /** The count (as text) of open bot threads the feedback trigger last fired for; cleared once none are open. */
   threads?: string;
+  /** The head whose CI trigger was re-armed once already, so CI flapping on one head fires at most twice. */
+  ciRearmed?: string;
 };
 
 /**
