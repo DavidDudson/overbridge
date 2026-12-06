@@ -12,5 +12,14 @@ shell:
   key: [flake.nix, flake.lock]
 
 commands:
+  lint: just lint
   typecheck: just typecheck
   test: just test
+
+# `bun install` only reads the manifest and lockfile; reuse a pass while they are unchanged.
+check-inputs:
+  "bun install": [package.json, bun.lock]
+
+# What `overbridge icebox <ws> --prune` deletes (git-ignored, untracked paths).
+icebox:
+  prune: [node_modules]
