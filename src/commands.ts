@@ -44,6 +44,7 @@ import { clearLauncher, ancestry, descendants, stopLauncherProcs, RELAUNCH_SIGNA
 import { listEnvProcs, listProcInfo, listProcs, pidAlive, pidsAlive, readProc } from "./proc";
 import { constants } from "node:os";
 import { reapForUp, stopWorkspaceProcs } from "./reap";
+import { dropScratchTrees } from "./scratch-tree";
 import type { Subprocess } from "bun";
 
 /** What a workspace really holds in `repo`: its claim, its worktree head, and the stacks of either. */
@@ -267,6 +268,16 @@ function removeFolder(ws: string) {
   }
 
   rmSync(wsDir(ws), { recursive: true, force: true });
+
+  try {
+    // scratch trees are registered in the shared clones: unregister them before their folder goes
+    const stuck = dropScratchTrees(ws);
+
+    if (stuck.length) log(`warning: could not unregister ${stuck.join(", ")} from the shared clone; run git worktree prune there`);
+  } catch (e) {
+    log(`warning: could not remove ${ws}'s scratch trees: ${errorMessage(e)}`);
+  }
+
   clearSubagents(metaDir(), ws);
   [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("progress", `${ws}.json`), join("progress", `${ws}.stage.json`), join("sidebars", ws), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws), join("artifacts", ws)].forEach((f) =>
     rmSync(join(metaDir(), f), { recursive: true, force: true }),

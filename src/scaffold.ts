@@ -335,6 +335,9 @@ access to other workspaces and direct branch switching. Do not try to work aroun
 - After \`gh pr create\`, run \`overbridge pr <repo>\` to record the PR against this workspace.
 - \`overbridge status\` shows this workspace's claims; \`overbridge status --all\` shows every workspace.
 - \`overbridge release <repo>\` frees a branch when you are done with it.
+- Audited helpers for what the guard blocks: \`overbridge repo unlock\` clears a stale \`index.lock\` of this workspace's worktree;
+  \`overbridge pr reply|resolve <thread-id>\` answers or resolves a bot's review thread; \`overbridge scratch-tree <repo> <rev>\`
+  makes a throwaway detached worktree (never \`git worktree add\`).
 - \`overbridge icebox <workspace>\` pauses a workspace you will not touch for a while (no process, no tab; claims stay);
   commit and push first. \`overbridge thaw <workspace>\` brings it back.
 - One workspace per work item. To start a different item, run \`overbridge start <repo> <id>\` (it opens the
