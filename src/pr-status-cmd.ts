@@ -62,6 +62,7 @@ export async function statusFor(target: PrChecksTarget, fresh: boolean, deps: St
     rerunsSpent: (name) => deps.rerunsSpent(keyOf(target, name)),
     watch,
     localHead: target.head,
+    fresh,
     ageMs: reply.ageMs,
     note: notes.length === 0 ? undefined : notes.join("; "),
   });

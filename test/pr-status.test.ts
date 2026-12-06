@@ -30,7 +30,7 @@ const bundle = (over: Partial<PrContext> = {}): PrContext => ({
   ...over,
 });
 
-const facts = (over: Partial<StatusFacts> = {}): StatusFacts => ({ repo: "app", rerunsSpent: () => 0, watch: WatchState.None, ageMs: 5_000, ...over });
+const facts = (over: Partial<StatusFacts> = {}): StatusFacts => ({ repo: "app", rerunsSpent: () => 0, watch: WatchState.None, fresh: false, ageMs: 5_000, ...over });
 
 const thread = (id: string, bot: boolean, body = "fix this\nmore"): ContextThread => ({ id, path: "a.ts", line: 3, outdated: false, hunk: "", author: bot ? "copilot" : "ann", bot, comments: [{ id: id + "c", author: "x", bot, body, createdAt: "", updatedAt: "" }] });
 
@@ -61,10 +61,12 @@ describe("statusOf", () => {
   });
 
   test("a cut-short or stale bundle is never ready; it asks for a fresh read", () => {
-    const cut = statusOf(bundle({ truncated: ["checks"] }), facts());
+    const stale = statusOf(bundle(), facts({ note: "stale: gh is paused" }));
 
-    expect(cut.next).toMatchObject({ action: "refresh", command: "overbridge pr status app --pr 7 --fresh" });
-    expect(statusOf(bundle(), facts({ note: "stale: gh is paused" })).next.action).toBe("refresh");
+    expect(stale.next).toMatchObject({ action: "refresh", command: "overbridge pr status app --pr 7 --fresh" });
+    // a fresh read cannot cut-short or stale less: the next step is then by hand, never another refresh
+    expect(statusOf(bundle(), facts({ note: "stale: gh is paused", fresh: true })).next.action).toBe("verify");
+    expect(statusOf(bundle({ truncated: ["checks"] }), facts()).next.action).toBe("verify");
     expect(statusOf(bundle({ mergeStateStatus: "UNKNOWN" }), facts()).next.action).toBe("wait");
   });
 

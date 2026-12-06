@@ -1839,7 +1839,7 @@ The bundle also keeps every check of the newest run (name, bucket, link) and the
 - `checks`: `rollup`; `failed` (name, class `fail`|`infra`|`cancel`, link, a 12-line `logTail`, `rerunsLeft` of the 2-rerun budget); `gates` (checks matching `ci.gates`); `pending`; `passed`.
 - `threads`: unresolved, split `bot` and `human`, each with id, path, line, `outdated` and the first line of the text.
 - `reviews`: `inFlight` (requested, not given) and the `latest` per author; `watch`: `watching`, `paused` or `none`.
-- `next`: `{action, command, why}` from the first rule that matches: not open, conflicts or behind (`/merge-main`), unpushed, infra failure with reruns left (`ci rerun`), failing check (`ci logs`), bot threads (`/resolve-feedback`), human threads, pending or in flight (wait), ready.
+- `next`: `{action, command, why}` from the first rule that matches: not open, conflicts or merge state `DIRTY`, or `BEHIND` (`/merge-main`; being behind alone is not a step), unpushed, infra failure with reruns left (`ci rerun`), failing check (`ci logs`), bot threads (`/resolve-feedback`), human threads or requested changes, pending checks, pending gates, reviews in flight or an unknown merge state (wait), a stale bundle (`refresh`: read again with `--fresh`), a bundle still cut short or stale after a fresh read (`verify`: check by hand), blocked on a rule (wait), ready. Nothing is called ready on a read it could not trust.
 
 A failure is `{ok:false, step, error, done, next}` with the exact command to run next, and the exit code stays 0.
 

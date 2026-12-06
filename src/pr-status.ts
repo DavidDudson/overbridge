@@ -26,6 +26,8 @@ export interface StatusFacts {
   watch: WatchState;
   /** This worktree's HEAD, when its branch is the PR's claimed one. */
   localHead?: string | undefined;
+  /** The read was asked to go to GitHub (`--fresh`): a refresh cannot improve it. */
+  fresh: boolean;
   ageMs: number;
   /** Why the bundle may be older than it looks. */
   note?: string | undefined;
@@ -39,7 +41,7 @@ export interface StatusThread {
   first: string;
 }
 
-export const NextAction = { None: "none", MergeMain: "merge-main", Push: "push", Rerun: "rerun", FixCi: "fix-ci", ResolveFeedback: "resolve-feedback", AddressReview: "address-review", Refresh: "refresh", Wait: "wait", Ready: "ready" } as const;
+export const NextAction = { None: "none", MergeMain: "merge-main", Push: "push", Rerun: "rerun", FixCi: "fix-ci", ResolveFeedback: "resolve-feedback", AddressReview: "address-review", Refresh: "refresh", Verify: "verify", Wait: "wait", Ready: "ready" } as const;
 
 export type NextAction = (typeof NextAction)[keyof typeof NextAction];
 
@@ -146,8 +148,12 @@ export function nextOf(s: Omit<PrStatus, "next">, b: PrContext, f: StatusFacts):
 
   if (waiting.length > 0) return done(NextAction.Wait, waiting.join("; "));
 
-  // an answer built on a cut-short or stale read must not read as "ready"
-  if (s.truncated.length > 0 || f.note?.startsWith("stale")) return done(NextAction.Refresh, "the bundle is " + (s.truncated.length > 0 ? "cut short (" + s.truncated.join(", ") + ")" : "stale") + ", so nothing can be called ready", "overbridge pr status " + f.repo + " --pr " + b.pr + " --fresh");
+  // an answer built on a cut-short or stale read must not read as "ready": one fresh read when that can help, then the facts to check by hand
+  const stale = f.note?.startsWith("stale") === true;
+
+  if (stale && !f.fresh) return done(NextAction.Refresh, "the bundle is stale", "overbridge pr status " + f.repo + " --pr " + b.pr + " --fresh");
+
+  if (s.truncated.length > 0 || stale) return done(NextAction.Verify, (s.truncated.length > 0 ? "GitHub's reply was cut short (" + s.truncated.join(", ") + ")" : "GitHub could not be read again (" + f.note + ")") + ", so nothing can be called ready: check the rest by hand", contextCommand(b, f));
 
   if (s.mergeStateStatus === "BLOCKED") return done(NextAction.Wait, "checks pass and no thread is open; the PR is blocked on an approval or a rule");
 
