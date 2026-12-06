@@ -1,4 +1,4 @@
-import { isJsonObject, isJsonString, type JsonObject } from "../json";
+import { isJsonNumber, isJsonObject, isJsonString, type JsonObject } from "../json";
 import type { ProjectManagement } from "../project-config";
 import { fail, run, type RunResult } from "../util";
 import { ItemStatus, namer, type Provider, type ProviderFactory, type WorkItem } from "./provider";
@@ -223,6 +223,57 @@ export function githubProvider(config: ProjectManagement, cwd: string, runner: R
       const r = gh(["issue", "edit", id.replace(/^#/, ""), "-R", repo(), "--body", body]);
 
       if (!r.ok) fail(`github: updating #${id.replace(/^#/, "")} failed: ${r.stderr || r.stdout}`);
+    },
+
+    parentOf(id) {
+      const n = id.replace(/^#/, "");
+
+      if (!NUMBER_RE.test(n)) {
+        return undefined;
+      }
+
+      const issue = restIssue(`repos/${repo()}/issues/${n}`);
+      const m = issue && isJsonString(issue.parent_issue_url) ? ISSUE_API_RE.exec(issue.parent_issue_url) : undefined;
+
+      // createItem attaches a sub-issue by number inside this repo, so a parent in another repo can't be reused
+      return m?.[1]?.toLowerCase() === repo().toLowerCase() ? m[2] : undefined;
+    },
+
+    closeItem(id) {
+      const n = id.replace(/^#/, "");
+      const r = gh(["issue", "close", n, "-R", repo()]);
+
+      if (!r.ok) fail(`github: closing #${n} failed: ${r.stderr || r.stdout}`);
+    },
+
+    commentItem(id, text) {
+      const n = id.replace(/^#/, "");
+      const existing = gh(["issue", "view", n, "-R", repo(), "--json", "comments", "-q", ".comments[].body"]);
+
+      if (existing.ok && existing.stdout.split(/\r?\n/).some((line) => line.trim() === text.trim()) && !text.includes("\n")) {
+        return false;
+      }
+
+      const r = gh(["issue", "comment", n, "-R", repo(), "--body", text]);
+
+      if (!r.ok) fail(`github: commenting on #${n} failed: ${r.stderr || r.stdout}`);
+
+      return true;
+    },
+
+    findByBody(phrase) {
+      const r = gh(["issue", "list", "-R", repo(), "--state", "all", "--limit", "5", "--search", `"${phrase}" in:body`, "--json", "number,title,url,body"]);
+
+      if (!r.ok) fail(`github: searching for '${phrase}' failed: ${r.stderr || r.stdout}`);
+
+      try {
+        const rows: unknown = JSON.parse(r.stdout || "[]");
+        const hit = (Array.isArray(rows) ? rows : []).find((row) => isJsonObject(row) && isJsonString(row.body) && row.body.includes(phrase));
+
+        return isJsonObject(hit) && isJsonNumber(hit.number) && isJsonString(hit.title) && isJsonString(hit.url) ? { id: String(hit.number), title: hit.title, url: hit.url } : undefined;
+      } catch {
+        return undefined;
+      }
     },
   };
 

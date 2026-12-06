@@ -94,3 +94,68 @@ describe("jira createItem / updateItemBody", () => {
     expect(calls).toEqual([["jira", "issue", "edit", "ENG-5", "-b", "new", "--no-input"]]);
   });
 });
+
+describe("github close, comment, parent and find", () => {
+  test("closeItem closes the issue and a failure names it", () => {
+    const { runner, calls } = stub([[["issue", "close"], {}]]);
+    githubProvider(gh, "/w", runner).closeItem("#9");
+    expect(calls).toEqual([["gh", "issue", "close", "9", "-R", "acme/app"]]);
+    const failing = stub([[["issue", "close"], { ok: false, stderr: "HTTP 403" }]]).runner;
+    expect(() => githubProvider(gh, "/w", failing).closeItem("9")).toThrow("closing #9 failed: HTTP 403");
+  });
+
+  test("commentItem posts once: an identical comment already there is skipped", () => {
+    const fresh = stub([[["issue", "view"], { stdout: "other" }], [["issue", "comment"], {}]]);
+    expect(githubProvider(gh, "/w", fresh.runner).commentItem("9", "Partly done.")).toBe(true);
+    expect(fresh.calls.at(-1)).toEqual(["gh", "issue", "comment", "9", "-R", "acme/app", "--body", "Partly done."]);
+    const dup = stub([[["issue", "view"], { stdout: "x\nPartly done.\ny" }]]);
+    expect(githubProvider(gh, "/w", dup.runner).commentItem("9", "Partly done.")).toBe(false);
+    expect(dup.calls).toHaveLength(1);
+  });
+
+  test("parentOf reads the parent issue in this repo only", () => {
+    const same = stub([[["repos/acme/app/issues/9"], { stdout: JSON.stringify({ parent_issue_url: "https://api.github.com/repos/acme/app/issues/3" }) }]]);
+    expect(githubProvider(gh, "/w", same.runner).parentOf("9")).toBe("3");
+    const other = stub([[["repos/acme/app/issues/9"], { stdout: JSON.stringify({ parent_issue_url: "https://api.github.com/repos/acme/other/issues/3" }) }]]);
+    expect(githubProvider(gh, "/w", other.runner).parentOf("9")).toBeUndefined();
+    expect(githubProvider(gh, "/w", stub([]).runner).parentOf("../x")).toBeUndefined();
+  });
+
+  test("findByBody returns the issue whose body holds the phrase, not a fuzzy search hit", () => {
+    const rows = JSON.stringify([
+      { number: 5, title: "nope", url: "u5", body: "unrelated" },
+      { number: 6, title: "gap", url: "u6", body: "x\noverbridge-gap-of: 9" },
+    ]);
+
+    const { runner } = stub([[["issue", "list"], { stdout: rows }]]);
+
+    expect(githubProvider(gh, "/w", runner).findByBody("overbridge-gap-of: 9")).toEqual({ id: "6", title: "gap", url: "u6" });
+    expect(githubProvider(gh, "/w", stub([[["issue", "list"], { stdout: "[]" }]]).runner).findByBody("z")).toBeUndefined();
+  });
+});
+
+describe("jira close, comment, parent and find", () => {
+  test("closeItem moves the ticket to Done", () => {
+    const { runner, calls } = stub([[["issue", "move"], {}]]);
+    jiraProvider(jira, "/w", runner).closeItem("eng-5");
+    expect(calls).toEqual([["jira", "issue", "move", "ENG-5", "Done"]]);
+    const failing = stub([[["issue", "move"], { ok: false, stderr: "no transition" }]]).runner;
+    expect(() => jiraProvider(jira, "/w", failing).closeItem("5")).toThrow("no transition");
+  });
+
+  test("commentItem adds once", () => {
+    const fresh = stub([[["issue", "view"], { stdout: "none" }], [["comment", "add"], {}]]);
+    expect(jiraProvider(jira, "/w", fresh.runner).commentItem("5", "Partly done.")).toBe(true);
+    expect(fresh.calls.at(-1)).toEqual(["jira", "issue", "comment", "add", "ENG-5", "Partly done.", "--no-input"]);
+    const dup = stub([[["issue", "view"], { stdout: "Partly done." }]]);
+    expect(jiraProvider(jira, "/w", dup.runner).commentItem("5", "Partly done.")).toBe(false);
+  });
+
+  test("parentOf reads the parent key; findByBody searches the project text", () => {
+    const raw = JSON.stringify({ fields: { parent: { key: "ENG-1" } } });
+    expect(jiraProvider(jira, "/w", stub([[["issue", "view"], { stdout: raw }]]).runner).parentOf("5")).toBe("ENG-1");
+    const list = stub([[["issue", "list"], { stdout: JSON.stringify([{ key: "ENG-9", fields: { summary: "Gap" } }]) }]]);
+    expect(jiraProvider(jira, "/w", list.runner).findByBody("overbridge-gap-of: ENG-5")).toEqual({ id: "ENG-9", title: "Gap", url: "https://example.atlassian.net/browse/ENG-9" });
+    expect(list.calls[0]![4]).toContain('project = ENG AND text ~');
+  });
+});

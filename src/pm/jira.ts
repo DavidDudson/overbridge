@@ -203,6 +203,40 @@ export function jiraProvider(config: ProjectManagement, cwd: string, runner: Run
 
       if (!r.ok) fail(`jira: updating ${normalize(id)} failed: ${r.stderr || r.stdout}`);
     },
+
+    parentOf: (id) => view(id)?.parent,
+
+    // jira-cli can't list transitions, so the target state is the common one; a workflow that names it otherwise fails with jira's own message
+    closeItem(id) {
+      const r = jira(["issue", "move", normalize(id), "Done"]);
+
+      if (!r.ok) fail(`jira: moving ${normalize(id)} to Done failed: ${r.stderr || r.stdout}`);
+    },
+
+    commentItem(id, text) {
+      const ticket = normalize(id);
+      const existing = jira(["issue", "view", ticket, "--comments", "50", "--plain"]);
+
+      if (existing.ok && !text.includes("\n") && existing.stdout.includes(text)) {
+        return false;
+      }
+
+      const r = jira(["issue", "comment", "add", ticket, text, "--no-input"]);
+
+      if (!r.ok) fail(`jira: commenting on ${ticket} failed: ${r.stderr || r.stdout}`);
+
+      return true;
+    },
+
+    findByBody(phrase) {
+      const jql = `project = ${key} AND text ~ "\\"${phrase.replace(/["\\]/g, "")}\\""`;
+      const r = jira(["issue", "list", "--jql", jql, "--raw"]);
+
+      if (!r.ok) fail(`jira: searching for '${phrase}' failed: ${r.stderr || r.stdout}`);
+      const hit = items(r.stdout)[0];
+
+      return hit ? { id: hit.key, title: hit.summary, url: base ? `${base}/browse/${hit.key}` : "" } : undefined;
+    },
   };
 
   return provider;
