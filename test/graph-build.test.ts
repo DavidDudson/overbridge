@@ -110,6 +110,20 @@ describe("graphBuild", () => {
     expect(f.ran.slice(2).map((c) => c[2])).toEqual(["util:build", "ui:build"]);
   });
 
+  test("affected still checks the projects named with -p: an unknown one or one without the target fails", async () => {
+    for (const named of ["docs", "nope"]) {
+      const f = fake(() => 0);
+      expect(await graphBuild({ target: "build", affected: true, projects: [named], graphFile: "/t/g.json" }, f.deps)).toBe(1);
+      expect(f.logs.at(-1)).toContain(`no build target on ${named}`);
+      expect(f.ran.filter((c) => c[1] === "run")).toEqual([]);
+    }
+
+    // a named project that is not affected is simply not built
+    const f = fake(() => 0);
+    expect(await graphBuild({ target: "build", affected: true, projects: ["tools"], graphFile: "/t/g.json" }, f.deps)).toBe(0);
+    expect(f.ran.filter((c) => c[1] === "run")).toEqual([]);
+  });
+
   test("affected fails when the list cannot be read", async () => {
     const f = fake((cmd) => (cmd[1] === "show" ? 4 : 0));
     expect(await graphBuild({ target: "build", affected: true, graphFile: "/t/g.json" }, f.deps)).toBe(4);

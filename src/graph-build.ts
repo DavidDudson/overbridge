@@ -169,6 +169,15 @@ export async function graphBuild(o: GraphBuildOptions, deps: GraphBuildDeps): Pr
       return 1;
     }
 
+    // names given with -p are checked whether or not they are affected
+    const missing = (o.projects ?? []).filter((p) => !graph.targets[p]?.includes(o.target));
+
+    if (missing.length) {
+      deps.log(`overbridge check --graph-build: no ${o.target} target on ${missing.join(", ")}`);
+
+      return 1;
+    }
+
     const affected = listed.filter(isString).filter((p) => graph.targets[p]?.includes(o.target));
     projects = o.projects ? affected.filter((p) => o.projects?.includes(p)) : affected;
   }

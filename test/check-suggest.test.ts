@@ -34,6 +34,7 @@ describe("suggestCheck", () => {
     expect(suggestCheck("pnpm test:unit --watch=false", "test:unit", "web")).toBe("overbridge check web -- pnpm run test:unit --watch=false");
     expect(suggestCheck("FOO=1 ngc -p tsconfig.app.json", "ngc", "web")).toBe("FOO=1 overbridge check web -- ngc -p tsconfig.app.json");
     expect(suggestCheck("nx run web:build:production", "nx", "web")).toBe("overbridge check web -- nx run web:build:production");
+    expect(suggestCheck("bun run --filter web build", "build", "web")).toBe("overbridge check web -- bun --filter web run build");
     expect(suggestCheck("pnpm --filter web build", "build", "web")).toBe("overbridge check web -- pnpm --filter web run build");
   });
 });

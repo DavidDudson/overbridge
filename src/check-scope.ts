@@ -291,7 +291,7 @@ function packageManagerCalls(program: string, env: string[], rest: readonly stri
     const nameAt = firstPositional(rest, at + 1, PM_VALUE_FLAGS);
     const name = rest[nameAt];
 
-    return name === undefined ? [] : [packageCall(env, name, rest.slice(nameAt + 1), program, rest.slice(1, at))];
+    return name === undefined ? [] : [packageCall(env, name, rest.slice(nameAt + 1), program, [...rest.slice(1, at), ...rest.slice(at + 1, nameAt)])];
   }
 
   // `bun test` is bun's own runner, not a script
