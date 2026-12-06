@@ -282,6 +282,23 @@ async function main(argv: string[]): Promise<number> {
       break;
     }
 
+    case "ps": {
+      const { values, positionals } = opts(rest, { json: { type: "boolean" } });
+
+      if (positionals.length) throw new OverbridgeError("usage: overbridge ps [--json]");
+      cmd.ps(!!values.json);
+      break;
+    }
+
+    case "worktree": {
+      const [action, ...r] = rest;
+      const { values, positionals } = opts(r, { json: { type: "boolean" } });
+
+      if ((action !== "ls" && action !== "list") || positionals.length) throw new OverbridgeError("usage: overbridge worktree ls [--json]");
+      cmd.worktreeLs(!!values.json);
+      break;
+    }
+
     case "config": {
       const [action, target] = rest;
 

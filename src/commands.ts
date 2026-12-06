@@ -8,6 +8,7 @@ import type { PrChecksTarget } from "./pr-checks";
 import { slugOfDir } from "./repo-slug";
 import { CheckScopeMode, checkClassNames, configPath, getConfigValue, loadConfigFile, loadRepoConfig, loadRootLayers, parseYaml, type ProjectConfig, rootConfigPath, setsRootOnlyTimeout } from "./project-config";
 import { aheadRows } from "./ahead";
+import { parseWorktrees, psRows, psTable, worktreesFor, worktreeTable } from "./ps-view";
 import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
 import { redactCommand } from "./history";
@@ -40,7 +41,7 @@ import { agyArgs, agyTrust, agyUntrust } from "./agy";
 import { errorMessage, exec, fail, isRecord, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
 import { type AgentLaunch, CODE_MODE_ENV, codeModeDefault, layerLaunch } from "./agent-launch";
 import { clearLauncher, ancestry, descendants, stopLauncherProcs, RELAUNCH_SIGNAL, relaunchExtra, takeRelaunchRequest, writeLauncher } from "./agent-supervisor";
-import { listEnvProcs, listProcs, pidAlive, pidsAlive, readProc } from "./proc";
+import { listEnvProcs, listProcInfo, listProcs, pidAlive, pidsAlive, readProc } from "./proc";
 import { constants } from "node:os";
 import { reapForUp, stopWorkspaceProcs } from "./reap";
 import type { Subprocess } from "bun";
@@ -1004,6 +1005,27 @@ export function phase(args: string[], stack: string | undefined, clear: boolean)
 
   writePhase(ws, known, layer);
 }
+
+/** Read-only: the processes of this workspace (the orchestrator sees every workspace's). */
+export function ps(json: boolean) {
+  const procs = listProcInfo() ?? fail("cannot read the process list");
+  const rows = psRows(procs, root(), process.env.OVERBRIDGE_NAME || undefined);
+
+  if (json) console.log(JSON.stringify(rows, null, 2));
+  else table(["pid", "ppid", "workspace", "cpu s", "rss", "age", "command"], psTable(rows));
+}
+
+/** Read-only: the worktrees of the registered repos (a workspace sees its own folder's). */
+export function worktreeLs(json: boolean) {
+  const ws = process.env.OVERBRIDGE_NAME || undefined;
+  const all = Object.values(loadRepos()).flatMap((r) => (existsSync(barePath(r.name)) ? parseWorktrees(r.name, git_worktreeList(barePath(r.name))) : []));
+  const rows = worktreesFor(all, ws === undefined ? undefined : wsDir(ws));
+
+  if (json) console.log(JSON.stringify(rows, null, 2));
+  else table(["repo", "path", "branch", "head", "flags"], worktreeTable(rows));
+}
+
+const git_worktreeList = (bare: string): string => must(["git", "-C", bare, "worktree", "list", "--porcelain"]);
 
 export function whoami() {
   console.log(currentWorkspace() ?? fail("not inside a workspace"));

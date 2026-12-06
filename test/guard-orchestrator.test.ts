@@ -207,6 +207,8 @@ describe("orchestrator: bash", () => {
     "overbridge status --all",
     "overbridge ahead --json",
     "overbridge whoami",
+    "overbridge ps --json",
+    "overbridge worktree ls",
     "overbridge worklist show",
     "overbridge prs triage --json",
     "overbridge repo ls",
