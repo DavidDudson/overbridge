@@ -121,7 +121,7 @@ push`: a plain rebase of one mid-stack branch orphans the layers above it.
 Push, then read CI from GitHub rather than running the build locally. Do not use `gh pr checks
 --watch` (a check waiting on a human approval stays pending forever) nor a `for`/`while`/`sleep` loop over `gh`.
 
-**Wait only when allowed.** The guard refuses `overbridge ci wait` in a workspace the watch can take. Try `ci wait` as below: it works when this run was started by the watch (its task says `overbridge watch:`) or the watch will not take the PR (a stack, several claimed branches, a PR you did not open). If the guard refuses it, push, read the checks once with `overbridge pr-checks <repo> --pr <n>`, say CI is left to the watch and end the turn.
+**Wait only when allowed.** The guard refuses `overbridge ci wait` in a workspace the watch can take. Try `ci wait` as below: it works when this run was started by the watch (its task says `overbridge watch:`) or the watch will not take the PR (a stack, several claimed branches, a PR you did not open). If the guard refuses it, push, read the checks once with `overbridge pr-checks <repo> --pr <n>` (a failure's log: `overbridge ci logs <repo> --pr <n>`), say CI is left to the watch and end the turn.
 
 ```sh
 overbridge ci wait <repo> --pr <n>
