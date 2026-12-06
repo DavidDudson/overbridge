@@ -17,7 +17,7 @@ overbridge ci wait <repo> --pr <pr>
 
 For each entry in `failed`, by `class`:
 
-- **`fail`** (the log tail shows a merge conflict, type error or test failure from your change): fix it. For a branch behind its base, use the `merge-main` skill on a normal PR; on a stack use `gh stack sync`, never a plain rebase of one mid-stack branch. Commit, push, wait again. Read more of the log with `gh run view <run-id> --log-failed` only when the tail is not enough.
+- **`fail`** (the log tail shows a merge conflict, type error or test failure from your change): fix it. For a branch behind its base, use the `merge-main` skill on a normal PR; on a stack use `gh stack sync`, never a plain rebase of one mid-stack branch. Commit, push, wait again. Read the failing step with `overbridge ci logs <repo> --pr <n>` (trimmed, cached; `--tail <n>` for more lines, `--run <id>` for one run), never `gh run view --log-failed`.
 - **`infra`** (it already had its reruns, `reruns: 2`): treat it as real and surface it rather than looping.
 - **`cancel`** (a person or a newer push stopped the run): check the head SHA is current, then rerun it once with `overbridge ci rerun <repo> --pr <pr> --check <name>`; if it stays cancelled, surface it.
 - **Unrelated** (pre-existing breakage on the base, an outage affecting every PR): surface it to the user, don't chase it.

@@ -33,6 +33,8 @@ import { GhBulk, type GhBulkPolicy } from "./gh-bulk";
 import { type GhReply, type GhRequest, requestProblem, runGhRequest } from "./gh-bulk-api";
 import { defaultGhBulkConfig, loadRootLayers } from "./project-config";
 import { ghRun } from "./pr-batch";
+import { fetchLogs, type LogsReply, type LogsRequest, parseLogsRequest } from "./ci-logs";
+import { serverLogsDeps } from "./ci-logs-run";
 import { log } from "./util";
 import { overbridgeBuildTime, overbridgeVersion, parseBuildTime, shouldReplace } from "./version";
 
@@ -99,6 +101,8 @@ export interface HandlerDeps {
   /** A write the server knows of (a push, a PR edit): drop what it may have changed. Resolves how many entries it touched. */
   ghInvalidate?: (o: GhInvalidation) => number;
   ghStats?: () => object;
+  /** `overbridge ci logs`: one failed job's or run's trimmed log, cached and behind the rate-limit gate. Absent: `POST /ci/logs` answers 404. */
+  ciLogs?: (req: LogsRequest) => Promise<LogsReply>;
   worklistBusy?: () => boolean;
   /** The rate-limit gate's state for `/status`. */
   rateStats?: () => object;
@@ -364,6 +368,18 @@ export function createHandler(deps: HandlerDeps) {
 
       try {
         return json(200, await deps.ghRead(request));
+      } catch (e) {
+        return json(502, { error: errorText(e) });
+      }
+    }
+
+    if (req.method === "POST" && url.pathname === "/ci/logs" && deps.ciLogs) {
+      const parsed = parseLogsRequest(await req.text());
+
+      if ("problem" in parsed) return json(400, { error: parsed.problem });
+
+      try {
+        return json(200, await deps.ciLogs(parsed.request));
       } catch (e) {
         return json(502, { error: errorText(e) });
       }
@@ -823,6 +839,7 @@ export async function serve(): Promise<void> {
       return repos.reduce((n, r) => n + ghBulk.invalidate(r, o.numbers), 0);
     },
     ghStats: () => ghBulk.stats(),
+    ciLogs: (req) => fetchLogs(req, serverLogsDeps({ paused: () => gate.message(), onLimited: (text) => void gate.observe(text, RateBudget.Core) })),
     refreshPerf: refreshPerfInWorker,
     exportStats: () => (liveExport ? exporter.stats() : { off: "perf.live-export is false" }),
     workspaceExists: (ws) => ws in readState().workspaces,
