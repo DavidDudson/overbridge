@@ -298,6 +298,7 @@ workspaces that `overbridge cleanup` finds, and remove the safe ones once you co
 changing what they tell the agent to do, then report the bytes saved per file). They read the
 repo's `overbridge.yml` (`project-management`, `commands`) and work with work items through `overbridge item`.
 `loop-tech-debt` files items with `overbridge item create --tech-debt`, so set `project-management.tech-debt`.
+`overbridge item close <id> --done|--partial [--gap text|--gap-file -]` closes the item (`--done`) or leaves it open with a comment (`--partial`), and files the gap as a new item under the same parent. It prints one JSON object with both URLs. Every step skips itself when its effect is already there (a finished item, a gap item carrying the `[overbridge-gap-of: <id>]` line, an identical comment), so a rerun is safe; a failure prints `{ok:false,step,done,next}` with the command to run again and exits 1. Jira closes by moving the ticket to `Done`: a workflow that names it otherwise fails with jira's message.
 `audit-vulns` reads Dependabot alerts, so it needs a GitHub repo.
 
 You don't install it. Every workspace and orchestration Claude starts with both plugins enabled from the
@@ -1261,7 +1262,7 @@ then cut to the newest half). Two things write it:
 
 Four more events are recorded: `PreCompact` (with its trigger), `SessionStart` with source `compact`, and `SubagentStart`/`SubagentStop`; on a subagent's stop the hook reads the subagent's own transcript for a `subagent` record of its token counts. The transcript's compaction boundary lines give the context size before and after each compaction.
 
-`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts`, `--idle`, `--json`) folds that into time totals: turn time split into model,
+`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates`, `--idle`, `--json`) folds that into time totals: turn time split into model,
 tool time, time **blocked on the user** and **idle** time, and the checks by group. Blocked is the agent unable to go on: a
 permission or elicitation prompt (`permission`, from the prompt to the tool running) or an `AskUserQuestion`/`ExitPlanMode` call
 (`question`, the whole call). Idle is the turn having ended with nothing running until someone sends more (Stop to the next prompt);

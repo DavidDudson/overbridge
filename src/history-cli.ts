@@ -19,7 +19,7 @@ export interface HistoryReportOptions {
   windowMs?: number | undefined;
 }
 
-/** `overbridge history --by prs|skills|queue|patterns|output|retries|repl|chains|failures|scripts` and `--idle`: the sections that need more than one workspace's summary. Pure over its injected inputs. */
+/** `overbridge history --by prs|skills|queue|patterns|output|retries|repl|chains|failures|scripts|gates` and `--idle`: the sections that need more than one workspace's summary. Pure over its injected inputs. */
 export function historyReport(o: HistoryReportOptions, store: HistoryStore = historyStore(), deps: ViewDeps = defaultViewDeps(), now = Date.now(), idleDays = rootPerf().idleDays): string {
   const since = o.windowMs === undefined ? 0 : now - o.windowMs;
   const names = o.ws ? [o.ws] : store.workspaces();

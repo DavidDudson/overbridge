@@ -70,6 +70,7 @@ describe("mapping from a Bash call", () => {
     ["item view 12", "item_view", { id: "12" }],
     ["item from-branch", "item_from_branch", {}],
     ["item create --title t --tech-debt", "item_create", { title: "t", "tech-debt": true }],
+    ["item close 12 --partial --gap rest", "item_close", { id: "12", partial: true, gap: "rest" }],
     ["config get x.y", "config_get", { key: "x.y" }],
     ["review plan --base main", "review_plan", { base: "main" }],
     ["review aggregate /d --own", "review_aggregate", { dir: "/d", own: true }],

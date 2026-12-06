@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { currentBranch } from "./git";
+import { closeItem, CloseMode, type CloseRequest } from "./item-close";
 import { providerFor } from "./pm";
 import { createTechDebtItem, type NewItem, type Provider } from "./pm/provider";
 import { loadRepoConfig, type ProjectManagement } from "./project-config";
@@ -13,7 +14,15 @@ export const ITEM_USAGE = `usage: overbridge item <action>
   brief <id> [--fresh]              item, comments, lineage, PRs, claim and branch, as one JSON document
   assigned                          open items assigned to me, as JSON
   create --title t (--body b | --body-file f|-) [--label l]... [--parent id] [--tech-debt]
-  edit <id> (--body b | --body-file f|-)`;
+  edit <id> (--body b | --body-file f|-)
+  close <id> (--done | --partial) [--gap text | --gap-file f|-]
+                                    close it (--done) or comment (--partial), file the gap under the same parent;
+                                    prints {ok,...} as JSON, or {ok:false,step,done,next} and exits 1; safe to rerun`;
+
+/** A close that stopped part way: its message is the JSON to print, and the command exits 1. */
+export class ItemCloseFailed extends Error {}
+
+const readText = (file: string): string => readFileSync(file === "-" ? 0 : file, "utf8");
 
 const body = (values: { body?: string; "body-file"?: string }): string => {
   if (values.body !== undefined) return values.body;
@@ -21,7 +30,7 @@ const body = (values: { body?: string; "body-file"?: string }): string => {
 
   if (file === undefined) fail("pass --body or --body-file (use - for stdin)");
 
-  return readFileSync(file === "-" ? 0 : file, "utf8");
+  return readText(file);
 };
 
 /**
@@ -43,6 +52,10 @@ export function runItem(provider: Provider, pm: ProjectManagement, argv: string[
       label: { type: "string", multiple: true },
       parent: { type: "string" },
       "tech-debt": { type: "boolean" },
+      done: { type: "boolean" },
+      partial: { type: "boolean" },
+      gap: { type: "string" },
+      "gap-file": { type: "string" },
     },
   });
 
@@ -86,6 +99,29 @@ export function runItem(provider: Provider, pm: ProjectManagement, argv: string[
       provider.updateItemBody(needId(), body(values));
 
       return;
+    case "close": {
+      if (!values.done === !values.partial) fail("overbridge item close: pass exactly one of --done or --partial");
+
+      if (values.gap !== undefined && values["gap-file"] !== undefined) fail("overbridge item close: pass --gap or --gap-file, not both");
+
+      const request: CloseRequest = { id: needId(), mode: values.done ? CloseMode.Done : CloseMode.Partial };
+
+      if (values.gap !== undefined) {
+        request.gap = values.gap;
+      } else if (values["gap-file"] !== undefined) {
+        request.gap = readText(values["gap-file"]);
+        request.gapViaStdin = values["gap-file"] === "-";
+      }
+
+      if (request.gap !== undefined && !request.gap.trim()) fail("overbridge item close: the gap is empty; leave --gap out to file none");
+
+      const result = closeItem(provider, request);
+
+      if (!result.ok) throw new ItemCloseFailed(json(result));
+
+      return json(result);
+    }
+
     default:
       return fail(ITEM_USAGE);
   }
@@ -103,9 +139,17 @@ export async function item(argv: string[]): Promise<number> {
   const pm = loadRepoConfig(dir).projectManagement;
 
   if (!pm) fail(`${dir}: no project-management in overbridge.yml (see 'overbridge config show')`);
-  const out = runItem(providerFor(pm, dir), pm, argv, () => currentBranch(dir) ?? "");
 
-  if (out !== undefined) console.log(out);
+  try {
+    const out = runItem(providerFor(pm, dir), pm, argv, () => currentBranch(dir) ?? "");
 
-  return 0;
+    if (out !== undefined) console.log(out);
+
+    return 0;
+  } catch (e) {
+    if (!(e instanceof ItemCloseFailed)) throw e;
+    console.log(e.message);
+
+    return 1;
+  }
 }

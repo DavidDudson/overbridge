@@ -114,6 +114,7 @@ export const TOOLS: readonly ToolSpec[] = [
   spec({ tool: "item_branch", cli: ["item", "branch"], description: "A branch name for an item.", positionals: [idWord("id", "Item id: a number or key", true)], flags: [flag("title", "Item title")], readOnly: true }),
   spec({ tool: "item_assigned", cli: ["item", "assigned"], description: "Open items assigned to the user.", readOnly: true }),
   spec({ tool: "item_create", cli: ["item", "create"], description: "File a work item.", flags: [flag("title", "Title"), flag("body", "Body"), flag("parent", "Parent item id: a number or key", "string", "100"), flag("tech-debt", "File under the tech-debt container", "boolean")], scope: "workspace" }),
+  spec({ tool: "item_close", cli: ["item", "close"], description: "Close an item (done) or comment on it (partial) and file the gap under the same parent. Safe to rerun; on failure returns {ok:false,step,done,next}.", positionals: [idWord("id", "Item id: a number or key", true)], flags: [flag("done", "Close the item", "boolean"), flag("partial", "Leave it open and comment", "boolean"), flag("gap", "What was left undone; filed as a new item under the same parent")], scope: "workspace" }),
   spec({ tool: "item_edit", cli: ["item", "edit"], description: "Replace a work item's body.", positionals: [idWord("id", "Item id: a number or key", true)], flags: [flag("body", "New body")], scope: "workspace" }),
   spec({ tool: "config_get", cli: ["config", "get"], description: "One resolved config value.", positionals: [word("key", "Config key", true)], readOnly: true }),
   spec({ tool: "config_show", cli: ["config", "show"], description: "The resolved config.", readOnly: true }),
@@ -133,7 +134,6 @@ export const TOOLS: readonly ToolSpec[] = [
   spec({ tool: "review_hold", cli: ["review", "hold"], description: "Hold a review environment's findings from a scratch dir for the user to post.", positionals: [word("dir", "Scratch dir holding <persona>.json", true)], flags: [flag("summary", "One-paragraph summary")], scope: "workspace" }),
   spec({ tool: "gh_issues", cli: ["gh", "issues"], description: "Issues and PRs together in one GraphQL call from the server's shared cache (says its age); fresh=true reads live.", positionals: [{ name: "numbers", description: "Issue or PR numbers: [12, 34], 12 or \"12,34\"; #12 and owner/name#12 work too", required: true, rest: true, numeric: true, example: [12, 34] }], flags: [flag("repo", "owner/name, such as acme/app. Needed from the orchestrator root, where no repo is the default", "string", "acme/app"), flag("fields", "Fields to return, from: " + GH_FIELDS.join(", ") + ". Comments are not a field: item_brief returns an item's newest comments", "list", ["number", "title", "state"]), flag("fresh", "Read live", "boolean")], readOnly: true }),
 ];
-
 
 /**
  * Forms that stay shell, with why. They are never banned: the guard never refuses them and the MCP server has no tool for them.
