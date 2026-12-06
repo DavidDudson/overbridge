@@ -659,7 +659,9 @@ check-inputs:
 
 Its pass is then keyed on the content of the files those globs match (repo-relative; tracked and untracked, not ignored) instead of
 the whole tree, so an edit elsewhere does not rerun it. A change to a matched file, to the globs, `--force`, or a failed run reruns
-it; globs that match nothing turn the reuse off. Prefer Nx caching where the repo uses Nx.
+it; globs that match nothing turn the reuse off, with a note. A pass is kept per worktree. The globs must cover everything the command
+reads: a command whose result lives in ignored files (`node_modules`) is reused while its inputs are unchanged even if those were
+deleted, so `--force` it then. Prefer Nx caching where the repo uses Nx.
 
 **Scope.** CI runs the full suite, so a check runs only what the branch changed. `overbridge check` refuses (exit 1)
 `nx run-many` with no `-p`/`--projects`, with more than `max-projects` of them, or with a `*` or `tag:` pattern;

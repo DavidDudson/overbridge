@@ -46,17 +46,19 @@ export interface InputsDeps {
 
 /**
  * The stamp of the files `globs` match: a digest of the globs, then each matching path with its content digest, in path order.
- * Undefined when nothing matches, since a misspelt glob would otherwise reuse a pass forever.
+ * Undefined when nothing matches, since a misspelt glob would otherwise reuse a pass forever. `salt` goes into the digest: the pass store
+ * is shared by every workspace, and a command's effect (an install) lives in its own worktree, so the worktree path is the salt.
  */
-export function inputsStamp(globs: readonly string[], deps: InputsDeps): string | undefined {
-  const matchers = globs.map((g) => new Bun.Glob(g));
+export function inputsStamp(globs: readonly string[], deps: InputsDeps, salt = ""): string | undefined {
+  // a leading `./` never matches a git path
+  const matchers = globs.map((g) => new Bun.Glob(g.replace(/^(?:\.\/)+/, "")));
 
   const paths = deps
     .list()
     .filter((p) => matchers.some((m) => m.match(p)))
     .sort();
 
-  const hash = createHash("sha256").update(JSON.stringify(globs));
+  const hash = createHash("sha256").update(JSON.stringify([salt, globs]));
   let found = 0;
 
   for (const path of paths) {
@@ -72,12 +74,17 @@ export function inputsStamp(globs: readonly string[], deps: InputsDeps): string 
   return found === 0 ? undefined : `inputs:${hash.digest("hex")}`;
 }
 
+/** The largest `git ls-files` listing read; a bigger one gives no stamp, so no reuse. */
+const LS_FILES_MAX_BYTES = 256 * 1024 * 1024;
+
 /** `inputsStamp` over a real worktree. A failed `git ls-files` gives undefined (no reuse). */
 export function worktreeInputsStamp(dir: string, globs: readonly string[]): string | undefined {
   try {
-    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: dir, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: dir, encoding: "utf8", maxBuffer: LS_FILES_MAX_BYTES });
 
-    return inputsStamp(globs, {
+    return inputsStamp(
+      globs,
+      {
       list: () => [...new Set(out.split("\0").filter(Boolean))],
       read: (p) => {
         try {
@@ -86,7 +93,9 @@ export function worktreeInputsStamp(dir: string, globs: readonly string[]): stri
           return undefined;
         }
       },
-    });
+      },
+      dir,
+    );
   } catch {
     return undefined;
   }

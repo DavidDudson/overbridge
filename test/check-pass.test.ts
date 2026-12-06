@@ -22,6 +22,16 @@ describe("check inputs", () => {
     expect(inputsStamp(globs, files({ "src/a.ts": "a", "src/c.ts": "c" }))).not.toBe(inputsStamp(globs, files({ "src/a.ts": "a", "src/b.ts": "c" })));
   });
 
+  test("a removed input, a skipped unreadable one, a ./ glob, a dotfile and another worktree", () => {
+    const globs = ["src/**"];
+    const both = inputsStamp(globs, files({ "src/a.ts": "a", "src/b.ts": "b" }));
+    expect(inputsStamp(globs, files({ "src/a.ts": "a" }))).not.toBe(both);
+    expect(inputsStamp(globs, { list: () => ["src/a.ts", "src/b.ts"], read: (p) => (p === "src/b.ts" ? undefined : Buffer.from("a")) })).toBe(inputsStamp(globs, files({ "src/a.ts": "a" })));
+    expect(inputsStamp(["./package.json"], files({ "package.json": "1" }))).toStartWith("inputs:");
+    expect(inputsStamp(["**"], files({ ".github/x": "1" }))).toStartWith("inputs:");
+    expect(inputsStamp(globs, files({ "src/a.ts": "a" }), "/ws/one")).not.toBe(inputsStamp(globs, files({ "src/a.ts": "a" }), "/ws/two"));
+  });
+
   test("other globs are another stamp, and no match is undefined", () => {
     const f = files({ "a.txt": "1" });
     expect(inputsStamp(["a.txt"], f)).not.toBe(inputsStamp(["*.txt"], f));

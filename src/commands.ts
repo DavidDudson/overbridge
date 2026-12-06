@@ -939,14 +939,19 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   const meta = metaDir();
   // a command that reads another ref (`--changed origin/main`) can change its answer with the tree unchanged
   const worktree = worktreePath(ws, repo);
-  const inputs = config.checkInputs[command];
+  const inputs = Object.hasOwn(config.checkInputs, command) ? config.checkInputs[command] : undefined;
   // a command with `check-inputs` is stamped by those files alone; any other by the whole tree
-  const stamp = () => (inputs ? worktreeInputsStamp(worktree, inputs) : worktreeTree(worktree));
-  const tree = force || READS_A_REF.test(command) ? undefined : stamp();
+  const currentStamp = () => (inputs ? worktreeInputsStamp(worktree, inputs) : worktreeTree(worktree));
+  const stamp = force || READS_A_REF.test(command) ? undefined : currentStamp();
+
+  if (inputs && !force && stamp === undefined && !READS_A_REF.test(command)) {
+    log(`overbridge check: check-inputs for this command matched no readable file (or git ls-files failed), so it runs without reuse: ${command}`);
+  }
+
   // the same command in another directory of the repo is another check
   const passDir = relative(worktree, inv.cwd);
 
-  if (tree !== undefined && passedOn(readPasses(meta), repo, command, tree, passDir)) {
+  if (stamp !== undefined && passedOn(readPasses(meta), repo, command, stamp, passDir)) {
     log(`overbridge check: already passed on ${inputs ? "these exact inputs" : "this exact tree"}, not running it again (--force runs it anyway): ${command}`);
     recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Passed);
 
@@ -955,8 +960,8 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
 
   const code = await runCheck(inv, who, settings);
 
-  // the tree is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing
-  if (tree !== undefined && shouldRecord(code, tree, stamp())) recordPass(meta, repo, command, tree, Date.now(), passDir);
+  // the stamp is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing
+  if (stamp !== undefined && shouldRecord(code, stamp, currentStamp())) recordPass(meta, repo, command, stamp, Date.now(), passDir);
 
   return code;
 }
