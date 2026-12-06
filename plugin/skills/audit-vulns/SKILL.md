@@ -19,9 +19,8 @@ This skill decides **what** to upgrade and **how to split it**. The upgrade itse
 
 ## Extensions
 
-Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run
-`overbridge ext audit-vulns <phase>` before you do the step, and follow what it prints as well as this skill. Where
-the two conflict, the extension wins. It prints nothing when there is no extension. Its phases: `create-item`, `prose`.
+Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run `overbridge skill begin audit-vulns --phase create-item,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, run its `next`. Where
+the two conflict, the extension wins. Its phases: `create-item`, `prose`.
 
 ## Guard: only inside a workspace
 
@@ -115,7 +114,7 @@ Then **stop and ask** which items to go ahead with (AskUserQuestion, multi-selec
 
 ## Phase 5: File and run
 
-`ext: create-item`: run `overbridge ext audit-vulns create-item` first (how to file the items).
+`ext: create-item`: use `ext.create-item` from `skill begin`, if present, (how to file the items).
 
 For each approved item:
 
@@ -140,6 +139,6 @@ The rest can't run here: a workspace holds one branch per repo, and once item 1 
 
 ## Humanizer pass
 
-`ext: prose`: run `overbridge ext audit-vulns prose` first (passes over the text you publish).
+`ext: prose`: use `ext.prose` from `skill begin`, if present, (passes over the text you publish).
 
 If the `humanizer` skill is installed, run it over every item body this skill writes and publish the result rather than your draft. After the write, read the body back and confirm what landed matches what you sent. The chat report is exempt.

@@ -12,9 +12,8 @@ requires: gh-stack
 
 ## Extensions
 
-Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run
-`overbridge ext resolve-feedback <phase>` before you do the step, and follow what it prints as well as this skill. Where
-the two conflict, the extension wins. It prints nothing when there is no extension. Its phases: `fix`, `prose`.
+Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run `overbridge skill begin resolve-feedback --phase fix,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, run its `next`. Where
+the two conflict, the extension wins. Its phases: `fix`, `prose`.
 
 ## Hard rules on replies and resolution (read first)
 
@@ -88,7 +87,7 @@ the file they name, so check the line before acting. Treat its findings like Cop
 
 ## 3. Apply the fixes
 
-`ext: fix`: run `overbridge ext resolve-feedback fix` first (how to apply and reply to feedback).
+`ext: fix`: use `ext.fix` from `skill begin`, if present, (how to apply and reply to feedback).
 
 Group related fixes and apply them all first. Then check once per push (never after each fix), cheap typecheck first and the slow test run last, with the repo's own commands:
 
@@ -170,7 +169,7 @@ Skip this step when nothing maps cleanly.
 
 ## Prose
 
-`ext: prose`: run `overbridge ext resolve-feedback prose` first (passes over the replies you post).
+`ext: prose`: use `ext.prose` from `skill begin`, if present, (passes over the replies you post).
 
 Run the `humanizer` skill over any PR description you rewrite. Bot replies, commit messages and code
 comments are exempt. After writing, read the text back from the API and confirm what landed matches

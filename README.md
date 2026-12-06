@@ -371,7 +371,11 @@ Other steps the skills used to do by hand are commands too:
 ### Skill extensions
 
 A team can add to the skills without forking them. Each skill names its extension points, called phases. At each
-one it runs `overbridge ext <skill> <phase>` and follows what that prints as well as its own steps. Where the two
+one it follows the text of that phase as well as its own steps. A skill reads every phase it has in one call at the
+start, `overbridge skill begin <skill> --phase a,b`, which also runs the prereqs check and returns the workspace, its
+claims and `project-management.name` as one JSON line: `{ok, workspace, claim, ext:{phase:text}, config}`. `ext` holds only
+phases that have text. A failed step gives `{ok:false, step, error, done, next}`, where `next` is the command to run. The call
+reads only (it never sets the phase), and `--config k1,k2` adds more config keys. `overbridge ext <skill> <phase>` still prints one phase. Where the two
 conflict, the extension wins.
 
 An extension is a Markdown file of instructions, at `<dir>/<skill>/<phase>.md`. A file at `<dir>/all/<phase>.md`
@@ -398,8 +402,8 @@ skill-extensions:
 | `audit-vulns` | `create-item`, `prose` |
 | `mob-review` | `panel` |
 
-`overbridge ext list` shows every extension file it finds. A skill that runs `overbridge ext` for a phase with no
-file gets no output and carries on as written.
+`overbridge ext list` shows every extension file it finds. A phase with no
+file is left out of `skill begin`'s `ext`, and the skill carries on as written.
 
 ### Mods
 

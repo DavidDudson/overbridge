@@ -28,7 +28,7 @@ Whether the PR should be split is not a persona: `overbridge review plan` report
 
 ## Step 2: Select the panel
 
-`ext: panel`: run `overbridge ext mob-review panel` first (extra reviewers or personas to run).
+`ext: panel`: use `ext.panel` from `skill begin`, if present, (extra reviewers or personas to run).
 
 `overbridge review plan` already resolved it: `review.personas` (unset means every built-in plus every local persona), repo-local personas from `review.local-dir` (`<name>/SKILL.md` or `<name>.md`; one with a built-in's name replaces it), `review.exclude`, then each persona's guard, which lives in its own frontmatter (`guard-*` keys, see `src/persona-guard.ts`); the table above is the human description of the same guards. Launch exactly `personas`. Each entry has the `path` of its skill, its `model`, whether it is `judge`, and any `addenda` (Step 3 hands them to its reviewer).
 
