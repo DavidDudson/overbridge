@@ -133,7 +133,7 @@ Skill extensions
 
 Workspaces
   overbridge start <repo> <id> [--prompt text]  workspace named for a work item (ENG-123, gh-app-12), on its
-                                        branch, in a new tab running /start-item; focuses an existing one's
+                                        branch, in a new tab running /loop-item; focuses an existing one's
                                         tab, or opens it when it has none. Inside a workspace on a task/
                                         branch with no PR, re-binds that workspace to the item instead
                                         (the item's branch is claimed in place, carrying the task's work)
@@ -144,7 +144,7 @@ Workspaces
   overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text]
                                         items in dependency order, bottom first: one workspace (<slug>, else
                                         the first item's name plus -stack) holding a gh stack with one layer
-                                        (branch + claim) per item, on layer 1, in a new tab running /start-item
+                                        (branch + claim) per item, on layer 1, in a new tab running /loop-item
   overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n]
                                         one start per item, in parallel (default half the CPUs, at most 4; --jobs caps it).
                                         The cap follows the machine-pressure state: one at a time while the

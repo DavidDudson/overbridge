@@ -44,7 +44,7 @@ describe("mapping from a Bash call", () => {
     ["status -a", "status", { all: true }],
     ["whoami", "whoami", {}],
     ["prereqs", "prereqs", {}],
-    ["ext start-item plan", "ext", { skill: "start-item", phase: "plan" }],
+    ["ext loop-item plan", "ext", { skill: "loop-item", phase: "plan" }],
     ["ext list", "ext", { skill: "list" }],
     ["phase plan", "phase", { phase: "plan" }],
     ["phase implement --stack 2/3", "phase", { phase: "implement", stack: "2/3" }],

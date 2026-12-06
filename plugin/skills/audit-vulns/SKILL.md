@@ -121,7 +121,7 @@ For each approved item:
 1. File it with `overbridge item create --tech-debt --title "<title>" --body-file -`. The body is `update-library`'s `TEMPLATE.md` (batch form for the batch item) filled from this audit: packages, versions, routes, advisories fixed. Leave the changelog and breaking-change sections for `update-library` to complete. Run the humanizer pass first if the `humanizer` skill is installed, and read the body back after (`gh issue view` / `jira issue view`).
 2. Report every item id as a link.
 
-Then run the **first** item in this workspace: invoke `update-library` with its id. That skips item creation and goes through `loop-item`, plan gate included.
+Then run the **first** item in this workspace: invoke `update-library` with its id. That skips item creation and goes through `loop-item`, plan approval included.
 
 The rest can't run here: a workspace holds one branch per repo, and once item 1 has an open PR it is occupied. Give the user one prompt per remaining item to paste into Claude in another workspace (`/update-library <id>`). `overbridge status --all` shows which workspaces are free. Don't claim another workspace from here.
 

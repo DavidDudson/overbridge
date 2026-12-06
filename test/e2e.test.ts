@@ -977,11 +977,11 @@ describe("relaunch", () => {
 
   test("an agent with no conversation yet starts fresh on a relaunch and after an early exit, never with --continue", async () => {
     expect(ws(["new", "nc"]).code).toBe(0);
-    const early = supervise("nc", { EXIT_FIRST: "1" }, ["--", "--", "/start-item 7"]);
+    const early = supervise("nc", { EXIT_FIRST: "1" }, ["--", "--", "/loop-item 7"]);
     await until(() => lines(early.runs).length === 2 && launcherChild("nc") !== undefined);
-    expect(lines(early.runs)[0]).toEndWith("--name nc -- /start-item 7");
+    expect(lines(early.runs)[0]).toEndWith("--name nc -- /loop-item 7");
     // the failed first launch is repeated with its prompt, not resumed
-    expect(lines(early.runs)[1]).toEndWith("--name nc -- /start-item 7");
+    expect(lines(early.runs)[1]).toEndWith("--name nc -- /loop-item 7");
     expect(lines(early.runs).join("\n")).not.toContain("--continue");
 
     expect(ws(["relaunch", "nc"]).code).toBe(0);
@@ -1016,9 +1016,9 @@ describe("relaunch", () => {
   test("an agy workspace opened with a prompt gets it as -i, never as a bare argument", async () => {
     expect(ws(["new", "ag", "--agent", "agy"]).code).toBe(0);
     // the argv a new tab runs: overbridge claude's own `--`, then the prompt after the agent's `--`
-    const { p, runs } = supervise("ag", {}, ["--", "--", "/start-item 12"]);
+    const { p, runs } = supervise("ag", {}, ["--", "--", "/loop-item 12"]);
     await until(() => lines(runs).length === 1);
-    expect(lines(runs)[0]).toEndWith("ARGS=-i /start-item 12");
+    expect(lines(runs)[0]).toEndWith("ARGS=-i /loop-item 12");
     await stop("ag", p);
   }, 30_000);
 
