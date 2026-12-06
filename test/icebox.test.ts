@@ -132,6 +132,7 @@ describe("icebox and thaw", () => {
     expect(readFileSync(handoff, "utf8")).toContain("Reason: icebox");
     const w = readState().workspaces.calm!;
     expect(w.iceboxed?.handoff).toBe(handoff);
+    expect(w.iceboxed?.reason).toBe("frozen");
     expect(w.repos).toEqual(before);
     expect(calls.some((c) => c[1] === "kill-window" && c[3] === "@5")).toBe(true);
     await expect(icebox("calm", {}, fakeDeps("").deps)).rejects.toThrow("already iceboxed");

@@ -191,6 +191,11 @@ describe("recordCheck", () => {
     recordCheck(queued, 4000, 9000, 1, store);
     expect(store.read("w")).toEqual([{ kind: "check", at: 9000, repo: "r", command: "bun test", full: "bun test --token=***", group: "test", cls: "test", queuedMs: 3000, runMs: 5000, exit: 1 }]);
   });
+  test("a run that read Nx output keeps its cache counts on the record", () => {
+    const store = fileStore(dir);
+    recordCheck(queued, 4000, 9000, 0, store, { hit: 2, miss: 1, replay: 0, startupMs: 700 });
+    expect(store.read("w")[0]).toMatchObject({ exit: 0, nx: { hit: 2, miss: 1, replay: 0, startupMs: 700 } });
+  });
   test("giving up records the wait and no run", () => {
     const store = fileStore(dir);
     recordCheck(queued, 7000, undefined, 75, store);

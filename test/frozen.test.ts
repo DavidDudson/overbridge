@@ -21,8 +21,8 @@ const state = {
 describe("frozenRows", () => {
   test("lists only iceboxed workspaces, oldest first, with each claim", () => {
     expect(frozenRows(state)).toEqual([
-      { ws: "older", since: "2026-11-05T00:00:00Z", claims: ["app:feat/a"], dropped: true },
-      { ws: "newer", since: "2026-11-10T00:00:00Z", claims: ["app:feat/b #12"], dropped: false },
+      { ws: "older", since: "2026-11-05T00:00:00Z", claims: ["app:feat/a"], dropped: true, why: "frozen" },
+      { ws: "newer", since: "2026-11-10T00:00:00Z", claims: ["app:feat/b #12"], dropped: false, why: "frozen" },
     ]);
   });
 
@@ -33,7 +33,7 @@ describe("frozenRows", () => {
 
   test("a record that cannot be read shows as unreadable instead of vanishing", () => {
     const broken: State = JSON.parse(JSON.stringify({ ...state, workspaces: { bad: { created: "", repos: { app: null }, iceboxed: { since: "2026-11-01T00:00:00Z" } } } }));
-    expect(frozenRows(broken)).toEqual([{ ws: "bad", since: "", claims: ["unreadable record"], dropped: false }]);
+    expect(frozenRows(broken)).toEqual([{ ws: "bad", since: "", claims: ["unreadable record"], dropped: false, why: "frozen" }]);
   });
 
   test("an empty state lists nothing", () => {

@@ -21,6 +21,7 @@ import { hookAdvice } from "./read-nudge";
 import { shellView } from "./shell-view";
 import { ghWrites } from "./gh-writes";
 import { recordEdit } from "./edit-patches";
+import { clearSeen, zeroCommentsAdvice } from "./zero-comments-nudge";
 /**
  * Claude Code hook that records what a workspace's agent is doing, for the sidebar glyphs.
  * Registered in every workspace's .claude/settings.json for several events and run on every
@@ -64,8 +65,8 @@ type HookInput = HookPayload & {
   /** `PostToolUseFailure`: why the call failed, and whether the user interrupted it. */
   error?: string;
   is_interrupt?: boolean;
-  /** `PostToolUse` of Bash: what the command printed. */
-  tool_response?: { stdout?: string };
+  /** `PostToolUse`: what a Bash command printed (`stdout`), or an edit's result (`filePath`, `structuredPatch`). */
+  tool_response?: { stdout?: string } & JsonObject;
 };
 
 /** Context a `PostToolUse` hook adds after the call: advice, never a block. */
@@ -462,6 +463,19 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
         const text = hookAdvice(shellView(command), input.tool_response?.stdout ?? "", meta, ws);
 
         if (text) advice = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } };
+      }
+    } catch {
+      // best effort: no advice
+    }
+
+    try {
+      // zero-comments mode: an edit that adds comments or docs gets advice, once per file per turn. Claude only: agy has no such channel
+      if (event === "UserPromptSubmit" && workspace) clearSeen(meta, ws);
+
+      if (event === "PostToolUse" && workspace && source === AgentKind.Claude) {
+        const text = zeroCommentsAdvice(meta, ws, input.tool_name, input.tool_use_id, input.tool_input, input.tool_response);
+
+        if (text) advice = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: advice ? `${advice.hookSpecificOutput.additionalContext}\n${text}` : text } };
       }
     } catch {
       // best effort: no advice

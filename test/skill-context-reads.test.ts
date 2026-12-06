@@ -16,7 +16,7 @@ test("the gh-read pattern fires on the forms a skill uses", () => {
 test.each(SKILLS)("%s reads PR state from the cached bundle, not from gh", (path) => {
   const text = read(path);
   expect(text).not.toMatch(GH_READ);
-  expect(text).toMatch(/`overbridge pr context[^`]*`/);
+  expect(text).toMatch(/`overbridge pr (?:context|status)[^`]*`/);
 });
 
 test("resolve-feedback uses --fresh only for a stale bundle and keeps replies audited and bot-only", () => {
@@ -29,6 +29,7 @@ test("resolve-feedback uses --fresh only for a stale bundle and keeps replies au
 
 test("resolve-feedback takes its conflict files from the bundle and merges through merge-main", () => {
   const text = read("resolve-feedback/SKILL.md");
-  expect(text).toContain("CONFLICTS in");
+  expect(text).toContain("base.conflicts");
+  expect(text).toContain("base.files");
   expect(text).toContain("merge-main");
 });

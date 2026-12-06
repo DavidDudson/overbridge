@@ -303,6 +303,19 @@ export interface CheckRecord {
   exit: number;
   /** Someone stopped the run (the @perf check queue view, Ctrl-C): not a failure of the command. */
   killed?: true;
+  /** Nx task cache results of the run, read from its output as it streamed (`nx-output.ts`). Only on an Nx task run whose output was not a terminal. */
+  nx?: {
+    /** Tasks restored from the cache. */
+    hit: number;
+    /** Tasks that ran. */
+    miss: number;
+    /** Cache hits whose outputs were already in place. */
+    replay: number;
+    /** Ms before the first task header: Nx's start-up. */
+    startupMs?: number;
+    /** Whether the Nx daemon was on, when the environment said. */
+    daemon?: boolean;
+  };
 }
 
 /** Findings by severity. */
@@ -454,7 +467,7 @@ export interface ReclaimRecord {
    * What the machine-level loop did (`src/pressure-run.ts`); unset is a per-workspace kill. `deprioritise` reniced a build tree,
    * `sleep` stopped it with SIGSTOP, `resume` continued it, `kill` ended it.
    */
-  action?: "kill" | "sleep" | "resume" | "deprioritise";
+  action?: "kill" | "sleep" | "resume" | "deprioritise" | "pause" | "unpause" | "remove";
   /** The full command line of the tree acted on. */
   command?: string;
   /** For `resume`: how long it was stopped, in ms. */

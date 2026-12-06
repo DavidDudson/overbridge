@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { agentDirOf } from "./layout";
 import { excludeInRepo } from "./git";
@@ -11,6 +11,7 @@ import { defaultAgentGate, loadRepoConfig, loadRootLayers, resolveConfig, rootCo
 import { ADMIN_ASK, isAdmin } from "./admin";
 import { agentOf, getWorkspace, readState } from "./state";
 import { zeroCommentsForRepos, zeroCommentsSection } from "./zero-comments";
+import { zeroCommentsMarker } from "./zero-comments-nudge";
 import { AgentKind } from "./agent-kind";
 import { scaffoldAgy } from "./agy";
 import { errorMessage, log, shellQuote } from "./util";
@@ -56,10 +57,22 @@ export function scaffold(ws: string) {
   mkdirSync(dirname(workspaceSettingsPath(ws)), { recursive: true });
   writeFileSync(workspaceSettingsPath(ws), settings);
   excludePlans(ws);
-  const brief = claudeMd(ws, dir, devShellSection(ws) + fileLinkSection(workspaceIde(ws)) + zeroCommentsSection(workspaceZeroComments(ws)));
+  const zeroComments = workspaceZeroComments(ws);
+  const brief = claudeMd(ws, dir, devShellSection(ws) + fileLinkSection(workspaceIde(ws)) + zeroCommentsSection(zeroComments));
   writeFileSync(join(dir, "CLAUDE.md"), brief);
+  writeZeroCommentsMarker(ws, zeroComments);
 
   if (agentOf(readState().workspaces[ws]) === AgentKind.Agy) scaffoldAgy(ws, brief);
+}
+
+/** The marker the agent hook reads for the mode: present while it is on, gone while it is off. */
+export function writeZeroCommentsMarker(ws: string, on: boolean) {
+  const file = zeroCommentsMarker(metaDir(), ws);
+
+  if (on) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, "");
+  } else rmSync(file, { force: true });
 }
 
 /** Whether workspace `ws` is in zero-comments mode: its own setting, else any of its repos' `agent.zero-comments`. A repo whose config does not load counts as off: the generated files must never block a launch. */
