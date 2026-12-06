@@ -26,7 +26,8 @@ import { next } from "./next";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
 import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
-import { diff, openDiffOverlay, showDiffViewer } from "./panes";
+import { diff, openDiffOverlay, showDiffPanel, showDiffViewer } from "./panes";
+import { targetFromFlags } from "./diff-panel";
 import { orchestrationTab } from "./orchestration";
 import { currentTab, sidebar } from "./sidebar";
 import { FINISH_FLAG, finishRemoval } from "./remove";
@@ -92,6 +93,7 @@ Setup
                                                 (--focused is accepted and does nothing: it is the default)
   overbridge open-file <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
   overbridge diff-pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff-viewer; t flips between them
+  overbridge diff-panel toggle|close ...     open the targeted diff panel (one edit, or one turn) in the diff column, or close it; Esc closes it too
   overbridge diff-focus <file> [--open] [--ws name] tell a running diff-viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
                                                 through the recent ones
   overbridge diff-viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
@@ -481,6 +483,37 @@ async function main(argv: string[]): Promise<number> {
         const err = showDiffViewer(name);
 
         if (err) throw new OverbridgeError(err);
+      }
+
+      break;
+    }
+
+    case "diff-panel": {
+      const { values, positionals } = opts(rest, { ...ws, edit: { type: "string" as const }, path: { type: "string" as const }, "turn-at": { type: "string" as const } });
+      const usage = "usage: overbridge diff-panel toggle (--edit <id> --path <file> [--turn-at <ms>] | --turn-at <ms>) [--ws name]\n       overbridge diff-panel close [--ws name]";
+      const name = cmd.requireWs(values.ws);
+      const turnAt = values["turn-at"] === undefined ? undefined : Number(values["turn-at"]);
+      const { updatePanel } = await import("./diff-panel");
+
+      if (positionals[0] === "close" && positionals.length === 1) {
+        updatePanel(metaDir(), name, { kind: "close" });
+        break;
+      }
+
+      if (positionals[0] !== "toggle" || positionals.length !== 1 || (turnAt !== undefined && !Number.isFinite(turnAt))) throw new OverbridgeError(usage);
+
+      const target = targetFromFlags({ edit: values.edit, path: values.path === undefined ? undefined : resolve(values.path), turnAt });
+
+      if (!target) throw new OverbridgeError(usage);
+
+      if (updatePanel(metaDir(), name, { kind: "toggle", target, now: Date.now() }).open) {
+        const err = showDiffPanel(name);
+
+        // a panel that could not be shown must not stay open: the next press would close it unseen
+        if (err) {
+          updatePanel(metaDir(), name, { kind: "close" });
+          throw new OverbridgeError(err);
+        }
       }
 
       break;

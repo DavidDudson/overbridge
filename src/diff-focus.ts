@@ -52,7 +52,7 @@ const LOCK_WAIT_MS = 2_000;
 const LOCK_STALE_MS = 5_000;
 
 /** Runs `fn` holding an mkdir lock beside the focus file, so two edits landing together both reach `recent`. Throws when the lock is not taken in time: an unlocked write could drop the other edit. */
-function withLock<T>(lock: string, fn: () => T): T {
+export function withLock<T>(lock: string, fn: () => T, label = "diff-focus"): T {
   const deadline = Date.now() + LOCK_WAIT_MS;
   let held = false;
 
@@ -71,7 +71,7 @@ function withLock<T>(lock: string, fn: () => T): T {
     }
   }
 
-  if (!held) throw new Error(`diff-focus: ${lock} is held; try again`);
+  if (!held) throw new Error(`${label}: ${lock} is held; try again`);
 
   try {
     return fn();
