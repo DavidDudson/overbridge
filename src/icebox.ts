@@ -186,7 +186,7 @@ export async function icebox(ws: string, opts: IceboxOptions = {}, deps: IceboxD
   const handoff = writeHandoff({ ws, reason: HandoffReason.Icebox, next: opts.next ?? `\`overbridge thaw ${ws}\` was run${opts.dropWorktree ? " and recreated the worktrees" : ""}; check each PR and branch, then carry on`, rows: handoffRows(ws) });
   withState((s) => {
     const current = getWorkspace(s, ws);
-    s.workspaces[ws] = { ...current, iceboxed: { since: new Date().toISOString(), handoff, reason: opts.reason ?? (opts.blocked ? IceboxReason.Blocked : IceboxReason.Frozen), ...(opts.blocked ? { blocked: opts.blocked } : {}) } };
+    s.workspaces[ws] = { ...current, iceboxed: { since: new Date().toISOString(), handoff, reason: opts.reason ?? (opts.blocked ? IceboxReason.Blocked : IceboxReason.Frozen), blocked: opts.blocked } };
   });
   // the reclaim comes last, after every step that can fail without losing anything; a failure still closes the tab
   let reclaimError: unknown;

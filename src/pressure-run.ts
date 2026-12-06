@@ -77,6 +77,7 @@ export async function pressurePass(deps: PressureDeps, forceDry = false): Promis
     const before = deps.readState();
 
     for (const s of before.asleep) s.pids.forEach((pid) => deps.kill(pid, "SIGCONT"));
+
     for (const p of before.paused) deps.unpause?.(p.ws);
 
     if (!reclaim.enabled || !c.enabled) {
@@ -297,6 +298,7 @@ export const defaultPressureDeps = (sample: () => UsageSnapshot | undefined): Pr
 
     // removal is one-way: only a workspace whose branches all have a PR (so the watch can recreate it) and that holds nothing unsaved or stashed
     if (!w || !everyClaimHasPr(w)) return "a claimed branch has no PR";
+
     if (!gitClean(ws)) return "holds unsaved work";
 
     return beginRemoval(ws, { landing: Landing.IfFocused, cause: CleanupCause.Paused }) ?? "";

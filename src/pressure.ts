@@ -288,6 +288,7 @@ export function planPressure(i: PressureInput): PressurePlan {
   }
 
   const canPause = (ws: string) => i.pausable?.(ws) === true && !state.paused.some((p) => p.ws === ws) && !state.pauseFailed.includes(ws);
+
   // an idle agent costs a session's memory and loses no work: it goes before a busy workspace, the lowest class and biggest first
   const idlers = c.pause && i.pausable && i.idle
     ? i.groups
@@ -299,7 +300,7 @@ export function planPressure(i: PressureInput): PressurePlan {
   const pausee = idlers[0] ?? (c.pause && i.pausable ? rankVictims(victims, i, memory).find((v) => canPause(v.ws)) : undefined);
 
   if (pausee && step({ type: "pause", victim: pausee }, 2)) {
-    state.paused.push({ ws: pausee.ws, since: i.now, ...(pausee.kind === VictimKind.Idle ? { idle: true } : {}) });
+    state.paused.push({ ws: pausee.ws, since: i.now, idle: pausee.kind === VictimKind.Idle ? true : undefined });
 
     return { state, actions, assessment: a };
   }

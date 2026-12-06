@@ -97,7 +97,7 @@ export function parsePressureState(raw: Json): PressureState {
     actedAt: num(raw.actedAt),
     deprioritised: strings(raw.deprioritised),
     asleep: Array.isArray(raw.asleep) ? raw.asleep.flatMap(parseSleeper) : [],
-    paused: Array.isArray(raw.paused) ? raw.paused.flatMap((v): Paused[] => (isRecord(v) && isString(v.ws) ? [{ ws: v.ws, since: num(v.since), ...(v.idle === true ? { idle: true } : {}) }] : [])) : [],
+    paused: Array.isArray(raw.paused) ? raw.paused.flatMap((v): Paused[] => (isRecord(v) && isString(v.ws) ? [{ ws: v.ws, since: num(v.since), idle: v.idle === true ? true : undefined }] : [])) : [],
     pauseFailed: strings(raw.pauseFailed),
     prev: parseRaw(raw.prev),
     last: parseSample(raw.last),

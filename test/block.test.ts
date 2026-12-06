@@ -9,8 +9,9 @@ const T0 = Date.parse(SINCE);
 const blocked: Blocked = { on: { ws: "api", repo: "app", branch: "feat/api", pr: 7 } };
 
 const ws = (extra: Partial<WorkspaceState> = {}): WorkspaceState => ({ created: SINCE, repos: { app: { branch: "feat/x" } }, ...extra });
-const frozen = (b?: Blocked): WorkspaceState => ws({ iceboxed: { since: SINCE, ...(b ? { blocked: b } : {}) } });
-const stateOf = (workspaces: Record<string, WorkspaceState>, cleanups?: CleanupRecord[]): State => ({ workspaces, ...(cleanups ? { cleanups } : {}) }) as State;
+const frozen = (b?: Blocked): WorkspaceState => ws({ iceboxed: { since: SINCE, blocked: b } });
+// SAFETY: these tests read only `workspaces` and `cleanups`; the other State fields are never touched.
+const stateOf = (workspaces: Record<string, WorkspaceState>, cleanups?: CleanupRecord[]): State => ({ workspaces, cleanups }) as State;
 const removal = (cause: CleanupCause, atMs = T0 + 1000, outcome: CleanupOutcome = CleanupOutcome.Removed): CleanupRecord => ({ ws: "api", label: "api", atMs, outcome, cause });
 
 describe("blockVerdict", () => {

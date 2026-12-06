@@ -28,8 +28,17 @@ export interface BlockFacts {
   since: string;
 }
 
+/** One decision: the verdict and the reason to log. */
+export interface BlockDecision {
+  verdict: BlockVerdict;
+  why: string;
+}
+
+/** Each handled workspace's verdict. */
+export type BlockResults = Record<string, BlockVerdict>;
+
 /** Decide one blocked workspace. A blocker removed by the merged-PR sweep merged; any other removal is not a merge. */
-export function blockVerdict(blocked: Blocked, facts: BlockFacts): { verdict: BlockVerdict; why: string } {
+export function blockVerdict(blocked: Blocked, facts: BlockFacts): BlockDecision {
   const name = blocked.on.ws;
 
   if (facts.present) {
@@ -54,11 +63,13 @@ export const blockCallerRefusal = (caller: { ws?: string | undefined; agent: boo
 /** Why `ws` cannot be blocked on `on`; undefined when it can. Follows the chain of blocks so two workspaces never wait on each other. */
 export function blockRefusal(state: State, ws: string, on: string): string | undefined {
   if (ws === on) return `${ws} cannot be blocked on itself`;
+
   if (isOrchestrationTab(ws) || isOrchestrationTab(on)) return "an orchestration tab can neither be blocked nor block";
 
   const blocker = state.workspaces[on];
 
   if (!blocker) return `no workspace '${on}' to wait on`;
+
   if (isRemoving(blocker)) return `${on} is being removed`;
 
   for (let at: string | undefined = on, hops = 0; at !== undefined && hops <= Object.keys(state.workspaces).length; hops++) {
@@ -76,7 +87,13 @@ export function blockerOf(state: State, on: string): Blocker {
 
   const [repo, c] = only;
 
-  return { ws: on, repo, ...(c.branch ? { branch: c.branch } : {}), ...(c.pr ? { pr: c.pr } : {}) };
+  const blocker: Blocker = { ws: on, repo };
+
+  if (c.branch) blocker.branch = c.branch;
+
+  if (c.pr) blocker.pr = c.pr;
+
+  return blocker;
 }
 
 /**
@@ -127,9 +144,9 @@ export const mergedPrompt = (b: Blocker): string =>
  * Run by the merged-PR sweep. One workspace's failure never stops the rest; a failed thaw is retried next pass.
  * Returns each handled workspace's verdict.
  */
-export function resolveBlocked(deps: ResolveDeps = defaultResolveDeps()): Record<string, BlockVerdict> {
+export function resolveBlocked(deps: ResolveDeps = defaultResolveDeps()): BlockResults {
   const state = deps.state();
-  const result: Record<string, BlockVerdict> = {};
+  const result: BlockResults = {};
 
   for (const [ws, w] of Object.entries(state.workspaces)) {
     const blocked = blockOf(w);
