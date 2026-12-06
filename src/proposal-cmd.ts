@@ -1,13 +1,13 @@
 // `overbridge guard propose|draft|ls|show|apply|reject`: rule changes as proposals. Any workspace may propose; an admin workspace (or the user)
 // drafts the patch; only the user applies or rejects, from a terminal outside an agent, after reading the diff. Over injectable deps.
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { agentModsRefusal, ancestorNames } from "./mods";
 import { metaDir, realPath } from "./paths";
 import { parseYaml, rootConfigPath, rootLayersFrom } from "./project-config";
-import { createProposal, listProposals, type PatchDeps, plainText, type Proposal, ProposalStatus, tryPatch, writeProposal } from "./proposal";
+import { createProposal, listProposals, type PatchDeps, plainText, type Proposal, ProposalStatus, readProposal, tryPatch, writeProposal } from "./proposal";
 import { boundWorkspace, isAdminWorkspace } from "./request-cmd";
 import { ageText } from "./request-view";
 import { OverbridgeError } from "./util";
@@ -82,7 +82,13 @@ export async function guardCommand(args: readonly string[], d: GuardDeps): Promi
     if (!made.ok) return reply(1, `overbridge guard propose: ${made.reason}`);
 
     if (values.patch !== undefined) {
-      const drafted = draft(d, made.proposal, readPatch(d, values.patch));
+      let drafted: string | undefined;
+
+      try {
+        drafted = draft(d, made.proposal, readPatch(d, values.patch));
+      } catch (e) {
+        drafted = e instanceof Error ? e.message : String(e);
+      }
 
       if (drafted) return reply(1, `proposal ${made.proposal.id} is saved without a patch: ${drafted}`);
     }
@@ -97,6 +103,7 @@ export async function guardCommand(args: readonly string[], d: GuardDeps): Promi
     if ("problem" in hit) return reply(1, hit.problem);
     const found = hit.proposal;
 
+    if (d.underAgent && !d.admin) return reply(77, "overbridge guard draft: an admin workspace or the user drafts a patch; propose with --patch to attach one to your own proposal");
 
     if (found.status === ProposalStatus.Applied || found.status === ProposalStatus.Rejected) return reply(1, `proposal ${found.id.slice(0, 8)} is already ${found.status}`);
 
@@ -140,7 +147,10 @@ function draft(d: GuardDeps, p: Proposal, patch: string): string | undefined {
   const out = tryPatch(d.readFile(d.configFile), patch, d.patch);
 
   if (!out.ok) return out.reason;
-  writeProposal(d.meta, { ...p, patch, status: ProposalStatus.Drafted, draftedBy: d.ws ?? "the user" });
+  const latest = readProposal(d.meta, p.id) ?? p;
+
+  if (latest.status === ProposalStatus.Applied || latest.status === ProposalStatus.Rejected) return `proposal ${p.id.slice(0, 8)} was ${latest.status} meanwhile`;
+  writeProposal(d.meta, { ...latest, patch, status: ProposalStatus.Drafted, draftedBy: d.ws ?? "the user" });
 
   return undefined;
 }
@@ -170,17 +180,26 @@ async function decide(sub: "apply" | "reject", rest: readonly string[], d: Guard
 
   if (!out.ok) return reply(1, `overbridge guard apply: ${out.reason}`);
 
+  if (!out.diff.trim()) return reply(1, "overbridge guard apply: there is no diff to show, so nothing was changed");
+
   if (!d.confirm([...describe(found, out.diff, now), "", "Write this change to the root config.yml? [y/N] "].join("\n"))) return reply(1, "not confirmed: nothing changed");
 
   // the file must still be what the diff was drawn against
   if (d.readFile(d.configFile) !== before) return reply(1, "overbridge guard apply: the root config.yml changed while you were reading: run apply again");
-  const tmp = `${d.configFile}.${process.pid}.tmp`;
-  writeFileSync(tmp, out.text, { mode: 0o600 });
-  chmodSync(tmp, 0o600);
   mkdirSync(join(d.meta, "proposals"), { recursive: true, mode: 0o700 });
   writeFileSync(join(d.meta, "proposals", `${found.id}.before.yml`), before, { mode: 0o600 });
-  renameSync(tmp, d.configFile);
-  writeProposal(d.meta, { ...found, status: ProposalStatus.Applied, decidedAt: now });
+  const target = realpathSync(d.configFile);
+  const tmp = `${target}.${process.pid}.tmp`;
+
+  try {
+    writeFileSync(tmp, out.text, { mode: 0o600 });
+    chmodSync(tmp, 0o600);
+    renameSync(tmp, target);
+  } finally {
+    rmSync(tmp, { force: true });
+  }
+
+  writeProposal(d.meta, { ...(readProposal(d.meta, found.id) ?? found), status: ProposalStatus.Applied, decidedAt: now });
 
   return reply(0, `applied ${found.id.slice(0, 8)}: the previous config.yml is in ${join(d.meta, "proposals", `${found.id}.before.yml`)}`);
 }
@@ -217,7 +236,13 @@ export function realPatchDeps(): PatchDeps {
         writeFileSync(join(dir, "after"), after);
         const run = Bun.spawnSync({ cmd: ["git", "diff", "--no-index", "--no-color", "--no-ext-diff", "--", "before", "after"], cwd: dir, stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH ?? "", HOME: dir, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" } });
 
-        return run.stdout.toString().split("\n").filter((l) => !l.startsWith("diff --git") && !l.startsWith("index ")).join("\n");
+        // git diff --no-index exits 1 when the files differ; anything higher is a failure
+        if (run.exitCode === null || run.exitCode > 1) throw new Error(run.stderr.toString().trim().split("\n")[0] || "git diff failed");
+        const text = run.stdout.toString().split("\n").filter((l) => !l.startsWith("diff --git") && !l.startsWith("index ")).join("\n");
+
+        if (!text.trim()) throw new Error("git diff printed nothing");
+
+        return text;
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

@@ -1135,7 +1135,7 @@ parsed as a root config, and shown as the diff it makes. `apply` prints the reas
 
 `overbridge admin start [name] [-r repo]...` opens `admin-<name>`, a workspace for the home directory, nix-home and overbridge's own
 rules. Only the user starts one (it refuses under an agent or from inside a workspace). Its card and tab show `[admin]`; its Claude
-asks before every write, commit, push and PR, runs under a stricter brief (show every write outside its repos, no secrets, no pushes without
+asks before every file edit, commit, push and PR, runs under a stricter brief (show every write outside its repos, no secrets, no pushes without
 asking) and cannot approve or deny requests or apply a proposal. It is never reaped, swept after a merge, watched or offered for cleanup:
 it ends only when you remove it.
 

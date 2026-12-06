@@ -275,7 +275,6 @@ export async function userCommand(sub: string, args: readonly string[], d: CmdDe
   return out.ok ? outcomeReply(out.record, d.now()) : reply(1, `overbridge request: ${out.reason}`);
 }
 
-/** The workspace this process is in: OVERBRIDGE_NAME must agree with the folder, so a name set by hand cannot speak for another workspace. */
 /** Whether `ws` is an admin workspace; a state file that cannot be read counts as one, so a doubt refuses. */
 export function isAdminWorkspace(ws: string | undefined): boolean {
   if (ws === undefined) return false;
@@ -287,6 +286,7 @@ export function isAdminWorkspace(ws: string | undefined): boolean {
   }
 }
 
+/** The workspace this process is in: OVERBRIDGE_NAME must agree with the folder, so a name set by hand cannot speak for another workspace. */
 export function boundWorkspace(cwd: string): string | undefined {
   const named = currentWorkspace(cwd);
   const byFolder = workspaceOf(cwd);

@@ -1,4 +1,5 @@
 // `overbridge admin start [name] [-r repo]...`: the user starts an admin workspace. Refused under an agent: an agent never opens one.
+import { AgentKind } from "./agent-kind";
 import { createWorkspace } from "./commands";
 import { adminName } from "./admin";
 import { boundWorkspace } from "./request-cmd";
@@ -41,7 +42,13 @@ export function startAdmin(args: readonly string[], deps: AdminDeps): string {
 
   const ws = adminName(name || "home");
   deps.create(ws, repos);
-  deps.mark(ws, deps.now().toISOString());
+
+  try {
+    deps.mark(ws, deps.now().toISOString());
+  } catch (e) {
+    throw new OverbridgeError(`${e instanceof Error ? e.message : String(e)}; remove it with \`overbridge rm ${ws}\``);
+  }
+
   deps.open(ws);
 
   return ws;
@@ -50,12 +57,13 @@ export function startAdmin(args: readonly string[], deps: AdminDeps): string {
 export function defaultAdminDeps(): AdminDeps {
   return {
     underAgent: agentModsRefusal(process.env, ancestorNames()) !== undefined || ancestorNames().includes("agy") || boundWorkspace(realPath(process.cwd())) !== undefined,
-    create: (name, repos) => createWorkspace(name, repos),
+    create: (name, repos) => createWorkspace(name, repos, AgentKind.Claude),
     mark: (name, since) =>
       withState((s) => {
         const w = s.workspaces[name];
 
-        if (w) w.admin = { since };
+        if (!w) throw new OverbridgeError(`workspace ${name} is not in state: it was not marked, so no tab was opened`);
+        w.admin = { since };
       }),
     open: (name) => requireTab(name, undefined, TabFocus.Background),
     now: () => new Date(),

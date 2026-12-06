@@ -17,6 +17,16 @@ const tool = (tool_name: string, tool_input: JsonObject): HookInput => ({
   tool_input,
 });
 
+describe("rule-change and admin commands", () => {
+  test.each(["overbridge guard apply abc12345", "overbridge guard reject abc12345", "ws guard apply abc", "overbridge admin start x"])("blocks %s", (cmd) => {
+    expect(check(bash(cmd), ctx)).toBeDefined();
+  });
+
+  test.each(["overbridge guard propose --why x", "overbridge guard ls", "overbridge guard show abc", "overbridge guard draft abc --patch p.diff"])("allows %s", (cmd) => {
+    expect(check(bash(cmd), ctx)).toBeUndefined();
+  });
+});
+
 describe("file tools", () => {
   test("allows reads and writes inside own workspace", () => {
     expect(check(tool("Write", { file_path: "/w/ws1/app/x.ts" }), ctx)).toBeUndefined();

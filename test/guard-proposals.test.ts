@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { adminName, ADMIN_ASK, adminPrompt, isAdmin } from "../src/admin";
@@ -213,6 +213,18 @@ describe("apply", () => {
     writeProposal(meta, { ...p, patch: "--- a/other\n+++ b/other\n@@ -1 +1 @@\n-a\n+b\n" });
 
     expect((await guardCommand(["apply", id], deps())).text).toContain("may only change config.yml");
+  });
+
+  test("a symlinked config.yml is written through, not replaced", async () => {
+    const id = await drafted();
+    const real = join(base, "real.yml");
+    writeFileSync(real, "version: 1\n");
+    rmSync(config);
+    symlinkSync(real, config);
+
+    expect((await guardCommand(["apply", id], deps())).code).toBe(0);
+    expect(lstatSync(config).isSymbolicLink()).toBe(true);
+    expect(readFileSync(real, "utf8")).toContain("max-pending: 5");
   });
 
   test("reject marks it and keeps the config", async () => {
