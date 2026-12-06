@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { BAN_DEFAULT_SHARE, coverageLines, labelCounts, nativeToolsCommand, toolLines } from "../src/native-tools-cmd";
+import { BAN_DEFAULT_SHARE, coverageLines, labelCounts, nativeToolsCommand, toolLines, toolsMarkdown } from "../src/native-tools-cmd";
 
 const history = JSON.stringify([
   { source: "bash", label: "overbridge check", count: 100 },
@@ -59,5 +59,19 @@ describe("command", () => {
     expect(nativeToolsCommand(["coverage"], (h) => (asked.push(h), "[]"))).toBe(0);
     expect(nativeToolsCommand(["coverage", "--hours", "24"], (h) => (asked.push(h), "[]"))).toBe(0);
     expect(asked).toEqual([720, 24]);
+  });
+});
+
+describe("tools.md", () => {
+  test("the workspace skill's table is the generated one: run overbridge native-tools md > plugin/skills/workspace/tools.md", async () => {
+    expect(await Bun.file("plugin/skills/workspace/tools.md").text()).toBe(toolsMarkdown());
+  });
+
+  test("it names every tool once, with its scope", () => {
+    const md = toolsMarkdown();
+
+    expect(md).toContain("| `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |");
+    expect(md).toContain("| `mcp__overbridge__checkout` | `overbridge checkout` | `?repo`, `ref` | workspace |");
+    expect(md).toContain("- `overbridge check`:");
   });
 });

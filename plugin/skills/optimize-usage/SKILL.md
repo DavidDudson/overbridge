@@ -5,6 +5,8 @@ description: Read the last 7 days of `overbridge history` and propose where to c
 
 # Optimize usage
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 Read-only. It reads recorded history and proposes changes. It edits and files nothing unless asked. For slow repo checks in depth (queue wait, overlapping groups) hand off to `perf-recommend`.
 
 ## 1. Gather (7 days)

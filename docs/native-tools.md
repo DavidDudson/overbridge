@@ -42,9 +42,13 @@ Patterns the skills produce:
 
 ## What stays shell
 
-- `overbridge check` and `overbridge shell` stay the allowed Bash forms. They run the user's own command in the repo's dev shell, stream its output, and `check` is killed by process group on a timeout or a CPU stall. A request/response tool has no stream, loses the partial output on a kill, and its timeout is the client's. They are also 61% of the calls, so the ban's coverage is measured without them.
+- `overbridge check` and `overbridge shell` stay the allowed Bash forms. They run the user's own command in the repo's dev shell, stream its output, and `check` is killed by process group on a timeout or a CPU stall. A request/response tool has no stream, loses the partial output on a kill, and its timeout is the client's. They are also 64% of the calls (4,558 of 7,144), so the ban's coverage is measured without them.
 - A form a tool cannot carry (an unmapped flag such as `--body-file`) stays allowed.
 
 ## The ban
 
-Root `native-tools.mode` (root-only, like `guard`): `off`, `nudge` (the call runs, with advice naming the tool) or `ban`. A subcommand with no tool yet is allowed in every mode; `overbridge native-tools coverage` says how much of the history the table catches. Hooks, the statusline, the sidebars and the user's own terminal never pass through the agent guard, so they are unaffected.
+Root `native-tools.mode` (root-only, like `guard`): `off`, `nudge` (the call runs, with advice naming the tool) or `ban`. A subcommand with no tool yet is allowed in every mode; `overbridge native-tools coverage` says how much of the history the table catches (93.9% of the 2,586 calls that could move, hence the default). A session whose tool server is not running is advised, not refused. Hooks, the statusline, the sidebars and the user's own terminal never pass through the agent guard, so they are unaffected.
+
+## Coordination with the other branches
+
+New tools wrap the CLI, so a command another branch adds becomes a row, not a second implementation: `ci logs` (the failing steps), `start --many` (a `many` field on `start`), the request channel (`request ...`), the `gh` bulk reads beyond `issues` and the call-transparency stats (`history` fields) are each listed in `PLANNED` or are one `spec(...)` line to add when they merge. The bulk-read nudge and the `cat`/`sed` nudge keep their own rules; the native-tools verdict runs after them.
