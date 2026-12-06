@@ -77,11 +77,11 @@ describe("call fields and filters in the view", () => {
   test("the title names the window, the filter and shown of total; an empty filter says so", () => {
     const calls = recentCalls(store, CallTool.Bash, 0, 100_000);
     const kept = filterCalls(calls, { failed: true });
-    const text = renderCalls(kept, CallTool.Bash, { selected: 0, offset: 0, height: 8, width: 120, message: "", now: 100_000, windowLabel: "7d", filter: "failed", total: calls.length }).map(strip).join("\n");
+    const text = renderCalls(kept, CallTool.Bash, { selected: 0, offset: 0, height: 8, width: 120, message: "", now: 100_000, windowLabel: "7d", filterNote: "failed", total: calls.length }).map(strip).join("\n");
 
     expect(text).toContain("Recent Bash calls (7d) · failed · 1 of 2");
     expect(text).toContain("t threshold");
-    expect(renderCalls([], CallTool.Bash, { selected: 0, offset: 0, height: 6, width: 100, message: "", now: 0, filter: "slow > 1m", total: 4 }).map(strip).join("\n")).toContain("no Bash calls match slow > 1m");
+    expect(renderCalls([], CallTool.Bash, { selected: 0, offset: 0, height: 6, width: 100, message: "", now: 0, filterNote: "slow > 1m", total: 4 }).map(strip).join("\n")).toContain("no Bash calls match slow > 1m");
   });
 });
 

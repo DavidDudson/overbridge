@@ -242,7 +242,7 @@ export function createChecksController(): ChecksController {
       }
 
       const total = isCalls() ? rawCalls.length : rawRecent.length;
-      const view = { selected, offset, height, width, message: message || fault, now: Date.now(), windowLabel: windowLabel(), filter: filterNote(filter), total };
+      const view = { selected, offset, height, width, message: message || fault, now: Date.now(), windowLabel: windowLabel(), filterNote: filterNote(filter), total };
 
       if (isCalls()) {
         return renderCalls(calls, callTool(), view);

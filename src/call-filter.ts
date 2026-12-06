@@ -52,13 +52,13 @@ export function nextThreshold(filter: CallFilter): CallFilter {
   return filter;
 }
 
-const chars = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+const compactChars = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
 /** The header words for a filter: "" for none, else "slow > 1m". */
 export function filterNote(filter: CallFilter): string {
   if (filter.kind === FilterKind.Slow) return `slow > ${formatDuration(filter.slowMs)}`;
 
-  if (filter.kind === FilterKind.Large) return `output > ${chars(filter.largeChars)} chars`;
+  if (filter.kind === FilterKind.Large) return `output > ${compactChars(filter.largeChars)} chars`;
 
   return filter.kind === FilterKind.All ? "" : filter.kind;
 }
@@ -111,7 +111,7 @@ export function parseSize(text: string): number | undefined {
   return n > 0 ? n : undefined;
 }
 
-/** Ids of the entries whose next entry in the same group (and turn, when it has one) has the same kindOf. `kindOf` undefined = unknown, never a retry. */
+/** Ids of the entries whose next entry in the same group (and turn, when it has one) has the same kind of call. `kindOf` returning undefined means unknown, never a retry. */
 function retriedOf<T>(items: readonly T[], group: (t: T) => string, kindOf: (t: T) => string | undefined, start: (t: T) => number, end: (t: T) => number, id: (t: T) => string): Set<string> {
   const byGroup = new Map<string, T[]>();
 
@@ -123,10 +123,10 @@ function retriedOf<T>(items: readonly T[], group: (t: T) => string, kindOf: (t: 
     const sorted = list.toSorted((a, b) => start(a) - start(b));
 
     sorted.forEach((item, i) => {
-      const s = kindOf(item);
+      const own = kindOf(item);
       const next = sorted.slice(i + 1).find((n) => start(n) >= end(item));
 
-      if (s !== undefined && next && kindOf(next) === s) retried.add(id(item));
+      if (own !== undefined && next && kindOf(next) === own) retried.add(id(item));
     });
   }
 
@@ -160,15 +160,17 @@ export function filterCalls(calls: readonly RecentCall[], criteria: Criteria): R
 export function filterChecks(rows: readonly RecentCheck[], criteria: Criteria): RecentCheck[] {
   if (isEmptyCriteria(criteria)) return [...rows];
 
-  const key = (r: RecentCheck) => `${r.ws}@${r.record.at}`;
+  // a check run has no recorded output size
+  if (criteria.largerThanChars !== undefined) return [];
+
+  const key = (r: RecentCheck) => `${r.ws}@${r.record.at}@${r.record.full ?? r.record.command}`;
   const retried = criteria.retried ? retriedOf(rows, (r) => r.ws, (r) => `${r.record.repo}:${r.record.full ?? r.record.command}`, (r) => r.record.at - r.record.runMs, (r) => r.record.at, key) : undefined;
 
   return rows.filter(
     (r) =>
       (criteria.slowerThanMs === undefined || r.record.runMs > criteria.slowerThanMs) &&
       (!criteria.failed || outcomeOf(r.record) !== Outcome.Passed) &&
-      (retried === undefined || retried.has(key(r))) &&
-      (criteria.largerThanChars === undefined),
+      (retried === undefined || retried.has(key(r))),
   );
 }
 

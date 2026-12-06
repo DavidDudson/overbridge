@@ -101,7 +101,7 @@ export interface CallsView {
   /** The window's label for the title, "1h" when absent. */
   windowLabel?: string;
   /** The active filter's words ("slow > 1m"); empty or absent for none. */
-  filter?: string;
+  filterNote?: string;
   /** Calls read before the filter, to show "shown of total". */
   total?: number;
   selected: number;
@@ -147,7 +147,7 @@ export function callTotals(rows: readonly RecentCall[]): string {
 }
 
 /** The recent calls view as screen rows: newest first. Pure, so it is snapshot-tested. */
-export function renderCalls(rows: readonly RecentCall[], tool: CallTool, { selected, offset, height, width, message, now, windowLabel = "1h", filter = "", total = rows.length }: CallsView): string[] {
+export function renderCalls(rows: readonly RecentCall[], tool: CallTool, { selected, offset, height, width, message, now, windowLabel = "1h", filterNote = "", total = rows.length }: CallsView): string[] {
   const inner = width - 4;
   const all = tool === CallTool.All;
   const noun = all ? "tool" : tool;
@@ -161,9 +161,9 @@ export function renderCalls(rows: readonly RecentCall[], tool: CallTool, { selec
     return boxRow(offset + i === selected ? inverse(text) : colorize(text, colorOf(c)));
   });
 
-  const empty = filter ? `no ${noun} calls match ${filter}` : `no ${noun} calls in this window`;
+  const empty = filterNote ? `no ${noun} calls match ${filterNote}` : `no ${noun} calls in this window`;
   const padding = Array.from({ length: body - visible.length }, (_, i) => boxRow(rows.length === 0 && i === 0 ? dim(fit(empty, inner)) : fit("", inner)));
   const footer = message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(LEGEND, inner));
 
-  return [boxTop(`Recent ${noun} calls (${windowLabel})${filter ? ` · ${filter} · ${rows.length} of ${total}` : ""}`, width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, callTotals(rows), "blue")];
+  return [boxTop(`Recent ${noun} calls (${windowLabel})${filterNote ? ` · ${filterNote} · ${rows.length} of ${total}` : ""}`, width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, callTotals(rows), "blue")];
 }

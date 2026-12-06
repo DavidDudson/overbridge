@@ -176,6 +176,8 @@ export const checksModeOf = (view: View): ChecksMode | undefined => CHECKS_MODES
 /** `overbridge perf`: the @perf tab's pane (shown as Stats). */
 export async function perfPane() {
   let windowAt = 1;
+  /** Until `w` is pressed in a check or call view, each of them keeps its own window (an hour for calls, a day for check runs). */
+  let windowPicked = false;
   let selected = 0;
   let offset = 0;
   let scroll = 0;
@@ -344,13 +346,14 @@ export async function perfPane() {
         const mode = checksModeOf(view);
 
         if (mode !== undefined) {
-          checks.setWindow(WINDOWS[windowAt]!.label, WINDOWS[windowAt]!.ms);
+          if (windowPicked) checks.setWindow(WINDOWS[windowAt]!.label, WINDOWS[windowAt]!.ms);
           checks.show(mode);
         }
 
         reset();
       } else if (input.key === "w" && checksModeOf(view) !== undefined && checksModeOf(view) !== ChecksMode.Queue) {
         windowAt = (windowAt + 1) % WINDOWS.length;
+        windowPicked = true;
         checks.setWindow(WINDOWS[windowAt]!.label, WINDOWS[windowAt]!.ms);
         list = rows();
       } else if (checksModeOf(view) !== undefined) checks.key(input.key);

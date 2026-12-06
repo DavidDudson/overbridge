@@ -21,7 +21,7 @@ export interface HistoryReportOptions {
   ws?: string | undefined;
   windowMs?: number | undefined;
   /** `--by calls`: which tool's calls, "Bash", "REPL" or "all". */
-  tool?: string | undefined;
+  tool?: CallTool | undefined;
   /** `--by calls`: what to keep. */
   criteria?: Criteria | undefined;
 }
@@ -45,7 +45,7 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
 
   if (o.by === "calls") {
     const criteria = o.criteria ?? {};
-    const tool = o.tool === "Bash" || o.tool === "REPL" ? o.tool : CallTool.All;
+    const tool = o.tool ?? CallTool.All;
     const read = recentCalls(store, tool, since, now, Number.MAX_SAFE_INTEGER).filter((c) => o.ws === undefined || c.ws === o.ws);
     const kept = filterCalls(read, criteria);
 

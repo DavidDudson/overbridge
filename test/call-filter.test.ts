@@ -69,6 +69,11 @@ describe("filterCalls", () => {
     expect(ids(filterCalls(calls, {}))).toEqual(["a", "b", "c", "d", "e"]);
   });
 
+  test("slow is strictly over the threshold and large strictly over the size", () => {
+    expect(ids(filterCalls([call("x", 0, 60_000), call("y", 0, 60_001)], { slowerThanMs: 60_000 }))).toEqual(["y"]);
+    expect(ids(filterCalls([call("x", 0, 1, { out: 50_000 }), call("y", 0, 1, { out: 50_001 })], { largerThanChars: 50_000 }))).toEqual(["y"]);
+  });
+
   test("large counts stderr too, and a call with no recorded size is never large", () => {
     expect(ids(filterCalls([call("x", 0, 1, { out: 30_000, err: 30_000 }), call("y", 0, 1)], { largerThanChars: 50_000 }))).toEqual(["x"]);
   });

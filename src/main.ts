@@ -18,6 +18,7 @@ import { getWorkspace, readState } from "./state";
 import { item } from "./item";
 import { go, GO_USAGE } from "./go";
 import { CALL_VIEWS, isCallView } from "./call-stats";
+import type { CallTool } from "./recent-calls";
 import { historyStore } from "./history";
 import { mergeDenialRows } from "./denial";
 import { commandLine, commandRows, mergeSummaries, repoLines, repoSummaries, summaries, summaryLines } from "./history-report";
@@ -289,7 +290,7 @@ Extending
                                         it gets OVERBRIDGE_ROOT, OVERBRIDGE_SELF and OVERBRIDGE_NAME
 `;
 
-const TOOL_NAMES = new Map([["bash", "Bash"], ["repl", "REPL"], ["all", "all"]]);
+const TOOL_NAMES = new Map<string, CallTool>([["bash", "Bash"], ["repl", "REPL"], ["all", "all"]]);
 
 function opts<T extends Record<string, { type: "string" | "boolean"; short?: string; multiple?: boolean }>>(
   args: string[],
@@ -541,7 +542,10 @@ async function main(argv: string[]): Promise<number> {
 
       if (tool === undefined) throw new OverbridgeError(usage);
 
-      if ((filtering || values.tool !== undefined) && values.by !== "calls" && !(values.by === "commands" && values.tool === undefined && !values.retried && largerThanChars === undefined)) throw new OverbridgeError(`${usage}\nthe filters need --by calls (--by commands takes --slower-than and --failed only)`);
+      // --by commands folds calls into rows, so it has no per-call retry or output size
+      const commandsFilters = values.by === "commands" && values.tool === undefined && !values.retried && largerThanChars === undefined;
+
+      if ((filtering || values.tool !== undefined) && values.by !== "calls" && !commandsFilters) throw new OverbridgeError(`${usage}\nthe filters need --by calls (--by commands takes --slower-than and --failed only)`);
 
       const criteria = { slowerThanMs, largerThanChars, failed: values.failed === true || undefined, retried: values.retried === true || undefined };
 
