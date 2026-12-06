@@ -8,6 +8,7 @@ import { ASK_TOOL_REASON, endedOnQuestion, readTail } from "./ask-rule";
 import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
 import { backgroundShells } from "./bg-tasks";
 import { isJsonObject, numberField, parseJson, stringField } from "./json";
+import { failureDenial, recordDenial } from "./denial";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
 import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
@@ -52,6 +53,9 @@ type HookInput = HookPayload & {
   agent_id?: string;
   prompt?: string;
   tool_use_id?: string;
+  /** `PostToolUseFailure`: why the call failed, and whether the user interrupted it. */
+  error?: string;
+  is_interrupt?: boolean;
 };
 
 /**
@@ -313,6 +317,13 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
 
     // after the compact restart above: a Stop the hook blocks does not end the turn
     recordHistory(ws, input);
+
+    // a call the classifier, a permission rule or the user refused arrives as a failure
+    if (event === "PostToolUseFailure") {
+      const denial = failureDenial(input);
+
+      if (denial) recordDenial(ws, denial);
+    }
 
     try {
       // the sidebar says `tooling` while a Bash command other than a check runs

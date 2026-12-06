@@ -17,6 +17,7 @@ import { getWorkspace, readState } from "./state";
 import { item } from "./item";
 import { go, GO_USAGE } from "./go";
 import { historyStore } from "./history";
+import { mergeDenialRows } from "./denial";
 import { commandLine, commandRows, mergeSummaries, repoLines, repoSummaries, summaries, summaryLines } from "./history-report";
 import { defaultMux } from "./mux";
 import { next } from "./next";
@@ -111,8 +112,8 @@ Setup
   overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
-  overbridge perf                               performance pane (the @perf tab): dashboard, sessions, commands, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
-  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost
+  overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, commands, tool denials, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
+  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
 
 Work items (the repo's project-management provider)
@@ -466,16 +467,16 @@ async function main(argv: string[]): Promise<number> {
     case "history": {
       const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, idle: { type: "boolean" } });
       const hours = values.hours === undefined ? undefined : Number(values.hours);
-      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue] [--idle] [--json]";
+      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials] [--idle] [--json]";
 
       if (hours !== undefined && !(hours > 0)) throw new OverbridgeError(usage);
 
-      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue"].includes(values.by)) throw new OverbridgeError(usage);
+      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "denials"].includes(values.by)) throw new OverbridgeError(usage);
 
       if (values.ws && !historyStore().workspaces().includes(values.ws)) throw new OverbridgeError(`no history for ${values.ws}`);
       const windowMs = hours === undefined ? undefined : hours * 3600_000;
 
-      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.idle) {
+      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "denials" || values.idle) {
         const { historyReport } = await import("./history-cli");
 
         console.log(historyReport({ by: values.by, idle: values.idle === true, json: values.json === true, ws: values.ws, windowMs }));
@@ -502,7 +503,7 @@ async function main(argv: string[]): Promise<number> {
       if (values.by === "total" || values.by === "commands") {
         const total = mergeSummaries(rows.map((r) => r.summary));
 
-        if (values.by === "total") console.log(values.json ? JSON.stringify(total, null, 2) : summaryLines({ ws: `all ${rows.length} workspaces`, summary: total }).join("\n"));
+        if (values.by === "total") console.log(values.json ? JSON.stringify(total, null, 2) : summaryLines({ ws: `all ${rows.length} workspaces`, summary: total, denials: mergeDenialRows(rows.map((r) => r.denials ?? [])) }).join("\n"));
         else if (values.json) console.log(JSON.stringify(commandRows(total), null, 2));
         else for (const c of commandRows(total)) console.log(commandLine(c));
         break;

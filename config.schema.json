@@ -73,7 +73,7 @@
       "type": "boolean"
     },
     "prices": {
-      "description": "What each model costs, in USD per million tokens, so `overbridge history`, the @perf tab and `overbridge stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-5` also prices a dated id of it); the longest match wins. Nothing is built in, because prices change: with no price for a model its turns have no cost (shown as n/a), never 0. Cache prices left out leave a turn that used that kind of token unpriced. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "What each model costs, in USD per million tokens, so `overbridge history`, the Stats (@perf) tab and `overbridge stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-5` also prices a dated id of it); the longest match wins. Nothing is built in, because prices change: with no price for a model its turns have no cost (shown as n/a), never 0. Cache prices left out leave a turn that used that kind of token unpriced. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",
       "additionalProperties": {
         "type": "object",
@@ -89,11 +89,11 @@
       }
     },
     "perf": {
-      "description": "Settings for the @perf tab and the stats export. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Settings for the Stats (@perf) tab and the stats export. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "idle-days": { "description": "A workspace claim with no turn in this many days is listed in the @perf dashboard as an icebox candidate. Default: 7.", "type": "integer", "minimum": 1 },
+        "idle-days": { "description": "A workspace claim with no turn in this many days is listed in the Stats (@perf) dashboard as an icebox candidate. Default: 7.", "type": "integer", "minimum": 1 },
         "live-export": { "description": "Whether overbridge serve keeps the stats export (<meta>/export/overbridge-stats.jsonl) current. false leaves it to overbridge stats export. Default: true.", "type": "boolean" }
       }
     },
@@ -197,7 +197,7 @@
         "required": ["name", "icon"],
         "properties": {
           "name": { "type": "string", "minLength": 1 },
-          "icon": { "description": "Shown on the sidebar card and in the @perf check queue view; one column wide, such as a Nerd Font glyph, so card rows stay aligned.", "type": "string", "minLength": 1 },
+          "icon": { "description": "Shown on the sidebar card and in the Stats (@perf) check queue view; one column wide, such as a Nerd Font glyph, so card rows stay aligned.", "type": "string", "minLength": 1 },
           "default": { "description": "The class a claim gets when no rule or repo priority names one. Default: the first class.", "type": "boolean" },
           "nice": { "description": "The nice value of the workspace's processes. 0 is kept for the multiplexer and the sidebars. Default: 1 + 4 × the class's place in the list, capped at 19.", "type": "integer", "minimum": 1, "maximum": 19 },
           "background": { "description": "On macOS, also run the workspace's processes in Darwin background (efficiency cores, throttled disk I/O). Default: false, except for the built-in low class.", "type": "boolean" }

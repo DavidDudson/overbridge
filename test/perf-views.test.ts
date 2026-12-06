@@ -126,9 +126,10 @@ describe("dashboard and commands", () => {
     expect(listCommands(rows, "bash", "mean")[0]!.label).toBe("bun test");
   });
 
-  test("v cycles dashboard, sessions, commands, procs, then the check queue, its recent runs and the recent Bash and REPL calls", () => {
-    expect(VIEWS).toEqual(["dashboard", "sessions", "commands", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"]);
-    expect(nextView("commands")).toBe("procs");
+  test("v cycles dashboard, sessions, commands, denials, procs, then the check queue, its recent runs and the recent Bash and REPL calls", () => {
+    expect(VIEWS).toEqual(["dashboard", "sessions", "commands", "denials", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"]);
+    expect(nextView("commands")).toBe("denials");
+    expect(nextView("denials")).toBe("procs");
     expect(nextView("procs")).toBe("checks");
     expect(nextView("check runs")).toBe("bash calls");
     expect(nextView("bash calls")).toBe("repl calls");

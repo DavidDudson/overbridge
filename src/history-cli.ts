@@ -1,6 +1,7 @@
 import { checkPressure, runSpans } from "./check-pressure";
 import { type HistoryStore, historyStore, mergeSummaries, summarize } from "./history";
-import { cycleLines, pressureLines, prLines, topSkillTokens } from "./history-report";
+import { denialRows } from "./denial";
+import { cycleLines, denialTableLines, pressureLines, prLines, topSkillTokens } from "./history-report";
 import { formatTokens } from "./history-report";
 import { formatUsd } from "./prices";
 import { cycleRow, prRows } from "./pr-stats";
@@ -43,6 +44,14 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     if (o.json) return JSON.stringify(skills.map(([name, k]) => ({ name, ...k })), null, 2);
 
     return skills.length ? skills.map(([name, k]) => `${name.padEnd(30)} ${String(k.turns).padStart(4)} turns ${formatTokens(k.tokens).padStart(8)} tokens, output ${formatTokens(k.output)}, cost ${k.priced ? formatUsd(k.usd) : "n/a"}`).join("\n") : "no skill tokens yet";
+  }
+
+  if (o.by === "denials") {
+    const rows = denialRows(all, 0);
+
+    if (o.json) return JSON.stringify(rows, null, 2);
+
+    return rows.length ? denialTableLines(rows, now).join("\n") : "no denied tool calls yet";
   }
 
   const pressure = checkPressure(all.flatMap(({ ws, records }) => runSpans(ws, records)), { maxParallel: deps.maxParallel });

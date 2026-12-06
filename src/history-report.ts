@@ -5,6 +5,7 @@ import { mergeTallies, spanStats, STAGE_ORDER, stageLabel, type StageTally, stag
 import { type CycleRow, cycleRow, type PrRow, prRows } from "./pr-stats";
 import type { WorkspaceLinks } from "./stats-links";
 import { type ReclaimRow, reclaimRows } from "./reclaim-stats";
+import { type DenialRow, denialRows } from "./denial";
 import { type CommandClass, type HistoryRecord, historyStore, mergeSummaries, type HistoryStore, type RepoSummary, type Summary, summarize, summarizeRepos } from "./history";
 
 export { emptySummary, mergeSummaries } from "./history";
@@ -30,6 +31,8 @@ export interface WorkspaceSummary {
   summary: Summary;
   /** Time, turns, tokens and checks per lifecycle stage, in lifecycle order. */
   stages?: StageTally[];
+  /** The tool calls refused in the window, one row per case. */
+  denials?: DenialRow[];
 }
 
 /** Summaries for `only` (default: every workspace with history), over the last `windowMs` (default: all time). */
@@ -39,7 +42,7 @@ export function summaries(store: HistoryStore = historyStore(), windowMs?: numbe
   return (only ? [only] : store.workspaces()).map((ws) => {
     const all = store.read(ws);
 
-    return { ws, summary: summarize(all.filter((r) => r.at >= since), undefined, prices), stages: workspaceStages(all, now, since, prices) };
+    return { ws, summary: summarize(all.filter((r) => r.at >= since), undefined, prices), stages: workspaceStages(all, now, since, prices), denials: denialRows([{ ws, records: all }], since) };
   });
 }
 
@@ -120,6 +123,8 @@ export interface WindowView {
   stages: StageTally[];
   /** Workspaces whose build and test processes the reclaimer force-stopped. */
   reclaims: ReclaimRow[];
+  /** Tool calls refused, one row per case (source and rule), most refused first. */
+  denials: DenialRow[];
 }
 
 /** What the views read besides history; each is injectable so tests need no state, config or `gh`. */
@@ -148,6 +153,18 @@ export function stageTableLines(stages: readonly StageTally[]): string[] {
   });
 }
 
+/** One line per case: source, rule, count, workspaces hit and when it was last seen (`ago` from `now`). */
+export function denialTableLines(rows: readonly DenialRow[], now = Date.now()): string[] {
+  return rows.map((r) => `${r.source.padEnd(10)} ${r.rule.slice(0, 56).padEnd(56)} ${`${r.count}×`.padStart(6)}  ${`${r.workspaces.length} ws`.padStart(6)}  last ${ago(now - r.lastAt)}`);
+}
+
+/** `5m`, `3h`, `2d`: how long ago, for a table. */
+export function ago(ms: number): string {
+  const m = Math.max(0, Math.floor(ms / 60_000));
+
+  return m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h` : `${Math.floor(m / 1440)}d`;
+}
+
 /** All windows' views from one read of each workspace's history. Pure over `store`. */
 export function computeViews(store: HistoryStore = historyStore(), now = Date.now(), deps: ViewDeps = {}): Record<string, WindowView> {
   const all = store.workspaces().map((ws) => ({ ws, records: store.read(ws) }));
@@ -169,8 +186,9 @@ export function computeViews(store: HistoryStore = historyStore(), now = Date.no
 
       const stages = mergeTallies(workspaces.map((w) => w.stages), STAGE_ORDER);
       const reclaims = reclaimRows(within);
+      const denials = denialRows(within);
 
-      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages, reclaims }];
+      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages, reclaims, denials }];
     }),
   );
 }
@@ -201,7 +219,7 @@ export function tokenLines(s: Summary): string[] {
 }
 
 /** Plain-text lines for one workspace: the Claude split, then the check runs by class. */
-export function summaryLines({ ws, summary: s, stages }: WorkspaceSummary): string[] {
+export function summaryLines({ ws, summary: s, stages, denials }: WorkspaceSummary): string[] {
   const active = activeMs(s);
   const checkMs = checkTotals(s).ms;
 
@@ -227,6 +245,10 @@ export function summaryLines({ ws, summary: s, stages }: WorkspaceSummary): stri
 
   for (const line of stageTableLines(stages ?? [])) {
     lines.push(`  stage    ${line}`);
+  }
+
+  for (const line of denialTableLines(denials ?? [])) {
+    lines.push(`  denied   ${line}`);
   }
 
   return lines;
