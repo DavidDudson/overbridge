@@ -229,6 +229,8 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge ci rerun [repo] --check <name>     rerun one failed check, within the same 2-rerun budget
   overbridge ci logs [repo] [--pr n | --run id] the failing step output of a PR's failed checks (or one run): last --tail lines (40) per step,
         [--failed] [--tail n]                   no ANSI or timestamps, rerun hint; cached by job/run id, behind the server's rate-limit gate
+  overbridge request --why <text> -- <argv...>  ask the user to run one command you may not run (no shell, scrubbed env); waits for the decision
+        [--cwd d] [--timeout s] [--no-wait]     exit: the command's own, 75 pending, 76 expired, 77 refused or denied; request wait <id> resumes
   overbridge review plan [--base ref] [--out d] mob-review's scope as JSON: writes diff.patch and files.txt, says whose code it is
                                         and whether the branch is behind, saves Copilot's comments, picks the panel
   overbridge review aggregate <dir>             merge the persona outputs in <dir>: drops duplicates and Copilot's, ranks, coverage table
@@ -853,6 +855,12 @@ async function main(argv: string[]): Promise<number> {
       const { skillsCommand } = await import("./skills-cmd");
 
       return skillsCommand(rest);
+    }
+
+    case "request": {
+      const { requestCommand } = await import("./request-cmd");
+
+      return requestCommand(rest);
     }
 
     case "review": {

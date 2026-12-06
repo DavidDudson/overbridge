@@ -14,6 +14,7 @@ import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type S
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
 import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
 import { call, notifyRefresh } from "./server-net";
+import { recordOrigin } from "./request-origin";
 import { recordWatchTurn } from "./watch-turn";
 import { ghWrites } from "./gh-writes";
 /**
@@ -369,6 +370,15 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       if (event === "UserPromptSubmit" && workspace) recordWatchTurn(meta, ws, input.prompt);
     } catch {
       // best effort: without it the guard denies `ci wait`
+    }
+
+    try {
+      // where this turn came from, for a request to say whether outside text may have steered it
+      if (workspace && (event === "UserPromptSubmit" || event === "SessionStart" || event === "PostToolUse")) {
+        recordOrigin(meta, ws, event, { prompt: input.prompt, session_id: input.session_id, tool_name: input.tool_name, command: stringField(input.tool_input ?? {}, "command"), source: input.source });
+      }
+    } catch {
+      // best effort: without it a request reads as tainted
     }
 
     try {
