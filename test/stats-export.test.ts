@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CheckRecord, type ClaudeEvent, type ClaudeRecord, fileStore, type HistoryRecord, type UsageRecord } from "../src/history";
-import { buildExport, ctrfReport, EXPORT_VERSION, type KeyValue } from "../src/stats-export";
+import { buildExport, ctrfReport, EXPORT_VERSION, type KeyValue, reviewerExportLines } from "../src/stats-export";
 import { ExportMode } from "../src/export-status";
 import { statsExport, type StatsDeps } from "../src/stats-cmd";
 import { type ItemLink, type LinkSources, providerOf, readLinks, readSnapshot, snapshotLinks, type WorkspaceLinks } from "../src/stats-links";
@@ -258,5 +258,17 @@ describe("statsExport", () => {
     expect(() => statsExport(["--hours=-1"], deps(out))).toThrow(/usage/);
     expect(() => statsExport(["--ws", "nope"], deps(out))).toThrow(/no history/);
     expect(() => statsExport(["extra"], deps(out))).toThrow(/usage/);
+  });
+});
+
+describe("reviewer export lines", () => {
+  test("one line per reviewer over the window, with absent values left out", () => {
+    const record = { kind: "review" as const, at: 5000, repo: "app", tree: "t", own: true, skipped: [], reviewers: [{ name: "sec", inScope: true, found: { changeRequested: 1, nit: 0, future: 0 }, kept: { changeRequested: 1, nit: 0, future: 0 }, status: "ok" as const, ms: 60_000 }, { name: "ui", inScope: true, found: { changeRequested: 0, nit: 0, future: 0 }, kept: { changeRequested: 0, nit: 0, future: 0 } }] };
+    const lines = reviewerExportLines([{ ws: "w", records: [record] }], 0);
+    expect(lines.map((l) => l.reviewer.name)).toEqual(["sec", "ui"]);
+    expect(lines[0]?.reviewer).toMatchObject({ runs: 1, found: 1, median_ms: 60_000, p95_ms: 60_000, useful_per_minute: 1 });
+    expect(lines[1]?.reviewer.median_ms).toBeUndefined();
+    expect(lines[1]?.reviewer.cost_usd).toBeUndefined();
+    expect(reviewerExportLines([{ ws: "w", records: [record] }], 9999)).toEqual([]);
   });
 });

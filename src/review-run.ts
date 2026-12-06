@@ -206,8 +206,14 @@ export const reviewRecords = (store: HistoryStore, since: number): WsReview[] =>
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+export interface StatsOptions {
+  repo?: string;
+  ws?: string;
+  json?: boolean;
+}
+
 /** `review stats`: every workspace's panels over the last `days`, as a table. */
-export function reviewStatsText(days: number, opts: { repo?: string; ws?: string; json?: boolean } = {}, now = Date.now()): string {
+export function reviewStatsText(days: number, opts: StatsOptions = {}, now = Date.now()): string {
   const since = now - days * DAY_MS;
   const filter: ReviewFilter = { since };
 

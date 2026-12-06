@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
 import { agentModsRefusal, ancestorNames } from "./mods";
 import { REVIEW_TRIGGERS, type ReviewTrigger } from "./history";
+import type { StatsOptions } from "./review-run";
 import { ReviewEvent } from "./review-post";
 import { OverbridgeError } from "./util";
 
@@ -91,7 +92,7 @@ export async function reviewCommand(args: string[]): Promise<number> {
       throw new OverbridgeError(`--days ${values.days}: expected a whole number of days above 0`);
     }
 
-    const opts: { repo?: string; ws?: string; json: boolean } = { json: values.json === true };
+    const opts: StatsOptions = { json: values.json === true };
 
     if (values.repo) opts.repo = values.repo;
 
