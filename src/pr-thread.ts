@@ -141,6 +141,8 @@ export interface ThreadDeps {
   held: (ws: string) => Held[];
   isReview: (ws: string) => boolean;
   record: typeof audit;
+  /** Told the PR a thread action changed, so its context bundle can be read again in the same call. */
+  touched?: (slug: string, pr: number) => void;
 }
 
 export const defaultThreadDeps = (): ThreadDeps => ({ gh: realGh, held: heldBy, isReview: (ws) => !!readState().workspaces[ws]?.review, record: audit });
@@ -181,6 +183,7 @@ export function threadAction(ws: string, op: ThreadOp, id: string, body: string 
   if (!sent.ok) refuse(`GitHub refused: ${(sent.stderr || sent.stdout).trim().split("\n")[0] || "gh failed"}`);
 
   deps.record(ws, action, target, true, text ? `${text.length} characters` : undefined);
+  deps.touched?.(thread.slug, thread.pr);
 
   return text ? `replied on ${target}` : `resolved ${target}`;
 }

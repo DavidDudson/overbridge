@@ -257,6 +257,7 @@ overbridge checkout app feat/login        # adds repo if missing, claims + switc
 overbridge checkout infra '#42'           # pick up a PR
 overbridge pr                              # record PRs for claimed branches
 overbridge pr-checks                       # the PR's checks from the server's shared read, as gh pr checks --json
+overbridge pr context                      # the PR's threads (text, path, line, hunk), reviews, failing checks with log tail and conflict facts, from the server's cache (see PR context bundle)
 overbridge gh issues 12 13 14 --repo o/r   # any number of issues and PRs in one cached GraphQL call; also gh pr-state, gh linked, gh prs, gh search (see Bulk GitHub reads)
 overbridge ci logs app --pr 42             # [--failed, the default, is accepted] the failing step output of the PR's failed checks: last 40 lines per step, no ANSI or timestamps, rerun hint. A failed job's log is cached by job id for good; --run <id> reads one run (cached once complete); --tail n sets the lines. Goes through the server's rate-limit gate when it runs
 overbridge ci wait app --pr 42             # block until the PR's checks finish; JSON, exit 0 = green. The guard refuses it unless the watch started the run or will not take the PR
@@ -1753,6 +1754,31 @@ gh-bulk:
   nudge: true                    # the guard's nudge off per-item gh reads
   window-seconds: 120
 ```
+
+### PR context bundle (`overbridge pr context`)
+
+Picking a PR up by hand is a chain of reads: the review threads (with their text, file, line and diff hunk), the review summaries, the
+failing checks and their logs, whether the branch is behind or conflicts. `overbridge pr context [repo] [--pr n]` returns all of it in one
+call, from a bundle the server keeps per PR in `<meta>/pr-context/<owner>-<repo>-<n>.json` (0600), and says how old it is.
+
+```nu
+overbridge pr context                    # this workspace's PR: threads, reviews, failing checks with a log tail, conflict facts
+overbridge pr context api --pr 120 --json   # another repo's or PR; JSON with stable names
+overbridge pr context --full             # whole comment bodies, hunks and log tails (the default cuts them: 600 characters, 8 hunk lines, 40 log lines)
+overbridge pr context --fresh            # read GitHub again, whatever the bundle's age
+```
+
+The bundle holds only unresolved threads (id, author, bot flag, text, path, line, outdated, diff hunk), reviews, the failing checks of the
+newest run per name with the tail of each failing step (up to 6; a log that cannot be read says why), and conflict facts: GitHub's
+`mergeStateStatus`, commits behind and ahead of the base, and the files a merge would conflict in (`git merge-tree` on the server's bare
+clone, by commit id, so no ref has to be current; commits not yet in the clone read as `not measured`).
+
+**Freshness.** A bundle is served for 2 minutes. After that it is served only while the shared item store, having looked at the PR since
+(claimed PRs are read every few seconds), still sees the same head, update time, check state and merge state. A merged or closed PR never
+expires. The agent hook's gh-write and push invalidation drops the bundle at once, and `overbridge pr reply|resolve` read it again in the
+same call. Only `--fresh` always calls GitHub; otherwise GitHub is read only when there is no bundle or it is stale. A rate-limit pause, or a
+failed read, serves the held bundle marked `stale` with the reason. With no server the same read runs once in the CLI and writes the file.
+[#405 `pr status`] reads the same `PrContext` (`src/pr-context.ts`).
 
 ### Read advice
 
