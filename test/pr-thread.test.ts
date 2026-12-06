@@ -140,6 +140,19 @@ describe("threadAction", () => {
     expect(JSON.stringify(s.records)).not.toContain("Resolved");
   });
 
+  test("tells the caller which PR a successful action changed, and not a refused one", () => {
+    const touched: string[] = [];
+    const s = setup(node());
+    const deps: ThreadDeps = { ...s.deps, touched: (slug, pr) => void touched.push(slug + "#" + pr) };
+
+    threadAction("ws1", ThreadOp.Resolve, "PRRT_abc12345", undefined, deps);
+    expect(touched).toEqual(["o/app#7"]);
+
+    const human = setup(node({ comments: [{ login: "alice", type: "User" }] }));
+    expect(() => threadAction("ws1", ThreadOp.Resolve, "PRRT_abc12345", undefined, { ...human.deps, touched: (slug, pr) => void touched.push(slug + "#" + pr) })).toThrow();
+    expect(touched).toEqual(["o/app#7"]);
+  });
+
   test("resolves", () => {
     const s = setup(node());
 

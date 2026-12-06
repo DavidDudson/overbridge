@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { callLines, callRows, chainTallies, failureTallies, outputTallies, replTally, retryTallies, patternTallies } from "../src/call-stats";
+import { callLines, callRows, chainTallies, failureTallies, gateTallies, outputTallies, replTally, retryTallies, patternTallies, scriptTallies } from "../src/call-stats";
 import type { ClaudeRecord, HistoryRecord } from "../src/history";
 
 let n = 0;
@@ -23,6 +23,53 @@ const bash = (start: number, end: number, label: string, pattern?: string, post:
 
   return call("Bash", start, end, pre, post, failed);
 };
+
+describe("gateTallies", () => {
+  test("counts commit and push calls, bare or chained (a chain under each gate), and those after a passing check in the turn", () => {
+    const records = [
+      prompt(0),
+      ...bash(1000, 3000, "overbridge check"),
+      ...bash(3100, 3500, "git add", "git add -A && git commit -m S && git push"),
+      ...bash(4000, 4200, "git commit", "git commit -m S"),
+      prompt(10_000),
+      ...bash(11_000, 12_000, "overbridge check", undefined, {}, true),
+      ...bash(12_100, 12_600, "git commit", "git commit -m S"),
+    ];
+
+    const tallies = gateTallies(callRows("w", records));
+
+    expect(tallies.map((t) => t.gate)).toEqual(["git commit", "git push"]);
+    expect(tallies[0]).toMatchObject({ calls: 3, ms: 1100, p50: 400, p95: 500, afterCheck: 2, afterCheckMs: 600 });
+    expect(tallies[1]).toMatchObject({ calls: 1, ms: 400, afterCheck: 1, afterCheckMs: 400 });
+  });
+
+  test("a call with no pattern matches by label; git commit-tree and git status do not match", () => {
+    const records = [prompt(0), ...bash(0, 100, "git commit"), ...bash(200, 300, "git commit-tree", "git commit-tree S"), ...bash(400, 500, "git status")];
+
+    expect(gateTallies(callRows("w", records)).map((t) => [t.gate, t.calls])).toEqual([["git commit", 1]]);
+  });
+
+  test("git flags between git and the subcommand still match", () => {
+    expect(gateTallies(callRows("w", [prompt(0), ...bash(0, 100, "git", "git -C P push")])).map((t) => t.gate)).toEqual(["git push"]);
+  });
+
+  test("a check in another workspace, or one still running when the commit starts, does not count", () => {
+    const other = callRows("x", [prompt(0), ...bash(0, 100, "overbridge check")]);
+    const own = callRows("w", [prompt(0), ...bash(50, 900, "overbridge check"), ...bash(200, 400, "git commit", "git commit -m S")]);
+
+    expect(gateTallies([...other, ...own])[0]).toMatchObject({ calls: 1, afterCheck: 0, afterCheckMs: 0 });
+  });
+
+  test("renders a row per gate", () => {
+    const rows = callRows("w", [prompt(0), ...bash(0, 1000, "overbridge check"), ...bash(1100, 3100, "git commit", "git commit -m S")]);
+
+    expect(callLines("gates", rows).at(-1)).toBe("      1    2.0s   2.0s   2.0s            1       2.0s  git commit");
+  });
+
+  test("no commit or push calls gives no rows", () => {
+    expect(gateTallies(callRows("w", bash(0, 10, "rg")))).toEqual([]);
+  });
+});
 
 describe("callRows", () => {
   test("pairs a start with its end and carries the fields", () => {
@@ -171,11 +218,47 @@ describe("failureTallies", () => {
   });
 });
 
+describe("scriptTallies", () => {
+  const py = (start: number, end: number, script: Partial<NonNullable<ClaudeRecord["script"]>> | undefined, failed = false) =>
+    bash(start, end, "python3", "python3 <<H", {}, failed).map((r) => (r.kind === "claude" && r.event === "PreToolUse" && script ? { ...r, script: { interp: "python3", bytes: 200, imports: [], reads: 0, writes: 0, ...script } } : r));
+
+  test("splits JSON rewrites from JSON reads and counts the rest", () => {
+    const rows = callRows("a", [
+      ...py(0, 4000, { json: true, imports: ["json", "os"], reads: 2, writes: 1 }),
+      ...py(5000, 5400, { json: true, imports: ["json"], reads: 1 }),
+      ...py(6000, 6100, { bytes: 90, imports: ["re"], writes: 1 }, true),
+      ...py(7000, 7100, undefined),
+      ...py(7500, 7600, { bytes: 0 }),
+      ...bash(8000, 8100, "rg", "rg P"),
+    ]).concat(callRows("b", py(0, 30_000, { json: true, writes: 2 })));
+
+    const [t] = scriptTallies(rows);
+
+    expect(scriptTallies(rows)).toHaveLength(1);
+    expect(t).toMatchObject({ interp: "python3", calls: 6, workspaces: 2, json: 3, jsonRewrites: 2, jsonReads: 1, writes: 3, unprofiled: 2, failed: 1, ms: 4000 + 400 + 100 + 100 + 100 + 30_000 });
+    expect(t!.p50).toBe(400);
+    expect(t!.p95).toBe(30_000);
+    expect(t!.imports[0]).toEqual(["json", 2]);
+  });
+
+  test("an interpreter label with a version still counts when there is no profile", () => {
+    expect(scriptTallies(callRows("a", bash(0, 10, "python3.12")))[0]).toMatchObject({ interp: "python3.12", calls: 1, unprofiled: 1 });
+  });
+
+  test("the printed row names the interpreter, its counts and its imports", () => {
+    const rows = callRows("a", py(0, 400, { json: true, imports: ["json"], writes: 1 }));
+    const line = callLines("scripts", rows)[2]!;
+
+    expect(line).toContain("python3: json 1");
+    expect(line.trim().startsWith("1")).toBe(true);
+  });
+});
+
 describe("callLines", () => {
   test("each view prints a header and its rows, or says there is nothing", () => {
     const rows = callRows("w", [...bash(0, 1, "rg", "rg P", { out: 10 }), ...bash(2, 3, "rg", "rg P", { out: 10 }, true)]);
 
-    for (const view of ["patterns", "output", "retries", "repl", "chains", "failures"] as const) {
+    for (const view of ["patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates"] as const) {
       expect(callLines(view, rows).length).toBeGreaterThan(1);
     }
 

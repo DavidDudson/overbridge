@@ -32,20 +32,20 @@ describe("durationText", () => {
 describe("stateText", () => {
   const now = 10_000_000;
   test("working shows elapsed time and agent count", () => {
-    expect(stateText(card({ state: "busy", since: now - 252_000, agents: 3 }), now).text).toBe("working 4m12s · 3 agents");
-    expect(stateText(card({ state: "busy", since: now - 5_000, agents: 1 }), now).text).toBe("working 5s · 1 agent");
+    expect(stateText(card({ state: "busy", since: now - 252_000, agents: 3 }), now)).toMatchObject({ time: "4m12s", text: "working · 3 agents" });
+    expect(stateText(card({ state: "busy", since: now - 5_000, agents: 1 }), now)).toMatchObject({ time: "5s", text: "working · 1 agent" });
   });
   test("waiting shows the tool, and time only from a minute", () => {
-    expect(stateText(card({ state: "waiting", since: now - 120_000, tool: "Bash" }), now).text).toBe("needs input 2m · Bash");
+    expect(stateText(card({ state: "waiting", since: now - 120_000, tool: "Bash" }), now)).toMatchObject({ time: "2m", text: "needs input · Bash" });
     expect(stateText(card({ state: "waiting", since: now - 10_000 }), now).text).toBe("needs input");
   });
   test("finished with background tasks counts them", () => {
-    expect(stateText(card({ state: "bg", since: now - 180_000, agents: 2 }), now).text).toBe("finished · 2 tasks running 3m");
+    expect(stateText(card({ state: "bg", since: now - 180_000, agents: 2 }), now)).toMatchObject({ time: "3m", text: "finished · 2 tasks running" });
   });
   test("a finish shows time from exactly one minute, in whole minutes", () => {
     expect(stateText(card({ state: "done", since: now - 59_999 }), now).text).toBe("finished");
-    expect(stateText(card({ state: "done", since: now - 60_000 }), now).text).toBe("finished 1m");
-    expect(stateText(card({ state: "done", since: now - 3_900_000 }), now).text).toBe("finished 1h05m");
+    expect(stateText(card({ state: "done", since: now - 60_000 }), now)).toMatchObject({ time: "1m", text: "finished" });
+    expect(stateText(card({ state: "done", since: now - 3_900_000 }), now)).toMatchObject({ time: "1h05m", text: "finished" });
   });
   test("no detail without a recorded start", () => {
     expect(stateText(card({ state: "busy" }), now).text).toBe("working");

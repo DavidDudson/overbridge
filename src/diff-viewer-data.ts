@@ -27,9 +27,11 @@ export interface Loaded {
 }
 
 /** Every changed file of every claimed repo for `view`'s scope. */
-export function loadFiles(ws: string, view: DiffView): Loaded {
-  const targets = diffTargets(ws, view);
-  const findings = readHeld(ws)?.findings ?? [];
+export const loadFiles = (ws: string, view: DiffView): Loaded => loadTargets(diffTargets(ws, view), view.scope === "turn", ws);
+
+/** Every changed file of `targets`; `turn` words a failed read as a turn start that may have been pruned. */
+export function loadTargets(targets: readonly DiffTarget[], turn: boolean, ws?: string): Loaded {
+  const findings = ws ? (readHeld(ws)?.findings ?? []) : [];
   const files: LoadedFile[] = [];
   const failed: string[] = [];
 
@@ -38,7 +40,7 @@ export function loadFiles(ws: string, view: DiffView): Loaded {
     const raw = rawFocusedDiff(target.dir, target.base, settings, target.target);
 
     if (raw.exitCode !== 0) {
-      failed.push(`${target.repo}: git diff failed${view.scope === "turn" ? " (the turn start may have been pruned)" : ""}: ${raw.stderr.toString().trim().split("\n")[0] ?? ""}`.trimEnd());
+      failed.push(`${target.repo}: git diff failed${turn ? " (the turn start may have been pruned)" : ""}: ${raw.stderr.toString().trim().split("\n")[0] ?? ""}`.trimEnd());
 
       continue;
     }

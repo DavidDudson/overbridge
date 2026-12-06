@@ -4,8 +4,8 @@ Detail for persona-tests' unit-test lane. Rule numbers refer to [../SKILL.md](..
 
 ## Before flagging
 
-- **Read the runner config first.** Vitest's `restoreMocks`, `clearMocks` and `unstubGlobals` (Jest: `restoreMocks`, `clearMocks`, `resetMocks`) restore spies and globals between tests. A project that sets them needs no manual `afterEach` restore, so a missing one is not leakage (rule 12). From Vitest 3, `restoreMocks` only restores `vi.spyOn` originals and no longer clears call history on a plain `vi.fn()`: a `mockClear()` on a module-level `vi.fn()` under `restoreMocks` alone is needed, not redundant (rule 26).
-- **Read the installed version** from the lockfile or root `package.json` before calling an API outdated (rule 26).
+- **Read the runner config first.** Vitest's `restoreMocks`, `clearMocks` and `unstubGlobals` (Jest: `restoreMocks`, `clearMocks`, `resetMocks`) restore spies and globals between tests. A project that sets them needs no manual `afterEach` restore, so a missing one is not leakage (rule 12). From Vitest 3, `restoreMocks` only restores `vi.spyOn` originals and no longer clears call history on a plain `vi.fn()`: a `mockClear()` on a module-level `vi.fn()` under `restoreMocks` alone is needed, not redundant (rule 24).
+- **Read the installed version** from the lockfile or root `package.json` before calling an API outdated (rule 24).
 - **Check which `screen` the spec imports** before flagging a missing `await` on `findBy*` (rule 13). A project helper can wrap Testing Library's `screen` with synchronous `findBy*` on purpose.
 - **A console-failing setup** (such as `vitest-fail-on-console`) turns any console output into a failure. A `vi.spyOn(console, …)` that swallows a real warning hides a defect (rule 15).
 
@@ -23,6 +23,6 @@ Detail for persona-tests' unit-test lane. Rule numbers refer to [../SKILL.md](..
 - **Leakage (rule 12):** `vi.stubGlobal(…)` (`FileReader`, `window.open`, `ResizeObserver`), `vi.setSystemTime`, or a `classList` mutation left unrestored with no `unstubGlobals`/`restoreMocks`; a hand-rolled `globalThis.x = …` that `vi.stubGlobal` would restore.
 - **`waitFor` (rule 14):** exactly one assertion inside, the rest after it; no clicks, events or renders inside. `eslint-plugin-testing-library`'s `no-wait-for-multiple-assertions` enforces the first half where it is on.
 - **Vacuous (rule 15):** `wrapper.find('x').toBeDefined()` (a Vue Test Utils wrapper is always defined, found or not); `findByText('…-stub')` against a stub that renders nothing; asserting a raw string where a select's model is an option object.
-- **Selectors (rule 25):** prefer `getByRole`, `getByLabelText`, `getByText`, `getByPlaceholderText` over `getByTestId`. Before proposing `findByRole('alert')` or a similar role, confirm no other element in the rendered tree carries it (field validation messages often do), or the query throws "Found multiple elements".
-- **Mount depth (rule 26):** Vue Test Utils `shallowMount` stubs children and isolates the unit; `mount` renders them. Use the deep one only for parent and child interaction.
-- **Style (rule 26):** prefer `test` over `it` when the repo does; `test.each`/`describe.each` for value-varied cases.
+- **Selectors (rule 23):** prefer `getByRole`, `getByLabelText`, `getByText`, `getByPlaceholderText` over `getByTestId`. Before proposing `findByRole('alert')` or a similar role, confirm no other element in the rendered tree carries it (field validation messages often do), or the query throws "Found multiple elements".
+- **Mount depth (rule 24):** Vue Test Utils `shallowMount` stubs children and isolates the unit; `mount` renders them. Use the deep one only for parent and child interaction.
+- **Style (rule 24):** prefer `test` over `it` when the repo does; `test.each`/`describe.each` for value-varied cases.

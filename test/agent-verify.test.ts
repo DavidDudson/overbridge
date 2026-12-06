@@ -53,8 +53,8 @@ describe("requireAgent", () => {
 
   test("the reopened pane gets the prompt the first one lost", () => {
     const w = world(undefined);
-    expect(() => requireAgent("w1", inSession, w.deps, "/start-item 5")).toThrow(OverbridgeError);
-    expect(w.prompts).toEqual(["/start-item 5", "/start-item 5"]);
+    expect(() => requireAgent("w1", inSession, w.deps, "/loop-item 5")).toThrow(OverbridgeError);
+    expect(w.prompts).toEqual(["/loop-item 5", "/loop-item 5"]);
   });
 
   test("a pane that never started is reopened, and a later success is accepted", () => {

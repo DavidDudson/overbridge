@@ -73,7 +73,7 @@ type StartDeps = { provider?: Provider; mux?: Mux; plugins?: () => PluginProblem
 /**
  * `overbridge start <repo> <id>`: the work item gets its own workspace, named by its provider
  * (`ENG-123`, `gh-app-12`), holding `repo` on the item's branch, in a new tab opened in the background
- * whose agent runs `/start-item`. An item that already has a workspace, by name or by claim, gets its tab
+ * whose agent runs `/loop-item`. An item that already has a workspace, by name or by claim, gets its tab
  * focused, or opened when it has none.
  *
  * Run inside a workspace that holds `repo` on a `task/` branch with no PR (a ticket writer, a spike), it re-binds
@@ -90,7 +90,7 @@ export function start(repo: string, id: string, prompt?: string, deps: StartDeps
 
   if (!NAME_RE.test(name)) fail(`invalid workspace name '${name}' for ${id}`);
   const branch = provider.branchName({ id, title });
-  const prompts: NewTab = { prompt, defaultPrompt: `/start-item ${id}` };
+  const prompts: NewTab = { prompt, defaultPrompt: `/loop-item ${id}` };
 
   const state = readState();
   const ws = currentWorkspace();
@@ -208,7 +208,7 @@ const hasRef = (repo: string, ref: string) => run(["git", "-C", barePath(repo), 
  * workspace (named `--name`, else the bottom item's workspace name plus `-stack`) holds `repo` with a `gh stack`
  * of one layer per item, each on its item's branch. The claim sits on the bottom branch and HEAD stays there;
  * `claimOwner` sees the other layers through gh-stack's catalog, so no other workspace can take any of them.
- * The tab's agent runs `/start-item` for the bottom item and is told the layers above it are queued.
+ * The tab's agent runs `/loop-item` for the bottom item and is told the layers above it are queued.
  */
 export function startStack(
   repo: string,
@@ -265,7 +265,7 @@ export function startStack(
     name,
     repo,
     branches[0]!,
-    { prompt: opts.prompt, defaultPrompt: `/start-item ${ids[0]}. ${brief}`, agent },
+    { prompt: opts.prompt, defaultPrompt: `/loop-item ${ids[0]}. ${brief}`, agent },
     deps.mux,
     (wt) => {
       try {
@@ -353,7 +353,7 @@ function requirePlugins(check: (() => PluginProblems) | undefined, agent: AgentK
   const { errors, warnings } = (check ?? pluginCheckFor(agent))();
 
   if (errors.length) {
-    fail(`the new tab's ${agent} would not have the overbridge skills, so a command such as /start-item would be unknown:\n${errors.join("\n")}`);
+    fail(`the new tab's ${agent} would not have the overbridge skills, so a command such as /loop-item would be unknown:\n${errors.join("\n")}`);
   }
 
   warnings.forEach((w) => log(w));

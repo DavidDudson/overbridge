@@ -31,7 +31,7 @@ const CALLS_TEXT_LIMIT = 200;
 
 const callResult = (c: { end?: number | undefined; failed: boolean }) => (c.end === undefined ? "running" : c.failed ? "failed" : "ok");
 
-/** `overbridge history --by prs|skills|queue|patterns|output|retries|repl|chains|failures` and `--idle`: the sections that need more than one workspace's summary. Pure over its injected inputs. */
+/** `overbridge history --by prs|skills|queue|patterns|output|retries|repl|chains|failures|scripts|gates` and `--idle`: the sections that need more than one workspace's summary. Pure over its injected inputs. */
 export function historyReport(o: HistoryReportOptions, store: HistoryStore = historyStore(), deps: ViewDeps = defaultViewDeps(), now = Date.now(), idleDays = rootPerf().idleDays): string {
   const since = o.windowMs === undefined ? 0 : now - o.windowMs;
   const names = o.ws ? [o.ws] : store.workspaces();
