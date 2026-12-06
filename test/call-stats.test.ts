@@ -25,7 +25,7 @@ const bash = (start: number, end: number, label: string, pattern?: string, post:
 };
 
 describe("gateTallies", () => {
-  test("counts commit and push calls, bare or chained, and those after a passing check in the turn", () => {
+  test("counts commit and push calls, bare or chained (a chain under each gate), and those after a passing check in the turn", () => {
     const records = [
       prompt(0),
       ...bash(1000, 3000, "overbridge check"),
@@ -39,8 +39,31 @@ describe("gateTallies", () => {
     const tallies = gateTallies(callRows("w", records));
 
     expect(tallies.map((t) => t.gate)).toEqual(["git commit", "git push"]);
+    expect(tallies[0]).toMatchObject({ calls: 3, ms: 1100, p50: 400, p95: 500, afterCheck: 2, afterCheckMs: 600 });
     expect(tallies[1]).toMatchObject({ calls: 1, ms: 400, afterCheck: 1, afterCheckMs: 400 });
-    expect(tallies[0]).toMatchObject({ calls: 2, ms: 700, afterCheck: 1, afterCheckMs: 200 });
+  });
+
+  test("a call with no pattern matches by label; git commit-tree and git status do not match", () => {
+    const records = [prompt(0), ...bash(0, 100, "git commit"), ...bash(200, 300, "git commit-tree", "git commit-tree S"), ...bash(400, 500, "git status")];
+
+    expect(gateTallies(callRows("w", records)).map((t) => [t.gate, t.calls])).toEqual([["git commit", 1]]);
+  });
+
+  test("git flags between git and the subcommand still match", () => {
+    expect(gateTallies(callRows("w", [prompt(0), ...bash(0, 100, "git", "git -C P push")])).map((t) => t.gate)).toEqual(["git push"]);
+  });
+
+  test("a check in another workspace, or one still running when the commit starts, does not count", () => {
+    const other = callRows("x", [prompt(0), ...bash(0, 100, "overbridge check")]);
+    const own = callRows("w", [prompt(0), ...bash(50, 900, "overbridge check"), ...bash(200, 400, "git commit", "git commit -m S")]);
+
+    expect(gateTallies([...other, ...own])[0]).toMatchObject({ calls: 1, afterCheck: 0, afterCheckMs: 0 });
+  });
+
+  test("renders a row per gate", () => {
+    const rows = callRows("w", [prompt(0), ...bash(0, 1000, "overbridge check"), ...bash(1100, 3100, "git commit", "git commit -m S")]);
+
+    expect(callLines("gates", rows).at(-1)).toBe("      1    2.0s   2.0s   2.0s            1       2.0s  git commit");
   });
 
   test("no commit or push calls gives no rows", () => {

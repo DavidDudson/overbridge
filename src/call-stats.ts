@@ -283,56 +283,48 @@ export function failureTallies(rows: readonly CallRow[]): FailureTally[] {
 }
 
 export interface GateTally {
-  /** `git commit` or `git push`: the calls a hook may run on, whether bare or inside a chain (a pattern with that segment). */
+  /** `git commit` or `git push`: the calls a hook may run on, bare or inside a chain (a call with both counts under each). */
   gate: string;
   calls: number;
   ms: number;
   p50: number;
   p95: number;
-  /** Calls with a passing `overbridge check` earlier in the same turn: the time a hook rerunning that check could have skipped, at most. */
+  /** Calls with a passing `overbridge check` earlier in the same turn, whatever was edited since: an upper bound on what a hook rerunning that check could skip. */
   afterCheck: number;
   afterCheckMs: number;
 }
 
+/** The label `bashLabel` gives a check call. */
+const CHECK_LABEL = "overbridge check";
+
 const GATES = [
-  ["git push", /(?:^|[\s;&|(])git push\b/],
-  ["git commit", /(?:^|[\s;&|(])git commit\b/],
+  ["git commit", /(?:^|[\s;&|(])git(?:\s+-\S+(?:\s+\S+)?)*\s+commit(?![\w-])/],
+  ["git push", /(?:^|[\s;&|(])git(?:\s+-\S+(?:\s+\S+)?)*\s+push(?![\w-])/],
 ] as const;
 
-/** The gate a Bash call runs: push before commit, since `commit && push` ends on the push. Matches the pattern, else the label of a call with none. */
-const gateOf = (r: CallRow): string | undefined => {
-  const text = r.pattern ?? r.label;
-
-  return GATES.find(([, re]) => re.test(text))?.[0];
-};
-
-/** Bash calls that commit or push (alone or chained), with the time of those that came after a passing check in their turn. Time is the whole call's: a hook's share is not separable from it. */
+/** Bash calls that commit or push (alone or chained), with the time of those that came after a passing check in their turn. Time is the whole call's: a hook's share is not separable from it. A call with no recorded pattern is matched by its label. */
 export function gateTallies(rows: readonly CallRow[]): GateTally[] {
   const bash = rows.filter((r) => r.tool === "Bash");
-  const groups = new Map<string, CallRow[]>();
+  const followsCheck = (r: CallRow) => bash.some((c) => c.ws === r.ws && c.turn === r.turn && c.label === CHECK_LABEL && !c.failed && c.end <= r.start);
 
-  for (const r of bash) {
-    const g = gateOf(r);
+  return GATES.flatMap(([gate, re]) => {
+    const list = bash.filter((r) => re.test(r.pattern ?? r.label));
 
-    if (g) groups.set(g, [...(groups.get(g) ?? []), r]);
-  }
+    if (list.length === 0) return [];
 
-  const afterCheck = (r: CallRow) => bash.some((c) => c.ws === r.ws && c.turn === r.turn && c.label === "overbridge check" && !c.failed && c.end <= r.start);
+    const d = list.map((r) => r.end - r.start).sort((x, y) => x - y);
+    const followers = list.filter(followsCheck);
 
-  return [...groups].map(([gate, list]) => {
-    const d = list.map((r) => r.end - r.start).sort((a, b) => a - b);
-    const after = list.filter(afterCheck);
-
-    return {
+    return [{
       gate,
       calls: list.length,
       ms: d.reduce((s, x) => s + x, 0),
       p50: p(d, 0.5),
       p95: p(d, 0.95),
-      afterCheck: after.length,
-      afterCheckMs: after.reduce((s, r) => s + r.end - r.start, 0),
-    };
-  }).sort((a, b) => b.ms - a.ms);
+      afterCheck: followers.length,
+      afterCheckMs: followers.reduce((s, r) => s + r.end - r.start, 0),
+    }];
+  }).sort((x, y) => y.ms - x.ms);
 }
 
 export const CALL_VIEWS = ["patterns", "output", "retries", "repl", "chains", "failures", "gates"] as const;
@@ -429,9 +421,9 @@ const gateLines: Renderer = (rows) => {
   const tallies = gateTallies(rows);
 
   return [
-    "Bash calls that commit or push, alone or in a chain (whole-call time; a hook's share is not separable)",
-    "  calls   total    p50    p95  after check  its time  call",
-    ...(tallies.length ? tallies.map((t) => `  ${num(t.calls, 5)} ${secs(t.ms).padStart(7)} ${secs(t.p50).padStart(6)} ${secs(t.p95).padStart(6)} ${num(t.afterCheck, 12)} ${secs(t.afterCheckMs).padStart(9)}  ${t.gate}`) : ["  none"]),
+    "Bash calls that commit or push, alone or in a chain; a chained call counts under each (whole-call time; a hook's share is not separable; after check ignores edits since the check)",
+    "  calls   total    p50    p95  after check  time after  call",
+    ...(tallies.length ? tallies.map((t) => `  ${num(t.calls, 5)} ${secs(t.ms).padStart(7)} ${secs(t.p50).padStart(6)} ${secs(t.p95).padStart(6)} ${num(t.afterCheck, 12)} ${secs(t.afterCheckMs).padStart(10)}  ${t.gate}`) : ["  none"]),
   ];
 };
 
