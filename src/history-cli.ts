@@ -1,6 +1,8 @@
 import { callLines, callRows, callView, isCallView } from "./call-stats";
 import { checkPressure, runSpans } from "./check-pressure";
 import { type HistoryStore, historyStore, mergeSummaries, summarize } from "./history";
+import { reviewRecords } from "./review-run";
+import { statsReport } from "./review-metrics";
 import { denialRows } from "./denial";
 import { cycleLines, denialTableLines, pressureLines, prLines, topSkillTokens } from "./history-report";
 import { formatTokens } from "./history-report";
@@ -51,6 +53,13 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     if (o.json) return JSON.stringify(skills.map(([name, k]) => ({ name, ...k })), null, 2);
 
     return skills.length ? skills.map(([name, k]) => `${name.padEnd(30)} ${String(k.turns).padStart(4)} turns ${formatTokens(k.tokens).padStart(8)} tokens, output ${formatTokens(k.output)}, cost ${k.priced ? formatUsd(k.usd) : "n/a"}`).join("\n") : "no skill tokens yet";
+  }
+
+  if (o.by === "reviews") {
+    const records = names.flatMap((ws) => reviewRecords(store, since).filter((r) => r.ws === ws));
+    const days = o.windowMs === undefined ? 0 : Math.round(o.windowMs / 86_400_000);
+
+    return statsReport(records, days, { since }, o.json);
   }
 
   if (o.by === "denials") {

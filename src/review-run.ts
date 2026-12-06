@@ -12,12 +12,13 @@ import { type PersonaFile, type Plan, PanelSource, planReview, type PlanDeps, ty
 import { localStacks, stackOf } from "./stack";
 import { fail, isRecord, isString, run } from "./util";
 import { worktreeTree } from "./turn-snapshot";
-import { historyStore, type ReviewRecord, type ReviewTrigger } from "./history";
+import { type HistoryStore, historyStore, type ReviewRecord, type ReviewTrigger } from "./history";
+import { type ReviewFilter, statsReport, type WsReview } from "./review-metrics";
 import { recordReviewFindings, recordReviewMarked } from "./progress-facts";
 import { holdFindings, keptFindings, readHeld, toggled, writeHeld } from "./review-held";
 import { dismissReview, postHeld, realGh, reviewTarget, type PostOptions } from "./review-post";
 import { readState, ReviewStatus, withState } from "./state";
-import { findingsToFix, type PlanFacts, renderReviewStats, reviewRecord, reviewStats } from "./review-stats";
+import { findingsToFix, type PlanFacts, reviewRecord } from "./review-stats";
 
 /** The real git, `gh`, disk and persona folders for `overbridge review`. */
 
@@ -200,15 +201,21 @@ export function reviewAggregate(dir: string, own: boolean | undefined): Aggregat
   return result;
 }
 
+/** Every workspace's review records at or after `since`. */
+export const reviewRecords = (store: HistoryStore, since: number): WsReview[] => store.workspaces().flatMap((ws) => store.read(ws, since).flatMap((r) => (r.kind === "review" ? [{ ws, record: r }] : [])));
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** `review stats`: every workspace's panels over the last `days`, as a table. */
-export function reviewStatsText(days: number, now = Date.now()): string {
-  const store = historyStore();
+export function reviewStatsText(days: number, opts: { repo?: string; ws?: string; json?: boolean } = {}, now = Date.now()): string {
   const since = now - days * DAY_MS;
-  const records = store.workspaces().flatMap((ws) => store.read(ws, since).filter((r): r is ReviewRecord => r.kind === "review"));
+  const filter: ReviewFilter = { since };
 
-  return renderReviewStats(reviewStats(records), days);
+  if (opts.repo) filter.repo = opts.repo;
+
+  if (opts.ws) filter.ws = opts.ws;
+
+  return statsReport(reviewRecords(historyStore(), since), days, filter, opts.json === true);
 }
 
 /** `review hold <dir>`: keep the panel's aggregated findings for the user to post, and mark the review environment ready. Posts nothing. */

@@ -13,7 +13,7 @@ const USAGE = `usage: overbridge review plan [--base <ref>] [--out <dir>] [--tri
        overbridge review post [--request-changes] [--dry-run] [--force] [--ws <name>]
        overbridge review approve [--with-comments] [--dry-run] [--force] [--ws <name>]
        overbridge review dismiss [--ws <name>]
-       overbridge review stats [--days <n>]`;
+       overbridge review stats [--days <n>] [--repo <name>] [--ws <name>] [--json]`;
 
 /** The window `review stats` reads when `--days` is not given. */
 const DEFAULT_STATS_DAYS = 30;
@@ -24,7 +24,7 @@ export async function reviewCommand(args: string[]): Promise<number> {
 
   const { values, positionals } = parseArgs({
     args: rest,
-    options: { base: { type: "string" }, out: { type: "string" }, own: { type: "boolean" }, theirs: { type: "boolean" }, days: { type: "string" }, trigger: { type: "string" }, summary: { type: "string" }, ws: { type: "string" }, keep: { type: "boolean" }, drop: { type: "boolean" }, "dry-run": { type: "boolean" }, force: { type: "boolean" }, "request-changes": { type: "boolean" }, "with-comments": { type: "boolean" } },
+    options: { base: { type: "string" }, out: { type: "string" }, own: { type: "boolean" }, theirs: { type: "boolean" }, days: { type: "string" }, trigger: { type: "string" }, repo: { type: "string" }, json: { type: "boolean" }, summary: { type: "string" }, ws: { type: "string" }, keep: { type: "boolean" }, drop: { type: "boolean" }, "dry-run": { type: "boolean" }, force: { type: "boolean" }, "request-changes": { type: "boolean" }, "with-comments": { type: "boolean" } },
     allowPositionals: true,
     strict: true,
   });
@@ -91,7 +91,12 @@ export async function reviewCommand(args: string[]): Promise<number> {
       throw new OverbridgeError(`--days ${values.days}: expected a whole number of days above 0`);
     }
 
-    console.log(run.reviewStatsText(days));
+    const opts: { repo?: string; ws?: string; json: boolean } = { json: values.json === true };
+
+    if (values.repo) opts.repo = values.repo;
+
+    if (values.ws) opts.ws = values.ws;
+    console.log(run.reviewStatsText(days, opts));
 
     return 0;
   }
