@@ -774,6 +774,7 @@ export async function serve(): Promise<void> {
     // finish what runs, then go: the next client call starts the new version; an export cut short would leave its temporary file
     while (handler.busy() || exporter.busy) await Bun.sleep(100);
     stopWatchdog();
+
     // nothing the machine-pressure loop stopped stays stopped
     try {
       resumeAll();
