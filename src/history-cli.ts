@@ -56,7 +56,7 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
   }
 
   if (o.by === "reviews") {
-    const records = names.flatMap((ws) => reviewRecords(store, since).filter((r) => r.ws === ws));
+    const records = reviewRecords(store, since, deps.prices, names);
     const days = o.windowMs === undefined ? 0 : Math.round(o.windowMs / 86_400_000);
 
     return statsReport(records, days, { since }, o.json);
