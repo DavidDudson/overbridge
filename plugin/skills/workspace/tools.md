@@ -35,6 +35,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__item_branch` | `overbridge item branch` | `id`, `?title` | any |
 | `mcp__overbridge__item_assigned` | `overbridge item assigned` | none | any |
 | `mcp__overbridge__item_create` | `overbridge item create` | `?title`, `?body`, `?parent`, `?tech-debt` | workspace |
+| `mcp__overbridge__item_close` | `overbridge item close` | `id`, `?done`, `?partial`, `?gap` | workspace |
 | `mcp__overbridge__item_edit` | `overbridge item edit` | `id`, `?body` | workspace |
 | `mcp__overbridge__config_get` | `overbridge config get` | `key` | any |
 | `mcp__overbridge__config_show` | `overbridge config show` | none | any |

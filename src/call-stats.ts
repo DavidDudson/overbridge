@@ -1,7 +1,7 @@
 /**
  * What each tool call was, cost and led to, folded from the history records the hook writes. Pure: `callRows` pairs a
  * call's start and end (and reads the pattern, output size and failure class the hook added), the tallies fold the rows
- * into the views `overbridge history --by patterns|output|retries|repl|chains|failures|scripts` prints. Records written before the
+ * into the views `overbridge history --by patterns|output|retries|repl|chains|failures|scripts|gates` prints. Records written before the
  * hook added those fields still count; they just have no pattern, so they are grouped by label.
  */
 import { INTERPRETERS } from "./bash-pattern";
@@ -283,6 +283,51 @@ export function failureTallies(rows: readonly CallRow[]): FailureTally[] {
   return [...out.values()].sort((a, b) => b.count - a.count);
 }
 
+export interface GateTally {
+  /** `git commit` or `git push`: the calls a hook may run on, bare or inside a chain (a call with both counts under each). */
+  gate: string;
+  calls: number;
+  ms: number;
+  p50: number;
+  p95: number;
+  /** Calls with a passing `overbridge check` earlier in the same turn, whatever was edited since: an upper bound on what a hook rerunning that check could skip. */
+  afterCheck: number;
+  afterCheckMs: number;
+}
+
+/** The label `bashLabel` gives a check call. */
+const CHECK_LABEL = "overbridge check";
+
+const GATES = [
+  ["git commit", /(?:^|[\s;&|(])git(?:\s+-\S+(?:\s+\S+)?)*\s+commit(?![\w-])/],
+  ["git push", /(?:^|[\s;&|(])git(?:\s+-\S+(?:\s+\S+)?)*\s+push(?![\w-])/],
+] as const;
+
+/** Bash calls that commit or push (alone or chained), with the time of those that came after a passing check in their turn. Time is the whole call's: a hook's share is not separable from it. A call with no recorded pattern is matched by its label. */
+export function gateTallies(rows: readonly CallRow[]): GateTally[] {
+  const bash = rows.filter((r) => r.tool === "Bash");
+  const followsCheck = (r: CallRow) => bash.some((c) => c.ws === r.ws && c.turn === r.turn && c.label === CHECK_LABEL && !c.failed && c.end <= r.start);
+
+  return GATES.flatMap(([gate, re]) => {
+    const list = bash.filter((r) => re.test(r.pattern ?? r.label));
+
+    if (list.length === 0) return [];
+
+    const d = list.map((r) => r.end - r.start).sort((x, y) => x - y);
+    const followers = list.filter(followsCheck);
+
+    return [{
+      gate,
+      calls: list.length,
+      ms: d.reduce((s, x) => s + x, 0),
+      p50: p(d, 0.5),
+      p95: p(d, 0.95),
+      afterCheck: followers.length,
+      afterCheckMs: followers.reduce((s, r) => s + r.end - r.start, 0),
+    }];
+  }).sort((x, y) => y.ms - x.ms);
+}
+
 export interface ScriptTally {
   interp: string;
   calls: number;
@@ -344,11 +389,11 @@ export function scriptTallies(rows: readonly CallRow[]): ScriptTally[] {
   }).sort((a, b) => b.calls - a.calls);
 }
 
-export const CALL_VIEWS = ["patterns", "output", "retries", "repl", "chains", "failures", "scripts"] as const;
+export const CALL_VIEWS = ["patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates"] as const;
 
 export type CallView = (typeof CALL_VIEWS)[number];
 
-/** Whether `by` names a call view (`--by patterns|output|retries|repl|chains|failures|scripts`). */
+/** Whether `by` names a call view (`--by patterns|output|retries|repl|chains|failures|scripts|gates`). */
 export const isCallView = (by: string | undefined): by is CallView => CALL_VIEWS.some((v) => v === by);
 
 const secs = (ms: number) => (ms >= 10_000 ? `${Math.round(ms / 1000)}s` : `${(ms / 1000).toFixed(1)}s`);
@@ -359,7 +404,7 @@ const cut = (s: string, n = 90) => (s.length > n ? `${s.slice(0, n - 1)}…` : s
 
 const num = (n: number, width: number) => String(n).padStart(width);
 
-export type CallViewData = PatternTally[] | OutputTally[] | RetryTally[] | ReplTally | ChainTally[] | FailureTally[] | ScriptTally[];
+export type CallViewData = PatternTally[] | OutputTally[] | RetryTally[] | ReplTally | ChainTally[] | FailureTally[] | ScriptTally[] | GateTally[];
 
 const DATA: Record<CallView, (rows: readonly CallRow[]) => CallViewData> = {
   patterns: patternTallies,
@@ -369,6 +414,7 @@ const DATA: Record<CallView, (rows: readonly CallRow[]) => CallViewData> = {
   chains: (rows) => chainTallies(rows),
   failures: failureTallies,
   scripts: scriptTallies,
+  gates: gateTallies,
 };
 
 /** The data of one view, for `--json`. */
@@ -434,6 +480,16 @@ const failureLines: Renderer = (rows, limit) => {
   ];
 };
 
+const gateLines: Renderer = (rows) => {
+  const tallies = gateTallies(rows);
+
+  return [
+    "Bash calls that commit or push, alone or in a chain; a chained call counts under each (whole-call time; a hook's share is not separable; after check ignores edits since the check)",
+    "  calls   total    p50    p95  after check  time after  call",
+    ...(tallies.length ? tallies.map((t) => `  ${num(t.calls, 5)} ${secs(t.ms).padStart(7)} ${secs(t.p50).padStart(6)} ${secs(t.p95).padStart(6)} ${num(t.afterCheck, 12)} ${secs(t.afterCheckMs).padStart(10)}  ${t.gate}`) : ["  none"]),
+  ];
+};
+
 const scriptLines: Renderer = (rows, limit) => {
   const tallies = scriptTallies(rows);
 
@@ -446,7 +502,7 @@ const scriptLines: Renderer = (rows, limit) => {
   ];
 };
 
-const LINES: Record<CallView, Renderer> = { patterns: patternLines, output: outputLines, retries: retryLines, repl: replLines, chains: chainLines, failures: failureLines, scripts: scriptLines };
+const LINES: Record<CallView, Renderer> = { patterns: patternLines, output: outputLines, retries: retryLines, repl: replLines, chains: chainLines, failures: failureLines, scripts: scriptLines, gates: gateLines };
 
 /** The text of one view, at most `limit` rows. */
 export const callLines = (view: CallView, rows: readonly CallRow[], limit = 25): string[] => (rows.length ? LINES[view](rows, limit) : ["no calls recorded yet"]);
