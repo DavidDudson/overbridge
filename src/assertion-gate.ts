@@ -40,6 +40,15 @@ export const isTestFile = (path: string) => TEST_FILE.test(path);
 
 export const isCoverageFile = (path: string) => COVERAGE_FILE.test(path);
 
+/** A `/` starts a regex literal, not a division, after an operator or an opening bracket. */
+function regexAllowed(src: string, at: number): boolean {
+  let j = at - 1;
+
+  while (j >= 0 && (src[j] === " " || src[j] === "\t")) j--;
+
+  return j < 0 || "(,=:[!&|?{};".includes(src[j]!) || src[j] === "\n";
+}
+
 /** Source with string, template and comment contents blanked (length and newlines kept), so scans see code only. */
 export function mask(src: string): string {
   const out = src.split("");
@@ -66,6 +75,20 @@ export function mask(src: string): string {
 
       blank(i, j);
       i = j;
+    } else if (c === "/" && regexAllowed(src, i)) {
+      let j = i + 1;
+      let cls = false;
+
+      while (j < src.length && src[j] !== "\n" && (cls || src[j] !== "/")) {
+        if (src[j] === "\\") j++;
+        else if (src[j] === "[") cls = true;
+        else if (src[j] === "]") cls = false;
+
+        j++;
+      }
+
+      blank(i + 1, Math.min(j, src.length));
+      i = j + 1;
     } else if (c === '"' || c === "'" || c === "`") {
       let j = i + 1;
 
@@ -120,6 +143,9 @@ export interface TestBlock {
   body: string;
 }
 
+/** How far past the opening parenthesis a test's quoted name is looked for. */
+const NAME_LOOKAHEAD = 40;
+
 const TEST_CALL = /(?<![\w.$])(?:test|it)(?:\.(?:only|concurrent|sequential|failing|each))*\s*(?=\()/g;
 
 /** The `test(...)` / `it(...)` calls of a file, with `.each(table)(name, fn)` read as one call. */
@@ -141,7 +167,7 @@ export function testBlocks(src: string): TestBlock[] {
       if (end < 0) continue;
     }
 
-    const quoted = /^\(\s*(["'`])/.exec(src.slice(open, open + 40));
+    const quoted = /^\(\s*(["'`])/.exec(src.slice(open, open + NAME_LOOKAHEAD));
     const nameEnd = quoted ? src.indexOf(quoted[1]!, open + quoted[0].length) : -1;
     const name = quoted && nameEnd > 0 ? src.slice(open + quoted[0].length, nameEnd) : "(unnamed)";
 
@@ -156,8 +182,8 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const assertionRe = (helpers: readonly string[]) =>
   new RegExp(
     [
-      "\\bexpect\\w*\\s*[.(]",
-      "\\bassert\\w*\\s*[.(]",
+      "\\bexpect(?:TypeOf)?\\s*[.(]",
+      "\\bassert(?:[A-Z]\\w*)?\\s*[.(]",
       "\\bt\\.(?:is|not|true|false|truthy|falsy|deepEqual|notDeepEqual|throws|throwsAsync|notThrows|regex|snapshot|pass|fail)\\w*\\(",
       "\\.should\\b",
       "\\bfail\\s*\\(",
@@ -173,15 +199,15 @@ export function countAssertions(body: string, helpers: readonly string[] = []): 
   return [...stripped.matchAll(assertionRe(helpers))].length;
 }
 
-const ADDED_LINES = (f: FileDiff) => f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "+"));
-const REMOVED_LINES = (f: FileDiff) => f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "-"));
+const addedLines = (f: FileDiff) => f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "+"));
+const removedLines = (f: FileDiff) => f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "-"));
 
 function noAssertions(file: FileDiff, opts: GateOptions): Finding[] {
   const src = opts.read(file.path);
 
-  if (src === undefined) return [];
+  if (src === undefined) return [{ rule: AssertionRule.NoAssertions, severity: Severity.Warn, file: file.path, message: "could not read this changed test file, so it was not checked" }];
 
-  const added = new Set(ADDED_LINES(file).map((l) => l.no));
+  const added = new Set(addedLines(file).map((l) => l.no));
 
   if (!added.size) return [];
 
@@ -217,17 +243,32 @@ const thresholdsOf = (lines: readonly { text: string }[]) => {
   return by;
 };
 
+/** Whether some old value has no new value at least as high to stand for it (a value that moved within the file still counts as kept). */
+function unmatched(was: readonly number[], now: readonly number[]): boolean {
+  const free = [...now];
+
+  for (const v of [...was].sort((a, b) => b - a)) {
+    const at = free.findIndex((n) => n >= v);
+
+    if (at < 0) return true;
+
+    free.splice(at, 1);
+  }
+
+  return false;
+}
+
 function thresholdsLowered(file: FileDiff): Finding[] {
-  const before = thresholdsOf(REMOVED_LINES(file));
-  const after = thresholdsOf(ADDED_LINES(file));
+  const before = thresholdsOf(removedLines(file));
+  const after = thresholdsOf(addedLines(file));
   const out: Finding[] = [];
 
   for (const [key, was] of before) {
     const now = after.get(key) ?? [];
-    const lowered = now.length < was.length || was.some((v, i) => now[i]! < v);
+    const lowered = unmatched(was, now);
 
     if (lowered) {
-      const line = ADDED_LINES(file)[0]?.no ?? REMOVED_LINES(file)[0]?.no;
+      const line = addedLines(file)[0]?.no;
       const finding: Finding = { rule: AssertionRule.ThresholdLowered, severity: Severity.Fail, file: file.path, message: `coverage threshold "${key}" lowered or removed (was ${was.join(", ")}, now ${now.length ? now.join(", ") : "none"})` };
 
       if (line !== undefined) finding.line = line;
@@ -242,14 +283,14 @@ function thresholdsLowered(file: FileDiff): Finding[] {
 const STRONG = /\.(?:toBe|toEqual|toStrictEqual|toMatchObject|toHaveLength|toThrow\w*|toHaveBeenCalledWith|toMatchSnapshot|toMatchInlineSnapshot)\(/g;
 const WEAK = /\.(?:toBeTruthy|toBeFalsy|toBeDefined|toBeUndefined|toBeNull|toBeInstanceOf|toBeGreaterThan(?:OrEqual)?|toBeLessThan(?:OrEqual)?)\(/g;
 const SKIP_MARK = /\b(?:it|test|describe)\.(?:skip|todo)\b|\bx(?:it|describe|test)\b/;
-const ANY_ASSERT = /\bexpect\w*\s*[.(]|\bassert\w*\s*[.(]/g;
+const ANY_ASSERT = /\bexpect(?:TypeOf)?\s*[.(]|\bassert(?:[A-Z]\w*)?\s*[.(]/g;
 
 const count = (lines: readonly { text: string }[], re: RegExp) => lines.reduce((n, l) => n + [...l.text.matchAll(re)].length, 0);
 
 function weakened(file: FileDiff): Finding[] {
-  const added = ADDED_LINES(file);
-  const removed = REMOVED_LINES(file);
-  const line = added[0]?.no ?? removed[0]?.no;
+  const added = addedLines(file);
+  const removed = removedLines(file);
+  const line = added[0]?.no;
   const at = line === undefined ? {} : { line };
   const out: Finding[] = [];
   const skips = added.filter((l) => SKIP_MARK.test(l.text));
@@ -268,16 +309,26 @@ function weakened(file: FileDiff): Finding[] {
   return out;
 }
 
+/** A new file git does not track yet, as a diff that adds every line. */
+export function addedFile(path: string, text: string): FileDiff {
+  const lines = text.split("\n");
+
+  if (lines.at(-1) === "") lines.pop();
+
+  return { path, oldPath: path, status: "added", modeChange: false, binary: false, hunks: [{ header: "", lines: lines.map((l, i) => ({ kind: "+" as const, text: l, no: i + 1 })) }] };
+}
+
 /** Every finding for a branch's diff. Deleted files are not read. */
 export function findAssertionProblems(files: readonly FileDiff[], opts: GateOptions): Finding[] {
   const out: Finding[] = [];
 
   for (const f of files) {
-    if (f.status === "deleted" || f.binary) continue;
+    if (f.binary) continue;
 
-    if (isTestFile(f.path)) out.push(...noAssertions(f, opts), ...weakened(f));
-
+    // a deleted coverage config drops its thresholds; a deleted test has nothing to judge
     if (isCoverageFile(f.path)) out.push(...thresholdsLowered(f));
+
+    if (f.status !== "deleted" && isTestFile(f.path)) out.push(...noAssertions(f, opts), ...weakened(f));
   }
 
   return out;

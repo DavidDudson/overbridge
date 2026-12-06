@@ -706,11 +706,16 @@ describe("check-scope", () => {
 });
 
 describe("check-assertions", () => {
-  test("defaults to fail, and the root layers set it per repo", () => {
-    expect(resolveConfig(undefined, "app", "overbridge.yml").checkAssertions).toEqual({ mode: "fail", helpers: [] });
-    writeRoot("defaults:\n  check-assertions:\n    helpers: [expectOk]\nrepos:\n  app:\n    check-assertions:\n      mode: warn\n  quiet:\n    check-assertions:\n      mode: off\n");
-    expect(resolveConfig(undefined, "app", "overbridge.yml").checkAssertions).toEqual({ mode: "warn", helpers: ["expectOk"] });
+  test("defaults to warn, and the root layers set it per repo", () => {
+    expect(resolveConfig(undefined, "app", "overbridge.yml").checkAssertions).toEqual({ mode: "warn", helpers: [] });
+    writeRoot("defaults:\n  check-assertions:\n    helpers: [expectOk]\nrepos:\n  app:\n    check-assertions:\n      mode: fail\n  quiet:\n    check-assertions:\n      mode: off\n");
+    expect(resolveConfig(undefined, "app", "overbridge.yml").checkAssertions).toEqual({ mode: "fail", helpers: ["expectOk"] });
     expect(resolveConfig(undefined, "quiet", "overbridge.yml").checkAssertions.mode).toBe("off");
+  });
+
+  test("helpers must be strings", () => {
+    writeRoot("defaults:\n  check-assertions:\n    helpers: [1]\n");
+    expect(thrown(() => loadRootLayers())).toContain("check-assertions.helpers");
   });
 
   test("a repo's own overbridge.yml can't loosen it", () => {

@@ -350,7 +350,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "mode": { "description": "fail exits 1 on a fail-level finding; warn prints every finding and exits 0; off skips the gate. Default fail.", "enum": ["fail", "warn", "off"] },
+        "mode": { "description": "fail exits 1 on a fail-level finding; warn prints every finding and exits 0; off skips the gate. Default warn.", "enum": ["fail", "warn", "off"] },
         "helpers": { "description": "Extra function names that count as an assertion in a test body (for example `expectOk`).", "type": "array", "items": { "type": "string" } }
       }
     },

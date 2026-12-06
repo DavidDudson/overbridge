@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AgentLaunch, envNameFault } from "./agent-launch";
 import { AGENT_KINDS, AgentKind } from "./agent-kind";
+import { GateMode } from "./assertion-gate";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { NATIVE_MODES, type NativeMode } from "./native-tools";
@@ -170,14 +171,15 @@ export interface CheckScope {
 
 /** What `overbridge check --assertions` does with a finding: `fail` fails the run on a fail-level one, `warn` only prints, `off` skips the gate. */
 export interface CheckAssertions {
-  mode: "fail" | "warn" | "off";
+  mode: GateMode;
   /** Extra function names that count as an assertion. */
   helpers: string[];
 }
 
-const CHECK_ASSERTIONS_MODES = ["fail", "warn", "off"] as const;
+const CHECK_ASSERTIONS_MODES: readonly GateMode[] = Object.values(GateMode);
 
-export const defaultCheckAssertions = (): CheckAssertions => ({ mode: "fail", helpers: [] });
+/** Warn first: the scan is a text heuristic, so a repo opts into `fail` once its false-positive rate is known. */
+export const defaultCheckAssertions = (): CheckAssertions => ({ mode: GateMode.Warn, helpers: [] });
 
 export const defaultCheckScope = (): CheckScope => ({ mode: CheckScopeMode.Enforce, maxProjects: 5 });
 
@@ -714,7 +716,7 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
     } else {
       p.unknownKeys(checkAssertions, CHECK_ASSERTIONS_KEYS, "check-assertions");
       // YAML reads a bare `off` as false
-      const mode = checkAssertions.mode === false ? "off" : p.oneOf(p.string(checkAssertions, "mode", "check-assertions", false), CHECK_ASSERTIONS_MODES, "check-assertions.mode");
+      const mode = checkAssertions.mode === false ? GateMode.Off : p.oneOf(p.string(checkAssertions, "mode", "check-assertions", false), CHECK_ASSERTIONS_MODES, "check-assertions.mode");
       const helpers = p.stringList(checkAssertions, "helpers", "check-assertions");
 
       config.checkAssertions = { mode: mode ?? config.checkAssertions.mode, helpers: helpers ?? config.checkAssertions.helpers };

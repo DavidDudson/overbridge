@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AssertionRule, countAssertions, exitCodeFor, findAssertionProblems, GateMode, mask, renderFindings, Severity, testBlocks } from "../src/assertion-gate";
+import { addedFile, AssertionRule, countAssertions, exitCodeFor, findAssertionProblems, GateMode, mask, renderFindings, Severity, testBlocks } from "../src/assertion-gate";
 import { runAssertions } from "../src/assertion-run";
 import { parseDiff } from "../src/focused-diff";
 
@@ -67,11 +67,34 @@ describe("A: tests with no assertion", () => {
     expect(run("src/a.ts", 'test("x", () => {});', ['test("x", () => {});'])).toHaveLength(0);
   });
 
-  test("mask keeps length and newlines", () => {
+  test("a quote inside a regex literal does not swallow the next lines", () => {
+    const src = 'test("a", () => {\n  const s = x.replace(/"/g, "");\n  expect(s).toBe(1);\n});\n';
+
+    expect(run("test/a.test.ts", src, src.trimEnd().split("\n"))).toHaveLength(0);
+  });
+
+  test("expectedCount() is not an assertion", () => {
+    expect(countAssertions("test('a', () => { expectedCount(); })")).toBe(0);
+    expect(countAssertions("test('a', () => { assertEquals(1, 1); })")).toBe(1);
+  });
+
+  test("mask blanks strings and comments, keeping length and newlines", () => {
     const src = 'a("x\\"y"); /* c\nd */ // e\nb';
 
-    expect(mask(src)).toHaveLength(src.length);
-    expect(mask(src).split("\n")).toHaveLength(src.split("\n").length);
+    expect(mask(src)).toBe('a("    ");     \n         \nb');
+  });
+
+  test("an unreadable changed test file warns instead of passing silently", () => {
+    const f = findAssertionProblems(parseDiff(diffOf("test/a.test.ts", ["x"])), { read: () => undefined });
+
+    expect(f).toHaveLength(1);
+    expect(f[0]).toMatchObject({ severity: Severity.Warn });
+  });
+
+  test("a new untracked file is judged as all added lines", () => {
+    const src = 'test("n", () => {\n  go();\n});\n';
+
+    expect(findAssertionProblems([addedFile("test/new.test.ts", src)], { read: () => src })).toHaveLength(1);
   });
 });
 
@@ -86,6 +109,19 @@ describe("B: coverage thresholds", () => {
   test("a removed threshold fails, a raised one passes", () => {
     expect(findAssertionProblems(parseDiff(diffOf("jest.config.js", [], ["  branches: 90,"])), { read: () => undefined })).toHaveLength(1);
     expect(findAssertionProblems(parseDiff(diffOf("jest.config.js", ["  branches: 95,"], ["  branches: 90,"])), { read: () => undefined })).toHaveLength(0);
+  });
+
+  test("a value that moved is kept, two values with one raised is lowered", () => {
+    expect(findAssertionProblems(parseDiff(diffOf("vitest.config.ts", ["  lines: 90,"], ["  lines: 80,"], 3)), { read: () => undefined })).toHaveLength(0);
+    expect(findAssertionProblems(parseDiff(diffOf("vitest.config.ts", ["  lines: 90,", "  lines: 50,"], ["  lines: 80,", "  lines: 70,"])), { read: () => undefined })).toHaveLength(1);
+  });
+
+  test("an equal value does not fire, a deleted coverage file does", () => {
+    expect(findAssertionProblems(parseDiff(diffOf("jest.config.js", ["  lines: 80,"], ["  lines: 80,"])), { read: () => undefined })).toHaveLength(0);
+
+    const deleted = diffOf(".nycrc.json", [], ['  "lines": 80,']).replace("--- a/.nycrc.json", "deleted file mode 100644\n--- a/.nycrc.json");
+
+    expect(findAssertionProblems(parseDiff(deleted), { read: () => undefined })).toHaveLength(1);
   });
 
   test("bunfig coverageThreshold", () => {
@@ -103,6 +139,12 @@ describe("C: weakened assertions", () => {
 
   test("an added skip warns", () => {
     expect(run("test/a.test.ts", "", ['test.skip("x", () => {});'], ['test("x", () => {});']).some((x) => x.message.includes("skipped"))).toBe(true);
+  });
+
+  test("a skip that was already there is not new; todo and xit are", () => {
+    expect(run("test/a.test.ts", "", ['test.skip("x", () => {});'], ['test.skip("x", () => {});']).some((x) => x.message.includes("skipped"))).toBe(false);
+    expect(run("test/a.test.ts", "", ['it.todo("x");']).some((x) => x.message.includes("skipped"))).toBe(true);
+    expect(run("test/a.test.ts", "", ['xit("x", () => {});']).some((x) => x.message.includes("skipped"))).toBe(true);
   });
 
   test("fewer assertions in a file warns", () => {
@@ -131,7 +173,7 @@ describe("runAssertions", () => {
   const diff = diffOf("test/a.test.ts", ['test("x", () => {', "  go();", "});"]);
 
   const deps = (log: string[], d: string | undefined = diff, base: string | undefined = "abc") => ({
-    git: (args: string[]) => (args[0] === "merge-base" ? base : d),
+    git: (args: string[]) => (args[0] === "merge-base" ? base : args[0] === "ls-files" ? "" : d),
     readFile: () => 'test("x", () => {\n  go();\n});\n',
     log: (l: string) => log.push(l),
   });
@@ -145,8 +187,27 @@ describe("runAssertions", () => {
     expect(runAssertions({ base: "origin/main", mode: GateMode.Off, helpers: [] }, deps([]))).toBe(0);
   });
 
-  test("a failed git read fails the run", () => {
+  test("a failed git read fails the run only in fail mode", () => {
     expect(runAssertions({ base: "origin/main", mode: GateMode.Fail, helpers: [] }, deps([], undefined))).toBe(1);
     expect(runAssertions({ base: "origin/main", mode: GateMode.Fail, helpers: [] }, deps([], diff, ""))).toBe(1);
+    expect(runAssertions({ base: "origin/main", mode: GateMode.Warn, helpers: [] }, deps([], undefined))).toBe(0);
+    expect(runAssertions({ base: "origin/main", mode: GateMode.Warn, helpers: [] }, deps([], diff, ""))).toBe(0);
+  });
+
+  test("off never runs git", () => {
+    const log: string[] = [];
+    let called = false;
+
+    expect(runAssertions({ base: "origin/main", mode: GateMode.Off, helpers: [] }, { git: () => ((called = true), undefined), readFile: () => undefined, log: (l) => log.push(l) })).toBe(0);
+    expect(called).toBe(false);
+    expect(log).toEqual([]);
+  });
+
+  test("an untracked test file is scanned", () => {
+    const log: string[] = [];
+    const d = { git: (a: string[]) => (a[0] === "merge-base" ? "abc" : a[0] === "ls-files" ? "test/new.test.ts\nsrc/x.ts\n" : ""), readFile: () => 'test("n", () => {\n  go();\n});\n', log: (l: string) => log.push(l) };
+
+    expect(runAssertions({ base: "origin/main", mode: GateMode.Fail, helpers: [] }, d)).toBe(1);
+    expect(log.join("\n")).toContain("test/new.test.ts:1");
   });
 });
