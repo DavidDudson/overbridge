@@ -489,6 +489,9 @@ describe("check queue", () => {
     return ["--", "sh", file];
   };
 
+  /** A shell wait that gives up after about 10 s, so a regression fails the test's own assertions instead of hanging it. */
+  const waitIn = (condition: string) => `i=0; until ${condition}; do i=$((i+1)); [ $i -gt 200 ] && exit 1; sleep 0.05; done`;
+
   const spawnCheck = (args: string[]) =>
     Bun.spawn({ cmd: [process.execPath, CLI, "check", ...args], cwd: cq(), env: env(), stdout: "pipe", stderr: "pipe" });
 
@@ -567,7 +570,7 @@ describe("check queue", () => {
     config();
     const log = join(tmp, "overlap.log");
     // each run waits for the other's start line, so only a real overlap lets both finish
-    const step = (name: string) => script(`overlap-${name}`, `echo start ${name} >> ${log}; until [ $(wc -l < ${log}) -ge 2 ]; do sleep 0.05; done; echo end ${name} >> ${log}`);
+    const step = (name: string) => script(`overlap-${name}`, `echo start ${name} >> ${log}; ${waitIn(`[ $(wc -l < ${log}) -ge 2 ]`)}; echo end ${name} >> ${log}`);
     const first = spawnCheck(step("a"));
     await waitFor(() => existsSync(log));
     const second = spawnCheck(step("b"));
@@ -607,7 +610,7 @@ describe("check queue", () => {
     config("  max-parallel: 1\n");
     const log = join(tmp, "moved.log");
     const release = join(tmp, "moved.release");
-    const step = (name: string, hold: boolean) => script(`moved-${name}`, `echo ${name} >> ${log}; ${hold ? `until [ -e ${release} ]; do sleep 0.05; done` : "true"}`);
+    const step = (name: string, hold: boolean) => script(`moved-${name}`, `echo ${name} >> ${log}; ${hold ? waitIn(`[ -e ${release} ]`) : "true"}`);
     const first = spawnCheck(step("a", true));
     await waitFor(() => existsSync(log));
     const second = spawnCheck(step("b", false));
@@ -759,7 +762,7 @@ describe("check queue", () => {
     const quick = script("skip-quick", `echo quick >> ${log}`);
     const command = quick.slice(1).map(shellQuote).join(" ");
     writeFileSync(estimatesFile(join(root, ".overbridge")), JSON.stringify({ [estimateKey("app", command)]: [100, 100, 100] }));
-    const slow = spawnCheck(script("skip-slow", `echo start >> ${log}; until grep -q quick ${log}; do sleep 0.05; done; echo end >> ${log}`));
+    const slow = spawnCheck(script("skip-slow", `echo start >> ${log}; ${waitIn(`grep -q quick ${log}`)}; echo end >> ${log}`));
     await waitFor(() => existsSync(log));
     expect(check(quick).code).toBe(0);
     expect(await slow.exited).toBe(0);
@@ -808,7 +811,7 @@ describe("check queue", () => {
   test("a waiter gives up with 75 after wait-seconds", async () => {
     config("  wait-seconds: 1\n  max-parallel: 1\n");
     const release = join(tmp, "busy.release");
-    const holder = spawnCheck(script("busy", `until [ -e ${release} ]; do sleep 0.05; done`));
+    const holder = spawnCheck(script("busy", waitIn(`[ -e ${release} ]`)));
     await waitFor(() => tickets().length === 1);
     const r = check(["--", "true"]);
     writeFileSync(release, "");

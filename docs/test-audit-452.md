@@ -16,6 +16,8 @@ Method: `bun test --reporter=junit` over the whole suite (per-test time and asse
 
 The suite is 4804 tests, not the spike's 3,486: the spike counted source-level `test(` calls, and `test.each` tables expand to more. Source is 62271 non-blank lines in `src/*.ts`, so the whole-suite ratio is 0.56.
 
+Per-file tables below are the baseline (before) measurement; the after figures are in the totals and in the e2e line of Fixes.
+
 ## Findings (A)
 
 - **Zero-assertion tests: 0.** Every test makes at least one assertion; 2147 make exactly one.
@@ -87,13 +89,13 @@ A scan for exact duplicate bodies across all 222 files found only these three. S
 ## Fixes (C)
 
 1. Deleted the 3 duplicate tests above .
-2. `test/e2e.test.ts` check-queue tests slept for fixed times to hold a slot (rule: no sleeps). Four now hold until a release signal and finish as soon as the assertion can be made: "two runs overlap while the load allows" (each run waits for the other's start line, a stronger proof of overlap), "a waiting check moved in order.state starts before the one queued ahead of it", "a check whose own passing runs were quick skips the queue" and "a waiter gives up with 75 after wait-seconds". Same assertions, same orders checked. Per-file time 37.5 s to 29.4 s.
+2. `test/e2e.test.ts` check-queue tests slept for fixed times to hold a slot (rule: no sleeps). Four now hold until a signal (a release file, or the other run's log line), give up after about 10 s so a regression fails an assertion instead of hanging, and finish as soon as the assertion can be made: "two runs overlap while the load allows" (each run waits for the other's start line, a stronger proof of overlap), "a waiting check moved in order.state starts before the one queued ahead of it", "a check whose own passing runs were quick skips the queue" and "a waiter gives up with 75 after wait-seconds". Same assertions, same orders checked. Per-file time 37.5 s to 29.4 s.
 
 **Coverage of risky paths (guard, state, check queue) did not drop**: deleted tests were byte-identical to kept ones; the e2e edits keep every assertion and the full suite passes (4801 pass, 0 fail) before and after. The assertion count fell by 12, the removed duplicates' share.
 
 ## Follow-ups (E)
 
-Too big or needing a source change, so filed as their own items:
+Too big or needing a source change, so filed as their own items ([#463](https://github.com/DavidDudson/overbridge/issues/463), [#464](https://github.com/DavidDudson/overbridge/issues/464), [#465](https://github.com/DavidDudson/overbridge/issues/465), [#466](https://github.com/DavidDudson/overbridge/issues/466), in the order below):
 
 - `test/e2e.test.ts`, "a killed check that ignores TERM keeps its ticket until KILL ends its group": 10 s waiting out `KILL_GRACE_MS` in `src/check-queue.ts`. Needs the grace to be injectable (env or option) so the test can shorten it.
 - `test/e2e.test.ts` is one 1,000+ line file mixing the check queue, relaunch and workspace commands. Splitting by area would make the slow queue tests schedulable and the file readable.
