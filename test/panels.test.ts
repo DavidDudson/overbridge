@@ -44,7 +44,7 @@ describe("sidebar on screen", () => {
     expect(s.line(5)).toMatch(/^│ ⌥2 \? ws2 +│$/);
     expect(s.line(6)).toMatch(/^│ +needs input +│$/);
     expect(s.inverseRows()).toEqual([5, 6]);
-    expect(s.line(15)).toMatch(/^╰─+╯$/);
+    expect(s.line(15)).toMatch(/^╰─ \? keys ─+╯$/);
   });
 
   test("a stacked card shows its layers under the status line", () => {
