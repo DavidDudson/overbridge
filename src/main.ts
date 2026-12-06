@@ -193,6 +193,10 @@ Workspaces
   overbridge cleanup [--json] [--no-fetch]      report what each workspace and orphan folder is fit for: remove,
                                         review (unsaved work), rebind, ask or keep. Removes nothing; --dry-run
                                         is accepted and changes nothing (the cleanup skill acts on the report)
+  overbridge cleanup mark --reason <why> [--items a,b]
+                                        agent: this workspace ended with no PR to ship (split, tickets filed,
+                                        spike done, duplicate, blocked); a clean one then reads as "remove"
+                                        with the reason. A commit, push or PR clears it. cleanup unmark takes it back
   overbridge icebox <name> [--prune] [--drop-worktree]
                                         pause a workspace: stop its apps and checks, write a handoff, close
                                         its tab; keeps claims; refuses with unsaved work. --prune deletes the
@@ -243,7 +247,9 @@ Workspaces
 Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge checkout [repo] <branch|#pr|url>   claim + switch (adds repo if missing);
                                         a stacked PR pulls its whole stack via gh stack
-  overbridge release [repo]                     drop claim, detach worktree in place
+  overbridge release [repo] [--cleanup --reason <why> [--items a,b]]
+                                        drop claim, detach worktree in place; --cleanup also marks the workspace
+                                        ready for cleanup (same as cleanup mark)
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
   overbridge pr reply <thread-id> (--body t | --body-file f|-)   reply to a bot's review thread on a PR this workspace claims; audited
   overbridge pr resolve <thread-id>             resolve such a thread
@@ -850,6 +856,16 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "cleanup": {
+      if (rest[0] === "mark" || rest[0] === "unmark") {
+        const { values, positionals } = opts(rest.slice(1), { ...ws, reason: { type: "string" }, items: { type: "string" } });
+
+        if (positionals.length) throw new OverbridgeError("usage: overbridge cleanup mark --reason <why> [--items a,b] | cleanup unmark");
+
+        if (rest[0] === "mark") cmd.cleanupMark({ reason: values.reason, items: values.items }, values.ws);
+        else cmd.cleanupUnmark(values.ws);
+        break;
+      }
+
       const { values, positionals } = opts(rest, { json: { type: "boolean" }, "no-fetch": { type: "boolean" }, "dry-run": { type: "boolean" } });
 
       if (positionals.length) throw new OverbridgeError("usage: overbridge cleanup [--json] [--no-fetch]");
@@ -907,8 +923,10 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "release": {
-      const { values, positionals } = opts(rest, ws);
-      cmd.release(positionals[0], values.ws);
+      const { values, positionals } = opts(rest, { ...ws, cleanup: { type: "boolean" }, reason: { type: "string" }, items: { type: "string" } });
+
+      if (!values.cleanup && (values.reason !== undefined || values.items !== undefined)) throw new OverbridgeError("--reason and --items go with --cleanup");
+      cmd.release(positionals[0], values.ws, values.cleanup ? { reason: values.reason, items: values.items } : undefined);
       break;
     }
 

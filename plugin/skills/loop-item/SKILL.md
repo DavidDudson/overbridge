@@ -206,6 +206,8 @@ not loop on human review comments: that is `resolve-feedback`, run on its own wh
 
 ## Report
 
+A run that ends with no PR (a `SPLIT` whose slices were filed for other workspaces, an item that was already done or a duplicate, a block you cannot clear) ends with `overbridge cleanup mark --reason "<why>" [--items <filed ids>]` once nothing is uncommitted or unpushed, so the orchestrator can remove the workspace.
+
 Stop-before-PR mode: item id, branch, the commits left on it, and what the review left for the user; say that no PR was opened.
 Full mode, one line: item id, branch, PR URL, build status ("left to the watch" when step 9 was skipped), and what the review left for the user. When the loop
 spun off follow-up items, name them and say where each should run, per the table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder).

@@ -87,6 +87,8 @@ New branches: short kebab-case with a type prefix, e.g. `feat/tmux-layout`,
 
 ```sh
 overbridge release <repo>   # detaches the worktree in place and frees the claim
+overbridge cleanup mark --reason "<why>" [--items a,b]   # ended with no PR (split, tickets filed, spike, duplicate, blocked): recommend removal
+                                                         # (`release --cleanup --reason ...` does both; a commit, push or PR clears the mark)
 ```
 
 Release only when the user says the work is finished or abandoned. Uncommitted

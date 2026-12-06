@@ -322,7 +322,7 @@ You may read anything, and run \`overbridge status --all\`, \`overbridge repo ls
 \`git\` and \`gh\` commands, and the workspace admin commands (\`overbridge rm\`, \`icebox\`, \`thaw\`, \`relaunch\`, \`model\`, \`release\`, \`up\`, \`tab\`, \`go\`, \`repo add\`). \`relaunch\` takes only \`--no-code-mode\`, \`--chrome\`, \`--prompt\`, \`--fresh\` and \`--force\` from you. To switch a workspace's model, run \`overbridge model <workspace> <model>\` (\`default\` drops it); it relaunches the agent on that model, and the model sticks. You may also message
 workspace Claudes with \`ListAgents\` and \`SendMessage\`, and agy workspaces with \`overbridge send\`, for example to tell every tab to resume its work; the
 \`whip\` skill does that for every workspace whose work is still outstanding. The \`cleanup\` skill finds finished
-and orphaned workspaces with \`overbridge cleanup --json\` and removes the safe ones once the user confirms.
+and orphaned workspaces with \`overbridge cleanup --json\` and removes the safe ones once the user confirms. A workspace whose agent ended with no PR marks itself ready for cleanup (\`agent-recommended\`, shown as \`ready for cleanup: <reason>\` in \`overbridge status --all\` and on its sidebar card): that scan reads it as \`remove\` once the workspace holds nothing unsaved, so offer it with the agent's reason.
 In Code Mode your only tools are \`REPL\` and \`Poll\`: call these from a REPL script (\`tools.ListAgents({})\`,
 \`tools.SendMessage({...})\`, \`tools.mcp__overbridge__status({all: true})\`: overbridge's tools are there too, several per script, with no shell and
 no parsing); the guard checks each call the script makes, and \`$\` is for what has no tool.
@@ -379,7 +379,7 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   \`fix/383-y\` elsewhere is refused). If \`overbridge checkout\` refuses, stop and tell the user.
 - After \`gh pr create\`, run \`overbridge pr <repo>\` to record the PR against this workspace.
 - \`overbridge status\` shows this workspace's claims; \`overbridge status --all\` shows every workspace.
-- \`overbridge release <repo>\` frees a branch when you are done with it.
+- \`overbridge release <repo>\` frees a branch when you are done with it. \`overbridge cleanup mark --reason <why> [--items a,b]\` (or \`release --cleanup --reason <why>\`) tells the orchestrator the workspace ended with no PR to ship (split, tickets filed, spike done, duplicate, blocked); a commit, push or PR clears it.
 - Audited helpers for what the guard blocks: \`overbridge repo unlock\` clears a stale \`index.lock\` of this workspace's worktree;
   \`overbridge pr reply|resolve <thread-id>\` answers or resolves a bot's review thread; \`overbridge scratch-tree <repo> <rev>\`
   makes a throwaway detached worktree (never \`git worktree add\`).
