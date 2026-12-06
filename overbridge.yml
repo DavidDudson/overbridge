@@ -16,9 +16,9 @@ commands:
   typecheck: just typecheck
   test: just test
 
-# `bun install` only reads the manifest and lockfile; reuse a pass while they are unchanged.
+# `bun install` reads the manifest, the lockfile and the Bun and npm config files; reuse a pass while they are unchanged.
 check-inputs:
-  "bun install": [package.json, bun.lock]
+  "bun install": [package.json, bun.lock, bunfig.toml, .npmrc]
 
 # What `overbridge icebox <ws> --prune` deletes (git-ignored, untracked paths).
 icebox:
