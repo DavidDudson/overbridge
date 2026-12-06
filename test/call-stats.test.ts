@@ -181,14 +181,29 @@ describe("scriptTallies", () => {
       ...py(5000, 5400, { json: true, imports: ["json"], reads: 1 }),
       ...py(6000, 6100, { bytes: 90, imports: ["re"], writes: 1 }, true),
       ...py(7000, 7100, undefined),
+      ...py(7500, 7600, { bytes: 0 }),
       ...bash(8000, 8100, "rg", "rg P"),
     ]).concat(callRows("b", py(0, 30_000, { json: true, writes: 2 })));
 
     const [t] = scriptTallies(rows);
 
     expect(scriptTallies(rows)).toHaveLength(1);
-    expect(t).toMatchObject({ interp: "python3", calls: 5, workspaces: 2, json: 3, jsonRewrites: 2, jsonReads: 1, writes: 3, unprofiled: 1, failed: 1 });
+    expect(t).toMatchObject({ interp: "python3", calls: 6, workspaces: 2, json: 3, jsonRewrites: 2, jsonReads: 1, writes: 3, unprofiled: 2, failed: 1, ms: 4000 + 400 + 100 + 100 + 100 + 30_000 });
+    expect(t!.p50).toBe(400);
+    expect(t!.p95).toBe(30_000);
     expect(t!.imports[0]).toEqual(["json", 2]);
+  });
+
+  test("an interpreter label with a version still counts when there is no profile", () => {
+    expect(scriptTallies(callRows("a", bash(0, 10, "python3.12")))[0]).toMatchObject({ interp: "python3.12", calls: 1, unprofiled: 1 });
+  });
+
+  test("the printed row names the interpreter, its counts and its imports", () => {
+    const rows = callRows("a", py(0, 400, { json: true, imports: ["json"], writes: 1 }));
+    const line = callLines("scripts", rows)[2]!;
+
+    expect(line).toContain("python3: json 1");
+    expect(line.trim().startsWith("1")).toBe(true);
   });
 });
 

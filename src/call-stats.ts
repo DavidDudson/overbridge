@@ -4,6 +4,7 @@
  * into the views `overbridge history --by patterns|output|retries|repl|chains|failures|scripts` prints. Records written before the
  * hook added those fields still count; they just have no pattern, so they are grouped by label.
  */
+import { INTERPRETERS } from "./bash-pattern";
 import { type ClaudeRecord, type HistoryRecord, type ScriptProfile } from "./history";
 
 export interface CallRow {
@@ -305,8 +306,6 @@ export interface ScriptTally {
   imports: [string, number][];
 }
 
-const INTERP_LABEL = /^(?:python3?|node|bun|deno|ruby|perl)$/;
-
 /** Interpreter calls grouped by interpreter: how many handle JSON, how many rewrite files, from the script profile the hook records. */
 export function scriptTallies(rows: readonly CallRow[]): ScriptTally[] {
   const groups = new Map<string, CallRow[]>();
@@ -314,7 +313,7 @@ export function scriptTallies(rows: readonly CallRow[]): ScriptTally[] {
   for (const r of rows) {
     if (r.tool !== "Bash") continue;
 
-    const interp = r.script?.interp ?? (INTERP_LABEL.test(r.label) ? r.label : undefined);
+    const interp = r.script?.interp ?? (INTERPRETERS.test(r.label) ? r.label : undefined);
 
     if (interp) groups.set(interp, [...(groups.get(interp) ?? []), r]);
   }
@@ -325,15 +324,15 @@ export function scriptTallies(rows: readonly CallRow[]): ScriptTally[] {
 
     for (const r of list) for (const i of r.script?.imports ?? []) imports.set(i, (imports.get(i) ?? 0) + 1);
 
-    const json = list.filter((r) => r.script?.json);
+    const json = list.flatMap((r) => (r.script?.json ? [r.script] : []));
 
     return {
       interp,
       calls: list.length,
       workspaces: new Set(list.map((r) => r.ws)).size,
       json: json.length,
-      jsonRewrites: json.filter((r) => r.script!.writes > 0).length,
-      jsonReads: json.filter((r) => r.script!.writes === 0).length,
+      jsonRewrites: json.filter((s) => s.writes > 0).length,
+      jsonReads: json.filter((s) => s.writes === 0).length,
       writes: list.filter((r) => (r.script?.writes ?? 0) > 0).length,
       unprofiled: list.filter((r) => !r.script || r.script.bytes === 0).length,
       failed: list.filter((r) => r.failed).length,

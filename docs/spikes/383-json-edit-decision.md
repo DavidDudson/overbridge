@@ -8,8 +8,8 @@ Issue: [#383](https://github.com/DavidDudson/overbridge/issues/383), part of [#3
 
 The question is whether `python3` calls are JSON rewrite scripts (worth `json edit`) or something else. The data to answer it
 is the interpreter script profile that [#385](https://github.com/DavidDudson/overbridge/pull/385) records on each Bash call
-(interpreter, imports, file reads and writes, JSON use). That landed on 2026-12-06, so history holds **no profile yet**: every
-interpreter call below is "unprofiled". Building a rewrite tool from run times alone would be a guess.
+(interpreter, imports, file reads and writes, JSON use). That landed on 2026-12-06, so history holds almost no profile yet (4 of the 178 calls
+below, all `bun`; every `python3` call is "unprofiled"). Building a rewrite tool from run times alone would be a guess.
 
 ## What the data says today
 
@@ -23,7 +23,7 @@ interpreter call below is "unprofiled". Building a rewrite tool from run times a
 | node        |     2 |          2 |      1 | 0.1 s | 0.1 s | 0 |
 
 The same run over all history gives 2,079 `python3` calls in 146 workspaces (246 failed, p50 0.55 s, p95 25 s), still with no
-profile. Two facts hold either way: `python3` fails far more often than `jq` (about 23% against 4%), and its run times are
+profile. Two facts hold either way: `python3` fails far more often than `jq` (about 23% against 4%, from `overbridge history --by patterns --hours 168`), and its run times are
 bimodal, which fits the issue's guess without confirming it.
 
 ## Rule for the next look
