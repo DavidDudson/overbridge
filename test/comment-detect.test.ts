@@ -48,6 +48,33 @@ describe("addedComments", () => {
     expect(addedComments("a.ts", "@@ -0,0 +1,3 @@\n+// SPDX-License-Identifier: MIT\n+// Copyright 2026\n+export {};\n").comments).toEqual([]);
   });
 
+  test("pragmas are matched exactly, so prose that starts with the same word is a comment", () => {
+    expect(addedComments("a.py", patch("# types must match the schema", "# type: ignore")).comments.map((c) => c.text)).toEqual(["# types must match the schema"]);
+    expect(addedComments("a.ts", patch("// eslint is slow here", "// eslint-disable-next-line no-undef", "/* eslint-env node */")).comments.map((c) => c.text)).toEqual(["// eslint is slow here"]);
+  });
+
+  test("a comment after code counts, a token inside a string or a URL does not", () => {
+    expect(addedComments("a.ts", patch("let n = 0; // retry count", "const u = 'http://x.test';", 'const s = "a // b";', "run(a, /* why */ b);")).comments.map((c) => c.text)).toEqual(["let n = 0; // retry count", "run(a, /* why */ b);"]);
+    expect(addedComments("a.py", patch("x = 1  # why", "y = \"#tag\"", "z = ${#a}")).comments).toHaveLength(1);
+    expect(addedComments("a.sh", patch("echo \"a # b\"", "n=${#arr[@]}")).comments).toEqual([]);
+  });
+
+  test("a trailing block comment that stays open carries to the next lines", () => {
+    expect(addedComments("a.ts", patch("run(); /* open", "still", "*/", "done();")).comments).toHaveLength(3);
+  });
+
+  test("a licence header is exempt, but code near the top never silences the edit", () => {
+    const header = "@@ -0,0 +1,6 @@\n+/*\n+ * Licensed under the MIT licence.\n+ * Permission is hereby granted.\n+ */\n+// explains why\n+handle(c);\n";
+
+    expect(addedComments("a.ts", header).comments.map((c) => c.text)).toEqual(["// explains why"]);
+    expect(addedComments("a.ts", "@@ -0,0 +1,2 @@\n+// note\n+handle(c);\n").comments).toHaveLength(1);
+    expect(addedComments("a.ts", "@@ -0,0 +1,2 @@\n+// note\n+x(c);\n").docs).toBe(false);
+  });
+
+  test("a license mention outside the header is a comment", () => {
+    expect(addedComments("a.ts", "@@ -40,1 +40,2 @@\n keep\n+// Copyright handling is per-region\n").comments).toHaveLength(1);
+  });
+
   test("an unknown extension has no comment family", () => {
     expect(familyOf("a.xyz")).toBeUndefined();
     expect(addedComments("a.xyz", patch("// x")).comments).toEqual([]);
@@ -60,5 +87,6 @@ describe("addedComments", () => {
     expect(r.comments).toEqual([]);
     expect(isDocsPath("docs/a/b.txt")).toBe(true);
     expect(isDocsPath("src/readme-parser.ts")).toBe(false);
+    expect(isDocsPath("plugin/skills/x/SKILL.md")).toBe(false);
   });
 });

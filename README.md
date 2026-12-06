@@ -552,7 +552,7 @@ A nudge backs the rule up (`src/comment-detect.ts`, `src/zero-comments-nudge.ts`
 `MultiEdit` that adds comment lines (`//`, `/* */`, `#`, `<!-- -->`, `--`, doc comments) or changes a README or docs file gets an
 `additionalContext` reminder after the call, once per file per turn. It never blocks. Generated files, licence headers, shebangs
 and lint pragmas are exempt, and a comment-like line inside a string can trigger it. Scaffold writes `<meta>/agent/<ws>.zero-comments`
-while the mode is on, and the hook only checks that file.
+while the mode is on, and the hook only checks that file, so a change to the mode applies from the workspace's next launch.
 
 ## Install
 

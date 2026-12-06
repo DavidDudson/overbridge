@@ -44,10 +44,14 @@ export function zeroCommentsAdvice(meta: string, ws: string, tool: string | unde
   if (seen.includes(record.path)) return undefined;
   writeFileSync(seenPath(meta, ws), JSON.stringify([...seen, record.path]));
 
-  const what = [
-    ...(added.comments.length ? [`${added.comments.length} added comment line${added.comments.length === 1 ? "" : "s"}${added.comments[0]!.line ? ` (from line ${added.comments[0]!.line})` : ""}`] : []),
-    ...(added.docs ? ["a README or docs change"] : []),
-  ].join(" and ");
+  const first = added.comments[0];
+  const parts: string[] = [];
+
+  if (first) parts.push(`${added.comments.length} added comment line${added.comments.length === 1 ? "" : "s"} (from line ${first.line})`);
+
+  if (added.docs) parts.push("a README or docs change");
+
+  const what = parts.join(" and ");
 
   return `Zero-comments mode: this edit to ${record.path} has ${what}. Remove ${added.comments.length ? "the comments" : "it"} unless the code they describe is deleted; the end-of-work step offers comments worth keeping. Licence headers and generated files are exempt.`;
 }

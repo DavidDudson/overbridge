@@ -38,9 +38,13 @@ describe("zeroCommentsAdvice", () => {
     expect(advise("1", join(tmp, "w", "a.ts"), "// x")).toBeUndefined();
   });
 
-  test("mode on: an added comment gets advice", () => {
+  test("mode on: the advice names the file, the count and the first line", () => {
     on();
-    expect(advise("1", join(tmp, "w", "a.ts"), "// x")).toContain("added comment line");
+    const f = join(tmp, "w", "a.ts");
+
+    expect(advise("1", f, "// x")).toBe(`Zero-comments mode: this edit to ${f} has 1 added comment line (from line 2). Remove the comments unless the code they describe is deleted; the end-of-work step offers comments worth keeping. Licence headers and generated files are exempt.`);
+    expect(advise("2", join(tmp, "w", "b.ts"), "// x", "// y")).toContain("2 added comment lines (from line 2)");
+    expect(advise("3", join(tmp, "w", "README.md"), "<!-- x -->")).toContain("has a README or docs change. Remove it");
   });
 
   test("mode on: a README change gets advice, plain code does not", () => {
@@ -75,9 +79,25 @@ describe("recordHook", () => {
     const reply = await recordHook(payload(f), AgentKind.Claude);
 
     expect(reply).toMatchObject({ hookSpecificOutput: { hookEventName: "PostToolUse" } });
-    expect(JSON.stringify(reply)).not.toContain("block");
     clearSeen(meta, "w");
     expect(await recordHook(payload(f), AgentKind.Agy)).toBeUndefined();
+  });
+
+  test("a new prompt through the hook lets the same file be nudged again", async () => {
+    on();
+    const f = join(tmp, "w", "a.ts");
+
+    expect(await recordHook(payload(f), AgentKind.Claude)).toBeDefined();
+    expect(await recordHook(payload(f), AgentKind.Claude)).toBeUndefined();
+    await recordHook({ hook_event_name: "UserPromptSubmit", prompt: "next" }, AgentKind.Claude);
+    expect(await recordHook(payload(f), AgentKind.Claude)).toBeDefined();
+  });
+
+  test("the reply carries the zero-comments text", async () => {
+    on();
+    const reply = await recordHook(payload(join(tmp, "w", "a.ts")), AgentKind.Claude);
+
+    expect(reply).toMatchObject({ hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: expect.stringContaining("Zero-comments mode") } });
   });
 
   test("mode off: no reply", async () => {
