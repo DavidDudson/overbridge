@@ -9,12 +9,13 @@ import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
 import { backgroundShells } from "./bg-tasks";
 import { isJsonObject, numberField, parseJson, stringField } from "./json";
 import { enrichCall } from "./bash-pattern";
+import { failureDenial, recordDenial } from "./denial";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
 import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
-import { notifyRefresh } from "./server-net";
+import { call, notifyRefresh } from "./server-net";
 import { recordWatchTurn } from "./watch-turn";
-
+import { ghWrites } from "./gh-writes";
 /**
  * Claude Code hook that records what a workspace's agent is doing, for the sidebar glyphs.
  * Registered in every workspace's .claude/settings.json for several events and run on every
@@ -53,6 +54,9 @@ type HookInput = HookPayload & {
   agent_id?: string;
   prompt?: string;
   tool_use_id?: string;
+  /** `PostToolUseFailure`: why the call failed, and whether the user interrupted it. */
+  error?: string;
+  is_interrupt?: boolean;
 };
 
 /**
@@ -318,6 +322,13 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
     // after the compact restart above: a Stop the hook blocks does not end the turn
     recordHistory(ws, input);
 
+    // a call the classifier, a permission rule or the user refused arrives as a failure
+    if (event === "PostToolUseFailure") {
+      const denial = failureDenial(input);
+
+      if (denial) recordDenial(ws, denial);
+    }
+
     try {
       // the sidebar says `tooling` while a Bash command other than a check runs
       if (event === "PreToolUse") {
@@ -341,6 +352,16 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       if (event === "UserPromptSubmit") snapshotTurn(meta, ws);
     } catch {
       // best effort: without it the turn view says no turn was recorded
+    }
+
+    try {
+      // a gh write or a push changes what `overbridge gh` cached: tell the server, which drops it (the cache would age out anyway, this is quicker)
+      const command = event === "PostToolUse" && input.tool_name === "Bash" ? stringField(input.tool_input ?? {}, "command") : undefined;
+      const wrote = command === undefined ? undefined : ghWrites(command);
+
+      if (wrote && workspace) await call("POST", `/gh/invalidate?ws=${encodeURIComponent(workspace)}${wrote.numbers.length ? `&numbers=${wrote.numbers.join(",")}` : ""}`, { timeoutMs: 800 });
+    } catch {
+      // best effort: the entry ages out
     }
 
     try {

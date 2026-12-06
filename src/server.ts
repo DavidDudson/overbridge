@@ -28,7 +28,11 @@ import { recordGreens } from "./pr-green";
 import { createWorklistRefresher } from "./server-worklist";
 import { finishWorklist } from "./worklist-data";
 import type { PrListCache, PrListKind } from "./prlist-data";
-import { cachedClaimedPrs, prefetchFor } from "./server-prs";
+import { cachedClaimedPrs, prefetchFor, slugsOfWorkspace } from "./server-prs";
+import { GhBulk, type GhBulkPolicy } from "./gh-bulk";
+import { type GhReply, type GhRequest, requestProblem, runGhRequest } from "./gh-bulk-api";
+import { defaultGhBulkConfig, loadRootLayers } from "./project-config";
+import { ghRun } from "./pr-batch";
 import { log } from "./util";
 import { overbridgeBuildTime, overbridgeVersion, parseBuildTime, shouldReplace } from "./version";
 
@@ -65,6 +69,13 @@ export interface BatchedPrView {
   error?: string;
 }
 
+/** What a write touched: a repo, or every repo of a workspace, and the items it named. */
+export interface GhInvalidation {
+  repo?: string;
+  ws?: string;
+  numbers?: number[];
+}
+
 export interface HandlerDeps {
   refreshTop: (ws: string, o?: { force?: boolean }) => Promise<TopCache>;
   /** Build every perf view and write `perf.json`; resolves with when it was built (a cached value cannot be undefined). */
@@ -83,6 +94,11 @@ export interface HandlerDeps {
   /** What the PR batcher has done, for `/status`. */
   prBatch?: () => object;
   prBusy?: () => boolean;
+  /** `overbridge gh`: one bulk read against the shared item cache. Absent: `POST /gh/read` answers 404. */
+  ghRead?: (req: GhRequest) => Promise<GhReply>;
+  /** A write the server knows of (a push, a PR edit): drop what it may have changed. Resolves how many entries it touched. */
+  ghInvalidate?: (o: GhInvalidation) => number;
+  ghStats?: () => object;
   worklistBusy?: () => boolean;
   /** The rate-limit gate's state for `/status`. */
   rateStats?: () => object;
@@ -111,6 +127,7 @@ interface StatusBody extends CacheStats {
   subscribers: number;
   perf: CacheStats;
   prBatch?: object;
+  ghBulk?: object;
   worklist?: object;
   sweep?: object;
   export?: object;
@@ -248,6 +265,8 @@ export function createHandler(deps: HandlerDeps) {
 
       if (deps.prBatch) status.prBatch = deps.prBatch();
 
+      if (deps.ghStats) status.ghBulk = deps.ghStats();
+
       if (deps.worklistStats) status.worklist = deps.worklistStats();
 
       if (deps.sweepStats) status.sweep = deps.sweepStats();
@@ -327,6 +346,47 @@ export function createHandler(deps: HandlerDeps) {
       } catch (e) {
         return json(502, { error: errorText(e) });
       }
+    }
+
+    if (req.method === "POST" && url.pathname === "/gh/read" && deps.ghRead) {
+      let request: GhRequest;
+
+      try {
+        // SAFETY: shape-checked by `requestProblem` below
+        request = JSON.parse(await req.text()) as GhRequest;
+      } catch {
+        return json(400, { error: "body must be a JSON request" });
+      }
+
+      const problem = requestProblem(request);
+
+      if (problem) return json(400, { error: problem });
+
+      try {
+        return json(200, await deps.ghRead(request));
+      } catch (e) {
+        return json(502, { error: errorText(e) });
+      }
+    }
+
+    if (req.method === "POST" && url.pathname === "/gh/invalidate" && deps.ghInvalidate) {
+      const repo = url.searchParams.get("repo") ?? undefined;
+      const ws = url.searchParams.get("ws") ?? undefined;
+      const numbers = (url.searchParams.get("numbers") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+
+      if (repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(repo)) return json(400, { error: "repo must be owner/name" });
+
+      if (ws !== undefined && !NAME_RE.test(ws)) return json(400, { error: "ws is not a workspace name" });
+
+      const scope: GhInvalidation = {};
+
+      if (repo) scope.repo = repo;
+
+      if (ws) scope.ws = ws;
+
+      if (numbers.length) scope.numbers = numbers;
+
+      return json(200, { touched: deps.ghInvalidate(scope) });
     }
 
     const list = /^\/refresh\/prlist\/(prs|reviews)$/.exec(url.pathname);
@@ -608,6 +668,33 @@ export async function serve(): Promise<void> {
     log,
   });
 
+  const ghConfig = (() => {
+    try {
+      return loadRootLayers().ghBulk;
+    } catch {
+      return defaultGhBulkConfig();
+    }
+  })();
+
+  const ghPolicy: Partial<GhBulkPolicy> = {
+    metaTtlMs: ghConfig.metaTtlSeconds * 1000,
+    metaStaleMs: ghConfig.metaStaleSeconds * 1000,
+    stateTtlMs: ghConfig.stateTtlSeconds * 1000,
+    stateSettledTtlMs: ghConfig.stateSettledTtlSeconds * 1000,
+    searchTtlMs: ghConfig.searchTtlSeconds * 1000,
+    missingTtlMs: ghConfig.missingTtlSeconds * 1000,
+    immutableTtlMs: ghConfig.immutableTtlSeconds * 1000,
+    lowRemaining: ghConfig.lowRemaining,
+    maxEntries: ghConfig.maxEntries,
+  };
+
+  const ghBulk = new GhBulk({
+    run: ghRun,
+    policy: ghPolicy,
+    paused: () => gate.message(),
+    onLimited: (text) => void gate.observe(text, RateBudget.GraphQl),
+  });
+
   const batcher = new PrBatcher({
     claimed: cachedClaimedPrs(CLAIMED_TTL_MS),
     paused: () => gate.message(),
@@ -616,7 +703,12 @@ export async function serve(): Promise<void> {
       log(`${key}: ${e.message}`);
     },
     // the batch already reads every claimed PR's checks: note when one first went green, with no call of its own
-    onViews: (repo, prs) => void recordGreens(repo, prs),
+    onViews: (repo, prs) => {
+      void recordGreens(repo, prs);
+
+      // `overbridge gh pr-state` of a claimed PR then costs no call
+      for (const [n, view] of Object.entries(prs)) ghBulk.seed(repo, Number(n), view);
+    },
   });
 
   // set while a forced worklist refresh that the gate let through is running: its board reads call `gh` despite the pause
@@ -722,6 +814,15 @@ export async function serve(): Promise<void> {
       return error ? { view: prs[pr], error } : { view: prs[pr] };
     },
     prBusy: () => batcher.busy,
+    ghRead: ghConfig.enabled
+      ? (req) => runGhRequest(ghBulk, req)
+      : (req) => runGhRequest(new GhBulk({ run: ghRun, paused: () => gate.message(), onLimited: (text) => void gate.observe(text, RateBudget.GraphQl) }), { ...req, fresh: true }),
+    ghInvalidate: (o) => {
+      const repos = o.repo ? [o.repo] : o.ws ? slugsOfWorkspace(o.ws) : [];
+
+      return repos.reduce((n, r) => n + ghBulk.invalidate(r, o.numbers), 0);
+    },
+    ghStats: () => ghBulk.stats(),
     refreshPerf: refreshPerfInWorker,
     exportStats: () => (liveExport ? exporter.stats() : { off: "perf.live-export is false" }),
     workspaceExists: (ws) => ws in readState().workspaces,

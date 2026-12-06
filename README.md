@@ -251,6 +251,7 @@ overbridge checkout app feat/login        # adds repo if missing, claims + switc
 overbridge checkout infra '#42'           # pick up a PR
 overbridge pr                              # record PRs for claimed branches
 overbridge pr-checks                       # the PR's checks from the server's shared read, as gh pr checks --json
+overbridge gh issues 12 13 14 --repo o/r   # any number of issues and PRs in one cached GraphQL call; also gh pr-state, gh linked, gh prs, gh search (see Bulk GitHub reads)
 overbridge ci wait app --pr 42             # block until the PR's checks finish; JSON, exit 0 = green. The guard refuses it unless the watch started the run or will not take the PR
 overbridge status --all                    # claims, PRs, stacks; `from <branch>` marks a workspace re-bound from another claim
 overbridge release app
@@ -761,8 +762,8 @@ priority-classes:
 While a check queued by an older overbridge is waiting or running, every process sorts by queue time alone, as the
 older one does, so the two never wait on each other. Classes and moves apply again once it has left the queue.
 
-The Performance tab (`@perf`) shows the queue as its checks view, which `v` reaches after the procs view. It lists
-running checks first, then the waiting ones in the order they will start. The Performance card in the sidebar shows the
+The Stats tab (`@perf`) shows the queue as its checks view, which `v` reaches after the procs view. It lists
+running checks first, then the waiting ones in the order they will start. The Stats card in the sidebar shows the
 count and one icon per check: 󰓦 running, then 󰔟 waiting.
 `j`/`k` select a check, `K`/`J` move a waiting one up or down, `T` moves it to the top
 and `B` to the bottom. `d` then `y` kills the selected check, running or waiting: its `overbridge check` exits
@@ -1118,17 +1119,19 @@ then cut to the newest half). Two things write it:
 
 Four more events are recorded: `PreCompact` (with its trigger), `SessionStart` with source `compact`, and `SubagentStart`/`SubagentStop`; on a subagent's stop the hook reads the subagent's own transcript for a `subagent` record of its token counts. The transcript's compaction boundary lines give the context size before and after each compaction.
 
-`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|patterns|output|retries|repl|chains|failures`, `--idle`, `--json`) folds that into time totals: turn time split into model,
+`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures`, `--idle`, `--json`) folds that into time totals: turn time split into model,
 tool time, time **blocked on the user** and **idle** time, and the checks by group. Blocked is the agent unable to go on: a
 permission or elicitation prompt (`permission`, from the prompt to the tool running) or an `AskUserQuestion`/`ExitPlanMode` call
 (`question`, the whole call). Idle is the turn having ended with nothing running until someone sends more (Stop to the next prompt);
 a gap over 30 minutes is `away`, not idle. `--json` keeps `userMs` (= `idleMs`) and `permissionMs` for older readers, and adds `blockedMs`,
 `questionMs`, `idleMs`, tool calls per turn (`toolCalls`, `maxCallsPerTurn`, `toolFailures`), `interrupted` turns and `tokens`
 (input, output, cache write and read, hit rate = cache read / all input, context mean and peak). Each workspace's text summary adds a
-`tokens` and a `context` line, and the `@perf` dashboard a Tokens section; its sessions table shows `block` and `idle`. Shares are exact, to one decimal (`12.4%`). `--by repo` totals the check runs of every workspace per repo.
+`tokens` and a `context` line, and the Stats (`@perf`) dashboard a Tokens section; its sessions table shows `block` and `idle`. Shares are exact, to one decimal (`12.4%`). `--by repo` totals the check runs of every workspace per repo.
 Cost in USD comes from the root `config.yml`'s `prices` (`prices: {<model or model prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}`, USD per million tokens; only `input` and `output` are required). A turn is priced only when every kind of token it used has a price: with no price the cost is absent (`n/a`), never $0. History and `@perf` show cost per workspace, turn and session, and per PR. Other stats: compactions (count, auto/manual, context before and after, turns between), subagents (count, time, tokens, cost by type: the fan-out cost), tokens and cost per skill (a turn's tokens are split between the skills it ran; `--by skills` lists the top), and per PR the time to green CI (open, first green, merge; read from the PR batch the server already fetches, so no extra `gh` load), review wait (ready, first review, approval), rework (turns, check reruns after a failure, commits after the PR opened) and cost, plus the cycle time per work item (workspace created, first commit, PR opened, merged). `--by prs` lists the PRs. `--by queue` shows check-queue pressure by hour of day: runs, queue depth, waits, and how much of the wait was the `check-queue.max-parallel` cap against the CPU/load gate. `--idle` lists claims with no turn in `perf.idle-days` days (root `config.yml`, `perf: {idle-days: 7}`, default 7): icebox candidates (`z` in the sidebar, `overbridge icebox`). The `@perf` dashboard shows each of these as a section.
+**Tool denials.** Every refused tool call is a `denial` record in the workspace's history: when overbridge's guard blocks a call (written by the guard itself), and when Claude's `PostToolUseFailure` hook reports one the permission classifier, a permission rule or you refused (`source` is `guard`, `classifier`, `permission` or `user`; Claude's wording is matched best effort, so a refusal it words differently is counted as an ordinary failure). A record has the time, the tool, a stable `rule` id (`guard:<first words of the reason>`, or `<source>:<tool>` for the others), the reason with its paths, hashes and numbers collapsed, and for Bash the command class. It never keeps the prompt or the command, and for the three sources that are not the guard the reason is fixed wording rather than Claude's text. The Stats tab's **denials** view lists one row per case (source and rule) with its count, workspaces hit and last seen; `s` orders by count, last seen or workspaces hit, `w` cycles the window, and the selected row's reason, tools and workspaces show below it. The dashboard lists the top cases, `overbridge history --by denials` prints the table (a workspace's own summary has `denied` lines too), and `overbridge stats export` writes a `denial` line per case (see [docs/stats-export.md](docs/stats-export.md)). Compare a window before and after a guard change to see whether it cut denials.
+
 Claude's Bash calls keep their command label (the program and, for task runners and tools with subcommands, the task such as `bun test`; every other word is dropped) and Skill calls their skill name, so history can say which commands were slow and which skills ran. `--by commands` lists every Bash and check command (kind, runs, total, mean, worst, failures) and `--by total` adds every workspace together.
-The `@perf` orchestration tab (`overbridge perf`) has four views, switched with `v`: the **dashboard** (home: sessions, turns, where Claude's time went, time in each tool, Bash by kind, checks, skills and the slowest commands across every workspace; `j`/`k` scroll, `g`/`G` jump), **sessions** (below) and **commands** (every Bash and check command with its kind, runs, total, mean and worst time; `f` filters Bash or check, `s` orders by total, runs, worst or mean) and **procs** (below). The dashboard also has a Time per stage section: for each stage of the sidebar's progress bar, how often it was entered, its wall time and share, turns, tokens, cost, checks, and the time spent waiting on CI, reviewers or you. The sidebar records each move between stages in the workspace's history, and the export has a `stage` line per stretch (see [docs/stats-export.md](docs/stats-export.md)). Sessions shows the same per workspace, busiest first: turns, time in
+The **Stats** orchestration tab (`overbridge perf`; it was called Performance, and its id stays `@perf`, so a running session, `p`, `overbridge go perf` and the tab's reopen logic are unchanged) has these views, switched with `v`: the **dashboard** (home: sessions, turns, where Claude's time went, time in each tool, Bash by kind, checks, skills and the slowest commands across every workspace; `j`/`k` scroll, `g`/`G` jump), **sessions** (below) and **commands** (every Bash and check command with its kind, runs, total, mean and worst time; `f` filters Bash or check, `s` orders by total, runs, worst or mean) **tool denials** (below) and **procs** (below). The dashboard also has a Time per stage section: for each stage of the sidebar's progress bar, how often it was entered, its wall time and share, turns, tokens, cost, checks, and the time spent waiting on CI, reviewers or you. The sidebar records each move between stages in the workspace's history, and the export has a `stage` line per stretch (see [docs/stats-export.md](docs/stats-export.md)). Sessions shows the same per workspace, busiest first: turns, time in
 turns, the model, tool, permission and user shares, and the check count and time, with the selected workspace's
 slowest tools and check groups below, then its waits (blocked on the user by prompts and questions, idle, away, tool calls per turn) and its tokens (input, output, cache write and read, hit rate, mean and peak context), then its stages, longest first. `b` switches to one row per repo (check runs, run time, queue wait, failures, and
 for the selected repo each group's share of its check time and the full command of the slowest). `j`/`k` move, `w`
@@ -1191,6 +1194,12 @@ and the orchestrator's `revisit` skill uses it to ask each one's Claude whether 
 `overbridge ps [--json]` lists the processes of the calling workspace (the orchestrator sees every workspace's) and `overbridge worktree ls [--json]`
 the worktrees of the registered repos (a workspace sees its own folder's); both only read, so an agent needs no `pgrep` or `ls` of the bare repo.
 The guard also allows `git worktree list` and `git checkout --ours|--theirs <file>`, which change no branch.
+
+Three audited commands give an agent the few privileged actions it needs, each narrower than the `gh` or `git` call it replaces, each acting for the workspace it is bound to only (an `OVERBRIDGE_NAME` that disagrees with the folder it runs in is refused) and each logged to the workspace's history as an `audit` record, refused runs included:
+
+- `overbridge repo unlock [repo]` clears a stale `index.lock` that a dead git left in the shared bare repo. It takes no path. The only file it can remove is `index.lock` in the git dir of this workspace's own worktree of that repo (found from the worktree's `.git` file, checked from both ends, without running git), and only when it is a plain file older than 60 s and no git process holds that worktree: none has its working directory, command line or `GIT_DIR`/`GIT_INDEX_FILE`/`GIT_WORK_TREE` there, and a git whose working directory cannot be read counts as holding it (macOS cannot read it, so a running git there always blocks). It re-checks just before the unlink.
+- `overbridge pr reply <thread-id> (--body t | --body-file f|-)` and `overbridge pr resolve <thread-id>` answer or resolve a review thread. The thread must be on a PR this workspace claims (a stack's other layers included), must have been opened by a bot, and may hold only bots' comments and the signed-in user's own earlier replies: a thread a person wrote in is refused. A review environment's workspace is refused outright. The history record keeps the thread and the reply's length, not its text.
+- `overbridge scratch-tree <repo> <rev>` adds a detached worktree of a repo the workspace holds under its scratch folder (`<meta>/tmp/<ws>/scratch`, its `TMPDIR`), for before/after measurements. `rev` is one plain ref or sha that must resolve to a commit, repo hooks do not run, at most five exist at a time, `scratch-tree ls` lists them and `scratch-tree rm <path>` removes one (only a direct child of that folder). Removing the workspace unregisters them from the shared clone first.
 Up/Down or `j`/`k` step to the neighbouring tab, a click picks a row and focuses its Claude pane, and a tab's number jumps to it.
 A digit that could start a two-digit number waits 0.6 s for a second one, so with 14 tabs `1` then `2`
 goes to tab 12 and `1` alone goes to tab 1. If you leave the tab some other way while a digit waits, the digit is dropped.
@@ -1233,7 +1242,7 @@ current tab visible. Long titles wrap under their text (up to three rows).
 
 The sidebar has two frames. The Orchestration frame is on top, lists the orchestration tabs, and does
 not scroll. Its cards have no number and no agent glyph. They are Orchestrator (`@root`), Tickets (`@work`), Pull
-Requests (`@prs`), Pull Request Reviews (`@reviews`), Performance (`@perf`), and Explore (`@explore`). Each list tab
+Requests (`@prs`), Pull Request Reviews (`@reviews`), Stats (`@perf`), and Explore (`@explore`). Each list tab
 shows its count and a badge line. The Orchestrator card is one line: its state and its last turn, such as
 `Orchestrator  finished 4m · last turn 2m14s · 3 edits`. A session that still has an `@checks` or `@frozen` tab from
 an older build has it closed on the next sidebar poll.
@@ -1502,6 +1511,75 @@ activate, arrows or Tab to move, `o` open a running app, `L` show its log, `r` r
 `1`-`9` the apps, `e` the editor, `t` `D` terminal and diff, `C` Cleanup, `y` ready/draft, `m` merge. No button takes a key of the
 shared table above, so those keys keep their meaning. It reads caches and local app records only; `overbridge top refresh` rebuilds
 the cache and the panel refreshes it every minute (`r` forces one).
+
+### Bulk GitHub reads (`overbridge gh`)
+
+Agents used to read GitHub one item at a time: a dozen `gh issue view <n> --json ...` calls, then `gh pr list --search "2818 OR ..."`, each a
+network round trip, rate-limit points and transcript space. `overbridge gh` reads any number of them in **one GraphQL call**, from the
+server's shared cache, and says how old each answer is.
+
+```nu
+overbridge gh issues 2818 2819 2820 2249 --repo o/r      # issues and PRs mixed, one request: #2818 issue CLOSED 2026-11-30 "title" [bug] url  (cached 4m)
+overbridge gh issues 7 other/repo#9 --json --fields number,title,state,closedAt
+overbridge gh pr-state 120 121                             # checks, merge:<mergeable>/<mergeStateStatus>, review decision, unresolved threads
+overbridge gh pr-state --fresh                             # no number: this workspace's PR, compared with the local HEAD, read live
+overbridge gh linked 2818                                  # the PRs that close an issue, or the issues a PR closes
+overbridge gh prs --head feat/a --head feat/b              # the PRs of several branches, one query
+overbridge gh prs --search "2818 OR 2819" --state all      # a search of PRs in the repo
+overbridge gh search "label:bug crash" --type issues       # any search, across repos with no --repo
+```
+
+Output is one line per item, or `--json` with stable field names (`--fields` picks them; `number kind repo title state url labels author
+updatedAt closedAt mergedAt body`, and for PRs `isDraft head base headSha mergeable mergeStateStatus reviewDecision checks unresolved closes`).
+Bodies are never printed unless `--body`. `--repo` is `owner/name`; with none the directory's repo, else the workspace's only one. An item
+ref may carry its own repo (`owner/name#12`): each repo is one request. A number GitHub does not have prints `not found`. With no server
+the same request runs once in the CLI, uncached.
+
+**Freshness.** What the server holds is served by default, and every line says `(live)` or `(cached <age>)`; `--fresh` reads live.
+
+| Data | Served from cache for | Why |
+| --- | --- | --- |
+| Merged PR, closed issue, closed PR | indefinitely (`immutable-ttl-seconds: 0`) | done items do not change; a reopened one shows after `--fresh` |
+| Open item meta: title, state, labels, links | 10 min, then served stale for up to an hour while one refetch runs | rarely moves, and a stale answer is worth an instant one |
+| `pr-state` of a PR with checks pending or mergeability unknown | 20 s, never stale | CI after a push, mergeability: an agent acts on it |
+| `pr-state` once checks are done and mergeability is known | 2 min | settled |
+| PR lists and searches (`prs`, `search`) | 2 min | a list is one query; what it returns also warms single reads |
+| A number GitHub does not have | 1 min | |
+
+A local HEAD that GitHub has not seen (a push) makes the PR's entry stale, so `pr-state` right after a push is read live. The agent hook
+tells the server about a write (`gh pr edit|comment|close|merge|ready|review|create`, `gh api -X POST|PATCH|PUT|DELETE`, `git push`,
+`gh stack push|submit`, `overbridge pr`): the named items are dropped, and with no number every open PR of the workspace's repos has its live
+state marked stale (its meta still serves). The claimed-PR batch the top panel already reads is seeded into the same store, so `pr-state` of a
+claimed PR often costs no call at all. Entries are capped (`max-entries`); a mutable one is evicted before an immutable one.
+
+**Rate limit.** One server, one budget: every read goes through the shared rate gate, so a limit hit by any of them pauses all of them.
+While paused, held items are served with the reason on stderr and nothing is called (`--fresh` is let through once to learn whether the limit
+is over). Each query asks for `rateLimit { cost remaining resetAt }`; below `low-remaining` points (default 300) only items not held are read
+and held ones are served until the reset. `overbridge server status` shows the calls, points, hits, stale serves and points left under `ghBulk`.
+
+**Guard nudge.** A `for`/`while`/`xargs` loop or chain of per-item `gh issue view`, `gh pr view` or `gh pr checks` in one command (also inside
+`bash -c`) is refused with the exact `overbridge gh` command. A second `gh issue view`, `pr view`, `pr list`, `issue list` or `pr checks` of the same
+kind and repo within `window-seconds` (120) in separate calls is answered **once** with that command and then let through, so a single legitimate
+call is never blocked twice. `gh` writes, `--web` and `--comments` reads are never touched, and a command another rule blocks is not recorded.
+State is `<meta>/gh-nudge/<ws>.json`. A `gh run view` has no bulk equivalent yet and is not nudged.
+
+The root `config.yml` `gh-bulk` block (root-only; `false` turns the cache and the nudge off) holds the policy, in seconds:
+
+```yaml
+gh-bulk:
+  enabled: true                  # false: overbridge gh always reads live, nothing is cached
+  meta-ttl-seconds: 600
+  meta-stale-seconds: 3600       # past the TTL, served while one refetch runs
+  state-ttl-seconds: 20          # live PR state while something moves
+  state-settled-ttl-seconds: 120
+  search-ttl-seconds: 120
+  missing-ttl-seconds: 60
+  immutable-ttl-seconds: 0       # 0: a merged PR or closed item stays until evicted
+  low-remaining: 300             # GraphQL points left below which only misses are read
+  max-entries: 5000
+  nudge: true                    # the guard's nudge off per-item gh reads
+  window-seconds: 120
+```
 
 ### The server
 

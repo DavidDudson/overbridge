@@ -30,7 +30,7 @@ describe("perf tab", () => {
 
   test("renders a row per workspace, the selection's checks, and fits the frame", () => {
     const rows = renderPerf([ws("alpha", 120_000, [check]), ws("beta", 1000)], 0, 0, 20, 100, "24h").map(strip);
-    expect(rows[0]).toContain("Performance · 24h");
+    expect(rows[0]).toContain("Stats · 24h");
     expect(rows.some((r) => r.includes("alpha") && r.includes("2m00s"))).toBe(true);
     expect(rows.some((r) => r.includes("checks") && r.includes("test 1× 1m30s") && r.includes("(1 failed)"))).toBe(true);
     expect(rows.at(-1)).toContain("2 workspaces");

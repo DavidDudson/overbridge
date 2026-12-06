@@ -131,6 +131,8 @@ const OVERBRIDGE_ALLOWED = new Map<string, readonly string[]>(
     ahead: [],
     whoami: [],
     ps: [],
+    gh: [],
+    "pr-checks": [],
     worktree: ["ls", "list"],
     next: [],
     start: [],

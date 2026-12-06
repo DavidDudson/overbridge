@@ -1,6 +1,6 @@
 # Stats export, version 1
 
-`overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the performance history as JSON lines. This is the
+`overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the stats history (the Stats tab's data) as JSON lines. This is the
 contract with the analysis repo. Within version 1 changes only **add** line types, attributes and fields; nothing is renamed,
 removed or re-typed. A reader must ignore what it does not know. A change that breaks that bumps `overbridge_export_version`,
 and a reader rejects a major version it does not know.
@@ -56,6 +56,7 @@ Each line is one JSON object. Tell them apart by their top-level key:
 | `reportFormat` | a CTRF report for one check run |
 | `review` | one mob-review panel: each reviewer's findings |
 | `stage` | one stretch of a workspace in one lifecycle stage, with what it cost |
+| `denial` | one rule that refused tool calls, across the workspaces it hit |
 
 ### Manifest
 
@@ -63,7 +64,7 @@ Each line is one JSON object. Tell them apart by their top-level key:
 {"overbridge_export_version":1,"type":"manifest","exported_at":"2026-11-29T12:00:00.000Z","since":"2026-11-22T12:00:00.000Z","generator":"overbridge 1.2.3","workspaces":["perf-stats"]}
 ```
 
-`since` is present only with `--hours`. `workspaces` lists every workspace exported.
+`exported_at` is the time the export was built, and the export's timestamp. `since` is present only with `--hours`. `workspaces` lists every workspace exported.
 
 ### Traces
 
@@ -186,6 +187,19 @@ entered before the window still owns the time inside it. History from before sta
 - **Counts and tokens**: `turns`, `tool_calls`, `input_tokens` (with cache reads and writes), `output_tokens`, `cache_read_tokens`,
   `cache_creation_tokens`, `checks`, `check_failures`, `subagents` and `subagent_tokens`.
 - **Cost**: `cost_usd` and `subagent_cost_usd` in USD, each absent when nothing in the span had a price, and `unpriced_turns`.
+
+### Tool denials
+
+One line per case (a `source` and a `rule`) that refused tool calls in the window, after every workspace's own lines, most refused first (added within version 1). The agent hook records a `denial` history record when the guard blocks a call, and when a `PostToolUseFailure` is a refusal by the permission classifier, a permission rule or the user. A line adds up those records over every exported workspace; nothing of the prompt or the command is kept.
+
+`denial` holds:
+
+- **`source`**: `guard`, `classifier`, `permission` or `user`. Claude's failure text is matched best effort, so a refusal it words differently is not counted.
+- **`rule`**: a stable id for the case. A guard rule is `guard:` and the first six words of its reason; the other sources use `<source>:<tool>`, such as `user:edit`. Key a case on `source` and `rule`, since its counts and times change between exports.
+- **`reason`**: the newest reason, with paths, hashes and numbers collapsed (`<path>`, `<hash>`, `<n>`). Fixed wording for every source but the guard.
+- **`count`**: refusals in the window. **`workspaces`**: how many workspaces it hit; **`workspace_names`**: which.
+- **`tools`**: the Claude tools refused. **`command_classes`**: the classes of the Bash calls refused (`test`, `lint`, `build`, `typecheck`, `format`, `git`, `other`); empty when none was Bash.
+- **`first_seen`**, **`last_seen`**: ISO 8601 times of the first and last refusal in the window.
 
 ### Added to version 1 (all optional)
 

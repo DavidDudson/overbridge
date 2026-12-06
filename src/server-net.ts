@@ -74,7 +74,7 @@ export interface Reply {
   body: string;
 }
 
-export type CallOptions = { timeoutMs: number; sock?: string; version?: string; startedAtMs?: number; buildTime?: number };
+export type CallOptions = { timeoutMs: number; sock?: string; version?: string; startedAtMs?: number; buildTime?: number; /** A JSON request body. */ body?: string };
 
 /**
  * One HTTP call over the server's socket. Resolves `undefined` when nothing answers (no socket, refused, timed out),
@@ -93,8 +93,10 @@ export function call(method: string, path: string, o: CallOptions): Promise<Repl
     };
 
     try {
+      const headers = Object.assign({ ...clientHeaders(o), connection: "close" }, o.body === undefined ? undefined : { "content-type": "application/json", "content-length": String(Buffer.byteLength(o.body)) });
+
       const req = request(
-        { socketPath: o.sock ?? socketPath(), method, path, agent: false, headers: { ...clientHeaders(o), connection: "close" }, timeout: o.timeoutMs },
+        { socketPath: o.sock ?? socketPath(), method, path, agent: false, headers, timeout: o.timeoutMs },
         (res) => {
           const chunks: Buffer[] = [];
           res.on("data", (c: Buffer) => chunks.push(c));
@@ -108,7 +110,7 @@ export function call(method: string, path: string, o: CallOptions): Promise<Repl
         done(undefined);
       });
       req.on("error", () => done(undefined));
-      req.end();
+      req.end(o.body);
     } catch {
       done(undefined);
     }

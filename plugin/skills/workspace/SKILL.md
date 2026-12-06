@@ -42,6 +42,19 @@ overbridge checkout <branch>            # repo omitted when the workspace has ex
 Never use `git switch`, `git checkout <branch>`, `gh pr checkout` or `git worktree`.
 Use `git restore <path>` (or `git checkout -- <path>`) to discard file changes.
 
+## Audited helpers
+
+Three commands cover what the guard would otherwise block. Each acts for this workspace only and is logged.
+
+```sh
+overbridge repo unlock [repo]               # git says index.lock exists and none of your gits runs: removes that one file once it is 60 s old
+overbridge scratch-tree <repo> <rev>        # a detached worktree to measure or compare a rev; prints its path. `ls`, `rm <path>`; removed with the workspace
+overbridge pr reply <thread-id> --body t    # a bot's review thread on your PR (see resolve-feedback); `pr resolve <thread-id>`
+```
+
+A refusal says why (a git is running, the lock is too young, a person wrote in the thread): do not work around it; wait, or tell the user.
+Never `rm` a lock by hand and never `git worktree add` for a measurement.
+
 If `overbridge checkout` says the branch, PR or issue is **claimed by workspace X**: stop and tell
 the user. Do not create a near-duplicate branch name to dodge the claim. Name branches
 `<type>/<issue>-<slug>` (`feat/383-iwr`): the issue number is part of the claim, so a
