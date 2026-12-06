@@ -281,6 +281,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
   overbridge comment-recommend table|apply <file> zero-comments mode's end-of-work step: cap proposed comments per file, then apply the chosen ones (--all | --pick 1,3)
+  overbridge pr sync [repo] [--pr n] [--rebase] [--continue] [--no-push]   sync-main, push when ahead, then the pr status snapshot (one JSON line)
   overbridge stack verify [--fix] [--below a,b] line lower stack branches up with origin and check a push drops nothing; exit 1 if not
   overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
   overbridge review mark                        record this tree as reviewed, so a repeat panel run on it is skipped
@@ -949,6 +950,13 @@ async function main(argv: string[]): Promise<number> {
         const { prStatus } = await import("./pr-status-cmd");
 
         return prStatus(() => cmd.prChecksTarget(positionals[0], values.pr, values.ws), values.fresh === true, positionals[0]);
+      }
+
+      if (rest[0] === "sync" && !(await import("./config")).loadRepos()["sync"]) {
+        const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, rebase: { type: "boolean" as const }, continue: { type: "boolean" as const }, "no-push": { type: "boolean" as const } });
+        const { prSyncCommand } = await import("./pr-sync-cmd");
+
+        return prSyncCommand(() => cmd.prChecksTarget(positionals[0], values.pr, values.ws), { rebase: values.rebase === true, continue: values.continue === true, noPush: values["no-push"] === true }, positionals[0]);
       }
 
       if ((rest[0] === "reply" || rest[0] === "resolve") && !(await import("./config")).loadRepos()[rest[0]]) {
