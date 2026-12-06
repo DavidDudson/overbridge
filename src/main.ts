@@ -560,6 +560,13 @@ async function main(argv: string[]): Promise<number> {
     case "perf":
       await perfPane();
       break;
+    case "requests": {
+      const { requestsPane } = await import("./requests-run");
+
+      await requestsPane();
+      break;
+    }
+
     case "explore": {
       const [sub, repo, ...extra] = rest;
 

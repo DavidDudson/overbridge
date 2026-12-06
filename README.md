@@ -1063,6 +1063,15 @@ overbridge request deny <id>
 overbridge request grants | revoke <workspace>
 ```
 
+**The `@requests` tab.** The same decisions without leaving the sidebar. The tab lists every request waiting on you (and any
+`sudo` command shown for you to run by hand), oldest first, with the selected one below the list exactly as stored: the argv
+one entry per line with control characters escaped, the folder, the workspace, how long it has left, whether the turn had outside
+text in it, and the agent's reason labelled as written by the agent. overbridge draws all of it from the stored request; a model
+never writes any of it. `j`/`k` select, `A` approves once, `w` approves for the workspace (refused for a tainted request),
+`d` denies; each asks `y` first and binds to the digest of the request you were looking at, so a request that changed under you
+is dropped. The run happens in the pane's own process, not the agent's. The sidebar card shows one icon per waiting request, red
+for a tainted one. Each decision and run is recorded in the workspace's history by program name only.
+
 **What is stored.** `<meta>/requests/<id>.json` (0600): the argv as a list, the folder, the workspace, the session and turn,
 the agent's reason, whether the turn is tainted, the expiry, and a digest over what an approval authorises. A request whose
 file no longer matches its digest is not read.
@@ -1328,7 +1337,7 @@ current tab visible. Long titles wrap under their text (up to three rows).
 
 The sidebar has two frames. The Orchestration frame is on top, lists the orchestration tabs, and does
 not scroll. Its cards have no number and no agent glyph. They are Orchestrator (`@root`), Tickets (`@work`), Pull
-Requests (`@prs`), Pull Request Reviews (`@reviews`), Stats (`@perf`), and Explore (`@explore`). Each list tab
+Requests (`@prs`), Pull Request Reviews (`@reviews`), Requests (`@requests`), Stats (`@perf`), and Explore (`@explore`). Each list tab
 shows its count and a badge line. The Orchestrator card is one line: its state and its last turn, such as
 `Orchestrator  finished 4m · last turn 2m14s · 3 edits`. A session that still has an `@checks` or `@frozen` tab from
 an older build has it closed on the next sidebar poll.

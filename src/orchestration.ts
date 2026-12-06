@@ -26,6 +26,7 @@ export const ORCHESTRATION_TABS: readonly OrchestrationTab[] = [
   { tab: "@work", label: "Tickets", dir: root, pane: "worklist" },
   { tab: "@prs", label: "Pull Requests", dir: root, pane: "prs" },
   { tab: "@reviews", label: "Pull Request Reviews", dir: root, pane: "reviews" },
+  { tab: "@requests", label: "Requests", dir: root, pane: "requests" },
   { tab: "@perf", label: "Stats", dir: root, pane: "perf" },
   { tab: EXPLORE_TAB, label: "Explore", dir: root, pane: "explore" },
 ];

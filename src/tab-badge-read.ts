@@ -1,6 +1,6 @@
 import type { QueueView } from "./check-queue";
 import { checksBadge } from "./checks";
-import { prListBadge, workBadge } from "./my-badges";
+import { prListBadge, requestsBadge, workBadge } from "./my-badges";
 import type { TabBadge } from "./tab-badge";
 
 /** What the badges read besides their own caches. With no `queue`, the @perf card has no badge. */
@@ -17,6 +17,8 @@ export function readBadge(tab: string, { queue }: BadgeSources = {}): TabBadge |
       return prListBadge("prs");
     case "@work":
       return workBadge();
+    case "@requests":
+      return requestsBadge();
     case "@perf":
       return queue && checksBadge(queue);
     default:
