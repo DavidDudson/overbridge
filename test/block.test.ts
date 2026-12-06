@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { BlockVerdict, blockedLabel, iceboxLabel, blockerOf, blockRefusal, blockVerdict, mergedPrompt, resolveBlocked, type ResolveDeps } from "../src/block";
+import { BlockVerdict, blockerOf, blockRefusal, blockVerdict, blockCallerRefusal, mergedPrompt, resolveBlocked, type ResolveDeps } from "../src/block";
 import { CleanupCause, CleanupOutcome, type CleanupRecord } from "../src/cleanup-log";
 import { frozenRows } from "../src/frozen";
-import { type Blocked, IceboxReason, iceboxReason, type State, type WorkspaceState } from "../src/state";
+import { type Blocked, blockedLabel, IceboxReason, iceboxLabel, iceboxReason, type State, type WorkspaceState } from "../src/state";
 
 const SINCE = "2026-01-01T00:00:00.000Z";
 const T0 = Date.parse(SINCE);
@@ -97,7 +97,6 @@ describe("resolveBlocked", () => {
       merged: (w) => mergedWs.includes(w),
       thaw: (w, prompt) => void thawed.push([w, prompt]),
       gone: (w, why) => void gone.push([w, why]),
-      now: () => new Date(),
     };
 
     return { result: resolveBlocked(deps), thawed, gone };
@@ -141,10 +140,16 @@ describe("resolveBlocked", () => {
         thawed.push(w);
       },
       gone: () => {},
-      now: () => new Date(),
     });
 
     expect(thawed).toEqual(["w2"]);
     expect(result.w1).toBe(BlockVerdict.Merged);
+  });
+
+  test("blockCallerRefusal: an agent blocks only its own workspace, the orchestrator any, a user any", () => {
+    expect(blockCallerRefusal({ ws: "a", agent: true }, "a")).toBeUndefined();
+    expect(blockCallerRefusal({ ws: "a", agent: true }, "b")).toContain("only its own");
+    expect(blockCallerRefusal({ ws: "@root", agent: true }, "b")).toBeUndefined();
+    expect(blockCallerRefusal({ agent: false }, "b")).toBeUndefined();
   });
 });

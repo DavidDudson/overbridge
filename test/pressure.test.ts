@@ -391,6 +391,38 @@ describe("pressurePass", () => {
     expect(h.state().asleep).toEqual([]);
   });
 
+  test("a failed thaw puts the workspace back in the paused list so a later pass retries; a refused removal does too, with its clock restarted", async () => {
+    const h = harness({ unpause: () => "no session", remove: () => "a claimed branch has no PR" }, () => []);
+    h.setCpu(5);
+    await pressurePass(h.deps);
+    h.tick();
+    h.setState({ ...h.state(), clear: 10, paused: [{ ws: "idle", since: 1, idle: true }] });
+    await pressurePass(h.deps);
+    expect(h.state().paused.map((p) => p.ws)).toEqual(["idle"]);
+    expect(h.logs.join("|")).toContain("kept paused idle: a claimed branch has no PR");
+
+    // a busy pause that fails to thaw is kept as well
+    h.setState({ ...h.state(), clear: 10, paused: [{ ws: "busy", since: 4_999_000 }] });
+    h.tick(1000);
+    await pressurePass(h.deps);
+    expect(h.state().paused.map((p) => p.ws)).toEqual(["busy"]);
+    expect(h.logs.join("|")).toContain("could not unpause busy: no session");
+  });
+
+  test("a refused pause is skipped for the episode, so the ladder moves on to a stop", async () => {
+    const h = harness({ pausable: () => true, pause: async () => "no multiplexer session" });
+    await pressurePass(h.deps);
+    h.tick();
+    await pressurePass(h.deps);
+    h.tick();
+    await pressurePass(h.deps);
+    h.tick();
+    await pressurePass(h.deps);
+    expect(h.state().pauseFailed).toContain("lo-b");
+    expect(h.state().paused).toEqual([]);
+    expect(h.records.map(([, r]) => r.action)).toContain("sleep");
+  });
+
   test("a kill continues the tree first, TERMs it, KILLs what survives, and tells the agent", async () => {
     const h = harness({}, () => [ws("lo-b", [checkTree(20, 600)])], () => ({ ...defaultReclaimConfig(), machine: cfg({ samples: 1, cooldownSeconds: 1, memoryCritical: 90 }) }));
     h.deps.raw = () => ({ at: 5_000_001, cpu: { busy: 1, total: 100 }, memTotalKb: 16_000_000, memAvailKb: 100_000, swapTotalKb: 0, swapFreeKb: 0 });

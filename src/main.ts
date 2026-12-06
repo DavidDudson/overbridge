@@ -10,7 +10,7 @@ import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { cleanup, Fetch, Format } from "./cleanup-gather";
 import { extCommand } from "./ext";
 import { agentRefusal, configSet } from "./config-set";
-import { block } from "./block";
+import { block, blockCallerRefusal } from "./block";
 import { icebox, thaw } from "./icebox";
 import { DEFAULT_MODEL, launchFromFlags, launchModel } from "./agent-launch";
 import { SessionMode } from "./agent-supervisor";
@@ -28,7 +28,7 @@ import { isNoise, NOISE_KINDS } from "./focused-diff";
 import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
 import { diff, openDiffOverlay, showDiffViewer } from "./panes";
-import { isOrchestrationTab, orchestrationTab } from "./orchestration";
+import { orchestrationTab } from "./orchestration";
 import { currentTab, sidebar } from "./sidebar";
 import { FINISH_FLAG, finishRemoval } from "./remove";
 import { sweepWithServer } from "./merge-sweep";
@@ -1037,10 +1037,9 @@ async function main(argv: string[]): Promise<number> {
       cmd.requireWs(ws!);
       const caller = currentCaller();
 
-      // an agent may freeze only its own workspace; the orchestrator may freeze any
-      if (caller.agent && caller.ws !== ws && !(caller.ws && isOrchestrationTab(caller.ws))) {
-        throw new OverbridgeError("an agent can block only its own workspace");
-      }
+      const refusal = blockCallerRefusal(caller, ws!);
+
+      if (refusal) throw new OverbridgeError(refusal);
 
       const handoff = await block(ws!, cmd.requireWs(values.on));
       console.log(`blocked ${ws} on ${values.on}; handoff at ${handoff}; it thaws when ${values.on} merges`);

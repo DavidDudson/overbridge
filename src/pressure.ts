@@ -214,7 +214,7 @@ export function planPressure(i: PressureInput): PressurePlan {
   const a = assess(i.sample, c);
   const prev = i.state;
   const hot = a.cpuHot || a.memHot;
-  const state: PressureState = { ...prev, at: i.now, last: i.sample, reasons: a.reasons, hot: hot ? prev.hot + 1 : 0, clear: a.calm ? prev.clear + 1 : hot ? 0 : prev.clear, asleep: [...prev.asleep], paused: [...prev.paused], deprioritised: [...prev.deprioritised] };
+  const state: PressureState = { ...prev, at: i.now, last: i.sample, reasons: a.reasons, hot: hot ? prev.hot + 1 : 0, clear: a.calm ? prev.clear + 1 : hot ? 0 : prev.clear, asleep: [...prev.asleep], paused: [...prev.paused], pauseFailed: [...prev.pauseFailed], deprioritised: [...prev.deprioritised] };
   const actions: PressureAction[] = [];
 
   // nothing sleeps past its cap, hot or not
@@ -250,6 +250,7 @@ export function planPressure(i: PressureInput): PressurePlan {
     } else {
       state.level = 0;
       state.deprioritised = [];
+      state.pauseFailed = [];
     }
   }
 
@@ -286,7 +287,7 @@ export function planPressure(i: PressureInput): PressurePlan {
     return { state, actions, assessment: a };
   }
 
-  const canPause = (ws: string) => i.pausable?.(ws) === true && !state.paused.some((p) => p.ws === ws);
+  const canPause = (ws: string) => i.pausable?.(ws) === true && !state.paused.some((p) => p.ws === ws) && !state.pauseFailed.includes(ws);
   // an idle agent costs a session's memory and loses no work: it goes before a busy workspace, the lowest class and biggest first
   const idlers = c.pause && i.pausable && i.idle
     ? i.groups

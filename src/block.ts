@@ -1,7 +1,7 @@
 import { CleanupCause, CleanupOutcome, type CleanupRecord } from "./cleanup-log";
 import { icebox, thaw } from "./icebox";
 import { isOrchestrationTab } from "./orchestration";
-import { blockOf, type Blocked, type Iceboxed, iceboxReason, IceboxReason, type Blocker, getWorkspace, isIceboxed, isRemoving, readState, type State, withState } from "./state";
+import { blockOf, type Blocked, describeBlocker, IceboxReason, type Blocker, getWorkspace, isIceboxed, isRemoving, readState, type State, withState } from "./state";
 import { claimedCache } from "./top";
 import { errorMessage, fail, log } from "./util";
 
@@ -37,7 +37,8 @@ export function blockVerdict(blocked: Blocked, facts: BlockFacts): { verdict: Bl
   }
 
   const since = Date.parse(facts.since);
-  const removal = facts.cleanups.findLast((c) => c.ws === name && c.outcome === CleanupOutcome.Removed && !(c.atMs < since));
+  // a record from before the block belongs to an older workspace of that name (an unreadable `since` keeps every record)
+  const removal = facts.cleanups.findLast((c) => c.ws === name && c.outcome === CleanupOutcome.Removed && (Number.isNaN(since) || c.atMs >= since));
 
   if (removal?.cause === CleanupCause.Merged) {
     return { verdict: BlockVerdict.Merged, why: `${name} merged and was cleaned up` };
@@ -45,6 +46,10 @@ export function blockVerdict(blocked: Blocked, facts: BlockFacts): { verdict: Bl
 
   return { verdict: BlockVerdict.Gone, why: removal ? `${name} was removed (${removal.cause}) without merging` : `${name} is gone and no merge was recorded` };
 }
+
+/** Why `caller` may not block `ws`: an agent may freeze only its own workspace, the orchestrator any. */
+export const blockCallerRefusal = (caller: { ws?: string | undefined; agent: boolean }, ws: string): string | undefined =>
+  caller.agent && caller.ws !== ws && !(caller.ws && isOrchestrationTab(caller.ws)) ? "an agent can block only its own workspace" : undefined;
 
 /** Why `ws` cannot be blocked on `on`; undefined when it can. Follows the chain of blocks so two workspaces never wait on each other. */
 export function blockRefusal(state: State, ws: string, on: string): string | undefined {
@@ -74,14 +79,6 @@ export function blockerOf(state: State, on: string): Blocker {
   return { ws: on, repo, ...(c.branch ? { branch: c.branch } : {}), ...(c.pr ? { pr: c.pr } : {}) };
 }
 
-export const describeBlocker = (b: Blocker): string => `${b.ws}${b.branch ? ` (${b.repo ? `${b.repo}:` : ""}${b.branch}${b.pr ? ` #${b.pr}` : ""})` : ""}`;
-
-/** What to show for an iceboxed workspace: what it waits on, that its blocker vanished, or its plain reason (frozen, paused). */
-export const iceboxLabel = (i: Iceboxed): string => (iceboxReason(i) === IceboxReason.Blocked && i.blocked ? blockedLabel(i.blocked) : iceboxReason(i));
-
-/** A frozen workspace's status text: what it waits on, or that its blocker vanished. */
-export const blockedLabel = (b: Blocked): string => (b.gone ? `blocker ${b.on.ws} removed, not merged` : `blocked on ${describeBlocker(b.on)}`);
-
 /**
  * Freeze `ws` until `on` merges: `icebox` (refuses unsaved work, stops apps and checks, writes the handoff, closes the tab)
  * with the blocker recorded. Returns the handoff path.
@@ -107,7 +104,6 @@ export interface ResolveDeps {
   thaw: (ws: string, prompt: string) => void;
   /** Record that the blocker is gone without a merge. */
   gone: (ws: string, why: string) => void;
-  now: () => Date;
 }
 
 export const defaultResolveDeps = (): ResolveDeps => ({
@@ -121,7 +117,6 @@ export const defaultResolveDeps = (): ResolveDeps => ({
 
       if (w?.iceboxed && b && !b.gone) w.iceboxed = { ...w.iceboxed, blocked: { ...b, gone: { at: new Date().toISOString(), why } } };
     }),
-  now: () => new Date(),
 });
 
 export const mergedPrompt = (b: Blocker): string =>
@@ -139,7 +134,8 @@ export function resolveBlocked(deps: ResolveDeps = defaultResolveDeps()): Record
   for (const [ws, w] of Object.entries(state.workspaces)) {
     const blocked = blockOf(w);
 
-    if (!blocked || blocked.gone || isRemoving(w)) continue;
+    // a surfaced block is looked at again: removal deletes the workspace before it logs the merge, so a pass in between reads "gone"
+    if (!blocked || isRemoving(w)) continue;
 
     try {
       const { verdict, why } = blockVerdict(blocked, {
@@ -148,6 +144,8 @@ export function resolveBlocked(deps: ResolveDeps = defaultResolveDeps()): Record
         cleanups: state.cleanups ?? [],
         since: w.iceboxed?.since ?? "",
       });
+
+      if (blocked.gone && verdict !== BlockVerdict.Merged) continue;
 
       result[ws] = verdict;
 

@@ -37,8 +37,7 @@ import { worklistFacts } from "./worklist-class";
 import { trustFolder, untrustFolder } from "./claude-trust";
 import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
-import { iceboxLabel } from "./block";
-import { agentOf, type Claim, claimOwner, type ReboundFrom, getWorkspace, isIceboxed, readState, withState, type WorkspaceState } from "./state";
+import { agentOf, iceboxLabel, type Claim, claimOwner, type ReboundFrom, getWorkspace, isIceboxed, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
 import { errorMessage, exec, fail, isRecord, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
@@ -513,8 +512,8 @@ export function status(all: boolean, json: boolean) {
   const rows = names.flatMap((ws): StatusRow[] => {
     const repos = Object.entries(getWorkspace(s, ws).repos);
     const iceboxed = isIceboxed(getWorkspace(s, ws));
-    const frozen = getWorkspace(s, ws).iceboxed;
-    const reason = frozen ? iceboxLabel(frozen) : undefined;
+    const record = getWorkspace(s, ws).iceboxed;
+    const reason = record ? iceboxLabel(record) : undefined;
     const agent = agentOf(getWorkspace(s, ws));
 
     if (!repos.length)

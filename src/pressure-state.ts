@@ -42,13 +42,15 @@ export interface PressureState {
   deprioritised: string[];
   asleep: Sleeper[];
   paused: Paused[];
+  /** Workspaces a pause was refused for in this episode, so the ladder moves on to a stop instead of retrying them; cleared when calm. */
+  pauseFailed: string[];
   /** The read the next sample's rates are measured against. */
   prev?: MachineRaw | undefined;
   last?: MachineSample | undefined;
   reasons: string[];
 }
 
-export const emptyPressureState = (): PressureState => ({ at: 0, hot: 0, clear: 0, level: 0, actedAt: 0, deprioritised: [], asleep: [], paused: [], reasons: [] });
+export const emptyPressureState = (): PressureState => ({ at: 0, hot: 0, clear: 0, level: 0, actedAt: 0, deprioritised: [], asleep: [], paused: [], pauseFailed: [], reasons: [] });
 
 export const pressureStatePath = () => join(metaDir(), "pressure.json");
 
@@ -96,6 +98,7 @@ export function parsePressureState(raw: Json): PressureState {
     deprioritised: strings(raw.deprioritised),
     asleep: Array.isArray(raw.asleep) ? raw.asleep.flatMap(parseSleeper) : [],
     paused: Array.isArray(raw.paused) ? raw.paused.flatMap((v): Paused[] => (isRecord(v) && isString(v.ws) ? [{ ws: v.ws, since: num(v.since), ...(v.idle === true ? { idle: true } : {}) }] : [])) : [],
+    pauseFailed: strings(raw.pauseFailed),
     prev: parseRaw(raw.prev),
     last: parseSample(raw.last),
     reasons: strings(raw.reasons),

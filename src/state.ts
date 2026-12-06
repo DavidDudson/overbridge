@@ -32,12 +32,12 @@ export type RemovalBlock = (typeof RemovalBlock)[keyof typeof RemovalBlock];
 /** A repo whose worktree `icebox --drop-worktree` removed, and the branch it was on; `thaw` recreates it there. */
 export type DroppedRepo = { repo: string; branch?: string };
 
-/** A paused workspace: no tab, no processes, claims kept. */
 /** Why a workspace is iceboxed: the user froze it, it waits on another workspace, or overbridge paused it (machine pressure). */
 export const IceboxReason = { Frozen: "frozen", Blocked: "blocked", Paused: "paused" } as const;
 
 export type IceboxReason = (typeof IceboxReason)[keyof typeof IceboxReason];
 
+/** A paused workspace: no tab, no processes, claims kept. */
 export type Iceboxed = { since: string; handoff?: string; dropped?: DroppedRepo[]; /** Unset on records from before reasons: read through `iceboxReason`. */ reason?: IceboxReason; blocked?: Blocked };
 
 /** The reason `i` is iceboxed; an older record is blocked when it names a blocker, else frozen. */
@@ -52,6 +52,14 @@ export type Blocked = {
   /** Set once the blocker was removed without merging (ISO time and why): nothing revives the workspace; `thaw` or a new `block` does. */
   gone?: { at: string; why: string };
 };
+
+export const describeBlocker = (b: Blocker): string => `${b.ws}${b.branch ? ` (${b.repo ? `${b.repo}:` : ""}${b.branch}${b.pr ? ` #${b.pr}` : ""})` : ""}`;
+
+/** What a blocked workspace waits on, or that its blocker went without merging. */
+export const blockedLabel = (b: Blocked): string => (b.gone ? `blocker ${b.on.ws} removed, not merged` : `blocked on ${describeBlocker(b.on)}`);
+
+/** What to show for an iceboxed workspace: its block, or its plain reason (frozen, paused). */
+export const iceboxLabel = (i: Iceboxed): string => (iceboxReason(i) === IceboxReason.Blocked && i.blocked ? blockedLabel(i.blocked) : iceboxReason(i));
 
 /** Where a review environment is: prepared feedback is held until the user posts or dismisses it. */
 export const ReviewStatus = { Queued: "queued", Preparing: "preparing", Ready: "ready", Approved: "approved", Posted: "posted" } as const;

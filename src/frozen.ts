@@ -1,6 +1,5 @@
 import { Action, Keyset, legendOf } from "./keys";
-import { iceboxLabel } from "./block";
-import { isIceboxed, type State } from "./state";
+import { iceboxLabel, isIceboxed, type State } from "./state";
 import { age } from "./pr-rows";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse } from "./term";
 import { naturalSort } from "./util";
