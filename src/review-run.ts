@@ -214,15 +214,27 @@ export function reviewOutcome(dir: string, sets: OutcomeSets): string {
 
   if (!ws) fail("review outcome runs in a workspace");
   const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
-  const plan: PlanFacts | undefined = read("plan.json") ? JSON.parse(read("plan.json")) : undefined;
-  const agg: Aggregate | undefined = read("aggregate.json") ? JSON.parse(read("aggregate.json")) : undefined;
+
+  const parse = <T>(name: string): T | undefined => {
+    try {
+      return read(name) ? JSON.parse(read(name)) : undefined;
+    } catch (e) {
+      return fail(`${join(dir, name)} is not valid JSON (${e instanceof Error ? e.message : String(e)})`);
+    }
+  };
+
+
+  const plan = parse<PlanFacts>("plan.json");
+  const agg = parse<Aggregate>("aggregate.json");
 
   if (!plan?.startedAt || !agg) fail(`${dir} has no plan.json and aggregate.json from this panel: run review plan and aggregate first`);
   const known = new Set(agg.findings.map((f) => f.id));
   const record = outcomeRecord(runId(plan.startedAt, plan.scope?.branch, plan.scope?.head), known, sets, Date.now());
 
   if (record.outcomes.length === 0) fail("name at least one finding: --fixed, --skipped, --confirmed or --contradicted, each a comma-separated list of ids");
-  historyStore().append(ws, record);
+  const top = run(["git", "rev-parse", "--show-toplevel"]).stdout;
+
+  if (!top || loadRepoConfig(top).review.record) historyStore().append(ws, record);
 
   const fixed = new Set(sets.fixed ?? []).size;
 

@@ -106,7 +106,8 @@ export function enrichReview(record: ReviewRecord, all: readonly HistoryRecord[]
     }
   }
 
-  const costs = panel.flatMap((a) => (a.costUsd === undefined ? [] : [a.costUsd]));
+  // only the reviewers matched to a subagent count: other subagents that stopped in the window are not this panel's
+  const costs = out.reviewers.flatMap((t) => (t.costUsd === undefined ? [] : [t.costUsd]));
 
   if (out.costUsd === undefined && costs.length > 0) {
     out.costUsd = costs.reduce((x, y) => x + y, 0);

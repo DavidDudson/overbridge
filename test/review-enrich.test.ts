@@ -51,7 +51,8 @@ describe("enrichReview", () => {
   test("backfills an old record: trigger from the Skill call, start and wall time from the subagents' starts", () => {
     const rec = review(1_000_000, [tally("a"), tally("b")]);
     const out = enrichReview(rec, [skill("ship-pr", 900_000), ...subs(["s1", 920_000, 990_000], ["s2", 925_000, 995_000])], PRICES);
-    expect(out).toMatchObject({ trigger: "ship-pr", startedAt: 920_000, wallMs: 80_000, costUsd: 2, derived: true });
+    expect(out).toMatchObject({ trigger: "ship-pr", startedAt: 920_000, wallMs: 80_000, derived: true });
+    expect(out.costUsd).toBeUndefined();
     expect(out.reviewers[0]?.costUsd).toBeUndefined();
   });
 
