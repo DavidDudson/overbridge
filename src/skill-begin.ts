@@ -38,6 +38,9 @@ export interface BeginOptions {
   configKeys?: readonly string[];
 }
 
+/** A step's value, or the failure result that stops the run. */
+type Guarded<T> = { value: T } | { failure: BeginResult };
+
 const failed = (step: BeginStep, error: string, done: BeginStep[], next: string): BeginResult => ({ ok: false, step, error, done, next });
 
 /** Run the steps in order; a throw from a step is that step's failure. */
@@ -46,42 +49,42 @@ export function beginSkill(deps: BeginDeps, o: BeginOptions): BeginResult {
   const phases = [...new Set(o.phases ?? [])];
   const keys = [...new Set([...DEFAULT_CONFIG_KEYS, ...(o.configKeys ?? [])])];
 
-  const guarded = <T>(step: BeginStep, next: string, fn: () => T): { v: T } | { r: BeginResult } => {
+  const guarded = <T>(step: BeginStep, next: string, fn: () => T): Guarded<T> => {
     try {
-      return { v: fn() };
+      return { value: fn() };
     } catch (e) {
-      return { r: failed(step, e instanceof Error ? e.message : String(e), done, next) };
+      return { failure: failed(step, e instanceof Error ? e.message : String(e), done, next) };
     }
   };
 
-  const pre = guarded("prereqs", "overbridge prereqs", deps.prereqs);
+  const prereqs = guarded("prereqs", "overbridge prereqs", deps.prereqs);
 
-  if ("r" in pre) return pre.r;
+  if ("failure" in prereqs) return prereqs.failure;
 
-  if (pre.v.length) return failed("prereqs", pre.v.join("; "), done, "overbridge prereqs");
+  if (prereqs.value.length) return failed("prereqs", prereqs.value.join("; "), done, "overbridge prereqs");
   done.push("prereqs");
 
   const who = guarded("whoami", "overbridge whoami", deps.workspace);
 
-  if ("r" in who) return who.r;
+  if ("failure" in who) return who.failure;
 
-  if (!who.v) return failed("whoami", "not inside a workspace", done, "overbridge whoami");
+  if (!who.value) return failed("whoami", "not inside a workspace", done, "overbridge whoami");
   done.push("whoami");
-  const workspace = who.v;
+  const workspace = who.value;
 
   const claim = guarded("claim", "overbridge status", () => deps.claims(workspace));
 
-  if ("r" in claim) return claim.r;
+  if ("failure" in claim) return claim.failure;
   done.push("claim");
 
   const ext: Record<string, string> = {};
 
   for (const phase of phases) {
-    const t = guarded("ext", `overbridge ext ${o.skill} ${phase}`, () => deps.ext(o.skill, phase));
+    const text = guarded("ext", `overbridge ext ${o.skill} ${phase}`, () => deps.ext(o.skill, phase));
 
-    if ("r" in t) return t.r;
+    if ("failure" in text) return text.failure;
 
-    if (t.v) ext[phase] = t.v;
+    if (text.value) ext[phase] = text.value;
   }
 
   done.push("ext");
@@ -89,13 +92,13 @@ export function beginSkill(deps: BeginDeps, o: BeginOptions): BeginResult {
   const config: Record<string, string | null> = {};
 
   for (const key of keys) {
-    const c = guarded("config", `overbridge config get ${key}`, () => deps.config(key));
+    const read = guarded("config", `overbridge config get ${key}`, () => deps.config(key));
 
-    if ("r" in c) return c.r;
-    config[key] = c.v ?? null;
+    if ("failure" in read) return read.failure;
+    config[key] = read.value ?? null;
   }
 
-  return { ok: true, workspace, claim: claim.v, ext, config };
+  return { ok: true, workspace, claim: claim.value, ext, config };
 }
 
 /** `--phase a,b` (or repeated) as a list of phase names. */

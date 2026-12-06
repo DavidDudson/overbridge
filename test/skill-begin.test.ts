@@ -47,6 +47,46 @@ describe("beginSkill", () => {
     expect(r).toMatchObject({ ok: false, step: "config", next: "overbridge config get project-management.name" });
   });
 
+  test.each([
+    ["prereqs", { prereqs: () => { throw new Error("x"); } }, [], "overbridge prereqs"],
+    ["whoami", { workspace: () => { throw new Error("x"); } }, ["prereqs"], "overbridge whoami"],
+    ["claim", { claims: () => { throw new Error("x"); } }, ["prereqs", "whoami"], "overbridge status"],
+  ] as const)("a throwing %s step names itself, what passed and the command to run", (step, over, done, next) => {
+    expect(beginSkill(deps(over), { skill: "s" })).toEqual({ ok: false, step, error: "x", done: [...done], next });
+  });
+
+  test("a repeated phase is read once", () => {
+    let calls = 0;
+
+    beginSkill(
+      deps({
+        ext: () => {
+          calls++;
+
+          return "";
+        },
+      }),
+      { skill: "s", phases: ["plan", "plan"] },
+    );
+    expect(calls).toBe(1);
+  });
+
+  test("a repeated config key is read once", () => {
+    const seen: string[] = [];
+
+    beginSkill(
+      deps({
+        config: (k) => {
+          seen.push(k);
+
+          return undefined;
+        },
+      }),
+      { skill: "s", configKeys: ["project-management.name", "a", "a"] },
+    );
+    expect(seen).toEqual(["project-management.name", "a"]);
+  });
+
   test("idempotent: same deps, same answer", () => {
     expect(beginSkill(deps(), { skill: "s", phases: ["a"] })).toEqual(beginSkill(deps(), { skill: "s", phases: ["a"] }));
   });

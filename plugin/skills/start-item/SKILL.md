@@ -18,7 +18,7 @@ Scope comes before the branch: if the item splits, the branch belongs to the fir
 
 ## Extensions
 
-Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run `overbridge skill begin start-item --phase read-item,plan` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, run its `next`. Where
+Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, read it from the `overbridge skill begin` call in step 1 (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
 the two conflict, the extension wins. Its phases: `read-item`, `plan`.
 
 ## Arguments
@@ -28,7 +28,7 @@ An item id (`123`, `#123`, `ENG-123`). Ask for it if missing.
 ## 1. Orient
 
 ```sh
-overbridge skill begin start-item --phase read-item,plan   # prereqs, workspace, claims, ext text, project-management.name
+overbridge skill begin start-item --phase read-item,plan   # prereqs, workspace, claims, ext text, project-management.name; ok:false means stop and say why
 overbridge config check            # the repo's overbridge.yml must validate
 ```
 
@@ -37,7 +37,7 @@ adds it in step 4. If `project-management` is unset, stop: tell the user to add 
 
 ## 2. Read the item
 
-`ext: read-item`: use `ext.read-item` from `skill begin`, if present, (what to read and record about the item).
+`ext: read-item`: use `ext.read-item` from `skill begin` if present (what to read and record about the item).
 
 ```sh
 overbridge item view <id>
@@ -82,7 +82,7 @@ If the branch already exists with commits, say so and ask whether to continue on
 
 Run `overbridge phase plan` so the sidebar shows the workspace as planning.
 
-`ext: plan`: use `ext.plan` from `skill begin`, if present, (what the plan must cover).
+`ext: plan`: use `ext.plan` from `skill begin` if present (what the plan must cover).
 
 Enter plan mode. The plan has these sections:
 

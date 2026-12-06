@@ -22,7 +22,7 @@ This skill **delegates the lifecycle** to `loop-tech-debt`, which files the item
 
 ## Extensions
 
-Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run `overbridge skill begin update-library --phase create-item,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, run its `next`. Where
+Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run `overbridge skill begin update-library --phase create-item,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
 the two conflict, the extension wins. Its phases: `create-item`, `prose`.
 
 ## Guard
@@ -95,7 +95,7 @@ Required sections (all present, even if a section is "None"):
 
 ## Phase 4: File the item and start the lifecycle
 
-`ext: create-item`: use `ext.create-item` from `skill begin`, if present, (how to file the item).
+`ext: create-item`: use `ext.create-item` from `skill begin` if present (how to file the item).
 
 Given an existing item id: update its body with the filled template, then invoke **`loop-item`** with that id and skip the rest of this phase.
 
@@ -147,7 +147,7 @@ One-line summary: library (or, for a batch, each library), from→to, the item a
 
 ## Humanizer pass
 
-`ext: prose`: use `ext.prose` from `skill begin`, if present, (passes over the text you publish).
+`ext: prose`: use `ext.prose` from `skill begin` if present (passes over the text you publish).
 
 If the `humanizer` skill is installed, run it over the item body and the PR description before publishing, and publish the result rather than your draft. This applies to edits as well as new text. After the write, read the text back (`gh issue view`, `jira issue view`, `gh pr view`) and confirm what landed matches what you sent. A write can silently drop a section.
 

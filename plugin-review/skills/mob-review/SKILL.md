@@ -14,7 +14,7 @@ Spawn every in-scope `persona-*` reviewer in parallel over one diff, then aggreg
 
 ## Extensions
 
-At each step marked `ext: <phase>`, run `overbridge skill begin mob-review --phase panel` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, run its `next`. Where the two conflict, the extension wins. Its phases: `panel`.
+At each step marked `ext: <phase>`, run `overbridge skill begin mob-review --phase panel` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where the two conflict, the extension wins. Its phases: `panel`.
 
 
 ## Stages
