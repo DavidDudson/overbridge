@@ -81,7 +81,7 @@ export function isHeavyProc(node: Pick<ProcNode, "label" | "comm">): boolean {
   return !PROTECTED.has(program) && (HEAVY_PROGRAMS.has(program) || program === "ngcc");
 }
 
-const isProtected = (node: Pick<ProcNode, "label" | "comm">) => PROTECTED.has(programOf(node.label) ?? node.comm);
+export const isProtected = (node: Pick<ProcNode, "label" | "comm">) => PROTECTED.has(programOf(node.label) ?? node.comm);
 
 /** Children before parents; a protected process (overbridge, the agent, the multiplexer) is left out, but what runs below it is still walked. */
 const subtree = (node: ProcNode): number[] => [...node.children.flatMap(subtree), ...(isProtected(node) ? [] : [node.pid])];

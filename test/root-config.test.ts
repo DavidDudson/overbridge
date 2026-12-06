@@ -8,7 +8,7 @@ import { configCheck, configGet } from "../src/commands";
 import { repoOf } from "../src/paths";
 import {
   checkClassNames,
-  defaultReclaimConfig,
+  defaultMachineConfig, defaultReclaimConfig,
   defaultReviewEnvConfig,
   defaultWatchConfig,
   getConfigValue,
@@ -151,9 +151,16 @@ describe("loadRootLayers", () => {
   });
 
   test("reclaim defaults, overrides and bad values", () => {
-    expect(loadRootLayers().reclaim).toEqual({ enabled: true, cpuPercent: 80, memoryPercent: 80, samples: 3, graceSeconds: 5 });
+    expect(loadRootLayers().reclaim).toEqual({ enabled: true, cpuPercent: 80, memoryPercent: 80, samples: 3, graceSeconds: 5, machine: defaultMachineConfig() });
     writeRoot("reclaim:\n  cpu-percent: 60\n  memory-percent: 90\n  samples: 5\n  grace-seconds: 2\n");
-    expect(loadRootLayers().reclaim).toEqual({ enabled: true, cpuPercent: 60, memoryPercent: 90, samples: 5, graceSeconds: 2 });
+    expect(loadRootLayers().reclaim).toEqual({ enabled: true, cpuPercent: 60, memoryPercent: 90, samples: 5, graceSeconds: 2, machine: defaultMachineConfig() });
+    writeRoot("reclaim:\n  machine:\n    dry-run: true\n    cpu-limit: 85\n    psi-memory: 0\n    protect: [web, nx]\n");
+    expect(loadRootLayers().reclaim.machine).toEqual({ ...defaultMachineConfig(), dryRun: true, cpuLimit: 85, psiMemory: 0, protect: ["web", "nx"] });
+    writeRoot("reclaim:\n  machine: false\n");
+    expect(loadRootLayers().reclaim.machine.enabled).toBe(false);
+    writeRoot("reclaim:\n  machine:\n    cpu-limit: 150\n    bogus: 1\n");
+    expect(() => loadRootLayers()).toThrow();
+    writeRoot("reclaim:\n  cpu-percent: 60\n  memory-percent: 90\n  samples: 5\n  grace-seconds: 2\n");
     writeRoot("reclaim: false\n");
     expect(loadRootLayers().reclaim.enabled).toBe(false);
     writeRoot("reclaim:\n  cpu-percent: 150\n");

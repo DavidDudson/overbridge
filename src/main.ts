@@ -188,11 +188,13 @@ Workspaces
   overbridge priority [apply] [--json]          each workspace's CPU priority (class, nice, Darwin background,
                                         processes still at an old nice); apply runs a pass now (the server
                                         runs one every 20 s)
-  overbridge reclaim [apply [--dry-run]] [--json]
+  overbridge reclaim [apply [--dry-run] | resume] [--json]
                                         passes in a row each workspace has been over reclaim.cpu-percent or
                                         memory-percent; apply runs a pass now, which force-stops the build and test
                                         processes of a workspace that held most of the machine (the server runs
-                                        one every 20 s) and tells its agent to use CI instead
+                                        one every 20 s) and tells its agent to use CI instead. The same pass
+                                        keeps the whole machine under reclaim.machine's limits (renice, SIGSTOP,
+                                        then kill); resume continues everything it stopped
   overbridge agent-gate                 PreToolUse hook on Claude's Agent tool: waits while agent-gate.max-running
                                         subagents run or the CPU is busy, refuses after agent-gate.wait-seconds
   overbridge usage [--json]             CPU, memory and processes per workspace, orchestration tab, session

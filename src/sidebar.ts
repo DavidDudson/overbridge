@@ -39,6 +39,7 @@ import { createFinisher, Finish } from "./finish";
 import { isResting, watchedWorkspaces } from "./watch";
 import { WATCH_STARTUP_MS, WATCH_TICK_MS, watchTurn } from "./watch-trigger";
 import { readPriorityReportCached } from "./cpu-priority";
+import { readAsleepCached } from "./pressure-state";
 import { startPriorityPass } from "./cpu-priority-run";
 import { bold, boxBottom, boxDivider, boxRow, boxTop, type Color, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, type Input, inverse, LEAVE_SCREEN, stripControl, textWidth } from "./term";
 import { beginRemoval } from "./remove";
@@ -157,6 +158,8 @@ export interface Entry {
   priorityIcon?: string;
   /** Its class rose, but processes started under the old class keep their nice until they restart. */
   priorityStuck?: boolean;
+  /** The machine-pressure loop stopped one of its build trees; it resumes when the machine is calm. */
+  asleep?: boolean;
   /** How many of its checks run and wait in the queue. */
   checks?: { running: number; waiting: number };
   /** The agent is running a command that is not a check. */
@@ -301,6 +304,8 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   if (!fault && cache.priorityIcon) card.priorityIcon = cache.priorityIcon;
 
   if (readPriorityReportCached().workspaces[ws]?.stuck) card.priorityStuck = true;
+
+  if (readAsleepCached().has(ws)) card.asleep = true;
 
   if (entry.state === "busy" && readTooling(ws)) card.tooling = true;
 
@@ -579,6 +584,7 @@ export function withFinish(e: Entry, finish: Finish | undefined): Entry {
   return e.state === "done" && finish === Finish.Stalled ? { ...judged, glyph: STALLED_GLYPH } : judged;
 }
 
+const ASLEEP_TEXT: StatusLine = { text: "asleep · machine busy", color: "yellow" };
 const PRIORITY_STUCK_TEXT: StatusLine = { text: "priority raised · restart to apply", color: "yellow" };
 const FAULT_COLOR: Color = "red";
 
@@ -595,6 +601,8 @@ function statusFor(e: Entry): StatusLine | undefined {
   if (e.idleHint && !(e.state && ATTENTION.includes(e.state))) return { text: e.idleHint, color: "cyan" };
 
   if (e.priorityStuck && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return PRIORITY_STUCK_TEXT;
+
+  if (e.asleep) return withTask(ASLEEP_TEXT, e);
 
   const lane = laneOf(e);
 

@@ -19,6 +19,7 @@ import { claimSweep } from "./sweep-trigger";
 import { PRIORITY_PASS_MS, startPriorityPass } from "./cpu-priority-run";
 import { REAP_PASS_MS, startReapPass } from "./reap";
 import { RECLAIM_PASS_MS, startReclaimPass } from "./reclaim-run";
+import { resumeAll } from "./pressure-state";
 import { startUsagePass } from "./usage-sample";
 import { USAGE_PASS_MS } from "./usage-file";
 import { type PrefetchedPrs, type PrView, readTopCache, type TopCache } from "./top";
@@ -773,6 +774,13 @@ export async function serve(): Promise<void> {
     // finish what runs, then go: the next client call starts the new version; an export cut short would leave its temporary file
     while (handler.busy() || exporter.busy) await Bun.sleep(100);
     stopWatchdog();
+    // nothing the machine-pressure loop stopped stays stopped
+    try {
+      resumeAll();
+    } catch {
+      // the watchdog sh it started resumes them in the end
+    }
+
     handler.closeStreams();
     await server.stop();
 

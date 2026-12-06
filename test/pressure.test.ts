@@ -1,0 +1,447 @@
+import { describe, expect, test } from "bun:test";
+import type { ReclaimRecord } from "../src/history";
+import { type MachineRaw, type MachineSample, parseMeminfo, parsePressure, parseProcStat, parseVmstatSwap, sampleOf } from "../src/machine-load";
+import { assess, deprioritiseTargets, planPressure, type PressureAction, pressureMessage, rankVictims, victimsOf, VictimKind } from "../src/pressure";
+import { pressurePass, type PressureDeps } from "../src/pressure-run";
+import { emptyPressureState, parsePressureState, type PressureState, readPressureState, resumeAll, writePressureState } from "../src/pressure-state";
+import { GroupKind, type ProcNode, type UsageGroup } from "../src/proc-usage";
+import { defaultMachineConfig, defaultReclaimConfig, type MachineConfig } from "../src/project-config";
+import { reclaimLines, reclaimRows } from "../src/reclaim-stats";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const cores = 8;
+const machine = { cores, memKb: 16_000_000 };
+const cfg = (over: Partial<MachineConfig> = {}): MachineConfig => ({ ...defaultMachineConfig(), ...over });
+
+const node = (pid: number, label: string, cpu: number, rssKb: number, children: ProcNode[] = [], elapsedSeconds = 100): ProcNode => ({ pid, comm: label.split(" ")[0]!, label, cpuPercent: cpu, rssKb, elapsedSeconds, children });
+
+/** claude -> bash -> overbridge check -> nx -> ngc: a check taking `cpu` cores' worth (percent of one core). */
+const checkTree = (base: number, cpu: number, rss = 2_000_000, elapsed = 100): ProcNode =>
+  node(base, "claude ws", 1, 300_000, [node(base + 1, "bash", 0, 1000, [node(base + 2, "overbridge check web -- nx run web:build", 0, 50_000, [node(base + 3, "node nx.js run web:build", cpu, rss, [node(base + 4, "node ngc.js", 0, 1000)], elapsed)])])]);
+
+const ws = (name: string, roots: ProcNode[]): UsageGroup => ({ name, kind: GroupKind.Workspace, cpuPercent: roots.reduce((n, r) => n + sum(r, "cpuPercent"), 0), rssKb: roots.reduce((n, r) => n + sum(r, "rssKb"), 0), procs: 5, roots, subagents: [] });
+const sum = (n: ProcNode, k: "cpuPercent" | "rssKb"): number => n[k] + n.children.reduce((t, c) => t + sum(c, k), 0);
+
+const sample = (over: Partial<MachineSample> = {}): MachineSample => ({ at: 1, cpuPercent: 50, memUsedPercent: 50, memAvailKb: 8_000_000, memTotalKb: 16_000_000, swapUsedPercent: 0, ...over });
+const hotCpu = sample({ cpuPercent: 97 });
+const hotMem = sample({ memUsedPercent: 94 });
+
+/** Ranks by name: "hi" is the top class, "lo" the lowest, the rest the middle. */
+const rank = (w: string) => (w.startsWith("hi") ? 0 : w.startsWith("lo") ? 2 : 1);
+
+let clock = 1_000_000;
+const plan = (s: MachineSample, groups: UsageGroup[], state: PressureState, config = cfg(), step = 20_000) => planPressure({ sample: s, groups, machine, classRank: rank, classCount: 3, config, state, now: (clock += step) });
+
+const types = (p: { actions: PressureAction[] }) => p.actions.map((a) => (a.type === "resume" ? "resume" : a.type));
+
+/** Passes until the first action, hot every time. */
+function until(s: MachineSample, groups: UsageGroup[], state = emptyPressureState(), config = cfg(), max = 12) {
+  let st = state;
+
+  for (let i = 0; i < max; i++) {
+    const p = plan(s, groups, st, config);
+    st = p.state;
+
+    if (p.actions.length) return p;
+  }
+
+  throw new Error("no action");
+}
+
+describe("machine sampling", () => {
+  test("parses /proc files", () => {
+    expect(parseProcStat("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3")).toEqual({ busy: 150, total: 1000 });
+    expect(parseProcStat("nope")).toBeUndefined();
+    expect(parseMeminfo("MemTotal:       16000000 kB\nMemAvailable:    2000000 kB\nHugePages_Total:       0")).toMatchObject({ MemTotal: 16_000_000, MemAvailable: 2_000_000 });
+    expect(parseVmstatSwap("nr_free 1\npswpin 10\npswpout 5\n")).toBe(15);
+    expect(parseVmstatSwap("nr_free 1\n")).toBeUndefined();
+    expect(parsePressure("some avg10=39.05 avg60=31.01 avg300=38.12 total=1\nfull avg10=36.20 avg60=1 avg300=1 total=2")).toEqual({ some: 39.05, full: 36.2 });
+    expect(parsePressure("garbage")).toBeUndefined();
+  });
+
+  test("CPU share and swap rate come from two reads", () => {
+    const raw = (at: number, busy: number, total: number, pages: number): MachineRaw => ({ at, cpu: { busy, total }, memTotalKb: 1000, memAvailKb: 100, swapTotalKb: 1000, swapFreeKb: 500, swapPages: pages });
+    const s = sampleOf(raw(11_000, 950, 1000, 300), raw(1_000, 100, 200, 100));
+    // 850 busy of 800 total ticks is more than every core: clamped
+    expect(s.cpuPercent).toBe(100);
+    expect(s.swapRate).toBe(20);
+    expect(s.memUsedPercent).toBe(90);
+    expect(s.swapUsedPercent).toBe(50);
+    expect(sampleOf(raw(1, 1, 1, 1), undefined).cpuPercent).toBeUndefined();
+  });
+});
+
+describe("assess", () => {
+  test("CPU over the limit, memory, swap thrash and PSI are each hot", () => {
+    expect(assess(hotCpu, cfg())).toMatchObject({ cpuHot: true, memHot: false });
+    expect(assess(hotMem, cfg())).toMatchObject({ cpuHot: false, memHot: true, critical: false });
+    expect(assess(sample({ memUsedPercent: 98 }), cfg()).critical).toBe(true);
+    expect(assess(sample({ memUsedPercent: 85, swapRate: 900 }), cfg()).memHot).toBe(true);
+    // swap traffic on a machine with plenty free is not pressure
+    expect(assess(sample({ memUsedPercent: 40, swapRate: 900 }), cfg()).memHot).toBe(false);
+    expect(assess(sample({ psi: { cpu: 0, memory: 40, memoryFull: 0, io: 0 } }), cfg()).memHot).toBe(true);
+    expect(assess(sample({ psi: { cpu: 0, memory: 40, memoryFull: 0, io: 0 } }), cfg({ psiMemory: 0 })).memHot).toBe(false);
+    expect(assess(hotCpu, cfg()).reasons[0]).toContain("97%");
+  });
+
+  test("hysteresis: just under a limit is neither hot nor calm", () => {
+    const edge = assess(sample({ cpuPercent: 85 }), cfg());
+    expect(edge).toMatchObject({ cpuHot: false, calm: false });
+    expect(assess(sample({ cpuPercent: 60 }), cfg()).calm).toBe(true);
+  });
+});
+
+describe("victims", () => {
+  test("a check's tree is one victim; the wrapper is stopped with it but never killed", () => {
+    const [v] = victimsOf(ws("web", [checkTree(10, 400)]), machine, 3);
+    expect(v).toMatchObject({ ws: "web", pid: 13, kind: VictimKind.Check, rerun: "overbridge check web -- nx run web:build" });
+    expect(v!.pids).toEqual([14, 13]);
+    expect(v!.stopPids).toEqual([12, 14, 13]);
+  });
+
+  test("the agent, small trees and shells are never victims", () => {
+    expect(victimsOf(ws("web", [node(1, "claude ws", 300, 9_000_000, [node(2, "zsh", 0, 100)])]), machine, 3)).toEqual([]);
+    expect(victimsOf(ws("web", [checkTree(10, 5, 10_000)]), machine, 3)).toEqual([]);
+  });
+
+  test("a big unknown tree and a benchmark are victims too", () => {
+    const tree = node(1, "claude ws", 1, 1, [node(2, "node dev-server.js", 300, 100), node(3, "node scripts/bench.js", 300, 100)]);
+    expect(victimsOf(ws("web", [tree]), machine, 3).map((v) => [v.pid, v.kind])).toEqual([[2, VictimKind.Other], [3, VictimKind.Check]]);
+  });
+
+  test("ranking: lowest class first, then check before build tool, then biggest, then shortest running", () => {
+    const g = [ws("mid-a", [checkTree(10, 300)]), ws("lo-b", [checkTree(20, 200)]), ws("mid-c", [checkTree(30, 500)]), ws("mid-d", [checkTree(40, 300, 2_000_000, 5)])];
+    const victims = g.flatMap((x) => victimsOf(x, machine, 3));
+    expect(rankVictims(victims, { classRank: rank, config: cfg() }, false).map((v) => v.ws)).toEqual(["lo-b", "mid-c", "mid-d", "mid-a"]);
+    // memory: bigger memory first
+    const big = [ws("mid-a", [checkTree(10, 300, 1_000_000)]), ws("mid-b", [checkTree(20, 100, 6_000_000)])].flatMap((x) => victimsOf(x, machine, 3));
+    expect(rankVictims(big, { classRank: rank, config: cfg() }, true)[0]!.ws).toBe("mid-b");
+  });
+
+  test("a check outranks a plain build tool of the same class", () => {
+    const plain = node(1, "claude ws", 1, 1, [node(2, "node nx.js run web:build", 800, 3_000_000)]);
+    const victims = [ws("mid-a", [plain]), ws("mid-b", [checkTree(10, 300)])].flatMap((x) => victimsOf(x, machine, 3));
+    expect(rankVictims(victims, { classRank: rank, config: cfg() }, false).map((v) => v.ws)).toEqual(["mid-b", "mid-a"]);
+  });
+
+  test("a top-class workspace and a protected name or program are never taken", () => {
+    const groups = [ws("hi-1", [checkTree(10, 700)]), ws("mid-a", [checkTree(20, 300)]), ws("mid-b", [checkTree(30, 300)])];
+    const p = until(hotCpu, groups, { ...emptyPressureState(), level: 1 }, cfg({ protect: ["mid-a"] }));
+    const victims = p.actions.flatMap((a) => (a.type === "resume" ? [] : [a.victim.ws]));
+    expect(victims).not.toContain("hi-1");
+    expect(victims).not.toContain("mid-a");
+    expect(rankVictims(groups.flatMap((x) => victimsOf(x, machine, 3)), { classRank: rank, config: cfg({ protect: ["nx"] }) }, false)).toEqual([]);
+  });
+});
+
+describe("the ladder", () => {
+  const groups = () => [ws("mid-a", [checkTree(10, 400)]), ws("lo-b", [checkTree(20, 200)]), ws("mid-c", [checkTree(30, 100)])];
+
+  test("a blip does nothing: it takes samples passes in a row", () => {
+    let p = plan(hotCpu, groups(), emptyPressureState());
+    expect(p.actions).toEqual([]);
+    p = plan(hotCpu, groups(), p.state);
+    expect(p.actions).toEqual([]);
+    p = plan(sample(), groups(), p.state);
+    expect(p.state.hot).toBe(0);
+    p = plan(hotCpu, groups(), p.state);
+    expect(p.actions).toEqual([]);
+  });
+
+  test("CPU: deprioritise first, then sleep, then kill, one step per cooldown", () => {
+    let p = until(hotCpu, groups());
+    expect(types(p)).toEqual(["deprioritise", "deprioritise", "deprioritise"]);
+    expect(p.actions.map((a) => (a.type === "deprioritise" ? a.victim.ws : ""))).toEqual(["lo-b", "mid-a", "mid-c"]);
+
+    // inside the cooldown nothing more happens
+    const soon = plan(hotCpu, groups(), p.state, cfg(), 20_000);
+    expect(soon.actions).toEqual([]);
+
+    p = plan(hotCpu, groups(), p.state, cfg(), 60_000);
+    expect(types(p)).toEqual(["sleep"]);
+    expect(p.actions[0]).toMatchObject({ victim: { ws: "lo-b" } });
+    expect(p.state.asleep).toHaveLength(1);
+    expect(p.state.asleep[0]!.pids).toEqual([22, 24, 23]);
+
+    p = plan(hotCpu, groups(), p.state, cfg(), 60_000);
+    expect(p.actions[0]).toMatchObject({ type: "sleep", victim: { ws: "mid-a" } });
+
+    p = plan(hotCpu, groups(), p.state, cfg(), 60_000);
+    expect(p.actions[0]).toMatchObject({ type: "sleep", victim: { ws: "mid-c" } });
+
+    // nothing left to stop that is not already stopped: with CPU the problem, killing the sleepers frees none
+    p = plan(hotCpu, groups(), p.state, cfg(), 60_000);
+    expect(p.actions).toEqual([]);
+    expect(p.state.level).toBe(2);
+  });
+
+  test("memory skips the renice, and a stopped tree that still holds memory is killed next", () => {
+    const mem = () => [ws("mid-a", [checkTree(10, 100, 5_000_000)]), ws("lo-b", [checkTree(20, 100, 1_000_000)])];
+    let p = until(hotMem, mem());
+    expect(p.actions[0]).toMatchObject({ type: "sleep", victim: { ws: "lo-b" } });
+    p = plan(hotMem, mem(), p.state, cfg(), 60_000);
+    expect(p.actions[0]).toMatchObject({ type: "sleep", victim: { ws: "mid-a" } });
+    p = plan(hotMem, mem(), p.state, cfg(), 60_000);
+    // both are stopped and still hold their memory; the lowest class goes first, and is no longer asleep
+    expect(p.actions[0]).toMatchObject({ type: "kill", victim: { ws: "lo-b" }, wasAsleep: true });
+    expect(p.state.asleep.map((s) => s.ws)).toEqual(["mid-a"]);
+  });
+
+  test("critical memory kills at once, the biggest of the lowest class", () => {
+    const p = until(sample({ memUsedPercent: 99 }), [ws("mid-a", [checkTree(10, 100, 5_000_000)]), ws("lo-b", [checkTree(20, 100, 1_000_000)])]);
+    expect(types(p)).toEqual(["kill"]);
+    expect(p.actions[0]).toMatchObject({ victim: { ws: "lo-b" }, wasAsleep: false });
+  });
+
+  test("nothing is done to a machine with no victim big enough", () => {
+    const p = plan(hotCpu, [ws("mid-a", [checkTree(10, 5, 1000)])], { ...emptyPressureState(), hot: 5 });
+    expect(p.actions).toEqual([]);
+  });
+
+  test("orchestration tabs, the session and the server are not victims", () => {
+    const g: UsageGroup = { ...ws("@root", [checkTree(10, 700)]), kind: GroupKind.Orchestration };
+    const s: UsageGroup = { ...ws("server", [checkTree(20, 700)]), kind: GroupKind.Server };
+    expect(plan(hotCpu, [g, s], { ...emptyPressureState(), hot: 5 }).actions).toEqual([]);
+    expect(deprioritiseTargets({ groups: [g, s], machine, classRank: rank, classCount: 3, config: cfg() }, [], false)).toEqual([]);
+  });
+});
+
+describe("hysteresis, cooldown and resume", () => {
+  const groups = () => [ws("lo-b", [checkTree(20, 400)])];
+  const slept = (): PressureState => ({ ...emptyPressureState(), level: 2, actedAt: clock, asleep: [{ ws: "lo-b", pids: [22, 24, 23], label: "node nx.js", since: clock }, { ws: "mid-c", pids: [32], label: "node tsc.js", since: clock + 1 }] });
+
+  test("calm gives back one sleeper per clear-samples passes, oldest first, so the load returns in steps", () => {
+    let st = slept();
+    const resumed: string[] = [];
+    const done: number[] = [];
+
+    for (let i = 1; i <= 12; i++) {
+      const p = plan(sample(), groups(), st);
+      st = p.state;
+      p.actions.forEach((a) => a.type === "resume" && (resumed.push(a.sleeper.ws), done.push(i)));
+    }
+
+    expect(resumed).toEqual(["lo-b", "mid-c"]);
+    expect(done).toEqual([4, 8]);
+    expect(st.level).toBe(0);
+  });
+
+  test("a pass in the in-between band neither resumes nor escalates, and keeps the calm count", () => {
+    const st = { ...slept(), clear: 3 };
+    const p = plan(sample({ cpuPercent: 85 }), groups(), st);
+    expect(p.actions).toEqual([]);
+    expect(p.state.clear).toBe(3);
+    expect(p.state.asleep).toHaveLength(2);
+  });
+
+  test("a hot pass resets the calm count, so a flapping load never resumes", () => {
+    let st = { ...slept(), clear: 3 };
+    st = plan(hotCpu, groups(), st).state;
+    expect(st.clear).toBe(0);
+    expect(plan(sample(), groups(), st).actions).toEqual([]);
+  });
+
+  test("nothing sleeps past sleep-max-seconds, even while the machine stays hot", () => {
+    const st: PressureState = { ...emptyPressureState(), hot: 1, asleep: [{ ws: "lo-b", pids: [1], label: "x", since: clock }] };
+    const p = plan(hotCpu, groups(), st, cfg({ sleepMaxSeconds: 100 }), 100_000);
+    expect(p.actions.map((a) => (a.type === "resume" ? a.why : a.type))).toContain("expired");
+    expect(p.state.asleep).toEqual([]);
+  });
+});
+
+describe("what the agent is told", () => {
+  const [v] = victimsOf(ws("web", [checkTree(10, 400)]), machine, 3);
+  const note = { machine: "CPU 97%, memory 60% used", reasons: ["CPU 97% of all cores (limit 90%)"], sleepMaxSeconds: 600 };
+
+  test("a killed check: numbers, the command, CI first, the exact rerun", () => {
+    const m = pressureMessage({ type: "kill", victim: v!, wasAsleep: false }, note);
+    expect(m).toContain("killed");
+    expect(m).toContain("CPU 97%");
+    expect(m).toContain("node nx.js run web:build");
+    expect(m).toContain("overbridge pr-checks");
+    expect(m).toContain("AskUserQuestion");
+    expect(m).toContain("overbridge check web -- nx run web:build");
+    expect(m).toContain("Do not rerun it locally");
+  });
+
+  test("a sleeping check: it resumes by itself, with the cap", () => {
+    const m = pressureMessage({ type: "sleep", victim: v! }, note);
+    expect(m).toContain("resumes by itself");
+    expect(m).toContain("600s");
+  });
+
+  test("another process is flagged to the user with its command and size", () => {
+    const other = victimsOf(ws("web", [node(1, "claude ws", 1, 1, [node(2, "node dev-server.js", 300, 4_000_000)])]), machine, 3)[0]!;
+    const m = pressureMessage({ type: "kill", victim: other, wasAsleep: false }, note);
+    expect(m).toContain("tell the user with AskUserQuestion");
+    expect(m).toContain("dev-server.js");
+    expect(m).toContain("% memory");
+  });
+});
+
+describe("pressurePass", () => {
+  function harness(over: Partial<PressureDeps> = {}, groups: () => UsageGroup[] = () => [ws("lo-b", [checkTree(20, 600)])], config: () => ReturnType<typeof defaultReclaimConfig> = () => ({ ...defaultReclaimConfig(), machine: cfg({ samples: 1, cooldownSeconds: 1 }) })) {
+    const signals: [number, string][] = [];
+    const told: [string, string][] = [];
+    const records: [string, ReclaimRecord][] = [];
+    const logs: string[] = [];
+    const reniced: number[][] = [];
+    const watchdogs: number[][] = [];
+    const alive = new Set<number>();
+    let state = emptyPressureState();
+    let now = 5_000_000;
+    let cpu = 97;
+    let busy = 0;
+    let total = 0;
+
+    const deps: PressureDeps = {
+      config,
+      raw: () => {
+        busy += cpu;
+        total += 100;
+
+        return { at: now, cpu: { busy, total }, memTotalKb: 16_000_000, memAvailKb: 8_000_000, swapTotalKb: 0, swapFreeKb: 0 };
+      },
+      sample: () => ({ at: now, groups: groups(), cpuSeconds: {} }),
+      machine: () => machine,
+      classes: () => ({ rank, count: 3 }),
+      readState: () => state,
+      writeState: (s) => {
+        state = s;
+      },
+      kill: (pid, signal) => signals.push([pid, signal]),
+      alive: (pid) => alive.has(pid),
+      sleep: async () => {},
+      renice: (_nice, pids) => reniced.push(pids),
+      watchdog: (pids) => watchdogs.push(pids),
+      record: (w, r) => records.push([w, r]),
+      tell: (w, t) => (told.push([w, t]), true),
+      log: (l) => logs.push(l),
+      now: () => now,
+      ...over,
+    };
+
+    return { deps, signals, told, records, logs, reniced, watchdogs, alive, state: () => state, setState: (s: PressureState) => (state = s), tick: (ms = 60_000) => (now += ms), setCpu: (n: number) => (cpu = n) };
+  }
+
+  test("walks the ladder over passes: renice, SIGSTOP with a watchdog, then resume on calm; every step recorded and the agent told", async () => {
+    const h = harness();
+    await pressurePass(h.deps);
+    h.tick();
+    // first pass has no earlier read: CPU unknown, so nothing is hot yet
+    expect(h.records).toEqual([]);
+    await pressurePass(h.deps);
+    expect(h.reniced).toEqual([[24, 23]]);
+    expect(h.records.map(([, r]) => r.action)).toEqual(["deprioritise"]);
+    h.tick();
+    await pressurePass(h.deps);
+    expect(h.signals.filter(([, s]) => s === "SIGSTOP").map(([p]) => p)).toEqual([23, 24, 22]);
+    expect(h.watchdogs).toEqual([[22, 24, 23]]);
+    expect(h.state().asleep).toHaveLength(1);
+    expect(h.told).toHaveLength(1);
+    expect(h.told[0]![1]).toContain("resumes by itself");
+    expect(h.records.at(-1)![1]).toMatchObject({ action: "sleep", told: true, reason: "cpu", command: "node nx.js run web:build" });
+
+    // calm: resume after clear-samples
+    h.setCpu(10);
+    h.alive.add(22);
+
+    for (let i = 0; i < 5; i++) {
+      h.tick(20_000);
+      await pressurePass(h.deps);
+    }
+
+    expect(h.signals.filter(([, s]) => s === "SIGCONT").map(([p]) => p).sort()).toEqual([22, 23, 24]);
+    expect(h.records.at(-1)![1]).toMatchObject({ action: "resume" });
+    expect(h.records.at(-1)![1].sleptMs).toBeGreaterThan(0);
+    expect(h.state().asleep).toEqual([]);
+  });
+
+  test("a kill continues the tree first, TERMs it, KILLs what survives, and tells the agent", async () => {
+    const h = harness({}, () => [ws("lo-b", [checkTree(20, 600)])], () => ({ ...defaultReclaimConfig(), machine: cfg({ samples: 1, cooldownSeconds: 1, memoryCritical: 90 }) }));
+    h.deps.raw = () => ({ at: 5_000_001, cpu: { busy: 1, total: 100 }, memTotalKb: 16_000_000, memAvailKb: 100_000, swapTotalKb: 0, swapFreeKb: 0 });
+    h.alive.add(23);
+    await pressurePass(h.deps);
+    expect(h.signals.map(([p, s]) => `${p}:${s}`)).toEqual(["24:SIGCONT", "23:SIGCONT", "24:SIGTERM", "23:SIGTERM", "23:SIGKILL"]);
+    expect(h.records[0]![1]).toMatchObject({ action: "kill", reason: "memory" });
+    expect(h.told[0]![1]).toContain("killed");
+  });
+
+  test("dry run logs what it would do and changes nothing", async () => {
+    const h = harness({}, undefined, () => ({ ...defaultReclaimConfig(), machine: cfg({ samples: 1, cooldownSeconds: 1, dryRun: true }) }));
+    await pressurePass(h.deps);
+    h.tick();
+    await pressurePass(h.deps);
+    expect(h.logs.join("\n")).toContain("dry run: would deprioritise lo-b");
+    expect(h.signals).toEqual([]);
+    expect(h.reniced).toEqual([]);
+    expect(h.records).toEqual([]);
+    expect(h.told).toEqual([]);
+    expect(h.state().asleep).toEqual([]);
+  });
+
+  test("turning the loop off, or on dry run, continues whatever was asleep", async () => {
+    const h = harness({}, undefined, () => ({ ...defaultReclaimConfig(), machine: cfg({ enabled: false }) }));
+    h.setState({ ...emptyPressureState(), asleep: [{ ws: "lo-b", pids: [5, 6], label: "x", since: 1 }] });
+    expect(await pressurePass(h.deps)).toBeUndefined();
+    expect(h.signals).toEqual([[5, "SIGCONT"], [6, "SIGCONT"]]);
+    expect(h.state().asleep).toEqual([]);
+
+    const d = harness({}, undefined, () => ({ ...defaultReclaimConfig(), machine: cfg({ dryRun: true }) }));
+    d.setState({ ...emptyPressureState(), asleep: [{ ws: "lo-b", pids: [7], label: "x", since: 1 }] });
+    await pressurePass(d.deps);
+    expect(d.signals).toEqual([[7, "SIGCONT"]]);
+  });
+
+  test("a sleeper whose processes all exited is forgotten, not resumed", async () => {
+    const h = harness();
+    h.setState({ ...emptyPressureState(), asleep: [{ ws: "lo-b", pids: [5], label: "x", since: 1 }] });
+    await pressurePass(h.deps);
+    expect(h.state().asleep).toEqual([]);
+    expect(h.signals).toEqual([]);
+  });
+
+  test("an unreadable process list changes nothing", async () => {
+    const h = harness({ sample: () => undefined });
+    expect(await pressurePass(h.deps)).toBeUndefined();
+    expect(h.signals).toEqual([]);
+  });
+});
+
+describe("state file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pressure-"));
+  const file = join(dir, "pressure.json");
+
+  test("round-trips, and a bad file is an empty state", () => {
+    const state: PressureState = { ...emptyPressureState(), level: 2, asleep: [{ ws: "a", pids: [1, 2], label: "x", since: 5 }], deprioritised: ["b"] };
+    writePressureState(state, file);
+    expect(readPressureState(file)).toMatchObject({ level: 2, asleep: [{ ws: "a", pids: [1, 2] }], deprioritised: ["b"] });
+    expect(readPressureState(join(dir, "missing.json"))).toEqual(emptyPressureState());
+    expect(parsePressureState("nope")).toEqual(emptyPressureState());
+  });
+
+  test("resumeAll (the server's exit) continues every sleeper and clears the file", () => {
+    writePressureState({ ...emptyPressureState(), asleep: [{ ws: "a", pids: [1, 2], label: "x", since: 5 }, { ws: "b", pids: [3], label: "y", since: 6 }] }, file);
+    const sent: [number, string][] = [];
+    expect(resumeAll(file, (pid, s) => sent.push([pid, s]))).toEqual(["a", "b"]);
+    expect(sent).toEqual([[1, "SIGCONT"], [2, "SIGCONT"], [3, "SIGCONT"]]);
+    expect(readPressureState(file).asleep).toEqual([]);
+  });
+
+  test("resumeAll survives a process that is gone", () => {
+    writePressureState({ ...emptyPressureState(), asleep: [{ ws: "a", pids: [1, 2], label: "x", since: 5 }] }, file);
+    expect(resumeAll(file, () => { throw new Error("ESRCH"); })).toEqual(["a"]);
+  });
+});
+
+describe("@perf rows", () => {
+  const rec = (at: number, over: Partial<ReclaimRecord>): ReclaimRecord => ({ kind: "reclaim", at, reason: "cpu", cpuPercent: 95, memPercent: 40, procs: 3, killed: ["nx"], told: true, ...over });
+
+  test("sleeps, renices and sleep time show beside kills", () => {
+    const rows = reclaimRows([{ ws: "web", records: [rec(1, {}), rec(2, { action: "sleep" }), rec(3, { action: "resume", sleptMs: 180_000 }), rec(4, { action: "deprioritise" })] }]);
+    expect(rows[0]).toMatchObject({ count: 1, slept: 1, reniced: 1, sleptMs: 180_000 });
+    expect(reclaimLines(rows)[0]).toContain("1 asleep 3m, 1 reniced");
+  });
+});

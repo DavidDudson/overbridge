@@ -348,6 +348,15 @@ export interface ReclaimRecord {
   killed: string[];
   /** Whether the agent was told. */
   told: boolean;
+  /**
+   * What the machine-level loop did (`src/pressure-run.ts`); unset is a per-workspace kill. `deprioritise` reniced a build tree,
+   * `sleep` stopped it with SIGSTOP, `resume` continued it, `kill` ended it.
+   */
+  action?: "kill" | "sleep" | "resume" | "deprioritise";
+  /** The full command line of the tree acted on. */
+  command?: string;
+  /** For `resume`: how long it was stopped, in ms. */
+  sleptMs?: number;
 }
 
 export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | StageRecord | ReclaimRecord;
