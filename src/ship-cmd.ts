@@ -53,11 +53,13 @@ export async function fleetCommand(args: string[]): Promise<number> {
   const [word, list, ...extra] = parsed.positionals;
 
   if (word === "send") {
-    const text = (i < 0 ? extra : [...extra, ...args.slice(i + 1)]).join(" ");
+    // before `--` every word is a workspace name; with no `--` the first word is the list and the rest is the text
+    const names = i < 0 ? list : [list, ...extra].join(",");
+    const text = i < 0 ? extra.join(" ") : args.slice(i + 1).join(" ");
 
-    if (!list || !text || parsed.values.state !== undefined) throw new OverbridgeError(FLEET_USAGE);
+    if (!names || !text || parsed.values.state !== undefined) throw new OverbridgeError(FLEET_USAGE);
     const { fleetSendRun } = await import("./fleet-run");
-    const result = fleetSendRun(list, text);
+    const result = fleetSendRun(names, text);
     console.log(JSON.stringify(result));
 
     return result.sent > 0 ? 0 : 1;
