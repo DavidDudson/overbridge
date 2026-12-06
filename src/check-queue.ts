@@ -76,7 +76,7 @@ const LOAD_SETTLE_MS = 60_000;
 const MAX_SAMPLE_MS = 15_000;
 const DEFAULT_KILL_GRACE_MS = 10_000;
 
-/** Overrides the KILL grace; a test sets it so a TERM-ignoring run does not wait the full ${DEFAULT_KILL_GRACE_MS} ms. */
+/** Env override for the KILL grace, so a test need not wait the default. Set it for the owner and for `stopChecksFor` alike. */
 export const KILL_GRACE_ENV = "OVERBRIDGE_CHECK_KILL_GRACE_MS";
 
 /** How long `killGroup` waits after TERM before KILL: the env's positive integer, else the 10 s default. */
