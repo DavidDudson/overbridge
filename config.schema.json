@@ -121,6 +121,21 @@
         "include-teams": { "description": "Also open one for a request made of one of your teams. Default: false (only requests naming you).", "type": "boolean" }
       }
     },
+    "request": {
+      "description": "The request channel: what a workspace agent may ask you to run with overbridge request, and the limits on asking. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allow": { "description": "Exact argv lists that run with no click, only on a turn with no outside text and never past the hard deny list (shells, interpreters, sudo, recursive rm, force push, credential and config paths). An entry the deny list refuses is a config error. Default: none.", "type": "array", "items": { "type": "array", "minItems": 1, "items": { "type": "string" } } },
+        "env": { "description": "Environment variable names let through the scrubbed environment a request runs in (for example SSH_AUTH_SOCK). Default: none.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "max-pending": { "description": "Pending requests per workspace. Default: 3.", "type": "integer", "minimum": 1, "maximum": 10 },
+        "expiry-seconds": { "description": "Seconds before an undecided request expires. Default: 600.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "timeout-seconds": { "description": "Seconds a requested command may run before its process group is killed. Default: 120.", "type": "integer", "minimum": 1, "maximum": 900 },
+        "max-per-hour": { "description": "Requests per workspace per hour. Default: 20.", "type": "integer", "minimum": 1, "maximum": 200 },
+        "output-bytes": { "description": "Bytes of a command's output kept and returned to the agent. Default: 65536.", "type": "integer", "minimum": 1, "maximum": 1048576 },
+        "grant-hours": { "description": "Hours an approve-for-this-workspace grant lasts. Default: 12.", "type": "integer", "minimum": 1, "maximum": 168 }
+      }
+    },
     "reap": {
       "description": "Whether `overbridge reap` (every minute from the server, and from `overbridge up`) ends stray sessions and kills the processes of workspaces with no state entry and no folder. false stops it; `overbridge reap --dry-run` still reports. Default: true. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "boolean"

@@ -491,3 +491,19 @@ describe("relaunch", () => {
     expect(check(bash("overbridge relaunch ws1 -- --permission-mode bypassPermissions"), ctx)).toContain("--env and agent arguments are for the user");
   });
 });
+
+describe("requests", () => {
+  test.each(["overbridge request approve abc123", "overbridge request deny abc123", "overbridge request ls", "overbridge request show abc123", "overbridge request revoke ws1", "overbridge request grants", "ws request approve abc123", "bash -c 'overbridge request approve abc123'", "cd x && overbridge  request   approve abc123"])("blocks the user's side: %s", (cmd) => {
+    expect(check(bash(cmd), ctx)).toContain("are the user's");
+  });
+
+  test.each(["overbridge request --why 'clear a lock' -- git status", "overbridge request git status --why x", "overbridge request status abc123", "overbridge request wait abc123 --wait 60", "git commit -m 'overbridge request approve'"])("allows asking and following up: %s", (cmd) => {
+    expect(check(bash(cmd), ctx)).toBeUndefined();
+  });
+
+  test("the request store is another folder under the root, so it stays out of reach", () => {
+    expect(check(bash("cat /w/.overbridge/requests/x.json"), ctx)).toContain("outside workspace");
+    expect(check(tool("Read", { file_path: "/w/.overbridge/requests/x.json" }), ctx)).toContain("outside workspace");
+    expect(check(tool("Write", { file_path: "/w/.overbridge/requests/x.json" }), ctx)).toContain("outside workspace");
+  });
+});

@@ -179,6 +179,23 @@ describe("overbridge hook", () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  test("a turn's origin is recorded for requests: a typed prompt is clean, a watch task and a GitHub read taint it", () => {
+    const origin = () => JSON.parse(readFileSync(join(meta, "agent", "w1.origin.json"), "utf8"));
+
+    hook(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt: "fix it", session_id: "s1" }), "w1");
+    expect(origin()).toMatchObject({ taint: [], session: "s1" });
+    const turn = origin().turn;
+
+    hook(JSON.stringify({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "gh issue view 5" } }), "w1");
+    expect(origin().turn).toBe(turn);
+    expect(origin().taint).toHaveLength(1);
+    hook(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt: "overbridge watch: CI failed" }), "w1");
+    expect(origin().turn).not.toBe(turn);
+    expect(origin().taint[0]).toContain("watch");
+    hook(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt: "thanks" }), "w1");
+    expect(origin().taint).toEqual([]);
+  });
+
   const agyHook = (payload: JsonObject) => {
     const p = Bun.spawnSync({
       cmd: [process.execPath, CLI, "hook", "--agy"],

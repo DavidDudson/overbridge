@@ -6,6 +6,7 @@ import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { NATIVE_MODES, type NativeMode } from "./native-tools";
 import { repoOf, root, worktreePath } from "./paths";
+import { programVerdict } from "./request-policy";
 import type { ModelPrice, PriceTable } from "./prices";
 import { loadRepos } from "./config";
 import { slugFromUrl, WORKLIST_SCOPES, type WorklistScope } from "./pm/board-github";
@@ -1113,7 +1114,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env", "reclaim", "gh-bulk", "native-tools"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1287,6 +1288,69 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
     nudgeCooldownMinutes: p.positiveInt(raw, "nudge-cooldown-minutes", "watch") ?? DEFAULT_NUDGE_COOLDOWN_MINUTES,
     nudgeMax: p.positiveInt(raw, "nudge-max", "watch") ?? DEFAULT_NUDGE_MAX,
     nudgeThaw: raw["nudge-thaw"] === true,
+  };
+}
+
+const REQUEST_KEYS = ["allow", "env", "max-pending", "expiry-seconds", "timeout-seconds", "max-per-hour", "output-bytes", "grant-hours"];
+
+/** The request channel (`request`, root-only): what an agent may ask the user to run, and the limits on asking. */
+export interface RequestConfig {
+  /** Exact argv lists that run with no click (never when the turn is tainted, and never past the hard deny list). */
+  allow: string[][];
+  /** Variable names let through the scrubbed environment of a request. */
+  env: string[];
+  /** Pending requests per workspace. */
+  maxPending: number;
+  /** Seconds before an undecided request expires. */
+  expirySeconds: number;
+  /** Seconds a request's command may run. */
+  timeoutSeconds: number;
+  /** Requests per workspace per hour. */
+  maxPerHour: number;
+  /** Bytes of output kept. */
+  outputBytes: number;
+  /** Hours a workspace grant lasts. */
+  grantHours: number;
+}
+
+export const defaultRequestConfig = (): RequestConfig => ({ allow: [], env: [], maxPending: 3, expirySeconds: 600, timeoutSeconds: 120, maxPerHour: 20, outputBytes: 65_536, grantHours: 12 });
+
+function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
+  const config = defaultRequestConfig();
+
+  if (raw === undefined || raw === null) return config;
+
+  if (!isRecord(raw)) {
+    p.add("request", `expected a mapping with ${REQUEST_KEYS.join(", ")}`);
+
+    return config;
+  }
+
+  p.unknownKeys(raw, REQUEST_KEYS, "request");
+  const allow: string[][] = [];
+
+  if (raw.allow !== undefined && raw.allow !== null) {
+    if (!Array.isArray(raw.allow)) p.add("request.allow", "expected a list of argv lists");
+    else {
+      raw.allow.forEach((entry, i) => {
+        if (!Array.isArray(entry) || !entry.every(isString)) return p.add(`request.allow[${i}]`, "expected a list of strings: the exact argv");
+        const verdict = programVerdict(entry);
+
+        if (verdict.kind !== "ok") return p.add(`request.allow[${i}]`, `can never be requested: ${verdict.reason}`);
+        allow.push(entry);
+      });
+    }
+  }
+
+  return {
+    allow,
+    env: p.stringList(raw, "env", "request") ?? [],
+    maxPending: p.positiveInt(raw, "max-pending", "request", 10) ?? config.maxPending,
+    expirySeconds: p.positiveInt(raw, "expiry-seconds", "request", 3600) ?? config.expirySeconds,
+    timeoutSeconds: p.positiveInt(raw, "timeout-seconds", "request", 900) ?? config.timeoutSeconds,
+    maxPerHour: p.positiveInt(raw, "max-per-hour", "request", 200) ?? config.maxPerHour,
+    outputBytes: p.positiveInt(raw, "output-bytes", "request", 1_048_576) ?? config.outputBytes,
+    grantHours: p.positiveInt(raw, "grant-hours", "request", 168) ?? config.grantHours,
   };
 }
 
@@ -1520,6 +1584,7 @@ export interface RootLayers {
   ghBulk: GhBulkConfig;
   /** The root `native-tools`: whether `overbridge` through Bash is refused in favour of the tool server's tools. */
   nativeTools: NativeToolsConfig;
+  request: RequestConfig;
 }
 
 const NATIVE_TOOLS_KEYS = ["mode", "allow"];
@@ -1743,7 +1808,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1815,6 +1880,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   layers.reviewEnv = parseReviewEnv(p, raw["review-env"]);
   layers.reclaim = parseReclaim(p, raw.reclaim);
   layers.ghBulk = parseGhBulk(p, raw["gh-bulk"]);
+  layers.request = parseRequest(p, raw.request);
 
   if (raw.perf !== undefined && raw.perf !== null) {
     if (!isRecord(raw.perf)) p.add("perf", `expected a mapping with ${PERF_KEYS.join(", ")}`);

@@ -74,6 +74,10 @@ Read `items.md` before starting a different item, re-binding a task workspace, o
 
 Read `restart.md` when the user asks to restart with other settings or to switch model.
 
+## A command the guard blocks
+
+Read `requests.md` before asking the user to run a command you may not run yourself, or when a guard block says to ask with `overbridge request`.
+
 ## Branch naming
 
 New branches: short kebab-case with a type prefix, e.g. `feat/tmux-layout`,

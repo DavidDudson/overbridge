@@ -885,6 +885,10 @@ watch:                # watching finished workspaces' PRs (see How a workspace f
   nudge-cooldown-minutes: 30   # the same need-set is not sent again before this
   nudge-max: 3                 # sends of one need-set before the PR is flagged in @prs instead
   nudge-thaw: false            # thaw an iceboxed workspace whose PR has needs
+request:              # what an agent may ask you to run (see Requests)
+  allow:                       # exact argv lists that run with no click, on a turn with no outside text
+    - [nh, os, test, .]
+  env: [SSH_AUTH_SOCK]         # variables let through the scrubbed environment of a request
 repos:                # over one repo's overbridge.yml, by its name in repos.toml
   app:
     commands:
@@ -1035,6 +1039,72 @@ guard:
 
 If the root `config.yml` can't be read, the guard blocks every tool call until it is fixed, as it does for any
 internal error.
+
+### Requests
+
+A workspace agent cannot run some commands (the guard blocks them), and has no way to ask for one. `overbridge request`
+is that way: the agent stores one command, you decide, and the result comes back to it. No model decides anything.
+
+```sh
+overbridge request --why "clear the stale index.lock" -- rm .bare/app.git/index.lock   # the agent; waits for you
+overbridge request git status --why "..."                                              # same, flags last
+overbridge request wait <id>                                                           # keep waiting for one
+```
+
+The agent's exit status is the command's own, or 75 (still pending), 76 (expired), 77 (refused or denied). You answer in a
+terminal outside Claude, or from the `@requests` tab:
+
+```sh
+overbridge request ls [--all]                 # pending requests
+overbridge request show <id>                  # the whole request, as you will be asked about it
+overbridge request approve <id> [--workspace] # reads the request back, asks y/N, then runs it
+overbridge request deny <id>
+overbridge request grants | revoke <workspace>
+```
+
+**What is stored.** `<meta>/requests/<id>.json` (0600): the argv as a list, the folder, the workspace, the session and turn,
+the agent's reason, whether the turn is tainted, the expiry, and a digest over what an approval authorises. A request whose
+file no longer matches its digest is not read.
+
+**What runs.** The argv, with no shell, so `$(...)`, `;`, `|` and quotes are plain text. The environment holds a few
+identity variables (`HOME`, `USER`, `LANG`, `TZ`), a `PATH` without workspace folders, `TMPDIR` set to the workspace's scratch folder,
+what `request.env` names, and git settings that turn off hooks, `fsmonitor`, pagers and a repository's own `sshCommand`. Nothing
+else from your shell reaches it. The folder must be inside the requesting workspace after symlinks resolve. The process runs in its own
+group with a timeout (`request.timeout-seconds`, default 120, killed with its group) and output is capped (`request.output-bytes`,
+default 64 KiB), stripped of terminal escapes, and redacted for tokens, keys and `secret=` values before the agent sees it.
+Approval runs it in your process, not the agent's, and judges it again then: a deny list that changed, a folder swapped for a
+symlink, a workspace that went away, or a file changed after you read it (the digest you were shown no longer matches) refuse it.
+
+**What can never be requested** (the hard deny list in `src/request-policy.ts`; `request.allow` cannot override it, and a root
+config that lists one is rejected):
+
+- shells and interpreters (`bash`, `python`, `node`, `perl`, `awk`, `sed`, editors, pagers), and wrappers that launch another program
+  (`env`, `xargs`, `timeout`, `nohup`, `direnv`), because the approval cannot show what they run;
+- task and build runners (`make`, `just`, `npm`, `cargo`, `nx`): use `overbridge check`;
+- `sudo`, `doas`, `su`, `pkexec` anywhere in the argv: stored and shown so you can run it yourself, never run;
+- recursive `rm`, `chmod` and `chown`, `find -exec`/`-delete`, `dd`, `mkfs`, `kill`, `crontab`, `ssh`, `rsync`, `nc`, containers, `gpg`, `op`;
+- `git` with `-c`, `-C`, `--git-dir`, a force, delete, mirror or prune push, `rebase -x`, any program-running option, and any subcommand
+  outside a short list (so no aliases, `config`, `clean`, `worktree`, `checkout`); `gh auth`, `secret`, `alias`, `extension`, `repo delete`; `nix run`/`shell`/`develop`/`eval`;
+- any argument naming `~/.ssh`, `~/.claude`, `~/.aws`, `~/.config/gh`, key and `.env` files, `config.yml`, `overbridge.yml`, `repos.toml`, the meta
+  folder, `.git/config`, `.git/hooks`, another workspace, or a `.claude`/`.agents` folder;
+- a program inside the workspaces (an agent wrote it) or a relative program path.
+
+**Taint.** A turn is tainted when it began with a task the watch typed, began with a message from another session, or has
+read GitHub, the web or an MCP tool (`gh pr view`, `gh issue view`, `gh api`, `curl`, `WebFetch`). A tainted request is
+shown as such, can be approved once only (never `--workspace`), and never runs from `request.allow` or a grant. A turn with
+no hook record counts as tainted. Taint is a flag for you, not a boundary: a repository file can carry an injection that no
+hook sees, so read the argv, which is shown one element a line with every non-ASCII character escaped.
+
+**Limits.** A request expires after 10 minutes (`request.expiry-seconds`, at most 3600). A workspace may hold 3 pending requests
+(`request.max-pending`) and make 20 an hour (`request.max-per-hour`). An argv you denied is refused for an hour, from every
+workspace. Finished requests are removed after a day. `approve --workspace` grants the same argv in the same folder to that
+workspace for 12 hours (`request.grant-hours`) while no outside text is in play. Every step is a line in `<meta>/requests/audit.jsonl`.
+
+**Trust model.** The agent cannot approve, deny, list or edit requests: `overbridge request approve` and the rest refuse under
+Claude or agy (an environment variable and an ancestor process the agent cannot clear, the same test as `mods` and `review post`),
+the guard blocks the commands, and the store is under the root, outside every workspace. Like the rest of the guard this is a
+fence against a mistaken or injected agent, not a sandbox against one that sets out to escape it: the user is the one gate
+that holds. The `request` block is root-only: a repo's `overbridge.yml` cannot have one.
 
 ### Extension keys
 
