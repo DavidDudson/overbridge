@@ -312,6 +312,38 @@ export interface SeverityCounts {
   future: number;
 }
 
+/** What started a mob-review panel. */
+export const REVIEW_TRIGGERS = ["ship-pr", "review-pr", "manual"] as const;
+
+export type ReviewTrigger = (typeof REVIEW_TRIGGERS)[number];
+
+/** How a panel or one of its reviewers ended. `skipped`: its guard or its own `inScope:false` left it out; `mark-reused`: the tree was already marked reviewed, so no panel ran. */
+export const REVIEW_STATUSES = ["ok", "failed", "timed-out", "skipped", "mark-reused"] as const;
+
+export type ReviewRunStatus = (typeof REVIEW_STATUSES)[number];
+
+/**
+ * What became of a finding. `open` is what the aggregate kept; `duplicate`, `copilot-duplicate` and `style-dropped` are the aggregate's own
+ * drops; `fixed` and `skipped` are what the apply step did with it; `confirmed` and `contradicted` are what CI or a human review later said.
+ */
+export const FINDING_OUTCOMES = ["open", "fixed", "skipped", "duplicate", "copilot-duplicate", "style-dropped", "confirmed", "contradicted"] as const;
+
+export type FindingOutcome = (typeof FINDING_OUTCOMES)[number];
+
+/** One finding as history keeps it: where it is and the one-line summary already in the report, never the diff, the detail or the fix. */
+export interface FindingRecord {
+  /** Stable for this reviewer, file, line and severity: what a later outcome names. */
+  id: string;
+  /** A `Severity` of `src/review-aggregate.ts`. */
+  severity: string;
+  category: string;
+  file: string;
+  line: number;
+  /** The report's summary line, redacted and cut (`redactSummary`). */
+  summary: string;
+  outcome: FindingOutcome;
+}
+
 /** What one reviewer of a mob-review panel reported (`found`) and what survived the aggregate's filters (`kept`). */
 export interface ReviewerTally {
   /** The persona's name without `persona-`; `code-review` for the built-in review. */
@@ -319,6 +351,21 @@ export interface ReviewerTally {
   inScope: boolean;
   found: SeverityCounts;
   kept: SeverityCounts;
+  /** Absent on records from before it was kept: the reviewer returned a result. */
+  status?: ReviewRunStatus;
+  /** Epoch ms the panel started and the reviewer's result was written; `ms` is the difference, so it includes any wait in the agent gate. */
+  startedAt?: number;
+  endedAt?: number;
+  ms?: number;
+  /** Time spent waiting before it ran, when known. */
+  queueMs?: number;
+  /** The reviewer's effort, for `code-review`. */
+  effort?: string;
+  model?: string;
+  tokens?: number;
+  /** Dollars, when the model's price is known. */
+  costUsd?: number;
+  findings?: FindingRecord[];
 }
 
 /** One mob-review panel, written by `overbridge review aggregate`: who ran, what each found, who was skipped. */
@@ -337,6 +384,20 @@ export interface ReviewRecord {
   own: boolean;
   reviewers: ReviewerTally[];
   skipped: string[];
+  /** One id per `review plan`: the panel's runs and a later outcome share it. */
+  run?: string;
+  base?: string;
+  trigger?: ReviewTrigger;
+  /** Epoch ms of the plan, and the whole panel's wall time to the aggregate. */
+  startedAt?: number;
+  wallMs?: number;
+  status?: ReviewRunStatus;
+  /** Why each persona the plan left out was left out. */
+  skippedWhy?: { name: string; reason: string }[];
+  /** Whether Claude's built-in `/code-review` was part of the panel. */
+  codeReview?: boolean;
+  /** How the panel was chosen: `review.personas` or the guards. */
+  panel?: string;
 }
 
 /**

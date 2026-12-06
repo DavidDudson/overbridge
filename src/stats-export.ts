@@ -8,6 +8,7 @@ import { cycleRow, type PrRow, prRows } from "./pr-stats";
 import { GROUP_OF, Stage, STAGES } from "./progress";
 import { spanStats } from "./stage-stats";
 import { denialRows } from "./denial";
+import { latestPanels, reviewerMetrics } from "./review-metrics";
 
 /**
  * `overbridge stats export`: the performance history as JSON lines for analysis. The format is documented in
@@ -546,6 +547,59 @@ export function denialExportLines(workspaces: readonly { ws: string; records: re
   }));
 }
 
+export interface ReviewerLine {
+  reviewer: {
+    name: string;
+    runs: number;
+    failed: number;
+    skipped: number;
+    skipped_rate: number;
+    total_ms: number;
+    median_ms?: number;
+    p95_ms?: number;
+    found: number;
+    found_change_requested: number;
+    found_nit: number;
+    found_future: number;
+    kept: number;
+    useful: number;
+    hit_rate: number;
+    fixed_rate?: number;
+    duplicate_rate?: number;
+    useful_per_minute?: number;
+    useful_per_usd?: number;
+    cost_usd?: number;
+    verdict?: string;
+  };
+}
+
+/** One export line per mob-review reviewer (a persona, or `code-review`) over the window's panels, across the exported workspaces. */
+export function reviewerExportLines(workspaces: readonly { ws: string; records: readonly HistoryRecord[] }[], since = 0): ReviewerLine[] {
+  const panels = latestPanels(workspaces.flatMap(({ ws, records }) => records.flatMap((r) => (r.kind === "review" ? [{ ws, record: r }] : []))), { since });
+
+  return reviewerMetrics(panels).map((m) => {
+    const line: ReviewerLine["reviewer"] = { name: m.name, runs: m.runs, failed: m.failed, skipped: m.skipped, skipped_rate: m.skippedRate, total_ms: m.totalMs, found: m.foundTotal, found_change_requested: m.found.changeRequested, found_nit: m.found.nit, found_future: m.found.future, kept: m.kept, useful: m.useful, hit_rate: m.hitRate };
+
+    if (m.medianMs !== undefined) line.median_ms = m.medianMs;
+
+    if (m.p95Ms !== undefined) line.p95_ms = m.p95Ms;
+
+    if (m.fixedRate !== undefined) line.fixed_rate = m.fixedRate;
+
+    if (m.duplicateRate !== undefined) line.duplicate_rate = m.duplicateRate;
+
+    if (m.usefulPerMin !== undefined) line.useful_per_minute = m.usefulPerMin;
+
+    if (m.usefulPerUsd !== undefined) line.useful_per_usd = m.usefulPerUsd;
+
+    if (m.costUsd !== undefined) line.cost_usd = m.costUsd;
+
+    if (m.verdict) line.verdict = m.verdict;
+
+    return { reviewer: line };
+  });
+}
+
 /** Every line of an export, manifest first. Pure. */
 export function buildExport(input: ExportInput): object[] {
   const { workspaces, now } = input;
@@ -566,5 +620,5 @@ export function buildExport(input: ExportInput): object[] {
     ...stageExportLines(w.ws, w.all ?? w.records, now, input.since, input.prices),
   ]);
 
-  return [manifest, ...lines, ...denialExportLines(workspaces, input.since)];
+  return [manifest, ...lines, ...denialExportLines(workspaces, input.since), ...reviewerExportLines(workspaces, input.since)];
 }

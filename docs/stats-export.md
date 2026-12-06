@@ -55,6 +55,7 @@ Each line is one JSON object. Tell them apart by their top-level key:
 | `resourceSpans` | an OTLP `ExportTraceServiceRequest` for one workspace session |
 | `reportFormat` | a CTRF report for one check run |
 | `review` | one mob-review panel: each reviewer's findings |
+| `reviewer` | one mob-review reviewer (a persona, or `code-review`) over the window: runs, time, findings, rates, cost |
 | `stage` | one stretch of a workspace in one lifecycle stage, with what it cost |
 | `denial` | one rule that refused tool calls, across the workspaces it hit |
 
@@ -187,6 +188,12 @@ entered before the window still owns the time inside it. History from before sta
 - **Counts and tokens**: `turns`, `tool_calls`, `input_tokens` (with cache reads and writes), `output_tokens`, `cache_read_tokens`,
   `cache_creation_tokens`, `checks`, `check_failures`, `subagents` and `subagent_tokens`.
 - **Cost**: `cost_usd` and `subagent_cost_usd` in USD, each absent when nothing in the span had a price, and `unpriced_turns`.
+
+### Mob review
+
+A `review` line is one panel. Besides the fields above it holds, when known (added within version 1): `run` (one id per `review plan`), `base`, `trigger` (`ship-pr`, `review-pr` or `manual`), `startedAt` (epoch ms) and `wallMs` (plan to aggregate), `status` (`ok`, `failed`, `timed-out`, `skipped` or `mark-reused`; a `mark-reused` or `skipped` line has no reviewers and is no panel), `skippedWhy` (`{name, reason}` for each persona the plan left out), `codeReview` and `panel` (`review.personas` or the guards chose it). Each entry of `reviewers` may add `status`, `startedAt`, `endedAt` and `ms` (the plan to its result file, so it includes any wait in the agent gate), `effort` (`code-review`'s level), `tokens`, `costUsd` and `findings`: one `{id, severity, category, file, line, summary, outcome}` per finding, `outcome` being `open`, `fixed`, `skipped`, `duplicate`, `copilot-duplicate`, `style-dropped`, `confirmed` or `contradicted`. A summary is the report's one-line summary, cut to 160 characters, with code in fences or long backticks and anything that looks like a secret removed; the diff, the detail and the suggested fix are never kept.
+
+`reviewer` lines come after the denial lines, one per reviewer over the window's panels (the newest per `repo` and `tree`): `name`, `runs`, `failed`, `skipped` and `skipped_rate`, `total_ms`, `median_ms` and `p95_ms` (absent with no timed run), `found` (with `found_change_requested`, `found_nit` and `found_future`), `kept`, `useful`, `hit_rate`, `fixed_rate` and `duplicate_rate` (absent when no finding has an outcome), `useful_per_minute`, `useful_per_usd` and `cost_usd` (absent without time or price), and `verdict` (`never-finds` or `only-duplicates` after five runs).
 
 ### Tool denials
 

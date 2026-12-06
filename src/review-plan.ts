@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import type { ReviewTrigger } from "./history";
 import { type ChangedFile, changedFiles, type Front, matchGuard, type PanelModel, parseGuard, type PersonaGuard } from "./persona-guard";
 import type { ReviewConfig } from "./project-config";
 import { OverbridgeError, type RunResult } from "./util";
@@ -168,6 +169,8 @@ export interface PlanInput {
   out?: string;
   defaultBranch: string;
   review: Pick<ReviewConfig, "personas" | "exclude">;
+  /** What started the panel, kept in the plan for the history record. */
+  trigger?: ReviewTrigger;
 }
 
 export interface PlanDeps {
@@ -188,6 +191,8 @@ export interface PlanDeps {
   worktreeTree: () => string | undefined;
   /** The tree last marked reviewed for this worktree. */
   reviewedTree: () => string | undefined;
+  /** Epoch ms now; the panel's start. Defaults to the clock. */
+  now?: () => number;
 }
 
 export interface BehindInfo {
@@ -216,6 +221,9 @@ export interface Plan {
   personas: PanelEntry[];
   skipped: Skipped[];
   codeReview: boolean;
+  /** Epoch ms the plan was made: the panel's start, and (with the branch and head) its run id. */
+  startedAt: number;
+  trigger?: ReviewTrigger;
 }
 
 /** A diff that changes at least this many lines is worth a look at splitting into a stack. */
@@ -298,7 +306,10 @@ export function planReview(input: PlanInput, deps: PlanDeps): Plan {
     personas: panel.personas,
     skipped: panel.skipped,
     codeReview: panel.codeReview,
+    startedAt: deps.now?.() ?? Date.now(),
   };
+
+  if (input.trigger) plan.trigger = input.trigger;
 
   const behind = readBehind(deps, base, range);
 

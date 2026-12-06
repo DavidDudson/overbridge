@@ -1,4 +1,5 @@
-import type { ReviewerTally, SeverityCounts } from "./history";
+import type { FindingOutcome, FindingRecord, ReviewerTally, ReviewRunStatus, SeverityCounts } from "./history";
+import { findingId, findingRecord } from "./review-record";
 import { isBoolean, isNumber, isRecord, isString, type Json, type JsonObject } from "./util";
 
 /**
@@ -44,16 +45,25 @@ export interface RankedFinding extends Finding {
   persona: string;
 }
 
+/** A ranked finding as the aggregate reports it, with the `findingId` that history and a later `review outcome` name it by. */
+export interface IdentifiedFinding extends RankedFinding {
+  id: string;
+}
+
 /** The parts of `review plan`'s output the table needs. */
 export interface PlanLike {
   personas: { name: string }[];
   skipped: { name: string; reason: string }[];
   codeReview: boolean;
+  /** Epoch ms of the plan: the panel's start. */
+  startedAt?: number;
+  /** The effort `code-review` ran at; medium unless the plan says otherwise. */
+  codeReviewEffort?: string;
 }
 
 export interface AggregateInput {
   /** The text of each persona output file, by file name. */
-  outputs: { file: string; text: string }[];
+  outputs: { file: string; text: string; /** When the file was written: the reviewer's end. */ mtimeMs?: number }[];
   /** `copilot.jsonl`: one `{path,line,body}` object per line. */
   copilot: string;
   plan?: PlanLike;
@@ -66,7 +76,7 @@ export interface Unparsed {
 }
 
 export interface Aggregate {
-  findings: RankedFinding[];
+  findings: IdentifiedFinding[];
   table: string;
   /** The lines to print under the table. */
   notes: string[];
@@ -167,13 +177,18 @@ const bump = (counts: Record<string, number>, key: string) => {
 export function aggregate(input: AggregateInput): Aggregate {
   const unparsed: Unparsed[] = [];
   const results: PersonaResult[] = [];
+  const endedAt = new Map<string, number>();
+  const recs = new Map<string, FindingRecord[]>();
+  const record = (persona: string, f: Finding, outcome: FindingOutcome) => recs.set(persona, [...(recs.get(persona) ?? []), findingRecord({ persona, ...f }, outcome)]);
 
-  for (const { file, text } of input.outputs) {
+  for (const { file, text, mtimeMs } of input.outputs) {
     const { result, problems } = parseResult(file, text);
 
     if (!result) unparsed.push({ file, problem: problems.join("; ") });
     else {
       results.push(result);
+
+      if (mtimeMs !== undefined) endedAt.set(result.name, mtimeMs);
 
       for (const problem of problems) unparsed.push({ file, problem });
     }
@@ -182,7 +197,7 @@ export function aggregate(input: AggregateInput): Aggregate {
 
   const dropped: Aggregate["dropped"] = { codeReview: 0, copilot: {}, style: {} };
   const { inline, bodies } = parseCopilot(input.copilot);
-  const kept: RankedFinding[] = [];
+  const kept: IdentifiedFinding[] = [];
 
   // what filters a finding out on its own: a Copilot comment near it (a blocking finding stays), or a style nit on someone else's code
   const filter = (persona: string, f: Finding): "copilot" | "style" | undefined => {
@@ -198,10 +213,13 @@ export function aggregate(input: AggregateInput): Aggregate {
     for (const f of r.findings) {
       const why = filter(r.name, f);
 
-      if (why) bump(dropped[why], r.name);
-      else {
+      if (why) {
+        bump(dropped[why], r.name);
+        record(r.name, f, why === "copilot" ? "copilot-duplicate" : "style-dropped");
+      } else {
         survivors.push(f);
-        kept.push({ ...f, persona: r.name });
+        kept.push({ ...f, persona: r.name, id: findingId(r.name, f.severity, f.file, f.line) });
+        record(r.name, f, "open");
       }
     }
   }
@@ -213,13 +231,19 @@ export function aggregate(input: AggregateInput): Aggregate {
       // a nearby persona finding of the same or higher severity already says it; a nit never hides a defect
       if (survivors.some((p) => p.file === f.file && near(p.line, f.line) && sev(p.severity) <= sev(f.severity))) {
         dropped.codeReview += 1;
+        record(r.name, f, "duplicate");
         continue;
       }
 
       const why = filter(r.name, f);
 
-      if (why) bump(dropped[why], r.name);
-      else kept.push({ ...f, persona: r.name });
+      if (why) {
+        bump(dropped[why], r.name);
+        record(r.name, f, why === "copilot" ? "copilot-duplicate" : "style-dropped");
+      } else {
+        kept.push({ ...f, persona: r.name, id: findingId(r.name, f.severity, f.file, f.line) });
+        record(r.name, f, "open");
+      }
     }
   }
 
@@ -230,7 +254,7 @@ export function aggregate(input: AggregateInput): Aggregate {
     (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || rank(a.persona) - rank(b.persona) || a.persona.localeCompare(b.persona) || a.file.localeCompare(b.file) || a.line - b.line,
   );
 
-  return { findings, table: table(input.plan, results, findings, unparsed), notes: notes(dropped), unparsed, dropped, copilotBodies: bodies, tally: tallies(results, findings) };
+  return { findings, table: table(input.plan, results, findings, unparsed), notes: notes(dropped), unparsed, dropped, copilotBodies: bodies, tally: tallies(input.plan, results, findings, endedAt, recs) };
 }
 
 const severityCounts = (severities: readonly Severity[]): SeverityCounts => ({
@@ -239,13 +263,48 @@ const severityCounts = (severities: readonly Severity[]): SeverityCounts => ({
   future: severities.filter((s) => s === Severity.Future).length,
 });
 
-function tallies(results: readonly PersonaResult[], kept: readonly RankedFinding[]): ReviewerTally[] {
-  return results.map((r) => ({
-    name: r.name,
-    inScope: r.inScope,
-    found: severityCounts(r.findings.map((f) => f.severity)),
-    kept: severityCounts(kept.flatMap((f) => (f.persona === r.name ? [f.severity] : []))),
-  }));
+function tallies(plan: PlanLike | undefined, results: readonly PersonaResult[], kept: readonly RankedFinding[], endedAt: ReadonlyMap<string, number>, recs: ReadonlyMap<string, FindingRecord[]>): ReviewerTally[] {
+  const started = plan?.startedAt;
+
+  const tallied = results.map((r): ReviewerTally => {
+    const t: ReviewerTally = {
+      name: r.name,
+      inScope: r.inScope,
+      found: severityCounts(r.findings.map((f) => f.severity)),
+      kept: severityCounts(kept.flatMap((f) => (f.persona === r.name ? [f.severity] : []))),
+      status: r.inScope ? "ok" : "skipped",
+    };
+
+    const end = endedAt.get(r.name);
+
+    if (started !== undefined && end !== undefined && end >= started) {
+      t.startedAt = started;
+      t.endedAt = end;
+      t.ms = end - started;
+    }
+
+    if (r.name === CODE_REVIEW) t.effort = plan?.codeReviewEffort ?? "medium";
+
+    const findings = recs.get(r.name);
+
+    if (findings?.length) t.findings = findings;
+
+    return t;
+  });
+
+  // a reviewer the plan chose that left no usable result: it ran and failed, which a hit rate must not read as a clean run
+  const planned = [...(plan?.personas.map((p) => p.name) ?? []), ...(plan?.codeReview === false ? [] : plan ? [CODE_REVIEW] : [])];
+  const missing = planned.filter((n) => !results.some((r) => r.name === n));
+
+  const failed = (name: string): ReviewerTally => {
+    const t: ReviewerTally = { name, inScope: true, found: severityCounts([]), kept: severityCounts([]), status: "failed" satisfies ReviewRunStatus };
+
+    if (name === CODE_REVIEW) t.effort = plan?.codeReviewEffort ?? "medium";
+
+    return t;
+  };
+
+  return [...tallied, ...missing.map(failed)];
 }
 
 const total = (counts: Record<string, number>) => Object.values(counts).reduce((a, b) => a + b, 0);
