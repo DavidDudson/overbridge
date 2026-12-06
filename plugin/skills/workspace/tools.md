@@ -49,7 +49,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__sync_main` | `overbridge sync-main` | `?rebase` | workspace |
 | `mcp__overbridge__stack_verify` | `overbridge stack verify` | `?fix`, `?below` | workspace |
 | `mcp__overbridge__ci_rerun` | `overbridge ci rerun` | `?repo`, `?check` | workspace |
-| `mcp__overbridge__history` | `overbridge history` | `?by`, `?hours`, `?idle` | any |
+| `mcp__overbridge__history` | `overbridge history` | `?by`, `?hours`, `?idle`, `?tool`, `?slower-than`, `?larger-than`, `?failed`, `?retried` | any |
 | `mcp__overbridge__repo_ls` | `overbridge repo ls` | none | any |
 | `mcp__overbridge__repo_add` | `overbridge repo add` | `name`, `url` | any |
 | `mcp__overbridge__review_hold` | `overbridge review hold` | `dir`, `?summary` | workspace |

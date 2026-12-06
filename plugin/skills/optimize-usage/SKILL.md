@@ -14,6 +14,7 @@ Read-only. It reads recorded history and proposes changes. It edits and files no
 ```sh
 overbridge history --hours 168 --by total --json      # everything added up: tools, bash classes, skills, checks, time split
 overbridge history --hours 168 --by commands --json   # every Bash and check command: label, cls, count, ms, maxMs, failed, fulls
+overbridge history --hours 168 --by calls --slower-than 1m --json   # single slow calls (also --failed, --retried, --larger-than 50k, --tool bash|repl)
 overbridge history --hours 168 --json                 # per workspace, to see where a pattern concentrates
 overbridge history --hours 168 --by skills --json     # tokens and cost per skill: [{name, turns, tokens, usd, priced}]
 ```

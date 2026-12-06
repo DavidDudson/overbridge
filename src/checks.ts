@@ -57,7 +57,7 @@ export type ChecksMode = (typeof ChecksMode)[keyof typeof ChecksMode];
 const EMPTY = "no checks queued; `overbridge check <repo> -- <cmd>` queues one";
 const LEGEND = `${legendOf(Keyset.checksQueue, { [Action.Down]: "select", [Action.Delete]: "kill" })}   K/J T/B reorder`;
 const RECENT_EMPTY = "no checks finished in this window";
-const RECENT_LEGEND = legendOf(Keyset.checksRecent, { [Action.Down]: "select" });
+const RECENT_LEGEND = `${legendOf(Keyset.checksRecent, { [Action.Down]: "select" })}   t threshold   w window`;
 
 /** Rows the frame takes beyond the list: top border, header, footer, bottom border. */
 export const CHECKS_CHROME = 4;
@@ -70,6 +70,12 @@ const STATE_COLUMNS = 9;
 export { formatDuration };
 
 export interface ChecksView {
+  /** The window's label for the title, "24h" when absent. */
+  windowLabel?: string;
+  /** The active filter's words ("slow > 1m"); empty or absent for none. */
+  filterNote?: string;
+  /** Runs read before the filter, to show "shown of total". */
+  total?: number;
   selected: number;
   offset: number;
   height: number;
@@ -221,7 +227,7 @@ export function recentTotals(rows: readonly RecentCheck[]): string {
 }
 
 /** The check runs view as screen rows: finished runs, newest first. Pure, so it is snapshot-tested. */
-export function renderRecent(rows: readonly RecentCheck[], { selected, offset, height, width, message, now }: ChecksView): string[] {
+export function renderRecent(rows: readonly RecentCheck[], { selected, offset, height, width, message, now, windowLabel = "24h", filterNote = "", total = rows.length }: ChecksView): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - CHECKS_CHROME);
   const head = [cell("ended", AGO_COLUMNS), cell("workspace", WS_COLUMNS), cell("repo", REPO_COLUMNS), cell("result", RESULT_COLUMNS), cell("wait", TIME_COLUMNS), cell("run", TIME_COLUMNS), "command"].join(" ");
@@ -233,10 +239,10 @@ export function renderRecent(rows: readonly RecentCheck[], { selected, offset, h
     return boxRow(offset + i === selected ? inverse(text) : colorize(text, OUTCOME_COLOR[outcomeOf(r.record)]));
   });
 
-  const padding = Array.from({ length: body - visible.length }, (_, i) => boxRow(rows.length === 0 && i === 0 ? dim(fit(RECENT_EMPTY, inner)) : fit("", inner)));
+  const padding = Array.from({ length: body - visible.length }, (_, i) => boxRow(rows.length === 0 && i === 0 ? dim(fit(filterNote ? `no check runs match ${filterNote}` : RECENT_EMPTY, inner)) : fit("", inner)));
   const footer = message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(RECENT_LEGEND, inner));
 
-  return [boxTop("Recent checks (24h)", width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, recentTotals(rows), "blue")];
+  return [boxTop(`Recent checks (${windowLabel})${filterNote ? ` · ${filterNote} · ${rows.length} of ${total}` : ""}`, width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, recentTotals(rows), "blue")];
 }
 
 export const CHECK_RUNNING_ICON: BadgeIcon = { icon: ICON.Sync, color: "yellow", rank: 0 };

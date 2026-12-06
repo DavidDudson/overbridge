@@ -18,6 +18,7 @@ import { getWorkspace, readState } from "./state";
 import { item } from "./item";
 import { go, GO_USAGE } from "./go";
 import { CALL_VIEWS, isCallView } from "./call-stats";
+import type { CallTool } from "./recent-calls";
 import { historyStore } from "./history";
 import { mergeDenialRows } from "./denial";
 import { commandLine, commandRows, mergeSummaries, repoLines, repoSummaries, summaries, summaryLines } from "./history-report";
@@ -119,8 +120,9 @@ Setup
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
   overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, commands, tool denials, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
-  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
-                                                the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check
+  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
+                                                the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
+                                                'calls' lists the calls (--tool), and --slower-than/--larger-than/--failed/--retried keep the problem ones ('commands' takes --slower-than and --failed)
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
 
 Work items (the repo's project-management provider)
@@ -295,6 +297,8 @@ Extending
   overbridge <name> [args]                      runs overbridge-<name> from PATH when <name> is not built in;
                                         it gets OVERBRIDGE_ROOT, OVERBRIDGE_SELF and OVERBRIDGE_NAME
 `;
+
+const TOOL_NAMES = new Map<string, CallTool>([["bash", "Bash"], ["repl", "REPL"], ["all", "all"]]);
 
 function opts<T extends Record<string, { type: "string" | "boolean"; short?: string; multiple?: boolean }>>(
   args: string[],
@@ -557,21 +561,39 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "history": {
-      const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, idle: { type: "boolean" } });
+      const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, idle: { type: "boolean" }, tool: { type: "string" }, "slower-than": { type: "string" }, "larger-than": { type: "string" }, failed: { type: "boolean" }, retried: { type: "boolean" } });
       const hours = values.hours === undefined ? undefined : Number(values.hours);
-      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates] [--idle] [--json]";
+      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
 
       if (hours !== undefined && !(hours > 0)) throw new OverbridgeError(usage);
 
-      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "denials", "reviews", ...CALL_VIEWS].includes(values.by)) throw new OverbridgeError(usage);
+      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "denials", "reviews", "calls", ...CALL_VIEWS].includes(values.by)) throw new OverbridgeError(usage);
+
+      const { parseDuration, parseSize } = await import("./call-filter");
+      const slowerThanMs = values["slower-than"] === undefined ? undefined : parseDuration(values["slower-than"]);
+      const largerThanChars = values["larger-than"] === undefined ? undefined : parseSize(values["larger-than"]);
+      const filtering = values["slower-than"] !== undefined || values["larger-than"] !== undefined || values.failed === true || values.retried === true;
+
+      if ((values["slower-than"] !== undefined && slowerThanMs === undefined) || (values["larger-than"] !== undefined && largerThanChars === undefined)) throw new OverbridgeError(`${usage}\n--slower-than takes a duration (30s, 1m), --larger-than a character count (50k)`);
+
+      const tool = TOOL_NAMES.get((values.tool ?? "all").toLowerCase());
+
+      if (tool === undefined) throw new OverbridgeError(usage);
+
+      // --by commands folds calls into rows, so it has no per-call retry or output size
+      const commandsFilters = values.by === "commands" && values.tool === undefined && !values.retried && largerThanChars === undefined;
+
+      if ((filtering || values.tool !== undefined) && values.by !== "calls" && !commandsFilters) throw new OverbridgeError(`${usage}\nthe filters need --by calls (--by commands takes --slower-than and --failed only)`);
+
+      const criteria = { slowerThanMs, largerThanChars, failed: values.failed === true || undefined, retried: values.retried === true || undefined };
 
       if (values.ws && !historyStore().workspaces().includes(values.ws)) throw new OverbridgeError(`no history for ${values.ws}`);
       const windowMs = hours === undefined ? undefined : hours * 3600_000;
 
-      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "denials" || values.by === "reviews" || isCallView(values.by) || values.idle) {
+      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "denials" || values.by === "reviews" || isCallView(values.by) || values.by === "calls" || values.idle) {
         const { historyReport } = await import("./history-cli");
 
-        console.log(historyReport({ by: values.by, idle: values.idle === true, json: values.json === true, ws: values.ws, windowMs }));
+        console.log(historyReport({ by: values.by, idle: values.idle === true, json: values.json === true, ws: values.ws, windowMs, tool, criteria }));
         break;
       }
 
@@ -596,8 +618,14 @@ async function main(argv: string[]): Promise<number> {
         const total = mergeSummaries(rows.map((r) => r.summary));
 
         if (values.by === "total") console.log(values.json ? JSON.stringify(total, null, 2) : summaryLines({ ws: `all ${rows.length} workspaces`, summary: total, denials: mergeDenialRows(rows.map((r) => r.denials ?? [])) }).join("\n"));
-        else if (values.json) console.log(JSON.stringify(commandRows(total), null, 2));
-        else for (const c of commandRows(total)) console.log(commandLine(c));
+        else {
+          const { filterCommands } = await import("./call-filter");
+          const commands = filterCommands(commandRows(total), criteria);
+
+          if (values.json) console.log(JSON.stringify(commands, null, 2));
+          else for (const c of commands) console.log(commandLine(c));
+        }
+
         break;
       }
 
