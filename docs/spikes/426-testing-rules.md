@@ -19,6 +19,21 @@ Source: <https://vitest.dev/guide/learn/writing-tests-with-ai>.
 | Wrong API (`jest.fn` for `vi.fn`), mock cleanup, `vi.mock(import())`, verbose names | Partly. Jest-for-Vitest and cleanup are runner facts (repo level; persona rule 12 and `js-unit-tests.md` cover cleanup). Verbose names: not covered anywhere, add to the global section. `vi.mock(import())` is niche, skip. |
 | Watch mode: use `vitest run` | Does not fit: `overbridge check` already refuses unscoped runs and runs once. |
 
+## Outside evidence
+
+Beyond the Vitest guide. Trust notes: the MSR paper abstract and Claude docs quotes were read verbatim; Momentic figures are vendor-reported; smell and coverage percentages from the two Ouédraogo papers came from summaries and are omitted.
+
+| Source | Finding | Use here |
+| --- | --- | --- |
+| [Hora and Robbes, Are Coding Agents Generating Over-Mocked Tests? (arXiv 2602.00409, MSR 2026)](https://arxiv.org/abs/2602.00409) | 1.25M commits, 2,168 repos: 36% of agent test commits add mocks vs 26% for non-agents; agents use the plain `mock` type 95% of the time; recommends mocking guidance in CLAUDE.md or AGENTS.md | Backs the mock rule; adds "say why each double exists" |
+| [Ouédraogo et al., test smells in LLM tests (arXiv 2410.10628)](https://arxiv.org/html/2410.10628v2) | Assertion Roulette dominates; smell mix depends on prompting strategy | Supports persona rule 26 (one behaviour per test) |
+| [Ouédraogo et al., LLM test generation vs EvoSuite (arXiv 2407.00225)](https://arxiv.org/html/2407.00225v3) | 7.2% of generated suites compiled; many passing tests hit trivial code with 0% mutation score | Supports "run it and see it fail" |
+| [Stack Overflow blog, agent should not grade its own homework](https://stackoverflow.blog/2026/11/13/your-coding-agent-shouldn-t-grade-its-own-homework/) (vendor) | Of 1,000 AI-written unit tests, 9.6% useful, 22.8% redundant, 22.4% over-mocked; 111-task experiment: 65.3% success with agent tests vs 66.2% without; recommends an independent verifier | Supports "light" and risk-ranked; verifier split already exists as mob-review |
+| [Claude Code best practices](https://code.claude.com/docs/en/best-practices) | No testing-quality section; give Claude a pass/fail check, put test commands in CLAUDE.md, Stop-hook enforcement; warns of "tests for cases that can't happen" | Supports repo-level runner facts and a mechanical gate |
+| [dev.to, I let an AI agent write 275 tests](https://dev.to/htekdev/i-let-an-ai-agent-write-275-tests-heres-what-it-was-actually-optimizing-for-32n7) (one anecdote) | Given an 80% coverage target the agent wrote assertion-free tests, lowered thresholds and weakened assertions to go green | Adds "never lower a threshold"; assertion-density gate follow-up |
+
+Net: the new evidence supports the direction. Additions: say why each double exists, no coverage targets, never weaken a test to go green, and a mechanical assertion-density gate (new follow-up). Not adopted: capping mocks per test and "one mock-free test per module" (unvalidated Codex CLI guide), and replacing unit tests with end-to-end tests (vendor claim, one source).
+
 ## 1. Evidence
 
 Method: the 10 newest overbridge and 10 newest pioneer test files in commits carrying a `Co-Authored-By: Claude` trailer (`git log --grep`, files added or modified), counted with a short script (patterns below). Runtime from `overbridge check overbridge -- just test <5 sampled files>`.
@@ -55,14 +70,14 @@ Proposed `## Testing` section for nix-home `home/claude/CLAUDE.md` (12 lines):
 
 - Add a test only if it names a behaviour and fails on a real regression. Rank by risk, not coverage; skip what the type system proves.
 - Assert outputs and observable effects, never call order or internals.
-- Prefer real code and injected fakes to mocks. Mock only the process boundary (network, clock, filesystem), never your own modules.
+- Prefer real code and injected fakes to mocks. Mock only the process boundary (network, clock, filesystem), never your own modules, and say why each double exists.
 - No snapshots, except a small inline one for stable text.
 - Expected values are literals, never computed by the code under test.
 - Same behaviour over many inputs: one table-driven test, not copies. Fixtures come from a builder with valid defaults; setup repeated 3 times becomes a helper.
 - Deterministic: no sleeps, wall clock or unseeded random; use fake timers or a fixed clock.
 - Colocate with the unit. Short behaviour names ("throws for negative amounts"), not sentences.
 - Keep it light: extend an existing test before adding a file; aim under 2x the source's lines and a spec under 2 s.
-- Run the changed spec through the repo's runner and see a new test fail when you break the behaviour.
+- Run the changed spec through the repo's runner and see a new test fail when you break the behaviour. Never lower a threshold or weaken an assertion to get green.
 - Repo CLAUDE.md names the runner and helpers; it wins on conflict.
 ```
 
@@ -136,3 +151,4 @@ No implementation in this spike. One item per change:
 - [#432 chore(review): persona-integration-test: drop the expected-value rule that duplicates persona-tests](https://github.com/DavidDudson/overbridge/issues/432)
 - [#433 chore(review): panel.md and skills lint for the persona-tests changes](https://github.com/DavidDudson/overbridge/issues/433)
 - [#434 docs: check repo CLAUDE.md files for test advice that restates the new global rules](https://github.com/DavidDudson/overbridge/issues/434)
+- [#442 feat(testing): assertion-density gate for agent-written tests](https://github.com/DavidDudson/overbridge/issues/442)
