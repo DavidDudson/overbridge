@@ -1,6 +1,6 @@
 # 11. Request Copilot and CodeRabbit, wait, then resolve feedback
 
-**Copilot and CodeRabbit** are requested by `overbridge pr ship` (steps 8-9), by the usual rule: Copilot through the REST API (a 404 or "Reviews may only be requested from collaborators" means it is not enabled: noted in `steps`, carry on), CodeRabbit with one `@coderabbitai review` comment only on a draft of a repo that uses it and that has no CodeRabbit review yet, never again after a later push. A `rate limited by coderabbit.ai` comment is quota, not a failure: skip its wait below. When `pr ship` was not used, do the same by hand: `gh api -X POST repos/<owner>/<repo>/pulls/<pr>/requested_reviewers -f 'reviewers[]=copilot-pull-request-reviewer[bot]'`.
+**Copilot and CodeRabbit** are requested by `overbridge pr ship` (steps 8-9), by the usual rule: Copilot through the REST API (a 404 or "Reviews may only be requested from collaborators" means it is not enabled: noted in `steps`, carry on), CodeRabbit with one comment only on a draft of a repo that uses it and that has no CodeRabbit review yet. Never ask again after a later push. A `rate limited by coderabbit.ai` comment is quota, not a failure: skip its wait below. When `pr ship` was not used, do the same by hand: `gh api -X POST repos/<owner>/<repo>/pulls/<pr>/requested_reviewers -f 'reviewers[]=copilot-pull-request-reviewer[bot]'`, and for CodeRabbit `gh pr comment <pr> --body "@coderabbitai review"`.
 
 Record in the report: Copilot and CodeRabbit reviews requested (the `copilot` and `coderabbit` entries of `steps`, or why not).
 
