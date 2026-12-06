@@ -1,3 +1,5 @@
+import { blockedCalls, blockedLines, blockedTallies } from "./blocked-stats";
+import { cacheLines, cacheTallies } from "./cache-stats";
 import { callLines, callRows, callView, isCallView } from "./call-stats";
 import { type Criteria, filterCalls, isEmptyCriteria } from "./call-filter";
 import { formatDuration } from "./check-estimate";
@@ -31,7 +33,7 @@ const CALLS_TEXT_LIMIT = 200;
 
 const callResult = (c: { end?: number | undefined; failed: boolean }) => (c.end === undefined ? "running" : c.failed ? "failed" : "ok");
 
-/** `overbridge history --by prs|skills|queue|patterns|output|retries|repl|chains|failures|scripts|gates` and `--idle`: the sections that need more than one workspace's summary. Pure over its injected inputs. */
+/** `overbridge history --by prs|skills|queue|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked` and `--idle`: the sections that need more than one workspace's summary. Pure over its injected inputs. */
 export function historyReport(o: HistoryReportOptions, store: HistoryStore = historyStore(), deps: ViewDeps = defaultViewDeps(), now = Date.now(), idleDays = rootPerf().idleDays): string {
   const since = o.windowMs === undefined ? 0 : now - o.windowMs;
   const names = o.ws ? [o.ws] : store.workspaces();
@@ -55,6 +57,18 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     const head = `${kept.length} of ${read.length} ${tool === CallTool.All ? "tool" : tool} calls${isEmptyCriteria(criteria) ? "" : " match"}${kept.length > shown.length ? `, newest ${shown.length}` : ""}`;
 
     return [head, ...shown.map((c) => `  ${formatDuration(now - c.start).padStart(5)} ago  ${c.ws.slice(0, 24).padEnd(24)} ${c.tool.padEnd(8)} ${callResult(c).padEnd(7)} ${(c.end === undefined ? "-" : formatDuration(c.end - c.start)).padStart(6)} ${c.out === undefined ? "".padStart(7) : `${c.out + (c.err ?? 0)}ch`.padStart(7)}  ${c.label ?? c.tool}`)].join("\n");
+  }
+
+  if (o.by === "cache") {
+    const records = all.flatMap(({ records }) => records);
+
+    return o.json ? JSON.stringify(cacheTallies(records), null, 2) : cacheLines(records).join("\n");
+  }
+
+  if (o.by === "blocked") {
+    const calls = all.flatMap(({ ws, records }) => blockedCalls(ws, records));
+
+    return o.json ? JSON.stringify(blockedTallies(calls), null, 2) : blockedLines(calls).join("\n");
   }
 
   if (isCallView(o.by)) {
