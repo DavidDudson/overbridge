@@ -24,7 +24,7 @@ An item id (`123`, `#123`, `ENG-123`). Ask for it if missing.
 ## 1. Start
 
 Run `start-item` with the id, in loop mode: it orients, scope-checks, claims the branch and writes the
-plan as text, without entering plan mode or waiting for approval.
+plan as text, without entering plan mode or waiting for approval. Its read of the item is one `overbridge item brief <id>` call: reuse that brief for the later steps instead of reading the item again.
 The scope gate is the one stop in this loop: on `SPLIT` or `CLARIFY`, wait for the user. If the item
 splits, this loop runs the first slice only. The rest are separate runs, stacked with `gh stack add` in this
 same workspace: never a new workspace for a layer.
