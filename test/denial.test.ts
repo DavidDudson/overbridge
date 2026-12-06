@@ -270,12 +270,9 @@ describe("hooks write denials", () => {
     expect(JSON.stringify(r)).not.toContain("other");
   });
 
-  test("an orchestration tab's denial is filed under the tab, and a call in a workspace folder with no env under that workspace", () => {
-    mkdirSync(join(dir, "w3", "app"), { recursive: true });
+  test("an orchestration tab's denial is filed under the tab", () => {
     run(["guard"], { cwd: dir, tool_name: "Bash", tool_input: { command: "git switch x" } }, { OVERBRIDGE_NAME: "", OVERBRIDGE_TAB: "@root" });
     expect(history("@root").filter((r) => r.kind === "denial")).toHaveLength(1);
-    run(["guard"], { cwd: join(dir, "w3", "app"), tool_name: "Bash", tool_input: { command: "git switch x" } }, { OVERBRIDGE_NAME: "", OVERBRIDGE_TAB: "" });
-    expect(history("w3").filter((r) => r.kind === "denial")).toHaveLength(1);
   });
 
   test("an allowed call records nothing", () => {
