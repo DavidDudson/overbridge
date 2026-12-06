@@ -158,13 +158,13 @@ Workspaces
   overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]
                                         one nx run <project>:<target> per project as its own check, in project-graph
                                         order (dependencies first), stopping at the first failure
+                                        run a heavy command (lint, typecheck, test, build) in the repo's
+                                        dev shell, queued across workspaces, several at once while the load allows;
+                                        killed on timeout or when it stops using CPU (check-queue in overbridge.yml)
   overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]
                                         run lint, typecheck and test for what the branch changed (one nx run-many,
                                         else each repo command as its own check), every target to the end, then one
                                         summary: result table, failures by file, the command that reruns only what failed
-                                        run a heavy command (lint, typecheck, test, build) in the repo's
-                                        dev shell, queued across workspaces, several at once while the load allows;
-                                        killed on timeout or when it stops using CPU (check-queue in overbridge.yml)
   overbridge rm <name> [--force]              remove a workspace and its worktrees (the top panel's
                                         Cleanup button does this once the PR is open and nothing is unpushed);
                                         also removes an orphan: a workspace folder that status does not list

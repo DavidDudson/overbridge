@@ -45,7 +45,7 @@ export interface SummaryInput {
 
 export interface Summary {
   text: string;
-  /** 0 when every row passed (and there is at least no failure), else 1. */
+  /** 0 when every row passed; 124 when one timed out, else 137 when one was killed (the check queue's codes); else 1. */
   exitCode: number;
 }
 
@@ -105,7 +105,9 @@ export function buildSummary(input: SummaryInput): Summary {
     out.push("", "rerun only what failed:", ...input.rerun.map((c) => `  overbridge check ${input.repo} -- ${c}`));
   }
 
-  return { text: out.join("\n"), exitCode: bad.length === 0 ? 0 : 1 };
+  const exitCode = bad.length === 0 ? 0 : bad.some((r) => r.outcome === Outcome.Timeout) ? 124 : bad.some((r) => r.outcome === Outcome.Killed) ? 137 : 1;
+
+  return { text: out.join("\n"), exitCode };
 }
 
 /** The outcome of a run's exit code: 124 is the check queue's time limit, 137 its stall kill. */
@@ -121,7 +123,7 @@ export interface NxRun {
 const HEADER = /^> nx run ([^\s:]+):([^\s:]+)(?::\S+)?(?:\s+\[(.*)\])?\s*$/;
 const FAILED_TASK = /^\s*-\s+([^\s:]+):([^\s:]+)\s*$/;
 
-// ESC-free: static output carries no colour, but strip it if a repo forces it on
+// Nx emits no colour with static output, but a repo can force it on: strip it
 // eslint-disable-next-line no-control-regex
 const ANSI = /\x1b\[[0-9;]*m/g;
 

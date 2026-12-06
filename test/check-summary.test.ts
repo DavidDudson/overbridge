@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { checkChanged, parseProjectList, type StepResult } from "../src/check-changed";
-import { buildSummary, Cache, failuresByFile, nxRerun, Outcome, outcomeOfExit, parseNxRun } from "../src/check-summary";
+import { buildSummary, Cache, FAILURE_FILES, failuresByFile, nxRerun, Outcome, outcomeOfExit, parseNxRun } from "../src/check-summary";
 
 const PASS_ALL = `> nx run a:lint  [local cache]
 all good
@@ -60,6 +60,19 @@ describe("parseNxRun", () => {
   });
 });
 
+describe("failure grouping edges", () => {
+  test("eslint-style output attaches its lines to the bare path", () => {
+    const run = parseNxRun("> nx run a:lint\n/abs/src/a.ts\n  3:1  error  no-x\n  4:2  error  no-y\n\n   Failed tasks:\n\n   - a:lint\n");
+    expect(failuresByFile(run)).toEqual([{ file: "abs/src/a.ts", lines: ["  3:1  error  no-x", "  4:2  error  no-y"] }]);
+  });
+
+  test("more failing files than the cap are summarised", () => {
+    const failures = Array.from({ length: FAILURE_FILES + 1 }, (_, i) => ({ file: `f${i}.ts`, lines: ["x"] }));
+    const s = buildSummary({ repo: "app", rows: [{ project: "a", target: "lint", outcome: Outcome.Fail }], failures, rerun: [] });
+    expect(s.text).toContain("... and 1 more files");
+  });
+});
+
 describe("buildSummary", () => {
   const rows = parseNxRun(MIXED).rows;
 
@@ -91,7 +104,7 @@ describe("buildSummary", () => {
     expect(outcomeOfExit(124)).toBe(Outcome.Timeout);
     expect(outcomeOfExit(137)).toBe(Outcome.Killed);
     const s = buildSummary({ repo: "app", rows: [{ project: "(run)", target: "test", outcome: Outcome.Timeout }], failures: [], rerun: ["nx run-many -t test -p a"] });
-    expect(s.exitCode).toBe(1);
+    expect(s.exitCode).toBe(124);
     expect(s.text).toContain("timeout");
   });
 });
@@ -137,9 +150,19 @@ describe("checkChanged", () => {
 
   test("nx: a timeout or kill is reported as such, never as a pass", async () => {
     const r = run({ show: { code: 0, output: '["a"]', wallMs: 1 }, run: { code: 124, output: "> nx run a:lint\nok\n", wallMs: 9 } });
-    expect(await r.go()).toBe(1);
+    expect(await r.go()).toBe(124);
     expect(r.logs.at(-1)).toContain("timeout");
     expect(r.logs.at(-1)).toContain("rerun only what failed");
+  });
+
+  test("nx: exit 1 with no failed task named, and a kill, are never a pass", async () => {
+    for (const [code, word] of [[1, "fail"], [137, "killed"], [124, "timeout"]] as const) {
+      const r = run({ show: { code: 0, output: '["a"]', wallMs: 1 }, run: { code, output: "boom\n", wallMs: 9 } });
+      expect(await r.go()).toBe(code === 1 ? 1 : code);
+      expect(r.logs.at(-1)).toContain("(run)");
+      expect(r.logs.at(-1)).toContain(word);
+      expect(r.logs.at(-1)).toContain("nx run-many -t lint test -p a");
+    }
   });
 
   test("nx: a failed project listing stops with its exit code", async () => {
@@ -152,6 +175,17 @@ describe("checkChanged", () => {
     expect(r.calls).toEqual([["npm", "run", "lint"], ["npm", "test"]]);
     expect(r.logs.at(-1)).toContain("overbridge check app -- npm run lint");
     expect(r.logs.at(-1)).toContain("src/a.ts");
+  });
+
+  test("no nx: a chained command fails its row, a missing one is skipped, the rest still run", async () => {
+    const r = run({}, { nx: false, commands: { lint: "a && b", test: "npm test" } });
+    expect(await r.go()).toBe(1);
+    expect(r.calls).toEqual([["npm", "test"]]);
+    const missing = run({}, { nx: false, commands: { test: "npm test" } });
+    expect(await missing.go()).toBe(0);
+    expect(missing.calls).toEqual([["npm", "test"]]);
+    const killed = run({ "npm test": { code: 137, output: "", wallMs: 1 } }, { nx: false, commands: { test: "npm test" } });
+    expect(await killed.go()).toBe(137);
   });
 
   test("no nx and no commands configured is an error", async () => {

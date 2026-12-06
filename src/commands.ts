@@ -990,17 +990,25 @@ export async function checkChangedCmd(repoArg: string | undefined, o: { base?: s
   const step = async (cmd: string[]): Promise<StepResult> => {
     const file = join(dir, `check-changed-${process.pid}-${n++}.out`);
     const started = Date.now();
-    const code = await check(repoArg ?? repo, cmd, wsOpt, timeoutSeconds, true, file);
+    let refusal = "";
+
+    // a refusal (scope, chain, time limit) throws; it is this step's failure, not the end of the run
+    const code = await check(repoArg ?? repo, cmd, wsOpt, timeoutSeconds, true, file).catch((e: Error) => {
+      refusal = errorMessage(e);
+
+      return 1;
+    });
+
     const wallMs = Date.now() - started;
-    const output = existsSync(file) ? readFileSync(file, "utf8") : "";
+    const output = refusal || (existsSync(file) ? readFileSync(file, "utf8") : "");
     rmSync(file, { force: true });
 
-    const ran = historyStore()
+    const lastCheck = historyStore()
       .read(ws, started)
       .flatMap((r) => (r.kind === "check" ? [r] : []))
       .at(-1);
 
-    return { code, output, wallMs, queuedMs: ran?.queuedMs };
+    return { code, output, wallMs, queuedMs: lastCheck?.queuedMs };
   };
 
   return checkChanged(
