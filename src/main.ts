@@ -45,7 +45,7 @@ const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--ch
 const MODEL_USAGE = "usage: overbridge model <name> [<model>|default] [--fresh] [--force]";
 
 const START_USAGE =
-  "usage: overbridge start <repo> <id> [--prompt text] [--here] [--agent claude|agy] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy]";
+  "usage: overbridge start <repo> <id> [--prompt text] [--here] [--agent claude|agy] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--prompt text] [--agent claude|agy] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy]";
 
 /** `--agent` as an agent kind, or undefined when it was not given (the root config's `agent` applies). */
 export function agentFlag(v: string | undefined): AgentKind | undefined {
@@ -140,6 +140,13 @@ Workspaces
                                         items in dependency order, bottom first: one workspace (<slug>, else
                                         the first item's name plus -stack) holding a gh stack with one layer
                                         (branch + claim) per item, on layer 1, in a new tab running /start-item
+  overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n]
+                                        one start per item, in parallel (default half the CPUs, at most 4; --jobs caps it).
+                                        The cap follows the machine-pressure state: one at a time while the
+                                        machine is hot, none while a workspace is stopped or killed (waits
+                                        --wait-seconds, 120 by default, then skips the rest). One table of
+                                        outcomes; a failure names the claim that refused and removes any
+                                        half-made workspace. Exit 1 if any item did not start
   overbridge start ... --agent claude|agy       the new workspace's agent: Claude Code or Antigravity CLI;
                                         default: the first config.yml agent-rules entry matching the item,
                                         else the agent key, else claude. A workspace keeps its agent; --agent
@@ -1002,9 +1009,29 @@ async function main(argv: string[]): Promise<number> {
         name: { type: "string" },
         here: { type: "boolean" },
         agent: { type: "string" },
+        many: { type: "boolean" },
+        jobs: { type: "string" },
+        "wait-seconds": { type: "string" },
       });
 
       const agent = agentFlag(values.agent);
+
+      if (values.many) {
+        if (values.stack || values.task !== undefined || values.here || values.name !== undefined || positionals.length < 2) throw new OverbridgeError(START_USAGE);
+        const sm = await import("./start-many");
+        const jobs = values.jobs === undefined ? sm.defaultMax() : Number(values.jobs);
+        const wait = values["wait-seconds"] === undefined ? 120 : Number(values["wait-seconds"]);
+
+        if (!Number.isInteger(jobs) || jobs < 1) throw new OverbridgeError("--jobs must be a whole number of at least 1");
+
+        if (!Number.isFinite(wait) || wait < 0) throw new OverbridgeError("--wait-seconds must be a number of at least 0");
+        const [repo, ...ids] = positionals;
+        const extra = [...(values.prompt === undefined ? [] : ["--prompt", values.prompt]), ...(agent ? ["--agent", agent] : [])];
+        const rows = await sm.startMany(sm.parseIds(ids), sm.realManyDeps(repo!, extra), { max: jobs, waitMs: wait * 1000 });
+        console.log(sm.renderOutcomes(rows));
+
+        return rows.every((r) => r.status === sm.OutcomeStatus.Started) ? 0 : 1;
+      }
 
       if (values.stack) {
         if (values.task !== undefined || values.here || positionals.length < 3) throw new OverbridgeError(START_USAGE);

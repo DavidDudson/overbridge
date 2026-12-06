@@ -49,6 +49,7 @@ overbridge spinup                       # fresh tmux session over the existing w
 overbridge start app 12                 # workspace gh-app-12 on the issue's branch, in a new tab running /start-item
 overbridge start app ENG-123            # a Jira item: workspace ENG-123
 overbridge start app --task file-x --prompt 'file a ticket for X'   # no item yet: workspace file-x on branch task/file-x
+overbridge start app --many 12 13 14   # one workspace per item in parallel (--jobs n), capped by machine pressure; one outcome table
 overbridge start app --stack 12 13 14   # items in dependency order, bottom first: workspace gh-app-12-stack (or --name <slug>)
                                         # holding a gh stack with one layer per item, claim and HEAD on layer 1
 overbridge start app 12                 # inside file-x once it filed #12: re-binds file-x to the item, no new workspace
