@@ -3,6 +3,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
 import { runnerRefusal } from "./runner-ban";
 import { appendRepo, getRepo, initReposFile, loadRepos, REPO_NAME_RE } from "./config";
+import { markLive, markText, parseItems, readHeadSha } from "./cleanup-mark";
 import * as git from "./git";
 import type { PrChecksTarget } from "./pr-checks";
 import { slugOfDir } from "./repo-slug";
@@ -386,6 +387,7 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
 
     if (opts.reboundFrom) claimed.reboundFrom = opts.reboundFrom;
     getWorkspace(s, ws).repos[repo] = claimed;
+    delete getWorkspace(s, ws).cleanup;
   });
   const stack = stackOf(displayStacks(repo), branch);
   log(`${ws}/${repo} → ${branch}${pr ? ` (PR #${pr})` : ""}${stack ? `\nstack: ${chain(stack)}` : ""}`);
@@ -396,8 +398,55 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
   runHooks("post-checkout", hookCtx);
 }
 
-export function release(repo: string | undefined, wsOpt?: string) {
+/** What `release --cleanup` and `cleanup mark` record: why the workspace can go and the follow-up items it filed. */
+export interface CleanupRequest {
+  reason?: string | undefined;
+  /** Comma-separated item ids. */
+  items?: string | undefined;
+}
+
+/** Record the agent's cleanup mark on `w`: each repo's HEAD now, so a later commit, push or PR makes it stale. */
+function setMark(w: WorkspaceState, ws: string, request: CleanupRequest) {
+  const reason = request.reason?.trim();
+
+  if (!reason) fail("a cleanup mark needs --reason \"<why this workspace can go>\"");
+
+  const heads: Record<string, string> = {};
+
+  for (const r of Object.keys(w.repos)) {
+    const sha = git.headSha(worktreePath(ws, r));
+
+    if (sha) heads[r] = sha;
+  }
+
+  if (!Object.keys(heads).length) fail(`${ws} has no readable worktree to mark`);
+  const items = parseItems(request.items);
+  w.cleanup = { reason, at: new Date().toISOString(), heads };
+
+  if (items.length) w.cleanup.items = items;
+}
+
+/** `overbridge cleanup mark --reason <why> [--items a,b]`: this workspace's agent says it is done with nothing to ship. */
+export function cleanupMark(request: CleanupRequest, wsOpt?: string) {
   const ws = requireWs(wsOpt);
+  withState((s) => setMark(getWorkspace(s, ws), ws, request));
+  log(`${ws} marked ready for cleanup; it goes once it holds nothing unsaved (a commit, push or PR clears the mark)`);
+}
+
+/** `overbridge cleanup unmark`: take the mark back. */
+export function cleanupUnmark(wsOpt?: string) {
+  const ws = requireWs(wsOpt);
+  withState((s) => {
+    delete getWorkspace(s, ws).cleanup;
+  });
+  log(`${ws} is no longer marked for cleanup`);
+}
+
+export function release(repo: string | undefined, wsOpt?: string, cleanup?: CleanupRequest) {
+  const ws = requireWs(wsOpt);
+
+  if (cleanup && !cleanup.reason?.trim()) fail("release --cleanup needs --reason \"<why this workspace can go>\"");
+
   withState((s) => {
     const w = getWorkspace(s, ws);
     const repos = repo ? [repo] : Object.keys(w.repos);
@@ -408,6 +457,11 @@ export function release(repo: string | undefined, wsOpt?: string) {
       run(["git", "-C", worktreePath(ws, r), "switch", "--quiet", "--detach"]);
       w.repos[r] = {};
       log(`released ${ws}/${r}`);
+    }
+
+    if (cleanup) {
+      setMark(w, ws, cleanup);
+      log(`${ws} marked ready for cleanup`);
     }
   });
 }
@@ -482,7 +536,10 @@ export function recordPr(repo: string | undefined, wsOpt?: string) {
       c.pr = git.prForBranch(worktreePath(ws, r), c.branch);
       log(`${ws}/${r} ${c.branch}: ${c.pr ? `PR #${c.pr}` : "no PR"}`);
 
-      if (c.pr) found.push({ repo: r, branch: c.branch, pr: c.pr });
+      if (c.pr) {
+        found.push({ repo: r, branch: c.branch, pr: c.pr });
+        delete w.cleanup;
+      }
     }
   });
 
@@ -500,6 +557,8 @@ type StatusRow = {
   iceboxed: boolean;
   stack: Stack | undefined;
   reboundFrom: ReboundFrom | undefined;
+  /** The agent's live cleanup recommendation, with its follow-up items. */
+  cleanup: string | undefined;
 };
 
 export function status(all: boolean, json: boolean) {
@@ -511,9 +570,12 @@ export function status(all: boolean, json: boolean) {
     const repos = Object.entries(getWorkspace(s, ws).repos);
     const iceboxed = isIceboxed(getWorkspace(s, ws));
     const agent = agentOf(getWorkspace(s, ws));
+    const mark = getWorkspace(s, ws).cleanup;
+    const live = markLive(mark, Object.fromEntries(repos.map(([repo, c]) => [repo, { sha: readHeadSha(worktreePath(ws, repo)), pr: c.pr !== undefined }])));
+    const cleanup = live && mark ? markText(mark) : undefined;
 
     if (!repos.length)
-      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, stack: undefined, reboundFrom: undefined }];
+      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, stack: undefined, reboundFrom: undefined, cleanup }];
 
     return repos.map(([repo, c]) => {
       const wt = worktreePath(ws, repo);
@@ -521,7 +583,7 @@ export function status(all: boolean, json: boolean) {
       const stacks = displayStacks(repo);
       const stack = stackOf(stacks, head) ?? stackOf(stacks, c.branch);
 
-      return { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: git.isDirty(wt), iceboxed, stack, reboundFrom: c.reboundFrom };
+      return { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: git.isDirty(wt), iceboxed, stack, reboundFrom: c.reboundFrom, cleanup };
     });
   });
 
@@ -544,7 +606,7 @@ export function status(all: boolean, json: boolean) {
       r.pr ? `#${r.pr}` : "",
       r.head === r.branch ? "" : r.head,
       stackCell(r),
-      [r.agent === AgentKind.Claude ? "" : r.agent, r.iceboxed ? "iceboxed" : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
+      [r.agent === AgentKind.Claude ? "" : r.agent, r.iceboxed ? "iceboxed" : "", r.cleanup ? `ready for cleanup: ${r.cleanup}` : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
     ]),
   );
 }

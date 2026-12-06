@@ -55,8 +55,23 @@ export type ReviewEnv = {
 /** An admin workspace (`src/admin.ts`): started by the user for home, nix-home and rule changes. */
 export type AdminMark = { since: string };
 
+/**
+ * The agent's recommendation to remove its workspace (`overbridge cleanup mark`, `release --cleanup`): it ended with no PR to ship.
+ * `heads` is each repo's HEAD commit at the time; a later commit, push or PR makes the mark stale (`src/cleanup-mark.ts`).
+ */
+export type CleanupMark = {
+  reason: string;
+  /** Follow-up items the agent filed, for the report. */
+  items?: string[];
+  /** When it was marked (ISO). */
+  at: string;
+  heads: Record<string, string>;
+};
+
 export type WorkspaceState = {
   created: string;
+  /** Set by the agent when it finished with no PR; `overbridge cleanup` reads it, a commit, push or PR clears it. */
+  cleanup?: CleanupMark;
   /** Set on an admin workspace: marked in the sidebar, stricter prompt and permissions, never reaped, swept or watched, and it cannot decide requests. */
   admin?: AdminMark;
   /** Set on a review environment; it gets its own sidebar section and is never swept, watched or cleaned up by the PR rules. */
@@ -215,6 +230,10 @@ export function workspaceFault(w: Json | undefined): string | undefined {
 
   if (w.removalBlocked !== undefined && !Object.values<unknown>(RemovalBlock).includes(w.removalBlocked)) {
     return `state record has removalBlocked as ${JSON.stringify(w.removalBlocked)}`;
+  }
+
+  if (w.cleanup !== undefined && !(isRecord(w.cleanup) && isString(w.cleanup.reason) && isString(w.cleanup.at) && isRecord(w.cleanup.heads))) {
+    return `state record has cleanup as ${describeValue(w.cleanup)}`;
   }
 
   if (w.agent !== undefined && !isAgentKind(w.agent)) return `state record has agent as ${JSON.stringify(w.agent)}`;

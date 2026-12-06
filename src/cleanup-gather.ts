@@ -15,7 +15,7 @@ import { providerFor } from "./pm";
 import type { Provider } from "./pm/provider";
 import { loadRepoConfig } from "./project-config";
 import { localStacks, stackOf } from "./stack";
-import { type Claim, isRemoving, readState, type State, TASK_BRANCH_PREFIX } from "./state";
+import { type Claim, type CleanupMark, isRemoving, readState, type State, TASK_BRANCH_PREFIX } from "./state";
 import { isJsonObject, type JsonObject, type JsonValue, numberField, parseJson, stringField } from "./json";
 import { errorMessage, log, naturalSort, type RunResult, run } from "./util";
 import { existsSync } from "node:fs";
@@ -242,20 +242,25 @@ function stashesOn(branch: string | undefined, wt: string, deps: GatherDeps): nu
 }
 
 /** The local commit facts of one worktree. A git failure reads as unpushed work. */
-function commitFacts(repo: string, wt: string, deps: GatherDeps): Read<Pick<RepoFacts, "head" | "dirty" | "ahead" | "unpushed">> {
+function commitFacts(repo: string, wt: string, deps: GatherDeps): Read<Pick<RepoFacts, "head" | "sha" | "dirty" | "ahead" | "unpushed">> {
   const gitIn = (args: string[]) => deps.exec(["git", "-C", wt, ...args], wt);
   const head = gitIn(["branch", "--show-current"]).stdout || undefined;
   const status = gitIn(["status", "--porcelain"]);
   const aheadRun = gitIn(["rev-list", "--count", `${deps.defaultRef(repo)}..HEAD`]);
   const offRemote = gitIn(["rev-list", "--count", "HEAD", "--not", "--remotes"]);
   const dirty = !status.ok || status.stdout !== "";
-  const base: Pick<RepoFacts, "head" | "dirty"> = head ? { head, dirty } : { dirty };
+  const sha = gitIn(["rev-parse", "HEAD"]).stdout;
+  const base: Pick<RepoFacts, "head" | "sha" | "dirty"> = { dirty };
+
+  if (head) base.head = head;
+
+  if (sha) base.sha = sha;
+
 
   if (!status.ok || !aheadRun.ok || !offRemote.ok || !/^\d+$/.test(aheadRun.stdout)) {
     return read({ ...base, ahead: 1, unpushed: true }, `${repo}: git could not read the worktree at ${wt}`);
   }
 
-  const sha = gitIn(["rev-parse", "HEAD"]).stdout;
   const unpushed = offRemote.stdout !== "0" && !inMergedPr(sha, wt, deps);
 
   return read({ ...base, ahead: Number(aheadRun.stdout), unpushed });
@@ -301,6 +306,8 @@ export interface Target {
   ws: string;
   orphan: boolean;
   repos: { repo: string; wt: string; claim: Claim }[];
+  /** The agent's cleanup mark from state. */
+  mark?: CleanupMark;
 }
 
 /** Read everything `classify` needs about one workspace or orphan folder. */
@@ -345,6 +352,8 @@ export function gatherFacts(target: Target, deps: GatherDeps): WorkspaceFacts {
 
   if (item) facts.item = item;
 
+  if (target.mark) facts.mark = target.mark;
+
   if (named) facts.named = named;
 
   if (agent) facts.agent = agent;
@@ -357,7 +366,13 @@ export function targets(state: State): Target[] {
   const tracked = Object.entries(state.workspaces)
     .filter(([ws, w]) => !isOrchestrationTab(ws) && !isRemoving(w) && !isAdmin(w))
     .sort(([a], [b]) => naturalSort(a, b))
-    .map(([ws, w]): Target => ({ ws, orphan: false, repos: Object.entries(w.repos).map(([repo, claim]) => ({ repo, wt: worktreePath(ws, repo), claim })) }));
+    .map(([ws, w]): Target => {
+      const target: Target = { ws, orphan: false, repos: Object.entries(w.repos).map(([repo, claim]) => ({ repo, wt: worktreePath(ws, repo), claim })) };
+
+      if (w.cleanup) target.mark = w.cleanup;
+
+      return target;
+    });
 
   const orphans = orphanNames(state).map((ws): Target => ({ ws, orphan: true, repos: worktreesIn(ws).map((w) => ({ repo: w.repo, wt: w.path, claim: {} })) }));
 
