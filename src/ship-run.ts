@@ -6,6 +6,7 @@ import { defaultBranch } from "./git";
 import { currentWorkspace, repoOf } from "./paths";
 import { providerFor } from "./pm/registry";
 import { loadRepoConfig } from "./project-config";
+import { workspaceZeroComments } from "./scaffold";
 import { prepareShip, type PreparedShip } from "./ship-prepare";
 import { readState } from "./state";
 import { localStacks, stackOf } from "./stack";
@@ -39,6 +40,7 @@ export function shipPrepare(): PreparedShip {
     itemTitle: (id) => provider?.title(id),
     itemLink: (id) => provider?.link(id) ?? "",
     reviewShipPr: config.review.shipPr,
+    zeroComments: workspaceZeroComments(currentWorkspace() ?? ""),
     watch: watchCovers(repo),
     singleClaim: Object.values(readState().workspaces[currentWorkspace() ?? ""]?.repos ?? {}).filter((c) => c.branch).length === 1,
     viewer: () => {

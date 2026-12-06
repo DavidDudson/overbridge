@@ -76,6 +76,14 @@ export interface Provider {
   createItem(item: NewItem): WorkItem;
   /** Replace an item's body. */
   updateItemBody(id: string, body: string): void;
+  /** The id of the item's parent (an epic), or undefined when it has none or the parent can't be read. Hits the network. */
+  parentOf(id: string): string | undefined;
+  /** Close the item as done. Closing a finished item is a no-op for the caller to avoid: check `status` first. */
+  closeItem(id: string): void;
+  /** Comment on an item; false when an identical comment is already there (best effort) and nothing was posted. */
+  commentItem(id: string, text: string): boolean;
+  /** An item whose body holds `phrase` (open or closed), or undefined. Used to find a gap item already filed. Hits the network. */
+  findByBody(phrase: string): WorkItem | undefined;
 }
 
 /**
@@ -94,6 +102,13 @@ export function createTechDebtItem(provider: Provider, techDebt: string | undefi
   if (techDebt) filed.parent = techDebt;
 
   return provider.createItem(filed);
+}
+
+/** Whether a one-line comment is already a line of an existing comments listing. A multi-line text never matches, so it always posts. */
+export function hasCommentLine(listing: string, text: string): boolean {
+  const wanted = text.trim();
+
+  return !wanted.includes("\n") && listing.split(/\r?\n/).some((line) => line.trim() === wanted);
 }
 
 /** Builds a provider for a repo's `project-management` block; `cwd` is a worktree of that repo. */

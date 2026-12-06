@@ -13,8 +13,9 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__whoami` | `overbridge whoami` | none | any |
 | `mcp__overbridge__prereqs` | `overbridge prereqs` | none | workspace |
 | `mcp__overbridge__ext` | `overbridge ext` | `skill`, `?phase` | any |
+| `mcp__overbridge__skill_begin` | `overbridge skill begin` | `skill`, `?phase`, `?config` | any |
 | `mcp__overbridge__phase` | `overbridge phase` | `?phase`, `?stack`, `?clear` | workspace |
-| `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?agent` | any |
+| `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?agent`, `?zero-comments`, `?no-zero-comments` | any |
 | `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |
 | `mcp__overbridge__block` | `overbridge block` | `workspace`, `?on` | any |
 | `mcp__overbridge__tab` | `overbridge tab` | `workspace`, `?prompt` | orchestrator |
@@ -26,13 +27,16 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__checkout` | `overbridge checkout` | `?repo`, `ref` | workspace |
 | `mcp__overbridge__release` | `overbridge release` | `?repo` | any |
 | `mcp__overbridge__pr_record` | `overbridge pr` | `?repo` | workspace |
+| `mcp__overbridge__pr_context` | `overbridge pr context` | `?repo`, `?pr`, `?fresh`, `?full` | any |
 | `mcp__overbridge__pr_reply` | `overbridge pr reply` | `thread`, `?body` | workspace |
 | `mcp__overbridge__pr_resolve` | `overbridge pr resolve` | `thread` | workspace |
 | `mcp__overbridge__item_view` | `overbridge item view` | `id` | any |
+| `mcp__overbridge__item_brief` | `overbridge item brief` | `id`, `?fresh` | any |
 | `mcp__overbridge__item_from_branch` | `overbridge item from-branch` | `?branch` | any |
 | `mcp__overbridge__item_branch` | `overbridge item branch` | `id`, `?title` | any |
 | `mcp__overbridge__item_assigned` | `overbridge item assigned` | none | any |
 | `mcp__overbridge__item_create` | `overbridge item create` | `?title`, `?body`, `?parent`, `?tech-debt` | workspace |
+| `mcp__overbridge__item_close` | `overbridge item close` | `id`, `?done`, `?partial`, `?gap` | workspace |
 | `mcp__overbridge__item_edit` | `overbridge item edit` | `id`, `?body` | workspace |
 | `mcp__overbridge__config_get` | `overbridge config get` | `key` | any |
 | `mcp__overbridge__config_show` | `overbridge config show` | none | any |
@@ -46,7 +50,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__sync_main` | `overbridge sync-main` | `?rebase` | workspace |
 | `mcp__overbridge__stack_verify` | `overbridge stack verify` | `?fix`, `?below` | workspace |
 | `mcp__overbridge__ci_rerun` | `overbridge ci rerun` | `?repo`, `?check` | workspace |
-| `mcp__overbridge__history` | `overbridge history` | `?by`, `?hours`, `?idle` | any |
+| `mcp__overbridge__history` | `overbridge history` | `?by`, `?hours`, `?idle`, `?tool`, `?slower-than`, `?larger-than`, `?failed`, `?retried` | any |
 | `mcp__overbridge__repo_ls` | `overbridge repo ls` | none | any |
 | `mcp__overbridge__repo_add` | `overbridge repo add` | `name`, `url` | any |
 | `mcp__overbridge__review_hold` | `overbridge review hold` | `dir`, `?summary` | workspace |

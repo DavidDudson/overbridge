@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ageText, buildHeadsQuery, buildItemsQuery, defaultPolicy, GhBulk, type GhRun, type Held, isImmutable, itemLine, linkedLines, mapItem, Need, parseItems, ttlOf } from "../src/gh-bulk";
+import { ageText, buildHeadsQuery, buildItemsQuery, buildSearchQuery, defaultPolicy, GhBulk, type GhRun, type Held, isImmutable, itemLine, linkedLines, mapItem, Need, parseItems, ttlOf } from "../src/gh-bulk";
 import { requestProblem, runGhRequest } from "../src/gh-bulk-api";
 import type { JsonObject } from "../src/json";
 import type { PrView } from "../src/top";
@@ -75,6 +75,26 @@ describe("query and parse", () => {
   test("heads query rejects a branch a GraphQL string cannot carry", () => {
     expect(buildHeadsQuery(["feat/x"], ["OPEN"], 5)).toContain('headRefName:"feat/x"');
     expect(() => buildHeadsQuery(['x"){evil'], [], 5)).toThrow("branch name");
+    // GitHub rejects a fragment nothing selects
+    expect(buildHeadsQuery(["feat/x"], ["OPEN"], 5)).not.toContain("fragment I ");
+  });
+
+  test("every fragment a query defines is spread (GitHub rejects unused ones)", () => {
+    const queries = {
+      items: buildItemsQuery([1, 2]),
+      heads: buildHeadsQuery(["feat/x"], ["OPEN"], 5),
+      search: buildSearchQuery(10),
+    };
+
+    for (const [name, q] of Object.entries(queries)) {
+      const defined = [...q.matchAll(/fragment (\w+) on /g)].map((m) => m[1]);
+
+      expect(defined.length, name).toBeGreaterThan(0);
+
+      for (const [, s] of q.matchAll(/\.\.\.(\w+)/g)) expect(defined, name + " defines " + s).toContain(s);
+
+      for (const f of defined) expect(new RegExp("\\.\\.\\." + f + "\\b").test(q), name + " spreads " + f).toBe(true);
+    }
   });
 
   test("maps an issue and a PR, a null alias is missing", () => {

@@ -20,9 +20,8 @@ This skill frames and files the item. It does not reimplement start, plan or PR 
 
 ## Extensions
 
-Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run
-`overbridge ext loop-tech-debt <phase>` before you do the step, and follow what it prints as well as this skill. Where
-the two conflict, the extension wins. It prints nothing when there is no extension. Its phases: `create-item`.
+Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run `overbridge skill begin loop-tech-debt --phase create-item` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
+the two conflict, the extension wins. Its phases: `create-item`.
 
 ## Guard: only inside a workspace
 
@@ -60,7 +59,7 @@ Check what this workspace holds before filing (`overbridge status`), per the `wo
 
 ## Phase 2: File the item
 
-`ext: create-item`: run `overbridge ext loop-tech-debt create-item` first (how to file the item).
+`ext: create-item`: use `ext.create-item` from `skill begin` if present (how to file the item).
 
 Run the humanizer pass over the body first, if the `humanizer` skill is installed.
 
@@ -80,7 +79,7 @@ The command prints `{id,title,url}`. Report the id, title and URL as a link. Rea
 
 Invoke **`loop-item`** with the new id.
 
-That handles: start-item (scope gate included) → plan → implement → self-review → ship-pr → green build, with no stop except the scope gate.
+That handles: scope gate → plan (the user approves it) → implement → self-review → ship-pr → green build, stopping only at the scope gate and plan approval.
 
 ## Rules
 

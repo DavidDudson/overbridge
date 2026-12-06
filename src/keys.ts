@@ -119,21 +119,32 @@ const WORD: Partial<Record<Action, string>> = {
  * (`{ [Action.Delete]: "thaw" }`); an action named there with `""` stays out.
  */
 export function legendOf(keyset: readonly Action[], words: Partial<Record<Action, string>> = {}): string {
+  return legendEntries(keyset, words).map((e) => `${e.key} ${e.word}`).join("   ");
+}
+
+/** One legend item: the key as the legend prints it (`j/k`, `⏎`) and what it does. */
+export interface LegendEntry {
+  key: string;
+  word: string;
+}
+
+/** The items `legendOf` joins, so the sidebar's help panel lists the same keys with the same words. */
+export function legendEntries(keyset: readonly Action[], words: Partial<Record<Action, string>> = {}): LegendEntry[] {
   const has = (a: Action) => keyset.includes(a);
-  const parts: string[] = [];
+  const out: LegendEntry[] = [];
 
-  if (has(Action.Down) && has(Action.Up)) parts.push(`${keyLabel(Action.Down)}/${keyLabel(Action.Up)} ${words[Action.Down] ?? "move"}`);
+  if (has(Action.Down) && has(Action.Up)) out.push({ key: `${keyLabel(Action.Down)}/${keyLabel(Action.Up)}`, word: words[Action.Down] ?? "move" });
 
-  if (has(Action.Top) && has(Action.Bottom)) parts.push(`${keyLabel(Action.Top)}/${keyLabel(Action.Bottom)} ${words[Action.Top] ?? "ends"}`);
+  if (has(Action.Top) && has(Action.Bottom)) out.push({ key: `${keyLabel(Action.Top)}/${keyLabel(Action.Bottom)}`, word: words[Action.Top] ?? "ends" });
 
   for (const action of keyset) {
     if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) continue;
     const word = words[action] ?? WORD[action];
 
-    if (word) parts.push(`${keyLabel(action)} ${word}`);
+    if (word) out.push({ key: keyLabel(action), word });
   }
 
-  return parts.join("   ");
+  return out;
 }
 
 /** The row `selected` moves to for a movement action; unchanged for any other. `length` is the list's length. */
@@ -166,10 +177,10 @@ export const Keyset = {
   worklist: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.In, A.New, A.Open, A.Filter, A.Silence, A.View, A.Refresh, A.Quit],
   worklistDetail: [A.New, A.Open, A.Back, A.Quit],
   checksQueue: [A.Down, A.Up, A.Top, A.Bottom, A.Delete, A.View, A.Refresh, A.Quit],
-  checksRecent: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Refresh, A.Quit],
+  checksRecent: [A.Down, A.Up, A.Top, A.Bottom, A.Filter, A.View, A.Refresh, A.Quit],
   perfDashboard: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Refresh, A.Quit],
   perfSessions: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Refresh, A.Quit],
-  perfCommands: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Source, A.Sort, A.Refresh, A.Quit],
+  perfCommands: [A.Down, A.Up, A.Top, A.Bottom, A.Filter, A.View, A.Source, A.Sort, A.Refresh, A.Quit],
   perfDenials: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Sort, A.Refresh, A.Quit],
   perfReviews: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.View, A.Sort, A.Source, A.Refresh, A.Quit],
   perfProcs: [A.Down, A.Up, A.Top, A.Bottom, A.Expand, A.View, A.Sort, A.Refresh, A.Quit],

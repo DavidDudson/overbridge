@@ -16,9 +16,11 @@ export function fakeProvider(
   done: readonly string[] = [],
   parents: Readonly<Record<string, string>> = {},
   facts: FakeFacts = {},
-): Provider & { calls: number; factCalls: number; created: FakeCreated[]; bodies: Map<string, string> } {
+): Provider & { calls: number; factCalls: number; created: FakeCreated[]; bodies: Map<string, string>; comments: Map<string, string[]> } {
   const byId = new Map(items.map((i) => [i.id, i]));
   const bodies = new Map<string, string>();
+  const comments = new Map<string, string[]>();
+  const doneIds: string[] = [...done];
   const created: FakeCreated[] = [];
   let next = 1000;
 
@@ -28,6 +30,7 @@ export function fakeProvider(
     factCalls: 0,
     created,
     bodies,
+    comments,
     idFromBranch: (branch) => /(?:^|\/)([A-Z]+-\d+|\d+)(?:-|$)/.exec(branch)?.[1],
     link: (id) => `https://fake.test/items/${id}`,
     title(id) {
@@ -35,7 +38,7 @@ export function fakeProvider(
 
       return byId.get(id)?.title;
     },
-    status: (id) => (done.includes(id) ? ItemStatus.Done : byId.has(id) ? ItemStatus.Open : undefined),
+    status: (id) => (doneIds.includes(id) ? ItemStatus.Done : byId.has(id) ? ItemStatus.Open : undefined),
     lineage(id) {
       const climb = (key: string, seen: readonly string[]): ItemNode[] => {
         const item = byId.get(key);
@@ -45,7 +48,7 @@ export function fakeProvider(
         }
 
         const parent = parents[key];
-        const node: ItemNode = { id: key, title: item.title, status: done.includes(key) ? "Done" : "Open", url: `https://fake.test/items/${key}` };
+        const node: ItemNode = { id: key, title: item.title, status: doneIds.includes(key) ? "Done" : "Open", url: `https://fake.test/items/${key}` };
 
         return [...(parent ? climb(parent, [...seen, key]) : []), node];
       };
@@ -79,6 +82,24 @@ export function fakeProvider(
     updateItemBody(id, body) {
       if (!byId.has(id)) throw new Error(`no such item ${id}`);
       bodies.set(id, body);
+    },
+    parentOf: (id) => parents[id],
+    closeItem(id) {
+      if (!byId.has(id)) throw new Error(`no such item ${id}`);
+      doneIds.push(id);
+    },
+    commentItem(id, text) {
+      const list = comments.get(id) ?? [];
+
+      if (list.includes(text)) return false;
+      comments.set(id, [...list, text]);
+
+      return true;
+    },
+    findByBody(phrase) {
+      for (const [id, body] of bodies) if (body.includes(phrase)) return byId.get(id);
+
+      return undefined;
     },
   };
 }

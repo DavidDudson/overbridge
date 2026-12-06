@@ -3,10 +3,14 @@
  * the right (scroll it with j/k, the wheel, page keys); choosing a file in the list only jumps the diff to it. In the tab's
  * diff column (`pane`) it has no list and shows the diff inline, since the column is too narrow to split. `v` flips
  * focused/full, `c` relaxes the context, `t` flips branch/turn, `s` shows the summary, `q` closes.
+ * A button can open the targeted panel (`diff-panel.ts`) over all of that: one edit's hunk or one turn's change set, which
+ * takes the screen until Esc, a second click or `PANEL_IDLE_MS` with no key. The diff it covers is kept as it was.
  */
 import { DEFAULT_VIEW, headerLine, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
 import { buildDoc, focusedSummary, loadFiles, type Doc, type LoadedFile } from "./diff-viewer-data";
 import { readFocus } from "./diff-focus";
+import { CLOSED, panelStep, readPanel, updatePanel, type PanelState } from "./diff-panel";
+import { loadPanel, type PanelDoc } from "./diff-panel-data";
 import { clipAnsi, decodeViewerInput, footer, jump, listRow, listTopFor, step, summaryLines, ViewerLayout, widths, type ViewerState } from "./diff-viewer";
 import { emptyMessage } from "./panes";
 import { metaDir } from "./paths";
@@ -16,6 +20,20 @@ import { bold, dim, ENTER_SCREEN, LEAVE_SCREEN } from "./term";
 const red = (s: string) => `\x1b[31m${s}\x1b[0m`;
 
 const ESC = "\x1b";
+
+const PANEL_FOOTER = " ↑↓ file  j/k wheel scroll  Esc or the button again closes  (closes itself after 30 s idle)";
+
+/** The panel's header row: what it shows and how much, or why it shows nothing. */
+function panelHead(doc: PanelDoc | undefined, files: readonly LoadedFile[], failed: readonly string[]): string {
+  const title = bold(`panel · ${doc?.title ?? ""}`);
+
+  if (failed.length) return `${title} ${red(`· ${failed[0]}`)}`;
+
+  const added = files.reduce((n, f) => n + f.entry.added, 0);
+  const removed = files.reduce((n, f) => n + f.entry.removed, 0);
+
+  return `${title}${dim(` · ${files.length} file${files.length === 1 ? "" : "s"} +${added} −${removed}`)}`;
+}
 
 /** How often the viewer looks at the diff-focus file. */
 const FOCUS_POLL_MS = 500;
@@ -38,12 +56,20 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
     /** Which of the focus file's recent paths the diff shows: 0 is the newest. */
     let recentAt = 0;
     let timer: ReturnType<typeof setInterval> | undefined;
+    /** The panel as the viewer last applied it; `lastInputAt` is the viewer's own clock, so a key costs no write. */
+    let panel: PanelState = CLOSED;
+    /** The diff the panel covers, kept while it is open and put back on close. */
+    let saved: { files: LoadedFile[]; failed: string[]; doc: Doc; summary: string[]; state: ViewerState } | undefined;
+    let panelDoc: PanelDoc | undefined;
 
     const size = () => ({ cols: process.stdout.columns ?? 80, rows: process.stdout.rows ?? 24 });
 
     /** Read git again and rebuild the lines; the chosen file stays chosen when it is still there. */
     const reload = () => {
       const { right } = widths(size().cols, layout);
+
+      if (saved) return loadPanelDoc();
+
       const chosen = files[state.sel]?.entry.label;
 
       ({ files, failed } = loadFiles(ws, view));
@@ -55,6 +81,79 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
       const top = Math.min(doc.starts[sel] ?? 0, Math.max(0, doc.lines.length - body));
 
       state = { sel, top: state.summary ? 0 : top, listTop: listTopFor(sel, 0, body, files.length), summary: state.summary };
+    };
+
+    /** Read the panel's target again and lay it out: focused whatever the view says, since an edit's hunk has no full-file form. */
+    const loadPanelDoc = () => {
+      if (!panel.open) return;
+
+      const { right } = widths(size().cols, layout);
+
+      panelDoc = loadPanel(ws, panel.target);
+      ({ files, failed } = panelDoc);
+      doc = buildDoc(files, { ...view, mode: "focused" }, right, layout);
+      summary = [];
+      state = { sel: 0, top: 0, listTop: 0, summary: false };
+    };
+
+    /** The panel opened (or moved to another target): keep what is shown and show it. */
+    const enterPanel = (next: PanelState) => {
+      if (!saved) saved = { files, failed, doc, summary, state };
+
+      panel = next.open ? { ...next, lastInputAt: Date.now() } : next;
+      loadPanelDoc();
+      last = "";
+    };
+
+    /** The panel closed: the covered diff comes back as it was; in the column's branch scope the pager takes the screen again. True when the viewer quit. */
+    const leavePanel = (): boolean => {
+      const covered = saved;
+
+      saved = undefined;
+      panelDoc = undefined;
+      panel = readPanel(metaDir(), ws);
+      last = "";
+
+      if (pane && view.scope === "branch") {
+        quit();
+
+        return true;
+      }
+
+      reload();
+
+      if (covered) state = { ...covered.state, listTop: listTopFor(covered.state.sel, 0, Math.max(1, size().rows - 2), files.length) };
+
+      // an agent's edits meanwhile were held: jump to the newest
+      followFocus();
+
+      return false;
+    };
+
+    /** Apply the panel file: open, retarget or close as it says; after `PANEL_IDLE_MS` with no key, close it. True when the viewer quit. */
+    const followPanel = (): boolean => {
+      const now = readPanel(metaDir(), ws);
+
+      if (now.open && (!saved || now.seq !== panel.seq)) {
+        enterPanel(now);
+        draw();
+      } else if (!now.open && saved) {
+        if (leavePanel()) return true;
+
+        draw();
+      } else if (saved) {
+        panel = panelStep(panel, { kind: "tick", now: Date.now() });
+
+        if (!panel.open) {
+          updatePanel(metaDir(), ws, { kind: "close" });
+
+          if (leavePanel()) return true;
+
+          draw();
+        }
+      }
+
+      return false;
     };
 
     const ctxNow = () => {
@@ -92,7 +191,8 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
     const followFocus = () => {
       const focus = readFocus(metaDir(), ws);
 
-      if (!focus || focus.seq === seenSeq) return;
+      // while the panel is open an edit does not move the screen; `seenSeq` stays, so the newest applies on close
+      if (saved || !focus || focus.seq === seenSeq) return;
 
       seenSeq = focus.seq;
       reload();
@@ -109,7 +209,7 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
       const body = Math.max(1, rows - 2);
       const total = state.summary ? summary.length : doc.lines.length;
       const shown = state.summary ? summary : doc.lines;
-      const base = files.length ? headerLine(view, files.reduce((n, f) => ({ files: n.files + 1, added: n.added + f.entry.added, deleted: n.deleted + f.entry.removed }), { files: 0, added: 0, deleted: 0 })) : failed[0] ?? emptyMessage(ws, view);
+      const base = saved ? panelHead(panelDoc, files, failed) : files.length ? headerLine(view, files.reduce((n, f) => ({ files: n.files + 1, added: n.added + f.entry.added, deleted: n.deleted + f.entry.removed }), { files: 0, added: 0, deleted: 0 })) : failed[0] ?? emptyMessage(ws, view);
       const head = files.length && failed.length ? `${base} ${red(`· ${failed.length} repo${failed.length > 1 ? "s" : ""} failed: ${failed[0]}`)}` : base;
       const out: string[] = [];
 
@@ -132,7 +232,7 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
         row(i + 1, i + state.top < total ? (shown[state.top + i] ?? "") : "");
       }
 
-      out.push(`${ESC}[${rows};1H${dim(footer(view, state.summary, pane).slice(0, cols))}${ESC}[K`);
+      out.push(`${ESC}[${rows};1H${dim((saved ? PANEL_FOOTER : footer(view, state.summary, pane)).slice(0, cols))}${ESC}[K`);
 
       const frame = out.join("");
 
@@ -147,6 +247,21 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
         const next = step(state, input, ctxNow());
 
         state = next.state;
+
+        if (saved) {
+          panel = panelStep(panel, { kind: "input", now: Date.now() });
+
+          // Esc, q and ctrl-c close the panel, not the viewer under it
+          if (next.action === "quit") {
+            updatePanel(metaDir(), ws, { kind: "close" });
+
+            if (leavePanel()) return;
+          }
+
+          if (next.action === "refresh") reload();
+
+          continue;
+        }
 
         if (next.action === "quit") {
           if (!pane) return quit();
@@ -196,9 +311,17 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
     process.stdin.resume();
     reload();
     showRecent(0, 1);
+
+    // a panel opened before the viewer: its button respawned the column into this
+    const first = readPanel(metaDir(), ws);
+
+    if (first.open) enterPanel(first);
+
     draw();
 
-    timer = setInterval(followFocus, FOCUS_POLL_MS);
+    timer = setInterval(() => {
+      if (!followPanel()) followFocus();
+    }, FOCUS_POLL_MS);
     process.stdin.on("data", onData);
     process.stdout.on("resize", onResize);
   });
