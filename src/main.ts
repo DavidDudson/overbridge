@@ -236,6 +236,9 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
   overbridge pr reply <thread-id> (--body t | --body-file f|-)   reply to a bot's review thread on a PR this workspace claims; audited
   overbridge pr resolve <thread-id>             resolve such a thread
+  overbridge pr context [repo] [--pr n] [--fresh] [--full] [--json]   the PR's context bundle (unresolved threads with text and hunk, reviews,
+                                        failing checks with a log tail, conflict facts) from the server's cache, with its age;
+                                        read-only, --fresh reads GitHub again
   overbridge pr-checks [repo] [--pr n]          the PR's checks as gh pr checks --json name,state,bucket,link,
                                         from the server's shared PR read (falls back to gh with no server)
   overbridge gh issues <n>... [--repo r]        issues and PRs together in ONE GraphQL call, from the server's shared cache (says its age;
@@ -833,6 +836,14 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "pr": {
+      if (rest[0] === "context" && !(await import("./config")).loadRepos()["context"]) {
+        const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, fresh: { type: "boolean" as const }, full: { type: "boolean" as const }, json: { type: "boolean" as const } });
+        const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
+        const { prContext } = await import("./pr-context-cmd");
+
+        return prContext(target, { fresh: values.fresh === true, full: values.full === true, json: values.json === true });
+      }
+
       if ((rest[0] === "reply" || rest[0] === "resolve") && !(await import("./config")).loadRepos()[rest[0]]) {
         const { values, positionals } = opts(rest.slice(1), { body: { type: "string" }, "body-file": { type: "string" } });
         const reply = rest[0] === "reply";
@@ -841,7 +852,7 @@ async function main(argv: string[]): Promise<number> {
           throw new OverbridgeError("usage: overbridge pr reply <thread-id> (--body <text> | --body-file <file|->)\n       overbridge pr resolve <thread-id>");
         }
 
-        const { ThreadOp, threadAction, bodyFileRefusal } = await import("./pr-thread");
+        const { ThreadOp, threadAction, bodyFileRefusal, defaultThreadDeps } = await import("./pr-thread");
         const { auditedWs } = await import("./audit");
         const who = auditedWs(() => cmd.requireWs());
         const path = values["body-file"];
@@ -849,7 +860,13 @@ async function main(argv: string[]): Promise<number> {
 
         if (refused) throw new OverbridgeError(refused);
         const text = values.body ?? (path === undefined ? undefined : path === "-" ? await Bun.stdin.text() : await Bun.file(path).text());
-        console.log(threadAction(who, reply ? ThreadOp.Reply : ThreadOp.Resolve, positionals[0]!, text));
+        const { refreshAfterThread } = await import("./pr-context-cmd");
+        let touched: { slug: string; pr: number } | undefined;
+        const done = threadAction(who, reply ? ThreadOp.Reply : ThreadOp.Resolve, positionals[0]!, text, { ...defaultThreadDeps(), touched: (slug, pr) => (touched = { slug, pr }) });
+        console.log(done);
+
+        // the thread changed: read the PR's bundle again now, so the next `pr context` answers with no GitHub call
+        if (touched) console.log(await refreshAfterThread(touched.slug, touched.pr));
         break;
       }
 
