@@ -23,6 +23,10 @@ export interface ReclaimState {
   streaks: Record<string, Streak>;
 }
 
+/** Passes run every 20 s: samples closer than this are one observation, and a streak older than this has lapsed. */
+const MIN_GAP_MS = 10_000;
+const MAX_GAP_MS = 60_000;
+
 export const emptyReclaimState = (): ReclaimState => ({ at: 0, streaks: {} });
 
 /** The top of one heavy tree: everything below it goes with it. */
@@ -77,7 +81,10 @@ export function isHeavyProc(node: Pick<ProcNode, "label" | "comm">): boolean {
   return !PROTECTED.has(program) && (HEAVY_PROGRAMS.has(program) || program === "ngcc");
 }
 
-const subtree = (node: ProcNode): number[] => [...node.children.flatMap(subtree), node.pid];
+const isProtected = (node: Pick<ProcNode, "label" | "comm">) => PROTECTED.has(programOf(node.label) ?? node.comm);
+
+/** Children before parents; a protected process (overbridge, the agent, the multiplexer) is left out, but what runs below it is still walked. */
+const subtree = (node: ProcNode): number[] => [...node.children.flatMap(subtree), ...(isProtected(node) ? [] : [node.pid])];
 
 /** The topmost heavy process of each tree in the group. */
 export function heavyRoots(group: Pick<UsageGroup, "roots">): HeavyRoot[] {
@@ -121,6 +128,13 @@ export interface ReclaimPlan {
 
 /** One pass: each workspace's streaks, and the ones whose streak reached `samples` while a heavy tree is running. */
 export function planReclaim(i: ReclaimInput): ReclaimPlan {
+  const gap = i.now - i.state.at;
+
+  // a call made right after another (a manual `apply`) is not another timed observation
+  if (i.state.at > 0 && gap < MIN_GAP_MS) return { state: i.state, hogs: [] };
+
+  // a streak from before the server stopped, or from a long gap, says nothing about now
+  const previous = i.state.at > 0 && gap > MAX_GAP_MS ? {} : i.state.streaks;
   const streaks: Record<string, Streak> = {};
   const hogs: Hog[] = [];
 
@@ -130,7 +144,7 @@ export function planReclaim(i: ReclaimInput): ReclaimPlan {
 
     const cpuPercent = i.cpuMeasured ? group.cpuPercent / Math.max(1, i.machine.cores) : 0;
     const memPercent = i.machine.memKb > 0 ? (group.rssKb / i.machine.memKb) * 100 : 0;
-    const before = i.state.streaks[group.name] ?? { cpu: 0, mem: 0 };
+    const before = previous[group.name] ?? { cpu: 0, mem: 0 };
     const streak = { cpu: cpuPercent > i.config.cpuPercent ? before.cpu + 1 : 0, mem: memPercent > i.config.memoryPercent ? before.mem + 1 : 0 };
     const reason = streak.cpu >= i.config.samples ? ReclaimReason.Cpu : streak.mem >= i.config.samples ? ReclaimReason.Memory : undefined;
     const roots = reason ? heavyRoots(group) : [];

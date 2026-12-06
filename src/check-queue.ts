@@ -599,7 +599,7 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
     cwd: inv.cwd,
     env: { ...process.env, ...checkEnv(settings, { repo: me.repo, ws: me.ws, review: tryReview(me.ws), heavy: me.heavy }), ...inv.env, [HELD_ENV]: "1" },
     stdin: "inherit",
-    stdout: "inherit",
+    stdout: inv.stdout ? Bun.file(inv.stdout) : "inherit",
     stderr: "inherit",
     detached: true,
   });
@@ -697,7 +697,8 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
   try {
     const deadlineMs = me.queuedAtMs + settings.waitSeconds * 1_000;
 
-    const quick = skipsQueue(estimateFor(readEstimates(dirname(dir)), me.repo, me.command), settings);
+    // a heavy run never skips the queue while heavy-max-parallel is set: a fast history says nothing about this tree
+    const quick = skipsQueue(estimateFor(readEstimates(dirname(dir)), me.repo, me.command), settings) && !(me.heavy && settings.heavyMaxParallel > 0);
 
     if (!quick && !(await waitForStart(me, dir, settings, deadlineMs))) {
       recordCheck(me, Date.now(), undefined, CheckExit.GaveUp);

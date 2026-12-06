@@ -28,5 +28,7 @@ describe("isHeavy", () => {
   test("takes the words of a check as a list", () => {
     expect(isHeavy(["nx", "run", "web:build"])).toBe(true);
     expect(isHeavy(["oxlint", "src"])).toBe(false);
+    // one word holding a whole script keeps its boundaries
+    expect(isHeavy(["sh", "-c", "exec tsc --noEmit -p tsconfig.json"])).toBe(true);
   });
 });

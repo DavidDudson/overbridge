@@ -853,7 +853,7 @@ export function shell(repo: string, cmd: string[], wsOpt?: string) {
  * `overbridge check [repo] -- <cmd>`: run `cmd` in the repo's dev shell through the shared check queue. The repo
  * defaults to the one the cwd is in, then to the workspace's only repo.
  */
-export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false): Promise<number> {
+export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string): Promise<number> {
   const ws = requireWs(wsOpt);
   const repos = Object.keys(getWorkspace(readState(), ws).repos);
   const here = repoOf(process.cwd());
@@ -877,6 +877,9 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   }
 
   const { config, inv } = inRepoShell(ws, repo, cmd, (repoConfig, cwd, dir) => withLocalBin(cmd, cwd, dir, repoConfig.checkQueue.binDirs));
+
+  if (stdoutFile) inv.stdout = stdoutFile;
+
   const command = cmd.map(shellQuote).join(" ");
   const scope = config.checkScope;
   const refusal = scope.mode === CheckScopeMode.Off ? undefined : scopeRefusal(cmd, scope.maxProjects, process.env);
@@ -945,8 +948,9 @@ export async function checkGraphBuild(repoArg: string | undefined, args: GraphBu
   const graphFile = join(ensureWsTmp(ws), `nx-graph-${process.pid}.json`);
 
   return graphBuild(
-    { target: args.target, projects: args.projects, only: args.only, affected: args.affected, base: args.base, graphFile },
-    { step: (cmd) => check(repoArg, cmd, wsOpt, timeoutSeconds, force), read: readGraphFile, remove: removeGraphFile, log },
+    { target: args.target, projects: args.projects, only: args.only, affected: args.affected, base: args.base, graphFile, affectedFile: `${graphFile}.affected` },
+    // a step that prints to a file is always run: a pass on this tree would leave the file empty
+    { step: (cmd, stdout) => check(repoArg, cmd, wsOpt, timeoutSeconds, force || stdout !== undefined, stdout), read: readGraphFile, remove: removeGraphFile, log },
   );
 }
 

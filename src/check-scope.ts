@@ -133,6 +133,8 @@ export interface Invocation {
   isPackageScript: boolean;
   /** The package manager a package script ran through (`pnpm` in `pnpm build`). */
   manager?: string;
+  /** The manager's own flags before the script (`--filter web`, `-C dir`), which pick where it runs. */
+  managerFlags?: string[];
 }
 
 /**
@@ -289,7 +291,7 @@ function packageManagerCalls(program: string, env: string[], rest: readonly stri
     const nameAt = firstPositional(rest, at + 1, PM_VALUE_FLAGS);
     const name = rest[nameAt];
 
-    return name === undefined ? [] : [packageCall(env, name, rest.slice(nameAt + 1), program)];
+    return name === undefined ? [] : [packageCall(env, name, rest.slice(nameAt + 1), program, rest.slice(1, at))];
   }
 
   // `bun test` is bun's own runner, not a script
@@ -297,14 +299,16 @@ function packageManagerCalls(program: string, env: string[], rest: readonly stri
     return [{ env, program: "bun test", args: rest.slice(at + 1), isPackageScript: false }];
   }
 
-  return [packageCall(env, sub, rest.slice(at + 1), program)];
+  return [packageCall(env, sub, rest.slice(at + 1), program, rest.slice(1, at))];
 }
 
 /** `pnpm nx …` runs the nx binary and `pnpm vitest …` the runner; any other name is a package script. */
-function packageCall(env: string[], name: string, args: string[], manager?: string): Invocation {
+function packageCall(env: string[], name: string, args: string[], manager?: string, managerFlags: string[] = []): Invocation {
   const call: Invocation = { env, program: name, args, isPackageScript: name !== "nx" && !TEST_RUNNERS.has(name) };
 
   if (manager && call.isPackageScript) call.manager = manager;
+
+  if (managerFlags.length && call.isPackageScript) call.managerFlags = managerFlags;
 
   return call;
 }

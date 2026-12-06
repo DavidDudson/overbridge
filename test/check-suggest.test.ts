@@ -10,9 +10,13 @@ describe("nxBuildOf", () => {
   test("reads the target, projects and affected base from each nx form", () => {
     expect(nxBuildOf(["run-many", "-t", "build", "-p", "a,b"])).toEqual({ target: "build", projects: ["a", "b"] });
     expect(nxBuildOf(["affected", "--targets=build", "--base=origin/main"])).toEqual({ target: "build", affected: true, base: "origin/main" });
-    expect(nxBuildOf(["run", "web:build:production"])).toEqual({ target: "build", projects: ["web"] });
+    expect(nxBuildOf(["run", "web:build"])).toEqual({ target: "build", projects: ["web"] });
     expect(nxBuildOf(["build", "web"])).toEqual({ target: "build", projects: ["web"] });
     expect(nxBuildOf(["run-many", "-t", "test"])).toBeUndefined();
+    // a configuration or any other option cannot go through --graph-build, so the call stays a plain check
+    expect(nxBuildOf(["run", "web:build:production"])).toBeUndefined();
+    expect(nxBuildOf(["build", "web", "--configuration=production"])).toBeUndefined();
+    expect(nxBuildOf(["run-many", "-t", "build", "--parallel=3"])).toBeUndefined();
     expect(nxBuildOf(["graph"])).toBeUndefined();
   });
 });
@@ -28,7 +32,9 @@ describe("suggestCheck", () => {
     expect(suggestCheck("bunx nx run web:test --include=a.spec.ts", "nx", "web")).toBe("overbridge check web -- nx run web:test --include=a.spec.ts");
     expect(suggestCheck("bun x tsc --noEmit -p tools/tsconfig.json", "tsc", "web")).toBe("overbridge check web -- tsc --noEmit -p tools/tsconfig.json");
     expect(suggestCheck("pnpm test:unit --watch=false", "test:unit", "web")).toBe("overbridge check web -- pnpm run test:unit --watch=false");
-    expect(suggestCheck("FOO=1 ngc -p tsconfig.app.json", "ngc", "web")).toBe("overbridge check web -- FOO=1 ngc -p tsconfig.app.json");
+    expect(suggestCheck("FOO=1 ngc -p tsconfig.app.json", "ngc", "web")).toBe("FOO=1 overbridge check web -- ngc -p tsconfig.app.json");
+    expect(suggestCheck("nx run web:build:production", "nx", "web")).toBe("overbridge check web -- nx run web:build:production");
+    expect(suggestCheck("pnpm --filter web build", "build", "web")).toBe("overbridge check web -- pnpm --filter web run build");
   });
 });
 

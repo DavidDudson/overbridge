@@ -131,6 +131,13 @@ describe("check-queue", () => {
     expect(resolveConfig({ "check-queue": null }, "app", "f.yml", rootLimit).checkQueue.timeoutSeconds).toBe(90);
   });
 
+  test("a repo file's heavy caps are ignored too, so a branch can't turn them off", () => {
+    const root = rootLayersFrom({ defaults: { "check-queue": { "heavy-max-parallel": 2, "heavy-threads": 3, "heavy-memory-mb": 2048 } } }, "config.yml");
+    const repo = { "check-queue": { "heavy-max-parallel": 0, "heavy-threads": 0, "heavy-memory-mb": 0, "max-parallel": 3 } };
+    expect(resolveConfig(repo, "app", "f.yml", root).checkQueue).toMatchObject({ heavyMaxParallel: 2, heavyThreads: 3, heavyMemoryMb: 2048 });
+    expect(resolveConfig(repo, "app", "f.yml", root).checkQueue.maxParallel).toBe(3);
+  });
+
   test("defaults apply and each key overrides its own value", () => {
     expect(parseConfig("", "f.yml").checkQueue).toEqual({ maxLoadPercent: 300, maxCpuPercent: 75, timeoutSeconds: 120, stallSeconds: 60, waitSeconds: 900, skipQueueSeconds: 10, binDirs: ["node_modules/.bin"], threads: 2, heavyMaxParallel: 1, heavyThreads: 1, heavyMemoryMb: 4096, priorityRules: [], classes: DEFAULT_CLASSES });
     expect(validateConfig({ "check-queue": { "timeout-seconds": 360, "max-load-percent": 50 } }, "f.yml", { root: true }).checkQueue).toEqual({

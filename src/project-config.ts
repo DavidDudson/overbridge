@@ -1724,7 +1724,7 @@ export function resolveConfig(
   ].filter(Boolean);
 
   const label = sources.join(" + ") || file;
-  // the repo file was checked for root-only keys above, so any left come from the root config
+  // a repo file's root-only check-queue keys are dropped here, so any left come from the root config
   const [base, owned, own, top] = [layers.defaults, under?.layer, withoutRootOnlyTimeout(repoRaw), over].map(ideAsMapping);
   const config = validateConfig(overlay(overlay(overlay(base, owned), own), top), label, { root: true });
 
@@ -1740,7 +1740,10 @@ export function resolveConfig(
 /** Whether a repo file sets `check-queue.timeout-seconds`, which only the root config may set; loading ignores it. */
 export const setsRootOnlyTimeout = (raw: Json | undefined): boolean => isRecord(raw) && isRecord(raw["check-queue"]) && raw["check-queue"]["timeout-seconds"] !== undefined;
 
-/** `raw` without `check-queue.timeout-seconds`, so a repo file can never raise the root's limit. A `check-queue: null` goes too, since the overlay would drop the root's limit with it. */
+/** The check-queue keys only the root config sets: a repo file can never raise the root's limits. */
+const ROOT_ONLY_QUEUE_KEYS = new Set(["timeout-seconds", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb"]);
+
+/** `raw` without the root-only `check-queue` keys. A `check-queue: null` goes too, since the overlay would drop the root's limits with it. */
 function withoutRootOnlyTimeout(raw: Json | undefined): Json | undefined {
   if (isRecord(raw) && raw["check-queue"] === null) {
     return Object.fromEntries(Object.entries(raw).filter(([key]) => key !== "check-queue"));
@@ -1750,7 +1753,7 @@ function withoutRootOnlyTimeout(raw: Json | undefined): Json | undefined {
     return raw;
   }
 
-  const checkQueue = Object.fromEntries(Object.entries(raw["check-queue"]).filter(([key]) => key !== "timeout-seconds"));
+  const checkQueue = Object.fromEntries(Object.entries(raw["check-queue"]).filter(([key]) => !ROOT_ONLY_QUEUE_KEYS.has(key)));
 
   return { ...raw, "check-queue": checkQueue };
 }

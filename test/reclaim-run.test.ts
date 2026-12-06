@@ -25,6 +25,7 @@ function harness(over: Partial<ReclaimDeps> = {}, groups: () => UsageGroup[] = (
   const slept: number[] = [];
   const stubborn = new Set<number>();
   let state: ReclaimState = emptyReclaimState();
+  let clock = 0;
 
   const deps: ReclaimDeps = {
     config: () => ({ ...defaultReclaimConfig(), samples: 2, graceSeconds: 5 }),
@@ -46,7 +47,8 @@ function harness(over: Partial<ReclaimDeps> = {}, groups: () => UsageGroup[] = (
 
       return true;
     },
-    now: () => 42,
+    // each pass is 20 s after the last
+    now: () => (clock += 20_000),
     ...over,
   };
 
@@ -66,7 +68,7 @@ describe("reclaimPass", () => {
     expect(h.slept).toEqual([5_000]);
     expect(h.told).toHaveLength(1);
     expect(h.told[0]![0]).toBe("web");
-    expect(h.records[0]![1]).toMatchObject({ kind: "reclaim", at: 42, reason: "cpu", cpuPercent: 95, procs: 1, killed: ["node nx.js run web:build"], told: true });
+    expect(h.records[0]![1]).toMatchObject({ kind: "reclaim", at: expect.any(Number), reason: "cpu", cpuPercent: 95, procs: 1, killed: ["nx"], told: true });
     expect(h.state().streaks).toEqual({});
   });
 
@@ -82,7 +84,7 @@ describe("reclaimPass", () => {
   test("off, it clears the streaks and does nothing; with no sample it does nothing", async () => {
     const off = harness({ config: () => ({ ...defaultReclaimConfig(), enabled: false }) });
     expect(await reclaimPass(off.deps)).toBeUndefined();
-    expect(off.state()).toEqual({ at: 42, streaks: {} });
+    expect(off.state().streaks).toEqual({});
     const blind = harness({ sample: () => undefined });
     expect(await reclaimPass(blind.deps)).toBeUndefined();
     expect(blind.killed).toEqual([]);

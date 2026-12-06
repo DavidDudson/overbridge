@@ -15,11 +15,10 @@ const raw = (extra: Record<string, Json> = {}): Json => ({
 });
 
 describe("parseNxGraph", () => {
-  test("reads targets, dependencies and the affected list", () => {
-    const g = parseNxGraph(raw({ affectedProjects: ["ui", "web"] }));
+  test("reads targets and dependencies", () => {
+    const g = parseNxGraph(raw());
     expect(g?.targets.web).toEqual(["build", "test"]);
     expect(g?.deps.web).toEqual(["feature", "ui"]);
-    expect(g?.affected).toEqual(["ui", "web"]);
   });
 
   test("a file that is not a graph is undefined", () => {
@@ -62,25 +61,27 @@ describe("buildOrder", () => {
   });
 });
 
-function fake(code: (cmd: string[]) => number, file: Json | undefined = raw({ affectedProjects: ["ui"] })) {
+function fake(code: (cmd: string[]) => number, file: Json | undefined = raw(), affected: Json = ["ui", "docs"]) {
   const ran: string[][] = [];
+  const outs: (string | undefined)[] = [];
   const logs: string[] = [];
   let removed = false;
 
   const deps: GraphBuildDeps = {
-    step: async (cmd) => {
+    step: async (cmd, stdout) => {
       ran.push(cmd);
+      outs.push(stdout);
 
       return code(cmd);
     },
-    read: () => file,
+    read: (path) => (path.endsWith("a.json") || path.endsWith(".affected") ? affected : file),
     remove: () => {
       removed = true;
     },
     log: (l) => logs.push(l),
   };
 
-  return { deps, ran, logs, removed: () => removed };
+  return { deps, ran, outs, logs, removed: () => removed };
 }
 
 describe("graphBuild", () => {
@@ -99,11 +100,22 @@ describe("graphBuild", () => {
     expect(f.ran.some((c) => c[2] === "feature:build")).toBe(false);
   });
 
-  test("affected asks nx for the affected projects and builds those with what they need", async () => {
+  test("affected lists the projects with `nx show projects --affected`, drops those without the target, and builds the rest with what they need", async () => {
     const f = fake(() => 0);
-    await graphBuild({ target: "build", affected: true, base: "origin/main", graphFile: "/t/g.json" }, f.deps);
-    expect(f.ran[0]).toEqual(["nx", "graph", "--file=/t/g.json", "--affected", "--base=origin/main"]);
-    expect(f.ran.slice(1).map((c) => c[2])).toEqual(["util:build", "ui:build"]);
+    expect(await graphBuild({ target: "build", affected: true, base: "origin/main", graphFile: "/t/g.json", affectedFile: "/t/a.json" }, f.deps)).toBe(0);
+    expect(f.ran[0]).toEqual(["nx", "graph", "--file=/t/g.json"]);
+    expect(f.ran[1]).toEqual(["nx", "show", "projects", "--affected", "--base=origin/main", "--with-target=build", "--json"]);
+    expect(f.outs[1]).toBe("/t/a.json");
+    // docs is affected but has no build target: it is left out, not an error
+    expect(f.ran.slice(2).map((c) => c[2])).toEqual(["util:build", "ui:build"]);
+  });
+
+  test("affected fails when the list cannot be read", async () => {
+    const f = fake((cmd) => (cmd[1] === "show" ? 4 : 0));
+    expect(await graphBuild({ target: "build", affected: true, graphFile: "/t/g.json" }, f.deps)).toBe(4);
+    const junk = fake(() => 0, raw(), { not: "a list" });
+    expect(await graphBuild({ target: "build", affected: true, graphFile: "/t/g.json" }, junk.deps)).toBe(1);
+    expect(junk.ran.filter((c) => c[0] === "nx" && c[1] === "run")).toEqual([]);
   });
 
   test("a graph that cannot be read, or a missing target, fails without running anything", async () => {

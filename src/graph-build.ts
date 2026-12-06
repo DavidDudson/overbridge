@@ -14,8 +14,6 @@ export interface NxGraph {
   targets: Record<string, string[]>;
   /** Project name to the projects it depends on (inside the workspace). */
   deps: Record<string, string[]>;
-  /** Present when the graph was made with `--affected`. */
-  affected?: string[];
 }
 
 /** The graph from the JSON `nx graph --file` wrote; undefined when the shape is wrong. */
@@ -37,9 +35,7 @@ export function parseNxGraph(raw: Json): NxGraph | undefined {
     }
   }
 
-  const affected = Array.isArray(raw.affectedProjects) ? raw.affectedProjects.filter(isString) : undefined;
-
-  return affected ? { targets, deps, affected } : { targets, deps };
+  return { targets, deps };
 }
 
 export interface OrderOptions {
@@ -115,11 +111,13 @@ export interface GraphBuildOptions extends OrderOptions {
   base?: string | undefined;
   /** Where `nx graph --file` writes. */
   graphFile: string;
+  /** Where `nx show projects --affected --json` output goes. */
+  affectedFile?: string;
 }
 
 export interface GraphBuildDeps {
-  /** Run one command as its own check; resolves to its exit code. */
-  step: (cmd: string[]) => Promise<number>;
+  /** Run one command as its own check, its stdout to `stdout` when given; resolves to its exit code. */
+  step: (cmd: string[], stdout?: string) => Promise<number>;
   read: (file: string) => Json | undefined;
   remove: (file: string) => void;
   log: (line: string) => void;
@@ -130,7 +128,7 @@ export const runWord = (project: string, target: string) => `${project}:${target
 
 /** Read the graph (one check), then run each project's target (one check each), stopping at the first failure. Returns the exit code. */
 export async function graphBuild(o: GraphBuildOptions, deps: GraphBuildDeps): Promise<number> {
-  const graphCmd = ["nx", "graph", `--file=${o.graphFile}`, ...(o.affected ? ["--affected", ...(o.base ? [`--base=${o.base}`] : [])] : [])];
+  const graphCmd = ["nx", "graph", `--file=${o.graphFile}`];
   const graphCode = await deps.step(graphCmd);
 
   if (graphCode !== 0) {
@@ -149,13 +147,31 @@ export async function graphBuild(o: GraphBuildOptions, deps: GraphBuildDeps): Pr
     return 1;
   }
 
-  if (o.affected && !graph.affected) {
-    deps.log("overbridge check --graph-build: this nx did not report affected projects; name them with --projects");
+  let projects = o.projects;
 
-    return 1;
+  if (o.affected) {
+    // `nx graph` does not report what is affected; `nx show projects --affected` does, and `--with-target` leaves out projects that cannot run it
+    const file = o.affectedFile ?? `${o.graphFile}.affected`;
+    const base = o.base ? [`--base=${o.base}`] : [];
+    const showCode = await deps.step(["nx", "show", "projects", "--affected", ...base, `--with-target=${o.target}`, "--json"], file);
+    const listed = showCode === 0 ? deps.read(file) : undefined;
+    deps.remove(file);
+
+    if (showCode !== 0) {
+      deps.log(`overbridge check --graph-build: could not list the affected projects (exit ${showCode})`);
+
+      return showCode;
+    }
+
+    if (!Array.isArray(listed)) {
+      deps.log("overbridge check --graph-build: `nx show projects --affected --json` did not print a list of projects");
+
+      return 1;
+    }
+
+    const affected = listed.filter(isString).filter((p) => graph.targets[p]?.includes(o.target));
+    projects = o.projects ? affected.filter((p) => o.projects?.includes(p)) : affected;
   }
-
-  const projects = o.affected ? (graph.affected ?? []).filter((p) => !o.projects || o.projects.includes(p)) : o.projects;
   const order = buildOrder(graph, o.target, { projects, only: o.only });
 
   if (order.unknown.length) {

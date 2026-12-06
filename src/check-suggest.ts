@@ -16,10 +16,15 @@ export interface NxBuild {
   base?: string;
 }
 
+/** The only flags `--graph-build` can carry over; any other (`--configuration`, `--parallel`, `--skip-nx-cache`) means the call stays a plain check with its own arguments. */
+const GRAPH_FLAG = /^(?:-t|--targets?|-p|--projects?|--base|--output-style)(?:=|$)/;
+
 export function nxBuildOf(args: readonly string[]): NxBuild | undefined {
   const [sub, ...rest] = positionals(args);
 
   if (sub === undefined) return undefined;
+
+  if (args.some((a) => a.startsWith("-") && !GRAPH_FLAG.test(a))) return undefined;
 
   const base = flagValues(args, /^--base(?:=(.*))?$/)?.[0];
 
@@ -33,9 +38,10 @@ export function nxBuildOf(args: readonly string[]): NxBuild | undefined {
 
   if (sub === "run") {
     // `project:target[:configuration]`
-    const [project, target] = (rest[0] ?? "").split(":");
+    const [project, target, configuration] = (rest[0] ?? "").split(":");
 
-    return project && target && BUILD_TARGET.test(target) ? only(target, { projects: [project] }) : undefined;
+    // a configuration (`web:build:production`) cannot be passed on
+    return project && target && configuration === undefined && BUILD_TARGET.test(target) ? only(target, { projects: [project] }) : undefined;
   }
 
   if (sub === "run-many" || sub === "affected") {
@@ -62,10 +68,13 @@ export function nxBuildOf(args: readonly string[]): NxBuild | undefined {
 
 /** The words that run `inv` again, with the package manager and runner dropped where the check can run the program by name. */
 export function wordsOf(inv: Invocation): string[] {
-  if (inv.isPackageScript) return [inv.manager ?? "npm", "run", inv.program, ...inv.args];
+  if (inv.isPackageScript) return [inv.manager ?? "npm", ...(inv.managerFlags ?? []), "run", inv.program, ...inv.args];
 
-  return [...inv.env, ...inv.program.split(" "), ...inv.args];
+  return [...inv.program.split(" "), ...inv.args];
 }
+
+/** `NAME=value` words for the front of the command: they set the check's own environment, so they cannot follow `--`. */
+const envPrefix = (env: readonly string[]): string => env.map((w) => w.replace(/^([A-Za-z_]\w*)=(.*)$/s, (_, k: string, v: string) => `${k}=${shellQuote(v)}`)).join(" ");
 
 /**
  * The check command for `cmd` (the refused Bash command): `overbridge check <repo> -- <words>`, or
@@ -77,7 +86,8 @@ export function suggestCheck(cmd: string, unchecked: string, repo: string): stri
   if (!inv) return undefined;
 
   const build = inv.program === "nx" ? nxBuildOf(inv.args) : undefined;
-  const base = `overbridge check ${repo}`;
+  const lead = inv.env.length ? `${envPrefix(inv.env)} ` : "";
+  const base = `${lead}overbridge check ${repo}`;
 
   if (build) {
     const parts = [`--graph-build ${shellQuote(build.target)}`];

@@ -1,4 +1,4 @@
-import { commandInvocations } from "./check-scope";
+import { commandInvocations, invocations } from "./check-scope";
 import { DEFAULT_REQUIRE_CHECK_SCRIPTS } from "./project-config";
 
 /**
@@ -23,9 +23,9 @@ const isLight = (program: string, args: readonly string[]): boolean => {
 
 /** Whether the shell command (as `overbridge check` words, or one string) runs a heavy compile or test. */
 export function isHeavy(cmd: string | readonly string[]): boolean {
-  const line = [cmd].flat().join(" ");
+  const invs = typeof cmd === "string" ? commandInvocations(cmd) : invocations(cmd);
 
-  return commandInvocations(line).some((inv) => {
+  return invs.some((inv) => {
     if (inv.isPackageScript) return DEFAULT_REQUIRE_CHECK_SCRIPTS.includes(inv.program.split(":")[0]!) && inv.program !== "check";
 
     return HEAVY_PROGRAMS.has(inv.program) && !isLight(inv.program, inv.args);

@@ -19,7 +19,9 @@ const group = (name: string, kind: UsageGroup["kind"], cpuPercent: number, rssKb
 
 const machine = { cores: 8, memKb: 16_000_000 };
 const config = { ...defaultReclaimConfig(), samples: 3 };
-const run = (groups: UsageGroup[], state = emptyReclaimState(), cpuMeasured = true) => planReclaim({ groups, machine, cpuMeasured, config, state, now: 1 });
+/** Each pass is 20 s after the last. */
+let clock = 0;
+const run = (groups: UsageGroup[], state = emptyReclaimState(), cpuMeasured = true, step = 20_000) => planReclaim({ groups, machine, cpuMeasured, config, state, now: (clock += step) });
 
 describe("what is heavy", () => {
   test("programs are read through interpreters and paths", () => {
@@ -40,6 +42,11 @@ describe("what is heavy", () => {
     const roots = heavyRoots({ roots: tree() });
     expect(roots).toHaveLength(1);
     expect(roots[0]).toMatchObject({ pid: 14, procs: 3, pids: [15, 16, 14] });
+  });
+
+  test("a protected process below a build (overbridge, the agent) is never in its pid list, but what runs below that still is", () => {
+    const nested = [node(14, "node nx.js run web:build", [node(20, "overbridge check web -- x", [node(21, "node ngc.js")]), node(22, "esbuild --service")])];
+    expect(heavyRoots({ roots: nested })[0]!.pids).toEqual([21, 22, 14]);
   });
 });
 
@@ -76,6 +83,19 @@ describe("planReclaim", () => {
 
     for (let i = 0; i < 2; i++) state = run([big()], state).state;
     expect(run([big()], state).hogs[0]).toMatchObject({ reason: "memory" });
+  });
+
+  test("a call right after another is not another observation, and a streak from long ago has lapsed", () => {
+    let plan = run([hog()]);
+    expect(plan.state.streaks.web).toEqual({ cpu: 1, mem: 0 });
+    const quick = run([hog()], plan.state, true, 1_000);
+    expect(quick.state).toBe(plan.state);
+    expect(quick.hogs).toEqual([]);
+    plan = run([hog()], plan.state);
+    // an hour later the old count is not carried over
+    const late = run([hog()], plan.state, true, 3_600_000);
+    expect(late.state.streaks.web).toEqual({ cpu: 1, mem: 0 });
+    expect(late.hogs).toEqual([]);
   });
 
   test("with no CPU baseline only memory counts", () => {
@@ -122,6 +142,7 @@ describe("planReclaim", () => {
 describe("reclaim message and stats", () => {
   test("the message says what happened and sends the agent to CI or the user", () => {
     const [h] = run([group("web", GroupKind.Workspace, 8 * 90, 1)], { at: 0, streaks: { web: { cpu: 2, mem: 0 } } }).hogs;
+    expect(h).toBeDefined();
     const text = reclaimMessage(h!, 3, 20);
     expect(text).toContain("90% of the machine's CPU for 60s");
     expect(text).toContain("force-stopped");

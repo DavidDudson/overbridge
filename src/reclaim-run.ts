@@ -5,7 +5,7 @@ import { historyStore, type ReclaimRecord } from "./history";
 import { isJsonObject, numberField, parseJson } from "./json";
 import { metaDir, selfCommand } from "./paths";
 import { pidAlive } from "./proc";
-import { type Hog, type Machine, planReclaim, type ReclaimPlan, type ReclaimState, emptyReclaimState, reclaimMessage } from "./reclaim";
+import { type Hog, type Machine, planReclaim, type ReclaimPlan, type ReclaimState, emptyReclaimState, programOf, reclaimMessage } from "./reclaim";
 import { loadRootLayers, type ReclaimConfig } from "./project-config";
 import { typeInto } from "./send";
 import { readServerPid } from "./server-net";
@@ -102,7 +102,7 @@ export async function reclaimPass(deps: ReclaimDeps, dryRun = false): Promise<Re
     pids.filter(deps.alive).forEach((pid) => deps.kill(pid, "SIGKILL"));
 
     const told = deps.tell(hog.ws, reclaimMessage(hog, config.samples, RECLAIM_PASS_MS / 1_000));
-    deps.record(hog.ws, { kind: "reclaim", at: deps.now(), reason: hog.reason, cpuPercent: Math.round(hog.cpuPercent), memPercent: Math.round(hog.memPercent), procs: pids.length, killed: hog.roots.map((r) => r.label.slice(0, 120)).slice(0, 5), told });
+    deps.record(hog.ws, { kind: "reclaim", at: deps.now(), reason: hog.reason, cpuPercent: Math.round(hog.cpuPercent), memPercent: Math.round(hog.memPercent), procs: pids.length, killed: hog.roots.map((r) => programOf(r.label) ?? "unknown").slice(0, 5), told });
     report.reclaimed.push({ ws: hog.ws, reason: hog.reason, pids, told });
   }
 
