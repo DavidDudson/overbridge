@@ -23,6 +23,8 @@ export interface ReapCandidate {
   error?: string;
   /** The entry could not be read (bad cache or state record); the reaper leaves it alone. */
   fault?: string;
+  /** An admin workspace: it ends only when the user removes it. */
+  admin?: boolean;
 }
 
 /** What one reap found: the ended workspaces kept for unsaved work, and those a check or removal threw on. */
@@ -69,7 +71,7 @@ export function createReaper(deps: ReapDeps = defaultDeps()): (candidates: reado
     const seen = new Set<string>();
 
     for (const c of candidates) {
-      if (isOrchestrationTab(c.tab) || c.error !== undefined || c.fault !== undefined) continue;
+      if (isOrchestrationTab(c.tab) || c.admin === true || c.error !== undefined || c.fault !== undefined) continue;
       const memo = memos.get(c.tab);
 
       if (memo && "fault" in memo && fresh(memo)) {

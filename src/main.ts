@@ -4,6 +4,7 @@ import * as cmd from "./commands";
 import { REQUIRED_SKILLS, requiredSkillProblems } from "./plugins";
 import { appCommand } from "./app-command";
 import { guardMain } from "./guard";
+import { isGuardSubcommand } from "./proposal";
 import { send } from "./send";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { cleanup, Fetch, Format } from "./cleanup-gather";
@@ -148,6 +149,12 @@ Workspaces
                                         never changes an existing one
   overbridge new <name> [-r repo]... [--agent claude|agy]
                                         create a workspace and open its tab
+  overbridge admin start [name] [-r repo]...
+                                        open an admin workspace (admin-<name>) for home, nix-home and rule changes; user only
+  overbridge guard propose --why <text> | draft <id> --patch <file> | ls | show <id>
+                                        propose a rule change, or draft its patch to config.yml
+  overbridge guard apply <id> | reject <id>
+                                        show the diff and apply or reject a proposal; user only, confirms first
   overbridge tab <name> [--prompt text]         open a workspace's tab when it has none, else focus it
   overbridge send <name> <text>                 type <text> into a workspace's agent pane and submit it
                                         (how the orchestrator messages an agy workspace)
@@ -1128,7 +1135,19 @@ async function main(argv: string[]): Promise<number> {
       return serve(whoIs(process.env), spawnExec(selfCommand()), process.env.OVERBRIDGE_NAME || process.env.OVERBRIDGE_TAB || "");
     }
 
+    case "admin": {
+      const { adminCommand } = await import("./admin-cmd");
+
+      return adminCommand(rest);
+    }
+
     case "guard":
+      if (isGuardSubcommand(rest[0])) {
+        const { guardSubcommand } = await import("./proposal-cmd");
+
+        return guardSubcommand(rest);
+      }
+
       silenceLegacyWarnings();
 
       return guardMain(rest[0] === "--agy" ? AgentKind.Agy : AgentKind.Claude);

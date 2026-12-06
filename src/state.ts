@@ -52,8 +52,13 @@ export type ReviewEnv = {
   since: string;
 };
 
+/** An admin workspace (`src/admin.ts`): started by the user for home, nix-home and rule changes. */
+export type AdminMark = { since: string };
+
 export type WorkspaceState = {
   created: string;
+  /** Set on an admin workspace: marked in the sidebar, stricter prompt and permissions, never reaped, swept or watched, and it cannot decide requests. */
+  admin?: AdminMark;
   /** Set on a review environment; it gets its own sidebar section and is never swept, watched or cleaned up by the PR rules. */
   review?: ReviewEnv;
   repos: Record<string, Claim>;

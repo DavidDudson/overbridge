@@ -62,6 +62,16 @@ const pending = () => listRequests(d.meta).filter((r) => r.status === Status.Pen
 const idOf = () => pending()[0]!.id;
 const user = (sub: string, ...args: string[]) => userCommand(sub, args, d);
 
+describe("admin workspace", () => {
+  test.each(["approve", "deny", "ls", "show", "grants", "revoke"])("%s is refused", async (sub) => {
+    d.admin = true;
+    const out = await user(sub, "x");
+
+    expect(out.code).toBe(EXIT_REFUSED);
+    expect(ran).toEqual([]);
+  });
+});
+
 describe("parseSubmit", () => {
   test("the -- form and the trailing --why form", () => {
     expect(parseSubmit(["--why", "x", "--", "git", "status", "--why"])).toMatchObject({ argv: ["git", "status", "--why"], why: "x" });

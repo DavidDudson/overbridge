@@ -8,6 +8,7 @@ import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";
 import { type IdeConfig, ideFromEnv } from "./ide";
 import { defaultAgentGate, loadRepoConfig, loadRootLayers, resolveConfig, rootConfigPath, rootMcpServers } from "./project-config";
+import { ADMIN_ASK, isAdmin } from "./admin";
 import { agentOf, getWorkspace, readState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { scaffoldAgy } from "./agy";
@@ -68,7 +69,7 @@ const workspaceSettings = (ws: string, mcp: McpServerSettings) => ({
   ...workspacePluginSettings(),
   // relative, so plans land in the folder the agent starts in, which the guard lets it write
   plansDirectory: PLANS_DIR,
-  permissions: { allow: ALLOWED_COMMANDS },
+  permissions: isAdmin(getWorkspace(readState(), ws)) ? { allow: ALLOWED_COMMANDS, ask: [...ADMIN_ASK] } : { allow: ALLOWED_COMMANDS },
   autoMode: { allow: ["$defaults", ...AUTO_MODE_ALLOW] },
   hooks: agentStateHooks(),
   ...mcp,

@@ -2,6 +2,7 @@
  * `overbridge cleanup`: read what `cleanup-scan.ts` needs to know about every workspace and orphan folder (git, GitHub
  * and the work-item provider) and print each one's finding. It reports only; `overbridge rm` does the removing.
  */
+import { isAdmin } from "./admin";
 import { type AgentState, AT_REST, readAgentState } from "./agent-state";
 import { classify, CleanupReason, CleanupVerdict, type Finding, type ItemFact, type PrFact, PrState, type RepoFacts, type WorkspaceFacts } from "./cleanup-scan";
 import { table } from "./commands";
@@ -354,7 +355,7 @@ export function gatherFacts(target: Target, deps: GatherDeps): WorkspaceFacts {
 /** Every workspace in state that is not an orchestration tab or already being removed, then every orphan folder. */
 export function targets(state: State): Target[] {
   const tracked = Object.entries(state.workspaces)
-    .filter(([ws, w]) => !isOrchestrationTab(ws) && !isRemoving(w))
+    .filter(([ws, w]) => !isOrchestrationTab(ws) && !isRemoving(w) && !isAdmin(w))
     .sort(([a], [b]) => naturalSort(a, b))
     .map(([ws, w]): Target => ({ ws, orphan: false, repos: Object.entries(w.repos).map(([repo, claim]) => ({ repo, wt: worktreePath(ws, repo), claim })) }));
 

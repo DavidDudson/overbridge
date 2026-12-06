@@ -1,4 +1,5 @@
 import { Action, keyOf } from "./keys";
+import { ADMIN_MARK, isAdmin } from "./admin";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readPhase } from "./task-status";
@@ -118,6 +119,8 @@ export interface Entry {
   state?: AgentState | undefined;
   /** Item id and title when known, else the workspace name. */
   label: string;
+  /** An admin workspace: marked on its card, and never reaped. */
+  admin?: boolean;
   /** The work item id alone (`#12`, `ENG-123`), which a compact card shows in place of the label. */
   itemId?: string;
   /** Why the last background removal failed; replaces the status line. */
@@ -274,6 +277,11 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   }
 
   if (gauge) card.gauge = gauge;
+
+  if (isAdmin(w)) {
+    card.admin = true;
+    card.label = `${ADMIN_MARK} ${card.label}`;
+  }
 
   if (!fault && cacheIsStale(cache.at, Date.now())) card.stale = true;
 
