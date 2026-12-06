@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename } from "node:path";
 
@@ -314,6 +314,8 @@ export interface ProcInfo {
   elapsedSeconds: number;
   /** The `names` variables the process has, by name. */
   env: Readonly<Record<string, string>>;
+  /** Its working directory, read only when asked for (`withCwd`); undefined when unreadable or not asked, and always on macOS, whose `ps` has none. */
+  cwd?: string;
 }
 
 /** The variables `listProcInfo` reads by default: which root and workspace a process belongs to. */
@@ -365,7 +367,15 @@ export function parseInfoPsLine(line: string, names: readonly string[] = PROC_EN
 const CLOCK_TICKS = 100;
 const PAGE_KB = 4;
 
-function readProcInfo(pid: number, names: readonly string[], uptimeSeconds: number): ProcInfo | undefined {
+function readCwd(pid: number): string | undefined {
+  try {
+    return readlinkSync(`/proc/${pid}/cwd`);
+  } catch {
+    return undefined;
+  }
+}
+
+function readProcInfo(pid: number, names: readonly string[], uptimeSeconds: number, withCwd: boolean): ProcInfo | undefined {
   try {
     const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
     const proc = parseStat(pid, stat);
@@ -384,7 +394,7 @@ function readProcInfo(pid: number, names: readonly string[], uptimeSeconds: numb
       return v === undefined ? [] : [[n, v] as const];
     }));
 
-    return {
+    const info: ProcInfo = {
       pid,
       ppid: proc.ppid,
       comm: proc.comm,
@@ -395,19 +405,25 @@ function readProcInfo(pid: number, names: readonly string[], uptimeSeconds: numb
       elapsedSeconds: Math.max(0, uptimeSeconds - Number(f[19]) / CLOCK_TICKS),
       env,
     };
+
+    const cwd = withCwd ? readCwd(pid) : undefined;
+
+    if (cwd !== undefined) info.cwd = cwd;
+
+    return info;
   } catch {
     return undefined;
   }
 }
 
-/** Every process this user can read, with its usage and `names` variables; undefined when `ps` fails. */
-export function listProcInfo(names: readonly string[] = PROC_ENV_NAMES): ProcInfo[] | undefined {
+/** Every process this user can read, with its usage and `names` variables (and, with `withCwd`, its working directory on Linux); undefined when `ps` fails. */
+export function listProcInfo(names: readonly string[] = PROC_ENV_NAMES, withCwd = false): ProcInfo[] | undefined {
   if (hasProc) {
     const uptimeSeconds = Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]);
 
     return readdirSync("/proc")
       .filter((d) => /^\d+$/.test(d))
-      .flatMap((d) => readProcInfo(Number(d), names, uptimeSeconds) ?? []);
+      .flatMap((d) => readProcInfo(Number(d), names, uptimeSeconds, withCwd) ?? []);
   }
 
   const r = spawnSync("ps", ["-AE", "-o", "pid=,ppid=,pcpu=,rss=,time=,etime=,command="], { cwd: homedir(), encoding: "utf8", timeout: 10_000, maxBuffer: 256 * 1024 * 1024 });

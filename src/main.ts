@@ -59,6 +59,8 @@ Setup
   overbridge init                               create ~/workspaces (or $OVERBRIDGE_ROOT)
   overbridge repo add <name> <url> [--branch b] register + bare-clone a repo
   overbridge repo ls                            list registered repos
+  overbridge repo unlock [repo]                 clear a stale index.lock (60 s old, no git running) of this workspace's worktree; audited
+  overbridge scratch-tree <repo> <rev>          a detached worktree in this workspace's scratch folder (also: ls, rm <path>); removed with the workspace
   overbridge upgrade [version]                  pnpm add -g the latest release (or version), point the overbridge
                                         plugin marketplace at it, reinstall its plugins, move aside user mods
                                         that shadow a bundled mod and are dead or stale (not under Claude),
@@ -211,6 +213,8 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
                                         a stacked PR pulls its whole stack via gh stack
   overbridge release [repo]                     drop claim, detach worktree in place
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
+  overbridge pr reply <thread-id> (--body t | --body-file f|-)   reply to a bot's review thread on a PR this workspace claims; audited
+  overbridge pr resolve <thread-id>             resolve such a thread
   overbridge pr-checks [repo] [--pr n]          the PR's checks as gh pr checks --json name,state,bucket,link,
                                         from the server's shared PR read (falls back to gh with no server)
   overbridge ci wait [repo] [--pr n]            (guard: only a watch-started run, or a PR the watch skips) block until the PR's checks finish (not the ci.gates ones, which wait on a
@@ -278,7 +282,28 @@ async function main(argv: string[]): Promise<number> {
         if (positionals.length !== 2) throw new OverbridgeError("usage: overbridge repo add <name> <url> [--branch b]");
         cmd.repoAdd(positionals[0]!, positionals[1]!, values.branch);
       } else if (action === "ls" || action === "list") cmd.repoList();
-      else throw new OverbridgeError("usage: overbridge repo add|ls");
+      else if (action === "unlock") {
+        const { positionals } = opts(r, {});
+
+        if (positionals.length > 1) throw new OverbridgeError("usage: overbridge repo unlock [repo]");
+        const { repoUnlock, unlockRepo } = await import("./repo-unlock");
+        const { auditedWs } = await import("./audit");
+        const who = auditedWs(() => cmd.requireWs());
+        console.log(repoUnlock(who, unlockRepo(who, positionals[0])));
+      } else throw new OverbridgeError("usage: overbridge repo add|ls|unlock");
+      break;
+    }
+
+    case "scratch-tree": {
+      const { positionals } = opts(rest, {});
+      const sc = await import("./scratch-tree");
+      const { auditedWs } = await import("./audit");
+      const who = auditedWs(() => cmd.requireWs());
+
+      if (positionals[0] === "ls" && positionals.length === 1) console.log(sc.scratchTrees(who).join("\n"));
+      else if (positionals[0] === "rm" && positionals.length === 2) console.log(sc.removeScratchTree(who, positionals[1]!));
+      else if (positionals.length === 2) console.log(sc.createScratchTree(who, positionals[0]!, positionals[1]!));
+      else throw new OverbridgeError("usage: overbridge scratch-tree <repo> <rev> | ls | rm <path>");
       break;
     }
 
@@ -771,6 +796,21 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "pr": {
+      if (rest[0] === "reply" || rest[0] === "resolve") {
+        const { values, positionals } = opts(rest.slice(1), { body: { type: "string" }, "body-file": { type: "string" } });
+        const reply = rest[0] === "reply";
+
+        if (positionals.length !== 1 || (!reply && (values.body !== undefined || values["body-file"] !== undefined)) || (values.body !== undefined && values["body-file"] !== undefined)) {
+          throw new OverbridgeError("usage: overbridge pr reply <thread-id> (--body <text> | --body-file <file|->)\n       overbridge pr resolve <thread-id>");
+        }
+
+        const text = values.body ?? (values["body-file"] === undefined ? undefined : values["body-file"] === "-" ? await Bun.stdin.text() : await Bun.file(values["body-file"]).text());
+        const { Op, threadAction } = await import("./pr-thread");
+        const { auditedWs } = await import("./audit");
+        console.log(threadAction(auditedWs(() => cmd.requireWs()), reply ? Op.Reply : Op.Resolve, positionals[0]!, text));
+        break;
+      }
+
       const { values, positionals } = opts(rest, ws);
       cmd.recordPr(positionals[0], values.ws);
       break;

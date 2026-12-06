@@ -104,12 +104,13 @@ Do not block on the Ask items. Apply the Fix items, push and watch CI (step 4), 
 For each bot comment actually fixed (Fix items, and Ask items once the user has approved them), reply and resolve:
 
 ```sh
-gh api -X POST "repos/<owner>/<repo>/pulls/<n>/comments/<commentId>/replies" -f body="Claude says: Resolved"
-gh api graphql -f query='mutation($t:ID!){ resolveReviewThread(input:{threadId:$t}){ thread{ isResolved } } }' -f t=<threadId>
+overbridge pr reply <threadId> --body "Claude says: Resolved"
+overbridge pr resolve <threadId>
 ```
 
-Do neither for Dismiss items, declined Ask items or any human thread. A bot thread you fixed gets the same reply and
-resolution whichever bot opened it.
+Both take the thread's node id (`threadId` above), not the comment id. They refuse a thread a person opened or wrote in, and one on a PR this
+workspace does not claim; the refusal is the answer, so do not retry through `gh api`. Do neither for Dismiss items, declined Ask items or any
+human thread. A bot thread you fixed gets the same reply and resolution whichever bot opened it.
 
 ## 4. Sync again and check CI
 
