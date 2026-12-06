@@ -1,7 +1,7 @@
 // Rule-change proposals: an agent says what the guard or root config should allow and why, an admin workspace drafts a patch,
 // and only the user applies it (`overbridge guard apply`). The patch is only ever applied to a temporary copy of the root
 // config.yml, validated as a root config, shown as the diff it makes, and written after a confirmation. Pure but for the store files.
-import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import { isNumber, isRecord, isString, type Json } from "./util";
@@ -104,6 +104,15 @@ export function createProposal(meta: string, input: { ws: string; why: string },
   if (listProposals(meta).filter((p) => p.status === ProposalStatus.Proposed || p.status === ProposalStatus.Drafted).length >= OPEN_LIMIT) return { ok: false, reason: `${OPEN_LIMIT} proposals are already open: the user has to apply or reject some first` };
   const proposal: Proposal = { v: 1, id: randomBytes(16).toString("hex"), ws: input.ws, why, status: ProposalStatus.Proposed, createdAt: now };
   writeProposal(meta, proposal);
+
+  // no lock: when two proposals raced past the cap, the later one takes its own back
+  const open = listProposals(meta).filter((p) => p.status === ProposalStatus.Proposed || p.status === ProposalStatus.Drafted);
+
+  if (open.length > OPEN_LIMIT && open.toSorted((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)).findIndex((p) => p.id === proposal.id) >= OPEN_LIMIT) {
+    rmSync(fileOf(meta, proposal.id), { force: true });
+
+    return { ok: false, reason: `${OPEN_LIMIT} proposals are already open: the user has to apply or reject some first` };
+  }
 
   return { ok: true, proposal };
 }
