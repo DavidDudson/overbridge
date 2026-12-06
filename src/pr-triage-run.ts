@@ -8,7 +8,9 @@ import { serverRefreshPrList } from "./server-client";
 import { isSilenced, readMentions, readStore } from "./silence";
 import { cover, displayStacks, type Stack } from "./stack";
 import { isIceboxed, isRemoving, readState, type State } from "./state";
-import { triage, triageLines, type TriageClaim, type TriageEntry } from "./pr-triage";
+import { duplicateHolders, duplicateLines, triage, triageLines, type TriageClaim, type TriageDuplicate, type TriageEntry } from "./pr-triage";
+import { readAgentDetail } from "./agent-state";
+import { isResting } from "./watch";
 import { errorMessage, log, OverbridgeError } from "./util";
 import { findWatchKey, isPaused } from "./watch";
 
@@ -24,16 +26,20 @@ export interface TriageRecord {
   /** Why the PR list could not be read fresh, when it could not: the decisions may be out of date. */
   error?: string;
   entries: TriageEntry[];
+  /** Workspaces holding PRs another workspace holds too. */
+  duplicates?: TriageDuplicate[];
 }
 
 export interface ClaimReaders {
   slugOf: (repo: string) => string | undefined;
   /** A repo's stacks; throws when its catalog cannot be read. */
   stacksOf: (repo: string) => Stack[];
+  /** Whether `ws`'s agent is at rest; unread means not idle. */
+  idle?: (ws: string) => boolean;
 }
 
 /** Every claim's PRs, widened to the whole stack it sits in. A stack catalog that cannot be read counts only the claimed PR. */
-export function claimsOf(state: Pick<State, "workspaces">, readers: ClaimReaders): TriageClaim[] {
+export function claimsOf(state: Pick<State, "workspaces" | "watching">, readers: ClaimReaders): TriageClaim[] {
   const stacksOr = (repo: string): Stack[] => {
     try {
       return readers.stacksOf(repo);
@@ -54,7 +60,9 @@ export function claimsOf(state: Pick<State, "workspaces">, readers: ClaimReaders
         return [];
       }
 
-      return [{ ws, slug, prs: cover(stacksOr(repo), [c.branch], [c.pr]).prs, iceboxed: isIceboxed(w) }];
+      const held = Object.values(state.watching ?? {}).some((e) => e.ws === ws && e.slug.toLowerCase() === slug.toLowerCase());
+
+      return [{ ws, slug, prs: cover(stacksOr(repo), [c.branch], [c.pr]).prs, iceboxed: isIceboxed(w), idle: readers.idle?.(ws) ?? false, watched: held }];
     });
   });
 }
@@ -83,8 +91,10 @@ export function triageNow(now = new Date(), refreshError?: string): TriageRecord
   const { mentions } = readMentions();
   const cache = readPrList("prs");
 
+  const claims = claimsOf(state, { slugOf: registeredSlug, stacksOf: displayStacks, idle: (ws) => isResting(readAgentDetail(ws)?.state) });
+
   const entries = triage(cache.rows, {
-    claims: claimsOf(state, { slugOf: registeredSlug, stacksOf: displayStacks }),
+    claims,
     watched: watchedIn(state),
     silenced: (row) => isSilenced(row, store, mentions),
     repoOf: repoBySlug,
@@ -93,6 +103,9 @@ export function triageNow(now = new Date(), refreshError?: string): TriageRecord
   const error = cache.error ?? refreshError ?? (cache.at ? undefined : "the @prs list has never been read");
 
   const record: TriageRecord = { at: now.toISOString(), entries };
+  const duplicates = duplicateHolders(claims);
+
+  if (duplicates.length) record.duplicates = duplicates;
 
   const readAt = cache.fullAt ?? cache.at;
 
@@ -140,7 +153,7 @@ export async function triageCommand(args: readonly string[]): Promise<void> {
   if (args.includes("--json")) {
     console.log(JSON.stringify(record, null, 2));
   } else {
-    console.log(triageLines(record.entries).join("\n"));
+    console.log([...triageLines(record.entries), ...duplicateLines(record.duplicates ?? [])].join("\n"));
 
     if (record.error) {
       log(`prs triage: ${record.error}; the decisions come from the list read at ${record.listAt ?? "never"}`);

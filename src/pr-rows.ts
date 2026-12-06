@@ -39,6 +39,8 @@ export interface PrRow {
   /** Bot login to the ISO time of its newest review or comment on the PR: what the watch's bot trigger reads. */
   activity?: Record<string, string>;
   ci?: CiState;
+  /** Names of the failed checks on the head commit, sorted (at most `MAX_FAILING`). */
+  failing?: string[];
   /** GitHub's `reviewDecision`. */
   decision?: string;
   /** Copilot and CodeRabbit, from `reviewerStatuses`. */

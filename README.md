@@ -116,6 +116,28 @@ watched again, and a stack's layers are never watched.
 `overbridge watch ls` lists the watched PRs, and `overbridge watch rm <owner/repo#n>` stops watching one. Set
 `watch.enabled: false` in the root `config.yml` to turn this off.
 
+**Nudges.** A trigger fires once per head commit, so a workspace that stopped with its PR still red would sit there. Each
+tick therefore also reads every claimed PR's needs from the same @prs list (no per-PR `gh` call): a merge conflict, failing
+checks (named), unresolved bot review threads, behind the base branch, and a block a reviewer set (changes requested, open
+threads from people). When the owning workspace's agent is at rest, the watch types it one message listing them:
+`/merge-main` for conflicts and being behind, `/resolve-feedback` for bot threads, and the standing steps: check whether a
+failure is also red on the default branch (a main-wide break: say so, fix only what is yours, do not all pile on), merge
+the default branch, resolve bot comments, run checks through `overbridge check`, push, and report what is left. A stack gets one
+message for the workspace that holds it, its layers listed bottom to top. The message goes to the live agent pane (Claude or agy);
+a nudge never reopens a tab or recreates a workspace.
+
+The need-set is hashed per PR (the head commit is not in it). The same hash is not sent again within
+`watch.nudge-cooldown-minutes` (30), and after `watch.nudge-max` sends (3) of one unchanged need-set the watch stops: the PR
+shows ⚠ in @prs and `watch ls` lists it as STUCK. A changed need-set resets the count. The watch never nudges a busy or
+asking agent, a workspace a trigger just woke, a paused PR (`w`) or one stopped with `watch rm`, a review environment, or an
+iceboxed workspace; with `watch.nudge-thaw: true` it thaws the iceboxed one and nudges it on the next tick.
+`watch.nudge: false` turns nudges off.
+
+Main-wide breaks: when a PR has failing checks, one GraphQL call per repo (not per PR) reads the failing checks of the default
+branch's latest run. A PR whose only failures are red there is not nudged (nothing in it can fix them). Of the workspaces
+whose PRs share such a failure, one is routed to fix it (the one already routed, else the lowest PR number; `State.mainFix`),
+and the others are told who has it and to leave it alone.
+
 The @prs tab marks a watched PR with 👁 and a paused one with 💤. Its bottom border counts the watched PRs and says when a
 sidebar last ran the watch tick. On a selected PR, `W` (`overbridge watch wake <owner/repo#n>`) sends its workspace a task
 now: `/merge-main` for a conflict, a request to fix failed CI, or `/resolve-feedback` when the PR has neither. It recreates
@@ -834,6 +856,10 @@ review-env:           # a workspace per review request, feedback held (see Revie
 watch:                # watching finished workspaces' PRs (see How a workspace finishes)
   idle-minutes: 10    # remove a watched workspace after this long at rest
   bots: ['^coderabbitai$', '^copilot-pull-request-reviewer$', '^claude$']   # bot logins (regexes) whose review or comment brings it back
+  nudge: true                  # message an idle workspace listing what its PR needs (conflict, red checks, bot threads, behind)
+  nudge-cooldown-minutes: 30   # the same need-set is not sent again before this
+  nudge-max: 3                 # sends of one need-set before the PR is flagged in @prs instead
+  nudge-thaw: false            # thaw an iceboxed workspace whose PR has needs
 repos:                # over one repo's overbridge.yml, by its name in repos.toml
   app:
     commands:
@@ -1279,6 +1305,10 @@ commit, when the list was read (`listAt`), and the read error when the list coul
 opens, and asks which `pickup` PRs to start. `/whip` runs it too and starts a workspace for each `pickup` PR, but starts none
 when the record has an error, since a stale list can name a PR that has merged since.
 `--json` prints the record, and `--cached` skips the refresh.
+The record also lists `duplicates`: a workspace whose PRs another workspace holds as well, such as single-PR `pr-2795` beside a
+`pr-2799` stack that covers it, or a second workspace on a PR a `watch-*` workspace already holds. The keeper is the workspace
+a watch entry names, then the larger claim, then an active agent over an idle one. Each is printed as a `duplicate` line with
+whether it is idle, and never nudged. `overbridge watch ls` lists them too.
 
 `@reviews` draws two tables with the same columns: reviews asked of you directly, and reviews asked of a team of yours
 (the `asked via` column names the team). Each row shows merge state (a conflict is red and pulses), CI, and Copilot and

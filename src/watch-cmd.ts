@@ -46,7 +46,10 @@ export function watchList(): string {
   const missing = (gaps?.notWatched ?? []).map((n) => `NOT WATCHED  ${n.key}: ${n.reason}`);
   const stale = gaps?.error ? [`WATCH BLIND  ${gaps.error} (as of ${gaps.at})`] : [];
 
-  return [...(rows.length ? rows : ["no watched PRs"]), ...stale, ...missing].join("\n");
+  const stuck = Object.entries(state.nudges ?? {}).flatMap(([key, n]) => (n.flagged ? [`STUCK  ${key}: the same needs after ${n.count} nudges (since ${n.flagged}); the watch stopped nudging it`] : []));
+  const dupes = (gaps?.duplicates ?? []).map((d) => `DUPLICATE  ${d.ws} repeats ${d.of}`);
+
+  return [...(rows.length ? rows : ["no watched PRs"]), ...stuck, ...dupes, ...stale, ...missing].join("\n");
 }
 
 /** `overbridge watch wake`: the PR must be open on the @prs list, the watch on, and no tick running, so a task is never sent twice. */

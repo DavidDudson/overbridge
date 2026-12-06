@@ -1,4 +1,5 @@
 import type { PrRow } from "./pr-rows";
+import { duplicatesOf } from "./nudge";
 import { nextOf, needsMe, stageOf, type Stage } from "./pr-stage";
 
 /** What to do about one of my open PRs. Every open PR gets exactly one, so none falls through. */
@@ -25,7 +26,42 @@ export interface TriageClaim {
   slug: string;
   prs: ReadonlySet<number>;
   iceboxed: boolean;
+  /** Its agent is at rest: a duplicate that is idle holds a PR for nothing. */
+  idle?: boolean;
+  /** A watch entry names this workspace as its PR's own. */
+  watched?: boolean;
 }
+
+/** A workspace whose PRs another workspace holds as well. */
+export interface TriageDuplicate {
+  ws: string;
+  /** The workspace that keeps the PRs: the one the watch holds, else the larger claim, else an active agent. */
+  of: string;
+  slug: string;
+  prs: number[];
+  idle: boolean;
+  iceboxed: boolean;
+}
+
+/** The workspaces that duplicate another's PRs (every PR they hold is held by the one named in `of`), so the user can remove them. */
+export function duplicateHolders(claims: readonly TriageClaim[]): TriageDuplicate[] {
+  const slugs = new Set(claims.map((c) => c.slug.toLowerCase()));
+
+  return [...slugs].flatMap((slug) => {
+    const mine = claims.filter((c) => c.slug.toLowerCase() === slug && c.prs.size > 0);
+    const dupes = duplicatesOf(mine.map((c) => ({ ws: c.ws, prs: c.prs, idle: c.idle ?? false, watched: c.watched ?? false })));
+
+    return mine.flatMap((c) => {
+      const of = dupes.get(c.ws);
+
+      return of ? [{ ws: c.ws, of, slug: c.slug, prs: [...c.prs].toSorted((a, b) => a - b), idle: c.idle ?? false, iceboxed: c.iceboxed }] : [];
+    });
+  });
+}
+
+/** One line per duplicate: which workspace repeats which, and whether it is idle. */
+export const duplicateLines = (dupes: readonly TriageDuplicate[]): string[] =>
+  dupes.map((d) => `duplicate  ${d.ws}  holds ${d.slug}#${d.prs.join(", #")}, which ${d.of} holds too (${d.idle ? "idle" : "active"}${d.iceboxed ? ", iceboxed" : ""}): remove it with overbridge rm ${d.ws}`);
 
 export interface TriageFacts {
   claims: readonly TriageClaim[];

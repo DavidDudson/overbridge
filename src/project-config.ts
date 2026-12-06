@@ -1112,7 +1112,7 @@ export interface PerfConfig {
 
 export const DEFAULT_IDLE_DAYS = 7;
 
-const WATCH_KEYS = ["enabled", "idle-minutes", "bots"];
+const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw"];
 
 /** How overbridge watches a finished workspace's open PR (`watch`, root-only). */
 export interface WatchConfig {
@@ -1122,15 +1122,29 @@ export interface WatchConfig {
   idleMinutes: number;
   /** Bot logins (case-insensitive patterns) whose new review or comment brings the workspace back; a person's account never does. */
   bots: RegExp[];
+  /** Whether an idle workspace whose PR has needs (conflict, failing checks, bot threads, behind) is sent a message listing them. */
+  nudge: boolean;
+  /** Minutes before the same need-set is sent to a workspace again. */
+  nudgeCooldownMinutes: number;
+  /** Times one need-set is sent before the PR is flagged in @prs instead of nudged again. */
+  nudgeMax: number;
+  /** Thaw an iceboxed workspace whose PR has needs, so the next tick can nudge it; off, an iceboxed workspace is never touched. */
+  nudgeThaw: boolean;
 }
 
 export const DEFAULT_WATCH_IDLE_MINUTES = 10;
+export const DEFAULT_NUDGE_COOLDOWN_MINUTES = 30;
+export const DEFAULT_NUDGE_MAX = 3;
 export const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilot-pull-request-reviewer$", "^claude$"];
 
 export const defaultWatchConfig = (): WatchConfig => ({
   enabled: true,
   idleMinutes: DEFAULT_WATCH_IDLE_MINUTES,
   bots: DEFAULT_WATCH_BOTS.map((b) => new RegExp(b, "i")),
+  nudge: true,
+  nudgeCooldownMinutes: DEFAULT_NUDGE_COOLDOWN_MINUTES,
+  nudgeMax: DEFAULT_NUDGE_MAX,
+  nudgeThaw: false,
 });
 
 function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
@@ -1147,6 +1161,11 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   p.unknownKeys(raw, WATCH_KEYS, "watch");
 
   if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("watch.enabled", "expected true or false");
+
+  for (const key of ["nudge", "nudge-thaw"]) {
+    if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`watch.${key}`, "expected true or false");
+  }
+
   const bots = p.stringList(raw, "bots", "watch");
 
   const compiled = (bots ?? []).flatMap((source, i) => {
@@ -1163,6 +1182,10 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
     enabled: raw.enabled !== false,
     idleMinutes: p.positiveInt(raw, "idle-minutes", "watch") ?? DEFAULT_WATCH_IDLE_MINUTES,
     bots: bots === undefined ? config.bots : compiled,
+    nudge: raw.nudge !== false,
+    nudgeCooldownMinutes: p.positiveInt(raw, "nudge-cooldown-minutes", "watch") ?? DEFAULT_NUDGE_COOLDOWN_MINUTES,
+    nudgeMax: p.positiveInt(raw, "nudge-max", "watch") ?? DEFAULT_NUDGE_MAX,
+    nudgeThaw: raw["nudge-thaw"] === true,
   };
 }
 

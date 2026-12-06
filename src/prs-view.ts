@@ -84,12 +84,14 @@ export function watchIcon(mark: WatchMark | undefined): string {
 
   if (mark === WatchMark.Paused) return ICON.Idle;
 
+  if (mark === WatchMark.Stuck) return ICON.Alert;
+
   return "";
 }
 
 /** The watch keys a row offers: wake and pause on a watched PR, resume on a paused one. */
 function watchLegend(mark: WatchMark | undefined): string[] {
-  if (mark === WatchMark.Watching) return [`${WATCH_KEY.wake} wake`, `${WATCH_KEY.toggle} pause watch`];
+  if (mark === WatchMark.Watching || mark === WatchMark.Stuck) return [`${WATCH_KEY.wake} wake`, `${WATCH_KEY.toggle} pause watch`];
 
   if (mark === WatchMark.Paused) return [`${WATCH_KEY.wake} wake`, `${WATCH_KEY.toggle} resume watch`];
 
@@ -113,7 +115,7 @@ function checkedLabel(checkedAt: number | undefined, now: number): string {
 
 /** The bottom border's watch part: how many PRs are watched and when the watch tick last ran. */
 export function watchSummary(watch: ViewState["watch"], now: number, workspaces?: ViewState["workspaces"]): string[] {
-  const watching = [...(watch?.marks.values() ?? [])].filter((m) => m === WatchMark.Watching).length;
+  const watching = [...(watch?.marks.values() ?? [])].filter((m) => m !== WatchMark.Paused).length;
   const checked = checkedLabel(watch?.checkedAt, now);
   const doing = watchActivity([...(watch?.entries ?? [])].map(([url, entry]) => ({ entry, cell: workspaces?.get(url) })));
 

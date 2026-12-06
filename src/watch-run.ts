@@ -23,6 +23,10 @@ import { ownerRepo } from "./repo-slug";
 import { scaffold } from "./scaffold";
 import { localStacks, stackOf } from "./stack";
 import { typeInto } from "./send";
+import { emptyNudgeReport, type NudgeDeps, type NudgeReport, nudgeTick } from "./nudge-run";
+import { readMainRed } from "./main-red";
+import { thaw } from "./icebox";
+import { run } from "./util";
 import { serverRefreshPrList } from "./server-client";
 import { isIceboxed, isRemoving, readState, type State, type WatchEntry, withState, type WorkspaceState } from "./state";
 import { openTab, TabFocus } from "./tab";
@@ -63,7 +67,7 @@ export interface WatchRows {
 }
 
 /** What one tick reads and does; tests fake every part. */
-export interface WatchDeps {
+export interface WatchDeps extends Partial<Pick<NudgeDeps, "stackLayers" | "mainRed" | "nudge" | "thaw">> {
   config: () => WatchConfig;
   state: () => State;
   /** The @prs list, or undefined when it is too old or failed: no trigger fires and no entry is dropped then. */
@@ -89,7 +93,7 @@ export interface WatchDeps {
 }
 
 /** What a tick did, for `overbridge watch tick` to print and tests to read. */
-export interface WatchReport {
+export interface WatchReport extends NudgeReport {
   enrolled: string[];
   removed: string[];
   fired: { key: string; prompt: string; outcome: string }[];
@@ -100,7 +104,7 @@ export interface WatchReport {
   error?: string;
 }
 
-const emptyReport = (): WatchReport => ({ enrolled: [], removed: [], fired: [], dropped: [], notWatched: [] });
+const emptyReport = (): WatchReport => ({ enrolled: [], removed: [], fired: [], dropped: [], notWatched: [], ...emptyNudgeReport() });
 
 /** Most workspaces a tick recreates for PRs that have none, so a first start with many conflicting PRs does not open them all at once. */
 export const MAX_RESPAWNS_PER_TICK = 2;
@@ -228,7 +232,7 @@ function enrollListed(deps: WatchDeps, state: State, read: WatchRows, report: Wa
 }
 
 /** A workspace the watch may act on: there, not being removed and not iceboxed (thaw brings that one back). */
-const actionable = (w: WorkspaceState | undefined): w is WorkspaceState => w !== undefined && !w.review && !isRemoving(w) && !isIceboxed(w);
+export const actionable = (w: WorkspaceState | undefined): w is WorkspaceState => w !== undefined && !w.review && !isRemoving(w) && !isIceboxed(w);
 
 /** Remove each watched workspace that has idled past `watch.idle-minutes` with nothing unsaved, unless it is in view. */
 function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport) {
@@ -255,8 +259,9 @@ function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
 }
 
 /** Fire each entry's triggers, and drop entries whose PR left the list (closed or merged) or whose workspace moved to another branch. */
-function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport, read: WatchRows | undefined) {
+function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport, read: WatchRows | undefined): Set<string> {
   let respawns = 0;
+  const messaged = new Set<string>();
 
   Object.entries(state.watching ?? {}).forEach(([key, entry]) => {
     const w = state.workspaces[entry.ws];
@@ -338,7 +343,10 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
 
     deps.log(`${key}: ${outcome}`);
     report.fired.push({ key, prompt, outcome });
+    messaged.add(entry.ws);
   });
+
+  return messaged;
 }
 
 function drop(deps: WatchDeps, key: string, report: WatchReport) {
@@ -375,7 +383,9 @@ export function watchTick(deps: WatchDeps): WatchReport {
   }
 
   reap(deps, deps.state(), config, report);
-  fire(deps, deps.state(), config, report, read);
+  const messaged = fire(deps, deps.state(), config, report, read);
+
+  if (read) nudgeTick({ ...deps, nudge: deps.nudge, thaw: deps.thaw }, read, config, report, messaged);
 
   return report;
 }
@@ -538,6 +548,14 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   focused: () => (mux.inSession() ? mux.currentTab() : undefined),
   remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, cause: CleanupCause.Watching }),
   deliver: (entry, prompt) => sendWatchTask(entry, prompt, mux),
+  stackLayers: (repo, branch) => {
+    const s = stackOf(localStacks(repo), branch);
+
+    return s && s.layers.length > 1 ? s.layers : undefined;
+  },
+  mainRed: (slugs) => readMainRed(slugs, run),
+  nudge: (ws, prompt) => typeInto(ws, prompt, mux),
+  thaw: (ws) => thaw(ws),
   update: (fn) => withState(fn),
   now: Date.now,
   log,
@@ -609,6 +627,8 @@ export interface WatchStatus {
   at: string;
   watched: number;
   notWatched: WatchReport["notWatched"];
+  /** Workspaces that hold PRs another workspace holds as well. */
+  duplicates?: WatchReport["duplicates"];
   error?: string;
 }
 
@@ -618,6 +638,8 @@ function writeStatus(deps: WatchDeps, report: WatchReport) {
     const status: WatchStatus = { at: iso(deps.now()), watched: Object.keys(deps.state().watching ?? {}).length, notWatched: report.notWatched };
 
     if (report.error) status.error = report.error;
+
+    if (report.duplicates.length) status.duplicates = report.duplicates;
     mkdirSync(metaDir(), { recursive: true });
     const tmp = `${watchStatusPath()}.${process.pid}.tmp`;
     writeFileSync(tmp, JSON.stringify(status, null, 2) + "\n");
