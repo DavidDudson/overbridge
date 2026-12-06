@@ -7,9 +7,9 @@ import { beginRemoval } from "./remove";
 import { togglePane } from "./panes";
 import { mergePr, setReady } from "./pr-actions";
 import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
-import { afterStep, type FitState, planFit, settle } from "./top-fit";
+import { afterStep, type FitState, maxTopRows, planFit, settle } from "./top-fit";
 import { TOP_ROWS } from "./layout";
-import { defaultMux } from "./mux";
+import { defaultMux, PaneResize } from "./mux";
 import { watchPresses } from "./top-press";
 import { ENTER_SCREEN, LEAVE_SCREEN } from "./term";
 import { errorMessage, log, spawnCwd } from "./util";
@@ -179,8 +179,11 @@ export async function topPanel(wsOpt?: string, panel?: PanelOptions): Promise<Pa
 
     const needed = Math.max(TOP_ROWS, topRowsNeeded(shown, process.stdout.columns ?? 80));
     const step = planFit(rows, needed, fit);
+    // never grow past a third of the window (a stale or tiny window would otherwise squeeze the agent pane a row at a time)
+    const room = step === PaneResize.Grow ? mux.windowRows(ownPaneId) : undefined;
+    const capped = room !== undefined && rows >= maxTopRows(room);
 
-    if (!step) {
+    if (!step || capped) {
       fit = settle(fit, needed);
 
       return;

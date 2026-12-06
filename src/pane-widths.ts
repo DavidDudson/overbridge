@@ -13,6 +13,8 @@ export interface PaneBox {
   title: string;
   left: number;
   width: number;
+  /** Whether this is the window its session shows; only given by the multiplexer's own reader. */
+  active?: boolean;
 }
 
 /** Set pane `id` to `width` columns. */
@@ -23,6 +25,9 @@ export interface WidthStep {
 
 const SIDEBAR_TITLE = "sidebar";
 
+/** True when the window the session shows is not yet as wide as the client, so its size is still settling. */
+export const activeIsStale = (panes: PaneBox[], clientWidth: number): boolean => panes.some((p) => p.active === true && p.windowWidth !== clientWidth);
+
 const isKind = (p: PaneBox, kind: "claude" | "diff") => p.title.endsWith(` · ${kind}`);
 
 /** The sidebar's columns in a window `windowWidth` wide: the same share tmux's `-l 25%` gives. */
@@ -32,8 +37,12 @@ export const sidebarWidth = (windowWidth: number) => Math.floor((windowWidth * S
  * The resizes that fix each window's widths, in the order to apply them (the sidebar first, so Claude's share is
  * measured in what is left). A window with no sidebar is left alone; one with no diff beside Claude gets the sidebar only.
  * A step is left out when the pane already has that width.
+ *
+ * With `clientWidth` (the attached client's columns), a window of any other width is left alone: it has not been sized to the
+ * client yet (a tab opened while detached stays 80 columns until shown), so its widths would be fitted to a size it is about
+ * to lose and tmux's proportional resize would then drift them.
  */
-export function planWidths(panes: PaneBox[]): WidthStep[] {
+export function planWidths(panes: PaneBox[], clientWidth?: number): WidthStep[] {
   const steps: WidthStep[] = [];
   const windows = new Map<string, PaneBox[]>();
 
@@ -49,6 +58,8 @@ export function planWidths(panes: PaneBox[]): WidthStep[] {
 
     if (!sidebar) continue;
     const total = sidebar.windowWidth;
+
+    if (clientWidth !== undefined && total !== clientWidth) continue;
     const side = sidebarWidth(total);
 
     const sidebarMoves = sidebar.width !== side;

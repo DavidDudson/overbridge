@@ -3,8 +3,12 @@ import { DEFAULT_LEADER, type Leader, tmuxLeaderLines } from "./leader";
 import { SIDEBAR_PERCENT } from "./pane-widths";
 import { shellQuote } from "./util";
 
-/** tmux events after which the widths are re-fitted: a client attaching or resizing, and a pane opening or closing. */
-const FIT_HOOKS = ["client-attached", "client-resized", "after-split-window", "after-kill-pane", "after-new-window"];
+/**
+ * tmux events after which the widths are re-fitted: a client attaching or resizing, a pane opening or closing, and a tab
+ * being shown (a tab opened while detached keeps its 80 columns until then, and tmux resizes it proportionally).
+ * Each run changes only what differs, so none of them churns the layout.
+ */
+const FIT_HOOKS = ["client-attached", "client-resized", "client-session-changed", "after-select-window", "after-split-window", "after-kill-pane", "after-new-window"];
 
 /** The border text of a pane with a border status: its title in bold between corners, as the Workspaces frame has it. */
 const BORDER_FORMAT = "╭─ #[bold]#{pane_title}#[nobold] ─╮";

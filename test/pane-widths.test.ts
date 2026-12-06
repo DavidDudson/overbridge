@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type PaneBox, planWidths, sidebarWidth } from "../src/pane-widths";
+import { activeIsStale, type PaneBox, planWidths, sidebarWidth } from "../src/pane-widths";
 
 const box = (id: string, title: string, left: number, width: number, windowWidth = 200, window = "@1"): PaneBox => ({ id, window, windowWidth, title, left, width });
 
@@ -56,6 +56,19 @@ describe("planWidths", () => {
 
   test("a window too narrow to split plans no negative widths", () => {
     expect(planWidths([box("%1", "sidebar", 0, 2, 4), box("%3", "w · claude", 3, 1, 4), box("%4", "w · diff", 5, 1, 4)])).toEqual([{ id: "%1", width: 1 }]);
+  });
+
+  test("a window not as wide as the client is left alone until tmux sizes it", () => {
+    const stale = [box("%1", "sidebar", 0, 30, 80), box("%3", "w · claude", 31, 20, 80), box("%4", "w · diff", 52, 28, 80)];
+    expect(planWidths(stale, 200)).toEqual([]);
+    expect(planWidths(stale)).not.toEqual([]);
+    expect(planWidths([box("%1", "sidebar", 0, 60, 200)], 200)).toEqual([{ id: "%1", width: 50 }]);
+  });
+
+  test("the shown window is stale while its width differs from the client's", () => {
+    expect(activeIsStale([{ ...box("%1", "sidebar", 0, 20, 80), active: true }], 200)).toBe(true);
+    expect(activeIsStale([{ ...box("%1", "sidebar", 0, 20, 80), active: false }], 200)).toBe(false);
+    expect(activeIsStale([{ ...box("%1", "sidebar", 0, 50, 200), active: true }], 200)).toBe(false);
   });
 
   test("the sidebar share matches tmux's own percentage", () => {
