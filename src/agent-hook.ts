@@ -8,6 +8,7 @@ import { ASK_TOOL_REASON, endedOnQuestion, readTail } from "./ask-rule";
 import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
 import { backgroundShells } from "./bg-tasks";
 import { isJsonObject, numberField, parseJson, stringField } from "./json";
+import { enrichCall } from "./bash-pattern";
 import { failureDenial, recordDenial } from "./denial";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
@@ -241,7 +242,10 @@ export function recordHistory(ws: string, input: HookPayload, store: HistoryStor
   try {
     const record = claudeRecord(input, now);
 
-    if (record) store.append(ws, record);
+    if (record) {
+      enrichCall(record, input);
+      store.append(ws, record);
+    }
   } catch {
     // history is best effort
   }
