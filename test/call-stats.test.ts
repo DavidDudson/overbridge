@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { callLines, callRows, chainTallies, failureTallies, outputTallies, replTally, retryTallies, patternTallies } from "../src/call-stats";
+import { callLines, callRows, chainTallies, failureTallies, outputTallies, replTally, retryTallies, patternTallies, scriptTallies } from "../src/call-stats";
 import type { ClaudeRecord, HistoryRecord } from "../src/history";
 
 let n = 0;
@@ -171,11 +171,32 @@ describe("failureTallies", () => {
   });
 });
 
+describe("scriptTallies", () => {
+  const py = (start: number, end: number, script: Partial<NonNullable<ClaudeRecord["script"]>> | undefined, failed = false) =>
+    bash(start, end, "python3", "python3 <<H", {}, failed).map((r) => (r.kind === "claude" && r.event === "PreToolUse" && script ? { ...r, script: { interp: "python3", bytes: 200, imports: [], reads: 0, writes: 0, ...script } } : r));
+
+  test("splits JSON rewrites from JSON reads and counts the rest", () => {
+    const rows = callRows("a", [
+      ...py(0, 4000, { json: true, imports: ["json", "os"], reads: 2, writes: 1 }),
+      ...py(5000, 5400, { json: true, imports: ["json"], reads: 1 }),
+      ...py(6000, 6100, { bytes: 90, imports: ["re"], writes: 1 }, true),
+      ...py(7000, 7100, undefined),
+      ...bash(8000, 8100, "rg", "rg P"),
+    ]).concat(callRows("b", py(0, 30_000, { json: true, writes: 2 })));
+
+    const [t] = scriptTallies(rows);
+
+    expect(scriptTallies(rows)).toHaveLength(1);
+    expect(t).toMatchObject({ interp: "python3", calls: 5, workspaces: 2, json: 3, jsonRewrites: 2, jsonReads: 1, writes: 3, unprofiled: 1, failed: 1 });
+    expect(t!.imports[0]).toEqual(["json", 2]);
+  });
+});
+
 describe("callLines", () => {
   test("each view prints a header and its rows, or says there is nothing", () => {
     const rows = callRows("w", [...bash(0, 1, "rg", "rg P", { out: 10 }), ...bash(2, 3, "rg", "rg P", { out: 10 }, true)]);
 
-    for (const view of ["patterns", "output", "retries", "repl", "chains", "failures"] as const) {
+    for (const view of ["patterns", "output", "retries", "repl", "chains", "failures", "scripts"] as const) {
       expect(callLines(view, rows).length).toBeGreaterThan(1);
     }
 

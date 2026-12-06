@@ -117,8 +117,8 @@ Setup
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
   overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, commands, tool denials, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
-  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
-                                                the last six read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes
+  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
+                                                the last seven read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites)
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
 
 Work items (the repo's project-management provider)
@@ -521,7 +521,7 @@ async function main(argv: string[]): Promise<number> {
     case "history": {
       const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, idle: { type: "boolean" } });
       const hours = values.hours === undefined ? undefined : Number(values.hours);
-      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures] [--idle] [--json]";
+      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts] [--idle] [--json]";
 
       if (hours !== undefined && !(hours > 0)) throw new OverbridgeError(usage);
 
