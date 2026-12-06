@@ -384,7 +384,27 @@ export interface DenialRecord {
   cls?: CommandClass;
 }
 
-export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | StageRecord | ReclaimRecord | DenialRecord;
+/** The audited privileged commands an agent may run (`overbridge repo unlock`, `pr reply|resolve`, `scratch-tree`). */
+export const AuditAction = { RepoUnlock: "repo-unlock", PrReply: "pr-reply", PrResolve: "pr-resolve", ScratchTree: "scratch-tree", ScratchRemove: "scratch-remove" } as const;
+
+export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction];
+
+/**
+ * One run of an audited command, allowed or refused. Never holds a reply's text, only what it acted on.
+ */
+export interface AuditRecord {
+  kind: "audit";
+  at: number;
+  action: AuditAction;
+  /** What it acted on: a lock file, a thread id with its PR, a worktree. */
+  target: string;
+  /** Whether it did what was asked. */
+  ok: boolean;
+  /** Why it refused or failed, or a note on what it did. */
+  detail?: string;
+}
+
+export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord;
 
 export interface HistoryStore {
   append(ws: string, record: HistoryRecord): void;
@@ -401,7 +421,7 @@ const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
 const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "denial");
+  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial");
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -1059,7 +1079,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
       continue;
     }
 
-    if (r.kind === "review" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "denial") {
+    if (r.kind === "review" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial") {
       continue;
     }
 

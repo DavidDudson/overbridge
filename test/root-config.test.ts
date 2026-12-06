@@ -8,7 +8,7 @@ import { configCheck, configGet } from "../src/commands";
 import { repoOf } from "../src/paths";
 import {
   checkClassNames,
-  defaultMachineConfig, defaultReclaimConfig,
+  defaultGhBulkConfig, defaultMachineConfig, defaultReclaimConfig,
   defaultReviewEnvConfig,
   defaultWatchConfig,
   getConfigValue,
@@ -75,9 +75,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig() });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig() });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -104,6 +104,7 @@ describe("loadRootLayers", () => {
       watch: defaultWatchConfig(),
       reviewEnv: defaultReviewEnvConfig(),
       reclaim: defaultReclaimConfig(),
+      ghBulk: defaultGhBulkConfig(),
     });
   });
 
@@ -148,6 +149,21 @@ describe("loadRootLayers", () => {
     expect(thrown(() => loadRootLayers())).toContain("agent-launch.claude.env.OVERBRIDGE_ROOT: OVERBRIDGE_* variables are set by overbridge");
     writeRoot("agent-launch:\n  claude:\n    args: --chrome\n");
     expect(thrown(() => loadRootLayers())).toContain("agent-launch.claude.args: expected a list of strings");
+  });
+
+  test("gh-bulk defaults, overrides, false and bad values", () => {
+    expect(loadRootLayers().ghBulk).toEqual(defaultGhBulkConfig());
+    expect(defaultGhBulkConfig()).toMatchObject({ enabled: true, nudge: true, metaTtlSeconds: 600, stateTtlSeconds: 20, immutableTtlSeconds: 0, windowSeconds: 120 });
+    writeRoot("gh-bulk:\n  meta-ttl-seconds: 30\n  immutable-ttl-seconds: 86400\n  nudge: false\n  window-seconds: 60\n");
+    expect(loadRootLayers().ghBulk).toEqual({ ...defaultGhBulkConfig(), metaTtlSeconds: 30, immutableTtlSeconds: 86400, nudge: false, windowSeconds: 60 });
+    writeRoot("gh-bulk: false\n");
+    expect(loadRootLayers().ghBulk).toMatchObject({ enabled: false, nudge: false });
+    writeRoot("gh-bulk:\n  meta-ttl-seconds: 0\n");
+    expect(thrown(() => loadRootLayers())).toContain("gh-bulk.meta-ttl-seconds");
+    writeRoot("gh-bulk:\n  ttl: 1\n");
+    expect(thrown(() => loadRootLayers())).toContain("gh-bulk.ttl: unknown key");
+    writeRoot("gh-bulk:\n  nudge: maybe\n");
+    expect(thrown(() => loadRootLayers())).toContain("gh-bulk.nudge");
   });
 
   test("reclaim defaults, overrides and bad values", () => {

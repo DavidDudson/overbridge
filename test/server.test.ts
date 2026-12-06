@@ -627,6 +627,46 @@ describe("PR list and PR checks routes", () => {
     expect(await r.json()).toEqual({ error: "GitHub rate limit reached" });
   });
 
+  test("gh/read runs one request, refuses a bad body, answers 502 when the read fails; gh/invalidate drops by workspace", async () => {
+    const seen: unknown[] = [];
+    const dropped: unknown[] = [];
+
+    const { deps } = handlerDeps({
+      ghRead: async (req) => {
+        seen.push(req);
+
+        if (req.op === "search") throw new Error("down");
+
+        return { items: {} };
+      },
+      ghInvalidate: (o) => {
+        dropped.push(o);
+
+        return 2;
+      },
+    });
+
+    const h = createHandler(deps);
+    const post = (path: string, body = "") => h.handle(new Request(`http://x${path}`, { method: "POST", body }));
+    const ok = await post("/gh/read", JSON.stringify({ op: "items", repo: "o/r", numbers: [1, 2, 3], need: "meta" }));
+
+    expect(ok.status).toBe(200);
+    expect(seen.length).toBe(1);
+    expect((await post("/gh/read", "not json")).status).toBe(400);
+    expect((await post("/gh/read", JSON.stringify({ op: "items", repo: "bad", numbers: [1], need: "meta" }))).status).toBe(400);
+    expect((await post("/gh/read", JSON.stringify({ op: "search", query: "x", limit: 3 }))).status).toBe(502);
+    expect(await post("/gh/invalidate?ws=w1&numbers=4,5,x").then((r) => r.json())).toEqual({ touched: 2 });
+    expect(dropped).toEqual([{ ws: "w1", numbers: [4, 5] }]);
+    expect((await post("/gh/invalidate?repo=nope")).status).toBe(400);
+  });
+
+  test("gh/read answers 404 when the server has no gh reader", async () => {
+    const { deps } = handlerDeps();
+    const r = await createHandler(deps).handle(new Request("http://x/gh/read", { method: "POST", body: "{}" }));
+
+    expect(r.status).toBe(404);
+  });
+
   test("pr-checks serves the batch's view, null for a gone PR, nothing for one cut short", async () => {
     const served = (pr: number): BatchedPrView => {
       if (pr === 1) return { view: { url: "u", state: "OPEN" } };

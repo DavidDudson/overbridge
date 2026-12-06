@@ -18,17 +18,18 @@ import { suggestCheck } from "./check-suggest";
 import { runnerRefusal } from "./runner-ban";
 import { checkOrchestrator } from "./guard-orchestrator";
 import { isJsonString, type JsonObject, stringField } from "./json";
-import { currentWorkspace, envVar, isInside, ORCHESTRATION_ENV, realPath, root } from "./paths";
+import { currentWorkspace, envVar, isInside, metaDir, ORCHESTRATION_ENV, realPath, root } from "./paths";
 import { type GuardConfig, loadRootLayers } from "./project-config";
 import { cdTarget, pathView, shellView } from "./shell-view";
 import { readState } from "./state";
 import { ciWaitAllowed } from "./watch-scope";
+import { fileStore, ghNudge } from "./gh-nudge";
 
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
 export type HookInput = { cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
 
 /** `extra` is the root config's `guard` block: more paths to read and more commands to block. `ciWaitAllowed` (given the command's `--pr`) unset means a CI wait is denied. */
-export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; ciWaitAllowed?: (pr?: number) => boolean; /** The repos the workspace holds, for the check command the guard suggests. */ repos?: readonly string[]; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean };
+export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; ciWaitAllowed?: (pr?: number) => boolean; /** The repos the workspace holds, for the check command the guard suggests. */ repos?: readonly string[]; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean; /** The per-item `gh` read nudge: given the command with its data dropped and as typed, a reason to refuse it with the bulk command, or undefined. Unset: no nudge. */ ghNudge?: (view: string, raw: string) => string | undefined };
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS"]);
@@ -103,7 +104,7 @@ const BASH_RULES: [RegExp, string][] = [
     new RegExp(GH_STACK + String.raw`(?:-\S*\s+)*(?!(?:init|add|up|down|top|bottom|push|submit|rebase|sync|view)\b)[^\s-]`),
     "only `gh stack init/add/up/down/top/bottom/push/submit/rebase/sync/view` are allowed here; ask the user to run other stack commands",
   ],
-  [new RegExp(GIT + String.raw`worktree\b(?!\s+list\b)`), "worktrees are managed by overbridge; `git worktree list` and `overbridge worktree ls` read them, anything else is the user's"],
+  [new RegExp(GIT + String.raw`worktree\b(?!\s+list\b)`), "worktrees are managed by overbridge; `git worktree list` and `overbridge worktree ls` read them, `overbridge scratch-tree <repo> <rev>` makes a throwaway one, anything else is the user's"],
   [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+watch\s+(?:wake|toggle)\b`), "waking or pausing a watched PR is the user's, from the @prs tab"],
   [new RegExp(String.raw`\b(?:overbridge|ws)\s+review\s+(?:post|approve|toggle|dismiss)\b`), "posting, approving and dismissing a review are the user's: hold the feedback with `overbridge review hold` and stop"],
   [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+(?:new|rm|up|claude|send|init|layout|spinup|checks|config\s+set|mods\s+(?:install|update|rm))\b`),"workspace admin commands are for the user, not a workspace Claude"],
@@ -277,6 +278,9 @@ function shellReason(cmd: string, { ctx, wsPath, expandIn, foreign, cwd }: Shell
       dirs = parts[i + 1] === "&&" ? moved : [...new Set([...dirs, ...moved])];
     }
   }
+
+  // last, so a call another rule blocks is not recorded as a read
+  return isShell ? ctx.ghNudge?.(view, cmd) : undefined;
 }
 
 /** The repo a command in `cwd` belongs to: the first folder under the workspace, else the workspace's only repo, else a placeholder. */
@@ -349,6 +353,13 @@ function answer(agent: AgentKind, message: string | undefined): number {
   return 2;
 }
 
+/** The per-item `gh` read nudge for `ws`, remembering its recent reads in the meta folder. */
+function ghNudgeFor(ws: string, windowMs: number): (view: string, raw: string) => string | undefined {
+  const store = fileStore(join(metaDir(), "gh-nudge"), ws);
+
+  return (view, raw) => ghNudge(view, raw, { ...store, now: Date.now, windowMs });
+}
+
 /** The repos `ws` holds; undefined when the state cannot be read. */
 function reposOf(ws: string): string[] | undefined {
   try {
@@ -387,5 +398,12 @@ export function guardReason(input: HookInput, env: Record<string, string | undef
   }
 
   // a config.yml that can't be read throws, and guardMain's catch blocks: the guard fails closed
-  return check(input, { root: root(), ws, home: homedir(), extra: loadRootLayers().guard, agent, review: tryReview(ws), repos: reposOf(ws), ciWaitAllowed: (pr) => ciWaitAllowed(ws, pr) });
+  const layers = loadRootLayers();
+  const nudge = layers.ghBulk.nudge ? ghNudgeFor(ws, layers.ghBulk.windowSeconds * 1000) : undefined;
+
+  const ctx: GuardCtx = { root: root(), ws, home: homedir(), extra: layers.guard, agent, review: tryReview(ws), repos: reposOf(ws), ciWaitAllowed: (pr) => ciWaitAllowed(ws, pr) };
+
+  if (nudge) ctx.ghNudge = nudge;
+
+  return check(input, ctx);
 }
