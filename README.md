@@ -706,6 +706,7 @@ defaults:
    command: a failed run is not timed, and a command never borrows the time of others in its group.
 6. **Heavy checks.** A compile or whole-suite command (`ng`, `ngc`, `nx run`/`run-many`/`affected`, `tsc`, bundlers, test runners, a `build` or `test` script; `nx graph`/`show` and `--version` are light) is marked heavy in its ticket. At most `check-queue.heavy-max-parallel` (default 1) heavy checks run at once, across every workspace, and a heavy check runs with `heavy-threads` workers (default 1) and `NODE_OPTIONS=--max-old-space-size=<heavy-memory-mb>` (default 4096) unless the caller already sets a heap size.
    **Builds one project at a time.** `overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]` reads the project graph (`nx graph --file`, one check), then runs `nx run <project>:<target>` for each project as its own check, dependencies first, and stops at the first failure. `-p` names the projects (their dependencies come first unless `--only`); `--affected` builds the projects `nx show projects --affected --base <ref> --with-target <target>` lists. A call with a configuration or another nx option (`web:build:production`, `--parallel`) is not rewritten as `--graph-build`: the guard suggests a plain check with the original arguments. Every step is queued, so other workspaces' checks run between them, and a step that already passed on this tree is skipped.
+   **Everything changed, one summary.** `overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]` lists the projects changed since `--base` (default `origin/<default branch>`; `nx show projects --affected`), then runs the targets as one `nx run-many` over them. A repo without `nx.json` runs each of its `commands.lint`, `commands.typecheck` and `commands.test` as its own check. Every target runs to the end, even after a failure. It prints a table (project:target, result, Nx cache hit or miss when Nx's output says, time, queue wait), the failures grouped by file with their first lines, and the exact `overbridge check` command that reruns only what failed, and exits non-zero if anything failed: 124 when a step hit the time limit, 137 when it was killed, else 1. A refused step (scope, time limit) is a failed row with the refusal text, and the other targets still run. Each step is a normal `overbridge check`, so the queue, `check-scope` and the time limit apply unchanged. Per-target times are not in Nx's output, so an Nx run shows the whole run's time.
 7. **One command.** A check is one command. `overbridge check` refuses a `sh -c` script that chains several with `;`,
    `&&`, `||`, `&` or a newline (quotes, `$(...)`, backticks, `[[ ]]` and comments do not count), so queue each as
    its own check, `cd` before the call and pipe its output with `pipefail` on, so a failed check still fails (`set -o pipefail; overbridge check -- vitest run a.ts | tail`). A bare
@@ -885,6 +886,11 @@ watch:                # watching finished workspaces' PRs (see How a workspace f
   nudge-cooldown-minutes: 30   # the same need-set is not sent again before this
   nudge-max: 3                 # sends of one need-set before the PR is flagged in @prs instead
   nudge-thaw: false            # thaw an iceboxed workspace whose PR has needs
+request:              # what an agent may ask you to run (see Requests)
+  enabled: true                # false refuses every `overbridge request` command
+  allow:                       # exact argv lists that run with no click, on a turn with no outside text
+    - [nh, os, test, .]
+  env: [SSH_AUTH_SOCK]         # variables let through the scrubbed environment of a request
 repos:                # over one repo's overbridge.yml, by its name in repos.toml
   app:
     commands:
@@ -1035,6 +1041,104 @@ guard:
 
 If the root `config.yml` can't be read, the guard blocks every tool call until it is fixed, as it does for any
 internal error.
+
+### Requests
+
+A workspace agent cannot run some commands (the guard blocks them), and has no way to ask for one. `overbridge request`
+is that way: the agent stores one command, you decide, and the result comes back to it. No model decides anything.
+
+```sh
+overbridge request --why "clear the stale index.lock" -- rm .bare/app.git/index.lock   # the agent; waits for you
+overbridge request git status --why "..."                                              # same, flags last
+overbridge request wait <id>                                                           # keep waiting for one
+```
+
+The agent's exit status is the command's own, or 75 (still pending), 76 (expired), 77 (refused or denied). You answer in a
+terminal outside Claude:
+
+```sh
+overbridge request ls [--all]                 # pending requests
+overbridge request show <id>                  # the whole request, as you will be asked about it
+overbridge request approve <id> [--workspace] # reads the request back, asks y/N, then runs it
+overbridge request deny <id>
+overbridge request grants | revoke <workspace>
+```
+
+**The `@requests` tab.** The same decisions without leaving the sidebar. The tab lists every request waiting on you (and any
+`sudo` command shown for you to run by hand), oldest first, with the selected one below the list exactly as stored: the argv
+one entry per line with control characters escaped, the folder, the workspace, how long it has left, whether the turn had outside
+text in it, and the agent's reason labelled as written by the agent. overbridge draws all of it from the stored request; a model
+never writes any of it. `j`/`k` select, `A` approves once, `w` approves for the workspace (refused for a tainted request),
+`d` denies; each asks `y` first and binds to the digest of the request you were looking at, so a request that changed under you
+is dropped. The run happens in the pane's own process, not the agent's. The sidebar card shows one icon per waiting request, red
+for a tainted one. Each decision and run is recorded in the workspace's history by program name only.
+
+**What is stored.** `<meta>/requests/<id>.json` (0600): the argv as a list, the folder, the workspace, the session and turn,
+the agent's reason, whether the turn is tainted, the expiry, and a digest over what an approval authorises. A request whose
+file no longer matches its digest is not read.
+
+**What runs.** The argv, with no shell, so `$(...)`, `;`, `|` and quotes are plain text. The environment holds a few
+identity variables (`HOME`, `USER`, `LANG`, `TZ`), a `PATH` without workspace folders, `TMPDIR` set to the workspace's scratch folder,
+what `request.env` names, and git settings that turn off hooks, `fsmonitor`, pagers, credential helpers and a repository's own `sshCommand`. A git request is also refused when the repository's own config sets a filter, `textconv`, merge driver or credential helper, since those run a program under an ordinary `git status`. Nothing
+else from your shell reaches it. The folder must be inside the requesting workspace after symlinks resolve. The process runs in its own
+group with a timeout (`request.timeout-seconds`, default 120, killed with its group; a request whose runner dies reads as failed after the timeout plus a minute) and output is capped (`request.output-bytes`,
+default 64 KiB), stripped of terminal escapes, and redacted for tokens, keys and `secret=` values before the agent sees it.
+Approval runs it in your process, not the agent's, and judges it again then: a deny list that changed, a folder swapped for a
+symlink, a workspace that went away, or a file changed after you read it (the digest you were shown no longer matches) refuse it.
+
+**What can never be requested** (the hard deny list in `src/request-policy.ts`; `request.allow` cannot override it, and a root
+config that lists one is rejected):
+
+- shells and interpreters (`bash`, `python`, `node`, `perl`, `awk`, `sed`, editors, pagers), and wrappers that launch another program
+  (`env`, `xargs`, `timeout`, `nohup`, `direnv`), because the approval cannot show what they run;
+- task and build runners (`make`, `just`, `npm`, `cargo`, `nx`): use `overbridge check`;
+- `sudo`, `doas`, `su`, `pkexec` anywhere in the argv: stored and shown so you can run it yourself, never run;
+- `nix build`/`profile`/`flake`, `home-manager`, `nixos-rebuild`, `tmux`, `systemctl`, recursive `rm`, `chmod` and `chown`, `find -exec`/`-delete`, `dd`, `mkfs`, `kill`, `crontab`, `ssh`, `rsync`, `nc`, containers, `gpg`, `op`;
+- `git` with `-c`, `-C`, `--git-dir`, `grep -O`, a force, delete, mirror or prune push, `rebase -x`, any program-running option, and any subcommand
+  outside a short list (so no aliases, `config`, `clean`, `worktree`, `checkout`); `gh auth`, `secret`, `alias`, `extension`, `repo delete`; `nix run`/`shell`/`develop`/`eval`;
+- any argument naming `~/.ssh`, `~/.claude`, `~/.aws`, `~/.config/gh`, shell start-up files (`~/.zshrc`, `~/.profile`), `~/.gitconfig`, `~/.local/bin`, systemd and autostart folders, key and `.env` files, `config.yml`, `overbridge.yml`, `repos.toml`, the meta
+  folder, `.git/config`, `.git/hooks`, another workspace, or a `.claude`/`.agents` folder;
+- a program inside the workspaces (an agent wrote it) or a relative program path.
+
+**Taint.** A turn is tainted when it began with a task the watch typed, began with a message from another session, or has
+read GitHub, the web or an MCP tool (`gh pr view`, `gh issue view`, `gh api`, `curl`, `WebFetch`). A tainted request is
+shown as such, can be approved once only (never `--workspace`), and never runs from `request.allow` or a grant. A turn with
+no hook record counts as tainted. Taint is a flag for you, not a boundary: a repository file can carry an injection that no
+hook sees, so read the argv, which is shown one element a line with every non-ASCII character escaped.
+
+**Limits.** A request expires after 10 minutes (`request.expiry-seconds`, at most 3600). A workspace may hold 3 pending requests
+(`request.max-pending`) and make 20 an hour (`request.max-per-hour`). An argv you denied is refused for an hour, from every
+workspace. Finished requests are removed after a day. `approve --workspace` grants the same argv in the same folder to that
+workspace for 12 hours (`request.grant-hours`) while no outside text is in play. Every step is a line in `<meta>/requests/audit.jsonl`.
+
+**Trust model.** The agent cannot approve, deny, list or edit requests: `overbridge request approve` and the rest refuse under
+Claude or agy (an environment variable and an ancestor process the agent cannot clear, the same test as `mods` and `review post`),
+the guard blocks the commands, and the store is under the root, outside every workspace. Like the rest of the guard this is a
+fence against a mistaken or injected agent, not a sandbox against one that sets out to escape it: the user is the one gate
+that holds. The `request` block is root-only: a repo's `overbridge.yml` cannot have one.
+
+### Admin workspace and rule-change proposals
+
+The guard and the other root-only blocks of `config.yml` stay the user's. An agent that keeps hitting the same denial proposes a change
+instead of working around it:
+
+```
+overbridge guard propose --why <reason> [--patch <file>]   # any workspace; the reason is shown to you as the agent's words
+overbridge guard draft <id> --patch <file>                  # attach a unified diff of config.yml (an admin workspace drafts these)
+overbridge guard ls | show <id>
+overbridge guard apply <id> | reject <id>                   # user only: from a terminal outside Claude, in no admin workspace
+```
+
+A patch may change `config.yml` only (no rename, mode, new, deleted or binary change, at most 64 KiB). It is applied to a scratch copy,
+parsed as a root config, and shown as the diff it makes. `apply` prints the reason (escaped, labelled as the agent's) and that diff, asks
+`y/N`, refuses when the file changed while you read, and keeps the old file in `<meta>/proposals/<id>.before.yml`. Proposals live in
+`<meta>/proposals` (0600); at most 20 are open at once.
+
+`overbridge admin start [name] [-r repo]...` opens `admin-<name>`, a workspace for the home directory, nix-home and overbridge's own
+rules. Only the user starts one (it refuses under an agent or from inside a workspace). Its card and tab show `[admin]`; its Claude
+asks before every file edit, commit, push and PR, runs under a stricter brief (show every write outside its repos, no secrets, no pushes without
+asking) and cannot approve or deny requests or apply a proposal. It is never reaped, swept after a merge, watched or offered for cleanup:
+it ends only when you remove it.
 
 ### Extension keys
 
@@ -1257,7 +1361,7 @@ current tab visible. Long titles wrap under their text (up to three rows).
 
 The sidebar has two frames. The Orchestration frame is on top, lists the orchestration tabs, and does
 not scroll. Its cards have no number and no agent glyph. They are Orchestrator (`@root`), Tickets (`@work`), Pull
-Requests (`@prs`), Pull Request Reviews (`@reviews`), Stats (`@perf`), and Explore (`@explore`). Each list tab
+Requests (`@prs`), Pull Request Reviews (`@reviews`), Requests (`@requests`), Stats (`@perf`), and Explore (`@explore`). Each list tab
 shows its count and a badge line. The Orchestrator card is one line: its state and its last turn, such as
 `Orchestrator  finished 4m · last turn 2m14s · 3 edits`. A session that still has an `@checks` or `@frozen` tab from
 an older build has it closed on the next sidebar poll.

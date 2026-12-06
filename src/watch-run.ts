@@ -1,4 +1,5 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { isAdmin } from "./admin";
 import { join } from "node:path";
 import { metaDir } from "./paths";
 import { Conversation, ensureAgentPane } from "./agent-keep";
@@ -121,7 +122,7 @@ function enroll(deps: WatchDeps, state: State, report: WatchReport) {
   Object.entries(state.workspaces).forEach(([ws, w]) => {
     const claim = watchedClaim(w);
 
-    if (!claim || w.review || isOrchestrationTab(ws) || isRemoving(w) || isIceboxed(w)) {
+    if (!claim || w.review || isAdmin(w) || isOrchestrationTab(ws) || isRemoving(w) || isIceboxed(w)) {
       return;
     }
 

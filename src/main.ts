@@ -4,6 +4,7 @@ import * as cmd from "./commands";
 import { REQUIRED_SKILLS, requiredSkillProblems } from "./plugins";
 import { appCommand } from "./app-command";
 import { guardMain } from "./guard";
+import { isGuardSubcommand } from "./proposal";
 import { send } from "./send";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { cleanup, Fetch, Format } from "./cleanup-gather";
@@ -148,6 +149,12 @@ Workspaces
                                         never changes an existing one
   overbridge new <name> [-r repo]... [--agent claude|agy]
                                         create a workspace and open its tab
+  overbridge admin start [name] [-r repo]...
+                                        open an admin workspace (admin-<name>) for home, nix-home and rule changes; user only
+  overbridge guard propose --why <text> | draft <id> --patch <file> | ls | show <id>
+                                        propose a rule change, or draft its patch to config.yml
+  overbridge guard apply <id> | reject <id>
+                                        show the diff and apply or reject a proposal; user only, confirms first
   overbridge tab <name> [--prompt text]         open a workspace's tab when it has none, else focus it
   overbridge send <name> <text>                 type <text> into a workspace's agent pane and submit it
                                         (how the orchestrator messages an agy workspace)
@@ -161,6 +168,10 @@ Workspaces
                                         run a heavy command (lint, typecheck, test, build) in the repo's
                                         dev shell, queued across workspaces, several at once while the load allows;
                                         killed on timeout or when it stops using CPU (check-queue in overbridge.yml)
+  overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]
+                                        run lint, typecheck and test for what the branch changed (one nx run-many,
+                                        else each repo command as its own check), every target to the end, then one
+                                        summary: result table, failures by file, the command that reruns only what failed
   overbridge rm <name> [--force]              remove a workspace and its worktrees (the top panel's
                                         Cleanup button does this once the PR is open and nothing is unpushed);
                                         also removes an orphan: a workspace folder that status does not list
@@ -229,6 +240,8 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge ci rerun [repo] --check <name>     rerun one failed check, within the same 2-rerun budget
   overbridge ci logs [repo] [--pr n | --run id] the failing step output of a PR's failed checks (or one run): last --tail lines (40) per step,
         [--failed] [--tail n]                   no ANSI or timestamps, rerun hint; cached by job/run id, behind the server's rate-limit gate
+  overbridge request --why <text> -- <argv...>  ask the user to run one command you may not run (no shell, scrubbed env); waits for the decision
+        [--cwd d] [--timeout s] [--no-wait]     exit: the command's own, 75 pending, 76 expired, 77 refused or denied; request wait <id> resumes
   overbridge review plan [--base ref] [--out d] mob-review's scope as JSON: writes diff.patch and files.txt, says whose code it is
                                         and whether the branch is behind, saves Copilot's comments, picks the panel
   overbridge review aggregate <dir>             merge the persona outputs in <dir>: drops duplicates and Copilot's, ranks, coverage table
@@ -558,6 +571,13 @@ async function main(argv: string[]): Promise<number> {
     case "perf":
       await perfPane();
       break;
+    case "requests": {
+      const { requestsPane } = await import("./requests-run");
+
+      await requestsPane();
+      break;
+    }
+
     case "explore": {
       const [sub, repo, ...extra] = rest;
 
@@ -855,6 +875,12 @@ async function main(argv: string[]): Promise<number> {
       return skillsCommand(rest);
     }
 
+    case "request": {
+      const { requestCommand } = await import("./request-cmd");
+
+      return requestCommand(rest);
+    }
+
     case "review": {
       const { reviewCommand } = await import("./review-cmd");
 
@@ -1066,7 +1092,7 @@ async function main(argv: string[]): Promise<number> {
     case "check": {
       // everything after `--` belongs to the child: never parse its flags
       const cut = rest.indexOf("--");
-      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]";
+      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]";
 
       const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), {
         ...ws,
@@ -1077,16 +1103,27 @@ async function main(argv: string[]): Promise<number> {
         only: { type: "boolean" },
         affected: { type: "boolean" },
         base: { type: "string" },
+        changed: { type: "boolean" },
+        targets: { type: "string" },
       });
 
       const graphTarget = values["graph-build"];
+      const changed = !!values.changed;
 
-      if (positionals.length > 1 || (graphTarget === undefined && (cut < 0 || cut === rest.length - 1)) || (graphTarget !== undefined && cut >= 0)) throw new OverbridgeError(usage);
+      if (changed && (cut >= 0 || graphTarget !== undefined)) throw new OverbridgeError(`--changed takes no command and cannot combine with --graph-build\n${usage}`);
+
+      if (positionals.length > 1 || (!changed && graphTarget === undefined && (cut < 0 || cut === rest.length - 1)) || (graphTarget !== undefined && cut >= 0)) throw new OverbridgeError(usage);
       const timeout = values["timeout-seconds"];
       const timeoutSeconds = timeout === undefined ? undefined : Number(timeout);
 
       if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1))
         throw new OverbridgeError(`--timeout-seconds expects a whole number of seconds above 0 (got '${timeout}')\n${usage}`);
+
+      if (changed) {
+        const targets = values.targets?.split(",").map((s) => s.trim()).filter(Boolean);
+
+        return cmd.checkChangedCmd(positionals[0], { base: values.base, targets: targets?.length ? targets : undefined }, values.ws, timeoutSeconds);
+      }
 
       if (graphTarget !== undefined) {
         const projects = values.projects?.split(",").map((s) => s.trim()).filter(Boolean);
@@ -1113,7 +1150,19 @@ async function main(argv: string[]): Promise<number> {
       return serve(whoIs(process.env), spawnExec(selfCommand()), process.env.OVERBRIDGE_NAME || process.env.OVERBRIDGE_TAB || "");
     }
 
+    case "admin": {
+      const { adminCommand } = await import("./admin-cmd");
+
+      return adminCommand(rest);
+    }
+
     case "guard":
+      if (isGuardSubcommand(rest[0])) {
+        const { guardSubcommand } = await import("./proposal-cmd");
+
+        return guardSubcommand(rest);
+      }
+
       silenceLegacyWarnings();
 
       return guardMain(rest[0] === "--agy" ? AgentKind.Agy : AgentKind.Claude);

@@ -200,10 +200,10 @@ describe("workflow", () => {
     expect(r.out).toContain("nothing assigned to you");
   });
 
-  test("layout opens the orchestration tabs (Orchestrator, Tickets, Pull Requests, Pull Request Reviews, Stats, Explore), then one tab per workspace, each with sidebar and top panel", () => {
+  test("layout opens the orchestration tabs (Orchestrator, Tickets, Pull Requests, Pull Request Reviews, Requests, Stats, Explore), then one tab per workspace, each with sidebar and top panel", () => {
     for (const n of ["ws3", "ws4", "ws5"]) ws(["new", n]);
     const script = ws(["layout"]).out;
-    expect(script.match(/^"(?:new-session|new-window)"/gm)?.length).toBe(11);
+    expect(script.match(/^"(?:new-session|new-window)"/gm)?.length).toBe(12);
     expect(script.indexOf('"@root"')).toBeLessThan(script.indexOf('"ws3"'));
     expect(script).toMatch(/claude.* @root/);
     expect(script).toContain("worklist");
@@ -719,6 +719,12 @@ describe("check queue", () => {
       rmSync(input, { force: true });
       rmSync(other, { force: true });
     }
+  }, CHECK_TEST_MS);
+
+  test("check --changed takes no command and no --graph-build", () => {
+    config();
+    expect(check(["app", "--changed", "--", "echo", "x"]).code).not.toBe(0);
+    expect(check(["app", "--changed", "--graph-build", "build"]).code).not.toBe(0);
   }, CHECK_TEST_MS);
 
   test("a check that reads another ref is not skipped on an unchanged tree", () => {

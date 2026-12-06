@@ -109,6 +109,9 @@ const BASH_RULES: [RegExp, string][] = [
   [new RegExp(GIT + String.raw`worktree\b(?!\s+list\b)`), "worktrees are managed by overbridge; `git worktree list` and `overbridge worktree ls` read them, `overbridge scratch-tree <repo> <rev>` makes a throwaway one, anything else is the user's"],
   [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+watch\s+(?:wake|toggle)\b`), "waking or pausing a watched PR is the user's, from the @prs tab"],
   [new RegExp(String.raw`\b(?:overbridge|ws)\s+review\s+(?:post|approve|toggle|dismiss)\b`), "posting, approving and dismissing a review are the user's: hold the feedback with `overbridge review hold` and stop"],
+  [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+guard\s+(?:apply|reject)\b`), "applying or rejecting a rule change is the user's: propose it with `overbridge guard propose --why <reason>` and the user decides"],
+  [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+admin\b`), "an admin workspace is started by the user, not by an agent"],
+  [new RegExp(String.raw`\b(?:overbridge|ws)\s+request\s+(?:approve|deny|revoke|ls|show|grants)\b`), "approving, denying and listing requests are the user's: ask with `overbridge request --why <reason> -- <argv...>` and wait"],
   [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+(?:new|rm|up|claude|send|init|layout|spinup|checks|config\s+set|mods\s+(?:install|update|rm))\b`),"workspace admin commands are for the user, not a workspace Claude"],
   [
     new RegExp(CMD + String.raw`(?:overbridge|ws)\s+relaunch\b[^;&|\n]*\s['"]?(?:--env\b|--['"]?(?:\s|$))`),

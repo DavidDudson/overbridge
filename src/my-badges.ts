@@ -1,4 +1,8 @@
 import { cachedRead } from "./gauge";
+import { ICON } from "./icons";
+import { metaDir } from "./paths";
+import { listRequests } from "./request-store";
+import { waitingCount, type Waiting } from "./requests-view";
 import { rank } from "./pm/worklist";
 import type { CiState, HealthInput } from "./pr-look";
 import { prListPath, type PrListKind } from "./prlist-data";
@@ -109,6 +113,24 @@ export function prListBadge(kind: PrListKind): TabBadge | undefined {
 /** The work list cache as its badge: open items that are not silenced, since a done item needs nothing. */
 export function workBadgeFromCache(raw: Json, silenced: SilencedTest = noneSilenced): TabBadge | undefined {
   return isRecord(raw) && Array.isArray(raw.rows) ? badgeOf(rank(raw.rows.filter(isWorkRow)).flatMap((r) => (r.status === "done" || silenced(r) ? [] : [workInput(r)]))) : undefined;
+}
+
+/** The @requests badge: one icon per request waiting, a warning for one from a turn with outside text. */
+export function requestsBadgeOf(waiting: Waiting): TabBadge {
+  const icons: BadgeIcon[] = [
+    ...Array.from({ length: waiting.tainted }, () => ({ icon: ICON.Alert, color: "red" as const, rank: 0 })),
+    ...Array.from({ length: waiting.count - waiting.tainted }, () => ({ icon: ICON.Hand, color: "yellow" as const, rank: 1 })),
+  ];
+
+  return badgeFromIcons(icons);
+}
+
+export function requestsBadge(meta: string = metaDir()): TabBadge | undefined {
+  try {
+    return requestsBadgeOf(waitingCount(listRequests(meta), Date.now()));
+  } catch {
+    return undefined;
+  }
 }
 
 export function workBadge(): TabBadge | undefined {

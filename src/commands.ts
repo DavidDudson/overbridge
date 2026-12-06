@@ -11,7 +11,8 @@ import { aheadRows } from "./ahead";
 import { parseWorktrees, psRows, psTable, worktreesFor, worktreeTable } from "./ps-view";
 import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
-import { redactCommand } from "./history";
+import { historyStore, redactCommand } from "./history";
+import { checkChanged, DEFAULT_TARGETS, type StepResult } from "./check-changed";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
 import { agentDirOf, canResume, chooseLayout } from "./layout";
 import { isOrchestrationTab, orchestrationRemoveMessage, ROOT_TAB, type OrchestrationTab } from "./orchestration";
@@ -26,6 +27,7 @@ import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
+import { adminPrompt, isAdmin } from "./admin";
 import { runCheck, timeoutRefusal } from "./check-queue";
 import { graphBuild, readGraphFile, removeGraphFile } from "./graph-build";
 import { isHeavy } from "./heavy";
@@ -780,7 +782,7 @@ function agentInvocation(ws: string, extra: string[]) {
   if (cwd !== wsDir(ws)) trustFolder(cwd);
   const [only] = repos;
   const spec = repos.length === 1 && only ? loadRepoConfig(worktreePath(ws, only), only).shell : undefined;
-  const args = [...launch.args, ...extra];
+  const args = [...launch.args, ...extra, ...(isAdmin(w) && !isAgy ? ["--append-system-prompt", adminPrompt()] : [])];
   const argv = isAgy ? agyArgs(args) : workspaceClaudeArgs(ws, cwd === wsDir(ws) ? scaffoldPlugins() : workspaceSettingsPath(ws), args);
   const inv = shellInvocation(only ?? "", only ? worktreePath(ws, only) : wsDir(ws), spec, argv, cwd);
   // Code Mode is a Claude Code setting; the launch layers and the shell's env override this default
@@ -876,20 +878,26 @@ export function shell(repo: string, cmd: string[], wsOpt?: string) {
   process.exit(exec(inv.cmd, { cwd: inv.cwd, env: inv.env }));
 }
 
+/** The repo a check runs in: the one named, else the one the cwd is in, else the workspace's only repo. */
+function checkRepo(ws: string, repoArg: string | undefined): string {
+  const repos = Object.keys(getWorkspace(readState(), ws).repos);
+  const here = repoOf(process.cwd());
+
+  return (
+    repoArg ??
+    (here && repos.includes(here) ? here : undefined) ??
+    (repos.length === 1 ? repos[0] : undefined) ??
+    fail(`name the repo to check in: overbridge check <repo> -- <cmd> (${ws} holds ${repos.join(", ") || "no repos"})`)
+  );
+}
+
 /**
  * `overbridge check [repo] -- <cmd>`: run `cmd` in the repo's dev shell through the shared check queue. The repo
  * defaults to the one the cwd is in, then to the workspace's only repo.
  */
 export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string): Promise<number> {
   const ws = requireWs(wsOpt);
-  const repos = Object.keys(getWorkspace(readState(), ws).repos);
-  const here = repoOf(process.cwd());
-
-  const repo =
-    repoArg ??
-    (here && repos.includes(here) ? here : undefined) ??
-    (repos.length === 1 ? repos[0] : undefined) ??
-    fail(`name the repo to check in: overbridge check <repo> -- <cmd> (${ws} holds ${repos.join(", ") || "no repos"})`);
+  const repo = checkRepo(ws, repoArg);
 
   const runner = runnerRefusal(cmd.join(" "));
 
@@ -966,6 +974,48 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   if (stamp !== undefined && shouldRecord(code, stamp, currentStamp())) recordPass(meta, repo, command, stamp, Date.now(), passDir);
 
   return code;
+}
+
+/**
+ * `overbridge check [repo] --changed [--base ref] [--targets a,b]`: every changed project's lint, typecheck and test, each run to the
+ * end, then one summary (see `src/check-changed.ts`). Each step is a normal `overbridge check`, so the queue, scope rules and time limit apply.
+ */
+export async function checkChangedCmd(repoArg: string | undefined, o: { base?: string | undefined; targets?: string[] | undefined }, wsOpt?: string, timeoutSeconds?: number): Promise<number> {
+  const ws = requireWs(wsOpt);
+  const repo = checkRepo(ws, repoArg);
+  const worktree = worktreePath(ws, repo);
+  const config = loadRepoConfig(worktree, repo);
+  const dir = ensureWsTmp(ws);
+  let n = 0;
+
+  const step = async (cmd: string[]): Promise<StepResult> => {
+    const file = join(dir, `check-changed-${process.pid}-${n++}.out`);
+    const started = Date.now();
+    let refusal = "";
+
+    // a refusal (scope, chain, time limit) throws; it is this step's failure, not the end of the run
+    const code = await check(repoArg ?? repo, cmd, wsOpt, timeoutSeconds, true, file).catch((e: Error) => {
+      refusal = errorMessage(e);
+
+      return 1;
+    });
+
+    const wallMs = Date.now() - started;
+    const output = refusal || (existsSync(file) ? readFileSync(file, "utf8") : "");
+    rmSync(file, { force: true });
+
+    const lastCheck = historyStore()
+      .read(ws, started)
+      .flatMap((r) => (r.kind === "check" ? [r] : []))
+      .at(-1);
+
+    return { code, output, wallMs, queuedMs: lastCheck?.queuedMs };
+  };
+
+  return checkChanged(
+    { repo, base: o.base ?? `origin/${git.defaultBranch(getRepo(repo))}`, targets: o.targets ?? DEFAULT_TARGETS, nx: existsSync(join(worktree, "nx.json")), commands: config.commands },
+    { step, log },
+  );
 }
 
 /** What `overbridge check --graph-build` takes besides the target. */
