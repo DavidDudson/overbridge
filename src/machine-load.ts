@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { cpus, freemem, totalmem } from "node:os";
+import { cpus, totalmem } from "node:os";
 
 /**
  * What the whole machine is doing, as one sample: CPU busy share over all cores, memory in use, swap in use and swap traffic,
@@ -117,7 +117,8 @@ export function readMachine(now = Date.now()): MachineRaw {
     at: now,
     cpu,
     memTotalKb: info.MemTotal ?? totalmem() / 1024,
-    memAvailKb: info.MemAvailable ?? freemem() / 1024,
+    // off Linux os.freemem() counts caches as used (a healthy Mac reads 95%+), so memory is treated as unknown there
+    memAvailKb: info.MemAvailable ?? totalmem() / 1024,
     swapTotalKb: info.SwapTotal ?? 0,
     swapFreeKb: info.SwapFree ?? 0,
     swapPages: vm ? parseVmstatSwap(vm) : undefined,

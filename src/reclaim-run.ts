@@ -11,7 +11,7 @@ import { typeInto } from "./send";
 import { readServerPid } from "./server-net";
 import { defaultPressureDeps, pressurePass } from "./pressure-run";
 import { readPressureState, resumeAll } from "./pressure-state";
-import { machineLine } from "./pressure";
+import { describeAction, machineLine } from "./pressure";
 import type { UsageSnapshot } from "./proc-usage";
 import { readUsage, USAGE_MAX_AGE_MS } from "./usage-file";
 import { sampleUsage } from "./usage-sample";
@@ -180,7 +180,7 @@ export async function reclaimCommand(args: readonly string[]): Promise<number> {
     });
 
     if (machine) {
-      const acts = machine.plan.actions.map((a) => (a.type === "resume" ? `resume ${a.sleeper.ws}` : `${a.type} ${a.victim.ws}: ${a.victim.label.slice(0, 60)}`));
+      const acts = machine.plan.actions.map(describeAction);
       console.log(`machine: ${machineLine(machine.sample)}${acts.length ? `\n  ${acts.join("\n  ")}${machine.dryRun ? " (dry run: nothing done)" : ""}` : ""}`);
     }
 
@@ -198,12 +198,12 @@ export async function reclaimCommand(args: readonly string[]): Promise<number> {
 
   if (action !== undefined && action !== "--json") throw new Error(`overbridge reclaim: unknown action "${action}" (usage: overbridge reclaim [apply [--dry-run] | resume] [--json])`);
 
-  const asleep = readPressureState();
+  const pressure = readPressureState();
   const state = readReclaimState();
   const rows = Object.entries(state.streaks).map(([ws, s]) => `${ws}: over CPU limit ${s.cpu}, over memory limit ${s.mem} passes in a row`);
-  const sleeping = asleep.asleep.map((s) => `${s.ws}: asleep since ${new Date(s.since).toISOString()}: ${s.label.slice(0, 80)}`);
-  const last = asleep.last ? `machine: ${machineLine(asleep.last)}` : "machine: not sampled yet";
-  console.log(json ? JSON.stringify({ ...state, machine: asleep }, null, 2) : [...rows, ...sleeping, last].join("\n"));
+  const sleeping = pressure.asleep.map((s) => `${s.ws}: asleep since ${new Date(s.since).toISOString()}: ${s.label.slice(0, 80)}`);
+  const last = pressure.last ? `machine: ${machineLine(pressure.last)}` : "machine: not sampled yet";
+  console.log(json ? JSON.stringify({ ...state, machine: pressure }, null, 2) : [...rows, ...sleeping, last].join("\n"));
 
   return 0;
 }

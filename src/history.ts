@@ -344,7 +344,7 @@ export interface ReclaimRecord {
   memPercent: number;
   /** Processes stopped. */
   procs: number;
-  /** The shortened command lines of the trees' top processes. */
+  /** The shortened command lines of the trees' top processes (for a machine-loop `action`, the program acted on, whatever the action). */
   killed: string[];
   /** Whether the agent was told. */
   told: boolean;

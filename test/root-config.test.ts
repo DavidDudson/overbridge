@@ -158,9 +158,12 @@ describe("loadRootLayers", () => {
     expect(loadRootLayers().reclaim.machine).toEqual({ ...defaultMachineConfig(), dryRun: true, cpuLimit: 85, psiMemory: 0, protect: ["web", "nx"] });
     writeRoot("reclaim:\n  machine: false\n");
     expect(loadRootLayers().reclaim.machine.enabled).toBe(false);
-    writeRoot("reclaim:\n  machine:\n    cpu-limit: 150\n    bogus: 1\n");
-    expect(() => loadRootLayers()).toThrow();
-    writeRoot("reclaim:\n  cpu-percent: 60\n  memory-percent: 90\n  samples: 5\n  grace-seconds: 2\n");
+    writeRoot("reclaim:\n  machine:\n    cpu-limit: 150\n");
+    expect(thrown(() => loadRootLayers())).toContain("reclaim.machine.cpu-limit");
+    writeRoot("reclaim:\n  machine:\n    bogus: 1\n");
+    expect(thrown(() => loadRootLayers())).toContain("reclaim.machine.bogus: unknown key");
+    writeRoot("reclaim:\n  machine:\n    dry-run: yes please\n");
+    expect(thrown(() => loadRootLayers())).toContain("reclaim.machine.dry-run");
     writeRoot("reclaim: false\n");
     expect(loadRootLayers().reclaim.enabled).toBe(false);
     writeRoot("reclaim:\n  cpu-percent: 150\n");

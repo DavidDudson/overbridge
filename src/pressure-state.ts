@@ -29,7 +29,7 @@ export interface PressureState {
   level: number;
   /** Epoch ms of the last step up the ladder. */
   actedAt: number;
-  /** Workspaces the priority pass puts in the lowest class. */
+  /** Workspaces whose build trees were reniced in this episode, so each is niced once. */
   deprioritised: string[];
   asleep: Sleeper[];
   /** The read the next sample's rates are measured against. */
@@ -43,15 +43,15 @@ export const emptyPressureState = (): PressureState => ({ at: 0, hot: 0, clear: 
 export const pressureStatePath = () => join(metaDir(), "pressure.json");
 
 const strings = (v: Json | undefined): string[] => (Array.isArray(v) ? v.filter(isString) : []);
-const num = (v: Json | undefined, d = 0) => (isNumber(v) && Number.isFinite(v) ? v : d);
 
 function parseSleeper(v: Json): Sleeper[] {
   if (!isRecord(v) || !isString(v.ws) || !Array.isArray(v.pids)) return [];
 
-  return [{ ws: v.ws, pids: v.pids.filter(isNumber), label: isString(v.label) ? v.label : "", since: num(v.since) }];
+  return [{ ws: v.ws, pids: v.pids.filter((p): p is number => isNumber(p) && Number.isInteger(p) && p > 1), label: isString(v.label) ? v.label : "", since: num(v.since) }];
 }
 
 const isNum = (v: Json | undefined): v is number => isNumber(v) && Number.isFinite(v);
+const num = (v: Json | undefined, d = 0) => (isNum(v) ? v : d);
 const optNum = (v: Json | undefined): number | undefined => (isNum(v) ? v : undefined);
 
 function parsePsi(v: Json | undefined): Psi | undefined {

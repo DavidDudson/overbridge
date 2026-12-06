@@ -1,11 +1,10 @@
 import { availableParallelism } from "node:os";
-import { classInfo } from "./check-priority";
+import { classInfo, MAX_NICE } from "./check-priority";
 import { historyStore, type ReclaimRecord } from "./history";
 import { type MachineRaw, type MachineSample, readMachine, sampleOf } from "./machine-load";
-import { type Machine, type PressureAction, type PressurePlan, machineLine, planPressure, pressureMessage } from "./pressure";
-import { emptyPressureState, type PressureState, readPressureState, resumeAll, writePressureState } from "./pressure-state";
+import { type Machine, type PressureAction, type PressureNote, type PressurePlan, describeAction, machineLine, planPressure, pressureMessage } from "./pressure";
+import { emptyPressureState, type PressureState, readPressureState, writePressureState } from "./pressure-state";
 import { metaDir } from "./paths";
-import { MAX_NICE } from "./check-priority";
 import { pidAlive, threadIds } from "./proc";
 import type { UsageSnapshot } from "./proc-usage";
 import { loadRootLayers, type ReclaimConfig } from "./project-config";
@@ -52,7 +51,8 @@ export async function pressurePass(deps: PressureDeps, forceDry = false): Promis
   const c = reclaim.machine;
   const dryRun = forceDry || c.dryRun;
 
-  if (!reclaim.enabled || !c.enabled || dryRun) {
+  // a one-off dry run (the CLI flag) touches nothing, not even what is asleep or the loop's counters
+  if (!forceDry && (!reclaim.enabled || !c.enabled || dryRun)) {
     // nothing stopped by an earlier setting stays stopped
     const before = deps.readState();
 
@@ -75,7 +75,10 @@ export async function pressurePass(deps: PressureDeps, forceDry = false): Promis
   const snapshot = deps.sample();
 
   if (!snapshot) {
-    deps.writeState({ ...live, prev: raw });
+    // the cap holds even when the process list cannot be read
+    const expired = live.asleep.filter((s) => deps.now() - s.since >= c.sleepMaxSeconds * 1_000);
+    expired.forEach((s) => s.pids.forEach((pid) => deps.kill(pid, "SIGCONT")));
+    deps.writeState({ ...live, asleep: live.asleep.filter((s) => !expired.includes(s)), prev: raw });
 
     return undefined;
   }
@@ -83,7 +86,7 @@ export async function pressurePass(deps: PressureDeps, forceDry = false): Promis
   const classes = deps.classes();
   const machine = deps.machine();
   const plan = planPressure({ sample, state: live, groups: snapshot.groups, machine, classRank: classes.rank, classCount: classes.count, config: c, now: deps.now() });
-  const note = { machine: machineLine(sample), reasons: plan.assessment.reasons, sleepMaxSeconds: c.sleepMaxSeconds };
+  const note: PressureNote = { machine: machineLine(sample), reasons: plan.assessment.reasons, sleepMaxSeconds: c.sleepMaxSeconds };
 
   // a dry run records what it would do and keeps nothing asleep
   const kept: PressureState = { ...plan.state, prev: raw };
@@ -93,11 +96,11 @@ export async function pressurePass(deps: PressureDeps, forceDry = false): Promis
     kept.deprioritised = [];
   }
 
-  deps.writeState(kept);
+  if (!forceDry) deps.writeState(kept);
 
   for (const action of plan.actions) {
     if (dryRun) {
-      deps.log(`dry run: would ${describe(action)} (${note.machine}; ${note.reasons.join("; ")})`);
+      deps.log(`dry run: would ${describeAction(action)} (${note.machine}; ${note.reasons.join("; ")})`);
       continue;
     }
 
@@ -107,9 +110,7 @@ export async function pressurePass(deps: PressureDeps, forceDry = false): Promis
   return { plan, sample, dryRun };
 }
 
-const describe = (a: PressureAction): string => (a.type === "resume" ? `resume ${a.sleeper.ws}: ${a.sleeper.label.slice(0, 80)} (${a.why})` : `${a.type} ${a.victim.ws}: ${a.victim.label.slice(0, 80)}`);
-
-async function apply(deps: PressureDeps, action: PressureAction, note: { machine: string; reasons: string[]; sleepMaxSeconds: number }, plan: PressurePlan, sample: MachineSample, grace: number): Promise<void> {
+async function apply(deps: PressureDeps, action: PressureAction, note: PressureNote, plan: PressurePlan, sample: MachineSample, grace: number): Promise<void> {
   const reason: ReclaimRecord["reason"] = plan.assessment.cpuHot ? "cpu" : "memory";
   const base = { kind: "reclaim" as const, at: deps.now(), reason, cpuPercent: Math.round(sample.cpuPercent ?? 0), memPercent: Math.round(sample.memUsedPercent) };
 
@@ -141,8 +142,8 @@ async function apply(deps: PressureDeps, action: PressureAction, note: { machine
     return;
   }
 
-  // a stopped tree has to run to see the TERM
-  v.pids.forEach((pid) => deps.kill(pid, "SIGCONT"));
+  // a stopped tree has to run to see the TERM, and a stopped check wrapper has to run to see its child die
+  v.stopPids.forEach((pid) => deps.kill(pid, "SIGCONT"));
   v.pids.forEach((pid) => deps.kill(pid, "SIGTERM"));
   await deps.sleep(grace * 1_000);
   v.pids.filter(deps.alive).forEach((pid) => deps.kill(pid, "SIGKILL"));
@@ -205,4 +206,3 @@ export const defaultPressureDeps = (sample: () => UsageSnapshot | undefined): Pr
   now: Date.now,
 });
 
-export { resumeAll };
