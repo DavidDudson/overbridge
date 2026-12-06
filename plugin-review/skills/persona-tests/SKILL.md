@@ -107,6 +107,7 @@ Language-specific detail: [references/js-unit-tests.md](references/js-unit-tests
 24. **Tests disabled or rewritten without a reason (Change Requested / Nit).** A newly skipped or commented-out test with no tracking issue named (Change Requested). The same diff changes behaviour and rewrites a test's expected values, loosens an assertion or deletes a test, with nothing explaining why the new expectation is right (Nit).
 25. **Selectors (Nit).** A new test-id query where a role and accessible name would work. Test ids are the fallback where no role exists or the role isn't unique and has no distinguishing name; confirm uniqueness before proposing a role query.
 26. **Structure and currency (Nit).** Unrelated assertions folded into one test; repetitive value-varied cases that want a table-driven test; duplicated setup that wants a shared arrange helper; the wrong mount depth (deep where shallow isolates, or the reverse); a test name that names the method rather than the behaviour; a test-runner API the **installed** version (read the lockfile or `package.json`, not memory) has replaced, such as hand-rolled global replacement where the runner's stub helper restores itself, or a manual reset the config already does.
+27. **Suite size and runtime (Nit).** A change that makes the suite heavier than its risk warrants: setup built per test that could be built once and kept immutable, real I/O, a process spawn or a full-app mount where a unit-level test would prove the same, a large fixture where a three-field one would do, or many near-duplicate cases that a table-driven test would shrink. Name the cost, the cheaper shape and, when the runner reports it, the file's time against its peers. Waited-out delays are 11's; a sweep at the wrong level is design 7's.
 
 ## Out of lane: do NOT report
 
@@ -120,8 +121,8 @@ Language-specific detail: [references/js-unit-tests.md](references/js-unit-tests
 ## Severity
 
 - **Change Requested:** design 1, 3; 4 and 6 when H; 8's reverse-direction bullet when the source guarantees the round-trip; 8's new-option bullet when H. Unit 10, 11 (real-time wait), 12, 13, 14, 15 (except the Nit cases below), 16, 17, 18, 24 (disabled test).
-- **Nit:** design 2, 5, 7, 9; 4 and 6 when M; 8's table bullet; 8's new-option bullet when M. Unit 11 (unpinned schedule), 19 (incidental verification), 20, 21, 22, 23 (first two), 24 (rewritten expectation), 25, 26.
-- **Future:** the overflow beyond the five-finding cap; L-risk gaps worth a follow-up; a suite-wide table-driven matrix; 23's helper-mocked and unverified-side-effect cases; a shared builder across a suite.
+- **Nit:** design 2, 5, 7, 9; 4 and 6 when M; 8's table bullet; 8's new-option bullet when M. Unit 11 (unpinned schedule), 19 (incidental verification), 20, 21, 22, 23 (first two), 24 (rewritten expectation), 25, 26, 27.
+- **Future:** the overflow beyond the five-finding cap; L-risk gaps worth a follow-up; a suite-wide table-driven matrix; a suite-wide runtime trend (many files each a little slow); 23's helper-mocked and unverified-side-effect cases; a shared builder across a suite.
 
 In the design lane, severity comes from the **risk of the behaviour**, not the rule. The same missing boundary is Change Requested on a price and not reported at all on a tooltip.
 
