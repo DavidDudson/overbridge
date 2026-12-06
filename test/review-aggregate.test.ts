@@ -149,9 +149,43 @@ describe("aggregate", () => {
 
   test("tally counts each reviewer's findings before and after the filters", () => {
     const r = aggregate({ own: false, plan: PLAN, copilot: "", outputs: [out("readability", [finding({ severity: "nit" }), finding({ severity: "change-requested", file: "k.ts" })]), out("security", [], false)] });
-    expect(r.tally).toEqual([
-      { name: "readability", inScope: true, found: { changeRequested: 1, nit: 1, future: 0 }, kept: { changeRequested: 1, nit: 0, future: 0 } },
-      { name: "security", inScope: false, found: { changeRequested: 0, nit: 0, future: 0 }, kept: { changeRequested: 0, nit: 0, future: 0 } },
+    expect(r.tally.slice(0, 2)).toMatchObject([
+      { name: "readability", inScope: true, found: { changeRequested: 1, nit: 1, future: 0 }, kept: { changeRequested: 1, nit: 0, future: 0 }, status: "ok" },
+      { name: "security", inScope: false, found: { changeRequested: 0, nit: 0, future: 0 }, kept: { changeRequested: 0, nit: 0, future: 0 }, status: "skipped" },
     ]);
+  });
+
+  test("a planned reviewer with no result is a failed run, code-review included with its effort", () => {
+    const r = aggregate({ own: true, plan: PLAN, copilot: "", outputs: [out("readability")] });
+    const failed = r.tally.filter((t) => t.status === "failed");
+    expect(failed.map((t) => t.name)).toContain("code-review");
+    expect(failed.find((t) => t.name === "code-review")?.effort).toBe("medium");
+    expect(r.tally.find((t) => t.name === "readability")?.status).toBe("ok");
+  });
+
+  test("each finding is kept with its outcome: open, duplicate, copilot-duplicate or style-dropped", () => {
+    const r = aggregate({
+      own: false,
+      plan: PLAN,
+      copilot: '{"path":"src/a.ts","line":50,"body":"x"}',
+      outputs: [out("security", [finding({ line: 10 }), finding({ line: 50, severity: "nit" })]), out("readability", [finding({ line: 90, severity: "nit" })]), out("code-review", [finding({ line: 11, summary: "dup" })])],
+    });
+
+    const outcomes = (name: string) => r.tally.find((t) => t.name === name)?.findings?.map((f) => f.outcome);
+    expect(outcomes("security")).toEqual(["open", "copilot-duplicate"]);
+    expect(outcomes("readability")).toEqual(["style-dropped"]);
+    expect(outcomes("code-review")).toEqual(["duplicate"]);
+    expect(r.findings.every((f) => f.id.length === 8)).toBe(true);
+  });
+
+  test("a reviewer's wall time runs from the plan's start to its result file, and a result before the start is not timed", () => {
+    const r = aggregate({ own: true, plan: { ...PLAN, startedAt: 1000 }, copilot: "", outputs: [{ ...out("readability"), mtimeMs: 4500 }, { ...out("security"), mtimeMs: 500 }] });
+    expect(r.tally.find((t) => t.name === "readability")).toMatchObject({ startedAt: 1000, endedAt: 4500, ms: 3500 });
+    expect(r.tally.find((t) => t.name === "security")?.ms).toBeUndefined();
+  });
+
+  test("stores no detail or suggestion text", () => {
+    const r = aggregate({ own: true, plan: PLAN, copilot: "", outputs: [out("readability", [{ ...finding(), detail: "PRIVATE-CODE", suggestion: "PRIVATE-FIX" }])] });
+    expect(JSON.stringify(r.tally)).not.toMatch(/PRIVATE/);
   });
 });

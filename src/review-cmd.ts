@@ -1,9 +1,10 @@
 import { parseArgs } from "node:util";
 import { agentModsRefusal, ancestorNames } from "./mods";
+import { REVIEW_TRIGGERS, type ReviewTrigger } from "./history";
 import { ReviewEvent } from "./review-post";
 import { OverbridgeError } from "./util";
 
-const USAGE = `usage: overbridge review plan [--base <ref>] [--out <dir>]
+const USAGE = `usage: overbridge review plan [--base <ref>] [--out <dir>] [--trigger ship-pr|review-pr|manual]
        overbridge review aggregate <dir> [--own | --theirs]
        overbridge review mark
        overbridge review hold <dir> [--summary <text>]
@@ -23,7 +24,7 @@ export async function reviewCommand(args: string[]): Promise<number> {
 
   const { values, positionals } = parseArgs({
     args: rest,
-    options: { base: { type: "string" }, out: { type: "string" }, own: { type: "boolean" }, theirs: { type: "boolean" }, days: { type: "string" }, summary: { type: "string" }, ws: { type: "string" }, keep: { type: "boolean" }, drop: { type: "boolean" }, "dry-run": { type: "boolean" }, force: { type: "boolean" }, "request-changes": { type: "boolean" }, "with-comments": { type: "boolean" } },
+    options: { base: { type: "string" }, out: { type: "string" }, own: { type: "boolean" }, theirs: { type: "boolean" }, days: { type: "string" }, trigger: { type: "string" }, summary: { type: "string" }, ws: { type: "string" }, keep: { type: "boolean" }, drop: { type: "boolean" }, "dry-run": { type: "boolean" }, force: { type: "boolean" }, "request-changes": { type: "boolean" }, "with-comments": { type: "boolean" } },
     allowPositionals: true,
     strict: true,
   });
@@ -36,7 +37,10 @@ export async function reviewCommand(args: string[]): Promise<number> {
   const run = await import("./review-run");
 
   if (sub === "plan" && positionals.length === 0) {
-    console.log(JSON.stringify(run.reviewPlan(values.base, values.out)));
+    const trigger = REVIEW_TRIGGERS.find((t): t is ReviewTrigger => t === values.trigger);
+
+    if (values.trigger !== undefined && !trigger) throw new OverbridgeError(`--trigger ${values.trigger}: expected ${REVIEW_TRIGGERS.join(", ")}`);
+    console.log(JSON.stringify(run.reviewPlan(values.base, values.out, trigger)));
 
     return 0;
   }
