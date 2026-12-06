@@ -1,4 +1,5 @@
-import { bold, boxDivider, boxRow, fit, textWidth } from "./term";
+import { bold, boxDivider, boxRow, fit, type Input, textWidth } from "./term";
+import { HELP_KEY } from "./sidebar-keys";
 import type { HelpGroup } from "./help-keys";
 
 /**
@@ -12,8 +13,8 @@ export const HELP_HINT = "? keys";
 /** Under this many inner columns, each key takes its own line. */
 export const NARROW_INNER = 40;
 
-/** A panel is at most this share of the pane, but never fewer rows than `MIN_PANEL_ROWS`. */
-const PANEL_SHARE = 3;
+/** A panel is at most a third of the pane (its height divided by this), but never fewer rows than `MIN_PANEL_ROWS`. */
+const PANEL_HEIGHT_DIVISOR = 3;
 export const MIN_PANEL_ROWS = 4;
 
 /** Rows a panel spends on its divider and title before any content. */
@@ -61,7 +62,7 @@ export function helpLines(groups: readonly HelpGroup[], inner: number): string[]
 /** Rows the whole panel takes in a pane `height` rows tall holding `lineCount` content lines; none when it is closed. */
 export function panelRows(open: boolean, height: number, lineCount: number): number {
   if (!open) return 0;
-  const cap = Math.max(MIN_PANEL_ROWS, Math.floor(height / PANEL_SHARE));
+  const cap = Math.max(MIN_PANEL_ROWS, Math.floor(height / PANEL_HEIGHT_DIVISOR));
 
   return Math.min(lineCount + PANEL_CHROME, cap);
 }
@@ -86,9 +87,33 @@ export function renderHelp(lines: readonly string[], offset: number, rows: numbe
   return [boxDivider(width), boxRow(bold(fit(`Hotkeys${more} · ? close`, inner))), ...body, ...pad].slice(0, rows);
 }
 
+/** The hint starts after the border's corner and dash (`╰─`); a space pads it on each side. */
+const HINT_START_COL = 2;
+const HINT_PAD = 2;
+
 /** Whether a click at `col`,`row` lands on the hint in the bottom border of a pane `height` rows tall. */
 export function hitsHelpHint(col: number, row: number, height: number): boolean {
-  return row === height - 1 && col >= 2 && col < 2 + HELP_HINT.length + 2;
+  return row === height - 1 && col >= HINT_START_COL && col < HINT_START_COL + HELP_HINT.length + HINT_PAD;
+}
+
+/** What one input does to the help panel. `pass` leaves it to the rest of the sidebar's keys. */
+export type HelpStep = { kind: "toggle" } | { kind: "close" } | { kind: "scroll"; delta: 1 | -1 } | { kind: "pass" };
+
+/** `?` or a click on the hint toggles; while open, Esc closes and j/k/up/down scroll; anything else passes. */
+export function helpKeyStep(open: boolean, input: Input, height: number): HelpStep {
+  if (input.kind === "click") return hitsHelpHint(input.col, input.row, height) ? { kind: "toggle" } : { kind: "pass" };
+
+  if (input.key === HELP_KEY) return { kind: "toggle" };
+
+  if (!open) return { kind: "pass" };
+
+  if (input.key === "escape") return { kind: "close" };
+
+  if (input.key === "j" || input.key === "down") return { kind: "scroll", delta: 1 };
+
+  if (input.key === "k" || input.key === "up") return { kind: "scroll", delta: -1 };
+
+  return { kind: "pass" };
 }
 
 /** The bottom border's label: the hint, then the version when there is one. */

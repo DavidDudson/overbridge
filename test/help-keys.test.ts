@@ -16,15 +16,17 @@ describe("help keys", () => {
     expect(all).toContain(`${keys.KILL_KEY} ${keys.KILL_KEY}`);
   });
 
-  test("the help key is not bound to anything else in the shared table", () => {
-    expect(Object.values(Keyset).flat().length).toBeGreaterThan(0);
-    expect(legendOf(Keyset.prs)).not.toContain(keys.HELP_KEY);
+  test("no pane lists the help key as its own", () => {
+    for (const tab of ["w1", "@work", "@prs", "@reviews", "@requests", "@perf", "@explore"]) {
+      const own = helpGroups(tab).filter((g) => !SIDEBAR_GROUPS.some((s) => s.title === g.title));
+
+      for (const g of own) expect(g.entries.map((x) => x.key)).not.toContain(keys.HELP_KEY);
+    }
   });
 
-  test("legendEntries are the items legendOf joins", () => {
-    for (const set of Object.values(Keyset)) {
-      expect(legendEntries(set).map((e) => `${e.key} ${e.word}`).join("   ")).toBe(legendOf(set));
-    }
+  test("legendOf keeps its printed text, and legendEntries are its items", () => {
+    expect(legendOf(Keyset.explore, { enter: "open" })).toBe("j/k move   g/G ends   ⏎ open   q quit");
+    expect(legendEntries(Keyset.explore, { enter: "open" })[2]).toEqual({ key: "⏎", word: "open" });
   });
 
   test("a workspace tab lists the sidebar's keys first", () => {

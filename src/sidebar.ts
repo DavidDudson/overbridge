@@ -53,11 +53,12 @@ import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 import { ICON } from "./icons";
 import { helpGroups } from "./help-keys";
-import { borderLabel, helpLines, hitsHelpHint, panelRows, renderHelp, scrollHelp } from "./help-panel";
+import { borderLabel, helpKeyStep, helpLines, panelRows, renderHelp, scrollHelp } from "./help-panel";
 
+import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
+
+// the keys keep their old public path
 export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
-
-import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
 
 /**
  * The vertical tab sidebar. Every tab runs its own copy, which marks its own tab as current.
@@ -1051,7 +1052,7 @@ export function gather(readers: SidebarReaders, last: Model): Model {
  * The whole sidebar as `height` rows of `width` columns. A rounded frame titled "Orchestration" holds a card per
  * orchestration tab; below it a frame titled "Workspaces" holds a card per workspace (title wraps), scrolled by
  * `offset` (an index into the workspaces), then a divider, the usage limits and any `footer` row,
- * with the `? keys` hint and `version` set into the bottom border; `help` is the open help panel's rows, which sit above it. `current` indexes the whole list. `view` picks compact cards and the one
+ * with the `? keys` hint and `version` set into the bottom border. `current` indexes the whole list. `help` is the open help panel's rows, which sit above it. `view` picks compact cards and the one
  * expanded card.
  */
 export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}, help: string[] = []): string[] {
@@ -1705,31 +1706,18 @@ export async function sidebar(wsOpt?: string) {
         }
 
         guarded("key", () => {
-          if ((input.kind === "key" && input.key === HELP_KEY) || (input.kind === "click" && hitsHelpHint(input.col, input.row, size().height))) {
+          const help = helpKeyStep(helpOpen, input, size().height);
+
+          if (help.kind !== "pass") {
             hold("");
-            helpOpen = !helpOpen;
-            helpOffset = 0;
+
+            if (help.kind === "scroll") helpOffset = scrollHelp(helpOffset, help.delta, helpLineCount, helpRowCount);
+            else {
+              helpOpen = help.kind === "toggle" ? !helpOpen : false;
+              helpOffset = 0;
+            }
 
             return;
-          }
-
-          if (helpOpen && input.kind === "key") {
-            const way = input.key === "j" || input.key === "down" ? 1 : input.key === "k" || input.key === "up" ? -1 : 0;
-
-            if (input.key === "escape") {
-              hold("");
-              helpOpen = false;
-
-              return;
-            }
-
-            // the panel owns the scroll keys while it is open; the next draw clamps the offset to the content
-            if (way !== 0) {
-              hold("");
-              helpOffset = scrollHelp(helpOffset, way, helpLineCount, helpRowCount);
-
-              return;
-            }
           }
 
           if (input.kind === "key" && input.key === NEXT_KEY) {

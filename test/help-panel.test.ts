@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { HelpGroup } from "../src/help-keys";
-import { borderLabel, helpLines, hitsHelpHint, MIN_PANEL_ROWS, NARROW_INNER, panelRows, renderHelp, scrollHelp } from "../src/help-panel";
+import { borderLabel, helpKeyStep, helpLines, hitsHelpHint, MIN_PANEL_ROWS, NARROW_INNER, panelRows, renderHelp, scrollHelp } from "../src/help-panel";
 import { textWidth } from "../src/term";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "").trimEnd();
@@ -21,6 +21,10 @@ describe("helpLines", () => {
 
     for (const l of lines) expect(textWidth(l)).toBeLessThanOrEqual(24);
     expect(lines.join("\n")).toContain("a next tab");
+  });
+
+  test("exactly at the narrow threshold the keys flow", () => {
+    expect(helpLines(groups, NARROW_INNER).map(plain)[1]).toBe("j/k move  1-9 go to workspace");
   });
 
   test("narrow: one key per line", () => {
@@ -93,5 +97,37 @@ describe("the border hint", () => {
     expect(hitsHelpHint(9, 19, 20)).toBe(true);
     expect(hitsHelpHint(15, 19, 20)).toBe(false);
     expect(hitsHelpHint(3, 18, 20)).toBe(false);
+    expect(hitsHelpHint(1, 19, 20)).toBe(false);
+    expect(hitsHelpHint(2, 19, 20)).toBe(true);
+    expect(hitsHelpHint(9, 19, 20)).toBe(true);
+    expect(hitsHelpHint(10, 19, 20)).toBe(false);
+  });
+});
+
+describe("helpKeyStep", () => {
+  const key = (k: string) => ({ kind: "key", key: k }) as const;
+  const click = (col: number, row: number) => ({ kind: "click", col, row }) as const;
+
+  test("? toggles whether open or not", () => {
+    expect(helpKeyStep(false, key("?"), 20)).toEqual({ kind: "toggle" });
+    expect(helpKeyStep(true, key("?"), 20)).toEqual({ kind: "toggle" });
+  });
+
+  test("a click on the hint toggles; any other click passes", () => {
+    expect(helpKeyStep(false, click(4, 19), 20)).toEqual({ kind: "toggle" });
+    expect(helpKeyStep(true, click(4, 5), 20)).toEqual({ kind: "pass" });
+  });
+
+  test("open: Esc closes, j/k and arrows scroll", () => {
+    expect(helpKeyStep(true, key("escape"), 20)).toEqual({ kind: "close" });
+    expect(helpKeyStep(true, key("j"), 20)).toEqual({ kind: "scroll", delta: 1 });
+    expect(helpKeyStep(true, key("down"), 20)).toEqual({ kind: "scroll", delta: 1 });
+    expect(helpKeyStep(true, key("k"), 20)).toEqual({ kind: "scroll", delta: -1 });
+    expect(helpKeyStep(true, key("up"), 20)).toEqual({ kind: "scroll", delta: -1 });
+    expect(helpKeyStep(true, key("5"), 20)).toEqual({ kind: "pass" });
+  });
+
+  test("closed: Esc, j and k pass to the sidebar's own keys", () => {
+    for (const k of ["escape", "j", "k", "down"]) expect(helpKeyStep(false, key(k), 20)).toEqual({ kind: "pass" });
   });
 });
