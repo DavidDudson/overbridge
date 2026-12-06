@@ -179,6 +179,16 @@ describe("toArgv", () => {
     expect(exampleArgs(spec("item_edit"))).toMatchObject({ id: "123", body: expect.any(String) });
   });
 
+  test("examples pick a mode and never contradict themselves", () => {
+    expect(exampleArgs(spec("item_close"))).toMatchObject({ id: "123", done: true });
+    expect(exampleArgs(spec("item_close"))).not.toHaveProperty("partial");
+    const o = exampleArgs(spec("review_outcome"));
+    const ids = (k: string) => (Array.isArray(o[k]) ? o[k] : []);
+
+    expect(ids("fixed").filter((id) => ids("skipped").includes(id))).toEqual([]);
+    expect(ids("confirmed").filter((id) => ids("contradicted").includes(id))).toEqual([]);
+  });
+
   test("an empty optional argument is left out, an empty required one is missing", () => {
     expect(toArgv(spec("history"), { hours: "", by: "" })).toEqual({ argv: ["history", "--json"] });
     expect(toArgv(spec("gh_issues"), { numbers: [] })).toMatchObject({ why: expect.stringContaining("missing numbers") });
