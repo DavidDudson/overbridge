@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { activityFor, recordState } from "../src/agent-hook";
+import { activityFor, nextState, recordState } from "../src/agent-hook";
 import { readAgentDetail } from "../src/agent-state";
 import { Cell, progressOf, SECTION_STEP, sectionStep, Stage, STAGES } from "../src/progress";
 import { type Entry, entryLines, Section, stateText } from "../src/sidebar";
@@ -126,6 +126,19 @@ describe("the hook records goal and action", () => {
     pre(1100, "Bash", "git push");
     recordState(meta, "w", "waiting", 1200, [], undefined, "Bash");
     expect(readAgentDetail("w", 1300)).toMatchObject({ state: "waiting", goal: "shipping", action: "Bash:git" });
+  });
+
+  test("every goal reads back from the state file unchanged", () => {
+    for (const goal of Object.values(Goal)) {
+      recordState(meta, "w", "busy", 1000, [], undefined, undefined, { goal });
+      expect(readAgentDetail("w", 1100)?.goal).toBe(goal);
+      recordState(meta, "w", "done", 1200);
+    }
+  });
+
+  test("a tool starting while the card waits on the user leaves the wait alone", () => {
+    expect(nextState("PreToolUse", undefined, "waiting")).toBeUndefined();
+    expect(nextState("PreToolUse", undefined, "busy")).toBe("busy");
   });
 
   test("a call whose end never came drops off the card after half an hour", () => {

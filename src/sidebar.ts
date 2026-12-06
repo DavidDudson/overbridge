@@ -667,10 +667,10 @@ function withTask(line: StatusLine, e: Entry): StatusLine {
 
 /** What a working card says it is doing: `goal:step:action`, the goal standing in for the stage's section while there is one. */
 function busyText(e: Entry): string {
-  const at = e.progress ? sectionStep(e.progress) : undefined;
-  const lead = e.goal ?? at?.section ?? (e.tooling && !e.action ? "tooling" : "working");
+  const stage = e.progress ? sectionStep(e.progress) : undefined;
+  const lead = e.goal ?? stage?.section ?? (e.tooling && !e.action ? "tooling" : "working");
 
-  return [lead, at?.step, e.action].filter(Boolean).join(":");
+  return [lead, stage?.step, e.action].filter(Boolean).join(":");
 }
 
 /** `4m12s` under ten minutes, then `12m`, then `1h05m`; `seconds: false` rounds down to whole minutes (under a minute stays in seconds). */

@@ -77,8 +77,8 @@ export const agentStateFile = (ws: string) => agentStatePath(metaDir(), ws);
 
 export { pidAlive };
 
-/** A goal as read back from the state file: lower-case words, bounded. */
-export const GOAL_TEXT = /^[a-z][a-z ]{0,31}$/;
+/** A goal as read back from the state file: letters and spaces, bounded (`fixing CI` has capitals). */
+export const GOAL_TEXT = /^[A-Za-z][A-Za-z ]{0,31}$/;
 
 /** An `action` older than this is a call whose end the hook never saw. */
 const ACTION_MAX_MS = 30 * 60_000;

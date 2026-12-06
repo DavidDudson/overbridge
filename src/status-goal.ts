@@ -3,7 +3,7 @@ import { isWatchPrompt } from "./watch-turn";
 
 /**
  * What a card's status line says the agent is after (`goal`) and is doing right now (`action`). Pure and light: the agent
- * hook calls it on every prompt and tool call, so it imports only `history.ts` and `watch-turn.ts`.
+ * hook calls it on every prompt and tool call.
  */
 
 /** The goal labels. A goal replaces the stage section on the card: it says why the agent is working, not just where in the lifecycle. */
@@ -41,8 +41,8 @@ export function goalOf(prompt: string | undefined): Goal | undefined {
   return byCommand ?? (isWatchPrompt(prompt) ? Goal.Ci : undefined);
 }
 
-/** The most an action label is allowed to be (it is written to the state file and read back through `TOOL_NAME`). */
-const ACTION_MAX = 40;
+/** Longest action label stored in the state file, in characters. */
+const ACTION_MAX_CHARS = 40;
 
 const safe = (text: string): string => text.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "");
 
@@ -51,7 +51,9 @@ function checkName(command: string): string {
   const at = command.indexOf(" -- ");
   const rest = at < 0 ? "" : command.slice(at + 4);
 
-  return safe(rest ? commandGroup(rest) : "queue");
+  if (rest) return safe(commandGroup(rest));
+
+  return command.includes("--changed") ? "changed" : "queue";
 }
 
 /** What a tool call is, for the status line: the tool's name, with a Bash call as its program or check, and a Skill as its skill. Undefined when it has no usable name. */
@@ -63,16 +65,16 @@ export function actionOf(tool: string | undefined, input: { command?: string | u
 
     if (command === undefined) return "Bash";
 
-    if (input.isCheck) return `checking:${checkName(command)}`.slice(0, ACTION_MAX);
+    if (input.isCheck) return `checking:${checkName(command)}`.slice(0, ACTION_MAX_CHARS);
     const program = safe(bashLabel(command).split(" ")[0] ?? "");
 
-    return program ? `Bash:${program}`.slice(0, ACTION_MAX) : "Bash";
+    return program ? `Bash:${program}`.slice(0, ACTION_MAX_CHARS) : "Bash";
   }
 
-  if (tool === "Skill" && input.skill !== undefined && safe(input.skill)) return `Skill:${safe(input.skill)}`.slice(0, ACTION_MAX);
+  if (tool === "Skill" && input.skill !== undefined && safe(input.skill)) return `Skill:${safe(input.skill)}`.slice(0, ACTION_MAX_CHARS);
 
-  if (tool.startsWith("mcp__")) return `mcp:${safe(tool.split("__").pop() ?? "")}`.slice(0, ACTION_MAX);
+  if (tool.startsWith("mcp__")) return `mcp:${safe(tool.split("__").pop() ?? "")}`.slice(0, ACTION_MAX_CHARS);
   const name = safe(tool);
 
-  return name ? name.slice(0, ACTION_MAX) : undefined;
+  return name ? name.slice(0, ACTION_MAX_CHARS) : undefined;
 }

@@ -93,6 +93,9 @@ export function nextState(
 
   if (event === "Notification") return current === "empty" || !isBlockingNotification(note) ? undefined : "waiting";
 
+  // a tool starting while another waits on the user must not hide the prompt; its PostToolUse (or the answer) ends the wait
+  if (event === "PreToolUse" && current === "waiting") return undefined;
+
   return EVENT_STATES.get(event);
 }
 
@@ -481,7 +484,7 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       // subagent bookkeeping is best effort: it must not cost the state record below
     }
 
-    const state = nextState(event, input.source, event === "Notification" ? readAgentState(ws) : undefined, input.reason, {
+    const state = nextState(event, input.source, event === "Notification" || event === "PreToolUse" ? readAgentState(ws) : undefined, input.reason, {
       type: input.notification_type,
       message: input.message,
     });
