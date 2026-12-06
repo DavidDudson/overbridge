@@ -66,9 +66,9 @@ Read `check.md` now. Every run.
 
 If there are uncommitted changes:
 
-- Stage explicit file names, not `git add -A`. Never stage secrets (`.env`, credentials, tokens), build output or screenshots.
+- Write the message to a file in the scratch folder, then `overbridge commit --paths <files> -F <message file>`: it stages exactly those paths (never `-A`; a secret-looking path, other staged files or a path that is not a file are refused with `{ok:false, step, next}`), commits through the repo's dev shell so its hooks run, and returns `{sha, files, hooks, prepare}` (the `ship prepare` blob again). Never stage build output or screenshots.
 - Draft the message in the repo's convention (its `CLAUDE.md`, or Conventional Commits by default): subject ≤ 50 chars, body explains why, `Refs <id>` when there is an item. End it with the attribution lines the session's instructions specify, and add none if none are specified.
-- Commit without asking (on a repo you do not own, show the message, PR title and one-line body summary in one question first). Use a HEREDOC. If a pre-commit hook fails, fix the cause and make a **new** commit; never amend.
+- Commit without asking (on a repo you do not own, show the message, PR title and one-line body summary in one question first). If a pre-commit hook fails, the files stay staged: fix the cause and run `overbridge commit` again for a **new** commit; never amend.
 
 All changes already committed: skip.
 
@@ -84,7 +84,7 @@ Read `review.md` now. Every run unless `review.ship-pr` is `false`.
 
 Post the gap report (step 3) first. With a behavioural gap still open, do not push.
 
-Plain branch: `git push -u origin HEAD`. Stacked branch: run `overbridge stack verify` (`stacked.md` → Line up the lower branches) first, then `gh stack push`. If a PR already exists for the branch, pushing updated it; skip creation.
+`overbridge pr ship` pushes (steps 6 to 9 are one call, see below). By hand: plain branch `git push -u origin HEAD`; stacked branch `overbridge stack verify` (`stacked.md` → Line up the lower branches), then `gh stack push`.
 
 ## 7. Visual evidence (best-effort)
 
@@ -92,7 +92,7 @@ Read `visual.md` now. Only when the diff has a visual surface; otherwise skip an
 
 ## 8-9. Fill the PR body, create the PR
 
-Read `body.md` now. Every run.
+Read `body.md` now. Every run. Write the body to a file, then `overbridge pr ship --title "<title>" -F <body file>` (add `--ready` only when asked, `--base` to override; `--dry-run` lists the steps). One call pushes (a stack: `stack verify`, then `gh stack push` and `submit`), creates or edits the PR, records it, requests Copilot and CodeRabbit, reads the body back, keeps a copy for the artifacts view and returns a `pr status` snapshot, with `steps` saying what each did. It refuses a tree with no review record (step 5) unless `review.ship-pr` is `false`, and on a repo you do not own returns `{ok:false, step:"ask"}` and pushes nothing. On `ok:false`, run `next`.
 
 ## 10-11. Hand a single PR to the watch
 
