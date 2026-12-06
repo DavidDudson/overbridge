@@ -25,6 +25,7 @@ import { freshRows, openPrRow, takeWatchLock, wakeWatched, WATCH_ROWS_MAX_AGE_MS
 import { writePrList } from "../src/prlist-data";
 import { MAX_PAGE_SIZE } from "../src/prlist-probe";
 import { readState, withState } from "../src/state";
+import { CONTEXT_VERSION, type PrContext } from "../src/pr-context";
 import { claimWatch, WATCH_STARTUP_MS, WATCH_TICK_MS } from "../src/watch-trigger";
 
 const BOTS = defaultWatchConfig().bots;
@@ -49,6 +50,30 @@ const rowFor = (entry: WatchEntry, over: Partial<PrRow> = {}): PrRow => ({
   ci: "success",
   head: "h1",
   ...over,
+});
+
+/** An empty bundle of `acme/app#7`. */
+const contextOf = (): PrContext => ({
+  v: CONTEXT_VERSION,
+  slug: "acme/app",
+  pr: 7,
+  title: "x",
+  state: "OPEN",
+  url: "https://github.com/acme/app/pull/7",
+  headSha: "h1",
+  baseRef: "main",
+  baseSha: "b1",
+  mergeable: "MERGEABLE",
+  mergeStateStatus: "CLEAN",
+  checks: "SUCCESS",
+  updatedAt: T0,
+  builtAt: T0_MS,
+  key: "k",
+  threads: [],
+  reviews: [],
+  failing: [],
+  conflict: { known: true, behind: 0, ahead: 1, conflicts: false, files: [] },
+  truncated: [],
 });
 
 /** A workspace holding `entry`'s branch with its PR. */
@@ -161,7 +186,7 @@ describe("rules", () => {
 });
 
 /** A fake world for one tick: the state lives in memory and every action is recorded. */
-function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacked?: boolean; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean }) {
+function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacked?: boolean; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext }) {
   let state = structuredClone(opts.state);
   const removed: string[] = [];
   const delivered: { ws: string; prompt: string }[] = [];
@@ -182,6 +207,7 @@ function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: bool
 
       return undefined;
     },
+    context: (slug, pr) => (opts.context && opts.context.slug === slug && opts.context.pr === pr ? { bundle: opts.context, file: "/meta/pr-context/acme-app-7.json" } : undefined),
     deliver: (entry, prompt) => {
       if (opts.failDelivery) {
         throw new Error(opts.failDelivery);
@@ -370,6 +396,39 @@ describe("watching from @prs", () => {
     expect(wakeWatched(w.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }))).toBe(`${key}: sent`);
     expect(w.delivered[0]?.ws).toBe("ws1");
     expect(w.state().watching?.[key]).toMatchObject({ fired: { ci: "h1" }, firedFor: "CI failed", paused: T0 });
+  });
+
+  test("a task carries the digest of a bundle of the head that fired, and the plain task otherwise", () => {
+    const state: State = { version: 1, workspaces: {}, watching: { [key]: entry } };
+    const held: PrContext = { ...contextOf(), headSha: "h1", builtAt: T0_MS + 60 * 60_000 - 30_000, failing: [{ name: "build", state: "FAILURE", link: "l", logTail: "boom" }] };
+    const withBundle = world({ state, rows: [rowFor(entry, { ci: "failure" })], context: held });
+    watchTick(withBundle.deps);
+    expect(withBundle.delivered[0]?.prompt).toContain('Failing checks (1): build tail "boom"');
+    expect(withBundle.delivered[0]?.prompt).toContain("/meta/pr-context/acme-app-7.json");
+
+    const older = world({ state, rows: [rowFor(entry, { ci: "failure" })], context: { ...held, headSha: "h0" } });
+    watchTick(older.deps);
+    expect(older.delivered[0]?.prompt).toBe(promptFor([{ kind: TriggerKind.Ci, key: "h1", why: "CI failed" }], "https://github.com/acme/app/pull/7"));
+
+    const none = world({ state, rows: [rowFor(entry, { ci: "failure" })] });
+    watchTick(none.deps);
+    expect(none.delivered[0]?.prompt).not.toContain("Bundle read");
+  });
+
+  test("a wake carries the digest too, and a bundle read that throws sends the plain task", () => {
+    const state: State = { version: 1, workspaces: {}, watching: { [key]: paused } };
+    const held: PrContext = { ...contextOf(), headSha: "h1", builtAt: T0_MS + 60 * 60_000, failing: [{ name: "lint", state: "FAILURE", link: "l" }] };
+    const w = world({ state, context: held });
+    wakeWatched(w.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }));
+    expect(w.delivered[0]?.prompt).toContain("Failing checks (1): lint");
+
+    const broken = world({ state });
+    broken.deps.context = () => {
+      throw new Error("unreadable");
+    };
+
+    wakeWatched(broken.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }));
+    expect(broken.delivered[0]?.prompt).not.toContain("Bundle read");
   });
 
   test("a failed wake leaves the triggers unfired, so the tick still sends them", () => {

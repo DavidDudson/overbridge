@@ -160,21 +160,30 @@ export function manualTriggers(row: Partial<WatchRow>): Trigger[] {
 /**
  * The task the agent gets. Review feedback goes to `/resolve-feedback`, which also merges the default branch and gets CI
  * green; a conflict alone to `/merge-main`; failed CI alone to a plain request. Each says why, so the agent knows what woke it.
+ * A `digest` (`watch-digest.ts`, from the cached PR context bundle) follows, so the agent starts with the facts.
  */
-export function promptFor(triggers: readonly Trigger[], url: string): string {
+export function promptFor(triggers: readonly Trigger[], url: string, digest?: string): string {
   const why = `${WATCH_MARKER} ${triggers.map((t) => t.why).join(", ")} on ${url}`;
   const kinds = new Set(triggers.map((t) => t.kind));
+  const facts = digest ? ` ${digest}` : "";
 
   if (kinds.has(TriggerKind.Feedback)) {
-    return `/resolve-feedback ${url} (${why})`;
+    return `/resolve-feedback ${url} (${why})${facts}`;
   }
 
   if (kinds.has(TriggerKind.Conflict)) {
-    return `/merge-main (${why}). Then push, and fix CI if it fails.`;
+    return `/merge-main (${why}). Then push, and fix CI if it fails.${facts}`;
   }
 
-  return `${why}. Read the failing checks with \`overbridge pr-checks\` (the \`pr_checks\` tool), fix them, and push.`;
+  return `${why}. Read the failing checks with \`overbridge pr-checks\` (the \`pr_checks\` tool), fix them, and push.${facts}`;
 }
+
+/** What the triggers ask about, for the digest. */
+export const wantsOf = (triggers: readonly Trigger[]) => ({
+  feedback: triggers.some((t) => t.kind === TriggerKind.Feedback),
+  conflict: triggers.some((t) => t.kind === TriggerKind.Conflict),
+  ci: triggers.some((t) => t.kind === TriggerKind.Ci),
+});
 
 /**
  * Agent states with no turn running and nobody being asked. An unknown state is not one: a busy record goes stale while a
