@@ -3,8 +3,9 @@
  * CI (an `overbridge ci wait` or a `--watch` call, the whole call) and the user (a permission prompt or question raised during the call).
  * Folded at read time from the records the hook and `overbridge check` already write, so the hook stays as light as it was. Pure.
  */
-import { callRows, type CallRow } from "./call-stats";
+import { callRows, secs, type CallRow } from "./call-stats";
 import { type CheckRecord, foldHistory, type HistoryRecord, WaitKind, type WaitSpan } from "./history";
+import { percentile } from "./review-metrics";
 
 export const Blocker = { Queue: "queue", Ci: "ci", User: "user" } as const;
 
@@ -30,19 +31,37 @@ const CI_WAIT = /\bci wait\b|\bpr checks\b.*--watch|\brun watch\b/;
 
 const overlap = (aStart: number, aEnd: number, bStart: number, bEnd: number) => Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart));
 
-/** Each finished Bash call with the time it spent blocked, by kind. A call that never waited is left out. */
+/**
+ * Each finished Bash call with the time it spent blocked, by kind. A call that never waited is left out. A check record and a
+ * prompt each belong to one call, so parallel calls do not both claim them: a record goes to the first call it ended inside, a
+ * wait to the call it overlaps most (the earlier one on a tie).
+ */
 export function blockedCalls(ws: string, records: readonly HistoryRecord[]): BlockedCall[] {
   const rows = callRows(ws, records).filter((r: CallRow) => r.tool === "Bash");
   const checks = records.filter((r): r is CheckRecord => r.kind === "check");
   const waits: WaitSpan[] = foldHistory(records).turns.flatMap((t) => t.waits).filter((w) => w.kind === WaitKind.Permission || w.kind === WaitKind.Question);
+  const user = new Map<string, number>();
+  const queue = new Map<string, number>();
+
+  for (const w of waits) {
+    const owner = rows.map((r) => ({ r, o: overlap(r.start, r.end, w.start, w.end) })).filter((x) => x.o > 0).sort((a, b) => b.o - a.o || a.r.start - b.r.start)[0];
+
+    if (owner) user.set(owner.r.id, (user.get(owner.r.id) ?? 0) + owner.o);
+  }
+
+  // a check record is written when its run ends, inside the call
+  for (const c of checks) {
+    const owner = rows.find((r) => r.label === CHECK_LABEL && r.start <= c.at && c.at <= r.end);
+
+    if (owner) queue.set(owner.id, (queue.get(owner.id) ?? 0) + c.queuedMs);
+  }
 
   return rows.flatMap((r): BlockedCall[] => {
     const ms = r.end - r.start;
-    const ci = CI_WAIT.test(r.pattern ?? r.label) ? ms : 0;
-    // a check record is written when its run ends, inside the call; its queue wait cannot exceed the call
-    const queue = r.label === CHECK_LABEL ? checks.filter((c) => c.at >= r.start && c.at <= r.end).reduce((s, c) => s + c.queuedMs, 0) : 0;
-    const user = waits.reduce((s, w) => s + overlap(r.start, r.end, w.start, w.end), 0);
-    const blocked: BlockedCall = { ws, id: r.id, label: r.label, ms, queueMs: Math.min(queue, ms), ciMs: ci, userMs: Math.min(user, ms) };
+    const userMs = Math.min(user.get(r.id) ?? 0, ms);
+    // the whole call is CI's, less the time a prompt held it
+    const ciMs = CI_WAIT.test(r.pattern ?? r.label) ? ms - userMs : 0;
+    const blocked: BlockedCall = { ws, id: r.id, label: r.label, ms, queueMs: Math.min(queue.get(r.id) ?? 0, ms - userMs), ciMs, userMs };
 
     return blocked.queueMs + blocked.ciMs + blocked.userMs > 0 ? [blocked] : [];
   });
@@ -59,8 +78,6 @@ export interface BlockedTally {
   p95: number;
 }
 
-const pct = (sorted: readonly number[], q: number) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]! : 0);
-
 /** Blocked time per kind, largest first. */
 export function blockedTallies(calls: readonly BlockedCall[]): BlockedTally[] {
   const pick: Record<Blocker, (c: BlockedCall) => number> = { queue: (c) => c.queueMs, ci: (c) => c.ciMs, user: (c) => c.userMs };
@@ -73,12 +90,10 @@ export function blockedTallies(calls: readonly BlockedCall[]): BlockedTally[] {
 
       const d = hit.map(pick[blocker]).sort((a, b) => a - b);
 
-      return [{ blocker, calls: hit.length, blockedMs: d.reduce((s, x) => s + x, 0), callMs: hit.reduce((s, c) => s + c.ms, 0), p50: pct(d, 0.5), p95: pct(d, 0.95) }];
+      return [{ blocker, calls: hit.length, blockedMs: d.reduce((s, x) => s + x, 0), callMs: hit.reduce((s, c) => s + c.ms, 0), p50: percentile(d, 50) ?? 0, p95: percentile(d, 95) ?? 0 }];
     })
     .sort((a, b) => b.blockedMs - a.blockedMs);
 }
-
-const secs = (ms: number) => (ms >= 10_000 ? `${Math.round(ms / 1000)}s` : `${(ms / 1000).toFixed(1)}s`);
 
 export function blockedLines(calls: readonly BlockedCall[]): string[] {
   const tallies = blockedTallies(calls);

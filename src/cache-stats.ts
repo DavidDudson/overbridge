@@ -2,6 +2,7 @@
  * Nx cache use per check command, folded from the `nx` field of check records (`overbridge check` tees an Nx run's output through
  * `nx-output.ts`). Records from before the field, and runs that were not Nx task runs, have none and are left out. Pure.
  */
+import { secs } from "./call-stats";
 import type { HistoryRecord } from "./history";
 
 export interface CacheTally {
@@ -19,7 +20,7 @@ export interface CacheTally {
   daemon: { on: number; off: number; unknown: number };
 }
 
-/** Check runs that recorded Nx cache counts, grouped by the command's leading words, most runs first. */
+/** Check runs that recorded Nx cache counts, one tally per command label (the record's `command`: its leading words), most runs first. */
 export function cacheTallies(records: readonly HistoryRecord[]): CacheTally[] {
   const groups = new Map<string, CacheTally & { startups: number }>();
 
@@ -48,8 +49,6 @@ export function cacheTallies(records: readonly HistoryRecord[]): CacheTally[] {
     .map(({ startups, ...g }) => ({ ...g, startupMs: startups ? Math.round(g.startupTotalMs / startups) : 0 }))
     .sort((a, b) => b.runs - a.runs);
 }
-
-const secs = (ms: number) => (ms >= 10_000 ? `${Math.round(ms / 1000)}s` : `${(ms / 1000).toFixed(1)}s`);
 
 export function cacheLines(records: readonly HistoryRecord[], limit = 25): string[] {
   const tallies = cacheTallies(records);

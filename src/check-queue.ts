@@ -599,11 +599,17 @@ export async function teeStdout(stream: ReadableStream<Uint8Array>, scan: NxScan
 
   try {
     for await (const chunk of stream) {
-      write(chunk);
+      try {
+        write(chunk);
+      } catch {
+        // our own stdout closed: keep reading so the run is not blocked on a full pipe
+      }
+
       scan.feed(decoder.decode(chunk, { stream: true }));
     }
   } catch {
-    // a closed pipe ends the tee; the run's own exit code is what counts
+    // the run's stdout broke mid-read: what was counted is partial, so none of it is recorded
+    scan.drop();
   }
 }
 
@@ -613,8 +619,8 @@ const settleTee = async (tee: Promise<void> | undefined): Promise<void> => {
 };
 
 /** Run the command in its own process group and watch it until it exits, times out or stalls. */
-async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings: CheckQueue, onStart: (pid: number) => void, scan?: NxScan): Promise<number> {
-  const env = { ...process.env, ...checkEnv(settings, { repo: me.repo, ws: me.ws, review: tryReview(me.ws), heavy: me.heavy }), ...inv.env, [HELD_ENV]: "1" };
+async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings: CheckQueue, caps: CheckEnv, onStart: (pid: number) => void, scan?: NxScan): Promise<number> {
+  const env = { ...process.env, ...caps, ...inv.env, [HELD_ENV]: "1" };
 
   const child = Bun.spawn({
     cmd: inv.cmd,
@@ -733,11 +739,11 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
     const startedMs = Date.now();
 
     // an Nx run's output is read for its cache results, but only when it is not a terminal: a tee would take its colours and live display
-    const reads = isNxCommand(me.command) && !inv.stdout && !process.stdout.isTTY;
-    const daemon = inv.env?.NX_DAEMON ?? checkEnv(settings, { repo: me.repo, ws: me.ws, review: tryReview(me.ws), heavy: me.heavy }).NX_DAEMON ?? process.env.NX_DAEMON;
-    const scan = reads ? createNxScan(startedMs, daemonOf(daemon)) : undefined;
+    const caps = checkEnv(settings, { repo: me.repo, ws: me.ws, review: tryReview(me.ws), heavy: me.heavy });
+    const reads = isNxCommand(me.command) && !inv.stdout && !process.stdout.isTTY && !process.env.OVERBRIDGE_NO_NX_SCAN;
+    const scan = reads ? createNxScan(startedMs, daemonOf(inv.env?.NX_DAEMON ?? caps.NX_DAEMON ?? process.env.NX_DAEMON)) : undefined;
 
-    const code = await runHeld(inv, me, file, settings, (pid) => {
+    const code = await runHeld(inv, me, file, settings, caps, (pid) => {
       held.runPid = pid;
       held.startedMs = startedMs;
     }, scan);

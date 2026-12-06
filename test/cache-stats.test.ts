@@ -25,8 +25,15 @@ describe("cacheTallies", () => {
     expect(affected).toMatchObject({ command: "nx affected", runs: 1, startupMs: 0 });
   });
 
-  test("the text names the hit rate and says when nothing was recorded", () => {
-    expect(cacheLines([run("nx run-many", 10_000, { hit: 1, miss: 1, replay: 0, startupMs: 1_000 })]).join("\n")).toContain("50%");
+  test("the hit rate counts replays as hits, and the start-up share and daemon counts show", () => {
+    const text = cacheLines([run("nx run-many", 10_000, { hit: 1, miss: 2, replay: 1, startupMs: 1_000, daemon: true })]).join("\n");
+
+    expect(text).toContain(" 50%");
+    expect(text).toContain("10%");
+    expect(text).toContain("1/0/0");
+  });
+
+  test("says when nothing was recorded", () => {
     expect(cacheLines([]).join("\n")).toContain("no Nx runs recorded yet");
   });
 });

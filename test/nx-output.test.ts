@@ -28,6 +28,19 @@ describe("createNxScan", () => {
     expect(scanOf(["\x1b[2m> nx run a:bu", "ild  [local cache]\x1b[0m\n> nx run b:build"])).toEqual({ hit: 1, replay: 0, miss: 1, startupMs: 500 });
   });
 
+  test("a note that names no cache counts as a run", () => {
+    expect(scanOf(["> nx run a:build  [something else]\n"])).toEqual({ hit: 0, replay: 0, miss: 1, startupMs: 500 });
+  });
+
+  test("drop forgets the counts", () => {
+    const scan = createNxScan(0, undefined, () => 1);
+
+    scan.feed("> nx run a:build\n");
+    scan.drop();
+
+    expect(scan.result()).toBeUndefined();
+  });
+
   test("ignores output with no task header, and a header-like line that is not one", () => {
     expect(scanOf(["vitest run\n", "echo > nx run a:b\n", "no nx run here\n"])).toBeUndefined();
   });
@@ -35,7 +48,7 @@ describe("createNxScan", () => {
 
 describe("isNxCommand", () => {
   test("matches nx bare or by path, not a word that merely contains it", () => {
-    expect([isNxCommand("nx run-many -t lint -p a"), isNxCommand("node_modules/.bin/nx affected -t test"), isNxCommand("pnpm exec nx build"), isNxCommand("vitest run nx-thing.test.ts"), isNxCommand("tsc --noEmit")]).toEqual([true, true, true, false, false]);
+    expect([isNxCommand("nx run-many -t lint -p a"), isNxCommand("node_modules/.bin/nx affected -t test"), isNxCommand("pnpm exec nx build"), isNxCommand("vitest run nx-thing.test.ts"), isNxCommand("tsc --noEmit"), isNxCommand("rg -n nx src"), isNxCommand("a && nx run b:test")]).toEqual([true, true, true, false, false, false, true]);
   });
 });
 
@@ -57,5 +70,20 @@ describe("teeStdout", () => {
 
     expect(written.join("")).toBe(chunks.join(""));
     expect(scan.result()).toEqual({ hit: 1, replay: 0, miss: 1, startupMs: 5 });
+  });
+
+  test("a stream that breaks mid-read resolves and drops the counts; a failing write does not stop the read", async () => {
+    const enc = new TextEncoder();
+    const broken = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(enc.encode("> nx run a:build\n")); c.error(new Error("boom")); } });
+    const scan = createNxScan(0, undefined, () => 1);
+
+    await teeStdout(broken, scan, () => undefined);
+    expect(scan.result()).toBeUndefined();
+
+    const ok = new ReadableStream<Uint8Array>({ start(c) { c.enqueue(enc.encode("> nx run a:build\n")); c.close(); } });
+    const kept = createNxScan(0, undefined, () => 1);
+
+    await teeStdout(ok, kept, () => { throw new Error("EPIPE"); });
+    expect(kept.result()).toMatchObject({ miss: 1 });
   });
 });

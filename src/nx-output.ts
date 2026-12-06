@@ -13,8 +13,8 @@ export interface NxCache {
   daemon?: boolean;
 }
 
-/** Whether a check command runs Nx (the `nx` program, bare or by path). */
-export const isNxCommand = (command: string): boolean => /(?:^|[\s/;&|(])nx(?:\s|$)/.test(command);
+/** Whether a check command runs Nx: `nx` as a command word (bare, by path, or after `exec`/`x`/`run`), not as an argument. */
+export const isNxCommand = (command: string): boolean => /(?:^|[;&|(]\s*|\/|\b(?:exec|x|run)\s+)nx(?:\s|$)/.test(command);
 
 // eslint-disable-next-line no-control-regex
 const ANSI = /\x1b\[[0-9;]*m/g;
@@ -26,6 +26,8 @@ export interface NxScan {
   feed(text: string): void;
   /** The counts so far, or undefined when no task header has been seen (not an Nx task run, or output Nx did not label). */
   result(): NxCache | undefined;
+  /** Forget everything: the output was cut short, so its counts would be partial. */
+  drop(): void;
 }
 
 /** A scanner for a run that began at `startedMs`; `now` is injected so tests need no clock. */
@@ -33,6 +35,7 @@ export function createNxScan(startedMs: number, daemon: boolean | undefined, now
   const stats: NxCache = { hit: 0, miss: 0, replay: 0 };
   let pending = "";
   let tasks = 0;
+  let dropped = false;
 
   const line = (text: string) => {
     const m = HEADER.exec(text.replace(ANSI, ""));
@@ -55,7 +58,12 @@ export function createNxScan(startedMs: number, daemon: boolean | undefined, now
       pending = parts.pop() ?? "";
       parts.forEach(line);
     },
+    drop() {
+      dropped = true;
+    },
     result() {
+      if (dropped) return undefined;
+
       if (pending) {
         line(pending);
         pending = "";
