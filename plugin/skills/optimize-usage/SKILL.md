@@ -1,6 +1,6 @@
 ---
 name: optimize-usage
-description: Read the last 7 days of `overbridge history` and propose where to cut waste, whether that is trimming or merging skills, or speeding up individual Bash commands and checks. Use when the user says "optimize-usage", "optimise my usage", "what should I trim", "which skills are worth keeping", "which commands are slow", "speed up my bash commands", or asks for improvements from the @perf tab.
+description: Read the last 7 days of `overbridge history` and propose where to cut waste, whether that is trimming or merging skills, or speeding up individual Bash commands and checks. Use when the user says "optimize-usage", "optimise my usage", "what should I trim", "which skills are worth keeping", "which commands are slow", "speed up my bash commands", or asks for improvements from the Stats (@perf) tab.
 ---
 
 # Optimize usage

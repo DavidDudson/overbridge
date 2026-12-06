@@ -11,13 +11,14 @@ import { homedir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { agyToolDecision, fromAgy, UNREADABLE_TOOL } from "./agy-hook";
 import { recordHook } from "./agent-hook";
+import { guardDenial, recordDenial } from "./denial";
 import { AgentKind } from "./agent-kind";
 import { commandInvocations } from "./check-scope";
 import { suggestCheck } from "./check-suggest";
 import { runnerRefusal } from "./runner-ban";
 import { checkOrchestrator } from "./guard-orchestrator";
 import { isJsonString, type JsonObject, stringField } from "./json";
-import { currentWorkspace, isInside, metaDir, ORCHESTRATION_ENV, realPath, root } from "./paths";
+import { currentWorkspace, envVar, isInside, metaDir, ORCHESTRATION_ENV, realPath, root } from "./paths";
 import { type GuardConfig, loadRootLayers } from "./project-config";
 import { cdTarget, pathView, shellView } from "./shell-view";
 import { readState } from "./state";
@@ -321,6 +322,9 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<nu
     const input: HookInput = agent === AgentKind.Agy ? fromAgy(raw) : raw;
     const reason = guardReason(input, process.env, agent);
     const message = reason && `overbridge guard: ${reason}`;
+
+    // history keeps each denial for the Stats tab; an agent outside any workspace has no history to write to
+    if (reason) recordDenial(envVar("NAME") || process.env[ORCHESTRATION_ENV] || currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd()) || "", guardDenial(input, reason));
 
     // agy takes one decision per hook entry, so its PreToolUse runs only the guard, which records the call too
     if (agent === AgentKind.Agy) await recordHook(input, AgentKind.Agy);

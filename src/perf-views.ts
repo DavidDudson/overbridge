@@ -2,7 +2,8 @@ import { Action, Keyset, legendOf } from "./keys";
 import type { Summary, Tally } from "./history";
 import type { StageTally } from "./stage-stats";
 import { type ReclaimRow, reclaimLines } from "./reclaim-stats";
-import { activeMs, checkTotals, type CommandRow, cycleLines, stageTableLines, duration, extraLines, formatTokens, pct, percent, pressureLines, prLines, tokenLines, topGroups, topSkillTokens } from "./history-report";
+import type { DenialRow, DenialSort } from "./denial";
+import { activeMs, ago, checkTotals, type CommandRow, cycleLines, denialTableLines, stageTableLines, duration, extraLines, formatTokens, pct, percent, pressureLines, prLines, tokenLines, topGroups, topSkillTokens } from "./history-report";
 import type { CheckPressure } from "./check-pressure";
 import type { IdleWorkspace } from "./idle-workspaces";
 import { formatUsd } from "./prices";
@@ -18,8 +19,8 @@ export const SESSIONS_CHROME = VIEW_CHROME + 3;
 /** Rows the dashboard frame uses besides its body: top border, legend, bottom border. */
 const DASHBOARD_CHROME = 3;
 
-/** The perf tab's views, in the order `v` cycles them. */
-export const VIEWS = ["dashboard", "sessions", "commands", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"] as const;
+/** The Stats tab's views, in the order `v` cycles them. */
+export const VIEWS = ["dashboard", "sessions", "commands", "denials", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"] as const;
 
 export type View = (typeof VIEWS)[number];
 
@@ -55,6 +56,7 @@ export interface DashboardExtra {
   stages?: readonly StageTally[];
   /** Workspaces whose build and test processes the reclaimer force-stopped. */
   reclaims?: readonly ReclaimRow[];
+  denials?: readonly DenialRow[];
 }
 
 export function dashboardLines(s: Summary, workspaces: number, commands: readonly CommandRow[], extra: DashboardExtra = {}): string[] {
@@ -63,7 +65,7 @@ export function dashboardLines(s: Summary, workspaces: number, commands: readonl
   const lines: string[] = [];
 
   // a window can hold only waiting, such as a PR in review, which still shows as stage time
-  if (s.turns === 0 && s.sessions === 0 && s.toolMs === 0 && checks.count === 0 && commands.length === 0 && !extra.stages?.length && !extra.reclaims?.length) {
+  if (s.turns === 0 && s.sessions === 0 && s.toolMs === 0 && checks.count === 0 && commands.length === 0 && !extra.stages?.length && !extra.reclaims?.length && !extra.denials?.length) {
     return [dim("no history yet: it fills as Claude and checks run")];
   }
 
@@ -161,6 +163,13 @@ export function dashboardLines(s: Summary, workspaces: number, commands: readonl
     for (const l of reclaimLines(extra.reclaims).slice(0, 12)) lines.push(`  ${l}`);
   }
 
+  if (extra.denials?.length) {
+    lines.push("");
+    lines.push(section("Tool denials (the denials view has every case)"));
+
+    for (const l of denialTableLines(extra.denials).slice(0, 8)) lines.push(`  ${l}`);
+  }
+
   if (extra.prs?.length) {
     lines.push("");
     lines.push(section("Pull requests"));
@@ -205,7 +214,7 @@ export function dashboardLines(s: Summary, workspaces: number, commands: readonl
 export function renderDashboard(lines: readonly string[], offset: number, height: number, width: number, windowLabel: string, message = ""): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - DASHBOARD_CHROME);
-  const rows: string[] = [boxTop(`Performance dashboard · ${windowLabel}`, width)];
+  const rows: string[] = [boxTop(`Stats dashboard · ${windowLabel}`, width)];
 
   for (let i = 0; i < body; i++) rows.push(boxRow(fit(lines[offset + i] ?? "", inner)));
   rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfDashboard, { [Action.Down]: "scroll", [Action.Refresh]: "reload" })}   w window`, inner))));
@@ -232,6 +241,32 @@ export function listCommands(rows: readonly CommandRow[], source: CommandSource,
   const key = (r: CommandRow) => (sort === "runs" ? r.count : sort === "worst" ? r.maxMs : sort === "mean" ? (r.count ? r.ms / r.count : 0) : r.ms);
 
   return rows.filter((r) => source === "all" || r.source === source).sort((a, b) => key(b) - key(a) || a.label.localeCompare(b.label));
+}
+
+/** The tool denials view as screen rows: one row per case; the selected row's reason, tools and workspaces show below. */
+export function renderDenials(list: readonly DenialRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, sort: DenialSort, message = "", now = Date.now()): string[] {
+  const inner = width - 4;
+  const body = Math.max(1, height - VIEW_CHROME);
+  const header = `${"from".padEnd(10)} ${"rule".padEnd(56)} ${"count".padStart(6)}  ${"ws".padStart(6)}  last seen`;
+  const rows: string[] = [boxTop(`Tool denials · ${windowLabel} · by ${sort}`, width), boxRow(dim(fit(header, inner)))];
+  const visible = list.slice(offset, offset + body);
+
+  for (const [i, line] of denialTableLines(visible, now).entries()) {
+    const text = fit(line, inner);
+    rows.push(boxRow(offset + i === selected ? inverse(text) : text));
+  }
+
+  for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit("no denials: the guard, the permission classifier and your rejections are recorded as they happen", inner)) : fit("", inner)));
+  const d = list[selected];
+  const total = list.reduce((n, r) => n + r.count, 0);
+
+  rows.push(boxRow(fit(d ? `why     ${d.reason}` : "", inner)));
+  rows.push(boxRow(fit(d ? `what    ${d.tools.join(", ")}${d.commandClasses.length ? ` (${d.commandClasses.join(", ")})` : ""}, ${percent(d.count, total)}% of the listed denials, first seen ${ago(now - d.firstAt)} ago` : "", inner)));
+  rows.push(boxRow(fit(d ? `in      ${d.workspaces.join(", ")}` : "", inner)));
+  rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfDenials, { [Action.Sort]: "order", [Action.Refresh]: "reload" })}   w window`, inner))));
+  rows.push(boxBottom(width, `${list.length} case${list.length === 1 ? "" : "s"}, ${total} denial${total === 1 ? "" : "s"}`));
+
+  return rows;
 }
 
 /** The commands view as screen rows; the selected row's whole command (check runs only) and queue wait show below. */

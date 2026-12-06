@@ -7,6 +7,7 @@ import type { PriceTable } from "./prices";
 import { cycleRow, type PrRow, prRows } from "./pr-stats";
 import { GROUP_OF, Stage, STAGES } from "./progress";
 import { spanStats } from "./stage-stats";
+import { denialRows } from "./denial";
 
 /**
  * `overbridge stats export`: the performance history as JSON lines for analysis. The format is documented in
@@ -19,7 +20,8 @@ import { spanStats } from "./stage-stats";
  *   (OpenTelemetry GenAI `invoke_agent`), per tool call (`execute_tool`) and per wait on the user;
  * - a CTRF report (`reportFormat`) per `overbridge check` run;
  * - a mob-review panel (`review`): each reviewer's findings, from `overbridge review aggregate`;
- * - a stage span (`stage`): one stretch of a workspace in one lifecycle stage, with what it cost.
+ * - a stage span (`stage`): one stretch of a workspace in one lifecycle stage, with what it cost;
+ * - a denial case (`denial`): one rule that refused tool calls, across the workspaces it hit.
  */
 
 export const EXPORT_VERSION = 1;
@@ -510,6 +512,40 @@ export function stageExportLines(ws: string, all: readonly HistoryRecord[], now:
   });
 }
 
+export interface DenialLine {
+  denial: {
+    source: string;
+    rule: string;
+    reason: string;
+    count: number;
+    /** How many workspaces it hit, and which. */
+    workspaces: number;
+    workspace_names: string[];
+    tools: string[];
+    command_classes: string[];
+    first_seen: string;
+    last_seen: string;
+  };
+}
+
+/** One export line per denial case (source and rule) in the window, most refused first. */
+export function denialExportLines(workspaces: readonly { ws: string; records: readonly HistoryRecord[] }[], since = 0): DenialLine[] {
+  return denialRows(workspaces, since).map((r) => ({
+    denial: {
+      source: r.source,
+      rule: r.rule,
+      reason: r.reason,
+      count: r.count,
+      workspaces: r.workspaces.length,
+      workspace_names: r.workspaces,
+      tools: r.tools,
+      command_classes: r.commandClasses,
+      first_seen: new Date(r.firstAt).toISOString(),
+      last_seen: new Date(r.lastAt).toISOString(),
+    },
+  }));
+}
+
 /** Every line of an export, manifest first. Pure. */
 export function buildExport(input: ExportInput): object[] {
   const { workspaces, now } = input;
@@ -530,5 +566,5 @@ export function buildExport(input: ExportInput): object[] {
     ...stageExportLines(w.ws, w.all ?? w.records, now, input.since, input.prices),
   ]);
 
-  return [manifest, ...lines];
+  return [manifest, ...lines, ...denialExportLines(workspaces, input.since)];
 }

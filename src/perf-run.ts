@@ -1,5 +1,6 @@
 import { Action, Keyset, legendOf, moveSelection, resolve } from "./keys";
 import type { RepoSummary, Summary } from "./history";
+import { DENIAL_SORTS, type DenialRow, type DenialSort, sortDenials } from "./denial";
 import { stageLabel, type StageTally } from "./stage-stats";
 import { activeMs, type CommandRow, checkTotals, duration, emptySummary, pct, rankedRepos, formatTokens, topGroups, WINDOWS, type WorkspaceSummary } from "./history-report";
 import { emptyPressure } from "./check-pressure";
@@ -9,7 +10,7 @@ import { computePerf, loadPerf, type PerfViews, readPerfCache } from "./perf-cac
 import { serverRefreshPerf } from "./server-client";
 import { PERF_TAB } from "./sidebar";
 import { subscribeEvents } from "./events-client";
-import { COMMAND_SORTS, COMMAND_SOURCES, type CommandSort, type CommandSource, dashboardMaxOffset, dashboardLines, listCommands, nextOf, nextView, renderCommands, renderDashboard, SESSIONS_CHROME, type View, VIEW_CHROME } from "./perf-views";
+import { COMMAND_SORTS, COMMAND_SOURCES, type CommandSort, type CommandSource, dashboardMaxOffset, dashboardLines, listCommands, nextOf, nextView, renderCommands, renderDashboard, renderDenials, SESSIONS_CHROME, type View, VIEW_CHROME } from "./perf-views";
 import { createPainter, readView, shouldPoll } from "./mux-view";
 import { PROC_SORTS, procRows, type ProcRow, ProcSort, renderProcs } from "./perf-procs";
 import type { UsageSnapshot } from "./proc-usage";
@@ -87,7 +88,7 @@ export function renderPerf(list: readonly WorkspaceSummary[], selected: number, 
   const inner = width - 4;
   const body = Math.max(1, height - SESSIONS_CHROME);
   const header = `${"workspace".padEnd(22)} ${"turns".padStart(5)} ${"in turns".padStart(8)}  ${"model".padStart(6)} ${"tools".padStart(6)} ${"block".padStart(6)} ${"idle".padStart(6)}  ${"checks".padStart(6)} ${"check time".padStart(10)}`;
-  const rows: string[] = [boxTop(`Performance · ${windowLabel}`, width), boxRow(dim(fit(header, inner)))];
+  const rows: string[] = [boxTop(`Stats · ${windowLabel}`, width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, { ws, summary: s }] of visible.entries()) {
@@ -123,7 +124,7 @@ export function renderRepos(list: readonly RepoSummary[], selected: number, offs
   const inner = width - 4;
   const body = Math.max(1, height - VIEW_CHROME);
   const header = `${"repo".padEnd(22)} ${"runs".padStart(5)} ${"run time".padStart(9)} ${"queued".padStart(9)} ${"failed".padStart(6)}  slowest group`;
-  const rows: string[] = [boxTop(`Performance by repo · ${windowLabel}`, width), boxRow(dim(fit(header, inner)))];
+  const rows: string[] = [boxTop(`Stats by repo · ${windowLabel}`, width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, r] of visible.entries()) {
@@ -151,6 +152,7 @@ export type PerfList =
   | { kind: "repo"; rows: readonly RepoSummary[] }
   | { kind: "workspace"; rows: readonly WorkspaceSummary[] }
   | { kind: "commands"; rows: readonly CommandRow[] }
+  | { kind: "denials"; rows: readonly DenialRow[] }
   | { kind: "procs"; rows: readonly ProcRow[] }
   | { kind: "dashboard"; rows: readonly never[] }
   | { kind: "checks"; rows: readonly never[] };
@@ -166,7 +168,7 @@ const CHECKS_MODES: Partial<Record<View, ChecksMode>> = {
 /** The check queue's mode for a perf view, or undefined for a view of the history. */
 export const checksModeOf = (view: View): ChecksMode | undefined => CHECKS_MODES[view];
 
-/** `overbridge perf`: the @perf tab's pane. */
+/** `overbridge perf`: the @perf tab's pane (shown as Stats). */
 export async function perfPane() {
   let windowAt = 1;
   let selected = 0;
@@ -176,6 +178,7 @@ export async function perfPane() {
   let view: View = "dashboard";
   let source: CommandSource = "all";
   let sort: CommandSort = "time";
+  let denialSort: DenialSort = "count";
   let views: PerfViews = loadPerf();
   let usage: UsageSnapshot | undefined = freshUsage(readUsage());
   let procSort: ProcSort = ProcSort.Cpu;
@@ -183,7 +186,7 @@ export async function perfPane() {
   let expanded = new Set<string>();
   const checks = createChecksController();
 
-  const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure(), stages: [], reclaims: [] };
+  const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure(), stages: [], reclaims: [], denials: [] };
 
   const rows = (): PerfList => {
     if (view === "dashboard") return { kind: "dashboard", rows: [] };
@@ -191,6 +194,8 @@ export async function perfPane() {
     if (checksModeOf(view) !== undefined) return { kind: "checks", rows: [] };
 
     if (view === "procs") return { kind: "procs", rows: procRows(usage, { tree, expanded, sort: procSort }) };
+
+    if (view === "denials") return { kind: "denials", rows: sortDenials(window().denials, denialSort) };
 
     if (view === "commands") return { kind: "commands", rows: listCommands(window().commands, source, sort) };
 
@@ -236,7 +241,7 @@ export async function perfPane() {
 
     if (list.kind === "dashboard") {
       const w = window();
-      const lines = dashboardLines(w.dashboard, w.workspaces.length, w.commands, { prs: w.prs, cycles: w.cycles, pressure: w.pressure, idle: views.idle, idleDays: views.idleDays, stages: w.stages, reclaims: w.reclaims });
+      const lines = dashboardLines(w.dashboard, w.workspaces.length, w.commands, { prs: w.prs, cycles: w.cycles, pressure: w.pressure, idle: views.idle, idleDays: views.idleDays, stages: w.stages, reclaims: w.reclaims, denials: w.denials });
       scroll = Math.max(0, Math.min(scroll, dashboardMaxOffset(lines.length, height)));
       painter.paint(frame(renderDashboard(lines, scroll, height, width, label, notice), height, width));
 
@@ -251,6 +256,12 @@ export async function perfPane() {
 
     if (list.kind === "procs") {
       painter.paint(frame(renderProcs(list.rows, selected, offset, height, width, { snapshot: usage, sort: procSort, tree, message: notice, now: Date.now() }), height, width));
+
+      return;
+    }
+
+    if (list.kind === "denials") {
+      painter.paint(frame(renderDenials(list.rows, selected, offset, height, width, label, denialSort, notice), height, width));
 
       return;
     }
@@ -304,7 +315,7 @@ export async function perfPane() {
     for (const input of decodeInput(data)) {
       if (input.kind !== "key") continue;
 
-      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
+      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "denials" ? Keyset.perfDenials : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
       const action = resolve(keyset, input.key);
 
       if (action === Action.Quit) quit();
@@ -324,6 +335,9 @@ export async function perfPane() {
         reset();
       } else if (action === Action.Sort && view === "commands") {
         sort = nextOf(COMMAND_SORTS, sort);
+        reset();
+      } else if (action === Action.Sort && view === "denials") {
+        denialSort = nextOf(DENIAL_SORTS, denialSort);
         reset();
       } else if (action === Action.Sort && view === "procs") {
         procSort = nextOf(PROC_SORTS, procSort);

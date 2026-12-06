@@ -104,7 +104,7 @@ describe("orchestration frame", () => {
   });
 
   test("a list tab with nothing listed keeps its two rows, so the frame does not jump", () => {
-    expect(entryLines(entry("@perf", "○", "Performance", Section.Orchestration), 0, false, 30)).toHaveLength(2);
+    expect(entryLines(entry("@perf", "○", "Stats", Section.Orchestration), 0, false, 30)).toHaveLength(2);
   });
 
   test("a digit past the workspace count goes nowhere", () => {
