@@ -3,12 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readEdit, recordEdit, editRecord, editsPath, patchText, EDITS_MAX_BYTES } from "../src/edit-patches";
-import { CLOSED, PANEL_IDLE_MS, holdsFocus, panelPath, panelStep, parsePanel, readPanel, updatePanel, type PanelTarget } from "../src/diff-panel";
+import { CLOSED, targetFromFlags, PANEL_IDLE_MS, holdsFocus, panelPath, panelStep, parsePanel, readPanel, updatePanel, type PanelTarget } from "../src/diff-panel";
 import { editFile, turnTargets } from "../src/diff-panel-data";
 import { loadTargets } from "../src/diff-viewer-data";
 import { buildDoc } from "../src/diff-viewer-data";
 import { DEFAULT_VIEW } from "../src/diff-view";
-import { endTurn, startTurn, turnAt, TURN_RING_MAX, readTurnRing, snapshotTurn, closeTurn, worktreeTree, type RingTurn } from "../src/turn-snapshot";
+import { endTurn, startTurn, turnAt, TURN_RING_MAX, TURN_CLOCK_SKEW_MS, readTurnRing, snapshotTurn, closeTurn, worktreeTree, type RingTurn } from "../src/turn-snapshot";
 
 // eslint-disable-next-line no-control-regex -- stripping colour codes is the point
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -165,11 +165,11 @@ describe("turn ring", () => {
   const t = (at: number, tree = "a".repeat(40)): RingTurn => ({ at, start: { r: tree } });
 
   test("turnAt picks the newest turn that began at or before the time", () => {
-    const ring = [t(10), t(20), t(30)];
+    const ring = [t(10_000), t(20_000), t(30_000)];
 
-    expect(turnAt(ring, 25)?.at).toBe(20);
-    expect(turnAt(ring, 30)?.at).toBe(30);
-    expect(turnAt(ring, 5)).toBeUndefined();
+    expect(turnAt(ring, 25_000)?.at).toBe(20_000);
+    expect(turnAt(ring, 30_000)?.at).toBe(30_000);
+    expect(turnAt(ring, 5_000)).toBeUndefined();
   });
 
   test("the ring keeps the newest turns only", () => {
@@ -252,7 +252,7 @@ describe("turn scoping", () => {
 
       writeFileSync(join(dir, "a.txt"), "changed\n");
 
-      const [target] = turnTargets("w1", { at: 1, start: { r: base } }, (d) => worktreeTree(d.replace(/.*/, dir)));
+      const [target] = turnTargets("w1", { at: 1, start: { r: base } }, () => worktreeTree(dir));
 
       expect(target?.target).toBe(worktreeTree(dir));
     } finally {
@@ -275,17 +275,63 @@ describe("edit scoping", () => {
 });
 
 describe("hook records the ring", () => {
-  test("snapshotTurn and closeTurn fill start and end for a workspace folder", () => {
-    // wsDir comes from the test runner's isolated OVERBRIDGE_ROOT, so this only runs where a workspace folder resolves
-    const meta = mkdtempSync(join(tmpdir(), "ring-"));
+  test("a prompt starts a turn, a stop ends it, and a prompt after an interrupted turn ends that one where it began", () => {
+    const root = mkdtempSync(join(tmpdir(), "hookring-"));
+    const meta = join(root, "meta");
+    const was = process.env.OVERBRIDGE_ROOT;
+
+    process.env.OVERBRIDGE_ROOT = root;
 
     try {
-      snapshotTurn(meta, "no-such-workspace", 5);
-      closeTurn(meta, "no-such-workspace");
+      const ws = "w1";
+      const dir = repoAt(join(root, ws));
 
-      expect(readTurnRing(meta, "no-such-workspace")).toEqual([]);
+      snapshotTurn(meta, ws, 100);
+      writeFileSync(join(dir, "a.txt"), "turn one\n");
+      closeTurn(meta, ws);
+
+      const [first] = readTurnRing(meta, ws);
+
+      expect(first?.at).toBe(100);
+      expect(first?.end?.r).toBeDefined();
+      expect(first?.end?.r).not.toBe(first?.start.r);
+
+      // closing again changes nothing
+      closeTurn(meta, ws);
+      expect(readTurnRing(meta, ws)).toEqual([first!]);
+
+      // an interrupted turn: no stop, then the next prompt
+      snapshotTurn(meta, ws, 200);
+      writeFileSync(join(dir, "b.txt"), "interrupted\n");
+      snapshotTurn(meta, ws, 300);
+
+      const ring = readTurnRing(meta, ws);
+
+      expect(ring.map((x) => x.at)).toEqual([100, 200, 300]);
+      expect(ring[1]?.end?.r).toBe(ring[2]?.start.r);
     } finally {
-      rmSync(meta, { recursive: true, force: true });
+      if (was === undefined) delete process.env.OVERBRIDGE_ROOT;
+      else process.env.OVERBRIDGE_ROOT = was;
+
+      rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("flags and clocks", () => {
+  test("flags name an edit, an edit in its turn, or a turn; any other mix is nothing", () => {
+    expect(targetFromFlags({ edit: "t", path: "/a" })).toEqual({ kind: "edit", id: "t", path: "/a" });
+    expect(targetFromFlags({ edit: "t", path: "/a", turnAt: 5 })).toEqual({ kind: "edit", id: "t", path: "/a", turnAt: 5 });
+    expect(targetFromFlags({ turnAt: 5 })).toEqual({ kind: "turn", at: 5 });
+    expect(targetFromFlags({ edit: "t" })).toBeUndefined();
+    expect(targetFromFlags({ path: "/a", turnAt: 5 })).toBeUndefined();
+    expect(targetFromFlags({})).toBeUndefined();
+  });
+
+  test("a mod clock a little behind the hook's still finds the turn, not the one before", () => {
+    const ring: RingTurn[] = [{ at: 1_000, start: { r: "a".repeat(40) } }, { at: 60_000, start: { r: "b".repeat(40) } }];
+
+    expect(turnAt(ring, 60_000 - 500)?.at).toBe(60_000);
+    expect(turnAt(ring, 60_000 - TURN_CLOCK_SKEW_MS - 1)?.at).toBe(1_000);
   });
 });

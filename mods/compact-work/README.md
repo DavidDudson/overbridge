@@ -26,7 +26,7 @@ prompt and no status line entry.
   turn changed files it ends in 👁 too: it opens the panel on exactly that turn's files and hunks (its start tree against its end tree, from
   overbridge's per-turn ring of the last 20), however many turns came after.
 - A diff pasted in a reply folds to one line with its files and counts, in every view (ctrl+o does not unfold it). When it names a file
-  changed in this request, 👁 opens the panel on the turn that file changed in; otherwise `/copy` still has the text.
+  changed in this request, 👁 opens the panel on the turn that is running (or ran last), filtered to that file; otherwise `/copy` still has the text.
 - While a TodoWrite plan runs, the spinner names the step in progress in place of its random word. Code Mode's `Poll` rows, and a REPL call whose
   only job is `tools.Skill({...})` (the Skill row already says so), are hidden unless one fails.
 - Each file change runs `overbridge diff-focus <file>`: an open `overbridge diff-viewer` re-reads git and jumps to that file (held while a

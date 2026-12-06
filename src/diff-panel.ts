@@ -4,8 +4,9 @@
  * draws the panel while it is open, and closes it on Esc, a second click or after `PANEL_IDLE_MS` with no key. Nothing here writes the
  * diff-view or diff-focus files, so closing the panel leaves the main diff as it was.
  */
-import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { withLock } from "./diff-focus";
 import { isJsonObject, numberField, parseJson, stringField } from "./json";
 
 export type PanelTarget = { kind: "edit"; id: string; path: string; turnAt?: number } | { kind: "turn"; at: number };
@@ -63,6 +64,15 @@ export function panelStep(state: PanelState, ev: PanelEvent): PanelState {
 /** While the panel is open, an agent's edit does not move the viewer; the newest focus applies once it closes. */
 export const holdsFocus = (state: PanelState): boolean => state.open;
 
+/** The target the CLI flags name: an edit (`--edit` and `--path`, with the turn it ran in) or a turn (`--turn-at` alone); undefined for any other mix. */
+export function targetFromFlags(flags: { edit?: string; path?: string; turnAt?: number }): PanelTarget | undefined {
+  if (flags.edit !== undefined && flags.path !== undefined) {
+    return flags.turnAt === undefined ? { kind: "edit", id: flags.edit, path: flags.path } : { kind: "edit", id: flags.edit, path: flags.path, turnAt: flags.turnAt };
+  }
+
+  return flags.edit === undefined && flags.path === undefined && flags.turnAt !== undefined ? { kind: "turn", at: flags.turnAt } : undefined;
+}
+
 export function parsePanel(text: string): PanelState {
   try {
     const raw = parseJson(text);
@@ -104,38 +114,6 @@ export function readPanel(meta: string, ws: string): PanelState {
   }
 }
 
-const LOCK_WAIT_MS = 2_000;
-const LOCK_STALE_MS = 5_000;
-
-/** Runs `fn` holding an mkdir lock beside the panel file, so a button and the viewer's idle close never write over each other. */
-function withLock<T>(lock: string, fn: () => T): T {
-  const deadline = Date.now() + LOCK_WAIT_MS;
-  let held = false;
-
-  while (!held && Date.now() < deadline) {
-    try {
-      mkdirSync(lock);
-      held = true;
-    } catch {
-      try {
-        if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) rmSync(lock, { recursive: true, force: true });
-      } catch {
-        // the holder released it meanwhile
-      }
-
-      Bun.sleepSync(10);
-    }
-  }
-
-  if (!held) throw new Error(`diff-panel: ${lock} is held; try again`);
-
-  try {
-    return fn();
-  } finally {
-    rmSync(lock, { recursive: true, force: true });
-  }
-}
-
 /** Applies `ev` to the stored state and writes the result; returns it. */
 export function updatePanel(meta: string, ws: string, ev: PanelEvent): PanelState {
   const file = panelPath(meta, ws);
@@ -159,5 +137,5 @@ export function updatePanel(meta: string, ws: string, ev: PanelEvent): PanelStat
     }
 
     return next;
-  });
+  }, "diff-panel");
 }

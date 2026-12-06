@@ -27,7 +27,7 @@ import { isNoise, NOISE_KINDS } from "./focused-diff";
 import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
 import { diff, openDiffOverlay, showDiffPanel, showDiffViewer } from "./panes";
-import type { PanelTarget } from "./diff-panel";
+import { targetFromFlags } from "./diff-panel";
 import { orchestrationTab } from "./orchestration";
 import { currentTab, sidebar } from "./sidebar";
 import { FINISH_FLAG, finishRemoval } from "./remove";
@@ -502,17 +502,18 @@ async function main(argv: string[]): Promise<number> {
 
       if (positionals[0] !== "toggle" || positionals.length !== 1 || (turnAt !== undefined && !Number.isFinite(turnAt))) throw new OverbridgeError(usage);
 
-      let target: PanelTarget | undefined;
-
-      if (values.edit !== undefined && values.path !== undefined) target = turnAt === undefined ? { kind: "edit", id: values.edit, path: resolve(values.path) } : { kind: "edit", id: values.edit, path: resolve(values.path), turnAt };
-      else if (values.edit === undefined && values.path === undefined && turnAt !== undefined) target = { kind: "turn", at: turnAt };
+      const target = targetFromFlags({ edit: values.edit, path: values.path === undefined ? undefined : resolve(values.path), turnAt });
 
       if (!target) throw new OverbridgeError(usage);
 
       if (updatePanel(metaDir(), name, { kind: "toggle", target, now: Date.now() }).open) {
         const err = showDiffPanel(name);
 
-        if (err) throw new OverbridgeError(err);
+        // a panel that could not be shown must not stay open: the next press would close it unseen
+        if (err) {
+          updatePanel(metaDir(), name, { kind: "close" });
+          throw new OverbridgeError(err);
+        }
       }
 
       break;

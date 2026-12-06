@@ -105,7 +105,8 @@ export function snapshotTurn(meta: string, ws: string, now = Date.now(), budgetM
     throw e;
   }
 
-  writeTurnRing(meta, ws, startTurn(readTurnRing(meta, ws), now, trees));
+  // a turn that was interrupted fired no Stop: it ended where this one begins
+  writeTurnRing(meta, ws, startTurn(endTurn(readTurnRing(meta, ws), trees), now, trees));
 }
 
 /** One turn's trees: where each repo stood when the prompt began, and when the turn stopped (unset while it runs). */
@@ -164,8 +165,11 @@ export const startTurn = (ring: readonly RingTurn[], at: number, start: Record<s
 export const endTurn = (ring: readonly RingTurn[], end: Record<string, string>): RingTurn[] =>
   ring.map((t, i) => (i === ring.length - 1 && !t.end ? { ...t, end } : t));
 
-/** The turn running when `ms` happened: the newest that began at or before it; undefined when none did. */
-export const turnAt = (ring: readonly RingTurn[], ms: number): RingTurn | undefined => ring.findLast((t) => t.at <= ms);
+/** The mod stamps a turn's start on its own clock, a little either side of the hook's. */
+export const TURN_CLOCK_SKEW_MS = 2_000;
+
+/** The turn running when `ms` happened: the newest that began at or before it (within the clock skew); undefined when none did. */
+export const turnAt = (ring: readonly RingTurn[], ms: number): RingTurn | undefined => ring.findLast((t) => t.at <= ms + TURN_CLOCK_SKEW_MS);
 
 function writeTurnRing(meta: string, ws: string, ring: readonly RingTurn[]) {
   const file = turnRingPath(meta, ws);

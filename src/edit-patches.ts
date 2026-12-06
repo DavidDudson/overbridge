@@ -80,15 +80,16 @@ export function recordEdit(meta: string, ws: string, tool: string | undefined, i
 
   const file = editsPath(meta, ws);
 
-  mkdirSync(join(meta, "diff-panel"), { recursive: true });
-  appendFileSync(file, `${JSON.stringify(record)}\n`);
+  mkdirSync(join(meta, "diff-panel"), { recursive: true, mode: 0o700 });
+  // a created file's whole content is kept, so only the owner reads it
+  appendFileSync(file, `${JSON.stringify(record)}\n`, { mode: 0o600 });
 
   try {
     if (statSync(file).size > EDITS_MAX_BYTES) {
       const tmp = `${file}.${process.pid}.tmp`;
 
       try {
-        writeFileSync(tmp, newestHalf(readFileSync(file, "utf8")));
+        writeFileSync(tmp, newestHalf(readFileSync(file, "utf8")), { mode: 0o600 });
         renameSync(tmp, file);
       } catch (e) {
         rmSync(tmp, { force: true });
