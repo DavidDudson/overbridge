@@ -19,10 +19,11 @@ export interface ItemComment {
   body: string;
 }
 
-/** Newest comments an issue read keeps, and the cap on each one's text: the cache holds them, so a hit must stay cheap. */
+/** Newest comments an issue read keeps; the cache holds them, so a hit must stay cheap. */
 export const COMMENTS_KEPT = 10;
 
-const COMMENT_MAX = 2000;
+/** Cap on each kept comment's text, in characters. */
+const COMMENT_MAX_CHARS = 2000;
 
 /** One issue or PR as the bulk read reports it. Optional fields are absent when the kind has none or a seeded entry never held them. */
 export interface GhItem {
@@ -180,7 +181,7 @@ export function mapItem(node: JsonObject, repo: string): GhItem | undefined {
       item.commentCount = numberField(comments, "totalCount") ?? 0;
 
       item.comments = nodesOf(comments).map((c) => {
-        const out: ItemComment = { body: (stringField(c, "body") ?? "").slice(0, COMMENT_MAX) };
+        const out: ItemComment = { body: (stringField(c, "body") ?? "").slice(0, COMMENT_MAX_CHARS) };
         const author = stringField(objectField(c, "author") ?? {}, "login");
         const at = stringField(c, "createdAt");
 

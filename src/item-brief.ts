@@ -1,15 +1,16 @@
 import type { GhReply, GhRequest } from "./gh-bulk-api";
-import { type GhItem, ItemKind, Need, searchText } from "./gh-bulk";
+import { type GhItem, ItemKind, type ItemComment, Need, searchText } from "./gh-bulk";
 import type { ItemNode, Provider } from "./pm/provider";
 
-/**
- * `overbridge item brief <id>`: what start-item, scope-item and loop-item read about an item in one call: the item, its
- * newest comments, its lineage, the open PRs and branches that name it, the workspaces that claim it and the branch it
- * would get. Pure over injected readers. Every step is a read, so a run can be repeated; the first step to fail ends the
- * run with `{ok:false, step, done, next}`, where `next` is the exact command that finishes it by hand.
- */
+/** `overbridge item brief <id>`: one read of an item, its PRs, claim and branch; a failed step ends with `{ok:false, step, done, next}`. Pure over injected readers. */
 
-export const BODY_MAX = 4000;
+export const BODY_MAX_CHARS = 4000;
+
+const PRS_PER_HEAD = 5;
+const PRS_PER_SEARCH = 10;
+
+/** Single-quote `text` for a shell, so an untrusted title in a `next` command is never expanded. */
+const shellQuote = (text: string): string => "'" + text.replace(/'/g, "'\\''") + "'";
 
 export const Step = { Item: "item", Branch: "branch", Prs: "prs", Claim: "claim", Lineage: "lineage" } as const;
 
@@ -54,7 +55,7 @@ export interface Brief {
   labels: string[];
   body?: string;
   bodyTruncated?: boolean;
-  comments: { total: number; shown: { author?: string; at?: string; body: string }[] };
+  comments: { total: number; shown: ItemComment[] };
   lineage: ItemNode[];
   prs: BriefPr[];
   /** Branches (local or on origin) whose name carries the item id, other than those of a listed PR. */
@@ -91,13 +92,13 @@ const prOf = (i: GhItem): BriefPr => {
 };
 
 /** Read the brief for `id`. */
-export async function buildBrief(id: string, deps: BriefDeps): Promise<BriefResult> {
+export async function buildBrief(rawId: string, deps: BriefDeps): Promise<BriefResult> {
+  const id = rawId.replace(/^#/, "");
   const done: Step[] = [];
-  const number = deps.provider.name === "github" && /^#?\d+$/.test(id) ? Number(id.replace("#", "")) : undefined;
+  const number = deps.provider.name === "github" && /^\d+$/.test(id) ? Number(id) : undefined;
   const fail = (step: Step, error: string, next: string): BriefFailure => ({ ok: false, step, error, done, next });
   const github = number !== undefined && deps.slug !== undefined;
 
-  // item
   let title: string | undefined;
   let issue: GhItem | undefined;
 
@@ -119,40 +120,43 @@ export async function buildBrief(id: string, deps: BriefDeps): Promise<BriefResu
 
   done.push(Step.Item);
 
-  // branch
   let proposed: string;
 
   try {
     proposed = deps.provider.branchName({ id, title });
   } catch (e) {
-    return fail(Step.Branch, e instanceof Error ? e.message : String(e), "overbridge item branch " + id + " --title " + JSON.stringify(title));
+    return fail(Step.Branch, e instanceof Error ? e.message : String(e), "overbridge item branch " + id + " --title " + shellQuote(title));
   }
 
   done.push(Step.Branch);
 
-  // prs: the open PRs that close the issue, whose head is the proposed branch, or (not GitHub issues) that name the id
+  // prs: open PRs whose head is the proposed branch, that close the issue, or that name the id
   const found = new Map<number, GhItem>();
 
   try {
     if (deps.slug) {
-      const heads = await deps.ask({ op: "heads", repo: deps.slug, heads: [proposed], state: "open", limit: 5, fresh: deps.fresh });
+      const onBranch = await deps.ask({ op: "heads", repo: deps.slug, heads: [proposed], state: "open", limit: PRS_PER_HEAD, fresh: deps.fresh });
 
-      for (const p of heads.list ?? []) found.set(p.number, p);
+      if (onBranch.error && !onBranch.list) throw new Error(onBranch.error);
 
-      if (heads.error && !heads.list) throw new Error(heads.error);
+      for (const p of onBranch.list ?? []) found.set(p.number, p);
       const closing = (issue?.closedBy ?? []).filter((p) => p.state === "OPEN" && !found.has(p.number)).map((p) => p.number);
 
       if (closing.length > 0) {
-        const reply = await deps.ask({ op: "items", repo: deps.slug, numbers: closing, need: Need.State, fresh: deps.fresh });
+        // links: a full read, so the entry always carries its head branch
+        const reply = await deps.ask({ op: "items", repo: deps.slug, numbers: closing, need: Need.State, links: true, fresh: deps.fresh });
+        const reads = Object.values(reply.items ?? {});
 
-        for (const read of Object.values(reply.items ?? {})) if (read.item && read.item.kind === ItemKind.Pr && read.item.state === "OPEN") found.set(read.item.number, read.item);
+        if (reply.error && reads.length === 0) throw new Error(reply.error);
+
+        for (const read of reads) if (read.item && read.item.kind === ItemKind.Pr && read.item.state === "OPEN") found.set(read.item.number, read.item);
       }
 
-      if (!github) {
-        const reply = await deps.ask({ op: "search", query: searchText({ repo: deps.slug, kind: ItemKind.Pr, state: "open", text: id }), limit: 10, fresh: deps.fresh });
+      const mentions = await deps.ask({ op: "search", query: searchText({ repo: deps.slug, kind: ItemKind.Pr, state: "open", text: id }), limit: PRS_PER_SEARCH, fresh: deps.fresh });
 
-        for (const p of reply.list ?? []) found.set(p.number, p);
-      }
+      if (mentions.error && !mentions.list) throw new Error(mentions.error);
+
+      for (const p of mentions.list ?? []) found.set(p.number, p);
     }
   } catch (e) {
     return fail(Step.Prs, e instanceof Error ? e.message : String(e), "overbridge gh prs --head " + proposed + " --json");
@@ -160,14 +164,14 @@ export async function buildBrief(id: string, deps: BriefDeps): Promise<BriefResu
 
   done.push(Step.Prs);
   const prs = [...found.values()].map(prOf);
-  const heads = new Set(prs.flatMap((p) => p.head ?? []));
+  const prHeads = new Set(prs.flatMap((p) => p.head ?? []));
   let branches: string[];
   let claimedBy: BriefClaim[];
 
   try {
     const named = [...new Set(deps.branches().map((b) => b.replace(/^origin\//, "")))].filter((b) => b !== "HEAD" && deps.provider.idFromBranch(b) === id);
-    branches = named.filter((b) => !heads.has(b));
-    const wanted = new Set([proposed, ...named, ...heads]);
+    branches = named.filter((b) => !prHeads.has(b));
+    const wanted = new Set([proposed, ...named, ...prHeads]);
     claimedBy = deps.claims().filter((c) => wanted.has(c.branch));
   } catch (e) {
     return fail(Step.Claim, e instanceof Error ? e.message : String(e), "overbridge status --all");
@@ -200,9 +204,9 @@ export async function buildBrief(id: string, deps: BriefDeps): Promise<BriefResu
   if (issue?.state) brief.state = issue.state;
 
   if (issue?.body !== undefined) {
-    brief.body = issue.body.slice(0, BODY_MAX);
+    brief.body = issue.body.slice(0, BODY_MAX_CHARS);
 
-    if (issue.body.length > BODY_MAX) brief.bodyTruncated = true;
+    if (issue.body.length > BODY_MAX_CHARS) brief.bodyTruncated = true;
   }
 
   return brief;

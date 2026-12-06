@@ -35,12 +35,11 @@ export async function itemBrief(argv: string[]): Promise<number> {
     result = { ok: false, step: "item", error: dir + ": no project-management in overbridge.yml", done: [], next: "overbridge config show" };
   } else {
     const gh = defaultGhDeps();
-    const local = new GhBulk({ run: (await import("./pr-batch")).ghRun });
 
     const deps: BriefDeps = {
       provider: providerFor(pm, dir),
       slug: slugOfDir(dir),
-      ask: async (req) => (await gh.send(req)) ?? runGhRequest(local, req),
+      ask: async (req) => (await gh.send(req)) ?? runGhRequest(new GhBulk({ run: (await import("./pr-batch")).ghRun }), req),
       branches: () => branchesHere(dir),
       claims: claimsOf,
       self: currentWorkspace(),
