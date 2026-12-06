@@ -44,18 +44,18 @@ you, or something changed on the same head since it was read (a check finished, 
 
 ## 0. Sync first
 
-`main` moves while you work. Fetch the default branch on its own, then read the bundle's header and conflict line, and check them against local git:
+`main` moves while you work. Fetch the default branch on its own, then read the PR's status, and check it against local git:
 
 ```sh
 git fetch origin <default-branch>
-overbridge pr context [--pr <n>]    # merge state, behind/ahead, "CONFLICTS in <files>" or "merges cleanly", head
+overbridge pr status [--pr <n>]    # base.behind/ahead/conflicts/files, mergeStateStatus, pushed, checks, threads (bot/human), next
 git rev-list --left-right --count origin/<default-branch>...HEAD    # "<behind> <ahead>", local and current
 ```
 
-`CONFLICTS in` (or merge state `DIRTY`/`CONFLICTING`), or behind > 0 locally, means resolve now with `merge-main` (rebase mode when the
-user wants linear history), before reading any comments; its files are the bundle's list. `BLOCKED` with no conflicts is just CI or approvals
-gating. `conflicts not measured` (the server's clone lacks the commits) says nothing: rely on the local counts, and run `merge-main`, whose
-`sync-main` reports a conflict as it happens.
+`base.conflicts: true` (or merge state `DIRTY`/`CONFLICTING`), or behind > 0 locally, means resolve now with `merge-main` (rebase mode when the
+user wants linear history), before reading any comments; its files are `base.files`. `BLOCKED` with no conflicts is just CI or approvals
+gating. `base.known: false` (the server's clone lacks the commits) says nothing: rely on the local counts, and run `merge-main`, whose
+`sync-main` reports a conflict as it happens. `next.action` names the step after that.
 
 ## 1. Read the comments
 

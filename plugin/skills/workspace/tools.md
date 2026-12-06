@@ -30,6 +30,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__cleanup_unmark` | `overbridge cleanup unmark` | none | workspace |
 | `mcp__overbridge__pr_record` | `overbridge pr` | `?repo` | workspace |
 | `mcp__overbridge__pr_context` | `overbridge pr context` | `?repo`, `?pr`, `?fresh`, `?full` | any |
+| `mcp__overbridge__pr_status` | `overbridge pr status` | `?repo`, `?pr`, `?fresh` | any |
 | `mcp__overbridge__pr_reply` | `overbridge pr reply` | `thread`, `?body` | workspace |
 | `mcp__overbridge__pr_resolve` | `overbridge pr resolve` | `thread` | workspace |
 | `mcp__overbridge__item_view` | `overbridge item view` | `id` | any |

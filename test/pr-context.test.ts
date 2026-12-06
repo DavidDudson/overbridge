@@ -35,6 +35,7 @@ const reply = (pull: JsonObject = {}) =>
           updatedAt: "2026-01-03T00:00:00Z",
           reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [thread("T1"), thread("T2", { isResolved: true }), thread("T3", { isOutdated: true, line: null })] },
           reviews: { pageInfo: { hasPreviousPage: false }, nodes: [{ id: "R1", state: "CHANGES_REQUESTED", body: "fix it", submittedAt: "2026-01-02T12:00:00Z", author: { __typename: "User", login: "dev" } }] },
+          reviewRequests: { pageInfo: { hasNextPage: false }, nodes: [{ requestedReviewer: { __typename: "Bot", login: "copilot-pull-request-reviewer" } }, { requestedReviewer: { __typename: "Team", name: "core" } }, { requestedReviewer: null }] },
           commits: {
             nodes: [
               {
@@ -78,6 +79,10 @@ describe("parseContext", () => {
     expect(v.reviews).toEqual([{ id: "R1", author: "dev", bot: false, state: "CHANGES_REQUESTED", body: "fix it", submittedAt: "2026-01-02T12:00:00Z" }]);
     expect(v).toMatchObject({ v: CONTEXT_VERSION, headSha: SHA_A, baseSha: SHA_B, baseRef: "main", mergeStateStatus: "BLOCKED", checks: "FAILURE", updatedAt: "2026-01-03T00:00:00Z" });
     expect(v.rows.map((r) => [r.name, r.bucket])).toEqual([["build", "fail"], ["lint", "pass"]]);
+  });
+
+  test("reads the reviews still requested, bots flagged, teams by name", () => {
+    expect(v.requested).toEqual([{ login: "copilot-pull-request-reviewer", bot: true }, { login: "core", bot: false }]);
   });
 
   test("reports the rate limit figures", () => {
@@ -134,9 +139,9 @@ describe("conflictOf", () => {
 
 const bundle = (over: Partial<PrContext> = {}): PrContext => {
   const raw = parseContext(reply(), "o/r", 7).value;
-  const { rows: _rows, ...rest } = raw;
+  const { rows, ...rest } = raw;
 
-  return { ...rest, builtAt: 1_000, key: "k", failing: [{ name: "build", state: "FAILURE", link: "l", logTail: "boom" }], conflict: { known: true, behind: 0, ahead: 1, conflicts: false, files: [] }, ...over };
+  return { ...rest, rows: rows.map((r) => ({ name: r.name, bucket: r.bucket, link: r.link })), builtAt: 1_000, key: "k", failing: [{ name: "build", state: "FAILURE", link: "l", logTail: "boom" }], conflict: { known: true, behind: 0, ahead: 1, conflicts: false, files: [] }, ...over };
 };
 
 describe("isFresh", () => {
@@ -196,6 +201,9 @@ describe("render and storage", () => {
   test("readBundle round-trips and refuses another version or a broken file", () => {
     expect(readBundle(JSON.stringify(b))).toEqual(b);
     expect(readBundle(JSON.stringify({ ...b, v: 99 }))).toBeUndefined();
+    // a version-1 file has neither rows nor requested: it is rebuilt, never read
+    expect(readBundle(JSON.stringify({ ...b, v: 1, rows: undefined, requested: undefined }))).toBeUndefined();
+    expect(readBundle(JSON.stringify({ ...b, rows: undefined }))).toBeUndefined();
     expect(readBundle("{")).toBeUndefined();
   });
 });

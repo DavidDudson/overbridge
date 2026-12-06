@@ -75,8 +75,10 @@ you were asked for.
 ```sh
 git fetch origin <branch>
 git status -sb
-git rev-list --left-right --count origin/<branch>...HEAD     # "<behind> <ahead>"
+overbridge pr status --fresh    # pushed: is HEAD the PR's head; base.behind/ahead/conflicts; next
 ```
+
+`pushed: false` means local and remote differ; `git rev-list --left-right --count origin/<branch>...HEAD` ("<behind> <ahead>") says which way.
 
 - Behind only: fast-forward with `git merge --ff-only origin/<branch>`.
 - Ahead only: leave it. Those are unpushed commits. Tell the user.

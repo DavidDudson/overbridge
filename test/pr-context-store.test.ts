@@ -23,6 +23,7 @@ const raw = (over: Partial<RawContext> = {}): RawContext => ({
   updatedAt: "2026-01-01T00:00:00Z",
   threads: [],
   reviews: [],
+  requested: [],
   truncated: [],
   rows: [{ name: "build", state: "FAILURE", bucket: "fail", link: "https://github.com/o/r/actions/runs/1/job/2" }],
   ...over,

@@ -278,6 +278,7 @@ overbridge checkout infra '#42'           # pick up a PR
 overbridge pr                              # record PRs for claimed branches
 overbridge item brief 12                   # one JSON document for a work item: body, newest comments (10), lineage, open PRs and branches naming it, who claims it, its proposed branch. Reads through the bulk store; on failure {ok:false,step,done,next} with the command to run, exit 1. Tool item_brief
 overbridge pr-checks                       # the PR's checks from the server's shared read, as gh pr checks --json
+overbridge pr status                       # one JSON line: behind/conflicts, checks grouped, threads bot/human, reviews in flight, next action (see PR context bundle)
 overbridge pr context                      # the PR's threads (text, path, line, hunk), reviews, failing checks with log tail and conflict facts, from the server's cache (see PR context bundle)
 overbridge gh issues 12 13 14 --repo o/r   # any number of issues and PRs in one cached GraphQL call; also gh pr-state, gh linked, gh prs, gh search (see Bulk GitHub reads)
 overbridge ci logs app --pr 42             # [--failed, the default, is accepted] the failing step output of the PR's failed checks: last 40 lines per step, no ANSI or timestamps, rerun hint. A failed job's log is cached by job id for good; --run <id> reads one run (cached once complete); --tail n sets the lines. Goes through the server's rate-limit gate when it runs
@@ -1828,7 +1829,19 @@ clone, by commit id, so no ref has to be current; commits not yet in the clone r
 expires. The agent hook's gh-write and push invalidation drops the bundle at once, and `overbridge pr reply|resolve` read it again in the
 same call. Only `--fresh` always calls GitHub; otherwise GitHub is read only when there is no bundle or it is stale. A rate-limit pause, or a
 failed read, serves the held bundle marked `stale` with the reason. With no server the same read runs once in the CLI and writes the file.
-[#405 `pr status`] reads the same `PrContext` (`src/pr-context.ts`).
+The bundle also keeps every check of the newest run (name, bucket, link) and the reviews still requested (a Copilot or CodeRabbit run in flight), both read in the same single call. A bundle file of an older version is never read: it is rebuilt.
+
+#### `overbridge pr status`
+
+`overbridge pr status [repo] [--pr n] [--fresh]` (tool `pr_status`) is the short form for deciding what to do next. It prints one JSON line built from the same bundle, so it costs no GitHub call of its own (`--fresh` reads GitHub again, as in `pr context`):
+
+- `base`: ref, `behind`, `ahead`, `conflicts` and the conflicting `files`; `mergeStateStatus`; `pushed` (this worktree's HEAD is the PR's head; `null` when the worktree is not on the PR's branch).
+- `checks`: `rollup`; `failed` (name, class `fail`|`infra`|`cancel`, link, a 12-line `logTail`, `rerunsLeft` of the 2-rerun budget); `gates` (checks matching `ci.gates`); `pending`; `passed`.
+- `threads`: unresolved, split `bot` and `human`, each with id, path, line, `outdated` and the first line of the text.
+- `reviews`: `inFlight` (requested, not given) and the `latest` per author; `watch`: `watching`, `paused` or `none`.
+- `next`: `{action, command, why}` from the first rule that matches: not open, conflicts or behind (`/merge-main`), unpushed, infra failure with reruns left (`ci rerun`), failing check (`ci logs`), bot threads (`/resolve-feedback`), human threads, pending or in flight (wait), ready.
+
+A failure is `{ok:false, step, error, done, next}` with the exact command to run next, and the exit code stays 0.
 
 ### Read advice
 
