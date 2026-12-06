@@ -47,6 +47,8 @@ export interface Ticket {
   priority?: string;
   rank?: number;
   icon?: string;
+  /** A compile or whole-suite run (`isHeavy`): it counts against `heavy-max-parallel` and runs with the heavy caps. */
+  heavy?: boolean;
   /** Group leader of the running command, once it has the turn. */
   runPid?: number;
   runningSinceMs?: number;
@@ -239,6 +241,8 @@ export const Gate = {
   Queue: "queue",
   /** `max-parallel` runs are already going. */
   Parallel: "parallel",
+  /** `heavy-max-parallel` heavy runs are already going. */
+  Heavy: "heavy",
   Load: "load",
   /** The CPU is busier than `max-cpu-percent`, or has not been sampled yet. */
   Cpu: "cpu",
@@ -264,6 +268,10 @@ export function gateFor(me: Ticket, live: Ticket[], settings: CheckQueue, machin
 
   if (settings.maxParallel !== undefined && running.length >= settings.maxParallel) {
     return Gate.Parallel;
+  }
+
+  if (me.heavy && settings.heavyMaxParallel > 0 && running.filter((t) => t.heavy).length >= settings.heavyMaxParallel) {
+    return Gate.Heavy;
   }
 
   // outside load can stay high for hours, so an idle queue always starts one run
@@ -499,7 +507,7 @@ async function waitForStart(me: Ticket, dir: string, settings: CheckQueue, deadl
 
     if (announced !== key) {
       announced = key;
-      const cap = gate === Gate.Parallel ? ` (max-parallel ${settings.maxParallel})` : "";
+      const cap = gate === Gate.Parallel ? ` (max-parallel ${settings.maxParallel})` : gate === Gate.Heavy ? ` (heavy-max-parallel ${settings.heavyMaxParallel}: another compile is running)` : "";
       const eta = etaLine(me, live, settings, now, dir);
       log(gate === Gate.Load || gate === Gate.Cpu ? `overbridge check: ${overMachine}, waiting; ${runningNow}${eta}` : `overbridge check: waiting behind ${ahead.length} in the queue${cap}; ${runningNow}${eta}`);
     }
@@ -553,16 +561,21 @@ export interface CheckEnv {
   GOMAXPROCS?: string;
   UV_THREADPOOL_SIZE?: string;
   VITEST_MAX_WORKERS?: string;
+  NODE_OPTIONS?: string;
 }
 
 /**
  * The environment a check gets before the command's own assignments (which still win): each tool capped at `threads` workers,
  * and one nx cache per repo shared by every workspace but a review one, which builds someone else's code. `threads: 0` adds nothing.
  */
-export function checkEnv(settings: Pick<CheckQueue, "threads">, who: { repo: string; ws: string; review: boolean }, meta: string = metaDir(), env: Record<string, string | undefined> = process.env): CheckEnv {
-  if (settings.threads === 0) return {};
+export function checkEnv(settings: Pick<CheckQueue, "threads" | "heavyThreads" | "heavyMemoryMb">, who: { repo: string; ws: string; review: boolean; heavy?: boolean | undefined }, meta: string = metaDir(), env: Record<string, string | undefined> = process.env): CheckEnv {
+  const heavyMemory = who.heavy && settings.heavyMemoryMb > 0 && !/--max-old-space-size/.test(env.NODE_OPTIONS ?? "");
+  const nodeOptions = heavyMemory ? { NODE_OPTIONS: [env.NODE_OPTIONS, `--max-old-space-size=${settings.heavyMemoryMb}`].filter(Boolean).join(" ") } : {};
+  const width = who.heavy && settings.heavyThreads > 0 ? settings.heavyThreads : settings.threads;
 
-  const threads = String(settings.threads);
+  if (width === 0) return nodeOptions;
+
+  const threads = String(width);
 
   const caps: CheckEnv = {
     // the daemon outlives the run's process group
@@ -576,7 +589,7 @@ export function checkEnv(settings: Pick<CheckQueue, "threads">, who: { repo: str
 
   if (!env.NX_CACHE_DIRECTORY) caps.NX_CACHE_DIRECTORY = join(meta, "nx-cache", who.repo, ...(who.review ? [who.ws] : []));
 
-  return caps;
+  return { ...caps, ...nodeOptions };
 }
 
 /** Run the command in its own process group and watch it until it exits, times out or stalls. */
@@ -584,7 +597,7 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
   const child = Bun.spawn({
     cmd: inv.cmd,
     cwd: inv.cwd,
-    env: { ...process.env, ...checkEnv(settings, { repo: me.repo, ws: me.ws, review: tryReview(me.ws) }), ...inv.env, [HELD_ENV]: "1" },
+    env: { ...process.env, ...checkEnv(settings, { repo: me.repo, ws: me.ws, review: tryReview(me.ws), heavy: me.heavy }), ...inv.env, [HELD_ENV]: "1" },
     stdin: "inherit",
     stdout: "inherit",
     stderr: "inherit",
@@ -642,7 +655,7 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
  * Run `inv` when the queue and the load allow, and return its exit code: the command's own, or
  * `CheckExit.GaveUp`, `TimedOut` or `Stalled`. Inside a held run (`HELD_ENV` set) it runs at once.
  */
-export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "repo" | "command" | "priority" | "rank" | "icon">, settings: CheckQueue): Promise<number> {
+export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "repo" | "command" | "priority" | "rank" | "icon" | "heavy">, settings: CheckQueue): Promise<number> {
   if (process.env[HELD_ENV]) {
     return exec(inv.cmd, { cwd: inv.cwd, env: inv.env });
   }

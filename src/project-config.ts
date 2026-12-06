@@ -138,6 +138,12 @@ export interface CheckQueue {
   binDirs: readonly string[];
   /** Worker threads each check may use (0 turns the caps off): caps nx (`NX_PARALLEL`), esbuild (`GOMAXPROCS`), Angular, vitest and libuv, so one build cannot spawn hundreds of processes. Root config only. */
   threads: number;
+  /** At most this many heavy (Angular and other compile) runs at once, beside `max-parallel`; 0 leaves only `max-parallel`. Root config only. */
+  heavyMaxParallel: number;
+  /** Worker threads a heavy run may use, in place of `threads`; 0 uses `threads`. Root config only. */
+  heavyThreads: number;
+  /** `--max-old-space-size` (MB) a heavy run's node processes get through `NODE_OPTIONS`, unless one is already set; 0 sets none. Root config only. */
+  heavyMemoryMb: number;
   /** The class a claim's checks queue at; higher classes start first. */
   priority?: string;
   /** Tried in order before `priority`; the first whose patterns match the claim names its class. */
@@ -171,6 +177,9 @@ export const defaultCheckQueue = (): CheckQueue => ({
   skipQueueSeconds: 10,
   binDirs: ["node_modules/.bin"],
   threads: 2,
+  heavyMaxParallel: 1,
+  heavyThreads: 1,
+  heavyMemoryMb: 4096,
   priorityRules: [],
   classes: DEFAULT_CLASSES,
 });
@@ -258,7 +267,7 @@ export const defaultConfig = (): ProjectConfig => ({
 const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-scope", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const SHELL_KEYS = ["enter", "env", "key"];
-const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "threads", "priority", "priority-rules"];
+const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
 const ICEBOX_KEYS = ["prune", "idle-days"];
 const DIFF_KEYS = ["generated", "context", "relaxed-context"];
@@ -865,6 +874,9 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
 
       if (root) {
         set(threads, "threads");
+        set(p.wholeInt(checkQueue, "heavy-max-parallel", "check-queue"), "heavyMaxParallel");
+        set(p.wholeInt(checkQueue, "heavy-threads", "check-queue"), "heavyThreads");
+        set(p.wholeInt(checkQueue, "heavy-memory-mb", "check-queue"), "heavyMemoryMb");
       }
 
       set(p.positiveInt(checkQueue, "stall-seconds", "check-queue"), "stallSeconds");
@@ -1082,7 +1094,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env", "reclaim"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1166,6 +1178,49 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   };
 }
 
+const RECLAIM_KEYS = ["enabled", "cpu-percent", "memory-percent", "samples", "grace-seconds"];
+
+/** `reclaim` (root-only): the server ends a workspace's build and test process tree when that workspace alone holds most of the machine. */
+export interface ReclaimConfig {
+  enabled: boolean;
+  /** A workspace over this share of the machine's CPU (all cores = 100) counts as hogging it. */
+  cpuPercent: number;
+  /** A workspace over this share of the machine's memory counts as hogging it. */
+  memoryPercent: number;
+  /** Consecutive passes (20 s apart) over a limit before anything is ended, so a blip is left alone. */
+  samples: number;
+  /** Seconds between the TERM and the KILL. */
+  graceSeconds: number;
+}
+
+export const defaultReclaimConfig = (): ReclaimConfig => ({ enabled: true, cpuPercent: 80, memoryPercent: 80, samples: 3, graceSeconds: 5 });
+
+function parseReclaim(p: Problems, raw: Json | undefined): ReclaimConfig {
+  const d = defaultReclaimConfig();
+
+  if (raw === false) return { ...d, enabled: false };
+
+  if (raw === undefined || raw === null) return d;
+
+  if (!isRecord(raw)) {
+    p.add("reclaim", `expected false or a mapping with ${RECLAIM_KEYS.join(", ")}`);
+
+    return d;
+  }
+
+  p.unknownKeys(raw, RECLAIM_KEYS, "reclaim");
+
+  if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("reclaim.enabled", "expected true or false");
+
+  return {
+    enabled: raw.enabled !== false,
+    cpuPercent: p.positiveInt(raw, "cpu-percent", "reclaim", 100) ?? d.cpuPercent,
+    memoryPercent: p.positiveInt(raw, "memory-percent", "reclaim", 100) ?? d.memoryPercent,
+    samples: p.positiveInt(raw, "samples", "reclaim") ?? d.samples,
+    graceSeconds: p.positiveInt(raw, "grace-seconds", "reclaim") ?? d.graceSeconds,
+  };
+}
+
 const REVIEW_ENV_KEYS = ["enabled", "max-active", "include-teams"];
 
 /** Review environments (`review-env`, root-only): a workspace per PR whose review you were asked for, with feedback prepared and held. */
@@ -1212,7 +1267,7 @@ const GUARD_KEYS = ["read-paths", "deny", "require-check", "require-check-script
 export const DEFAULT_REQUIRE_CHECK: readonly string[] = ["tsc", "vue-tsc", "eslint", "oxlint", "vitest", "jest", "nx", "playwright", "ng", "ngc", "ng-packagr", "karma", "cypress", "webpack", "vite", "esbuild", "rollup", "rspack", "turbo", "storybook", "bun test"];
 
 /** Package script names (the part before any `:`) an agent must run through `overbridge check`: `pnpm build`, `npm run test:unit` run these tools behind the guard's back. */
-export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test", "lint", "typecheck", "e2e", "compile"];
+export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test", "lint", "typecheck", "e2e", "compile", "check", "verify", "ci", "tsc"];
 
 /**
  * Additions to the workspace guard, from the root `config.yml` only. They can only tighten it, apart
@@ -1269,6 +1324,7 @@ export interface RootLayers {
   perf: PerfConfig;
   watch: WatchConfig;
   reviewEnv: ReviewEnvConfig;
+  reclaim: ReclaimConfig;
 }
 
 /** `agent-gate`: false, or a mapping of `AGENT_GATE_KEYS`; unset keys take the defaults. */
@@ -1464,7 +1520,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1533,6 +1589,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   layers.prices = parsePrices(p, raw.prices);
   layers.watch = parseWatch(p, raw.watch);
   layers.reviewEnv = parseReviewEnv(p, raw["review-env"]);
+  layers.reclaim = parseReclaim(p, raw.reclaim);
 
   if (raw.perf !== undefined && raw.perf !== null) {
     if (!isRecord(raw.perf)) p.add("perf", `expected a mapping with ${PERF_KEYS.join(", ")}`);

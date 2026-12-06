@@ -193,7 +193,7 @@ describe("wrapped forms", () => {
 
   test("unwraps to the program and its arguments", () => {
     expect(invocations(["FOO=1", "pnpm", "exec", "nx", "affected"])).toEqual([{ env: ["FOO=1"], program: "nx", args: ["affected"], isPackageScript: false }]);
-    expect(invocations(["npm", "run", "test:unit", "--", "x"])).toEqual([{ env: [], program: "test:unit", args: ["--", "x"], isPackageScript: true }]);
+    expect(invocations(["npm", "run", "test:unit", "--", "x"])).toEqual([{ env: [], program: "test:unit", args: ["--", "x"], isPackageScript: true, manager: "npm" }]);
   });
 });
 

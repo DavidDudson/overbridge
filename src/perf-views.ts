@@ -1,6 +1,7 @@
 import { Action, Keyset, legendOf } from "./keys";
 import type { Summary, Tally } from "./history";
 import type { StageTally } from "./stage-stats";
+import { type ReclaimRow, reclaimLines } from "./reclaim-stats";
 import { activeMs, checkTotals, type CommandRow, cycleLines, stageTableLines, duration, extraLines, formatTokens, pct, percent, pressureLines, prLines, tokenLines, topGroups, topSkillTokens } from "./history-report";
 import type { CheckPressure } from "./check-pressure";
 import type { IdleWorkspace } from "./idle-workspaces";
@@ -52,6 +53,8 @@ export interface DashboardExtra {
   idle?: readonly IdleWorkspace[];
   idleDays?: number;
   stages?: readonly StageTally[];
+  /** Workspaces whose build and test processes the reclaimer force-stopped. */
+  reclaims?: readonly ReclaimRow[];
 }
 
 export function dashboardLines(s: Summary, workspaces: number, commands: readonly CommandRow[], extra: DashboardExtra = {}): string[] {
@@ -60,7 +63,7 @@ export function dashboardLines(s: Summary, workspaces: number, commands: readonl
   const lines: string[] = [];
 
   // a window can hold only waiting, such as a PR in review, which still shows as stage time
-  if (s.turns === 0 && s.sessions === 0 && s.toolMs === 0 && checks.count === 0 && commands.length === 0 && !extra.stages?.length) {
+  if (s.turns === 0 && s.sessions === 0 && s.toolMs === 0 && checks.count === 0 && commands.length === 0 && !extra.stages?.length && !extra.reclaims?.length) {
     return [dim("no history yet: it fills as Claude and checks run")];
   }
 
@@ -149,6 +152,13 @@ export function dashboardLines(s: Summary, workspaces: number, commands: readonl
     for (const l of stageTableLines(extra.stages)) {
       lines.push(`  ${l}`);
     }
+  }
+
+  if (extra.reclaims?.length) {
+    lines.push("");
+    lines.push(section("Reclaimed (a workspace held most of the machine; its builds were stopped)"));
+
+    for (const l of reclaimLines(extra.reclaims).slice(0, 12)) lines.push(`  ${l}`);
   }
 
   if (extra.prs?.length) {

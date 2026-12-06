@@ -380,9 +380,9 @@ describe("uncheckedTool", () => {
 
   test("the guard refuses a direct run with a pointer to overbridge check", () => {
     const ctx = { root: "/r", ws: "w", home: "/h", extra: { readPaths: [], deny: [], requireCheck: tools } };
-    expect(check({ tool_name: "Bash", tool_input: { command: "vitest run" }, cwd: "/r/w/app" }, ctx)).toContain("overbridge check <repo> -- <the same command>");
+    expect(check({ tool_name: "Bash", tool_input: { command: "vitest run" }, cwd: "/r/w/app" }, ctx)).toContain("overbridge check app -- vitest run");
     const withScripts = { ...ctx, extra: { ...ctx.extra, requireCheckScripts: ["build"] } };
-    expect(check({ tool_name: "Bash", tool_input: { command: "pnpm build" }, cwd: "/r/w/app" }, withScripts)).toContain("run build through");
+    expect(check({ tool_name: "Bash", tool_input: { command: "pnpm build" }, cwd: "/r/w/app" }, withScripts)).toContain("overbridge check app -- pnpm run build");
     expect(check({ tool_name: "Bash", tool_input: { command: "pnpm build" }, cwd: "/r/w/app" }, ctx)).toBeUndefined();
   });
 });

@@ -205,6 +205,21 @@
           "type": "integer",
           "minimum": 0
         },
+        "heavy-max-parallel": {
+          "description": "At most this many heavy checks (Angular and other compiles, nx runs, tsc, bundlers, test runners, build and test package scripts) run at once, beside max-parallel. Read only from the root config. 0 leaves only max-parallel. Default 1.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "heavy-threads": {
+          "description": "Worker threads a heavy check may use, in place of threads (NX_PARALLEL, NG_BUILD_MAX_WORKERS, GOMAXPROCS, ...). Read only from the root config. 0 uses threads. Default 1.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "heavy-memory-mb": {
+          "description": "--max-old-space-size, in MB, added to NODE_OPTIONS for a heavy check unless the caller already sets one. Read only from the root config. 0 sets none. Default 4096.",
+          "type": "integer",
+          "minimum": 0
+        },
         "skip-queue-seconds": {
           "description": "A check whose last passing runs (at least 3 of the exact command) took under this long (the median) starts at once, skipping the queue and the CPU and load gates. 0 queues every check. Default 10.",
           "type": "integer",

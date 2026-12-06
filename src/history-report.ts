@@ -4,6 +4,7 @@ import { costLabel, formatUsd, type PriceTable } from "./prices";
 import { mergeTallies, spanStats, STAGE_ORDER, stageLabel, type StageTally, stageTallies } from "./stage-stats";
 import { type CycleRow, cycleRow, type PrRow, prRows } from "./pr-stats";
 import type { WorkspaceLinks } from "./stats-links";
+import { type ReclaimRow, reclaimRows } from "./reclaim-stats";
 import { type CommandClass, type HistoryRecord, historyStore, mergeSummaries, type HistoryStore, type RepoSummary, type Summary, summarize, summarizeRepos } from "./history";
 
 export { emptySummary, mergeSummaries } from "./history";
@@ -117,6 +118,8 @@ export interface WindowView {
   pressure: CheckPressure;
   /** Every workspace's time, turns, tokens and checks per lifecycle stage. */
   stages: StageTally[];
+  /** Workspaces whose build and test processes the reclaimer force-stopped. */
+  reclaims: ReclaimRow[];
 }
 
 /** What the views read besides history; each is injectable so tests need no state, config or `gh`. */
@@ -165,8 +168,9 @@ export function computeViews(store: HistoryStore = historyStore(), now = Date.no
       const pressure = checkPressure(within.flatMap((w) => runSpans(w.ws, w.records)), { maxParallel: deps.maxParallel, hourOf: deps.hourOf });
 
       const stages = mergeTallies(workspaces.map((w) => w.stages), STAGE_ORDER);
+      const reclaims = reclaimRows(within);
 
-      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages }];
+      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages, reclaims }];
     }),
   );
 }

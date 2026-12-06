@@ -330,7 +330,27 @@ export interface StageRecord {
   from?: string;
 }
 
-export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | StageRecord;
+/**
+ * The reclaimer (`src/reclaim-run.ts`) force-stopped this workspace's build/test processes because it alone held most of the machine's
+ * CPU or memory. Written to the workspace's own history, so the @perf dashboard can show it.
+ */
+export interface ReclaimRecord {
+  kind: "reclaim";
+  /** Epoch ms when the processes were stopped. */
+  at: number;
+  reason: "cpu" | "memory";
+  /** The workspace's share of the machine's CPU and memory (percent) when it was stopped. */
+  cpuPercent: number;
+  memPercent: number;
+  /** Processes stopped. */
+  procs: number;
+  /** The shortened command lines of the trees' top processes. */
+  killed: string[];
+  /** Whether the agent was told. */
+  told: boolean;
+}
+
+export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | StageRecord | ReclaimRecord;
 
 export interface HistoryStore {
   append(ws: string, record: HistoryRecord): void;
@@ -347,7 +367,7 @@ const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
 const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "stage");
+  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "stage" || raw.kind === "reclaim");
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -1005,7 +1025,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
       continue;
     }
 
-    if (r.kind === "review" || r.kind === "stage") {
+    if (r.kind === "review" || r.kind === "stage" || r.kind === "reclaim") {
       continue;
     }
 

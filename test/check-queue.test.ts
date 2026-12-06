@@ -130,6 +130,18 @@ describe("start gate", () => {
   const settled = (pid: number) => ticket(pid, pid, { runPid: pid * 10, runningSinceMs: 0 });
   const me = ticket(5, 5);
 
+  test("a heavy run waits while heavy-max-parallel heavy runs go, and a light one does not", () => {
+    const heavy = (pid: number) => ticket(pid, pid, { runPid: pid * 10, runningSinceMs: 0, heavy: true });
+    const mine = ticket(5, 5, { heavy: true });
+    const wide = { ...settings, maxLoadPercent: 1000, maxCpuPercent: 1000 };
+    expect(gateFor(mine, [heavy(1), mine], wide, idle, NOW_MS)).toBe(Gate.Heavy);
+    expect(gateFor(mine, [heavy(1), mine], { ...wide, heavyMaxParallel: 2 }, idle, NOW_MS)).toBe(Gate.Start);
+    expect(gateFor(mine, [heavy(1), mine], { ...wide, heavyMaxParallel: 0 }, idle, NOW_MS)).toBe(Gate.Start);
+    expect(gateFor(me, [heavy(1), me], wide, idle, NOW_MS)).toBe(Gate.Start);
+    // a light run going does not count against the heavy cap
+    expect(gateFor(mine, [settled(1), mine], wide, idle, NOW_MS)).toBe(Gate.Start);
+  });
+
   test("with nothing running, the first in line starts whatever the load", () => {
     expect(gateFor(me, [me], settings, idle, NOW_MS)).toBe(Gate.Start);
     expect(gateFor(me, [me], settings, { load1: 50, cores: 8 }, NOW_MS)).toBe(Gate.Start);

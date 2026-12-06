@@ -8,11 +8,12 @@
  * from agy's shape first; a deny is agy's JSON decision on stdout and an allow prints nothing.
  */
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { agyToolDecision, fromAgy, UNREADABLE_TOOL } from "./agy-hook";
 import { recordHook } from "./agent-hook";
 import { AgentKind } from "./agent-kind";
 import { commandInvocations } from "./check-scope";
+import { suggestCheck } from "./check-suggest";
 import { runnerRefusal } from "./runner-ban";
 import { checkOrchestrator } from "./guard-orchestrator";
 import { isJsonString, type JsonObject, stringField } from "./json";
@@ -25,7 +26,7 @@ import { ciWaitAllowed } from "./watch-scope";
 export type HookInput = { cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
 
 /** `extra` is the root config's `guard` block: more paths to read and more commands to block. `ciWaitAllowed` (given the command's `--pr`) unset means a CI wait is denied. */
-export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; ciWaitAllowed?: (pr?: number) => boolean; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean };
+export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; ciWaitAllowed?: (pr?: number) => boolean; /** The repos the workspace holds, for the check command the guard suggests. */ repos?: readonly string[]; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean };
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS"]);
@@ -179,7 +180,7 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
     const literals = Array.isArray(ti.commands) ? ti.commands.filter(isJsonString) : [];
 
     for (const each of [String(ti.command ?? ""), ...literals]) {
-      const reason = shellReason(each.replace(/\$\{?HOME\}?/g, ctx.home), { ctx, wsPath, expand, foreign });
+      const reason = shellReason(each.replace(/\$\{?HOME\}?/g, ctx.home), { ctx, wsPath, expand, foreign, cwd: expand(cwd) });
 
       if (reason) {
         return reason;
@@ -194,6 +195,8 @@ interface ShellScope {
   wsPath: string;
   expand: (p: string) => string;
   foreign: (abs: string) => boolean;
+  /** The folder the command runs in. */
+  cwd: string;
 }
 
 /**
@@ -211,8 +214,13 @@ const GH_WRITES: [RegExp, string][] = [
 ];
 
 /** Why the shell command `cmd` is blocked, by the branch, admin and deny rules and the paths it names, or undefined. */
-function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope): string | undefined {
+function shellReason(cmd: string, { ctx, wsPath, expand, foreign, cwd }: ShellScope): string | undefined {
   for (const [re, reason] of BASH_RULES) if (re.test(cmd)) return reason;
+
+  // before the runner ban: `bunx nx run app:build` is a compile that belongs in the queue, and the reply says how
+  const unchecked = uncheckedTool(cmd, ctx.extra?.requireCheck ?? [], ctx.extra?.requireCheckScripts ?? []);
+
+  if (unchecked) return uncheckedReason(cmd, unchecked, repoOf(ctx, wsPath, cwd));
 
   const runner = runnerRefusal(cmd);
 
@@ -227,12 +235,6 @@ function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope):
   if (ctx.agent === AgentKind.Agy) for (const [re, reason] of AGY_BASH_RULES) if (re.test(cmd)) return reason;
 
   for (const { pattern, reason } of ctx.extra?.deny ?? []) if (pattern.test(cmd)) return reason;
-  const unchecked = uncheckedTool(cmd, ctx.extra?.requireCheck ?? [], ctx.extra?.requireCheckScripts ?? []);
-
-  if (unchecked) {
-    return `run ${unchecked} through \`overbridge check <repo> -- <the same command>\`, so it queues with every workspace's checks instead of loading the machine beside them (a long-running server goes through \`overbridge app\`)`;
-  }
-
   const other = /--ws[=\s]+(\S+)/.exec(cmd);
 
   if (other && other[1] !== ctx.ws) return `workspace ${ctx.ws} cannot act on workspace ${other[1]}`;
@@ -242,6 +244,23 @@ function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope):
 
     if (foreign(abs)) return `${abs} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
   }
+}
+
+/** The repo a command in `cwd` belongs to: the first folder under the workspace, else the workspace's only repo, else a placeholder. */
+function repoOf(ctx: GuardCtx, wsPath: string, cwd: string): string {
+  const first = relative(wsPath, cwd).split("/")[0];
+
+  if (first && first !== ".." && !first.startsWith(".") && (!ctx.repos || ctx.repos.includes(first))) return first;
+
+  return ctx.repos?.length === 1 ? ctx.repos[0]! : "<repo>";
+}
+
+/** The block message for a compile or test run outside the check queue: the exact `overbridge check` command to run instead. */
+function uncheckedReason(cmd: string, unchecked: string, repo: string): string {
+  const exact = suggestCheck(cmd, unchecked, repo);
+  const instead = exact ? `run exactly: \`${exact}\`` : `run it as \`overbridge check ${repo} -- <the same command>\``;
+
+  return `${unchecked} is a compile or test run, so it goes through the check queue, where it waits behind every workspace's checks instead of loading the machine beside them: ${instead}. Package runners (bunx, npx, pnpm dlx, bun x) are not needed: a check runs package bins by name, and builds go through \`--graph-build\`, one project at a time in dependency order. A long-running server goes through \`overbridge app\``;
 }
 
 /**
@@ -294,6 +313,15 @@ function answer(agent: AgentKind, message: string | undefined): number {
   return 2;
 }
 
+/** The repos `ws` holds; undefined when the state cannot be read. */
+function reposOf(ws: string): string[] | undefined {
+  try {
+    return Object.keys(readState().workspaces[ws]?.repos ?? {});
+  } catch {
+    return undefined;
+  }
+}
+
 /** Prefix of every review environment's name (`reviewWsName`). */
 const REVIEW_WS_PREFIX = "review-";
 
@@ -323,5 +351,5 @@ export function guardReason(input: HookInput, env: Record<string, string | undef
   }
 
   // a config.yml that can't be read throws, and guardMain's catch blocks: the guard fails closed
-  return check(input, { root: root(), ws, home: homedir(), extra: loadRootLayers().guard, agent, review: tryReview(ws), ciWaitAllowed: (pr) => ciWaitAllowed(ws, pr) });
+  return check(input, { root: root(), ws, home: homedir(), extra: loadRootLayers().guard, agent, review: tryReview(ws), repos: reposOf(ws), ciWaitAllowed: (pr) => ciWaitAllowed(ws, pr) });
 }
