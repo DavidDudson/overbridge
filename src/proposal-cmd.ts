@@ -1,0 +1,261 @@
+// `overbridge guard propose|draft|ls|show|apply|reject`: rule changes as proposals. Any workspace may propose; an admin workspace (or the user)
+// drafts the patch; only the user applies or rejects, from a terminal outside an agent, after reading the diff. Over injectable deps.
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import { agentModsRefusal, ancestorNames } from "./mods";
+import { metaDir, realPath } from "./paths";
+import { parseYaml, rootConfigPath, rootLayersFrom } from "./project-config";
+import { createProposal, listProposals, type PatchDeps, plainText, type Proposal, ProposalStatus, tryPatch, writeProposal } from "./proposal";
+import { boundWorkspace, isAdminWorkspace } from "./request-cmd";
+import { ageText } from "./request-view";
+import { OverbridgeError } from "./util";
+
+const USAGE = `usage: overbridge guard propose --why <text> [--patch <file>]
+       overbridge guard draft <id> --patch <file>
+       overbridge guard ls | show <id>
+user only: overbridge guard apply <id> | reject <id>`;
+
+export interface GuardDeps {
+  meta: string;
+  /** The root config.yml. */
+  configFile: string;
+  now: () => number;
+  /** The workspace this process is bound to, if any. */
+  ws?: string;
+  /** Whether that workspace is an admin workspace. */
+  admin: boolean;
+  underAgent: boolean;
+  interactive: boolean;
+  confirm: (question: string) => boolean;
+  readFile: (path: string) => string;
+  patch: PatchDeps;
+}
+
+export interface Reply {
+  code: number;
+  text: string;
+}
+
+const reply = (code: number, ...lines: string[]): Reply => ({ code, text: lines.join("\n") });
+
+const line = (p: Proposal, now: number): string => `${p.id.slice(0, 8)}  ${p.status.padEnd(8)}  ${p.ws}  ${ageText(now - p.createdAt)}  ${plainText(p.why).split("\n")[0]!.slice(0, 80)}`;
+
+type Found = { proposal: Proposal } | { problem: string };
+
+function find(d: GuardDeps, prefix: string | undefined): Found {
+  if (!prefix) return { problem: USAGE };
+  const hits = listProposals(d.meta).filter((p) => p.id.startsWith(prefix));
+
+  if (hits.length === 0) return { problem: `no proposal starts with ${prefix}` };
+
+  return hits.length > 1 ? { problem: `${prefix} matches ${hits.length} proposals: give more of the id` } : { proposal: hits[0]! };
+}
+
+/** The proposal as the user reads it: the agent's words labelled and escaped, then the diff the patch makes. */
+function describe(p: Proposal, shown: string | undefined, now: number): string[] {
+  return [
+    `proposal   ${p.id}`,
+    `from       ${plainText(p.ws)}, ${ageText(now - p.createdAt)} ago`,
+    `status     ${p.status}${p.draftedBy ? `, patch drafted by ${plainText(p.draftedBy)}` : ""}`,
+    "reason (written by the agent, not verified):",
+    ...plainText(p.why).split("\n").map((l) => `  ${l}`),
+    ...(shown === undefined ? ["no patch yet: an admin workspace drafts it with `overbridge guard draft`"] : ["diff of the root config.yml this makes:", ...plainText(shown).split("\n")]),
+  ];
+}
+
+function readPatch(d: GuardDeps, file: string): string {
+  return d.readFile(file);
+}
+
+export async function guardCommand(args: readonly string[], d: GuardDeps): Promise<Reply> {
+  const [sub, ...rest] = args;
+  const now = d.now();
+
+  if (sub === "propose") {
+    const { values } = parseArgs({ args: rest, options: { why: { type: "string" }, patch: { type: "string" } }, strict: true });
+
+    if (!d.ws) return reply(1, "overbridge guard propose: run it from a workspace");
+    const made = createProposal(d.meta, { ws: d.ws, why: values.why ?? "" }, now);
+
+    if (!made.ok) return reply(1, `overbridge guard propose: ${made.reason}`);
+
+    if (values.patch !== undefined) {
+      const drafted = draft(d, made.proposal, readPatch(d, values.patch));
+
+      if (drafted) return reply(1, `proposal ${made.proposal.id} is saved without a patch: ${drafted}`);
+    }
+
+    return reply(0, `proposal ${made.proposal.id}: the user decides with \`overbridge guard apply ${made.proposal.id.slice(0, 8)}\``);
+  }
+
+  if (sub === "draft") {
+    const { values, positionals } = parseArgs({ args: rest, options: { patch: { type: "string" } }, allowPositionals: true, strict: true });
+    const hit = find(d, positionals[0]);
+
+    if ("problem" in hit) return reply(1, hit.problem);
+    const found = hit.proposal;
+
+
+    if (found.status === ProposalStatus.Applied || found.status === ProposalStatus.Rejected) return reply(1, `proposal ${found.id.slice(0, 8)} is already ${found.status}`);
+
+    if (values.patch === undefined) return reply(1, USAGE);
+    const problem = draft(d, found, readPatch(d, values.patch));
+
+    return problem ? reply(1, `overbridge guard draft: ${problem}`) : reply(0, `patch saved on ${found.id.slice(0, 8)}: the user reviews it with \`overbridge guard show\` and applies it`);
+  }
+
+  if (sub === "ls") {
+    const open = listProposals(d.meta).filter((p) => p.status === ProposalStatus.Proposed || p.status === ProposalStatus.Drafted);
+
+    return reply(0, ...(open.length ? open.map((p) => line(p, now)) : ["no open proposals"]));
+  }
+
+  if (sub === "show") {
+    const hit = find(d, rest[0]);
+
+    if ("problem" in hit) return reply(1, hit.problem);
+    const found = hit.proposal;
+
+
+    return reply(0, ...describe(found, shownDiff(d, found), now));
+  }
+
+  if (sub === "apply" || sub === "reject") return decide(sub, rest, d, now);
+
+  return reply(1, USAGE);
+}
+
+/** The diff the stored patch makes now, or the reason it no longer does. */
+function shownDiff(d: GuardDeps, p: Proposal): string | undefined {
+  if (p.patch === undefined) return undefined;
+  const out = tryPatch(d.readFile(d.configFile), p.patch, d.patch);
+
+  return out.ok ? out.diff : `(this patch no longer applies: ${out.reason})`;
+}
+
+/** Save `patch` on `p` after checking it against the current config; the problem, or undefined when saved. */
+function draft(d: GuardDeps, p: Proposal, patch: string): string | undefined {
+  const out = tryPatch(d.readFile(d.configFile), patch, d.patch);
+
+  if (!out.ok) return out.reason;
+  writeProposal(d.meta, { ...p, patch, status: ProposalStatus.Drafted, draftedBy: d.ws ?? "the user" });
+
+  return undefined;
+}
+
+async function decide(sub: "apply" | "reject", rest: readonly string[], d: GuardDeps, now: number): Promise<Reply> {
+  if (d.underAgent || d.admin) return reply(77, `overbridge guard ${sub}: applying and rejecting rule changes is the user's: run it from a terminal outside Claude, in no admin workspace`);
+  const hit = find(d, rest[0]);
+
+  if ("problem" in hit) return reply(1, hit.problem);
+  const found = hit.proposal;
+
+
+  if (found.status === ProposalStatus.Applied || found.status === ProposalStatus.Rejected) return reply(1, `proposal ${found.id.slice(0, 8)} is already ${found.status}`);
+
+  if (!d.interactive) return reply(1, `overbridge guard ${sub}: it needs a terminal to confirm`);
+
+  if (sub === "reject") {
+    if (!d.confirm([...describe(found, shownDiff(d, found), now), "", "Reject this proposal? [y/N] "].join("\n"))) return reply(1, "not confirmed: nothing changed");
+    writeProposal(d.meta, { ...found, status: ProposalStatus.Rejected, decidedAt: now });
+
+    return reply(0, `rejected ${found.id.slice(0, 8)}`);
+  }
+
+  if (found.patch === undefined) return reply(1, "that proposal has no patch yet: an admin workspace drafts it with `overbridge guard draft`");
+  const before = d.readFile(d.configFile);
+  const out = tryPatch(before, found.patch, d.patch);
+
+  if (!out.ok) return reply(1, `overbridge guard apply: ${out.reason}`);
+
+  if (!d.confirm([...describe(found, out.diff, now), "", "Write this change to the root config.yml? [y/N] "].join("\n"))) return reply(1, "not confirmed: nothing changed");
+
+  // the file must still be what the diff was drawn against
+  if (d.readFile(d.configFile) !== before) return reply(1, "overbridge guard apply: the root config.yml changed while you were reading: run apply again");
+  const tmp = `${d.configFile}.${process.pid}.tmp`;
+  writeFileSync(tmp, out.text, { mode: 0o600 });
+  chmodSync(tmp, 0o600);
+  mkdirSync(join(d.meta, "proposals"), { recursive: true, mode: 0o700 });
+  writeFileSync(join(d.meta, "proposals", `${found.id}.before.yml`), before, { mode: 0o600 });
+  renameSync(tmp, d.configFile);
+  writeProposal(d.meta, { ...found, status: ProposalStatus.Applied, decidedAt: now });
+
+  return reply(0, `applied ${found.id.slice(0, 8)}: the previous config.yml is in ${join(d.meta, "proposals", `${found.id}.before.yml`)}`);
+}
+
+/** The real patch tools: `git apply` on a scratch copy, the root config parser, and `git diff --no-index`. */
+export function realPatchDeps(): PatchDeps {
+  const scratch = (fn: (dir: string) => ReturnType<PatchDeps["apply"]>) => {
+    const dir = mkdtempSync(join(tmpdir(), "guard-patch-"));
+
+    try {
+      return fn(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  return {
+    apply: (current, patch) =>
+      scratch((dir) => {
+        writeFileSync(join(dir, "config.yml"), current);
+        writeFileSync(join(dir, "change.patch"), patch.endsWith("\n") ? patch : `${patch}\n`);
+        const run = Bun.spawnSync({ cmd: ["git", "apply", "--unsafe-paths", "--directory", ".", "--whitespace=nowarn", "change.patch"], cwd: dir, stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH ?? "", HOME: dir, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" } });
+
+        return run.exitCode === 0 ? { ok: true, text: readFileSync(join(dir, "config.yml"), "utf8") } : { ok: false, reason: run.stderr.toString().trim().split("\n")[0] ?? "git apply failed" };
+      }),
+    validate: (text) => {
+      rootLayersFrom(parseYaml(text, "config.yml"), "config.yml");
+    },
+    diff: (before, after) => {
+      const dir = mkdtempSync(join(tmpdir(), "guard-diff-"));
+
+      try {
+        writeFileSync(join(dir, "before"), before);
+        writeFileSync(join(dir, "after"), after);
+        const run = Bun.spawnSync({ cmd: ["git", "diff", "--no-index", "--no-color", "--no-ext-diff", "--", "before", "after"], cwd: dir, stdout: "pipe", stderr: "pipe", env: { PATH: process.env.PATH ?? "", HOME: dir, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" } });
+
+        return run.stdout.toString().split("\n").filter((l) => !l.startsWith("diff --git") && !l.startsWith("index ")).join("\n");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  };
+}
+
+export function defaultGuardDeps(): GuardDeps {
+  const ws = boundWorkspace(realPath(process.cwd()));
+
+  const deps: GuardDeps = {
+    meta: metaDir(),
+    configFile: rootConfigPath(),
+    now: Date.now,
+    admin: isAdminWorkspace(ws),
+    underAgent: agentModsRefusal(process.env, ancestorNames()) !== undefined || ancestorNames().includes("agy"),
+    interactive: process.stdin.isTTY === true,
+    confirm: (q) => (prompt(q) ?? "").trim().toLowerCase() === "y",
+    readFile: (p) => readFileSync(p, "utf8"),
+    patch: realPatchDeps(),
+  };
+
+  if (ws !== undefined) deps.ws = ws;
+
+  return deps;
+}
+
+/** `overbridge guard <subcommand>`: prints the text and resolves the exit code. */
+export async function guardSubcommand(args: readonly string[], d: GuardDeps = defaultGuardDeps()): Promise<number> {
+  let out: Reply;
+
+  try {
+    out = await guardCommand(args, d);
+  } catch (e) {
+    throw new OverbridgeError(`overbridge guard: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  if (out.text) (out.code === 0 ? console.log : console.error)(out.text);
+
+  return out.code;
+}

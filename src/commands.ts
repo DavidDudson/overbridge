@@ -26,6 +26,7 @@ import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
+import { adminPrompt, isAdmin } from "./admin";
 import { runCheck, timeoutRefusal } from "./check-queue";
 import { graphBuild, readGraphFile, removeGraphFile } from "./graph-build";
 import { isHeavy } from "./heavy";
@@ -780,7 +781,7 @@ function agentInvocation(ws: string, extra: string[]) {
   if (cwd !== wsDir(ws)) trustFolder(cwd);
   const [only] = repos;
   const spec = repos.length === 1 && only ? loadRepoConfig(worktreePath(ws, only), only).shell : undefined;
-  const args = [...launch.args, ...extra];
+  const args = [...launch.args, ...extra, ...(isAdmin(w) && !isAgy ? ["--append-system-prompt", adminPrompt()] : [])];
   const argv = isAgy ? agyArgs(args) : workspaceClaudeArgs(ws, cwd === wsDir(ws) ? scaffoldPlugins() : workspaceSettingsPath(ws), args);
   const inv = shellInvocation(only ?? "", only ? worktreePath(ws, only) : wsDir(ws), spec, argv, cwd);
   // Code Mode is a Claude Code setting; the launch layers and the shell's env override this default

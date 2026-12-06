@@ -1116,6 +1116,29 @@ the guard blocks the commands, and the store is under the root, outside every wo
 fence against a mistaken or injected agent, not a sandbox against one that sets out to escape it: the user is the one gate
 that holds. The `request` block is root-only: a repo's `overbridge.yml` cannot have one.
 
+### Admin workspace and rule-change proposals
+
+The guard and the other root-only blocks of `config.yml` stay the user's. An agent that keeps hitting the same denial proposes a change
+instead of working around it:
+
+```
+overbridge guard propose --why <reason> [--patch <file>]   # any workspace; the reason is shown to you as the agent's words
+overbridge guard draft <id> --patch <file>                  # attach a unified diff of config.yml (an admin workspace drafts these)
+overbridge guard ls | show <id>
+overbridge guard apply <id> | reject <id>                   # user only: from a terminal outside Claude, in no admin workspace
+```
+
+A patch may change `config.yml` only (no rename, mode, new, deleted or binary change, at most 64 KiB). It is applied to a scratch copy,
+parsed as a root config, and shown as the diff it makes. `apply` prints the reason (escaped, labelled as the agent's) and that diff, asks
+`y/N`, refuses when the file changed while you read, and keeps the old file in `<meta>/proposals/<id>.before.yml`. Proposals live in
+`<meta>/proposals` (0600); at most 20 are open at once.
+
+`overbridge admin start [name] [-r repo]...` opens `admin-<name>`, a workspace for the home directory, nix-home and overbridge's own
+rules. Only the user starts one (it refuses under an agent or from inside a workspace). Its card and tab show `[admin]`; its Claude
+asks before every write, commit, push and PR, runs under a stricter brief (show every write outside its repos, no secrets, no pushes without
+asking) and cannot approve or deny requests or apply a proposal. It is never reaped, swept after a merge, watched or offered for cleanup:
+it ends only when you remove it.
+
 ### Extension keys
 
 A top-level key that starts with `x-`, such as `x-acme`, passes validation in either file. overbridge keeps it as

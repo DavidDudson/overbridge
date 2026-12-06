@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { isAdmin } from "./admin";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { AppStatus, appAvailable, appStatus, appUrl, readRecord } from "./apps";
@@ -903,7 +904,7 @@ export function refreshTop(ws: string, deps: RefreshDeps = {}): TopCache {
  * is never stale).
  */
 export function cleanable(ws: string): boolean {
-  if (isOrchestrationTab(ws) || readState().workspaces[ws]?.review) {
+  if (isOrchestrationTab(ws) || readState().workspaces[ws]?.review || isAdmin(readState().workspaces[ws])) {
     return false;
   }
 

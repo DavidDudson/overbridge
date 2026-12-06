@@ -13,6 +13,7 @@ import { approve, deny, policyCtx, resolveProgram, runNow, type RunDeps, safePat
 import { argvKeyOf, audit, createRequest, Decision, effectiveStatus, findGrant, HOUR_MS, isTerminal, type Limits, listGrants, listRequests, readRequest, type RequestRecord, revokeGrants, Status } from "./request-store";
 import { ageText, describeRequest, shortId } from "./request-view";
 import { agentModsRefusal, ancestorNames } from "./mods";
+import { readState } from "./state";
 import { OverbridgeError } from "./util";
 
 export const USAGE = `usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]
@@ -40,6 +41,8 @@ export interface CmdDeps {
   config: RequestConfig;
   /** Whether an agent runs this process (CLAUDECODE, or a claude ancestor). User commands refuse then. */
   underAgent: boolean;
+  /** The bound workspace is an admin workspace: like an agent, it never decides requests. */
+  admin?: boolean;
   /** A person at a terminal. */
   interactive: boolean;
   confirm: (question: string) => boolean;
@@ -222,7 +225,7 @@ const row = (r: RequestRecord, now: number): string => `${shortId(r.id)}  ${effe
 
 /** The user's side. Refused under an agent, and approval needs a person at a terminal who confirms after reading the whole request. */
 export async function userCommand(sub: string, args: readonly string[], d: CmdDeps): Promise<Reply> {
-  if (d.underAgent) return reply(EXIT_REFUSED, "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude");
+  if (d.underAgent || d.admin) return reply(EXIT_REFUSED, "overbridge request: approving, denying and listing requests are the user's: run this from a terminal outside Claude, in no admin workspace");
   const now = d.now();
 
   if (sub === "ls") {
@@ -273,7 +276,18 @@ export async function userCommand(sub: string, args: readonly string[], d: CmdDe
 }
 
 /** The workspace this process is in: OVERBRIDGE_NAME must agree with the folder, so a name set by hand cannot speak for another workspace. */
-function boundWorkspace(cwd: string): string | undefined {
+/** Whether `ws` is an admin workspace; a state file that cannot be read counts as one, so a doubt refuses. */
+export function isAdminWorkspace(ws: string | undefined): boolean {
+  if (ws === undefined) return false;
+
+  try {
+    return readState().workspaces[ws]?.admin !== undefined;
+  } catch {
+    return true;
+  }
+}
+
+export function boundWorkspace(cwd: string): string | undefined {
   const named = currentWorkspace(cwd);
   const byFolder = workspaceOf(cwd);
 
@@ -295,6 +309,7 @@ export function defaultDeps(): CmdDeps {
     sleep: (ms) => Bun.sleep(ms),
     config: loadRootLayers().request,
     underAgent: agentModsRefusal(process.env, ancestorNames()) !== undefined || ancestorNames().includes("agy"),
+    admin: isAdminWorkspace(boundWorkspace(real(process.cwd()))),
     interactive: process.stdin.isTTY === true,
     confirm: (q) => (prompt(q) ?? "").trim().toLowerCase() === "y",
   };

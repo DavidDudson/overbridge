@@ -354,7 +354,7 @@ export function gatherFacts(target: Target, deps: GatherDeps): WorkspaceFacts {
 /** Every workspace in state that is not an orchestration tab or already being removed, then every orphan folder. */
 export function targets(state: State): Target[] {
   const tracked = Object.entries(state.workspaces)
-    .filter(([ws, w]) => !isOrchestrationTab(ws) && !isRemoving(w))
+    .filter(([ws, w]) => !isOrchestrationTab(ws) && !isRemoving(w) && w.admin === undefined)
     .sort(([a], [b]) => naturalSort(a, b))
     .map(([ws, w]): Target => ({ ws, orphan: false, repos: Object.entries(w.repos).map(([repo, claim]) => ({ repo, wt: worktreePath(ws, repo), claim })) }));
 

@@ -1,4 +1,5 @@
 import { isOrchestrationTab } from "./orchestration";
+import { isAdmin } from "./admin";
 import { CleanupCause } from "./cleanup-log";
 import { beginRemoval, Landing } from "./remove";
 import { isRemoving, RemovalBlock, readState, withState, type WorkspaceState } from "./state";
@@ -72,7 +73,7 @@ export const everyClaimHasPr = (w: WorkspaceState): boolean => {
 /** The workspaces a sweep checks: one claim, with a PR, and none is being removed. */
 export const sweepCandidates = (): string[] =>
   Object.entries(readState().workspaces)
-    .filter(([ws, w]) => !isOrchestrationTab(ws) && !w.review && !isRemoving(w) && singleClaim(w) && everyClaimHasPr(w))
+    .filter(([ws, w]) => !isOrchestrationTab(ws) && !w.review && !isAdmin(w) && !isRemoving(w) && singleClaim(w) && everyClaimHasPr(w))
     .map(([ws]) => ws);
 
 /** Candidates whose cache is old enough for the sweep to refresh. */
