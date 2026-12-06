@@ -188,6 +188,9 @@ export const defaultCheckQueue = (): CheckQueue => ({
 
 export const DEFAULT_PERSONA_DIR = ".overbridge/personas";
 
+/** Subagents the harness runs at once. */
+export const HARNESS_SUBAGENT_CAP = 20;
+
 export interface ReviewConfig {
   /** Reviewer personas to run; unset means auto-select by diff signals. */
   personas?: string[];
@@ -197,6 +200,10 @@ export interface ReviewConfig {
   localDir: string;
   /** Whether `ship-pr` runs `mob-review` on the branch before pushing and opening the PR. Default true. */
   shipPr: boolean;
+  /** Most reviewers a panel starts at once; 0 follows the root `agent-gate`'s `max-running` (or the harness cap of 20 with the gate off). */
+  maxParallel: number;
+  /** Whether each panel and its findings are recorded in the workspace's history (`review stats`, the Stats tab). Default true. */
+  record: boolean;
 }
 
 /** How `overbridge ci wait` reads a PR's checks. */
@@ -258,7 +265,7 @@ export const defaultConfig = (): ProjectConfig => ({
   boardColumns: {},
   apps: [],
   commands: {},
-  review: { exclude: [], localDir: DEFAULT_PERSONA_DIR, shipPr: true },
+  review: { exclude: [], localDir: DEFAULT_PERSONA_DIR, shipPr: true, maxParallel: 0, record: true },
   ci: { gates: [] },
   diff: { generated: [], context: 1, relaxedContext: 3 },
   checkQueue: defaultCheckQueue(),
@@ -277,7 +284,7 @@ const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
 const ICEBOX_KEYS = ["prune", "idle-days"];
 const DIFF_KEYS = ["generated", "context", "relaxed-context"];
 const CI_KEYS = ["gates"];
-const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr"];
+const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr", "max-parallel", "record"];
 const BOARD_KEYS = ["columns"];
 const PM_KEYS = ["name", "project", "url", "tech-debt", "branch", "workspace", "branch-types", "issue-type", "worklist-jql", "worklist-scope", "worklist-project", "worklist-statuses"];
 const APP_KEYS = ["id", "label", "dir", "start", "stop", "prepare", "ports", "ready", "open", "when"];
@@ -797,6 +804,12 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       if (shipPr === undefined || shipPr === null) config.review.shipPr = true;
       else if (!isBoolean(shipPr)) p.add("review.ship-pr", "expected true or false");
       else config.review.shipPr = shipPr;
+      config.review.maxParallel = p.positiveInt(review, "max-parallel", "review", HARNESS_SUBAGENT_CAP) ?? 0;
+      const record = review.record;
+
+      if (record === undefined || record === null) config.review.record = true;
+      else if (!isBoolean(record)) p.add("review.record", "expected true or false");
+      else config.review.record = record;
     }
   }
 

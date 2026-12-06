@@ -338,10 +338,19 @@ The deterministic parts of the panel are commands, so a skill calls them and kee
 - `overbridge review aggregate <dir> [--own|--theirs]` merges the persona JSON in `<dir>`: it drops a `code-review` finding a
   persona already made and anything Copilot said within 3 lines on the same file, drops style nits on someone else's code,
   ranks the rest and prints the coverage table. Output that is not valid JSON is listed as `unparsed`. It also appends a
-  `review` record to the workspace history: each reviewer's findings by severity, before and after these filters.
-- `overbridge review stats [--days n]` reads those records from every workspace and prints each reviewer's runs, skips, hit
-  rate, and findings, and the mean panel size. A reviewer that runs often and rarely finds anything is the one to trim or merge.
-  `overbridge stats export` carries the same records as `review` lines.
+  `review` record to the workspace history (see `review.record`): trigger (`review plan --trigger ship-pr|review-pr|manual`), wall time,
+  status, each reviewer's timing, queue wait, effort (`code-review` is a reviewer with its effort), tokens and cost, and its
+  findings by severity and category, each with an id, file, line, a summary cut to 160 characters and an outcome (never diff or
+  code text). It prints a `summary`: counts, the ranked findings, coverage per reviewer and the exact next steps. `review plan`
+  prints `waves`, the reviewers to start together (`review.max-parallel`, else the `agent-gate`).
+- `overbridge review outcome <dir> --fixed <ids> --skipped <ids> [--confirmed <ids>] [--contradicted <ids>]` records what became of
+  findings (ids from the summary). The newest outcome wins; the sidebar card shows `last review: N findings, M fixed, age`.
+- `overbridge review stats [--days n] [--repo r] [--ws w] [--json]` reads those records from every workspace: runs, total, median
+  and p95 time, findings per run and by severity, fixed and duplicate rates, skips, cost, a ranking by useful findings per minute
+  and per dollar, and reviewers that never find anything or only duplicates. Records from before these fields are backfilled
+  when read (trigger from the Skill calls, queue wait and cost from the subagent records; nothing is rewritten). The Stats tab's
+  Mob review view shows the same with recent runs and findings (`s` sort, `f` repo, `b` workspace, Enter runs). `overbridge history
+  --by reviews` and `stats export` (`review` and `reviewer` lines) carry it too.
 - `overbridge review mark` records the worktree's tree as reviewed, so `review plan` reports `alreadyReviewed` for it.
 - `overbridge skills lint [plugin dir...]` checks the skill files themselves: links and `Step N` references resolve, personas
   have their sections in order, a valid guard and a row in `panel.md`. `just check` runs it.
@@ -830,6 +839,8 @@ out, so move it up if it has to run.
 | `review.personas` | auto | reviewer personas to run; unset selects by diff signals |
 | `review.exclude` | `[]` | personas to skip, applied after selection |
 | `review.local-dir` | `.overbridge/personas` | repo-local personas, relative to the repo root |
+| `review.max-parallel` | agent gate | Most reviewers a panel starts at once (1 to 20). `review plan` splits the panel into waves of this size; unset uses the root `agent-gate`'s `max-running`, or 20 with the gate off |
+| `review.record` | `true` | Records each panel (reviewers, timing, status, findings with their outcomes, no code) in the workspace history for `review stats`, `history --by reviews`, the Stats tab's Mob review view and the export. `false` records nothing |
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` on the committed branch and applies its fixes before it pushes and opens the PR. `false` skips that step |
 | `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). `overbridge ci wait` (where allowed) reports them but does not wait on them |
 | `ide` | `$OVERBRIDGE_IDE`, then `$EDITOR` | `vscode`, `zed`, `webstorm` or `none`; the top panel's editor button opens the workspace folder. Unset or `none`, the button runs `$OVERBRIDGE_IDE` (an ide name or a command) or else `$EDITOR`; set those per user, not in the repo file. GUI editors only, as it is launched detached. The ide also sets the links agents write for file references (see [File links](#file-links)) |

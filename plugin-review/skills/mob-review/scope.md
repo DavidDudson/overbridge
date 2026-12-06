@@ -15,7 +15,7 @@ git fetch origin main --quiet
 One command computes the scope, once, to disk:
 
 ```sh
-overbridge review plan                    # add --base <ref> when the caller named a base
+overbridge review plan --trigger manual   # add --base <ref> when the caller named a base; --trigger ship-pr or review-pr when that skill called you
 ```
 
 `<SCRATCH>` in the other stage files means `scope.dir`. It prints JSON and writes `diff.patch`, `files.txt`, `plan.json` and (with a PR) `copilot.jsonl` to `scope.dir`, which is keyed by branch and sha, so a re-review round never reads a stale patch. Its fields:

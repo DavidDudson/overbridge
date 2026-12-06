@@ -112,7 +112,9 @@
         "personas": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "exclude": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "local-dir": { "type": "string", "minLength": 1 },
-        "ship-pr": { "type": "boolean", "description": "Run mob-review inside ship-pr, on the committed branch before it is pushed and the PR is opened. Default true." }
+        "ship-pr": { "type": "boolean", "description": "Run mob-review inside ship-pr, on the committed branch before it is pushed and the PR is opened. Default true." },
+        "max-parallel": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Most reviewers a panel starts at once. Unset follows the root agent-gate max-running." },
+        "record": { "type": "boolean", "description": "Record each panel and its findings in the workspace history (review stats, the Stats tab). Default true." }
       }
     },
     "ide": {

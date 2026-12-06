@@ -5,7 +5,7 @@ import { getRepo } from "./config";
 import { defaultBranch } from "./git";
 import { currentWorkspace, expandRootDir, metaDir, packageRoot, repoOf } from "./paths";
 import { frontmatter } from "./persona-guard";
-import { loadRepoConfig, loadRootLayers } from "./project-config";
+import { HARNESS_SUBAGENT_CAP, loadRepoConfig, loadRootLayers } from "./project-config";
 import { providerFor } from "./pm/registry";
 import { aggregate, type Aggregate, type AggregateInput, type PlanLike } from "./review-aggregate";
 import { type PersonaFile, type Plan, PanelSource, planReview, type PlanDeps, type PlanInput } from "./review-plan";
@@ -15,13 +15,14 @@ import { worktreeTree } from "./turn-snapshot";
 import { type HistoryStore, historyStore, type ReviewRecord, type ReviewTrigger } from "./history";
 import { type ReviewFilter, statsReport, type WsReview } from "./review-metrics";
 import { PANEL_LOOKBACK_MS, panelsOf } from "./review-enrich";
+import { type OutcomeSets, panelSummary } from "./review-summary";
 import type { PriceTable } from "./prices";
 import { rootPerf } from "./perf-deps";
-import { recordReviewFindings, recordReviewMarked } from "./progress-facts";
+import { recordReviewFindings, recordReviewFixed, recordReviewMarked } from "./progress-facts";
 import { holdFindings, keptFindings, readHeld, toggled, writeHeld } from "./review-held";
 import { dismissReview, postHeld, realGh, reviewTarget, type PostOptions } from "./review-post";
 import { readState, ReviewStatus, withState } from "./state";
-import { findingsToFix, type PlanFacts, reviewRecord } from "./review-stats";
+import { findingsToFix, outcomeRecord, type PlanFacts, reviewRecord, runId } from "./review-stats";
 
 /** The real git, `gh`, disk and persona folders for `overbridge review`. */
 
@@ -148,11 +149,13 @@ export function reviewPlan(base: string | undefined, out: string | undefined, tr
   if (out) input.out = out;
 
   if (trigger) input.trigger = trigger;
+  const gate = loadRootLayers().agentGate;
+  input.parallel = Math.min(HARNESS_SUBAGENT_CAP, config.review.maxParallel || (gate.enabled ? gate.maxRunning : HARNESS_SUBAGENT_CAP));
   const plan = planReview(input, deps);
   const ws = currentWorkspace();
 
   // a plan that finds the tree already reviewed, or nothing to review, ends the run here: record it, apart from the panels that ran
-  if (ws && (plan.alreadyReviewed || plan.empty)) {
+  if (ws && config.review.record && (plan.alreadyReviewed || plan.empty)) {
     appendHistory(ws, reviewRecord(plan, [], plan.own, Date.now(), repo, plan.alreadyReviewed ? "mark-reused" : "skipped"));
   }
 
@@ -184,6 +187,7 @@ export function reviewAggregate(dir: string, own: boolean | undefined): Aggregat
 
   if (plan) input.plan = plan;
   const result = aggregate(input);
+  result.summary = panelSummary(result, { dir, own: input.own, copilotBodies: result.copilotBodies });
   writeFileSync(join(dir, "aggregate.json"), `${JSON.stringify(result)}\n`);
   const ws = currentWorkspace();
 
@@ -198,10 +202,33 @@ export function reviewAggregate(dir: string, own: boolean | undefined): Aggregat
     }
 
     // the report is already written
-    appendHistory(ws, record);
+    if (!top || loadRepoConfig(top).review.record) appendHistory(ws, record);
   }
 
   return result;
+}
+
+/** `review outcome <dir>`: record what became of the panel's findings, named by the ids in `dir/aggregate.json`. */
+export function reviewOutcome(dir: string, sets: OutcomeSets): string {
+  const ws = currentWorkspace();
+
+  if (!ws) fail("review outcome runs in a workspace");
+  const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
+  const plan: PlanFacts | undefined = read("plan.json") ? JSON.parse(read("plan.json")) : undefined;
+  const agg: Aggregate | undefined = read("aggregate.json") ? JSON.parse(read("aggregate.json")) : undefined;
+
+  if (!plan?.startedAt || !agg) fail(`${dir} has no plan.json and aggregate.json from this panel: run review plan and aggregate first`);
+  const known = new Set(agg.findings.map((f) => f.id));
+  const record = outcomeRecord(runId(plan.startedAt, plan.scope?.branch, plan.scope?.head), known, sets, Date.now());
+
+  if (record.outcomes.length === 0) fail("name at least one finding: --fixed, --skipped, --confirmed or --contradicted, each a comma-separated list of ids");
+  historyStore().append(ws, record);
+
+  const fixed = new Set(sets.fixed ?? []).size;
+
+  if (fixed > 0) recordReviewFixed(ws, fixed);
+
+  return `recorded ${record.outcomes.length} outcome(s)`;
 }
 
 /** Every workspace's review records at or after `since`. */

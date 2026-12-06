@@ -39,6 +39,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__review_plan` | `overbridge review plan` | `?base`, `?out`, `?trigger` | workspace |
 | `mcp__overbridge__review_aggregate` | `overbridge review aggregate` | `dir`, `?own`, `?theirs` | workspace |
 | `mcp__overbridge__review_stats` | `overbridge review stats` | `?days`, `?repo`, `?ws` | workspace |
+| `mcp__overbridge__review_outcome` | `overbridge review outcome` | `dir`, `?fixed`, `?skipped`, `?confirmed`, `?contradicted` | workspace |
 | `mcp__overbridge__review_mark` | `overbridge review mark` | none | workspace |
 | `mcp__overbridge__ship_prepare` | `overbridge ship prepare` | none | workspace |
 | `mcp__overbridge__sync_main` | `overbridge sync-main` | `?rebase` | workspace |

@@ -98,10 +98,20 @@ export interface CheckOutcome {
   failAt?: number;
 }
 
+/** `last review: 3 findings, 2 fixed, 4m ago` for the card; empty with no review. */
+export function reviewNote(review: LocalFacts["review"], now: number): string {
+  if (!review) return "";
+  const mins = Math.max(0, Math.round((now - review.at) / 60_000));
+  const age = mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.round(mins / 60)}h` : `${Math.round(mins / 1440)}d`;
+  const fixed = review.fixed === undefined ? "" : `, ${review.fixed} fixed`;
+
+  return `last review: ${review.findings} finding${review.findings === 1 ? "" : "s"}${fixed}, ${age} ago`;
+}
+
 /** What the workspace's own tools recorded: check outcomes by command group, the last mob-review panel, and when its fixes were marked done. */
 export interface LocalFacts {
   checks?: Record<string, CheckOutcome>;
-  review?: { at: number; findings: number };
+  review?: { at: number; findings: number; fixed?: number };
   markedAt?: number;
 }
 

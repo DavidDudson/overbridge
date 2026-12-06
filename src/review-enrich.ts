@@ -1,4 +1,4 @@
-import { foldHistory, type HistoryRecord, type ReviewerTally, type ReviewRecord, type ReviewTrigger, type SubagentRow } from "./history";
+import { type FindingOutcome, foldHistory, type HistoryRecord, type ReviewerTally, type ReviewRecord, type ReviewTrigger, type SubagentRow } from "./history";
 import type { PriceTable } from "./prices";
 import type { WsReview } from "./review-metrics";
 
@@ -118,7 +118,21 @@ export function enrichReview(record: ReviewRecord, all: readonly HistoryRecord[]
   return out;
 }
 
-/** A workspace's review records, each enriched from the workspace's records. */
+/** The record with its findings' outcomes replaced by the newest `review-outcome` for each id. */
+export function applyOutcomes(record: ReviewRecord, all: readonly HistoryRecord[]): ReviewRecord {
+  if (record.run === undefined) return record;
+  const latest = new Map<string, FindingOutcome>();
+
+  for (const r of all.toSorted((a, b) => a.at - b.at)) {
+    if (r.kind === "review-outcome" && r.run === record.run && r.at >= record.at) for (const o of r.outcomes) latest.set(o.id, o.outcome);
+  }
+
+  if (latest.size === 0) return record;
+
+  return { ...record, reviewers: record.reviewers.map((t) => (t.findings ? { ...t, findings: t.findings.map((f) => ({ ...f, outcome: latest.get(f.id) ?? f.outcome })) } : t)) };
+}
+
+/** A workspace's review records, each enriched from the workspace's records and updated with the outcomes recorded since. */
 export function panelsOf(ws: string, records: readonly HistoryRecord[], prices?: PriceTable): WsReview[] {
-  return records.flatMap((r) => (r.kind === "review" ? [{ ws, record: enrichReview(r, records, prices) }] : []));
+  return records.flatMap((r) => (r.kind === "review" ? [{ ws, record: applyOutcomes(enrichReview(r, records, prices), records) }] : []));
 }

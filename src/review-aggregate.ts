@@ -1,5 +1,6 @@
 import type { FindingOutcome, FindingRecord, ReviewerTally, ReviewRunStatus, SeverityCounts } from "./history";
 import { findingId, findingRecord } from "./review-record";
+import type { PanelSummary } from "./review-summary";
 import { isBoolean, isNumber, isRecord, isString, type Json, type JsonObject } from "./util";
 
 /**
@@ -86,6 +87,8 @@ export interface Aggregate {
   copilotBodies: number;
   /** Each reviewer's counts before and after the filters, for the history record. */
   tally: ReviewerTally[];
+  /** The compact structure for the agent (`review-summary.ts`); added by `review aggregate`, not by `aggregate`. */
+  summary?: PanelSummary;
 }
 
 const DEFAULT_PREFIX = "persona-";
