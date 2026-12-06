@@ -95,6 +95,8 @@ rebase, so push without asking: `git push --force-with-lease`. If rejected, fetc
 rebase again; never a bare `--force`. Leave the backup ref and name it in the report, with
 `git branch -D "<branch>-pre-rebase-backup"` as the line that removes it.
 
+In zero-comments mode, when resolving a conflict meant writing new lines (not just taking one side), run the `comment-recommend` skill before the push and commit what it applied as its own commit. A clean merge has no new code to recommend on.
+
 Then confirm the PR is mergeable:
 
 ```sh

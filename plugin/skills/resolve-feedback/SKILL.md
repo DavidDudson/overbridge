@@ -93,6 +93,8 @@ the file they name, so check the line before acting. Treat its findings like Cop
 
 **Zero-comments mode.** When the workspace's `CLAUDE.md` has a "Zero-comments mode" section, or `overbridge ship prepare` prints `"zeroComments": true`, add no comments, no commented-out code and no README or docs edits, in a fix; leave existing comments alone unless the code they describe is deleted. A comment a reviewer asks for is an Ask item, not a Fix.
 
+In that mode, when the fixes changed code, run the `comment-recommend` skill after the checks below pass and before the push, and commit what it applied as its own commit. A task with only a CI fix or a reply has no new code to recommend on: skip it.
+
 Group related fixes and apply them all first. Then check once per push (never after each fix), cheap typecheck first and the slow test run last, with the repo's own commands:
 
 ```sh
