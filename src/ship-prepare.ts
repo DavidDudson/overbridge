@@ -26,6 +26,8 @@ export interface PreparedShip {
   pr: { number: number; url: string; isDraft: boolean; baseRefName: string; author?: { login: string } } | null;
   /** `review.ship-pr`: whether the panel runs before the push. */
   reviewShipPr: boolean;
+  /** Zero-comments mode is on for this workspace: add no comments and make no README or docs edits (the workspace's own setting, else the repo's `agent.zero-comments`). */
+  zeroComments: boolean;
   /** overbridge will watch the open PR, so the skill run ends once it is open: root `watch.enabled`, one claimed branch, no stack, and a PR that is yours or not opened yet. */
   watch: boolean;
   /** Reads that failed (git, gh), so a blank field is not mistaken for a real answer. Empty when every read worked. */
@@ -43,6 +45,7 @@ export interface PrepareDeps {
   itemTitle: (id: string) => string | undefined;
   itemLink: (id: string) => string;
   reviewShipPr: boolean;
+  zeroComments: boolean;
   /** Root `watch.enabled`. */
   watch: boolean;
   /** The workspace claims exactly one branch: the only shape the watch takes. */
@@ -130,6 +133,7 @@ export function prepareShip(deps: PrepareDeps): PreparedShip {
     dirty: git("status", "--porcelain") !== "",
     pr,
     reviewShipPr: deps.reviewShipPr,
+    zeroComments: deps.zeroComments,
     // the @prs list the watch reads holds only your own PRs
     watch: deps.watch && deps.singleClaim && stack === null && (pr === null || pr.author?.login === deps.viewer()),
     errors,

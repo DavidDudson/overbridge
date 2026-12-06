@@ -21,6 +21,7 @@ import { freshUsage, readUsage } from "./usage-file";
 import { bold, boxBottom, boxRow, boxTop, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, inverse, LEAVE_SCREEN } from "./term";
 import { CHECKS_POLL_MS, createChecksController } from "./checks-run";
 import { ChecksMode } from "./checks";
+import { COMMAND_KINDS, criteriaOf, filterCommands, filterNote, initialFilter, nextKind, nextThreshold } from "./call-filter";
 
 export { rankedRepos, WINDOWS };
 
@@ -175,6 +176,8 @@ export const checksModeOf = (view: View): ChecksMode | undefined => CHECKS_MODES
 /** `overbridge perf`: the @perf tab's pane (shown as Stats). */
 export async function perfPane() {
   let windowAt = 1;
+  /** Until `w` is pressed in a check or call view, each of them keeps its own window (an hour for calls, a day for check runs). */
+  let windowPicked = false;
   let selected = 0;
   let offset = 0;
   let scroll = 0;
@@ -182,6 +185,7 @@ export async function perfPane() {
   let view: View = "dashboard";
   let source: CommandSource = "all";
   let sort: CommandSort = "time";
+  let commandFilter = initialFilter();
   let denialSort: DenialSort = "count";
   let reviewMode: "reviewers" | "runs" = "reviewers";
   let reviewSort: ReviewSort = "useful/min";
@@ -209,7 +213,7 @@ export async function perfPane() {
 
     if (view === "mob review") return reviewMode === "runs" ? { kind: "review runs", rows: runList(window().reviews, reviewFilter()) } : { kind: "reviewers", rows: reviewerList(window().reviews, reviewFilter(), reviewSort) };
 
-    if (view === "commands") return { kind: "commands", rows: listCommands(window().commands, source, sort) };
+    if (view === "commands") return { kind: "commands", rows: filterCommands(listCommands(window().commands, source, sort), criteriaOf(commandFilter)) };
 
     return grouping === "repo" ? { kind: grouping, rows: rankedRepos(window().repos) } : { kind: grouping, rows: ranked(window().workspaces) };
   };
@@ -284,7 +288,7 @@ export async function perfPane() {
       return;
     }
 
-    const screen = list.kind === "commands" ? renderCommands(list.rows, selected, offset, height, width, label, source, sort, notice) : list.kind === "repo" ? renderRepos(list.rows, selected, offset, height, width, label, notice) : renderPerf(list.rows, selected, offset, height, width, label, notice);
+    const screen = list.kind === "commands" ? renderCommands(list.rows, selected, offset, height, width, label, source, sort, notice, { note: filterNote(commandFilter), total: listCommands(window().commands, source, sort).length }) : list.kind === "repo" ? renderRepos(list.rows, selected, offset, height, width, label, notice) : renderPerf(list.rows, selected, offset, height, width, label, notice);
     painter.paint(frame(screen, height, width));
   };
 
@@ -341,8 +345,17 @@ export async function perfPane() {
         view = nextView(view);
         const mode = checksModeOf(view);
 
-        if (mode !== undefined) checks.show(mode);
+        if (mode !== undefined) {
+          if (windowPicked) checks.setWindow(WINDOWS[windowAt]!.label, WINDOWS[windowAt]!.ms);
+          checks.show(mode);
+        }
+
         reset();
+      } else if (input.key === "w" && checksModeOf(view) !== undefined && checksModeOf(view) !== ChecksMode.Queue) {
+        windowAt = (windowAt + 1) % WINDOWS.length;
+        windowPicked = true;
+        checks.setWindow(WINDOWS[windowAt]!.label, WINDOWS[windowAt]!.ms);
+        list = rows();
       } else if (checksModeOf(view) !== undefined) checks.key(input.key);
       else if (view === "dashboard" && (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom)) {
         // Bottom overshoots on purpose: the draw clamps the scroll to the last line
@@ -350,6 +363,12 @@ export async function perfPane() {
       } else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) selected = moveSelection(action, selected, list.rows.length);
       else if (action === Action.Source && view === "commands") {
         source = nextOf(COMMAND_SOURCES, source);
+        reset();
+      } else if (view === "commands" && (action === Action.Filter || input.key === "t")) {
+        const next = action === Action.Filter ? nextKind(commandFilter, COMMAND_KINDS) : nextThreshold(commandFilter);
+
+        notice = next === commandFilter ? "t sets the threshold of the slow filter" : "";
+        commandFilter = next;
         reset();
       } else if (action === Action.Sort && view === "commands") {
         sort = nextOf(COMMAND_SORTS, sort);

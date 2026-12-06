@@ -114,7 +114,11 @@ refreshes the @prs list and fires a trigger for each watched PR where:
 
 Only agents that stop after the watch first runs are watched, so turning it on leaves existing workspaces alone. A
 trigger sends the agent a task: `/resolve-feedback` for review feedback, `/merge-main` for a conflict, or a request to
-fix the failing checks. A running agent gets it typed into its pane, and an agent that is busy or waiting on you
+fix the failing checks. When the server holds a PR context bundle of the head that fired (`overbridge pr context`), the task
+ends with a one-line digest of it: unresolved thread ids with path:line (a bot's first sentence only, never a human's words),
+failing check names (never log text, which is the contributor's own output), the conflicted files, the bundle's age and its
+path, capped at 1,800 characters. With no bundle, one of an older head, or one read before the PR last changed, the plain task
+is sent. A running agent gets it typed into its pane, and an agent that is busy or waiting on you
 finishes first. A removed workspace is recreated under the same name on the PR's branch, and Claude starts with
 `--continue`, so it has the earlier conversation. A delivery that fails, such as a branch another workspace holds, is retried after 30 minutes. A PR that leaves the
 list, merged or closed, stops being watched. A PR the list never shows, such as one you didn't open, cannot fire. `overbridge watch rm` keeps the PR from being
@@ -510,6 +514,23 @@ leaves the call to agy's own permission check. agy reads `{}` as a deny with an 
 Not there yet for agy: the context gauge and usage limits (both read Claude's statusline), and the orchestrator
 hearing when an agy workspace finishes.
 
+### Zero-comments mode
+
+A workspace can run in zero-comments mode: its agent adds no code comments (no `//`, `#`, block, `<!-- -->` or doc comments, no
+commented-out code) and makes no README or docs edits while it works. Existing comments stay unless the code they describe is
+deleted, and generated files and licence headers are exempt. The diff the agent produces then has no comment noise for a
+reviewer or the mob-review panel.
+
+Switch it on in any of three places; the narrowest wins:
+
+- `overbridge start ... --zero-comments` (or `--no-zero-comments` to turn a repo's mode off) sets it for the new workspace, stored in
+  its state. A flag on a workspace that already exists changes nothing.
+- `agent.zero-comments: true` in a repo's `overbridge.yml`.
+- `defaults.agent.zero-comments: true` in the root `config.yml`, for every repo (`owners.<owner>` and `repos.<name>` work too).
+
+A workspace holding several repos is in the mode when its own setting says so, else when any of its repos is. While the mode is
+on, the generated `CLAUDE.md` (and agy's `AGENTS.md`) has a "Zero-comments mode" section, `overbridge ship prepare` prints
+`"zeroComments": true`, and the `ship-pr`, `loop-item`, `update-library` and `resolve-feedback` skills follow it.
 ## Install
 
 overbridge runs on [Bun](https://bun.sh) 1.3 or later and needs `git`, `gh`, and `tmux` on PATH.
@@ -807,8 +828,8 @@ running checks first, then the waiting ones in the order they will start. The St
 count and one icon per check: 󰓦 running, then 󰔟 waiting.
 `j`/`k` select a check, `K`/`J` move a waiting one up or down, `T` moves it to the top
 and `B` to the bottom. `d` then `y` kills the selected check, running or waiting: its `overbridge check` exits
-with 143 and the run is recorded as killed. Each row shows `est`, the median of the last 20 runs of exactly that command in the repo, and `eta`: when a waiting check should start, or how long a running one has left. The bottom border shows when the queue should be clear. A waiting `overbridge check` prints its estimated start and run time too. A command that has never finished in the repo has no estimate (`?`), and nothing that waits behind it gets a start, clear or done time. Run times live in `.overbridge/check-estimates.json`, built from the last week of history the first time the view opens. The next views are check runs, then bash calls, repl calls and tool calls (the last hour's Claude Bash calls, REPL calls, or every tool call, newest first, with result, time and class; a Bash call shows its program and task; history never keeps a command, code or description, so any other tool shows its name). Check runs lists the checks that finished in the last 24 hours, newest
-first, with each one's result, queue wait and run time, and the totals in the bottom border. A move is saved in `.overbridge/check-queue/order.state` and lasts until the check leaves the
+with 143 and the run is recorded as killed. Each row shows `est`, the median of the last 20 runs of exactly that command in the repo, and `eta`: when a waiting check should start, or how long a running one has left. The bottom border shows when the queue should be clear. A waiting `overbridge check` prints its estimated start and run time too. A command that has never finished in the repo has no estimate (`?`), and nothing that waits behind it gets a start, clear or done time. Run times live in `.overbridge/check-estimates.json`, built from the last week of history the first time the view opens. The next views are check runs, then bash calls, repl calls and tool calls (Claude Bash calls, REPL calls, or every tool call, newest first, with result, time and class; a Bash call shows its program and task; history never keeps a command, code or description, so any other tool shows its name). Check runs lists the checks that finished, newest
+first, with each one's result, queue wait and run time, and the totals in the bottom border. These four views look back an hour (calls) or 24 hours (check runs) until `w` picks a window (1h, 24h, 7d, all), shared with the rest of the tab (at most the newest 500 are read). `/` filters them to the problem rows, one at a time: slow (over a threshold), failed (a failed or denied call; any outcome but a pass for a check run), retried (the next call of the turn has the same pattern; the next run of the same command) and, for calls, large output (stdout plus stderr in characters). `t` steps the threshold of the slow filter (10s, 30s, 1m, 5m) or the large one (10k, 50k, 200k); the title shows the window, the filter and how many of the rows it keeps. The commands view takes `/` and `t` too (slow = its worst run, failed = any failure). A move is saved in `.overbridge/check-queue/order.state` and lasts until the check leaves the
 queue. A running check never moves. A low class can wait behind a stream of higher ones until `wait-seconds` runs
 out, so move it up if it has to run.
 
@@ -857,6 +878,7 @@ out, so move it up if it has to run.
 | `review.max-parallel` | agent gate | Most reviewers a panel starts at once (1 to 20). `review plan` splits the panel into waves of this size; unset uses the root `agent-gate`'s `max-running`, or 20 with the gate off |
 | `review.record` | `true` | Records each panel (reviewers, timing, status, findings with their outcomes, no code) in the workspace history for `review stats`, `history --by reviews`, the Stats tab's Mob review view and the export. `false` records nothing |
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` on the committed branch and applies its fixes before it pushes and opens the PR. `false` skips that step |
+| `agent.zero-comments` | `false` | zero-comments mode: agents add no comments and make no README or docs edits; `start --zero-comments` overrides it per workspace. See [Zero-comments mode](#zero-comments-mode) |
 | `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). `overbridge ci wait` (where allowed) reports them but does not wait on them |
 | `ide` | `$OVERBRIDGE_IDE`, then `$EDITOR` | `vscode`, `zed`, `webstorm` or `none`; the top panel's editor button opens the workspace folder. Unset or `none`, the button runs `$OVERBRIDGE_IDE` (an ide name or a command) or else `$EDITOR`; set those per user, not in the repo file. GUI editors only, as it is launched detached. The ide also sets the links agents write for file references (see [File links](#file-links)) |
 | `ide.link` | per ide | the editor link for a file reference, with `{path}` (absolute), `{line}`, `{relpath}`, `{owner}`, `{repo}` and `{sha}`; it needs `{path}` or `{relpath}`. Defaults: `zed://file{path}:{line}`, `vscode://file{path}:{line}`, `webstorm://open?file={path}&line={line}`, none for `none`. `{path}` already starts with `/` |
@@ -1265,14 +1287,14 @@ then cut to the newest half). Two things write it:
 
 Four more events are recorded: `PreCompact` (with its trigger), `SessionStart` with source `compact`, and `SubagentStart`/`SubagentStop`; on a subagent's stop the hook reads the subagent's own transcript for a `subagent` record of its token counts. The transcript's compaction boundary lines give the context size before and after each compaction.
 
-`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates`, `--idle`, `--json`) folds that into time totals: turn time split into model,
+`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates|calls`, `--tool`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`) folds that into time totals: turn time split into model,
 tool time, time **blocked on the user** and **idle** time, and the checks by group. Blocked is the agent unable to go on: a
 permission or elicitation prompt (`permission`, from the prompt to the tool running) or an `AskUserQuestion`/`ExitPlanMode` call
 (`question`, the whole call). Idle is the turn having ended with nothing running until someone sends more (Stop to the next prompt);
 a gap over 30 minutes is `away`, not idle. `--json` keeps `userMs` (= `idleMs`) and `permissionMs` for older readers, and adds `blockedMs`,
 `questionMs`, `idleMs`, tool calls per turn (`toolCalls`, `maxCallsPerTurn`, `toolFailures`), `interrupted` turns and `tokens`
 (input, output, cache write and read, hit rate = cache read / all input, context mean and peak). Each workspace's text summary adds a
-`tokens` and a `context` line, and the Stats (`@perf`) dashboard a Tokens section; its sessions table shows `block` and `idle`. Shares are exact, to one decimal (`12.4%`). `--by repo` totals the check runs of every workspace per repo.
+`tokens` and a `context` line, and the Stats (`@perf`) dashboard a Tokens section; its sessions table shows `block` and `idle`. Shares are exact, to one decimal (`12.4%`). `--by repo` totals the check runs of every workspace per repo. `--by calls` lists the calls themselves (`--tool bash|repl|all`, newest first, at most 200 in text), and the filters keep the problem ones, combined: `--slower-than 1m`, `--larger-than 50k` (output characters), `--failed`, `--retried`; `--by commands` takes `--slower-than` and `--failed`. They are the same rows the Stats tab filters.
 Cost in USD comes from the root `config.yml`'s `prices` (`prices: {<model or model prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}`, USD per million tokens; only `input` and `output` are required). A turn is priced only when every kind of token it used has a price: with no price the cost is absent (`n/a`), never $0. History and `@perf` show cost per workspace, turn and session, and per PR. Other stats: compactions (count, auto/manual, context before and after, turns between), subagents (count, time, tokens, cost by type: the fan-out cost), tokens and cost per skill (a turn's tokens are split between the skills it ran; `--by skills` lists the top), and per PR the time to green CI (open, first green, merge; read from the PR batch the server already fetches, so no extra `gh` load), review wait (ready, first review, approval), rework (turns, check reruns after a failure, commits after the PR opened) and cost, plus the cycle time per work item (workspace created, first commit, PR opened, merged). `--by prs` lists the PRs. `--by queue` shows check-queue pressure by hour of day: runs, queue depth, waits, and how much of the wait was the `check-queue.max-parallel` cap against the CPU/load gate. `--idle` lists claims with no turn in `perf.idle-days` days (root `config.yml`, `perf: {idle-days: 7}`, default 7): icebox candidates (`z` in the sidebar, `overbridge icebox`). The `@perf` dashboard shows each of these as a section.
 **Tool denials.** Every refused tool call is a `denial` record in the workspace's history: when overbridge's guard blocks a call (written by the guard itself), and when Claude's `PostToolUseFailure` hook reports one the permission classifier, a permission rule or you refused (`source` is `guard`, `classifier`, `permission` or `user`; Claude's wording is matched best effort, so a refusal it words differently is counted as an ordinary failure). A record has the time, the tool, a stable `rule` id (`guard:<first words of the reason>`, or `<source>:<tool>` for the others), the reason with its paths, hashes and numbers collapsed, and for Bash the command class. It never keeps the prompt or the command, and for the three sources that are not the guard the reason is fixed wording rather than Claude's text. The Stats tab's **denials** view lists one row per case (source and rule) with its count, workspaces hit and last seen; `s` orders by count, last seen or workspaces hit, `w` cycles the window, and the selected row's reason, tools and workspaces show below it. The dashboard lists the top cases, `overbridge history --by denials` prints the table (a workspace's own summary has `denied` lines too), and `overbridge stats export` writes a `denial` line per case (see [docs/stats-export.md](docs/stats-export.md)). Compare a window before and after a guard change to see whether it cut denials.
 

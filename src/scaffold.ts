@@ -10,6 +10,7 @@ import { type IdeConfig, ideFromEnv } from "./ide";
 import { defaultAgentGate, loadRepoConfig, loadRootLayers, resolveConfig, rootConfigPath, rootMcpServers } from "./project-config";
 import { ADMIN_ASK, isAdmin } from "./admin";
 import { agentOf, getWorkspace, readState } from "./state";
+import { zeroCommentsForRepos, zeroCommentsSection } from "./zero-comments";
 import { AgentKind } from "./agent-kind";
 import { scaffoldAgy } from "./agy";
 import { errorMessage, log, shellQuote } from "./util";
@@ -55,10 +56,30 @@ export function scaffold(ws: string) {
   mkdirSync(dirname(workspaceSettingsPath(ws)), { recursive: true });
   writeFileSync(workspaceSettingsPath(ws), settings);
   excludePlans(ws);
-  const brief = claudeMd(ws, dir, devShellSection(ws) + fileLinkSection(workspaceIde(ws)));
+  const brief = claudeMd(ws, dir, devShellSection(ws) + fileLinkSection(workspaceIde(ws)) + zeroCommentsSection(workspaceZeroComments(ws)));
   writeFileSync(join(dir, "CLAUDE.md"), brief);
 
   if (agentOf(readState().workspaces[ws]) === AgentKind.Agy) scaffoldAgy(ws, brief);
+}
+
+/** Whether workspace `ws` is in zero-comments mode: its own setting, else any of its repos' `agent.zero-comments`. A repo whose config does not load counts as off: the generated files must never block a launch. */
+export function workspaceZeroComments(ws: string): boolean {
+  const w = getWorkspace(readState(), ws);
+
+  if (w.zeroComments !== undefined) return w.zeroComments;
+
+  return zeroCommentsForRepos(
+    w,
+    Object.keys(w.repos).map((repo) => {
+      try {
+        return loadRepoConfig(worktreePath(ws, repo), repo).agent.zeroComments;
+      } catch (e) {
+        log(`${repo}: cannot read overbridge.yml for agent.zero-comments (${errorMessage(e)}); zero-comments mode is off for it`);
+
+        return false;
+      }
+    }),
+  );
 }
 
 /** The copy of workspace `ws`'s settings kept in the meta dir, for a Claude whose cwd is a repo folder. */
