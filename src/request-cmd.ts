@@ -5,12 +5,12 @@
 import { parseArgs } from "node:util";
 import { resolve } from "node:path";
 import { homedir } from "node:os";
-import { currentWorkspace, metaDir, realPath, root } from "./paths";
+import { currentWorkspace, metaDir, realPath, root, workspaceOf } from "./paths";
 import { loadRootLayers, type RequestConfig } from "./project-config";
-import { classify, WHY_MAX } from "./request-policy";
+import { classify, refuse, WHY_MAX, within } from "./request-policy";
 import { readOrigin } from "./request-origin";
 import { approve, deny, policyCtx, resolveProgram, runNow, type RunDeps, safePath } from "./request-run";
-import { argvKeyOf, audit, createRequest, Decision, effectiveStatus, findGrant, isTerminal, type Limits, listGrants, listRequests, readRequest, type RequestRecord, revokeGrants, Status } from "./request-store";
+import { argvKeyOf, audit, createRequest, Decision, effectiveStatus, findGrant, HOUR_MS, isTerminal, type Limits, listGrants, listRequests, readRequest, type RequestRecord, revokeGrants, Status } from "./request-store";
 import { ageText, describeRequest, shortId } from "./request-view";
 import { agentModsRefusal, ancestorNames } from "./mods";
 import { OverbridgeError } from "./util";
@@ -18,7 +18,7 @@ import { OverbridgeError } from "./util";
 export const USAGE = `usage: overbridge request --why <text> [--cwd <dir>] [--timeout <s>] [--wait <s> | --no-wait] -- <program> [args...]
        overbridge request status|wait <id> [--wait <s>]`;
 
-const USER_USAGE = `user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace> [id]`;
+const USER_USAGE = `user commands: overbridge request ls [--all] | show <id> | approve <id> [--workspace] | deny <id> | grants | revoke <workspace>`;
 
 /** Exit codes an agent can branch on, besides the command's own. */
 export const EXIT_PENDING = 75;
@@ -53,7 +53,7 @@ export interface Reply {
 
 const reply = (code: number, ...lines: string[]): Reply => ({ code, text: lines.join("\n") });
 
-export const limitsOf = (c: RequestConfig): Limits => ({ maxPending: c.maxPending, expiryMs: c.expirySeconds * 1000, maxPerHour: c.maxPerHour, grantMs: c.grantHours * 3_600_000 });
+export const limitsOf = (c: RequestConfig): Limits => ({ maxPending: c.maxPending, expiryMs: c.expirySeconds * 1000, maxPerHour: c.maxPerHour, grantMs: c.grantHours * HOUR_MS });
 
 export const runDeps = (d: CmdDeps): RunDeps => ({ root: d.root, meta: d.meta, home: d.home, env: d.env, real: d.real, now: d.now, passEnv: d.config.env, outputBytes: d.config.outputBytes, limits: limitsOf(d.config), exec: d.exec });
 
@@ -104,11 +104,11 @@ export function parseSubmit(args: readonly string[]): Submit {
     return n;
   };
 
-  const submit: Submit = { argv, why, timeoutSeconds: whole("timeout", values.timeout, 1), waitSeconds: values["no-wait"] ? 0 : whole("wait", values.wait, 0) };
+  const parsed: Submit = { argv, why, timeoutSeconds: whole("timeout", values.timeout, 1), waitSeconds: values["no-wait"] ? 0 : whole("wait", values.wait, 0) };
 
-  if (values.cwd !== undefined) submit.cwd = values.cwd;
+  if (values.cwd !== undefined) parsed.cwd = values.cwd;
 
-  return submit;
+  return parsed;
 }
 
 /** What an agent sees for a request in `rec`'s state: its output and the command's own exit code when it ran. */
@@ -161,12 +161,12 @@ export async function submit(s: Submit, d: CmdDeps): Promise<Reply> {
   const wsDir = d.real(resolve(d.root, ws));
   const cwd = d.real(resolve(d.cwd, s.cwd ?? "."));
 
-  if (cwd !== wsDir && !cwd.startsWith(wsDir + "/")) return reply(EXIT_REFUSED, `overbridge request: ${cwd} is not inside workspace ${ws}`);
+  if (!within(cwd, wsDir)) return reply(EXIT_REFUSED, `overbridge request: ${cwd} is not inside workspace ${ws}`);
   const limits = limitsOf(d.config);
   const timeoutMs = Math.min(s.timeoutSeconds ?? d.config.timeoutSeconds, d.config.timeoutSeconds) * 1000;
   const program = resolveProgram(s.argv[0] ?? "", safePath(d.env.PATH, d.root), d.real);
   const base = { ws, cwd } as const;
-  const verdict = program ? classify(s.argv, policyCtx(base, runDeps(d), program)) : ({ kind: "deny", reason: `${s.argv[0]} is not an executable on a safe PATH` } as const);
+  const verdict = program ? classify(s.argv, policyCtx(base, runDeps(d), program)) : refuse(`${s.argv[0]} is not an executable on a safe PATH`);
 
   if (verdict.kind === "deny") {
     audit(d.meta, "rejected", { id: "-", ws, argvKey: argvKeyOf(s.argv), argv: s.argv.slice(0, 1) }, d.now(), { reason: verdict.reason });
@@ -179,7 +179,7 @@ export async function submit(s: Submit, d: CmdDeps): Promise<Reply> {
 
   const made = createRequest(d.meta, { argv: s.argv, cwd, ws, session: origin?.session, turn: origin?.turn, why: s.why, tainted: taint.length > 0, taint, timeoutMs, manual: verdict.kind === "manual" }, limits, d.now());
 
-  if (!made.ok) return reply(EXIT_PENDING, `overbridge request: ${made.reason}`);
+  if (!made.ok) return reply(EXIT_REFUSED, `overbridge request: ${made.reason}`);
   let rec = made.record;
 
   if (verdict.kind === "manual") return outcomeReply(rec, d.now());
@@ -256,7 +256,7 @@ export async function userCommand(sub: string, args: readonly string[], d: CmdDe
 
   if (sub === "show") return reply(0, ...text);
 
-  if (!d.interactive) return reply(1, "overbridge request: approving and denying need a terminal: run it in one, or use the @requests tab");
+  if (!d.interactive) return reply(1, "overbridge request: approving and denying need a terminal: run it in a terminal");
   const scope = flags.includes("--workspace") ? Decision.Workspace : Decision.Once;
 
   if (!d.confirm([...text, "", sub === "approve" ? `Run this exactly as shown${scope === Decision.Workspace ? ", and again for this workspace while no outside text is in play" : ""}? [y/N] `: "Deny this request? [y/N] "].join("\n"))) return reply(1, "not confirmed: nothing changed");
@@ -272,6 +272,14 @@ export async function userCommand(sub: string, args: readonly string[], d: CmdDe
   return out.ok ? outcomeReply(out.record, d.now()) : reply(1, `overbridge request: ${out.reason}`);
 }
 
+/** The workspace this process is in: OVERBRIDGE_NAME must agree with the folder, so a name set by hand cannot speak for another workspace. */
+function boundWorkspace(cwd: string): string | undefined {
+  const named = currentWorkspace(cwd);
+  const byFolder = workspaceOf(cwd);
+
+  return named !== undefined && byFolder !== undefined && named !== byFolder ? undefined : named;
+}
+
 export function defaultDeps(): CmdDeps {
   const real = realPath;
 
@@ -281,7 +289,7 @@ export function defaultDeps(): CmdDeps {
     home: homedir(),
     env: process.env,
     cwd: real(process.cwd()),
-    ws: currentWorkspace(),
+    ws: boundWorkspace(real(process.cwd())),
     real,
     now: Date.now,
     sleep: (ms) => Bun.sleep(ms),
@@ -297,7 +305,9 @@ export async function requestCommand(args: readonly string[], d: CmdDeps = defau
   const [first, ...rest] = args;
   let out: Reply;
 
-  if (first === "status" || first === "wait") {
+  if (!d.config.enabled && first !== undefined && first !== "help" && first !== "--help") {
+    out = reply(EXIT_REFUSED, "overbridge request: requests are turned off (request.enabled is false in the root config.yml)");
+  } else if (first === "status" || first === "wait") {
     const { values, positionals } = parseArgs({ args: rest, options: { wait: { type: "string" } }, allowPositionals: true, strict: true });
     const seconds = values.wait === undefined ? DEFAULT_WAIT_SECONDS : Number(values.wait);
 

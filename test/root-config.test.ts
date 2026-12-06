@@ -172,7 +172,11 @@ describe("loadRootLayers", () => {
   test("request defaults, overrides, and an allow entry that can never be requested", () => {
     expect(loadRootLayers().request).toEqual(defaultRequestConfig());
     writeRoot("request:\n  allow:\n    - [nh, os, test, .]\n  env: [SSH_AUTH_SOCK]\n  max-pending: 5\n  expiry-seconds: 300\n  timeout-seconds: 60\n  max-per-hour: 10\n  output-bytes: 1000\n  grant-hours: 1\n");
-    expect(loadRootLayers().request).toEqual({ allow: [["nh", "os", "test", "."]], env: ["SSH_AUTH_SOCK"], maxPending: 5, expirySeconds: 300, timeoutSeconds: 60, maxPerHour: 10, outputBytes: 1000, grantHours: 1 });
+    expect(loadRootLayers().request).toEqual({ enabled: true, allow: [["nh", "os", "test", "."]], env: ["SSH_AUTH_SOCK"], maxPending: 5, expirySeconds: 300, timeoutSeconds: 60, maxPerHour: 10, outputBytes: 1000, grantHours: 1 });
+    writeRoot("request:\n  enabled: false\n");
+    expect(loadRootLayers().request.enabled).toBe(false);
+    writeRoot("request:\n  enabled: maybe\n");
+    expect(thrown(() => loadRootLayers())).toContain("request.enabled");
     writeRoot("request:\n  allow:\n    - [bash, -c, id]\n");
     expect(thrown(() => loadRootLayers())).toContain("request.allow[0]: can never be requested");
     writeRoot("request:\n  allow:\n    - [sudo, nh]\n");

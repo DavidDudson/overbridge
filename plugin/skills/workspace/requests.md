@@ -1,6 +1,6 @@
 # Asking the user to run a command
 
-When the guard blocks a command you need (or you have no way to do it), do not look for a way around it. Ask:
+When a command you need is blocked and there is no other way to do the work, do not look for a way around it. Ask:
 
 ```sh
 overbridge request --why "<what it is for, and why you cannot do it yourself>" -- <program> <args...>

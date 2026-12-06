@@ -886,6 +886,7 @@ watch:                # watching finished workspaces' PRs (see How a workspace f
   nudge-max: 3                 # sends of one need-set before the PR is flagged in @prs instead
   nudge-thaw: false            # thaw an iceboxed workspace whose PR has needs
 request:              # what an agent may ask you to run (see Requests)
+  enabled: true                # false refuses every `overbridge request` command
   allow:                       # exact argv lists that run with no click, on a turn with no outside text
     - [nh, os, test, .]
   env: [SSH_AUTH_SOCK]         # variables let through the scrubbed environment of a request
@@ -1052,7 +1053,7 @@ overbridge request wait <id>                                                    
 ```
 
 The agent's exit status is the command's own, or 75 (still pending), 76 (expired), 77 (refused or denied). You answer in a
-terminal outside Claude, or from the `@requests` tab:
+terminal outside Claude:
 
 ```sh
 overbridge request ls [--all]                 # pending requests
@@ -1068,9 +1069,9 @@ file no longer matches its digest is not read.
 
 **What runs.** The argv, with no shell, so `$(...)`, `;`, `|` and quotes are plain text. The environment holds a few
 identity variables (`HOME`, `USER`, `LANG`, `TZ`), a `PATH` without workspace folders, `TMPDIR` set to the workspace's scratch folder,
-what `request.env` names, and git settings that turn off hooks, `fsmonitor`, pagers and a repository's own `sshCommand`. Nothing
+what `request.env` names, and git settings that turn off hooks, `fsmonitor`, pagers, credential helpers and a repository's own `sshCommand`. A git request is also refused when the repository's own config sets a filter, `textconv`, merge driver or credential helper, since those run a program under an ordinary `git status`. Nothing
 else from your shell reaches it. The folder must be inside the requesting workspace after symlinks resolve. The process runs in its own
-group with a timeout (`request.timeout-seconds`, default 120, killed with its group) and output is capped (`request.output-bytes`,
+group with a timeout (`request.timeout-seconds`, default 120, killed with its group; a request whose runner dies reads as failed after the timeout plus a minute) and output is capped (`request.output-bytes`,
 default 64 KiB), stripped of terminal escapes, and redacted for tokens, keys and `secret=` values before the agent sees it.
 Approval runs it in your process, not the agent's, and judges it again then: a deny list that changed, a folder swapped for a
 symlink, a workspace that went away, or a file changed after you read it (the digest you were shown no longer matches) refuse it.
@@ -1082,10 +1083,10 @@ config that lists one is rejected):
   (`env`, `xargs`, `timeout`, `nohup`, `direnv`), because the approval cannot show what they run;
 - task and build runners (`make`, `just`, `npm`, `cargo`, `nx`): use `overbridge check`;
 - `sudo`, `doas`, `su`, `pkexec` anywhere in the argv: stored and shown so you can run it yourself, never run;
-- recursive `rm`, `chmod` and `chown`, `find -exec`/`-delete`, `dd`, `mkfs`, `kill`, `crontab`, `ssh`, `rsync`, `nc`, containers, `gpg`, `op`;
-- `git` with `-c`, `-C`, `--git-dir`, a force, delete, mirror or prune push, `rebase -x`, any program-running option, and any subcommand
+- `nix build`/`profile`/`flake`, `home-manager`, `nixos-rebuild`, `tmux`, `systemctl`, recursive `rm`, `chmod` and `chown`, `find -exec`/`-delete`, `dd`, `mkfs`, `kill`, `crontab`, `ssh`, `rsync`, `nc`, containers, `gpg`, `op`;
+- `git` with `-c`, `-C`, `--git-dir`, `grep -O`, a force, delete, mirror or prune push, `rebase -x`, any program-running option, and any subcommand
   outside a short list (so no aliases, `config`, `clean`, `worktree`, `checkout`); `gh auth`, `secret`, `alias`, `extension`, `repo delete`; `nix run`/`shell`/`develop`/`eval`;
-- any argument naming `~/.ssh`, `~/.claude`, `~/.aws`, `~/.config/gh`, key and `.env` files, `config.yml`, `overbridge.yml`, `repos.toml`, the meta
+- any argument naming `~/.ssh`, `~/.claude`, `~/.aws`, `~/.config/gh`, shell start-up files (`~/.zshrc`, `~/.profile`), `~/.gitconfig`, `~/.local/bin`, systemd and autostart folders, key and `.env` files, `config.yml`, `overbridge.yml`, `repos.toml`, the meta
   folder, `.git/config`, `.git/hooks`, another workspace, or a `.claude`/`.agents` folder;
 - a program inside the workspaces (an agent wrote it) or a relative program path.
 

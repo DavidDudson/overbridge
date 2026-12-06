@@ -12,7 +12,11 @@ export const WHY_MAX = 1000;
 export type Verdict = { kind: "ok" } | { kind: "deny"; reason: string } | { kind: "manual"; reason: string };
 
 const OK: Verdict = { kind: "ok" };
-const deny = (reason: string): Verdict => ({ kind: "deny", reason });
+
+/** A verdict that refuses `argv` for `reason`. */
+export const refuse = (reason: string): Verdict => ({ kind: "deny", reason });
+
+const deny = refuse;
 
 /** Why `argv` is not an argv at all, or undefined: a non-empty list of bounded strings with no NUL, whose program is a plain word. */
 export function argvProblem(argv: readonly string[]): string | undefined {
@@ -52,6 +56,10 @@ const PROGRAMS: readonly [Set<string>, string][] = [
   ),
   group("sed vi vim nvim view emacs nano ed ex less more man pico micro hx", "it can run a command from inside (sed e, an editor or pager escape): use the Edit tool"),
   group("ssh scp sftp ssh-add ssh-agent ssh-keygen sshpass rsync nc ncat netcat socat telnet docker podman nerdctl lxc machinectl", "remote shells, raw sockets and containers are the user's"),
+  group(
+    "nix-build nix-env nix-instantiate nix-store home-manager nixos-rebuild darwin-rebuild tmux screen zellij byobu systemctl xdg-open gio open",
+    "it builds or activates what a flake or unit defines, or drives the user's terminal session: the user runs it",
+  ),
   group("gpg gpg2 gpg-agent pass op age sops security secret-tool keyctl", "secret stores and key tools are the user's"),
   group(
     "dd shred wipefs fdisk sfdisk parted mount umount losetup cryptsetup crontab at batch reboot shutdown poweroff halt init telinit passwd chpasswd useradd userdel usermod groupadd visudo kill pkill killall iptables nft ufw chattr",
@@ -59,14 +67,15 @@ const PROGRAMS: readonly [Set<string>, string][] = [
   ),
 ];
 
-const names = (program: string): string[] => {
+/** The lower-cased base name of a program, then the same without a trailing version (`python3.12` gives `python`). */
+const programNames = (program: string): string[] => {
   const base = basename(program).toLowerCase().replace(/\.exe$/, "");
 
   return [base, base.replace(/[\d.]+$/, "")];
 };
 
 function programReason(program: string): string | undefined {
-  const candidates = names(program);
+  const candidates = programNames(program);
 
   if (candidates.some((n) => n.startsWith("mkfs"))) return "making a file system is the user's";
 
@@ -118,6 +127,8 @@ function gitVerdict(args: readonly string[]): Verdict {
   for (const a of rest) {
     if (GIT_LONG.some((name) => abbrev(a, name))) return deny(`git option ${a} runs a program or moves the repository`);
 
+    if (sub === "grep" && /^-[A-Za-z]*O/.test(a)) return deny("git grep -O runs a pager program");
+
     if (sub === "rebase" && (a === "-x" || /^-[A-Za-z]*x/.test(a))) return deny("git rebase -x runs a command");
   }
 
@@ -149,7 +160,7 @@ function ghVerdict(args: readonly string[]): Verdict {
   return OK;
 }
 
-const NIX_DENIED = new Set(["run", "shell", "develop", "eval", "repl", "bundle", "fmt"]);
+const NIX_DENIED = new Set(["run", "shell", "develop", "eval", "repl", "bundle", "fmt", "build", "profile", "copy", "flake", "store", "daemon", "registry", "upgrade-nix"]);
 
 const FIND_DENIED = new Set(["-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"]);
 
@@ -162,14 +173,14 @@ export function programVerdict(argv: readonly string[]): Verdict {
   if (malformed) return deny(malformed);
   const [program = "", ...args] = argv;
 
-  if (argv.some((a) => names(a).some((n) => PRIVILEGE.has(n)))) {
+  if (argv.some((a) => programNames(a).some((n) => PRIVILEGE.has(n)))) {
     return { kind: "manual", reason: "a command with sudo never runs from a request: it is shown to the user, who runs it themselves" };
   }
 
   const reason = programReason(program);
 
   if (reason) return deny(`${basename(program)}: ${reason}`);
-  const name = names(program)[0]!;
+  const name = programNames(program)[0]!;
 
   if (name === "git") return gitVerdict(args);
 
@@ -211,9 +222,10 @@ export interface PolicyCtx {
   resolved?: string;
 }
 
-const within = (path: string, dir: string): boolean => path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+/** Whether `path` is `dir` or inside it. */
+export const within = (path: string, dir: string): boolean => path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
 
-const HOME_PROTECTED = [".ssh", ".gnupg", ".claude", ".claude.json", ".aws", ".config/gh", ".config/overbridge", ".config/op", ".config/git", ".netrc", ".git-credentials", ".npmrc", ".pypirc", ".docker", ".kube", ".password-store", ".local/share/keyrings"];
+const HOME_PROTECTED = [".bashrc", ".bash_profile", ".bash_login", ".bash_logout", ".profile", ".zshrc", ".zshenv", ".zprofile", ".zlogin", ".zlogout", ".inputrc", ".xinitrc", ".xprofile", ".xsession", ".gitconfig", ".tmux.conf", ".vimrc", ".local/bin", ".config/systemd", ".config/autostart", ".config/fish", ".config/zsh", ".config/nvim", ".config/tmux", ".config/environment.d", ".config/home-manager", ".config/starship.toml", ".ssh", ".gnupg", ".claude", ".claude.json", ".aws", ".config/gh", ".config/overbridge", ".config/op", ".config/git", ".netrc", ".git-credentials", ".npmrc", ".pypirc", ".docker", ".kube", ".password-store", ".local/share/keyrings"];
 const ETC_PROTECTED = ["/etc/shadow", "/etc/gshadow", "/etc/sudoers", "/etc/sudoers.d", "/etc/ssh"];
 const COMPONENT_PROTECTED = new Set([".claude", ".agents", ".ssh", ".gnupg"]);
 const BASENAME_PROTECTED = /^(?:config\.yml|overbridge\.yml|repos\.toml|authorized_keys|id_(?:rsa|ed25519|ecdsa|dsa)(?:\..*)?|\.env(?:\..*)?|\.netrc|.*\.(?:pem|key|p12|pfx|kdbx))$/;

@@ -76,7 +76,7 @@ Read `restart.md` when the user asks to restart with other settings or to switch
 
 ## A command the guard blocks
 
-Read `requests.md` before asking the user to run a command you may not run yourself, or when a guard block says to ask with `overbridge request`.
+Read `requests.md` when a command is blocked and you cannot do the work another way, before asking the user to run it for you.
 
 ## Branch naming
 

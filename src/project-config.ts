@@ -1291,10 +1291,12 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   };
 }
 
-const REQUEST_KEYS = ["allow", "env", "max-pending", "expiry-seconds", "timeout-seconds", "max-per-hour", "output-bytes", "grant-hours"];
+const REQUEST_KEYS = ["enabled", "allow", "env", "max-pending", "expiry-seconds", "timeout-seconds", "max-per-hour", "output-bytes", "grant-hours"];
 
 /** The request channel (`request`, root-only): what an agent may ask the user to run, and the limits on asking. */
 export interface RequestConfig {
+  /** False turns the channel off: `overbridge request` refuses every command, an agent's or the user's. */
+  enabled: boolean;
   /** Exact argv lists that run with no click (never when the turn is tainted, and never past the hard deny list). */
   allow: string[][];
   /** Variable names let through the scrubbed environment of a request. */
@@ -1313,7 +1315,7 @@ export interface RequestConfig {
   grantHours: number;
 }
 
-export const defaultRequestConfig = (): RequestConfig => ({ allow: [], env: [], maxPending: 3, expirySeconds: 600, timeoutSeconds: 120, maxPerHour: 20, outputBytes: 65_536, grantHours: 12 });
+export const defaultRequestConfig = (): RequestConfig => ({ enabled: true, allow: [], env: [], maxPending: 3, expirySeconds: 600, timeoutSeconds: 120, maxPerHour: 20, outputBytes: 65_536, grantHours: 12 });
 
 function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
   const config = defaultRequestConfig();
@@ -1327,6 +1329,13 @@ function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
   }
 
   p.unknownKeys(raw, REQUEST_KEYS, "request");
+  let enabled = config.enabled;
+
+  if (raw.enabled !== undefined && raw.enabled !== null) {
+    if (isBoolean(raw.enabled)) enabled = raw.enabled;
+    else p.add("request.enabled", "expected true or false");
+  }
+
   const allow: string[][] = [];
 
   if (raw.allow !== undefined && raw.allow !== null) {
@@ -1343,6 +1352,7 @@ function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
   }
 
   return {
+    enabled,
     allow,
     env: p.stringList(raw, "env", "request") ?? [],
     maxPending: p.positiveInt(raw, "max-pending", "request", 10) ?? config.maxPending,

@@ -102,7 +102,7 @@ describe("git", () => {
 });
 
 describe("gh, nix, tar, curl", () => {
-  test.each(cases([["gh", "pr", "view", "1"], ["gh", "api", "repos/a/b"], ["gh", "-R", "a/b", "pr", "list"], ["nix", "build", ".#x"], ["nh", "os", "test", "."], ["curl", "-sS", "https://x"]]))("allows %p", (argv) => {
+  test.each(cases([["gh", "pr", "view", "1"], ["gh", "api", "repos/a/b"], ["gh", "-R", "a/b", "pr", "list"], ["nix", "--version"], ["nh", "os", "test", "."], ["curl", "-sS", "https://x"]]))("allows %p", (argv) => {
     expect(kind(argv)).toBe("ok");
   });
 
@@ -177,5 +177,20 @@ describe("output redaction", () => {
 
   test("ordinary output is kept", () => {
     expect(redactOutput("On branch main\nnothing to commit\n")).toBe("On branch main\nnothing to commit\n");
+  });
+});
+
+describe("review fixes", () => {
+  test.each(cases([
+    ["git", "grep", "-Osh", "x"], ["git", "grep", "-nO", "x"], ["nix", "build", ".#x"], ["nix", "profile", "install", "x"], ["nix-build"], ["home-manager", "switch"], ["nixos-rebuild", "switch"],
+    ["tmux", "run-shell", "x"], ["systemctl", "--user", "start", "x"], ["xdg-open", "x"],
+    ["cp", "x", "/home/u/.zshrc"], ["cp", "x", "/home/u/.bashrc"], ["tee", "/home/u/.profile"], ["ln", "-s", "x", "/home/u/.local/bin/git"], ["cp", "x", "/home/u/.gitconfig"], ["cp", "x", "/home/u/.config/systemd/user/a.service"], ["cp", "x", "/home/u/.config/autostart/a.desktop"],
+  ]))("refuses %p", (argv) => {
+    expect(kind(argv)).toBe("deny");
+  });
+
+  test("an ordinary git grep and a read-only nix command still pass", () => {
+    expect(kind(["git", "grep", "-n", "todo"])).toBe("ok");
+    expect(kind(["nix", "--version"])).toBe("ok");
   });
 });

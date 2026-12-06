@@ -80,7 +80,16 @@ export interface Grant {
 
 const ID_RE = /^[0-9a-f]{32}$/;
 const KEEP_MS = 24 * 3_600_000;
-const BLOCK_MS = 3_600_000;
+export const HOUR_MS = 3_600_000;
+
+/** How long an argv the user denied stays blocked, for every workspace. */
+const BLOCK_MS = HOUR_MS;
+
+/** The window `max-per-hour` counts over. */
+const RATE_WINDOW_MS = HOUR_MS;
+
+/** Time past its timeout before a request still marked running is read as failed: its runner is gone. */
+const RUNNER_SLACK_MS = 60_000;
 const LOCK_WAIT_MS = 5_000;
 const LOCK_STALE_MS = 10_000;
 
@@ -93,8 +102,14 @@ export const digestOf = (r: Pick<RequestRecord, "id" | "argv" | "cwd" | "ws" | "
 
 export const isTerminal = (s: Status): boolean => s !== Status.Pending && s !== Status.Running;
 
-/** The status as of now: a pending request past its expiry is expired, whatever the file says. */
-export const effectiveStatus = (r: RequestRecord, now: number): Status => (r.status === Status.Pending && now >= r.expiresAt ? Status.Expired : r.status);
+/** The status as of now: a pending request past its expiry is expired, and one running long past its timeout is failed (its runner died), whatever the file says. */
+export function effectiveStatus(r: RequestRecord, now: number): Status {
+  if (r.status === Status.Pending && now >= r.expiresAt) return Status.Expired;
+
+  if (r.status === Status.Running && now >= (r.startedAt ?? r.createdAt) + r.timeoutMs + RUNNER_SLACK_MS) return Status.Failed;
+
+  return r.status;
+}
 
 const listOf = (v: JsonValue | undefined): string[] | undefined => (Array.isArray(v) && v.every(isJsonString) ? v : undefined);
 
@@ -161,6 +176,29 @@ function lockDir(meta: string): string {
   return join(requestsDir(meta), ".lock");
 }
 
+/**
+ * Remove a lock a dead process left. It is renamed away first, so of two waiters only one gets it, and put back when the one
+ * that was renamed turns out to be a fresh lock another waiter just took.
+ */
+function breakStale(dir: string) {
+  const aside = `${dir}.stale.${process.pid}.${Date.now()}`;
+
+  try {
+    if (Date.now() - statSync(dir).mtimeMs <= LOCK_STALE_MS) return;
+    renameSync(dir, aside);
+
+    if (Date.now() - statSync(aside).mtimeMs <= LOCK_STALE_MS) {
+      renameSync(aside, dir);
+
+      return;
+    }
+
+    rmSync(aside, { recursive: true, force: true });
+  } catch {
+    // gone already, or another waiter has it
+  }
+}
+
 /** Run `fn` holding the store's lock; a lock older than 10 seconds belongs to a dead process and is broken. */
 function locked<T>(meta: string, fn: () => T): T {
   mkdirSync(requestsDir(meta), { recursive: true, mode: 0o700 });
@@ -175,11 +213,7 @@ function locked<T>(meta: string, fn: () => T): T {
       // SAFETY: mkdirSync throws a Node system error, which always carries a code
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
 
-      try {
-        if (Date.now() - statSync(dir).mtimeMs > LOCK_STALE_MS) rmSync(dir, { recursive: true, force: true });
-      } catch {
-        // gone already
-      }
+      breakStale(dir);
 
       if (Date.now() > deadline) throw new Error(`the request store is locked (${dir}); delete it if no overbridge request is running`);
       Bun.sleepSync(25);
@@ -281,7 +315,7 @@ export function createRequest(meta: string, n: NewRequest, limits: Limits, now =
 
     if (mine.filter((r) => effectiveStatus(r, now) === Status.Pending).length >= limits.maxPending) return { ok: false, reason: `this workspace already has ${limits.maxPending} pending requests: wait for the user to decide them` };
 
-    if (mine.filter((r) => now - r.createdAt < 3_600_000).length >= limits.maxPerHour) return { ok: false, reason: `this workspace has made ${limits.maxPerHour} requests in the last hour` };
+    if (mine.filter((r) => now - r.createdAt < RATE_WINDOW_MS).length >= limits.maxPerHour) return { ok: false, reason: `this workspace has made ${limits.maxPerHour} requests in the last hour` };
     const id = randomBytes(16).toString("hex");
     const base = { id, argv: n.argv, cwd: n.cwd, ws: n.ws, timeoutMs: n.timeoutMs };
 

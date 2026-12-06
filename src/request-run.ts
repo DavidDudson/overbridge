@@ -3,9 +3,9 @@
 // request the user already allowed in config or granted to the workspace. It judges the request again at run time and trusts
 // nothing in the file but what its digest covers.
 import { accessSync, constants, statSync } from "node:fs";
-import { basename, isAbsolute, join, sep } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 import { NAME_RE } from "./paths";
-import { classify, type PolicyCtx } from "./request-policy";
+import { classify, type PolicyCtx, within } from "./request-policy";
 import { redactOutput } from "./request-redact";
 import { addGrant, audit, argvKeyOf, Decision, effectiveStatus, type Limits, readRequest, type RequestRecord, type RequestResult, Status, transition } from "./request-store";
 
@@ -21,6 +21,8 @@ export interface RunDeps {
   passEnv: readonly string[];
   outputBytes: number;
   limits: Limits;
+  /** The names of the repository's own config keys (replaced in tests). */
+  configKeys?: (git: string, cwd: string, env: RequestEnv) => string[];
   /** Replaces the process spawn in tests. */
   exec?: (input: ExecInput) => Promise<RequestResult>;
 }
@@ -39,8 +41,6 @@ export interface ExecInput {
   timeoutMs: number;
   outputBytes: number;
 }
-
-const within = (path: string, dir: string): boolean => path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
 
 const isFile = (p: string): boolean => {
   try {
@@ -78,7 +78,7 @@ export function resolveProgram(name: string, dirs: readonly string[], real: (p: 
 
 const KEEP = ["HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "LC_CTYPE", "TZ"];
 
-/** Git settings that run a program, forced off for every command (git ≥ 2.31 reads these over the repository's own config, which an agent can write). */
+/** Git settings that run a program, forced off through GIT_CONFIG_* so the repository's own config cannot set them. */
 const GIT_HARDENING: [string, string][] = [
   ["core.fsmonitor", "false"],
   ["core.hooksPath", "/dev/null"],
@@ -88,6 +88,10 @@ const GIT_HARDENING: [string, string][] = [
   ["diff.external", ""],
   ["gpg.program", "gpg"],
   ["protocol.ext.allow", "never"],
+  ["credential.helper", ""],
+  ["core.alternateRefsCommand", ""],
+  ["core.editor", "true"],
+  ["sequence.editor", "true"],
 ];
 
 /** The environment a request runs in: a few identity variables, a PATH without workspace folders, and nothing else the approver's shell holds. */
@@ -106,6 +110,8 @@ export function scrubbedEnv(deps: Pick<RunDeps, "env" | "root" | "meta" | "passE
   out.NO_COLOR = "1";
   out.GIT_TERMINAL_PROMPT = "0";
   out.GIT_PAGER = "cat";
+  out.GIT_EDITOR = "true";
+  out.GIT_CONFIG_NOSYSTEM = "1";
   out.PAGER = "cat";
   out.GIT_CONFIG_COUNT = String(GIT_HARDENING.length);
 
@@ -127,6 +133,16 @@ export function policyCtx(rec: Pick<RequestRecord, "ws" | "cwd">, deps: Pick<Run
 
 export type Plan = { ok: true; program: string } | { ok: false; kind: "deny" | "manual"; reason: string };
 
+/** Repository config keys that run a program under an ordinary `git status`, `diff`, `add` or `fetch`: the agent can write them. */
+const GIT_RUNNING_KEY = /^(?:filter\..+\.(?:clean|smudge|process)|diff\..+\.(?:textconv|command)|merge\..+\.(?:driver|recursive)|credential\..*helper|core\.alternaterefscommand|remote\..+\.(?:uploadpack|receivepack|vcs)|submodule\..+\.update|include\.path|includeif\..+\.path)$/i;
+
+const localConfigKeys = (git: string, cwd: string, env: RequestEnv): string[] =>
+  ["--local", "--worktree"].flatMap((scope) => {
+    const out = Bun.spawnSync({ cmd: [git, "config", scope, "--list", "--name-only"], cwd, env, stdin: "ignore", stdout: "pipe", stderr: "ignore" });
+
+    return out.exitCode === 0 ? out.stdout.toString().split("\n") : [];
+  });
+
 /** Everything that must still hold when a request is about to run: the workspace, a folder inside it, a program that exists and the deny list. */
 export function preflight(rec: RequestRecord, deps: RunDeps): Plan {
   if (!NAME_RE.test(rec.ws)) return { ok: false, kind: "deny", reason: "the workspace name is not valid" };
@@ -140,8 +156,20 @@ export function preflight(rec: RequestRecord, deps: RunDeps): Plan {
   if (!program) return { ok: false, kind: "deny", reason: `${rec.argv[0]} is not an executable on a safe PATH` };
   const verdict = classify(rec.argv, policyCtx(rec, deps, program));
 
+  if (verdict.kind === "ok" && basename(program) === "git") {
+    const bad = (deps.configKeys ?? localConfigKeys)(program, rec.cwd, scrubbedEnv(deps, rec.ws)).find((k) => GIT_RUNNING_KEY.test(k));
+
+    if (bad) return { ok: false, kind: "deny", reason: `this repository's own git config sets ${bad}, which runs a program: the user must look at it first` };
+  }
+
   return verdict.kind === "ok" ? { ok: true, program } : { ok: false, kind: verdict.kind, reason: verdict.reason };
 }
+
+/** How long output may still arrive after the command exits. */
+const DRAIN_GRACE_MS = 2000;
+
+/** Bytes read past the cap, so redaction sees a secret that straddles it. */
+const OVERLAP_BYTES = 512;
 
 /** Spawn `program` with no shell in its own process group; kill the group on timeout and when the command exits. */
 export async function execute(input: ExecInput): Promise<RequestResult> {
@@ -168,7 +196,7 @@ export async function execute(input: ExecInput): Promise<RequestResult> {
 
   const drain = async (stream: ReadableStream<Uint8Array>) => {
     for await (const chunk of stream) {
-      const room = input.outputBytes - size;
+      const room = input.outputBytes + OVERLAP_BYTES - size;
 
       if (room > 0) {
         const take = chunk.subarray(0, room);
@@ -185,10 +213,24 @@ export async function execute(input: ExecInput): Promise<RequestResult> {
 
   clearTimeout(timer);
   killGroup();
-  await draining;
-  const raw = Buffer.concat(chunks).toString("utf8");
 
-  const result: RequestResult = { exit: timedOut ? null : exit, timedOut, truncated, output: redactOutput(raw), ms: Date.now() - started };
+  // a descendant that left the group can hold the pipes open for good: wait a moment, then stop reading
+  let grace: ReturnType<typeof setTimeout> | undefined;
+  const gone = new Promise<"late">((resolve) => (grace = setTimeout(() => resolve("late"), DRAIN_GRACE_MS)));
+
+  if ((await Promise.race([draining.then(() => "done" as const), gone])) === "late") {
+    truncated = true;
+    child.stdout.cancel().catch(() => undefined);
+    child.stderr.cancel().catch(() => undefined);
+  }
+
+  clearTimeout(grace);
+
+  // redact the whole capture, then cut: a secret that straddles the cap must not leave as a prefix
+  const bytes = Buffer.from(redactOutput(Buffer.concat(chunks).toString("utf8")));
+
+  if (bytes.length > input.outputBytes) truncated = true;
+  const result: RequestResult = { exit: timedOut ? null : exit, timedOut, truncated, output: bytes.subarray(0, input.outputBytes).toString("utf8"), ms: Date.now() - started };
 
   if (child.signalCode) result.signal = String(child.signalCode);
 
@@ -246,7 +288,14 @@ export async function approve(id: string, scope: Decision.Once | Decision.Worksp
   if (scope === Decision.Workspace && rec.tainted) return { ok: false, reason: "a tainted request can only be approved once" };
   const out = await runNow(rec, scope, deps);
 
-  if (out.ok && scope === Decision.Workspace) addGrant(deps.meta, { ws: rec.ws, argvKey: argvKeyOf(rec.argv), cwd: rec.cwd }, deps.limits, deps.now());
+  if (out.ok && scope === Decision.Workspace) {
+    try {
+      addGrant(deps.meta, { ws: rec.ws, argvKey: argvKeyOf(rec.argv), cwd: rec.cwd }, deps.limits, deps.now());
+    } catch (e) {
+      // the command already ran: keep its result, and say the grant is missing
+      audit(deps.meta, "grant-failed", rec, deps.now(), { reason: e instanceof Error ? e.message : String(e) });
+    }
+  }
 
   return out;
 }

@@ -5,7 +5,7 @@
 // from another session, or a tool that read GitHub, the web or an MCP server. Taint is a flag for the person approving, not a
 // boundary: a repository file can carry an injection too, which is why the argv is always shown whole.
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, isJsonString, numberField, parseJson, stringField } from "./json";
 import { isWatchPrompt } from "./watch-turn";
@@ -15,7 +15,7 @@ export interface Origin {
   session?: string;
   /** Why the turn is tainted; empty for a turn the user typed. */
   taint: string[];
-  at: number;
+  startedAt: number;
 }
 
 export const originPath = (meta: string, ws: string): string => join(meta, "agent", `${ws}.origin.json`);
@@ -51,11 +51,11 @@ export function readOrigin(meta: string, ws: string): Origin | undefined {
 
     if (!isJsonObject(raw)) return undefined;
     const turn = stringField(raw, "turn");
-    const at = numberField(raw, "at");
+    const startedAt = numberField(raw, "startedAt");
     const taint = Array.isArray(raw.taint) && raw.taint.every(isJsonString) ? raw.taint : undefined;
 
-    if (turn === undefined || at === undefined || taint === undefined) return undefined;
-    const origin: Origin = { turn, taint, at };
+    if (turn === undefined || startedAt === undefined || taint === undefined) return undefined;
+    const origin: Origin = { turn, taint, startedAt };
     const session = stringField(raw, "session");
 
     if (session !== undefined) origin.session = session;
@@ -73,13 +73,39 @@ function write(meta: string, ws: string, origin: Origin) {
   renameSync(tmp, originPath(meta, ws));
 }
 
-/** On a hook event: a prompt or session start opens a turn, a tool call that read outside text taints it. */
-export function recordOrigin(meta: string, ws: string, event: string, input: { prompt?: string; session_id?: string; tool_name?: string; command?: string }, now = Date.now()): void {
+/** A write that failed must not leave the previous turn's record to be read as this one's: no record reads as tainted. */
+function writeOrForget(meta: string, ws: string, origin: Origin) {
+  try {
+    write(meta, ws, origin);
+  } catch (e) {
+    rmSync(originPath(meta, ws), { force: true });
+    throw e;
+  }
+}
+
+const MERGE_TRIES = 3;
+
+/** What the hook knows of an event: the prompt, the session, the tool and (for a session start) why it began. */
+export interface OriginInput {
+  prompt?: string;
+  session_id?: string;
+  tool_name?: string;
+  command?: string;
+  source?: string;
+}
+
+/**
+ * On a hook event: a prompt or a fresh session opens a turn, a tool call that read outside text taints it. A resumed or compacted
+ * session is the same turn, so what it has read stays on record.
+ */
+export function recordOrigin(meta: string, ws: string, event: string, input: OriginInput, now = Date.now()): void {
+  if (event === "SessionStart" && (input.source === "resume" || input.source === "compact") && readOrigin(meta, ws)) return;
+
   if (event === "UserPromptSubmit" || event === "SessionStart") {
-    const origin: Origin = { turn: randomUUID(), taint: promptTaint(input.prompt), at: now };
+    const origin: Origin = { turn: randomUUID(), taint: promptTaint(input.prompt), startedAt: now };
 
     if (input.session_id) origin.session = input.session_id;
-    write(meta, ws, origin);
+    writeOrForget(meta, ws, origin);
 
     return;
   }
@@ -88,12 +114,16 @@ export function recordOrigin(meta: string, ws: string, event: string, input: { p
   const reason = toolTaint(input.tool_name, input.command);
 
   if (!reason) return;
-  const current = readOrigin(meta, ws);
 
-  if (current?.taint.includes(reason)) return;
-  const origin: Origin = { turn: current?.turn ?? randomUUID(), taint: [...(current?.taint ?? []), reason], at: current?.at ?? now };
-  const session = input.session_id ?? current?.session;
+  // hooks of parallel tool calls race on this file: write, read back and merge again if another hook's reason went missing
+  for (let attempt = 0; attempt < MERGE_TRIES; attempt++) {
+    const current = readOrigin(meta, ws);
 
-  if (session) origin.session = session;
-  write(meta, ws, origin);
+    if (current?.taint.includes(reason)) return;
+    const origin: Origin = { turn: current?.turn ?? randomUUID(), taint: [...(current?.taint ?? []), reason], startedAt: current?.startedAt ?? now };
+    const session = input.session_id ?? current?.session;
+
+    if (session) origin.session = session;
+    writeOrForget(meta, ws, origin);
+  }
 }

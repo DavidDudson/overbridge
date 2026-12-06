@@ -126,6 +126,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "enabled": { "description": "False turns the request channel off: every overbridge request command is refused. Default: true.", "type": "boolean" },
         "allow": { "description": "Exact argv lists that run with no click, only on a turn with no outside text and never past the hard deny list (shells, interpreters, sudo, recursive rm, force push, credential and config paths). An entry the deny list refuses is a config error. Default: none.", "type": "array", "items": { "type": "array", "minItems": 1, "items": { "type": "string" } } },
         "env": { "description": "Environment variable names let through the scrubbed environment a request runs in (for example SSH_AUTH_SOCK). Default: none.", "type": "array", "items": { "type": "string", "minLength": 1 } },
         "max-pending": { "description": "Pending requests per workspace. Default: 3.", "type": "integer", "minimum": 1, "maximum": 10 },

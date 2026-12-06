@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { realPath } from "../src/paths";
 import { defaultRequestConfig } from "../src/project-config";
 import { type CmdDeps, EXIT_EXPIRED, EXIT_PENDING, EXIT_REFUSED, followUp, limitsOf, parseSubmit, requestCommand, runDeps, submit, userCommand } from "../src/request-cmd";
-import { recordOrigin } from "../src/request-origin";
-import { approve } from "../src/request-run";
-import { argvKeyOf, createRequest, Decision, digestOf, listRequests, readRequest, Status, transition } from "../src/request-store";
+import { readOrigin, recordOrigin, toolTaint } from "../src/request-origin";
+import { approve, execute, preflight, scrubbedEnv } from "../src/request-run";
+import { argvKeyOf, createRequest, Decision, digestOf, effectiveStatus, listRequests, readRequest, Status, transition } from "../src/request-store";
 import type { RequestResult } from "../src/request-store";
 
 let base: string;
@@ -329,6 +329,7 @@ describe("expiry and denial", () => {
 
     const again = await ask(["echo", "x"]);
 
+    expect(again.code).toBe(EXIT_REFUSED);
     expect(again.text).toContain("blocked for an hour");
     expect((await submit({ argv: ["echo", "x"], why: "y", waitSeconds: 0 }, { ...d, ws: "ws2", cwd: join(d.root, "ws2", "app") })).text).toContain("blocked for an hour");
     expect((await ask(["echo", "y"])).code).toBe(EXIT_PENDING);
@@ -501,5 +502,187 @@ describe("transition", () => {
 
     expect(transition(d.meta, id, [Status.Pending], { status: Status.Denied }, clock)?.status).toBe(Status.Denied);
     expect(transition(d.meta, id, [Status.Pending], { status: Status.Running }, clock)).toBeUndefined();
+  });
+});
+
+describe("the runner's environment", () => {
+  const deps = () => ({ env: { PATH: [d.cwd, "relative/bin", "/usr/bin", join(d.root, "ws2", "bin")].join(":"), HOME: d.home, SSH_AUTH_SOCK: "/s", OTHER: "x", LANG: "C" }, root: d.root, meta: d.meta, passEnv: ["SSH_AUTH_SOCK"] });
+
+  test("PATH keeps only absolute folders outside the workspaces", () => {
+    expect(scrubbedEnv(deps(), "ws1").PATH).toBe("/usr/bin");
+  });
+
+  test("only identity variables and request.env pass", () => {
+    const env = scrubbedEnv(deps(), "ws1");
+
+    expect(env.SSH_AUTH_SOCK).toBe("/s");
+    expect(env.HOME).toBe(d.home);
+    expect(env.LANG).toBe("C");
+    expect(env.OTHER).toBeUndefined();
+    expect(scrubbedEnv({ ...deps(), passEnv: [] }, "ws1").SSH_AUTH_SOCK).toBeUndefined();
+  });
+
+  test("git settings that run a program are forced off", () => {
+    const env = scrubbedEnv(deps(), "ws1");
+    const pairs = Object.fromEntries(Array.from({ length: Number(env.GIT_CONFIG_COUNT) }, (_, i) => [env["GIT_CONFIG_KEY_" + i], env["GIT_CONFIG_VALUE_" + i]]));
+
+    expect(pairs).toMatchObject({ "core.hooksPath": "/dev/null", "core.fsmonitor": "false", "core.pager": "cat", "credential.helper": "", "core.alternateRefsCommand": "", "core.editor": "true" });
+    expect(env.GIT_CONFIG_NOSYSTEM).toBe("1");
+  });
+});
+
+describe("the folder is judged again at run time", () => {
+  test("a folder swapped for a symlink after submit does not run", async () => {
+    d.exec = fakeExec;
+    prompt();
+    await ask(["echo", "x"]);
+    rmSync(d.cwd, { recursive: true });
+    symlinkSync(d.home, d.cwd);
+    const out = await user("approve", idOf());
+
+    expect(out.code).toBe(1);
+    expect(ran).toEqual([]);
+    expect(listRequests(d.meta)[0]!.status).toBe(Status.Refused);
+  });
+
+  test("a folder removed after submit does not run", async () => {
+    d.exec = fakeExec;
+    prompt();
+    await ask(["echo", "x"]);
+    rmSync(d.cwd, { recursive: true });
+    await user("approve", idOf());
+
+    expect(ran).toEqual([]);
+  });
+});
+
+describe("the digest covers everything an approval authorises", () => {
+  test.each(["cwd", "ws", "timeoutMs"])("a changed %s is not run", async (field) => {
+    d.exec = fakeExec;
+    prompt();
+    await ask(["echo", "x"]);
+    const shown = pending()[0]!;
+    const next = { ...shown, cwd: field === "cwd" ? shown.cwd + "/x" : shown.cwd, ws: field === "ws" ? "ws2" : shown.ws, timeoutMs: field === "timeoutMs" ? shown.timeoutMs * 100 : shown.timeoutMs };
+
+    writeFileSync(join(d.meta, "requests", shown.id + ".json"), JSON.stringify({ ...next, digest: digestOf(next) }));
+    const out = await approve(shown.id, Decision.Once, shown.digest, runDeps(d));
+
+    expect(out).toEqual({ ok: false, reason: "the request changed since it was shown: look again" });
+    expect(ran).toEqual([]);
+  });
+});
+
+describe("taint rules", () => {
+  test.each([["Bash", "gh pr view 5"], ["Bash", "gh issue comment 5"], ["Bash", "gh api repos/o/r"], ["Bash", "curl https://x"], ["Bash", "wget x"], ["Bash", "jira issue view X-1"], ["Bash", "overbridge item view 5"], ["Bash", "gh run view 5"], ["WebFetch", undefined], ["WebSearch", undefined], ["mcp__github__get_issue", undefined]] as const)("%s %s taints", (tool, command) => {
+    expect(toolTaint(tool, command)).toBeString();
+  });
+
+  test.each([["Bash", "git status"], ["Bash", "ls -la"], ["Bash", "gh pr create --title x"], ["Read", undefined], ["Edit", undefined], ["Bash", undefined]] as const)("%s %s does not", (tool, command) => {
+    expect(toolTaint(tool, command)).toBeUndefined();
+  });
+
+  test("a resumed or compacted session keeps what the turn read; a new one starts clean", () => {
+    prompt();
+    recordOrigin(d.meta, "ws1", "PostToolUse", { tool_name: "WebFetch" }, clock);
+    const before = readOrigin(d.meta, "ws1")!;
+
+    recordOrigin(d.meta, "ws1", "SessionStart", { source: "compact" }, clock);
+    expect(readOrigin(d.meta, "ws1")).toEqual(before);
+    recordOrigin(d.meta, "ws1", "SessionStart", { source: "resume" }, clock);
+    expect(readOrigin(d.meta, "ws1")).toEqual(before);
+    recordOrigin(d.meta, "ws1", "SessionStart", { source: "startup" }, clock);
+    expect(readOrigin(d.meta, "ws1")!.taint).toEqual([]);
+  });
+});
+
+describe("a runner that died", () => {
+  test("a request still running past its timeout reads as failed and is cleaned up after a day", async () => {
+    prompt();
+    await ask(["echo", "x"]);
+    const id = idOf();
+
+    transition(d.meta, id, [Status.Pending], { status: Status.Running, startedAt: clock }, clock);
+    expect(effectiveStatus(readRequest(d.meta, id)!, clock + 1000)).toBe(Status.Running);
+    expect(effectiveStatus(readRequest(d.meta, id)!, clock + 120_000 + 61_000)).toBe(Status.Failed);
+    clock += 25 * 60 * MIN;
+    await ask(["echo", "y"]);
+
+    expect(readRequest(d.meta, id)).toBeUndefined();
+  });
+});
+
+describe("git's own config", () => {
+  const git = (...args: string[]) => Bun.spawnSync({ cmd: ["git", ...args], cwd: d.cwd, stdout: "ignore", stderr: "ignore" }).exitCode;
+
+  test("a repository whose config sets a filter, textconv or credential helper is refused", async () => {
+    if (git("init", "-q") !== 0) return;
+
+    for (const key of ["filter.x.clean", "diff.x.textconv", "credential.helper", "merge.x.driver", "core.alternateRefsCommand"]) {
+      git("config", "--local", key, "true");
+      prompt();
+      await ask(["git", "status"]);
+      const rec = listRequests(d.meta).find((r) => r.status === Status.Pending)!;
+      const out = await user("approve", rec.id);
+
+      expect(out.code).toBe(1);
+      expect(out.text).toContain("which runs a program");
+      git("config", "--local", "--unset", key);
+    }
+  });
+
+  test("a plain repository runs", async () => {
+    if (git("init", "-q") !== 0) return;
+    prompt();
+    await ask(["git", "status", "--short"]);
+    const out = await user("approve", idOf());
+
+    expect(out.code).toBe(0);
+  });
+
+  test("preflight asks the repository for its keys only for git", () => {
+    const asked: string[] = [];
+    const base = { ...runDeps(d), configKeys: (git: string) => (asked.push(git), ["filter.x.smudge"]) };
+
+    const rec = (argv: string[]) => {
+      const made = createRequest(d.meta, { argv, cwd: d.cwd, ws: "ws1", why: "x", tainted: false, taint: [], timeoutMs: 1000 }, { ...limitsOf(d.config), maxPending: 99 }, clock);
+
+      if (!made.ok) throw new Error(made.reason);
+
+      return made.record;
+    };
+
+    expect(preflight(rec(["git", "status"]), base).ok).toBe(false);
+    expect(preflight(rec(["echo", "x"]), base).ok).toBe(true);
+    expect(asked).toHaveLength(1);
+  });
+});
+
+describe("output", () => {
+  test("a command that leaves a daemon holding its pipes is not waited for", async () => {
+    if (Bun.spawnSync({ cmd: ["which", "setsid"] }).exitCode !== 0) return;
+    const started = Date.now();
+    const result = await execute({ program: "/bin/sh", name: "sh", args: ["-c", "setsid sleep 6 & echo hi"], cwd: d.cwd, env: { PATH: process.env.PATH ?? "" }, timeoutMs: 10_000, outputBytes: 1000 });
+
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(result.output).toContain("hi");
+  });
+
+  test("a secret that straddles the cap is blanked, not cut into a prefix", async () => {
+    const secret = "ghp_" + "a".repeat(36);
+    const result = await execute({ program: "/bin/sh", name: "sh", args: ["-c", "printf 'xxxxxxx %s' " + secret], cwd: d.cwd, env: { PATH: process.env.PATH ?? "" }, timeoutMs: 5000, outputBytes: 20 });
+
+    expect(result.output).not.toContain("ghp_");
+  });
+});
+
+describe("the channel can be turned off", () => {
+  test("every command is refused, and help still shows", async () => {
+    d.config = { ...d.config, enabled: false };
+    prompt();
+
+    expect(await requestCommand(["--why", "x", "--", "echo", "hi"], d)).toBe(EXIT_REFUSED);
+    expect(await requestCommand(["ls"], d)).toBe(EXIT_REFUSED);
+    expect(await requestCommand(["help"], d)).toBe(0);
+    expect(listRequests(d.meta)).toHaveLength(0);
   });
 });
