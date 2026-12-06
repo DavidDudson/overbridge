@@ -6,6 +6,7 @@ import { accessSync, constants, statSync } from "node:fs";
 import { basename, isAbsolute, join } from "node:path";
 import { NAME_RE } from "./paths";
 import { classify, type PolicyCtx, within } from "./request-policy";
+import { type HistoryWriter, requestEvent, writeHistory } from "./request-history";
 import { redactOutput } from "./request-redact";
 import { addGrant, audit, argvKeyOf, Decision, effectiveStatus, type Limits, readRequest, type RequestRecord, type RequestResult, Status, transition } from "./request-store";
 
@@ -23,6 +24,8 @@ export interface RunDeps {
   limits: Limits;
   /** The names of the repository's own config keys (replaced in tests). */
   configKeys?: (git: string, cwd: string, env: RequestEnv) => string[];
+  /** Where decisions and outcomes are recorded (the workspace's history). */
+  history?: HistoryWriter;
   /** Replaces the process spawn in tests. */
   exec?: (input: ExecInput) => Promise<RequestResult>;
 }
@@ -247,6 +250,7 @@ export async function runNow(rec: RequestRecord, decision: Decision, deps: RunDe
   if (!plan.ok) {
     transition(deps.meta, rec.id, [Status.Pending], { status: plan.kind === "manual" ? Status.Manual : Status.Refused, refusal: plan.reason, decidedAt: now }, now);
     audit(deps.meta, "refused", rec, now, { reason: plan.reason });
+    (deps.history ?? writeHistory)(rec.ws, requestEvent({ ...rec, decision }, "refused", now));
 
     return { ok: false, reason: plan.reason };
   }
@@ -255,6 +259,7 @@ export async function runNow(rec: RequestRecord, decision: Decision, deps: RunDe
 
   if (!running) return { ok: false, reason: "the request is no longer pending (decided, expired or removed)" };
   audit(deps.meta, "running", running, now, { decision });
+  (deps.history ?? writeHistory)(rec.ws, requestEvent({ ...running, decision }, "approved", now));
   let result: RequestResult;
 
   try {
@@ -267,6 +272,7 @@ export async function runNow(rec: RequestRecord, decision: Decision, deps: RunDe
   result = { ...result, output: redactOutput(result.output).slice(0, deps.outputBytes) };
   const done = transition(deps.meta, rec.id, [Status.Running], { status: result.exit === 0 ? Status.Done : Status.Failed, result }, deps.now());
   audit(deps.meta, result.exit === 0 ? "done" : "failed", running, deps.now(), { exit: result.exit, timedOut: result.timedOut });
+  (deps.history ?? writeHistory)(rec.ws, requestEvent({ ...running, decision }, "ran", deps.now(), result));
 
   return done ? { ok: true, record: done } : { ok: false, reason: "the request vanished while it ran" };
 }
@@ -300,7 +306,7 @@ export async function approve(id: string, scope: Decision.Once | Decision.Worksp
   return out;
 }
 
-export function deny(id: string, digest: string, deps: Pick<RunDeps, "meta" | "now">): Outcome {
+export function deny(id: string, digest: string, deps: Pick<RunDeps, "meta" | "now" | "history">): Outcome {
   const rec = readRequest(deps.meta, id);
 
   if (!rec || rec.digest !== digest) return { ok: false, reason: "no such request (or it changed since it was shown)" };
@@ -309,6 +315,7 @@ export function deny(id: string, digest: string, deps: Pick<RunDeps, "meta" | "n
 
   if (!next) return { ok: false, reason: `the request is ${effectiveStatus(rec, now)}` };
   audit(deps.meta, "denied", next, now);
+  (deps.history ?? writeHistory)(next.ws, requestEvent(next, "denied", now));
 
   return { ok: true, record: next };
 }

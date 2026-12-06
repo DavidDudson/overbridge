@@ -18,25 +18,25 @@ export const shortId = (id: string): string => id.slice(0, 8);
 
 /** The origin line: tainted requests say why, and say what cannot be done with them. */
 export function originLines(r: Pick<RequestRecord, "tainted" | "taint">): string[] {
-  if (!r.tainted) return ["origin     no outside text seen this turn (a repository file can still carry an injection: read the command)"];
+  if (!r.tainted) return ["origin     no outside text seen this turn; still read the command"];
 
-  return [`origin     TAINTED: approve once only`, ...r.taint.map((t) => `             - ${t}`)];
+  return [`origin     TAINTED: approve once only`, ...r.taint.map((t) => `             - ${escapeArg(t)}`)];
 }
 
+/** Every stored string is shown through `escapeArg`: the agent writes the reason, the folder and the taint text, and none may carry a terminal escape or a newline. */
 export function describeRequest(r: RequestRecord, now: number): string[] {
   const status = effectiveStatus(r, now);
   const left = status === Status.Pending ? `, expires in ${ageText(r.expiresAt - now)}` : "";
 
   return [
-    `request    ${r.id}`,
-    `workspace  ${r.ws}`,
-    `folder     ${r.cwd}`,
-    `status     ${status}${left}`,
-    `timeout    ${Math.round(r.timeoutMs / 1000)}s`,
-    ...originLines(r),
     "command (exact argv, run with no shell):",
     ...argvLines(r.argv),
+    `folder     ${escapeArg(r.cwd)}`,
+    `workspace  ${escapeArg(r.ws)}`,
+    ...originLines(r),
+    `status     ${status}${left}, timeout ${Math.round(r.timeoutMs / 1000)}s`,
     "reason (written by the agent, not verified):",
-    `  ${r.why === "" ? "(none)" : r.why}`,
+    `  ${r.why === "" ? "(none)" : escapeArg(r.why)}`,
+    `request    ${r.id}`,
   ];
 }

@@ -7,7 +7,9 @@ import { defaultRequestConfig } from "../src/project-config";
 import { type CmdDeps, EXIT_EXPIRED, EXIT_PENDING, EXIT_REFUSED, followUp, limitsOf, parseSubmit, requestCommand, runDeps, submit, userCommand } from "../src/request-cmd";
 import { readOrigin, recordOrigin, toolTaint } from "../src/request-origin";
 import { approve, execute, preflight, scrubbedEnv } from "../src/request-run";
-import { argvKeyOf, createRequest, Decision, digestOf, effectiveStatus, listRequests, readRequest, Status, transition } from "../src/request-store";
+import type { RequestHistoryRecord } from "../src/history";
+import { decide } from "../src/requests-run";
+import { argvKeyOf, createRequest, Decision, digestOf, effectiveStatus, findGrant, listRequests, readRequest, Status, transition } from "../src/request-store";
 import type { RequestResult } from "../src/request-store";
 
 let base: string;
@@ -684,5 +686,71 @@ describe("the channel can be turned off", () => {
     expect(await requestCommand(["ls"], d)).toBe(EXIT_REFUSED);
     expect(await requestCommand(["help"], d)).toBe(0);
     expect(listRequests(d.meta)).toHaveLength(0);
+  });
+});
+
+describe("@requests decisions", () => {
+  const events: RequestHistoryRecord[] = [];
+  const wired = () => ({ ...runDeps(d), exec: fakeExec, history: (_ws: string, r: RequestHistoryRecord) => void events.push(r) });
+
+  const shown = (argv: string[], tainted = false) => {
+    const made = createRequest(d.meta, { argv, cwd: d.cwd, ws: "ws1", why: "secret reason", tainted, taint: tainted ? ["x"] : [], timeoutMs: 1000 }, limitsOf(d.config), clock);
+
+    if (!made.ok) throw new Error("not created");
+
+    return made.record;
+  };
+
+  beforeEach(() => {
+    events.length = 0;
+  });
+
+  test("approve once runs it, leaves no grant, and records approved then ran", async () => {
+    const r = shown(["echo", "hi"]);
+    const msg = await decide({ kind: "approve", scope: "once", id: r.id, digest: r.digest }, wired());
+
+    expect(msg).toContain("ran: exit 0");
+    expect(ran.map((c) => c.slice(1))).toEqual([["hi"]]);
+    expect(findGrant(d.meta, "ws1", r.argvKey, r.cwd, clock)).toBeUndefined();
+    expect(events.map((e) => [e.event, e.decision])).toEqual([["approved", "once"], ["ran", "once"]]);
+  });
+
+  test("approve for the workspace remembers it", async () => {
+    const r = shown(["echo", "hi"]);
+    await decide({ kind: "approve", scope: "workspace", id: r.id, digest: r.digest }, wired());
+
+    expect(findGrant(d.meta, "ws1", r.argvKey, r.cwd, clock)).toBeDefined();
+  });
+
+  test("a wrong digest runs nothing", async () => {
+    const r = shown(["echo", "hi"]);
+
+    expect(await decide({ kind: "approve", scope: "once", id: r.id, digest: "0".repeat(64) }, wired())).toContain("not run");
+    expect(ran).toEqual([]);
+  });
+
+  test("deny blocks it and is recorded, and history never carries the arguments or the reason", async () => {
+    const r = shown(["echo", "needle-arg"]);
+
+    expect(await decide({ kind: "deny", id: r.id, digest: r.digest }, wired())).toContain("denied");
+    expect(effectiveStatus(readRequest(d.meta, r.id)!, clock)).toBe(Status.Denied);
+    expect(events).toMatchObject([{ kind: "request", event: "denied", program: "echo", tainted: false }]);
+    expect(JSON.stringify(events)).not.toContain("needle-arg");
+    expect(JSON.stringify(events)).not.toContain("secret reason");
+  });
+
+  test("a refused request is recorded as refused", async () => {
+    const r = shown(["bash", "-c", "id"]);
+    await decide({ kind: "approve", scope: "once", id: r.id, digest: r.digest }, wired());
+
+    expect(events.map((e) => e.event)).toEqual(["refused"]);
+  });
+
+  test("a throw inside the runner comes back as a notice, not a rejection", async () => {
+    const r = shown(["echo", "hi"]);
+    const boom = { ...wired(), exec: async () => Promise.reject(new Error("disk full")) };
+    const msg = await decide({ kind: "approve", scope: "once", id: r.id, digest: r.digest }, boom);
+
+    expect(msg).toMatch(/^(failed|ran|not run)/);
   });
 });
