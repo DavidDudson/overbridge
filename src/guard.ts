@@ -19,6 +19,7 @@ import { checkOrchestrator } from "./guard-orchestrator";
 import { isJsonString, type JsonObject, stringField } from "./json";
 import { currentWorkspace, isInside, ORCHESTRATION_ENV, realPath, root } from "./paths";
 import { type GuardConfig, loadRootLayers } from "./project-config";
+import { cdTarget, pathView, shellView } from "./shell-view";
 import { readState } from "./state";
 import { ciWaitAllowed } from "./watch-scope";
 
@@ -126,8 +127,9 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
   const tool = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
 
-  const expand = (p: string) =>
-    realPath(resolve(cwd, p === "~" || p.startsWith("~/") ? join(ctx.home, p.slice(1)) : p));
+  const expandIn = (dir: string, p: string) => realPath(resolve(dir, p === "~" || p.startsWith("~/") ? join(ctx.home, p.slice(1)) : p));
+
+  const expand = (p: string) => expandIn(cwd, p);
 
   const readable = (ctx.extra?.readPaths ?? []).map(expand);
 
@@ -179,8 +181,10 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
     // a script's string literals (agy's run_workflow) are each checked as a command of their own, so anchored rules see them
     const literals = Array.isArray(ti.commands) ? ti.commands.filter(isJsonString) : [];
 
-    for (const each of [String(ti.command ?? ""), ...literals]) {
-      const reason = shellReason(each.replace(/\$\{?HOME\}?/g, ctx.home), { ctx, wsPath, expand, foreign, cwd: expand(cwd) });
+    for (const [i, each] of [String(ti.command ?? ""), ...literals].entries()) {
+      // only the Bash command is shell text; an agy script literal keeps every string visible
+      const isBashCommand = i === 0;
+      const reason = shellReason(each.replace(/\$\{?HOME\}?/g, ctx.home), { ctx, wsPath, expand, expandIn, foreign, cwd: expand(cwd) }, isBashCommand);
 
       if (reason) {
         return reason;
@@ -194,6 +198,8 @@ interface ShellScope {
   ctx: GuardCtx;
   wsPath: string;
   expand: (p: string) => string;
+  /** `expand` from another folder: where a `cd` in the command leads. */
+  expandIn: (dir: string, p: string) => string;
   foreign: (abs: string) => boolean;
   /** The folder the command runs in. */
   cwd: string;
@@ -214,8 +220,11 @@ const GH_WRITES: [RegExp, string][] = [
 ];
 
 /** Why the shell command `cmd` is blocked, by the branch, admin and deny rules and the paths it names, or undefined. */
-function shellReason(cmd: string, { ctx, wsPath, expand, foreign, cwd }: ShellScope): string | undefined {
-  for (const [re, reason] of BASH_RULES) if (re.test(cmd)) return reason;
+function shellReason(cmd: string, { ctx, wsPath, expandIn, foreign, cwd }: ShellScope, isShell = true): string | undefined {
+  // the text rules read the command without its data (heredoc bodies, commit messages, echo strings), which they would otherwise take for commands and paths
+  const view = isShell ? shellView(cmd) : cmd;
+
+  for (const [re, reason] of BASH_RULES) if (re.test(view)) return reason;
 
   // before the runner ban: `bunx nx run app:build` is a compile that belongs in the queue, and the reply says how
   const unchecked = uncheckedTool(cmd, ctx.extra?.requireCheck ?? [], ctx.extra?.requireCheckScripts ?? []);
@@ -235,14 +244,36 @@ function shellReason(cmd: string, { ctx, wsPath, expand, foreign, cwd }: ShellSc
   if (ctx.agent === AgentKind.Agy) for (const [re, reason] of AGY_BASH_RULES) if (re.test(cmd)) return reason;
 
   for (const { pattern, reason } of ctx.extra?.deny ?? []) if (pattern.test(cmd)) return reason;
-  const other = /--ws[=\s]+(\S+)/.exec(cmd);
+  const other = /--ws[=\s]+(\S+)/.exec(view);
 
   if (other && other[1] !== ctx.ws) return `workspace ${ctx.ws} cannot act on workspace ${other[1]}`;
 
-  for (const m of cmd.matchAll(PATH_TOKEN)) {
-    const abs = expand(m[1]!);
+  // a relative path means what it does after the `cd` that came before it: `cd app && rg x ../lib`
+  // a cd that may have failed (`cd x || ...`, `cd x; ...`) leaves the shell where it was, so both folders count
+  let dirs = [cwd];
+  const parts = (isShell ? pathView(view) : view).split(/(&&|\|\||;|\n)/);
 
-    if (foreign(abs)) return `${abs} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
+  for (let i = 0; i < parts.length; i += 2) {
+    const piece = parts[i]!;
+
+    for (const dir of dirs) {
+      for (const m of piece.matchAll(PATH_TOKEN)) {
+        const abs = expandIn(dir, m[1]!);
+
+        if (foreign(abs)) return `${abs} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
+      }
+    }
+
+    const target = isShell ? cdTarget(piece) : undefined;
+
+    if (target !== undefined) {
+      const moved = dirs.map((d) => expandIn(d, target));
+      const bad = moved.find(foreign);
+
+      if (bad !== undefined) return `${bad} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
+
+      dirs = parts[i + 1] === "&&" ? moved : [...new Set([...dirs, ...moved])];
+    }
   }
 }
 

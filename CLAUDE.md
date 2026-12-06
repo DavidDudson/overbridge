@@ -199,7 +199,10 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   (`fromAgy`) for `guard --agy` (one decision per agy entry, so it records the call too through `recordHook`) and `hook --agy`;
   the hook imports it, so it imports only `json.ts`. `guard --agy` prints nothing to allow a call, since agy reads `{}` as a deny. `src/send.ts` (`overbridge send`) types into an agent pane (`Mux.sendText`),
   which is how the orchestrator reaches agy, since agy has no `SendMessage`.
-- `src/guard.ts` is the Claude PreToolUse hook; pure `check()` is unit-tested in `test/guard.test.ts`.
+- `src/guard.ts` is the Claude PreToolUse hook; pure `check()` is unit-tested in `test/guard.test.ts` and `test/guard-view.test.ts`.
+  `src/shell-view.ts` (pure, no imports) is what its text rules read: `shellView` drops data (heredoc bodies not fed to a shell, `-m`/`--body`/`--title`
+  values, `echo` strings; unterminated or quoted `<<`, shell heredocs and substitutions stay), `pathView` also blanks quoted phrases for the path scan,
+  and `cdTarget` lets the scan resolve relative paths after a `cd`. A rule that must see quoted scripts (`bash -c '...'`) reads `shellView`, never `pathView`.
   Each workspace has a scratch folder, `wsTmpPath` (`<meta>/tmp/<ws>`, 0700, made by `ensureWsTmp`): `claude()` and the workspace settings set it as the agent's `TMPDIR`, so `review plan` and every tool that uses the temp dir land in it, and the guard lets that workspace (and no other) read and write it. `removeWorkspace` deletes it.
   Exit 2 = block. Fail closed on internal errors. The root `config.yml`'s `guard` block (`GuardConfig`) adds
   `read-paths` (reads only) and `deny` rules; it is never read from a repo file, so a branch can't loosen the guard.

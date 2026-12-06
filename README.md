@@ -558,7 +558,10 @@ treat it as a guardrail there too, not a sandbox.
 
 The guard is a guardrail, not a sandbox: Bash is checked by pattern (paths into
 other workspaces, branch-changing git commands), so an obfuscated command can get
-past it. gh aliases (`gh co`) and custom `gh stack alias` names are not recognised.
+past it. The patterns read the command without its data (`src/shell-view.ts`): heredoc bodies fed to
+`cat`, `python3 -` or `git commit -F -`, the values of `-m`/`--body`/`--title`, and `echo` strings are not
+commands or paths, and a relative path resolves after the `cd` before it. A heredoc fed to a shell, one with no
+terminator and a command substitution inside a message stay visible. gh aliases (`gh co`) and custom `gh stack alias` names are not recognised.
 
 ## Upgrading from `ws`
 
