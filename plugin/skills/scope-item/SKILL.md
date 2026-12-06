@@ -54,6 +54,8 @@ Print exactly one of:
 - `CLARIFY`: list the questions, each naming the line of the item that is unclear. Do not guess
   answers.
 
+When `SPLIT` or a closed duplicate leaves nothing to run in this workspace (the slices are filed for other workspaces), run `overbridge cleanup mark --reason "split into <ids>" --items <ids>` after filing. A `CLARIFY` stays open: do not mark it.
+
 `SPLIT` and `CLARIFY` are stops. Put them to the user and wait. Never carry on unsplit on their
 behalf.
 

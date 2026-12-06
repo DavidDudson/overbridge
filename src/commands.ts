@@ -3,6 +3,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
 import { runnerRefusal } from "./runner-ban";
 import { appendRepo, getRepo, initReposFile, loadRepos, REPO_NAME_RE } from "./config";
+import { markLive, markText, parseItems, readHeadSha } from "./cleanup-mark";
 import * as git from "./git";
 import type { PrChecksTarget } from "./pr-checks";
 import { slugOfDir } from "./repo-slug";
@@ -12,6 +13,7 @@ import { parseWorktrees, psRows, psTable, worktreesFor, worktreeTable } from "./
 import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
 import { historyStore, redactCommand } from "./history";
+import { runAssertions } from "./assertion-run";
 import { checkChanged, DEFAULT_TARGETS, type StepResult } from "./check-changed";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
 import { agentDirOf, canResume, chooseLayout } from "./layout";
@@ -388,6 +390,7 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
 
     if (opts.reboundFrom) claimed.reboundFrom = opts.reboundFrom;
     getWorkspace(s, ws).repos[repo] = claimed;
+    delete getWorkspace(s, ws).cleanup;
   });
   const stack = stackOf(displayStacks(repo), branch);
   log(`${ws}/${repo} → ${branch}${pr ? ` (PR #${pr})` : ""}${stack ? `\nstack: ${chain(stack)}` : ""}`);
@@ -398,8 +401,55 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
   runHooks("post-checkout", hookCtx);
 }
 
-export function release(repo: string | undefined, wsOpt?: string) {
+/** What `release --cleanup` and `cleanup mark` record: why the workspace can go and the follow-up items it filed. */
+export interface CleanupRequest {
+  reason?: string | undefined;
+  /** Comma-separated item ids. */
+  items?: string | undefined;
+}
+
+/** Record the agent's cleanup mark on `w`: each repo's HEAD now, so a later commit, push or PR makes it stale. */
+function setMark(w: WorkspaceState, ws: string, request: CleanupRequest) {
+  const reason = request.reason?.trim();
+
+  if (!reason) fail("a cleanup mark needs --reason \"<why this workspace can go>\"");
+
+  const heads: Record<string, string> = {};
+
+  for (const r of Object.keys(w.repos)) {
+    const sha = git.headSha(worktreePath(ws, r));
+
+    if (sha) heads[r] = sha;
+  }
+
+  if (!Object.keys(heads).length) fail(`${ws} has no readable worktree to mark`);
+  const items = parseItems(request.items);
+  w.cleanup = { reason, at: new Date().toISOString(), heads };
+
+  if (items.length) w.cleanup.items = items;
+}
+
+/** `overbridge cleanup mark --reason <why> [--items a,b]`: this workspace's agent says it is done with nothing to ship. */
+export function cleanupMark(request: CleanupRequest, wsOpt?: string) {
   const ws = requireWs(wsOpt);
+  withState((s) => setMark(getWorkspace(s, ws), ws, request));
+  log(`${ws} marked ready for cleanup; it goes once it holds nothing unsaved (a commit, push or PR clears the mark)`);
+}
+
+/** `overbridge cleanup unmark`: take the mark back. */
+export function cleanupUnmark(wsOpt?: string) {
+  const ws = requireWs(wsOpt);
+  withState((s) => {
+    delete getWorkspace(s, ws).cleanup;
+  });
+  log(`${ws} is no longer marked for cleanup`);
+}
+
+export function release(repo: string | undefined, wsOpt?: string, cleanup?: CleanupRequest) {
+  const ws = requireWs(wsOpt);
+
+  if (cleanup && !cleanup.reason?.trim()) fail("release --cleanup needs --reason \"<why this workspace can go>\"");
+
   withState((s) => {
     const w = getWorkspace(s, ws);
     const repos = repo ? [repo] : Object.keys(w.repos);
@@ -410,6 +460,11 @@ export function release(repo: string | undefined, wsOpt?: string) {
       run(["git", "-C", worktreePath(ws, r), "switch", "--quiet", "--detach"]);
       w.repos[r] = {};
       log(`released ${ws}/${r}`);
+    }
+
+    if (cleanup) {
+      setMark(w, ws, cleanup);
+      log(`${ws} marked ready for cleanup`);
     }
   });
 }
@@ -484,7 +539,10 @@ export function recordPr(repo: string | undefined, wsOpt?: string) {
       c.pr = git.prForBranch(worktreePath(ws, r), c.branch);
       log(`${ws}/${r} ${c.branch}: ${c.pr ? `PR #${c.pr}` : "no PR"}`);
 
-      if (c.pr) found.push({ repo: r, branch: c.branch, pr: c.pr });
+      if (c.pr) {
+        found.push({ repo: r, branch: c.branch, pr: c.pr });
+        delete w.cleanup;
+      }
     }
   });
 
@@ -504,6 +562,8 @@ type StatusRow = {
   reason: string | undefined;
   stack: Stack | undefined;
   reboundFrom: ReboundFrom | undefined;
+  /** The agent's live cleanup recommendation, with its follow-up items. */
+  cleanup: string | undefined;
 };
 
 export function status(all: boolean, json: boolean) {
@@ -517,9 +577,12 @@ export function status(all: boolean, json: boolean) {
     const record = getWorkspace(s, ws).iceboxed;
     const reason = record ? iceboxLabel(record) : undefined;
     const agent = agentOf(getWorkspace(s, ws));
+    const mark = getWorkspace(s, ws).cleanup;
+    const live = markLive(mark, Object.fromEntries(repos.map(([repo, c]) => [repo, { sha: readHeadSha(worktreePath(ws, repo)), pr: c.pr !== undefined }])));
+    const cleanup = live && mark ? markText(mark) : undefined;
 
     if (!repos.length)
-      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, reason, stack: undefined, reboundFrom: undefined }];
+      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, reason, stack: undefined, reboundFrom: undefined, cleanup }];
 
     return repos.map(([repo, c]) => {
       const wt = worktreePath(ws, repo);
@@ -527,7 +590,7 @@ export function status(all: boolean, json: boolean) {
       const stacks = displayStacks(repo);
       const stack = stackOf(stacks, head) ?? stackOf(stacks, c.branch);
 
-      return { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: git.isDirty(wt), iceboxed, reason, stack, reboundFrom: c.reboundFrom };
+      return { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: git.isDirty(wt), iceboxed, reason, stack, reboundFrom: c.reboundFrom, cleanup };
     });
   });
 
@@ -550,7 +613,7 @@ export function status(all: boolean, json: boolean) {
       r.pr ? `#${r.pr}` : "",
       r.head === r.branch ? "" : r.head,
       stackCell(r),
-      [r.agent === AgentKind.Claude ? "" : r.agent, r.reason ?? "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
+      [r.agent === AgentKind.Claude ? "" : r.agent, r.reason ?? "", r.cleanup ? `ready for cleanup: ${r.cleanup}` : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
     ]),
   );
 }
@@ -982,6 +1045,31 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   return code;
 }
 
+/** `overbridge check [repo] --assertions [--base ref]`: the assertion-density gate over what the branch changed (see `src/assertion-gate.ts`). */
+export function checkAssertionsCmd(repoArg: string | undefined, o: { base?: string | undefined }, wsOpt?: string): number {
+  const ws = requireWs(wsOpt);
+  const repo = checkRepo(ws, repoArg);
+  const worktree = worktreePath(ws, repo);
+  const config = loadRepoConfig(worktree, repo);
+
+  return runAssertions(
+    { base: o.base ?? `origin/${git.defaultBranch(getRepo(repo))}`, mode: config.checkAssertions.mode, helpers: config.checkAssertions.helpers },
+    {
+      git: (args) => {
+        const r = Bun.spawnSync({ cmd: ["git", "-C", worktree, ...args], stdout: "pipe", stderr: "pipe" });
+
+        return r.exitCode === 0 ? r.stdout.toString() : undefined;
+      },
+      readFile: (path) => {
+        const full = join(worktree, path);
+
+        return existsSync(full) ? readFileSync(full, "utf8") : undefined;
+      },
+      log,
+    },
+  );
+}
+
 /**
  * `overbridge check [repo] --changed [--base ref] [--targets a,b]`: every changed project's lint, typecheck and test, each run to the
  * end, then one summary (see `src/check-changed.ts`). Each step is a normal `overbridge check`, so the queue, scope rules and time limit apply.
@@ -1018,10 +1106,15 @@ export async function checkChangedCmd(repoArg: string | undefined, o: { base?: s
     return { code, output, wallMs, queuedMs: lastCheck?.queuedMs };
   };
 
-  return checkChanged(
+  // the gate is a text scan of the diff: run it first and fold its exit code into the run's
+  const assertionsCode = checkAssertionsCmd(repoArg, { base: o.base }, wsOpt);
+
+  const code = await checkChanged(
     { repo, base: o.base ?? `origin/${git.defaultBranch(getRepo(repo))}`, targets: o.targets ?? DEFAULT_TARGETS, nx: existsSync(join(worktree, "nx.json")), commands: config.commands },
     { step, log },
   );
+
+  return code !== 0 ? code : assertionsCode;
 }
 
 /** What `overbridge check --graph-build` takes besides the target. */

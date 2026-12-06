@@ -103,6 +103,8 @@ log, fix what this branch caused, push, wait again. Never report a build green y
 
 ## 7. Report
 
+When the PR turns out to be merged or closed and there is nothing to push, run `overbridge cleanup mark --reason "<PR state>, nothing to do"` first.
+
 One short block: PR title and URL, branch, how it was brought up to date, what was done with feedback,
 and the CI status. List anything that needs the user: a human thread to answer, an approval gate, a
 failure that is not from this branch.

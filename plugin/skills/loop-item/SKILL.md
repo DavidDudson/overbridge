@@ -164,6 +164,7 @@ Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` f
   ```
   Scope every run to what the branch changed: one file, one project, or the repo's affected-only mode (such as `nx affected -t <target> --base=origin/<base>` or `vitest run --changed origin/<base>`, where `<base>` is the PR's base: the stack base on a stacked layer, else the default branch; use the local branch name of the layer below when it is not on origin yet). CI runs the full suite, and `overbridge check` refuses an unscoped run: `nx run-many` with no `-p`, a `-p` list over the cap or a `*`/`tag:` pattern, `nx affected --all`, a `test`/`test:unit` target or vitest or jest run with no `--changed`, `--related` or spec file path, and `--skip-nx-cache`. When it refuses the repo's configured command, scope that command as the message says (add `--changed origin/<base>`, after `--` for a package script, or the changed spec paths) rather than working around the check.
   Run `test`, `typecheck` and `lint` through the check queue: `overbridge check <repo> -- <command>`. Run `format` through `overbridge shell <repo> -- <command>`.
+  When the change touches tests, run `overbridge check <repo> --assertions` too: it fails a test with no assertion or a lowered coverage threshold, and warns on skipped or weakened tests. Fix the finding; never lower a threshold to pass.
   Exit 124 means a check hit the hard time limit: split it into smaller, tighter-scoped checks and run each, and report it only
   when one file or one project still hits the limit. Exit 137 means it stopped using CPU and 75 that it could not start in time:
   report it rather than retrying in a loop.
@@ -204,6 +205,8 @@ that is not green. Every push after this (a review fix, a merge of main) starts 
 not loop on human review comments: that is `resolve-feedback`, run on its own when the reviews land.
 
 ## Report
+
+A run that ends with no PR (a `SPLIT` whose slices were filed for other workspaces, an item that was already done or a duplicate, a block you cannot clear) ends with `overbridge cleanup mark --reason "<why>" [--items <filed ids>]` once nothing is uncommitted or unpushed, so the orchestrator can remove the workspace.
 
 Stop-before-PR mode: item id, branch, the commits left on it, and what the review left for the user; say that no PR was opened.
 Full mode, one line: item id, branch, PR URL, build status ("left to the watch" when step 9 was skipped), and what the review left for the user. When the loop

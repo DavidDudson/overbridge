@@ -105,6 +105,14 @@ describe("gatherFacts", () => {
     expect(classify(facts).reason).toBe(CleanupReason.Merged);
   });
 
+  test("carries the agent's cleanup mark and reads HEAD, so a released clean workspace is remove", () => {
+    const mark = { reason: "audit filed tickets", items: ["ENG-2"], at: "2026-12-06T00:00:00.000Z", heads: { app: "abc123" } };
+    const { deps } = fakeDeps({ ...cleanGit("", 0), ...searched("ENG-1") });
+    const facts = gatherFacts({ ...target("ENG-1"), mark }, deps);
+    expect(facts.repos[0]!.sha).toBe("abc123");
+    expect(classify(facts)).toMatchObject({ verdict: CleanupVerdict.Remove, reason: CleanupReason.AgentRecommended });
+  });
+
   test("finds the item's merged PR on another branch when none was recorded", () => {
     const { deps } = fakeDeps({
       ...cleanGit("feat/ENG-1-x"),

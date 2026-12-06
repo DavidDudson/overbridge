@@ -54,11 +54,14 @@ Each finding has:
 | `remove` | `merged-by-item` | no merged PR is recorded for the claimed branch, but a PR that names the item merged from another branch | offer to remove; show that PR's number and branch |
 | `remove` | `item-done` | the item is done, no PR is open, and every commit is on a remote branch or in a merged PR | offer to remove |
 | `remove` | `task-idle` | a `task/` branch with no PR and no commits, and the session is at rest | offer to remove |
+| `remove` | `agent-recommended` | the workspace's agent ended with no PR to ship (split, tickets filed, spike done, duplicate, blocked) and marked it with `overbridge cleanup mark`; `summary` carries its reason and the items it filed | offer to remove; show the reason and the filed items |
 | `remove` | `orphan` | a folder with registered worktrees that state does not list, with nothing unsaved | offer to remove |
 | `review` | any of the above | it would be removed, but `blockers` is not empty | list under "review first"; never remove |
 | `rebind` | `holds-other-item` | the workspace's own item is done, and it holds an open PR for another item | suggest the move in step 4; never remove |
 | `ask` | `never-started` | no PR, no commits, nothing unsaved, session at rest, item not done | ask the user about each one |
 | `keep` | `in-progress`, `unreadable` | work in progress, or a read failed | leave it; report `unreadable` ones with their `problems` |
+
+An `agent-recommended` mark clears itself once the agent commits, pushes or opens a PR; marked workspaces with unsaved work stay `review`. `overbridge status --all` shows a live mark as `ready for cleanup: <reason>`.
 
 The CLI's verdict is the most you may do. You may downgrade a `remove` to "review first" when something looks wrong (the
 `summary` and the facts disagree, or a PR in `itemPrs` looks unrelated to the workspace). Never upgrade a

@@ -15,6 +15,8 @@ import { layoutOf, readLayoutChoice, toggleLayoutChoice } from "./sidebar-layout
 import { recentToolCalls } from "./history-tail";
 import { createReaper, type ReapResult } from "./auto-remove";
 import { requireWs } from "./commands";
+import { markLive, markText, readHeadSha } from "./cleanup-mark";
+import { worktreePath } from "./paths";
 import { type QueueView, readQueue } from "./check-queue";
 import { CleanupCause } from "./cleanup-log";
 import { Motion, sidebarMotion } from "./config";
@@ -104,6 +106,8 @@ export interface Entry {
   blocked?: RemovalBlock;
   /** The session ended, but uncommitted or unpushed work keeps the workspace. */
   unsaved?: boolean;
+  /** The agent's live cleanup recommendation (reason, then filed items): it ended with no PR to ship. */
+  cleanup?: string;
   /** Stacked PRs of this workspace, bottom first, with the claimed one's number; one compact line each. */
   stacks?: { prs: number[]; current: number; reached?: Record<number, string> }[];
   /** Its claimed PRs with their state, for the expanded card. */
@@ -240,6 +244,17 @@ export function reviewLine(r: NonNullable<WorkspaceState["review"]>, held: Held 
   return held ? `${base} · ${keptFindings(held).length}/${held.findings.length} held` : `${base} · ready`;
 }
 
+/** The agent's cleanup recommendation while it still holds: HEAD unmoved since the mark and no PR claimed. Reads git files, never runs git. */
+function cleanupText(ws: string, w: WorkspaceState): string | undefined {
+  const mark = w.cleanup;
+
+  if (!mark) return undefined;
+
+  const repos = Object.fromEntries(Object.entries(w.repos).map(([repo, c]) => [repo, { sha: readHeadSha(worktreePath(ws, repo)), pr: c.pr !== undefined }]));
+
+  return markLive(mark, repos) ? markText(mark) : undefined;
+}
+
 function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Section.Workspaces): Entry {
   const recordFault = workspaceFault(w);
 
@@ -296,6 +311,10 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   if (error) card.error = error;
 
   if (blocked) card.blocked = blocked;
+
+  const cleanup = cleanupText(ws, w);
+
+  if (cleanup) card.cleanup = cleanup;
 
   if (idleHint) card.idleHint = idleHint;
 
@@ -600,6 +619,8 @@ function statusFor(e: Entry): StatusLine | undefined {
   if (e.blocked) return BLOCK_TEXT[e.blocked];
 
   if (e.unsaved) return UNSAVED_TEXT;
+
+  if (e.cleanup && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return { text: `ready for cleanup: ${e.cleanup}`, color: "cyan" };
 
   if (e.idleHint && !(e.state && ATTENTION.includes(e.state))) return { text: e.idleHint, color: "cyan" };
 

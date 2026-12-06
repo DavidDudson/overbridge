@@ -1,3 +1,4 @@
+import { isJsonObject, type JsonValue } from "../src/json";
 import { describe, expect, test } from "bun:test";
 import { call, compact, definition, handle, MAX_REPLY, type Exec, toolsFor, whoIs } from "../src/mcp";
 import { TOOLS } from "../src/native-tools";
@@ -44,6 +45,14 @@ describe("tool lists by caller", () => {
   });
 });
 
+const anyOf = (p: JsonValue | undefined): JsonValue[] => {
+  const list = isJsonObject(p) ? p.anyOf : undefined;
+
+  if (!Array.isArray(list)) throw new Error("no anyOf in " + JSON.stringify(p));
+
+  return list;
+};
+
 describe("definitions", () => {
   test("every tool has a closed object schema whose required fields exist", () => {
     for (const s of TOOLS) {
@@ -59,7 +68,8 @@ describe("definitions", () => {
   test("a rest positional is an array, a flag keeps its type", () => {
     const start = definition(TOOLS.find((t) => t.tool === "start")!);
 
-    expect(start.inputSchema.properties.ids).toMatchObject({ type: "array" });
+    expect(anyOf(start.inputSchema.properties.ids)[0]).toMatchObject({ type: "array" });
+    expect(anyOf(start.inputSchema.properties.ids)).toContainEqual({ type: "string" });
     expect(start.inputSchema.properties.stack).toMatchObject({ type: "boolean" });
   });
 });
@@ -90,8 +100,45 @@ describe("call", () => {
     const r = await call("workspace", "item_view", {}, exec());
 
     expect(r.isError).toBe(true);
-    expect(r.content[0]!.text).toBe("item_view: missing id");
+    expect(r.content[0]!.text).toBe('item_view: missing id (Item id: a number or key). Example: mcp__overbridge__item_view {"id":"123"}');
     expect(ran).toEqual([]);
+  });
+
+  test("whoami from the orchestrator root answers instead of failing", async () => {
+    const r = await call("orchestrator", "whoami", {}, exec(1, "", "overbridge: not inside a workspace\n"));
+
+    expect(r.isError).toBe(false);
+    expect(r.content[0]!.text).toContain("orchestrator root");
+  });
+
+  test("a CLI usage failure carries a working example call", async () => {
+    const r = await call("workspace", "phase", {}, exec(1, "", "overbridge: usage: overbridge phase <plan|implement|mob-review> [--stack n/m] | --clear\n"));
+
+    expect(r.isError).toBe(true);
+    expect(r.content[0]!.text).toContain('{"phase":"implement"}');
+  });
+
+  test("numbers and hours as numbers reach the CLI", async () => {
+    ran.length = 0;
+    await call("workspace", "gh_issues", { numbers: [12, 34], repo: "a/b" }, exec(0, "x"));
+    await call("workspace", "history", { hours: 24 }, exec(0, "x"));
+
+    expect(ran).toEqual([["gh", "issues", "--repo", "a/b", "12", "34"], ["history", "--hours", "24", "--json"]]);
+  });
+
+  test("every schema property advertises its type and numbers where an id is natural", () => {
+    const gh = definition(TOOLS.find((t) => t.tool === "gh_issues")!).inputSchema.properties;
+
+    expect(anyOf(gh.numbers)).toContainEqual({ type: "number" });
+    expect(isJsonObject(gh.numbers) && gh.numbers.description).toContain("e.g. [12,34]");
+    expect(anyOf(definition(TOOLS.find((t) => t.tool === "history")!).inputSchema.properties.hours)).toContainEqual({ type: "number" });
+  });
+
+  test("the parent flag advertises numbers as well as keys", () => {
+    const create = definition(TOOLS.find((t) => t.tool === "item_create")!).inputSchema.properties;
+
+    expect(anyOf(create.parent)).toContainEqual({ type: "number" });
+    expect(anyOf(create.parent)).toContainEqual({ type: "string" });
   });
 
   test("a tool outside the caller's scope is unknown, and runs nothing", async () => {

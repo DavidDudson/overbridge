@@ -16,6 +16,11 @@ export const Action = {
   Back: "back",
   Filter: "filter",
   Sort: "sort",
+  SortNext: "sort-next",
+  SortPrev: "sort-prev",
+  SortDir: "sort-dir",
+  NextTable: "next-table",
+  PrevTable: "prev-table",
   View: "view",
   Source: "source",
   New: "new",
@@ -44,6 +49,11 @@ const KEYS: ReadonlyArray<readonly [Action, readonly string[]]> = [
   [Action.Back, ["escape", "h", "left"]],
   [Action.Filter, ["/"]],
   [Action.Sort, ["s"]],
+  [Action.SortNext, [">", "]"]],
+  [Action.SortPrev, ["<", "["]],
+  [Action.SortDir, ["S"]],
+  [Action.NextTable, ["tab"]],
+  [Action.PrevTable, ["shift-tab"]],
   [Action.View, ["v"]],
   [Action.Source, ["f"]],
   [Action.New, ["n"]],
@@ -99,6 +109,8 @@ const WORD: Partial<Record<Action, string>> = {
   [Action.Back]: "back",
   [Action.Filter]: "filter",
   [Action.Sort]: "sort",
+  [Action.SortDir]: "asc/desc",
+  [Action.NextTable]: "table",
   [Action.View]: "view",
   [Action.Source]: "from",
   [Action.New]: "new",
@@ -137,8 +149,10 @@ export function legendEntries(keyset: readonly Action[], words: Partial<Record<A
 
   if (has(Action.Top) && has(Action.Bottom)) out.push({ key: `${keyLabel(Action.Top)}/${keyLabel(Action.Bottom)}`, word: words[Action.Top] ?? "ends" });
 
+  if (has(Action.SortPrev) && has(Action.SortNext)) out.push({ key: `${keyLabel(Action.SortPrev)}/${keyLabel(Action.SortNext)}`, word: words[Action.SortPrev] ?? "column" });
+
   for (const action of keyset) {
-    if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) continue;
+    if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom || action === Action.SortPrev || action === Action.SortNext) continue;
     const word = words[action] ?? WORD[action];
 
     if (word) out.push({ key: keyLabel(action), word });
@@ -176,14 +190,14 @@ export const Keyset = {
   reviews: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.View, A.Post, A.Approve, A.Dismiss, A.Open, A.Sort, A.Silence, A.Refresh, A.Quit],
   worklist: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.In, A.New, A.Open, A.Filter, A.Silence, A.View, A.Refresh, A.Quit],
   worklistDetail: [A.New, A.Open, A.Back, A.Quit],
-  checksQueue: [A.Down, A.Up, A.Top, A.Bottom, A.Delete, A.View, A.Refresh, A.Quit],
-  checksRecent: [A.Down, A.Up, A.Top, A.Bottom, A.Filter, A.View, A.Refresh, A.Quit],
-  perfDashboard: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Refresh, A.Quit],
-  perfSessions: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Refresh, A.Quit],
-  perfCommands: [A.Down, A.Up, A.Top, A.Bottom, A.Filter, A.View, A.Source, A.Sort, A.Refresh, A.Quit],
-  perfDenials: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Sort, A.Refresh, A.Quit],
-  perfReviews: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.View, A.Sort, A.Source, A.Refresh, A.Quit],
-  perfProcs: [A.Down, A.Up, A.Top, A.Bottom, A.Expand, A.View, A.Sort, A.Refresh, A.Quit],
+  checksQueue: [A.Down, A.Up, A.Top, A.Bottom, A.Delete, A.View, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
+  checksRecent: [A.Down, A.Up, A.Top, A.Bottom, A.Filter, A.View, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
+  perfDashboard: [A.Down, A.Up, A.Top, A.Bottom, A.NextTable, A.PrevTable, A.View, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
+  perfSessions: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
+  perfCommands: [A.Down, A.Up, A.Top, A.Bottom, A.Filter, A.View, A.Source, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
+  perfDenials: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
+  perfReviews: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.View, A.Sort, A.Source, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
+  perfProcs: [A.Down, A.Up, A.Top, A.Bottom, A.Expand, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   frozen: [A.Down, A.Up, A.Top, A.Bottom, A.Freeze, A.View, A.Refresh, A.Quit],
   explore: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Quit],
   requests: [A.Down, A.Up, A.Top, A.Bottom, A.Approve, A.Delete, A.Quit],

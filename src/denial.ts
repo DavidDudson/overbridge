@@ -116,7 +116,7 @@ export interface DenialRow {
 const caseKey = (source: string, rule: string) => `${source}\0${rule}`;
 
 /** Most refused first, then newest, then by rule. */
-const byCount = (a: DenialRow, b: DenialRow) => b.count - a.count || b.lastAt - a.lastAt || a.rule.localeCompare(b.rule);
+export const byCount = (a: DenialRow, b: DenialRow) => b.count - a.count || b.lastAt - a.lastAt || a.rule.localeCompare(b.rule);
 
 /** The cases in each workspace's records at or after `since`. */
 export function denialRows(workspaces: readonly { ws: string; records: readonly HistoryRecord[] }[], since = 0): DenialRow[] {
@@ -172,15 +172,4 @@ export function mergeDenialRows(lists: readonly (readonly DenialRow[])[]): Denia
   }
 
   return [...rows.values()].sort(byCount);
-}
-
-export type DenialSort = "count" | "last" | "workspaces";
-
-export const DENIAL_SORTS: readonly DenialSort[] = ["count", "last", "workspaces"];
-
-/** The rows ordered by `sort` (largest or newest first, then the default order). */
-export function sortDenials(rows: readonly DenialRow[], sort: DenialSort): DenialRow[] {
-  const key = (r: DenialRow) => (sort === "last" ? r.lastAt : sort === "workspaces" ? r.workspaces.length : r.count);
-
-  return [...rows].sort((a, b) => key(b) - key(a) || byCount(a, b));
 }
