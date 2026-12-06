@@ -46,6 +46,14 @@ describe("config validation messages", () => {
     expect(parseConfig('check-inputs:\n  "bun install": [package.json, bun.lock]\n', "f.yml").checkInputs).toEqual({ "bun install": ["package.json", "bun.lock"] });
   });
 
+  test("loop.pr: a boolean that defaults to true", () => {
+    expect(parseConfig("", "f.yml").loop).toEqual({ pr: true });
+    expect(parseConfig("loop:\n  pr: false\n", "f.yml").loop).toEqual({ pr: false });
+    expect(problems("loop:\n  pr: maybe\n")).toEqual(["loop.pr: expected true or false"]);
+    expect(problems("loop: x\n")).toEqual(["loop: expected a mapping with pr"]);
+    expect(problems("loop:\n  nopr: true\n")[0]).toContain("loop.nopr: unknown key");
+  });
+
   test("a file that is not a mapping says so", () => {
     expect(() => parseConfig("- a\n", "f.yml")).toThrow("f.yml: expected a mapping at the top level");
   });

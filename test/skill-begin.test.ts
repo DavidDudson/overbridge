@@ -13,7 +13,7 @@ const deps = (over: Partial<BeginDeps> = {}): BeginDeps => ({
 
 describe("beginSkill", () => {
   test("ok: workspace, claims, only non-empty ext, config", () => {
-    const r = beginSkill(deps({ ext: (_s, p) => (p === "plan" ? "text" : "") }), { skill: "start-item", phases: ["read-item", "plan"] });
+    const r = beginSkill(deps({ ext: (_s, p) => (p === "plan" ? "text" : "") }), { skill: "loop-item", phases: ["read-item", "plan"] });
     expect(r).toEqual({ ok: true, workspace: "ws1", claim: [{ repo: "r", branch: "b", pr: 3 }], ext: { plan: "text" }, config: { "project-management.name": "github" } });
   });
 
@@ -38,8 +38,8 @@ describe("beginSkill", () => {
   });
 
   test("a throwing ext names the phase's command and what passed", () => {
-    const r = beginSkill(deps({ ext: () => { throw new Error("bad phase"); } }), { skill: "start-item", phases: ["plan"] });
-    expect(r).toEqual({ ok: false, step: "ext", error: "bad phase", done: ["prereqs", "whoami", "claim"], next: "overbridge ext start-item plan" });
+    const r = beginSkill(deps({ ext: () => { throw new Error("bad phase"); } }), { skill: "loop-item", phases: ["plan"] });
+    expect(r).toEqual({ ok: false, step: "ext", error: "bad phase", done: ["prereqs", "whoami", "claim"], next: "overbridge ext loop-item plan" });
   });
 
   test("a throwing config names the key", () => {

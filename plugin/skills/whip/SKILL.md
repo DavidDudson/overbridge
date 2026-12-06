@@ -108,7 +108,7 @@ The first match wins, checked in this order:
 | CI worst conclusion is red | PR #n has a red build |
 | worktree dirty | uncommitted changes in `<repo>` |
 | commits ahead of `origin/<default>` or unpushed, and no open PR for the branch | commits on `<branch>` with no PR |
-| claim is an item branch (anything but the default branch) with no open or merged PR and no commits ahead | item not yet shipped on `<branch>` |
+| claim is an item branch (anything but the default branch) with no open or merged PR and no commits ahead | item not yet shipped on `<branch>`: run `/loop-item <id>` (plan approval first, then the work) |
 
 CI still running with nothing else wrong is neither: skip it with reason "CI running". Likewise a PR
 that is pending, not mergeable (no conflict, but `mergeStateStatus` `BLOCKED` or `UNSTABLE` with nothing
@@ -159,8 +159,8 @@ Continue. Outstanding in <ws>:
 - <one line per finding from step 3, with the PR title and number, the branch, the repo>
 
 Carry on from your handoff if you have one (`read-handoff` after a clear), otherwise from where you are.
-Don't stop to confirm reversible steps. Stop and say so only when something needs the user: a human review
-thread to answer, a decision the handoff left open, or a failure that is not from this branch.
+Don't stop to confirm reversible steps. Stop and say so only when something needs the user: plan approval
+(`loop-item` always asks), a human review thread to answer, a decision the handoff left open, or a failure that is not from this branch.
 ```
 
 Keep it to that. Never tell a session to undraft, mark ready, merge, publish, release, force-push or

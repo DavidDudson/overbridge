@@ -18,7 +18,7 @@ resolve versions → research changelog/breaking/deprecations → build template
     → loop-item → implement upgrade + migrations → ship-pr (PR body = template)
 ```
 
-This skill **delegates the lifecycle** to `loop-tech-debt`, which files the item and chains `loop-item` (start-item, plan gate, implement, ship-pr). It does not reimplement item creation, branching or PR mechanics. Its own job is the library-specific work: version research, the template, the code migration and the deprecation judgment call.
+This skill **delegates the lifecycle** to `loop-tech-debt`, which files the item and chains `loop-item` (scope gate, plan approval, implement, ship-pr). It does not reimplement item creation, branching or PR mechanics. Its own job is the library-specific work: version research, the template, the code migration and the deprecation judgment call.
 
 ## Extensions
 
@@ -55,7 +55,7 @@ Read `batch.md` when the arguments name several libraries or `audit-vulns` passe
 
 ## Phase 1: Resolve from/to versions
 
-- **From**: the version currently installed. Read it from the manifest **and** confirm the resolved version in the lockfile: a range in the manifest is not the installed version. Read both from the default branch, not from whatever branch the workspace happens to be on (an earlier item's branch may already have bumped it): `git fetch origin`, then `git show origin/<default>:<path>/<manifest>` and the same for the lockfile. Nothing is claimed here; that happens in Phase 4 via `loop-tech-debt` → `loop-item` → `start-item`.
+- **From**: the version currently installed. Read it from the manifest **and** confirm the resolved version in the lockfile: a range in the manifest is not the installed version. Read both from the default branch, not from whatever branch the workspace happens to be on (an earlier item's branch may already have bumped it): `git fetch origin`, then `git show origin/<default>:<path>/<manifest>` and the same for the lockfile. Nothing is claimed here; that happens in Phase 4 via `loop-tech-debt` → `loop-item`.
 - **To**: the user's target, or latest stable (the latest-version query in `ecosystem.md`; `npm view <lib> versions --json` for the full list).
 - Note if the from→to gap crosses **multiple majors**: the changelog and breaking-change work must cover every major in between, not just the endpoints.
 

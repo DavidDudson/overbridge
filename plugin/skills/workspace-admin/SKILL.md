@@ -28,7 +28,7 @@ overbridge repo ls
 overbridge sync                                   # fetch all bare repos
 
 overbridge start <repo> <id>                      # workspace named for the item (ENG-123, gh-app-12), on its
-                                          # branch, in a new tab running /start-item; focuses an existing
+                                          # branch, in a new tab running /loop-item; focuses an existing
                                           # one's tab, or opens it when it has none
 overbridge start <repo> --task <slug> --prompt <text>  # no item yet (a ticket to file, a spike): workspace <slug>
                                           # on branch task/<slug>, its Claude starting with <text>.

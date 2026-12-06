@@ -79,8 +79,8 @@ describe("ensureAgentPane", () => {
 
   test("with a prompt, the reopened Claude starts fresh on it instead of continuing", () => {
     const f = fakeMux([pane("1", "sidebar"), pane("3", "w1 · diff")]);
-    expect(ensureAgentPane("w1", deps(f.mux), "/start-item 5")).toBe(true);
-    expect(f.opened[0]?.command).toEqual(["ob", "claude", "w1", "--", "--", "/start-item 5"]);
+    expect(ensureAgentPane("w1", deps(f.mux), "/loop-item 5")).toBe(true);
+    expect(f.opened[0]?.command).toEqual(["ob", "claude", "w1", "--", "--", "/loop-item 5"]);
   });
 
   test("with a prompt and Conversation.Continue, the reopened Claude continues, then gets the prompt", () => {
@@ -160,8 +160,8 @@ describe("launchArgs", () => {
   });
 
   test("a restart after a failed first launch repeats that launch's prompt instead of resuming nothing", () => {
-    expect(launchArgs(["--continue"], false, ["--", "/start-item 5"])).toEqual(["--", "/start-item 5"]);
-    expect(launchArgs(["--continue"], false, ["--continue", "--", "/start-item 5"])).toEqual(["--", "/start-item 5"]);
+    expect(launchArgs(["--continue"], false, ["--", "/loop-item 5"])).toEqual(["--", "/loop-item 5"]);
+    expect(launchArgs(["--continue"], false, ["--continue", "--", "/loop-item 5"])).toEqual(["--", "/loop-item 5"]);
   });
 
   test("a prompt that happens to say --continue is left alone", () => {

@@ -79,7 +79,7 @@ The command prints `{id,title,url}`. Report the id, title and URL as a link. Rea
 
 Invoke **`loop-item`** with the new id.
 
-That handles: start-item (scope gate included) → plan → implement → self-review → ship-pr → green build, with no stop except the scope gate.
+That handles: scope gate → plan (the user approves it) → implement → self-review → ship-pr → green build, stopping only at the scope gate and plan approval.
 
 ## Rules
 
