@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -33,6 +33,7 @@ import {
   waitForStart,
   watchStep,
   type RunWatch,
+  type WatchVerdict,
 } from "../src/check-queue";
 import { defaultCheckQueue } from "../src/project-config";
 
@@ -326,14 +327,14 @@ describe("watchStep (timeout and stall, no real waits)", () => {
 
   test("before a sample is due it reads no CPU and keeps running", () => {
     const cpu: number[] = [];
-    expect(watchStep(watchAt(), START, START + 1_000, settings, () => cpu.push(1))).toBeUndefined();
+    expect(watchStep(watchAt(), START, START + sampleIntervalMs(settings.stallSeconds) - 1, settings, () => cpu.push(1))).toBeUndefined();
     expect(cpu).toEqual([]);
   });
 
   test("CPU time that stands still for stall-seconds stops it as stalled, exit 137", () => {
     const watch = watchAt();
     const step = sampleIntervalMs(settings.stallSeconds);
-    let verdict: ReturnType<typeof watchStep>;
+    let verdict: WatchVerdict | undefined;
     let now = START;
 
     for (let i = 0; i < 20 && !verdict; i++) {
@@ -397,5 +398,7 @@ describe("waitForStart (wait-seconds and max-parallel, fake clock)", () => {
     put(me());
     expect(await waitForStart(me(), dir, { ...settings, maxParallel: 2 }, clock0 + 5_000, clock)).toBe(true);
     expect(clock.sleeps).toEqual([]);
+    // the holder was counted as live, not reaped
+    expect(existsSync(join(dir, ticketName(holder())))).toBe(true);
   });
 });
