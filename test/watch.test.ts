@@ -17,6 +17,7 @@ import {
   watchedWorkspaces,
   watchKey,
   manualTriggers,
+  rearmFired,
   toggleWatch,
   watchMarks,
   WatchMark,
@@ -188,7 +189,7 @@ describe("rules", () => {
 });
 
 /** A fake world for one tick: the state lives in memory and every action is recorded. */
-function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacked?: boolean; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext }) {
+function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacked?: boolean; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; live?: (ws: string) => boolean }) {
   let state = structuredClone(opts.state);
   const removed: string[] = [];
   const delivered: { ws: string; prompt: string }[] = [];
@@ -203,6 +204,7 @@ function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: bool
     slug: (repo) => `acme/${repo}`,
     repoOf: (slug) => (opts.registered === false ? undefined : slug.split("/")[1]),
     stacked: () => opts.stacked ?? false,
+    live: opts.live ?? (() => true),
     focused: () => opts.focused,
     remove: (ws) => {
       removed.push(ws);
@@ -620,6 +622,52 @@ describe("watching every PR on the list", () => {
     const triggers = manualTriggers(rowFor(e, { botThreads: 2 }));
     expect(markFired(e, triggers, T1).fired?.threads).toBe("2");
     expect(triggersFor(markFired(e, triggers, T1), rowFor(e, { botThreads: 2 }), BOTS)).toEqual([]);
+  });
+});
+
+describe("a watched PR whose workspace lost its tab", () => {
+  const entry = entryFor();
+  const key = watchKey(entry.slug, entry.pr);
+  const held: State = { version: 1, workspaces: { ws1: workspaceFor(entry) }, watching: { [key]: entry } };
+
+  test("a workspace with no agent pane gets the task even when its last recorded state is busy or unknown", () => {
+    const rows = [rowFor(entry, { ci: "failure", botThreads: 1 })];
+    const stale = world({ state: held, rows, agents: { ws1: { state: "busy", atMs: T0_MS } }, live: () => false });
+    expect(watchTick(stale.deps).fired.map((f) => f.key)).toEqual([key]);
+    expect(stale.delivered[0]?.prompt).toStartWith("/resolve-feedback");
+    const unknown = world({ state: held, rows, agents: { ws1: { state: undefined } }, live: () => false });
+    expect(watchTick(unknown.deps).fired).toHaveLength(1);
+    const running = world({ state: held, rows, agents: { ws1: { state: "busy", atMs: T0_MS } }, live: () => true });
+    expect(watchTick(running.deps).fired).toEqual([]);
+  });
+
+  test("CI that fails again on the same head after a rerun fires again; a steady failure fires once", () => {
+    const w = world({ state: held, rows: [rowFor(entry, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
+    expect(watchTick(w.deps).fired).toHaveLength(1);
+    expect(watchTick(w.deps).fired).toEqual([]);
+    const rerun = world({ state: w.state(), rows: [rowFor(entry, { ci: "pending" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
+    watchTick(rerun.deps);
+    expect(rerun.state().watching?.[key]?.fired?.ci).toBeUndefined();
+    const again = world({ state: rerun.state(), rows: [rowFor(entry, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
+    expect(watchTick(again.deps).fired.map((f) => f.prompt)[0]).toContain("CI failed");
+  });
+
+  test("an idle watched workspace with a trigger waiting is sent the task, not removed", () => {
+    const idle = { ws1: { state: "done" as const, atMs: T0_MS } };
+    const w = world({ state: held, rows: [rowFor(entry, { ci: "failure" })], agents: idle });
+    const report = watchTick(w.deps);
+    expect(report.removed).toEqual([]);
+    expect(w.delivered.map((d) => d.ws)).toEqual(["ws1"]);
+    expect(watchTick(world({ state: held, rows: [rowFor(entry)], agents: idle }).deps).removed).toEqual(["ws1"]);
+  });
+
+  test("rearmFired forgets a thread count with no open threads and a CI head that is no longer failing, and keeps the rest", () => {
+    const fired = { ci: "h1", threads: "2", conflict: "h1" };
+    expect(rearmFired(fired, { ci: "failure", botThreads: 2 })).toBe(fired);
+    expect(rearmFired(fired, { ci: "pending", botThreads: 2 })).toEqual({ threads: "2", conflict: "h1" });
+    expect(rearmFired(fired, { ci: "failure", botThreads: 0 })).toEqual({ ci: "h1", conflict: "h1" });
+    expect(rearmFired(fired, { ci: undefined, botThreads: 2 })).toBe(fired);
+    expect(rearmFired(undefined, { ci: "success" })).toBeUndefined();
   });
 });
 

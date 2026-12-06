@@ -16,7 +16,7 @@ import { defaultMux, type Mux } from "./mux";
 import { requireAgent } from "./agent-verify";
 import { requireTab, TabFocus } from "./tab";
 import { cover, hasGhStack, localStacks } from "./stack";
-import { agentOf, type Claim, claimOwner, isIceboxed, isRemoving, isTaskClaim, readState, type ReboundFrom, type State, TASK_BRANCH_PREFIX } from "./state";
+import { agentOf, type Claim, claimOwner, holderNote, isIceboxed, isRemoving, isTaskClaim, readState, type ReboundFrom, type State, TASK_BRANCH_PREFIX } from "./state";
 import { fail, log, must, run } from "./util";
 import { committedConfig } from "./committed-config";
 import { clearLocalFacts } from "./progress-facts";
@@ -46,7 +46,13 @@ type ItemRef = { provider: Provider; id: string };
  * it has none (an iceboxed workspace is thawed instead, its agent reading the handoff and then `prompt`). An open tab already has its agent, so only an explicit `prompt` is reported as not sent.
  */
 export function showTab(ws: string, prompts: TabPrompt = {}, mux: Mux = defaultMux()) {
-  if (isIceboxed(readState().workspaces[ws])) {
+  const w = readState().workspaces[ws];
+
+  if (w && isRemoving(w)) {
+    fail(`${ws} is being removed, so it gets no tab; once it is gone its claims are free`);
+  }
+
+  if (isIceboxed(w)) {
     // an iceboxed workspace has no tab and its agent has a handoff to read, so asking for it thaws it
     thaw(ws, { prompt: prompts.prompt }, thawDeps(mux));
 
@@ -252,9 +258,10 @@ export function startStack(
 
   if (remote) fail(`${remote} already exists on origin; pull an existing stack with \`overbridge checkout ${repo} '#<pr>'\``);
   const stacks = localStacks(repo);
-  const owner = claimOwner(readState(), repo, cover(stacks, branches), holdings(repo, stacks), name);
+  const claimState = readState();
+  const owner = claimOwner(claimState, repo, cover(stacks, branches), holdings(repo, stacks), name);
 
-  if (owner) fail(`${repo} ${branches.join(" <- ")} (or a stack or issue it touches) is claimed by workspace ${owner}`);
+  if (owner) fail(`${repo} ${branches.join(" <- ")} (or a stack or issue it touches) is claimed by workspace ${owner}${holderNote(claimState, owner)}`);
   // after the cheap refusals, since agent-rules may read the bottom item and its parents
   const agent = newAgent(name, deps.plugins, opts.agent, item);
 

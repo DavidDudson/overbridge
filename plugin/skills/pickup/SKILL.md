@@ -66,6 +66,13 @@ If the claim is refused because another workspace holds the branch, look it up i
   `overbridge thaw <workspace> --prompt "/pickup <pr-url> <anything else the user asked>"`.
   Its Claude reads its handoff, then picks the PR up. Tell the user which workspace took it and stop here.
   If `thaw` refuses, report why and stop.
+- Marked `removing` (the refusal also says it is being removed): its claim goes once the removal ends. Run the same
+  `overbridge checkout` again after a minute, up to three times, then report that it is still held and stop.
+- Held by the watch (a `watch-<repo>-<n>` workspace, or one `overbridge watch ls` lists for this PR): the watch sends
+  it a task when CI fails, a review bot comments or a conflict appears, and reopens its tab to do so, so a missing tab
+  is not a dead end. Ask the user with `AskUserQuestion` whether to leave the PR to the watch, or to take it over:
+  they open the workspace with `overbridge tab <workspace>` (or `W` on its `@prs` row to wake it now), or remove it
+  with `overbridge rm <workspace>` so this checkout can run again. Do not try to wake or remove it yourself.
 - Otherwise: stop and tell the user which workspace holds it.
 A stacked PR pulls its whole stack. Say so, and treat the rest of this skill as running on the layer
 you were asked for.

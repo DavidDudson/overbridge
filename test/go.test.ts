@@ -2,14 +2,32 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { go, pickGo } from "../src/go";
+import { go, pickGo, tablessHint } from "../src/go";
 import { focusClaude } from "../src/panes";
-import { withState } from "../src/state";
+import { holderNote, type State, withState } from "../src/state";
 import { tmuxMux } from "../src/mux";
 import type { RunResult } from "../src/util";
 
 const ok = (stdout = ""): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
 const failed = (stderr = ""): RunResult => ({ ok: false, code: 1, stdout: "", stderr });
+
+describe("a workspace with no tab", () => {
+  const created = "2026-12-01T00:00:00.000Z";
+  const removing = { since: new Date().toISOString() };
+
+  test("go names why a workspace state holds has no tab, and what opens it", () => {
+    expect(tablessHint("w", { w: { created, repos: {} } })).toBe(": w has no tab; `overbridge tab w` opens it");
+    expect(tablessHint("w", { w: { created, repos: {}, iceboxed: { since: created } } })).toContain("overbridge thaw w");
+    expect(tablessHint("w", { w: { created, repos: {}, removing } })).toBe(": w is being removed");
+    expect(tablessHint("w", {})).toBe("");
+  });
+
+  test("a claim refusal says when the holder is being removed", () => {
+    const s: State = { version: 1, workspaces: { w: { created, repos: {}, removing }, v: { created, repos: {} } } };
+    expect(holderNote(s, "w")).toContain("w is being removed");
+    expect(holderNote(s, "v")).toBe("");
+  });
+});
 
 describe("pickGo", () => {
   const tabs = ["@root", "a", "b"];

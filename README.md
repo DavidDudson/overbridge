@@ -104,13 +104,14 @@ or it has no commits to raise one for. Otherwise the card shows 󰹇 `stopped ·
 **Watching.** A finished workspace with one claimed branch and its PR open is watched. `ship-pr` ends its run once a
 single PR is open and the bot reviews are requested, and leaves CI to the watch. The card moves under a 󰛐 Watching
 header at the end of the sidebar list. Once its agent has been at rest for `watch.idle-minutes`, 10 by default, the
-workspace is removed, worktree and claim included, unless its tab is in view. The PR stays watched. Every minute, one sidebar runs `overbridge watch tick`. It
+workspace is removed, worktree and claim included, unless its tab is in view or its PR has a trigger waiting. The PR stays watched. Every minute, one sidebar runs `overbridge watch tick`. It
 refreshes the @prs list and fires a trigger for each watched PR where:
 
 - a bot account matching `watch.bots` reviewed or commented after the agent's last turn began. The CodeRabbit, Copilot,
   and Claude apps match by default. A person's account never counts, whatever its login.
 - GitHub reports a merge conflict.
-- CI failed on a head commit the watch has not fired for.
+- CI failed on a head commit the watch has not fired for. Once CI on that head stops failing (a rerun starts or passes), the
+  head is forgotten, so a rerun that fails again fires again.
 
 Only agents that stop after the watch first runs are watched, so turning it on leaves existing workspaces alone. A
 trigger sends the agent a task: `/resolve-feedback` for review feedback, `/merge-main` for a conflict, or a request to
@@ -119,7 +120,8 @@ ends with a one-line digest of it: unresolved thread ids with path:line (a bot's
 failing check names (never log text, which is the contributor's own output), the conflicted files, the bundle's age and its
 path, capped at 1,800 characters. With no bundle, one of an older head, or one read before the PR last changed, the plain task
 is sent. A running agent gets it typed into its pane, and an agent that is busy or waiting on you
-finishes first. A removed workspace is recreated under the same name on the PR's branch, and Claude starts with
+finishes first. A workspace with no agent pane running, such as one whose tab was closed, has nothing to finish: its tab or
+agent is reopened with the task, whatever state its agent last recorded. A removed workspace is recreated under the same name on the PR's branch, and Claude starts with
 `--continue`, so it has the earlier conversation. A delivery that fails, such as a branch another workspace holds, is retried after 30 minutes. A PR that leaves the
 list, merged or closed, stops being watched. A PR the list never shows, such as one you didn't open, cannot fire. `overbridge watch rm` keeps the PR from being
 watched again, and a stack's layers are never watched.

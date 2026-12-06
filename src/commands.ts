@@ -39,7 +39,7 @@ import { worklistFacts } from "./worklist-class";
 import { trustFolder, untrustFolder } from "./claude-trust";
 import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
-import { agentOf, iceboxLabel, type Claim, claimOwner, type ReboundFrom, getWorkspace, isIceboxed, readState, withState, type WorkspaceState } from "./state";
+import { agentOf, iceboxLabel, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
 import { errorMessage, exec, fail, isRecord, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
@@ -381,7 +381,7 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
     const want = cover(stacks, [branch, ...(remote?.layers.map((l) => l.branch) ?? [])], [pr]);
     const owner = claimOwner(s, repo, want, holdings(repo, stacks), ws);
 
-    if (owner) fail(`${repo} ${pr ? `PR #${pr} (${branch})` : branch} (or its stack or issue) is claimed by workspace ${owner}`);
+    if (owner) fail(`${repo} ${pr ? `PR #${pr} (${branch})` : branch} (or its stack or issue) is claimed by workspace ${owner}${holderNote(s, owner)}`);
 
     // A URL, because gh stack reads a bare number as a stack number first.
     if (remote) must(["gh", "stack", "checkout", prUrl!], { cwd: wt });
@@ -564,6 +564,8 @@ type StatusRow = {
   reboundFrom: ReboundFrom | undefined;
   /** The agent's live cleanup recommendation, with its follow-up items. */
   cleanup: string | undefined;
+  /** Being removed: it has no tab, and its claims go once the removal ends. */
+  removing: boolean;
 };
 
 export function status(all: boolean, json: boolean) {
@@ -580,9 +582,10 @@ export function status(all: boolean, json: boolean) {
     const mark = getWorkspace(s, ws).cleanup;
     const live = markLive(mark, Object.fromEntries(repos.map(([repo, c]) => [repo, { sha: readHeadSha(worktreePath(ws, repo)), pr: c.pr !== undefined }])));
     const cleanup = live && mark ? markText(mark) : undefined;
+    const removing = isRemoving(getWorkspace(s, ws));
 
     if (!repos.length)
-      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, reason, stack: undefined, reboundFrom: undefined, cleanup }];
+      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, reason, stack: undefined, reboundFrom: undefined, cleanup, removing }];
 
     return repos.map(([repo, c]) => {
       const wt = worktreePath(ws, repo);
@@ -590,7 +593,7 @@ export function status(all: boolean, json: boolean) {
       const stacks = displayStacks(repo);
       const stack = stackOf(stacks, head) ?? stackOf(stacks, c.branch);
 
-      return { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: git.isDirty(wt), iceboxed, reason, stack, reboundFrom: c.reboundFrom, cleanup };
+      return { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: git.isDirty(wt), iceboxed, reason, stack, reboundFrom: c.reboundFrom, cleanup, removing };
     });
   });
 
@@ -613,7 +616,7 @@ export function status(all: boolean, json: boolean) {
       r.pr ? `#${r.pr}` : "",
       r.head === r.branch ? "" : r.head,
       stackCell(r),
-      [r.agent === AgentKind.Claude ? "" : r.agent, r.reason ?? "", r.cleanup ? `ready for cleanup: ${r.cleanup}` : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
+      [r.agent === AgentKind.Claude ? "" : r.agent, r.removing ? "removing" : "", r.reason ?? "", r.cleanup ? `ready for cleanup: ${r.cleanup}` : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
     ]),
   );
 }

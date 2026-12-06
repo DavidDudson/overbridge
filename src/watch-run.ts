@@ -45,6 +45,7 @@ import {
   isResting,
   manualTriggers,
   markFailed,
+  rearmFired,
   matchWatchKey,
   markFired,
   promptFor,
@@ -90,6 +91,8 @@ export interface WatchDeps extends Partial<Pick<NudgeDeps, "stackLayers" | "main
   repoOf: (slug: string) => string | undefined;
   /** The tab in view: never removed under the user. */
   focused: () => string | undefined;
+  /** Whether `ws` has an agent pane running. A workspace with none has no turn to finish, so its task goes out whatever its last recorded state. Absent: assume one runs. */
+  live?: (ws: string) => boolean;
   remove: (ws: string) => string | undefined;
   /** The held context bundle of `slug#pr` and the file it is in: a cache read, never a GitHub call. Absent: no digest. */
   context?: (slug: string, pr: number) => { bundle: PrContext; file: string } | undefined;
@@ -261,14 +264,26 @@ function enrollListed(deps: WatchDeps, state: State, read: WatchRows, report: Wa
 /** A workspace the watch may act on: there, not being removed and not iceboxed (thaw brings that one back). */
 export const actionable = (w: WorkspaceState | undefined): w is WorkspaceState => w !== undefined && !w.review && !isRemoving(w) && !isIceboxed(w);
 
-/** Remove each watched workspace that has idled past `watch.idle-minutes` with nothing unsaved, unless it is in view. */
-function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport) {
+/** The open row of `entry`'s PR in `read`, matched without case. */
+const rowOf = (read: WatchRows | undefined, entry: Pick<WatchEntry, "slug" | "pr">): PrRow | undefined =>
+  read?.rows.find((r) => r.repo.toLowerCase() === entry.slug.toLowerCase() && r.number === entry.pr);
+
+/** Whether `entry`'s PR has a trigger waiting on this tick's rows. */
+function hasPending(entry: WatchEntry, read: WatchRows | undefined, config: WatchConfig): boolean {
+  const row = rowOf(read, entry);
+
+  return row !== undefined && triggersFor({ ...entry, fired: rearmFired(entry.fired, row) }, row, config.bots).length > 0;
+}
+
+/** Remove each watched workspace that has idled past `watch.idle-minutes` with nothing unsaved, unless it is in view or its PR has a trigger waiting. */
+function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport, read: WatchRows | undefined) {
   Object.values(state.watching ?? {})
     .filter((e) => holdsWatchedBranch(state, e))
     .forEach((e) => {
       const w = state.workspaces[e.ws];
 
-      if (!actionable(w) || isPaused(e) || e.listed || deps.focused() === e.ws) {
+      // a trigger waiting on this tick goes to the workspace as it is, so removing it first would only make fire recreate it
+      if (!actionable(w) || isPaused(e) || e.listed || deps.focused() === e.ws || hasPending(e, read, config)) {
         return;
       }
 
@@ -301,7 +316,7 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
       return;
     }
 
-    const row = read.rows.find((r) => r.repo.toLowerCase() === entry.slug.toLowerCase() && r.number === entry.pr);
+    const row = rowOf(read, entry);
 
     // a PR the list never showed (not yours, or another org) cannot be read from it, so only a PR it listed before counts as gone
     if (!row) {
@@ -320,23 +335,22 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
       return;
     }
 
-    // threads all resolved: forget the count, so a new thread with the same count fires again
-    if (entry.fired?.threads !== undefined && !row.botThreads) {
+    const rearmed = rearmFired(entry.fired, row);
+
+    if (rearmed !== entry.fired) {
       deps.update((s) => {
         const current = s.watching?.[key];
 
-        if (current?.fired) {
-          const { threads: _t, ...fired } = current.fired;
-          s.watching = { ...s.watching, [key]: { ...current, fired } };
-        }
+        if (current) s.watching = { ...s.watching, [key]: { ...current, fired: rearmFired(current.fired, row) ?? {} } };
       });
     }
 
-    const triggers = triggersFor(entry, row, config.bots);
+    const triggers = triggersFor({ ...entry, fired: rearmed }, row, config.bots);
     const now = deps.now();
+    const running = (ws: string) => deps.live?.(ws) ?? true;
 
-    // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first
-    if (!triggers.length || retryHeld(entry, now) || (w && (!actionable(w) || !isResting(deps.agent(entry.ws).state)))) {
+    // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first; one with no agent running has nothing to finish
+    if (!triggers.length || retryHeld(entry, now) || (w && (!actionable(w) || (running(entry.ws) && !isResting(deps.agent(entry.ws).state))))) {
       return;
     }
 
@@ -409,7 +423,7 @@ export function watchTick(deps: WatchDeps): WatchReport {
     report.error = "the @prs list is older than 15 minutes or failed to refresh: nothing was read, so no PR was enrolled or checked";
   }
 
-  reap(deps, deps.state(), config, report);
+  reap(deps, deps.state(), config, report, read);
   const messaged = fire(deps, deps.state(), config, report, read);
 
   if (read) nudgeTick({ ...deps, nudge: deps.nudge, thaw: deps.thaw }, read, config, report, messaged);
@@ -573,6 +587,7 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   stacked: (repo, branch) => (stackOf(localStacks(repo), branch)?.layers.length ?? 0) > 1,
   repoOf: repoBySlug,
   focused: () => (mux.inSession() ? mux.currentTab() : undefined),
+  live: (ws) => !mux.inSession() || (mux.tabs().includes(ws) && findPane(mux.listPanes(), ws, "claude") !== undefined),
   remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, cause: CleanupCause.Watching }),
   context: (slug, pr) => {
     const bundle = readStored(metaDir(), slug, pr);

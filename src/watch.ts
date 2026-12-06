@@ -112,6 +112,32 @@ export function triggersFor(entry: Pick<WatchEntry, "noticedAt" | "fired">, row:
   return [...feedback, ...conflict, ...ci];
 }
 
+/**
+ * `fired` with each remembered key the PR no longer shows taken out, so the same state coming back fires again: no open
+ * bot threads forgets the count, and CI that is no longer failing forgets the head, since a rerun on that head can fail again.
+ * Returns `fired` itself when nothing changes.
+ */
+export function rearmFired(fired: WatchFired | undefined, row: Pick<WatchRow, "ci" | "botThreads">): WatchFired | undefined {
+  const dropThreads = fired?.threads !== undefined && !row.botThreads;
+  const dropCi = fired?.ci !== undefined && row.ci !== undefined && row.ci !== "failure";
+
+  if (!fired || (!dropThreads && !dropCi)) {
+    return fired;
+  }
+
+  const next: WatchFired = { ...fired };
+
+  if (dropThreads) {
+    delete next.threads;
+  }
+
+  if (dropCi) {
+    delete next.ci;
+  }
+
+  return next;
+}
+
 /** `entry` once `triggers` were delivered at `nowIso`: feedback moves the notice on, the others remember the head they fired for. */
 export function markFired(entry: WatchEntry, triggers: readonly Trigger[], nowIso: string): WatchEntry {
   const has = (kind: TriggerKind) => triggers.find((t) => t.kind === kind);

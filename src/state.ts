@@ -363,6 +363,13 @@ export function isRemoving(w: WorkspaceState, now = Date.now(), alive: (pid: num
   return now - Date.parse(w.removing.since) < REMOVING_GRACE_MS;
 }
 
+/** What a claim refusal adds about `owner`: one being removed lets the claim go once it is gone. */
+export function holderNote(s: State, owner: string): string {
+  const w = s.workspaces[owner];
+
+  return w && isRemoving(w) ? ` (${owner} is being removed: run the same command again once it is gone)` : "";
+}
+
 /** Whether `w` is paused by `overbridge icebox`. */
 /** The block `w` is frozen by, if any. */
 export const blockOf = (w: WorkspaceState | undefined): Blocked | undefined => w?.iceboxed?.blocked;
