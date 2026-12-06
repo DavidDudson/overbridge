@@ -41,7 +41,7 @@ export async function sendLogs(req: LogsRequest): Promise<LogsReply> {
     }
   }
 
-  return fetchLogs(req, { gh: ghAsync, store: fileStore(logsDir(metaDir())), paused: () => undefined, onLimited: () => undefined });
+  return fetchLogs(req, serverLogsDeps({ paused: () => undefined, onLimited: () => undefined }));
 }
 
 export interface CiLogsArgs {

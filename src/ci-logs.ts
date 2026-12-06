@@ -273,7 +273,8 @@ export async function fetchLogs(req: LogsRequest, deps: LogsDeps): Promise<LogsR
 
   const sections = parseFailedLog(out.stdout);
 
-  if (complete) deps.store.write(req.slug + "/" + key, sections);
+  // an empty parse can be a log GitHub has not finished writing: read it again next time
+  if (complete && sections.length > 0) deps.store.write(req.slug + "/" + key, sections);
 
   return served(sections, false, !complete, conclusion);
 }
@@ -304,9 +305,9 @@ export function fileStore(dir: string): LogStore {
     },
     write(key, sections) {
       try {
-        mkdirSync(dir, { recursive: true });
+        mkdirSync(dir, { recursive: true, mode: 0o700 });
         const tmp = pathOf(key) + "." + process.pid + ".tmp";
-        writeFileSync(tmp, JSON.stringify({ v: 1, sections }) + "\n");
+        writeFileSync(tmp, JSON.stringify({ v: 1, sections }) + "\n", { mode: 0o600 });
         renameSync(tmp, pathOf(key));
         const files = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => ({ f, at: statSync(join(dir, f)).mtimeMs })).sort((a, b) => b.at - a.at);
 

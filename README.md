@@ -252,7 +252,7 @@ overbridge checkout infra '#42'           # pick up a PR
 overbridge pr                              # record PRs for claimed branches
 overbridge pr-checks                       # the PR's checks from the server's shared read, as gh pr checks --json
 overbridge gh issues 12 13 14 --repo o/r   # any number of issues and PRs in one cached GraphQL call; also gh pr-state, gh linked, gh prs, gh search (see Bulk GitHub reads)
-overbridge ci logs app --pr 42             # the failing step output of the PR's failed checks: last 40 lines per step, no ANSI or timestamps, rerun hint. A failed job's log is cached by job id for good; --run <id> reads one run (cached once complete); --tail n sets the lines. Goes through the server's rate-limit gate when it runs
+overbridge ci logs app --pr 42             # [--failed, the default, is accepted] the failing step output of the PR's failed checks: last 40 lines per step, no ANSI or timestamps, rerun hint. A failed job's log is cached by job id for good; --run <id> reads one run (cached once complete); --tail n sets the lines. Goes through the server's rate-limit gate when it runs
 overbridge ci wait app --pr 42             # block until the PR's checks finish; JSON, exit 0 = green. The guard refuses it unless the watch started the run or will not take the PR
 overbridge status --all                    # claims, PRs, stacks; `from <branch>` marks a workspace re-bound from another claim
 overbridge release app

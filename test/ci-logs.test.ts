@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanLine, fetchLogs, fileStore, type GhResult, type LogsDeps, parseFailedLog, parseLogsRequest, renderSections, type Section } from "../src/ci-logs";
@@ -119,6 +119,23 @@ describe("fetchLogs", () => {
     expect(readdirSync(dir)).toHaveLength(0);
   });
 
+  test("an empty log is not cached, so it is read again", async () => {
+    const { deps, calls } = make(() => ok(""));
+    await fetchLogs({ slug: "o/r", job: "5" }, deps);
+    await fetchLogs({ slug: "o/r", job: "5" }, deps);
+    expect(calls).toHaveLength(2);
+    expect(readdirSync(dir)).toHaveLength(0);
+  });
+
+  test("a reply that is not JSON, and a bad cache file, are misses", async () => {
+    const { deps } = make(() => ok("nope"));
+    expect(await fetchLogs({ slug: "o/r", run: "9" }, deps)).toMatchObject({ ok: false });
+    writeFileSync(join(dir, "o_r_job-5.json"), JSON.stringify({ v: 1, sections: [{ job: 1 }] }));
+    expect(fileStore(dir).read("o/r/job-5")).toEqual([]);
+    writeFileSync(join(dir, "o_r_job-6.json"), "{");
+    expect(fileStore(dir).read("o/r/job-6")).toBeUndefined();
+  });
+
   test("a pause makes no gh call, but the cache still answers", async () => {
     const { deps, calls } = make(() => ok(FIXTURE));
     await fetchLogs({ slug: "o/r", job: "5" }, deps);
@@ -167,6 +184,18 @@ describe("ci logs command", () => {
     expect(r.text).toContain("overbridge ci rerun --pr 7 --check \"Build\"");
     expect(r.text).toContain("check 'ext' has no GitHub Actions job");
     expect(r.code).toBe(0);
+  });
+
+  test("a cancelled check counts as failed", async () => {
+    const r = await run([row("Build", "cancel", "https://github.com/o/r/actions/runs/11/job/22")]);
+    expect(r.requests).toEqual([{ slug: "o/r", job: "22" }]);
+  });
+
+  test("caps the jobs read and says how many more", async () => {
+    const rows = Array.from({ length: 7 }, (_, i) => row("c" + i, "fail", "https://github.com/o/r/actions/runs/11/job/" + (100 + i)));
+    const r = await run(rows);
+    expect(r.requests).toHaveLength(5);
+    expect(r.text).toContain("2 more failed checks not shown");
   });
 
   test("says so when nothing failed, and when checks are still running", async () => {
