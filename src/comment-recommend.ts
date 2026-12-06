@@ -30,19 +30,28 @@ const MARKERS: Record<Family, (text: string) => string> = {
   [Family.Dashes]: (t) => `-- ${t}`,
 };
 
+/** Files in the `//` family where `//` is not a comment: CSS takes a block comment, and a Vue or Svelte file mixes syntaxes, so it takes none. */
+const BLOCK_ONLY = /\.css$/i;
+
+const MIXED = /\.(vue|svelte)$/i;
+
+const markerFor = (file: string, family: Family, text: string): string => (BLOCK_ONLY.test(file) ? `/* ${text} */` : MARKERS[family](text));
+
 /** Why a proposal cannot be applied, or undefined when it can. */
 export function problemWith(p: Proposal): string | undefined {
   if (!p.file || p.file.startsWith("/") || p.file.split("/").includes("..")) return `${p.file || "(no file)"}: the path must be relative to the repo`;
 
   if (isDocsPath(p.file)) return `${p.file}: a README or docs file takes no comment in this mode`;
 
-  if (!familyOf(p.file)) return `${p.file}: no comment syntax known for this file type`;
+  if (!familyOf(p.file) || MIXED.test(p.file)) return `${p.file}: no comment syntax known for this file type`;
 
   if (!Number.isInteger(p.line) || p.line < 1) return `${p.file}: line must be a whole number of at least 1`;
 
   if (p.text.trim() === "" || /[\r\n]/.test(p.text)) return `${p.file}:${p.line}: the comment must be one non-empty line`;
 
   if (p.text.includes("-->") && familyOf(p.file) === Family.Html) return `${p.file}:${p.line}: the comment cannot contain -->`;
+
+  if (p.text.includes("*/") && BLOCK_ONLY.test(p.file)) return `${p.file}:${p.line}: the comment cannot contain */`;
 
   return undefined;
 }
@@ -93,16 +102,19 @@ export function insertComments(source: string, file: string, chosen: readonly Ro
 
   const lines = source.split("\n");
   const last = source.endsWith("\n") ? lines.length - 1 : lines.length;
-  const beyond = mine.find((r) => r.line > last + 1);
+  const beyond = mine.find((r) => r.line > last);
+  const eol = source.includes("\r\n") ? "\r" : "";
 
   if (beyond) throw new Error(`${file}:${beyond.line}: the file has only ${last} lines`);
+
+  if (mine.some((r) => r.line === 1) && lines[0]!.startsWith("#!")) throw new Error(`${file}:1: a comment cannot go above the shebang line`);
 
   const above = new Map<number, string[]>();
 
   for (const r of mine) {
     const indent = /^\s*/.exec(lines[r.line - 1] ?? "")?.[0] ?? "";
 
-    above.set(r.line, [...(above.get(r.line) ?? []), indent + MARKERS[family](r.text.trim())]);
+    above.set(r.line, [...(above.get(r.line) ?? []), indent + markerFor(file, family, r.text.trim()) + eol]);
   }
 
   return lines.flatMap((l, i) => [...(above.get(i + 1) ?? []), l]).join("\n");

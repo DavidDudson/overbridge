@@ -1,6 +1,6 @@
 ---
 name: comment-recommend
-description: Zero-comments mode's last step before shipping. List the few comments that would earn their place in this branch's diff as a capped table, ask which to keep (accept all, pick, or none) and apply only those. Runs only while the workspace is in zero-comments mode. Use when ship-pr, loop-item, update-library or resolve-feedback calls it, or when the user says "recommend comments", "which comments are worth adding" or "comment-recommend".
+description: Zero-comments mode's last step before shipping. List the few comments that would earn their place in this branch's diff as a capped table, ask which to keep (accept all, pick, or none) and apply only those. Runs only while the workspace is in zero-comments mode. Use when ship-pr, loop-item, update-library, resolve-feedback or merge-main calls it, or when the user says "recommend comments", "which comments are worth adding" or "comment-recommend".
 ---
 
 # Recommend comments
@@ -29,7 +29,7 @@ Write the proposals as a JSON file in your scratch folder (`$TMPDIR`), an array 
 [{ "file": "src/queue.ts", "line": 42, "text": "the lock is taken first so a stale ticket cannot start twice", "why": "a reader cannot see the ordering requirement" }]
 ```
 
-`file` is relative to the repo directory and `line` is the 1-based line of the code the comment goes above. The text has no comment marker.
+The proposals file path is relative to the repo directory or absolute. In it, `file` is relative to the repo directory and `line` is the 1-based line of the code the comment goes above. The text has no comment marker.
 Put the most useful proposals first: the table keeps three per file and drops the rest.
 
 ## 3. Show the table
@@ -43,8 +43,8 @@ Ask once with `AskUserQuestion`: **accept all**, **pick** (the user names row nu
 
 ## 5. Apply
 
-- Accept all: `comment_recommend_apply` with `all: true`.
-- Pick: `comment_recommend_apply` with `pick` set to the chosen row numbers.
+- Accept all: `comment_recommend_apply` with the same `file` and `all: true`.
+- Pick: `comment_recommend_apply` with the same `file` and `pick` set to the chosen row numbers.
 - None: apply nothing.
 
 Apply writes exactly the chosen comments, each above its line and indented like it, and changes nothing else. Leave the edit uncommitted: the

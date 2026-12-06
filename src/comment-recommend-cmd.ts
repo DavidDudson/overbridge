@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { insertComments, pick, problemWith, type Proposal, renderTable, rowsOf } from "./comment-recommend";
 import { isJsonNumber, isJsonObject, isJsonString, parseJson } from "./json";
@@ -16,7 +16,13 @@ export interface RecommendDeps {
 
 /** The proposals in a JSON file: an array of `{file, line, text, why}`. */
 export function readProposals(path: string): Proposal[] {
-  const raw = parseJson(readFileSync(path, "utf8"));
+  let raw;
+
+  try {
+    raw = parseJson(readFileSync(path, "utf8"));
+  } catch (e) {
+    throw new OverbridgeError(`${path}: cannot read the proposals (${e instanceof Error ? e.message : String(e)})`);
+  }
 
   if (!Array.isArray(raw)) throw new OverbridgeError(`${path}: expected a JSON array of {file, line, text, why}`);
 
@@ -42,8 +48,8 @@ export function recommendCommand(args: string[], deps: RecommendDeps): number {
     return 1;
   }
 
-  const proposals = readProposals(join(deps.cwd, proposalsFile));
-  const problems = proposals.flatMap((p) => problemWith(p) ?? []);
+  const { rows, dropped } = rowsOf(readProposals(resolve(deps.cwd, proposalsFile)));
+  const problems = rows.flatMap((p) => problemWith(p) ?? []);
 
   if (problems.length) {
     console.log(JSON.stringify({ ok: false, error: "unusable proposals", problems }));
@@ -51,15 +57,16 @@ export function recommendCommand(args: string[], deps: RecommendDeps): number {
     return 1;
   }
 
-  const { rows, dropped } = rowsOf(proposals);
-
   if (verb === "table") {
     console.log(JSON.stringify({ ok: true, rows, dropped, table: renderTable(rows) }));
 
     return 0;
   }
 
-  if (!values.all === (values.pick === undefined)) throw new OverbridgeError(`apply takes --all or --pick, not both or neither\n${USAGE}`);
+  const all = values.all === true;
+  const picked = values.pick !== undefined;
+
+  if (all === picked) throw new OverbridgeError(`apply takes --all or --pick, not both or neither\n${USAGE}`);
 
   const ids = values.pick?.split(",").filter((s) => s.trim() !== "").map((s) => Number(s.trim()));
 
@@ -74,10 +81,22 @@ export function recommendCommand(args: string[], deps: RecommendDeps): number {
 
     if (!existsSync(path)) throw new OverbridgeError(`${file}: no such file`);
 
+    if (lstatSync(path).isSymbolicLink()) throw new OverbridgeError(`${file}: a symlink, so no comment is written through it`);
+
     return { path, text: insertComments(readFileSync(path, "utf8"), file, chosen) };
   });
 
-  next.forEach((f) => writeFileSync(f.path, f.text));
+  const written: string[] = [];
+
+  try {
+    next.forEach((f, i) => {
+      writeFileSync(f.path, f.text);
+      written.push(files[i]!);
+    });
+  } catch (e) {
+    throw new OverbridgeError(`write failed after ${written.length ? written.join(", ") : "no files"}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
   console.log(JSON.stringify({ ok: true, applied: chosen.map((r) => r.id), files }));
 
   return 0;

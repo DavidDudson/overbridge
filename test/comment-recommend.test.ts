@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { insertComments, MAX_PER_FILE, pick, problemWith, type Proposal, renderTable, rowsOf } from "../src/comment-recommend";
@@ -63,6 +63,20 @@ describe("insertComments", () => {
     expect(insertComments(src, "a.ts", rows)).toBe(src);
     expect(() => insertComments(src, "b.ts", rowsOf([p("b.ts", 99)]).rows)).toThrow("the file has only 4 lines");
   });
+
+  test("the last line is the last target, with or without a trailing newline", () => {
+    expect(insertComments("a\nb\n", "a.ts", rowsOf([p("a.ts", 2, "n")]).rows)).toBe("a\n// n\nb\n");
+    expect(insertComments("a\nb", "a.ts", rowsOf([p("a.ts", 2, "n")]).rows)).toBe("a\n// n\nb");
+    expect(() => insertComments("a\nb\n", "a.ts", rowsOf([p("a.ts", 3)]).rows)).toThrow("only 2 lines");
+    expect(() => insertComments("a\nb", "a.ts", rowsOf([p("a.ts", 3)]).rows)).toThrow("only 2 lines");
+  });
+
+  test("CRLF files keep their line endings; css gets a block comment; a shebang stays first", () => {
+    expect(insertComments("a\r\nb\r\n", "a.ts", rowsOf([p("a.ts", 2, "n")]).rows)).toBe("a\r\n// n\r\nb\r\n");
+    expect(insertComments("a { }\n", "a.css", rowsOf([p("a.css", 1, "n")]).rows)).toBe("/* n */\na { }\n");
+    expect(() => insertComments("#!/bin/sh\necho\n", "a.sh", rowsOf([p("a.sh", 1)]).rows)).toThrow("shebang");
+    expect(insertComments("#!/bin/sh\necho\n", "a.sh", rowsOf([p("a.sh", 2, "n")]).rows)).toBe("#!/bin/sh\n# n\necho\n");
+  });
 });
 
 describe("problemWith", () => {
@@ -75,6 +89,8 @@ describe("problemWith", () => {
     expect(problemWith(p("a.ts", 0))).toContain("line");
     expect(problemWith(p("a.ts", 1, "two\nlines"))).toContain("one non-empty line");
     expect(problemWith(p("a.html", 1, "a --> b"))).toContain("-->");
+    expect(problemWith(p("a.css", 1, "a */ b"))).toContain("*/");
+    expect(problemWith(p("a.vue", 1))).toContain("no comment syntax");
   });
 });
 
@@ -129,6 +145,45 @@ describe("recommendCommand", () => {
     expect(run(["apply", "proposals.json", "--all"])).toBe(1);
     expect(JSON.parse(out[0]!).problems).toHaveLength(1);
     expect(source()).toBe("const a = 1;\nconst b = 2;\nconst c = 3;\n");
+  });
+
+  test("an absolute proposals path works", () => {
+    expect(run(["table", join(dir, "proposals.json")])).toBe(0);
+    expect(JSON.parse(out[0]!).rows).toHaveLength(3);
+  });
+
+  test("a missing, malformed or wrongly shaped proposals file names the file and the item", () => {
+    expect(() => run(["table", "nope.json"])).toThrow("nope.json: cannot read");
+    writeFileSync(join(dir, "proposals.json"), "{");
+    expect(() => run(["table", "proposals.json"])).toThrow("proposals.json: cannot read");
+    writeFileSync(join(dir, "proposals.json"), "{}");
+    expect(() => run(["table", "proposals.json"])).toThrow("expected a JSON array");
+    writeFileSync(join(dir, "proposals.json"), JSON.stringify([{ file: "a.ts", line: "1", text: "x", why: "y" }]));
+    expect(() => run(["table", "proposals.json"])).toThrow("item 1 needs");
+  });
+
+  test("--pick takes whole row numbers only", () => {
+    expect(() => run(["apply", "proposals.json", "--pick", "abc"])).toThrow("row numbers");
+    expect(() => run(["apply", "proposals.json", "--pick", "1.5"])).toThrow("row numbers");
+  });
+
+  test("a bad line in a later file leaves every file untouched; a symlink is refused", () => {
+    writeFileSync(join(dir, "b.ts"), "x\n");
+    writeFileSync(join(dir, "proposals.json"), JSON.stringify([p("a.ts", 1, "one"), p("b.ts", 9, "bad")]));
+    expect(() => run(["apply", "proposals.json", "--all"])).toThrow("only 1 lines");
+    expect(source()).toBe("const a = 1;\nconst b = 2;\nconst c = 3;\n");
+    symlinkSync(join(dir, "a.ts"), join(dir, "l.ts"));
+    writeFileSync(join(dir, "proposals.json"), JSON.stringify([p("l.ts", 1, "one")]));
+    expect(() => run(["apply", "proposals.json", "--all"])).toThrow("symlink");
+    expect(source()).toBe("const a = 1;\nconst b = 2;\nconst c = 3;\n");
+  });
+
+  test("a proposal past the cap is dropped, not validated", () => {
+    writeFileSync(join(dir, "proposals.json"), JSON.stringify([p("a.ts", 1), p("a.ts", 2), p("a.ts", 3), p("README.md", 1)].concat([p("a.ts", 0)])));
+    expect(run(["table", "proposals.json"])).toBe(1);
+    writeFileSync(join(dir, "proposals.json"), JSON.stringify([p("a.ts", 1), p("a.ts", 2), p("a.ts", 3), p("a.ts", 0)]));
+    expect(run(["table", "proposals.json"])).toBe(0);
+    expect(JSON.parse(out[1]!).dropped).toBe(1);
   });
 
   test("apply needs --all or --pick, and an unknown row writes nothing", () => {
