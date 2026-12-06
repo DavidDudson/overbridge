@@ -59,12 +59,29 @@ describe("entry cards", () => {
     expect(rows.join("\n")).toContain("Hourly");
   });
 
-  test("the version sits in the bottom-left corner, and the border stays plain without one", () => {
+  test("the `? keys` hint and the version sit in the bottom-left corner", () => {
     const plain = (r: string) => r.replace(/\x1b\[[0-9;]*m/g, "");
     const last = plain(renderSidebar(list, 0, 0, 20, 30, undefined, 0, "v1.2.3").at(-1)!);
-    expect(last.startsWith("╰─ v1.2.3 ─")).toBe(true);
+    expect(last.startsWith("╰─ ? keys · v1.2.3 ─")).toBe(true);
     expect(textWidth(last)).toBe(30);
-    expect(plain(renderSidebar(list, 0, 0, 20, 30, undefined, 0).at(-1)!)).toBe(`╰${"─".repeat(28)}╯`);
+    expect(plain(renderSidebar(list, 0, 0, 20, 30, undefined, 0).at(-1)!).startsWith("╰─ ? keys ─")).toBe(true);
+  });
+
+  test("an open help panel takes rows from the list, above the bottom border", () => {
+    const plain = (r: string) => r.replace(/\x1b\[[0-9;]*m/g, "");
+    const help = ["├" + "─".repeat(28) + "┤", "│ Hotkeys                    │", "│ j/k move                   │"];
+    const rows = renderSidebar(list, 0, 0, 20, 30, undefined, 0, "", IDLE_FOOTER, {}, help).map(plain);
+    expect(rows).toHaveLength(20);
+    expect(rows.slice(-4, -1)).toEqual(help);
+    expect(rows.at(-1)).toContain("? keys");
+    expect(bodyRowsFor(20, 0, 0, 3)).toBe(bodyRowsFor(20) - 3);
+  });
+
+  test("the selected card stays visible when the panel shrinks the list", () => {
+    const heights = Array(list.length).fill(2);
+    const rows = bodyRowsFor(12, 0, 0, 4);
+    expect(scrollFor(5, 0, heights, rows)).toBeGreaterThan(0);
+    expect(heights.slice(scrollFor(5, 0, heights, rows), 6).reduce((n, h) => n + h, 0)).toBeLessThanOrEqual(rows);
   });
 
   test("a window starts at the offset", () => {
@@ -93,7 +110,7 @@ describe("orchestration frame", () => {
     const lines = entryLines(done, 0, false, 70, {});
     expect(lines).toHaveLength(1);
     expect(entryHeight(done, 0, 70)).toBe(1);
-    expect(plain(lines)[0]!.trimEnd()).toBe("Orchestrator  finished 4m · last turn 2m14s · 3 edits");
+    expect(plain(lines)[0]!.trimEnd()).toBe("Orchestrator  4m finished · last turn 2m14s · 3 edits");
     expect(lines[0]).toContain("\x1b[32m");
   });
 
@@ -152,15 +169,15 @@ describe("orchestration frame", () => {
       expect(at(80)).toContain("last turn");
       expect(at(60)).toContain("2 watching");
       expect(at(60)).not.toContain("last turn");
-      expect(at(26)).toBe("Orchestrator  finished 4m");
+      expect(at(26)).toBe("Orchestrator  4m finished");
       expect(at(14)).toBe("Orchestrator");
     });
 
     test("a first segment with room for at least four columns is cut, with less it is dropped", () => {
       const e: Entry = { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1 } };
       const at = (w: number) => plain(entryLines(e, -1, false, w))[0]!.trimEnd();
-      expect(at(20)).toBe("Orchestrator  finis…");
-      expect(at(18)).toBe("Orchestrator  fin…");
+      expect(at(20)).toBe("Orchestrator  4m fi…");
+      expect(at(18)).toBe("Orchestrator  4m …");
       expect(at(17)).toBe("Orchestrator");
     });
 

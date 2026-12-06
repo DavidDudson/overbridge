@@ -87,7 +87,7 @@ describe("card rendering", () => {
     const text = entryLines(e, 0, false, 40).join("\n");
 
     expect(text).toContain("\x1b[31m15m\x1b[0m");
-    expect(plain(text)).toContain("needs input 15m");
+    expect(plain(text)).toContain("15m needs input");
   });
 
   test("PR chips share the status row and keep the card's width", () => {

@@ -35,6 +35,8 @@ import { defaultGhBulkConfig, loadRootLayers } from "./project-config";
 import { ghRun } from "./pr-batch";
 import { fetchLogs, type LogsReply, type LogsRequest, parseLogsRequest } from "./ci-logs";
 import { serverLogsDeps } from "./ci-logs-run";
+import { type ContextReply, PrContextStore } from "./pr-context-store";
+import { contextDeps } from "./pr-context-run";
 import { log } from "./util";
 import { overbridgeBuildTime, overbridgeVersion, parseBuildTime, shouldReplace } from "./version";
 
@@ -101,6 +103,9 @@ export interface HandlerDeps {
   /** A write the server knows of (a push, a PR edit): drop what it may have changed. Resolves how many entries it touched. */
   ghInvalidate?: (o: GhInvalidation) => number;
   ghStats?: () => object;
+  /** `overbridge pr context`: one PR's context bundle, kept in `<meta>/pr-context`; `fresh` reads it again. Absent: `GET /pr-context` answers 404. */
+  prContext?: (repo: string, pr: number, fresh: boolean) => Promise<ContextReply>;
+  prContextStats?: () => object;
   /** `overbridge ci logs`: one failed job's or run's trimmed log, cached and behind the rate-limit gate. Absent: `POST /ci/logs` answers 404. */
   ciLogs?: (req: LogsRequest) => Promise<LogsReply>;
   worklistBusy?: () => boolean;
@@ -132,6 +137,7 @@ interface StatusBody extends CacheStats {
   perf: CacheStats;
   prBatch?: object;
   ghBulk?: object;
+  prContext?: object;
   worklist?: object;
   sweep?: object;
   export?: object;
@@ -271,6 +277,8 @@ export function createHandler(deps: HandlerDeps) {
 
       if (deps.ghStats) status.ghBulk = deps.ghStats();
 
+      if (deps.prContextStats) status.prContext = deps.prContextStats();
+
       if (deps.worklistStats) status.worklist = deps.worklistStats();
 
       if (deps.sweepStats) status.sweep = deps.sweepStats();
@@ -347,6 +355,19 @@ export function createHandler(deps: HandlerDeps) {
         const body = view === undefined ? {} : { view };
 
         return json(200, error ? { ...body, error } : body);
+      } catch (e) {
+        return json(502, { error: errorText(e) });
+      }
+    }
+
+    if (req.method === "GET" && url.pathname === "/pr-context" && deps.prContext) {
+      const repo = url.searchParams.get("repo") ?? "";
+      const pr = Number(url.searchParams.get("pr"));
+
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !Number.isInteger(pr) || pr <= 0) return json(400, { error: "pass repo=<owner/name> and pr=<number>" });
+
+      try {
+        return json(200, await deps.prContext(repo, pr, url.searchParams.get("fresh") === "1"));
       } catch (e) {
         return json(502, { error: errorText(e) });
       }
@@ -711,6 +732,10 @@ export async function serve(): Promise<void> {
     onLimited: (text) => void gate.observe(text, RateBudget.GraphQl),
   });
 
+  const contextStore = new PrContextStore(
+    contextDeps(ghBulk, { paused: () => gate.message(), onLimited: (text) => void gate.observe(text, RateBudget.Core) }),
+  );
+
   const batcher = new PrBatcher({
     claimed: cachedClaimedPrs(CLAIMED_TTL_MS),
     paused: () => gate.message(),
@@ -836,9 +861,11 @@ export async function serve(): Promise<void> {
     ghInvalidate: (o) => {
       const repos = o.repo ? [o.repo] : o.ws ? slugsOfWorkspace(o.ws) : [];
 
-      return repos.reduce((n, r) => n + ghBulk.invalidate(r, o.numbers), 0);
+      return repos.reduce((n, r) => n + ghBulk.invalidate(r, o.numbers) + contextStore.invalidate(r, o.numbers), 0);
     },
     ghStats: () => ghBulk.stats(),
+    prContext: (repo, pr, fresh) => contextStore.get(repo, pr, fresh),
+    prContextStats: () => contextStore.stats(),
     ciLogs: (req) => fetchLogs(req, serverLogsDeps({ paused: () => gate.message(), onLimited: (text) => void gate.observe(text, RateBudget.Core) })),
     refreshPerf: refreshPerfInWorker,
     exportStats: () => (liveExport ? exporter.stats() : { off: "perf.live-export is false" }),

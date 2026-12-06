@@ -75,6 +75,8 @@ describe("query and parse", () => {
   test("heads query rejects a branch a GraphQL string cannot carry", () => {
     expect(buildHeadsQuery(["feat/x"], ["OPEN"], 5)).toContain('headRefName:"feat/x"');
     expect(() => buildHeadsQuery(['x"){evil'], [], 5)).toThrow("branch name");
+    // GitHub rejects a fragment nothing selects
+    expect(buildHeadsQuery(["feat/x"], ["OPEN"], 5)).not.toContain("fragment I ");
   });
 
   test("maps an issue and a PR, a null alias is missing", () => {
