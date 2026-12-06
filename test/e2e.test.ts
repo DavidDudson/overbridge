@@ -691,6 +691,36 @@ describe("check queue", () => {
     }
   }, CHECK_TEST_MS);
 
+  test("a check with check-inputs is reused while only unrelated files change", () => {
+    const log = join(tmp, "inputs-pass.log");
+    const counted = script("inputs-pass", `echo ran >> ${log}`);
+    const app = join(cq(), "app");
+    const input = join(app, "inputs-pass-input.txt");
+    const other = join(app, "inputs-pass-other.txt");
+    const cmd = counted.slice(1).map(shellQuote).join(" ");
+    const runs = () => readFileSync(log, "utf8").trim().split("\n").length;
+
+    config(`check-inputs:\n  "${cmd}": [inputs-pass-input.txt]\n`);
+    writeFileSync(input, "one");
+
+    try {
+      expect(check(["app", ...counted]).code).toBe(0);
+      expect(runs()).toBe(1);
+      writeFileSync(other, "unrelated");
+      const again = check(["app", ...counted]);
+      expect(again.err).toContain("already passed on these exact inputs");
+      expect(runs()).toBe(1);
+      expect(check(["app", "--force", ...counted]).code).toBe(0);
+      expect(runs()).toBe(2);
+      writeFileSync(input, "two");
+      expect(check(["app", ...counted]).code).toBe(0);
+      expect(runs()).toBe(3);
+    } finally {
+      rmSync(input, { force: true });
+      rmSync(other, { force: true });
+    }
+  }, CHECK_TEST_MS);
+
   test("a check that reads another ref is not skipped on an unchanged tree", () => {
     config();
     const log = join(tmp, "tree-ref.log");

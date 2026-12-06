@@ -237,6 +237,8 @@ export interface ProjectConfig {
   /** The repo's dev shell, if it declares one. */
   shell?: ShellSpec;
   checkQueue: CheckQueue;
+  /** `check-inputs`: a check command to the globs (repo-relative) of the files it reads; a pass is reused while those files are unchanged. */
+  checkInputs: Record<string, string[]>;
   /** How `overbridge check` treats an unscoped command, from the root `config.yml` only. */
   checkScope: CheckScope;
   icebox: IceboxConfig;
@@ -259,13 +261,14 @@ export const defaultConfig = (): ProjectConfig => ({
   ci: { gates: [] },
   diff: { generated: [], context: 1, relaxedContext: 3 },
   checkQueue: defaultCheckQueue(),
+  checkInputs: {},
   checkScope: defaultCheckScope(),
   icebox: { prune: [] },
   buttons: [],
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-scope", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const SHELL_KEYS = ["enter", "env", "key"];
 const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
@@ -690,6 +693,21 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       config.diff.generated = p.stringList(diffConfig, "generated", "diff") ?? [];
       config.diff.context = p.positiveInt(diffConfig, "context", "diff") ?? config.diff.context;
       config.diff.relaxedContext = p.positiveInt(diffConfig, "relaxed-context", "diff") ?? config.diff.relaxedContext;
+    }
+  }
+
+  const checkInputs = raw["check-inputs"];
+
+  if (checkInputs !== undefined && checkInputs !== null) {
+    if (!isRecord(checkInputs)) {
+      p.add("check-inputs", "expected a mapping of check command to a list of globs");
+    } else {
+      for (const command of Object.keys(checkInputs)) {
+        const globs = p.stringList(checkInputs, command, "check-inputs");
+
+        if (globs && globs.length === 0) p.add(`check-inputs.${command}`, "expected at least one glob");
+        else if (globs) config.checkInputs[command] = globs;
+      }
     }
   }
 

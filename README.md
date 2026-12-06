@@ -649,6 +649,20 @@ run again: `overbridge check` prints that and exits 0, with no queue wait. Any c
 in `.overbridge/check-passes.json`, keyed by repo and exact command. A command that reads something outside the tree (a
 `--base` ref that moved, the network) can pass on one run and fail on the next with the same tree, so pass `--force` for that one.
 
+**Inputs.** A command that reads only a few paths (`bun install`, a content import) can list them under `check-inputs` in
+`overbridge.yml`, keyed by the command as given to `overbridge check`:
+
+```yaml
+check-inputs:
+  "bun install": [package.json, bun.lock]
+```
+
+Its pass is then keyed on the content of the files those globs match (repo-relative; tracked and untracked, not ignored) instead of
+the whole tree, so an edit elsewhere does not rerun it. A change to a matched file, to the globs, `--force`, or a failed run reruns
+it; globs that match nothing turn the reuse off, with a note. A pass is kept per worktree. The globs must cover everything the command
+reads: a command whose result lives in ignored files (`node_modules`) is reused while its inputs are unchanged even if those were
+deleted, so `--force` it then. Prefer Nx caching where the repo uses Nx.
+
 **Scope.** CI runs the full suite, so a check runs only what the branch changed. `overbridge check` refuses (exit 1)
 `nx run-many` with no `-p`/`--projects`, with more than `max-projects` of them, or with a `*` or `tag:` pattern;
 `nx affected --all`; a `test` or `test:unit` target (an nx target or a package script) or a vitest or jest run with
