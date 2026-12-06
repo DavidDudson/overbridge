@@ -144,7 +144,7 @@ When the record has an `error`, the @prs list could not be read fresh (`listAt` 
 `pickup` may be a PR that has since merged or been claimed: start none, and list them with the error under the
 table. Otherwise, for each `pickup` entry, unless `--dry-run`, start a workspace as the orchestrator brief says for a PR with
 no workspace: find its head branch with `gh pr view <url> --json headRefName -q .headRefName`, its item with
-`overbridge item from-branch <branch>`, then
+`overbridge item from-branch <branch>` (`null` when it names none), then
 `overbridge start <repo> <id> --prompt '/pickup <url>'` (with no item, `--task pr-<number>` instead of the id).
 `<repo>` is the entry's `registeredRepo`. If `start` refuses because another workspace holds the branch, message that
 workspace's session as in step 4 instead.

@@ -90,7 +90,7 @@ export const TOOLS: readonly ToolSpec[] = [
   spec({ tool: "pr_reply", cli: ["pr", "reply"], description: "Reply to a bot's review thread on a PR this workspace claims; audited.", positionals: [word("thread", "Thread id", true)], flags: [flag("body", "Reply text")], scope: "workspace" }),
   spec({ tool: "pr_resolve", cli: ["pr", "resolve"], description: "Resolve a bot's review thread on a PR this workspace claims; audited.", positionals: [word("thread", "Thread id", true)], scope: "workspace" }),
   spec({ tool: "item_view", cli: ["item", "view"], description: "{id,title,url} of a work item.", positionals: [word("id", "Item id", true)], readOnly: true }),
-  spec({ tool: "item_from_branch", cli: ["item", "from-branch"], description: "The item id a branch names (default: current branch).", positionals: [word("branch", "Branch")], readOnly: true }),
+  spec({ tool: "item_from_branch", cli: ["item", "from-branch"], description: "The item id a branch names, or null when it names none (default: current branch).", positionals: [word("branch", "Branch")], readOnly: true }),
   spec({ tool: "item_branch", cli: ["item", "branch"], description: "A branch name for an item.", positionals: [word("id", "Item id", true)], flags: [flag("title", "Item title")], readOnly: true }),
   spec({ tool: "item_assigned", cli: ["item", "assigned"], description: "Open items assigned to the user.", readOnly: true }),
   spec({ tool: "item_create", cli: ["item", "create"], description: "File a work item.", flags: [flag("title", "Title"), flag("body", "Body"), flag("parent", "Parent item id"), flag("tech-debt", "File under the tech-debt container", "boolean")], scope: "workspace" }),

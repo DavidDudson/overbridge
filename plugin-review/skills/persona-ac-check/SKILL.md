@@ -19,7 +19,7 @@ You are a staff engineer doing a final pass before merge: **does what this PR do
 Run only if you can resolve **both** a work item and a PR (or branch diff). Resolve the item id from, in order:
 
 1. the caller's argument (`123`, `#123`, `ENG-123`);
-2. the current branch: `overbridge item from-branch` (prints the id, fails if the branch names none);
+2. the current branch: `overbridge item from-branch` (prints the id, or `null` if the branch names none);
 3. the PR title (`gh pr view --json title`): read an id out of it by eye (`#123`, `ENG-123`).
 
 Then `overbridge item view <id>` must succeed. If no id is resolvable, `project-management` is unset in the repo's `overbridge.yml`, or `item view` fails, return zero findings and stop: there is nothing to check against.

@@ -50,7 +50,7 @@ Then the body, acceptance criteria, comments and linked items, from the provider
 (`gh issue view <id> --comments` for github, `jira issue view <id> --comments 20` for jira).
 Extract: the goal, the acceptance criteria by letter (`A`, `B`), linked or blocking items, and any
 clarification in the comments. Unlettered criteria on an older item: letter them in order for the
-plan, and offer to write the letters back with `overbridge item edit`.
+plan, and offer to write the letters back with `overbridge item edit <id> --body-file -` (body on stdin, no shell quoting).
 
 Look for an open PR that already covers it: `overbridge gh prs --search "<id>"`. If one exists,
 stop and offer `pickup` instead of starting again.
