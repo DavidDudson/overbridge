@@ -145,6 +145,16 @@ describe("chainTallies", () => {
   });
 });
 
+describe("workspace boundaries", () => {
+  test("a retry or a chain never spans two workspaces", () => {
+    const a = callRows("a", bash(0, 1, "x", "x", {}, true));
+    const b = callRows("b", [...bash(2, 3, "x", "x"), ...bash(4, 5, "x", "x"), ...bash(6, 7, "x", "x")]);
+
+    expect(retryTallies([...a, ...b])[0]).toMatchObject({ same: 0, last: 1 });
+    expect(chainTallies([...a, ...b])).toMatchObject([{ calls: 3 }]);
+  });
+});
+
 describe("failureTallies", () => {
   test("by program and class; an old record is unclassified", () => {
     const records = [

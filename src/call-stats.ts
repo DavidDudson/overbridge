@@ -177,7 +177,7 @@ export function retryTallies(rows: readonly CallRow[]): RetryTally[] {
 
     t.failed++;
 
-    const next = bash.slice(i + 1).find((n) => n.turn === r.turn && n.start >= r.end);
+    const next = bash.slice(i + 1).find((n) => n.ws === r.ws && n.turn === r.turn && n.start >= r.end);
 
     if (!next) t.last++;
     else if (next.label === r.label && next.pattern === r.pattern) t.same++;
@@ -238,7 +238,7 @@ export function chainTallies(rows: readonly CallRow[], minRun = 3): ChainTally[]
   while (i < bash.length) {
     let j = i;
 
-    while (j + 1 < bash.length && bash[j + 1]!.turn === bash[i]!.turn && keyOf(bash[j + 1]!) === keyOf(bash[i]!)) j++;
+    while (j + 1 < bash.length && bash[j + 1]!.ws === bash[i]!.ws && bash[j + 1]!.turn === bash[i]!.turn && keyOf(bash[j + 1]!) === keyOf(bash[i]!)) j++;
 
     if (j - i + 1 >= minRun) {
       const key = keyOf(bash[i]!);

@@ -284,7 +284,7 @@ export async function hookMain(source: AgentKind = AgentKind.Claude): Promise<nu
 }
 
 /**
- * Record one hook payload (in Claude's pattern: agy's goes through `fromAgy` first) for the sidebar, the turn
+ * Record one hook payload (in Claude's shape: agy's goes through `fromAgy` first) for the sidebar, the turn
  * receipt and history. Returns the answer to print, if any: a Stop it blocks, in `source`'s format. The agy guard
  * calls this for PreToolUse too, since one agy hook entry must give the single decision.
  */

@@ -78,10 +78,16 @@ export function tokenize(text: string): string[] {
 const isOperator = (t: string) => t === "&&" || t === "||" || t === ";" || t === "|";
 
 /** One word of a command as the pattern keeps it: a flag by name, a placeholder for anything that is data. */
+/** The only words kept after a `program:` prefix (an Nx or just target); any other would carry a password or token. */
+const TARGETS: ReadonlySet<string> = new Set(["build", "test", "lint", "typecheck", "serve", "e2e", "format", "dev", "start", "up", "down", "check"]);
+
 export function collapseWord(w: string): string {
   if (/^\d*(?:>>?|<<?|&>|>&)/.test(w)) return ">";
 
-  if (/^-{1,2}[A-Za-z][\w-]*(?:=.*)?$/.test(w)) return w.replace(/=.*$/, "");
+  if (/^--[A-Za-z][\w-]*(?:=.*)?$/.test(w)) return w.replace(/=.*$/, "");
+
+  // a short flag may carry its value glued on (`-pSECRET`): keep the flag letter or a short cluster, drop the rest
+  if (/^-[A-Za-z][\w-]*(?:=.*)?$/.test(w)) return /^-[A-Za-z]{1,3}$/.test(w) ? w : w.slice(0, 2);
 
   if (/^\w+=/.test(w)) return "VAR=";
 
@@ -97,7 +103,7 @@ export function collapseWord(w: string): string {
 
   const target = /^[\w.@/-]+:([a-z][\w-]*)$/.exec(w);
 
-  if (target) return `A:${target[1]}`;
+  if (target) return TARGETS.has(target[1]!) ? `A:${target[1]}` : "A";
 
   // a jq filter or a dotfile has a leading dot and no folder
   if (/^\.[^/]*$/.test(w)) return "A";

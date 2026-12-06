@@ -12,7 +12,7 @@ describe("bashPattern", () => {
     ["git add -A && git commit -m 'fix: thing'", "git add -A && git commit -m S"],
     ["rg -n 'foo bar' src/a.ts src/b.ts", "rg -n S P.ts+"],
     ["sed -n '1,40p' src/history.ts", "sed -n S P.ts"],
-    ["cd /tmp/x && ls -la", "cd P ; ls -la".replace(" ;", " &&")],
+    ["cd /tmp/x && ls -la", "cd P && ls -la"],
     ["gh api repos/a/b/pulls/12 --jq .title", "gh api P --jq A"],
     ["gh pr view 123 --json title", "gh pr view N --json A"],
     ["git show abc1234def --stat", "git show H --stat"],
@@ -37,6 +37,12 @@ describe("bashPattern", () => {
 
   test("never keeps a secret passed as a value", () => {
     expect(bashPattern("curl -H 'Authorization: Bearer abc123' --token=zzz https://x.test").pattern).toBe("curl -H S --token URL");
+  });
+
+  test("a password glued to a flag or after a colon never reaches the pattern", () => {
+    expect(bashPattern("mysql -pHunter2 db").pattern).not.toContain("Hunter2");
+    expect(bashPattern("curl -u admin:hunter2 https://x.test").pattern).not.toContain("hunter2");
+    expect(bashPattern("bunx nx run web:test").pattern).toContain("A:test");
   });
 
   test("blank lines and trailing operators join nothing", () => {
