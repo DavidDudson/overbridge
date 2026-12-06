@@ -61,7 +61,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   allow (`loadAllows`, `cpuAllows`, `cpuBusyPercent`; `unsettledLoad` counts runs neither shows yet). A check whose own passing runs took under
   `skip-queue-seconds` skips the gate (`skipsQueue` over `estimateFor`, exact command only; only exit 0 records a run time). `src/check-command.ts` refuses a
   `sh -c` script that chains commands (`chainRefusal`) and runs a bare program from the repo's `bin-dirs` (`withLocalBin`); owners are looked up in one batch per poll (`splitLive`, `pidsAlive`), never one `ps` per ticket; then the command runs in its own process group, killed on `timeout-seconds` or a CPU stall
-  (`groupCpuSeconds` in `src/proc.ts`). Its pure parts are unit-tested; `test/e2e.test.ts` drives the real queue.
+  (`groupCpuSeconds` in `src/proc.ts`). Its pure parts are unit-tested; `test/e2e-check-queue.test.ts` drives the real queue.
   Tickets sort by `queueComparator`: the workspace's class rank (`src/workspace-class.ts` over `check-queue.priority` and
   `priority-rules`; classes are the root-only `priority-classes`, `src/check-priority.ts`), recorded in the ticket when
   queued, then queue time, unless `order.state` (written only by the `@perf` tab's checks view, `src/checks.ts` pure rows/render +
@@ -238,7 +238,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   started with, so only the runner reaches the CLIs a test spawns; the `bunfig.toml` preload (`test/helpers/isolate-env.ts`)
   refuses a plain `bun test`.
 - `src/state.ts`: all claim mutations go through `withState()` (lockfile + atomic rename; throw = no write).
-- `test/e2e.test.ts` drives the real CLI against a temp `OVERBRIDGE_ROOT` and a local bare "remote".
+- `test/e2e-*.test.ts` (workspace, shell, check-queue, relaunch; `test/e2e-apps.test.ts` for apps) drive the real CLI against a temp `OVERBRIDGE_ROOT` and a local bare "remote", set up by `useE2e` in `test/helpers/e2e.ts`; keep each file under about 400 lines.
 - Generated files (`<ws>/.claude/settings.json`, `<ws>/CLAUDE.md`, layout) come from
   `src/scaffold.ts` / `src/layout.ts`; they must stay idempotent.
   The agent starts in `agentDir` (`src/layout.ts`: the first repo's worktree, so `overbridge.yml`, `item`, `config` and `ext`
