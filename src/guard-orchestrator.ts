@@ -5,7 +5,8 @@
  */
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import type { HookInput } from "./guard";
+import type { GuardCtx, HookInput } from "./guard";
+import { nativeVerdictFor } from "./native-guard";
 import { stringField } from "./json";
 import { MCP_PREFIX, TOOLS, allowedFor } from "./native-tools";
 import { isInside, orchestrationPlansDir, realPath } from "./paths";
@@ -469,17 +470,25 @@ function writesPlan(input: HookInput): boolean {
 }
 
 /** Returns a reason to block the orchestrator's tool call, or undefined to allow it. */
-export function checkOrchestrator(input: HookInput): string | undefined {
+export function checkOrchestrator(input: HookInput, native?: NonNullable<GuardCtx["native"]>): string | undefined {
   const tool = input.tool_name ?? "";
 
   if (tool === "Bash") {
-    const split = splitCommand(String(input.tool_input?.command ?? ""));
+    const command = String(input.tool_input?.command ?? "");
+    const split = splitCommand(command);
 
     if ("reason" in split) {
       return split.reason;
     }
 
-    return split.segments.map(segmentReason).find((r) => r !== undefined);
+    const refused = split.segments.map(segmentReason).find((r) => r !== undefined);
+
+    if (refused || !native) return refused;
+    const verdict = nativeVerdictFor(command, native.policy);
+
+    if (verdict.advice) native.advise(verdict.advice);
+
+    return verdict.block;
   }
 
   if (FILE_WRITE_TOOLS.has(tool) && writesPlan(input)) {

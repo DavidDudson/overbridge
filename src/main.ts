@@ -256,6 +256,8 @@ or ~/.claude; install, update and rm refuse to run under Claude, so run them fro
 
 Hooks
   overbridge guard                              Claude PreToolUse hook (reads JSON on stdin)
+  overbridge mcp                                the tool server Claude loads (mcp__overbridge__*): the CLI's commands as tools with structured arguments
+  overbridge native-tools ls|coverage [--hours n]  the tools, and how much of the Bash history of overbridge calls they cover
 
 Extending
   overbridge <name> [args]                      runs overbridge-<name> from PATH when <name> is not built in;
@@ -1091,10 +1093,20 @@ async function main(argv: string[]): Promise<number> {
       return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force);
     }
 
+    case "native-tools": {
+      const { nativeToolsCommand } = await import("./native-tools-cmd");
+
+      return nativeToolsCommand(rest, (hours) => {
+        const r = Bun.spawnSync({ cmd: [...selfCommand(), "history", "--by", "commands", "--hours", String(hours), "--json"], stdout: "pipe", stderr: "inherit" });
+
+        return r.stdout.toString();
+      });
+    }
+
     case "mcp": {
       const { serve, spawnExec, whoIs } = await import("./mcp");
 
-      return serve(whoIs(process.env), spawnExec(selfCommand()));
+      return serve(whoIs(process.env), spawnExec(selfCommand()), process.env.OVERBRIDGE_NAME || process.env.OVERBRIDGE_TAB || "");
     }
 
     case "guard":
