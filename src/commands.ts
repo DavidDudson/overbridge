@@ -19,7 +19,7 @@ import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
-import { passedOn, readPasses, recordPass, shouldRecord } from "./check-pass";
+import { passedOn, readPasses, recordPass, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
 import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
@@ -939,12 +939,15 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   const meta = metaDir();
   // a command that reads another ref (`--changed origin/main`) can change its answer with the tree unchanged
   const worktree = worktreePath(ws, repo);
-  const tree = force || READS_A_REF.test(command) ? undefined : worktreeTree(worktree);
+  const inputs = config.checkInputs[command];
+  // a command with `check-inputs` is stamped by those files alone; any other by the whole tree
+  const stamp = () => (inputs ? worktreeInputsStamp(worktree, inputs) : worktreeTree(worktree));
+  const tree = force || READS_A_REF.test(command) ? undefined : stamp();
   // the same command in another directory of the repo is another check
   const passDir = relative(worktree, inv.cwd);
 
   if (tree !== undefined && passedOn(readPasses(meta), repo, command, tree, passDir)) {
-    log(`overbridge check: already passed on this exact tree, not running it again (--force runs it anyway): ${command}`);
+    log(`overbridge check: already passed on ${inputs ? "these exact inputs" : "this exact tree"}, not running it again (--force runs it anyway): ${command}`);
     recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Passed);
 
     return 0;
@@ -953,7 +956,7 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   const code = await runCheck(inv, who, settings);
 
   // the tree is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing
-  if (tree !== undefined && shouldRecord(code, tree, worktreeTree(worktree))) recordPass(meta, repo, command, tree, Date.now(), passDir);
+  if (tree !== undefined && shouldRecord(code, tree, stamp())) recordPass(meta, repo, command, tree, Date.now(), passDir);
 
   return code;
 }
