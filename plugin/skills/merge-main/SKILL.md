@@ -29,6 +29,10 @@ Before any of those writes, run `overbridge stack verify --fix`: a stale local c
 
 ## 1. Sync
 
+When the branch has a PR, read its context first (cached, no GitHub call unless stale): `overbridge pr context` shows behind/ahead and `CONFLICTS in <files>` or
+`merges cleanly`, so you know what to expect before the merge. `--fresh` only when its `head` is not your `git rev-parse HEAD`, it was read before the event that
+brought you here, or something changed on the same head since (a check finished). `conflicts not measured` says nothing; carry on.
+
 ```sh
 overbridge sync-main              # merge (the default)
 overbridge sync-main --rebase     # rebase, behind a <branch>-pre-rebase-backup ref
@@ -94,7 +98,7 @@ rebase again; never a bare `--force`. Leave the backup ref and name it in the re
 Then confirm the PR is mergeable:
 
 ```sh
-overbridge gh pr-state --fresh    # merge:<mergeable>/<mergeStateStatus>, read live
+overbridge pr context --fresh     # merge state and conflict facts for the pushed head, read live
 ```
 
 `BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: if the branch has a PR,
