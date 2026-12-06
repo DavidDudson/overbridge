@@ -2,13 +2,13 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DENIAL_SORTS, denialRows, failureDenial, failureSource, guardDenial, mergeDenialRows, normalizeReason, recordDenial, ruleId, sortDenials } from "../src/denial";
+import { denialRows, failureDenial, failureSource, guardDenial, mergeDenialRows, normalizeReason, recordDenial, ruleId } from "../src/denial";
 import type { JsonObject } from "../src/json";
 import { type DenialRecord, fileStore, type HistoryRecord, summarize } from "../src/history";
 import { computeViews, denialTableLines, summaries, summaryLines } from "../src/history-report";
 import { historyReport } from "../src/history-cli";
 import { buildExport, denialExportLines } from "../src/stats-export";
-import { dashboardLines, renderDenials } from "../src/perf-views";
+import { dashboardLines, DENIAL_DEFAULT, renderDenials } from "../src/perf-views";
 import { loadPerf, type PerfViews, readPerfCache, refreshPerf, writePerfCache } from "../src/perf-cache";
 
 const S = 1000;
@@ -131,14 +131,6 @@ describe("denialRows", () => {
     expect(mergeDenialRows(parts)).toEqual(denialRows(ws));
   });
 
-  test("sorts by count, last seen or workspaces hit", () => {
-    const rows = denialRows(ws);
-    expect(DENIAL_SORTS).toEqual(["count", "last", "workspaces"]);
-    expect(sortDenials(rows, "last").map((r) => r.rule)[0]).toBe("guard:branch-changes-go-through-overbridge-checkout");
-    expect(sortDenials(rows, "last").map((r) => r.rule)[1]).toBe("user:edit");
-    expect(sortDenials(rows, "workspaces").map((r) => r.workspaces.length)).toEqual([2, 1, 1]);
-  });
-
   test("a denial record does not disturb the summary", () => {
     expect(summarize([denial(1)]).turns).toBe(0);
   });
@@ -177,8 +169,9 @@ describe("views", () => {
 
   test("renderDenials draws a row per case, the selected one's detail and a sort legend", () => {
     const rows = denialRows([{ ws: "w1", records }]);
-    const screen = renderDenials(rows, 0, 0, 20, 140, "7d", "count", "", 400 * S).map(strip).join("\n");
-    expect(screen).toContain("Tool denials · 7d · by count");
+    const screen = renderDenials(rows, 0, 0, 20, 140, "7d", DENIAL_DEFAULT, "", 400 * S).map(strip).join("\n");
+    expect(screen).toContain("Tool denials · 7d · by count ▼");
+    expect(screen).toContain("▼count");
     expect(screen).toContain("guard:branch-changes-go-through-overbridge-checkout");
     expect(screen).toContain("why     branch changes go through");
     expect(screen).toContain("in      w1");
@@ -187,7 +180,7 @@ describe("views", () => {
   });
 
   test("renderDenials says what is empty, and the dashboard lists the top cases", () => {
-    expect(renderDenials([], 0, 0, 20, 100, "24h", "count").map(strip).join("\n")).toContain("no denials");
+    expect(renderDenials([], 0, 0, 20, 100, "24h", undefined).map(strip).join("\n")).toContain("no denials");
     const lines = dashboardLines(summarize([]), 1, [], { denials: denialRows([{ ws: "w1", records }]) }).map(strip);
     expect(lines.some((l) => l.includes("Tool denials"))).toBe(true);
   });

@@ -1,6 +1,7 @@
 import type { HistoryStore } from "./history";
 import { formatDuration } from "./check-estimate";
 import { Action, Keyset, legendOf } from "./keys";
+import { type Column, ColumnKind, markCell, type SortState, sortTitle } from "./table-sort";
 import { bold, boxBottom, type Color, boxRow, boxTop, cell, colorize, dim, fit, inverse, stripControl } from "./term";
 
 /** The tools whose calls the recent-calls views list. */
@@ -110,6 +111,8 @@ export interface CallsView {
   width: number;
   message: string;
   now: number;
+  /** The sort in force, for the header marker; none shows newest first. */
+  sort?: SortState;
 }
 
 /** Rows the frame takes beyond the list: top border, header, footer, bottom border. */
@@ -126,6 +129,19 @@ const TOOL_COLUMNS = 12;
 const resultOf = (c: RecentCall) => (c.end === undefined ? "▶ running" : c.failed ? "✗ failed" : "✓ ok");
 
 const colorOf = (c: RecentCall): Color => (c.end === undefined ? "blue" : c.failed ? "red" : "green");
+
+const tookMs = (c: RecentCall) => (c.end === undefined ? undefined : c.end - c.start);
+
+/** The calls views' columns (`tool` only where every tool is listed). `started` sorts by time, so its first press lists the newest first. */
+export const callColumns = (all: boolean): readonly Column<RecentCall>[] => [
+  { id: "started", label: "started", kind: ColumnKind.Duration, startsAsc: true, value: (c) => -c.start },
+  { id: "workspace", label: "workspace", kind: ColumnKind.String, value: (c) => c.ws },
+  ...(all ? [{ id: "tool", label: "tool", kind: ColumnKind.String, value: (c: RecentCall) => c.tool }] : []),
+  { id: "result", label: "result", kind: ColumnKind.String, value: resultOf },
+  { id: "took", label: "took", kind: ColumnKind.Duration, value: tookMs },
+  { id: "class", label: "class", kind: ColumnKind.String, value: (c) => c.cls },
+  { id: "what", label: "what", kind: ColumnKind.String, value: (c) => c.label ?? c.tool },
+];
 
 const callText = (c: RecentCall, now: number, all: boolean) =>
   [
@@ -147,12 +163,13 @@ export function callTotals(rows: readonly RecentCall[]): string {
 }
 
 /** The recent calls view as screen rows: newest first. Pure, so it is snapshot-tested. */
-export function renderCalls(rows: readonly RecentCall[], tool: CallTool, { selected, offset, height, width, message, now, windowLabel = "1h", filterNote = "", total = rows.length }: CallsView): string[] {
+export function renderCalls(rows: readonly RecentCall[], tool: CallTool, { selected, offset, height, width, message, now, windowLabel = "1h", filterNote = "", total = rows.length, sort }: CallsView): string[] {
   const inner = width - 4;
   const all = tool === CallTool.All;
   const noun = all ? "tool" : tool;
   const body = Math.max(1, height - CALLS_CHROME);
-  const head = [cell("started", AGO_COLUMNS), cell("workspace", WS_COLUMNS), ...(all ? [cell("tool", TOOL_COLUMNS)] : []), cell("result", RESULT_COLUMNS), cell("took", TIME_COLUMNS), cell("class", CLASS_COLUMNS), "what"].join(" ");
+  const m = (label: string, width: number, id: string) => markCell(cell(label, width), label, sort, id);
+  const head = [m("started", AGO_COLUMNS, "started"), m("workspace", WS_COLUMNS, "workspace"), ...(all ? [m("tool", TOOL_COLUMNS, "tool")] : []), m("result", RESULT_COLUMNS, "result"), m("took", TIME_COLUMNS, "took"), m("class", CLASS_COLUMNS, "class"), markCell("what", "what", sort, "what", true)].join(" ");
   const visible = rows.slice(offset, offset + body);
 
   const lines = visible.map((c, i) => {
@@ -165,5 +182,5 @@ export function renderCalls(rows: readonly RecentCall[], tool: CallTool, { selec
   const padding = Array.from({ length: body - visible.length }, (_, i) => boxRow(rows.length === 0 && i === 0 ? dim(fit(empty, inner)) : fit("", inner)));
   const footer = message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(LEGEND, inner));
 
-  return [boxTop(`Recent ${noun} calls (${windowLabel})${filterNote ? ` · ${filterNote} · ${rows.length} of ${total}` : ""}`, width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, callTotals(rows), "blue")];
+  return [boxTop(`Recent ${noun} calls (${windowLabel})${filterNote ? ` · ${filterNote} · ${rows.length} of ${total}` : ""}${sort ? ` · ${sortTitle(sort, callColumns(all))}` : ""}`, width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, callTotals(rows), "blue")];
 }

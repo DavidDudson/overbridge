@@ -1455,8 +1455,11 @@ and its footer legend is built from the same table.
 | `esc`, `h`, `←` | back, cancel, clear filter | `r` | refresh |
 | `/` | filter | `␣` | expand |
 | `s` | cycle sort | `q` | quit |
+| `<` / `>`, `[` / `]` | sort column left / right (Stats tables) | `S` | flip ascending / descending (Stats tables) |
 | `v` | cycle view | `a` | sidebar: next tab that needs you |
 | `f` | cycle source filter (sidebar: focus, hiding working, tooling, checking and watched workspaces) | `n` | new (sidebar: workspace; `@work`: start item) |
+
+**Sorting Stats tables.** Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls. `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` still steps through the few columns the view had presets for. The sorted column's header shows ▲ or ▼, the choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order. In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way. Columns are declared with a typed comparator (`src/table-sort.ts`), so a new column is one row in its view's list.
 
 **Pressing a top panel button while Claude has the keyboard.** The multiplexer takes one chord, the leader
 (`Ctrl+Space`; set `[keys] leader = "alt-x"` in `repos.toml` for another), before Claude sees it; the next key is a

@@ -2,12 +2,13 @@ import { Action, Keyset, legendOf } from "./keys";
 import type { Summary, Tally } from "./history";
 import type { StageTally } from "./stage-stats";
 import { type ReclaimRow, reclaimLines } from "./reclaim-stats";
-import type { DenialRow, DenialSort } from "./denial";
+import { byCount, type DenialRow } from "./denial";
 import { activeMs, ago, checkTotals, type CommandRow, cycleLines, denialTableLines, stageTableLines, duration, extraLines, formatTokens, pct, percent, pressureLines, prLines, tokenLines, topGroups, topSkillTokens } from "./history-report";
 import type { CheckPressure } from "./check-pressure";
 import type { IdleWorkspace } from "./idle-workspaces";
 import { formatUsd } from "./prices";
 import type { CycleRow, PrRow } from "./pr-stats";
+import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { bold, boxBottom, boxRow, boxTop, colorize, dim, fit, inverse } from "./term";
 
 /** Rows a list view's frame uses besides its body. */
@@ -228,27 +229,64 @@ export const dashboardMaxOffset = (lineCount: number, height: number) => Math.ma
 
 export type CommandSource = "all" | "bash" | "check";
 
-export type CommandSort = "time" | "runs" | "worst" | "mean";
-
 export const COMMAND_SOURCES: readonly CommandSource[] = ["all", "bash", "check"];
 
-export const COMMAND_SORTS: readonly CommandSort[] = ["time", "runs", "worst", "mean"];
+/** The denials view's columns: what the header cells are and how each sorts. */
+export const DENIAL_COLUMNS: readonly Column<DenialRow>[] = [
+  { id: "from", label: "from", kind: ColumnKind.String, value: (r) => r.source },
+  { id: "rule", label: "rule", kind: ColumnKind.String, value: (r) => r.rule },
+  { id: "count", label: "count", kind: ColumnKind.Count, value: (r) => r.count },
+  { id: "ws", label: "ws", kind: ColumnKind.Count, value: (r) => r.workspaces.length },
+  { id: "last", label: "last seen", kind: ColumnKind.Duration, value: (r) => r.lastAt },
+];
+
+/** The columns `s` steps through, in order. */
+export const DENIAL_PRESETS: readonly string[] = ["count", "last", "ws"];
+
+/** The sort the view starts in: most refused first. */
+export const DENIAL_DEFAULT: SortState = { column: "count", desc: true };
+
+/** The rows ordered by `sort`; equal rows keep the default order (most refused, newest, rule). */
+export function listDenials(rows: readonly DenialRow[], sort: SortState | undefined = DENIAL_DEFAULT): DenialRow[] {
+  return sortRows([...rows].sort(byCount), DENIAL_COLUMNS, sort);
+}
+
+const meanMs = (r: CommandRow) => (r.count ? r.ms / r.count : 0);
+
+/** The commands view's columns: what the header cells are and how each sorts. */
+export const COMMAND_COLUMNS: readonly Column<CommandRow>[] = [
+  { id: "command", label: "command", kind: ColumnKind.String, value: (r) => r.label },
+  { id: "from", label: "from", kind: ColumnKind.String, value: (r) => r.source },
+  { id: "kind", label: "kind", kind: ColumnKind.String, value: (r) => r.cls },
+  { id: "runs", label: "runs", kind: ColumnKind.Count, value: (r) => r.count },
+  { id: "total", label: "total", kind: ColumnKind.Duration, value: (r) => r.ms },
+  { id: "mean", label: "mean", kind: ColumnKind.Duration, value: meanMs },
+  { id: "worst", label: "worst", kind: ColumnKind.Duration, value: (r) => r.maxMs },
+  { id: "fail", label: "fail", kind: ColumnKind.Count, value: (r) => r.failed },
+];
+
+/** The columns `s` steps through, in order. */
+export const COMMAND_PRESETS: readonly string[] = ["total", "runs", "worst", "mean"];
+
+/** The sort the view starts in: the most total time first. */
+export const COMMAND_DEFAULT: SortState = { column: "total", desc: true };
 
 export const nextOf = <T>(all: readonly T[], v: T): T => all[(all.indexOf(v) + 1) % all.length]!;
 
-/** The rows to list: only `source`, ordered by `sort` (largest first, then label). */
-export function listCommands(rows: readonly CommandRow[], source: CommandSource, sort: CommandSort): CommandRow[] {
-  const key = (r: CommandRow) => (sort === "runs" ? r.count : sort === "worst" ? r.maxMs : sort === "mean" ? (r.count ? r.ms / r.count : 0) : r.ms);
+/** The rows to list: only `source`, ordered by `sort`. Equal rows keep the default order: most total time, then label. */
+export function listCommands(rows: readonly CommandRow[], source: CommandSource, sort: SortState | undefined = COMMAND_DEFAULT): CommandRow[] {
+  const base = rows.filter((r) => source === "all" || r.source === source).sort((a, b) => b.ms - a.ms || a.label.localeCompare(b.label));
 
-  return rows.filter((r) => source === "all" || r.source === source).sort((a, b) => key(b) - key(a) || a.label.localeCompare(b.label));
+  return sortRows(base, COMMAND_COLUMNS, sort);
 }
 
 /** The tool denials view as screen rows: one row per case; the selected row's reason, tools and workspaces show below. */
-export function renderDenials(list: readonly DenialRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, sort: DenialSort, message = "", now = Date.now()): string[] {
+export function renderDenials(list: readonly DenialRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, sort: SortState | undefined, message = "", now = Date.now()): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - VIEW_CHROME);
-  const header = `${"from".padEnd(10)} ${"rule".padEnd(56)} ${"count".padStart(6)}  ${"ws".padStart(6)}  last seen`;
-  const rows: string[] = [boxTop(`Tool denials · ${windowLabel} · by ${sort}`, width), boxRow(dim(fit(header, inner)))];
+  const mark = (label: string, padded: string, id: string) => markCell(padded, label, sort, id);
+  const header = `${mark("from", "from".padEnd(10), "from")} ${mark("rule", "rule".padEnd(56), "rule")} ${mark("count", "count".padStart(6), "count")}  ${mark("ws", "ws".padStart(6), "ws")}  ${markCell("last seen", "last seen", sort, "last", true)}`;
+  const rows: string[] = [boxTop(`Tool denials · ${windowLabel} · ${sortTitle(sort, DENIAL_COLUMNS) || "default order"}`, width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, line] of denialTableLines(visible, now).entries()) {
@@ -270,11 +308,12 @@ export function renderDenials(list: readonly DenialRow[], selected: number, offs
 }
 
 /** The commands view as screen rows; the selected row's whole command (check runs only) and queue wait show below. */
-export function renderCommands(list: readonly CommandRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, source: CommandSource, sort: CommandSort, message = "", filter: { note: string; total: number } = { note: "", total: list.length }): string[] {
+export function renderCommands(list: readonly CommandRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, source: CommandSource, sort: SortState | undefined, message = "", filter: { note: string; total: number } = { note: "", total: list.length }): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - VIEW_CHROME);
-  const header = `${"command".padEnd(28)} ${"from".padEnd(5)} ${"kind".padEnd(9)} ${"runs".padStart(5)} ${"total".padStart(8)} ${"mean".padStart(8)} ${"worst".padStart(8)} ${"fail".padStart(4)}`;
-  const rows: string[] = [boxTop(`Commands · ${windowLabel} · ${source} · by ${sort}${filter.note ? ` · ${filter.note} · ${list.length} of ${filter.total}` : ""}`, width), boxRow(dim(fit(header, inner)))];
+  const mark = (label: string, padded: string, id: string) => markCell(padded, label, sort, id);
+  const header = `${mark("command", "command".padEnd(28), "command")} ${mark("from", "from".padEnd(5), "from")} ${mark("kind", "kind".padEnd(9), "kind")} ${mark("runs", "runs".padStart(5), "runs")} ${mark("total", "total".padStart(8), "total")} ${mark("mean", "mean".padStart(8), "mean")} ${mark("worst", "worst".padStart(8), "worst")} ${mark("fail", "fail".padStart(4), "fail")}`;
+  const rows: string[] = [boxTop(`Commands · ${windowLabel} · ${source} · ${sortTitle(sort, COMMAND_COLUMNS) || "default order"}${filter.note ? ` · ${filter.note} · ${list.length} of ${filter.total}` : ""}`, width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, c] of visible.entries()) {
