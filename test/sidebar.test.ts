@@ -130,7 +130,7 @@ describe("orchestration frame", () => {
 
     for (const [name, e] of cases) {
       for (const width of [8, 14, 20, 30, 50, 80]) {
-        test(`${name} is one row of at most ${width} columns at ${width}`, () => {
+        test(`${name} is one row within ${width} columns`, () => {
           const lines = entryLines(e, -1, false, width);
           expect(lines).toHaveLength(1);
           expect(entryHeight(e, -1, width)).toBe(1);
@@ -156,6 +156,14 @@ describe("orchestration frame", () => {
       expect(at(14)).toBe("Orchestrator");
     });
 
+    test("a first segment with room for at least four columns is cut, with less it is dropped", () => {
+      const e: Entry = { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1 } };
+      const at = (w: number) => plain(entryLines(e, -1, false, w))[0]!.trimEnd();
+      expect(at(20)).toBe("Orchestrator  finis…");
+      expect(at(18)).toBe("Orchestrator  fin…");
+      expect(at(17)).toBe("Orchestrator");
+    });
+
     test("heights are one for every orchestration entry, so the frame is its cards plus borders", () => {
       const heights = entryHeights([...cases.map(([, e]) => e), ...list], 30);
       expect(heights.slice(0, cases.length)).toEqual(Array(cases.length).fill(1));
@@ -164,7 +172,10 @@ describe("orchestration frame", () => {
 
     test("a click on each orchestration row picks that card", () => {
       const heights = entryHeights([...cases.map(([, e]) => e), ...list], 30);
-      expect(targetFor({ kind: "click", col: 3, row: 2 }, 5, 0, heights, 10, cases.length)).toBe(1);
+
+      for (let i = 0; i < cases.length; i++) {
+        expect(targetFor({ kind: "click", col: 3, row: 1 + i }, cases.length + 2, 0, heights, 10, cases.length)).toBe(i);
+      }
     });
   });
 

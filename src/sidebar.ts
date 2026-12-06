@@ -808,11 +808,7 @@ function expandedLines(e: Entry, workspaceIndex: number, selected: boolean, inne
 }
 
 /** What leads a status row: the priority icon under the agent glyph, else blanks as wide as the title's lead. */
-export function statusIndent(e: Pick<Entry, "glyph" | "priorityIcon" | "section">): string {
-  if (e.section === Section.Orchestration) {
-    return ORCHESTRATION_INDENT;
-  }
-
+export function statusIndent(e: Pick<Entry, "glyph" | "priorityIcon">): string {
   const width = 3 + textWidth(e.glyph) + 1;
 
   if (!e.priorityIcon) {
@@ -924,17 +920,20 @@ function compactRow(e: Entry, index: number, selected: boolean, inner: number): 
   return e.stale ? dim(row) : row;
 }
 
-/** What leads an orchestration card's status row, which has no digit or glyph above it. */
-const ORCHESTRATION_INDENT = "  ";
-
 /** Every orchestration tab is one row, with or without a pane, in fault state or not: its status is inline. */
 const isOneLine = (e: Entry): boolean => e.section === Section.Orchestration;
+
+/** The Orchestrator's card: the orchestration tab with an agent and no pane. */
+const isOrchestrator = (e: Entry): boolean => isOneLine(e) && orchestrationTab(e.tab)?.pane === undefined;
 
 /** Columns of an inline fault's short text; the full text goes to the footer for the selected card. */
 const FAULT_SHORT_COLS = 24;
 
 /** Columns a tab badge may take inline. */
 const BADGE_INLINE_COLS = 12;
+
+/** Narrowest cut of a segment worth showing; a first segment with less room than this is dropped whole. */
+const MIN_CUT_COLS = 4;
 
 /** Joins the inline status segments. */
 const SEGMENT_GAP = " · ";
@@ -947,7 +946,7 @@ interface Segment {
 /** The first line of a fault, cut to `FAULT_SHORT_COLS`. */
 export const shortFault = (fault: string): string => fit(`✗ ${fault.split("\n")[0]!.trim()}`, FAULT_SHORT_COLS).trimEnd();
 
-/** The counters of the Orchestrator's card: `2 watching · 1 needs you`; undefined when both are zero. */
+/** The counters of the Orchestrator's card: `2 watching · 1 need you`; undefined when both are zero. */
 const countsText = (c: NonNullable<Entry["counts"]>): string | undefined => {
   const parts = [c.watching ? `${c.watching} watching` : "", c.needsYou ? `${c.needsYou} need you` : ""].filter(Boolean);
 
@@ -974,25 +973,24 @@ export function inlineSegments(e: Entry): Segment[] {
   return segments.filter((s) => s !== undefined);
 }
 
-/** The segments that fit `room` columns: lowest priority dropped first, the last kept one cut to what is left. */
+/** The segments that fit `room` columns, in priority order; one that does not fit is skipped. Only the first is ever cut to fit, and only when at least `MIN_CUT_COLS` remain. */
 export function fitSegments(segments: Segment[], room: number): Segment[] {
   const kept: Segment[] = [];
   let used = 0;
 
   for (const s of segments) {
-    const need = (kept.length ? textWidth(SEGMENT_GAP) : 0) + textWidth(s.text);
+    const gap = kept.length ? textWidth(SEGMENT_GAP) : 0;
 
-    if (used + need <= room) {
+    if (used + gap + textWidth(s.text) <= room) {
       kept.push(s);
-      used += need;
+      used += gap + textWidth(s.text);
       continue;
     }
 
-    const left = room - used - (kept.length ? textWidth(SEGMENT_GAP) : 0);
-
-    // a cut segment keeps at least 4 columns, or it is dropped whole
-    if (kept.length === 0 && left >= 4) kept.push({ ...s, text: fit(s.text, left).trimEnd() });
-    break;
+    if (kept.length === 0 && room >= MIN_CUT_COLS) {
+      kept.push({ ...s, text: fit(s.text, room).trimEnd() });
+      break;
+    }
   }
 
   return kept;
@@ -1216,7 +1214,7 @@ export function withCounts(list: Entry[]): Entry[] {
   const watching = list.filter((e) => e.section === Section.Watching).length;
   const needsYou = list.filter((e) => e.section !== Section.Orchestration && wantsYou(e)).length;
 
-  return list.map((e) => (e.section === Section.Orchestration && orchestrationTab(e.tab)?.pane === undefined ? { ...e, counts: { watching, needsYou } } : e));
+  return list.map((e) => (isOrchestrator(e) ? { ...e, counts: { watching, needsYou } } : e));
 }
 
 /**
