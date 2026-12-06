@@ -106,7 +106,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
 - `src/layout.ts` describes each tab as data (`TabSpec`: `workspaceTabSpec`, `orchestrationTabSpec`, `layoutSpecs`); `chooseLayout`
   renders them as the tmux script and config. There is no user layout file.
 - `src/orchestration.ts` lists the orchestration tabs (`@root`: Claude in the root). Their names start with `@` so they never
-  match `NAME_RE`. Their sidebar cards have no digit or glyph (digits count workspaces only: `stepFor`, `commitDigit`, `pickGo` take the pinned count), and `@root` is one line (`isOneLine`). `RETIRED_TABS` are closed by `ensureOrchestrationTabs`. The sidebar pins them in its Orchestration frame; their Claude gets the agent-state hooks, the orchestrator guard
+  match `NAME_RE`. Their sidebar cards have no digit or glyph (digits count workspaces only: `stepFor`, `commitDigit`, `pickGo` take the pinned count), and every orchestration card is one line (`isOneLine`: status inline via `inlineSegments`/`fitSegments`, the Orchestrator's `counts` from `withCounts`, a fault's detail in the footer when selected). `RETIRED_TABS` are closed by `ensureOrchestrationTabs`. The sidebar pins them in its Orchestration frame; their Claude gets the agent-state hooks, the orchestrator guard
   (`src/guard-orchestrator.ts`: an allow list, fail closed) and a brief (`orchestratorPrompt`) through `claude --settings`
   (`scaffoldOrchestration`); `OVERBRIDGE_TAB` with no `OVERBRIDGE_NAME` selects that guard.
   The brief routes a PR request to the workspace already claiming its head branch (`overbridge status --all`, then

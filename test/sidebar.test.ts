@@ -8,7 +8,7 @@ import { Motion, sidebarMotion, sidebarWidth } from "../src/config";
 import { animate, BUSY_FRAMES, busyFrame, FRAME_MS } from "../src/sidebar-motion";
 import { SIDEBAR_WIDTH } from "../src/layout";
 import { metaDir, reposFile } from "../src/paths";
-import { BusyVerb, bodyRowsFor, KILL_KEY, killStep, KillStepKind, clampScroll, commitDigit, EMPTY_PROMPT, type Entry, entryAt, entryHeight, entryLines, type Footer, FooterKind, footerRow, footerRows, IDLE_FOOTER, parseStart, pinnedCount, pinnedRowsFor, promptInput, PromptStepKind, renderSidebar, runFreeze, runStart, scrollFor, Section, sidebarLabel, StartPlanKind, clickTab, stepFor, stripConventional, switchTab, targetFor, travelTab, visitTab, wrapText } from "../src/sidebar";
+import { BusyVerb, bodyRowsFor, KILL_KEY, killStep, KillStepKind, clampScroll, commitDigit, EMPTY_PROMPT, type Entry, entryAt, entryHeight, entryHeights, entryLines, type Footer, FooterKind, footerRow, footerToDraw, footerRows, IDLE_FOOTER, parseStart, pinnedCount, pinnedRowsFor, promptInput, PromptStepKind, renderSidebar, runFreeze, runStart, scrollFor, Section, sidebarLabel, StartPlanKind, clickTab, stepFor, stripConventional, switchTab, targetFor, travelTab, visitTab, withCounts, wrapText } from "../src/sidebar";
 import { readHistory, Travel, writeHistory } from "../src/sidebar-history";
 import type { Finished } from "../src/child";
 import { type Input, textWidth } from "../src/term";
@@ -103,19 +103,82 @@ describe("orchestration frame", () => {
     expect(entryLines({ ...root, state: "done" }, 0, true, 70)[0]).toContain("\x1b[7m");
   });
 
-  test("a list tab with nothing listed keeps its two rows, so the frame does not jump", () => {
-    expect(entryLines(entry("@perf", "○", "Stats", Section.Orchestration), 0, false, 30)).toHaveLength(2);
+  test("a list tab with nothing listed is one row", () => {
+    expect(entryLines(entry("@perf", "○", "Stats", Section.Orchestration), 0, false, 30)).toHaveLength(1);
   });
 
   test("a digit past the workspace count goes nowhere", () => {
     expect(stepFor(key("9"), 0, 0, Array(4).fill(2), 10, 1)).toEqual({ target: undefined, pending: "" });
   });
 
-  test("a list tab shows its name and badge line, with no number or glyph", () => {
+  test("a list tab shows its name and badge on one row, with no number or glyph", () => {
     const tickets: Entry = { ...entry("@work", "○", "Tickets 1", Section.Orchestration), badge: { count: 1, icons: [{ icon: "🟢", color: "green", rank: 0 }] } };
     const lines = plain(entryLines(tickets, 0, false, 30));
-    expect(lines[0]!.trimEnd()).toBe("Tickets 1");
-    expect(lines[1]!.trimEnd()).toBe("  🟢");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.trimEnd()).toBe("Tickets 1  🟢");
+  });
+
+  describe("one line at every width", () => {
+    const tab = (over: Partial<Entry>): Entry => ({ ...entry("@prs", "○", "Pull Requests", Section.Orchestration), ...over });
+    const busy = Date.now();
+
+    const cases: [string, Entry][] = [
+      ["a pane tab with a badge", tab({ state: "busy", since: busy, badge: { count: 2, icons: [{ icon: "🟢", color: "green", rank: 0 }] } })],
+      ["a fault", tab({ fault: "worker exited\nstack trace" })],
+      ["the Orchestrator with counters", { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1 }, receipt: { ms: 134_000, edits: 3, errors: 0 } }],
+    ];
+
+    for (const [name, e] of cases) {
+      for (const width of [8, 14, 20, 30, 50, 80]) {
+        test(`${name} is one row of at most ${width} columns at ${width}`, () => {
+          const lines = entryLines(e, -1, false, width);
+          expect(lines).toHaveLength(1);
+          expect(entryHeight(e, -1, width)).toBe(1);
+          expect(textWidth(plain(lines)[0]!)).toBeLessThanOrEqual(width);
+          expect(textWidth(plain(entryLines(e, -1, true, width))[0]!)).toBeLessThanOrEqual(width);
+        });
+      }
+    }
+
+    test("a fault is a coloured marker and short text on the same row", () => {
+      const line = entryLines(cases[1]![1], -1, false, 60)[0]!;
+      expect(plain([line])[0]!.trimEnd()).toBe("Pull Requests  ✗ worker exited");
+      expect(line).toContain("\x1b[31m");
+    });
+
+    test("narrow width drops the lowest priority first: receipt, counters, badge, state, then cuts to the name", () => {
+      const e: Entry = { ...root, state: "done", since: busy - 4 * 60_000, counts: { watching: 2, needsYou: 1 }, receipt: { ms: 134_000, edits: 3, errors: 0 } };
+      const at = (w: number) => plain(entryLines(e, -1, false, w))[0]!.trimEnd();
+      expect(at(80)).toContain("last turn");
+      expect(at(60)).toContain("2 watching");
+      expect(at(60)).not.toContain("last turn");
+      expect(at(26)).toBe("Orchestrator  finished 4m");
+      expect(at(14)).toBe("Orchestrator");
+    });
+
+    test("heights are one for every orchestration entry, so the frame is its cards plus borders", () => {
+      const heights = entryHeights([...cases.map(([, e]) => e), ...list], 30);
+      expect(heights.slice(0, cases.length)).toEqual(Array(cases.length).fill(1));
+      expect(pinnedRowsFor(heights, cases.length)).toBe(cases.length + 2);
+    });
+
+    test("a click on each orchestration row picks that card", () => {
+      const heights = entryHeights([...cases.map(([, e]) => e), ...list], 30);
+      expect(targetFor({ kind: "click", col: 3, row: 2 }, 5, 0, heights, 10, cases.length)).toBe(1);
+    });
+  });
+
+  test("withCounts counts watched and needs-you workspaces on the Orchestrator only", () => {
+    const stats = entry("@perf", "○", "Stats", Section.Orchestration);
+    const out = withCounts([root, stats, entry("w", "○", "w", Section.Watching), { ...entry("x"), state: "waiting" }, entry("y")]);
+    expect(out[0]!.counts).toEqual({ watching: 1, needsYou: 1 });
+    expect(out[1]!.counts).toBeUndefined();
+  });
+
+  test("the selected orchestration fault reaches the footer only when nothing else does", () => {
+    expect(footerToDraw(IDLE_FOOTER, undefined, undefined, "boom")).toEqual({ kind: FooterKind.Error, message: "boom" });
+    expect(footerToDraw(IDLE_FOOTER, undefined, "poll", "boom")).toEqual({ kind: FooterKind.Error, message: "poll" });
+    expect(footerToDraw(EMPTY_PROMPT, undefined, undefined, "boom")).toBe(EMPTY_PROMPT);
   });
 
   test("the current entry is inverse in either frame", () => {
