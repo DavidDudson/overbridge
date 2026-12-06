@@ -113,28 +113,6 @@ describe("cross-block noise", () => {
     expect(analyze(parseDiff(fixture("src/lock.ts", ["-a", "+b"], () => []).diff))[0]!.noise).toBeUndefined();
   });
 
-  test("removing export is hidden, and --keep modifiers shows it", () => {
-    const fx = fixture("a.ts", ["-export const x = 1;", "+const x = 1;"], (l) => (l[0] === "-" ? [t("export", "keyword")] : []));
-
-    expect(kinds(fx.diff, fx.facts)).toEqual([Noise.Modifiers]);
-    expect(analyze(parseDiff(fx.diff), { facts: fx.facts, keep: new Set([Noise.Modifiers]) }).flatMap((f) => changes(f)).map((c) => c.noise)).toEqual([undefined]);
-  });
-
-  test("an argument threaded through call sites: first shown, the rest hidden", () => {
-    const body = ["-a(1);", "+a(1, ctx);", " ;", "-b(2);", "+b(2, ctx);", " ;", "-c(3);", "+c(3, ctx);"];
-    const fx = fixture("a.ts", body, (l) => (l[0] === "+" ? [t(","), t("ctx")] : []));
-
-    expect(kinds(fx.diff, fx.facts)).toEqual([undefined, Noise.Threaded, Noise.Threaded]);
-  });
-
-  test("lockfiles of any manager collapse as generated", () => {
-    for (const path of ["yarn.lock", "sub/Cargo.lock", "x/uv.lock", "deno.lock", "go.sum", "infra/.terraform.lock.hcl", "app/Podfile.lock", "pnpm-lock.yaml"]) {
-      expect(analyze(parseDiff(fixture(path, ["-a", "+b"], () => []).diff))[0]!.noise).toBe(Noise.Generated);
-    }
-
-    expect(analyze(parseDiff(fixture("src/lock.ts", ["-a", "+b"], () => []).diff))[0]!.noise).toBeUndefined();
-  });
-
   test("two names renamed to one is not a rename", () => {
     const body = ["-f(a);", "+f(z);", " x();", "-f(a);", "+f(z);", " x();", "-f(a);", "+f(z);", " y();", "-g(b);", "+g(z);", " y();", "-g(b);", "+g(z);", " y();", "-g(b);", "+g(z);"];
     const fx = fixture("a.ts", body, (l) => [t(l[0] === "+" ? "z" : l.includes("(a)") ? "a" : "b")]);
