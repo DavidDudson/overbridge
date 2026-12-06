@@ -109,6 +109,9 @@ export async function prSync(o: PrSyncOptions, deps: PrSyncDeps): Promise<PrSync
   } else {
     const result = deps.sync(o.rebase);
 
+    // a merge or rebase left open is carried on, not started over
+    if (result.status === Status.Refused && deps.inProgress() !== undefined) return failureOf("continue", result.reason ?? "a merge or rebase is in progress", "resolve and git add the files, then run " + again(o) + " --continue", done);
+
     if (result.status === Status.Refused) return failureOf("sync", result.reason ?? "refused", /gh stack/.test(result.reason ?? "") ? "overbridge stack sync" : "fix what it says, then run " + again(o), done);
 
     if (result.status === Status.Conflict) return conflict(o, result.files ?? [], done);

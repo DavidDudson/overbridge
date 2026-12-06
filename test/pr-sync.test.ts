@@ -36,6 +36,12 @@ function fake(over: { sync?: SyncResult; ahead?: number | undefined; progress?: 
 }
 
 describe("prSync", () => {
+  test("a rerun without --continue while a merge is open points at --continue", async () => {
+    const f = fake({ sync: { status: Status.Refused, defaultBranch: "main", reason: "a merge or rebase is already in progress: finish or abort it first" }, progress: Progress.Merge });
+
+    expect(await prSync(opts(), f.deps)).toMatchObject({ ok: false, step: "continue", next: expect.stringContaining("--continue") });
+  });
+
   test("merges, pushes and returns the status snapshot", async () => {
     const f = fake();
     const r = await prSync(opts(), f.deps);
