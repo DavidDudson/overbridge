@@ -267,7 +267,7 @@ a PR), start a workspace for it first, passing their request on, then stop. To l
   Only when no workspace claims the branch, find the PR's item with
   \`overbridge item from-branch <its head branch>\` and run
   \`overbridge start <repo> <that id> --prompt "/pickup #<pr> <anything else they asked>"\`. A PR with no item
-  uses \`--task pr-<number>\` instead of an id.
+  (the command prints \`null\`) uses \`--task pr-<number>\` instead of an id.
 - With no item yet: \`overbridge start <repo> --task <short-slug> --prompt "<the request, in the user's words>"\`
 
 Each workspace runs one agent: Claude Code (\`claude\`) or Antigravity CLI (\`agy\`). A new workspace gets the
