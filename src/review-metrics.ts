@@ -7,6 +7,9 @@ import { ranPanel, reviewStats } from "./review-stats";
  * reviewer's rates rather than guessed.
  */
 
+/** The panels kept in a window's cached Stats view: the newest, so perf.json stays small. */
+export const REVIEW_CACHE_PANELS = 300;
+
 /** A review record with the workspace it was written in. */
 export interface WsReview {
   ws: string;

@@ -48,7 +48,7 @@ export function writePerfCache(views: PerfViews, file = perfCacheFile()): void {
  * `writePerfCache` alone writes the file. A file from before the dashboard and commands views lacks them: compute instead.
  */
 const isWindowView = (value: JsonObject): value is JsonObject & WindowView =>
-  "workspaces" in value && Array.isArray(value.workspaces) && "repos" in value && Array.isArray(value.repos) && "dashboard" in value && isJsonObject(value.dashboard) && numberField(value.dashboard, "blockedMs") !== undefined && isJsonObject(value.dashboard.cost) && "commands" in value && Array.isArray(value.commands) && Array.isArray(value.prs) && isJsonObject(value.pressure) && Array.isArray(value.stages) && Array.isArray(value.reclaims) && Array.isArray(value.denials);
+  "workspaces" in value && Array.isArray(value.workspaces) && "repos" in value && Array.isArray(value.repos) && "dashboard" in value && isJsonObject(value.dashboard) && numberField(value.dashboard, "blockedMs") !== undefined && isJsonObject(value.dashboard.cost) && "commands" in value && Array.isArray(value.commands) && Array.isArray(value.prs) && isJsonObject(value.pressure) && Array.isArray(value.stages) && Array.isArray(value.reclaims) && Array.isArray(value.denials) && Array.isArray(value.reviews);
 
 /** The idle rows of a cache file; an odd row is dropped. */
 function decodeIdle(list: JsonValue[]): IdleWorkspace[] {

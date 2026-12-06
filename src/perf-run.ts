@@ -10,6 +10,8 @@ import { computePerf, loadPerf, type PerfViews, readPerfCache } from "./perf-cac
 import { serverRefreshPerf } from "./server-client";
 import { PERF_TAB } from "./sidebar";
 import { subscribeEvents } from "./events-client";
+import { filterChoices, filterOf, nextFilter, stateOf, renderMobReview, REVIEW_SORTS, type ReviewSort, reviewerList, runList } from "./perf-review";
+import type { ReviewerMetrics, WsReview } from "./review-metrics";
 import { COMMAND_SORTS, COMMAND_SOURCES, type CommandSort, type CommandSource, dashboardMaxOffset, dashboardLines, listCommands, nextOf, nextView, renderCommands, renderDashboard, renderDenials, SESSIONS_CHROME, type View, VIEW_CHROME } from "./perf-views";
 import { createPainter, readView, shouldPoll } from "./mux-view";
 import { PROC_SORTS, procRows, type ProcRow, ProcSort, renderProcs } from "./perf-procs";
@@ -153,6 +155,8 @@ export type PerfList =
   | { kind: "workspace"; rows: readonly WorkspaceSummary[] }
   | { kind: "commands"; rows: readonly CommandRow[] }
   | { kind: "denials"; rows: readonly DenialRow[] }
+  | { kind: "reviewers"; rows: readonly ReviewerMetrics[] }
+  | { kind: "review runs"; rows: readonly WsReview[] }
   | { kind: "procs"; rows: readonly ProcRow[] }
   | { kind: "dashboard"; rows: readonly never[] }
   | { kind: "checks"; rows: readonly never[] };
@@ -179,6 +183,10 @@ export async function perfPane() {
   let source: CommandSource = "all";
   let sort: CommandSort = "time";
   let denialSort: DenialSort = "count";
+  let reviewMode: "reviewers" | "runs" = "reviewers";
+  let reviewSort: ReviewSort = "useful/min";
+  let reviewRepo: string | undefined;
+  let reviewWs: string | undefined;
   let views: PerfViews = loadPerf();
   let usage: UsageSnapshot | undefined = freshUsage(readUsage());
   let procSort: ProcSort = ProcSort.Cpu;
@@ -186,7 +194,9 @@ export async function perfPane() {
   let expanded = new Set<string>();
   const checks = createChecksController();
 
-  const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure(), stages: [], reclaims: [], denials: [] };
+  const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure(), stages: [], reclaims: [], denials: [], reviews: [] };
+
+  const reviewFilter = () => filterOf(reviewRepo, reviewWs);
 
   const rows = (): PerfList => {
     if (view === "dashboard") return { kind: "dashboard", rows: [] };
@@ -196,6 +206,8 @@ export async function perfPane() {
     if (view === "procs") return { kind: "procs", rows: procRows(usage, { tree, expanded, sort: procSort }) };
 
     if (view === "denials") return { kind: "denials", rows: sortDenials(window().denials, denialSort) };
+
+    if (view === "mob review") return reviewMode === "runs" ? { kind: "review runs", rows: runList(window().reviews, reviewFilter()) } : { kind: "reviewers", rows: reviewerList(window().reviews, reviewFilter(), reviewSort) };
 
     if (view === "commands") return { kind: "commands", rows: listCommands(window().commands, source, sort) };
 
@@ -260,6 +272,12 @@ export async function perfPane() {
       return;
     }
 
+    if (list.kind === "reviewers" || list.kind === "review runs") {
+      painter.paint(frame(renderMobReview(list, selected, offset, height, width, label, stateOf(reviewMode, reviewSort, reviewRepo, reviewWs), notice), height, width));
+
+      return;
+    }
+
     if (list.kind === "denials") {
       painter.paint(frame(renderDenials(list.rows, selected, offset, height, width, label, denialSort, notice), height, width));
 
@@ -315,7 +333,7 @@ export async function perfPane() {
     for (const input of decodeInput(data)) {
       if (input.kind !== "key") continue;
 
-      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "denials" ? Keyset.perfDenials : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
+      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "denials" ? Keyset.perfDenials : view === "mob review" ? Keyset.perfReviews : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
       const action = resolve(keyset, input.key);
 
       if (action === Action.Quit) quit();
@@ -338,6 +356,14 @@ export async function perfPane() {
         reset();
       } else if (action === Action.Sort && view === "denials") {
         denialSort = nextOf(DENIAL_SORTS, denialSort);
+        reset();
+      } else if (view === "mob review" && (action === Action.Sort || action === Action.Source || action === Action.Enter || input.key === "b")) {
+        const choices = filterChoices(window().reviews);
+
+        if (action === Action.Sort) reviewSort = nextOf(REVIEW_SORTS, reviewSort);
+        else if (action === Action.Source) reviewRepo = nextFilter(choices.repos, reviewRepo);
+        else if (action === Action.Enter) reviewMode = reviewMode === "reviewers" ? "runs" : "reviewers";
+        else reviewWs = nextFilter(choices.workspaces, reviewWs);
         reset();
       } else if (action === Action.Sort && view === "procs") {
         procSort = nextOf(PROC_SORTS, procSort);
