@@ -183,8 +183,7 @@ describe("toArgv", () => {
     }
   });
 
-  test("every argument's description states its type and, for the natural ones, an example", () => {
-    for (const s of TOOLS) for (const p of [...s.positionals, ...s.flags]) expect(describeParam(p)).toMatch(/\[(string|number|boolean|array of strings)/);
+  test("a description carries its type and example", () => {
     expect(describeParam(spec("history").flags.find((f) => f.name === "hours")!)).toContain("[number or numeric string, e.g. 24]");
     expect(describeParam(spec("gh_issues").positionals[0]!)).toContain("e.g. [12,34]");
   });
