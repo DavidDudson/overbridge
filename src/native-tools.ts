@@ -69,6 +69,7 @@ export const TOOLS: readonly ToolSpec[] = [
   spec({ tool: "whoami", cli: ["whoami"], description: "The workspace for this session.", readOnly: true }),
   spec({ tool: "prereqs", cli: ["prereqs"], description: "Fails unless the skills overbridge's skills depend on are installed.", readOnly: true, scope: "workspace" }),
   spec({ tool: "ext", cli: ["ext"], description: "Extra instructions for a skill phase from skill-extensions and the repo's .overbridge/ext; empty when none. skill=list lists every file.", positionals: [word("skill", "Skill name, or 'list'", true), word("phase", "Phase name")], readOnly: true }),
+  spec({ tool: "skill_begin", cli: ["skill", "begin"], description: "A skill's preamble in one call: prereqs, workspace, claims, the non-empty ext phases and config, as JSON {ok, workspace, claim, ext, config}; a failed step is {ok:false, step, done, next}.", positionals: [word("skill", "Skill name", true)], flags: [flag("phase", "Comma-separated ext phases to read"), flag("config", "Comma-separated extra config keys (project-management.name is always read)")], readOnly: true }),
   spec({ tool: "phase", cli: ["phase"], description: "Record where this workspace's work is (plan, implement, mob-review) for the sidebar; clear=true removes it.", positionals: [word("phase", "plan, implement or mob-review")], flags: [flag("stack", "Layer, as n/m"), flag("clear", "Remove the phase", "boolean")], scope: "workspace" }),
   spec({
     tool: "start",

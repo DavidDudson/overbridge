@@ -228,6 +228,9 @@ Workspaces
                                         not reach) and kill processes of gone workspaces; the server runs
                                         one every minute
   overbridge whoami                             workspace for the current dir/session
+  overbridge skill begin <skill> [--phase a,b] [--config k,..]
+                                        a skill's preamble in one call: prereqs, workspace, claims, the
+                                        non-empty ext phases and config, as one JSON line
   overbridge prereqs                            exit 1 unless the skills overbridge's skills depend on (gh-stack)
                                         are installed
 
@@ -841,6 +844,16 @@ async function main(argv: string[]): Promise<number> {
     case "phase": {
       const { values, positionals } = opts(rest, { stack: { type: "string" }, clear: { type: "boolean" } });
       cmd.phase(positionals, values.stack, !!values.clear);
+      break;
+    }
+
+    case "skill": {
+      const [action, ...more] = rest;
+      const { values, positionals } = opts(more, { phase: { type: "string", multiple: true }, config: { type: "string", multiple: true } });
+
+      if (action !== "begin" || positionals.length > 1) throw new OverbridgeError("usage: overbridge skill begin <skill> [--phase a,b] [--config key,...]");
+      const { skillBeginCommand } = await import("./skill-begin-cmd");
+      skillBeginCommand(positionals[0], values.phase ?? [], values.config ?? []);
       break;
     }
 
