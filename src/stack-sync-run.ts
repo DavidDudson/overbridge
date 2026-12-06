@@ -9,11 +9,15 @@ import { fail, run, spawnCwd } from "./util";
 
 /** Mid-rebase HEAD is detached: the branch being rebased is in `head-name`. */
 function rebasedBranch(gitDir: string): string | undefined {
-  try {
-    return readFileSync(join(gitDir, "rebase-merge", "head-name"), "utf8").trim().replace(/^refs\/heads\//, "");
-  } catch {
-    return undefined;
+  for (const dir of ["rebase-merge", "rebase-apply"]) {
+    try {
+      return readFileSync(join(gitDir, dir, "head-name"), "utf8").trim().replace(/^refs\/heads\//, "");
+    } catch {
+      // not this kind of rebase
+    }
   }
+
+  return undefined;
 }
 
 /** The real git and gh behind `overbridge stack sync`, run in the current worktree. */
