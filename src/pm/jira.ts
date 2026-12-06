@@ -2,7 +2,7 @@ import { isJsonObject, isJsonString, type JsonValue } from "../json";
 import type { ProjectManagement } from "../project-config";
 import { fail, run } from "../util";
 import type { Runner } from "./github";
-import { type ItemNode, ItemStatus, namer, type Provider, type ProviderFactory, type WorkItem } from "./provider";
+import { hasCommentLine, type ItemNode, ItemStatus, namer, type Provider, type ProviderFactory, type WorkItem } from "./provider";
 
 const KEY_RE = /^[A-Z][A-Z0-9_]*$/;
 
@@ -204,7 +204,14 @@ export function jiraProvider(config: ProjectManagement, cwd: string, runner: Run
       if (!r.ok) fail(`jira: updating ${normalize(id)} failed: ${r.stderr || r.stdout}`);
     },
 
-    parentOf: (id) => view(id)?.parent,
+    // an unreadable ticket throws: answering "no parent" would file the gap with none
+    parentOf(id) {
+      const raw = view(id);
+
+      if (!raw) fail(`jira: reading ${normalize(id)} failed`);
+
+      return raw.parent;
+    },
 
     // jira-cli can't list transitions, so the target state is the common one; a workflow that names it otherwise fails with jira's own message
     closeItem(id) {
@@ -217,7 +224,7 @@ export function jiraProvider(config: ProjectManagement, cwd: string, runner: Run
       const ticket = normalize(id);
       const existing = jira(["issue", "view", ticket, "--comments", "50", "--plain"]);
 
-      if (existing.ok && !text.includes("\n") && existing.stdout.includes(text)) {
+      if (existing.ok && hasCommentLine(existing.stdout, text)) {
         return false;
       }
 
@@ -233,7 +240,8 @@ export function jiraProvider(config: ProjectManagement, cwd: string, runner: Run
       const r = jira(["issue", "list", "--jql", jql, "--raw"]);
 
       if (!r.ok) fail(`jira: searching for '${phrase}' failed: ${r.stderr || r.stdout}`);
-      const hit = items(r.stdout)[0];
+      // `text ~` is a fuzzy search: keep only a ticket whose own fields hold the phrase
+      const hit = items(r.stdout).find((row) => jira(["issue", "view", row.key, "--raw"]).stdout.includes(phrase));
 
       return hit ? { id: hit.key, title: hit.summary, url: base ? `${base}/browse/${hit.key}` : "" } : undefined;
     },

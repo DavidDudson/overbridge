@@ -104,6 +104,13 @@ export function createTechDebtItem(provider: Provider, techDebt: string | undefi
   return provider.createItem(filed);
 }
 
+/** Whether a one-line comment is already a line of an existing comments listing. A multi-line text never matches, so it always posts. */
+export function hasCommentLine(listing: string, text: string): boolean {
+  const wanted = text.trim();
+
+  return !wanted.includes("\n") && listing.split(/\r?\n/).some((line) => line.trim() === wanted);
+}
+
 /** Builds a provider for a repo's `project-management` block; `cwd` is a worktree of that repo. */
 export type ProviderFactory = (config: ProjectManagement, cwd: string) => Provider;
 

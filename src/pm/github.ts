@@ -1,7 +1,7 @@
 import { isJsonNumber, isJsonObject, isJsonString, type JsonObject } from "../json";
 import type { ProjectManagement } from "../project-config";
 import { fail, run, type RunResult } from "../util";
-import { ItemStatus, namer, type Provider, type ProviderFactory, type WorkItem } from "./provider";
+import { hasCommentLine, ItemStatus, namer, type Provider, type ProviderFactory, type WorkItem } from "./provider";
 
 interface AssignedIssue {
   number: number;
@@ -46,6 +46,15 @@ export function githubProvider(config: ProjectManagement, cwd: string, runner: R
   if (!REPO_RE.test(config.project) && !NUMBER_RE.test(config.project)) {
     fail(`project-management.project '${config.project}': for github expected 'owner/repo' or a project number`);
   }
+
+  /** The issue number in `id`, for a `gh` argument: anything but digits could be read as a flag or another issue. */
+  const issueNumber = (id: string): string => {
+    const n = id.replace(/^#/, "");
+
+    if (!NUMBER_RE.test(n)) fail(`github: '${id}' is not an issue number`);
+
+    return n;
+  };
 
   const projectFilter = () => (NUMBER_RE.test(config.project) ? ` project:${repo().split("/")[0]}/${config.project}` : "");
 
@@ -225,32 +234,31 @@ export function githubProvider(config: ProjectManagement, cwd: string, runner: R
       if (!r.ok) fail(`github: updating #${id.replace(/^#/, "")} failed: ${r.stderr || r.stdout}`);
     },
 
+    // an unreadable issue throws: answering "no parent" would file the gap with none
     parentOf(id) {
-      const n = id.replace(/^#/, "");
+      const n = issueNumber(id);
+      const r = gh(["api", `repos/${repo()}/issues/${n}`]);
 
-      if (!NUMBER_RE.test(n)) {
-        return undefined;
-      }
-
-      const issue = restIssue(`repos/${repo()}/issues/${n}`);
-      const m = issue && isJsonString(issue.parent_issue_url) ? ISSUE_API_RE.exec(issue.parent_issue_url) : undefined;
+      if (!r.ok || !r.stdout) fail(`github: reading #${n} failed: ${r.stderr || r.stdout || "gh printed nothing"}`);
+      const issue: unknown = JSON.parse(r.stdout);
+      const m = isJsonObject(issue) && isJsonString(issue.parent_issue_url) ? ISSUE_API_RE.exec(issue.parent_issue_url) : undefined;
 
       // createItem attaches a sub-issue by number inside this repo, so a parent in another repo can't be reused
       return m?.[1]?.toLowerCase() === repo().toLowerCase() ? m[2] : undefined;
     },
 
     closeItem(id) {
-      const n = id.replace(/^#/, "");
+      const n = issueNumber(id);
       const r = gh(["issue", "close", n, "-R", repo()]);
 
       if (!r.ok) fail(`github: closing #${n} failed: ${r.stderr || r.stdout}`);
     },
 
     commentItem(id, text) {
-      const n = id.replace(/^#/, "");
+      const n = issueNumber(id);
       const existing = gh(["issue", "view", n, "-R", repo(), "--json", "comments", "-q", ".comments[].body"]);
 
-      if (existing.ok && existing.stdout.split(/\r?\n/).some((line) => line.trim() === text.trim()) && !text.includes("\n")) {
+      if (existing.ok && hasCommentLine(existing.stdout, text)) {
         return false;
       }
 

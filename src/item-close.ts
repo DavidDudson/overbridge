@@ -5,16 +5,19 @@ export const CloseMode = { Done: "done", Partial: "partial" } as const;
 
 export type CloseMode = (typeof CloseMode)[keyof typeof CloseMode];
 
-/** The line a gap item carries so a rerun finds it instead of filing it again. */
-export const gapMarker = (id: string): string => `overbridge-gap-of: ${id}`;
+/**
+ * The line a gap item carries so a rerun finds it instead of filing it again. The id is normalised (`#12`, `eng-5`)
+ * and the marker closed with a bracket, so item 12's marker is not found inside item 123's gap.
+ */
+export const gapMarker = (id: string): string => `[overbridge-gap-of: ${id.replace(/^#/, "").toUpperCase()}]`;
 
 export interface CloseRequest {
   id: string;
   mode: CloseMode;
   /** What was left undone; filed as an item under the same parent. */
   gap?: string;
-  /** How the gap reached the command, to print the exact command to run again. */
-  gapFrom?: "arg" | "stdin";
+  /** The gap came from stdin, so the command to run again reads stdin too. */
+  gapViaStdin?: boolean;
 }
 
 /** The result of an item close, printed as compact JSON with ok first. */
@@ -28,7 +31,7 @@ const shellQuote = (s: string): string => `'${s.replace(/'/g, "'\\''")}'`;
 
 /** The command that reruns the request: every step is idempotent, so it is the same command. */
 export function rerunCommand(request: CloseRequest): string {
-  const gap = request.gap === undefined ? "" : request.gapFrom === "stdin" ? " --gap-file -" : ` --gap ${shellQuote(request.gap)}`;
+  const gap = request.gap === undefined ? "" : request.gapViaStdin ? " --gap-file -" : ` --gap ${shellQuote(request.gap)}`;
 
   return `overbridge item close ${request.id} --${request.mode}${gap}`;
 }
@@ -46,59 +49,62 @@ export function gapTitle(gap: string): string {
  * returns the step, the steps already done and the command to run again.
  */
 export function closeItem(provider: Provider, request: CloseRequest): CloseResult {
-  const { id, mode } = request;
+  const { id } = request;
   const done: CloseStep[] = [];
-  const stop = (step: CloseStep, error: string): CloseResult => ({ ok: false, step, done, error, next: rerunCommand(request) });
+
+  /** Run one step: its failure becomes the result to return, its success is recorded as done. */
+  const attempt = (step: CloseStep, work: () => void): CloseResult | undefined => {
+    try {
+      work();
+      done.push(step);
+
+      return undefined;
+    } catch (e) {
+      return { ok: false, step, done, error: e instanceof Error ? e.message : String(e), next: rerunCommand(request) };
+    }
+  };
+
+  // a provider with no link (jira without a url) is a config error before anything has changed, so it throws plainly
   const url = provider.link(id);
   const gapText = request.gap?.trim();
   let gap: { item: WorkItem; existed: boolean } | undefined;
 
   if (gapText) {
-    try {
+    const failed = attempt("gap", () => {
       const marker = gapMarker(id);
       const found = provider.findByBody(marker);
 
       if (found) {
         gap = { item: found, existed: true };
-      } else {
-        const parent = provider.parentOf(id);
-        const body = `${gapText}\n\nFollow-up to ${url}.\n\n${marker}`;
 
-        const filed: NewItem = { title: gapTitle(gapText), body };
-
-        if (parent) filed.parent = parent;
-        gap = { item: provider.createItem(filed), existed: false };
+        return;
       }
 
-      done.push("gap");
-    } catch (e) {
-      return stop("gap", e instanceof Error ? e.message : String(e));
-    }
+      const parent = provider.parentOf(id);
+      const filed: NewItem = { title: gapTitle(gapText), body: `${gapText}\n\nFollow-up to ${url}.\n\n${marker}` };
+
+      if (parent) filed.parent = parent;
+      gap = { item: provider.createItem(filed), existed: false };
+    });
+
+    if (failed) return failed;
   }
 
   let commented = false;
   let closed = false;
 
-  if (mode === CloseMode.Partial) {
-    try {
-      commented = provider.commentItem(id, gap ? `Partly done. The rest: ${gap.item.url}` : "Partly done.");
-      done.push("comment");
-    } catch (e) {
-      return stop("comment", e instanceof Error ? e.message : String(e));
-    }
-  } else {
-    try {
-      if (provider.status(id) !== ItemStatus.Done) {
-        provider.closeItem(id);
-        closed = true;
-      }
+  const failed =
+    request.mode === CloseMode.Partial
+      ? attempt("comment", () => {
+          commented = provider.commentItem(id, gap ? `Partly done. The rest: ${gap.item.url}` : "Partly done.");
+        })
+      : attempt("close", () => {
+          if (provider.status(id) === ItemStatus.Done) return;
+          provider.closeItem(id);
+          closed = true;
+        });
 
-      done.push("close");
-    } catch (e) {
-      return stop("close", e instanceof Error ? e.message : String(e));
-    }
-  }
-
+  if (failed) return failed;
   const result: CloseResult = { ok: true, id, url, closed, commented };
 
   if (gap) result.gap = { id: gap.item.id, url: gap.item.url, existed: gap.existed };

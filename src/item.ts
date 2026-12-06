@@ -110,11 +110,12 @@ export function runItem(provider: Provider, pm: ProjectManagement, argv: string[
 
       if (values.gap !== undefined) {
         request.gap = values.gap;
-        request.gapFrom = "arg";
       } else if (values["gap-file"] !== undefined) {
         request.gap = readText(values["gap-file"]);
-        request.gapFrom = values["gap-file"] === "-" ? "stdin" : "arg";
+        request.gapViaStdin = values["gap-file"] === "-";
       }
+
+      if (request.gap !== undefined && !request.gap.trim()) fail("overbridge item close: the gap is empty; leave --gap out to file none");
 
       const result = closeItem(provider, request);
 
