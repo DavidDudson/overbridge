@@ -4,6 +4,7 @@ import { type AgentLaunch, envNameFault } from "./agent-launch";
 import { AGENT_KINDS, AgentKind } from "./agent-kind";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
+import { NATIVE_MODES, type NativeMode } from "./native-tools";
 import { repoOf, root, worktreePath } from "./paths";
 import type { ModelPrice, PriceTable } from "./prices";
 import { loadRepos } from "./config";
@@ -1094,7 +1095,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env", "reclaim", "gh-bulk"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env", "reclaim", "gh-bulk", "native-tools"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1499,6 +1500,36 @@ export interface RootLayers {
   reviewEnv: ReviewEnvConfig;
   reclaim: ReclaimConfig;
   ghBulk: GhBulkConfig;
+  /** The root `native-tools`: whether `overbridge` through Bash is refused in favour of the tool server's tools. */
+  nativeTools: NativeToolsConfig;
+}
+
+const NATIVE_TOOLS_KEYS = ["mode", "allow"];
+
+export interface NativeToolsConfig {
+  mode: NativeMode;
+  allow: string[];
+}
+
+export const defaultNativeTools = (): NativeToolsConfig => ({ mode: "ban", allow: [] });
+
+/** `native-tools`: a mapping of `NATIVE_TOOLS_KEYS`; `false` is `mode: off`. */
+function parseNativeTools(p: Problems, raw: Json | undefined): NativeToolsConfig {
+  const d = defaultNativeTools();
+
+  if (raw === false) return { ...d, mode: "off" };
+
+  if (raw === undefined || raw === null) return d;
+
+  if (!isRecord(raw)) {
+    p.add("native-tools", `expected false or a mapping with ${NATIVE_TOOLS_KEYS.join(", ")}`);
+
+    return d;
+  }
+
+  p.unknownKeys(raw, NATIVE_TOOLS_KEYS, "native-tools");
+
+  return { mode: p.oneOf(p.string(raw, "mode", "native-tools", false), NATIVE_MODES, "native-tools.mode") ?? d.mode, allow: p.stringList(raw, "allow", "native-tools") ?? d.allow };
 }
 
 /** `agent-gate`: false, or a mapping of `AGENT_GATE_KEYS`; unset keys take the defaults. */
@@ -1694,7 +1725,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1749,6 +1780,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
 
   layers.reap = raw.reap !== false;
   layers.agentGate = parseAgentGate(p, raw["agent-gate"]);
+  layers.nativeTools = parseNativeTools(p, raw["native-tools"]);
 
   layers.agentLaunch = parseAgentLaunch(p, raw["agent-launch"]);
   const modsDir = p.string(raw, "mods-dir", "", false);

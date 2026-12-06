@@ -19,17 +19,19 @@ import { runnerRefusal } from "./runner-ban";
 import { checkOrchestrator } from "./guard-orchestrator";
 import { isJsonString, type JsonObject, stringField } from "./json";
 import { currentWorkspace, envVar, isInside, metaDir, ORCHESTRATION_ENV, realPath, root } from "./paths";
-import { type GuardConfig, loadRootLayers } from "./project-config";
+import { type GuardConfig, loadRootLayers, type NativeToolsConfig } from "./project-config";
 import { cdTarget, pathView, shellView } from "./shell-view";
 import { readState } from "./state";
 import { ciWaitAllowed } from "./watch-scope";
 import { fileStore, ghNudge } from "./gh-nudge";
+import { mcpLoaded, nativeVerdictFor } from "./native-guard";
+import type { NativePolicy } from "./native-tools";
 
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
 export type HookInput = { cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
 
 /** `extra` is the root config's `guard` block: more paths to read and more commands to block. `ciWaitAllowed` (given the command's `--pr`) unset means a CI wait is denied. */
-export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; ciWaitAllowed?: (pr?: number) => boolean; /** The repos the workspace holds, for the check command the guard suggests. */ repos?: readonly string[]; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean; /** The per-item `gh` read nudge: given the command with its data dropped and as typed, a reason to refuse it with the bulk command, or undefined. Unset: no nudge. */ ghNudge?: (view: string, raw: string) => string | undefined };
+export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; ciWaitAllowed?: (pr?: number) => boolean; /** The repos the workspace holds, for the check command the guard suggests. */ repos?: readonly string[]; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean; /** The per-item `gh` read nudge: given the command with its data dropped and as typed, a reason to refuse it with the bulk command, or undefined. Unset: no nudge. */ ghNudge?: (view: string, raw: string) => string | undefined; /** `overbridge` through Bash: refused (ban) or advised (nudge) in favour of the native tools. Unset: left alone. */ native?: { policy: NativePolicy; advise: (text: string) => void } };
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS"]);
@@ -242,6 +244,12 @@ function shellReason(cmd: string, { ctx, wsPath, expandIn, foreign, cwd }: Shell
 
   if (waiter && !ctx.ciWaitAllowed?.(waiter.pr)) return CI_WAIT_REASON;
 
+  const native = isShell && ctx.agent !== AgentKind.Agy && ctx.native ? nativeVerdictFor(cmd, ctx.native.policy) : {};
+
+  if (native.block) return native.block;
+
+  if (native.advice) ctx.native?.advise(native.advice);
+
   if (ctx.review) for (const [re, reason] of GH_WRITES) if (re.test(cmd)) return reason;
 
   if (ctx.agent === AgentKind.Agy) for (const [re, reason] of AGY_BASH_RULES) if (re.test(cmd)) return reason;
@@ -320,7 +328,8 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<nu
   try {
     const raw = JSON.parse(await Bun.stdin.text());
     const input: HookInput = agent === AgentKind.Agy ? fromAgy(raw) : raw;
-    const reason = guardReason(input, process.env, agent);
+    const advice: string[] = [];
+    const reason = guardReason(input, process.env, agent, (text) => advice.push(text));
     const message = reason && `overbridge guard: ${reason}`;
 
     // history keeps each denial for the Stats tab; an agent outside any workspace has no history to write to
@@ -328,6 +337,9 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<nu
 
     // agy takes one decision per hook entry, so its PreToolUse runs only the guard, which records the call too
     if (agent === AgentKind.Agy) await recordHook(input, AgentKind.Agy);
+
+    // an allowed call that should have been a native tool still runs, with the advice beside it
+    if (!reason && advice.length) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: "overbridge guard: " + advice.join(" ") } }));
 
     return answer(agent, message);
   } catch (e) {
@@ -351,6 +363,19 @@ function answer(agent: AgentKind, message: string | undefined): number {
   console.error(message);
 
   return 2;
+}
+
+/** The `native-tools` policy for session `key`. A config that cannot be read turns the ban off rather than blocking: it is a convenience, and `loadRootLayers` reports the error wherever the config is needed. */
+function nativeFor(who: NativePolicy["who"], key: string, advise: (text: string) => void, config?: NativeToolsConfig): NonNullable<GuardCtx["native"]> {
+  let cfg = config;
+
+  try {
+    cfg ??= loadRootLayers().nativeTools;
+  } catch {
+    cfg = { mode: "off", allow: [] };
+  }
+
+  return { policy: { mode: cfg.mode, allow: cfg.allow, who, loaded: mcpLoaded(key) }, advise };
 }
 
 /** The per-item `gh` read nudge for `ws`, remembering its recent reads in the meta folder. */
@@ -386,9 +411,9 @@ export function tryReview(ws: string): boolean {
  * `OVERBRIDGE_TAB` set and no workspace name, wherever its cwd is; else the workspace guard, if the call is
  * inside a workspace.
  */
-export function guardReason(input: HookInput, env: Record<string, string | undefined>, agent: AgentKind = AgentKind.Claude): string | undefined {
+export function guardReason(input: HookInput, env: Record<string, string | undefined>, agent: AgentKind = AgentKind.Claude, advise: (text: string) => void = () => {}): string | undefined {
   if (env[ORCHESTRATION_ENV] && !env.OVERBRIDGE_NAME) {
-    return checkOrchestrator(input);
+    return checkOrchestrator(input, nativeFor("orchestrator", env[ORCHESTRATION_ENV]!, advise));
   }
 
   const ws = currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd());
@@ -401,7 +426,7 @@ export function guardReason(input: HookInput, env: Record<string, string | undef
   const layers = loadRootLayers();
   const nudge = layers.ghBulk.nudge ? ghNudgeFor(ws, layers.ghBulk.windowSeconds * 1000) : undefined;
 
-  const ctx: GuardCtx = { root: root(), ws, home: homedir(), extra: layers.guard, agent, review: tryReview(ws), repos: reposOf(ws), ciWaitAllowed: (pr) => ciWaitAllowed(ws, pr) };
+  const ctx: GuardCtx = { root: root(), ws, home: homedir(), extra: layers.guard, agent, review: tryReview(ws), repos: reposOf(ws), ciWaitAllowed: (pr) => ciWaitAllowed(ws, pr), native: nativeFor("workspace", ws, advise, layers.nativeTools) };
 
   if (nudge) ctx.ghNudge = nudge;
 

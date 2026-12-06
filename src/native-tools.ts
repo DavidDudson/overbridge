@@ -108,6 +108,8 @@ export const TOOLS: readonly ToolSpec[] = [
   spec({ tool: "ci_rerun", cli: ["ci", "rerun"], description: "Rerun one failed check, within the 2-rerun budget.", positionals: [repoWord], flags: [flag("check", "Check name")], scope: "workspace" }),
   spec({ tool: "history", cli: ["history"], description: "Where this workspace's time went.", flags: [flag("by", "repo, commands, total, prs, skills, queue or denials"), flag("hours", "Window in hours"), flag("idle", "Include idle", "boolean")], json: true, readOnly: true }),
   spec({ tool: "repo_ls", cli: ["repo", "ls"], description: "The registered repos.", readOnly: true }),
+  spec({ tool: "repo_add", cli: ["repo", "add"], description: "Register a repo by name and ssh URL.", positionals: [word("name", "Repo name", true), word("url", "Clone URL", true)] }),
+  spec({ tool: "review_hold", cli: ["review", "hold"], description: "Hold a review environment's findings from a scratch dir for the user to post.", positionals: [word("dir", "Scratch dir holding <persona>.json", true)], flags: [flag("summary", "One-paragraph summary")], scope: "workspace" }),
   spec({ tool: "gh_issues", cli: ["gh", "issues"], description: "Issues and PRs together in one GraphQL call from the server's shared cache (says its age); fresh=true reads live.", positionals: [{ name: "numbers", description: "Issue or PR numbers", required: true, rest: true }], flags: [flag("repo", "owner/name"), flag("fields", "Comma-separated fields"), flag("fresh", "Read live", "boolean")], readOnly: true }),
 ];
 
@@ -128,12 +130,10 @@ export const STAYS_SHELL: readonly { cli: string; why: string }[] = [
  */
 export const PLANNED: readonly { cli: string; why: string }[] = [
   { cli: "ci wait", why: "the guard lets it run only for a watch-started turn or a PR the watch skips; the tool must apply the same rule" },
-  { cli: "review hold", why: "review environments only" },
   { cli: "relaunch", why: "launch settings; own-workspace and flag checks to carry over" },
   { cli: "model", why: "launch settings" },
   { cli: "app", why: "starts and stops the repo's apps" },
   { cli: "sync", why: "fetches every bare repo; user and orchestrator" },
-  { cli: "repo add", why: "registers a repo" },
   { cli: "repo unlock", why: "audited privileged command" },
   { cli: "repo under", why: "audited privileged command" },
   { cli: "scratch-tree", why: "audited privileged command" },
@@ -168,6 +168,7 @@ export function specFor(words: readonly string[]): ToolSpec | undefined {
 /** Why `words` could not become tool arguments, or the arguments. */
 export function toArgs(s: ToolSpec, rest: readonly string[]): { args: JsonObject } | { why: string } {
   const args: JsonObject = {};
+  const flagged: JsonObject = {};
   const words: string[] = [];
 
   for (let i = 0; i < rest.length; i++) {
@@ -192,14 +193,14 @@ export function toArgs(s: ToolSpec, rest: readonly string[]): { args: JsonObject
     if (!f) return { why: "the flag " + raw + " has no tool argument" };
 
     if (f.type === "boolean") {
-      args[f.name] = true;
+      flagged[f.name] = true;
       continue;
     }
 
     const value = inline ?? rest[++i];
 
     if (value === undefined) return { why: raw + " needs a value" };
-    args[f.name] = value;
+    flagged[f.name] = value;
   }
 
   const required = s.positionals.filter((p) => p.required).length;
@@ -228,7 +229,8 @@ export function toArgs(s: ToolSpec, rest: readonly string[]): { args: JsonObject
 
   if (used < words.length) return { why: "extra words " + words.slice(used).join(" ") };
 
-  return { args };
+  // positionals first, then flags, in the order the tool lists them
+  return { args: { ...args, ...flagged } };
 }
 
 /** The CLI argv a tool call runs, from validated `args`; the reverse of `toArgs`. A string if an argument is wrong. */
@@ -323,9 +325,13 @@ export function coverage(counts: Readonly<Record<string, number>>): Coverage {
   let open = 0;
 
   for (const [label, n] of Object.entries(counts)) {
-    const a = adviceFor(label.split(" "));
+    const words = label.split(" ");
+    const a = adviceFor(words);
 
-    if (a?.kind === "native" || (a?.kind === "unmapped" && specFor(label.split(" ")))) native += n;
+    // history labels are the subcommand alone: it counts when it has a tool and none of its forms is still planned
+    const whole = words.length === 1 && TOOLS.some((t) => t.cli[0] === words[0] || t.alias === words[0]) && !PLANNED.some((p) => p.cli.split(" ")[0] === words[0]);
+
+    if (a?.kind === "native" || (a?.kind === "unmapped" && specFor(words)) || whole) native += n;
     else if (a?.kind === "shell") shell += n;
     else open += n;
   }
@@ -333,4 +339,56 @@ export function coverage(counts: Readonly<Record<string, number>>): Coverage {
   const movable = native + open;
 
   return { native, shell, open, share: movable ? native / movable : 1 };
+}
+
+export const NATIVE_MODES = ["off", "nudge", "ban"] as const;
+
+export type NativeMode = (typeof NATIVE_MODES)[number];
+
+/** The root `native-tools` block and who is asking. `loaded`: this session's tool server is running, so a ban cannot strand the agent. */
+export interface NativePolicy {
+  mode: NativeMode;
+  /** CLI forms (`status`, `item view`) or tool names that stay allowed through Bash. */
+  allow: readonly string[];
+  who: "workspace" | "orchestrator";
+  loaded: boolean;
+}
+
+export interface NativeVerdict {
+  /** Refuse the call, with this. */
+  block?: string;
+  /** Let it run and tell the agent this. */
+  advice?: string;
+}
+
+/** The tool calls that replace each recognised `overbridge` invocation (the words after the program), apart from the allowed ones. */
+export function replacements(invocations: readonly (readonly string[])[], policy: Pick<NativePolicy, "allow" | "who">): string[] {
+  const out: string[] = [];
+
+  for (const words of invocations) {
+    const a = adviceFor(words);
+
+    if (a?.kind !== "native" || !allowedFor(a.spec, policy.who)) continue;
+
+    if (policy.allow.includes(a.spec.cli.join(" ")) || policy.allow.includes(a.tool)) continue;
+    out.push(callText(a.tool, a.args));
+  }
+
+  return out;
+}
+
+/** What to do about a command's `overbridge` invocations under `policy`. */
+export function nativeVerdict(invocations: readonly (readonly string[])[], policy: NativePolicy): NativeVerdict {
+  if (policy.mode === "off") return {};
+  const calls = replacements(invocations, policy);
+
+  if (!calls.length) return {};
+
+  const how = "call the native tool, not the CLI through Bash: " + calls.join("; ") + ". It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq.";
+
+  if (policy.mode === "ban" && policy.loaded) return { block: how + " (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)" };
+
+  if (policy.mode === "ban") return { advice: how + " This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them." };
+
+  return { advice: how };
 }

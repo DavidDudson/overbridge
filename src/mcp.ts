@@ -6,6 +6,7 @@
  * Which tools exist depends on who asks: an orchestration tab's Claude sees the `any` and `orchestrator` rows, a workspace's
  * the `any` and `workspace` rows. `handle` is pure over an injected `Exec`.
  */
+import { clearMcpMarker, writeMcpMarker } from "./native-guard";
 import { isJsonNumber, isJsonObject, isJsonString, type JsonObject, type JsonValue, parseJson } from "./json";
 import { allowedFor, mcpName, MCP_SERVER, type ToolSpec, TOOLS, toArgv } from "./native-tools";
 
@@ -146,7 +147,9 @@ export const spawnExec = (self: readonly string[]): Exec => async (argv) => {
 };
 
 /** Serve stdin until it closes. */
-export async function serve(who: Who, exec: Exec): Promise<number> {
+export async function serve(who: Who, exec: Exec, key = ""): Promise<number> {
+  // the guard bans the CLI in Bash only while this marker names a live server: a session started before the tools existed is not stranded
+  if (key) writeMcpMarker(key, process.pid);
   const decoder = new TextDecoder();
   let buffer = "";
   const pending: Promise<void>[] = [];
@@ -183,6 +186,8 @@ export async function serve(who: Who, exec: Exec): Promise<number> {
 
   if (buffer.trim()) pending.push(answer(buffer));
   await Promise.all(pending);
+
+  if (key) clearMcpMarker(key, process.pid);
 
   return 0;
 }

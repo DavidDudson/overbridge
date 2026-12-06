@@ -98,7 +98,7 @@ describe("not native", () => {
   });
 
   test("a command with no row is planned, so it stays allowed", () => {
-    for (const cmd of ["ci wait --pr 5", "relaunch ws1", "repo add x y", "app start", "totally-new"]) expect(adviceFor(cmd.split(" "))?.kind).toBe("planned");
+    for (const cmd of ["ci wait --pr 5", "relaunch ws1", "repo unlock x", "app start", "totally-new"]) expect(adviceFor(cmd.split(" "))?.kind).toBe("planned");
   });
 
   test("a flag or word the tool cannot carry is unmapped, so it stays allowed", () => {
