@@ -16,7 +16,7 @@ Commit the work, run the review panel, push, open a PR with the shared body temp
 
 ## Extensions
 
-At each step marked `ext: <phase>`, run `overbridge ext ship-pr <phase>` before the step and follow what it prints as well as this skill; the extension wins a conflict. It prints nothing when there is none. Phases: `commit`, `screenshots`, `pr-body`, `post-pr`, `prose`.
+At each step marked `ext: <phase>`, run `overbridge skill begin ship-pr --phase commit,screenshots,pr-body,post-pr,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause. Phases: `commit`, `screenshots`, `pr-body`, `post-pr`, `prose`.
 
 ## Run to completion
 
@@ -108,7 +108,7 @@ Read `feedback.md` now. A single PR goes straight here from step 10; stacks and 
 
 `ext: post-pr` (what to do with the item once the PR is open).
 
-`overbridge item` has no transition command, so:
+`overbridge item close` closes an item once the work is done (and files what is left); it is not for the PR flow below, which has no merge yet, so:
 
 - **GitHub**: a closing keyword (`Closes #<n>`) on the last line of the PR body closes the issue on merge. Add it unless the PR is one slice of a larger item (then `Refs #<n>`).
 - **Jira**: the key in the PR title or the commit body links it. Moving the ticket to review is the Jira integration's or the user's job; offer `jira issue move <key> "<status>"` only when asked, and look up the status names first rather than guessing.

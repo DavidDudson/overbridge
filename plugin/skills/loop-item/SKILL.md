@@ -1,6 +1,6 @@
 ---
 name: loop-item
-description: Run a work item (GitHub issue or Jira ticket) end to end: start it, plan, implement, self-review, open the PR and get it to a green build, or hand it to overbridge's watch. Runs without stopping, except when the scope gate says the item is too big or unclear. Use when the user wants the whole lifecycle driven in one go ("loop 123", "run ENG-123 end to end", "take this issue through to a PR", "do the full process on this item").
+description: Run a work item (GitHub issue or Jira ticket) end to end. The one entry point for an item: reads it, runs the scope check, claims the branch, enters plan mode and stops for the user to approve the plan and its scope, then implements, self-reviews and, unless told `--no-pr` (or `loop.pr: false`), opens the PR and gets it to a green build or hands it to overbridge's watch. Stops for the user at the scope gate (SPLIT or CLARIFY) and at plan approval, and again only if the work outgrows its scope or a review finding cannot be fixed. Use when the user says "start 123", "work on ENG-123", "loop 123", "run ENG-123 end to end", "take this issue through to a PR", "do the full process on this item", or passes an item id and wants to begin.
 requires: gh-stack
 ---
 
@@ -11,35 +11,143 @@ requires: gh-stack
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
 ```
-start-item (incl. scope gate) → plan → implement → commit → self-review → ship-pr → green build (or the watch)
+orient → read the item → scope gate → claim branch → PLAN MODE (approval) → implement → commit → self-review → ship-pr → green build (or the watch)
 ```
 
-This skill chains other skills and does not redo their steps: invoke `start-item`
-and `ship-pr` (and `mob-review` when the `overbridge-review` plugin is installed; `ship-pr` itself needs that plugin unless `review.ship-pr` is `false`).
+Two modes, set per run:
+
+| mode | after self-review |
+| --- | --- |
+| **full** (default) | `ship-pr`: open the PR, then a green build or the watch |
+| **stop before PR** (`--no-pr`, or `loop.pr: false` in `overbridge.yml` / the root `config.yml`) | stop with the reviewed work committed on the claimed branch; push nothing and open no PR |
+
+Both modes stop for the user at the scope gate (`SPLIT`/`CLARIFY`) and at plan approval, and again only if the work outgrows its scope (step 6) or a review finding cannot be fixed (step 7). Approving the
+plan is the point of starting an item, so it is never skipped, and approving it continues straight into the work.
+
+This skill is the only item entry point and chains other skills without redoing their steps: `scope-item`,
+`ship-pr` (and `mob-review` when the `overbridge-review` plugin is installed; `ship-pr` itself needs that plugin unless `review.ship-pr` is `false`).
+
+## Extensions
+
+Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, read it from the `overbridge skill begin` call in step 1 (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where the two conflict, the extension wins. Its phases: `read-item`, `plan`.
 
 ## Arguments
 
-An item id (`123`, `#123`, `ENG-123`). Ask for it if missing.
+An item id (`123`, `#123`, `ENG-123`), then optional flags. Ask for the id if missing.
 
-## 1. Start
+- `--no-pr`: stop before the PR (mode 2).
+- `--pr`: open the PR, overriding `loop.pr: false`.
 
-Run `start-item` with the id, in loop mode: it orients, scope-checks, claims the branch and writes the
-plan as text, without entering plan mode or waiting for approval.
-The scope gate is the one stop in this loop: on `SPLIT` or `CLARIFY`, wait for the user. If the item
-splits, this loop runs the first slice only. The rest are separate runs, stacked with `gh stack add` in this
-same workspace: never a new workspace for a layer.
+Anything else after the id is the user's extra instruction: follow it as well as this skill. Resolve the mode in step 1.
 
-Workspace: stay in the one you are in when the work is related (the affinity table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder)).
-A `task/` claim with no PR re-binds to the item (`start-item` step 4); do not open a second workspace for it.
+## 1. Orient
 
-## 2. Plan (no stop)
+```sh
+overbridge skill begin loop-item --phase read-item,plan --config loop.pr   # prereqs, workspace, claims, ext text, loop.pr; ok:false means stop and say why
+overbridge config check            # the repo's overbridge.yml must validate
+```
 
-Run `overbridge phase plan` (the sidebar's progress bar reads it until a PR exists).
+Mode: `--no-pr` means stop before the PR, `--pr` means full; with neither, `config.loop.pr` from the call above decides (`false` = stop before the PR, unset or `true` = full). Say which mode you are in when you present the plan.
 
-The plan from step 1 is your own working order, not a gate. Go straight on to implementing. Keep it
-for the PR body's summary, and for the check in step 3 that the work has not outgrown it.
+If the item belongs to a repo this workspace does not hold yet, `overbridge checkout <repo> <branch>`
+adds it in step 4. If `project-management` is unset, stop: tell the user to add it to `overbridge.yml`.
 
-## 3. Implement
+## 2. Read the item
+
+`ext: read-item`: use `ext.read-item` from `skill begin` if present (what to read and record about the item).
+
+```sh
+overbridge item brief <id>
+```
+
+One JSON document: title, body, the newest comments, lineage, the open PRs and branches naming the item, the
+workspaces claiming it (`claimedBy`, `mine`) and its `proposedBranch`. Reuse this brief for the later steps instead of reading the item again. A body past 4000 characters has
+`bodyTruncated`; read the rest with `overbridge gh issues <id> --body`. If it prints `{"ok":false,...}`, run its `next` command
+and go on from that step (a Jira item has no body or comments in it: use `jira issue view <id> --comments 20`).
+Extract: the goal, the acceptance criteria by letter (`A`, `B`), linked or blocking items, and any
+clarification in the comments. Unlettered criteria on an older item: letter them in order for the
+plan, and offer to write the letters back with `overbridge item edit <id> --body-file -` (body on stdin, no shell quoting).
+
+If `prs` holds an open PR that covers it, stop and offer `pickup` instead of starting again.
+
+## 3. Scope gate (STOP on SPLIT or CLARIFY)
+
+Run the `scope-item` skill on the id. `SPLIT` and `CLARIFY` are hard stops: surface them and wait.
+If the item splits, this loop runs the first slice only (continue with its id). The rest are separate runs, stacked with `gh stack add` in this
+same workspace: never a new workspace for a layer. Keep the verdict and its one-line reason for the plan.
+
+## 4. Claim the branch
+
+Each item gets its own workspace, named for it (`ENG-123`, `gh-app-12`). Stay in the one you are in when the work is
+related (the affinity table in the `workspace` skill's `items.md`, `../workspace/items.md` from this skill's folder). Look at `overbridge status`:
+
+- **This workspace is already on this item** (`mine` in the brief, or a claimed branch whose `overbridge item from-branch` is `<id>`; `null` means the branch names no item):
+  `overbridge start` opened it for you. Go to step 5.
+- **This workspace holds no claims** (a fresh `scratch` or by-hand workspace): claim in place.
+- **Anything else** (a stack, an item that builds on this workspace's open PR, a `task/` branch with no PR, a claim for a different item): the cases are below.
+
+Claiming in place:
+
+```sh
+overbridge checkout <repo> <proposedBranch from the brief>
+```
+
+`overbridge checkout` claims the branch for this workspace and refuses if another workspace holds it.
+If it refuses, stop and tell the user which one does. Never use `git switch` or `git checkout`.
+
+If the branch already exists with commits, say so and ask whether to continue on it.
+
+### Other cases
+
+- **This workspace holds a stack** (`overbridge start <repo> --stack <id>...` built it; `overbridge status` shows a `stack`
+  column and the prompt lists the layers): the item's branch is a layer already. If it is layer 1, go to step 5. For a
+  later layer, run `gh stack up` until HEAD is on its branch, then `overbridge pr <repo>` to move the claim, and go to step 5.
+  Never `overbridge checkout` or `gh stack init/add` a layer that exists.
+- **The item builds on this workspace's open PR** (the user says "on top of this", or the item depends on the current branch): it is the next layer of a stack here. Run `gh stack add <branch>` (the item's branch, `overbridge item branch <id>`) after `gh stack init` on the current branch if it is not in a stack yet, then `overbridge pr <repo>` and go to step 5. Never a new workspace for a layer.
+- **Its claim is a `task/` branch with no PR** (it filed this ticket, or spiked it): the work continues here. Run
+
+  ```sh
+  overbridge start <repo> <id>
+  ```
+
+  Inside a `task/` workspace it re-binds this workspace to the item: the item's branch is claimed in place
+  from the task branch's HEAD, so its commits and uncommitted changes carry over, and the task branch is
+  deleted (kept, with a log line, if the item branch already existed without its commits). No new workspace
+  or tab. Go to step 5 here. If it refuses (the item is claimed elsewhere), stop and say which workspace holds it.
+- **It holds a claim for a different item**: hand off. Run
+
+  ```sh
+  overbridge start <repo> <id>
+  ```
+
+  It creates the item's workspace, claims the item's branch there and opens a new tab in the background
+  whose Claude runs `/loop-item <id>`. If the item already has a workspace it focuses that tab instead. Tell the
+  user which workspace and tab it opened, then **stop**: the plan and the work happen in the new tab, not here.
+  If `overbridge start` refuses (the branch or issue is claimed elsewhere), stop and say which workspace holds it.
+
+## 5. Plan mode (STOP: the user approves)
+
+Run `overbridge phase plan` so the sidebar shows the workspace as planning.
+
+`ext: plan`: use `ext.plan` from `skill begin` if present (what the plan must cover).
+
+Enter plan mode, in every mode and however the run started (typed, `overbridge start`, the orchestrator). The plan has these sections:
+
+- **Scope**: the scope verdict and its reason, so approving the plan approves the scope.
+- **Mode**: full, or stop before the PR.
+- **Goal**: one sentence.
+- **Acceptance criteria**: the lettered list, copied from the item.
+- **Approach**: ordered steps, riskiest first. Name the files and modules touched.
+- **Test approach**: for each criterion, the test that proves it and at what level (unit, integration,
+  end to end), or why it is not worth a test. Use the repo's own commands from
+  `overbridge config get commands.test` and `commands.typecheck` (unset means the repo has none), each run
+  through `overbridge check <repo> -- <command>`.
+- **Open questions**: anything you could not settle from the item.
+
+Do not implement before approval. When the user approves (the plan and its scope), carry straight on to step 6 in the same turn: approval is not the end of the run. If they change the plan or reject it, revise and ask again.
+Keep the approved plan for the PR body's summary, and for the check in step 6 that the work has not outgrown it.
+
+## 6. Implement
 
 Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` for layer n of an m-layer stack).
 
@@ -63,27 +171,30 @@ Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` f
   outgrown its scope (it now touches work the scope check would have called a `SPLIT`): put that to the
   user and wait.
 
-## 4. Commit, then self-review
+## 7. Commit, then self-review
 
 When `review.ship-pr` is `false`, run `overbridge phase mob-review` before the panel run below.
 
 Commit the change (Conventional Commits, `Refs <id>` in the body, no secrets) but do not push yet.
 Review sees only committed work.
 
-`ship-pr` runs `mob-review` on the branch before it pushes (its step 5, unless `review.ship-pr` is `false`), so
-that is the self-review: do not run the panel here as well. When `review.ship-pr` is `false` and the `mob-review`
+In full mode, `ship-pr` runs `mob-review` on the branch before it pushes (its step 5, unless `review.ship-pr` is `false`), so
+that is the self-review: do not run the panel here as well. In stop-before-PR mode, or when `review.ship-pr` is `false`, and the `mob-review`
 skill is available, run it here on the branch instead, against the default branch, or on a stacked layer against
 the local branch of the layer below. Tell it not to push: `ship-pr` pushes after its own checks. It fixes the small clear-cut
 findings on your own branch. Anything left at `change-requested` is a stop: fix it now, or accept it with a
 stated reason, with the user. If `mob-review` is not installed, read your own diff once for correctness, tests
 and leftovers before moving on.
 
-## 5. Ship
+## 8. Ship (full mode only)
+
+In stop-before-PR mode, skip steps 8 and 9: the work stays committed on the claimed branch, unpushed, with no PR.
+Set no further phase, and go to the report. End the turn there: the branch is committed and reviewed, so say so and name `ship-pr` as the next step. Opening the PR later is `ship-pr`, run by the user or by a later `/loop-item <id> --pr`.
 
 Run `ship-pr`. It opens the PR without asking on a repo you own, and asks first on anyone else's. Put `Closes <id>` in the PR body when
 this PR finishes the item, and `Refs <id>` when it does not. Run the humanizer pass over the PR body.
 
-## 6. Green build
+## 9. Green build
 
 When `ship-pr` handed a single PR to overbridge's watch (its steps 10-11), skip this step: the turn ends with the PR open, and the
 watch brings the workspace back when CI fails, a conflict appears or a review bot comments. Otherwise (a stack, a split, or a run the watch started) `ship-pr` step 10 does this; keep going until it ends. Wait only with `overbridge ci wait` (never `gh pr checks --watch`, which hangs on an approval gate, nor a `for`/`while`/`sleep` loop over `gh`). If the guard refuses `ci wait`, the watch has this PR: stop and leave CI to it. Where it ran, read every failure's log with `overbridge ci logs <repo> --pr <n>`, fix what this branch caused, push, and watch
@@ -94,13 +205,15 @@ not loop on human review comments: that is `resolve-feedback`, run on its own wh
 
 ## Report
 
-One line: item id, branch, PR URL, build status ("left to the watch" when step 6 was skipped), and what the review left for the user. When the loop
+Stop-before-PR mode: item id, branch, the commits left on it, and what the review left for the user; say that no PR was opened.
+Full mode, one line: item id, branch, PR URL, build status ("left to the watch" when step 9 was skipped), and what the review left for the user. When the loop
 spun off follow-up items, name them and say where each should run, per the table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder).
 
 ## Rules
 
-- Never skip the scope gate. Apart from it, do not stop to ask: not for plan approval, for the PR, or for
+- Never skip the scope gate or plan approval, in any mode and however the run started. Apart from those two, do not stop to ask: not for the PR, or for
   the build.
-- Never push or open the PR before the self-review.
+- Never implement before the plan is approved, and never end the turn once it is: approval continues into step 6.
+- Never push or open the PR before the self-review, and never in stop-before-PR mode.
 - Never switch branches with `git switch` or `git checkout`; use `overbridge checkout`.
 - Write files and commands for the shell the user runs, and do not assume bash.

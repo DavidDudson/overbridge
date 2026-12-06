@@ -47,7 +47,10 @@ describe("orchestration tab scaffolding", () => {
   test("its brief tells it to start a workspace with the user's request for every task", () => {
     const brief = orchestratorPrompt();
     expect(brief).toContain("never do the work yourself");
-    expect(brief).toContain("overbridge start <repo> <id> --prompt");
+    expect(brief).toContain("overbridge start <repo> <id>`");
+    expect(brief).toContain("/loop-item <id>");
+    expect(brief).toContain("--no-pr");
+    expect(brief).not.toContain("start-item");
     expect(brief).toContain("overbridge start <repo> --task");
     expect(brief).toContain("/pickup #<pr>");
   });

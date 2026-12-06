@@ -52,7 +52,7 @@ describe("extensionFiles", () => {
     expect(extensionFiles("ship-pr", "pr-body", dirs())).toEqual([join(team, "ship-pr", "pr-body.md"), join(repo, ".overbridge", "ext", "ship-pr", "pr-body.md")]);
     expect(extensionFiles("ship-pr", "prose", dirs())).toEqual([join(team, "all", "prose.md")]);
     expect(extensionFiles("all", "prose", dirs())).toEqual([join(team, "all", "prose.md")]);
-    expect(extensionFiles("start-item", "plan", dirs())).toEqual([]);
+    expect(extensionFiles("loop-item", "plan", dirs())).toEqual([]);
   });
 
   test("refuses names that could leave the dir", () => {
@@ -94,7 +94,7 @@ describe("overbridge ext", () => {
   });
 
   test("prints nothing when a phase has no extensions, and lists every file", () => {
-    expect(ob(["start-item", "plan"])).toEqual({ code: 0, out: "", err: "" });
+    expect(ob(["loop-item", "plan"])).toEqual({ code: 0, out: "", err: "" });
     expect(ob(["list"]).out.split("\n").filter(Boolean).map((l) => l.split("\t")[0])).toEqual([
       "all prose",
       "ship-pr pr-body",

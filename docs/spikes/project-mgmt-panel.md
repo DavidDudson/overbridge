@@ -40,7 +40,7 @@ from the facts the rules used, so the panel never shows a position it cannot jus
 
 **Start in a slot.** `⏎` on a ready row runs the same path the sidebar's `s` prompt does today: `runStart` spawns
 `overbridge start <repo> <id>` as a child so the fetch does not freeze the pane, and the new tab opens with
-`/start-item <id>`. The repo comes from the item's `repository` field (Projects v2) or the project key (Jira); when a
+`/loop-item <id>`. The repo comes from the item's `repository` field (Projects v2) or the project key (Jira); when a
 board spans repos the panel asks, as `parseStart` already does with `AskRepo`. A row whose item is already claimed
 shows its workspace instead, and `⏎` switches to that tab (`visitTab`).
 

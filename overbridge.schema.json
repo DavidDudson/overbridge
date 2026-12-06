@@ -153,6 +153,14 @@
         }
       ]
     },
+    "loop": {
+      "description": "Settings for the `loop-item` skill. Every key is optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pr": { "type": "boolean", "description": "Whether loop-item opens the PR after self-review. false stops with a committed, reviewed branch (the same as `--no-pr`); `--pr` overrides it for one run. Default true." }
+      }
+    },
     "icebox": {
       "description": "Settings for `overbridge icebox`. Every key is optional.",
       "type": "object",
