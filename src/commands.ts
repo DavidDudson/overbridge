@@ -442,6 +442,19 @@ export function prChecksTarget(repo: string | undefined, prOpt: string | undefin
   return target;
 }
 
+/** The GitHub slug for a run id with no PR: the repo named, else this directory's, else the workspace's only repo. */
+export function slugForRun(repo: string | undefined, wsOpt?: string): string {
+  const ws = requireWs(wsOpt);
+  const names = Object.keys(getWorkspace(readState(), ws).repos);
+  const name = repo ?? (names.length === 1 ? names[0] : undefined);
+
+  if (name !== undefined && !names.includes(name)) fail(`${name} is not in ${ws}`);
+
+  const dir = name === undefined ? process.cwd() : worktreePath(ws, name);
+
+  return slugOfDir(dir) ?? fail(name === undefined ? "name a repo: overbridge ci logs <repo> --run <id>" : `${name}'s origin is not a GitHub repo`);
+}
+
 export function recordPr(repo: string | undefined, wsOpt?: string) {
   const ws = requireWs(wsOpt);
   // hooks run after the lock is released, so a hook may call overbridge itself
