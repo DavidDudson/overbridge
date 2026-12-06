@@ -114,20 +114,21 @@ export interface WatchReport extends NudgeReport {
 
 /**
  * The task for `triggers` on `slug#pr`, with a digest of the held context bundle when it is of the head the trigger fired on
- * (a bundle of an older head would describe threads and failures that no longer apply). No bundle, or a failed read, sends the plain task.
+ * and was read since the PR last changed (an older one would describe threads and failures that no longer apply). No bundle, or a failed read, sends the plain task.
  */
-function taskFor(deps: Pick<WatchDeps, "context" | "now">, triggers: readonly Trigger[], slug: string, pr: number, url: string, head: string | undefined): string {
+function taskFor(deps: Pick<WatchDeps, "context" | "now">, triggers: readonly Trigger[], slug: string, pr: number, row: Partial<WatchRow> & Pick<WatchRow, "url">): string {
   let digest: string | undefined;
 
   try {
-    const held = head === undefined ? undefined : deps.context?.(slug, pr);
+    const held = row.head === undefined ? undefined : deps.context?.(slug, pr);
 
-    if (held && held.bundle.headSha === head) digest = digestOf({ ...held, ageMs: Math.max(0, deps.now() - held.bundle.builtAt) }, wantsOf(triggers));
+    // the PR's own update time moves on every comment, review and push, so a bundle older than the row predates what fired
+    if (held && held.bundle.headSha === row.head && (row.updatedAt === undefined || held.bundle.updatedAt >= row.updatedAt)) digest = digestOf({ ...held, ageMs: Math.max(0, deps.now() - held.bundle.builtAt) }, wantsOf(triggers));
   } catch {
     digest = undefined;
   }
 
-  return promptFor(triggers, url, digest);
+  return promptFor(triggers, row.url, digest);
 }
 
 const emptyReport = (): WatchReport => ({ enrolled: [], removed: [], fired: [], dropped: [], notWatched: [], ...emptyNudgeReport() });
@@ -346,7 +347,7 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
 
     if (!w) respawns++;
 
-    const prompt = taskFor(deps, triggers, entry.slug, entry.pr, row.url, row.head);
+    const prompt = taskFor(deps, triggers, entry.slug, entry.pr, row);
     const nowIso = iso(now);
 
     const settle = (next: (current: WatchEntry) => WatchEntry) =>
@@ -433,7 +434,7 @@ export function wakeWatched(deps: Pick<WatchDeps, "state" | "agent" | "deliver" 
   }
 
   const triggers = manualTriggers(row);
-  const outcome = deps.deliver(entry, taskFor(deps, triggers, slug, pr, row.url, row.head));
+  const outcome = deps.deliver(entry, taskFor(deps, triggers, slug, pr, row));
   const nowIso = iso(deps.now());
   deps.update((s) => {
     const current = s.watching?.[key];

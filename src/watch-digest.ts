@@ -1,9 +1,11 @@
 import { type PrContext } from "./pr-context";
+import { ageText } from "./request-view";
 
 /**
  * The digest the watch types into an agent's task: what the cached PR context bundle holds about the trigger, short enough that the
  * round trips it saves are not spent on a long prompt. Pure. The task is typed as one line (`flatLine`), so the digest is one line too.
- * Only bot-authored threads show comment text, as quoted data: a human's words never ride in an automated prompt.
+ * Only bot-authored threads show comment text, as quoted data: a human's words never ride in an automated prompt. A CI log is
+ * the contributor's own output, so no log text rides either: a failing check is named, and `pr_context` has its tail.
  */
 
 /** The whole digest, in characters; longer is cut and says so. The full bundle stays on disk. */
@@ -13,8 +15,7 @@ const MAX_THREADS = 8;
 const MAX_FAILING = 4;
 const MAX_FILES = 8;
 const SNIPPET_CHARS = 100;
-const TAIL_LINES = 3;
-const TAIL_CHARS = 240;
+const NAME_CHARS = 60;
 
 /** What the trigger asked about, so a digest carries only the matching parts. */
 export interface DigestWants {
@@ -35,8 +36,6 @@ const flat = (s: string): string => s.replace(/[\x00-\x1f\x7f]+/g, " ").replace(
 
 const clip = (s: string, n: number): string => (s.length <= n ? s : s.slice(0, n - 1) + "…");
 
-const ageText = (ms: number): string => (ms < 90_000 ? Math.round(ms / 1000) + "s" : Math.round(ms / 60_000) + "m");
-
 const more = (shown: number, total: number): string => (total > shown ? " (+" + (total - shown) + " more)" : "");
 
 function threadsPart(b: PrContext): string {
@@ -55,21 +54,18 @@ function threadsPart(b: PrContext): string {
 function failingPart(b: PrContext): string {
   if (b.failing.length === 0) return "";
 
-  const rows = b.failing.slice(0, MAX_FAILING).map((f) => {
-    const tail = f.logTail === undefined ? "" : flat(f.logTail.split("\n").filter((l) => l.trim()).slice(-TAIL_LINES).join(" | "));
-
-    return f.name + (tail ? ' tail "' + clip(tail, TAIL_CHARS) + '"' : f.logError ? " (log unavailable)" : "");
-  });
+  const rows = b.failing.slice(0, MAX_FAILING).map((f) => clip(flat(f.name), NAME_CHARS));
 
   return "Failing checks (" + b.failing.length + "): " + rows.join("; ") + more(rows.length, b.failing.length) + ".";
 }
 
-function conflictPart(b: PrContext): string {
+function conflictPart(b: PrContext, ageMs: number): string {
   const c = b.conflict;
 
   if (!c.known) return "Conflicts not measured" + (c.reason ? ": " + flat(c.reason) : "") + ".";
 
-  if (!c.conflicts) return "Behind " + c.behind + ", merges cleanly.";
+  // the trigger says it conflicts now: a bundle that says otherwise is older than the base's move, not a contradiction to act on
+  if (!c.conflicts) return "Bundle shows no conflict as of " + ageText(ageMs) + " ago; read it again with `fresh`.";
   const files = c.files ?? [];
 
   return "Behind " + c.behind + ", conflicts in " + files.slice(0, MAX_FILES).join(", ") + more(Math.min(files.length, MAX_FILES), files.length) + ".";
@@ -87,13 +83,14 @@ export function digestOf(src: DigestSource, wants: DigestWants): string | undefi
 
   if (wants.feedback || wants.ci) parts.push(failingPart(b));
 
-  if (wants.conflict || wants.feedback) parts.push(b.conflict.known && !b.conflict.conflicts && !wants.conflict ? "" : conflictPart(b));
+  // a feedback digest names conflicts only when the bundle found some; a conflict trigger always says what the bundle holds
+  if (wants.conflict || (wants.feedback && b.conflict.known && b.conflict.conflicts)) parts.push(conflictPart(b, src.ageMs));
 
   const body = parts.filter(Boolean).join(" ");
 
   if (!body) return undefined;
 
-  const tail = "Bundle read " + ageText(src.ageMs) + " ago at " + src.file + "; the rest: `overbridge pr context` (the `pr_context` tool), `fresh` to read GitHub again.";
+  const tail = "Bundle read " + ageText(src.ageMs) + " ago at " + src.file + "; the rest, with log tails: `overbridge pr context` (the `pr_context` tool), `fresh` to read GitHub again.";
   const room = Math.max(0, MAX_DIGEST_CHARS - tail.length - 1);
 
   return (body.length <= room ? body : body.slice(0, room - 1) + "…") + " " + tail;

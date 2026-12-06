@@ -1,4 +1,5 @@
 import type { AgentState } from "./agent-state";
+import { type DigestWants } from "./watch-digest";
 import type { PrRow } from "./pr-rows";
 import { WATCH_MARKER } from "./watch-turn";
 import type { State, WatchEntry, WatchFired, WorkspaceState } from "./state";
@@ -80,7 +81,7 @@ export interface Trigger {
 }
 
 /** The row fields a trigger reads. */
-export type WatchRow = Pick<PrRow, "url" | "mergeable" | "ci" | "head" | "activity" | "botThreads">;
+export type WatchRow = Pick<PrRow, "url" | "mergeable" | "ci" | "head" | "updatedAt" | "activity" | "botThreads">;
 
 /** The newest review or comment by a login that matches `bots` after `since` (ISO), with its login. */
 export function newBotActivity(row: Pick<PrRow, "activity">, bots: readonly RegExp[], since: string): { login: string; at: string } | undefined {
@@ -179,7 +180,7 @@ export function promptFor(triggers: readonly Trigger[], url: string, digest?: st
 }
 
 /** What the triggers ask about, for the digest. */
-export const wantsOf = (triggers: readonly Trigger[]) => ({
+export const wantsOf = (triggers: readonly Trigger[]): DigestWants => ({
   feedback: triggers.some((t) => t.kind === TriggerKind.Feedback),
   conflict: triggers.some((t) => t.kind === TriggerKind.Conflict),
   ci: triggers.some((t) => t.kind === TriggerKind.Ci),

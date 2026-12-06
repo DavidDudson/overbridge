@@ -403,8 +403,13 @@ describe("watching from @prs", () => {
     const held: PrContext = { ...contextOf(), headSha: "h1", builtAt: T0_MS + 60 * 60_000 - 30_000, failing: [{ name: "build", state: "FAILURE", link: "l", logTail: "boom" }] };
     const withBundle = world({ state, rows: [rowFor(entry, { ci: "failure" })], context: held });
     watchTick(withBundle.deps);
-    expect(withBundle.delivered[0]?.prompt).toContain('Failing checks (1): build tail "boom"');
+    expect(withBundle.delivered[0]?.prompt).toContain("Failing checks (1): build.");
     expect(withBundle.delivered[0]?.prompt).toContain("/meta/pr-context/acme-app-7.json");
+
+    // a bundle read before the PR last changed predates what fired
+    const behind = world({ state, rows: [rowFor(entry, { ci: "failure", updatedAt: T2 })], context: held });
+    watchTick(behind.deps);
+    expect(behind.delivered[0]?.prompt).not.toContain("Bundle read");
 
     const older = world({ state, rows: [rowFor(entry, { ci: "failure" })], context: { ...held, headSha: "h0" } });
     watchTick(older.deps);
@@ -415,12 +420,28 @@ describe("watching from @prs", () => {
     expect(none.delivered[0]?.prompt).not.toContain("Bundle read");
   });
 
+  test("every kind of task ends with the digest, and none changes without one", () => {
+    const url = "https://github.com/acme/app/pull/7";
+    const fb = { kind: TriggerKind.Feedback, key: T1, why: "a bot commented" };
+    const conflict = { kind: TriggerKind.Conflict, key: "h", why: "merge conflict" };
+    const ci = { kind: TriggerKind.Ci, key: "h", why: "CI failed" };
+
+    for (const triggers of [[fb], [conflict], [ci]]) {
+      const plain = promptFor(triggers, url);
+      expect(promptFor(triggers, url, "DIGEST")).toBe(plain + " DIGEST");
+      expect(promptFor(triggers, url, undefined)).toBe(plain);
+    }
+
+    expect(promptFor([fb], url, "DIGEST")).toStartWith(`/resolve-feedback ${url} (overbridge watch: a bot commented on ${url}) DIGEST`);
+    expect(promptFor([conflict], url, "DIGEST")).toStartWith("/merge-main (overbridge watch: merge conflict");
+  });
+
   test("a wake carries the digest too, and a bundle read that throws sends the plain task", () => {
     const state: State = { version: 1, workspaces: {}, watching: { [key]: paused } };
     const held: PrContext = { ...contextOf(), headSha: "h1", builtAt: T0_MS + 60 * 60_000, failing: [{ name: "lint", state: "FAILURE", link: "l" }] };
     const w = world({ state, context: held });
     wakeWatched(w.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }));
-    expect(w.delivered[0]?.prompt).toContain("Failing checks (1): lint");
+    expect(w.delivered[0]?.prompt).toContain("Failing checks (1): lint.");
 
     const broken = world({ state });
     broken.deps.context = () => {

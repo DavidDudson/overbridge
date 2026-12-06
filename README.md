@@ -116,8 +116,9 @@ Only agents that stop after the watch first runs are watched, so turning it on l
 trigger sends the agent a task: `/resolve-feedback` for review feedback, `/merge-main` for a conflict, or a request to
 fix the failing checks. When the server holds a PR context bundle of the head that fired (`overbridge pr context`), the task
 ends with a one-line digest of it: unresolved thread ids with path:line (a bot's first sentence only, never a human's words),
-failing check names with a log tail, the conflicted files, the bundle's age and its path, capped at 1,800 characters. With no
-bundle, or one of an older head, the plain task is sent. A running agent gets it typed into its pane, and an agent that is busy or waiting on you
+failing check names (never log text, which is the contributor's own output), the conflicted files, the bundle's age and its
+path, capped at 1,800 characters. With no bundle, one of an older head, or one read before the PR last changed, the plain task
+is sent. A running agent gets it typed into its pane, and an agent that is busy or waiting on you
 finishes first. A removed workspace is recreated under the same name on the PR's branch, and Claude starts with
 `--continue`, so it has the earlier conversation. A delivery that fails, such as a branch another workspace holds, is retried after 30 minutes. A PR that leaves the
 list, merged or closed, stops being watched. A PR the list never shows, such as one you didn't open, cannot fire. `overbridge watch rm` keeps the PR from being
