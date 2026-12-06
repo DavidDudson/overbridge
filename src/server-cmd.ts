@@ -35,6 +35,7 @@ export interface ServerStatus {
   keys?: Keys;
   perf?: { keys?: Keys };
   prBatch?: { calls?: number; prs?: number; points?: number; cache?: { keys?: Keys } };
+  ghBulk?: { calls?: number; items?: number; points?: number; hits?: number; stale?: number; misses?: number; seeded?: number; entries?: number; remaining?: number };
   worklist?: { run?: { keys?: Keys }; boards?: { keys?: Keys } };
   sweep?: { runs?: number; running?: boolean; lastAt?: number; lastMs?: number; lastChecked?: number; lastError?: string };
   rateLimit?: { paused?: boolean; untilMs?: number; trips?: number; message?: string };
@@ -67,6 +68,8 @@ export function formatStatus(s: ServerStatus, now: number = Date.now()): string 
   const rate = s.rateLimit;
   lines.push(rate?.paused ? `gh: ${rate.message ?? "paused by a GitHub rate limit"}` : `gh: ok${rate?.trips ? ` (rate limit hit ${rate.trips}x)` : ""}`);
   lines.push(`cache: ${s.hits ?? 0} hits, ${s.misses ?? 0} misses, ${s.shared ?? 0} shared, ${s.fetches ?? 0} fetches, ${s.inFlight ?? 0} in flight, ${s.queued ?? 0} queued`);
+
+  if (s.ghBulk) lines.push(`gh bulk: ${s.ghBulk.calls ?? 0} calls, ${s.ghBulk.items ?? 0} items, ${s.ghBulk.points ?? 0} points; ${s.ghBulk.hits ?? 0} hits, ${s.ghBulk.stale ?? 0} stale, ${s.ghBulk.misses ?? 0} misses, ${s.ghBulk.seeded ?? 0} seeded, ${s.ghBulk.entries ?? 0} held${s.ghBulk.remaining === undefined ? "" : `, ${s.ghBulk.remaining} points left`}`);
 
   if (s.prBatch) lines.push(`pr batch: ${s.prBatch.calls ?? 0} calls, ${s.prBatch.prs ?? 0} PRs, ${s.prBatch.points ?? 0} points`);
 

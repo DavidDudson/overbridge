@@ -183,6 +183,30 @@
         }
       ]
     },
+    "gh-bulk": {
+      "description": "overbridge gh: bulk, cached GitHub reads for agents (many issues and PRs in one GraphQL call, served from the server's shared cache with their age), and the guard's nudge off per-item gh issue view / pr view / pr list calls. Immutable items (a merged PR, a closed issue or PR) stay cached until evicted. false turns both off. Durations are seconds. Root-only.",
+      "oneOf": [
+        { "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "description": "false: overbridge gh reads live every time and nothing is cached. Default: true.", "type": "boolean" },
+            "meta-ttl-seconds": { "description": "How long an open item's title, state and labels are served without a read. Default: 600.", "type": "integer", "minimum": 1 },
+            "meta-stale-seconds": { "description": "How long past the TTL a meta read is served while one refetch runs. Default: 3600.", "type": "integer", "minimum": 0 },
+            "state-ttl-seconds": { "description": "A PR's live state (checks, mergeability, review threads) while something still moves: checks pending or mergeability unknown. Default: 20.", "type": "integer", "minimum": 0 },
+            "state-settled-ttl-seconds": { "description": "A PR's live state once its checks are done and mergeability is known. Default: 120.", "type": "integer", "minimum": 0 },
+            "search-ttl-seconds": { "description": "A PR list or search (gh prs, gh search). Default: 120.", "type": "integer", "minimum": 0 },
+            "missing-ttl-seconds": { "description": "How long a number GitHub does not have is remembered. Default: 60.", "type": "integer", "minimum": 0 },
+            "immutable-ttl-seconds": { "description": "How long a merged PR or closed item is served. Default: 0, which keeps it until evicted.", "type": "integer", "minimum": 0 },
+            "low-remaining": { "description": "Below this many GraphQL points left, only items not held are read; held ones are served until the reset. Default: 300.", "type": "integer", "minimum": 0 },
+            "max-entries": { "description": "Items kept. Default: 5000.", "type": "integer", "minimum": 1 },
+            "nudge": { "description": "The guard answers a second gh issue view / pr view / pr list of the same kind within window-seconds with the exact overbridge gh command (once per window), and refuses a loop or chain of them. Writes are never touched. Default: true.", "type": "boolean" },
+            "window-seconds": { "description": "How close two per-item gh reads of one kind must be for the guard to nudge. Default: 120.", "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
     "cpu-priority": {
       "description": "Whether each workspace's processes get its priority class's nice value and, on macOS, Darwin background. false stops every pass and takes processes out of background; a nice already set stays until the process restarts. Default: true.",
       "type": "boolean"

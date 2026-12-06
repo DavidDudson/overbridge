@@ -251,6 +251,7 @@ overbridge checkout app feat/login        # adds repo if missing, claims + switc
 overbridge checkout infra '#42'           # pick up a PR
 overbridge pr                              # record PRs for claimed branches
 overbridge pr-checks                       # the PR's checks from the server's shared read, as gh pr checks --json
+overbridge gh issues 12 13 14 --repo o/r   # any number of issues and PRs in one cached GraphQL call; also gh pr-state, gh linked, gh prs, gh search (see Bulk GitHub reads)
 overbridge ci wait app --pr 42             # block until the PR's checks finish; JSON, exit 0 = green. The guard refuses it unless the watch started the run or will not take the PR
 overbridge status --all                    # claims, PRs, stacks; `from <branch>` marks a workspace re-bound from another claim
 overbridge release app
@@ -1500,6 +1501,75 @@ activate, arrows or Tab to move, `o` open a running app, `L` show its log, `r` r
 `1`-`9` the apps, `e` the editor, `t` `D` terminal and diff, `C` Cleanup, `y` ready/draft, `m` merge. No button takes a key of the
 shared table above, so those keys keep their meaning. It reads caches and local app records only; `overbridge top refresh` rebuilds
 the cache and the panel refreshes it every minute (`r` forces one).
+
+### Bulk GitHub reads (`overbridge gh`)
+
+Agents used to read GitHub one item at a time: a dozen `gh issue view <n> --json ...` calls, then `gh pr list --search "2818 OR ..."`, each a
+network round trip, rate-limit points and transcript space. `overbridge gh` reads any number of them in **one GraphQL call**, from the
+server's shared cache, and says how old each answer is.
+
+```nu
+overbridge gh issues 2818 2819 2820 2249 --repo o/r      # issues and PRs mixed, one request: #2818 issue CLOSED 2026-11-30 "title" [bug] url  (cached 4m)
+overbridge gh issues 7 other/repo#9 --json --fields number,title,state,closedAt
+overbridge gh pr-state 120 121                             # checks, merge:<mergeable>/<mergeStateStatus>, review decision, unresolved threads
+overbridge gh pr-state --fresh                             # no number: this workspace's PR, compared with the local HEAD, read live
+overbridge gh linked 2818                                  # the PRs that close an issue, or the issues a PR closes
+overbridge gh prs --head feat/a --head feat/b              # the PRs of several branches, one query
+overbridge gh prs --search "2818 OR 2819" --state all      # a search of PRs in the repo
+overbridge gh search "label:bug crash" --type issues       # any search, across repos with no --repo
+```
+
+Output is one line per item, or `--json` with stable field names (`--fields` picks them; `number kind repo title state url labels author
+updatedAt closedAt mergedAt body`, and for PRs `isDraft head base headSha mergeable mergeStateStatus reviewDecision checks unresolved closes`).
+Bodies are never printed unless `--body`. `--repo` is `owner/name`; with none the directory's repo, else the workspace's only one. An item
+ref may carry its own repo (`owner/name#12`): each repo is one request. A number GitHub does not have prints `not found`. With no server
+the same request runs once in the CLI, uncached.
+
+**Freshness.** What the server holds is served by default, and every line says `(live)` or `(cached <age>)`; `--fresh` reads live.
+
+| Data | Served from cache for | Why |
+| --- | --- | --- |
+| Merged PR, closed issue, closed PR | indefinitely (`immutable-ttl-seconds: 0`) | done items do not change; a reopened one shows after `--fresh` |
+| Open item meta: title, state, labels, links | 10 min, then served stale for up to an hour while one refetch runs | rarely moves, and a stale answer is worth an instant one |
+| `pr-state` of a PR with checks pending or mergeability unknown | 20 s, never stale | CI after a push, mergeability: an agent acts on it |
+| `pr-state` once checks are done and mergeability is known | 2 min | settled |
+| PR lists and searches (`prs`, `search`) | 2 min | a list is one query; what it returns also warms single reads |
+| A number GitHub does not have | 1 min | |
+
+A local HEAD that GitHub has not seen (a push) makes the PR's entry stale, so `pr-state` right after a push is read live. The agent hook
+tells the server about a write (`gh pr edit|comment|close|merge|ready|review|create`, `gh api -X POST|PATCH|PUT|DELETE`, `git push`,
+`gh stack push|submit`, `overbridge pr`): the named items are dropped, and with no number every open PR of the workspace's repos has its live
+state marked stale (its meta still serves). The claimed-PR batch the top panel already reads is seeded into the same store, so `pr-state` of a
+claimed PR often costs no call at all. Entries are capped (`max-entries`); a mutable one is evicted before an immutable one.
+
+**Rate limit.** One server, one budget: every read goes through the shared rate gate, so a limit hit by any of them pauses all of them.
+While paused, held items are served with the reason on stderr and nothing is called (`--fresh` is let through once to learn whether the limit
+is over). Each query asks for `rateLimit { cost remaining resetAt }`; below `low-remaining` points (default 300) only items not held are read
+and held ones are served until the reset. `overbridge server status` shows the calls, points, hits, stale serves and points left under `ghBulk`.
+
+**Guard nudge.** A `for`/`while`/`xargs` loop or chain of per-item `gh issue view`, `gh pr view` or `gh pr checks` in one command (also inside
+`bash -c`) is refused with the exact `overbridge gh` command. A second `gh issue view`, `pr view`, `pr list`, `issue list` or `pr checks` of the same
+kind and repo within `window-seconds` (120) in separate calls is answered **once** with that command and then let through, so a single legitimate
+call is never blocked twice. `gh` writes, `--web` and `--comments` reads are never touched, and a command another rule blocks is not recorded.
+State is `<meta>/gh-nudge/<ws>.json`. A `gh run view` has no bulk equivalent yet and is not nudged.
+
+The root `config.yml` `gh-bulk` block (root-only; `false` turns the cache and the nudge off) holds the policy, in seconds:
+
+```yaml
+gh-bulk:
+  enabled: true                  # false: overbridge gh always reads live, nothing is cached
+  meta-ttl-seconds: 600
+  meta-stale-seconds: 3600       # past the TTL, served while one refetch runs
+  state-ttl-seconds: 20          # live PR state while something moves
+  state-settled-ttl-seconds: 120
+  search-ttl-seconds: 120
+  missing-ttl-seconds: 60
+  immutable-ttl-seconds: 0       # 0: a merged PR or closed item stays until evicted
+  low-remaining: 300             # GraphQL points left below which only misses are read
+  max-entries: 5000
+  nudge: true                    # the guard's nudge off per-item gh reads
+  window-seconds: 120
+```
 
 ### The server
 

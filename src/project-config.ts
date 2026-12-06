@@ -1094,7 +1094,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env", "reclaim"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env", "reclaim", "gh-bulk"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1158,6 +1158,76 @@ export const defaultWatchConfig = (): WatchConfig => ({
   nudgeMax: DEFAULT_NUDGE_MAX,
   nudgeThaw: false,
 });
+
+/** The root `gh-bulk` block: the server's cache policy for `overbridge gh` and the guard's nudge off per-item `gh` loops. Durations are seconds. */
+export interface GhBulkConfig {
+  /** false: `overbridge gh` always reads live (one query per call, no cache) and the guard does not nudge. */
+  enabled: boolean;
+  metaTtlSeconds: number;
+  metaStaleSeconds: number;
+  stateTtlSeconds: number;
+  stateSettledTtlSeconds: number;
+  searchTtlSeconds: number;
+  missingTtlSeconds: number;
+  /** 0: a merged PR, a closed issue or PR stays cached until evicted. */
+  immutableTtlSeconds: number;
+  lowRemaining: number;
+  maxEntries: number;
+  /** The guard answers a second per-item `gh issue view`/`pr view`/`pr list` within `windowSeconds` with the bulk command (once per window), and refuses a loop of them. */
+  nudge: boolean;
+  windowSeconds: number;
+}
+
+export const defaultGhBulkConfig = (): GhBulkConfig => ({
+  enabled: true,
+  metaTtlSeconds: 600,
+  metaStaleSeconds: 3600,
+  stateTtlSeconds: 20,
+  stateSettledTtlSeconds: 120,
+  searchTtlSeconds: 120,
+  missingTtlSeconds: 60,
+  immutableTtlSeconds: 0,
+  lowRemaining: 300,
+  maxEntries: 5000,
+  nudge: true,
+  windowSeconds: 120,
+});
+
+const GH_BULK_KEYS = ["enabled", "meta-ttl-seconds", "meta-stale-seconds", "state-ttl-seconds", "state-settled-ttl-seconds", "search-ttl-seconds", "missing-ttl-seconds", "immutable-ttl-seconds", "low-remaining", "max-entries", "nudge", "window-seconds"];
+
+/** `gh-bulk`: false, or a mapping of `GH_BULK_KEYS`; unset keys take the defaults. */
+function parseGhBulk(p: Problems, raw: Json | undefined): GhBulkConfig {
+  const d = defaultGhBulkConfig();
+
+  if (raw === false) return { ...d, enabled: false, nudge: false };
+
+  if (raw === undefined || raw === null) return d;
+
+  if (!isRecord(raw)) {
+    p.add("gh-bulk", `expected false or a mapping with ${GH_BULK_KEYS.join(", ")}`);
+
+    return d;
+  }
+
+  p.unknownKeys(raw, GH_BULK_KEYS, "gh-bulk");
+
+  for (const key of ["enabled", "nudge"]) if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`gh-bulk.${key}`, "expected true or false");
+
+  return {
+    enabled: raw.enabled !== false,
+    metaTtlSeconds: p.positiveInt(raw, "meta-ttl-seconds", "gh-bulk") ?? d.metaTtlSeconds,
+    metaStaleSeconds: p.wholeInt(raw, "meta-stale-seconds", "gh-bulk") ?? d.metaStaleSeconds,
+    stateTtlSeconds: p.wholeInt(raw, "state-ttl-seconds", "gh-bulk") ?? d.stateTtlSeconds,
+    stateSettledTtlSeconds: p.wholeInt(raw, "state-settled-ttl-seconds", "gh-bulk") ?? d.stateSettledTtlSeconds,
+    searchTtlSeconds: p.wholeInt(raw, "search-ttl-seconds", "gh-bulk") ?? d.searchTtlSeconds,
+    missingTtlSeconds: p.wholeInt(raw, "missing-ttl-seconds", "gh-bulk") ?? d.missingTtlSeconds,
+    immutableTtlSeconds: p.wholeInt(raw, "immutable-ttl-seconds", "gh-bulk") ?? d.immutableTtlSeconds,
+    lowRemaining: p.wholeInt(raw, "low-remaining", "gh-bulk") ?? d.lowRemaining,
+    maxEntries: p.positiveInt(raw, "max-entries", "gh-bulk") ?? d.maxEntries,
+    nudge: raw.nudge !== false,
+    windowSeconds: p.positiveInt(raw, "window-seconds", "gh-bulk") ?? d.windowSeconds,
+  };
+}
 
 function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   const config = defaultWatchConfig();
@@ -1428,6 +1498,7 @@ export interface RootLayers {
   watch: WatchConfig;
   reviewEnv: ReviewEnvConfig;
   reclaim: ReclaimConfig;
+  ghBulk: GhBulkConfig;
 }
 
 /** `agent-gate`: false, or a mapping of `AGENT_GATE_KEYS`; unset keys take the defaults. */
@@ -1623,7 +1694,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1693,6 +1764,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   layers.watch = parseWatch(p, raw.watch);
   layers.reviewEnv = parseReviewEnv(p, raw["review-env"]);
   layers.reclaim = parseReclaim(p, raw.reclaim);
+  layers.ghBulk = parseGhBulk(p, raw["gh-bulk"]);
 
   if (raw.perf !== undefined && raw.perf !== null) {
     if (!isRecord(raw.perf)) p.add("perf", `expected a mapping with ${PERF_KEYS.join(", ")}`);

@@ -50,7 +50,7 @@ Extract: the goal, the acceptance criteria by letter (`A`, `B`), linked or block
 clarification in the comments. Unlettered criteria on an older item: letter them in order for the
 plan, and offer to write the letters back with `overbridge item edit`.
 
-Look for an open PR that already covers it: `gh pr list --search "<id>" --state open`. If one exists,
+Look for an open PR that already covers it: `overbridge gh prs --search "<id>"`. If one exists,
 stop and offer `pickup` instead of starting again.
 
 ## 3. Scope gate (STOP on SPLIT or CLARIFY)

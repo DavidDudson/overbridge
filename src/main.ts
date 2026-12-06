@@ -213,6 +213,9 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
   overbridge pr-checks [repo] [--pr n]          the PR's checks as gh pr checks --json name,state,bucket,link,
                                         from the server's shared PR read (falls back to gh with no server)
+  overbridge gh issues <n>... [--repo r]        issues and PRs together in ONE GraphQL call, from the server's shared cache (says its age;
+        [--fields a,b] [--json] [--fresh]       --fresh reads live). Also: gh pr-state [n]..., gh linked <n>..., gh prs --head b.../--search q,
+                                        gh search <query>. Use these instead of looping gh issue view / gh pr view / gh pr list
   overbridge ci wait [repo] [--pr n]            (guard: only a watch-started run, or a PR the watch skips) block until the PR's checks finish (not the ci.gates ones, which wait on a
         [--gates re] [--interval s]             person); reruns infra-looking failures up to 2x per check; prints
         [--timeout s] [--no-rerun]              {green,failed:[{name,class,logTail}],gates}; exit 0 green, 1 not, 124 timeout
@@ -816,6 +819,12 @@ async function main(argv: string[]): Promise<number> {
       const { ciCommand } = await import("./ci-cmd");
 
       return ciCommand(rest);
+    }
+
+    case "gh": {
+      const { ghMain } = await import("./gh-bulk-run");
+
+      return ghMain(rest);
     }
 
     case "pr-checks": {

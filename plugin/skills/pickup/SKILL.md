@@ -32,10 +32,13 @@ The repo comes from the URL, or from the user. A bare number, id or branch needs
 tell, ask. Use `-R <owner>/<repo>` on every `gh` call.
 
 ```sh
-gh pr view <n> -R <owner>/<repo> --json number,headRefName,baseRefName,url,title,state
-gh pr list -R <owner>/<repo> --state open --search "<id>" --json number,headRefName,baseRefName,url,title,state
-gh pr list -R <owner>/<repo> --state open --head "<branch>" --json number,headRefName,baseRefName,url,title
+overbridge gh issues <n> --repo <owner>/<repo> --json --fields number,kind,title,state,url,head,base
+overbridge gh prs --repo <owner>/<repo> --search "<id>" --json --fields number,title,state,url,head,base
+overbridge gh prs --repo <owner>/<repo> --head "<branch>" --json --fields number,title,state,url,head,base
 ```
+
+These read through overbridge's shared cache in one GraphQL call and say how old each answer is; several numbers or
+branches go in one command. Add `--fresh` when you are about to act on the answer.
 
 - Exactly one open PR: take it.
 - More than one: list them and ask which.

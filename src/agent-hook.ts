@@ -11,9 +11,9 @@ import { isJsonObject, numberField, parseJson, stringField } from "./json";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
 import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
-import { notifyRefresh } from "./server-net";
+import { call, notifyRefresh } from "./server-net";
 import { recordWatchTurn } from "./watch-turn";
-
+import { ghWrites } from "./gh-writes";
 /**
  * Claude Code hook that records what a workspace's agent is doing, for the sidebar glyphs.
  * Registered in every workspace's .claude/settings.json for several events and run on every
@@ -337,6 +337,16 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       if (event === "UserPromptSubmit") snapshotTurn(meta, ws);
     } catch {
       // best effort: without it the turn view says no turn was recorded
+    }
+
+    try {
+      // a gh write or a push changes what `overbridge gh` cached: tell the server, which drops it (the cache would age out anyway, this is quicker)
+      const command = event === "PostToolUse" && input.tool_name === "Bash" ? stringField(input.tool_input ?? {}, "command") : undefined;
+      const wrote = command === undefined ? undefined : ghWrites(command);
+
+      if (wrote && workspace) await call("POST", `/gh/invalidate?ws=${encodeURIComponent(workspace)}${wrote.numbers.length ? `&numbers=${wrote.numbers.join(",")}` : ""}`, { timeoutMs: 800 });
+    } catch {
+      // best effort: the entry ages out
     }
 
     try {

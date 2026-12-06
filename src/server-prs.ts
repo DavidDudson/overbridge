@@ -56,6 +56,17 @@ function claimedByRepo(): Map<string, Set<number>> {
   return out;
 }
 
+/** The `owner/name` of every repo workspace `ws` holds: what a write by its agent may have changed. */
+export function slugsOfWorkspace(ws: string): string[] {
+  try {
+    const repos = Object.keys(getWorkspace(readState(), ws).repos);
+
+    return [...new Set(repos.flatMap((r) => repoOf(r) ?? []))];
+  } catch {
+    return [];
+  }
+}
+
 /** Every claimed PR in `repoFullName`, read fresh from state. */
 export const claimedPrs = (repoFullName: string): number[] => [...(claimedByRepo().get(repoFullName) ?? [])];
 
