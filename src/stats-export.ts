@@ -9,6 +9,7 @@ import { GROUP_OF, Stage, STAGES } from "./progress";
 import { spanStats } from "./stage-stats";
 import { denialRows } from "./denial";
 import { latestPanels, reviewerMetrics } from "./review-metrics";
+import { enrichReview, panelsOf } from "./review-enrich";
 
 /**
  * `overbridge stats export`: the performance history as JSON lines for analysis. The format is documented in
@@ -574,8 +575,8 @@ export interface ReviewerLine {
 }
 
 /** One export line per mob-review reviewer (a persona, or `code-review`) over the window's panels, across the exported workspaces. */
-export function reviewerExportLines(workspaces: readonly { ws: string; records: readonly HistoryRecord[] }[], since = 0): ReviewerLine[] {
-  const panels = latestPanels(workspaces.flatMap(({ ws, records }) => records.flatMap((r) => (r.kind === "review" ? [{ ws, record: r }] : []))), { since });
+export function reviewerExportLines(workspaces: readonly { ws: string; records: readonly HistoryRecord[] }[], since = 0, prices?: PriceTable): ReviewerLine[] {
+  const panels = latestPanels(workspaces.flatMap(({ ws, records }) => panelsOf(ws, records, prices)), { since });
 
   return reviewerMetrics(panels).map((m) => {
     const line: ReviewerLine["reviewer"] = { name: m.name, runs: m.runs, failed: m.failed, skipped: m.skipped, skipped_rate: m.skippedRate, total_ms: m.totalMs, found: m.foundTotal, found_change_requested: m.found.changeRequested, found_nit: m.found.nit, found_future: m.found.future, kept: m.kept, useful: m.useful, hit_rate: m.hitRate };
@@ -616,9 +617,9 @@ export function buildExport(input: ExportInput): object[] {
   const lines = workspaces.flatMap((w) => [
     ...traceLines(w.ws, w.records, w.links, undefined, { prices: input.prices, idle: w.idle }),
     ...w.records.flatMap((r) => (r.kind === "check" ? [ctrfReport(w.ws, r, now, input.fullCommands, runWait(spans, r, w.ws, input.maxParallel))] : [])),
-    ...w.records.flatMap((r) => (r.kind === "review" ? [reviewLine(w.ws, r)] : [])),
+    ...w.records.flatMap((r) => (r.kind === "review" ? [reviewLine(w.ws, enrichReview(r, w.records, input.prices))] : [])),
     ...stageExportLines(w.ws, w.all ?? w.records, now, input.since, input.prices),
   ]);
 
-  return [manifest, ...lines, ...denialExportLines(workspaces, input.since), ...reviewerExportLines(workspaces, input.since)];
+  return [manifest, ...lines, ...denialExportLines(workspaces, input.since), ...reviewerExportLines(workspaces, input.since, input.prices)];
 }

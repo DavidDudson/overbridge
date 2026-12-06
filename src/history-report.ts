@@ -6,6 +6,7 @@ import { type CycleRow, cycleRow, type PrRow, prRows } from "./pr-stats";
 import type { WorkspaceLinks } from "./stats-links";
 import { type ReclaimRow, reclaimRows } from "./reclaim-stats";
 import { type DenialRow, denialRows } from "./denial";
+import { panelsOf } from "./review-enrich";
 import { latestPanels, REVIEW_CACHE_PANELS, type WsReview } from "./review-metrics";
 import { type CommandClass, type HistoryRecord, historyStore, mergeSummaries, type HistoryStore, type RepoSummary, type Summary, summarize, summarizeRepos } from "./history";
 
@@ -192,7 +193,7 @@ export function computeViews(store: HistoryStore = historyStore(), now = Date.no
       const denials = denialRows(within);
 
       const reviews = latestPanels(
-        within.flatMap(({ ws, records }) => records.flatMap((r) => (r.kind === "review" ? [{ ws, record: r }] : []))),
+        within.flatMap(({ ws }, i) => panelsOf(ws, all[i]!.records, deps.prices).filter((p) => p.record.at >= since)),
       )
         .toSorted((a, b) => b.record.at - a.record.at)
         .slice(0, REVIEW_CACHE_PANELS);

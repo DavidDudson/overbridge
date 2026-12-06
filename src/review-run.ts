@@ -14,6 +14,9 @@ import { fail, isRecord, isString, run } from "./util";
 import { worktreeTree } from "./turn-snapshot";
 import { type HistoryStore, historyStore, type ReviewRecord, type ReviewTrigger } from "./history";
 import { type ReviewFilter, statsReport, type WsReview } from "./review-metrics";
+import { PANEL_LOOKBACK_MS, panelsOf } from "./review-enrich";
+import type { PriceTable } from "./prices";
+import { rootPerf } from "./perf-deps";
 import { recordReviewFindings, recordReviewMarked } from "./progress-facts";
 import { holdFindings, keptFindings, readHeld, toggled, writeHeld } from "./review-held";
 import { dismissReview, postHeld, realGh, reviewTarget, type PostOptions } from "./review-post";
@@ -202,7 +205,7 @@ export function reviewAggregate(dir: string, own: boolean | undefined): Aggregat
 }
 
 /** Every workspace's review records at or after `since`. */
-export const reviewRecords = (store: HistoryStore, since: number): WsReview[] => store.workspaces().flatMap((ws) => store.read(ws, since).flatMap((r) => (r.kind === "review" ? [{ ws, record: r }] : [])));
+export const reviewRecords = (store: HistoryStore, since: number, prices?: PriceTable, names = store.workspaces()): WsReview[] => names.flatMap((ws) => panelsOf(ws, store.read(ws, since - PANEL_LOOKBACK_MS), prices).filter((p) => p.record.at >= since));
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -221,7 +224,7 @@ export function reviewStatsText(days: number, opts: StatsOptions = {}, now = Dat
 
   if (opts.ws) filter.ws = opts.ws;
 
-  return statsReport(reviewRecords(historyStore(), since), days, filter, opts.json === true);
+  return statsReport(reviewRecords(historyStore(), since, rootPerf().prices), days, filter, opts.json === true);
 }
 
 /** `review hold <dir>`: keep the panel's aggregated findings for the user to post, and mark the review environment ready. Posts nothing. */

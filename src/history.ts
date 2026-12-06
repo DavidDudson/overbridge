@@ -398,6 +398,10 @@ export interface ReviewRecord {
   codeReview?: boolean;
   /** How the panel was chosen: `review.personas` or the guards. */
   panel?: string;
+  /** What the panel's subagents cost, where their usage was read and priced. */
+  costUsd?: number;
+  /** Fields filled in at read time from the workspace's other records (`enrichReview`), not written by the aggregate. */
+  derived?: true;
 }
 
 /**
