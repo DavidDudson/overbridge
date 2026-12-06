@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { snapshotTurn } from "./turn-snapshot";
+import { closeTurn, snapshotTurn } from "./turn-snapshot";
 import { type AgentState, agentStatePath, clearTooling, isCheckCommand, markTooling, TOOL_NAME, CONTINUING_END_REASONS, clearSubagent, clearSubagents, markSubagent, readAgentState, recordTurn } from "./agent-state";
 import { AgentKind } from "./agent-kind";
 import { ASK_TOOL_REASON, endedOnQuestion, readTail } from "./ask-rule";
@@ -19,6 +19,7 @@ import { recordWatchTurn } from "./watch-turn";
 import { hookAdvice } from "./read-nudge";
 import { shellView } from "./shell-view";
 import { ghWrites } from "./gh-writes";
+import { recordEdit } from "./edit-patches";
 /**
  * Claude Code hook that records what a workspace's agent is doing, for the sidebar glyphs.
  * Registered in every workspace's .claude/settings.json for several events and run on every
@@ -362,8 +363,17 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
     try {
       // where the last-turn diff starts from; every prompt restarts it, since an interrupted turn fires no Stop to tell a new one apart
       if (event === "UserPromptSubmit") snapshotTurn(meta, ws);
+      // where the turn ended, so its panel diffs start to end even after a later turn
+      else if (event === "Stop" && !input.stop_hook_active) closeTurn(meta, ws);
     } catch {
       // best effort: without it the turn view says no turn was recorded
+    }
+
+    try {
+      // what each edit changed, so a diff button can show that edit alone
+      if (event === "PostToolUse" && workspace) recordEdit(meta, ws, input.tool_name, input.tool_use_id, input.tool_input, input.tool_response);
+    } catch {
+      // best effort: the button then falls back to the file in its turn
     }
 
     try {

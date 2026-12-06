@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isJsonObject, isJsonString, numberField, objectField, parseJson } from "./json";
+import { isJsonObject, isJsonString, numberField, objectField, parseJson, type JsonValue } from "./json";
 import { wsDir } from "./paths";
 
 const GIT_TIMEOUT_MS = 10_000;
@@ -66,20 +66,27 @@ export function workspaceRepos(ws: string): string[] {
   }
 }
 
-/** Record every repo's tree as the start of a turn; repos where git fails are left out, so a turn diff never guesses. */
-export function snapshotTurn(meta: string, ws: string, now = Date.now(), budgetMs = SNAPSHOT_BUDGET_MS) {
-  if (process.env[NO_SNAPSHOT_ENV]) return rmSync(turnSnapshotPath(meta, ws), { force: true });
-
-  const trees: Record<string, string> = {};
+/** Each repo's worktree tree as it is now, for the repos named (or every repo of the workspace); repos where git fails are left out. */
+function treesNow(ws: string, repos: readonly string[], budgetMs: number) {
+  const found: [string, string][] = [];
   const deadline = Date.now() + budgetMs;
 
-  for (const repo of workspaceRepos(ws)) {
+  for (const repo of repos) {
     if (Date.now() > deadline) break;
 
     const tree = worktreeTree(join(wsDir(ws), repo));
 
-    if (tree) trees[repo] = tree;
+    if (tree) found.push([repo, tree]);
   }
+
+  return Object.fromEntries(found);
+}
+
+/** Record every repo's tree as the start of a turn; repos where git fails are left out, so a turn diff never guesses. */
+export function snapshotTurn(meta: string, ws: string, now = Date.now(), budgetMs = SNAPSHOT_BUDGET_MS) {
+  if (process.env[NO_SNAPSHOT_ENV]) return rmSync(turnSnapshotPath(meta, ws), { force: true });
+
+  const trees = treesNow(ws, workspaceRepos(ws), budgetMs);
 
   const file = turnSnapshotPath(meta, ws);
 
@@ -97,6 +104,96 @@ export function snapshotTurn(meta: string, ws: string, now = Date.now(), budgetM
     rmSync(tmp, { force: true });
     throw e;
   }
+
+  writeTurnRing(meta, ws, startTurn(readTurnRing(meta, ws), now, trees));
+}
+
+/** One turn's trees: where each repo stood when the prompt began, and when the turn stopped (unset while it runs). */
+export interface RingTurn {
+  at: number;
+  start: Record<string, string>;
+  end?: Record<string, string>;
+}
+
+/** How many turns the ring keeps; an older turn's panel then says it is gone. */
+export const TURN_RING_MAX = 20;
+
+export const turnRingPath = (meta: string, ws: string) => join(meta, "turn", `${ws}.ring.json`);
+
+const TREE_RE = /^[0-9a-f]{40,64}$/;
+
+function treeMap(raw: JsonValue | undefined) {
+  if (!isJsonObject(raw)) return undefined;
+
+  const out: Record<string, string> = {};
+
+  for (const [repo, tree] of Object.entries(raw)) if (isJsonString(tree) && TREE_RE.test(tree)) out[repo] = tree;
+
+  return out;
+}
+
+/** The recorded turns, oldest first; empty when none, or when the file cannot be read. */
+export function readTurnRing(meta: string, ws: string): RingTurn[] {
+  try {
+    const raw = parseJson(readFileSync(turnRingPath(meta, ws), "utf8"));
+
+    if (!Array.isArray(raw)) return [];
+
+    return raw.flatMap((item): RingTurn[] => {
+      if (!isJsonObject(item)) return [];
+
+      const at = numberField(item, "at");
+      const start = treeMap(item.start);
+
+      if (at === undefined || !start) return [];
+
+      const end = treeMap(item.end);
+
+      return [end ? { at, start, end } : { at, start }];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** The ring after a turn began at `at`; a turn that started at the same time replaces the one before (a repeat of the same prompt), and the oldest fall off. */
+export const startTurn = (ring: readonly RingTurn[], at: number, start: Record<string, string>): RingTurn[] =>
+  [...ring.filter((t) => t.at !== at), { at, start }].slice(-TURN_RING_MAX);
+
+/** The ring with the newest turn closed at `end`; a turn already closed stays as it is. */
+export const endTurn = (ring: readonly RingTurn[], end: Record<string, string>): RingTurn[] =>
+  ring.map((t, i) => (i === ring.length - 1 && !t.end ? { ...t, end } : t));
+
+/** The turn running when `ms` happened: the newest that began at or before it; undefined when none did. */
+export const turnAt = (ring: readonly RingTurn[], ms: number): RingTurn | undefined => ring.findLast((t) => t.at <= ms);
+
+function writeTurnRing(meta: string, ws: string, ring: readonly RingTurn[]) {
+  const file = turnRingPath(meta, ws);
+  const tmp = `${file}.${process.pid}.tmp`;
+
+  mkdirSync(join(meta, "turn"), { recursive: true });
+
+  try {
+    writeFileSync(tmp, JSON.stringify(ring));
+    renameSync(tmp, file);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
+}
+
+/** The turn stopped: record each repo's tree now as the newest turn's end, so its panel diffs exactly start to end. */
+export function closeTurn(meta: string, ws: string, budgetMs = SNAPSHOT_BUDGET_MS) {
+  if (process.env[NO_SNAPSHOT_ENV]) return;
+
+  const ring = readTurnRing(meta, ws);
+  const last = ring.at(-1);
+
+  if (!last || last.end) return;
+
+  const end = treesNow(ws, Object.keys(last.start), budgetMs);
+
+  if (Object.keys(end).length) writeTurnRing(meta, ws, endTurn(ring, end));
 }
 
 export interface TurnSnapshot {

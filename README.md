@@ -1609,6 +1609,15 @@ recent ones. `v` flips the focused and full views, `s` shows a summary (totals, 
 counts, why the focused view hides a file, and the files and lines before and after), `c` relaxes the context, and `t` flips between
 the whole branch and the last turn.
 
+**Targeted panel.** A mod's diff button (`overbridge diff-panel toggle --edit <id> --path <file> [--turn-at <ms>]` for one edit, `--turn-at <ms>` for one
+turn's change set) opens a panel in the tab's diff column in place of whatever it shows, even the branch scope's `less` (the column is respawned into
+`diff-pane`, which runs the viewer while a panel is open). An edit's panel shows only that call's hunk: the hook keeps each Edit, Write or MultiEdit's
+patch in `<meta>/diff-panel/<ws>.edits.jsonl` (the newest ~1 MB), and a file a shell command wrote, which has no patch, shows its change in the turn the
+button was on. A turn's panel diffs the tree recorded when its prompt was submitted against the tree recorded when it stopped
+(`<meta>/turn/<ws>.ring.json`, the last 20 turns, so an older turn's button still shows that turn), not the worktree now. Esc or `q`, the same button
+again, `overbridge diff-panel close`, or 30 seconds with no key closes it; the view it covered comes back as it was (the panel never writes the diff view
+or diff-focus files), and edits the agent made meanwhile do not move the screen until it closes. The panel's state is `<meta>/diff-panel/<ws>.json`.
+
 `overbridge diff` prints once, with no pager, and is focused by default: the changes since the default branch without their noise, as a
 mini diff with a `⋯ imports +zod −lodash` marker where a block was hidden, a summary of everything hidden and how many of the files
 still need a read (`12 of 47 files`). `--full` renders everything inline with [difftastic](https://difftastic.wilfred.me.uk) (`difft`;
