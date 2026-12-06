@@ -406,7 +406,8 @@ export function toArgv(s: ToolSpec, args: JsonObject): { argv: string[] } | { wh
 const HINTS: readonly { tool: string; match: RegExp; hint: string }[] = [
   { tool: "gh_issues", match: /unknown field/, hint: "Fields are listed above. Comments are not a field: item_brief returns an item's newest comments." },
   { tool: "gh_issues", match: /repo/, hint: 'Pass repo as owner/name, for example {"numbers":[12],"repo":"acme/app"}; the orchestrator root has no default repo.' },
-  { tool: "config_get", match: /is not set/, hint: "The key is not set for this repo, which is an answer, not a failure; config_show lists every resolved key." },
+  { tool: "start", match: /already exists on origin/, hint: 'The branch is already pushed: pull it with mcp__overbridge__checkout {"repo":"app","ref":"#12"} (a PR number or branch) instead of starting it again.' },
+  { tool: "start", match: /is claimed by workspace/, hint: "Another workspace holds that branch or item, so do not retry: mcp__overbridge__status {\"all\":true} shows which, and the user decides who takes it." },
   { tool: "phase", match: /usage/, hint: 'Pass phase (plan, implement or mob-review) or clear=true, for example {"phase":"implement"}.' },
 ];
 
@@ -421,6 +422,11 @@ export function failureText(s: ToolSpec, text: string): string {
 
 /** Calls that fail for a reason that is an answer: the text to return as a success. */
 export function softFailure(s: ToolSpec, text: string): string | undefined {
+  if (s.tool === "config_get" && /is not set/.test(text)) return text + " (an unset key is an answer, not a failure: treat it as absent; config_show lists every resolved key)";
+
+  // a stopped merge is a result the JSON states, not a failed call
+  if (s.tool === "sync_main" && /^\s*\{"status":\s*"conflict"/.test(text)) return text;
+
   if (s.tool === "whoami" && /not inside a workspace/.test(text)) return "none: this session is not inside a workspace (it is the orchestrator root). status with all=true lists every workspace.";
 
   return undefined;

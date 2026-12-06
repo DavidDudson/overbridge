@@ -200,8 +200,16 @@ describe("toArgv", () => {
     expect(failureText(spec("phase"), "overbridge: usage: overbridge phase <plan|implement|mob-review>")).toContain('{"phase":"implement"}');
     expect(failureText(spec("gh_issues"), "overbridge: unknown field 'comments'; fields: number")).toContain("item_brief");
     expect(failureText(spec("sync_main"), '{"status":"conflict","files":["a"]}')).toBe('{"status":"conflict","files":["a"]}');
-    expect(failureText(spec("config_get"), "overbridge: commands.lint is not set")).toContain("config_show");
+    expect(failureText(spec("start"), "overbridge: 12-x already exists on origin; pull it")).toContain("mcp__overbridge__checkout");
+    expect(failureText(spec("start"), "overbridge: a <- b is claimed by workspace ws2")).toContain("do not retry");
     expect(failureText(spec("status"), "overbridge: boom")).toBe("overbridge: boom");
+  });
+
+  test("an unset config key and a merge conflict are answers, not failures", () => {
+    expect(softFailure(spec("config_get"), "overbridge: commands.lint is not set")).toContain("commands.lint is not set (an unset key is an answer");
+    expect(softFailure(spec("sync_main"), '{"status":"conflict","files":["a"]}')).toBe('{"status":"conflict","files":["a"]}');
+    expect(softFailure(spec("sync_main"), "overbridge: boom")).toBeUndefined();
+    expect(softFailure(spec("config_get"), "overbridge: boom")).toBeUndefined();
   });
 
   test("whoami outside a workspace is an answer, not a failure", () => {
