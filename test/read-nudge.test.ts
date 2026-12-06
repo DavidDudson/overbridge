@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileRead, hookAdvice, pathsInOutput, readAdviceFor, readNudge, readNudgeStore, type ReadDeps, type ReadState } from "../src/read-nudge";
+import { fileRead, hookAdvice, pathsInOutput, readAdviceFor, readNudge, readNudgeStore, segments, type ReadDeps, type ReadState } from "../src/read-nudge";
 import { shellView } from "../src/shell-view";
 
 const advise = (cmd: string, prior: string[] = []) => readNudge(shellView(cmd), prior);
@@ -94,6 +94,31 @@ describe("rg then sed -n on the same file", () => {
   });
 });
 
+describe("separators and directories", () => {
+  test("a separator inside quotes does not split a command", () => {
+    expect(segments("cat a.txt | sed 's/x/; cat b.ts; /'")).toEqual(["cat a.txt | sed 's/x/; cat b.ts; /'"]);
+    expect(segments("sed -n '1p;5p' a.ts && cat b.ts")).toEqual(["sed -n '1p;5p' a.ts", "cat b.ts"]);
+  });
+
+  test("a quoted separator in a pipeline gives no advice", () => {
+    expect(advise("cat a.txt | sed 's/x/; cat b.ts; /'")).toBeUndefined();
+  });
+
+  test("a multi-line sed script with semicolons is still a plain read", () => {
+    expect(advise("sed -n '1p;5p' a.ts")).toContain("only reads");
+  });
+
+  test("the same relative path in another directory is another file", () => {
+    expect(advise("cd repo-a && rg -n foo src/a.ts; cd ../repo-b && sed -n '10,20p' src/a.ts")).toContain("only reads");
+    expect(advise("cd repo-a && rg -n foo src/a.ts; sed -n '10,20p' src/a.ts")).toContain("rg -n -C");
+  });
+
+  test("a search in a directory is remembered with that directory", () => {
+    expect(advise("sed -n '10,20p' src/a.ts", ["repo-a/src/a.ts"])).toContain("only reads");
+    expect(advise("cd repo-a && sed -n '10,20p' src/a.ts", ["repo-a/src/a.ts"])).toContain("rg -n -C");
+  });
+});
+
 describe("the hook's decision", () => {
   const make = () => {
     let state: ReadState | undefined;
@@ -110,6 +135,20 @@ describe("the hook's decision", () => {
 
     expect(run("rg -n foo src", "src/a.ts:12:foo\nsrc/b.ts:3:foo", deps)).toBeUndefined();
     expect(run("sed -n '1,30p' src/b.ts", "", deps)).toContain("rg -n -C");
+  });
+
+  test("a search with no file operand is remembered from its output", () => {
+    const { deps } = make();
+
+    expect(run("rg -n foo", "src/a.ts:12:foo", deps)).toBeUndefined();
+    expect(run("sed -n '1,30p' src/a.ts", "", deps)).toContain("rg -n -C");
+  });
+
+  test("output paths count for a read later in the same command, not an earlier one", () => {
+    const { deps } = make();
+
+    expect(run("rg -n foo src && sed -n '10,20p' src/a.ts", "src/a.ts:12:foo", deps)).toContain("rg -n -C");
+    expect(run("sed -n '10,20p' src/b.ts && rg -n foo src", "src/b.ts:3:foo", make().deps)).toContain("only reads");
   });
 
   test("a search ages out", () => {

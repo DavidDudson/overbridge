@@ -1,5 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, posix } from "node:path";
+import { cdTarget } from "./shell-view";
 
 /**
  * After-the-call advice for a Bash command that only reads part of a named file: Read with offset and limit, or `rg -C` after a
@@ -36,7 +37,6 @@ export interface Search {
   files: string[];
 }
 
-const SPLIT = /\s*(?:&&|\|\||;|\n)\s*/;
 const REDIRECT = /[<>&]/;
 const word = (w: string) => w.replace(/^(["'])(.*)\1$/, "$2");
 const isFile = (w: string) => w !== "" && w !== "-" && !w.startsWith("-") && !SHELL_SYNTAX.test(w);
@@ -147,7 +147,7 @@ export function fileRead(segment: string): FileRead | undefined {
   }
 }
 
-/** The files a `rg` or `grep` segment searches, when it names any (the first non-flag word is the pattern). */
+/** The files a `rg` or `grep` segment names (the first non-flag word is the pattern); none for a search of the working directory. */
 export function searchOf(segment: string): Search | undefined {
   if (REDIRECT.test(segment)) return undefined;
   const [cmd, ...args] = tokens(segment.split("|")[0]!);
@@ -169,7 +169,7 @@ export function searchOf(segment: string): Search | undefined {
 
   const files = positional.slice(patternGiven ? 0 : 1).filter(isFile);
 
-  return files.length ? { files } : undefined;
+  return { files };
 }
 
 /** The files a search's output named, from `path:line:text` lines. */
@@ -187,7 +187,6 @@ export function pathsInOutput(stdout: string): string[] {
   return [...out];
 }
 
-const same = (a: string, b: string) => a.replace(/^\.\//, "") === b.replace(/^\.\//, "");
 
 /** The Read call that replaces `r`. */
 function readAdvice(r: FileRead): string {
@@ -212,15 +211,73 @@ const RG_WHY = "rg -C returns the match with its surroundings in one call";
 /** The `rg -C` radius that covers a `sed -n` range: half the range each side. */
 const contextAround = (lines?: number): number => (lines === undefined ? DEFAULT_CONTEXT : Math.max(1, Math.ceil((lines - 1) / 2)));
 
-/** Advice for one Bash command, or undefined. `prior` are the files recent searches named; `searched` is filled with this command's. */
-export function readNudge(view: string, prior: readonly string[], searched: Set<string> = new Set()): string | undefined {
-  const advice: string[] = [];
+/** `cmd` cut at the separators (`&&`, `||`, `;`, newline) that sit outside quotes; a single `|` stays, so a pipeline is one segment. */
+export function segments(cmd: string): string[] {
+  const out: string[] = [];
+  let quote = "";
+  let cur = "";
 
-  for (const segment of view.split(SPLIT)) {
+  for (let i = 0; i < cmd.length; i++) {
+    const ch = cmd[i]!;
+
+    if (quote) {
+      if (ch === "\\" && quote === '"') cur += ch + (cmd[++i] ?? "");
+      else {
+        if (ch === quote) quote = "";
+        cur += ch;
+      }
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      cur += ch;
+    } else if (ch === ";" || ch === "\n" || (ch === "&" && cmd[i + 1] === "&") || (ch === "|" && cmd[i + 1] === "|")) {
+      out.push(cur);
+      cur = "";
+
+      if (ch === "&" || ch === "|") i++;
+    } else cur += ch;
+  }
+
+  out.push(cur);
+
+  return out.flatMap((s) => (s.trim() ? [s.trim()] : []));
+}
+
+/** `file` as the command's directory `dir` sees it, so the same text in two directories is two files. */
+const placed = (dir: string, file: string): string => posix.normalize(file.startsWith("/") ? file : posix.join(dir || ".", file));
+
+/** What one command did: the advice for its plain reads, and whether (and where) it searched. */
+export interface Scan {
+  advice?: string;
+  /** Files this command's searches named or printed, placed in the directory each ran in. */
+  searched: Set<string>;
+  ran: boolean;
+}
+
+/**
+ * Scan one Bash command (`view` as `shellView` reads it). `prior` are the files recent searches covered; `output` the paths the
+ * command's output printed, which count for any read after its first search.
+ */
+export function scan(view: string, prior: readonly string[], output: readonly string[] = []): Scan {
+  const advice: string[] = [];
+  const searched = new Set<string>();
+  let ran = false;
+  let dir = "";
+
+  for (const segment of segments(view)) {
+    const cd = cdTarget(segment);
+
+    if (cd !== undefined) {
+      dir = placed(dir, cd);
+
+      continue;
+    }
+
     const search = searchOf(segment);
 
     if (search) {
-      for (const f of search.files) searched.add(f);
+      ran = true;
+
+      for (const f of [...search.files, ...output]) searched.add(placed(dir, f));
 
       continue;
     }
@@ -228,16 +285,23 @@ export function readNudge(view: string, prior: readonly string[], searched: Set<
     const read = fileRead(segment);
 
     if (!read) continue;
-    const hit = read.kind === ReadKind.SedPrint ? read.files.find((f) => [...prior, ...searched].some((p) => same(p, f))) : undefined;
+    const hit = read.kind === ReadKind.SedPrint ? read.files.find((f) => [...prior, ...searched].includes(placed(dir, f))) : undefined;
 
     if (hit) {
-      const around = contextAround(read.lines);
-
-      advice.push("`sed -n` on `" + hit + "` right after a search of it: add context to the search instead, `rg -n -C " + around + " <pattern> " + hit + "` (or -A/-B) (" + RG_WHY + ")");
+      advice.push("`sed -n` on `" + hit + "` right after a search of it: add context to the search instead, `rg -n -C " + contextAround(read.lines) + " <pattern> " + hit + "` (or -A/-B) (" + RG_WHY + ")");
     } else advice.push("`" + read.kind + "` only reads " + (read.files.length > 1 ? "files" : "a file") + ": " + readAdvice(read) + " (" + READ_WHY + "). Advice only; the command ran");
   }
 
-  return advice.length ? advice.join(". ") : undefined;
+  const result: Scan = { searched, ran };
+
+  if (advice.length) result.advice = advice.join(". ");
+
+  return result;
+}
+
+/** Advice for one Bash command, or undefined. */
+export function readNudge(view: string, prior: readonly string[], output: readonly string[] = []): string | undefined {
+  return scan(view, prior, output).advice;
 }
 
 /** What the hook remembers of a workspace's recent searches. */
@@ -260,15 +324,11 @@ export function readAdviceFor(view: string, stdout: string, d: ReadDeps): string
   const now = d.now();
   const state = d.load() ?? { searches: [] };
   const live = state.searches.filter((s) => now - s.at <= d.windowMs);
-  const searched = new Set<string>();
-  const advice = readNudge(view, live.flatMap((s) => s.files), searched);
+  const { advice, searched, ran } = scan(view, live.flatMap((s) => s.files), pathsInOutput(stdout));
 
-  if (searched.size > 0) {
-    for (const f of pathsInOutput(stdout)) searched.add(f);
-    live.push({ at: now, files: [...searched].slice(0, 40) });
-  }
+  if (ran) live.push({ at: now, files: [...searched].slice(0, 40) });
 
-  if (searched.size > 0 || live.length !== state.searches.length) d.save({ searches: live.slice(-20) });
+  if (ran || live.length !== state.searches.length) d.save({ searches: live.slice(-20) });
 
   return advice;
 }
