@@ -36,7 +36,7 @@ function providerForRepo(spec: RepoSpec): Provider {
 type TabPrompt = { prompt?: string; defaultPrompt?: string };
 
 /** A new workspace's tab prompts, and the agent it runs when `--agent` or an `agent-rules` entry named one. */
-type NewTab = TabPrompt & { agent?: AgentKind };
+type NewTab = TabPrompt & { agent?: AgentKind; zeroComments?: boolean };
 
 /** The work item a new workspace is for, which `agent-rules` match against. */
 type ItemRef = { provider: Provider; id: string };
@@ -68,7 +68,7 @@ export function showTab(ws: string, prompts: TabPrompt = {}, mux: Mux = defaultM
 }
 
 /** What `start` may inject: the provider, the multiplexer, the plugin check, `--here` and `--agent`. */
-type StartDeps = { provider?: Provider; mux?: Mux; plugins?: () => PluginProblems; here?: boolean; agent?: AgentKind };
+type StartDeps = { provider?: Provider; mux?: Mux; plugins?: () => PluginProblems; here?: boolean; agent?: AgentKind; zeroComments?: boolean };
 
 /**
  * `overbridge start <repo> <id>`: the work item gets its own workspace, named by its provider
@@ -111,7 +111,7 @@ export function start(repo: string, id: string, prompt?: string, deps: StartDeps
     return console.log(holder);
   }
 
-  openWorkspace(name, repo, branch, { ...prompts, agent: newAgent(name, deps.plugins, deps.agent, { provider, id }) }, deps.mux);
+  openWorkspace(name, repo, branch, { ...prompts, agent: newAgent(name, deps.plugins, deps.agent, { provider, id }), zeroComments: deps.zeroComments }, deps.mux);
 }
 
 /**
@@ -180,14 +180,14 @@ function workspaceOf(s: State, repo: string, branch: string, provider: Provider)
  * spike. The workspace is named `slug` and holds `repo` on a new claimed `task/<slug>` branch; its agent starts
  * with `prompt`, since there is no item to read.
  */
-export function startTask(repo: string, slug: string, prompt: string, deps: { mux?: Mux; plugins?: () => PluginProblems; agent?: AgentKind } = {}) {
+export function startTask(repo: string, slug: string, prompt: string, deps: { mux?: Mux; plugins?: () => PluginProblems; agent?: AgentKind; zeroComments?: boolean } = {}) {
   if (!NAME_RE.test(slug)) fail(`invalid task name '${slug}': use letters, digits, '.', '_' and '-'`);
 
   if (!prompt.trim()) fail("a task needs --prompt: say what the workspace's Claude should do");
   requirePlugins(deps.plugins, agentFor(slug, deps.agent));
   const spec = getRepo(repo);
   git.fetch(spec);
-  openWorkspace(slug, repo, `${TASK_BRANCH_PREFIX}${slug}`, { prompt, agent: deps.agent }, deps.mux);
+  openWorkspace(slug, repo, `${TASK_BRANCH_PREFIX}${slug}`, { prompt, agent: deps.agent, zeroComments: deps.zeroComments }, deps.mux);
 }
 
 /** Plugin problems plus any required skill (gh-stack) the new tab's Claude would lack. */
@@ -213,7 +213,7 @@ const hasRef = (repo: string, ref: string) => run(["git", "-C", barePath(repo), 
 export function startStack(
   repo: string,
   ids: string[],
-  opts: { name?: string; prompt?: string; agent?: AgentKind } = {},
+  opts: { name?: string; prompt?: string; agent?: AgentKind; zeroComments?: boolean } = {},
   deps: { provider?: Provider; mux?: Mux; plugins?: () => PluginProblems; ghStack?: () => boolean } = {},
 ) {
   if (ids.length < 2) fail("a stack needs at least two items; use `overbridge start <repo> <id>` for one");
@@ -244,7 +244,7 @@ export function startStack(
   const item: ItemRef = { provider, id: ids[0]! };
 
   if (readState().workspaces[name]) {
-    return openWorkspace(name, repo, branches[0]!, { prompt: opts.prompt, agent: newAgent(name, deps.plugins, opts.agent, item) }, deps.mux);
+    return openWorkspace(name, repo, branches[0]!, { prompt: opts.prompt, agent: newAgent(name, deps.plugins, opts.agent, item), zeroComments: opts.zeroComments }, deps.mux);
   }
 
   // layers must be new: a branch already on origin belongs to checking out its existing PR or stack
@@ -265,7 +265,7 @@ export function startStack(
     name,
     repo,
     branches[0]!,
-    { prompt: opts.prompt, defaultPrompt: `/loop-item ${ids[0]}. ${brief}`, agent },
+    { prompt: opts.prompt, defaultPrompt: `/loop-item ${ids[0]}. ${brief}`, agent, zeroComments: opts.zeroComments },
     deps.mux,
     (wt) => {
       try {
@@ -370,12 +370,15 @@ function openWorkspace(name: string, repo: string, branch: string, prompts: NewT
     log(`${name} already exists`);
 
     if (prompts.agent && prompts.agent !== agentOf(existing)) log(`${name} runs ${agentOf(existing)}; --agent ${prompts.agent} applies only to a new workspace`);
+
+    if (prompts.zeroComments !== undefined && existing.zeroComments !== undefined && prompts.zeroComments !== existing.zeroComments) log(`--${prompts.zeroComments ? "" : "no-"}zero-comments applies only to a new workspace`);
+
     showTab(name, prompts, mux);
 
     return console.log(name);
   }
 
-  createWorkspace(name, [repo], prompts.agent);
+  createWorkspace(name, [repo], prompts.agent, prompts.zeroComments);
 
   try {
     checkout([repo, branch], name);

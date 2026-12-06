@@ -27,6 +27,7 @@ function deps(over: { git?: Record<string, string>; gh?: Record<string, RunResul
     itemTitle: () => "Do the thing",
     itemLink: (id) => `https://example.test/${id}`,
     reviewShipPr: true,
+    zeroComments: false,
     watch: true,
     singleClaim: true,
     viewer: () => "me",
@@ -47,6 +48,13 @@ describe("prepareShip watch", () => {
     expect(prepareShip(deps({ d: { stackOf: () => ["feat/11-base", "feat/12-x"] } })).watch).toBe(false);
     expect(prepareShip(deps({ d: { singleClaim: false } })).watch).toBe(false);
     expect(prepareShip(deps({ d: { watch: false } })).watch).toBe(false);
+  });
+});
+
+describe("prepareShip zeroComments", () => {
+  test("reports the mode the caller resolved", () => {
+    expect(prepareShip(deps()).zeroComments).toBe(false);
+    expect(prepareShip(deps({ d: { zeroComments: true } })).zeroComments).toBe(true);
   });
 });
 
@@ -73,6 +81,7 @@ describe("prepareShip", () => {
       dirty: false,
       pr: null,
       reviewShipPr: true,
+      zeroComments: false,
       watch: true,
       errors: [],
     });

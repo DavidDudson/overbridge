@@ -193,7 +193,7 @@ describe("toArgv", () => {
     const groups: readonly string[] = HISTORY_BY;
 
     expect([...fields].sort()).toEqual([...ALL_FIELDS].sort());
-    expect([...groups].sort()).toEqual(["repo", "commands", "total", "prs", "skills", "queue", "denials", "reviews", ...CALL_VIEWS].sort());
+    expect([...groups].sort()).toEqual(["repo", "commands", "total", "prs", "skills", "queue", "denials", "reviews", "calls", ...CALL_VIEWS].sort());
   });
 
   test("a failing usage gets a working call; JSON output and plain failures are left alone", () => {

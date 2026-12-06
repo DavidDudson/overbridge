@@ -270,11 +270,11 @@ export function renderDenials(list: readonly DenialRow[], selected: number, offs
 }
 
 /** The commands view as screen rows; the selected row's whole command (check runs only) and queue wait show below. */
-export function renderCommands(list: readonly CommandRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, source: CommandSource, sort: CommandSort, message = ""): string[] {
+export function renderCommands(list: readonly CommandRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, source: CommandSource, sort: CommandSort, message = "", filter: { note: string; total: number } = { note: "", total: list.length }): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - VIEW_CHROME);
   const header = `${"command".padEnd(28)} ${"from".padEnd(5)} ${"kind".padEnd(9)} ${"runs".padStart(5)} ${"total".padStart(8)} ${"mean".padStart(8)} ${"worst".padStart(8)} ${"fail".padStart(4)}`;
-  const rows: string[] = [boxTop(`Commands · ${windowLabel} · ${source} · by ${sort}`, width), boxRow(dim(fit(header, inner)))];
+  const rows: string[] = [boxTop(`Commands · ${windowLabel} · ${source} · by ${sort}${filter.note ? ` · ${filter.note} · ${list.length} of ${filter.total}` : ""}`, width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, c] of visible.entries()) {
@@ -283,14 +283,14 @@ export function renderCommands(list: readonly CommandRow[], selected: number, of
     rows.push(boxRow(offset + i === selected ? inverse(text) : text));
   }
 
-  for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit("no commands yet: they fill as Claude runs Bash and `overbridge check` runs", inner)) : fit("", inner)));
+  for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit(filter.note ? `no commands match ${filter.note}` : "no commands yet: they fill as Claude runs Bash and `overbridge check` runs", inner)) : fit("", inner)));
   const c = list[selected];
   const total = list.reduce((n, r) => n + r.ms, 0);
 
   rows.push(boxRow(fit(c ? `what    ${c.source === "bash" ? "Claude Bash call" : "overbridge check run"}, kind ${c.cls}, ${percent(c.ms, total)}% of the listed time${c.queuedMs > 0 ? `, queued ${duration(c.queuedMs)}` : ""}` : "", inner)));
   rows.push(boxRow(fit(c ? (c.fulls.length ? `full    ${c.fulls.join("   ")}` : c.source === "bash" ? "full    not kept: Bash history stores only the leading words" : "") : "", inner)));
   rows.push(boxRow(fit(c && c.failed > 0 ? colorize(`failed  ${c.failed} of ${c.count} runs`, "red") : "", inner)));
-  rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfCommands, { [Action.Source]: "from", [Action.Sort]: "order", [Action.Refresh]: "reload" })}   w window`, inner))));
+  rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfCommands, { [Action.Source]: "from", [Action.Sort]: "order", [Action.Refresh]: "reload" })}   t threshold   w window`, inner))));
   rows.push(boxBottom(width, `${list.length} command${list.length === 1 ? "" : "s"}`));
 
   return rows;

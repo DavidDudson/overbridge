@@ -78,6 +78,8 @@ export type WorkspaceState = {
   agent?: AgentKind;
   /** Set by `overbridge relaunch`: env and args the agent starts with, over the root config's `agent-launch`. */
   launch?: AgentLaunch;
+  /** Set by `overbridge start --zero-comments` (true) or `--no-zero-comments` (false): over the repo's `agent.zero-comments`. Unset follows the repo. */
+  zeroComments?: boolean;
 };
 
 /** What a watched PR's triggers last fired for, so each fires once: the PR head commit for CI and conflicts. */
