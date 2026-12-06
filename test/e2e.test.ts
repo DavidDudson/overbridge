@@ -721,6 +721,12 @@ describe("check queue", () => {
     }
   }, CHECK_TEST_MS);
 
+  test("check --changed takes no command and no --graph-build", () => {
+    config();
+    expect(check(["app", "--changed", "--", "echo", "x"]).code).not.toBe(0);
+    expect(check(["app", "--changed", "--graph-build", "build"]).code).not.toBe(0);
+  }, CHECK_TEST_MS);
+
   test("a check that reads another ref is not skipped on an unchanged tree", () => {
     config();
     const log = join(tmp, "tree-ref.log");

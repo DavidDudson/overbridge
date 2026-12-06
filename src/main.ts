@@ -168,6 +168,10 @@ Workspaces
                                         run a heavy command (lint, typecheck, test, build) in the repo's
                                         dev shell, queued across workspaces, several at once while the load allows;
                                         killed on timeout or when it stops using CPU (check-queue in overbridge.yml)
+  overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]
+                                        run lint, typecheck and test for what the branch changed (one nx run-many,
+                                        else each repo command as its own check), every target to the end, then one
+                                        summary: result table, failures by file, the command that reruns only what failed
   overbridge rm <name> [--force]              remove a workspace and its worktrees (the top panel's
                                         Cleanup button does this once the PR is open and nothing is unpushed);
                                         also removes an orphan: a workspace folder that status does not list
@@ -1088,7 +1092,7 @@ async function main(argv: string[]): Promise<number> {
     case "check": {
       // everything after `--` belongs to the child: never parse its flags
       const cut = rest.indexOf("--");
-      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]";
+      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]";
 
       const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), {
         ...ws,
@@ -1099,16 +1103,27 @@ async function main(argv: string[]): Promise<number> {
         only: { type: "boolean" },
         affected: { type: "boolean" },
         base: { type: "string" },
+        changed: { type: "boolean" },
+        targets: { type: "string" },
       });
 
       const graphTarget = values["graph-build"];
+      const changed = !!values.changed;
 
-      if (positionals.length > 1 || (graphTarget === undefined && (cut < 0 || cut === rest.length - 1)) || (graphTarget !== undefined && cut >= 0)) throw new OverbridgeError(usage);
+      if (changed && (cut >= 0 || graphTarget !== undefined)) throw new OverbridgeError(`--changed takes no command and cannot combine with --graph-build\n${usage}`);
+
+      if (positionals.length > 1 || (!changed && graphTarget === undefined && (cut < 0 || cut === rest.length - 1)) || (graphTarget !== undefined && cut >= 0)) throw new OverbridgeError(usage);
       const timeout = values["timeout-seconds"];
       const timeoutSeconds = timeout === undefined ? undefined : Number(timeout);
 
       if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1))
         throw new OverbridgeError(`--timeout-seconds expects a whole number of seconds above 0 (got '${timeout}')\n${usage}`);
+
+      if (changed) {
+        const targets = values.targets?.split(",").map((s) => s.trim()).filter(Boolean);
+
+        return cmd.checkChangedCmd(positionals[0], { base: values.base, targets: targets?.length ? targets : undefined }, values.ws, timeoutSeconds);
+      }
 
       if (graphTarget !== undefined) {
         const projects = values.projects?.split(",").map((s) => s.trim()).filter(Boolean);
