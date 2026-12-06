@@ -221,4 +221,3 @@ describe("badge", () => {
     expect(requestsBadgeOf({ count: 0, tainted: 0 }).count).toBe(0);
   });
 });
-

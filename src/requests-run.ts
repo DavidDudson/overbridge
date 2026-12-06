@@ -12,6 +12,8 @@ import { Decision } from "./request-store";
 export const REQUESTS_REFRESH_MS = 1_000;
 
 /** Carry out a confirmed decision and say how it went in one line. */
+const READ_FAILED = "could not read requests";
+
 export async function decide(action: RequestAction, deps?: RunDeps): Promise<string> {
   try {
     return await carryOut(action, deps ?? runDeps(defaultDeps()));
@@ -24,7 +26,7 @@ async function carryOut(action: RequestAction, deps: RunDeps): Promise<string> {
   if (action.kind === "deny") {
     const out = deny(action.id, action.digest, deps);
 
-    return out.ok ? "denied: the agent is told, and the same command is blocked for an hour" : `not denied: ${out.reason}`;
+    return out.ok ? "denied: the agent is told and the same command is blocked for an hour (a sudo request is only cleared)" : `not denied: ${out.reason}`;
   }
 
   const out = await approve(action.id, action.scope === "workspace" ? Decision.Workspace : Decision.Once, action.digest, deps);
@@ -49,9 +51,10 @@ export async function requestsPane(): Promise<void> {
 
   const refresh = () => {
     try {
-      model = reload(model, listRequests(metaDir()), Date.now());
+      const stale = model.notice.startsWith(READ_FAILED);
+      model = reload(stale ? { ...model, notice: "" } : model, listRequests(metaDir()), Date.now());
     } catch (e) {
-      model = { ...model, notice: `could not read requests: ${e instanceof Error ? e.message : String(e)}` };
+      model = { ...model, notice: `${READ_FAILED}: ${e instanceof Error ? e.message : String(e)}` };
     }
 
     draw();

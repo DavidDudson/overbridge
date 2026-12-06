@@ -1,6 +1,6 @@
 // The @requests inbox: what agents have asked the user to run, drawn by overbridge from the stored request and never by a model.
 // Pure: the pane (requests-run.ts) feeds it the records and the keys, and carries out the action a key asks for.
-import { Action, Keyset, legendOf } from "./keys";
+import { Action, Keyset, legendOf, resolve } from "./keys";
 import { ageText, describeRequest, escapeArg, shortId } from "./request-view";
 import { effectiveStatus, type RequestRecord, Status } from "./request-store";
 import { bold, boxBottom, boxDivider, boxRow, boxTop, cell, colorize, dim, fit, inverse, textWidth } from "./term";
@@ -96,22 +96,20 @@ export function stepRequests(model: RequestsModel, key: string): Step {
     return { model: { ...model, notice: "", pending: { action, prompt: confirmPrompt(sel, scope) } } };
   };
 
-  switch (key) {
-    case "j":
-    case "down":
+  if (key === "w") return arm("workspace");
+
+  switch (resolve(KEYSET, key)) {
+    case Action.Down:
       return { model: { ...model, selected: Math.max(0, Math.min(model.rows.length - 1, model.selected + 1)), notice: "" } };
-    case "k":
-    case "up":
+    case Action.Up:
       return { model: { ...model, selected: Math.max(0, model.selected - 1), notice: "" } };
-    case "g":
+    case Action.Top:
       return { model: { ...model, selected: 0, notice: "" } };
-    case "G":
+    case Action.Bottom:
       return { model: { ...model, selected: Math.max(0, model.rows.length - 1), notice: "" } };
-    case "A":
+    case Action.Approve:
       return arm("once");
-    case "w":
-      return arm("workspace");
-    case "d":
+    case Action.Delete:
       return arm("deny");
     default:
       return { model };
