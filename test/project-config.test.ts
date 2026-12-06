@@ -94,7 +94,7 @@ review:
 `);
 
     expect(c.commands).toEqual({ test: "pnpm test", format: "pnpm format" });
-    expect(c.review).toEqual({ personas: ["security", "naming"], exclude: ["pr-size"], localDir: ".review", shipPr: true });
+    expect(c.review).toEqual({ personas: ["security", "naming"], exclude: ["pr-size"], localDir: ".review", shipPr: true, maxParallel: 0, record: true });
   });
 
   test("review.ship-pr defaults on, can be turned off, and must be a boolean", () => {
@@ -124,7 +124,14 @@ review:
   });
 
   test("review defaults: auto-select personas, no excludes, standard local dir", () => {
-    expect(parseConfig("review: {}").review).toEqual({ exclude: [], localDir: ".overbridge/personas", shipPr: true });
+    expect(parseConfig("review: {}").review).toEqual({ exclude: [], localDir: ".overbridge/personas", shipPr: true, maxParallel: 0, record: true });
+  });
+
+  test("review.max-parallel and review.record parse and validate", () => {
+    const c = parseConfig("review:\n  max-parallel: 3\n  record: false\n").review;
+    expect([c.maxParallel, c.record]).toEqual([3, false]);
+    expect(() => parseConfig("review:\n  max-parallel: 0\n")).toThrow("review.max-parallel");
+    expect(() => parseConfig("review:\n  record: maybe\n")).toThrow("review.record: expected true or false");
   });
 
   test("validates commands and review", () => {

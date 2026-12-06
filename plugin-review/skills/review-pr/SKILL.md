@@ -92,7 +92,7 @@ No hard reset, no merge: mob-review diffs against `origin/main` (or the stack ba
 
 ## Phase 3: Run the panel
 
-Invoke the **`mob-review`** skill against the checked-out branch. It computes the diff vs `origin/main` (or the base branch of a stacked PR), selects the panel from `review.personas`/`review.exclude` in the repo's `overbridge.yml` (or by diff-signal guards when unset), spawns the in-scope reviewers in parallel, aggregates, and reports once via `ReportFindings` plus the coverage table.
+Invoke the **`mob-review`** skill against the checked-out branch, telling it the trigger is `review-pr` (its plan step passes `--trigger review-pr`). It computes the diff vs `origin/main` (or the base branch of a stacked PR), selects the panel from `review.personas`/`review.exclude` in the repo's `overbridge.yml` (or by diff-signal guards when unset), spawns the in-scope reviewers in parallel, aggregates, and reports once via `ReportFindings` plus the coverage table.
 
 ## Phase 4: Report
 

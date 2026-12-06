@@ -76,6 +76,33 @@ export const STAGE_LABEL: Record<Stage, string> = {
   [Stage.Merged]: "merged",
 };
 
+/** The section and step the status line names for each stage: `check:fix`, `ai:review`. Fix cells share their gate's section. */
+export const SECTION_STEP: Record<Stage, readonly [section: string, step: string]> = {
+  [Stage.Plan]: ["plan", "design"],
+  [Stage.Implement]: ["implement", "code"],
+  [Stage.Check]: ["check", "run"],
+  [Stage.CheckFix]: ["check", "fix"],
+  [Stage.Review]: ["review", "panel"],
+  [Stage.ReviewFix]: ["review", "fix"],
+  [Stage.Pr]: ["pr", "open"],
+  [Stage.Ci]: ["ci", "run"],
+  [Stage.CiFix]: ["ci", "fix"],
+  [Stage.AiReview]: ["ai", "review"],
+  [Stage.AiFix]: ["ai", "fix"],
+  [Stage.HumanReview]: ["human", "review"],
+  [Stage.HumanFix]: ["human", "fix"],
+  [Stage.SyncMain]: ["land", "sync"],
+  [Stage.Mergeable]: ["land", "ready"],
+  [Stage.Merged]: ["land", "merged"],
+};
+
+/** The section and step a card in this progress is at; a mergeable bar is at `land:ready`. */
+export function sectionStep(p: Pick<Progress, "current" | "mergeable">) {
+  const [section, step] = SECTION_STEP[p.mergeable ? Stage.Mergeable : p.current];
+
+  return { section, step };
+}
+
 /** One cell's state. `Clean` is a fix cell whose gate found nothing; `Skipped` is a cell passed over on the way to a later one. */
 export const Cell = {
   Pending: "pending",
@@ -98,10 +125,20 @@ export interface CheckOutcome {
   failAt?: number;
 }
 
+/** `last review: 3 findings, 2 fixed, 4m ago` for the card; empty with no review. */
+export function reviewNote(review: LocalFacts["review"], now: number): string {
+  if (!review) return "";
+  const mins = Math.max(0, Math.round((now - review.at) / 60_000));
+  const age = mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.round(mins / 60)}h` : `${Math.round(mins / 1440)}d`;
+  const fixed = review.fixed === undefined ? "" : `, ${review.fixed} fixed`;
+
+  return `last review: ${review.findings} finding${review.findings === 1 ? "" : "s"}${fixed}, ${age} ago`;
+}
+
 /** What the workspace's own tools recorded: check outcomes by command group, the last mob-review panel, and when its fixes were marked done. */
 export interface LocalFacts {
   checks?: Record<string, CheckOutcome>;
-  review?: { at: number; findings: number };
+  review?: { at: number; findings: number; fixed?: number };
   markedAt?: number;
 }
 

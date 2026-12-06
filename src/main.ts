@@ -26,7 +26,8 @@ import { next } from "./next";
 import { isNoise, NOISE_KINDS } from "./focused-diff";
 import { writeFocus } from "./diff-focus";
 import { DEFAULT_VIEW, isViewSwitch, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
-import { diff, openDiffOverlay, showDiffViewer } from "./panes";
+import { diff, openDiffOverlay, showDiffPanel, showDiffViewer } from "./panes";
+import { targetFromFlags } from "./diff-panel";
 import { orchestrationTab } from "./orchestration";
 import { currentTab, sidebar } from "./sidebar";
 import { FINISH_FLAG, finishRemoval } from "./remove";
@@ -47,7 +48,7 @@ const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--ch
 const MODEL_USAGE = "usage: overbridge model <name> [<model>|default] [--fresh] [--force]";
 
 const START_USAGE =
-  "usage: overbridge start <repo> <id> [--prompt text] [--here] [--agent claude|agy] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy]";
+  "usage: overbridge start <repo> <id> [--prompt text] [--here] [--agent claude|agy] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--prompt text] [--agent claude|agy] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy]";
 
 /** `--agent` as an agent kind, or undefined when it was not given (the root config's `agent` applies). */
 export function agentFlag(v: string | undefined): AgentKind | undefined {
@@ -92,6 +93,7 @@ Setup
                                                 (--focused is accepted and does nothing: it is the default)
   overbridge open-file <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
   overbridge diff-pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff-viewer; t flips between them
+  overbridge diff-panel toggle|close ...     open the targeted diff panel (one edit, or one turn) in the diff column, or close it; Esc closes it too
   overbridge diff-focus <file> [--open] [--ws name] tell a running diff-viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
                                                 through the recent ones
   overbridge diff-viewer [--ws name] [--pane]   the tab's diff column (--pane: q refreshes, never closes) and the diff overlay (D): a file list beside one scrolling side-by-side diff (--pane: the diff alone, inline); the list jumps to a file;
@@ -117,12 +119,12 @@ Setup
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
   overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, commands, tool denials, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
-  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|gates] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
-                                                the last seven read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, commit/push calls and how many followed a passing check
+  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
+                                                the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
 
 Work items (the repo's project-management provider)
-  overbridge item view|from-branch|branch|assigned|create|edit   see 'overbridge item' for flags
+  overbridge item view|brief|from-branch|branch|assigned|create|edit   see 'overbridge item' for flags
 
 Skill extensions
   overbridge ext <skill> <phase>                extra instructions for a skill phase, from skill-extensions
@@ -143,6 +145,13 @@ Workspaces
                                         items in dependency order, bottom first: one workspace (<slug>, else
                                         the first item's name plus -stack) holding a gh stack with one layer
                                         (branch + claim) per item, on layer 1, in a new tab running /start-item
+  overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n]
+                                        one start per item, in parallel (default half the CPUs, at most 4; --jobs caps it).
+                                        The cap follows the machine-pressure state: one at a time while the
+                                        machine is hot, none while a workspace is stopped or killed (waits
+                                        --wait-seconds, 120 by default, then skips the rest). One table of
+                                        outcomes; a failure names the claim that refused and removes any
+                                        half-made workspace. Exit 1 if any item did not start
   overbridge start ... --agent claude|agy       the new workspace's agent: Claude Code or Antigravity CLI;
                                         default: the first config.yml agent-rules entry matching the item,
                                         else the agent key, else claude. A workspace keeps its agent; --agent
@@ -219,6 +228,9 @@ Workspaces
                                         not reach) and kill processes of gone workspaces; the server runs
                                         one every minute
   overbridge whoami                             workspace for the current dir/session
+  overbridge skill begin <skill> [--phase a,b] [--config k,..]
+                                        a skill's preamble in one call: prereqs, workspace, claims, the
+                                        non-empty ext phases and config, as one JSON line
   overbridge prereqs                            exit 1 unless the skills overbridge's skills depend on (gh-stack)
                                         are installed
 
@@ -229,6 +241,9 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
   overbridge pr reply <thread-id> (--body t | --body-file f|-)   reply to a bot's review thread on a PR this workspace claims; audited
   overbridge pr resolve <thread-id>             resolve such a thread
+  overbridge pr context [repo] [--pr n] [--fresh] [--full] [--json]   the PR's context bundle (unresolved threads with text and hunk, reviews,
+                                        failing checks with a log tail, conflict facts) from the server's cache, with its age;
+                                        read-only, --fresh reads GitHub again
   overbridge pr-checks [repo] [--pr n]          the PR's checks as gh pr checks --json name,state,bucket,link,
                                         from the server's shared PR read (falls back to gh with no server)
   overbridge gh issues <n>... [--repo r]        issues and PRs together in ONE GraphQL call, from the server's shared cache (says its age;
@@ -374,8 +389,7 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "item":
-      item(rest);
-      break;
+      return item(rest);
     case "ext":
       extCommand(rest);
       break;
@@ -479,6 +493,37 @@ async function main(argv: string[]): Promise<number> {
       break;
     }
 
+    case "diff-panel": {
+      const { values, positionals } = opts(rest, { ...ws, edit: { type: "string" as const }, path: { type: "string" as const }, "turn-at": { type: "string" as const } });
+      const usage = "usage: overbridge diff-panel toggle (--edit <id> --path <file> [--turn-at <ms>] | --turn-at <ms>) [--ws name]\n       overbridge diff-panel close [--ws name]";
+      const name = cmd.requireWs(values.ws);
+      const turnAt = values["turn-at"] === undefined ? undefined : Number(values["turn-at"]);
+      const { updatePanel } = await import("./diff-panel");
+
+      if (positionals[0] === "close" && positionals.length === 1) {
+        updatePanel(metaDir(), name, { kind: "close" });
+        break;
+      }
+
+      if (positionals[0] !== "toggle" || positionals.length !== 1 || (turnAt !== undefined && !Number.isFinite(turnAt))) throw new OverbridgeError(usage);
+
+      const target = targetFromFlags({ edit: values.edit, path: values.path === undefined ? undefined : resolve(values.path), turnAt });
+
+      if (!target) throw new OverbridgeError(usage);
+
+      if (updatePanel(metaDir(), name, { kind: "toggle", target, now: Date.now() }).open) {
+        const err = showDiffPanel(name);
+
+        // a panel that could not be shown must not stay open: the next press would close it unseen
+        if (err) {
+          updatePanel(metaDir(), name, { kind: "close" });
+          throw new OverbridgeError(err);
+        }
+      }
+
+      break;
+    }
+
     case "open-file": {
       const { values, positionals } = opts(rest, { editor: { type: "boolean" as const }, web: { type: "boolean" as const } });
       const path = positionals[0];
@@ -514,16 +559,16 @@ async function main(argv: string[]): Promise<number> {
     case "history": {
       const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, idle: { type: "boolean" } });
       const hours = values.hours === undefined ? undefined : Number(values.hours);
-      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|gates] [--idle] [--json]";
+      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates] [--idle] [--json]";
 
       if (hours !== undefined && !(hours > 0)) throw new OverbridgeError(usage);
 
-      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "denials", ...CALL_VIEWS].includes(values.by)) throw new OverbridgeError(usage);
+      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "denials", "reviews", ...CALL_VIEWS].includes(values.by)) throw new OverbridgeError(usage);
 
       if (values.ws && !historyStore().workspaces().includes(values.ws)) throw new OverbridgeError(`no history for ${values.ws}`);
       const windowMs = hours === undefined ? undefined : hours * 3600_000;
 
-      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "denials" || isCallView(values.by) || values.idle) {
+      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "denials" || values.by === "reviews" || isCallView(values.by) || values.idle) {
         const { historyReport } = await import("./history-cli");
 
         console.log(historyReport({ by: values.by, idle: values.idle === true, json: values.json === true, ws: values.ws, windowMs }));
@@ -801,6 +846,16 @@ async function main(argv: string[]): Promise<number> {
       break;
     }
 
+    case "skill": {
+      const [action, ...more] = rest;
+      const { values, positionals } = opts(more, { phase: { type: "string", multiple: true }, config: { type: "string", multiple: true } });
+
+      if (action !== "begin" || positionals.length > 1) throw new OverbridgeError("usage: overbridge skill begin <skill> [--phase a,b] [--config key,...]");
+      const { skillBeginCommand } = await import("./skill-begin-cmd");
+      skillBeginCommand(positionals[0], values.phase ?? [], values.config ?? []);
+      break;
+    }
+
     case "whoami":
       cmd.whoami();
       break;
@@ -826,6 +881,14 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "pr": {
+      if (rest[0] === "context" && !(await import("./config")).loadRepos()["context"]) {
+        const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, fresh: { type: "boolean" as const }, full: { type: "boolean" as const }, json: { type: "boolean" as const } });
+        const target = cmd.prChecksTarget(positionals[0], values.pr, values.ws);
+        const { prContext } = await import("./pr-context-cmd");
+
+        return prContext(target, { fresh: values.fresh === true, full: values.full === true, json: values.json === true });
+      }
+
       if ((rest[0] === "reply" || rest[0] === "resolve") && !(await import("./config")).loadRepos()[rest[0]]) {
         const { values, positionals } = opts(rest.slice(1), { body: { type: "string" }, "body-file": { type: "string" } });
         const reply = rest[0] === "reply";
@@ -834,7 +897,7 @@ async function main(argv: string[]): Promise<number> {
           throw new OverbridgeError("usage: overbridge pr reply <thread-id> (--body <text> | --body-file <file|->)\n       overbridge pr resolve <thread-id>");
         }
 
-        const { ThreadOp, threadAction, bodyFileRefusal } = await import("./pr-thread");
+        const { ThreadOp, threadAction, bodyFileRefusal, defaultThreadDeps } = await import("./pr-thread");
         const { auditedWs } = await import("./audit");
         const who = auditedWs(() => cmd.requireWs());
         const path = values["body-file"];
@@ -842,7 +905,13 @@ async function main(argv: string[]): Promise<number> {
 
         if (refused) throw new OverbridgeError(refused);
         const text = values.body ?? (path === undefined ? undefined : path === "-" ? await Bun.stdin.text() : await Bun.file(path).text());
-        console.log(threadAction(who, reply ? ThreadOp.Reply : ThreadOp.Resolve, positionals[0]!, text));
+        const { refreshAfterThread } = await import("./pr-context-cmd");
+        let touched: { slug: string; pr: number } | undefined;
+        const done = threadAction(who, reply ? ThreadOp.Reply : ThreadOp.Resolve, positionals[0]!, text, { ...defaultThreadDeps(), touched: (slug, pr) => (touched = { slug, pr }) });
+        console.log(done);
+
+        // the thread changed: read the PR's bundle again now, so the next `pr context` answers with no GitHub call
+        if (touched) console.log(await refreshAfterThread(touched.slug, touched.pr));
         break;
       }
 
@@ -1034,9 +1103,32 @@ async function main(argv: string[]): Promise<number> {
         name: { type: "string" },
         here: { type: "boolean" },
         agent: { type: "string" },
+        many: { type: "boolean" },
+        jobs: { type: "string" },
+        "wait-seconds": { type: "string" },
       });
 
       const agent = agentFlag(values.agent);
+
+      if (values.many) {
+        if (values.stack || values.task !== undefined || values.here || values.name !== undefined || positionals.length < 2) throw new OverbridgeError(START_USAGE);
+        const sm = await import("./start-many");
+        const jobs = values.jobs === undefined ? sm.defaultMax() : Number(values.jobs);
+        const waitSeconds = values["wait-seconds"] === undefined ? 120 : Number(values["wait-seconds"]);
+
+        if (!Number.isInteger(jobs) || jobs < 1) throw new OverbridgeError("--jobs must be a whole number of at least 1");
+
+        if (!Number.isFinite(waitSeconds) || waitSeconds < 0) throw new OverbridgeError("--wait-seconds must be a number of at least 0");
+
+        // a child inherits this workspace, and `start` re-binds a workspace on a task branch instead of opening a new one
+        if (currentWorkspace()) throw new OverbridgeError("start --many opens new workspaces, so run it from the orchestrator, not inside a workspace");
+        const [repo, ...ids] = positionals;
+        const extra = [...(values.prompt === undefined ? [] : ["--prompt", values.prompt]), ...(agent ? ["--agent", agent] : [])];
+        const rows = await sm.startMany(sm.parseIds(ids), sm.realManyDeps(repo!, extra), { max: jobs, waitMs: waitSeconds * 1000 });
+        console.log(sm.renderOutcomes(rows));
+
+        return rows.every((r) => r.status === sm.OutcomeStatus.Started) ? 0 : 1;
+      }
 
       if (values.stack) {
         if (values.task !== undefined || values.here || positionals.length < 3) throw new OverbridgeError(START_USAGE);

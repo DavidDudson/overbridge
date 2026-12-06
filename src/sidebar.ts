@@ -1,9 +1,8 @@
-import { Action, keyOf } from "./keys";
 import { ADMIN_MARK, isAdmin } from "./admin";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readPhase } from "./task-status";
-import { type BarCell, barCells, barText, groupReached, type Progress, StageGroup, workspaceProgress } from "./progress";
+import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, sectionStep, StageGroup, workspaceProgress } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { createStageTracker } from "./stage-track";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, readTooling, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
@@ -53,37 +52,13 @@ import { publishDigits } from "./digits";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 import { ICON } from "./icons";
+import { helpGroups } from "./help-keys";
+import { borderLabel, helpKeyStep, helpLines, panelRows, renderHelp, scrollHelp } from "./help-panel";
 
-/** The key that jumps to the performance tab, and the tab it reaches. */
-export const PERF_KEY = "p";
-export const PERF_TAB = "@perf";
+import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
 
-/** Opens the artifacts viewer over this tab (`overbridge artifacts viewer`). */
-export const ARTIFACTS_KEY = "A";
-
-/** Flips the Workspaces cards between compact (one row each) and wide, for every sidebar. */
-export const LAYOUT_KEY = keyOf(Action.View);
-
-/** Ices this sidebar's workspace (`overbridge icebox`); the Tickets tab's frozen view thaws it. */
-export const FREEZE_KEY = keyOf(Action.Freeze);
-
-/** Pressed twice within `CLEANUP_ARM_MS`, removes this sidebar's workspace and discards its unsaved work. */
-export const KILL_KEY = keyOf(Action.Delete);
-
-/** Cycles how the workspaces are ordered: a-z, by status, by age. */
-export const SORT_KEY = keyOf(Action.Sort);
-
-/** Toggles the focused list: only the workspaces that want you, have stopped, or are review environments. */
-export const FOCUS_KEY = "f";
-
-/** Opens the new-workspace prompt. */
-export const NEW_KEY = keyOf(Action.New);
-
-/** Jumps to the next tab that needs attention (`overbridge next`); also Alt+w on tmux. */
-export const NEXT_KEY = "a";
-
-/** How long a held digit waits for a second one before it goes to its one-digit tab. */
-export const DIGIT_MS = 600;
+// the keys keep their old public path
+export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
 
 /**
  * The vertical tab sidebar. Every tab runs its own copy, which marks its own tab as current.
@@ -167,6 +142,11 @@ export interface Entry {
   checks?: { running: number; waiting: number };
   /** The agent is running a command that is not a check. */
   tooling?: boolean;
+  /** What the turn is after (`resolving feedback`): replaces the stage section on the status line. */
+  goal?: string;
+  /** The tool call running now, and when it began. */
+  action?: string;
+  actionSince?: number;
 }
 
 export { cardLabel, sidebarLabel, stripConventional } from "./top";
@@ -186,6 +166,12 @@ const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge
   if (detail?.tool) entry.tool = detail.tool;
 
   if (detail?.agents) entry.agents = detail.agents;
+
+  if (detail?.goal) entry.goal = detail.goal;
+
+  if (detail?.action) entry.action = detail.action;
+
+  if (detail?.actionSince !== undefined) entry.actionSince = detail.actionSince;
 
   return entry;
 };
@@ -265,8 +251,10 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   const stacks = stacksOf(cache);
   const prs = prsOf(cache);
   const idleHint = fault ? undefined : iceboxHint(ws, cache);
-  const progress = fault ? undefined : workspaceProgress(cache, readPhase(ws), readLocalFacts(ws), entry.state === "busy");
-  const task = progress?.text;
+  const local = fault ? undefined : readLocalFacts(ws);
+  const progress = fault ? undefined : workspaceProgress(cache, readPhase(ws), local ?? {}, entry.state === "busy");
+  const note = reviewNote(local?.review, Date.now());
+  const task = progress?.text && note ? `${progress.text} · ${note}` : progress?.text;
   const gauge = entry.state === "busy" ? readGauge(ws) : undefined;
 
   const card: Entry = { ...entry };
@@ -516,10 +504,10 @@ export const pinnedRowsFor = (heights: number[], pinned: number) => (pinned ? 2 
 
 /**
  * Rows between the Workspaces frame's top border and its divider, for a pane `height` rows tall, after the
- * Orchestration frame and the footer rows (a prompt, a busy note or an error) under the divider.
+ * Orchestration frame, the footer rows (a prompt, a busy note or an error) under the divider and the rows of the help panel.
  */
-export const bodyRowsFor = (height: number, pinnedRows = 0, footerRowCount = 0) =>
-  Math.max(1, height - pinnedRows - CHROME_TOP - CHROME_BOTTOM - footerRowCount);
+export const bodyRowsFor = (height: number, pinnedRows = 0, footerRowCount = 0, helpRowCount = 0) =>
+  Math.max(1, height - pinnedRows - CHROME_TOP - CHROME_BOTTOM - footerRowCount - helpRowCount);
 
 /** The scroll offset closest to `offset` that shows entry `selected`, given each entry's row `heights`. */
 export function scrollFor(selected: number, offset: number, heights: number[], rows: number): number {
@@ -549,9 +537,14 @@ export const CHROME_BOTTOM = 4;
 /** Longest a title may wrap to. */
 const MAX_TITLE_ROWS = 3;
 
-/** A status line: its words and their colour. */
-/** `barAt` is where the bar starts on the line, in code points, so a bar cut short by fitting keeps its colours. */
-type StatusLine = { text: string; color: Color; tint?: { text: string; color: Color }; bar?: BarCell[]; barAt?: number };
+/**
+ * A status line: its words and their colour. `time` is the elapsed time, kept apart because it sits after the bar and before the words.
+ * `bar` is the progress bar at the line's left; a bar cut short by fitting keeps its colours (`paintStatus` finds it by its glyphs).
+ */
+type StatusLine = { text: string; color: Color; time?: string; tint?: { text: string; color: Color }; bar?: BarCell[] };
+
+/** The line as plain text: its time, then its words. */
+const plainStatus = (s: StatusLine): string => [s.time, s.text].filter(Boolean).join(" ");
 
 /** The agent half of a card's status line: what Claude is doing. */
 const STATE_TEXT: Record<AgentState, StatusLine> = {
@@ -634,15 +627,25 @@ function statusFor(e: Entry): StatusLine | undefined {
   return withTask(claude, e);
 }
 
-/** `line` followed by the progress bar and the task, or by ` - task` for a card with a task but no bar. */
+/** `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`. */
 function withTask(line: StatusLine, e: Entry): StatusLine {
   if (e.progress) {
     const bar = barCells(e.progress);
 
-    return { ...line, text: `${line.text} ${barText(bar)}${e.task ? ` ${e.task}` : ""}`, bar, barAt: [...line.text].length + 1 };
+    return { ...line, text: [barText(bar), line.time, line.text, e.task].filter(Boolean).join(" "), bar };
   }
 
-  return e.task ? { ...line, text: `${line.text} - ${e.task}` } : line;
+  const text = plainStatus(line);
+
+  return { ...line, text: e.task ? `${text} - ${e.task}` : text };
+}
+
+/** What a working card says it is doing: `goal:step:action`, the goal standing in for the stage's section while there is one. */
+function busyText(e: Entry): string {
+  const stage = e.progress ? sectionStep(e.progress) : undefined;
+  const lead = e.goal ?? stage?.section ?? (e.tooling && !e.action ? "tooling" : "working");
+
+  return [lead, stage?.step, e.action].filter(Boolean).join(":");
 }
 
 /** `4m12s` under ten minutes, then `12m`, then `1h05m`; `seconds: false` rounds down to whole minutes (under a minute stays in seconds). */
@@ -668,16 +671,18 @@ export function stateText(e: Entry, now = Date.now()): StatusLine {
 
   if (!state) return { text: "", color: "grey" };
   const base = STATE_TEXT[state];
-  const head = state === "bg" && e.agents ? `finished · ${plural(e.agents, "task")} running` : state === "busy" && e.tooling ? "tooling" : base.text;
-  const ms = e.since === undefined ? undefined : now - e.since;
-  const timed = ms !== undefined && TIMED.has(state) && (state === "busy" || ms >= 60_000) ? ` ${durationText(ms, { seconds: state === "busy" })}` : "";
+  const head = state === "bg" && e.agents ? `finished · ${plural(e.agents, "task")} running` : state === "busy" ? busyText(e) : base.text;
+  // a working card times the call that is running, else the turn
+  const from = state === "busy" && e.actionSince !== undefined ? e.actionSince : e.since;
+  const ms = from === undefined ? undefined : now - from;
+  const time = ms !== undefined && TIMED.has(state) && (state === "busy" || ms >= 60_000) ? durationText(ms, { seconds: state === "busy" }) : "";
   const tool = state === "waiting" && e.tool ? ` · ${e.tool}` : "";
   const agents = state === "busy" && e.agents ? ` · ${plural(e.agents, "agent")}` : "";
 
   const tint = ms === undefined ? undefined : timeTint(state, ms);
-  const time = timed.trim();
+  const line: StatusLine = { text: `${head}${tool}${agents}`, color: base.color };
 
-  const line: StatusLine = { text: `${head}${timed}${tool}${agents}`, color: base.color };
+  if (time) line.time = time;
 
   if (tint && tint !== base.color && time) line.tint = { text: time, color: tint };
 
@@ -835,7 +840,7 @@ const statusRow = (text: string, gauge: string | undefined, inner: number): stri
 /** `line` in the status colour, with the elapsed time in its own tint and each bar cell in its own colour, where they are still on the line after fitting. */
 function paintStatus(line: string, status: StatusLine): string {
   const chars = [...line];
-  const { tint, bar, barAt } = status;
+  const { tint, bar } = status;
 
   // positions count code points, as `chars` does
   const startOf = (part: string | undefined): number => {
@@ -845,9 +850,9 @@ function paintStatus(line: string, status: StatusLine): string {
   };
 
   const tintFrom = startOf(tint?.text);
-  // the row puts an indent before the status text, so the bar is found by the text that leads it
-  const leadFrom = barAt === undefined ? -1 : startOf([...status.text].slice(0, barAt).join(""));
-  const barFrom = barAt === undefined || leadFrom < 0 ? -1 : leadFrom + barAt;
+  // the bar leads the text, after the row's indent; fitting may have cut it, so look for the longest part of it still on the line
+  const glyphs = bar ? [...barText(bar)] : [];
+  const barFrom = glyphs.map((_, i) => startOf(glyphs.slice(0, glyphs.length - i).join(""))).find((at) => at >= 0) ?? -1;
 
   const colorAt = (i: number): Color => {
     // fitting can cut the bar short, so a cell is coloured only while its glyph is still on the line
@@ -927,7 +932,7 @@ const isOneLine = (e: Entry): boolean => e.section === Section.Orchestration && 
 /** The one row of a one-line card: the name, then the agent's state and its last turn, in the state's colour. */
 function oneLine(e: Entry, selected: boolean, inner: number): string {
   const status = e.state ? stateText(e) : undefined;
-  const detail = [status?.text, e.receipt && e.state !== "busy" ? receiptText(e.receipt) : undefined].filter(Boolean).join(" · ");
+  const detail = [status ? plainStatus(status) : undefined, e.receipt && e.state !== "busy" ? receiptText(e.receipt) : undefined].filter(Boolean).join(" · ");
   const head = `${e.label}  `;
   const rest = inner - textWidth(head);
 
@@ -1075,10 +1080,10 @@ export function gather(readers: SidebarReaders, last: Model): Model {
  * The whole sidebar as `height` rows of `width` columns. A rounded frame titled "Orchestration" holds a card per
  * orchestration tab; below it a frame titled "Workspaces" holds a card per workspace (title wraps), scrolled by
  * `offset` (an index into the workspaces), then a divider, the usage limits and any `footer` row,
- * with `version` set into the bottom border. `current` indexes the whole list. `view` picks compact cards and the one
+ * with the `? keys` hint and `version` set into the bottom border. `current` indexes the whole list. `help` is the open help panel's rows, which sit above it. `view` picks compact cards and the one
  * expanded card.
  */
-export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}): string[] {
+export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}, help: string[] = []): string[] {
   const inner = Math.max(0, width - 4);
   const footerLines = footerRows(footer, inner);
   const pinned = pinnedCount(list);
@@ -1087,7 +1092,7 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
     list.slice(from, to).flatMap((e, i) => [...(startsLane(list, from + i) ? [laneHeader(laneOf(e)!, inner)] : []), ...entryLines(e, from + i - pinned, from + i === current, inner, view)]);
 
   const pinnedFrame = pinned ? [boxTop("Orchestration", width), ...cards(0, pinned).map(boxRow), boxBottom(width)] : [];
-  const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - footerLines.length);
+  const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - footerLines.length - help.length);
   const visible = cards(pinned + offset, list.length).slice(0, bodyRows);
   const body = [...visible, ...Array<string>(bodyRows - visible.length).fill(" ".repeat(inner))];
 
@@ -1098,7 +1103,8 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
     boxDivider(width),
     ...limitRows(limits, inner, now).map(boxRow),
     ...footerLines.map(boxRow),
-    boxBottom(width, version, "grey"),
+    ...help,
+    boxBottom(width, borderLabel(version), "grey"),
   ];
 }
 
@@ -1530,6 +1536,11 @@ export async function sidebar(wsOpt?: string) {
   let offset = 0;
   let footer: Footer = IDLE_FOOTER;
   let footerRowCount = 0;
+  /** The hotkey help panel (`HELP_KEY`): open or not, how far it is scrolled, and the rows and lines the last draw gave it. */
+  let helpOpen = false;
+  let helpOffset = 0;
+  let helpRowCount = 0;
+  let helpLineCount = 0;
   let pending = "";
   /** Space shows this pane's own card in full. Nothing extra is read until it is on. */
   let expanded = false;
@@ -1619,10 +1630,14 @@ export async function sidebar(wsOpt?: string) {
       const workspaceHeights = heights.slice(pinned);
       const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault);
       footerRowCount = footerRows(drawn, inner).length;
-      const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount);
+      const helpText = helpOpen ? helpLines(helpGroups(self), inner) : [];
+      helpLineCount = helpText.length;
+      helpRowCount = panelRows(helpOpen, height, helpText.length);
+      helpOffset = scrollHelp(helpOffset, 0, helpText.length, helpRowCount);
+      const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount, helpRowCount);
       const scrolled = current >= pinned ? scrollFor(current - pinned, offset, workspaceHeights, rows) : offset;
       offset = clampScroll(scrolled, workspaceHeights, rows);
-      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view), height, width));
+      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view, renderHelp(helpText, helpOffset, helpRowCount, width)), height, width));
     } catch (e) {
       painter.paint(frame([colorize(fit(`sidebar: ${errorMessage(e)}`, width), FAULT_COLOR)], height, width));
     }
@@ -1719,6 +1734,20 @@ export async function sidebar(wsOpt?: string) {
         }
 
         guarded("key", () => {
+          const help = helpKeyStep(helpOpen, input, size().height);
+
+          if (help.kind !== "pass") {
+            hold("");
+
+            if (help.kind === "scroll") helpOffset = scrollHelp(helpOffset, help.delta, helpLineCount, helpRowCount);
+            else {
+              helpOpen = help.kind === "toggle" ? !helpOpen : false;
+              helpOffset = 0;
+            }
+
+            return;
+          }
+
           if (input.kind === "key" && input.key === NEXT_KEY) {
             hold("");
             next(self);
@@ -1816,7 +1845,7 @@ export async function sidebar(wsOpt?: string) {
           const { height, width } = size();
           const heights = entryHeights(list, width, view);
           const pinned = pinnedCount(list);
-          const step = stepFor(input, current, offset, heights, bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount), pinned, pending);
+          const step = stepFor(input, current, offset, heights, bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount, helpRowCount), pinned, pending);
           hold(step.pending);
 
           if (step.clicked !== undefined) {

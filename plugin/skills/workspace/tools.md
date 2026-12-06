@@ -13,6 +13,7 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__whoami` | `overbridge whoami` | none | any |
 | `mcp__overbridge__prereqs` | `overbridge prereqs` | none | workspace |
 | `mcp__overbridge__ext` | `overbridge ext` | `skill`, `?phase` | any |
+| `mcp__overbridge__skill_begin` | `overbridge skill begin` | `skill`, `?phase`, `?config` | any |
 | `mcp__overbridge__phase` | `overbridge phase` | `?phase`, `?stack`, `?clear` | workspace |
 | `mcp__overbridge__start` | `overbridge start` | `repo`, `?ids`, `?prompt`, `?task`, `?stack`, `?name`, `?here`, `?agent` | any |
 | `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |
@@ -25,9 +26,11 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__checkout` | `overbridge checkout` | `?repo`, `ref` | workspace |
 | `mcp__overbridge__release` | `overbridge release` | `?repo` | any |
 | `mcp__overbridge__pr_record` | `overbridge pr` | `?repo` | workspace |
+| `mcp__overbridge__pr_context` | `overbridge pr context` | `?repo`, `?pr`, `?fresh`, `?full` | any |
 | `mcp__overbridge__pr_reply` | `overbridge pr reply` | `thread`, `?body` | workspace |
 | `mcp__overbridge__pr_resolve` | `overbridge pr resolve` | `thread` | workspace |
 | `mcp__overbridge__item_view` | `overbridge item view` | `id` | any |
+| `mcp__overbridge__item_brief` | `overbridge item brief` | `id`, `?fresh` | any |
 | `mcp__overbridge__item_from_branch` | `overbridge item from-branch` | `?branch` | any |
 | `mcp__overbridge__item_branch` | `overbridge item branch` | `id`, `?title` | any |
 | `mcp__overbridge__item_assigned` | `overbridge item assigned` | none | any |
@@ -36,9 +39,10 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__config_get` | `overbridge config get` | `key` | any |
 | `mcp__overbridge__config_show` | `overbridge config show` | none | any |
 | `mcp__overbridge__config_check` | `overbridge config check` | none | any |
-| `mcp__overbridge__review_plan` | `overbridge review plan` | `?base`, `?out` | workspace |
+| `mcp__overbridge__review_plan` | `overbridge review plan` | `?base`, `?out`, `?trigger` | workspace |
 | `mcp__overbridge__review_aggregate` | `overbridge review aggregate` | `dir`, `?own`, `?theirs` | workspace |
-| `mcp__overbridge__review_stats` | `overbridge review stats` | `?days` | workspace |
+| `mcp__overbridge__review_stats` | `overbridge review stats` | `?days`, `?repo`, `?ws` | workspace |
+| `mcp__overbridge__review_outcome` | `overbridge review outcome` | `dir`, `?fixed`, `?skipped`, `?confirmed`, `?contradicted` | workspace |
 | `mcp__overbridge__review_mark` | `overbridge review mark` | none | workspace |
 | `mcp__overbridge__ship_prepare` | `overbridge ship prepare` | none | workspace |
 | `mcp__overbridge__sync_main` | `overbridge sync-main` | `?rebase` | workspace |

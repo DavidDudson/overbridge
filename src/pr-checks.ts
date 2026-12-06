@@ -37,7 +37,7 @@ export function bucketOf(state: string): CheckBucket {
 type Context = NonNullable<ReviewerView["statusCheckRollup"]>[number];
 
 /** One rollup context as a row: a check run's conclusion once it has one, else its status; a commit status's state. */
-const rowOf = (c: Context): CheckRow => {
+export const rowOf = (c: Context): CheckRow => {
   const state = c.status === undefined ? (c.state ?? "PENDING") : c.status === "COMPLETED" ? (c.conclusion ?? "COMPLETED") : c.status;
 
   return { name: c.name ?? c.context ?? "", state, bucket: bucketOf(state), link: c.detailsUrl ?? c.targetUrl ?? "" };

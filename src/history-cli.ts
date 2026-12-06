@@ -1,6 +1,8 @@
 import { callLines, callRows, callView, isCallView } from "./call-stats";
 import { checkPressure, runSpans } from "./check-pressure";
 import { type HistoryStore, historyStore, mergeSummaries, summarize } from "./history";
+import { reviewRecords } from "./review-run";
+import { statsReport } from "./review-metrics";
 import { denialRows } from "./denial";
 import { cycleLines, denialTableLines, pressureLines, prLines, topSkillTokens } from "./history-report";
 import { formatTokens } from "./history-report";
@@ -17,7 +19,7 @@ export interface HistoryReportOptions {
   windowMs?: number | undefined;
 }
 
-/** `overbridge history --by prs|skills|queue|patterns|output|retries|repl|chains|failures|gates` and `--idle`: the sections that need more than one workspace's summary. Pure over its injected inputs. */
+/** `overbridge history --by prs|skills|queue|patterns|output|retries|repl|chains|failures|scripts|gates` and `--idle`: the sections that need more than one workspace's summary. Pure over its injected inputs. */
 export function historyReport(o: HistoryReportOptions, store: HistoryStore = historyStore(), deps: ViewDeps = defaultViewDeps(), now = Date.now(), idleDays = rootPerf().idleDays): string {
   const since = o.windowMs === undefined ? 0 : now - o.windowMs;
   const names = o.ws ? [o.ws] : store.workspaces();
@@ -51,6 +53,13 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     if (o.json) return JSON.stringify(skills.map(([name, k]) => ({ name, ...k })), null, 2);
 
     return skills.length ? skills.map(([name, k]) => `${name.padEnd(30)} ${String(k.turns).padStart(4)} turns ${formatTokens(k.tokens).padStart(8)} tokens, output ${formatTokens(k.output)}, cost ${k.priced ? formatUsd(k.usd) : "n/a"}`).join("\n") : "no skill tokens yet";
+  }
+
+  if (o.by === "reviews") {
+    const records = reviewRecords(store, since, deps.prices, names);
+    const days = o.windowMs === undefined ? 30 : Math.round(o.windowMs / 86_400_000);
+
+    return statsReport(records, days, { since }, o.json);
   }
 
   if (o.by === "denials") {

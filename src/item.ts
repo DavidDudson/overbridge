@@ -8,8 +8,9 @@ import { fail, run } from "./util";
 
 export const ITEM_USAGE = `usage: overbridge item <action>
   view <id>                         {id,title,url} as JSON
-  from-branch [branch]              the item id a branch names (default: current branch)
+  from-branch [branch]              the item id a branch names, or null (default: current branch)
   branch <id> [--title t]           a branch name for the item
+  brief <id> [--fresh]              item, comments, lineage, PRs, claim and branch, as one JSON document
   assigned                          open items assigned to me, as JSON
   create --title t (--body b | --body-file f|-) [--label l]... [--parent id] [--tech-debt]
   edit <id> (--body b | --body-file f|-)`;
@@ -58,11 +59,8 @@ export function runItem(provider: Provider, pm: ProjectManagement, argv: string[
     }
 
     case "from-branch": {
-      const found = provider.idFromBranch(id ?? branch());
-
-      if (!found) fail(`no ${pm.name} item in branch '${id ?? branch()}'`);
-
-      return found;
+      // A branch that names no item is an answer, not an error: print null and exit 0.
+      return provider.idFromBranch(id ?? branch()) || "null";
     }
 
     case "branch": {
@@ -94,7 +92,13 @@ export function runItem(provider: Provider, pm: ProjectManagement, argv: string[
 }
 
 /** `overbridge item ...` for the repo in the current directory. */
-export function item(argv: string[]) {
+export async function item(argv: string[]): Promise<number> {
+  if (argv[0] === "brief") {
+    const { itemBrief } = await import("./item-brief-run");
+
+    return itemBrief(argv.slice(1));
+  }
+
   const dir = run(["git", "rev-parse", "--show-toplevel"]).stdout || process.cwd();
   const pm = loadRepoConfig(dir).projectManagement;
 
@@ -102,4 +106,6 @@ export function item(argv: string[]) {
   const out = runItem(providerFor(pm, dir), pm, argv, () => currentBranch(dir) ?? "");
 
   if (out !== undefined) console.log(out);
+
+  return 0;
 }

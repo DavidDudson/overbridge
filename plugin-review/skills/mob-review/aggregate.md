@@ -6,7 +6,7 @@ Every persona and `code-review` wrote `<SCRATCH>/<name>.json`. Merge them in one
 overbridge review aggregate <SCRATCH> --own      # or --theirs, from the plan's `own`
 ```
 
-It prints `{findings, table, notes, unparsed, dropped, copilotBodies}` (and saves it as `aggregate.json`). It has already:
+It prints `{findings, table, notes, unparsed, dropped, copilotBodies, tally, summary}` (and saves it as `aggregate.json`). Read `summary` first: `counts`, the ranked `top` findings (each with the `id` you name later), `coverage` per reviewer, `failed` reviewers and `next`, the exact steps. It has already:
 
 - listed output that is not valid JSON in `unparsed`: say which persona it was, and rerun it once if it matters;
 - dropped a `code-review` finding within 3 lines of a surviving persona finding of the same or higher severity on the same file, and any finding within 3 lines of an inline Copilot comment on the same file (`notes` says how many, per persona);
