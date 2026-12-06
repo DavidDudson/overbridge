@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { callLines, callRows, chainTallies, failureTallies, outputTallies, replTally, retryTallies, patternTallies } from "../src/call-stats";
+import { callLines, callRows, chainTallies, failureTallies, gateTallies, outputTallies, replTally, retryTallies, patternTallies } from "../src/call-stats";
 import type { ClaudeRecord, HistoryRecord } from "../src/history";
 
 let n = 0;
@@ -23,6 +23,30 @@ const bash = (start: number, end: number, label: string, pattern?: string, post:
 
   return call("Bash", start, end, pre, post, failed);
 };
+
+describe("gateTallies", () => {
+  test("counts commit and push calls, bare or chained, and those after a passing check in the turn", () => {
+    const records = [
+      prompt(0),
+      ...bash(1000, 3000, "overbridge check"),
+      ...bash(3100, 3500, "git add", "git add -A && git commit -m S && git push"),
+      ...bash(4000, 4200, "git commit", "git commit -m S"),
+      prompt(10_000),
+      ...bash(11_000, 12_000, "overbridge check", undefined, {}, true),
+      ...bash(12_100, 12_600, "git commit", "git commit -m S"),
+    ];
+
+    const tallies = gateTallies(callRows("w", records));
+
+    expect(tallies.map((t) => t.gate)).toEqual(["git commit", "git push"]);
+    expect(tallies[1]).toMatchObject({ calls: 1, ms: 400, afterCheck: 1, afterCheckMs: 400 });
+    expect(tallies[0]).toMatchObject({ calls: 2, ms: 700, afterCheck: 1, afterCheckMs: 200 });
+  });
+
+  test("no commit or push calls gives no rows", () => {
+    expect(gateTallies(callRows("w", bash(0, 10, "rg")))).toEqual([]);
+  });
+});
 
 describe("callRows", () => {
   test("pairs a start with its end and carries the fields", () => {
@@ -175,7 +199,7 @@ describe("callLines", () => {
   test("each view prints a header and its rows, or says there is nothing", () => {
     const rows = callRows("w", [...bash(0, 1, "rg", "rg P", { out: 10 }), ...bash(2, 3, "rg", "rg P", { out: 10 }, true)]);
 
-    for (const view of ["patterns", "output", "retries", "repl", "chains", "failures"] as const) {
+    for (const view of ["patterns", "output", "retries", "repl", "chains", "failures", "gates"] as const) {
       expect(callLines(view, rows).length).toBeGreaterThan(1);
     }
 
