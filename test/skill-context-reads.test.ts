@@ -4,14 +4,19 @@ import { readFileSync } from "node:fs";
 const read = (p: string) => readFileSync(new URL(`../plugin/skills/${p}`, import.meta.url), "utf8");
 
 /** A line that runs a GitHub read as a command (prose naming one, as a thing never to run, is fine). */
-const GH_READ = /^\s*(gh api|gh pr view|gh run view|overbridge gh pr-state)\b/m;
+const GH_READ = /^[ \t]*(?:[-*][ \t]+|\$[ \t]+)?`?(?:gh (?:api|pr (?:view|checks|list)|run view|issue view)|overbridge gh pr-state)\b/m;
 
 const SKILLS = ["resolve-feedback/SKILL.md", "merge-main/SKILL.md", "ship-pr/ci.md"];
+
+test("the gh-read pattern fires on the forms a skill uses", () => {
+  for (const line of ["gh pr view 1", "- `gh run view 2`", "$ gh api graphql", "  overbridge gh pr-state 3"]) expect(line).toMatch(GH_READ);
+  expect("never run `gh pr view` for this").not.toMatch(GH_READ);
+});
 
 test.each(SKILLS)("%s reads PR state from the cached bundle, not from gh", (path) => {
   const text = read(path);
   expect(text).not.toMatch(GH_READ);
-  expect(text).toContain("overbridge pr context");
+  expect(text).toMatch(/`overbridge pr context[^`]*`/);
 });
 
 test("resolve-feedback uses --fresh only for a stale bundle and keeps replies audited and bot-only", () => {

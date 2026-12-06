@@ -33,14 +33,13 @@ An optional PR number. Without one, `overbridge pr context` (below) reads this w
 
 Read GitHub through `overbridge pr context [--pr <n>]` (the `pr_context` tool), once per round. It answers from the server's cached bundle and prints
 its age, so it costs no GitHub call: unresolved threads (id, author, `[bot]` mark, text, file, line, diff hunk), reviews, failing checks with a log tail,
-and conflict facts (merge state, commits behind and ahead, the files a merge would conflict in). Never run `gh api graphql` over `reviewThreads`,
-`gh pr view` or `gh run view` for these.
+and conflict facts (merge state, commits behind and ahead, the files a merge would conflict in). Never run `gh api graphql` over `reviewThreads`, `gh pr view` or `gh run view` for these.
 
 A task from the watch may end with a digest of the same bundle (thread ids, failing check names, conflict files, the bundle's age). Use it to know
 what woke you, then still run `overbridge pr context` once for the comment text and hunks: the digest quotes a bot's first sentence only.
 
 Add `--fresh` only when the bundle is stale: its `head` is not your `git rev-parse HEAD` (someone pushed), it was read before the event that woke
-you, or you are waiting on a review that should have landed since your push. Add `--full` only when a comment body, hunk or log tail was cut
+you, or something changed on the same head since it was read (a check finished, a review you were waiting on landed). Add `--full` only when a comment body, hunk or log tail was cut
 (default cut: 600 characters, 8 hunk lines, 40 log lines). `--json` gives stable names (`threads[].id`, `.bot`, `.path`, `.line`).
 
 ## 0. Sync first
@@ -67,7 +66,8 @@ take, needed in step 3), file, line, hunk and comments, and the review summaries
 If a thread shows `outdated`, read the code as it is now before deciding whether the finding still applies. A `cut short by GitHub's page size`
 line means more exist: say so and rerun with `--fresh` after you resolve this batch.
 
-No unresolved threads and no review body asking for something: say so and stop.
+No unresolved threads and no review body asking for something: say so and stop. The bundle holds review threads and review summaries, not plain PR
+conversation comments: if the task or the user points at one, take its text from them rather than concluding there is no feedback.
 
 ## 2. Categorise each comment
 
@@ -119,7 +119,7 @@ human thread. A bot thread you fixed gets the same reply and resolution whicheve
 
 ## 4. Sync again and check CI
 
-Re-fetch and read `overbridge pr context` again (your push and `pr reply|resolve` already refreshed the bundle, so it answers from the cache), since the
+Re-fetch and read `overbridge pr context` again (your push dropped the held bundle, and `pr reply|resolve` re-read it, so this read is current), since the
 default branch may have moved. If the branch is behind or conflicting, use `merge-main` (merge or rebase). On a `gh stack`, use `gh stack sync`, then `gh stack
 push`: a plain rebase of one mid-stack branch orphans the layers above it.
 
