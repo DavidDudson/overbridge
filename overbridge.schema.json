@@ -170,6 +170,17 @@
         }
       }
     },
+    "agent": {
+      "description": "How the agent behaves in this repo. Every key is optional. The root config.yml can set a default under `defaults.agent`.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "zero-comments": {
+          "description": "Zero-comments mode: agents add no code comments (no `//`, `#`, block, `<!-- -->` or doc comments, no commented-out code) and make no README or docs edits while they work; existing comments stay unless their code is deleted, and generated files and licence headers are exempt. A workspace's own setting (`overbridge start --zero-comments` or `--no-zero-comments`) wins over this. Default false.",
+          "type": "boolean"
+        }
+      }
+    },
     "check-inputs": {
       "description": "Check command (exactly as passed to `overbridge check`, after the `--`) to the globs, relative to the repo root, of the files it reads. A pass is reused while those files (tracked and untracked, not ignored) are unchanged, whatever else in the tree changes. `--force` reruns; a failure is never reused; globs that match no file turn the reuse off.",
       "type": "object",

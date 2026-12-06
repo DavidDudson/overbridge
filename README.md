@@ -498,6 +498,25 @@ leaves the call to agy's own permission check. agy reads `{}` as a deny with an 
 Not there yet for agy: the context gauge and usage limits (both read Claude's statusline), and the orchestrator
 hearing when an agy workspace finishes.
 
+### Zero-comments mode
+
+A workspace can run in zero-comments mode: its agent adds no code comments (no `//`, `#`, block, `<!-- -->` or doc comments, no
+commented-out code) and makes no README or docs edits while it works. Existing comments stay unless the code they describe is
+deleted, and generated files and licence headers are exempt. The diff the agent produces then has no comment noise for a
+reviewer or the mob-review panel.
+
+Switch it on in any of three places; the narrowest wins:
+
+- `overbridge start ... --zero-comments` (or `--no-zero-comments` to turn a repo's mode off) sets it for the new workspace, stored in
+  its state. A flag on a workspace that already exists changes nothing.
+- `agent.zero-comments: true` in a repo's `overbridge.yml`.
+- `defaults.agent.zero-comments: true` in the root `config.yml`, for every repo (`owners.<owner>` and `repos.<name>` work too).
+
+A workspace holding several repos is in the mode when its own setting says so, else when any of its repos is. While the mode is
+on, the generated `CLAUDE.md` (and agy's `AGENTS.md`) has a "Zero-comments mode" section, `overbridge ship prepare` prints
+`"zeroComments": true`, and the `ship-pr`, `loop-item`, `update-library` and `resolve-feedback` skills follow it. Detecting comment lines in an
+edit and the end-of-work recommendation step are separate work items.
+
 ## Install
 
 overbridge runs on [Bun](https://bun.sh) 1.3 or later and needs `git`, `gh`, and `tmux` on PATH.
@@ -842,6 +861,7 @@ out, so move it up if it has to run.
 | `review.max-parallel` | agent gate | Most reviewers a panel starts at once (1 to 20). `review plan` splits the panel into waves of this size; unset uses the root `agent-gate`'s `max-running`, or 20 with the gate off |
 | `review.record` | `true` | Records each panel (reviewers, timing, status, findings with their outcomes, no code) in the workspace history for `review stats`, `history --by reviews`, the Stats tab's Mob review view and the export. `false` records nothing |
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` on the committed branch and applies its fixes before it pushes and opens the PR. `false` skips that step |
+| `agent.zero-comments` | `false` | zero-comments mode: agents add no comments and make no README or docs edits; `start --zero-comments` overrides it per workspace. See [Zero-comments mode](#zero-comments-mode) |
 | `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). `overbridge ci wait` (where allowed) reports them but does not wait on them |
 | `ide` | `$OVERBRIDGE_IDE`, then `$EDITOR` | `vscode`, `zed`, `webstorm` or `none`; the top panel's editor button opens the workspace folder. Unset or `none`, the button runs `$OVERBRIDGE_IDE` (an ide name or a command) or else `$EDITOR`; set those per user, not in the repo file. GUI editors only, as it is launched detached. The ide also sets the links agents write for file references (see [File links](#file-links)) |
 | `ide.link` | per ide | the editor link for a file reference, with `{path}` (absolute), `{line}`, `{relpath}`, `{owner}`, `{repo}` and `{sha}`; it needs `{path}` or `{relpath}`. Defaults: `zed://file{path}:{line}`, `vscode://file{path}:{line}`, `webstorm://open?file={path}&line={line}`, none for `none`. `{path}` already starts with `/` |

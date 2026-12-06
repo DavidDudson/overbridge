@@ -46,6 +46,7 @@ Run `overbridge phase implement` (`overbridge phase implement --stack <n>/<m>` f
 - Follow the plan's order, riskiest first.
 - Write tests as the plan's test approach says. If that changes while you work, tell the user.
 - Match the surrounding code and the repo's `CLAUDE.md`.
+- **Zero-comments mode.** When the workspace's `CLAUDE.md` has a "Zero-comments mode" section, or `overbridge ship prepare` prints `"zeroComments": true`, add no comments, no commented-out code and no README or docs edits; leave existing comments alone unless the code they describe is deleted. Do not add them to satisfy a reviewer either: the end-of-work recommendation step proposes any.
 - Verify with the repo's own commands once the change for this push is done (not after each edit), cheap affected typecheck and lint first and the slow test run last, so a failure stops early:
   ```sh
   overbridge config get commands.test        # unset: the repo has none, say so

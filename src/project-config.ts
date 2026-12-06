@@ -231,6 +231,12 @@ export interface IceboxConfig {
   idleDays?: number;
 }
 
+/** `agent` in `overbridge.yml` (and the root `defaults`): how the agent behaves in the repo. */
+export interface AgentSettings {
+  /** `agent.zero-comments`: agents add no code comments and make no README or docs edits (`src/zero-comments.ts`). A workspace's own setting wins. */
+  zeroComments: boolean;
+}
+
 export interface ProjectConfig {
   version: typeof CONFIG_VERSION;
   projectManagement?: ProjectManagement;
@@ -247,6 +253,8 @@ export interface ProjectConfig {
   checkQueue: CheckQueue;
   /** `check-inputs`: a check command to the globs (repo-relative) of the files it reads; a pass is reused while those files are unchanged. */
   checkInputs: Record<string, string[]>;
+  /** `agent`: settings for the agent that works in this repo. */
+  agent: AgentSettings;
   /** How `overbridge check` treats an unscoped command, from the root `config.yml` only. */
   checkScope: CheckScope;
   icebox: IceboxConfig;
@@ -270,13 +278,15 @@ export const defaultConfig = (): ProjectConfig => ({
   diff: { generated: [], context: 1, relaxedContext: 3 },
   checkQueue: defaultCheckQueue(),
   checkInputs: {},
+  agent: { zeroComments: false },
   checkScope: defaultCheckScope(),
   icebox: { prune: [] },
   buttons: [],
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "icebox", "diff", "hooks", "buttons", "mcp-servers", "agent"];
+const AGENT_SETTING_KEYS = ["zero-comments"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const SHELL_KEYS = ["enter", "env", "key"];
 const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
@@ -701,6 +711,22 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       config.diff.generated = p.stringList(diffConfig, "generated", "diff") ?? [];
       config.diff.context = p.positiveInt(diffConfig, "context", "diff") ?? config.diff.context;
       config.diff.relaxedContext = p.positiveInt(diffConfig, "relaxed-context", "diff") ?? config.diff.relaxedContext;
+    }
+  }
+
+  const agentSettings = raw.agent;
+
+  if (agentSettings !== undefined && agentSettings !== null) {
+    if (!isRecord(agentSettings)) {
+      p.add("agent", `expected a mapping with ${AGENT_SETTING_KEYS.join(", ")}`);
+    } else {
+      p.unknownKeys(agentSettings, AGENT_SETTING_KEYS, "agent");
+      const zeroComments = agentSettings["zero-comments"];
+
+      if (zeroComments !== undefined && zeroComments !== null) {
+        if (isBoolean(zeroComments)) config.agent.zeroComments = zeroComments;
+        else p.add("agent.zero-comments", "expected true or false");
+      }
     }
   }
 

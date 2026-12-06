@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
 import { checkout, createWorkspace, newWorkspace, removeWorkspace, repoAdd } from "../src/commands";
+import { scaffold } from "../src/scaffold";
 import { localStacks } from "../src/stack";
 import { agentFor, showTab, start, startStack, startTask } from "../src/start";
 import { readState, withState } from "../src/state";
@@ -712,5 +713,45 @@ describe("agent-rules", () => {
     writeFileSync(rootConfig(), RULES);
     startStack("app", ["96", "97"], { name: "debt-stack" }, { provider: ruleItems(), plugins: noProblems });
     expect(readState().workspaces["debt-stack"]?.agent).toBe(AgentKind.Agy);
+  });
+});
+
+describe("start --zero-comments", () => {
+  const rootConfig = () => join(tmp, "workspaces", "config.yml");
+  const claudeMd = (ws: string) => readFileSync(join(tmp, "workspaces", ws, "CLAUDE.md"), "utf8");
+  const SECTION = "## Zero-comments mode";
+
+  afterEach(() => rmSync(rootConfig(), { force: true }));
+
+  test("--zero-comments stores the mode and the brief states it", () => {
+    startTask("app", "zc-on", "x", { plugins: noProblems, zeroComments: true });
+    expect(readState().workspaces["zc-on"]?.zeroComments).toBe(true);
+    expect(claudeMd("zc-on")).toContain(SECTION);
+  });
+
+  test("with no flag nothing is stored and the brief is unchanged", () => {
+    startTask("app", "zc-unset", "x", { plugins: noProblems });
+    expect("zeroComments" in readState().workspaces["zc-unset"]!).toBe(false);
+    expect(claudeMd("zc-unset")).not.toContain(SECTION);
+  });
+
+  test("the root defaults turn it on, and --no-zero-comments turns it off for one workspace", () => {
+    writeFileSync(rootConfig(), "version: 1\ndefaults:\n  agent:\n    zero-comments: true\n");
+    startTask("app", "zc-default", "x", { plugins: noProblems });
+    startTask("app", "zc-off", "x", { plugins: noProblems, zeroComments: false });
+    expect(claudeMd("zc-default")).toContain(SECTION);
+    expect(readState().workspaces["zc-off"]?.zeroComments).toBe(false);
+    expect(claudeMd("zc-off")).not.toContain(SECTION);
+  });
+
+  test("the generated brief is idempotent", () => {
+    const before = claudeMd("zc-on");
+    scaffold("zc-on");
+    expect(claudeMd("zc-on")).toBe(before);
+  });
+
+  test("a flag on an existing workspace changes nothing", () => {
+    startTask("app", "zc-on", "x", { plugins: noProblems, zeroComments: false });
+    expect(readState().workspaces["zc-on"]?.zeroComments).toBe(true);
   });
 });

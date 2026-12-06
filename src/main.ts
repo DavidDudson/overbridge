@@ -47,7 +47,7 @@ const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--ch
 const MODEL_USAGE = "usage: overbridge model <name> [<model>|default] [--fresh] [--force]";
 
 const START_USAGE =
-  "usage: overbridge start <repo> <id> [--prompt text] [--here] [--agent claude|agy] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--prompt text] [--agent claude|agy] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy]";
+  "usage: overbridge start <repo> <id> [--prompt text] [--here] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
 
 /** `--agent` as an agent kind, or undefined when it was not given (the root config's `agent` applies). */
 export function agentFlag(v: string | undefined): AgentKind | undefined {
@@ -143,6 +143,7 @@ Workspaces
                                         items in dependency order, bottom first: one workspace (<slug>, else
                                         the first item's name plus -stack) holding a gh stack with one layer
                                         (branch + claim) per item, on layer 1, in a new tab running /start-item
+  overbridge start ... --zero-comments          the new workspace's agent adds no comments and edits no README/docs (--no-zero-comments over the repo's agent.zero-comments)
   overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n]
                                         one start per item, in parallel (default half the CPUs, at most 4; --jobs caps it).
                                         The cap follows the machine-pressure state: one at a time while the
@@ -1044,9 +1045,14 @@ async function main(argv: string[]): Promise<number> {
         many: { type: "boolean" },
         jobs: { type: "string" },
         "wait-seconds": { type: "string" },
+        "zero-comments": { type: "boolean" },
+        "no-zero-comments": { type: "boolean" },
       });
 
       const agent = agentFlag(values.agent);
+
+      if (values["zero-comments"] && values["no-zero-comments"]) throw new OverbridgeError("--zero-comments and --no-zero-comments cannot be combined");
+      const zeroComments = values["zero-comments"] ? true : values["no-zero-comments"] ? false : undefined;
 
       if (values.many) {
         if (values.stack || values.task !== undefined || values.here || values.name !== undefined || positionals.length < 2) throw new OverbridgeError(START_USAGE);
@@ -1061,7 +1067,7 @@ async function main(argv: string[]): Promise<number> {
         // a child inherits this workspace, and `start` re-binds a workspace on a task branch instead of opening a new one
         if (currentWorkspace()) throw new OverbridgeError("start --many opens new workspaces, so run it from the orchestrator, not inside a workspace");
         const [repo, ...ids] = positionals;
-        const extra = [...(values.prompt === undefined ? [] : ["--prompt", values.prompt]), ...(agent ? ["--agent", agent] : [])];
+        const extra = [...(values.prompt === undefined ? [] : ["--prompt", values.prompt]), ...(agent ? ["--agent", agent] : []), ...(zeroComments === undefined ? [] : [zeroComments ? "--zero-comments" : "--no-zero-comments"])];
         const rows = await sm.startMany(sm.parseIds(ids), sm.realManyDeps(repo!, extra), { max: jobs, waitMs: waitSeconds * 1000 });
         console.log(sm.renderOutcomes(rows));
 
@@ -1070,7 +1076,7 @@ async function main(argv: string[]): Promise<number> {
 
       if (values.stack) {
         if (values.task !== undefined || values.here || positionals.length < 3) throw new OverbridgeError(START_USAGE);
-        startStack(positionals[0]!, positionals.slice(1), { name: values.name, prompt: values.prompt, agent });
+        startStack(positionals[0]!, positionals.slice(1), { name: values.name, prompt: values.prompt, agent, zeroComments });
         break;
       }
 
@@ -1081,12 +1087,12 @@ async function main(argv: string[]): Promise<number> {
           throw new OverbridgeError("usage: overbridge start <repo> --task <slug> --prompt <text>");
         }
 
-        startTask(positionals[0]!, values.task, values.prompt, { agent });
+        startTask(positionals[0]!, values.task, values.prompt, { agent, zeroComments });
         break;
       }
 
       if (positionals.length !== 2) throw new OverbridgeError(START_USAGE);
-      start(positionals[0]!, positionals[1]!, values.prompt, { here: values.here, agent });
+      start(positionals[0]!, positionals[1]!, values.prompt, { here: values.here, agent, zeroComments });
       break;
     }
 

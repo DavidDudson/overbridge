@@ -8,6 +8,7 @@ import { providerFor } from "./pm/registry";
 import { loadRepoConfig } from "./project-config";
 import { prepareShip, type PreparedShip } from "./ship-prepare";
 import { readState } from "./state";
+import { zeroCommentsOf } from "./zero-comments";
 import { localStacks, stackOf } from "./stack";
 import { syncMain, type SyncResult } from "./sync-main";
 import { fail, run } from "./util";
@@ -39,6 +40,7 @@ export function shipPrepare(): PreparedShip {
     itemTitle: (id) => provider?.title(id),
     itemLink: (id) => provider?.link(id) ?? "",
     reviewShipPr: config.review.shipPr,
+    zeroComments: zeroCommentsOf(readState().workspaces[currentWorkspace() ?? ""], config.agent.zeroComments),
     watch: watchCovers(repo),
     singleClaim: Object.values(readState().workspaces[currentWorkspace() ?? ""]?.repos ?? {}).filter((c) => c.branch).length === 1,
     viewer: () => {

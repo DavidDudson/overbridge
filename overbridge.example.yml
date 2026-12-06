@@ -107,6 +107,11 @@ icebox:
   prune: [node_modules, target]
   # idle-days: 14
 
+# Zero-comments mode: agents add no code comments and make no README or docs edits while they work.
+# `overbridge start --zero-comments` (or `--no-zero-comments`) sets it per workspace and wins over this. Default: false.
+# agent:
+#   zero-comments: true
+
 ide: vscode                  # vscode | zed | webstorm | none; default: $OVERBRIDGE_IDE, then $EDITOR (personal; usually leave unset)
 # or a mapping, for the links agents write for file references (see the README):
 # ide: { name: zed, link: "zed://file{path}:{line}", github: true }

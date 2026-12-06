@@ -100,8 +100,8 @@ export function newWorkspace(name: string | undefined, repos: string[], mux?: Mu
   console.log(name);
 }
 
-/** Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default). */
-export function createWorkspace(name: string, repos: string[], agent: AgentKind = loadRootLayers().agent) {
+/** Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default), with zero-comments mode as `zeroComments` says (unset follows each repo's config). */
+export function createWorkspace(name: string, repos: string[], agent: AgentKind = loadRootLayers().agent, zeroComments?: boolean) {
   const state = readState();
 
   if (!NAME_RE.test(name)) fail(`invalid workspace name '${name}'`);
@@ -117,6 +117,8 @@ export function createWorkspace(name: string, repos: string[], agent: AgentKind 
     const record: WorkspaceState = { created: new Date().toISOString(), repos: {} };
 
     if (agent !== AgentKind.Claude) record.agent = agent;
+
+    if (zeroComments !== undefined) record.zeroComments = zeroComments;
     s.workspaces[name] = record;
   });
   scaffold(name);
