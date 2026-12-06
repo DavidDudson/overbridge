@@ -3,7 +3,7 @@ import { ADMIN_MARK, isAdmin } from "./admin";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readPhase } from "./task-status";
-import { type BarCell, barCells, barText, groupReached, type Progress, StageGroup, workspaceProgress } from "./progress";
+import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, StageGroup, workspaceProgress } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { createStageTracker } from "./stage-track";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, readTooling, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
@@ -265,8 +265,10 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   const stacks = stacksOf(cache);
   const prs = prsOf(cache);
   const idleHint = fault ? undefined : iceboxHint(ws, cache);
-  const progress = fault ? undefined : workspaceProgress(cache, readPhase(ws), readLocalFacts(ws), entry.state === "busy");
-  const task = progress?.text;
+  const local = fault ? undefined : readLocalFacts(ws);
+  const progress = fault ? undefined : workspaceProgress(cache, readPhase(ws), local ?? {}, entry.state === "busy");
+  const note = reviewNote(local?.review, Date.now());
+  const task = progress?.text && note ? `${progress.text} · ${note}` : progress?.text;
   const gauge = entry.state === "busy" ? readGauge(ws) : undefined;
 
   const card: Entry = { ...entry };

@@ -1,4 +1,5 @@
-import type { ReviewRecord, ReviewerTally, ReviewRunStatus, ReviewTrigger, SeverityCounts } from "./history";
+import type { FindingOutcome, ReviewOutcomeRecord, ReviewRecord, ReviewerTally, ReviewRunStatus, ReviewTrigger, SeverityCounts } from "./history";
+import type { OutcomeSets } from "./review-summary";
 
 /**
  * `overbridge review stats`: what each mob-review reviewer found over a window, from the `review` records
@@ -74,6 +75,21 @@ export function reviewRecord(plan: PlanFacts | undefined, tally: readonly Review
   record.status = status ?? panelStatus(record.reviewers);
 
   return record;
+}
+
+/** The `review-outcome` record for the ids named in `sets`; throws on an id the panel did not report. */
+export function outcomeRecord(run: string, known: ReadonlySet<string>, sets: OutcomeSets, at: number): ReviewOutcomeRecord {
+  const outcomes: ReviewOutcomeRecord["outcomes"] = [];
+  const named: [FindingOutcome, string[] | undefined][] = [["fixed", sets.fixed], ["skipped", sets.skipped], ["confirmed", sets.confirmed], ["contradicted", sets.contradicted]];
+
+  for (const [outcome, ids] of named) {
+    for (const id of ids ?? []) {
+      if (!known.has(id)) throw new Error(`no finding ${id} in this panel`);
+      outcomes.push({ id, outcome });
+    }
+  }
+
+  return { kind: "review-outcome", at, run, outcomes };
 }
 
 /** One id per plan: when it started, on which branch and head. */

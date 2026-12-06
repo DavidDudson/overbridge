@@ -171,6 +171,8 @@ export interface PlanInput {
   review: Pick<ReviewConfig, "personas" | "exclude">;
   /** What started the panel, kept in the plan for the history record. */
   trigger?: ReviewTrigger;
+  /** Most reviewers to start at once, from the config and the agent gate; the panel is planned in waves of this size. Default: all at once. */
+  parallel?: number;
 }
 
 export interface PlanDeps {
@@ -224,6 +226,16 @@ export interface Plan {
   /** Epoch ms the plan was made: the panel's start, and (with the branch and head) its run id. */
   startedAt: number;
   trigger?: ReviewTrigger;
+  /** The reviewers to spawn together, in order: personas first, then `code-review` when the plan has it. The next wave starts as the first reports come back. */
+  waves: string[][];
+}
+
+/** `names` in consecutive groups of at most `size` (all in one group for a size below 1). */
+export function waves(names: readonly string[], size: number): string[][] {
+  if (names.length === 0) return [];
+  const step = size >= 1 ? Math.floor(size) : names.length;
+
+  return Array.from({ length: Math.ceil(names.length / step) }, (_, i) => names.slice(i * step, (i + 1) * step));
 }
 
 /** A diff that changes at least this many lines is worth a look at splitting into a stack. */
@@ -307,6 +319,7 @@ export function planReview(input: PlanInput, deps: PlanDeps): Plan {
     skipped: panel.skipped,
     codeReview: panel.codeReview,
     startedAt: deps.now?.() ?? Date.now(),
+    waves: waves([...panel.personas.map((p) => p.name), ...(panel.codeReview ? ["code-review"] : [])], input.parallel ?? 0),
   };
 
   if (input.trigger) plan.trigger = input.trigger;
