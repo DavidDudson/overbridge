@@ -208,6 +208,18 @@ export function commandGroup(command: string): string {
   return commandLabel(words.join(" ")) || command.trim().split(/\s+/)[0] || "?";
 }
 
+/** What an interpreter script does: the interpreter, its size, the modules it imports and rough counts of file reads and writes. Never its text. */
+export interface ScriptProfile {
+  interp: string;
+  /** Script size in characters; 0 when it is a file the command only names. */
+  bytes: number;
+  imports: string[];
+  reads: number;
+  writes: number;
+  /** Whether it reads or writes JSON. */
+  json?: true;
+}
+
 export interface ClaudeRecord {
   kind: "claude";
   /** Epoch ms. */
@@ -221,6 +233,19 @@ export interface ClaudeRecord {
   cls?: CommandClass;
   /** What the call ran, for display: `bashLabel` of a Bash command (a program and at most a subcommand), the name of a Skill. */
   label?: string;
+  /** A Bash call's normalised pattern (`bashPattern`): programs, subcommands and flag names, every other word collapsed to a placeholder. On `PreToolUse`. */
+  pattern?: string;
+  /** How many commands a Bash call chains, and how many of the joins are pipes. On `PreToolUse`. */
+  segs?: number;
+  pipes?: number;
+  /** What an interpreter script does (`scriptProfile`), never its text. On `PreToolUse`. */
+  script?: ScriptProfile;
+  /** What a tool call returned, in characters: stdout (or all text), stderr, and the lines of stdout. On `PostToolUse`. */
+  out?: number;
+  err?: number;
+  lines?: number;
+  /** Why a call failed, as a fixed class (`failureClass`), never the message. On `PostToolUseFailure`. */
+  fail?: string;
   /** Claude's session id, on `SessionStart`, `UserPromptSubmit` and `Stop`: what ties a turn to its transcript and its export. */
   session?: string;
   /** A `Notification`'s type (`permission_prompt`, `elicitation_dialog`, `idle_prompt`): what it waits on. */
@@ -451,6 +476,11 @@ export interface HookPayload {
   agent_type?: string;
   /** `SubagentStop`: the subagent's own transcript, when Claude gives it. */
   agent_transcript_path?: string;
+  /** `PostToolUse`: what the tool returned. A Bash call's holds `stdout` and `stderr`. */
+  tool_response?: JsonValue;
+  /** `PostToolUseFailure`: Claude's failure text. History keeps only its class. */
+  error?: string;
+  is_interrupt?: boolean;
 }
 
 /** The record for a Claude hook payload, or undefined for an event that is not recorded. */

@@ -1,3 +1,4 @@
+import { callLines, callRows, callView, isCallView } from "./call-stats";
 import { checkPressure, runSpans } from "./check-pressure";
 import { type HistoryStore, historyStore, mergeSummaries, summarize } from "./history";
 import { cycleLines, pressureLines, prLines, topSkillTokens } from "./history-report";
@@ -15,7 +16,7 @@ export interface HistoryReportOptions {
   windowMs?: number | undefined;
 }
 
-/** `overbridge history --by prs|skills|queue` and `--idle`: the sections that need more than one workspace's summary. Pure over its injected inputs. */
+/** `overbridge history --by prs|skills|queue|patterns|output|retries|repl|chains|failures` and `--idle`: the sections that need more than one workspace's summary. Pure over its injected inputs. */
 export function historyReport(o: HistoryReportOptions, store: HistoryStore = historyStore(), deps: ViewDeps = defaultViewDeps(), now = Date.now(), idleDays = rootPerf().idleDays): string {
   const since = o.windowMs === undefined ? 0 : now - o.windowMs;
   const names = o.ws ? [o.ws] : store.workspaces();
@@ -25,6 +26,12 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     const idle = idleFromState(store, now, idleDays);
 
     return o.json ? JSON.stringify(idle, null, 2) : idle.length ? idle.map((w) => `${w.ws}: idle ${w.idleDays}d${w.lastTurnAt === undefined ? " (never had a turn)" : ""}`).join("\n") : `no claim idle for ${idleDays}+ days`;
+  }
+
+  if (isCallView(o.by)) {
+    const rows = all.flatMap(({ ws, records }) => callRows(ws, records));
+
+    return o.json ? JSON.stringify(callView(o.by, rows), null, 2) : callLines(o.by, rows).join("\n");
   }
 
   if (o.by === "prs") {
