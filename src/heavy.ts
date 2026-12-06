@@ -1,5 +1,6 @@
 import { commandInvocations, invocations } from "./check-scope";
 import { DEFAULT_REQUIRE_CHECK_SCRIPTS } from "./project-config";
+import { isString } from "./util";
 
 /**
  * Which `overbridge check` commands are heavy: the ones that compile Angular or run a whole toolchain (ngc, `ng build`,
@@ -23,7 +24,7 @@ const isLight = (program: string, args: readonly string[]): boolean => {
 
 /** Whether the shell command (as `overbridge check` words, or one string) runs a heavy compile or test. */
 export function isHeavy(cmd: string | readonly string[]): boolean {
-  const invs = typeof cmd === "string" ? commandInvocations(cmd) : invocations(cmd);
+  const invs = isString(cmd) ? commandInvocations(cmd) : invocations(cmd);
 
   return invs.some((inv) => {
     if (inv.isPackageScript) return DEFAULT_REQUIRE_CHECK_SCRIPTS.includes(inv.program.split(":")[0]!) && inv.program !== "check";

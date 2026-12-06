@@ -172,6 +172,7 @@ export async function graphBuild(o: GraphBuildOptions, deps: GraphBuildDeps): Pr
     const affected = listed.filter(isString).filter((p) => graph.targets[p]?.includes(o.target));
     projects = o.projects ? affected.filter((p) => o.projects?.includes(p)) : affected;
   }
+
   const order = buildOrder(graph, o.target, { projects, only: o.only });
 
   if (order.unknown.length) {

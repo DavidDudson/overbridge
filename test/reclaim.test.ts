@@ -19,6 +19,7 @@ const group = (name: string, kind: UsageGroup["kind"], cpuPercent: number, rssKb
 
 const machine = { cores: 8, memKb: 16_000_000 };
 const config = { ...defaultReclaimConfig(), samples: 3 };
+
 /** Each pass is 20 s after the last. */
 let clock = 0;
 const run = (groups: UsageGroup[], state = emptyReclaimState(), cpuMeasured = true, step = 20_000) => planReclaim({ groups, machine, cpuMeasured, config, state, now: (clock += step) });
