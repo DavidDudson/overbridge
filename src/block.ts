@@ -144,7 +144,7 @@ export const mergedPrompt = (b: Blocker): string =>
  * Run by the merged-PR sweep. One workspace's failure never stops the rest; a failed thaw is retried next pass.
  * Returns each handled workspace's verdict.
  */
-export function resolveBlocked(deps: ResolveDeps = defaultResolveDeps()): BlockResults {
+export function resolveBlocked(deps: ResolveDeps = defaultResolveDeps()) {
   const state = deps.state();
   const result: BlockResults = {};
 
