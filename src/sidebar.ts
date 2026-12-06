@@ -3,7 +3,7 @@ import { ADMIN_MARK, isAdmin } from "./admin";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readPhase } from "./task-status";
-import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, StageGroup, workspaceProgress } from "./progress";
+import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, sectionStep, StageGroup, workspaceProgress } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { createStageTracker } from "./stage-track";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, readTooling, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
@@ -167,6 +167,11 @@ export interface Entry {
   checks?: { running: number; waiting: number };
   /** The agent is running a command that is not a check. */
   tooling?: boolean;
+  /** What the turn is after (`resolving feedback`): replaces the stage section on the status line. */
+  goal?: string;
+  /** The tool call running now, and when it began. */
+  action?: string;
+  actionSince?: number;
 }
 
 export { cardLabel, sidebarLabel, stripConventional } from "./top";
@@ -186,6 +191,12 @@ const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge
   if (detail?.tool) entry.tool = detail.tool;
 
   if (detail?.agents) entry.agents = detail.agents;
+
+  if (detail?.goal) entry.goal = detail.goal;
+
+  if (detail?.action) entry.action = detail.action;
+
+  if (detail?.actionSince !== undefined) entry.actionSince = detail.actionSince;
 
   return entry;
 };
@@ -551,9 +562,14 @@ export const CHROME_BOTTOM = 4;
 /** Longest a title may wrap to. */
 const MAX_TITLE_ROWS = 3;
 
-/** A status line: its words and their colour. */
-/** `barAt` is where the bar starts on the line, in code points, so a bar cut short by fitting keeps its colours. */
-type StatusLine = { text: string; color: Color; tint?: { text: string; color: Color }; bar?: BarCell[]; barAt?: number };
+/**
+ * A status line: its words and their colour. `time` is the elapsed time, kept apart because it sits after the bar and before the words.
+ * `bar` is the progress bar at the line's left; a bar cut short by fitting keeps its colours (`paintStatus` finds it by its glyphs).
+ */
+type StatusLine = { text: string; color: Color; time?: string; tint?: { text: string; color: Color }; bar?: BarCell[] };
+
+/** The line as plain text: its time, then its words. */
+const plainStatus = (s: StatusLine): string => [s.time, s.text].filter(Boolean).join(" ");
 
 /** The agent half of a card's status line: what Claude is doing. */
 const STATE_TEXT: Record<AgentState, StatusLine> = {
@@ -636,15 +652,25 @@ function statusFor(e: Entry): StatusLine | undefined {
   return withTask(claude, e);
 }
 
-/** `line` followed by the progress bar and the task, or by ` - task` for a card with a task but no bar. */
+/** `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`. */
 function withTask(line: StatusLine, e: Entry): StatusLine {
   if (e.progress) {
     const bar = barCells(e.progress);
 
-    return { ...line, text: `${line.text} ${barText(bar)}${e.task ? ` ${e.task}` : ""}`, bar, barAt: [...line.text].length + 1 };
+    return { ...line, text: [barText(bar), line.time, line.text, e.task].filter(Boolean).join(" "), bar };
   }
 
-  return e.task ? { ...line, text: `${line.text} - ${e.task}` } : line;
+  const text = plainStatus(line);
+
+  return { ...line, text: e.task ? `${text} - ${e.task}` : text };
+}
+
+/** What a working card says it is doing: `goal:step:action`, the goal standing in for the stage's section while there is one. */
+function busyText(e: Entry): string {
+  const at = e.progress ? sectionStep(e.progress) : undefined;
+  const lead = e.goal ?? at?.section ?? (e.tooling && !e.action ? "tooling" : "working");
+
+  return [lead, at?.step, e.action].filter(Boolean).join(":");
 }
 
 /** `4m12s` under ten minutes, then `12m`, then `1h05m`; `seconds: false` rounds down to whole minutes (under a minute stays in seconds). */
@@ -670,16 +696,18 @@ export function stateText(e: Entry, now = Date.now()): StatusLine {
 
   if (!state) return { text: "", color: "grey" };
   const base = STATE_TEXT[state];
-  const head = state === "bg" && e.agents ? `finished · ${plural(e.agents, "task")} running` : state === "busy" && e.tooling ? "tooling" : base.text;
-  const ms = e.since === undefined ? undefined : now - e.since;
-  const timed = ms !== undefined && TIMED.has(state) && (state === "busy" || ms >= 60_000) ? ` ${durationText(ms, { seconds: state === "busy" })}` : "";
+  const head = state === "bg" && e.agents ? `finished · ${plural(e.agents, "task")} running` : state === "busy" ? busyText(e) : base.text;
+  // a working card times the call that is running, else the turn
+  const from = state === "busy" && e.actionSince !== undefined ? e.actionSince : e.since;
+  const ms = from === undefined ? undefined : now - from;
+  const time = ms !== undefined && TIMED.has(state) && (state === "busy" || ms >= 60_000) ? durationText(ms, { seconds: state === "busy" }) : "";
   const tool = state === "waiting" && e.tool ? ` · ${e.tool}` : "";
   const agents = state === "busy" && e.agents ? ` · ${plural(e.agents, "agent")}` : "";
 
   const tint = ms === undefined ? undefined : timeTint(state, ms);
-  const time = timed.trim();
+  const line: StatusLine = { text: `${head}${tool}${agents}`, color: base.color };
 
-  const line: StatusLine = { text: `${head}${timed}${tool}${agents}`, color: base.color };
+  if (time) line.time = time;
 
   if (tint && tint !== base.color && time) line.tint = { text: time, color: tint };
 
@@ -837,7 +865,7 @@ const statusRow = (text: string, gauge: string | undefined, inner: number): stri
 /** `line` in the status colour, with the elapsed time in its own tint and each bar cell in its own colour, where they are still on the line after fitting. */
 function paintStatus(line: string, status: StatusLine): string {
   const chars = [...line];
-  const { tint, bar, barAt } = status;
+  const { tint, bar } = status;
 
   // positions count code points, as `chars` does
   const startOf = (part: string | undefined): number => {
@@ -847,9 +875,9 @@ function paintStatus(line: string, status: StatusLine): string {
   };
 
   const tintFrom = startOf(tint?.text);
-  // the row puts an indent before the status text, so the bar is found by the text that leads it
-  const leadFrom = barAt === undefined ? -1 : startOf([...status.text].slice(0, barAt).join(""));
-  const barFrom = barAt === undefined || leadFrom < 0 ? -1 : leadFrom + barAt;
+  // the bar leads the text, after the row's indent; fitting may have cut it, so look for the longest part of it still on the line
+  const glyphs = bar ? [...barText(bar)] : [];
+  const barFrom = glyphs.map((_, i) => startOf(glyphs.slice(0, glyphs.length - i).join(""))).find((at) => at >= 0) ?? -1;
 
   const colorAt = (i: number): Color => {
     // fitting can cut the bar short, so a cell is coloured only while its glyph is still on the line
@@ -929,7 +957,7 @@ const isOneLine = (e: Entry): boolean => e.section === Section.Orchestration && 
 /** The one row of a one-line card: the name, then the agent's state and its last turn, in the state's colour. */
 function oneLine(e: Entry, selected: boolean, inner: number): string {
   const status = e.state ? stateText(e) : undefined;
-  const detail = [status?.text, e.receipt && e.state !== "busy" ? receiptText(e.receipt) : undefined].filter(Boolean).join(" · ");
+  const detail = [status ? plainStatus(status) : undefined, e.receipt && e.state !== "busy" ? receiptText(e.receipt) : undefined].filter(Boolean).join(" · ");
   const head = `${e.label}  `;
   const rest = inner - textWidth(head);
 

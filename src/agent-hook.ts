@@ -2,12 +2,13 @@ import { mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writ
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { snapshotTurn } from "./turn-snapshot";
+import { actionOf, goalOf } from "./status-goal";
 import { type AgentState, agentStatePath, clearTooling, isCheckCommand, markTooling, TOOL_NAME, CONTINUING_END_REASONS, clearSubagent, clearSubagents, markSubagent, readAgentState, recordTurn } from "./agent-state";
 import { AgentKind } from "./agent-kind";
 import { ASK_TOOL_REASON, endedOnQuestion, readTail } from "./ask-rule";
 import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
 import { backgroundShells } from "./bg-tasks";
-import { isJsonObject, numberField, parseJson, stringField } from "./json";
+import { isJsonObject, type JsonObject, numberField, parseJson, stringField } from "./json";
 import { enrichCall } from "./bash-pattern";
 import { failureDenial, recordDenial } from "./denial";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
@@ -29,6 +30,8 @@ import { ghWrites } from "./gh-writes";
 export const EVENT_STATE = {
   SessionStart: "idle",
   UserPromptSubmit: "busy",
+  // the card shows the call that is running, so a call starting is as busy as one ending
+  PreToolUse: "busy",
   PostToolUse: "busy",
   // a denied or failed tool never reaches PostToolUse; the turn carries on, so a prompt on it is over
   PostToolUseFailure: "busy",
@@ -168,33 +171,95 @@ interface HookRecord {
   at: number;
   since: number;
   tool?: string;
+  goal?: string;
+  action?: string;
+  actionSince?: number;
   bg?: number[];
   reason?: string;
 }
 
-/** Record `state` for `ws` unless it is the same state written moments ago. */
-export function recordState(metaDir: string, ws: string, state: AgentState, now = Date.now(), bg: number[] = [], endReason?: string, tool?: string) {
+/** What a hook event changes about the card's goal and action: a string sets it, `null` clears it, absent keeps it. */
+export interface Activity {
+  goal?: string | null;
+  action?: string | null;
+}
+
+/** States that keep the goal and the running call across a rewrite; any other state ends them. */
+const KEEPS_ACTIVITY: ReadonlySet<AgentState> = new Set<AgentState>(["busy", "waiting"]);
+
+/** What `event` says about the goal and the running call: a prompt sets the goal it states and clears the call, a tool starting sets the call, one ending clears it. */
+export function activityFor(event: string, input: { prompt?: string | undefined; tool_name?: string | undefined; tool_input?: JsonObject | undefined }): Activity {
+  switch (event) {
+    case "UserPromptSubmit":
+      return { goal: goalOf(input.prompt) ?? null, action: null };
+    case "PreToolUse": {
+      const command = stringField(input.tool_input ?? {}, "command");
+      const skill = stringField(input.tool_input ?? {}, "skill");
+
+      return { action: actionOf(input.tool_name, { command, skill, isCheck: command !== undefined && isCheckCommand(command) }) ?? null };
+    }
+
+    case "PostToolUse":
+    case "PostToolUseFailure":
+      return { action: null };
+    default:
+      return {};
+  }
+}
+
+/** Record `state` for `ws` unless it is the same state, with the same goal and call, written moments ago. */
+export function recordState(metaDir: string, ws: string, state: AgentState, now = Date.now(), bg: number[] = [], endReason?: string, tool?: string, activity: Activity = {}) {
   const file = agentStatePath(metaDir, ws);
   let since = now;
+  let sameState = false;
+  let oldAt = 0;
+  let oldBg = false;
+  let oldGoal: string | undefined;
+  let oldAction: string | undefined;
+  let oldActionSince: number | undefined;
 
   try {
     const old = parseJson(readFileSync(file, "utf8"));
 
-    if (isJsonObject(old) && old.state === state) {
-      const at = numberField(old, "at");
-      since = numberField(old, "since") ?? at ?? now;
+    if (isJsonObject(old)) {
+      oldGoal = stringField(old, "goal");
+      oldAction = stringField(old, "action");
+      oldActionSince = numberField(old, "actionSince");
 
-      if (bg.length === 0 && !(Array.isArray(old.bg) && old.bg.length) && now - (at ?? 0) < REWRITE_MS) return;
+      if (old.state === state) {
+        sameState = true;
+        oldAt = numberField(old, "at") ?? 0;
+        since = numberField(old, "since") ?? oldAt ?? now;
+        oldBg = Array.isArray(old.bg) && old.bg.length > 0;
+      }
     }
   } catch {
     // none yet, or unreadable: write it
   }
+
+  const keeps = KEEPS_ACTIVITY.has(state);
+  const goal = activity.goal === undefined ? (keeps ? oldGoal : undefined) : (activity.goal ?? undefined);
+  const action = activity.action === undefined ? (keeps ? oldAction : undefined) : (activity.action ?? undefined);
+  const actionSince = activity.action === undefined ? (keeps && action ? oldActionSince : undefined) : action ? now : undefined;
+
+  // a call that starts is a new call even when it is the same tool, so it restarts the call timer
+  const newCall = activity.action !== undefined && activity.action !== null;
+
+  if (sameState && bg.length === 0 && !oldBg && !newCall && now - oldAt < REWRITE_MS && goal === oldGoal && action === oldAction) return;
 
   mkdirSync(join(metaDir, "agent"), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   const record: HookRecord = { state, at: now, since };
 
   if (tool) record.tool = tool;
+
+  if (goal) record.goal = goal;
+
+  if (action) {
+    record.action = action;
+
+    if (actionSince !== undefined) record.actionSince = actionSince;
+  }
 
   if (bg.length) record.bg = bg;
 
@@ -421,7 +486,7 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       message: input.message,
     });
 
-    if (state) recordState(meta, ws, state, Date.now(), state === "done" ? backgroundShells() : [], state === "end" ? input.reason : undefined, state === "waiting" ? waitingTool(input) : undefined);
+    if (state) recordState(meta, ws, state, Date.now(), state === "done" ? backgroundShells() : [], state === "end" ? input.reason : undefined, state === "waiting" ? waitingTool(input) : undefined, activityFor(event, input));
 
     // the server decides whether a refresh is due; with none answering the hook refreshes on its own
     if (workspace && cacheStale(meta, workspace) && !(await notifyRefresh(workspace)) && claimRefresh(meta, workspace)) startRefresh(workspace);

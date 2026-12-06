@@ -67,11 +67,21 @@ export const STALE_MS: Record<AgentState, number> = {
   end: Infinity,
 };
 
-/** `<meta>/agent/<ws>.json`, written by the agent hook as `{"state": "...", "at": <ms>, "since": <ms>, "bg": [pid...], "reason": "...", "tool": "..."}`. */
+/**
+ * `<meta>/agent/<ws>.json`, written by the agent hook as `{"state": "...", "at": <ms>, "since": <ms>, "bg": [pid...], "reason": "...", "tool": "...",
+ * "goal": "...", "action": "...", "actionSince": <ms>}`. `goal` (what the turn is after, from its prompt) lasts the turn; `action` (the running tool call)
+ * and its start `actionSince` last the call.
+ */
 export const agentStatePath = (meta: string, ws: string) => join(meta, "agent", `${ws}.json`);
 export const agentStateFile = (ws: string) => agentStatePath(metaDir(), ws);
 
 export { pidAlive };
+
+/** A goal as read back from the state file: lower-case words, bounded. */
+export const GOAL_TEXT = /^[a-z][a-z ]{0,31}$/;
+
+/** An `action` older than this is a call whose end the hook never saw. */
+const ACTION_MAX_MS = 30 * 60_000;
 
 /** A `tooling` marker older than this is a hook that never saw the command end. */
 const TOOLING_MAX_MS = 30 * 60_000;
@@ -182,6 +192,12 @@ export interface AgentRecord {
   since?: number;
   /** The tool a `waiting` state is blocked on. */
   tool?: string;
+  /** What the turn is after (`resolving feedback`), from its prompt. */
+  goal?: string;
+  /** The tool call running now (`Read`, `checking:lint`). */
+  action?: string;
+  /** When that call began (ms). */
+  actionSince?: number;
   /** Running subagents plus live background shells. */
   agents: number;
 }
@@ -210,6 +226,18 @@ function readAgentRecord(ws: string, now: number, alive: (pid: number) => boolea
     if (began !== undefined) detail.since = began;
 
     if (tool !== undefined && known === "waiting" && TOOL_NAME.test(tool)) detail.tool = tool;
+    const goal = stringField(raw, "goal");
+    const action = stringField(raw, "action");
+    const actionSince = numberField(raw, "actionSince");
+
+    if (goal !== undefined && GOAL_TEXT.test(goal)) detail.goal = goal;
+
+    // a call whose end the hook never saw (a denied tool) must not stay on the card
+    if (action !== undefined && TOOL_NAME.test(action) && (actionSince === undefined || now - actionSince < ACTION_MAX_MS)) {
+      detail.action = action;
+
+      if (actionSince !== undefined) detail.actionSince = actionSince;
+    }
 
     // a subagent can run for longer than a turn goes without a tool call, so it keeps `busy` alive
     if (at !== undefined && now - at > STALE_MS[known] && !(known === "busy" && hasSubagents)) {
