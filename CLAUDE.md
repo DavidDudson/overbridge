@@ -199,6 +199,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   (`fromAgy`) for `guard --agy` (one decision per agy entry, so it records the call too through `recordHook`) and `hook --agy`;
   the hook imports it, so it imports only `json.ts`. `guard --agy` prints nothing to allow a call, since agy reads `{}` as a deny. `src/send.ts` (`overbridge send`) types into an agent pane (`Mux.sendText`),
   which is how the orchestrator reaches agy, since agy has no `SendMessage`.
+- `src/ps-view.ts` (pure) is `overbridge ps` (`psRows` over `listProcInfo`, scoped to the caller's workspace) and `overbridge worktree ls` (`parseWorktrees`, `worktreesFor`); both are in the orchestrator's allow list.
 - `src/guard.ts` is the Claude PreToolUse hook; pure `check()` is unit-tested in `test/guard.test.ts` and `test/guard-view.test.ts`.
   `src/shell-view.ts` (pure, no imports) is what its text rules read: `shellView` drops data (heredoc bodies not fed to a shell, `-m`/`--body`/`--title`
   values, `echo` strings; unterminated or quoted `<<`, shell heredocs and substitutions stay), `pathView` also blanks quoted phrases for the path scan,
