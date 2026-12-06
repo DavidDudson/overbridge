@@ -238,7 +238,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   started with, so only the runner reaches the CLIs a test spawns; the `bunfig.toml` preload (`test/helpers/isolate-env.ts`)
   refuses a plain `bun test`.
 - `src/state.ts`: all claim mutations go through `withState()` (lockfile + atomic rename; throw = no write).
-- `test/e2e-*.test.ts` (workspace, shell, check-queue, relaunch; `test/e2e-apps.test.ts` for apps) drive the real CLI against a temp `OVERBRIDGE_ROOT` and a local bare "remote", set up by `useE2e` in `test/helpers/e2e.ts`; keep each file under about 400 lines.
+- `test/e2e-*.test.ts` drive the real CLI against a temp `OVERBRIDGE_ROOT` and a local bare "remote", set up by `useE2e` in `test/helpers/e2e.ts`; keep each file under about 400 lines.
 - Generated files (`<ws>/.claude/settings.json`, `<ws>/CLAUDE.md`, layout) come from
   `src/scaffold.ts` / `src/layout.ts`; they must stay idempotent.
   The agent starts in `agentDir` (`src/layout.ts`: the first repo's worktree, so `overbridge.yml`, `item`, `config` and `ext`
