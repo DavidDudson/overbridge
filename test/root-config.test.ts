@@ -705,6 +705,30 @@ describe("check-scope", () => {
   });
 });
 
+describe("check-assertions", () => {
+  test("defaults to warn, and the root layers set it per repo", () => {
+    expect(resolveConfig(undefined, "app", "overbridge.yml").checkAssertions).toEqual({ mode: "warn", helpers: [] });
+    writeRoot("defaults:\n  check-assertions:\n    helpers: [expectOk]\nrepos:\n  app:\n    check-assertions:\n      mode: fail\n  quiet:\n    check-assertions:\n      mode: off\n");
+    expect(resolveConfig(undefined, "app", "overbridge.yml").checkAssertions).toEqual({ mode: "fail", helpers: ["expectOk"] });
+    expect(resolveConfig(undefined, "quiet", "overbridge.yml").checkAssertions.mode).toBe("off");
+  });
+
+  test("helpers must be strings", () => {
+    writeRoot("defaults:\n  check-assertions:\n    helpers: [1]\n");
+    expect(thrown(() => loadRootLayers())).toContain("check-assertions.helpers");
+  });
+
+  test("a repo's own overbridge.yml can't loosen it", () => {
+    const dir = worktree("ws1", "app", "check-assertions:\n  mode: off\n");
+    expect(thrown(() => loadRepoConfig(dir))).toContain("check-assertions: only allowed in the root config.yml, so a checked-out branch can't loosen it");
+  });
+
+  test("bad values name their key", () => {
+    writeRoot("defaults:\n  check-assertions:\n    mode: loose\n");
+    expect(thrown(() => loadRootLayers())).toContain("check-assertions.mode: expected one of fail, warn, off");
+  });
+});
+
 describe("root watch", () => {
   const watchOf = (yaml: string) => rootLayersFrom(parseYaml(yaml, "config.yml"), "config.yml").watch;
 

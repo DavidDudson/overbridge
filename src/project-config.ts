@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AgentLaunch, envNameFault } from "./agent-launch";
 import { AGENT_KINDS, AgentKind } from "./agent-kind";
+import { GateMode } from "./assertion-gate";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { NATIVE_MODES, type NativeMode } from "./native-tools";
@@ -168,6 +169,18 @@ export interface CheckScope {
   maxProjects: number;
 }
 
+/** What `overbridge check --assertions` does with a finding: `fail` fails the run on a fail-level one, `warn` only prints, `off` skips the gate. */
+export interface CheckAssertions {
+  mode: GateMode;
+  /** Extra function names that count as an assertion. */
+  helpers: string[];
+}
+
+const CHECK_ASSERTIONS_MODES: readonly GateMode[] = Object.values(GateMode);
+
+/** Warn first: the scan is a text heuristic, so a repo opts into `fail` once its false-positive rate is known. */
+export const defaultCheckAssertions = (): CheckAssertions => ({ mode: GateMode.Warn, helpers: [] });
+
 export const defaultCheckScope = (): CheckScope => ({ mode: CheckScopeMode.Enforce, maxProjects: 5 });
 
 export const defaultCheckQueue = (): CheckQueue => ({
@@ -263,6 +276,8 @@ export interface ProjectConfig {
   agent: AgentSettings;
   /** How `overbridge check` treats an unscoped command, from the root `config.yml` only. */
   checkScope: CheckScope;
+  /** The assertion-density gate of `overbridge check --assertions`, from the root `config.yml` only. */
+  checkAssertions: CheckAssertions;
   icebox: IceboxConfig;
   loop: LoopConfig;
   /** Lifecycle hooks, from the root `config.yml` only. Present only when there are any. */
@@ -287,15 +302,17 @@ export const defaultConfig = (): ProjectConfig => ({
   checkInputs: {},
   agent: { zeroComments: false },
   checkScope: defaultCheckScope(),
+  checkAssertions: defaultCheckAssertions(),
   icebox: { prune: [] },
   loop: { pr: true },
   buttons: [],
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "icebox", "loop", "diff", "hooks", "buttons", "mcp-servers", "agent"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "icebox", "loop", "diff", "hooks", "buttons", "mcp-servers", "agent"];
 const AGENT_SETTING_KEYS = ["zero-comments"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
+const CHECK_ASSERTIONS_KEYS = ["mode", "helpers"];
 const SHELL_KEYS = ["enter", "env", "key"];
 const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
@@ -703,6 +720,24 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       const maxProjects = p.positiveInt(checkScope, "max-projects", "check-scope");
 
       config.checkScope = { mode: mode ?? config.checkScope.mode, maxProjects: maxProjects ?? config.checkScope.maxProjects };
+    }
+  }
+
+  const checkAssertions = raw["check-assertions"];
+
+  // root-only like check-scope: a branch must not switch off the gate that judges its own tests
+  if (!root && checkAssertions !== undefined) {
+    p.add("check-assertions", "only allowed in the root config.yml, so a checked-out branch can't loosen it");
+  } else if (checkAssertions !== undefined && checkAssertions !== null) {
+    if (!isRecord(checkAssertions)) {
+      p.add("check-assertions", `expected a mapping with ${CHECK_ASSERTIONS_KEYS.join(", ")}`);
+    } else {
+      p.unknownKeys(checkAssertions, CHECK_ASSERTIONS_KEYS, "check-assertions");
+      // YAML reads a bare `off` as false
+      const mode = checkAssertions.mode === false ? GateMode.Off : p.oneOf(p.string(checkAssertions, "mode", "check-assertions", false), CHECK_ASSERTIONS_MODES, "check-assertions.mode");
+      const helpers = p.stringList(checkAssertions, "helpers", "check-assertions");
+
+      config.checkAssertions = { mode: mode ?? config.checkAssertions.mode, helpers: helpers ?? config.checkAssertions.helpers };
     }
   }
 
