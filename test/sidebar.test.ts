@@ -110,7 +110,7 @@ describe("orchestration frame", () => {
     const lines = entryLines(done, 0, false, 70, {});
     expect(lines).toHaveLength(1);
     expect(entryHeight(done, 0, 70)).toBe(1);
-    expect(plain(lines)[0]!.trimEnd()).toBe("Orchestrator  finished 4m · last turn 2m14s · 3 edits");
+    expect(plain(lines)[0]!.trimEnd()).toBe("Orchestrator  4m finished · last turn 2m14s · 3 edits");
     expect(lines[0]).toContain("\x1b[32m");
   });
 
