@@ -34,6 +34,11 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in tmux.
   when you press their top panel buttons. Each agent resumes with `--continue` when Claude has a
   transcript for its folder.
   `overbridge layout` prints the generated tmux command script.
+- **Hotkey help.** The sidebar's bottom border reads `? keys`. Press `?` or click it to open a panel above the border
+  that lists every key, grouped (Navigate, Workspace, List, Other, then each pane's keys, the current tab's pane first).
+  It is built from the one key table (`src/keys.ts`), the sidebar's keys (`src/sidebar-keys.ts`) and the panes' own key
+  constants, so it follows a rebind. The panel takes at most a third of the pane, scrolls with `j`/`k`, wraps to one key per
+  line in a narrow pane, and closes with `?` or Esc; the workspace list shrinks to make room and keeps the selected card in view.
 - **tmux.** Everything that drives the terminal multiplexer goes through one adapter (`src/mux.ts`). `overbridge up` starts the server with a generated config
   (`.overbridge/tmux.conf`): no prefix key, no status bar, mouse on, extended keys on so Shift+Enter and Ctrl+Enter
   reach Claude, and pane titles left alone. Its bindings are Alt+1…9, Alt+`,`, Alt+`.` and Alt+w, which run
@@ -251,7 +256,9 @@ Inside a workspace (shell pane or its Claude):
 overbridge checkout app feat/login        # adds repo if missing, claims + switches
 overbridge checkout infra '#42'           # pick up a PR
 overbridge pr                              # record PRs for claimed branches
+overbridge item brief 12                   # one JSON document for a work item: body, newest comments (10), lineage, open PRs and branches naming it, who claims it, its proposed branch. Reads through the bulk store; on failure {ok:false,step,done,next} with the command to run, exit 1. Tool item_brief
 overbridge pr-checks                       # the PR's checks from the server's shared read, as gh pr checks --json
+overbridge pr context                      # the PR's threads (text, path, line, hunk), reviews, failing checks with log tail and conflict facts, from the server's cache (see PR context bundle)
 overbridge gh issues 12 13 14 --repo o/r   # any number of issues and PRs in one cached GraphQL call; also gh pr-state, gh linked, gh prs, gh search (see Bulk GitHub reads)
 overbridge ci logs app --pr 42             # [--failed, the default, is accepted] the failing step output of the PR's failed checks: last 40 lines per step, no ANSI or timestamps, rerun hint. A failed job's log is cached by job id for good; --run <id> reads one run (cached once complete); --tail n sets the lines. Goes through the server's rate-limit gate when it runs
 overbridge ci wait app --pr 42             # block until the PR's checks finish; JSON, exit 0 = green. The guard refuses it unless the watch started the run or will not take the PR
@@ -372,7 +379,11 @@ Other steps the skills used to do by hand are commands too:
 ### Skill extensions
 
 A team can add to the skills without forking them. Each skill names its extension points, called phases. At each
-one it runs `overbridge ext <skill> <phase>` and follows what that prints as well as its own steps. Where the two
+one it follows the text of that phase as well as its own steps. A skill reads every phase it has in one call at the
+start, `overbridge skill begin <skill> --phase a,b`, which also runs the prereqs check and returns the workspace, its
+claims and `project-management.name` as one JSON line: `{ok, workspace, claim, ext:{phase:text}, config}`. `ext` holds only
+phases that have text. A failed step gives `{ok:false, step, error, done, next}`, where `next` is the command to run. The call
+reads only (it never sets the phase), and `--config k1,k2` adds more config keys. `overbridge ext <skill> <phase>` still prints one phase. Where the two
 conflict, the extension wins.
 
 An extension is a Markdown file of instructions, at `<dir>/<skill>/<phase>.md`. A file at `<dir>/all/<phase>.md`
@@ -399,8 +410,8 @@ skill-extensions:
 | `audit-vulns` | `create-item`, `prose` |
 | `mob-review` | `panel` |
 
-`overbridge ext list` shows every extension file it finds. A skill that runs `overbridge ext` for a phase with no
-file gets no output and carries on as written.
+`overbridge ext list` shows every extension file it finds. A phase with no
+file is left out of `skill begin`'s `ext`, and the skill carries on as written.
 
 ### Mods
 
@@ -1251,7 +1262,7 @@ then cut to the newest half). Two things write it:
 
 Four more events are recorded: `PreCompact` (with its trigger), `SessionStart` with source `compact`, and `SubagentStart`/`SubagentStop`; on a subagent's stop the hook reads the subagent's own transcript for a `subagent` record of its token counts. The transcript's compaction boundary lines give the context size before and after each compaction.
 
-`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures`, `--idle`, `--json`) folds that into time totals: turn time split into model,
+`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts`, `--idle`, `--json`) folds that into time totals: turn time split into model,
 tool time, time **blocked on the user** and **idle** time, and the checks by group. Blocked is the agent unable to go on: a
 permission or elicitation prompt (`permission`, from the prompt to the tool running) or an `AskUserQuestion`/`ExitPlanMode` call
 (`question`, the whole call). Idle is the turn having ended with nothing running until someone sends more (Stop to the next prompt);
@@ -1272,7 +1283,7 @@ window and both groupings into `.overbridge/perf.json` (`POST /refresh/perf`, re
 reads that file while it is under 30 seconds old and computes the views itself otherwise, so it works with no server.
 The `perf-recommend` skill reads this history and recommends where to get time back.
 
-The call views read what the hook records about each Bash call, never its text: `--by patterns` groups calls by a normalised pattern (programs, subcommands and flag names; every other word becomes a placeholder), `output` ranks what came back to context, `retries` shows whether the call after a failure repeated, tweaked or changed course, `repl` shows how many Bash calls ran inside a REPL call, `chains` lists runs of 3+ same-pattern calls in a turn, and `failures` counts failures by program and fixed class. Records from before these fields group by label.
+The call views read what the hook records about each Bash call, never its text: `--by patterns` groups calls by a normalised pattern (programs, subcommands and flag names; every other word becomes a placeholder), `output` ranks what came back to context, `retries` shows whether the call after a failure repeated, tweaked or changed course, `repl` shows how many Bash calls ran inside a REPL call, `chains` lists runs of 3+ same-pattern calls in a turn, `failures` counts failures by program and fixed class, and `scripts` groups interpreter calls (`python3`, `node`, …) by interpreter from the script profile: calls, workspaces, how many handle JSON, how many of those also write files (rewrites) and how many only read, calls with no readable body, failures, run times and the imports seen most. Records from before these fields group by label.
 
 #### Stats export
 
@@ -1610,6 +1621,15 @@ recent ones. `v` flips the focused and full views, `s` shows a summary (totals, 
 counts, why the focused view hides a file, and the files and lines before and after), `c` relaxes the context, and `t` flips between
 the whole branch and the last turn.
 
+**Targeted panel.** A mod's diff button (`overbridge diff-panel toggle --edit <id> --path <file> [--turn-at <ms>]` for one edit, `--turn-at <ms>` for one
+turn's change set) opens a panel in the tab's diff column in place of whatever it shows, even the branch scope's `less` (the column is respawned into
+`diff-pane`, which runs the viewer while a panel is open). An edit's panel shows only that call's hunk: the hook keeps each Edit, Write or MultiEdit's
+patch in `<meta>/diff-panel/<ws>.edits.jsonl` (the newest ~1 MB), and a file a shell command wrote, which has no patch, shows its change in the turn the
+button was on. A turn's panel diffs the tree recorded when its prompt was submitted against the tree recorded when it stopped
+(`<meta>/turn/<ws>.ring.json`, the last 20 turns, so an older turn's button still shows that turn), not the worktree now. Esc or `q`, the same button
+again, `overbridge diff-panel close`, or 30 seconds with no key closes it; the view it covered comes back as it was (the panel never writes the diff view
+or diff-focus files), and edits the agent made meanwhile do not move the screen until it closes. The panel's state is `<meta>/diff-panel/<ws>.json`.
+
 `overbridge diff` prints once, with no pager, and is focused by default: the changes since the default branch without their noise, as a
 mini diff with a `⋯ imports +zod −lodash` marker where a block was hidden, a summary of everything hidden and how many of the files
 still need a read (`12 of 47 files`). `--full` renders everything inline with [difftastic](https://difftastic.wilfred.me.uk) (`difft`;
@@ -1740,6 +1760,31 @@ gh-bulk:
   nudge: true                    # the guard's nudge off per-item gh reads
   window-seconds: 120
 ```
+
+### PR context bundle (`overbridge pr context`)
+
+Picking a PR up by hand is a chain of reads: the review threads (with their text, file, line and diff hunk), the review summaries, the
+failing checks and their logs, whether the branch is behind or conflicts. `overbridge pr context [repo] [--pr n]` returns all of it in one
+call, from a bundle the server keeps per PR in `<meta>/pr-context/<owner>-<repo>-<n>.json` (0600), and says how old it is.
+
+```nu
+overbridge pr context                    # this workspace's PR: threads, reviews, failing checks with a log tail, conflict facts
+overbridge pr context api --pr 120 --json   # another repo's or PR; JSON with stable names
+overbridge pr context --full             # whole comment bodies, hunks and log tails (the default cuts them: 600 characters, 8 hunk lines, 40 log lines)
+overbridge pr context --fresh            # read GitHub again, whatever the bundle's age
+```
+
+The bundle holds only unresolved threads (id, author, bot flag, text, path, line, outdated, diff hunk), reviews, the failing checks of the
+newest run per name with the tail of each failing step (up to 6; a log that cannot be read says why), and conflict facts: GitHub's
+`mergeStateStatus`, commits behind and ahead of the base, and the files a merge would conflict in (`git merge-tree` on the server's bare
+clone, by commit id, so no ref has to be current; commits not yet in the clone read as `not measured`).
+
+**Freshness.** A bundle is served for 2 minutes. After that it is served only while the shared item store, having looked at the PR since
+(claimed PRs are read every few seconds), still sees the same head, update time, check state and merge state. A merged or closed PR never
+expires. The agent hook's gh-write and push invalidation drops the bundle at once, and `overbridge pr reply|resolve` read it again in the
+same call. Only `--fresh` always calls GitHub; otherwise GitHub is read only when there is no bundle or it is stale. A rate-limit pause, or a
+failed read, serves the held bundle marked `stale` with the reason. With no server the same read runs once in the CLI and writes the file.
+[#405 `pr status`] reads the same `PrContext` (`src/pr-context.ts`).
 
 ### Read advice
 

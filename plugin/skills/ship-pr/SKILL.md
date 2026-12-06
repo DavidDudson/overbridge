@@ -16,7 +16,7 @@ Commit the work, run the review panel, push, open a PR with the shared body temp
 
 ## Extensions
 
-At each step marked `ext: <phase>`, run `overbridge ext ship-pr <phase>` before the step and follow what it prints as well as this skill; the extension wins a conflict. It prints nothing when there is none. Phases: `commit`, `screenshots`, `pr-body`, `post-pr`, `prose`.
+At each step marked `ext: <phase>`, run `overbridge skill begin ship-pr --phase commit,screenshots,pr-body,post-pr,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause. Phases: `commit`, `screenshots`, `pr-body`, `post-pr`, `prose`.
 
 ## Run to completion
 
