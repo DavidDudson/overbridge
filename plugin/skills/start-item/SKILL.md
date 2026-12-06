@@ -64,7 +64,7 @@ On `SPLIT`, continue with the first slice's id only. Keep the verdict and its on
 
 Each item gets its own workspace, named for it (`ENG-123`, `gh-app-12`). Look at `overbridge status`:
 
-- **This workspace is already on this item** (a claimed branch whose `overbridge item from-branch` is `<id>`):
+- **This workspace is already on this item** (a claimed branch whose `overbridge item from-branch` is `<id>`; `null` means the branch names no item):
   `overbridge start` opened it for you. Go to step 5.
 - **This workspace holds no claims** (a fresh `scratch` or by-hand workspace): claim in place.
 - **Anything else** (a stack, an item that builds on this workspace's open PR, a `task/` branch with no PR, a claim for a different item): read `claim.md` (this skill's folder) and follow the case that matches.

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runItem } from "../src/item";
@@ -71,6 +71,7 @@ describe("overbridge item", () => {
     expect(p.created[0]!.body).toBe("from a file");
     run(p, "edit", "12", "--body-file", f);
     expect(p.bodies.get("12")).toBe("from a file");
+    rmSync(dir, { recursive: true });
   });
 
   test("an unknown action prints the usage", () => {
