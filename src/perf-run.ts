@@ -12,7 +12,7 @@ import { PERF_TAB } from "./sidebar";
 import { subscribeEvents } from "./events-client";
 import { filterChoices, filterOf, nextFilter, stateOf, renderMobReview, REVIEW_DEFAULTS, REVIEW_PRESETS, REVIEWER_COLUMNS, reviewerList, RUN_COLUMNS, runList } from "./perf-review";
 import type { ReviewerMetrics, WsReview } from "./review-metrics";
-import { COMMAND_COLUMNS, COMMAND_DEFAULT, COMMAND_PRESETS, COMMAND_SOURCES, type CommandSource, DENIAL_COLUMNS, DENIAL_DEFAULT, DENIAL_PRESETS, dashboardMaxOffset, dashboardLines, listCommands, listDenials, nextOf, nextView, renderCommands, renderDashboard, renderDenials, SESSIONS_CHROME, type View, VIEW_CHROME } from "./perf-views";
+import { COMMAND_COLUMNS, COMMAND_DEFAULT, COMMAND_PRESETS, COMMAND_SOURCES, type CommandSource, DENIAL_COLUMNS, DENIAL_DEFAULT, DENIAL_PRESETS, dashboardMaxOffset, dashboardView, listCommands, listDenials, nextOf, nextView, renderCommands, renderDashboard, renderDenials, SESSIONS_CHROME, type View, VIEW_CHROME } from "./perf-views";
 import { createPainter, readView, shouldPoll } from "./mux-view";
 import { PROC_COLUMNS, PROC_DEFAULT, PROC_PRESETS, procRows, type ProcRow, renderProcs } from "./perf-procs";
 import { type Column, ColumnKind, cyclePreset, flipDirection, keepSelected, markCell, type SortState, sortRows, sortTitle, stepColumn } from "./table-sort";
@@ -262,6 +262,9 @@ export async function perfPane() {
     ["mob:runs", REVIEW_DEFAULTS.runs],
   ]);
 
+  /** The dashboard's sortable tables: the sort of each by `DashTable.id`, and the one the sort keys act on. */
+  const dashSorts = new Map<string, SortState>();
+  let dashFocus: string | undefined;
   let reviewMode: "reviewers" | "runs" = "reviewers";
   let reviewRepo: string | undefined;
   let reviewWs: string | undefined;
@@ -298,6 +301,44 @@ export async function perfPane() {
   let forceNext = false;
   let notice = "";
   const painter = createPainter((text) => process.stdout.write(text));
+
+  /** The dashboard as lines, with its tables sorted and the focused one marked. */
+  const dashboard = () => {
+    const w = window();
+
+    return dashboardView(w.dashboard, w.workspaces.length, w.commands, { prs: w.prs, cycles: w.cycles, pressure: w.pressure, idle: views.idle, idleDays: views.idleDays, stages: w.stages, reclaims: w.reclaims, denials: w.denials, sorts: dashSorts, focus: dashFocus });
+  };
+
+  /** Focus the next or previous table, or move the focused table's sort; the dashboard scrolls to the focused table. */
+  const dashKey = (action: Action) => {
+    const tables = dashboard().tables;
+    const at = tables.findIndex((t) => t.id === dashFocus);
+
+    if (action === Action.NextTable || action === Action.PrevTable) {
+      const next = tables[at < 0 ? (action === Action.NextTable ? 0 : tables.length - 1) : (at + (action === Action.NextTable ? 1 : -1) + tables.length) % tables.length];
+
+      if (next) {
+        dashFocus = next.id;
+        scroll = next.line;
+      }
+
+      return;
+    }
+
+    const table = tables[at];
+
+    if (!table) {
+      notice = "tab picks a table to sort";
+
+      return;
+    }
+
+    const current = dashSorts.get(table.id);
+    const next = action === Action.SortNext ? stepColumn(current, table.columns, 1) : action === Action.SortPrev ? stepColumn(current, table.columns, -1) : flipDirection(current, table.columns);
+
+    if (next) dashSorts.set(table.id, next);
+    scroll = table.line;
+  };
 
   /** Rebuild the list and keep the cursor on the same row (a workspace, command, group, process...), or the nearest one left. */
   const keepSelection = () => {
@@ -345,8 +386,7 @@ export async function perfPane() {
     }
 
     if (list.kind === "dashboard") {
-      const w = window();
-      const lines = dashboardLines(w.dashboard, w.workspaces.length, w.commands, { prs: w.prs, cycles: w.cycles, pressure: w.pressure, idle: views.idle, idleDays: views.idleDays, stages: w.stages, reclaims: w.reclaims, denials: w.denials });
+      const lines = dashboard().lines;
       scroll = Math.max(0, Math.min(scroll, dashboardMaxOffset(lines.length, height)));
       painter.paint(frame(renderDashboard(lines, scroll, height, width, label, notice), height, width));
 
@@ -446,6 +486,7 @@ export async function perfPane() {
         checks.setWindow(WINDOWS[windowAt]!.label, WINDOWS[windowAt]!.ms);
         list = rows();
       } else if (checksModeOf(view) !== undefined) checks.key(input.key);
+      else if (view === "dashboard" && (action === Action.NextTable || action === Action.PrevTable || action === Action.SortNext || action === Action.SortPrev || action === Action.SortDir)) dashKey(action);
       else if (view === "dashboard" && (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom)) {
         // Bottom overshoots on purpose: the draw clamps the scroll to the last line
         scroll = action === Action.Down ? scroll + 1 : action === Action.Up ? scroll - 1 : action === Action.Top ? 0 : Number.MAX_SAFE_INTEGER;

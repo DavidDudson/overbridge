@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Action, Keyset, legendOf, resolve } from "../src/keys";
+import { type HistoryRecord, summarize } from "../src/history";
+import { commandRows } from "../src/history-report";
+import { dashboardView } from "../src/perf-views";
 import { COMMAND_COLUMNS, COMMAND_DEFAULT, COMMAND_PRESETS, DENIAL_DEFAULT, listCommands, listDenials, renderCommands, renderDenials } from "../src/perf-views";
 import { type CommandRow, emptySummary, type WorkspaceSummary } from "../src/history-report";
 import type { RepoSummary } from "../src/history";
@@ -28,6 +31,15 @@ describe("the keys", () => {
       expect(resolve(keyset, "[")).toBe(Action.SortPrev);
       expect(resolve(keyset, "S")).toBe(Action.SortDir);
     }
+  });
+
+  test("tab and shift-tab move between the dashboard's tables, which sort with the same keys", () => {
+    expect(resolve(Keyset.perfDashboard, "tab")).toBe(Action.NextTable);
+    expect(resolve(Keyset.perfDashboard, "shift-tab")).toBe(Action.PrevTable);
+    expect(resolve(Keyset.perfDashboard, ">")).toBe(Action.SortNext);
+    expect(resolve(Keyset.perfDashboard, "S")).toBe(Action.SortDir);
+    expect(resolve(Keyset.perfDashboard, "s")).toBeUndefined();
+    expect(legendOf(Keyset.perfDashboard)).toContain("tab table");
   });
 
   test("s still cycles the presets where it did", () => {
@@ -255,5 +267,64 @@ describe("the check views", () => {
     expect(repos("run", true)).toBe("bac");
     expect(repos("wait", true)).toBe("cab");
     expect(repos("repo", true)).toBe("cba");
+  });
+});
+
+describe("the dashboard's tables", () => {
+  const call = (at: number, ms: number, id: string, tool: string): HistoryRecord[] => [
+    { kind: "claude", at, event: "PreToolUse", tool, id },
+    { kind: "claude", at: at + ms, event: "PostToolUse", tool, id },
+  ];
+
+  const s = summarize([{ kind: "claude", at: 0, event: "SessionStart" }, { kind: "claude", at: 1, event: "UserPromptSubmit" }, ...call(10, 5000, "a", "Bash"), ...call(6000, 100, "b", "Read"), ...call(6200, 100, "c", "Read"), ...call(6400, 100, "d", "Read"), { kind: "claude", at: 9000, event: "Stop" }]);
+  const toolRows = (text: string[]) => text.flatMap((l) => (/^ {2}(Bash|Read) /.test(strip(l)) ? [strip(l).trim().split(" ")[0]] : []));
+
+  test("it lists its sortable tables in order, each with the line its section starts on", () => {
+    const view = dashboardView(s, 1, commandRows(s));
+    const ids = view.tables.map((t) => t.id);
+
+    expect(ids).toContain("tools");
+    expect(strip(view.lines[view.tables.find((t) => t.id === "tools")!.line]!)).toContain("Time in each tool");
+  });
+
+  test("the default order is most time first", () => {
+    expect(toolRows(dashboardView(s, 1, []).lines)).toEqual(["Bash", "Read"]);
+  });
+
+  test("a table sorts by the column the pane gives it, both ways, and says so in its title", () => {
+    const calls = dashboardView(s, 1, [], { sorts: new Map([["tools", { column: "calls", desc: true }]]) });
+
+    expect(toolRows(calls.lines)).toEqual(["Read", "Bash"]);
+    expect(strip(calls.lines.find((l) => strip(l).startsWith("Time in each tool"))!)).toContain("by calls ▼");
+    expect(strip(calls.lines.find((l) => strip(l).trimStart().startsWith("tool "))!)).toContain("▼calls");
+    expect(toolRows(dashboardView(s, 1, [], { sorts: new Map([["tools", { column: "name", desc: false }]]) }).lines)).toEqual(["Bash", "Read"]);
+    expect(toolRows(dashboardView(s, 1, [], { sorts: new Map([["tools", { column: "name", desc: true }]]) }).lines)).toEqual(["Read", "Bash"]);
+  });
+
+  test("the focused table's title is marked and the others are not", () => {
+    const text = dashboardView(s, 1, commandRows(s), { focus: "tools" }).lines.map(strip);
+
+    expect(text.filter((l) => l.startsWith("▸ "))).toEqual(["▸ Time in each tool"]);
+  });
+
+  test("sorting one table leaves the others in their order", () => {
+    const base = dashboardView(s, 1, commandRows(s));
+    const sorted = dashboardView(s, 1, commandRows(s), { sorts: new Map([["tools", { column: "calls", desc: true }]]) });
+
+    expect(sorted.lines.length).toBe(base.lines.length);
+    expect(sorted.tables.map((t) => t.line)).toEqual(base.tables.map((t) => t.line));
+  });
+
+  test("the extra tables sort too: idle claims by days and denials by count", () => {
+    const idle = [{ ws: "a", idleDays: 9 }, { ws: "b", idleDays: 30 }];
+    const denials = [denial("x", { count: 1 }), denial("y", { count: 9 })];
+    const sorts = new Map<string, SortState>([["idle", { column: "idle", desc: true }], ["denials", { column: "rule", desc: true }]]);
+    const text = dashboardView(s, 1, [], { idle, denials, sorts }).lines.map(strip);
+    const at = (prefix: string) => text.findIndex((l) => l.startsWith(prefix));
+
+    expect(at("  b ")).toBeGreaterThan(-1);
+    expect(at("  b ")).toBeLessThan(at("  a "));
+    expect(at("  guard      y")).toBeLessThan(at("  guard      x"));
+    expect(dashboardView(s, 1, [], { idle, denials, sorts }).tables.map((t) => t.id)).toEqual(expect.arrayContaining(["idle", "denials"]));
   });
 });

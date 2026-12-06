@@ -1,6 +1,6 @@
 import { Action, Keyset, legendOf } from "./keys";
-import type { Summary, Tally } from "./history";
-import type { StageTally } from "./stage-stats";
+import type { GroupTally, Summary, Tally } from "./history";
+import { stageLabel, type StageTally } from "./stage-stats";
 import { type ReclaimRow, reclaimLines } from "./reclaim-stats";
 import { byCount, type DenialRow } from "./denial";
 import { activeMs, ago, checkTotals, type CommandRow, cycleLines, denialTableLines, stageTableLines, duration, extraLines, formatTokens, pct, percent, pressureLines, prLines, tokenLines, topGroups, topSkillTokens } from "./history-report";
@@ -46,6 +46,96 @@ const section = (title: string) => bold(title);
 /** One stat row: name, count, total time, share of `total` and mean. */
 const tallyRow = (name: string, nameWidth: number, t: Tally, total: number) => `  ${name.slice(0, nameWidth).padEnd(nameWidth)} ${String(t.count).padStart(6)} ${duration(t.ms).padStart(8)} ${pct(t.ms, total).padStart(6)} ${duration(mean(t)).padStart(8)}`;
 
+type NamedTally = [string, Tally];
+
+const TALLY_COLUMNS: readonly Column<NamedTally>[] = [
+  { id: "name", label: "name", kind: ColumnKind.String, value: ([n]) => n },
+  { id: "calls", label: "calls", kind: ColumnKind.Count, value: ([, t]) => t.count },
+  { id: "time", label: "time", kind: ColumnKind.Duration, value: ([, t]) => t.ms },
+  { id: "share", label: "share", kind: ColumnKind.Number, value: ([, t]) => t.ms },
+  { id: "mean", label: "mean", kind: ColumnKind.Duration, value: ([, t]) => mean(t) },
+];
+
+const CHECK_COLUMNS: readonly Column<[string, GroupTally]>[] = [
+  { id: "name", label: "name", kind: ColumnKind.String, value: ([n]) => n },
+  { id: "runs", label: "runs", kind: ColumnKind.Count, value: ([, g]) => g.count },
+  { id: "time", label: "time", kind: ColumnKind.Duration, value: ([, g]) => g.ms },
+  { id: "mean", label: "mean", kind: ColumnKind.Duration, value: ([, g]) => mean(g) },
+  { id: "failed", label: "failed", kind: ColumnKind.Count, value: ([, g]) => g.failed },
+  { id: "queued", label: "queued", kind: ColumnKind.Duration, value: ([, g]) => g.queuedMs },
+];
+
+const SKILL_COLUMNS: readonly Column<NamedTally>[] = [
+  { id: "name", label: "name", kind: ColumnKind.String, value: ([n]) => n },
+  { id: "runs", label: "runs", kind: ColumnKind.Count, value: ([, t]) => t.count },
+];
+
+type SkillTokens = ReturnType<typeof topSkillTokens>[number];
+
+const SKILL_TOKEN_COLUMNS: readonly Column<SkillTokens>[] = [
+  { id: "name", label: "name", kind: ColumnKind.String, value: ([n]) => n },
+  { id: "turns", label: "turns", kind: ColumnKind.Count, value: ([, k]) => k.turns },
+  { id: "tokens", label: "tokens", kind: ColumnKind.Count, value: ([, k]) => k.tokens },
+  { id: "cost", label: "cost", kind: ColumnKind.Number, value: ([, k]) => (k.priced ? k.usd : undefined) },
+];
+
+const STAGE_COLUMNS: readonly Column<StageTally>[] = [
+  { id: "stage", label: "stage", kind: ColumnKind.String, value: (s) => stageLabel(s.stage) },
+  { id: "in", label: "in", kind: ColumnKind.Count, value: (s) => s.entries },
+  { id: "wall", label: "wall", kind: ColumnKind.Duration, value: (s) => s.wallMs },
+  { id: "turns", label: "turns", kind: ColumnKind.Count, value: (s) => s.turns },
+  { id: "turn time", label: "turn time", kind: ColumnKind.Duration, value: (s) => s.turnMs },
+  { id: "tokens", label: "tokens", kind: ColumnKind.Count, value: (s) => s.inputTokens + s.outputTokens + s.subagentTokens },
+  { id: "cost", label: "cost", kind: ColumnKind.Number, value: (s) => s.costUsd + s.subagentCostUsd },
+  { id: "checks", label: "checks", kind: ColumnKind.Count, value: (s) => s.checks },
+  { id: "wait", label: "wait", kind: ColumnKind.Duration, value: (s) => s.externalWaitMs },
+];
+
+const RECLAIM_COLUMNS: readonly Column<ReclaimRow>[] = [
+  { id: "workspace", label: "workspace", kind: ColumnKind.String, value: (r) => r.ws },
+  { id: "reclaims", label: "reclaims", kind: ColumnKind.Count, value: (r) => r.count },
+  { id: "cpu", label: "cpu", kind: ColumnKind.Count, value: (r) => r.cpu },
+  { id: "memory", label: "memory", kind: ColumnKind.Count, value: (r) => r.memory },
+  { id: "asleep", label: "asleep", kind: ColumnKind.Duration, value: (r) => r.sleptMs },
+  { id: "last", label: "last", kind: ColumnKind.Duration, value: (r) => r.lastAt },
+];
+
+const PR_COLUMNS: readonly Column<PrRow>[] = [
+  { id: "pr", label: "pr", kind: ColumnKind.String, value: (p) => `${p.repo}#${String(p.number).padStart(6, "0")}` },
+  { id: "state", label: "state", kind: ColumnKind.String, value: (p) => p.state },
+  { id: "workspace", label: "workspace", kind: ColumnKind.String, value: (p) => p.ws },
+  { id: "turns", label: "turns", kind: ColumnKind.Count, value: (p) => p.turns },
+  { id: "cost", label: "cost", kind: ColumnKind.Number, value: (p) => p.costUsd },
+  { id: "reruns", label: "reruns", kind: ColumnKind.Count, value: (p) => p.checkReruns },
+  { id: "open→merge", label: "open→merge", kind: ColumnKind.Duration, value: (p) => p.openToMergeMs },
+];
+
+const CYCLE_COLUMNS: readonly Column<CycleRow>[] = [
+  { id: "workspace", label: "workspace", kind: ColumnKind.String, value: (c) => c.ws },
+  { id: "first commit", label: "first commit", kind: ColumnKind.Duration, value: (c) => c.toFirstCommitMs },
+  { id: "pr", label: "→PR", kind: ColumnKind.Duration, value: (c) => c.toPrMs },
+  { id: "merge", label: "→merge", kind: ColumnKind.Duration, value: (c) => c.toMergeMs },
+  { id: "total", label: "total", kind: ColumnKind.Duration, value: (c) => c.totalMs },
+];
+
+const IDLE_COLUMNS: readonly Column<IdleWorkspace>[] = [
+  { id: "workspace", label: "workspace", kind: ColumnKind.String, value: (w) => w.ws },
+  { id: "idle", label: "idle", kind: ColumnKind.Duration, value: (w) => w.idleDays },
+];
+
+/** A sortable table on the dashboard: where its section starts, so the pane can scroll to it, and its columns. */
+export interface DashTable {
+  id: string;
+  line: number;
+  columns: readonly Column<never>[];
+}
+
+/** The dashboard's lines and the tables in them, in order, for the pane's focus and scrolling. */
+export interface DashboardView {
+  lines: string[];
+  tables: DashTable[];
+}
+
 /** The dashboard as plain lines (colour aside): totals, where Claude's time went, then the top tools, Bash classes, checks, skills and slowest commands. */
 /** Extras the dashboard shows beyond the summary: PRs, cycles, queue pressure and idle claims. */
 export interface DashboardExtra {
@@ -58,16 +148,35 @@ export interface DashboardExtra {
   /** Workspaces whose build and test processes the reclaimer force-stopped. */
   reclaims?: readonly ReclaimRow[];
   denials?: readonly DenialRow[];
+  /** The sort of each table by `DashTable.id`; a table with none shows its default order. */
+  sorts?: ReadonlyMap<string, SortState>;
+  /** The table the sort keys act on; its title is marked. */
+  focus?: string;
 }
 
-export function dashboardLines(s: Summary, workspaces: number, commands: readonly CommandRow[], extra: DashboardExtra = {}): string[] {
+export const dashboardLines = (s: Summary, workspaces: number, commands: readonly CommandRow[], extra: DashboardExtra = {}): string[] => dashboardView(s, workspaces, commands, extra).lines;
+
+/** `dashboardLines` with the sortable tables in it: each is sorted by `extra.sorts`, and `extra.focus` marks one. */
+export function dashboardView(s: Summary, workspaces: number, commands: readonly CommandRow[], extra: DashboardExtra = {}): DashboardView {
   const active = activeMs(s);
   const checks = checkTotals(s);
   const lines: string[] = [];
+  const tables: DashTable[] = [];
+
+  /** Start a sortable table: its title (marked when focused, with the sort in force) and its rows in that sort. */
+  const open = <T>(id: string, title: string, columns: readonly Column<T>[], rows: readonly T[]) => {
+    const state = extra.sorts?.get(id);
+    const by = sortTitle(state, columns);
+
+    tables.push({ id, line: lines.length, columns });
+    lines.push(section(`${extra.focus === id ? "▸ " : ""}${title}${by ? ` · ${by}` : ""}`));
+
+    return { rows: sortRows(rows, columns, state), state };
+  };
 
   // a window can hold only waiting, such as a PR in review, which still shows as stage time
   if (s.turns === 0 && s.sessions === 0 && s.toolMs === 0 && checks.count === 0 && commands.length === 0 && !extra.stages?.length && !extra.reclaims?.length && !extra.denials?.length) {
-    return [dim("no history yet: it fills as Claude and checks run")];
+    return { lines: [dim("no history yet: it fills as Claude and checks run")], tables };
   }
 
   lines.push(section("Totals"));
@@ -102,87 +211,81 @@ export function dashboardLines(s: Summary, workspaces: number, commands: readonl
 
   if (skillTokens.length) {
     lines.push("");
-    lines.push(section("Top skills by tokens"));
 
-    for (const [name, k] of skillTokens) lines.push(`  ${name.slice(0, 28).padEnd(28)} ${String(k.turns).padStart(4)} turns ${formatTokens(k.tokens).padStart(7)} tokens ${k.priced ? formatUsd(k.usd).padStart(8) : "     n/a"}`);
+    for (const [name, k] of open("skill tokens", "Top skills by tokens", SKILL_TOKEN_COLUMNS, skillTokens).rows) lines.push(`  ${name.slice(0, 28).padEnd(28)} ${String(k.turns).padStart(4)} turns ${formatTokens(k.tokens).padStart(7)} tokens ${k.priced ? formatUsd(k.usd).padStart(8) : "     n/a"}`);
   }
 
   const tools = byMs(s.tools);
   const toolTotal = tools.reduce((n, [, t]) => n + t.ms, 0);
 
   lines.push("");
-  lines.push(section("Time in each tool"));
+  const toolTable = open("tools", "Time in each tool", TALLY_COLUMNS, tools.slice(0, 10));
+  const m = (label: string, padded: string, id: string) => markCell(padded, label, toolTable.state, id);
 
   if (!tools.length) lines.push(dim("  none yet"));
-  else lines.push(dim(`  ${"tool".padEnd(18)} ${"calls".padStart(6)} ${"time".padStart(8)} ${"share".padStart(6)} ${"mean".padStart(8)}`));
+  else lines.push(dim(`  ${m("tool", "tool".padEnd(18), "name")} ${m("calls", "calls".padStart(6), "calls")} ${m("time", "time".padStart(8), "time")} ${m("share", "share".padStart(6), "share")} ${m("mean", "mean".padStart(8), "mean")}`));
 
-  for (const [name, t] of tools.slice(0, 10)) lines.push(tallyRow(name, 18, t, toolTotal));
+  for (const [name, t] of toolTable.rows) lines.push(tallyRow(name, 18, t, toolTotal));
 
   const bash = byMs(s.bash);
 
   if (bash.length) {
     lines.push("");
-    lines.push(section("Bash by kind"));
-
     const bashTotal = bash.reduce((n, [, x]) => n + x.ms, 0);
 
-    for (const [cls, t] of bash) lines.push(tallyRow(cls, 18, t, bashTotal));
+    for (const [cls, t] of open("bash", "Bash by kind", TALLY_COLUMNS, bash).rows) lines.push(tallyRow(cls, 18, t, bashTotal));
   }
 
   const groups = topGroups(s.groups);
 
   if (groups.length) {
     lines.push("");
-    lines.push(section("Checks"));
 
-    for (const [name, g] of groups.slice(0, 6)) lines.push(`${tallyRow(name, 18, g, checks.ms)}${g.failed ? colorize(`  ${g.failed} failed`, "red") : ""}${g.queuedMs > 0 ? dim(`  queued ${duration(g.queuedMs)}`) : ""}`);
+    for (const [name, g] of open("checks", "Checks", CHECK_COLUMNS, groups.slice(0, 6)).rows) lines.push(`${tallyRow(name, 18, g, checks.ms)}${g.failed ? colorize(`  ${g.failed} failed`, "red") : ""}${g.queuedMs > 0 ? dim(`  queued ${duration(g.queuedMs)}`) : ""}`);
   }
 
   const skills = byMs(s.skills);
 
   if (skills.length) {
     lines.push("");
-    lines.push(section("Skills"));
 
-    for (const [name, t] of skills.sort(([, a], [, b]) => b.count - a.count).slice(0, 8)) lines.push(`  ${name.slice(0, 32).padEnd(32)} ${String(t.count).padStart(4)}×`);
+    for (const [name, t] of open("skills", "Skills", SKILL_COLUMNS, skills.sort(([, a], [, b]) => b.count - a.count).slice(0, 8)).rows) lines.push(`  ${name.slice(0, 32).padEnd(32)} ${String(t.count).padStart(4)}×`);
   }
 
   if (extra.stages?.length) {
     lines.push("");
-    lines.push(section("Time per stage"));
-    lines.push(dim(`  ${"stage".padEnd(13)} ${"in".padStart(4)}      ${"wall".padStart(7)} ${"share".padStart(5)}  turns, turn time, tokens, cost, checks, waiting on others`));
+    const stageTable = open("stages", "Time per stage", STAGE_COLUMNS, extra.stages);
+    const sm = (label: string, padded: string, id: string) => markCell(padded, label, stageTable.state, id);
 
-    for (const l of stageTableLines(extra.stages)) {
+    lines.push(dim(`  ${sm("stage", "stage".padEnd(13), "stage")} ${sm("in", "in".padStart(4), "in")}      ${sm("wall", "wall".padStart(7), "wall")} ${"share".padStart(5)}  turns, turn time, tokens, cost, checks, waiting on others`));
+
+    for (const l of stageTableLines(stageTable.rows)) {
       lines.push(`  ${l}`);
     }
   }
 
   if (extra.reclaims?.length) {
     lines.push("");
-    lines.push(section("Reclaimed (a workspace held most of the machine; its builds were stopped)"));
 
-    for (const l of reclaimLines(extra.reclaims).slice(0, 12)) lines.push(`  ${l}`);
+    for (const l of reclaimLines(open("reclaims", "Reclaimed (a workspace held most of the machine; its builds were stopped)", RECLAIM_COLUMNS, extra.reclaims.slice(0, 12)).rows)) lines.push(`  ${l}`);
   }
 
   if (extra.denials?.length) {
     lines.push("");
-    lines.push(section("Tool denials (the denials view has every case)"));
 
-    for (const l of denialTableLines(extra.denials).slice(0, 8)) lines.push(`  ${l}`);
+    for (const l of denialTableLines(open("denials", "Tool denials (the denials view has every case)", DENIAL_COLUMNS, extra.denials.slice(0, 8)).rows)) lines.push(`  ${l}`);
   }
 
   if (extra.prs?.length) {
     lines.push("");
-    lines.push(section("Pull requests"));
 
-    for (const l of prLines(extra.prs).slice(0, 12)) lines.push(`  ${l}`);
+    for (const l of prLines(open("prs", "Pull requests", PR_COLUMNS, extra.prs.slice(0, 12)).rows)) lines.push(`  ${l}`);
   }
 
   if (extra.cycles?.length) {
     lines.push("");
-    lines.push(section("Cycle time per item"));
 
-    for (const l of cycleLines(extra.cycles).slice(0, 12)) lines.push(`  ${l}`);
+    for (const l of cycleLines(open("cycles", "Cycle time per item", CYCLE_COLUMNS, extra.cycles.slice(0, 12)).rows)) lines.push(`  ${l}`);
   }
 
   const pressure = extra.pressure ? pressureLines(extra.pressure) : [];
@@ -196,19 +299,17 @@ export function dashboardLines(s: Summary, workspaces: number, commands: readonl
 
   if (extra.idle?.length) {
     lines.push("");
-    lines.push(section(`Idle claims (no turn in ${extra.idleDays ?? 7}+ days): icebox candidates`));
 
-    for (const w of extra.idle.slice(0, 12)) lines.push(`  ${w.ws.slice(0, 28).padEnd(28)} idle ${w.idleDays}d${w.lastTurnAt === undefined ? " (never had a turn)" : ""}`);
+    for (const w of open("idle", `Idle claims (no turn in ${extra.idleDays ?? 7}+ days): icebox candidates`, IDLE_COLUMNS, extra.idle.slice(0, 12)).rows) lines.push(`  ${w.ws.slice(0, 28).padEnd(28)} idle ${w.idleDays}d${w.lastTurnAt === undefined ? " (never had a turn)" : ""}`);
   }
 
   if (commands.length) {
     lines.push("");
-    lines.push(section("Slowest commands (by worst run)"));
 
-    for (const c of [...commands].sort((a, b) => b.maxMs - a.maxMs).slice(0, 5)) lines.push(`  ${c.label.slice(0, 28).padEnd(28)} ${c.source.padEnd(5)} ${c.cls.padEnd(9)} worst ${duration(c.maxMs).padStart(7)}  ${c.count}×`);
+    for (const c of open("commands", "Slowest commands (by worst run)", COMMAND_COLUMNS, [...commands].sort((a, b) => b.maxMs - a.maxMs).slice(0, 5)).rows) lines.push(`  ${c.label.slice(0, 28).padEnd(28)} ${c.source.padEnd(5)} ${c.cls.padEnd(9)} worst ${duration(c.maxMs).padStart(7)}  ${c.count}×`);
   }
 
-  return lines;
+  return { lines, tables };
 }
 
 /** The dashboard's `lines` as screen rows, scrolled by `offset`. */
