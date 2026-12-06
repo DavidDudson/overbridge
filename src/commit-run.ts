@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { isAbsolute, resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 import { commit, type CommitResult } from "./commit";
 import { repoOf } from "./paths";
 import { loadRepoConfig } from "./project-config";
@@ -17,7 +17,10 @@ export function commitRun(paths: string[], messageFile: string): CommitResult {
   if (!existsSync(file)) fail(`message file ${messageFile} does not exist`);
   const spec = loadRepoConfig(dir, repo).shell;
 
-  return commit(paths, {
+  // paths are named from where the caller stands; git runs at the top level
+  const fromTop = paths.map((p) => (isAbsolute(p) ? p : relative(dir, resolve(process.cwd(), p)) || p));
+
+  return commit(fromTop, {
     git,
     messageFile: file,
     message: () => readFileSync(file, "utf8"),

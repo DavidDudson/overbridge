@@ -33,12 +33,13 @@ export function prShipRun(o: Omit<ShipOptions, "repo">): Promise<ShipResult> {
   };
 
   const view = (): ShipPr | undefined => {
-    const r = sh(["gh", "pr", "view", "--json", "number,url,isDraft,baseRefName,title,body"]);
+    const r = sh(["gh", "pr", "view", "--json", "number,url,isDraft,baseRefName,title,body,state"]);
 
     if (!r.ok) return undefined;
     const v = parseJson(r.stdout);
 
-    if (!isJsonObject(v)) return undefined;
+    // a branch's merged or closed PR is not this change's PR: a reused branch opens a new one
+    if (!isJsonObject(v) || stringField(v, "state") !== "OPEN") return undefined;
     const number = numberField(v, "number");
     const url = stringField(v, "url");
 

@@ -9,7 +9,7 @@ import type { RunResult } from "./util";
  */
 
 /** Paths that hold secrets or keys: refused by name, whatever the content. `.env.example` and public keys are fine. */
-const SECRET_NAME = [/(^|\/)\.env(\.(?!example$|sample$|template$)[^/]*)?$/i, /\.(pem|key|p12|pfx|keystore|jks)$/i, /(^|\/)id_(rsa|dsa|ecdsa|ed25519)$/, /(^|\/)\.(npmrc|netrc|pgpass)$/, /(^|\/)(credentials|secrets?)([._-][^/]*)?\.(json|ya?ml|toml|ini)$/i];
+const SECRET_NAME = [/(^|\/)\.env(\.(?!example$|sample$|template$)[^/]*)?$/i, /\.(pem|key|p12|pfx|keystore|jks)$/i, /(^|\/)id_(rsa|dsa|ecdsa|ed25519)$/, /(^|\/)\.(npmrc|netrc|pgpass)$/, /(^|\/)(credentials|secrets?)([._-][^/]*)?\.(json|ya?ml|toml|ini)$/i, /(^|\/)\.git-credentials$/, /(^|\/)\.aws\/credentials$/, /\.(tfvars|tfstate)(\.backup)?$/i, /(^|\/)service[-_]?account[^/]*\.json$/i];
 
 export const isSecretPath = (path: string): boolean => SECRET_NAME.some((re) => re.test(path));
 

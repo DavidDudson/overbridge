@@ -156,7 +156,12 @@ export async function prShip(o: ShipOptions, deps: ShipDeps): Promise<ShipResult
     record("ready", "marked ready for review");
   }
 
-  deps.record();
+  try {
+    deps.record();
+  } catch (e) {
+    return stop("record", e instanceof Error ? e.message : String(e), "overbridge pr");
+  }
+
   record("record", "PR #" + pr.number + " recorded");
 
   const back = deps.view();

@@ -97,7 +97,7 @@ describe("commit", () => {
 
 describe("paths", () => {
   test("secret names", () => {
-    expect([".env", "app/.env.local", "k.pem", "a/id_rsa", ".npmrc", "config/credentials.json", "secrets.yaml"].map(isSecretPath)).toEqual([true, true, true, true, true, true, true]);
+    expect([".env", "app/.env.local", "k.pem", "a/id_rsa", ".npmrc", "config/credentials.json", "secrets.yaml", ".git-credentials", "home/.aws/credentials", "infra/prod.tfvars", "terraform.tfstate", "gcp/service-account-prod.json"].map(isSecretPath)).toEqual(Array(12).fill(true));
     expect([".env.example", "src/env.ts", "id_rsa.pub", "src/secret-santa.ts", "docs/credentials.md"].map(isSecretPath)).toEqual([false, false, false, false, false]);
   });
 

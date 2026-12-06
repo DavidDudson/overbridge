@@ -10,7 +10,7 @@ const opts = (over: Partial<ShipOptions> = {}): ShipOptions => ({ repo: "app", r
 const pr = (over: Partial<ShipPr> = {}): ShipPr => ({ number: 7, url: "https://github.com/o/app/pull/7", isDraft: true, baseRefName: "main", title: "feat: x", body: "the body", ...over });
 
 /** A fake GitHub: `pr` is what `gh pr view` answers, and creating or editing changes it as GitHub would. */
-function fake(over: { prepared?: Partial<PreparedShip>; reviewed?: boolean; existing?: ShipPr; push?: RunResult; created?: RunResult; dropsBody?: boolean; verify?: { ok: boolean; why: string } } = {}) {
+function fake(over: { prepared?: Partial<PreparedShip>; reviewed?: boolean; existing?: ShipPr; push?: RunResult; created?: RunResult; dropsBody?: boolean; verify?: { ok: boolean; why: string }; recordFails?: boolean } = {}) {
   const calls: string[] = [];
   let current: ShipPr | undefined = over.existing;
 
@@ -39,7 +39,11 @@ function fake(over: { prepared?: Partial<PreparedShip>; reviewed?: boolean; exis
       return ok();
     },
     ready: () => (calls.push("ready"), (current = current && { ...current, isDraft: false }), ok()),
-    record: () => void calls.push("record"),
+    record: () => {
+      calls.push("record");
+
+      if (over.recordFails) throw new Error("no claim");
+    },
     copilot: () => "requested",
     coderabbit: () => "skipped: the repo has no CodeRabbit config",
     artifact: () => void calls.push("artifact"),
@@ -51,6 +55,13 @@ function fake(over: { prepared?: Partial<PreparedShip>; reviewed?: boolean; exis
 }
 
 describe("prShip", () => {
+  test("a claim that cannot record stops with the steps so far and names the retry", async () => {
+    const r = await prShip(opts(), fake({ recordFails: true }).deps);
+
+    expect(r).toMatchObject({ ok: false, step: "record", error: "no claim", next: "overbridge pr" });
+    expect(r.steps.length).toBeGreaterThan(0);
+  });
+
   test("pushes, opens a draft, records it, requests reviewers and returns the snapshot", async () => {
     const f = fake();
     const r = await prShip(opts(), f.deps);
