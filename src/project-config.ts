@@ -1201,7 +1201,84 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   };
 }
 
-const RECLAIM_KEYS = ["enabled", "cpu-percent", "memory-percent", "samples", "grace-seconds"];
+const RECLAIM_KEYS = ["enabled", "cpu-percent", "memory-percent", "samples", "grace-seconds", "machine"];
+const MACHINE_KEYS = ["enabled", "dry-run", "cpu-limit", "memory-percent", "memory-critical", "swap-rate", "psi-memory", "psi-cpu", "samples", "clear-samples", "cooldown-seconds", "sleep-max-seconds", "min-share", "protect"];
+
+/**
+ * `reclaim.machine`: the machine-level control loop. When the whole machine (not one workspace) is over a limit for `samples`
+ * passes, it climbs a ladder, one step per `cooldown-seconds`: deprioritise the heaviest low-priority workspaces, SIGSTOP their
+ * heavy process trees, then kill the worst ones. Everything it stops resumes when the machine has been calm for `clear-samples`
+ * passes, and never later than `sleep-max-seconds`.
+ */
+export interface MachineConfig {
+  enabled: boolean;
+  /** Decide and log only: nothing is niced, stopped or killed, no agent is told. */
+  dryRun: boolean;
+  /** Busy share of every core, percent. */
+  cpuLimit: number;
+  /** Memory in use (total minus available), percent. */
+  memoryPercent: number;
+  /** Memory in use at which stopping is not enough and the worst tree is killed at once. */
+  memoryCritical: number;
+  /** Pages swapped in plus out per second that count as thrashing. */
+  swapRate: number;
+  /** Linux PSI `/proc/pressure/memory` "some" avg10, percent; 0 ignores it. */
+  psiMemory: number;
+  /** PSI cpu "some" avg10, percent; 0 ignores it. */
+  psiCpu: number;
+  /** Passes in a row over a limit before the first step. */
+  samples: number;
+  /** Calm passes in a row before one sleeping workspace is resumed. */
+  clearSamples: number;
+  /** Seconds between two steps of the ladder. */
+  cooldownSeconds: number;
+  /** The longest a workspace stays stopped. */
+  sleepMaxSeconds: number;
+  /** A tree under this share of the machine's CPU or memory (percent) is never a victim. */
+  minShare: number;
+  /** Workspace names and program names that are never touched, besides the highest priority class. */
+  protect: string[];
+}
+
+export const defaultMachineConfig = (): MachineConfig => ({ enabled: true, dryRun: false, cpuLimit: 90, memoryPercent: 92, memoryCritical: 97, swapRate: 500, psiMemory: 25, psiCpu: 0, samples: 3, clearSamples: 4, cooldownSeconds: 60, sleepMaxSeconds: 600, minShare: 3, protect: [] });
+
+function parseMachine(p: Problems, raw: Json | undefined): MachineConfig {
+  const d = defaultMachineConfig();
+
+  if (raw === false) return { ...d, enabled: false };
+
+  if (raw === undefined || raw === null) return d;
+
+  if (!isRecord(raw)) {
+    p.add("reclaim.machine", `expected false or a mapping with ${MACHINE_KEYS.join(", ")}`);
+
+    return d;
+  }
+
+  p.unknownKeys(raw, MACHINE_KEYS, "reclaim.machine");
+
+  for (const key of ["enabled", "dry-run"]) if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`reclaim.machine.${key}`, "expected true or false");
+
+  const int = (key: string, fallback: number, max?: number) => p.positiveInt(raw, key, "reclaim.machine", max) ?? fallback;
+  const zeroOr = (key: string, fallback: number) => p.wholeInt(raw, key, "reclaim.machine") ?? fallback;
+
+  return {
+    enabled: raw.enabled !== false,
+    dryRun: raw["dry-run"] === true,
+    cpuLimit: int("cpu-limit", d.cpuLimit, 100),
+    memoryPercent: int("memory-percent", d.memoryPercent, 100),
+    memoryCritical: int("memory-critical", d.memoryCritical, 100),
+    swapRate: int("swap-rate", d.swapRate),
+    psiMemory: zeroOr("psi-memory", d.psiMemory),
+    psiCpu: zeroOr("psi-cpu", d.psiCpu),
+    samples: int("samples", d.samples),
+    clearSamples: int("clear-samples", d.clearSamples),
+    cooldownSeconds: int("cooldown-seconds", d.cooldownSeconds),
+    sleepMaxSeconds: int("sleep-max-seconds", d.sleepMaxSeconds),
+    minShare: int("min-share", d.minShare, 100),
+    protect: p.stringList(raw, "protect", "reclaim.machine") ?? d.protect,
+  };
+}
 
 /** `reclaim` (root-only): the server ends a workspace's build and test process tree when that workspace alone holds most of the machine. */
 export interface ReclaimConfig {
@@ -1214,9 +1291,11 @@ export interface ReclaimConfig {
   samples: number;
   /** Seconds between the TERM and the KILL. */
   graceSeconds: number;
+  /** The machine-wide loop (`MachineConfig`). */
+  machine: MachineConfig;
 }
 
-export const defaultReclaimConfig = (): ReclaimConfig => ({ enabled: true, cpuPercent: 80, memoryPercent: 80, samples: 3, graceSeconds: 5 });
+export const defaultReclaimConfig = (): ReclaimConfig => ({ enabled: true, cpuPercent: 80, memoryPercent: 80, samples: 3, graceSeconds: 5, machine: defaultMachineConfig() });
 
 function parseReclaim(p: Problems, raw: Json | undefined): ReclaimConfig {
   const d = defaultReclaimConfig();
@@ -1241,6 +1320,7 @@ function parseReclaim(p: Problems, raw: Json | undefined): ReclaimConfig {
     memoryPercent: p.positiveInt(raw, "memory-percent", "reclaim", 100) ?? d.memoryPercent,
     samples: p.positiveInt(raw, "samples", "reclaim") ?? d.samples,
     graceSeconds: p.positiveInt(raw, "grace-seconds", "reclaim") ?? d.graceSeconds,
+    machine: parseMachine(p, raw.machine),
   };
 }
 

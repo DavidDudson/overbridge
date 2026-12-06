@@ -9,6 +9,9 @@ import { type Hog, type Machine, planReclaim, type ReclaimPlan, type ReclaimStat
 import { loadRootLayers, type ReclaimConfig } from "./project-config";
 import { typeInto } from "./send";
 import { readServerPid } from "./server-net";
+import { defaultPressureDeps, pressurePass } from "./pressure-run";
+import { readPressureState, resumeAll } from "./pressure-state";
+import { describeAction, machineLine } from "./pressure";
 import type { UsageSnapshot } from "./proc-usage";
 import { readUsage, USAGE_MAX_AGE_MS } from "./usage-file";
 import { sampleUsage } from "./usage-sample";
@@ -158,8 +161,28 @@ export async function reclaimCommand(args: readonly string[]): Promise<number> {
   const [action] = args;
   const json = args.includes("--json");
 
+  if (action === "resume") {
+    const resumed = resumeAll();
+    console.log(resumed.length ? `resumed ${resumed.join(", ")}` : "nothing is asleep");
+
+    return 0;
+  }
+
   if (action === "apply") {
-    const report = await reclaimPass(defaultReclaimDeps(), args.includes("--dry-run"));
+    const dry = args.includes("--dry-run");
+    const report = await reclaimPass(defaultReclaimDeps(), dry);
+
+    // the machine-wide loop shares the pass, so one process list serves both
+    const machine = await pressurePass(defaultPressureDeps(() => sampleNow()?.snapshot), dry).catch((e: Error) => {
+      console.error(`machine pressure pass failed: ${e.message}`);
+
+      return undefined;
+    });
+
+    if (machine) {
+      const acts = machine.plan.actions.map(describeAction);
+      console.log(`machine: ${machineLine(machine.sample)}${acts.length ? `\n  ${acts.join("\n  ")}${machine.dryRun ? " (dry run: nothing done)" : ""}` : ""}`);
+    }
 
     if (!report) {
       console.log("reclaim: off (reclaim.enabled: false) or the process list could not be read; nothing was changed");
@@ -173,11 +196,14 @@ export async function reclaimCommand(args: readonly string[]): Promise<number> {
     return 0;
   }
 
-  if (action !== undefined && action !== "--json") throw new Error(`overbridge reclaim: unknown action "${action}" (usage: overbridge reclaim [apply [--dry-run]] [--json])`);
+  if (action !== undefined && action !== "--json") throw new Error(`overbridge reclaim: unknown action "${action}" (usage: overbridge reclaim [apply [--dry-run] | resume] [--json])`);
 
+  const pressure = readPressureState();
   const state = readReclaimState();
   const rows = Object.entries(state.streaks).map(([ws, s]) => `${ws}: over CPU limit ${s.cpu}, over memory limit ${s.mem} passes in a row`);
-  console.log(json ? JSON.stringify(state, null, 2) : rows.length ? rows.join("\n") : "no workspace is over a limit");
+  const sleeping = pressure.asleep.map((s) => `${s.ws}: asleep since ${new Date(s.since).toISOString()}: ${s.label.slice(0, 80)}`);
+  const last = pressure.last ? `machine: ${machineLine(pressure.last)}` : "machine: not sampled yet";
+  console.log(json ? JSON.stringify({ ...state, machine: pressure }, null, 2) : [...rows, ...sleeping, last].join("\n"));
 
   return 0;
 }

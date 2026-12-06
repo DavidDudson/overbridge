@@ -137,7 +137,33 @@
             "cpu-percent": { "description": "Share of the machine's CPU (all cores = 100) one workspace may hold. Default 80.", "type": "integer", "minimum": 1, "maximum": 100 },
             "memory-percent": { "description": "Share of the machine's memory one workspace may hold. Default 80.", "type": "integer", "minimum": 1, "maximum": 100 },
             "samples": { "description": "Passes in a row over a limit before anything is stopped. Default 3.", "type": "integer", "minimum": 1 },
-            "grace-seconds": { "description": "Seconds between TERM and KILL. Default 5.", "type": "integer", "minimum": 1 }
+            "grace-seconds": { "description": "Seconds between TERM and KILL. Default 5.", "type": "integer", "minimum": 1 },
+            "machine": {
+              "description": "The machine-wide loop: when the whole machine is over a limit for samples passes it renices, then SIGSTOPs, then kills the worst build tree of the lowest-priority workspaces, and tells their agents to use CI. Everything stopped resumes when the machine is calm, and after sleep-max-seconds at the latest. false turns it off.",
+              "oneOf": [
+                { "type": "boolean", "const": false },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": { "description": "false turns the loop off. Default true.", "type": "boolean" },
+                    "dry-run": { "description": "Only log what it would do. Default false.", "type": "boolean" },
+                    "cpu-limit": { "description": "Busy share of all cores, percent. Default 90.", "type": "integer", "minimum": 1, "maximum": 100 },
+                    "memory-percent": { "description": "Memory in use, percent. Default 92.", "type": "integer", "minimum": 1, "maximum": 100 },
+                    "memory-critical": { "description": "Memory in use at which the worst tree is killed at once. Default 97.", "type": "integer", "minimum": 1, "maximum": 100 },
+                    "swap-rate": { "description": "Pages swapped in plus out per second that count as thrashing (with memory over 80%). Default 500.", "type": "integer", "minimum": 1 },
+                    "psi-memory": { "description": "Linux PSI memory 'some' avg10, percent; 0 ignores it. Default 25.", "type": "integer", "minimum": 0, "maximum": 100 },
+                    "psi-cpu": { "description": "Linux PSI cpu 'some' avg10, percent; 0 ignores it. Default 0.", "type": "integer", "minimum": 0, "maximum": 100 },
+                    "samples": { "description": "Hot passes in a row before the first step. Default 3.", "type": "integer", "minimum": 1 },
+                    "clear-samples": { "description": "Calm passes in a row before one sleeper resumes. Default 4.", "type": "integer", "minimum": 1 },
+                    "cooldown-seconds": { "description": "Seconds between two steps of the ladder. Default 60.", "type": "integer", "minimum": 1 },
+                    "sleep-max-seconds": { "description": "The longest a tree stays stopped. Default 600.", "type": "integer", "minimum": 1 },
+                    "min-share": { "description": "A tree under this percent of the machine's CPU and memory is never a victim. Default 3.", "type": "integer", "minimum": 1, "maximum": 100 },
+                    "protect": { "description": "Workspace names and program names that are never touched, besides the highest priority class.", "type": "array", "items": { "type": "string", "minLength": 1 } }
+                  }
+                }
+              ]
+            }
           }
         }
       ]

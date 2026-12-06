@@ -344,10 +344,19 @@ export interface ReclaimRecord {
   memPercent: number;
   /** Processes stopped. */
   procs: number;
-  /** The shortened command lines of the trees' top processes. */
+  /** The shortened command lines of the trees' top processes (for a machine-loop `action`, the program acted on, whatever the action). */
   killed: string[];
   /** Whether the agent was told. */
   told: boolean;
+  /**
+   * What the machine-level loop did (`src/pressure-run.ts`); unset is a per-workspace kill. `deprioritise` reniced a build tree,
+   * `sleep` stopped it with SIGSTOP, `resume` continued it, `kill` ended it.
+   */
+  action?: "kill" | "sleep" | "resume" | "deprioritise";
+  /** The full command line of the tree acted on. */
+  command?: string;
+  /** For `resume`: how long it was stopped, in ms. */
+  sleptMs?: number;
 }
 
 export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | StageRecord | ReclaimRecord;
