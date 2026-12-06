@@ -1,4 +1,3 @@
-import { Action, keyOf } from "./keys";
 import { ADMIN_MARK, isAdmin } from "./admin";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -53,37 +52,13 @@ import { publishDigits } from "./digits";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 import { ICON } from "./icons";
+import { helpGroups } from "./help-keys";
+import { borderLabel, helpKeyStep, helpLines, panelRows, renderHelp, scrollHelp } from "./help-panel";
 
-/** The key that jumps to the performance tab, and the tab it reaches. */
-export const PERF_KEY = "p";
-export const PERF_TAB = "@perf";
+import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
 
-/** Opens the artifacts viewer over this tab (`overbridge artifacts viewer`). */
-export const ARTIFACTS_KEY = "A";
-
-/** Flips the Workspaces cards between compact (one row each) and wide, for every sidebar. */
-export const LAYOUT_KEY = keyOf(Action.View);
-
-/** Ices this sidebar's workspace (`overbridge icebox`); the Tickets tab's frozen view thaws it. */
-export const FREEZE_KEY = keyOf(Action.Freeze);
-
-/** Pressed twice within `CLEANUP_ARM_MS`, removes this sidebar's workspace and discards its unsaved work. */
-export const KILL_KEY = keyOf(Action.Delete);
-
-/** Cycles how the workspaces are ordered: a-z, by status, by age. */
-export const SORT_KEY = keyOf(Action.Sort);
-
-/** Toggles the focused list: only the workspaces that want you, have stopped, or are review environments. */
-export const FOCUS_KEY = "f";
-
-/** Opens the new-workspace prompt. */
-export const NEW_KEY = keyOf(Action.New);
-
-/** Jumps to the next tab that needs attention (`overbridge next`); also Alt+w on tmux. */
-export const NEXT_KEY = "a";
-
-/** How long a held digit waits for a second one before it goes to its one-digit tab. */
-export const DIGIT_MS = 600;
+// the keys keep their old public path
+export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
 
 /**
  * The vertical tab sidebar. Every tab runs its own copy, which marks its own tab as current.
@@ -518,10 +493,10 @@ export const pinnedRowsFor = (heights: number[], pinned: number) => (pinned ? 2 
 
 /**
  * Rows between the Workspaces frame's top border and its divider, for a pane `height` rows tall, after the
- * Orchestration frame and the footer rows (a prompt, a busy note or an error) under the divider.
+ * Orchestration frame, the footer rows (a prompt, a busy note or an error) under the divider and the rows of the help panel.
  */
-export const bodyRowsFor = (height: number, pinnedRows = 0, footerRowCount = 0) =>
-  Math.max(1, height - pinnedRows - CHROME_TOP - CHROME_BOTTOM - footerRowCount);
+export const bodyRowsFor = (height: number, pinnedRows = 0, footerRowCount = 0, helpRowCount = 0) =>
+  Math.max(1, height - pinnedRows - CHROME_TOP - CHROME_BOTTOM - footerRowCount - helpRowCount);
 
 /** The scroll offset closest to `offset` that shows entry `selected`, given each entry's row `heights`. */
 export function scrollFor(selected: number, offset: number, heights: number[], rows: number): number {
@@ -1077,10 +1052,10 @@ export function gather(readers: SidebarReaders, last: Model): Model {
  * The whole sidebar as `height` rows of `width` columns. A rounded frame titled "Orchestration" holds a card per
  * orchestration tab; below it a frame titled "Workspaces" holds a card per workspace (title wraps), scrolled by
  * `offset` (an index into the workspaces), then a divider, the usage limits and any `footer` row,
- * with `version` set into the bottom border. `current` indexes the whole list. `view` picks compact cards and the one
+ * with the `? keys` hint and `version` set into the bottom border. `current` indexes the whole list. `help` is the open help panel's rows, which sit above it. `view` picks compact cards and the one
  * expanded card.
  */
-export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}): string[] {
+export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}, help: string[] = []): string[] {
   const inner = Math.max(0, width - 4);
   const footerLines = footerRows(footer, inner);
   const pinned = pinnedCount(list);
@@ -1089,7 +1064,7 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
     list.slice(from, to).flatMap((e, i) => [...(startsLane(list, from + i) ? [laneHeader(laneOf(e)!, inner)] : []), ...entryLines(e, from + i - pinned, from + i === current, inner, view)]);
 
   const pinnedFrame = pinned ? [boxTop("Orchestration", width), ...cards(0, pinned).map(boxRow), boxBottom(width)] : [];
-  const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - footerLines.length);
+  const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - footerLines.length - help.length);
   const visible = cards(pinned + offset, list.length).slice(0, bodyRows);
   const body = [...visible, ...Array<string>(bodyRows - visible.length).fill(" ".repeat(inner))];
 
@@ -1100,7 +1075,8 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
     boxDivider(width),
     ...limitRows(limits, inner, now).map(boxRow),
     ...footerLines.map(boxRow),
-    boxBottom(width, version, "grey"),
+    ...help,
+    boxBottom(width, borderLabel(version), "grey"),
   ];
 }
 
@@ -1532,6 +1508,11 @@ export async function sidebar(wsOpt?: string) {
   let offset = 0;
   let footer: Footer = IDLE_FOOTER;
   let footerRowCount = 0;
+  /** The hotkey help panel (`HELP_KEY`): open or not, how far it is scrolled, and the rows and lines the last draw gave it. */
+  let helpOpen = false;
+  let helpOffset = 0;
+  let helpRowCount = 0;
+  let helpLineCount = 0;
   let pending = "";
   /** Space shows this pane's own card in full. Nothing extra is read until it is on. */
   let expanded = false;
@@ -1621,10 +1602,14 @@ export async function sidebar(wsOpt?: string) {
       const workspaceHeights = heights.slice(pinned);
       const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault);
       footerRowCount = footerRows(drawn, inner).length;
-      const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount);
+      const helpText = helpOpen ? helpLines(helpGroups(self), inner) : [];
+      helpLineCount = helpText.length;
+      helpRowCount = panelRows(helpOpen, height, helpText.length);
+      helpOffset = scrollHelp(helpOffset, 0, helpText.length, helpRowCount);
+      const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount, helpRowCount);
       const scrolled = current >= pinned ? scrollFor(current - pinned, offset, workspaceHeights, rows) : offset;
       offset = clampScroll(scrolled, workspaceHeights, rows);
-      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view), height, width));
+      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view, renderHelp(helpText, helpOffset, helpRowCount, width)), height, width));
     } catch (e) {
       painter.paint(frame([colorize(fit(`sidebar: ${errorMessage(e)}`, width), FAULT_COLOR)], height, width));
     }
@@ -1721,6 +1706,20 @@ export async function sidebar(wsOpt?: string) {
         }
 
         guarded("key", () => {
+          const help = helpKeyStep(helpOpen, input, size().height);
+
+          if (help.kind !== "pass") {
+            hold("");
+
+            if (help.kind === "scroll") helpOffset = scrollHelp(helpOffset, help.delta, helpLineCount, helpRowCount);
+            else {
+              helpOpen = help.kind === "toggle" ? !helpOpen : false;
+              helpOffset = 0;
+            }
+
+            return;
+          }
+
           if (input.kind === "key" && input.key === NEXT_KEY) {
             hold("");
             next(self);
@@ -1818,7 +1817,7 @@ export async function sidebar(wsOpt?: string) {
           const { height, width } = size();
           const heights = entryHeights(list, width, view);
           const pinned = pinnedCount(list);
-          const step = stepFor(input, current, offset, heights, bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount), pinned, pending);
+          const step = stepFor(input, current, offset, heights, bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount, helpRowCount), pinned, pending);
           hold(step.pending);
 
           if (step.clicked !== undefined) {
