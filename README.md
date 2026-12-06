@@ -1261,7 +1261,7 @@ then cut to the newest half). Two things write it:
 
 Four more events are recorded: `PreCompact` (with its trigger), `SessionStart` with source `compact`, and `SubagentStart`/`SubagentStop`; on a subagent's stop the hook reads the subagent's own transcript for a `subagent` record of its token counts. The transcript's compaction boundary lines give the context size before and after each compaction.
 
-`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts`, `--idle`, `--json`) folds that into time totals: turn time split into model,
+`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates`, `--idle`, `--json`) folds that into time totals: turn time split into model,
 tool time, time **blocked on the user** and **idle** time, and the checks by group. Blocked is the agent unable to go on: a
 permission or elicitation prompt (`permission`, from the prompt to the tool running) or an `AskUserQuestion`/`ExitPlanMode` call
 (`question`, the whole call). Idle is the turn having ended with nothing running until someone sends more (Stop to the next prompt);
