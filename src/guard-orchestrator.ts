@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { HookInput } from "./guard";
 import { stringField } from "./json";
+import { MCP_PREFIX, TOOLS, allowedFor } from "./native-tools";
 import { isInside, orchestrationPlansDir, realPath } from "./paths";
 
 export const START_HINT =
@@ -46,6 +47,9 @@ const ALLOWED_TOOLS = new Set([
 
 /** MCP tools whose action names a read. Anything else from an MCP server could write. */
 const MCP_READ = /^mcp__.+__(?:get|search|list|read|fetch|view|lookup|query|find)[A-Za-z_]*$/i;
+
+/** One of overbridge's own tools (`mcp__overbridge__*`) that an orchestrator may call: the table's `any` and `orchestrator` rows, the same set its Bash allow list has. */
+const ownTool = (tool: string) => tool.startsWith(MCP_PREFIX) && TOOLS.some((s) => MCP_PREFIX + s.tool === tool && allowedFor(s, "orchestrator"));
 
 /** Utilities that only read or print, each with the flags that would let it write or run a command. */
 const READ_UTILS = new Map<string, readonly string[]>(
@@ -482,7 +486,7 @@ export function checkOrchestrator(input: HookInput): string | undefined {
     return undefined;
   }
 
-  if (ALLOWED_TOOLS.has(tool) || MCP_READ.test(tool)) {
+  if (ALLOWED_TOOLS.has(tool) || MCP_READ.test(tool) || ownTool(tool)) {
     return undefined;
   }
 

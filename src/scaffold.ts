@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { agentDirOf } from "./layout";
 import { excludeInRepo } from "./git";
+import { MCP_SERVER } from "./native-tools";
 import { ensureWsTmp, ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_DIR, root, selfCommand, worktreePath, wsDir } from "./paths";
 import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";
@@ -18,11 +19,19 @@ import { errorMessage, log, shellQuote } from "./util";
  */
 export const ALLOWED_COMMANDS = [
   "Bash(overbridge:*)",
+  `mcp__${MCP_SERVER}`,
   "Bash(gh pr create:*)",
   "Bash(gh pr edit:*)",
   "Bash(gh pr ready:*)",
   ...["init", "add", "link", "push", "submit", "sync", "rebase"].map((sub) => `Bash(gh stack ${sub}:*)`),
 ];
+
+/** The `--mcp-config` JSON that starts overbridge's tool server (`overbridge mcp`, tools named `mcp__overbridge__*`), run as this same binary. */
+export function mcpConfig(): string {
+  const [command, ...args] = selfCommand();
+
+  return JSON.stringify({ mcpServers: { [MCP_SERVER]: { type: "stdio", command, args: [...args, "mcp"] } } });
+}
 
 /** Intent rules for the classifier: actions a command pattern cannot express. */
 export const AUTO_MODE_ALLOW = [

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { JsonObject } from "../src/json";
 import { adviceFor, callText, coverage, PLANNED, STAYS_SHELL, TOOLS, toArgs, toArgv } from "../src/native-tools";
 
 const native = (cmd: string) => {
@@ -14,13 +15,13 @@ describe("table", () => {
     expect(new Set(TOOLS.map((s) => s.tool)).size).toBe(TOOLS.length);
 
     for (const s of TOOLS) {
-      const args: Record<string, unknown> = {};
+      const args: JsonObject = {};
 
       for (const p of s.positionals) if (p.required) args[p.name] = p.rest ? ["x"] : "x";
-      const argv = toArgv(s, args);
+      const built = toArgv(s, args);
 
-      expect(Array.isArray(argv)).toBe(true);
-      const back = adviceFor(argv as string[]);
+      if (!("argv" in built)) throw new Error(s.tool + ": " + built.why);
+      const back = adviceFor(built.argv);
 
       expect(back?.kind === "native" && back.tool).toBe(s.tool);
     }
@@ -77,8 +78,8 @@ describe("mapping from a Bash call", () => {
     ["history --by repo --hours 24 --json", "history", { by: "repo", hours: "24" }],
     ["repo ls", "repo_ls", {}],
     ["gh issues 1 2 --repo o/r --fresh", "gh_issues", { numbers: ["1", "2"], repo: "o/r", fresh: true }],
-  ])("%s", (cmd, tool, args) => {
-    expect(native(cmd as string)).toEqual({ tool, args });
+  ] satisfies [string, string, JsonObject][])("%s", (cmd, tool, args) => {
+    expect(native(cmd)).toEqual({ tool, args });
   });
 
   test("the longest prefix wins: pr reply is not pr", () => {
@@ -117,23 +118,23 @@ describe("toArgv", () => {
   const spec = (tool: string) => TOOLS.find((s) => s.tool === tool)!;
 
   test("builds the CLI argv, asking for JSON where the CLI has it", () => {
-    expect(toArgv(spec("status"), { all: true })).toEqual(["status", "--all", "--json"]);
-    expect(toArgv(spec("start"), { repo: "app", ids: ["1", "2"], stack: true })).toEqual(["start", "--stack", "app", "1", "2"]);
+    expect(toArgv(spec("status"), { all: true })).toEqual({ argv: ["status", "--all", "--json"] });
+    expect(toArgv(spec("start"), { repo: "app", ids: ["1", "2"], stack: true })).toEqual({ argv: ["start", "--stack", "app", "1", "2"] });
   });
 
   test("send's text is one argument after --, whatever quotes it holds", () => {
     const text = "it's a \"quoted\" $x and a back" + String.fromCharCode(96) + "tick" + String.fromCharCode(96);
 
-    expect(toArgv(spec("send"), { workspace: "ws1", text })).toEqual(["send", "ws1", "--", text]);
+    expect(toArgv(spec("send"), { workspace: "ws1", text })).toEqual({ argv: ["send", "ws1", "--", text] });
   });
 
   test("refuses unknown, missing and mistyped arguments", () => {
-    expect(toArgv(spec("status"), { nope: 1 })).toBe("unknown argument nope");
-    expect(toArgv(spec("item_view"), {})).toBe("missing id");
-    expect(toArgv(spec("status"), { all: "yes" })).toBe("all must be a boolean");
-    expect(toArgv(spec("start"), { repo: "app", ids: "1" })).toBe("ids must be an array of strings");
-    expect(toArgv(spec("checkout"), { ref: "--force" })).toBe("ref must not start with -");
-    expect(toArgv(spec("start"), { repo: "" })).toBe("repo must be a non-empty string");
+    expect(toArgv(spec("status"), { nope: 1 })).toEqual({ why: "unknown argument nope" });
+    expect(toArgv(spec("item_view"), {})).toEqual({ why: "missing id" });
+    expect(toArgv(spec("status"), { all: "yes" })).toEqual({ why: "all must be a boolean" });
+    expect(toArgv(spec("start"), { repo: "app", ids: "1" })).toEqual({ why: "ids must be an array of strings" });
+    expect(toArgv(spec("checkout"), { ref: "--force" })).toEqual({ why: "ref must not start with -" });
+    expect(toArgv(spec("start"), { repo: "" })).toEqual({ why: "repo must be a non-empty string" });
   });
 
   test("toArgs refuses what has no home", () => {
