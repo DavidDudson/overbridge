@@ -68,9 +68,19 @@ export class PrContextStore {
     const key = keyOf(slug, pr);
     const flying = this.flights.get(key);
 
-    if (flying) return flying;
+    if (flying && !fresh) return flying;
 
-    const flight = this.resolve(slug, pr, fresh).finally(() => this.flights.delete(key));
+    // a forced read starts after the call: behind a read already out, never joined to it
+    const flight: Promise<ContextReply> = (flying ?? Promise.resolve())
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .then(() => this.resolve(slug, pr, fresh))
+      .finally(() => {
+        if (this.flights.get(key) === flight) this.flights.delete(key);
+      });
+
     this.flights.set(key, flight);
 
     return flight;
@@ -96,13 +106,19 @@ export class PrContextStore {
 
     try {
       const bundle = await this.build(slug, pr, held);
-      this.deps.write(bundle);
+      let note: string | undefined;
+
+      try {
+        this.deps.write(bundle);
+      } catch (e) {
+        note = "bundle built but not saved: " + (e instanceof Error ? e.message : String(e));
+      }
 
       // a write that landed while this read was out is not covered by it
       if ((this.dirty.get(key) ?? 0) <= seen) this.dirty.delete(key);
       this.counters.builds++;
 
-      return { ok: true, bundle, ageMs: 0 };
+      return note === undefined ? { ok: true, bundle, ageMs: 0 } : { ok: true, bundle, ageMs: 0, note };
     } catch (e) {
       this.counters.failed++;
 
@@ -121,7 +137,11 @@ export class PrContextStore {
     const { rows, ...raw } = (await this.deps.graphql(slug, pr)).value;
     const failing: FailingCheck[] = [];
 
-    for (const row of failingRows(rows).slice(0, MAX_LOGS)) {
+    const failed = failingRows(rows);
+
+    if (failed.length > MAX_LOGS) raw.truncated = [...raw.truncated, "failing"];
+
+    for (const row of failed.slice(0, MAX_LOGS)) {
       const check: FailingCheck = { name: row.name, state: row.state, link: row.link };
       const target = logTargetOf(row.link);
       const kept = held?.failing.find((f) => f.link === row.link && f.logTail !== undefined);

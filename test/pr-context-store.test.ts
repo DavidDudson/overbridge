@@ -209,15 +209,37 @@ describe("PrContextStore", () => {
     r.reply.raw = raw({ rows: Array.from({ length: MAX_LOGS + 3 }, (_, i) => ({ name: "c" + i, state: "FAILURE", bucket: "fail" as const, link: "https://github.com/o/r/actions/runs/1/job/" + (10 + i) })) });
     await new PrContextStore(r.deps).get("o/r", 7, false);
 
+    const out = await new PrContextStore(r.deps).get("o/r", 7, false);
+
     expect(r.calls.logs.length).toBe(MAX_LOGS);
+    expect(out.ok && out.bundle.truncated).toContain("failing");
   });
 
-  test("callers that ask together share one read", async () => {
+  test("plain callers that ask together share one read", async () => {
+    const r = rig();
+    const s = new PrContextStore(r.deps);
+    await Promise.all([s.get("o/r", 7, false), s.get("o/r", 7, false)]);
+
+    expect(r.calls.graphql).toBe(1);
+  });
+
+  test("a forced read behind one already out starts after it and is not joined to it", async () => {
     const r = rig();
     const s = new PrContextStore(r.deps);
     await Promise.all([s.get("o/r", 7, false), s.get("o/r", 7, true)]);
 
-    expect(r.calls.graphql).toBe(1);
+    expect(r.calls.graphql).toBe(2);
+  });
+
+  test("a bundle that cannot be saved is still served, with a note", async () => {
+    const r = rig();
+    r.deps.write = () => {
+      throw new Error("disk full");
+    };
+
+    const out = await new PrContextStore(r.deps).get("o/r", 7, false);
+
+    expect(out).toMatchObject({ ok: true, ageMs: 0, note: "bundle built but not saved: disk full" });
   });
 
   test("a write that lands while a read is out is not cleared by it", async () => {
@@ -231,6 +253,8 @@ describe("PrContextStore", () => {
     };
 
     await s.get("o/r", 7, false);
-    expect(s.stats().dirty).toBe(1);
+    r.deps.graphql = inner;
+    await s.get("o/r", 7, false);
+    expect(r.calls.graphql).toBe(2);
   });
 });

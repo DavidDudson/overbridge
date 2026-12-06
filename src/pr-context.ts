@@ -7,7 +7,7 @@ import { type Parsed } from "./gh-bulk";
  * The PR context bundle: everything an agent rebuilds by hand when it picks a PR up (unresolved review threads with their text and
  * diff hunk, review summaries, failing checks with a log tail, conflict facts), read once and kept on the server so a later read
  * costs no GitHub call. Pure: the query, its parser, the conflict reader (over an injected git), the freshness rule and the render.
- * `pr-context-store.ts` keeps it and `pr-context-run.ts` is the client; #405 `pr status` reads the same `PrContext`.
+ * `pr-context-store.ts` keeps it and `pr-context-run.ts` is the client; a future `pr status` reads the same `PrContext`.
  */
 
 export const CONTEXT_VERSION = 1;
@@ -226,7 +226,7 @@ export function parseContext(out: string, slug: string, pr: number): Parsed<RawC
     const { login, bot } = authorOf(r);
     const state = stringField(r, "state") ?? "";
 
-    // a review with no text and no verdict (a bare "commented" holding only inline comments) says nothing the threads do not
+    // a pending review is the user's own unsent draft
     return state === "PENDING" ? [] : [{ id: stringField(r, "id") ?? "", author: login, bot, state, body: stringField(r, "body") ?? "", submittedAt: stringField(r, "submittedAt") ?? "" }];
   });
 
@@ -423,7 +423,7 @@ export function renderContext(b: PrContext, o: RenderOptions): string {
   for (const t of b.threads) {
     lines.push("- " + t.id + " " + t.path + (t.line === undefined ? "" : ":" + t.line) + (t.outdated ? " (outdated)" : "") + (t.bot ? " [bot]" : ""));
 
-    for (const c2 of t.comments) lines.push("    " + c2.author + (c2.bot ? " [bot]" : "") + ": " + (o.full ? c2.body : cut(c2.body, BODY_CUT)).replace(/\n/g, "\n      "));
+    for (const comment of t.comments) lines.push("    " + comment.author + (comment.bot ? " [bot]" : "") + ": " + (o.full ? comment.body : cut(comment.body, BODY_CUT)).replace(/\n/g, "\n      "));
   }
 
   if (b.reviews.length > 0) lines.push("", "reviews:");
