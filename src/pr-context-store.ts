@@ -161,6 +161,6 @@ export class PrContextStore {
     const git = this.deps.git(slug);
     const conflict = git ? conflictOf(git, raw.baseSha, raw.headSha) : { known: false, reason: "no clone of " + slug + " is registered" };
 
-    return { ...raw, failing, conflict, builtAt: this.deps.now(), key: contextKeyOf(raw.headSha, raw.threads, raw.reviews) };
+    return { ...raw, rows: rows.map((r) => ({ name: r.name, bucket: r.bucket, link: r.link })), failing, conflict, builtAt: this.deps.now(), key: contextKeyOf(raw.headSha, raw.threads, raw.reviews) };
   }
 }

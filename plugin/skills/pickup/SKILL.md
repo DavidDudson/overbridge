@@ -75,7 +75,8 @@ you were asked for.
 ```sh
 git fetch origin <branch>
 git status -sb
-git rev-list --left-right --count origin/<branch>...HEAD     # "<behind> <ahead>"
+git rev-list --left-right --count origin/<branch>...HEAD     # "<behind> <ahead>": which way local and remote differ
+overbridge pr status --fresh    # when the branch has a PR: pushed, base.behind/conflicts, checks, threads, next
 ```
 
 - Behind only: fast-forward with `git merge --ff-only origin/<branch>`.
