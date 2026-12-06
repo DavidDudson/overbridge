@@ -88,7 +88,8 @@ export async function prShip(o: ShipOptions, deps: ShipDeps): Promise<ShipResult
 
   if (p.branch === null || p.onDefault) return stop("branch", p.detached ? "HEAD is detached" : "on the default branch " + p.defaultBranch, "overbridge checkout " + o.repo + " <branch>");
 
-  if (!p.claimed) return stop("claim", "this workspace does not claim " + p.branch, "overbridge checkout " + o.repo + " " + p.branch);
+  // within a stack the claim follows HEAD once `overbridge pr` records the layer's PR, so a layer not yet recorded is not unclaimed
+  if (!p.claimed && p.stack === null) return stop("claim", "this workspace does not claim " + p.branch, "overbridge checkout " + o.repo + " " + p.branch);
 
   // someone else's repo: a push and a PR are visible to its owners, so the user is asked first and nothing is pushed
   if (!p.own) return stop("ask", "not your repo (permission " + (p.permission || "unknown") + "): ask the user before pushing", "ask with AskUserQuestion, then push by hand");

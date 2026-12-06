@@ -112,6 +112,7 @@ describe("prShip", () => {
     expect(await stepOf({ dirty: true })).toBe("dirty");
     expect(await stepOf({ onDefault: true })).toBe("branch");
     expect(await stepOf({ claimed: false })).toBe("claim");
+    expect(await stepOf({ claimed: false, stack: ["a", "b"], stackBase: "a" })).toBe("ok");
     expect(await stepOf({ ahead: [] })).toBe("nothing");
     expect(await stepOf({ errors: ["gh pr view failed"] })).toBe("prepare");
     expect(await stepOf({}, { title: undefined })).toBe("input");
