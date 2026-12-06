@@ -371,7 +371,7 @@ function openWorkspace(name: string, repo: string, branch: string, prompts: NewT
 
     if (prompts.agent && prompts.agent !== agentOf(existing)) log(`${name} runs ${agentOf(existing)}; --agent ${prompts.agent} applies only to a new workspace`);
 
-    if (prompts.zeroComments !== undefined && prompts.zeroComments !== existing.zeroComments) log(`--${prompts.zeroComments ? "" : "no-"}zero-comments applies only to a new workspace`);
+    if (prompts.zeroComments !== undefined && existing.zeroComments !== undefined && prompts.zeroComments !== existing.zeroComments) log(`--${prompts.zeroComments ? "" : "no-"}zero-comments applies only to a new workspace`);
 
     showTab(name, prompts, mux);
 

@@ -514,9 +514,7 @@ Switch it on in any of three places; the narrowest wins:
 
 A workspace holding several repos is in the mode when its own setting says so, else when any of its repos is. While the mode is
 on, the generated `CLAUDE.md` (and agy's `AGENTS.md`) has a "Zero-comments mode" section, `overbridge ship prepare` prints
-`"zeroComments": true`, and the `ship-pr`, `loop-item`, `update-library` and `resolve-feedback` skills follow it. Detecting comment lines in an
-edit and the end-of-work recommendation step are separate work items.
-
+`"zeroComments": true`, and the `ship-pr`, `loop-item`, `update-library` and `resolve-feedback` skills follow it.
 ## Install
 
 overbridge runs on [Bun](https://bun.sh) 1.3 or later and needs `git`, `gh`, and `tmux` on PATH.

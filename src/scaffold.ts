@@ -73,7 +73,9 @@ export function workspaceZeroComments(ws: string): boolean {
     Object.keys(w.repos).map((repo) => {
       try {
         return loadRepoConfig(worktreePath(ws, repo), repo).agent.zeroComments;
-      } catch {
+      } catch (e) {
+        log(`${repo}: cannot read overbridge.yml for agent.zero-comments (${errorMessage(e)}); zero-comments mode is off for it`);
+
         return false;
       }
     }),

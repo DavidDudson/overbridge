@@ -745,13 +745,15 @@ describe("start --zero-comments", () => {
   });
 
   test("the generated brief is idempotent", () => {
-    const before = claudeMd("zc-on");
-    scaffold("zc-on");
-    expect(claudeMd("zc-on")).toBe(before);
+    startTask("app", "zc-idem", "x", { plugins: noProblems, zeroComments: true });
+    const before = claudeMd("zc-idem");
+    scaffold("zc-idem");
+    expect(claudeMd("zc-idem")).toBe(before);
   });
 
   test("a flag on an existing workspace changes nothing", () => {
-    startTask("app", "zc-on", "x", { plugins: noProblems, zeroComments: false });
-    expect(readState().workspaces["zc-on"]?.zeroComments).toBe(true);
+    startTask("app", "zc-keep", "x", { plugins: noProblems, zeroComments: true });
+    startTask("app", "zc-keep", "x", { plugins: noProblems, zeroComments: false });
+    expect(readState().workspaces["zc-keep"]?.zeroComments).toBe(true);
   });
 });

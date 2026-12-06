@@ -1092,6 +1092,9 @@ async function main(argv: string[]): Promise<number> {
       }
 
       if (positionals.length !== 2) throw new OverbridgeError(START_USAGE);
+
+      if (values.here && zeroComments !== undefined) throw new OverbridgeError("--zero-comments and --no-zero-comments apply to a new workspace, so they do not go with --here");
+
       start(positionals[0]!, positionals[1]!, values.prompt, { here: values.here, agent, zeroComments });
       break;
     }
