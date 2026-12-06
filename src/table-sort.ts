@@ -120,7 +120,7 @@ export function markCell(cell: string, label: string, state: SortState | undefin
   return last ? cell + mark : cell.slice(0, -1) + mark;
 }
 
-/** `sorted by cpu ▼`, or "" with no sort. For a frame title. */
+/** `by cpu ▼`, or "" with no sort. For a frame title. */
 export function sortTitle<T>(state: SortState | undefined, columns: readonly Column<T>[]): string {
   const column = state && columns.find((c) => c.id === state.column);
 

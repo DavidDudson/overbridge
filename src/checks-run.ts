@@ -6,7 +6,7 @@ import { readEstimates, seedEstimates, seedRuns } from "./check-estimate";
 import { historyStore } from "./history";
 import { CALLS_CHROME, CALLS_WINDOW_MS, type CallsView, callColumns, CallTool, callKey, type RecentCall, recentCalls, renderCalls } from "./recent-calls";
 import { CALL_KINDS, CHECK_KINDS, criteriaOf, filterCalls, filterChecks, filterNote, FilterKind, initialFilter, nextKind, nextThreshold } from "./call-filter";
-import { type Column, cyclePreset, flipDirection, type SortState, sortRows, stepColumn } from "./table-sort";
+import { type Column, flipDirection, type SortState, sortRows, stepColumn } from "./table-sort";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
 import { stripControl } from "./term";
 import { errorMessage } from "./util";
@@ -288,11 +288,11 @@ export function createChecksController(): ChecksController {
         askKill();
       } else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) {
         selected = moveSelection(action, selected, listLength());
-      } else if (action === Action.Sort || action === Action.SortNext || action === Action.SortPrev || action === Action.SortDir) {
+      } else if (action === Action.SortNext || action === Action.SortPrev || action === Action.SortDir) {
         const current = sorts.get(mode);
         const cols = columns();
 
-        sorts.set(mode, action === Action.SortNext ? stepColumn(current, cols, 1) : action === Action.SortPrev ? stepColumn(current, cols, -1) : action === Action.SortDir ? flipDirection(current, cols) : cyclePreset(current, cols, []));
+        sorts.set(mode, action === Action.SortNext ? stepColumn(current, cols, 1) : action === Action.SortPrev ? stepColumn(current, cols, -1) : flipDirection(current, cols));
         reload();
       } else if (move) {
         moveSelected(move);

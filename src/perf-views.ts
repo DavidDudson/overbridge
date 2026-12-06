@@ -284,10 +284,9 @@ export function listCommands(rows: readonly CommandRow[], source: CommandSource,
 export function renderDenials(list: readonly DenialRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, sort: SortState | undefined, message = "", now = Date.now()): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - VIEW_CHROME);
-  const state = sort;
-  const mark = (label: string, padded: string, id: string) => markCell(padded, label, state, id);
-  const header = `${mark("from", "from".padEnd(10), "from")} ${mark("rule", "rule".padEnd(56), "rule")} ${mark("count", "count".padStart(6), "count")}  ${mark("ws", "ws".padStart(6), "ws")}  ${markCell("last seen", "last seen", state, "last", true)}`;
-  const rows: string[] = [boxTop(`Tool denials · ${windowLabel} · ${sortTitle(state, DENIAL_COLUMNS) || "default order"}`, width), boxRow(dim(fit(header, inner)))];
+  const mark = (label: string, padded: string, id: string) => markCell(padded, label, sort, id);
+  const header = `${mark("from", "from".padEnd(10), "from")} ${mark("rule", "rule".padEnd(56), "rule")} ${mark("count", "count".padStart(6), "count")}  ${mark("ws", "ws".padStart(6), "ws")}  ${markCell("last seen", "last seen", sort, "last", true)}`;
+  const rows: string[] = [boxTop(`Tool denials · ${windowLabel} · ${sortTitle(sort, DENIAL_COLUMNS) || "default order"}`, width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, line] of denialTableLines(visible, now).entries()) {
@@ -312,10 +311,9 @@ export function renderDenials(list: readonly DenialRow[], selected: number, offs
 export function renderCommands(list: readonly CommandRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, source: CommandSource, sort: SortState | undefined, message = "", filter: { note: string; total: number } = { note: "", total: list.length }): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - VIEW_CHROME);
-  const state = sort;
-  const mark = (label: string, padded: string, id: string) => markCell(padded, label, state, id);
+  const mark = (label: string, padded: string, id: string) => markCell(padded, label, sort, id);
   const header = `${mark("command", "command".padEnd(28), "command")} ${mark("from", "from".padEnd(5), "from")} ${mark("kind", "kind".padEnd(9), "kind")} ${mark("runs", "runs".padStart(5), "runs")} ${mark("total", "total".padStart(8), "total")} ${mark("mean", "mean".padStart(8), "mean")} ${mark("worst", "worst".padStart(8), "worst")} ${mark("fail", "fail".padStart(4), "fail")}`;
-  const rows: string[] = [boxTop(`Commands · ${windowLabel} · ${source} · ${sortTitle(state, COMMAND_COLUMNS) || "default order"}${filter.note ? ` · ${filter.note} · ${list.length} of ${filter.total}` : ""}`, width), boxRow(dim(fit(header, inner)))];
+  const rows: string[] = [boxTop(`Commands · ${windowLabel} · ${source} · ${sortTitle(sort, COMMAND_COLUMNS) || "default order"}${filter.note ? ` · ${filter.note} · ${list.length} of ${filter.total}` : ""}`, width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, c] of visible.entries()) {

@@ -15,7 +15,7 @@ import type { ReviewerMetrics, WsReview } from "./review-metrics";
 import { COMMAND_COLUMNS, COMMAND_DEFAULT, COMMAND_PRESETS, COMMAND_SOURCES, type CommandSource, DENIAL_COLUMNS, DENIAL_DEFAULT, DENIAL_PRESETS, dashboardMaxOffset, dashboardLines, listCommands, listDenials, nextOf, nextView, renderCommands, renderDashboard, renderDenials, SESSIONS_CHROME, type View, VIEW_CHROME } from "./perf-views";
 import { createPainter, readView, shouldPoll } from "./mux-view";
 import { PROC_COLUMNS, PROC_DEFAULT, PROC_PRESETS, procRows, type ProcRow, renderProcs } from "./perf-procs";
-import { type Column, ColumnKind, cyclePreset, flipDirection, keepSelected, markCell, type SortState, sortRows, stepColumn } from "./table-sort";
+import { type Column, ColumnKind, cyclePreset, flipDirection, keepSelected, markCell, type SortState, sortRows, sortTitle, stepColumn } from "./table-sort";
 import type { UsageSnapshot } from "./proc-usage";
 import { sampleUsage } from "./usage-sample";
 import { freshUsage, readUsage } from "./usage-file";
@@ -115,7 +115,7 @@ export function renderPerf(list: readonly WorkspaceSummary[], selected: number, 
   const body = Math.max(1, height - SESSIONS_CHROME);
   const m = (label: string, width: number, id: string, left = false) => markCell(left ? label.padEnd(width) : label.padStart(width), label, sort, id);
   const header = `${m("workspace", 22, "workspace", true)} ${m("turns", 5, "turns")} ${m("in turns", 8, "in turns")}  ${m("model", 6, "model")} ${m("tools", 6, "tools")} ${m("block", 6, "block")} ${m("idle", 6, "idle")}  ${m("checks", 6, "checks")} ${m("check time", 10, "check time")}`;
-  const rows: string[] = [boxTop(`Stats · ${windowLabel}`, width), boxRow(dim(fit(header, inner)))];
+  const rows: string[] = [boxTop(`Stats · ${windowLabel}${sort ? ` · ${sortTitle(sort, WORKSPACE_COLUMNS)}` : ""}`, width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, { ws, summary: s }] of visible.entries()) {
@@ -152,7 +152,7 @@ export function renderRepos(list: readonly RepoSummary[], selected: number, offs
   const body = Math.max(1, height - VIEW_CHROME);
   const m = (label: string, width: number, id: string, left = false) => markCell(left ? label.padEnd(width) : label.padStart(width), label, sort, id);
   const header = `${m("repo", 22, "repo", true)} ${m("runs", 5, "runs")} ${m("run time", 9, "run time")} ${m("queued", 9, "queued")} ${m("failed", 6, "failed")}  slowest group`;
-  const rows: string[] = [boxTop(`Stats by repo · ${windowLabel}`, width), boxRow(dim(fit(header, inner)))];
+  const rows: string[] = [boxTop(`Stats by repo · ${windowLabel}${sort ? ` · ${sortTitle(sort, REPO_COLUMNS)}` : ""}`, width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, r] of visible.entries()) {

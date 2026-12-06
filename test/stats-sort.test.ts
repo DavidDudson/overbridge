@@ -6,7 +6,7 @@ import type { RepoSummary } from "../src/history";
 import type { DenialRow } from "../src/denial";
 import { PROC_DEFAULT, procRows, renderProcs } from "../src/perf-procs";
 import { GroupKind, type UsageGroup } from "../src/proc-usage";
-import { REVIEW_DEFAULTS, reviewerList, runList } from "../src/perf-review";
+import { REVIEW_DEFAULTS, renderMobReview, reviewerList, runList } from "../src/perf-review";
 import type { ReviewerTally } from "../src/history";
 import type { WsReview } from "../src/review-metrics";
 import { callColumns, type RecentCall } from "../src/recent-calls";
@@ -148,6 +148,14 @@ describe("mob review", () => {
     expect(runList(reviews, {}, { column: "rev", desc: true })[0]?.record.at).toBe(100);
     expect(runList(reviews, {}, { column: "repo", desc: false })[0]?.record.repo).toBe("app");
   });
+
+  test("the panels header names every counted column, so each sorted column shows its marker", () => {
+    for (const column of ["rev", "found", "kept", "fixed", "wall"]) {
+      const screen = renderMobReview({ kind: "review runs", rows: runList(reviews, {}) }, 0, 0, 24, 140, "7d", { mode: "runs", sort: { column, desc: true } }, "", 1000).map(strip);
+
+      expect(screen[1]).toMatch(new RegExp(`▼${column}|${column}▼`));
+    }
+  });
 });
 
 describe("workspaces and repos", () => {
@@ -161,6 +169,7 @@ describe("workspaces and repos", () => {
     expect(by("in turns", true)).toBe("cab");
     expect(by("workspace", true)).toBe("cba");
     expect(renderPerf(list, 0, 0, 24, 120, "7d", "", { column: "model", desc: true }).map(strip)[1]).toContain("▼model");
+    expect(renderPerf(list, 0, 0, 24, 120, "7d", "", { column: "model", desc: true }).map(strip)[0]).toContain("by model ▼");
   });
 
   test("each column of the repo table sorts, and the header marks it", () => {

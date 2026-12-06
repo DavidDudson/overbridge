@@ -74,7 +74,7 @@ export function reviewerList(reviews: readonly WsReview[], f: ReviewFilter, sort
 }
 
 /** The panels for the filter, newest first unless `sort` says otherwise. */
-export const runList = (reviews: readonly WsReview[], f: ReviewFilter, sort: SortState | undefined = undefined): WsReview[] => sortRows(latestPanels(reviews, f).toSorted((a, b) => b.record.at - a.record.at), RUN_COLUMNS, sort);
+export const runList = (reviews: readonly WsReview[], f: ReviewFilter, sort?: SortState): WsReview[] => sortRows(latestPanels(reviews, f).toSorted((a, b) => b.record.at - a.record.at), RUN_COLUMNS, sort);
 
 /** The next value after `current` in `all`, with undefined (no filter) as the first stop. */
 export function nextFilter(all: readonly string[], current: string | undefined): string | undefined {
@@ -135,7 +135,8 @@ const reviewerHead = (state: SortState | undefined) => {
 const runHead = (state: SortState | undefined) => {
   const m = (label: string, width: number, id: string, left = false) => markCell(left ? label.padEnd(width) : label.padStart(width), label, state, id);
 
-  return `${m("ago", 4, "ago")} ${m("status", 7, "status", true)} ${m("trigger", 9, "trigger", true)} ${m("repo", 16, "repo", true)} ${m("branch", 26, "branch", true)}`;
+  // the counts follow the branch as `rev` (a space and 3 wide, then " rev "), then each count (4 wide) and its word
+  return `${m("ago", 4, "ago")} ${m("status", 7, "status", true)} ${m("trigger", 9, "trigger", true)} ${m("repo", 16, "repo", true)} ${m("branch", 26, "branch", true)}${m("rev", 4, "rev")}     ${m("found", 11, "found", true)}${m("kept", 10, "kept", true)}${m("fixed", 10, "fixed", true)}  ${m("wall", 6, "wall", true)}`;
 };
 
 /** One panel as a screen row. */
