@@ -46,7 +46,7 @@ describe("agent kind", () => {
 
 describe("agyArgs", () => {
   test("keeps --continue and turns the prompt after -- into -i", () => {
-    expect(agyArgs(["--continue", "--", "/start-item 12"])).toEqual(["agy", "--continue", "-i", "/start-item 12"]);
+    expect(agyArgs(["--continue", "--", "/loop-item 12"])).toEqual(["agy", "--continue", "-i", "/loop-item 12"]);
     expect(agyArgs([])).toEqual(["agy"]);
   });
 });

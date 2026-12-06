@@ -114,9 +114,9 @@ describe("chooseLayout", () => {
 
 describe("a single workspace tab", () => {
   test("a prompt reaches the agent after its own `--`; resuming continues the conversation first", () => {
-    expect(workspaceTabSpec("ENG-1", self, { prompt: "/start-item ENG-1" }).main.command).toEqual([...self, "claude", "ENG-1", "--", "--", "/start-item ENG-1"]);
-    const resumed = workspaceTabSpec("ENG-1", self, { prompt: "/start-item ENG-1", resume: true });
-    expect(resumed.main.command).toEqual([...self, "claude", "ENG-1", "--", "--continue", "--", "/start-item ENG-1"]);
+    expect(workspaceTabSpec("ENG-1", self, { prompt: "/loop-item ENG-1" }).main.command).toEqual([...self, "claude", "ENG-1", "--", "--", "/loop-item ENG-1"]);
+    const resumed = workspaceTabSpec("ENG-1", self, { prompt: "/loop-item ENG-1", resume: true });
+    expect(resumed.main.command).toEqual([...self, "claude", "ENG-1", "--", "--continue", "--", "/loop-item ENG-1"]);
   });
 });
 

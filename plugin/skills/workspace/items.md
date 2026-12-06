@@ -2,7 +2,7 @@
 
 Workspaces are named for the work item they exist for (`ENG-123`, `gh-app-12`). To start a different
 item, do not switch this workspace: `overbridge start <repo> <id>` makes the item's own workspace and tab
-(see `start-item`). Related work stays here: when this workspace is on a `task/` branch with no PR (it filed
+(its agent runs `loop-item`). Related work stays here: when this workspace is on a `task/` branch with no PR (it filed
 a ticket, or spiked), `overbridge start <repo> <id>` re-binds it to the item instead, carrying the task
 branch's commits and uncommitted work onto the item's branch; `--here` does the same from any clean claim.
 
