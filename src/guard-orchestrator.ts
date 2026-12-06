@@ -12,8 +12,8 @@ import { MCP_PREFIX, TOOLS, allowedFor } from "./native-tools";
 import { isInside, orchestrationPlansDir, realPath } from "./paths";
 
 export const START_HINT =
-  'All work happens in a workspace: start one with `overbridge start <repo> <id> --prompt "<the request>"`, or ' +
-  '`overbridge start <repo> --task <slug> --prompt "<the request>"` when there is no item yet.';
+  'All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt "<the request>"`), or ' +
+  'with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt "<the request>"`) when there is no item yet.';
 
 const blocked = (what: string) => `the orchestrator only coordinates, so ${what} is not allowed here. ${START_HINT}`;
 

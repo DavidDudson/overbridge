@@ -1513,6 +1513,34 @@ activate, arrows or Tab to move, `o` open a running app, `L` show its log, `r` r
 shared table above, so those keys keep their meaning. It reads caches and local app records only; `overbridge top refresh` rebuilds
 the cache and the panel refreshes it every minute (`r` forces one).
 
+### Native tools (`overbridge mcp`)
+
+Agents call overbridge through tools, not through the Bash tool. `overbridge mcp` is a stdio MCP server (Claude is launched with
+`--mcp-config`, so the tools are `mcp__overbridge__<tool>`, and in a Code Mode REPL `tools.mcp__overbridge__status({all: true})`).
+Each tool is a row of `src/native-tools.ts`: the CLI words it replaces, named arguments, and who may call it (a workspace's agent,
+the orchestrator, or either). A call builds the CLI's argv from the arguments and runs it as a child with the agent's environment, so there is no
+shell to quote for (a `'` or backtick in a `send` text or a `start` prompt is just text), the result is the CLI's JSON compacted, and the
+authority is the Bash call's: the user-only commands (`new`, `up`, `review post`, `watch wake`, `config set`, `mods`) have no tool.
+`overbridge native-tools ls` lists them; the same table is `plugin/skills/workspace/tools.md` (`overbridge native-tools md` regenerates it).
+`overbridge check` and `overbridge shell` stay Bash: they run the user's own command in the repo's dev shell, stream its output, and `check` is
+killed by process group on a timeout, none of which a request/response tool carries.
+
+The guard (workspace and orchestrator) refuses an agent's Bash call of `overbridge` or `ws` that has a tool (also in a chain, a pipe, `bash -c`
+or `timeout`), and names the call: `mcp__overbridge__status {"all":true}`. A command with no tool yet, a form the tool cannot carry (a flag it
+has no field for) and `check`/`shell` are allowed, so the ban widens as rows are added. The hooks, the statusline, the sidebars and the
+user's terminal never pass through it. A session whose tool server is not running (it started before upgrade) is advised, not refused: relaunch it.
+
+```yaml
+# <root>/config.yml (root-only)
+native-tools:
+  mode: ban        # off | nudge (the call runs, with advice) | ban (default). false is off
+  allow: [item view]   # CLI forms or tool names that stay allowed through Bash
+```
+
+`overbridge native-tools coverage [--hours n]` reads the Bash history: the tools cover 93.9% of the 2,586 `overbridge` calls that could move over
+30 days (`check` and `shell` were 4,558 more), which is why `ban` is the default. Not covered yet: `ci` (wait and logs), `relaunch`, `app`,
+`sync`, `repo unlock|under`.
+
 ### Bulk GitHub reads (`overbridge gh`)
 
 Agents used to read GitHub one item at a time: a dozen `gh issue view <n> --json ...` calls, then `gh pr list --search "2818 OR ..."`, each a

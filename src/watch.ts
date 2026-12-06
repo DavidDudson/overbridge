@@ -173,7 +173,7 @@ export function promptFor(triggers: readonly Trigger[], url: string): string {
     return `/merge-main (${why}). Then push, and fix CI if it fails.`;
   }
 
-  return `${why}. Read the failing checks with \`overbridge pr-checks\`, fix them, and push.`;
+  return `${why}. Read the failing checks with \`overbridge pr-checks\` (the \`pr_checks\` tool), fix them, and push.`;
 }
 
 /**

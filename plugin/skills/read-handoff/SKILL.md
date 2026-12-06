@@ -5,6 +5,8 @@ description: Fetch the latest handoff file for this overbridge workspace, check 
 
 # Read Handoff
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 A handoff is a markdown file the previous session wrote before it was cleared: what is done, what is half done, and what comes next. This skill finds the newest one, checks it against the checkouts, and continues. The format, and who writes handoffs, is in `HANDOFF-FORMAT.md` beside this file; read it too when the user asks you to write a handoff.
 
 ## Step 1: Find the handoff directory

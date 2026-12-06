@@ -58,7 +58,7 @@ const AGY_BASH_RULES: [RegExp, string][] = [
 
 /** Commands that block on CI. A workspace agent stops after the push and lets the watch take the PR; only a run the watch started, or a PR it will not take, may wait. */
 const CI_WAIT_REASON =
-  "do not wait on CI in a workspace: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR. It brings this workspace back when CI fails, a conflict appears or a review bot comments. `overbridge pr-checks` reads the checks once";
+  "do not wait on CI in a workspace: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR. It brings this workspace back when CI fails, a conflict appears or a review bot comments. `overbridge pr-checks` (the `pr_checks` tool) reads the checks once";
 
 /** A command that blocks on CI, found with the quote-aware parser (wrappers such as `timeout`, `command` and `sh -c` unwrapped). `pr` is its `--pr` target. */
 function ciWaiter(cmd: string): { pr?: number } | undefined {
