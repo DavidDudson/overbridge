@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { JsonObject } from "../src/json";
-import { adviceFor, callText, coverage, PLANNED, STAYS_SHELL, TOOLS, toArgs, toArgv } from "../src/native-tools";
+import { adviceFor, callText, coverage, describeParam, exampleArgs, failureText, GH_FIELDS, HISTORY_BY, PLANNED, softFailure, STAYS_SHELL, TOOLS, toArgs, toArgv } from "../src/native-tools";
+import { CALL_VIEWS } from "../src/call-stats";
+import { ALL_FIELDS } from "../src/gh-bulk-cmd";
 
 const native = (cmd: string) => {
   const a = adviceFor(cmd.split(" "));
@@ -129,13 +131,82 @@ describe("toArgv", () => {
   });
 
   test("refuses unknown, missing and mistyped arguments", () => {
-    expect(toArgv(spec("status"), { nope: 1 })).toEqual({ why: "unknown argument nope" });
-    expect(toArgv(spec("item_view"), {})).toEqual({ why: "missing id" });
-    expect(toArgv(spec("status"), { all: "yes" })).toEqual({ why: "all must be a boolean" });
-    expect(toArgv(spec("start"), { repo: "app", ids: "1" })).toEqual({ why: "ids must be an array of strings" });
-    expect(toArgv(spec("checkout"), { ref: "--force" })).toEqual({ why: "ref must not start with -" });
-    expect(toArgv(spec("start"), { repo: "" })).toEqual({ why: "repo must be a non-empty string" });
+    expect(toArgv(spec("status"), { nope: 1 })).toEqual({ why: "unknown argument 'nope': status takes all. Example: mcp__overbridge__status {}" });
+    expect(toArgv(spec("item_view"), {})).toEqual({ why: 'missing id (Item id: a number or key). Example: mcp__overbridge__item_view {"id":"123"}' });
+    expect(toArgv(spec("status"), { all: "yes" })).toEqual({ why: 'all must be true or false, got "yes" (string). Example: mcp__overbridge__status {}' });
+    expect(toArgv(spec("start"), { repo: "app", ids: [{ a: 1 }] })).toEqual({ why: 'ids must be an array of numbers or strings, or one string, got [{"a":1}]. Example: mcp__overbridge__start {"repo":"app","ids":["123"]}' });
+    expect(toArgv(spec("checkout"), { ref: "--force" })).toEqual({ why: 'ref must not start with -, got "--force". Example: mcp__overbridge__checkout {"ref":"#12"}' });
+    expect(toArgv(spec("start"), { repo: true })).toEqual({ why: 'repo must be a non-empty string, got true (boolean). Example: mcp__overbridge__start {"repo":"app","ids":["123"]}' });
+    expect(toArgv(spec("review_mark"), { dir: "/tmp/x" })).toEqual({ why: "unknown argument 'dir': review_mark takes no arguments. Example: mcp__overbridge__review_mark {}" });
   });
+
+  test("numbers, numeric strings and bare scalars are accepted where an id or list is natural", () => {
+    expect(toArgv(spec("gh_issues"), { numbers: [12, "34", "#56"] })).toEqual({ argv: ["gh", "issues", "12", "34", "#56"] });
+    expect(toArgv(spec("gh_issues"), { numbers: 12 })).toEqual({ argv: ["gh", "issues", "12"] });
+    expect(toArgv(spec("gh_issues"), { numbers: "12, 34" })).toEqual({ argv: ["gh", "issues", "12", "34"] });
+    expect(toArgv(spec("gh_issues"), { numbers: [1], fields: ["number", "title"], repo: "a/b" })).toEqual({ argv: ["gh", "issues", "--repo", "a/b", "--fields", "number,title", "1"] });
+    expect(toArgv(spec("item_view"), { id: 123 })).toEqual({ argv: ["item", "view", "123"] });
+    expect(toArgv(spec("pr_checks"), { pr: 12 })).toEqual({ argv: ["pr-checks", "--pr", "12"] });
+    expect(toArgv(spec("pr_checks"), { pr: "#12" })).toEqual({ argv: ["pr-checks", "--pr", "12"] });
+    expect(toArgv(spec("start"), { repo: "app", ids: 7 })).toEqual({ argv: ["start", "app", "7"] });
+  });
+
+  test("hours is a number or a numeric string", () => {
+    expect(toArgv(spec("history"), { hours: 24 })).toEqual({ argv: ["history", "--hours", "24", "--json"] });
+    expect(toArgv(spec("history"), { hours: "0.5", by: "commands" })).toEqual({ argv: ["history", "--by", "commands", "--hours", "0.5", "--json"] });
+    expect(toArgv(spec("review_stats"), { days: 7 })).toEqual({ argv: ["review", "stats", "--days", "7", "--json"] });
+    expect(toArgv(spec("history"), { hours: "a day" })).toEqual({ why: 'hours must be a positive number or numeric string, such as 24, got "a day" (string). Example: mcp__overbridge__history {"by":"commands","hours":24}' });
+    expect(toArgv(spec("history"), { hours: -1 })).toMatchObject({ why: expect.stringContaining("got -1 (number)") });
+  });
+
+  test("an empty optional argument is left out, an empty required one is missing", () => {
+    expect(toArgv(spec("history"), { hours: "", by: "" })).toEqual({ argv: ["history", "--json"] });
+    expect(toArgv(spec("gh_issues"), { numbers: [] })).toMatchObject({ why: expect.stringContaining("missing numbers") });
+  });
+
+  test("boolean flags take true and 'true'; false and 'false' leave them out", () => {
+    expect(toArgv(spec("status"), { all: "true" })).toEqual({ argv: ["status", "--all", "--json"] });
+    expect(toArgv(spec("status"), { all: "false" })).toEqual({ argv: ["status", "--json"] });
+  });
+
+  test("list flags take an array or one comma-separated string", () => {
+    expect(toArgv(spec("skill_begin"), { skill: "ship-pr", phase: ["plan", "implement"] })).toEqual({ argv: ["skill", "begin", "--phase", "plan,implement", "ship-pr"] });
+    expect(toArgv(spec("skill_begin"), { skill: "ship-pr", phase: "plan,implement" })).toEqual({ argv: ["skill", "begin", "--phase", "plan,implement", "ship-pr"] });
+  });
+
+  test("every tool's own example call builds an argv", () => {
+    for (const s of TOOLS) {
+      const built = toArgv(s, exampleArgs(s));
+
+      if (!("argv" in built)) throw new Error(s.tool + ": " + built.why);
+    }
+  });
+
+  test("every argument's description states its type and, for the natural ones, an example", () => {
+    for (const s of TOOLS) for (const p of [...s.positionals, ...s.flags]) expect(describeParam(p)).toMatch(/\[(string|number|boolean|array of strings)/);
+    expect(describeParam(spec("history").flags.find((f) => f.name === "hours")!)).toContain("[number or numeric string, e.g. 24]");
+    expect(describeParam(spec("gh_issues").positionals[0]!)).toContain("e.g. [12,34]");
+  });
+
+  test("the field and grouping lists match the CLI's", () => {
+    const fields: readonly string[] = GH_FIELDS;
+    const groups: readonly string[] = HISTORY_BY;
+
+    expect([...fields].sort()).toEqual([...ALL_FIELDS].sort());
+    expect([...groups].sort()).toEqual(["repo", "commands", "total", "prs", "skills", "queue", "denials", "reviews", ...CALL_VIEWS].sort());
+  });
+
+  test("a failing usage gets a working call; JSON output and plain failures are left alone", () => {
+    expect(failureText(spec("phase"), "overbridge: usage: overbridge phase <plan|implement|mob-review>")).toContain('{"phase":"implement"}');
+    expect(failureText(spec("gh_issues"), "overbridge: unknown field 'comments'; fields: number")).toContain("item_brief");
+    expect(failureText(spec("sync_main"), '{"status":"conflict","files":["a"]}')).toBe('{"status":"conflict","files":["a"]}');
+    expect(failureText(spec("config_get"), "overbridge: commands.lint is not set")).toContain("config_show");
+    expect(failureText(spec("status"), "overbridge: boom")).toBe("overbridge: boom");
+  });
+
+  test("whoami outside a workspace is an answer, not a failure", () => {
+    expect(softFailure(spec("whoami"), "overbridge: not inside a workspace")).toContain("orchestrator");
+    expect(softFailure(spec("status"), "overbridge: not inside a workspace")).toBeUndefined();  });
 
   test("toArgs refuses what has no home", () => {
     expect("why" in toArgs(spec("whoami"), ["x"])).toBe(true);

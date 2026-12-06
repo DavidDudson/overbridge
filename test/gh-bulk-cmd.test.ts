@@ -92,6 +92,13 @@ describe("overbridge gh issues", () => {
     await expect(ghCommand(["issues", "1", "--fields", "nope"], h.deps)).rejects.toThrow("unknown field");
   });
 
+  test("a --repo that is not owner/name is refused with an example, before any request", async () => {
+    const h = harness(itemsReply);
+
+    await expect(ghCommand(["issues", "1", "--repo", "overbridge"], h.deps)).rejects.toThrow("--repo must be owner/name, got 'overbridge'; for example: overbridge gh issues 12 --repo acme/app");
+    expect(h.sent.length).toBe(0);
+  });
+
   test("no server: the same request runs against a local store in one call", async () => {
     const calls: string[][] = [];
 
