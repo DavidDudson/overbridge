@@ -594,12 +594,12 @@ export function checkEnv(settings: Pick<CheckQueue, "threads" | "heavyThreads" |
 }
 
 /** Pass a run's stdout through to ours unchanged while `scan` reads it. Never throws: the scan is best effort. */
-async function teeStdout(stream: ReadableStream<Uint8Array>, scan: NxScan): Promise<void> {
+export async function teeStdout(stream: ReadableStream<Uint8Array>, scan: NxScan, write: (chunk: Uint8Array) => void = (chunk) => void process.stdout.write(chunk)): Promise<void> {
   const decoder = new TextDecoder();
 
   try {
     for await (const chunk of stream) {
-      process.stdout.write(chunk);
+      write(chunk);
       scan.feed(decoder.decode(chunk, { stream: true }));
     }
   } catch {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { teeStdout } from "../src/check-queue";
 import { createNxScan, daemonOf, isNxCommand } from "../src/nx-output";
 
 const scanOf = (chunks: string[], daemon?: boolean, at = [1_500]) => {
@@ -41,5 +42,20 @@ describe("isNxCommand", () => {
 describe("daemonOf", () => {
   test("reads NX_DAEMON and leaves anything else unknown", () => {
     expect([daemonOf("false"), daemonOf("true"), daemonOf(undefined), daemonOf("1")]).toEqual([false, true, undefined, undefined]);
+  });
+});
+
+describe("teeStdout", () => {
+  test("passes every byte through unchanged while the scan reads the headers, even when a line is split between chunks", async () => {
+    const enc = new TextEncoder();
+    const chunks = ["> nx run a:bu", "ild  [local cache]\nout\n> nx run b:build\n"];
+    const stream = new ReadableStream<Uint8Array>({ start(c) { chunks.forEach((x) => c.enqueue(enc.encode(x))); c.close(); } });
+    const written: string[] = [];
+    const scan = createNxScan(0, undefined, () => 5);
+
+    await teeStdout(stream, scan, (chunk) => written.push(new TextDecoder().decode(chunk)));
+
+    expect(written.join("")).toBe(chunks.join(""));
+    expect(scan.result()).toEqual({ hit: 1, replay: 0, miss: 1, startupMs: 5 });
   });
 });
