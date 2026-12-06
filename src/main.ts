@@ -1020,14 +1020,17 @@ async function main(argv: string[]): Promise<number> {
         if (values.stack || values.task !== undefined || values.here || values.name !== undefined || positionals.length < 2) throw new OverbridgeError(START_USAGE);
         const sm = await import("./start-many");
         const jobs = values.jobs === undefined ? sm.defaultMax() : Number(values.jobs);
-        const wait = values["wait-seconds"] === undefined ? 120 : Number(values["wait-seconds"]);
+        const waitSeconds = values["wait-seconds"] === undefined ? 120 : Number(values["wait-seconds"]);
 
         if (!Number.isInteger(jobs) || jobs < 1) throw new OverbridgeError("--jobs must be a whole number of at least 1");
 
-        if (!Number.isFinite(wait) || wait < 0) throw new OverbridgeError("--wait-seconds must be a number of at least 0");
+        if (!Number.isFinite(waitSeconds) || waitSeconds < 0) throw new OverbridgeError("--wait-seconds must be a number of at least 0");
+
+        // a child inherits this workspace, and `start` re-binds a workspace on a task branch instead of opening a new one
+        if (currentWorkspace()) throw new OverbridgeError("start --many opens new workspaces, so run it from the orchestrator, not inside a workspace");
         const [repo, ...ids] = positionals;
         const extra = [...(values.prompt === undefined ? [] : ["--prompt", values.prompt]), ...(agent ? ["--agent", agent] : [])];
-        const rows = await sm.startMany(sm.parseIds(ids), sm.realManyDeps(repo!, extra), { max: jobs, waitMs: wait * 1000 });
+        const rows = await sm.startMany(sm.parseIds(ids), sm.realManyDeps(repo!, extra), { max: jobs, waitMs: waitSeconds * 1000 });
         console.log(sm.renderOutcomes(rows));
 
         return rows.every((r) => r.status === sm.OutcomeStatus.Started) ? 0 : 1;

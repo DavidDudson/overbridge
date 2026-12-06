@@ -24,13 +24,16 @@ export interface PressureView {
   asleep: number;
 }
 
+/** The rungs of the pressure loop's ladder, as `PressureView.level` carries them. */
+export const PressureLevel = { None: 0, Deprioritised: 1, Stopped: 2, Killed: 3 } as const;
+
 export const calmPressure = (): PressureView => ({ level: 0, hot: 0, asleep: 0 });
 
 /** How many starts may run at once: `max` when calm, one while the machine is hot, none (wait) once the loop stopped or killed something. */
 export function capFor(max: number, p: PressureView): number {
-  if (p.level >= 2 || p.asleep > 0) return 0;
+  if (p.level >= PressureLevel.Stopped || p.asleep > 0) return 0;
 
-  if (p.level >= 1 || p.hot > 0) return Math.min(1, max);
+  if (p.level >= PressureLevel.Deprioritised || p.hot > 0) return Math.min(1, max);
 
   return max;
 }
@@ -115,7 +118,12 @@ export async function startMany(ids: readonly string[], deps: ManyDeps, o: ManyO
       .startOne(id)
       .catch((e): StartResult => ({ code: 1, stdout: "", stderr: e instanceof Error ? e.message : String(e) }))
       .then((r) => {
-        out[i] = settle(id, r, before, deps);
+        try {
+          out[i] = settle(id, r, before, deps);
+        } catch (e) {
+          // an unreadable state file must cost this row, not the whole batch's outcomes
+          out[i] = { id, status: OutcomeStatus.Failed, detail: e instanceof Error ? e.message : String(e) };
+        }
       })
       .finally(() => running.delete(p));
 
@@ -201,6 +209,8 @@ export function pressureFromState(): PressureView {
   return { level: s.level, hot: s.hot, asleep: s.asleep.length };
 }
 
+const START_TIMEOUT_MS = 10 * 60_000;
+
 /** Parallel starts: the CPUs left over for `overbridge start`, at most 4. */
 export const defaultMax = () => Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)));
 
@@ -222,14 +232,18 @@ export function realManyDeps(repo: string, extra: string[], provider = () => pro
   return {
     async startOne(id) {
       const child = Bun.spawn({ cmd: [...selfCommand(), "start", repo, id, ...extra], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+      // a child that hangs would hold the whole batch
+      const timer = setTimeout(() => child.kill(), START_TIMEOUT_MS);
       const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+      clearTimeout(timer);
 
-      return { code, stdout, stderr };
+      return { code, stdout, stderr: code === 0 ? stderr : `${stderr}\nstart did not finish in ${START_TIMEOUT_MS / 60_000} minutes or was killed`.trim() };
     },
     pressure: pressureFromState,
     nameOf,
     workspaces: () => new Set(Object.keys(readState().workspaces)),
-    remove: (name) => removeWorkspace(name, true),
+    // not forced: a half-made workspace has nothing to lose, and one with work in it is left and reported
+    remove: (name) => removeWorkspace(name, false),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     now: () => Date.now(),
   };

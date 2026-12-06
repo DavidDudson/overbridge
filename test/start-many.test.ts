@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { calmPressure, capFor, failureDetail, type ManyDeps, type Outcome, OutcomeStatus, parseIds, type PressureView, renderOutcomes, type StartResult, startMany } from "../src/start-many";
+import { emptyPressureState, writePressureState } from "../src/pressure-state";
+import { calmPressure, pressureFromState, capFor, failureDetail, type ManyDeps, type Outcome, OutcomeStatus, parseIds, type PressureView, renderOutcomes, type StartResult, startMany } from "../src/start-many";
 
 const ok = (ws: string): StartResult => ({ code: 0, stdout: `${ws}\n`, stderr: "" });
 
@@ -65,6 +66,8 @@ describe("capFor", () => {
     expect(capFor(4, { level: 1, hot: 0, asleep: 0 })).toBe(1);
     expect(capFor(4, { level: 2, hot: 0, asleep: 0 })).toBe(0);
     expect(capFor(4, { level: 0, hot: 0, asleep: 1 })).toBe(0);
+    expect(capFor(4, { level: 3, hot: 0, asleep: 0 })).toBe(0);
+    expect(capFor(1, { level: 0, hot: 2, asleep: 0 })).toBe(1);
   });
 });
 
@@ -162,6 +165,34 @@ describe("startMany", () => {
     expect(rows[0]).toMatchObject({ status: OutcomeStatus.Failed, detail: "spawn ENOENT" });
   });
 
+  test("an unknown workspace name skips cleanup", async () => {
+    const h = harness({ results: { "1": { code: 1, stdout: "", stderr: "boom" } }, created: { "1": "ws-1" } });
+    h.deps.nameOf = () => undefined;
+    const done = startMany(["1"], h.deps, { max: 1, waitMs: 0 });
+    await settle();
+    await h.release("1");
+    const [row] = await done;
+    expect(h.log.removed).toEqual([]);
+    expect(row!.cleaned).toBeUndefined();
+  });
+
+  test("a throw while settling fails that row and keeps the others", async () => {
+    const h = harness({ results: { "1": { code: 1, stdout: "", stderr: "boom" } } });
+    let reads = 0;
+    h.deps.workspaces = () => {
+      if (reads++ > 0) throw new Error("state unreadable");
+
+      return new Set();
+    };
+
+    const done = startMany(["1", "2"], h.deps, { max: 2, waitMs: 0 });
+    await settle();
+    await h.release("1", "2");
+    const rows = await done;
+    expect(rows[0]).toMatchObject({ status: OutcomeStatus.Failed, detail: "state unreadable" });
+    expect(rows[1]!.status).toBe(OutcomeStatus.Started);
+  });
+
   test("a failed cleanup is reported on the row", async () => {
     const h = harness({ results: { "1": { code: 1, stdout: "", stderr: "boom" } }, created: { "1": "ws-1" } });
     h.deps.remove = () => {
@@ -173,6 +204,15 @@ describe("startMany", () => {
     await h.release("1");
     const [row] = await done;
     expect(row!.detail).toBe("boom; could not remove half-made ws-1: locked");
+  });
+});
+
+describe("pressureFromState", () => {
+  test("a missing file is calm, a written one maps to the view", () => {
+    expect(pressureFromState()).toEqual(calmPressure());
+    writePressureState({ ...emptyPressureState(), level: 2, hot: 4, asleep: [{ ws: "a", pids: [2], label: "x", since: 1 }] });
+    expect(pressureFromState()).toEqual({ level: 2, hot: 4, asleep: 1 });
+    writePressureState(emptyPressureState());
   });
 });
 
