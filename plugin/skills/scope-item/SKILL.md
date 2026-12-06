@@ -23,14 +23,11 @@ An item id (`123`, `#123`, `ENG-123`). Ask for it if missing.
 ## Read the item
 
 ```sh
-overbridge item view <id>          # {id,title,url}
+overbridge item brief <id>         # title, body, newest comments, lineage, PRs, claim, branch
 ```
 
-The body, acceptance criteria and comments come from the provider's own CLI, because `item view`
-does not carry them yet. Pick by `overbridge config get project-management.name`:
-
-- `github`: `gh issue view <id> --comments`
-- `jira`: `jira issue view <id> --comments 20`
+Skip this when `start-item` already ran it. A body past 4000 characters has `bodyTruncated`: read the rest with
+`overbridge gh issues <id> --body`. A Jira item has no body or comments in the brief: use `jira issue view <id> --comments 20`.
 
 Read linked or parent items too, when the body names them.
 

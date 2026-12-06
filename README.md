@@ -251,6 +251,7 @@ Inside a workspace (shell pane or its Claude):
 overbridge checkout app feat/login        # adds repo if missing, claims + switches
 overbridge checkout infra '#42'           # pick up a PR
 overbridge pr                              # record PRs for claimed branches
+overbridge item brief 12                   # one JSON document for a work item: body, newest comments (10), lineage, open PRs and branches naming it, who claims it, its proposed branch. Reads through the bulk store; on failure {ok:false,step,done,next} with the command to run, exit 1. Tool item_brief
 overbridge pr-checks                       # the PR's checks from the server's shared read, as gh pr checks --json
 overbridge gh issues 12 13 14 --repo o/r   # any number of issues and PRs in one cached GraphQL call; also gh pr-state, gh linked, gh prs, gh search (see Bulk GitHub reads)
 overbridge ci logs app --pr 42             # [--failed, the default, is accepted] the failing step output of the PR's failed checks: last 40 lines per step, no ANSI or timestamps, rerun hint. A failed job's log is cached by job id for good; --run <id> reads one run (cached once complete); --tail n sets the lines. Goes through the server's rate-limit gate when it runs

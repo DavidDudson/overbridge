@@ -43,17 +43,18 @@ adds it in step 4. If `project-management` is unset, stop: tell the user to add 
 `ext: read-item`: run `overbridge ext start-item read-item` first (what to read and record about the item).
 
 ```sh
-overbridge item view <id>
+overbridge item brief <id>
 ```
 
-Then the body, acceptance criteria, comments and linked items, from the provider's CLI
-(`gh issue view <id> --comments` for github, `jira issue view <id> --comments 20` for jira).
+One JSON document: title, body, the newest comments, lineage, the open PRs and branches naming the item, the
+workspaces claiming it (`claimedBy`, `mine`) and its `proposedBranch`. A body past 4000 characters has
+`bodyTruncated`; read the rest with `overbridge gh issues <id> --body`. If it prints `{"ok":false,...}`, run its `next` command
+and go on from that step (a Jira item has no body or comments in it: use `jira issue view <id> --comments 20`).
 Extract: the goal, the acceptance criteria by letter (`A`, `B`), linked or blocking items, and any
 clarification in the comments. Unlettered criteria on an older item: letter them in order for the
 plan, and offer to write the letters back with `overbridge item edit`.
 
-Look for an open PR that already covers it: `overbridge gh prs --search "<id>"`. If one exists,
-stop and offer `pickup` instead of starting again.
+If `prs` holds an open PR that covers it, stop and offer `pickup` instead of starting again.
 
 ## 3. Scope gate (STOP on SPLIT or CLARIFY)
 
@@ -64,7 +65,7 @@ On `SPLIT`, continue with the first slice's id only. Keep the verdict and its on
 
 Each item gets its own workspace, named for it (`ENG-123`, `gh-app-12`). Look at `overbridge status`:
 
-- **This workspace is already on this item** (a claimed branch whose `overbridge item from-branch` is `<id>`):
+- **This workspace is already on this item** (`mine` in the brief, or a claimed branch whose `overbridge item from-branch` is `<id>`):
   `overbridge start` opened it for you. Go to step 5.
 - **This workspace holds no claims** (a fresh `scratch` or by-hand workspace): claim in place.
 - **Anything else** (a stack, an item that builds on this workspace's open PR, a `task/` branch with no PR, a claim for a different item): read `claim.md` (this skill's folder) and follow the case that matches.
@@ -72,8 +73,7 @@ Each item gets its own workspace, named for it (`ENG-123`, `gh-app-12`). Look at
 Claiming in place:
 
 ```sh
-BRANCH=$(overbridge item branch <id>)
-overbridge checkout <repo> "$BRANCH"
+overbridge checkout <repo> <proposedBranch from the brief>
 ```
 
 `overbridge checkout` claims the branch for this workspace and refuses if another workspace holds it.

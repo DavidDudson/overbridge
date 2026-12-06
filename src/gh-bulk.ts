@@ -13,6 +13,17 @@ export const ItemKind = { Issue: "issue", Pr: "pr" } as const;
 
 export type ItemKind = (typeof ItemKind)[keyof typeof ItemKind];
 
+export interface ItemComment {
+  author?: string;
+  at?: string;
+  body: string;
+}
+
+/** Newest comments an issue read keeps, and the cap on each one's text: the cache holds them, so a hit must stay cheap. */
+export const COMMENTS_KEPT = 10;
+
+const COMMENT_MAX = 2000;
+
 /** One issue or PR as the bulk read reports it. Optional fields are absent when the kind has none or a seeded entry never held them. */
 export interface GhItem {
   number: number;
@@ -45,6 +56,9 @@ export interface GhItem {
   closes?: number[];
   /** Issue only: PRs that close it. */
   closedBy?: { number: number; state: string }[];
+  /** Issue only: the newest comments (at most `COMMENTS_KEPT`), oldest first, and how many the issue has. */
+  comments?: ItemComment[];
+  commentCount?: number;
   /** Whether this came from the full query (body, links and branch names are held); a seed from the claimed-PR batch is not. */
   complete: boolean;
 }
@@ -54,14 +68,15 @@ export const isImmutable = (item: GhItem): boolean => item.state === "MERGED" ||
 
 const LABELS = "labels(first:20){nodes{name}}";
 
-const ISSUE_FIELDS = "number title state url closedAt updatedAt body author{login} repository{nameWithOwner} " + LABELS + " closedByPullRequestsReferences(first:10){nodes{number state}}";
+const ISSUE_FIELDS = "number title state url closedAt updatedAt body author{login} repository{nameWithOwner} " + LABELS + " closedByPullRequestsReferences(first:10){nodes{number state}} comments(last:" + COMMENTS_KEPT + "){totalCount nodes{createdAt body author{login}}}";
 
 const PR_FIELDS =
   "number title state url closedAt mergedAt updatedAt body isDraft headRefName baseRefName headRefOid mergeable mergeStateStatus reviewDecision author{login} repository{nameWithOwner} " +
   LABELS +
   " closingIssuesReferences(first:10){nodes{number}} reviewThreads(first:100){nodes{isResolved}} commits(last:1){nodes{commit{statusCheckRollup{state}}}}";
 
-const FRAGMENTS = "fragment I on Issue{" + ISSUE_FIELDS + "} fragment P on PullRequest{" + PR_FIELDS + "}";
+const PR_FRAGMENT_ONLY = "fragment P on PullRequest{" + PR_FIELDS + "}";
+const FRAGMENTS = "fragment I on Issue{" + ISSUE_FIELDS + "} " + PR_FRAGMENT_ONLY;
 const ANY = "__typename ...I ...P";
 const COST = "rateLimit{cost remaining resetAt}";
 
@@ -90,7 +105,8 @@ export function buildHeadsQuery(heads: readonly string[], states: readonly strin
     })
     .join(" ");
 
-  return "query($owner:String!,$name:String!){" + COST + " repository(owner:$owner,name:$name){" + aliases + "}} " + FRAGMENTS;
+  // GitHub rejects a fragment no selection uses, so a heads query carries the PR fragment alone
+  return "query($owner:String!,$name:String!){" + COST + " repository(owner:$owner,name:$name){" + aliases + "}} " + PR_FRAGMENT_ONLY;
 }
 
 /** One search (`q` is a variable): issues and PRs of any repo it names. */
@@ -157,6 +173,24 @@ export function mapItem(node: JsonObject, repo: string): GhItem | undefined {
 
       return num === undefined ? [] : [{ number: num, state: stringField(n, "state") ?? "" }];
     });
+
+    const comments = objectField(node, "comments");
+
+    if (comments) {
+      item.commentCount = numberField(comments, "totalCount") ?? 0;
+
+      item.comments = nodesOf(comments).map((c) => {
+        const out: ItemComment = { body: (stringField(c, "body") ?? "").slice(0, COMMENT_MAX) };
+        const author = stringField(objectField(c, "author") ?? {}, "login");
+        const at = stringField(c, "createdAt");
+
+        if (author !== undefined) out.author = author;
+
+        if (at !== undefined) out.at = at;
+
+        return out;
+      });
+    }
   }
 
   return item;

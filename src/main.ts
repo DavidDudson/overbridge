@@ -122,7 +122,7 @@ Setup
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
 
 Work items (the repo's project-management provider)
-  overbridge item view|from-branch|branch|assigned|create|edit   see 'overbridge item' for flags
+  overbridge item view|brief|from-branch|branch|assigned|create|edit   see 'overbridge item' for flags
 
 Skill extensions
   overbridge ext <skill> <phase>                extra instructions for a skill phase, from skill-extensions
@@ -381,8 +381,7 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "item":
-      item(rest);
-      break;
+      return item(rest);
     case "ext":
       extCommand(rest);
       break;
