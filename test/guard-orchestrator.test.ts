@@ -30,6 +30,13 @@ describe("orchestrator: file and other tools", () => {
     expect(checkOrchestrator(tool("mcp__atlassian__transitionJiraIssue"))).toBeDefined();
   });
 
+  test("overbridge's own tools: the orchestrator's rows only", () => {
+    for (const t of ["status", "start", "send", "rm", "tab", "prs_triage", "cleanup"]) expect(checkOrchestrator(tool("mcp__overbridge__" + t))).toBeUndefined();
+
+    for (const t of ["phase", "checkout", "pr_record", "item_create", "review_plan", "nonsense"]) expect(checkOrchestrator(tool("mcp__overbridge__" + t))).toBeDefined();
+    expect(checkOrchestrator(tool("mcp__other__status"))).toBeDefined();
+  });
+
   test("fails closed on a tool it does not know", () => {
     expect(checkOrchestrator(tool("SomeNewTool"))).toBeDefined();
     expect(checkOrchestrator({ cwd: "/w" })).toBeDefined();

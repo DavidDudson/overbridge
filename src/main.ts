@@ -37,7 +37,7 @@ import { prListPane, refreshPrList, type PrListKind } from "./prlist-run";
 import { isPrAction, runPanelAction, actionSucceeded } from "./pr-panel-actions";
 import { PrAction } from "./pr-stage";
 import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
-import { currentWorkspace, metaDir, silenceLegacyWarnings } from "./paths";
+import { currentWorkspace, metaDir, selfCommand, silenceLegacyWarnings } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, log, OverbridgeError } from "./util";
 
@@ -1093,6 +1093,12 @@ async function main(argv: string[]): Promise<number> {
       }
 
       return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force);
+    }
+
+    case "mcp": {
+      const { serve, spawnExec, whoIs } = await import("./mcp");
+
+      return serve(whoIs(process.env), spawnExec(selfCommand()));
     }
 
     case "guard":

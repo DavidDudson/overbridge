@@ -23,7 +23,7 @@ import { passedOn, readPasses, recordPass, shouldRecord } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
 import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
-import { orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
+import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
 import { runCheck, timeoutRefusal } from "./check-queue";
@@ -611,7 +611,7 @@ export function spinup(mux: Mux = defaultMux()) {
 }
 
 /** A workspace Claude's argv: `--name <ws>` names the session after its workspace so `ListAgents` and `SendMessage` reach it by that name. */
-export const workspaceClaudeArgs = (ws: string, settings: string, extra: readonly string[]) => ["claude", "--settings", settings, "--name", ws, ...extra];
+export const workspaceClaudeArgs = (ws: string, settings: string, extra: readonly string[]) => ["claude", "--settings", settings, "--mcp-config", mcpConfig(), "--name", ws, ...extra];
 
 /**
  * Launch the agent in `agentDir` (the repo folder, so its `overbridge.yml` is found; see `layout.ts`). With
@@ -800,6 +800,8 @@ export const orchestrationArgs = (settings: string, extra: readonly string[]) =>
   "claude",
   "--settings",
   settings,
+  "--mcp-config",
+  mcpConfig(),
   "--append-system-prompt",
   orchestratorPrompt(),
   ...extra,

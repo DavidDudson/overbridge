@@ -5,15 +5,17 @@
  * runs, and the guard's refusal, which names the exact tool and arguments for a Bash call it recognises
  * (`guardAdvice`). A command with no entry here is allowed until it has one: the ban widens as rows are added.
  *
- * Pure and import-free: the guard loads it on every tool call.
+ * Pure, and importing only `json.ts`: the guard loads it on every tool call.
  */
 
 /** The MCP server's name, so Claude's tool names are `mcp__overbridge__<tool>`. */
+import { isJsonBoolean, isJsonString, type JsonObject } from "./json";
+
 export const MCP_SERVER = "overbridge";
 export const MCP_PREFIX = "mcp__" + MCP_SERVER + "__";
 
-/** Who may call a tool: a workspace's agent, the orchestrator, or both. Mirrors what each guard lets a Bash call do. */
-export type Scope = "any" | "orchestrator";
+/** Who may call a tool: a workspace's agent, the orchestrator, or either. Mirrors what each guard lets a Bash call do. */
+export type Scope = "any" | "workspace" | "orchestrator";
 
 export interface Positional {
   name: string;
@@ -65,9 +67,9 @@ export const TOOLS: readonly ToolSpec[] = [
   spec({ tool: "status", cli: ["status"], alias: "st", description: "Claims, heads, gh-stack position, dirty and iceboxed state of this workspace; all=true lists every workspace.", flags: [flag("all", "Every workspace, not only this one", "boolean")], json: true, readOnly: true }),
   spec({ tool: "ahead", cli: ["ahead"], description: "Workspaces whose branch holds commits main lacks.", json: true, readOnly: true, scope: "orchestrator" }),
   spec({ tool: "whoami", cli: ["whoami"], description: "The workspace for this session.", readOnly: true }),
-  spec({ tool: "prereqs", cli: ["prereqs"], description: "Fails unless the skills overbridge's skills depend on are installed.", readOnly: true }),
+  spec({ tool: "prereqs", cli: ["prereqs"], description: "Fails unless the skills overbridge's skills depend on are installed.", readOnly: true, scope: "workspace" }),
   spec({ tool: "ext", cli: ["ext"], description: "Extra instructions for a skill phase from skill-extensions and the repo's .overbridge/ext; empty when none. skill=list lists every file.", positionals: [word("skill", "Skill name, or 'list'", true), word("phase", "Phase name")], readOnly: true }),
-  spec({ tool: "phase", cli: ["phase"], description: "Record where this workspace's work is (plan, implement, mob-review) for the sidebar; clear=true removes it.", positionals: [word("phase", "plan, implement or mob-review")], flags: [flag("stack", "Layer, as n/m"), flag("clear", "Remove the phase", "boolean")] }),
+  spec({ tool: "phase", cli: ["phase"], description: "Record where this workspace's work is (plan, implement, mob-review) for the sidebar; clear=true removes it.", positionals: [word("phase", "plan, implement or mob-review")], flags: [flag("stack", "Layer, as n/m"), flag("clear", "Remove the phase", "boolean")], scope: "workspace" }),
   spec({
     tool: "start",
     cli: ["start"],
@@ -82,28 +84,28 @@ export const TOOLS: readonly ToolSpec[] = [
   spec({ tool: "prs_triage", cli: ["prs", "triage"], description: "Every open PR of the user's with what is handling it: silenced, claimed, watched, waiting, pickup or unregistered.", readOnly: true, scope: "orchestrator" }),
   spec({ tool: "worklist", cli: ["worklist", "show"], description: "The Tickets tab's cached work list.", readOnly: true, scope: "orchestrator" }),
   spec({ tool: "pr_checks", cli: ["pr-checks"], description: "The PR's checks (name, state, bucket, link) from the server's shared read.", positionals: [repoWord], flags: [flag("pr", "PR number; default: this branch's PR")], readOnly: true }),
-  spec({ tool: "checkout", cli: ["checkout"], alias: "co", description: "Claim and switch to a branch, PR number (#12) or PR URL; a stacked PR pulls its whole stack.", positionals: [repoWord, word("ref", "Branch, #pr or URL", true)] }),
+  spec({ tool: "checkout", cli: ["checkout"], alias: "co", description: "Claim and switch to a branch, PR number (#12) or PR URL; a stacked PR pulls its whole stack.", positionals: [repoWord, word("ref", "Branch, #pr or URL", true)], scope: "workspace" }),
   spec({ tool: "release", cli: ["release"], description: "Drop a branch's claim and detach the worktree in place.", positionals: [repoWord] }),
-  spec({ tool: "pr_record", cli: ["pr"], description: "Record the open PR against this workspace after gh pr create.", positionals: [repoWord] }),
-  spec({ tool: "pr_reply", cli: ["pr", "reply"], description: "Reply to a bot's review thread on a PR this workspace claims; audited.", positionals: [word("thread", "Thread id", true)], flags: [flag("body", "Reply text")] }),
-  spec({ tool: "pr_resolve", cli: ["pr", "resolve"], description: "Resolve a bot's review thread on a PR this workspace claims; audited.", positionals: [word("thread", "Thread id", true)] }),
+  spec({ tool: "pr_record", cli: ["pr"], description: "Record the open PR against this workspace after gh pr create.", positionals: [repoWord], scope: "workspace" }),
+  spec({ tool: "pr_reply", cli: ["pr", "reply"], description: "Reply to a bot's review thread on a PR this workspace claims; audited.", positionals: [word("thread", "Thread id", true)], flags: [flag("body", "Reply text")], scope: "workspace" }),
+  spec({ tool: "pr_resolve", cli: ["pr", "resolve"], description: "Resolve a bot's review thread on a PR this workspace claims; audited.", positionals: [word("thread", "Thread id", true)], scope: "workspace" }),
   spec({ tool: "item_view", cli: ["item", "view"], description: "{id,title,url} of a work item.", positionals: [word("id", "Item id", true)], readOnly: true }),
   spec({ tool: "item_from_branch", cli: ["item", "from-branch"], description: "The item id a branch names (default: current branch).", positionals: [word("branch", "Branch")], readOnly: true }),
   spec({ tool: "item_branch", cli: ["item", "branch"], description: "A branch name for an item.", positionals: [word("id", "Item id", true)], flags: [flag("title", "Item title")], readOnly: true }),
   spec({ tool: "item_assigned", cli: ["item", "assigned"], description: "Open items assigned to the user.", readOnly: true }),
-  spec({ tool: "item_create", cli: ["item", "create"], description: "File a work item.", flags: [flag("title", "Title"), flag("body", "Body"), flag("parent", "Parent item id"), flag("tech-debt", "File under the tech-debt container", "boolean")] }),
-  spec({ tool: "item_edit", cli: ["item", "edit"], description: "Replace a work item's body.", positionals: [word("id", "Item id", true)], flags: [flag("body", "New body")] }),
+  spec({ tool: "item_create", cli: ["item", "create"], description: "File a work item.", flags: [flag("title", "Title"), flag("body", "Body"), flag("parent", "Parent item id"), flag("tech-debt", "File under the tech-debt container", "boolean")], scope: "workspace" }),
+  spec({ tool: "item_edit", cli: ["item", "edit"], description: "Replace a work item's body.", positionals: [word("id", "Item id", true)], flags: [flag("body", "New body")], scope: "workspace" }),
   spec({ tool: "config_get", cli: ["config", "get"], description: "One resolved config value.", positionals: [word("key", "Config key", true)], readOnly: true }),
   spec({ tool: "config_show", cli: ["config", "show"], description: "The resolved config.", readOnly: true }),
   spec({ tool: "config_check", cli: ["config", "check"], description: "Validate the repo's overbridge.yml.", readOnly: true }),
-  spec({ tool: "review_plan", cli: ["review", "plan"], description: "mob-review's scope as JSON: writes diff.patch and files.txt, says whose code it is, picks the panel.", flags: [flag("base", "Base ref"), flag("out", "Output dir")], readOnly: true }),
-  spec({ tool: "review_aggregate", cli: ["review", "aggregate"], description: "Merge the persona outputs in a dir: dedupe, rank, coverage table.", positionals: [word("dir", "Scratch dir holding <persona>.json", true)], flags: [flag("own", "The branch is the user's own", "boolean"), flag("theirs", "The branch is someone else's", "boolean")] }),
-  spec({ tool: "review_stats", cli: ["review", "stats"], description: "Each reviewer's runs, hit rate and findings.", flags: [flag("days", "Window in days")], readOnly: true }),
-  spec({ tool: "review_mark", cli: ["review", "mark"], description: "Record this tree as reviewed so a repeat panel run on it is skipped." }),
-  spec({ tool: "ship_prepare", cli: ["ship", "prepare"], description: "ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership.", readOnly: true }),
-  spec({ tool: "sync_main", cli: ["sync-main"], description: "Merge (or rebase onto) the default branch; stops at the first conflict, never pushes.", flags: [flag("rebase", "Rebase instead of merge", "boolean")] }),
-  spec({ tool: "stack_verify", cli: ["stack", "verify"], description: "Line lower stack branches up with origin and check a push drops nothing.", flags: [flag("fix", "Fix what it finds", "boolean"), flag("below", "Comma-separated branches")] }),
-  spec({ tool: "ci_rerun", cli: ["ci", "rerun"], description: "Rerun one failed check, within the 2-rerun budget.", positionals: [repoWord], flags: [flag("check", "Check name")] }),
+  spec({ tool: "review_plan", cli: ["review", "plan"], description: "mob-review's scope as JSON: writes diff.patch and files.txt, says whose code it is, picks the panel.", flags: [flag("base", "Base ref"), flag("out", "Output dir")], readOnly: true, scope: "workspace" }),
+  spec({ tool: "review_aggregate", cli: ["review", "aggregate"], description: "Merge the persona outputs in a dir: dedupe, rank, coverage table.", positionals: [word("dir", "Scratch dir holding <persona>.json", true)], flags: [flag("own", "The branch is the user's own", "boolean"), flag("theirs", "The branch is someone else's", "boolean")], scope: "workspace" }),
+  spec({ tool: "review_stats", cli: ["review", "stats"], description: "Each reviewer's runs, hit rate and findings.", flags: [flag("days", "Window in days")], readOnly: true, scope: "workspace" }),
+  spec({ tool: "review_mark", cli: ["review", "mark"], description: "Record this tree as reviewed so a repeat panel run on it is skipped.", scope: "workspace" }),
+  spec({ tool: "ship_prepare", cli: ["ship", "prepare"], description: "ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership.", readOnly: true, scope: "workspace" }),
+  spec({ tool: "sync_main", cli: ["sync-main"], description: "Merge (or rebase onto) the default branch; stops at the first conflict, never pushes.", flags: [flag("rebase", "Rebase instead of merge", "boolean")], scope: "workspace" }),
+  spec({ tool: "stack_verify", cli: ["stack", "verify"], description: "Line lower stack branches up with origin and check a push drops nothing.", flags: [flag("fix", "Fix what it finds", "boolean"), flag("below", "Comma-separated branches")], scope: "workspace" }),
+  spec({ tool: "ci_rerun", cli: ["ci", "rerun"], description: "Rerun one failed check, within the 2-rerun budget.", positionals: [repoWord], flags: [flag("check", "Check name")], scope: "workspace" }),
   spec({ tool: "history", cli: ["history"], description: "Where this workspace's time went.", flags: [flag("by", "repo, commands, total, prs, skills, queue or denials"), flag("hours", "Window in hours"), flag("idle", "Include idle", "boolean")], json: true, readOnly: true }),
   spec({ tool: "repo_ls", cli: ["repo", "ls"], description: "The registered repos.", readOnly: true }),
   spec({ tool: "gh_issues", cli: ["gh", "issues"], description: "Issues and PRs together in one GraphQL call from the server's shared cache (says its age); fresh=true reads live.", positionals: [{ name: "numbers", description: "Issue or PR numbers", required: true, rest: true }], flags: [flag("repo", "owner/name"), flag("fields", "Comma-separated fields"), flag("fresh", "Read live", "boolean")], readOnly: true }),
@@ -145,7 +147,7 @@ export const PLANNED: readonly { cli: string; why: string }[] = [
 ];
 
 export type Advice =
-  | { kind: "native"; tool: string; args: Record<string, unknown>; spec: ToolSpec }
+  | { kind: "native"; tool: string; args: JsonObject; spec: ToolSpec }
   | { kind: "shell"; why: string }
   | { kind: "planned"; why: string }
   | { kind: "unmapped"; why: string };
@@ -154,7 +156,7 @@ export type Advice =
 export const mcpName = (tool: string) => MCP_PREFIX + tool;
 
 /** A tool call as Claude shows it, for a refusal: `mcp__overbridge__status {"all":true}`. */
-export const callText = (tool: string, args: Record<string, unknown>) => mcpName(tool) + " " + JSON.stringify(args);
+export const callText = (tool: string, args: JsonObject) => mcpName(tool) + " " + JSON.stringify(args);
 
 const matches = (s: ToolSpec, words: readonly string[]): boolean => s.cli.every((w, i) => (i === 0 && s.alias === words[0]) || words[i] === w);
 
@@ -164,8 +166,8 @@ export function specFor(words: readonly string[]): ToolSpec | undefined {
 }
 
 /** Why `words` could not become tool arguments, or the arguments. */
-export function toArgs(s: ToolSpec, rest: readonly string[]): { args: Record<string, unknown> } | { why: string } {
-  const args: Record<string, unknown> = {};
+export function toArgs(s: ToolSpec, rest: readonly string[]): { args: JsonObject } | { why: string } {
+  const args: JsonObject = {};
   const words: string[] = [];
 
   for (let i = 0; i < rest.length; i++) {
@@ -230,11 +232,11 @@ export function toArgs(s: ToolSpec, rest: readonly string[]): { args: Record<str
 }
 
 /** The CLI argv a tool call runs, from validated `args`; the reverse of `toArgs`. A string if an argument is wrong. */
-export function toArgv(s: ToolSpec, args: Record<string, unknown>): string[] | string {
+export function toArgv(s: ToolSpec, args: JsonObject): { argv: string[] } | { why: string } {
   const known = new Set([...s.positionals.map((p) => p.name), ...s.flags.map((f) => f.name)]);
   const extra = Object.keys(args).find((k) => !known.has(k));
 
-  if (extra) return "unknown argument " + extra;
+  if (extra) return { why: "unknown argument " + extra };
 
   const argv = [...s.cli];
   const tail: string[] = [];
@@ -245,12 +247,12 @@ export function toArgv(s: ToolSpec, args: Record<string, unknown>): string[] | s
     if (v === undefined || v === null || v === false) continue;
 
     if (f.type === "boolean") {
-      if (v !== true) return f.name + " must be a boolean";
+      if (!isJsonBoolean(v) || !v) return { why: f.name + " must be a boolean" };
       argv.push("--" + f.name);
-    } else if (typeof v === "string" && v !== "") {
+    } else if (isJsonString(v) && v !== "") {
       argv.push("--" + f.name, v);
     } else {
-      return f.name + " must be a non-empty string";
+      return { why: f.name + " must be a non-empty string" };
     }
   }
 
@@ -258,26 +260,29 @@ export function toArgv(s: ToolSpec, args: Record<string, unknown>): string[] | s
     const v = args[p.name];
 
     if (v === undefined || v === null) {
-      if (p.required) return "missing " + p.name;
+      if (p.required) return { why: "missing " + p.name };
       continue;
     }
 
     if (p.rest) {
-      if (!Array.isArray(v) || !v.every((x) => typeof x === "string" && x !== "")) return p.name + " must be an array of strings";
-      if (p.required && !v.length) return "missing " + p.name;
-      tail.push(...(v as string[]));
-    } else if (typeof v === "string" && v !== "") {
+      const words = Array.isArray(v) ? v.filter((x): x is string => isJsonString(x) && x !== "") : undefined;
+
+      if (!Array.isArray(v) || words?.length !== v.length) return { why: p.name + " must be an array of strings" };
+
+      if (p.required && !words.length) return { why: "missing " + p.name };
+      tail.push(...words);
+    } else if (isJsonString(v) && v !== "") {
       if (p.text) tail.push("--", v);
-      else if (v.startsWith("-")) return p.name + " must not start with -";
+      else if (v.startsWith("-")) return { why: p.name + " must not start with -" };
       else tail.push(v);
     } else {
-      return p.name + " must be a non-empty string";
+      return { why: p.name + " must be a non-empty string" };
     }
   }
 
   if (s.json) argv.push("--json");
 
-  return [...argv, ...tail];
+  return { argv: [...argv, ...tail] };
 }
 
 /** What to do instead of the CLI words `words` (everything after `overbridge`). */
@@ -301,8 +306,18 @@ export function adviceFor(words: readonly string[]): Advice | undefined {
   return { kind: "planned", why: planned?.why ?? "no tool yet" };
 }
 
+/** Whether a caller of kind `who` may use `s`. */
+export const allowedFor = (s: ToolSpec, who: "workspace" | "orchestrator") => s.scope === "any" || s.scope === who;
+
+export interface Coverage {
+  native: number;
+  shell: number;
+  open: number;
+  share: number;
+}
+
 /** Counts of CLI calls by `<sub> [action]` label, split by what the table does with each. */
-export function coverage(counts: Readonly<Record<string, number>>): { native: number; shell: number; open: number; share: number } {
+export function coverage(counts: Readonly<Record<string, number>>): Coverage {
   let native = 0;
   let shell = 0;
   let open = 0;

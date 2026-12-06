@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { firstSessionArgs, orchestrationArgs } from "../src/commands";
-import { orchestratorLaunchPrompt, orchestratorPrompt, scaffoldOrchestration } from "../src/scaffold";
+import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffoldOrchestration } from "../src/scaffold";
 
 let tmp: string;
 const savedRoot = process.env.OVERBRIDGE_ROOT;
@@ -94,7 +94,7 @@ describe("orchestration tab scaffolding", () => {
 
   test("claude starts with the settings and the brief appended to the system prompt", () => {
     const args = orchestrationArgs("/s.json", ["--resume"]);
-    expect(args).toEqual(["claude", "--settings", "/s.json", "--append-system-prompt", orchestratorPrompt(), "--resume"]);
+    expect(args).toEqual(["claude", "--settings", "/s.json", "--mcp-config", mcpConfig(), "--append-system-prompt", orchestratorPrompt(), "--resume"]);
   });
 
   test("the orchestrator's first session triages every open PR, also when it resumes, unless given a prompt", () => {

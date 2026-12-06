@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { type AheadDeps, aheadRows } from "../src/ahead";
 import { phase, workspaceClaudeArgs } from "../src/commands";
 import { metaDir } from "../src/paths";
+import { mcpConfig } from "../src/scaffold";
 import { progressOf } from "../src/progress";
 import { CheckResult, readLocalFacts, recordCheckOutcome } from "../src/progress-facts";
 import { colorize } from "../src/term";
@@ -157,7 +158,7 @@ describe("status line", () => {
 
 describe("session name", () => {
   test("a workspace's Claude is named after the workspace", () => {
-    expect(workspaceClaudeArgs("m4-conditions", "/s.json", ["--continue"])).toEqual(["claude", "--settings", "/s.json", "--name", "m4-conditions", "--continue"]);
+    expect(workspaceClaudeArgs("m4-conditions", "/s.json", ["--continue"])).toEqual(["claude", "--settings", "/s.json", "--mcp-config", mcpConfig(), "--name", "m4-conditions", "--continue"]);
   });
 });
 
