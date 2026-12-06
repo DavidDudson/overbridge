@@ -401,7 +401,7 @@ skill-extensions:
 | skill | phases |
 | --- | --- |
 | `ship-pr` | `commit`, `screenshots`, `pr-body`, `post-pr`, `prose` |
-| `loop-item` | `read-item`, `plan` |
+| `loop-item` | `read-item`, `plan` (extension files kept under the retired item-start skill's folder must move to `ext/loop-item/`) |
 | `scope-item` | `verdict` |
 | `resolve-feedback` | `fix`, `prose` |
 | `loop-tech-debt` | `create-item` |

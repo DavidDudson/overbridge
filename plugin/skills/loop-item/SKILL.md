@@ -1,6 +1,6 @@
 ---
 name: loop-item
-description: Run a work item (GitHub issue or Jira ticket) end to end. The one entry point for an item: reads it, runs the scope check, claims the branch, enters plan mode and stops for the user to approve the plan and its scope, then implements, self-reviews and, unless told `--no-pr` (or `loop.pr: false`), opens the PR and gets it to a green build or hands it to overbridge's watch. Stops only at the scope gate (SPLIT or CLARIFY) and at plan approval. Use when the user says "start 123", "work on ENG-123", "pick up issue 123", "loop 123", "run ENG-123 end to end", "take this issue through to a PR", "do the full process on this item", or passes an item id and wants to begin.
+description: Run a work item (GitHub issue or Jira ticket) end to end. The one entry point for an item: reads it, runs the scope check, claims the branch, enters plan mode and stops for the user to approve the plan and its scope, then implements, self-reviews and, unless told `--no-pr` (or `loop.pr: false`), opens the PR and gets it to a green build or hands it to overbridge's watch. Stops for the user at the scope gate (SPLIT or CLARIFY) and at plan approval, and again only if the work outgrows its scope or a review finding cannot be fixed. Use when the user says "start 123", "work on ENG-123", "loop 123", "run ENG-123 end to end", "take this issue through to a PR", "do the full process on this item", or passes an item id and wants to begin.
 requires: gh-stack
 ---
 
@@ -21,7 +21,7 @@ Two modes, set per run:
 | **full** (default) | `ship-pr`: open the PR, then a green build or the watch |
 | **stop before PR** (`--no-pr`, or `loop.pr: false` in `overbridge.yml` / the root `config.yml`) | stop with the reviewed work committed on the claimed branch; push nothing and open no PR |
 
-Both modes stop for the user at two points only: the scope gate (`SPLIT`/`CLARIFY`) and plan approval. Approving the
+Both modes stop for the user at the scope gate (`SPLIT`/`CLARIFY`) and at plan approval, and again only if the work outgrows its scope (step 6) or a review finding cannot be fixed (step 7). Approving the
 plan is the point of starting an item, so it is never skipped, and approving it continues straight into the work.
 
 This skill is the only item entry point and chains other skills without redoing their steps: `scope-item`,
@@ -188,7 +188,7 @@ and leftovers before moving on.
 ## 8. Ship (full mode only)
 
 In stop-before-PR mode, skip steps 8 and 9: the work stays committed on the claimed branch, unpushed, with no PR.
-Run `overbridge phase` no further, and go to the report. Opening the PR later is `ship-pr`, run by the user or by a later `/loop-item <id> --pr`.
+Set no further phase, and go to the report. End the turn there: the branch is committed and reviewed, so say so and name `ship-pr` as the next step. Opening the PR later is `ship-pr`, run by the user or by a later `/loop-item <id> --pr`.
 
 Run `ship-pr`. It opens the PR without asking on a repo you own, and asks first on anyone else's. Put `Closes <id>` in the PR body when
 this PR finishes the item, and `Refs <id>` when it does not. Run the humanizer pass over the PR body.
@@ -205,7 +205,7 @@ not loop on human review comments: that is `resolve-feedback`, run on its own wh
 ## Report
 
 Stop-before-PR mode: item id, branch, the commits left on it, and what the review left for the user; say that no PR was opened.
-Full mode, one line: item id, branch, PR URL, build status ("left to the watch" when step 6 was skipped), and what the review left for the user. When the loop
+Full mode, one line: item id, branch, PR URL, build status ("left to the watch" when step 9 was skipped), and what the review left for the user. When the loop
 spun off follow-up items, name them and say where each should run, per the table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder).
 
 ## Rules

@@ -253,7 +253,7 @@ a PR), start a workspace for it first, passing their request on, then stop. To l
 
 - For a work item: \`overbridge start <repo> <id>\`. Its agent runs \`/loop-item <id>\`: plan approval first, then
   implement, self-review, PR. The user approving the plan is what continues it into the work. To stop before the PR,
-  or to pass extra instructions, give the whole prompt: \`--prompt "/loop-item <id> --no-pr <the request, in the user's words>"\`
+  when the user gave more than the id (a constraint, "stop before the PR"), give the whole prompt so it is not lost: \`--prompt "/loop-item <id> [--no-pr] <the request, in the user's words>"\`
 - For a PR (pick up, fix, resolve a conflict or review feedback, rebase): first look for the workspace that
   already has it. Run \`overbridge status --all\` and find the row whose \`pr\` is that PR, whose \`claim\` (or
   \`head\`) is the PR's head branch (\`gh pr view <pr> --json headRefName,url\`), or whose \`stack\` holds that
