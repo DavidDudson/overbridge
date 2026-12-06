@@ -14,6 +14,8 @@ import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWar
 import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
 import { call, notifyRefresh } from "./server-net";
 import { recordWatchTurn } from "./watch-turn";
+import { fileStore as readStore, readAdviceFor } from "./read-nudge";
+import { shellView } from "./shell-view";
 import { ghWrites } from "./gh-writes";
 /**
  * Claude Code hook that records what a workspace's agent is doing, for the sidebar glyphs.
@@ -56,7 +58,17 @@ type HookInput = HookPayload & {
   /** `PostToolUseFailure`: why the call failed, and whether the user interrupted it. */
   error?: string;
   is_interrupt?: boolean;
+  /** `PostToolUse` of Bash: what the command printed. */
+  tool_response?: { stdout?: string };
 };
+
+/** Context a `PostToolUse` hook adds after the call: advice, never a block. */
+export interface HookContext {
+  hookSpecificOutput: { hookEventName: "PostToolUse"; additionalContext: string };
+}
+
+/** How long a search stays in mind for a `sed -n` on the same file. */
+const READ_NUDGE_WINDOW_MS = 5 * 60_000;
 
 /**
  * The state a hook event records, given the session's current state. A session just started or cleared is
@@ -267,7 +279,7 @@ export function recordHistory(ws: string, input: HookPayload, store: HistoryStor
 
 /** Entry point for `overbridge hook`: the hook payload is JSON on stdin. Always exits 0. agy reads a JSON answer from every hook, so it always gets one. */
 export async function hookMain(source: AgentKind = AgentKind.Claude): Promise<number> {
-  let reply: HookReply | undefined;
+  let reply: HookReply | HookContext | undefined;
 
   try {
     const raw = parseJson(await Bun.stdin.text());
@@ -288,7 +300,9 @@ export async function hookMain(source: AgentKind = AgentKind.Claude): Promise<nu
  * receipt and history. Returns the answer to print, if any: a Stop it blocks, in `source`'s format. The agy guard
  * calls this for PreToolUse too, since one agy hook entry must give the single decision.
  */
-export async function recordHook(input: HookInput, source: AgentKind): Promise<HookReply | undefined> {
+export async function recordHook(input: HookInput, source: AgentKind): Promise<HookReply | HookContext | undefined> {
+  let advice: HookContext | undefined;
+
   try {
     silenceLegacyWarnings();
     const workspace = envVar("NAME");
@@ -361,6 +375,19 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
     }
 
     try {
+      // a Bash command that only read part of a file: point to Read (or `rg -C`), after the call. Claude only: agy has no such channel
+      const command = event === "PostToolUse" && source === AgentKind.Claude && input.tool_name === "Bash" ? stringField(input.tool_input ?? {}, "command") : undefined;
+
+      if (command !== undefined && !isCheckCommand(command)) {
+        const text = readAdviceFor(shellView(command), input.tool_response?.stdout ?? "", { ...readStore(join(meta, "read-nudge"), ws), now: Date.now, windowMs: READ_NUDGE_WINDOW_MS });
+
+        if (text) advice = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } };
+      }
+    } catch {
+      // best effort: no advice
+    }
+
+    try {
       // whether the watch started this turn: the guard lets only such a run wait on CI
       if (event === "UserPromptSubmit" && workspace) recordWatchTurn(meta, ws, input.prompt);
     } catch {
@@ -391,5 +418,5 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
     // a status hook must never get in the way of the agent
   }
 
-  return undefined;
+  return advice;
 }
