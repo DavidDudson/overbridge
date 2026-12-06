@@ -547,6 +547,13 @@ Switch it on in any of three places; the narrowest wins:
 A workspace holding several repos is in the mode when its own setting says so, else when any of its repos is. While the mode is
 on, the generated `CLAUDE.md` (and agy's `AGENTS.md`) has a "Zero-comments mode" section, `overbridge ship prepare` prints
 `"zeroComments": true`, and the `ship-pr`, `loop-item`, `update-library` and `resolve-feedback` skills follow it.
+
+A nudge backs the rule up (`src/comment-detect.ts`, `src/zero-comments-nudge.ts`). While the mode is on, an `Edit`, `Write` or
+`MultiEdit` that adds comment lines (`//`, `/* */`, `#`, `<!-- -->`, `--`, doc comments) or changes a README or docs file gets an
+`additionalContext` reminder after the call, once per file per turn. It never blocks. Generated files, licence headers, shebangs
+and lint pragmas are exempt, and a comment-like line inside a string can trigger it. Scaffold writes `<meta>/agent/<ws>.zero-comments`
+while the mode is on, and the hook only checks that file.
+
 ## Install
 
 overbridge runs on [Bun](https://bun.sh) 1.3 or later and needs `git`, `gh`, and `tmux` on PATH.
