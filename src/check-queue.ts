@@ -74,7 +74,17 @@ const TURN_POLL_MS = 1_000;
 /** How long the 1-minute load average takes to show most of a new run. */
 const LOAD_SETTLE_MS = 60_000;
 const MAX_SAMPLE_MS = 15_000;
-const KILL_GRACE_MS = 10_000;
+const DEFAULT_KILL_GRACE_MS = 10_000;
+
+/** Env override for the KILL grace, so a test need not wait the default. Set it for the owner and for `stopChecksFor` alike. */
+export const KILL_GRACE_ENV = "OVERBRIDGE_CHECK_KILL_GRACE_MS";
+
+/** How long `killGroup` waits after TERM before KILL: the env's positive integer, else the 10 s default. */
+export function killGraceMs(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env[KILL_GRACE_ENV] ?? "";
+
+  return /^[1-9][0-9]*$/.test(raw) ? Number(raw) : DEFAULT_KILL_GRACE_MS;
+}
 
 export const queueDir = () => join(metaDir(), "check-queue");
 
@@ -334,7 +344,7 @@ const signalGroup = (pgid: number, signal: NodeJS.Signals) => {
 /** TERM the group so it can clean up, then KILL whatever is left after the grace period. */
 async function killGroup(pgid: number) {
   signalGroup(pgid, "SIGTERM");
-  const deadline = Date.now() + KILL_GRACE_MS;
+  const deadline = Date.now() + killGraceMs();
 
   while (groupAlive(pgid) && Date.now() < deadline) {
     await Bun.sleep(200);
@@ -374,7 +384,7 @@ export function stopTicket(t: Ticket, dir = queueDir()) {
 }
 
 /** Time an owner gets to stop its run (`killGroup` ends in KILL) before `stopChecksFor` kills the group itself. */
-const STOP_WAIT_MS = KILL_GRACE_MS + 5_000;
+const stopWaitMs = () => killGraceMs() + 5_000;
 
 /** How long a group gets to die after SIGKILL before `stopChecksFor` gives up. */
 const KILL_WAIT_MS = 2_000;
@@ -388,7 +398,7 @@ const stopped = (t: Ticket, dir: string) => !existsSync(join(dir, ticketName(t))
 export async function stopChecksFor(ws: string, dir = queueDir()): Promise<number> {
   const mine = readTickets(dir).filter((t) => t.ws === ws);
   mine.forEach((t) => stopTicket(t, dir));
-  const deadline = Date.now() + STOP_WAIT_MS;
+  const deadline = Date.now() + stopWaitMs();
 
   while (!mine.every((t) => stopped(t, dir)) && Date.now() < deadline) {
     await Bun.sleep(200);

@@ -15,6 +15,8 @@ import {
   Gate,
   gateFor,
   isStalled,
+  KILL_GRACE_ENV,
+  killGraceMs,
   loadAllows,
   nextSample,
   queueView,
@@ -37,6 +39,20 @@ const ticket = (pid: number, queuedAtMs: number, extra: Partial<Ticket> = {}): T
   command: "just test",
   queuedAtMs,
   ...extra,
+});
+
+describe("killGraceMs", () => {
+  test("defaults to 10 s", () => {
+    expect(killGraceMs({})).toBe(10_000);
+  });
+
+  test("takes a positive integer from the env", () => {
+    expect(killGraceMs({ [KILL_GRACE_ENV]: "1000" })).toBe(1_000);
+  });
+
+  test.each(["", "0", "-5", "abc", "1.5", "1e3"])("ignores %p", (value) => {
+    expect(killGraceMs({ [KILL_GRACE_ENV]: value })).toBe(10_000);
+  });
 });
 
 describe("queue order", () => {
