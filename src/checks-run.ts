@@ -1,11 +1,12 @@
 import { dirname } from "node:path";
 import { queueDir, readQueue, stopTicket, ticketName } from "./check-queue";
 import { Move, readOverrides, readOverridesForWrite, writeOverrides } from "./check-priority";
-import { CHECKS_CHROME, type CheckRow, checkRows, ChecksMode, queueEstimates, type QueueEstimates, movedOverrides, RECENT_WINDOW_MS, type RecentCheck, recentChecks, recentKey, renderChecks, renderRecent } from "./checks";
+import { CHECKS_CHROME, type CheckRow, checkRows, ChecksMode, isQueueOrder, queueColumns, queueEstimates, type QueueEstimates, movedOverrides, RECENT_COLUMNS, RECENT_WINDOW_MS, type RecentCheck, recentChecks, recentKey, renderChecks, renderRecent } from "./checks";
 import { readEstimates, seedEstimates, seedRuns } from "./check-estimate";
 import { historyStore } from "./history";
-import { CALLS_CHROME, CALLS_WINDOW_MS, CallTool, callKey, type RecentCall, recentCalls, renderCalls } from "./recent-calls";
+import { CALLS_CHROME, CALLS_WINDOW_MS, type CallsView, callColumns, CallTool, callKey, type RecentCall, recentCalls, renderCalls } from "./recent-calls";
 import { CALL_KINDS, CHECK_KINDS, criteriaOf, filterCalls, filterChecks, filterNote, FilterKind, initialFilter, nextKind, nextThreshold } from "./call-filter";
+import { type Column, cyclePreset, flipDirection, type SortState, sortRows, stepColumn } from "./table-sort";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
 import { stripControl } from "./term";
 import { errorMessage } from "./util";
@@ -91,6 +92,8 @@ export function createChecksController(): ChecksController {
   let window: { label: string; ms: number | undefined } | undefined;
   let recentReadMs = 0;
   let mode: ChecksMode = ChecksMode.Queue;
+  /** The sort of each view while the pane lives; none shows the view's own order (queue order, newest first). */
+  const sorts = new Map<ChecksMode, SortState | undefined>();
   /** The ticket `d` asked to kill, until `y` confirms or another key cancels. */
   let killing: string | undefined;
   let selected = 0;
@@ -104,10 +107,14 @@ export function createChecksController(): ChecksController {
   const windowLabel = () => window?.label ?? (isCalls() ? "1h" : "24h");
   const sinceMs = () => (window ? (window.ms === undefined ? 0 : Date.now() - window.ms) : Date.now() - (isCalls() ? CALLS_WINDOW_MS : RECENT_WINDOW_MS));
 
+  /** The filter first, then the sort, so a sorted view still shows only what the filter keeps. */
   const apply = () => {
-    calls = filterCalls(rawCalls, criteriaOf(filter));
-    recent = filterChecks(rawRecent, criteriaOf(filter));
+    calls = sortRows(filterCalls(rawCalls, criteriaOf(filter)), callColumns(callTool() === CallTool.All), sorts.get(mode));
+    recent = sortRows(filterChecks(rawRecent, criteriaOf(filter)), RECENT_COLUMNS, sorts.get(mode));
   };
+
+  /** The columns of the view on screen. */
+  const columns = (): readonly Column<never>[] => (mode === ChecksMode.Queue ? queueColumns(estimates) : isCalls() ? callColumns(callTool() === CallTool.All) : RECENT_COLUMNS);
 
   const listLength = () => (mode === ChecksMode.Queue ? rows.length : isCalls() ? calls.length : recent.length);
 
@@ -143,7 +150,7 @@ export function createChecksController(): ChecksController {
 
     const current = rows[selected];
     const name = current && ticketName(current.ticket);
-    rows = read();
+    rows = sortRows(read(), queueColumns(estimates), sorts.get(mode));
     const at = rows.findIndex((r) => ticketName(r.ticket) === name);
 
     if (at >= 0) {
@@ -156,6 +163,12 @@ export function createChecksController(): ChecksController {
 
     if (chosen?.running) {
       message = "a running check has already started; only waiting checks move";
+
+      return;
+    }
+
+    if (!isQueueOrder(sorts.get(mode))) {
+      message = "sort by # (queue order) to move checks";
 
       return;
     }
@@ -242,7 +255,12 @@ export function createChecksController(): ChecksController {
       }
 
       const total = isCalls() ? rawCalls.length : rawRecent.length;
-      const view = { selected, offset, height, width, message: message || fault, now: Date.now(), windowLabel: windowLabel(), filterNote: filterNote(filter), total };
+      const view: CallsView = { selected, offset, height, width, message: message || fault, now: Date.now(), windowLabel: windowLabel(), filterNote: filterNote(filter), total };
+      const sort = sorts.get(mode);
+
+      if (sort) {
+        view.sort = sort;
+      }
 
       if (isCalls()) {
         return renderCalls(calls, callTool(), view);
@@ -270,6 +288,12 @@ export function createChecksController(): ChecksController {
         askKill();
       } else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) {
         selected = moveSelection(action, selected, listLength());
+      } else if (action === Action.Sort || action === Action.SortNext || action === Action.SortPrev || action === Action.SortDir) {
+        const current = sorts.get(mode);
+        const cols = columns();
+
+        sorts.set(mode, action === Action.SortNext ? stepColumn(current, cols, 1) : action === Action.SortPrev ? stepColumn(current, cols, -1) : action === Action.SortDir ? flipDirection(current, cols) : cyclePreset(current, cols, []));
+        reload();
       } else if (move) {
         moveSelected(move);
       } else if (action === Action.Refresh) {
