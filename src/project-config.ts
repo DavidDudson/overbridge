@@ -168,6 +168,17 @@ export interface CheckScope {
   maxProjects: number;
 }
 
+/** What `overbridge check --assertions` does with a finding: `fail` fails the run on a fail-level one, `warn` only prints, `off` skips the gate. */
+export interface CheckAssertions {
+  mode: "fail" | "warn" | "off";
+  /** Extra function names that count as an assertion. */
+  helpers: string[];
+}
+
+const CHECK_ASSERTIONS_MODES = ["fail", "warn", "off"] as const;
+
+export const defaultCheckAssertions = (): CheckAssertions => ({ mode: "fail", helpers: [] });
+
 export const defaultCheckScope = (): CheckScope => ({ mode: CheckScopeMode.Enforce, maxProjects: 5 });
 
 export const defaultCheckQueue = (): CheckQueue => ({
@@ -249,6 +260,8 @@ export interface ProjectConfig {
   checkInputs: Record<string, string[]>;
   /** How `overbridge check` treats an unscoped command, from the root `config.yml` only. */
   checkScope: CheckScope;
+  /** The assertion-density gate of `overbridge check --assertions`, from the root `config.yml` only. */
+  checkAssertions: CheckAssertions;
   icebox: IceboxConfig;
   /** Lifecycle hooks, from the root `config.yml` only. Present only when there are any. */
   hooks?: Hooks;
@@ -271,13 +284,15 @@ export const defaultConfig = (): ProjectConfig => ({
   checkQueue: defaultCheckQueue(),
   checkInputs: {},
   checkScope: defaultCheckScope(),
+  checkAssertions: defaultCheckAssertions(),
   icebox: { prune: [] },
   buttons: [],
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
+const CHECK_ASSERTIONS_KEYS = ["mode", "helpers"];
 const SHELL_KEYS = ["enter", "env", "key"];
 const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
@@ -685,6 +700,24 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       const maxProjects = p.positiveInt(checkScope, "max-projects", "check-scope");
 
       config.checkScope = { mode: mode ?? config.checkScope.mode, maxProjects: maxProjects ?? config.checkScope.maxProjects };
+    }
+  }
+
+  const checkAssertions = raw["check-assertions"];
+
+  // root-only like check-scope: a branch must not switch off the gate that judges its own tests
+  if (!root && checkAssertions !== undefined) {
+    p.add("check-assertions", "only allowed in the root config.yml, so a checked-out branch can't loosen it");
+  } else if (checkAssertions !== undefined && checkAssertions !== null) {
+    if (!isRecord(checkAssertions)) {
+      p.add("check-assertions", `expected a mapping with ${CHECK_ASSERTIONS_KEYS.join(", ")}`);
+    } else {
+      p.unknownKeys(checkAssertions, CHECK_ASSERTIONS_KEYS, "check-assertions");
+      // YAML reads a bare `off` as false
+      const mode = checkAssertions.mode === false ? "off" : p.oneOf(p.string(checkAssertions, "mode", "check-assertions", false), CHECK_ASSERTIONS_MODES, "check-assertions.mode");
+      const helpers = p.stringList(checkAssertions, "helpers", "check-assertions");
+
+      config.checkAssertions = { mode: mode ?? config.checkAssertions.mode, helpers: helpers ?? config.checkAssertions.helpers };
     }
   }
 

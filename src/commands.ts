@@ -12,6 +12,7 @@ import { parseWorktrees, psRows, psTable, worktreesFor, worktreeTable } from "./
 import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
 import { historyStore, redactCommand } from "./history";
+import { runAssertions } from "./assertion-run";
 import { checkChanged, DEFAULT_TARGETS, type StepResult } from "./check-changed";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
 import { agentDirOf, canResume, chooseLayout } from "./layout";
@@ -976,6 +977,31 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   return code;
 }
 
+/** `overbridge check [repo] --assertions [--base ref]`: the assertion-density gate over what the branch changed (see `src/assertion-gate.ts`). */
+export function checkAssertionsCmd(repoArg: string | undefined, o: { base?: string | undefined }, wsOpt?: string): number {
+  const ws = requireWs(wsOpt);
+  const repo = checkRepo(ws, repoArg);
+  const worktree = worktreePath(ws, repo);
+  const config = loadRepoConfig(worktree, repo);
+
+  return runAssertions(
+    { base: o.base ?? `origin/${git.defaultBranch(getRepo(repo))}`, mode: config.checkAssertions.mode, helpers: config.checkAssertions.helpers },
+    {
+      git: (args) => {
+        const r = Bun.spawnSync({ cmd: ["git", "-C", worktree, ...args], stdout: "pipe", stderr: "pipe" });
+
+        return r.exitCode === 0 ? r.stdout.toString() : undefined;
+      },
+      readFile: (path) => {
+        const full = join(worktree, path);
+
+        return existsSync(full) ? readFileSync(full, "utf8") : undefined;
+      },
+      log,
+    },
+  );
+}
+
 /**
  * `overbridge check [repo] --changed [--base ref] [--targets a,b]`: every changed project's lint, typecheck and test, each run to the
  * end, then one summary (see `src/check-changed.ts`). Each step is a normal `overbridge check`, so the queue, scope rules and time limit apply.
@@ -1012,10 +1038,15 @@ export async function checkChangedCmd(repoArg: string | undefined, o: { base?: s
     return { code, output, wallMs, queuedMs: lastCheck?.queuedMs };
   };
 
-  return checkChanged(
+  // the gate is a text scan of the diff: run it first and fold its exit code into the run's
+  const assertionsCode = checkAssertionsCmd(repoArg, { base: o.base }, wsOpt);
+
+  const code = await checkChanged(
     { repo, base: o.base ?? `origin/${git.defaultBranch(getRepo(repo))}`, targets: o.targets ?? DEFAULT_TARGETS, nx: existsSync(join(worktree, "nx.json")), commands: config.commands },
     { step, log },
   );
+
+  return code !== 0 ? code : assertionsCode;
 }
 
 /** What `overbridge check --graph-build` takes besides the target. */

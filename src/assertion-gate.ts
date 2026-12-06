@@ -1,0 +1,300 @@
+import type { FileDiff } from "./focused-diff";
+
+/**
+ * The assertion-density gate: reads a branch's diff (and the new text of its test files) and finds tests that cannot fail,
+ * coverage thresholds that went down and assertions that got weaker. Pure: no I/O, no imports beyond the diff types.
+ */
+
+export const AssertionRule = {
+  NoAssertions: "no-assertions",
+  ThresholdLowered: "threshold-lowered",
+  Weakened: "weakened",
+} as const;
+
+export type AssertionRule = (typeof AssertionRule)[keyof typeof AssertionRule];
+
+export const Severity = { Fail: "fail", Warn: "warn" } as const;
+
+export type Severity = (typeof Severity)[keyof typeof Severity];
+
+export interface Finding {
+  rule: AssertionRule;
+  severity: Severity;
+  file: string;
+  /** 1-based line in the new file, when the finding has one. */
+  line?: number;
+  message: string;
+}
+
+export interface GateOptions {
+  /** Extra function names that count as an assertion (project helpers such as `expectOk`). */
+  helpers?: readonly string[];
+  /** New text of a file by path (only test files are read). */
+  read: (path: string) => string | undefined;
+}
+
+const TEST_FILE = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[cm]?[jt]sx?$/;
+const COVERAGE_FILE = /(^|\/)(vitest|vite|jest)\.(config|workspace)\.[^/]*$|(^|\/)(bunfig\.toml|package\.json|\.nycrc[^/]*|\.c8rc[^/]*)$/;
+
+export const isTestFile = (path: string) => TEST_FILE.test(path);
+
+export const isCoverageFile = (path: string) => COVERAGE_FILE.test(path);
+
+/** Source with string, template and comment contents blanked (length and newlines kept), so scans see code only. */
+export function mask(src: string): string {
+  const out = src.split("");
+
+  const blank = (from: number, to: number) => {
+    for (let i = from; i < to; i++) if (out[i] !== "\n") out[i] = " ";
+  };
+
+  let i = 0;
+
+  while (i < src.length) {
+    const c = src[i]!;
+    const n = src[i + 1];
+
+    if (c === "/" && n === "/") {
+      let j = i;
+
+      while (j < src.length && src[j] !== "\n") j++;
+      blank(i, j);
+      i = j;
+    } else if (c === "/" && n === "*") {
+      const end = src.indexOf("*/", i + 2);
+      const j = end < 0 ? src.length : end + 2;
+
+      blank(i, j);
+      i = j;
+    } else if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+
+      while (j < src.length && src[j] !== c) {
+        if (src[j] === "\\") j++;
+        else if (c !== "`" && src[j] === "\n") break;
+
+        j++;
+      }
+
+      blank(i + 1, Math.min(j, src.length));
+      i = j + 1;
+    } else {
+      i++;
+    }
+  }
+
+  return out.join("");
+}
+
+const lineAt = (text: string, offset: number) => {
+  let n = 1;
+
+  for (let i = 0; i < offset; i++) if (text[i] === "\n") n++;
+
+  return n;
+};
+
+/** The offset just past the bracket that closes the one at `open`, or -1. */
+function closeOf(masked: string, open: number): number {
+  let depth = 0;
+
+  for (let i = open; i < masked.length; i++) {
+    const c = masked[i]!;
+
+    if (c === "(" || c === "{" || c === "[") depth++;
+    else if (c === ")" || c === "}" || c === "]") {
+      depth--;
+
+      if (depth === 0) return i + 1;
+    }
+  }
+
+  return -1;
+}
+
+export interface TestBlock {
+  name: string;
+  startLine: number;
+  endLine: number;
+  /** The masked text of the whole call. */
+  body: string;
+}
+
+const TEST_CALL = /(?<![\w.$])(?:test|it)(?:\.(?:only|concurrent|sequential|failing|each))*\s*(?=\()/g;
+
+/** The `test(...)` / `it(...)` calls of a file, with `.each(table)(name, fn)` read as one call. */
+export function testBlocks(src: string): TestBlock[] {
+  const masked = mask(src);
+  const blocks: TestBlock[] = [];
+
+  for (const m of masked.matchAll(TEST_CALL)) {
+    const open = m.index + m[0].length;
+    let end = closeOf(masked, open);
+
+    if (end < 0) continue;
+
+    if (m[0].includes(".each")) {
+      const next = /^\s*\(/.exec(masked.slice(end));
+
+      if (next) end = closeOf(masked, end + next[0].length - 1);
+
+      if (end < 0) continue;
+    }
+
+    const quoted = /^\(\s*(["'`])/.exec(src.slice(open, open + 40));
+    const nameEnd = quoted ? src.indexOf(quoted[1]!, open + quoted[0].length) : -1;
+    const name = quoted && nameEnd > 0 ? src.slice(open + quoted[0].length, nameEnd) : "(unnamed)";
+
+    blocks.push({ name, startLine: lineAt(masked, m.index), endLine: lineAt(masked, end), body: masked.slice(m.index, end) });
+  }
+
+  return blocks;
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const assertionRe = (helpers: readonly string[]) =>
+  new RegExp(
+    [
+      "\\bexpect\\w*\\s*[.(]",
+      "\\bassert\\w*\\s*[.(]",
+      "\\bt\\.(?:is|not|true|false|truthy|falsy|deepEqual|notDeepEqual|throws|throwsAsync|notThrows|regex|snapshot|pass|fail)\\w*\\(",
+      "\\.should\\b",
+      "\\bfail\\s*\\(",
+      ...helpers.map((h) => `\\b${escapeRe(h)}\\s*\\(`),
+    ].join("|"),
+    "g",
+  );
+
+/** Assertions in a test body: `expect.assertions(0)` and `expect.hasAssertions` set up a check but are not one. */
+export function countAssertions(body: string, helpers: readonly string[] = []): number {
+  const stripped = body.replace(/\bexpect\.(?:assertions|hasAssertions)\s*\(\s*\d*\s*\)/g, "");
+
+  return [...stripped.matchAll(assertionRe(helpers))].length;
+}
+
+const ADDED_LINES = (f: FileDiff) => f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "+"));
+const REMOVED_LINES = (f: FileDiff) => f.hunks.flatMap((h) => h.lines.filter((l) => l.kind === "-"));
+
+function noAssertions(file: FileDiff, opts: GateOptions): Finding[] {
+  const src = opts.read(file.path);
+
+  if (src === undefined) return [];
+
+  const added = new Set(ADDED_LINES(file).map((l) => l.no));
+
+  if (!added.size) return [];
+
+  const out: Finding[] = [];
+
+  for (const b of testBlocks(src)) {
+    let touched = false;
+
+    for (let n = b.startLine; n <= b.endLine && !touched; n++) touched = added.has(n);
+
+    if (touched && countAssertions(b.body, opts.helpers) === 0) {
+      out.push({ rule: AssertionRule.NoAssertions, severity: Severity.Fail, file: file.path, line: b.startLine, message: `test "${b.name}" has no assertion, so it cannot fail` });
+    }
+  }
+
+  return out;
+}
+
+const THRESHOLD = /\b(coverageThreshold|lines?|branch(?:es)?|functions?|statements?)["']?\s*[:=]\s*(\d+(?:\.\d+)?)/g;
+
+const thresholdsOf = (lines: readonly { text: string }[]) => {
+  const by = new Map<string, number[]>();
+
+  for (const l of lines) {
+    for (const m of l.text.matchAll(THRESHOLD)) {
+      const key = m[1]!.replace(/(?:es|s)$/, "");
+      by.set(key, [...(by.get(key) ?? []), Number(m[2])]);
+    }
+  }
+
+  for (const v of by.values()) v.sort((a, b) => a - b);
+
+  return by;
+};
+
+function thresholdsLowered(file: FileDiff): Finding[] {
+  const before = thresholdsOf(REMOVED_LINES(file));
+  const after = thresholdsOf(ADDED_LINES(file));
+  const out: Finding[] = [];
+
+  for (const [key, was] of before) {
+    const now = after.get(key) ?? [];
+    const lowered = now.length < was.length || was.some((v, i) => now[i]! < v);
+
+    if (lowered) {
+      const line = ADDED_LINES(file)[0]?.no ?? REMOVED_LINES(file)[0]?.no;
+      const finding: Finding = { rule: AssertionRule.ThresholdLowered, severity: Severity.Fail, file: file.path, message: `coverage threshold "${key}" lowered or removed (was ${was.join(", ")}, now ${now.length ? now.join(", ") : "none"})` };
+
+      if (line !== undefined) finding.line = line;
+
+      out.push(finding);
+    }
+  }
+
+  return out;
+}
+
+const STRONG = /\.(?:toBe|toEqual|toStrictEqual|toMatchObject|toHaveLength|toThrow\w*|toHaveBeenCalledWith|toMatchSnapshot|toMatchInlineSnapshot)\(/g;
+const WEAK = /\.(?:toBeTruthy|toBeFalsy|toBeDefined|toBeUndefined|toBeNull|toBeInstanceOf|toBeGreaterThan(?:OrEqual)?|toBeLessThan(?:OrEqual)?)\(/g;
+const SKIP_MARK = /\b(?:it|test|describe)\.(?:skip|todo)\b|\bx(?:it|describe|test)\b/;
+const ANY_ASSERT = /\bexpect\w*\s*[.(]|\bassert\w*\s*[.(]/g;
+
+const count = (lines: readonly { text: string }[], re: RegExp) => lines.reduce((n, l) => n + [...l.text.matchAll(re)].length, 0);
+
+function weakened(file: FileDiff): Finding[] {
+  const added = ADDED_LINES(file);
+  const removed = REMOVED_LINES(file);
+  const line = added[0]?.no ?? removed[0]?.no;
+  const at = line === undefined ? {} : { line };
+  const out: Finding[] = [];
+  const skips = added.filter((l) => SKIP_MARK.test(l.text));
+  const skipsBefore = removed.filter((l) => SKIP_MARK.test(l.text)).length;
+
+  if (skips.length > skipsBefore) out.push({ rule: AssertionRule.Weakened, severity: Severity.Warn, file: file.path, line: skips[0]!.no, message: "a test was skipped or turned into a todo" });
+
+  if (count(added, WEAK) > count(removed, WEAK) && count(removed, STRONG) > count(added, STRONG)) {
+    out.push({ rule: AssertionRule.Weakened, severity: Severity.Warn, file: file.path, ...at, message: "a strong matcher (toBe, toEqual, ...) was swapped for a weak one (toBeTruthy, toBeDefined, ...)" });
+  }
+
+  const lost = count(removed, ANY_ASSERT) - count(added, ANY_ASSERT);
+
+  if (lost > 0) out.push({ rule: AssertionRule.Weakened, severity: Severity.Warn, file: file.path, ...at, message: `net ${lost} fewer assertion${lost === 1 ? "" : "s"} in this file` });
+
+  return out;
+}
+
+/** Every finding for a branch's diff. Deleted files are not read. */
+export function findAssertionProblems(files: readonly FileDiff[], opts: GateOptions): Finding[] {
+  const out: Finding[] = [];
+
+  for (const f of files) {
+    if (f.status === "deleted" || f.binary) continue;
+
+    if (isTestFile(f.path)) out.push(...noAssertions(f, opts), ...weakened(f));
+
+    if (isCoverageFile(f.path)) out.push(...thresholdsLowered(f));
+  }
+
+  return out;
+}
+
+export const GateMode = { Fail: "fail", Warn: "warn", Off: "off" } as const;
+
+export type GateMode = (typeof GateMode)[keyof typeof GateMode];
+
+/** The exit code: only a `fail` finding under mode `fail` fails the run. */
+export const exitCodeFor = (findings: readonly Finding[], mode: GateMode): number => (mode === GateMode.Fail && findings.some((f) => f.severity === Severity.Fail) ? 1 : 0);
+
+export function renderFindings(findings: readonly Finding[], mode: GateMode): string {
+  if (!findings.length) return "overbridge check --assertions: no assertion problems in the diff";
+
+  const rows = findings.map((f) => `  ${f.severity === Severity.Fail ? "FAIL" : "warn"}  ${f.file}${f.line === undefined ? "" : `:${f.line}`}  ${f.message}`);
+  const note = mode === GateMode.Warn ? " (check-assertions.mode: warn, not failing)" : "";
+
+  return `overbridge check --assertions: ${findings.length} finding${findings.length === 1 ? "" : "s"}${note}\n${rows.join("\n")}`;
+}
