@@ -1728,6 +1728,10 @@ gh-bulk:
   window-seconds: 120
 ```
 
+### Read advice
+
+After a Bash command that only reads part of a file (`cat`, `head`, `tail` or `sed -n '10,20p'` on a named file), the agent hook adds a line of context pointing to the Read tool with an `offset` and `limit`. A `sed -n` on a file that `rg` or `grep` just searched (the same command, or within five minutes) points to `rg -n -C <n>` instead. It is advice only: the command has already run and nothing is blocked. Pipelines that transform data, redirects, `sed` edits (`-i`, `s///`), `tail -f` and commands with no file are left alone. State is `<meta>/read-nudge/<ws>.json`. Set `OVERBRIDGE_NO_READ_NUDGE` in the environment to turn it off.
+
 ### The server
 
 `overbridge serve` is one long-running Bun process per workspaces root. It owns the top-panel refresh: the panel,
