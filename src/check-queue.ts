@@ -7,6 +7,7 @@ import { type Estimate, estimateFor, etaSlots, etaSummary, queueEtas, readEstima
 import { tryReview } from "./guard";
 import { metaDir } from "./paths";
 import { CheckResult, checkKey, recordCheckOutcome } from "./progress-facts";
+import { createNxScan, daemonOf, isNxCommand, type NxCache, type NxScan } from "./nx-output";
 import { groupAlive, groupCpuSeconds, pidsAlive } from "./proc";
 import type { CheckQueue } from "./project-config";
 import type { ShellInvocation } from "./shell";
@@ -421,8 +422,8 @@ export async function stopChecksFor(ws: string, dir = queueDir()): Promise<numbe
 const NO_VERDICT: ReadonlySet<number> = new Set<number>([CheckExit.GaveUp, CheckExit.TimedOut, CheckExit.Stalled]);
 
 /** Append the run to the workspace's history and record its outcome for the progress bar. Never throws: a check's exit code does not depend on it. */
-export function recordCheck(me: Ticket, startedMs: number, endedMs: number | undefined, exit: number, store: HistoryStore = historyStore()) {
-  appendCheck(me, startedMs, endedMs, { exit }, store);
+export function recordCheck(me: Ticket, startedMs: number, endedMs: number | undefined, exit: number, store: HistoryStore = historyStore(), nx?: NxCache) {
+  appendCheck(me, startedMs, endedMs, nx ? { exit, nx } : { exit }, store);
 
   // a check that never ran, or that the queue stopped for its time limit or a CPU stall, says nothing about the code
   if (endedMs !== undefined && !NO_VERDICT.has(exit)) {
@@ -435,7 +436,7 @@ export function recordKilled(me: Ticket, startedMs: number, endedMs: number | un
   appendCheck(me, startedMs, endedMs, { exit, killed: true }, store);
 }
 
-function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined, end: Pick<CheckRecord, "exit" | "killed">, store: HistoryStore) {
+function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined, end: Pick<CheckRecord, "exit" | "killed" | "nx">, store: HistoryStore) {
   try {
     store.append(me.ws, {
       kind: "check",
@@ -592,14 +593,35 @@ export function checkEnv(settings: Pick<CheckQueue, "threads" | "heavyThreads" |
   return { ...caps, ...nodeOptions };
 }
 
+/** Pass a run's stdout through to ours unchanged while `scan` reads it. Never throws: the scan is best effort. */
+async function teeStdout(stream: ReadableStream<Uint8Array>, scan: NxScan): Promise<void> {
+  const decoder = new TextDecoder();
+
+  try {
+    for await (const chunk of stream) {
+      process.stdout.write(chunk);
+      scan.feed(decoder.decode(chunk, { stream: true }));
+    }
+  } catch {
+    // a closed pipe ends the tee; the run's own exit code is what counts
+  }
+}
+
+/** Wait for the tee to drain after the run ended, but not for a grandchild that kept the pipe open. */
+const settleTee = async (tee: Promise<void> | undefined): Promise<void> => {
+  if (tee) await Promise.race([tee, Bun.sleep(2_000)]);
+};
+
 /** Run the command in its own process group and watch it until it exits, times out or stalls. */
-async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings: CheckQueue, onStart: (pid: number) => void): Promise<number> {
+async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings: CheckQueue, onStart: (pid: number) => void, scan?: NxScan): Promise<number> {
+  const env = { ...process.env, ...checkEnv(settings, { repo: me.repo, ws: me.ws, review: tryReview(me.ws), heavy: me.heavy }), ...inv.env, [HELD_ENV]: "1" };
+
   const child = Bun.spawn({
     cmd: inv.cmd,
     cwd: inv.cwd,
-    env: { ...process.env, ...checkEnv(settings, { repo: me.repo, ws: me.ws, review: tryReview(me.ws), heavy: me.heavy }), ...inv.env, [HELD_ENV]: "1" },
+    env,
     stdin: "inherit",
-    stdout: inv.stdout ? Bun.file(inv.stdout) : "inherit",
+    stdout: inv.stdout ? Bun.file(inv.stdout) : scan ? "pipe" : "inherit",
     stderr: "inherit",
     detached: true,
   });
@@ -641,8 +663,10 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
     }
   }, Math.min(1_000, sampleMs));
 
+  const piped = scan && child.stdout instanceof ReadableStream ? teeStdout(child.stdout, scan) : undefined;
   const code = await child.exited;
   clearInterval(timer);
+  await settleTee(piped);
 
   if (watch.stopped) {
     return exitFor(watch.stopped);
@@ -708,10 +732,15 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
 
     const startedMs = Date.now();
 
+    // an Nx run's output is read for its cache results, but only when it is not a terminal: a tee would take its colours and live display
+    const reads = isNxCommand(me.command) && !inv.stdout && !process.stdout.isTTY;
+    const daemon = inv.env?.NX_DAEMON ?? checkEnv(settings, { repo: me.repo, ws: me.ws, review: tryReview(me.ws), heavy: me.heavy }).NX_DAEMON ?? process.env.NX_DAEMON;
+    const scan = reads ? createNxScan(startedMs, daemonOf(daemon)) : undefined;
+
     const code = await runHeld(inv, me, file, settings, (pid) => {
       held.runPid = pid;
       held.startedMs = startedMs;
-    });
+    }, scan);
 
     // the run ended because a stop signal killed it; that handler records it and exits
     if (held.stopping) {
@@ -719,7 +748,7 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
     }
 
     const endedMs = Date.now();
-    recordCheck(me, startedMs, endedMs, code);
+    recordCheck(me, startedMs, endedMs, code, undefined, scan?.result());
 
     // a run that fails fast (a config error, a missing dependency) says nothing about how long a real run takes
     if (code === 0) {

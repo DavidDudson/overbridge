@@ -303,6 +303,19 @@ export interface CheckRecord {
   exit: number;
   /** Someone stopped the run (the @perf check queue view, Ctrl-C): not a failure of the command. */
   killed?: true;
+  /** Nx task cache results of the run, read from its output as it streamed (`nx-output.ts`). Only on an Nx task run whose output was not a terminal. */
+  nx?: {
+    /** Tasks restored from the cache. */
+    hit: number;
+    /** Tasks that ran. */
+    miss: number;
+    /** Cache hits whose outputs were already in place. */
+    replay: number;
+    /** Ms before the first task header: Nx's start-up. */
+    startupMs?: number;
+    /** Whether the Nx daemon was on, when the environment said. */
+    daemon?: boolean;
+  };
 }
 
 /** Findings by severity. */

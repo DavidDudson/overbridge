@@ -1,0 +1,45 @@
+import { describe, expect, test } from "bun:test";
+import { createNxScan, daemonOf, isNxCommand } from "../src/nx-output";
+
+const scanOf = (chunks: string[], daemon?: boolean, at = [1_500]) => {
+  let i = 0;
+  const scan = createNxScan(1_000, daemon, () => at[Math.min(i++, at.length - 1)]!);
+
+  chunks.forEach((c) => scan.feed(c));
+
+  return scan.result();
+};
+
+describe("createNxScan", () => {
+  test("counts tasks by cache note and reports the wait before the first task header", () => {
+    const out = [
+      "> nx run a:build  [local cache]",
+      "> nx run b:build  [existing outputs match the cache, left as is]",
+      "> nx run c:build",
+      "> nx run d:build  [remote cache]",
+      "> nx run e:test",
+    ].join("\n");
+
+    expect(scanOf([out + "\n"], false)).toEqual({ hit: 2, replay: 1, miss: 2, startupMs: 500, daemon: false });
+  });
+
+  test("joins a header split across chunks and strips colour", () => {
+    expect(scanOf(["\x1b[2m> nx run a:bu", "ild  [local cache]\x1b[0m\n> nx run b:build"])).toEqual({ hit: 1, replay: 0, miss: 1, startupMs: 500 });
+  });
+
+  test("ignores output with no task header, and a header-like line that is not one", () => {
+    expect(scanOf(["vitest run\n", "echo > nx run a:b\n", "no nx run here\n"])).toBeUndefined();
+  });
+});
+
+describe("isNxCommand", () => {
+  test("matches nx bare or by path, not a word that merely contains it", () => {
+    expect([isNxCommand("nx run-many -t lint -p a"), isNxCommand("node_modules/.bin/nx affected -t test"), isNxCommand("pnpm exec nx build"), isNxCommand("vitest run nx-thing.test.ts"), isNxCommand("tsc --noEmit")]).toEqual([true, true, true, false, false]);
+  });
+});
+
+describe("daemonOf", () => {
+  test("reads NX_DAEMON and leaves anything else unknown", () => {
+    expect([daemonOf("false"), daemonOf("true"), daemonOf(undefined), daemonOf("1")]).toEqual([false, true, undefined, undefined]);
+  });
+});
