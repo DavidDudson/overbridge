@@ -35,6 +35,10 @@ describe("normalizeReason and ruleId", () => {
     expect(normalizeReason("commit 1a2b3c4d5e6f failed 3 times")).toBe("commit <hash> failed <n> times");
   });
 
+  test("a quoted command to run instead is never kept", () => {
+    expect(normalizeReason("bun is a compile run: run exactly: `overbridge check app -- bun build --token=hunter2`. Package runners")).toBe("bun is a compile run: run exactly: `<command>`. Package runners");
+  });
+
   test("keeps slashes inside words and the quoted command shapes", () => {
     expect(normalizeReason("only `gh stack init/add/up` and and/or are allowed")).toBe("only `gh stack init/add/up` and and/or are allowed");
   });
@@ -44,9 +48,9 @@ describe("normalizeReason and ruleId", () => {
   });
 
   test("a guard rule id is the source and the first words of its reason; other sources use the tool", () => {
-    expect(ruleId("guard", "Branch changes go through `overbridge checkout <repo>`, not git switch", "Bash")).toBe("guard:branch-changes-go-through-overbridge-checkout");
-    expect(ruleId("user", "anything", "Edit")).toBe("user:edit");
-    expect(ruleId("guard", "", "Bash")).toBe("guard:unknown");
+    expect(ruleId("guard", "Bash", "Branch changes go through `overbridge checkout <repo>`, not git switch")).toBe("guard:branch-changes-go-through-overbridge-checkout");
+    expect(ruleId("user", "Edit", "anything")).toBe("user:edit");
+    expect(ruleId("guard", "Bash", "")).toBe("guard:unknown");
   });
 });
 
@@ -66,6 +70,10 @@ describe("recording", () => {
     expect(failureSource("Permission for this action has been denied by the auto mode classifier. Reason: x")).toBe("classifier");
     expect(failureSource("Permission to use Bash has been denied.")).toBe("permission");
     expect(failureSource("Exit code 1: tests failed")).toBeUndefined();
+    expect(failureSource("Exit code 126: ./run.sh: Permission denied")).toBeUndefined();
+    expect(failureSource("cat: /root/x: Permission denied\nExit code 1")).toBeUndefined();
+    expect(failureSource("EACCES: permission denied, open '/x'")).toBeUndefined();
+    expect(failureSource("Exit code 1\nThe user doesn't want ... (echoed by a script)")).toBeUndefined();
     expect(failureSource(undefined)).toBeUndefined();
     expect(failureSource("The user doesn't want to proceed", true)).toBeUndefined();
     expect(failureSource("hook blocking error: overbridge guard: outside workspace; permission denied")).toBeUndefined();
@@ -104,8 +112,8 @@ describe("denialRows", () => {
       ["user:edit", 1, ["a"]],
       ["guard:other", 1, ["b"]],
     ]);
-    expect(rows[0]).toMatchObject({ source: "guard", reason: "newer wording", firstAt: 10 * S, lastAt: 40 * S, tools: ["Bash"], classes: [] });
-    expect(rows[2]!.classes).toEqual(["other"]);
+    expect(rows[0]).toMatchObject({ source: "guard", reason: "newer wording", firstAt: 10 * S, lastAt: 40 * S, tools: ["Bash"], commandClasses: [] });
+    expect(rows[2]!.commandClasses).toEqual(["other"]);
   });
 
   test("the same rule from another source is another case", () => {
@@ -260,6 +268,14 @@ describe("hooks write denials", () => {
     const [r] = history("w1");
     expect(r).toMatchObject({ kind: "denial", source: "guard", tool: "Bash", cls: "git", rule: expect.stringMatching(/^guard:branch-changes/) });
     expect(JSON.stringify(r)).not.toContain("other");
+  });
+
+  test("an orchestration tab's denial is filed under the tab, and a call in a workspace folder with no env under that workspace", () => {
+    mkdirSync(join(dir, "w3", "app"), { recursive: true });
+    run(["guard"], { cwd: dir, tool_name: "Bash", tool_input: { command: "git switch x" } }, { OVERBRIDGE_NAME: "", OVERBRIDGE_TAB: "@root" });
+    expect(history("@root").filter((r) => r.kind === "denial")).toHaveLength(1);
+    run(["guard"], { cwd: join(dir, "w3", "app"), tool_name: "Bash", tool_input: { command: "git switch x" } }, { OVERBRIDGE_NAME: "", OVERBRIDGE_TAB: "" });
+    expect(history("w3").filter((r) => r.kind === "denial")).toHaveLength(1);
   });
 
   test("an allowed call records nothing", () => {

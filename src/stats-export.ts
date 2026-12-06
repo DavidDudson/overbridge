@@ -539,7 +539,7 @@ export function denialExportLines(workspaces: readonly { ws: string; records: re
       workspaces: r.workspaces.length,
       workspace_names: r.workspaces,
       tools: r.tools,
-      command_classes: r.classes,
+      command_classes: r.commandClasses,
       first_seen: new Date(r.firstAt).toISOString(),
       last_seen: new Date(r.lastAt).toISOString(),
     },

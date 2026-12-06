@@ -261,7 +261,7 @@ export function renderDenials(list: readonly DenialRow[], selected: number, offs
   const total = list.reduce((n, r) => n + r.count, 0);
 
   rows.push(boxRow(fit(d ? `why     ${d.reason}` : "", inner)));
-  rows.push(boxRow(fit(d ? `what    ${d.tools.join(", ")}${d.classes.length ? ` (${d.classes.join(", ")})` : ""}, ${percent(d.count, total)}% of the listed denials, first seen ${ago(now - d.firstAt)} ago` : "", inner)));
+  rows.push(boxRow(fit(d ? `what    ${d.tools.join(", ")}${d.commandClasses.length ? ` (${d.commandClasses.join(", ")})` : ""}, ${percent(d.count, total)}% of the listed denials, first seen ${ago(now - d.firstAt)} ago` : "", inner)));
   rows.push(boxRow(fit(d ? `in      ${d.workspaces.join(", ")}` : "", inner)));
   rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfDenials, { [Action.Sort]: "order", [Action.Refresh]: "reload" })}   w window`, inner))));
   rows.push(boxBottom(width, `${list.length} case${list.length === 1 ? "" : "s"}, ${total} denial${total === 1 ? "" : "s"}`));

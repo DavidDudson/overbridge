@@ -14,6 +14,8 @@ const MAX_REASON = 160;
 export function normalizeReason(text: string): string {
   return text
     .replace(/^overbridge guard:\s*/, "")
+    // the guard quotes the refused command back as the one to run instead; the command (and any secret in it) is never kept
+    .replace(/(run exactly: )`[^`]*`/g, "$1`<command>`")
     .replace(/(?<![\w<>])(?:~|\.{1,2})?\/[\w.@~+-][^\s'"`),;:]*/g, "<path>")
     .replace(/\b[0-9a-f]{7,40}\b/g, "<hash>")
     .replace(/\b\d+\b/g, "<n>")
@@ -22,8 +24,11 @@ export function normalizeReason(text: string): string {
     .slice(0, MAX_REASON);
 }
 
-/** `<source>:<first words of the reason>`: the same wording gives the same id on every machine and run. */
-export function ruleId(source: DenialSource, reason: string, tool: string): string {
+/**
+ * `guard:<first six words of the reason>`, or `<source>:<tool>` for the other sources, whose reason is fixed wording: the same
+ * input gives the same id on every machine and run.
+ */
+export function ruleId(source: DenialSource, tool: string, reason: string): string {
   const words = reason.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
 
   return `${source}:${source === "guard" ? words.slice(0, 6).join("-") || "unknown" : tool.toLowerCase() || "unknown"}`;
@@ -37,7 +42,7 @@ const FIXED_REASON: Record<Exclude<DenialSource, "guard">, string> = {
 };
 
 const make = (at: number, source: DenialSource, tool: string, reason: string, command?: string): DenialRecord => {
-  const record: DenialRecord = { kind: "denial", at, source, tool, rule: ruleId(source, reason, tool), reason };
+  const record: DenialRecord = { kind: "denial", at, source, tool, rule: ruleId(source, tool, reason), reason };
 
   if (tool === "Bash" && command !== undefined) record.cls = bashClass(command);
 
@@ -62,11 +67,14 @@ export const guardDenial = (call: DeniedCall, reason: string, at = Date.now()): 
 export function failureSource(error: string | undefined, interrupt = false): Exclude<DenialSource, "guard"> | undefined {
   if (!error || interrupt || /overbridge guard:/.test(error)) return undefined;
 
-  if (/user (?:doesn't|does not|didn't) want|rejected by the user|user rejected|user denied/i.test(error)) return "user";
+  // Claude's own wording opens the text: a command's stderr (`cat: x: Permission denied`) sits after an exit-code line, and is not a refusal
+  const head = error.trimStart().slice(0, 300);
 
-  if (/classifier|auto[- ]mode/i.test(error) && /den(?:y|ied)|block/i.test(error)) return "classifier";
+  if (/^(?:the )?user (?:doesn't|does not|didn't) want|^(?:the )?(?:tool use|tool call) was rejected by the user/i.test(head)) return "user";
 
-  if (/permission[^.]*\b(?:denied|not allowed)\b|denied by[^.]*(?:permission|rule)|requires? (?:approval|permission)/i.test(error)) return "permission";
+  if (/^permission[^\n]*\b(?:denied|blocked)\b/i.test(head) && /classifier|auto[- ]mode/i.test(head)) return "classifier";
+
+  if (/^permission (?:to use|for)[^\n]*\b(?:denied|not allowed)\b|^(?:denied by|blocked by)[^\n]*\b(?:permission|rule)\b/i.test(head)) return "permission";
 
   return undefined;
 }
@@ -100,7 +108,7 @@ export interface DenialRow {
   workspaces: string[];
   /** The tools and Bash classes it refused, sorted. */
   tools: string[];
-  classes: string[];
+  commandClasses: string[];
   firstAt: number;
   lastAt: number;
 }
@@ -118,7 +126,7 @@ export function denialRows(workspaces: readonly { ws: string; records: readonly 
     for (const r of records) {
       if (r.kind !== "denial" || r.at < since) continue;
       const key = caseKey(r.source, r.rule);
-      const row = rows.get(key) ?? { source: r.source, rule: r.rule, reason: r.reason, count: 0, workspaces: [], tools: [], classes: [], firstAt: r.at, lastAt: r.at };
+      const row = rows.get(key) ?? { source: r.source, rule: r.rule, reason: r.reason, count: 0, workspaces: [], tools: [], commandClasses: [], firstAt: r.at, lastAt: r.at };
 
       if (r.at >= row.lastAt) row.reason = r.reason;
       row.count++;
@@ -129,12 +137,12 @@ export function denialRows(workspaces: readonly { ws: string; records: readonly 
 
       if (!row.tools.includes(r.tool)) row.tools.push(r.tool);
 
-      if (r.cls && !row.classes.includes(r.cls)) row.classes.push(r.cls);
+      if (r.cls && !row.commandClasses.includes(r.cls)) row.commandClasses.push(r.cls);
       rows.set(key, row);
     }
   }
 
-  return [...rows.values()].map((r) => ({ ...r, workspaces: r.workspaces.sort(), tools: r.tools.sort(), classes: r.classes.sort() })).sort(byCount);
+  return [...rows.values()].map((r) => ({ ...r, workspaces: r.workspaces.sort(), tools: r.tools.sort(), commandClasses: r.commandClasses.sort() })).sort(byCount);
 }
 
 /** Row lists from several folds (one per workspace) added into one. */
@@ -146,7 +154,7 @@ export function mergeDenialRows(lists: readonly (readonly DenialRow[])[]): Denia
     const prev = rows.get(key);
 
     if (!prev) {
-      rows.set(key, { ...row, workspaces: [...row.workspaces], tools: [...row.tools], classes: [...row.classes] });
+      rows.set(key, { ...row, workspaces: [...row.workspaces], tools: [...row.tools], commandClasses: [...row.commandClasses] });
       continue;
     }
 
@@ -157,7 +165,7 @@ export function mergeDenialRows(lists: readonly (readonly DenialRow[])[]): Denia
       count: prev.count + row.count,
       workspaces: [...new Set([...prev.workspaces, ...row.workspaces])].sort(),
       tools: [...new Set([...prev.tools, ...row.tools])].sort(),
-      classes: [...new Set([...prev.classes, ...row.classes])].sort(),
+      commandClasses: [...new Set([...prev.commandClasses, ...row.commandClasses])].sort(),
       firstAt: Math.min(prev.firstAt, row.firstAt),
       lastAt: Math.max(prev.lastAt, row.lastAt),
     });
