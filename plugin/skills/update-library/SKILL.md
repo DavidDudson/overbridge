@@ -123,7 +123,7 @@ The outcome is always: **the mandatory breaking-change-only code change ships**,
 
 ## Phase 6: PR
 
-`ship-pr` (via the lifecycle) opens the PR. Put the filled library-update template (heading demoted to `###`) in a collapsed **Dependencies** block of the PR description, in place of generic per-dependency detail. Carry the Migration plan's mandatory migrations into the visible summary bullets, and deferred deprecations into a **Deprecations** line and a follow-up item.
+`ship-pr` (via the lifecycle) opens the PR. In zero-comments mode it first runs `comment-recommend` (its step 4a), so the migration's diff stays comment-free for the panel and the user chooses any comment worth keeping. Put the filled library-update template (heading demoted to `###`) in a collapsed **Dependencies** block of the PR description, in place of generic per-dependency detail. Carry the Migration plan's mandatory migrations into the visible summary bullets, and deferred deprecations into a **Deprecations** line and a follow-up item.
 
 The item body stays the full library-update template.
 

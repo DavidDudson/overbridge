@@ -34,7 +34,7 @@ export function reclaimRows(workspaces: readonly { ws: string; records: readonly
               memory: ended.filter((r) => r.reason === "memory").length,
               slept: list.filter((r) => r.action === "sleep").length,
               reniced: list.filter((r) => r.action === "deprioritise").length,
-              sleptMs: list.reduce((n, r) => n + (r.action === "resume" ? (r.sleptMs ?? 0) : 0), 0),
+              sleptMs: list.reduce((n, r) => n + (r.action === "resume" || r.action === "unpause" ? (r.sleptMs ?? 0) : 0), 0),
               lastAt: newest.at,
               last: newest.action && newest.action !== "kill" ? `${newest.action} ${newest.killed[0] ?? ""}`.trim() : (newest.killed[0] ?? ""),
             },

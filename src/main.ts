@@ -10,10 +10,11 @@ import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { cleanup, Fetch, Format } from "./cleanup-gather";
 import { extCommand } from "./ext";
 import { agentRefusal, configSet } from "./config-set";
+import { block, blockCallerRefusal } from "./block";
 import { icebox, thaw } from "./icebox";
 import { DEFAULT_MODEL, launchFromFlags, launchModel } from "./agent-launch";
 import { SessionMode } from "./agent-supervisor";
-import { relaunch, switchModel } from "./relaunch";
+import { currentCaller, relaunch, switchModel } from "./relaunch";
 import { getWorkspace, readState } from "./state";
 import { item } from "./item";
 import { go, GO_USAGE } from "./go";
@@ -120,7 +121,7 @@ Setup
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
   overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, commands, tool denials, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
-  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
+  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
                                                 the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
                                                 'calls' lists the calls (--tool), and --slower-than/--larger-than/--failed/--retried keep the problem ones ('commands' takes --slower-than and --failed)
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
@@ -202,6 +203,9 @@ Workspaces
                                         its tab; keeps claims; refuses with unsaved work. --prune deletes the
                                         repo's icebox.prune paths (never tracked files); --drop-worktree removes
                                         the worktrees, keeping the branches. Nothing is reclaimed without a flag
+  overbridge block <name> --on <workspace>      freeze <name> like icebox until <workspace> merges, then thaw it with a
+                                        note that the blocker merged (the merged-PR sweep does it). A blocker
+                                        removed without merging is shown, not thawed: thaw <name> by hand
   overbridge thaw <name> [--prompt text]        reopen an iceboxed workspace's tab, its agent resuming,
                                         reading the handoff, then doing --prompt (else the handoff's Next);
                                         recreates dropped worktrees on their branches
@@ -276,6 +280,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge review stats [--days n]            each reviewer's runs, hit rate and findings over every workspace's panels (default 30 days)
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
+  overbridge comment-recommend table|apply <file> zero-comments mode's end-of-work step: cap proposed comments per file, then apply the chosen ones (--all | --pick 1,3)
   overbridge stack verify [--fix] [--below a,b] line lower stack branches up with origin and check a push drops nothing; exit 1 if not
   overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
   overbridge review mark                        record this tree as reviewed, so a repeat panel run on it is skipped
@@ -573,11 +578,11 @@ async function main(argv: string[]): Promise<number> {
     case "history": {
       const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, idle: { type: "boolean" }, tool: { type: "string" }, "slower-than": { type: "string" }, "larger-than": { type: "string" }, failed: { type: "boolean" }, retried: { type: "boolean" } });
       const hours = values.hours === undefined ? undefined : Number(values.hours);
-      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
+      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
 
       if (hours !== undefined && !(hours > 0)) throw new OverbridgeError(usage);
 
-      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "denials", "reviews", "calls", ...CALL_VIEWS].includes(values.by)) throw new OverbridgeError(usage);
+      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "denials", "reviews", "calls", "cache", "blocked", ...CALL_VIEWS].includes(values.by)) throw new OverbridgeError(usage);
 
       const { parseDuration, parseSize } = await import("./call-filter");
       const slowerThanMs = values["slower-than"] === undefined ? undefined : parseDuration(values["slower-than"]);
@@ -600,7 +605,7 @@ async function main(argv: string[]): Promise<number> {
       if (values.ws && !historyStore().workspaces().includes(values.ws)) throw new OverbridgeError(`no history for ${values.ws}`);
       const windowMs = hours === undefined ? undefined : hours * 3600_000;
 
-      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "denials" || values.by === "reviews" || isCallView(values.by) || values.by === "calls" || values.idle) {
+      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "denials" || values.by === "reviews" || isCallView(values.by) || values.by === "calls" || values.by === "cache" || values.by === "blocked" || values.idle) {
         const { historyReport } = await import("./history-cli");
 
         console.log(historyReport({ by: values.by, idle: values.idle === true, json: values.json === true, ws: values.ws, windowMs, tool, criteria }));
@@ -939,6 +944,13 @@ async function main(argv: string[]): Promise<number> {
         return prContext(target, { fresh: values.fresh === true, full: values.full === true, json: values.json === true });
       }
 
+      if (rest[0] === "status" && !(await import("./config")).loadRepos()["status"]) {
+        const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, fresh: { type: "boolean" as const } });
+        const { prStatus } = await import("./pr-status-cmd");
+
+        return prStatus(() => cmd.prChecksTarget(positionals[0], values.pr, values.ws), values.fresh === true, positionals[0]);
+      }
+
       if ((rest[0] === "reply" || rest[0] === "resolve") && !(await import("./config")).loadRepos()[rest[0]]) {
         const { values, positionals } = opts(rest.slice(1), { body: { type: "string" }, "body-file": { type: "string" } });
         const reply = rest[0] === "reply";
@@ -974,6 +986,13 @@ async function main(argv: string[]): Promise<number> {
       const { shipCommand } = await import("./ship-cmd");
 
       return shipCommand(rest);
+    }
+
+    case "comment-recommend": {
+      const { recommendCommand } = await import("./comment-recommend-cmd");
+      const { workspaceZeroComments } = await import("./scaffold");
+
+      return recommendCommand(rest, { on: () => workspaceZeroComments(currentWorkspace() ?? ""), cwd: process.cwd() });
     }
 
     case "sync-main": {
@@ -1134,6 +1153,23 @@ async function main(argv: string[]): Promise<number> {
 
       const handoff = switchModel(ws, model, { session: values.fresh ? SessionMode.Fresh : SessionMode.Continue, force: values.force });
       console.log(`relaunching ${ws} on ${model}; handoff at ${handoff}`);
+      break;
+    }
+
+    case "block": {
+      const { values, positionals } = opts(rest, { on: { type: "string" } });
+      const ws = positionals[0];
+
+      if (positionals.length !== 1 || !values.on) throw new OverbridgeError("usage: overbridge block <name> --on <workspace>");
+      cmd.requireWs(ws!);
+      const caller = currentCaller();
+
+      const refusal = blockCallerRefusal(caller, ws!);
+
+      if (refusal) throw new OverbridgeError(refusal);
+
+      const handoff = await block(ws!, cmd.requireWs(values.on));
+      console.log(`blocked ${ws} on ${values.on}; handoff at ${handoff}; it thaws when ${values.on} merges`);
       break;
     }
 

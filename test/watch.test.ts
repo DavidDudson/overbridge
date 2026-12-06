@@ -71,6 +71,8 @@ const contextOf = (): PrContext => ({
   key: "k",
   threads: [],
   reviews: [],
+  requested: [],
+  rows: [],
   failing: [],
   conflict: { known: true, behind: 0, ahead: 1, conflicts: false, files: [] },
   truncated: [],

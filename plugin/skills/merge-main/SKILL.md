@@ -29,9 +29,8 @@ Before any of those writes, run `overbridge stack verify --fix`: a stale local c
 
 ## 1. Sync
 
-When the branch has a PR, read its context first (cached, no GitHub call unless stale): `overbridge pr context` shows behind/ahead and `CONFLICTS in <files>` or
-`merges cleanly`, so you know what to expect before the merge. `--fresh` only when its `head` is not your `git rev-parse HEAD`, it was read before the event that
-brought you here, or something changed on the same head since (a check finished). `conflicts not measured` says nothing; carry on.
+When the branch has a PR, read its status first (cached, no GitHub call unless stale): `overbridge pr status` gives `base.behind`, `base.conflicts` and the conflicting `base.files`, so you know what to expect before the merge. `--fresh` only when its `head` is not your `git rev-parse HEAD`, it was read before the event that
+brought you here, or something changed on the same head since (a check finished). `base.known: false` (not measured) says nothing; carry on.
 
 ```sh
 overbridge sync-main              # merge (the default)
@@ -94,6 +93,8 @@ merge again; never force.
 rebase, so push without asking: `git push --force-with-lease`. If rejected, fetch, read what they added and
 rebase again; never a bare `--force`. Leave the backup ref and name it in the report, with
 `git branch -D "<branch>-pre-rebase-backup"` as the line that removes it.
+
+In zero-comments mode, when resolving a conflict meant writing new lines (not just taking one side), run the `comment-recommend` skill before the push and commit what it applied as its own commit. A clean merge has no new code to recommend on.
 
 Then confirm the PR is mergeable:
 
