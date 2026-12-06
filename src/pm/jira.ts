@@ -2,7 +2,7 @@ import { isJsonObject, isJsonString, type JsonValue } from "../json";
 import type { ProjectManagement } from "../project-config";
 import { fail, run } from "../util";
 import type { Runner } from "./github";
-import { type ItemNode, ItemStatus, namer, type Provider, type ProviderFactory, type WorkItem } from "./provider";
+import { hasCommentLine, type ItemNode, ItemStatus, namer, type Provider, type ProviderFactory, type WorkItem } from "./provider";
 
 const KEY_RE = /^[A-Z][A-Z0-9_]*$/;
 
@@ -202,6 +202,56 @@ export function jiraProvider(config: ProjectManagement, cwd: string, runner: Run
       const r = jira(["issue", "edit", normalize(id), "-b", body, "--no-input"]);
 
       if (!r.ok) fail(`jira: updating ${normalize(id)} failed: ${r.stderr || r.stdout}`);
+    },
+
+    // an unreadable ticket throws: answering "no parent" would file the gap with none
+    parentOf(id) {
+      const raw = view(id);
+
+      if (!raw) fail(`jira: reading ${normalize(id)} failed`);
+
+      return raw.parent;
+    },
+
+    // jira-cli can't list transitions, so the target state is the common one; a workflow that names it otherwise fails with jira's own message
+    closeItem(id) {
+      const r = jira(["issue", "move", normalize(id), "Done"]);
+
+      if (!r.ok) fail(`jira: moving ${normalize(id)} to Done failed: ${r.stderr || r.stdout}`);
+    },
+
+    commentItem(id, text) {
+      const ticket = normalize(id);
+      const existing = jira(["issue", "view", ticket, "--comments", "50", "--plain"]);
+
+      if (existing.ok && hasCommentLine(existing.stdout, text)) {
+        return false;
+      }
+
+      const r = jira(["issue", "comment", "add", ticket, text, "--no-input"]);
+
+      if (!r.ok) fail(`jira: commenting on ${ticket} failed: ${r.stderr || r.stdout}`);
+
+      return true;
+    },
+
+    findByBody(phrase) {
+      const jql = `project = ${key} AND text ~ "\\"${phrase.replace(/["\\]/g, "")}\\""`;
+      const r = jira(["issue", "list", "--jql", jql, "--raw"]);
+
+      if (!r.ok) fail(`jira: searching for '${phrase}' failed: ${r.stderr || r.stdout}`);
+
+      // `text ~` is a fuzzy search: keep only a ticket whose own fields hold the phrase
+      const hit = items(r.stdout).find((row) => {
+        const v = jira(["issue", "view", row.key, "--raw"]);
+
+        // a failed read must stop the step: "not found" would file the gap again
+        if (!v.ok) fail(`jira: reading ${row.key} failed: ${v.stderr || v.stdout}`);
+
+        return v.stdout.includes(phrase);
+      });
+
+      return hit ? { id: hit.key, title: hit.summary, url: base ? `${base}/browse/${hit.key}` : "" } : undefined;
     },
   };
 

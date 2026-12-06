@@ -90,7 +90,7 @@ describe("start", () => {
     const plugins = () => ({ errors: ["marketplace.json is missing"], warnings: [] });
     expect(() => start("app", "12", undefined, { provider: provider(), plugins })).toThrow("marketplace.json is missing");
     const thirteen = fakeProvider([{ id: "13", title: "Add light mode", url: "" }]);
-    expect(() => start("app", "13", undefined, { provider: thirteen, plugins })).toThrow("/start-item would be unknown");
+    expect(() => start("app", "13", undefined, { provider: thirteen, plugins })).toThrow("/loop-item would be unknown");
     expect(readState().workspaces["gh-app-13"]).toBeUndefined();
   });
 
@@ -363,12 +363,12 @@ describe("tabs", () => {
     spy?.mockRestore();
   });
 
-  test("start on a workspace with no tab opens one in front, running /start-item", () => {
+  test("start on a workspace with no tab opens one in front, running /loop-item", () => {
     const z = fakeTmux("mine");
     start("app", "12", undefined, { provider: provider(), mux: z.mux, plugins: noProblems });
     expect(z.actions()).toEqual(["list-windows", "new-window", "select-window"]);
     expect(z.calls[1]).toContain("gh-app-12");
-    expect(z.newWindow()).toContain("/start-item 12");
+    expect(z.newWindow()).toContain("/loop-item 12");
   });
 
   test("start on a workspace with no tab opens one running the given prompt", () => {

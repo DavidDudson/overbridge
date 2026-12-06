@@ -244,6 +244,12 @@ export interface IceboxConfig {
   idleDays?: number;
 }
 
+/** `loop-item` settings. */
+export interface LoopConfig {
+  /** Whether `loop-item` opens the PR after self-review (default true); false stops with a committed branch, like `--no-pr`. */
+  pr: boolean;
+}
+
 export interface ProjectConfig {
   version: typeof CONFIG_VERSION;
   projectManagement?: ProjectManagement;
@@ -265,6 +271,7 @@ export interface ProjectConfig {
   /** The assertion-density gate of `overbridge check --assertions`, from the root `config.yml` only. */
   checkAssertions: CheckAssertions;
   icebox: IceboxConfig;
+  loop: LoopConfig;
   /** Lifecycle hooks, from the root `config.yml` only. Present only when there are any. */
   hooks?: Hooks;
   /** Top panel buttons, from the root `config.yml` only. */
@@ -288,11 +295,12 @@ export const defaultConfig = (): ProjectConfig => ({
   checkScope: defaultCheckScope(),
   checkAssertions: defaultCheckAssertions(),
   icebox: { prune: [] },
+  loop: { pr: true },
   buttons: [],
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "icebox", "loop", "diff", "hooks", "buttons", "mcp-servers"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const CHECK_ASSERTIONS_KEYS = ["mode", "helpers"];
 const SHELL_KEYS = ["enter", "env", "key"];
@@ -866,6 +874,20 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
           p.add("ci.gates", `'${gate}' is not a valid regular expression`);
         }
       }
+    }
+  }
+
+  const loop = raw.loop;
+
+  if (loop !== undefined && loop !== null) {
+    if (!isRecord(loop)) p.add("loop", "expected a mapping with pr");
+    else {
+      p.unknownKeys(loop, ["pr"], "loop");
+      const pr = loop.pr;
+
+      if (pr === undefined || pr === null) config.loop.pr = true;
+      else if (!isBoolean(pr)) p.add("loop.pr", "expected true or false");
+      else config.loop.pr = pr;
     }
   }
 

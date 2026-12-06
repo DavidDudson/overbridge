@@ -336,11 +336,11 @@ describe("asking for an iceboxed workspace's tab", () => {
       st.workspaces.calm!.iceboxed = { since: new Date().toISOString() };
     });
     const { deps, calls } = fakeDeps("");
-    showTab("calm", { prompt: "/pickup #3653", defaultPrompt: "/start-item 1" }, deps.mux);
+    showTab("calm", { prompt: "/pickup #3653", defaultPrompt: "/loop-item 1" }, deps.mux);
     expect(isIceboxed(readState().workspaces.calm)).toBe(false);
     const layout = (calls.find((c) => c[1] === "new-window") ?? []).join(" ");
     expect(layout).toContain(thawFirstMessage("/pickup #3653"));
-    expect(layout).not.toContain("/start-item 1");
+    expect(layout).not.toContain("/loop-item 1");
   });
 });
 

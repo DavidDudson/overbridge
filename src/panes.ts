@@ -130,6 +130,25 @@ export function showDiffViewer(ws: string, deps: PaneDeps = defaultDeps()): stri
 }
 
 /**
+ * Shows the targeted diff panel (`diff-panel.ts`) where the diff is: a live viewer already polls for it; the column's branch scope
+ * reads in `less`, which cannot, so the column is respawned into `diff-pane`, which runs the viewer while a panel is open and
+ * hands the column back to `less` when it closes. A tab with no diff column gets the overlay.
+ */
+export function showDiffPanel(ws: string, deps: PaneDeps = defaultDeps()): string | undefined {
+  const panes = deps.mux.listPanes();
+
+  if (panes.some((p) => !p.exited && p.tab === ws && p.title === overlayTitle(ws))) return undefined;
+
+  const column = findPane(panes, ws, "diff");
+
+  if (!column) return openDiffOverlay(ws, deps);
+
+  if ((readDiffView(metaDir(), ws) ?? DEFAULT_VIEW).scope === "turn") return undefined;
+
+  return deps.mux.respawnPane(column.id, [...deps.self, "diff-pane", "--ws", ws]) ? undefined : "could not open the panel in the diff column";
+}
+
+/**
  * Focus the Claude pane of `tab`'s tab; false when the tab has none (then focus stays where the multiplexer put it).
  * Takes a `Mux` so `overbridge go` can reach the session from outside it.
  */

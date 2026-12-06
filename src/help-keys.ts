@@ -1,0 +1,63 @@
+import { Keyset, legendEntries, type LegendEntry } from "./keys";
+import { ORCHESTRATION_TABS, orchestrationTab } from "./orchestration";
+import { ACTION_KEY, WATCH_KEY } from "./pr-stage";
+import { ARTIFACTS_KEY, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, SORT_KEY } from "./sidebar-keys";
+
+/** The sidebar help panel's groups: every key comes from a constant or the shared `Keyset`, so help follows a rebind. */
+
+/** One listed key: as printed (`j/k`, `⌥1-9`) and what it does. */
+export type HelpEntry = LegendEntry;
+
+export interface HelpGroup {
+  title: string;
+  entries: HelpEntry[];
+}
+
+const entry = (key: string, word: string): HelpEntry => ({ key, word });
+
+/** The sidebar's own keys, grouped by what they act on. */
+export const SIDEBAR_GROUPS: readonly HelpGroup[] = [
+  { title: "Navigate", entries: [entry("j/k", "next / previous tab"), entry("h/l", "tab history back / forward"), entry("1-9", "go to workspace"), entry("click", "go to tab"), entry(NEXT_KEY, "next tab needing you"), entry(PERF_KEY, "Stats tab")] },
+  { title: "Workspace", entries: [entry(NEW_KEY, "new workspace"), entry(FREEZE_KEY, "freeze (icebox)"), entry(`${KILL_KEY} ${KILL_KEY}`, "kill, twice to confirm"), entry(EXPAND_KEY === " " ? "␣" : EXPAND_KEY, "expand this card")] },
+  { title: "List", entries: [entry(SORT_KEY, "sort order"), entry(FOCUS_KEY, "focus: needs-you only"), entry(LAYOUT_KEY, "compact / wide cards")] },
+  { title: "Other", entries: [entry(ARTIFACTS_KEY, "artifacts viewer"), entry(HELP_KEY, "this help"), entry("q", "quit sidebar")] },
+];
+
+/** A pane's keys: its shared keyset plus what the pane binds itself. `pane` is the `OrchestrationTab.pane` that shows it. */
+interface PaneHelp {
+  pane: string;
+  title: string;
+  entries: HelpEntry[];
+}
+
+const prExtras = [...new Map(Object.values(ACTION_KEY).map((a) => [a.key, entry(a.key, a.word)])).values(), entry(WATCH_KEY.toggle, "pause / resume watch"), entry(WATCH_KEY.wake, "wake workspace")];
+
+/** Every pane's keys, in the order the tabs run. */
+const PANES: readonly PaneHelp[] = [
+  { pane: "worklist", title: "Tickets", entries: legendEntries(Keyset.worklist) },
+  { pane: "prs", title: "Pull Requests", entries: [...legendEntries(Keyset.prs), ...prExtras] },
+  { pane: "reviews", title: "Pull Request Reviews", entries: legendEntries(Keyset.reviews) },
+  { pane: "requests", title: "Requests", entries: [...legendEntries(Keyset.requests, { approve: "approve once", delete: "deny" }), entry("w", "approve for workspace")] },
+  { pane: "perf", title: "Stats", entries: [...legendEntries(Keyset.perfCommands), entry("w", "window"), entry("b", "group by")] },
+  { pane: "explore", title: "Explore", entries: legendEntries(Keyset.explore, { enter: "open" }) },
+];
+
+/** The keys of the checks and frozen views, which live inside the Stats and Tickets tabs. */
+const SUBVIEWS: readonly PaneHelp[] = [
+  { pane: "perf", title: "Stats · checks", entries: [...legendEntries(Keyset.checksQueue, { delete: "stop check" }), entry("K/J", "move ticket up / down")] },
+  { pane: "worklist", title: "Tickets · frozen", entries: legendEntries(Keyset.frozen, { freeze: "thaw", view: "tickets" }) },
+];
+
+/**
+ * The groups to list for the tab `tab`: an orchestration tab's own pane first (with its sub-views), then the sidebar's keys,
+ * then the other panes; a workspace tab has no pane, so the sidebar's keys lead.
+ */
+export function helpGroups(tab?: string): HelpGroup[] {
+  const pane = tab === undefined ? undefined : orchestrationTab(tab)?.pane;
+  const known = new Set(ORCHESTRATION_TABS.flatMap((t) => (t.pane ? [t.pane] : [])));
+  const all = [...PANES, ...SUBVIEWS].filter((p) => known.has(p.pane));
+  const mine = all.filter((p) => p.pane === pane);
+  const rest = all.filter((p) => p.pane !== pane);
+
+  return [...mine, ...SIDEBAR_GROUPS, ...rest].map(({ title, entries }) => ({ title, entries }));
+}

@@ -234,7 +234,7 @@ export function bashPattern(command: string): PatternResult {
   return patternOf(command, 0);
 }
 
-const INTERPRETERS = /^(?:python3?|node|bun|deno|ruby|perl)$/;
+export const INTERPRETERS = /^(?:python[\d.]*|node|bun|deno|ruby|perl)$/;
 
 const MODULE_NAME = /^(?:@[\w.-]+\/)?[\w.-]+/;
 

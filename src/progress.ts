@@ -76,6 +76,33 @@ export const STAGE_LABEL: Record<Stage, string> = {
   [Stage.Merged]: "merged",
 };
 
+/** The section and step the status line names for each stage: `check:fix`, `ai:review`. Fix cells share their gate's section. */
+export const SECTION_STEP: Record<Stage, readonly [section: string, step: string]> = {
+  [Stage.Plan]: ["plan", "design"],
+  [Stage.Implement]: ["implement", "code"],
+  [Stage.Check]: ["check", "run"],
+  [Stage.CheckFix]: ["check", "fix"],
+  [Stage.Review]: ["review", "panel"],
+  [Stage.ReviewFix]: ["review", "fix"],
+  [Stage.Pr]: ["pr", "open"],
+  [Stage.Ci]: ["ci", "run"],
+  [Stage.CiFix]: ["ci", "fix"],
+  [Stage.AiReview]: ["ai", "review"],
+  [Stage.AiFix]: ["ai", "fix"],
+  [Stage.HumanReview]: ["human", "review"],
+  [Stage.HumanFix]: ["human", "fix"],
+  [Stage.SyncMain]: ["land", "sync"],
+  [Stage.Mergeable]: ["land", "ready"],
+  [Stage.Merged]: ["land", "merged"],
+};
+
+/** The section and step a card in this progress is at; a mergeable bar is at `land:ready`. */
+export function sectionStep(p: Pick<Progress, "current" | "mergeable">) {
+  const [section, step] = SECTION_STEP[p.mergeable ? Stage.Mergeable : p.current];
+
+  return { section, step };
+}
+
 /** One cell's state. `Clean` is a fix cell whose gate found nothing; `Skipped` is a cell passed over on the way to a later one. */
 export const Cell = {
   Pending: "pending",

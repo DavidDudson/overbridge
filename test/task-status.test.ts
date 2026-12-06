@@ -138,8 +138,7 @@ describe("status line", () => {
   test("a card with progress shows the bar, then the stage, each cell in its own colour", () => {
     const progress = progressOf({ local: { checks: { lint: { failAt: 1 } } }, merged: false, busy: false, phase: { phase: "mob-review", at: 0 } });
     const line = sub(e({ state: "busy", task: progress.text, progress }));
-    expect(line).toContain("working");
-    expect(stripAnsi(line)).toContain("■■■■■□│□□□│□□□□│□□□ check fixes");
+    expect(stripAnsi(line)).toContain("■■■■■□│□□□│□□□□│□□□ check:fix check fixes");
     expect(line).toContain(colorize("■", "red"));
   });
   test("the bar replaces the PR chips for one PR; several PRs keep them", () => {

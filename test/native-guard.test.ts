@@ -40,7 +40,7 @@ describe("workspace guard: ban", () => {
     ["overbridge status --all --json", 'mcp__overbridge__status {"all":true}'],
     ["ws status", "mcp__overbridge__status {}"],
     ["overbridge phase plan", 'mcp__overbridge__phase {"phase":"plan"}'],
-    ["overbridge ext start-item plan", 'mcp__overbridge__ext {"skill":"start-item","phase":"plan"}'],
+    ["overbridge ext loop-item plan", 'mcp__overbridge__ext {"skill":"loop-item","phase":"plan"}'],
     ["overbridge start app 12 --prompt 'it is'", 'mcp__overbridge__start {"repo":"app","ids":["12"],"prompt":"it is"}'],
     ["overbridge item view 12 | jq .title", 'mcp__overbridge__item_view {"id":"12"}'],
     ["overbridge pr-checks --pr 5", 'mcp__overbridge__pr_checks {"pr":"5"}'],
