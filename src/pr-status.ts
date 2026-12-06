@@ -22,7 +22,7 @@ export interface StatusFacts {
   /** Checks that gate a merge (`ci.gates`), or none. */
   gates?: RegExp | undefined;
   /** Reruns spent on a check for this commit. */
-  spent: (name: string) => number;
+  rerunsSpent: (name: string) => number;
   watch: WatchState;
   /** This worktree's HEAD, when its branch is the PR's claimed one. */
   localHead?: string | undefined;
@@ -39,8 +39,12 @@ export interface StatusThread {
   first: string;
 }
 
+export const NextAction = { None: "none", MergeMain: "merge-main", Push: "push", Rerun: "rerun", FixCi: "fix-ci", ResolveFeedback: "resolve-feedback", AddressReview: "address-review", Refresh: "refresh", Wait: "wait", Ready: "ready" } as const;
+
+export type NextAction = (typeof NextAction)[keyof typeof NextAction];
+
 export interface StatusNext {
-  action: string;
+  action: NextAction;
   /** The exact command or skill to run; empty when there is nothing to do. */
   command: string;
   why: string;
@@ -80,11 +84,15 @@ const firstLine = (s: string): string => {
 
 const threadOf = (t: ContextThread): StatusThread => ({ id: t.id, path: t.path, line: t.line ?? null, outdated: t.outdated, first: firstLine(t.comments[0]?.body ?? "") });
 
-/** The newest review of each author, in the order they were given. */
+/** The newest review of each author, in the order they were given; a later comment-only review does not replace an approval or a request for changes. */
 function latestReviews(b: PrContext): PrStatus["reviews"]["latest"] {
   const last = new Map<string, PrContext["reviews"][number]>();
 
   for (const r of b.reviews) {
+    const held = last.get(r.author);
+
+    if (r.state === "COMMENTED" && held !== undefined && held.state !== "COMMENTED") continue;
+
     last.delete(r.author);
     last.set(r.author, r);
   }
@@ -92,37 +100,58 @@ function latestReviews(b: PrContext): PrStatus["reviews"]["latest"] {
   return [...last.values()].map((r) => ({ author: r.author, bot: r.bot, state: r.state }));
 }
 
-const pr = (b: PrContext, f: StatusFacts): string => "overbridge pr context " + f.repo + " --pr " + b.pr;
+const contextCommand = (b: PrContext, f: StatusFacts): string => "overbridge pr context " + f.repo + " --pr " + b.pr;
+
+/** `s` as one shell word: a check name is set by whoever can add a check to the PR, so it is never put in a command bare or double-quoted. */
+export const shellWord = (s: string): string => "'" + s.replaceAll("'", "'\\''") + "'";
 
 /** The one step to take, from the first rule that matches. Order matters: what blocks the rest comes first. */
 export function nextOf(s: Omit<PrStatus, "next">, b: PrContext, f: StatusFacts): StatusNext {
-  if (s.state !== "OPEN") return { action: "none", command: "", why: "the PR is " + s.state.toLowerCase() };
+  const done = (action: NextAction, why: string, command = ""): StatusNext => ({ action, command, why });
 
-  if (s.base.conflicts === true) return { action: "merge-main", command: "/merge-main", why: "the base conflicts in " + s.base.files.join(", ") };
+  if (s.state !== "OPEN") return done(NextAction.None, "the PR is " + s.state.toLowerCase());
 
-  if ((s.base.behind ?? 0) > 0 || s.mergeStateStatus === "BEHIND") return { action: "merge-main", command: "/merge-main", why: "the branch is behind " + s.base.ref + (s.base.behind ? " by " + s.base.behind : "") };
+  // DIRTY is GitHub's own word for a conflict, so it counts when the server could not measure one
+  if (s.base.conflicts === true || s.mergeStateStatus === "DIRTY") return done(NextAction.MergeMain, s.base.files.length > 0 ? "the base conflicts in " + s.base.files.join(", ") : "GitHub reports a conflict with " + s.base.ref, "/merge-main");
 
-  if (s.pushed === false) return { action: "push", command: "git push", why: "this worktree's HEAD is not the PR's head" };
+  // behind alone is not a step: only a repo that requires an up-to-date branch reports BEHIND
+  if (s.mergeStateStatus === "BEHIND") return done(NextAction.MergeMain, "the branch is behind " + s.base.ref + (s.base.behind ? " by " + s.base.behind : "") + " and the repo requires it up to date", "/merge-main");
+
+  if (s.pushed === false) return done(NextAction.Push, "this worktree's HEAD is not the PR's head", "git push");
 
   const infra = s.checks.failed.find((c) => c.class === FailClass.Infra && c.rerunsLeft > 0);
 
-  if (infra) return { action: "rerun", command: "overbridge ci rerun " + f.repo + " --pr " + b.pr + " --check " + JSON.stringify(infra.name), why: infra.name + " failed on infrastructure; " + infra.rerunsLeft + " rerun(s) left" };
+  if (infra) return done(NextAction.Rerun, infra.name + " failed on infrastructure; " + infra.rerunsLeft + " rerun(s) left", "overbridge ci rerun " + f.repo + " --pr " + b.pr + " --check " + shellWord(infra.name));
 
   const failed = s.checks.failed[0];
 
-  if (failed) return { action: "fix-ci", command: "overbridge ci logs " + f.repo + " --pr " + b.pr + " --failed", why: failed.name + " failed (" + failed.class + "); " + s.checks.failed.length + " failing" };
+  if (failed) return done(NextAction.FixCi, failed.name + " failed (" + failed.class + "); " + s.checks.failed.length + " failing", "overbridge ci logs " + f.repo + " --pr " + b.pr + " --failed");
 
-  if (s.threads.bot.length > 0) return { action: "resolve-feedback", command: "/resolve-feedback", why: s.threads.bot.length + " unresolved bot thread(s)" };
+  if (s.threads.bot.length > 0) return done(NextAction.ResolveFeedback, s.threads.bot.length + " unresolved bot thread(s)", "/resolve-feedback");
 
-  if (s.threads.human.length > 0) return { action: "address-review", command: pr(b, f), why: s.threads.human.length + " unresolved human thread(s): fix the code, leave the threads to the reviewer" };
+  if (s.threads.human.length > 0) return done(NextAction.AddressReview, s.threads.human.length + " unresolved human thread(s): fix the code, leave the threads to the reviewer", contextCommand(b, f));
 
-  if (s.checks.pending.length > 0 || s.reviews.inFlight.length > 0) {
-    return { action: "wait", command: "", why: [s.checks.pending.length > 0 ? s.checks.pending.length + " check(s) pending" : "", s.reviews.inFlight.length > 0 ? "review in flight from " + s.reviews.inFlight.join(", ") : ""].filter(Boolean).join("; ") };
-  }
+  const changes = s.reviews.latest.find((r) => !r.bot && r.state === "CHANGES_REQUESTED");
 
-  if (s.mergeStateStatus === "BLOCKED") return { action: "wait", command: "", why: "checks pass and no thread is open; the PR is blocked on an approval or a rule" };
+  if (changes) return done(NextAction.AddressReview, changes.author + " requested changes", contextCommand(b, f));
 
-  return { action: "ready", command: "", why: "nothing is outstanding" };
+  const gating = s.checks.gates.filter((g) => g.bucket === CheckBucket.Pending).map((g) => g.name);
+
+  const waiting = [
+    s.checks.pending.length > 0 ? s.checks.pending.length + " check(s) pending" : "",
+    gating.length > 0 ? "gate(s) pending: " + gating.join(", ") : "",
+    s.reviews.inFlight.length > 0 ? "review in flight from " + s.reviews.inFlight.join(", ") : "",
+    s.mergeStateStatus === "UNKNOWN" ? "GitHub has not computed the merge state" : "",
+  ].filter(Boolean);
+
+  if (waiting.length > 0) return done(NextAction.Wait, waiting.join("; "));
+
+  // an answer built on a cut-short or stale read must not read as "ready"
+  if (s.truncated.length > 0 || f.note?.startsWith("stale")) return done(NextAction.Refresh, "the bundle is " + (s.truncated.length > 0 ? "cut short (" + s.truncated.join(", ") + ")" : "stale") + ", so nothing can be called ready", "overbridge pr status " + f.repo + " --pr " + b.pr + " --fresh");
+
+  if (s.mergeStateStatus === "BLOCKED") return done(NextAction.Wait, "checks pass and no thread is open; the PR is blocked on an approval or a rule");
+
+  return done(NextAction.Ready, "nothing is outstanding");
 }
 
 /** The status of `b`. */
@@ -140,7 +169,7 @@ export function statusOf(b: PrContext, f: StatusFacts): PrStatus {
       class: classify({ name: r.name, state: kept?.state ?? "", bucket: r.bucket, link: r.link }, tail ?? ""),
       link: r.link,
       logTail: tail === undefined ? null : tail.split("\n").slice(-STATUS_TAIL_LINES).join("\n"),
-      rerunsLeft: Math.max(0, RERUN_BUDGET - f.spent(r.name)),
+      rerunsLeft: Math.max(0, RERUN_BUDGET - f.rerunsSpent(r.name)),
     };
   });
 

@@ -7,7 +7,7 @@ import { type Parsed } from "./gh-bulk";
  * The PR context bundle: everything an agent rebuilds by hand when it picks a PR up (unresolved review threads with their text and
  * diff hunk, review summaries, failing checks with a log tail, conflict facts), read once and kept on the server so a later read
  * costs no GitHub call. Pure: the query, its parser, the conflict reader (over an injected git), the freshness rule and the render.
- * `pr-context-store.ts` keeps it and `pr-context-run.ts` is the client; a future `pr status` reads the same `PrContext`.
+ * `pr-context-store.ts` keeps it and `pr-context-run.ts` is the client; `pr-status.ts` (`pr status`) reads the same `PrContext`.
  */
 
 export const CONTEXT_VERSION = 2;

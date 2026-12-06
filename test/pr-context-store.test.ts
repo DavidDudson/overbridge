@@ -79,6 +79,8 @@ describe("PrContextStore", () => {
     const b = out.ok ? out.bundle : undefined;
     expect(b?.failing).toEqual([{ name: "build", state: "FAILURE", link: "https://github.com/o/r/actions/runs/1/job/2", logTail: expect.stringContaining("boom") }]);
     expect(b?.conflict).toMatchObject({ known: false });
+    // `pr status` groups checks from these rows, and matches a failing one to its log by link
+    expect(b?.rows).toEqual([{ name: "build", bucket: "fail", link: "https://github.com/o/r/actions/runs/1/job/2" }]);
     expect(r.calls.logs).toEqual([{ slug: "o/r", job: "2" }]);
     expect(r.files.has("o/r#7")).toBe(true);
   });

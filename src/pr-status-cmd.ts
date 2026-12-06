@@ -14,14 +14,14 @@ import { findWatchKey, isPaused } from "./watch";
 export interface StatusDeps {
   context: (slug: string, pr: number, fresh: boolean) => Promise<ContextReply>;
   gates: (dir: string) => readonly string[];
-  spent: (key: string) => number;
+  rerunsSpent: (key: string) => number;
   watch: (slug: string, pr: number) => WatchState;
 }
 
 export const defaultStatusDeps = (): StatusDeps => ({
   context: (slug, pr, fresh) => contextFor(slug, pr, fresh),
   gates: (dir) => loadRepoConfig(dir).ci.gates,
-  spent: (key) => readRerunCounts(metaDir())[key] ?? 0,
+  rerunsSpent: (key) => readRerunCounts(metaDir())[key] ?? 0,
   watch: (slug, pr) => {
     const entry = readState().watching;
     const key = findWatchKey(entry, slug, pr);
@@ -40,32 +40,46 @@ export async function statusFor(target: PrChecksTarget, fresh: boolean, deps: St
   if (!reply.ok) return failureOf("context", "no context for " + target.slug + "#" + target.pr + ": " + reply.reason, "overbridge pr status " + repo + " --pr " + target.pr + " --fresh");
 
   const b = reply.bundle;
-  const note = reply.note === undefined ? undefined : (reply.stale === true ? "stale: " : "") + reply.note;
+  const notes = reply.note === undefined ? [] : [(reply.stale === true ? "stale: " : "") + reply.note];
+
+  // gates and the watch are extra facts: a config or state file that cannot be read must not hide a status that was read
+  const optional = <T>(what: string, read: () => T, fallback: T): T => {
+    try {
+      return read();
+    } catch (e) {
+      notes.push(what + " not read: " + (e instanceof Error ? e.message : String(e)));
+
+      return fallback;
+    }
+  };
+
+  const gates = optional("ci.gates", () => gatesRegex(deps.gates(target.dir)), undefined);
+  const watch = optional("watch state", () => deps.watch(target.slug, target.pr), WatchState.None);
 
   const status = statusOf(b, {
     repo,
-    gates: gatesRegex(deps.gates(target.dir)),
-    spent: (name) => deps.spent(keyOf({ ...target, head: target.head ?? b.headSha }, name)),
-    watch: deps.watch(target.slug, target.pr),
+    gates,
+    rerunsSpent: (name) => deps.rerunsSpent(keyOf(target, name)),
+    watch,
     localHead: target.head,
     ageMs: reply.ageMs,
-    note,
+    note: notes.length === 0 ? undefined : notes.join("; "),
   });
 
   return { ok: true, ...status };
 }
 
 /** Print the status (or the failure) as one JSON line. Always exit 0: a failure is data, as in `skill begin`. */
-export async function prStatus(resolve: () => PrChecksTarget, fresh: boolean, repo: string | undefined, deps?: StatusDeps): Promise<number> {
-  let out: object;
+export async function prStatus(resolve: () => PrChecksTarget, fresh: boolean, repo: string | undefined, deps?: StatusDeps, out: (line: string) => void = (line) => void process.stdout.write(line)): Promise<number> {
+  let result: object;
 
   try {
-    out = await statusFor(resolve(), fresh, deps);
+    result = await statusFor(resolve(), fresh, deps);
   } catch (e) {
-    out = failureOf("target", e instanceof Error ? e.message : String(e), "overbridge pr status " + (repo ?? "<repo>") + " --pr <number>");
+    result = failureOf("target", e instanceof Error ? e.message : String(e), "overbridge pr status " + (repo ?? "<repo>") + " --pr <number>");
   }
 
-  process.stdout.write(JSON.stringify(out) + "\n");
+  out(JSON.stringify(result) + "\n");
 
   return 0;
 }
