@@ -298,7 +298,7 @@ describe("watchTick", () => {
   test("watch.enabled false does nothing", () => {
     const state: State = { version: 1, workspaces: { ws1: workspaceFor(entry) }, watching: { [key]: entry } };
     const w = world({ state, agents: { ws1: { state: "done", atMs: T0_MS } }, rows: [rowFor(entry, { ci: "failure" })], config: { enabled: false } });
-    expect(watchTick(w.deps)).toEqual({ enrolled: [], removed: [], fired: [], dropped: [], notWatched: [] });
+    expect(watchTick(w.deps)).toEqual({ enrolled: [], removed: [], fired: [], dropped: [], notWatched: [], nudged: [], stuck: [], thawed: [], duplicates: [] });
   });
 });
 

@@ -4,6 +4,7 @@ import { type AgentLaunch, launchFault } from "./agent-launch";
 import { AgentKind, isAgentKind } from "./agent-kind";
 import type { CleanupCause, CleanupRecord } from "./cleanup-log";
 import { isJsonNumber } from "./json";
+import type { NudgeRecord } from "./nudge";
 import { metaDir } from "./paths";
 import { pidAlive } from "./proc";
 import { type Cover, overlaps } from "./stack";
@@ -140,6 +141,10 @@ export type State = {
   reviewDismissed?: string[];
   /** Finished workspace removals, newest last, for the sidebar to list. */
   cleanups?: CleanupRecord[];
+  /** The last nudge of each idle workspace's PR or stack, by `nudgeKey`: what `src/nudge.ts` decides from. */
+  nudges?: Record<string, NudgeRecord>;
+  /** The workspace routed to fix a main-wide CI break, by repo `owner/name`. */
+  mainFix?: Record<string, string>;
 };
 
 const STATE_FILE = "state.json";

@@ -9,7 +9,7 @@ import type { State, WatchEntry, WatchFired, WorkspaceState } from "./state";
 export const watchKey = (slug: string, pr: number) => `${slug}#${pr}`;
 
 /** How a PR on the @prs list is watched: triggers fire, or the user paused it. */
-export const WatchMark = { Watching: "watching", Paused: "paused" } as const;
+export const WatchMark = { Watching: "watching", Paused: "paused", Stuck: "stuck" } as const;
 
 export type WatchMark = (typeof WatchMark)[keyof typeof WatchMark];
 
@@ -28,13 +28,15 @@ export const findWatchKey = (watching: Readonly<Record<string, WatchEntry>> | un
   matchWatchKey(Object.keys(watching ?? {}), slug, pr);
 
 /** Each watched row's mark, by URL. */
-export function watchMarks(state: Pick<State, "watching">, rows: readonly Pick<PrRow, "repo" | "number" | "url">[]): Map<string, WatchMark> {
+export function watchMarks(state: Pick<State, "watching" | "nudges">, rows: readonly Pick<PrRow, "repo" | "number" | "url">[]): Map<string, WatchMark> {
   return new Map(
     rows.flatMap((r) => {
       const key = findWatchKey(state.watching, r.repo, r.number);
       const entry = key ? state.watching?.[key] : undefined;
 
-      return entry ? [[r.url, isPaused(entry) ? WatchMark.Paused : WatchMark.Watching] as const] : [];
+      const stuck = Object.values(state.nudges ?? {}).some((n) => n.flagged !== undefined && (n.prs ?? []).some((p) => p.toLowerCase() === watchKey(r.repo, r.number).toLowerCase()));
+
+      return entry ? [[r.url, isPaused(entry) ? WatchMark.Paused : stuck ? WatchMark.Stuck : WatchMark.Watching] as const] : [];
     }),
   );
 }

@@ -2,6 +2,7 @@ import { isJsonObject, type JsonObject, type JsonValue, numberField, objectField
 import { mapPr, PR_FRAGMENT } from "./pr-batch";
 import { MAX_PAGE_SIZE } from "./prlist-probe";
 import { ciFromRollup } from "./pr-look";
+import { failingChecks } from "./nudge";
 import type { PrRow } from "./pr-rows";
 import type { PrView } from "./top";
 import { reviewerStatuses } from "./reviewers";
@@ -89,6 +90,10 @@ function rowOf(node: JsonObject): PrRow[] {
   };
 
   if (view.mergeStateStatus) row.mergeState = view.mergeStateStatus;
+
+  const failing = failingChecks(view.statusCheckRollup ?? []);
+
+  if (failing.length) row.failing = failing;
 
   if (view.humanUnresolved) row.humanThreads = view.humanUnresolved;
 
