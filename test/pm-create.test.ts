@@ -187,5 +187,9 @@ describe("jira close, comment, parent and find", () => {
     expect(jiraProvider(jira, "/w", runner).findByBody(marker)).toEqual({ id: "ENG-9", title: "Gap", url: "https://example.atlassian.net/browse/ENG-9" });
     expect(calls[0]![4]).toContain("project = ENG AND text ~");
     expect(jiraProvider(jira, "/w", stub([[["issue", "list"], { stdout: "[]" }]]).runner).findByBody(marker)).toBeUndefined();
+
+    const broken = stub([[["issue", "list"], { stdout: rows }], [["issue", "view"], { ok: false, stderr: "HTTP 503" }]]);
+
+    expect(() => jiraProvider(jira, "/w", broken.runner).findByBody(marker)).toThrow("reading ENG-8 failed: HTTP 503");
   });
 });

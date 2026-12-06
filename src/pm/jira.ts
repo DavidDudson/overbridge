@@ -240,8 +240,16 @@ export function jiraProvider(config: ProjectManagement, cwd: string, runner: Run
       const r = jira(["issue", "list", "--jql", jql, "--raw"]);
 
       if (!r.ok) fail(`jira: searching for '${phrase}' failed: ${r.stderr || r.stdout}`);
+
       // `text ~` is a fuzzy search: keep only a ticket whose own fields hold the phrase
-      const hit = items(r.stdout).find((row) => jira(["issue", "view", row.key, "--raw"]).stdout.includes(phrase));
+      const hit = items(r.stdout).find((row) => {
+        const v = jira(["issue", "view", row.key, "--raw"]);
+
+        // a failed read must stop the step: "not found" would file the gap again
+        if (!v.ok) fail(`jira: reading ${row.key} failed: ${v.stderr || v.stdout}`);
+
+        return v.stdout.includes(phrase);
+      });
 
       return hit ? { id: hit.key, title: hit.summary, url: base ? `${base}/browse/${hit.key}` : "" } : undefined;
     },
