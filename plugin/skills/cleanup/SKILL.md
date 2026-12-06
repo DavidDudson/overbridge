@@ -5,6 +5,8 @@ description: From the orchestrator (the overbridge root tab), find the workspace
 
 # Cleanup
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 `overbridge top sweep` removes a workspace only when every claimed branch has a recorded PR that has merged.
 This skill covers the rest. `overbridge cleanup` does the checking and decides nothing on its own. You read its
 report, ask the user, and run `overbridge rm`.

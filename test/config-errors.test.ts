@@ -39,6 +39,13 @@ describe("config validation messages", () => {
     expect(problems("review:\n  personas: security\n")).toEqual(["review.personas: expected a list of strings"]);
   });
 
+  test("check-inputs: a mapping of command to a non-empty glob list", () => {
+    expect(problems("check-inputs: x\n")).toEqual(["check-inputs: expected a mapping of check command to a list of globs"]);
+    expect(problems('check-inputs:\n  "bun install": []\n')).toEqual(["check-inputs.bun install: expected at least one glob"]);
+    expect(problems('check-inputs:\n  "bun install": package.json\n')).toEqual(["check-inputs.bun install: expected a list of strings"]);
+    expect(parseConfig('check-inputs:\n  "bun install": [package.json, bun.lock]\n', "f.yml").checkInputs).toEqual({ "bun install": ["package.json", "bun.lock"] });
+  });
+
   test("a file that is not a mapping says so", () => {
     expect(() => parseConfig("- a\n", "f.yml")).toThrow("f.yml: expected a mapping at the top level");
   });

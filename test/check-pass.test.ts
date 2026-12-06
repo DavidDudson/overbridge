@@ -2,7 +2,54 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KEPT_PASSES, passedOn, passesFile, readPasses, recordPass, shouldRecord, withPass } from "../src/check-pass";
+import { KEPT_PASSES, inputsStamp, passedOn, passesFile, readPasses, recordPass, shouldRecord, withPass } from "../src/check-pass";
+
+describe("check inputs", () => {
+  const files = (m: Record<string, string>) => ({ list: () => Object.keys(m), read: (p: string) => (p in m ? Buffer.from(m[p] ?? "") : undefined) });
+
+  test("same matched content gives the same stamp, whatever else changes", () => {
+    const a = inputsStamp(["package.json", "src/**"], files({ "package.json": "1", "src/a.ts": "a", "README.md": "x" }));
+    const b = inputsStamp(["package.json", "src/**"], files({ "package.json": "1", "src/a.ts": "a", "README.md": "changed", "new.txt": "n" }));
+    expect(a).toStartWith("inputs:");
+    expect(b).toBe(a);
+  });
+
+  test("a changed, added or removed input changes the stamp", () => {
+    const globs = ["src/**"];
+    const base = inputsStamp(globs, files({ "src/a.ts": "a" }));
+    expect(inputsStamp(globs, files({ "src/a.ts": "b" }))).not.toBe(base);
+    expect(inputsStamp(globs, files({ "src/a.ts": "a", "src/b.ts": "" }))).not.toBe(base);
+    expect(inputsStamp(globs, files({ "src/a.ts": "a", "src/c.ts": "c" }))).not.toBe(inputsStamp(globs, files({ "src/a.ts": "a", "src/b.ts": "c" })));
+  });
+
+  test("a removed input, a skipped unreadable one, a ./ glob, a dotfile and another worktree", () => {
+    const globs = ["src/**"];
+    const both = inputsStamp(globs, files({ "src/a.ts": "a", "src/b.ts": "b" }));
+    expect(inputsStamp(globs, files({ "src/a.ts": "a" }))).not.toBe(both);
+    expect(inputsStamp(globs, { list: () => ["src/a.ts", "src/b.ts"], read: (p) => (p === "src/b.ts" ? undefined : Buffer.from("a")) })).toBe(inputsStamp(globs, files({ "src/a.ts": "a" })));
+    expect(inputsStamp(["./package.json"], files({ "package.json": "1" }))).toStartWith("inputs:");
+    expect(inputsStamp(["**"], files({ ".github/x": "1" }))).toStartWith("inputs:");
+    expect(inputsStamp(globs, files({ "src/a.ts": "a" }), "/ws/one")).not.toBe(inputsStamp(globs, files({ "src/a.ts": "a" }), "/ws/two"));
+  });
+
+  test("other globs are another stamp, and no match is undefined", () => {
+    const f = files({ "a.txt": "1" });
+    expect(inputsStamp(["a.txt"], f)).not.toBe(inputsStamp(["*.txt"], f));
+    expect(inputsStamp(["nothing/**"], f)).toBeUndefined();
+    expect(inputsStamp(["a.txt"], { list: () => ["a.txt"], read: () => undefined })).toBeUndefined();
+  });
+
+  test("a stamp is a pass like a tree: hit, miss on change, never from a failure", () => {
+    const globs = ["src/**"];
+    const s1 = inputsStamp(globs, files({ "src/a.ts": "a" })) ?? "";
+    const s2 = inputsStamp(globs, files({ "src/a.ts": "b" })) ?? "";
+    const store = withPass({}, "app", "just import", s1, 1);
+    expect(passedOn(store, "app", "just import", s1)).toBe(true);
+    expect(passedOn(store, "app", "just import", s2)).toBe(false);
+    expect(shouldRecord(1, s1, s1)).toBe(false);
+    expect(shouldRecord(0, s1, s2)).toBe(false);
+  });
+});
 
 describe("check passes", () => {
   test("a pass matches only the same repo, command and tree", () => {

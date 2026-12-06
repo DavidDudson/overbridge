@@ -9,6 +9,8 @@ judge-hunks: true
 
 # persona-production-protector: staff production-risk reviewer
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed by `overbridge native-tools ls`) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 One question:
 
 > **How much production behaviour does this change, for how many users, and if it's wrong, how do we turn it off without a deploy?**

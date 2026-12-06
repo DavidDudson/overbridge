@@ -649,6 +649,20 @@ run again: `overbridge check` prints that and exits 0, with no queue wait. Any c
 in `.overbridge/check-passes.json`, keyed by repo and exact command. A command that reads something outside the tree (a
 `--base` ref that moved, the network) can pass on one run and fail on the next with the same tree, so pass `--force` for that one.
 
+**Inputs.** A command that reads only a few paths (`bun install`, a content import) can list them under `check-inputs` in
+`overbridge.yml`, keyed by the command as given to `overbridge check`:
+
+```yaml
+check-inputs:
+  "bun install": [package.json, bun.lock]
+```
+
+Its pass is then keyed on the content of the files those globs match (repo-relative; tracked and untracked, not ignored) instead of
+the whole tree, so an edit elsewhere does not rerun it. A change to a matched file, to the globs, `--force`, or a failed run reruns
+it; globs that match nothing turn the reuse off, with a note. A pass is kept per worktree. The globs must cover everything the command
+reads: a command whose result lives in ignored files (`node_modules`) is reused while its inputs are unchanged even if those were
+deleted, so `--force` it then. Prefer Nx caching where the repo uses Nx.
+
 **Scope.** CI runs the full suite, so a check runs only what the branch changed. `overbridge check` refuses (exit 1)
 `nx run-many` with no `-p`/`--projects`, with more than `max-projects` of them, or with a `*` or `tag:` pattern;
 `nx affected --all`; a `test` or `test:unit` target (an nx target or a package script) or a vitest or jest run with
@@ -1512,6 +1526,34 @@ activate, arrows or Tab to move, `o` open a running app, `L` show its log, `r` r
 `1`-`9` the apps, `e` the editor, `t` `D` terminal and diff, `C` Cleanup, `y` ready/draft, `m` merge. No button takes a key of the
 shared table above, so those keys keep their meaning. It reads caches and local app records only; `overbridge top refresh` rebuilds
 the cache and the panel refreshes it every minute (`r` forces one).
+
+### Native tools (`overbridge mcp`)
+
+Agents call overbridge through tools, not through the Bash tool. `overbridge mcp` is a stdio MCP server (Claude is launched with
+`--mcp-config`, so the tools are `mcp__overbridge__<tool>`, and in a Code Mode REPL `tools.mcp__overbridge__status({all: true})`).
+Each tool is a row of `src/native-tools.ts`: the CLI words it replaces, named arguments, and who may call it (a workspace's agent,
+the orchestrator, or either). A call builds the CLI's argv from the arguments and runs it as a child with the agent's environment, so there is no
+shell to quote for (a `'` or backtick in a `send` text or a `start` prompt is just text), the result is the CLI's JSON compacted, and the
+authority is the Bash call's: the user-only commands (`new`, `up`, `review post`, `watch wake`, `config set`, `mods`) have no tool.
+`overbridge native-tools ls` lists them; the same table is `plugin/skills/workspace/tools.md` (`overbridge native-tools md` regenerates it).
+`overbridge check` and `overbridge shell` stay Bash: they run the user's own command in the repo's dev shell, stream its output, and `check` is
+killed by process group on a timeout, none of which a request/response tool carries.
+
+The guard (workspace and orchestrator) refuses an agent's Bash call of `overbridge` or `ws` that has a tool (also in a chain, a pipe, `bash -c`
+or `timeout`), and names the call: `mcp__overbridge__status {"all":true}`. A command with no tool yet, a form the tool cannot carry (a flag it
+has no field for) and `check`/`shell` are allowed, so the ban widens as rows are added. The hooks, the statusline, the sidebars and the
+user's terminal never pass through it. A session whose tool server is not running (it started before upgrade) is advised, not refused: relaunch it.
+
+```yaml
+# <root>/config.yml (root-only)
+native-tools:
+  mode: ban        # off | nudge (the call runs, with advice) | ban (default). false is off
+  allow: [item view]   # CLI forms or tool names that stay allowed through Bash
+```
+
+`overbridge native-tools coverage [--hours n]` reads the Bash history: the tools cover 93.9% of the 2,586 `overbridge` calls that could move over
+30 days (`check` and `shell` were 4,558 more), which is why `ban` is the default. Not covered yet: `ci` (wait and logs), `relaunch`, `app`,
+`sync`, `repo unlock|under`.
 
 ### Bulk GitHub reads (`overbridge gh`)
 

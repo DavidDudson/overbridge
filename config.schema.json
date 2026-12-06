@@ -183,6 +183,20 @@
         }
       ]
     },
+    "native-tools": {
+      "description": "Whether an agent's Bash tool may run the overbridge CLI. overbridge's own tools (the MCP server, tools named mcp__overbridge__*) return the same results as structured data with nothing to quote, so a Bash call that has one is refused (ban) or let through with advice (nudge). A command with no tool yet, and overbridge check and overbridge shell (which run the user's own command and stay shell), are always allowed. A session whose tool server is not running (it started before the tools existed) is only advised, never stranded. false is mode off. Hooks, the statusline, the sidebars and the user's terminal never pass through this guard. Root-only.",
+      "oneOf": [
+        { "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "description": "off: nothing. nudge: the call runs, with advice naming the tool. ban: the call is refused, naming the tool. Default: ban.", "enum": ["off", "nudge", "ban"] },
+            "allow": { "description": "CLI forms (status, item view) or tool names that stay allowed through Bash.", "type": "array", "items": { "type": "string" } }
+          }
+        }
+      ]
+    },
     "gh-bulk": {
       "description": "overbridge gh: bulk, cached GitHub reads for agents (many issues and PRs in one GraphQL call, served from the server's shared cache with their age), and the guard's nudge off per-item gh issue view / pr view / pr list calls. Immutable items (a merged PR, a closed issue or PR) stay cached until evicted. false turns both off. Durations are seconds. Root-only.",
       "oneOf": [

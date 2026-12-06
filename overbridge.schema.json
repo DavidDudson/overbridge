@@ -168,6 +168,11 @@
         }
       }
     },
+    "check-inputs": {
+      "description": "Check command (exactly as passed to `overbridge check`, after the `--`) to the globs, relative to the repo root, of the files it reads. A pass is reused while those files (tracked and untracked, not ignored) are unchanged, whatever else in the tree changes. `--force` reruns; a failure is never reused; globs that match no file turn the reuse off.",
+      "type": "object",
+      "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+    },
     "check-queue": {
       "description": "How `overbridge check` queues a command. Every key is optional.",
       "type": "object",

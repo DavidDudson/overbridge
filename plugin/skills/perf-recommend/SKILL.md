@@ -5,6 +5,8 @@ description: Read where each workspace's time went (`overbridge history`) and re
 
 # Recommend where to get time back
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 Read-only. It reads recorded history and proposes changes. It edits nothing and files nothing without being asked.
 
 ## 1. Gather

@@ -64,6 +64,13 @@ shell: direnv exec .
 #   env: direnv exec . env -0      # prints NUL-separated KEY=VALUE pairs
 #   key: [.envrc, flake.lock]      # files whose contents invalidate the cache; needs env
 
+# A check that reads only a few paths (an install, a content import) need not rerun on every unrelated edit: list the
+# globs it reads and a pass is reused while those files are unchanged. Key is the command as given to `overbridge check`.
+# Repos with Nx should prefer Nx caching; this is for commands outside it.
+# check-inputs:
+#   "bun install": [package.json, bun.lock]
+#   "just content-import": ["content/**", justfile]
+
 # `overbridge check [repo] -- <cmd>` runs heavy commands (the skills send lint, typecheck, test, and build through
 # it) in queue order across all workspaces, several at once while the load allows, in the dev shell above. These
 # are the defaults; `max-parallel` has none.

@@ -4,6 +4,7 @@ import { type AgentLaunch, envNameFault } from "./agent-launch";
 import { AGENT_KINDS, AgentKind } from "./agent-kind";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
+import { NATIVE_MODES, type NativeMode } from "./native-tools";
 import { repoOf, root, worktreePath } from "./paths";
 import type { ModelPrice, PriceTable } from "./prices";
 import { loadRepos } from "./config";
@@ -236,6 +237,8 @@ export interface ProjectConfig {
   /** The repo's dev shell, if it declares one. */
   shell?: ShellSpec;
   checkQueue: CheckQueue;
+  /** `check-inputs`: a check command to the globs (repo-relative) of the files it reads; a pass is reused while those files are unchanged. */
+  checkInputs: Record<string, string[]>;
   /** How `overbridge check` treats an unscoped command, from the root `config.yml` only. */
   checkScope: CheckScope;
   icebox: IceboxConfig;
@@ -258,13 +261,14 @@ export const defaultConfig = (): ProjectConfig => ({
   ci: { gates: [] },
   diff: { generated: [], context: 1, relaxedContext: 3 },
   checkQueue: defaultCheckQueue(),
+  checkInputs: {},
   checkScope: defaultCheckScope(),
   icebox: { prune: [] },
   buttons: [],
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-scope", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const SHELL_KEYS = ["enter", "env", "key"];
 const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
@@ -692,6 +696,21 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
     }
   }
 
+  const checkInputs = raw["check-inputs"];
+
+  if (checkInputs !== undefined && checkInputs !== null) {
+    if (!isRecord(checkInputs)) {
+      p.add("check-inputs", "expected a mapping of check command to a list of globs");
+    } else {
+      for (const command of Object.keys(checkInputs)) {
+        const globs = p.stringList(checkInputs, command, "check-inputs");
+
+        if (globs && globs.length === 0) p.add(`check-inputs.${command}`, "expected at least one glob");
+        else if (globs) config.checkInputs[command] = globs;
+      }
+    }
+  }
+
   const mcpServers = raw["mcp-servers"];
 
   if (mcpServers !== undefined && mcpServers !== null) {
@@ -1094,7 +1113,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env", "reclaim", "gh-bulk"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env", "reclaim", "gh-bulk", "native-tools"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1499,6 +1518,36 @@ export interface RootLayers {
   reviewEnv: ReviewEnvConfig;
   reclaim: ReclaimConfig;
   ghBulk: GhBulkConfig;
+  /** The root `native-tools`: whether `overbridge` through Bash is refused in favour of the tool server's tools. */
+  nativeTools: NativeToolsConfig;
+}
+
+const NATIVE_TOOLS_KEYS = ["mode", "allow"];
+
+export interface NativeToolsConfig {
+  mode: NativeMode;
+  allow: string[];
+}
+
+export const defaultNativeTools = (): NativeToolsConfig => ({ mode: "ban", allow: [] });
+
+/** `native-tools`: a mapping of `NATIVE_TOOLS_KEYS`; `false` is `mode: off`. */
+function parseNativeTools(p: Problems, raw: Json | undefined): NativeToolsConfig {
+  const d = defaultNativeTools();
+
+  if (raw === false) return { ...d, mode: "off" };
+
+  if (raw === undefined || raw === null) return d;
+
+  if (!isRecord(raw)) {
+    p.add("native-tools", `expected false or a mapping with ${NATIVE_TOOLS_KEYS.join(", ")}`);
+
+    return d;
+  }
+
+  p.unknownKeys(raw, NATIVE_TOOLS_KEYS, "native-tools");
+
+  return { mode: p.oneOf(p.string(raw, "mode", "native-tools", false), NATIVE_MODES, "native-tools.mode") ?? d.mode, allow: p.stringList(raw, "allow", "native-tools") ?? d.allow };
 }
 
 /** `agent-gate`: false, or a mapping of `AGENT_GATE_KEYS`; unset keys take the defaults. */
@@ -1694,7 +1743,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1749,6 +1798,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
 
   layers.reap = raw.reap !== false;
   layers.agentGate = parseAgentGate(p, raw["agent-gate"]);
+  layers.nativeTools = parseNativeTools(p, raw["native-tools"]);
 
   layers.agentLaunch = parseAgentLaunch(p, raw["agent-launch"]);
   const modsDir = p.string(raw, "mods-dir", "", false);

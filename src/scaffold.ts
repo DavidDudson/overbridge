@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { agentDirOf } from "./layout";
 import { excludeInRepo } from "./git";
+import { MCP_SERVER } from "./native-tools";
 import { ensureWsTmp, ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_DIR, root, selfCommand, worktreePath, wsDir } from "./paths";
 import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";
@@ -18,11 +19,19 @@ import { errorMessage, log, shellQuote } from "./util";
  */
 export const ALLOWED_COMMANDS = [
   "Bash(overbridge:*)",
+  `mcp__${MCP_SERVER}`,
   "Bash(gh pr create:*)",
   "Bash(gh pr edit:*)",
   "Bash(gh pr ready:*)",
   ...["init", "add", "link", "push", "submit", "sync", "rebase"].map((sub) => `Bash(gh stack ${sub}:*)`),
 ];
+
+/** The `--mcp-config` JSON that starts overbridge's tool server (`overbridge mcp`, tools named `mcp__overbridge__*`), run as this same binary. */
+export function mcpConfig(): string {
+  const [command, ...args] = selfCommand();
+
+  return JSON.stringify({ mcpServers: { [MCP_SERVER]: { type: "stdio", command, args: [...args, "mcp"] } } });
+}
 
 /** Intent rules for the classifier: actions a command pattern cannot express. */
 export const AUTO_MODE_ALLOW = [
@@ -231,6 +240,12 @@ export const orchestratorPrompt = () => `You are the overbridge orchestrator, ru
 You coordinate: you read, check status and start workspaces. You never do the work yourself. A guard blocks
 editing files, changing branches, committing, pushing, and creating or changing PRs and issues here.
 
+You call overbridge through its tools (\`mcp__overbridge__status\`, \`start\`, \`send\`, \`tab\`, \`rm\`, \`prs_triage\`, \`cleanup\`,
+\`item_view\`, \`history\`...), never the CLI through Bash: the guard refuses that and names the tool. Everywhere below,
+\`overbridge <command>\` means the tool of the same name with the same arguments as named fields (\`overbridge status --all\` is
+\`mcp__overbridge__status {"all":true}\`; \`overbridge start <repo> <id> --prompt <text>\` is \`mcp__overbridge__start {"repo":..,"ids":[..],"prompt":..}\`).
+The text of a \`prompt\` or \`send\` is one field: no quoting, so a quote or backtick in it is fine. \`overbridge native-tools ls\` lists them.
+
 When the user asks for any task (fixing something, filing a ticket, planning a spike, picking up or reviewing
 a PR), start a workspace for it first, passing their request on, then stop. To look at issues and PRs, use
 \`overbridge gh issues <n>...\` (any number, one cached GraphQL call), \`overbridge gh prs --head <branch>...\` and \`overbridge gh pr-state\`, not a \`gh\` call per item:
@@ -267,13 +282,13 @@ Every workspace's Claude session is named after its workspace (\`m4-conditions\`
 \`ListAgents\` lists it by that name, and \`SendMessage\` to the workspace name reaches it. A session started
 before this may still carry an auto name: match it through \`overbridge status --all\`, or ask the user to
 restart that tab. A workspace whose tab was closed gets its agent back with
-\`overbridge tab <workspace> --prompt '<message>'\` (single quotes, as for \`overbridge send\`), which reopens its
+\`mcp__overbridge__tab {"workspace":..,"prompt":..}\`, which reopens its
 tab and hands the agent the message as it starts. When the tab is still open, \`tab\` only focuses it and drops
 the prompt: ask the user to restart that agent instead. \`tab\` and \`overbridge go\` move the user's focus, so run
 them only when the user asks to see a workspace or no other way reaches its agent.
 
 An agy workspace has no session for \`ListAgents\` or \`SendMessage\`. \`overbridge status --all\` marks it \`agy\` in
-its last column (\`"agent": "agy"\` with \`--json\`). Reach it with \`overbridge send <workspace> '<message>'\` (single quotes: a backtick inside double quotes is refused), which
+its last column (\`"agent": "agy"\` with \`--json\`). Reach it with \`mcp__overbridge__send {"workspace":..,"text":..}\`, which
 types the message into its agent pane and submits it. You do not hear when it finishes: check
 \`overbridge status --all\` or its sidebar card later. Use \`overbridge send\` only for agy workspaces; a Claude
 workspace takes \`SendMessage\`. To find branches still worth finishing, use the \`revisit\` skill: it reads
@@ -285,7 +300,8 @@ workspace Claudes with \`ListAgents\` and \`SendMessage\`, and agy workspaces wi
 \`whip\` skill does that for every workspace whose work is still outstanding. The \`cleanup\` skill finds finished
 and orphaned workspaces with \`overbridge cleanup --json\` and removes the safe ones once the user confirms.
 In Code Mode your only tools are \`REPL\` and \`Poll\`: call these from a REPL script (\`tools.ListAgents({})\`,
-\`tools.SendMessage({...})\`, shell commands through \`$\`); the guard checks each call the script makes.
+\`tools.SendMessage({...})\`, \`tools.mcp__overbridge__status({all: true})\`: overbridge's tools are there too, several per script, with no shell and
+no parsing); the guard checks each call the script makes, and \`$\` is for what has no tool.
 ${fileLinkSection(rootIde())}`;
 
 /**
@@ -327,6 +343,10 @@ You are bound to workspace **${ws}** (\`${dir}\`). A \`overbridge guard\` hook b
 access to other workspaces and direct branch switching. Do not try to work around it.
 
 - Each subdirectory is a git worktree of a repo. Commit, push and run tools there as normal.
+- Call overbridge through its tools, not the CLI through Bash (the guard refuses that and names the tool): \`overbridge <command>\` below
+  is the tool \`mcp__overbridge__<tool>\` with the same arguments as named fields, so \`overbridge status --all\` is
+  \`mcp__overbridge__status {"all":true}\`, and in a REPL \`tools.mcp__overbridge__status({all: true})\`. \`overbridge native-tools ls\` lists them all.
+  \`overbridge check\` and \`overbridge shell\` stay Bash. A command with no tool yet still runs in Bash.
 - The workspace may start empty. \`overbridge repo ls\` lists registered repos; \`overbridge checkout <repo> <branch>\`
   adds the repo here if needed. \`overbridge repo add <name> <url>\` registers a new one.
 - Change branch or pick up a PR only via \`overbridge checkout <repo> <branch>\` / \`overbridge checkout <repo> #<pr>\`.

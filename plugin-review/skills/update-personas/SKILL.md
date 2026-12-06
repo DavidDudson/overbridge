@@ -5,6 +5,8 @@ description: Keep the persona-* reviewer skills accurate. Runs a structural lint
 
 # update-personas: keep the review panel accurate
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed by `overbridge native-tools ls`) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 Personas rot in two ways: **version rot** (a persona recommends an API that is now legacy, or flags one that is now the default) and **structural drift** (a broken output contract, a lane that overlaps another, a guard that no longer matches the panel table).
 
 ## Where to edit

@@ -5,6 +5,8 @@ description: From the orchestrator (the overbridge root tab), find every workspa
 
 # Revisit
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 A branch that sits ahead of main for days may have been overtaken: main gained the same change, or the design
 moved. This skill asks each such workspace's own Claude to judge, because it holds the context. The
 orchestrator reads, picks and messages. It changes nothing itself.
