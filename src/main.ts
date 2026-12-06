@@ -10,10 +10,11 @@ import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { cleanup, Fetch, Format } from "./cleanup-gather";
 import { extCommand } from "./ext";
 import { agentRefusal, configSet } from "./config-set";
+import { block, blockCallerRefusal } from "./block";
 import { icebox, thaw } from "./icebox";
 import { DEFAULT_MODEL, launchFromFlags, launchModel } from "./agent-launch";
 import { SessionMode } from "./agent-supervisor";
-import { relaunch, switchModel } from "./relaunch";
+import { currentCaller, relaunch, switchModel } from "./relaunch";
 import { getWorkspace, readState } from "./state";
 import { item } from "./item";
 import { go, GO_USAGE } from "./go";
@@ -202,6 +203,9 @@ Workspaces
                                         its tab; keeps claims; refuses with unsaved work. --prune deletes the
                                         repo's icebox.prune paths (never tracked files); --drop-worktree removes
                                         the worktrees, keeping the branches. Nothing is reclaimed without a flag
+  overbridge block <name> --on <workspace>      freeze <name> like icebox until <workspace> merges, then thaw it with a
+                                        note that the blocker merged (the merged-PR sweep does it). A blocker
+                                        removed without merging is shown, not thawed: thaw <name> by hand
   overbridge thaw <name> [--prompt text]        reopen an iceboxed workspace's tab, its agent resuming,
                                         reading the handoff, then doing --prompt (else the handoff's Next);
                                         recreates dropped worktrees on their branches
@@ -1134,6 +1138,23 @@ async function main(argv: string[]): Promise<number> {
 
       const handoff = switchModel(ws, model, { session: values.fresh ? SessionMode.Fresh : SessionMode.Continue, force: values.force });
       console.log(`relaunching ${ws} on ${model}; handoff at ${handoff}`);
+      break;
+    }
+
+    case "block": {
+      const { values, positionals } = opts(rest, { on: { type: "string" } });
+      const ws = positionals[0];
+
+      if (positionals.length !== 1 || !values.on) throw new OverbridgeError("usage: overbridge block <name> --on <workspace>");
+      cmd.requireWs(ws!);
+      const caller = currentCaller();
+
+      const refusal = blockCallerRefusal(caller, ws!);
+
+      if (refusal) throw new OverbridgeError(refusal);
+
+      const handoff = await block(ws!, cmd.requireWs(values.on));
+      console.log(`blocked ${ws} on ${values.on}; handoff at ${handoff}; it thaws when ${values.on} merges`);
       break;
     }
 

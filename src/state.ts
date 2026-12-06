@@ -32,8 +32,34 @@ export type RemovalBlock = (typeof RemovalBlock)[keyof typeof RemovalBlock];
 /** A repo whose worktree `icebox --drop-worktree` removed, and the branch it was on; `thaw` recreates it there. */
 export type DroppedRepo = { repo: string; branch?: string };
 
+/** Why a workspace is iceboxed: the user froze it, it waits on another workspace, or overbridge paused it (machine pressure). */
+export const IceboxReason = { Frozen: "frozen", Blocked: "blocked", Paused: "paused" } as const;
+
+export type IceboxReason = (typeof IceboxReason)[keyof typeof IceboxReason];
+
 /** A paused workspace: no tab, no processes, claims kept. */
-export type Iceboxed = { since: string; handoff?: string; dropped?: DroppedRepo[] };
+export type Iceboxed = { since: string; handoff?: string; dropped?: DroppedRepo[]; /** Unset on records from before reasons: read through `iceboxReason`. */ reason?: IceboxReason; blocked?: Blocked };
+
+/** The reason `i` is iceboxed; an older record is blocked when it names a blocker, else frozen. */
+export const iceboxReason = (i: Iceboxed): IceboxReason => i.reason ?? (i.blocked ? IceboxReason.Blocked : IceboxReason.Frozen);
+
+/** The workspace (and its claim, as it was when the block was set) that another one waits on. */
+export type Blocker = { ws: string; repo?: string; branch?: string; pr?: number };
+
+/** Why an iceboxed workspace is frozen: it waits on `on`, and the merged-PR sweep thaws it when that merges (`src/block.ts`). */
+export type Blocked = {
+  on: Blocker;
+  /** Set once the blocker was removed without merging (ISO time and why): nothing revives the workspace; `thaw` or a new `block` does. */
+  gone?: { at: string; why: string };
+};
+
+export const describeBlocker = (b: Blocker): string => `${b.ws}${b.branch ? ` (${b.repo ? `${b.repo}:` : ""}${b.branch}${b.pr ? ` #${b.pr}` : ""})` : ""}`;
+
+/** What a blocked workspace waits on, or that its blocker went without merging. */
+export const blockedLabel = (b: Blocked): string => (b.gone ? `blocker ${b.on.ws} removed, not merged` : `blocked on ${describeBlocker(b.on)}`);
+
+/** What to show for an iceboxed workspace: its block, or its plain reason (frozen, paused). */
+export const iceboxLabel = (i: Iceboxed): string => (iceboxReason(i) === IceboxReason.Blocked && i.blocked ? blockedLabel(i.blocked) : iceboxReason(i));
 
 /** Where a review environment is: prepared feedback is held until the user posts or dismisses it. */
 export const ReviewStatus = { Queued: "queued", Preparing: "preparing", Ready: "ready", Approved: "approved", Posted: "posted" } as const;
@@ -338,6 +364,9 @@ export function isRemoving(w: WorkspaceState, now = Date.now(), alive: (pid: num
 }
 
 /** Whether `w` is paused by `overbridge icebox`. */
+/** The block `w` is frozen by, if any. */
+export const blockOf = (w: WorkspaceState | undefined): Blocked | undefined => w?.iceboxed?.blocked;
+
 export const isIceboxed = (w: WorkspaceState | undefined): boolean => w?.iceboxed !== undefined;
 
 /** The agent workspace `w` runs; Claude for a record with none. */

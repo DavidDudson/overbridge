@@ -1,6 +1,6 @@
 import { stripControl } from "./term";
 import type { MachineSample } from "./machine-load";
-import type { PressureState, Sleeper } from "./pressure-state";
+import type { Paused, PressureState, Sleeper } from "./pressure-state";
 import { GroupKind, type ProcNode, type UsageGroup } from "./proc-usage";
 import type { MachineConfig } from "./project-config";
 import { isHeavyProc, isProtected, programOf } from "./reclaim";
@@ -8,16 +8,20 @@ import { isHeavyProc, isProtected, programOf } from "./reclaim";
 /**
  * The machine-level reclaimer's decision, pure. A sample of the whole machine is hot or calm; `samples` hot passes in a row start the
  * ladder, one step per cooldown, cheapest first: deprioritise the heaviest low-priority workspaces (the priority pass renices them),
+ * pause the worst workspace politely (checks and apps stopped, tab closed, iceboxed as `paused`, only when nothing is unsaved),
  * stop (SIGSTOP) the worst tree, then kill the worst tree. Calm passes resume one sleeper at a time, so nothing flaps, and nothing
  * sleeps past `sleepMaxSeconds`. The agent, overbridge, the multiplexer, the server, orchestration tabs and the top priority class are never victims.
  */
 
 /** What a victim is, in the order it is taken: a check, lint, test or benchmark before other build tools before anything else. */
-export const VictimKind = { Check: "check", Heavy: "heavy", Other: "other" } as const;
+export const VictimKind = { Check: "check", Heavy: "heavy", Other: "other", /** Not a process: a workspace whose agent is idle, taken to pause it. */ Idle: "idle" } as const;
 
 export type VictimKind = (typeof VictimKind)[keyof typeof VictimKind];
 
 const KIND_ORDER: readonly VictimKind[] = [VictimKind.Check, VictimKind.Heavy, VictimKind.Other];
+
+/** An idle agent's workspace as a pause candidate; it has no process tree of its own to stop or kill. */
+export const idleVictim = (g: Pick<UsageGroup, "name" | "rssKb">, machine: Machine): Victim => ({ ws: g.name, pid: 0, label: "idle agent", kind: VictimKind.Idle, pids: [], stopPids: [], cpuShare: 0, memShare: (g.rssKb / machine.memKb) * 100, elapsedSeconds: 0 });
 
 /** A tree that may be stopped or killed. */
 export interface Victim {
@@ -181,11 +185,18 @@ export function deprioritiseTargets(c: Candidates, already: readonly string[], m
 
 export type PressureAction =
   | { type: "deprioritise"; victim: Victim }
+  | { type: "pause"; victim: Victim }
+  | { type: "unpause"; paused: Paused; why: "calm" | "expired" }
+  | { type: "remove"; paused: Paused }
   | { type: "sleep"; victim: Victim }
   | { type: "kill"; victim: Victim; wasAsleep: boolean }
   | { type: "resume"; sleeper: Sleeper; why: "calm" | "expired" };
 
 export interface PressureInput extends Candidates {
+  /** Whether `ws` may be paused (an agent workspace, not iceboxed or going, nothing unsaved). Unset: nothing is paused. */
+  pausable?: ((ws: string) => boolean) | undefined;
+  /** Whether `ws`'s agent is at rest (no turn in progress): such a workspace is paused before a busy one. */
+  idle?: ((ws: string) => boolean) | undefined;
   sample: MachineSample;
   state: PressureState;
   now: number;
@@ -203,7 +214,7 @@ export function planPressure(i: PressureInput): PressurePlan {
   const a = assess(i.sample, c);
   const prev = i.state;
   const hot = a.cpuHot || a.memHot;
-  const state: PressureState = { ...prev, at: i.now, last: i.sample, reasons: a.reasons, hot: hot ? prev.hot + 1 : 0, clear: a.calm ? prev.clear + 1 : hot ? 0 : prev.clear, asleep: [...prev.asleep], deprioritised: [...prev.deprioritised] };
+  const state: PressureState = { ...prev, at: i.now, last: i.sample, reasons: a.reasons, hot: hot ? prev.hot + 1 : 0, clear: a.calm ? prev.clear + 1 : hot ? 0 : prev.clear, asleep: [...prev.asleep], paused: [...prev.paused], pauseFailed: [...prev.pauseFailed], deprioritised: [...prev.deprioritised] };
   const actions: PressureAction[] = [];
 
   // nothing sleeps past its cap, hot or not
@@ -212,17 +223,34 @@ export function planPressure(i: PressureInput): PressurePlan {
     state.asleep = state.asleep.filter((x) => x !== s);
   }
 
-  // calm for long enough gives back one sleeper, then waits again, so the load comes back in steps
+  // an idle workspace that stayed paused this long is removed; a busy one's pause is capped like a stop
+  for (const p of prev.paused) {
+    if (p.idle && c.pauseDieSeconds > 0 && i.now - p.since >= c.pauseDieSeconds * 1_000) {
+      actions.push({ type: "remove", paused: p });
+      state.paused = state.paused.filter((x) => x !== p);
+    } else if (!p.idle && i.now - p.since >= c.sleepMaxSeconds * 1_000) {
+      actions.push({ type: "unpause", paused: p, why: "expired" });
+      state.paused = state.paused.filter((x) => x !== p);
+    }
+  }
+
+  // calm for long enough gives back one sleeper, then one paused workspace, and waits again, so the load comes back in steps
   if (!hot && state.clear >= c.clearSamples) {
     const oldest = state.asleep.toSorted((x, y) => x.since - y.since)[0];
+    const oldestPaused = state.paused.toSorted((x, y) => x.since - y.since)[0];
 
     if (oldest) {
       actions.push({ type: "resume", sleeper: oldest, why: "calm" });
       state.asleep = state.asleep.filter((x) => x !== oldest);
       state.clear = 0;
+    } else if (oldestPaused) {
+      actions.push({ type: "unpause", paused: oldestPaused, why: "calm" });
+      state.paused = state.paused.filter((x) => x !== oldestPaused);
+      state.clear = 0;
     } else {
       state.level = 0;
       state.deprioritised = [];
+      state.pauseFailed = [];
     }
   }
 
@@ -259,6 +287,24 @@ export function planPressure(i: PressureInput): PressurePlan {
     return { state, actions, assessment: a };
   }
 
+  const canPause = (ws: string) => i.pausable?.(ws) === true && !state.paused.some((p) => p.ws === ws) && !state.pauseFailed.includes(ws);
+
+  // an idle agent costs a session's memory and loses no work: it goes before a busy workspace, the lowest class and biggest first
+  const idlers = c.pause && i.pausable && i.idle
+    ? i.groups
+        .filter((g) => g.kind === GroupKind.Workspace && !isProtectedWs(g.name, i) && i.idle?.(g.name) === true && canPause(g.name))
+        .toSorted((x, y) => i.classRank(y.name) - i.classRank(x.name) || y.rssKb - x.rssKb || x.name.localeCompare(y.name))
+        .map((g) => idleVictim(g, i.machine))
+    : [];
+
+  const pausee = idlers[0] ?? (c.pause && i.pausable ? rankVictims(victims, i, memory).find((v) => canPause(v.ws)) : undefined);
+
+  if (pausee && step({ type: "pause", victim: pausee }, 2)) {
+    state.paused.push({ ws: pausee.ws, since: i.now, idle: pausee.kind === VictimKind.Idle ? true : undefined });
+
+    return { state, actions, assessment: a };
+  }
+
   const sleeper = sleepable[0];
 
   if (!a.critical && sleeper && step({ type: "sleep", victim: sleeper }, 2)) {
@@ -284,7 +330,7 @@ export interface PressureNote {
 }
 
 /** One action as a line, for the log and the CLI. */
-export const describeAction = (a: PressureAction): string => (a.type === "resume" ? `resume ${a.sleeper.ws}: ${a.sleeper.label.slice(0, 80)} (${a.why})` : `${a.type} ${a.victim.ws}: ${a.victim.label.slice(0, 80)}`);
+export const describeAction = (a: PressureAction): string => (a.type === "resume" ? `resume ${a.sleeper.ws}: ${a.sleeper.label.slice(0, 80)} (${a.why})` : a.type === "unpause" ? `unpause ${a.paused.ws} (${a.why})` : a.type === "remove" ? `remove ${a.paused.ws} (idle and paused too long)` : `${a.type} ${a.victim.ws}: ${a.victim.label.slice(0, 80)}`);
 
 /** Process text is data, not instructions: no backticks or control characters, and a length cap. */
 const quoted = (text: string): string => stripControl(text).replaceAll("`", "'").replace(/\s+/g, " ").trim().slice(0, 120);
@@ -301,6 +347,14 @@ export function pressureMessage(action: Extract<PressureAction, { victim: Victim
   const next = local
     ? `Do not rerun it locally. Push and let CI run it (overbridge pr-checks), or ask the user with AskUserQuestion for permission to rerun it locally. Once the machine is calm you may queue it again with: ${rerun}`
     : "This is not a check, so tell the user with AskUserQuestion: give them the command, its size and these options: leave it stopped, rerun it later, or run it elsewhere.";
+
+  if (action.type === "pause" && v.kind === VictimKind.Idle) {
+    return `overbridge paused this idle workspace because ${why}. Its checks and apps were stopped and its agent closed, with nothing unsaved. It thaws by itself when the machine is calm; if it stays paused too long it is removed (its branch is pushed, and the watch recreates it if a PR needs it): read this handoff, then carry on.`;
+  }
+
+  if (action.type === "pause") {
+    return `overbridge paused this workspace because ${why}; ${what} was the heaviest of it. Its checks and apps were stopped and its agent closed, with nothing unsaved. It thaws by itself when the machine is calm, and at the latest after ${a.sleepMaxSeconds}s: read this handoff, then do not start heavy work locally at once (push and use overbridge pr-checks).`;
+  }
 
   if (action.type === "sleep") {
     return `overbridge paused ${what} because ${why}. It is stopped (SIGSTOP), not killed: it resumes by itself when the machine is calm, and at the latest after ${a.sleepMaxSeconds}s. Do not start more heavy work locally meanwhile. ${local ? `If it is a check you can wait, or push and use CI (overbridge pr-checks).` : next}`;
