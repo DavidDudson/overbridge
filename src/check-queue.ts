@@ -72,7 +72,7 @@ interface HeldRun {
 
 const TURN_POLL_MS = 1_000;
 
-/** Time as the waiting and watching code sees it; tests drive these with a fake so no timing case sleeps. */
+/** Time as `waitForStart` sees it; tests drive it with a fake so the wait-seconds and max-parallel cases never sleep. The kill and stop waits still use real time. */
 export interface Clock {
   now(): number;
   sleep(ms: number): Promise<void>;
@@ -535,11 +535,16 @@ export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue
   }
 }
 
+export interface WatchVerdict {
+  reason: StopReason;
+  message: string;
+}
+
 /**
  * One watchdog tick over a running command at `now`: the reason to stop it, if any. Timeout wins over a stall; the CPU is
  * read (`cpuSeconds`) only when a sample is due, and `watch` keeps the last sample between ticks.
  */
-export function watchStep(watch: RunWatch, startedMs: number, now: number, settings: Pick<CheckQueue, "timeoutSeconds" | "stallSeconds">, cpuSeconds: () => number): { reason: StopReason; message: string } | undefined {
+export function watchStep(watch: RunWatch, startedMs: number, now: number, settings: Pick<CheckQueue, "timeoutSeconds" | "stallSeconds">, cpuSeconds: () => number): WatchVerdict | undefined {
   if (now - startedMs >= settings.timeoutSeconds * 1_000) {
     return { reason: StopReason.TimedOut, message: timedOutMessage(settings.timeoutSeconds) };
   }
