@@ -1,4 +1,7 @@
 import { callLines, callRows, callView, isCallView } from "./call-stats";
+import { type Criteria, filterCalls, isEmptyCriteria } from "./call-filter";
+import { formatDuration } from "./check-estimate";
+import { CallTool, recentCalls } from "./recent-calls";
 import { checkPressure, runSpans } from "./check-pressure";
 import { type HistoryStore, historyStore, mergeSummaries, summarize } from "./history";
 import { reviewRecords } from "./review-run";
@@ -17,7 +20,16 @@ export interface HistoryReportOptions {
   json: boolean;
   ws?: string | undefined;
   windowMs?: number | undefined;
+  /** `--by calls`: which tool's calls, "Bash", "REPL" or "all". */
+  tool?: CallTool | undefined;
+  /** `--by calls`: what to keep. */
+  criteria?: Criteria | undefined;
 }
+
+/** Newest calls the text of `--by calls` lists; `--json` lists every one that matched. */
+const CALLS_TEXT_LIMIT = 200;
+
+const callResult = (c: { end?: number | undefined; failed: boolean }) => (c.end === undefined ? "running" : c.failed ? "failed" : "ok");
 
 /** `overbridge history --by prs|skills|queue|patterns|output|retries|repl|chains|failures|scripts|gates` and `--idle`: the sections that need more than one workspace's summary. Pure over its injected inputs. */
 export function historyReport(o: HistoryReportOptions, store: HistoryStore = historyStore(), deps: ViewDeps = defaultViewDeps(), now = Date.now(), idleDays = rootPerf().idleDays): string {
@@ -29,6 +41,20 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     const idle = idleFromState(store, now, idleDays);
 
     return o.json ? JSON.stringify(idle, null, 2) : idle.length ? idle.map((w) => `${w.ws}: idle ${w.idleDays}d${w.lastTurnAt === undefined ? " (never had a turn)" : ""}`).join("\n") : `no claim idle for ${idleDays}+ days`;
+  }
+
+  if (o.by === "calls") {
+    const criteria = o.criteria ?? {};
+    const tool = o.tool ?? CallTool.All;
+    const read = recentCalls(store, tool, since, now, Number.MAX_SAFE_INTEGER).filter((c) => o.ws === undefined || c.ws === o.ws);
+    const kept = filterCalls(read, criteria);
+
+    if (o.json) return JSON.stringify(kept, null, 2);
+
+    const shown = kept.slice(0, CALLS_TEXT_LIMIT);
+    const head = `${kept.length} of ${read.length} ${tool === CallTool.All ? "tool" : tool} calls${isEmptyCriteria(criteria) ? "" : " match"}${kept.length > shown.length ? `, newest ${shown.length}` : ""}`;
+
+    return [head, ...shown.map((c) => `  ${formatDuration(now - c.start).padStart(5)} ago  ${c.ws.slice(0, 24).padEnd(24)} ${c.tool.padEnd(8)} ${callResult(c).padEnd(7)} ${(c.end === undefined ? "-" : formatDuration(c.end - c.start)).padStart(6)} ${c.out === undefined ? "".padStart(7) : `${c.out + (c.err ?? 0)}ch`.padStart(7)}  ${c.label ?? c.tool}`)].join("\n");
   }
 
   if (isCallView(o.by)) {

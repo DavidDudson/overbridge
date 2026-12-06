@@ -5,6 +5,7 @@ import { CHECKS_CHROME, type CheckRow, checkRows, ChecksMode, queueEstimates, ty
 import { readEstimates, seedEstimates, seedRuns } from "./check-estimate";
 import { historyStore } from "./history";
 import { CALLS_CHROME, CALLS_WINDOW_MS, CallTool, callKey, type RecentCall, recentCalls, renderCalls } from "./recent-calls";
+import { CALL_KINDS, CHECK_KINDS, criteriaOf, filterCalls, filterChecks, filterNote, FilterKind, initialFilter, nextKind, nextThreshold } from "./call-filter";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
 import { stripControl } from "./term";
 import { errorMessage } from "./util";
@@ -34,6 +35,8 @@ const MOVE_KEYS = new Map<string, Move>([
 export interface ChecksController {
   /** Show the live queue or the recent runs, from the top of the list. */
   show(mode: ChecksMode): void;
+  /** Look back `ms` (undefined: all history) in the check runs and call views, called `label`; until set each view keeps its own window. */
+  setWindow(label: string, ms: number | undefined): void;
   /** The view as `height` rows of `width` columns. */
   lines(height: number, width: number): string[];
   /** Act on `key`; quitting and switching views stay with the host. */
@@ -72,15 +75,20 @@ export function createChecksController(): ChecksController {
     return checkRows(queue, overrides);
   };
 
-  const readRecent = (): RecentCheck[] => recentChecks(historyStore(), Date.now() - RECENT_WINDOW_MS);
+  const readRecent = (): RecentCheck[] => recentChecks(historyStore(), sinceMs());
 
   // a store from before this build: build it from the last week of history once, when the host pane starts
   seedEstimates(dirname(dir), seedRuns(recentChecks(historyStore(), Date.now() - SEED_WINDOW_MS, Number.POSITIVE_INFINITY)));
 
   let estimates: QueueEstimates = { etas: new Map() };
   let rows: CheckRow[] = [];
+  /** What was read, and what the filter leaves of it. */
+  let rawRecent: RecentCheck[] = [];
+  let rawCalls: RecentCall[] = [];
   let recent: RecentCheck[] = [];
   let calls: RecentCall[] = [];
+  let filter = initialFilter();
+  let window: { label: string; ms: number | undefined } | undefined;
   let recentReadMs = 0;
   let mode: ChecksMode = ChecksMode.Queue;
   /** The ticket `d` asked to kill, until `y` confirms or another key cancels. */
@@ -92,13 +100,23 @@ export function createChecksController(): ChecksController {
   const callTool = () => CALL_MODES.get(mode) ?? CallTool.Bash;
   const isCalls = () => CALL_MODES.has(mode);
 
+  const kinds = () => (isCalls() ? CALL_KINDS : CHECK_KINDS);
+  const windowLabel = () => window?.label ?? (isCalls() ? "1h" : "24h");
+  const sinceMs = () => (window ? (window.ms === undefined ? 0 : Date.now() - window.ms) : Date.now() - (isCalls() ? CALLS_WINDOW_MS : RECENT_WINDOW_MS));
+
+  const apply = () => {
+    calls = filterCalls(rawCalls, criteriaOf(filter));
+    recent = filterChecks(rawRecent, criteriaOf(filter));
+  };
+
   const listLength = () => (mode === ChecksMode.Queue ? rows.length : isCalls() ? calls.length : recent.length);
 
   /** Re-read the list on screen; the cursor stays on the same check while it is listed. */
   const reload = () => {
     if (isCalls()) {
       const shown = calls[selected];
-      calls = recentCalls(historyStore(), callTool(), Date.now() - CALLS_WINDOW_MS, Date.now());
+      rawCalls = recentCalls(historyStore(), callTool(), sinceMs(), Date.now());
+      apply();
       recentReadMs = Date.now();
       const at = shown ? calls.findIndex((c) => callKey(c) === callKey(shown)) : -1;
 
@@ -111,7 +129,8 @@ export function createChecksController(): ChecksController {
 
     if (mode === ChecksMode.Recent) {
       const shown = recent[selected];
-      recent = readRecent();
+      rawRecent = readRecent();
+      apply();
       recentReadMs = Date.now();
       const at = shown ? recent.findIndex((r) => recentKey(r) === recentKey(shown)) : -1;
 
@@ -193,8 +212,17 @@ export function createChecksController(): ChecksController {
   };
 
   return {
+    setWindow(label, ms) {
+      window = { label, ms };
+
+      if (mode !== ChecksMode.Queue) {
+        selected = offset = 0;
+        reload();
+      }
+    },
     show(next) {
       mode = next;
+      filter = { ...filter, kind: FilterKind.All };
       selected = 0;
       offset = 0;
       killing = undefined;
@@ -213,7 +241,8 @@ export function createChecksController(): ChecksController {
         offset = selected - body + 1;
       }
 
-      const view = { selected, offset, height, width, message: message || fault, now: Date.now() };
+      const total = isCalls() ? rawCalls.length : rawRecent.length;
+      const view = { selected, offset, height, width, message: message || fault, now: Date.now(), windowLabel: windowLabel(), filterNote: filterNote(filter), total };
 
       if (isCalls()) {
         return renderCalls(calls, callTool(), view);
@@ -228,7 +257,14 @@ export function createChecksController(): ChecksController {
       killing = undefined;
       const action = resolve(mode === ChecksMode.Queue ? Keyset.checksQueue : Keyset.checksRecent, key);
 
-      if (pending && key === "y") {
+      if (mode !== ChecksMode.Queue && (action === Action.Filter || key === "t")) {
+        const next = action === Action.Filter ? nextKind(filter, kinds()) : nextThreshold(filter);
+
+        if (next === filter) message = "t sets the threshold of the slow and large filters";
+        filter = next;
+        selected = offset = 0;
+        apply();
+      } else if (pending && key === "y") {
         confirmKill(pending);
       } else if (action === Action.Delete) {
         askKill();

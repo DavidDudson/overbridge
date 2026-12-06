@@ -27,6 +27,9 @@ import { typeInto } from "./send";
 import { emptyNudgeReport, type NudgeDeps, type NudgeReport, nudgeTick } from "./nudge-run";
 import { readMainRed } from "./main-red";
 import { thaw } from "./icebox";
+import { digestOf } from "./watch-digest";
+import { contextDir, readStored } from "./pr-context-run";
+import { bundleFile, type PrContext } from "./pr-context";
 import { run } from "./util";
 import { serverRefreshPrList } from "./server-client";
 import { isIceboxed, isRemoving, readState, type State, type WatchEntry, withState, type WorkspaceState } from "./state";
@@ -46,6 +49,7 @@ import {
   markFired,
   promptFor,
   retryHeld,
+  wantsOf,
   shouldWatch,
   stoppedSinceWatch,
   triggersFor,
@@ -53,6 +57,7 @@ import {
   WATCH_RETRY_MS,
   watchedClaim,
   watchKey,
+  type Trigger,
   type WatchRow,
 } from "./watch";
 
@@ -86,6 +91,8 @@ export interface WatchDeps extends Partial<Pick<NudgeDeps, "stackLayers" | "main
   /** The tab in view: never removed under the user. */
   focused: () => string | undefined;
   remove: (ws: string) => string | undefined;
+  /** The held context bundle of `slug#pr` and the file it is in: a cache read, never a GitHub call. Absent: no digest. */
+  context?: (slug: string, pr: number) => { bundle: PrContext; file: string } | undefined;
   /** Hand `prompt` to `entry`'s workspace: type it, reopen its agent, or recreate the workspace. Returns what it did. */
   deliver: (entry: WatchEntry, prompt: string) => string;
   update: (fn: (s: State) => void) => void;
@@ -103,6 +110,25 @@ export interface WatchReport extends NudgeReport {
   notWatched: { key: string; reason: string }[];
   /** Why the tick could read no PR state: the @prs list was too old or failed to refresh, so nothing was enrolled or fired. */
   error?: string;
+}
+
+/**
+ * The task for `triggers` on `slug#pr`, with a digest of the held context bundle when it is of the head the trigger fired on
+ * and was read since the PR last changed (an older one would describe threads and failures that no longer apply). No bundle, or a failed read, sends the plain task.
+ */
+function taskFor(deps: Pick<WatchDeps, "context" | "now">, triggers: readonly Trigger[], slug: string, pr: number, row: Partial<WatchRow> & Pick<WatchRow, "url">): string {
+  let digest: string | undefined;
+
+  try {
+    const held = row.head === undefined ? undefined : deps.context?.(slug, pr);
+
+    // the PR's own update time moves on every comment, review and push, so a bundle older than the row predates what fired
+    if (held && held.bundle.headSha === row.head && (row.updatedAt === undefined || held.bundle.updatedAt >= row.updatedAt)) digest = digestOf({ ...held, ageMs: Math.max(0, deps.now() - held.bundle.builtAt) }, wantsOf(triggers));
+  } catch {
+    digest = undefined;
+  }
+
+  return promptFor(triggers, row.url, digest);
 }
 
 const emptyReport = (): WatchReport => ({ enrolled: [], removed: [], fired: [], dropped: [], notWatched: [], ...emptyNudgeReport() });
@@ -321,7 +347,7 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
 
     if (!w) respawns++;
 
-    const prompt = promptFor(triggers, row.url);
+    const prompt = taskFor(deps, triggers, entry.slug, entry.pr, row);
     const nowIso = iso(now);
 
     const settle = (next: (current: WatchEntry) => WatchEntry) =>
@@ -392,7 +418,7 @@ export function watchTick(deps: WatchDeps): WatchReport {
 }
 
 /** Send `slug#pr`'s watched workspace its task now and mark the triggers fired, so the next tick does not repeat them; throws when it cannot. */
-export function wakeWatched(deps: Pick<WatchDeps, "state" | "agent" | "deliver" | "update" | "now">, slug: string, pr: number, row: WatchRow & Pick<PrRow, "url">): string {
+export function wakeWatched(deps: Pick<WatchDeps, "state" | "agent" | "deliver" | "update" | "now" | "context">, slug: string, pr: number, row: WatchRow & Pick<PrRow, "url">): string {
   const state = deps.state();
   const key = findWatchKey(state.watching, slug, pr);
   const entry = key ? state.watching?.[key] : undefined;
@@ -408,7 +434,7 @@ export function wakeWatched(deps: Pick<WatchDeps, "state" | "agent" | "deliver" 
   }
 
   const triggers = manualTriggers(row);
-  const outcome = deps.deliver(entry, promptFor(triggers, row.url));
+  const outcome = deps.deliver(entry, taskFor(deps, triggers, slug, pr, row));
   const nowIso = iso(deps.now());
   deps.update((s) => {
     const current = s.watching?.[key];
@@ -548,6 +574,11 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   repoOf: repoBySlug,
   focused: () => (mux.inSession() ? mux.currentTab() : undefined),
   remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, cause: CleanupCause.Watching }),
+  context: (slug, pr) => {
+    const bundle = readStored(metaDir(), slug, pr);
+
+    return bundle ? { bundle, file: join(contextDir(metaDir()), bundleFile(slug, pr)) } : undefined;
+  },
   deliver: (entry, prompt) => sendWatchTask(entry, prompt, mux),
   stackLayers: (repo, branch) => {
     const s = stackOf(localStacks(repo), branch);

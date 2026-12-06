@@ -18,7 +18,7 @@ resolve versions → research changelog/breaking/deprecations → build template
     → loop-item → implement upgrade + migrations → ship-pr (PR body = template)
 ```
 
-This skill **delegates the lifecycle** to `loop-tech-debt`, which files the item and chains `loop-item` (start-item, plan gate, implement, ship-pr). It does not reimplement item creation, branching or PR mechanics. Its own job is the library-specific work: version research, the template, the code migration and the deprecation judgment call.
+This skill **delegates the lifecycle** to `loop-tech-debt`, which files the item and chains `loop-item` (scope gate, plan approval, implement, ship-pr). It does not reimplement item creation, branching or PR mechanics. Its own job is the library-specific work: version research, the template, the code migration and the deprecation judgment call.
 
 ## Extensions
 
@@ -55,7 +55,7 @@ Read `batch.md` when the arguments name several libraries or `audit-vulns` passe
 
 ## Phase 1: Resolve from/to versions
 
-- **From**: the version currently installed. Read it from the manifest **and** confirm the resolved version in the lockfile: a range in the manifest is not the installed version. Read both from the default branch, not from whatever branch the workspace happens to be on (an earlier item's branch may already have bumped it): `git fetch origin`, then `git show origin/<default>:<path>/<manifest>` and the same for the lockfile. Nothing is claimed here; that happens in Phase 4 via `loop-tech-debt` → `loop-item` → `start-item`.
+- **From**: the version currently installed. Read it from the manifest **and** confirm the resolved version in the lockfile: a range in the manifest is not the installed version. Read both from the default branch, not from whatever branch the workspace happens to be on (an earlier item's branch may already have bumped it): `git fetch origin`, then `git show origin/<default>:<path>/<manifest>` and the same for the lockfile. Nothing is claimed here; that happens in Phase 4 via `loop-tech-debt` → `loop-item`.
 - **To**: the user's target, or latest stable (the latest-version query in `ecosystem.md`; `npm view <lib> versions --json` for the full list).
 - Note if the from→to gap crosses **multiple majors**: the changelog and breaking-change work must cover every major in between, not just the endpoints.
 
@@ -101,7 +101,7 @@ Given an existing item id: update its body with the filled template, then invoke
 
 Otherwise invoke **`loop-tech-debt`** with the filled template as the problem description and item body. It files the item under the repo's tech-debt container (`project-management.tech-debt`), then drives `loop-item`. Because the template is already the full body, pass it as the item description rather than the usual minimal problem plus acceptance criteria, and tell `loop-tech-debt` to skip its Phase 1 investigation.
 
-`loop-item` runs without a plan-approval stop: write the migration plan (Phase 5) as its plan and go on. Stop only for its scope gate (`SPLIT` or `CLARIFY`).
+`loop-item` stops for the user to approve its plan (plan mode, always): put the migration plan (Phase 5) in it. After approval it carries on. Its other stop is the scope gate (`SPLIT` or `CLARIFY`).
 
 Stay in this workspace for related work (the affinity table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder)). An upgrade that must land on top of another open upgrade (a bump that needs the previous major first) is a layer: `gh stack add` here, never a new workspace. Independent upgrades each get their own item and workspace.
 
@@ -139,11 +139,12 @@ One-line summary: library (or, for a batch, each library), from→to, the item a
 - "Affects us" must be evidence-based: search the repo, don't guess.
 - **Publish the verdict, not the route to it.** Each row states what changed and what it means for this repo. When a later phase overturns an earlier verdict, rewrite that row to the correct answer rather than narrating the correction: no "I first read this as types-only and was wrong", no "turned out to be". Same rule as code comments: no archaeology.
 - **Keep it short enough to be read.** A reviewer needs the breaking-change table, the callsites and what shipped. Cut anything that only records how the work felt: no "worth flagging", no meta-commentary on what your own local checks did or did not catch, no changelog dump of unrelated minor-release features. If a fact would not change what a reviewer does, it does not belong in the body.
+- **Zero-comments mode.** When the workspace's `CLAUDE.md` has a "Zero-comments mode" section, or `overbridge ship prepare` prints `"zeroComments": true`, add no comments, no commented-out code and no README or docs edits, in the migration and in any fix; leave existing comments alone unless the code they describe is deleted.
 - Always include blog-announcement and migration-guide links when they exist.
 - Breaking-change migrations that affect us are **mandatory**; deprecation migrations are **optional** and decided per cluster (apply small, defer large).
 - Never let deprecation work bloat the upgrade PR: defer and recommend instead.
 - Every run ends with a dedupe and drops the policy exceptions that no longer apply (Phase 5, step 2), so the tree never needs a dedupe item of its own.
-- Respect `loop-item`'s scope gate (its only stop), and the registry-access rule for installs.
+- Respect `loop-item`'s two stops, the scope gate and plan approval, and the registry-access rule for installs.
 
 ## Humanizer pass
 

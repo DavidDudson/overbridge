@@ -10,6 +10,7 @@ import { type IdeConfig, ideFromEnv } from "./ide";
 import { defaultAgentGate, loadRepoConfig, loadRootLayers, resolveConfig, rootConfigPath, rootMcpServers } from "./project-config";
 import { ADMIN_ASK, isAdmin } from "./admin";
 import { agentOf, getWorkspace, readState } from "./state";
+import { zeroCommentsForRepos, zeroCommentsSection } from "./zero-comments";
 import { AgentKind } from "./agent-kind";
 import { scaffoldAgy } from "./agy";
 import { errorMessage, log, shellQuote } from "./util";
@@ -55,10 +56,30 @@ export function scaffold(ws: string) {
   mkdirSync(dirname(workspaceSettingsPath(ws)), { recursive: true });
   writeFileSync(workspaceSettingsPath(ws), settings);
   excludePlans(ws);
-  const brief = claudeMd(ws, dir, devShellSection(ws) + fileLinkSection(workspaceIde(ws)));
+  const brief = claudeMd(ws, dir, devShellSection(ws) + fileLinkSection(workspaceIde(ws)) + zeroCommentsSection(workspaceZeroComments(ws)));
   writeFileSync(join(dir, "CLAUDE.md"), brief);
 
   if (agentOf(readState().workspaces[ws]) === AgentKind.Agy) scaffoldAgy(ws, brief);
+}
+
+/** Whether workspace `ws` is in zero-comments mode: its own setting, else any of its repos' `agent.zero-comments`. A repo whose config does not load counts as off: the generated files must never block a launch. */
+export function workspaceZeroComments(ws: string): boolean {
+  const w = getWorkspace(readState(), ws);
+
+  if (w.zeroComments !== undefined) return w.zeroComments;
+
+  return zeroCommentsForRepos(
+    w,
+    Object.keys(w.repos).map((repo) => {
+      try {
+        return loadRepoConfig(worktreePath(ws, repo), repo).agent.zeroComments;
+      } catch (e) {
+        log(`${repo}: cannot read overbridge.yml for agent.zero-comments (${errorMessage(e)}); zero-comments mode is off for it`);
+
+        return false;
+      }
+    }),
+  );
 }
 
 /** The copy of workspace `ws`'s settings kept in the meta dir, for a Claude whose cwd is a repo folder. */
@@ -251,7 +272,9 @@ When the user asks for any task (fixing something, filing a ticket, planning a s
 a PR), start a workspace for it first, passing their request on, then stop. To look at issues and PRs, use
 \`overbridge gh issues <n>...\` (any number, one cached GraphQL call), \`overbridge gh prs --head <branch>...\` and \`overbridge gh pr-state\`, not a \`gh\` call per item:
 
-- For a work item: \`overbridge start <repo> <id> --prompt "<the request, in the user's words>"\`
+- For a work item: \`overbridge start <repo> <id>\`. Its agent runs \`/loop-item <id>\`: plan approval first, then
+  implement, self-review, PR. The user approving the plan is what continues it into the work. To stop before the PR,
+  when the user gave more than the id (a constraint, "stop before the PR"), give the whole prompt so it is not lost: \`--prompt "/loop-item <id> [--no-pr] <the request, in the user's words>"\`
 - For a PR (pick up, fix, resolve a conflict or review feedback, rebase): first look for the workspace that
   already has it. Run \`overbridge status --all\` and find the row whose \`pr\` is that PR, whose \`claim\` (or
   \`head\`) is the PR's head branch (\`gh pr view <pr> --json headRefName,url\`), or whose \`stack\` holds that
