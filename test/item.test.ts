@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { runItem } from "../src/item";
 import type { ProjectManagement } from "../src/project-config";
 import { fakeProvider } from "./helpers/fake-provider";
@@ -20,7 +23,8 @@ describe("overbridge item", () => {
     const p = fakeProvider(items);
     expect(run(p, "from-branch", "feat/7-x")).toBe("7");
     expect(run(p, "from-branch")).toBe("12");
-    expect(() => run(p, "from-branch", "main")).toThrow("no github item in branch 'main'");
+    expect(run(p, "from-branch", "main")).toBe("null");
+    expect(run(p, "from-branch", "task/some-slug")).toBe("null");
   });
 
   test("branch uses the fetched title or --title", () => {
@@ -56,6 +60,18 @@ describe("overbridge item", () => {
     const p = fakeProvider(items);
     expect(run(p, "edit", "12", "--body", "new")).toBeUndefined();
     expect(p.bodies.get("12")).toBe("new");
+  });
+
+  test("create and edit read the body from --body-file", () => {
+    const dir = mkdtempSync(join(tmpdir(), "item-body-"));
+    const f = join(dir, "body.md");
+    writeFileSync(f, "from a file");
+    const p = fakeProvider(items);
+    run(p, "create", "--title", "T", "--body-file", f);
+    expect(p.created[0]!.body).toBe("from a file");
+    run(p, "edit", "12", "--body-file", f);
+    expect(p.bodies.get("12")).toBe("from a file");
+    rmSync(dir, { recursive: true });
   });
 
   test("an unknown action prints the usage", () => {
