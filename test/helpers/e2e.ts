@@ -1,0 +1,65 @@
+import { beforeAll, afterAll } from "bun:test";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { HELD_ENV } from "../../src/check-queue";
+
+/** The CLI the end-to-end suites drive; each suite runs it against its own temp `OVERBRIDGE_ROOT` and a local bare "remote". */
+export const CLI = join(import.meta.dir, "..", "..", "src", "cli.ts");
+
+// Live bindings: `useE2e()` sets them before each suite's tests, and importers read the current values.
+export let tmp: string;
+export let root: string;
+export let remote: string;
+
+/** Without the held marker, so the suite's own checks queue when it runs inside `overbridge check`. */
+export const inherited = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== HELD_ENV));
+
+export const env = () => ({
+  ...inherited(),
+  OVERBRIDGE_ROOT: root,
+  OVERBRIDGE_NAME: "",
+  OVERBRIDGE_IDE: "", // file links follow it when no ide is configured
+  CLAUDECODE: "", // the suite may run inside Claude Code; this marks a caller as an agent
+  XDG_CACHE_HOME: join(tmp, "cache"),
+  GIT_AUTHOR_NAME: "t",
+  GIT_AUTHOR_EMAIL: "t@t",
+  GIT_COMMITTER_NAME: "t",
+  GIT_COMMITTER_EMAIL: "t@t",
+  GIT_CONFIG_GLOBAL: "/dev/null",
+});
+
+export function ws(args: string[], cwd = tmp) {
+  const p = Bun.spawnSync({ cmd: [process.execPath, CLI, ...args], cwd, env: env(), stdout: "pipe", stderr: "pipe" });
+
+  return { code: p.exitCode, out: p.stdout.toString(), err: p.stderr.toString() };
+}
+
+export function sh(cmd: string[], cwd: string) {
+  const p = Bun.spawnSync({ cmd, cwd, env: env(), stdout: "pipe", stderr: "pipe" });
+
+  if (p.exitCode !== 0) throw new Error(`${cmd.join(" ")}: ${p.stderr}`);
+
+  return p.stdout.toString().trim();
+}
+
+/** Register a temp root, a source repo and its bare remote for the calling suite; `init` also runs `init` and registers the repo as `app`. */
+export function useE2e({ init }: { init: boolean }) {
+  beforeAll(() => {
+    tmp = realpathSync(mkdtempSync(join(tmpdir(), "ws-test-")));
+    root = join(tmp, "workspaces");
+    const src = join(tmp, "src");
+    sh(["git", "init", "-q", "-b", "main", src], tmp);
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "init"], src);
+    sh(["git", "branch", "existing"], src);
+    remote = join(tmp, "remote.git");
+    sh(["git", "clone", "-q", "--bare", src, remote], tmp);
+
+    if (init) {
+      sh([process.execPath, CLI, "init"], tmp);
+      sh([process.execPath, CLI, "repo", "add", "app", remote], tmp);
+    }
+  });
+
+  afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+}
