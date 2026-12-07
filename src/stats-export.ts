@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { type CheckRecord, checkFailed, type ReviewRecord, type CompactionRow, foldHistory, type HistoryRecord, type SubagentRow, type ToolSpan, type TurnRow, type WaitSpan, WaitKind } from "./history";
 import type { WorkspaceLinks } from "./stats-links";
-import { cacheHitRate, contextOf } from "./usage";
+import { cacheHitRate, contextOf, type TokenTotals } from "./usage";
 import { runSpans, runWait, type RunSpan, type WaitFacts } from "./check-pressure";
 import type { PriceTable } from "./prices";
 import { cycleRow, type PrRow, prRows } from "./pr-stats";
@@ -44,6 +44,7 @@ const one = (key: string, value: Any | undefined): KeyValue[] => (value === unde
 const str = (key: string, v: string | undefined) => one(key, v === undefined ? undefined : { stringValue: v });
 const int = (key: string, v: number | undefined) => one(key, v === undefined ? undefined : { intValue: String(Math.round(v)) });
 const dbl = (key: string, v: number | undefined) => one(key, v === undefined ? undefined : { doubleValue: v });
+const bool = (key: string, v: boolean | undefined) => one(key, v === undefined ? undefined : { boolValue: v });
 const strs = (key: string, v: readonly string[]) => one(key, { arrayValue: { values: v.map((stringValue) => ({ stringValue })) } });
 const ints = (key: string, v: readonly number[]) => one(key, { arrayValue: { values: v.map((n) => ({ intValue: String(n) })) } });
 const flags = (key: string, v: readonly boolean[]) => one(key, { arrayValue: { values: v.map((boolValue) => ({ boolValue })) } });
@@ -144,6 +145,10 @@ function cycleAttributes(links: WorkspaceLinks): KeyValue[] {
   );
 }
 
+/** A turn's tokens per model as one JSON string, since OTLP attributes cannot nest. */
+const byModelJson = (byModel: Readonly<Record<string, TokenTotals>>) =>
+  JSON.stringify(Object.fromEntries(Object.entries(byModel).map(([m, t]) => [m, { input: t.input, output: t.output, cacheCreate: t.cacheCreate, cacheCreate1h: t.cacheCreate1h, cacheRead: t.cacheRead, calls: t.calls }])));
+
 function turnSpan(trace: string, ws: string, session: string, t: TurnRow): Span[] {
   const skills = [...new Set(t.calls.flatMap((c) => (c.tool === "Skill" && c.label ? [c.label] : [])))];
   const given = new Set<string>();
@@ -175,6 +180,7 @@ function turnSpan(trace: string, ws: string, session: string, t: TurnRow): Span[
       int("overbridge.usage.web_fetch_requests", u?.webFetch),
       dbl("overbridge.usage.cache_hit_rate", u ? cacheHitRate(u) : undefined),
       u ? strs("overbridge.usage.models", Object.entries(u.models).map(([m, n]) => `${m}=${n}`)) : [],
+      str("overbridge.usage.by_model", u?.byModel ? byModelJson(u.byModel) : undefined),
       int("overbridge.context.tokens", u?.lastContext),
       int("overbridge.context.peak_tokens", u?.peakContext),
       dbl("overbridge.cost.usd", t.costUsd),
@@ -189,6 +195,7 @@ function turnSpan(trace: string, ws: string, session: string, t: TurnRow): Span[
       int("overbridge.turn.blocked_ms", t.permissionMs + t.questionMs),
       int("overbridge.turn.permission_ms", t.permissionMs),
       int("overbridge.turn.question_ms", t.questionMs),
+      bool("overbridge.turn.interrupted_before", t.interruptedBefore),
     ),
   };
 
@@ -201,7 +208,16 @@ function turnSpan(trace: string, ws: string, session: string, t: TurnRow): Span[
       kind: 1,
       startTimeUnixNano: nano(c.start),
       endTimeUnixNano: nano(c.end),
-      attributes: attrs(str("gen_ai.operation.name", "execute_tool"), str("gen_ai.tool.name", c.tool), str("overbridge.tool.cls", c.cls), str("overbridge.tool.label", c.label)),
+      attributes: attrs(
+        str("gen_ai.operation.name", "execute_tool"),
+        str("gen_ai.tool.name", c.tool),
+        str("overbridge.tool.cls", c.cls),
+        str("overbridge.tool.label", c.label),
+        int("overbridge.tool.out_chars", c.outChars),
+        int("overbridge.tool.err_chars", c.errChars),
+        int("overbridge.tool.out_lines", c.outLines),
+        str("overbridge.tool.fail", c.fail),
+      ),
     };
 
     // the turn's tokens and cost, split equally between the skills it invoked, on each skill's first call
@@ -349,7 +365,7 @@ export const ctrfStatus = (r: Pick<CheckRecord, "exit" | "killed">): "passed" | 
 export function ctrfReport(ws: string, r: CheckRecord, now: number, fullCommand = false, wait?: WaitFacts) {
   const status = ctrfStatus(r);
   const start = r.at - r.runMs;
-  const extra = { cls: r.cls, command: fullCommand ? (r.full ?? r.command) : r.command, exit: r.exit, queue_ms: r.queuedMs, killed: r.killed === true, queue_depth: wait?.depth, cap_wait_ms: wait?.capMs, gate_wait_ms: wait?.gateMs };
+  const extra = { cls: r.cls, command: fullCommand ? (r.full ?? r.command) : r.command, exit: r.exit, queue_ms: r.queuedMs, killed: r.killed === true, queue_depth: wait?.depth, cap_wait_ms: wait?.capMs, gate_wait_ms: wait?.gateMs, nx_hit: r.nx?.hit, nx_miss: r.nx?.miss, nx_replay: r.nx?.replay, nx_startup_ms: r.nx?.startupMs, nx_daemon: r.nx?.daemon };
 
   return {
     reportFormat: "CTRF",

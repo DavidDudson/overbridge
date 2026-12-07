@@ -154,7 +154,7 @@ The working time is not a span: it is `overbridge.turn.working_ms`.
 One report per `overbridge check` run in the window: `reportFormat: "CTRF"`, `specVersion` `0.0.0`, a `reportId` derived from the run, `generatedBy: "overbridge"`.
 `results.tool.name` is `overbridge check`. `results.tests` has one test: `name` is the command group (`check`, `lint`), `status` is `passed`,
 `failed` or `other` (a killed run, such as a stop from the @perf check queue view or a timeout, is not a failure of the command), `duration` is the
-run time in ms, `suite` is the repo, and `extra` is `{cls, command, exit, queue_ms, killed}` (`command` is the short command label, or with `--full-commands` the redacted command line).
+run time in ms, `suite` is the repo, and `extra` is `{cls, command, exit, queue_ms, killed}` plus the optional fields under [Added to version 1](#added-to-version-1-all-optional) (`command` is the short command label, or with `--full-commands` the redacted command line).
 `results.summary` has the CTRF counts and `start`/`stop` in epoch ms. `results.extra` is `{workspace, repo, queue_ms}`.
 
 ### Review panels
@@ -223,6 +223,10 @@ turn is priced only when every kind of token it used has a price.
 | `overbridge.compaction.count` | session resource | int | compactions in the session |
 | `overbridge.subagent.count` | session resource | int | subagents started in the session |
 | `overbridge.idle.days`, `overbridge.idle.candidate` | session resource | double, bool | days since the last turn (or creation); true when over `perf.idle-days` (default 7) and the workspace still holds a claim |
+| `overbridge.usage.by_model` | turn span | string | JSON object keyed by model name, each `{input, output, cacheCreate, cacheCreate1h, cacheRead, calls}`; absent on usage records from before per-model totals were kept |
+| `overbridge.turn.interrupted_before` | turn span | bool | true when the prompt arrived before the previous turn stopped. The interrupted turn has no span, and its calls count in this turn's usage |
+| `overbridge.tool.out_chars`, `overbridge.tool.err_chars`, `overbridge.tool.out_lines` | `execute_tool` span | int | what the call returned: characters of stdout (or all text), characters of stderr, lines of stdout; absent when the hook did not record them, and on a failed call |
+| `overbridge.tool.fail` | `execute_tool` span | string | why a failed call failed, as a fixed class such as `exit 2: bad flag`; never the message or the command |
 
 **Span `overbridge.compaction`**: `overbridge.compaction.trigger` (`auto`|`manual`), `overbridge.compaction.context_before_tokens`, `overbridge.compaction.context_after_tokens`
 (the first main-thread call after it), `overbridge.compaction.turns_since_previous` (absent for the first), `overbridge.workspace`, `overbridge.session.id`. Sizes are
@@ -248,6 +252,8 @@ integer arrays hold `-1` for unknown (OTLP arrays cannot hold a null); `overbrid
 `overbridge.cycle.to_first_commit_ms`, `to_pr_ms`, `to_merge_ms`, `total_ms`.
 
 **CTRF `extra`** gains `queue_depth` (checks queued or running when the run joined the queue) and, with `check-queue.max-parallel` known, `cap_wait_ms` (wait with every slot taken) and `gate_wait_ms` (the rest: the load or CPU gate, or queue order). Absent when the run did not wait.
+On an Nx task run whose output was read, it also gains `nx_hit` (tasks restored from the cache), `nx_miss` (tasks that ran), `nx_replay` (hits whose outputs
+were already in place), `nx_startup_ms` (time before the first task header) and `nx_daemon` (bool, when the environment said). All absent on other runs.
 
 The lifecycle fields come from one `gh pr view` and one events read per PR at export or workspace removal and are kept in the links snapshot; `--offline` uses the snapshot.
 
