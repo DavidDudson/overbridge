@@ -1,5 +1,6 @@
 import { cacheHitRate } from "./usage";
 import { checkPressure, type CheckPressure, runSpans } from "./check-pressure";
+import { heavyWaitMs, WAIT_CAUSES, WaitCause, type WaitsMs } from "./wait-cause";
 import { costLabel, formatUsd, type PriceTable } from "./prices";
 import { mergeTallies, spanStats, STAGE_ORDER, stageLabel, type StageTally, stageTallies } from "./stage-stats";
 import { type CycleRow, cycleRow, type PrRow, prRows } from "./pr-stats";
@@ -313,12 +314,39 @@ export function cycleLines(rows: readonly CycleRow[]): string[] {
   return rows.map((c) => `${c.ws}${c.items.length ? ` (${c.items.join(", ")})` : ""}: created→first commit ${ago(c.toFirstCommitMs)}, →PR ${ago(c.toPrMs)}, →merge ${ago(c.toMergeMs)}, total ${ago(c.totalMs)}`);
 }
 
+const WAIT_CAUSE_LABEL: Record<WaitCause, string> = {
+  [WaitCause.Heavy]: "heavy slot (heavy-max-parallel)",
+  [WaitCause.HeadOfLine]: "behind a waiting heavy check",
+  [WaitCause.Parallel]: "max-parallel",
+  [WaitCause.Queue]: "queue order",
+  [WaitCause.Load]: "load",
+  [WaitCause.Cpu]: "CPU",
+};
+
+/** The recorded wait by cause, largest first, then the unattributed rest; empty when nothing waited. */
+export function waitCauseText(waitsMs: WaitsMs, unattributedMs: number): string {
+  const causes = WAIT_CAUSES.flatMap((c): [string, number][] => ((waitsMs[c] ?? 0) > 0 ? [[WAIT_CAUSE_LABEL[c], waitsMs[c] ?? 0]] : [])).toSorted((a, b) => b[1] - a[1]);
+  const parts: [string, number][] = unattributedMs > 0 ? [...causes, ["unattributed", unattributedMs]] : causes;
+
+  return parts.map(([label, ms]) => `${label} ${duration(ms)}`).join(", ");
+}
+
 /** Plain-text check queue pressure by hour. */
 export function pressureLines(p: CheckPressure): string[] {
   if (!p.runs) return [];
   const lines = [`queue: ${p.runs} runs, ${p.waited} waited ${duration(p.queuedMs)}, deepest queue ${p.maxDepth}${p.maxParallel !== undefined ? `; cap (max-parallel ${p.maxParallel}) ${duration(p.capMs)}, gate (load/CPU/order) ${duration(p.gateMs)}` : "; set check-queue.max-parallel for the cap/gate split"}`];
 
-  for (const h of p.hours) lines.push(`  ${String(h.hour).padStart(2, "0")}h ${String(h.runs).padStart(4)} runs ${String(h.waited).padStart(4)} waited ${duration(h.queuedMs).padStart(8)} depth ${h.waited ? (h.depthSum / h.waited).toFixed(1) : "0"} (max ${h.maxDepth})${p.maxParallel !== undefined ? ` cap ${duration(h.capMs)} gate ${duration(h.gateMs)}` : ""}`);
+  // a perf.json written before the split has neither field
+  const causes = waitCauseText(p.waitsMs ?? {}, p.unattributedMs ?? 0);
+
+  if (causes) {
+    lines.push(`wait by cause: ${causes}`);
+  }
+
+  for (const h of p.hours) {
+    const heavyHeldMs = heavyWaitMs(h.waitsMs ?? {});
+    lines.push(`  ${String(h.hour).padStart(2, "0")}h ${String(h.runs).padStart(4)} runs ${String(h.waited).padStart(4)} waited ${duration(h.queuedMs).padStart(8)} depth ${h.waited ? (h.depthSum / h.waited).toFixed(1) : "0"} (max ${h.maxDepth})${p.maxParallel !== undefined ? ` cap ${duration(h.capMs)} gate ${duration(h.gateMs)}` : ""}${heavyHeldMs ? ` heavy-held ${duration(heavyHeldMs)}` : ""}`);
+  }
 
   return lines;
 }

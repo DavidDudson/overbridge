@@ -30,7 +30,7 @@ import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaf
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
 import { adminPrompt, isAdmin } from "./admin";
-import { runCheck, timeoutRefusal } from "./check-queue";
+import { agentWaitSeconds, runCheck, timeoutRefusal } from "./check-queue";
 import { graphBuild, readGraphFile, removeGraphFile } from "./graph-build";
 import { isHeavy } from "./heavy";
 import { refusalMessage, scopeRefusal } from "./check-scope";
@@ -1056,7 +1056,8 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     return 0;
   }
 
-  const code = await runCheck(inv, who, settings);
+  // an agent's Bash call ends at a fixed limit: give up in time to say why, rather than die mid-wait
+  const code = await runCheck(inv, who, process.env.CLAUDECODE ? { ...settings, waitSeconds: agentWaitSeconds(settings) } : settings);
 
   // the stamp is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing
   if (stamp !== undefined && shouldRecord(code, stamp, currentStamp())) recordPass(meta, repo, command, stamp, Date.now(), passDir);
