@@ -1,18 +1,19 @@
 ---
 name: scope-item
-description: Check that a work item (GitHub issue or Jira ticket) is one clear goal before any branch is cut, and say PROCEED, SPLIT or CLARIFY. Use before starting work on an item, when the user says "scope this", "is this too big", "should we split this", or when start-item calls it.
+description: Check that a work item (GitHub issue or Jira ticket) is one clear goal before any branch is cut, and say PROCEED, SPLIT or CLARIFY. Use before starting work on an item, when the user says "scope this", "is this too big", "should we split this", or when loop-item calls it.
 ---
 
 # Scope an item
+
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
 
 Decide whether one branch and one PR can finish this item. Read-only: nothing is created, edited or
 transitioned here.
 
 ## Extensions
 
-Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run
-`overbridge ext scope-item <phase>` before you do the step, and follow what it prints as well as this skill. Where
-the two conflict, the extension wins. It prints nothing when there is no extension. Its phases: `verdict`.
+Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run `overbridge skill begin scope-item --phase verdict` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
+the two conflict, the extension wins. Its phases: `verdict`.
 
 ## Arguments
 
@@ -21,14 +22,11 @@ An item id (`123`, `#123`, `ENG-123`). Ask for it if missing.
 ## Read the item
 
 ```sh
-overbridge item view <id>          # {id,title,url}
+overbridge item brief <id>         # title, body, newest comments, lineage, PRs, claim, branch
 ```
 
-The body, acceptance criteria and comments come from the provider's own CLI, because `item view`
-does not carry them yet. Pick by `overbridge config get project-management.name`:
-
-- `github`: `gh issue view <id> --comments`
-- `jira`: `jira issue view <id> --comments 20`
+Skip this when `loop-item` already ran it. A body past 4000 characters has `bodyTruncated`: read the rest with
+`overbridge gh issues <id> --body`. A Jira item has no body or comments in the brief: use `jira issue view <id> --comments 20`.
 
 Read linked or parent items too, when the body names them.
 
@@ -46,7 +44,7 @@ Check each of these against the body, and quote the line that decides it:
 
 ## Verdict
 
-`ext: verdict`: run `overbridge ext scope-item verdict` first (what to record with the verdict, such as an estimate).
+`ext: verdict`: use `ext.verdict` from `skill begin` if present (what to record with the verdict, such as an estimate).
 
 Print exactly one of:
 
@@ -55,6 +53,8 @@ Print exactly one of:
   land first). The first slice is the one to run now.
 - `CLARIFY`: list the questions, each naming the line of the item that is unclear. Do not guess
   answers.
+
+When `SPLIT` or a closed duplicate leaves nothing to run in this workspace (the slices are filed for other workspaces), run `overbridge cleanup mark --reason "split into <ids>" --items <ids>` after filing. A `CLARIFY` stays open: do not mark it.
 
 `SPLIT` and `CLARIFY` are stops. Put them to the user and wait. Never carry on unsplit on their
 behalf.

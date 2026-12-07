@@ -166,3 +166,41 @@ describe("classify: failed reads", () => {
     expect(found.summary).toContain("timeout");
   });
 });
+
+describe("classify: the agent's cleanup mark", () => {
+  const mark = { reason: "scope check said SPLIT; slices filed", items: ["ENG-2", "ENG-3"], at: "2026-12-06T00:00:00.000Z", heads: { app: "abc" } };
+  const marked = (over: Partial<RepoFacts> = {}, extra: Partial<WorkspaceFacts> = {}) => facts({ mark, repos: [detached({ sha: "abc", ...over })], ...extra });
+
+  test("a marked clean workspace is remove, with the reason and filed items", () => {
+    const found = classify(marked());
+    expect([found.verdict, found.reason]).toEqual([CleanupVerdict.Remove, CleanupReason.AgentRecommended]);
+    expect(found.summary).toBe("agent recommends cleanup: scope check said SPLIT; slices filed (filed ENG-2, ENG-3)");
+  });
+
+  test("a marked workspace with unsaved work is review first", () => {
+    for (const unsaved of [{ dirty: true }, { unpushed: true, ahead: 1 }, { stashes: 1 }]) {
+      const found = classify(marked(unsaved));
+      expect([found.verdict, found.reason]).toEqual([CleanupVerdict.Review, CleanupReason.AgentRecommended]);
+    }
+  });
+
+  test("a commit since the mark clears it", () => {
+    expect(verdictOf(marked({ sha: "def", ahead: 1 }))).toEqual([CleanupVerdict.Keep, CleanupReason.InProgress]);
+  });
+
+  test("a PR clears it", () => {
+    expect(verdictOf(marked({ pr: pr(7, PrState.Open) }))).toEqual([CleanupVerdict.Keep, CleanupReason.InProgress]);
+  });
+
+  test("an unreadable HEAD reads as stale", () => {
+    expect(verdictOf(marked({ sha: undefined }))).toEqual([CleanupVerdict.Ask, CleanupReason.NeverStarted]);
+  });
+
+  test("a running session keeps it in review", () => {
+    expect(classify(marked({}, { agentAtRest: false })).verdict).toBe(CleanupVerdict.Review);
+  });
+
+  test("a merged PR keeps its own reason", () => {
+    expect(verdictOf(facts({ mark, repos: [repo({ sha: "abc", pr: pr(7, PrState.Merged) })] }))).toEqual([CleanupVerdict.Remove, CleanupReason.Merged]);
+  });
+});

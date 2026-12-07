@@ -4,7 +4,18 @@ import { readState, withState } from "./state";
 import { OverbridgeError } from "./util";
 import { toggleWatch, unwatch } from "./watch";
 import { loadRootLayers } from "./project-config";
-import { defaultWatchDeps, openPrRow, releaseWatchLock, runWatchTick, takeWatchLock, wakeWatched } from "./watch-run";
+import { readFileSync } from "node:fs";
+import { defaultWatchDeps, openPrRow, releaseWatchLock, runWatchTick, takeWatchLock, wakeWatched, watchStatusPath, type WatchStatus } from "./watch-run";
+
+/** The last tick's gaps, or undefined before one ran. */
+function readWatchStatus(): WatchStatus | undefined {
+  try {
+    // SAFETY: the file is only written by `writeStatus` in watch-run.ts, which writes a WatchStatus; a hand edit shows odd text at worst
+    return JSON.parse(readFileSync(watchStatusPath(), "utf8")) as WatchStatus;
+  } catch {
+    return undefined;
+  }
+}
 
 const USAGE = "usage: overbridge watch [ls|tick|rm <owner/repo#number>|toggle <owner/repo#number>|wake <owner/repo#number>]";
 
@@ -26,11 +37,19 @@ export function watchList(): string {
     const live = state.workspaces[e.ws] ? "live" : "removed";
     const fired = e.firedAt ? `  last: ${e.firedFor ?? "trigger"} at ${e.firedAt}` : "";
     const paused = e.paused ? `  paused ${e.paused}` : "";
+    const failing = e.failure ? `  FAILING since ${e.failedAt ?? "?"}: ${e.failure}` : "";
 
-    return `${key}  ${e.ws} (${live}) ${e.branch}  noticed ${e.noticedAt}${fired}${paused}`;
+    return `${key}  ${e.ws} (${live}) ${e.branch}  noticed ${e.noticedAt}${fired}${paused}${failing}`;
   });
 
-  return rows.length ? rows.join("\n") : "no watched PRs";
+  const gaps = readWatchStatus();
+  const missing = (gaps?.notWatched ?? []).map((n) => `NOT WATCHED  ${n.key}: ${n.reason}`);
+  const stale = gaps?.error ? [`WATCH BLIND  ${gaps.error} (as of ${gaps.at})`] : [];
+
+  const stuck = Object.entries(state.nudges ?? {}).flatMap(([key, n]) => (n.flagged ? [`STUCK  ${key}: the same needs after ${n.count} nudges (since ${n.flagged}); the watch stopped nudging it`] : []));
+  const dupes = (gaps?.duplicates ?? []).map((d) => `DUPLICATE  ${d.ws} repeats ${d.of}`);
+
+  return [...(rows.length ? rows : ["no watched PRs"]), ...stuck, ...dupes, ...stale, ...missing].join("\n");
 }
 
 /** `overbridge watch wake`: the PR must be open on the @prs list, the watch on, and no tick running, so a task is never sent twice. */

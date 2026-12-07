@@ -6,13 +6,15 @@ requires: gh-stack
 
 # Mob Review: staff-engineer review panel
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed by `overbridge native-tools ls`) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
 Spawn every in-scope `persona-*` reviewer in parallel over one diff, then aggregate their findings into a single ranked report. Each persona is a narrow, non-overlapping specialist.
 
 ## Extensions
 
-At each step marked `ext: <phase>`, run `overbridge ext mob-review <phase>` before the step and follow what it prints as well as this skill. Where the two conflict, the extension wins. It prints nothing when there is no extension. Its phases: `panel`.
+At each step marked `ext: <phase>`, run `overbridge skill begin mob-review --phase panel` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where the two conflict, the extension wins. Its phases: `panel`.
 
 
 ## Stages

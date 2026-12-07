@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { summarize, type HistoryRecord } from "../src/history";
 import type { WorkspaceSummary } from "../src/history-report";
-import { ranked, renderPerf } from "../src/perf-run";
+import { checksModeOf, ranked, renderPerf } from "../src/perf-run";
+import { ChecksMode } from "../src/checks";
 import { orchestrationTab } from "../src/orchestration";
 import { PERF_KEY, PERF_TAB } from "../src/sidebar";
 import { emptyTokens } from "../src/usage";
@@ -29,7 +30,7 @@ describe("perf tab", () => {
 
   test("renders a row per workspace, the selection's checks, and fits the frame", () => {
     const rows = renderPerf([ws("alpha", 120_000, [check]), ws("beta", 1000)], 0, 0, 20, 100, "24h").map(strip);
-    expect(rows[0]).toContain("Performance · 24h");
+    expect(rows[0]).toContain("Stats · 24h");
     expect(rows.some((r) => r.includes("alpha") && r.includes("2m00s"))).toBe(true);
     expect(rows.some((r) => r.includes("checks") && r.includes("test 1× 1m30s") && r.includes("(1 failed)"))).toBe(true);
     expect(rows.at(-1)).toContain("2 workspaces");
@@ -68,5 +69,16 @@ describe("perf tab", () => {
     const text = renderPerf(list, 7, 6, 12, 80, "all").map(strip).join("\n");
     expect(text).toContain("w7");
     expect(text).not.toContain("w0");
+  });
+});
+
+describe("checksModeOf", () => {
+  test("the check views show the queue and the recent runs; the history views show neither", () => {
+    expect(checksModeOf("checks")).toBe(ChecksMode.Queue);
+    expect(checksModeOf("check runs")).toBe(ChecksMode.Recent);
+    expect(checksModeOf("bash calls")).toBe(ChecksMode.BashCalls);
+    expect(checksModeOf("repl calls")).toBe(ChecksMode.ReplCalls);
+    expect(checksModeOf("tool calls")).toBe(ChecksMode.ToolCalls);
+    expect(checksModeOf("dashboard")).toBeUndefined();
   });
 });

@@ -6,6 +6,8 @@ requires: gh-stack
 
 # Pick up a PR
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
 Take whatever handle the user has, resolve it to one branch and PR, make the local branch match the
@@ -32,10 +34,13 @@ The repo comes from the URL, or from the user. A bare number, id or branch needs
 tell, ask. Use `-R <owner>/<repo>` on every `gh` call.
 
 ```sh
-gh pr view <n> -R <owner>/<repo> --json number,headRefName,baseRefName,url,title,state
-gh pr list -R <owner>/<repo> --state open --search "<id>" --json number,headRefName,baseRefName,url,title,state
-gh pr list -R <owner>/<repo> --state open --head "<branch>" --json number,headRefName,baseRefName,url,title
+overbridge gh issues <n> --repo <owner>/<repo> --json --fields number,kind,title,state,url,head,base
+overbridge gh prs --repo <owner>/<repo> --search "<id>" --json --fields number,title,state,url,head,base
+overbridge gh prs --repo <owner>/<repo> --head "<branch>" --json --fields number,title,state,url,head,base
 ```
+
+These read through overbridge's shared cache in one GraphQL call and say how old each answer is; several numbers or
+branches go in one command. Add `--fresh` when you are about to act on the answer.
 
 - Exactly one open PR: take it.
 - More than one: list them and ask which.
@@ -61,6 +66,14 @@ If the claim is refused because another workspace holds the branch, look it up i
   `overbridge thaw <workspace> --prompt "/pickup <pr-url> <anything else the user asked>"`.
   Its Claude reads its handoff, then picks the PR up. Tell the user which workspace took it and stop here.
   If `thaw` refuses, report why and stop.
+- Marked `removing` (the refusal also says it is being removed): its claim goes once the removal ends. Run the same
+  `overbridge checkout` again after a minute, up to three times, then report that it is still held and stop.
+- Held by the watch (a `watch-<repo>-<n>` workspace, or one `overbridge watch ls` lists for this PR; `watch` has no
+  tool yet, so run `overbridge watch ls` in Bash): the watch sends
+  it a task when CI fails, a review bot comments or a conflict appears, and reopens its tab to do so, so a missing tab
+  is not a dead end. Ask the user with `AskUserQuestion` whether to leave the PR to the watch, or to take it over:
+  they open the workspace with `overbridge tab <workspace>` (or `W` on its `@prs` row to wake it now), or remove it
+  with `overbridge rm <workspace>` so this checkout can run again. Do not try to wake or remove it yourself.
 - Otherwise: stop and tell the user which workspace holds it.
 A stacked PR pulls its whole stack. Say so, and treat the rest of this skill as running on the layer
 you were asked for.
@@ -70,7 +83,8 @@ you were asked for.
 ```sh
 git fetch origin <branch>
 git status -sb
-git rev-list --left-right --count origin/<branch>...HEAD     # "<behind> <ahead>"
+git rev-list --left-right --count origin/<branch>...HEAD     # "<behind> <ahead>": which way local and remote differ
+overbridge pr status --fresh    # when the branch has a PR: pushed, base.behind/conflicts, checks, threads, next
 ```
 
 - Behind only: fast-forward with `git merge --ff-only origin/<branch>`.
@@ -97,6 +111,8 @@ Where it ran, read each failure's
 log, fix what this branch caused, push, wait again. Never report a build green you did not see green.
 
 ## 7. Report
+
+When the PR turns out to be merged or closed and there is nothing to push, run `overbridge cleanup mark --reason "<PR state>, nothing to do"` first.
 
 One short block: PR title and URL, branch, how it was brought up to date, what was done with feedback,
 and the CI status. List anything that needs the user: a human thread to answer, an approval gate, a

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,6 +8,9 @@ import { isRecord, isString } from "./util";
  * Which worktree tree each `overbridge check` command last passed on, in `<meta>/check-passes.json`. A check that already
  * passed on exactly this content (`worktreeTree`: HEAD plus every change, untracked files included) has nothing new to
  * say, so `overbridge check` answers it from here instead of queueing the run again. `--force` runs it anyway.
+ *
+ * A command with `check-inputs` globs is stamped by the content of just the files they match (`inputsStamp`), so an edit
+ * elsewhere in the tree does not rerun it. The stamp is stored where the tree would be, under an `inputs:` prefix.
  */
 
 export interface Pass {
@@ -31,6 +35,69 @@ export function readPasses(meta: string): PassStore {
     return isRecord(parsed) ? Object.fromEntries(Object.entries(parsed).flatMap(([k, v]): [string, Pass][] => (isPass(v) ? [[k, v]] : []))) : {};
   } catch {
     return {};
+  }
+}
+
+/** What `inputsStamp` reads: the repo's tracked and untracked (not ignored) paths, and one file's bytes (undefined when gone). */
+export interface InputsDeps {
+  list(): string[];
+  read(path: string): Uint8Array | undefined;
+}
+
+/**
+ * The stamp of the files `globs` match: a digest of the globs, then each matching path with its content digest, in path order.
+ * Undefined when nothing matches, since a misspelt glob would otherwise reuse a pass forever. `salt` goes into the digest: the pass store
+ * is shared by every workspace, and a command's effect (an install) lives in its own worktree, so the worktree path is the salt.
+ */
+export function inputsStamp(globs: readonly string[], deps: InputsDeps, salt = ""): string | undefined {
+  // a leading `./` never matches a git path
+  const matchers = globs.map((g) => new Bun.Glob(g.replace(/^(?:\.\/)+/, "")));
+
+  const paths = deps
+    .list()
+    .filter((p) => matchers.some((m) => m.match(p)))
+    .sort();
+
+  const hash = createHash("sha256").update(JSON.stringify([salt, globs]));
+  let found = 0;
+
+  for (const path of paths) {
+    const bytes = deps.read(path);
+
+    if (bytes === undefined) continue;
+
+    found++;
+
+    hash.update(`\0${path}\0`).update(createHash("sha256").update(bytes).digest());
+  }
+
+  return found === 0 ? undefined : `inputs:${hash.digest("hex")}`;
+}
+
+/** The largest `git ls-files` listing read; a bigger one gives no stamp, so no reuse. */
+const LS_FILES_MAX_BYTES = 256 * 1024 * 1024;
+
+/** `inputsStamp` over a real worktree. A failed `git ls-files` gives undefined (no reuse). */
+export function worktreeInputsStamp(dir: string, globs: readonly string[]): string | undefined {
+  try {
+    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: dir, encoding: "utf8", maxBuffer: LS_FILES_MAX_BYTES });
+
+    return inputsStamp(
+      globs,
+      {
+      list: () => [...new Set(out.split("\0").filter(Boolean))],
+      read: (p) => {
+        try {
+          return readFileSync(join(dir, p));
+        } catch {
+          return undefined;
+        }
+      },
+      },
+      dir,
+    );
+  } catch {
+    return undefined;
   }
 }
 

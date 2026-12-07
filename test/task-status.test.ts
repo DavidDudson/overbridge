@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { type AheadDeps, aheadRows } from "../src/ahead";
 import { phase, workspaceClaudeArgs } from "../src/commands";
 import { metaDir } from "../src/paths";
+import { mcpConfig } from "../src/scaffold";
 import { progressOf } from "../src/progress";
 import { CheckResult, readLocalFacts, recordCheckOutcome } from "../src/progress-facts";
 import { colorize } from "../src/term";
@@ -137,8 +138,7 @@ describe("status line", () => {
   test("a card with progress shows the bar, then the stage, each cell in its own colour", () => {
     const progress = progressOf({ local: { checks: { lint: { failAt: 1 } } }, merged: false, busy: false, phase: { phase: "mob-review", at: 0 } });
     const line = sub(e({ state: "busy", task: progress.text, progress }));
-    expect(line).toContain("working");
-    expect(stripAnsi(line)).toContain("■■■■■□│□□□│□□□□│□□□ check fixes");
+    expect(stripAnsi(line)).toContain("■■■■■□│□□□│□□□□│□□□ check:fix check fixes");
     expect(line).toContain(colorize("■", "red"));
   });
   test("the bar replaces the PR chips for one PR; several PRs keep them", () => {
@@ -157,7 +157,7 @@ describe("status line", () => {
 
 describe("session name", () => {
   test("a workspace's Claude is named after the workspace", () => {
-    expect(workspaceClaudeArgs("m4-conditions", "/s.json", ["--continue"])).toEqual(["claude", "--settings", "/s.json", "--name", "m4-conditions", "--continue"]);
+    expect(workspaceClaudeArgs("m4-conditions", "/s.json", ["--continue"])).toEqual(["claude", "--settings", "/s.json", "--mcp-config", mcpConfig(), "--name", "m4-conditions", "--continue"]);
   });
 });
 

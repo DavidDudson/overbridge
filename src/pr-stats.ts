@@ -67,7 +67,7 @@ export function checkReruns(records: readonly HistoryRecord[]): { at: number; re
   const runs = records.filter((r): r is CheckRecord => r.kind === "check").sort((a, b) => a.at - b.at);
 
   for (const r of runs) {
-    // a stop from the @checks tab is neither a rerun nor a pass or failure: what came before still stands
+    // a stop from the @perf check queue view is neither a rerun nor a pass or failure: what came before still stands
     if (r.killed) continue;
     const key = `${r.repo}|${r.command}`;
 

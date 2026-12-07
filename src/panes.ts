@@ -7,7 +7,7 @@ import { focusedDiff, focusedStats, type Noise } from "./focused-diff";
 import * as git from "./git";
 import { metaDir, root, selfCommand, worktreePath, wsDir } from "./paths";
 import { orchestrationTab } from "./orchestration";
-import { addNumstat, DEFAULT_VIEW, headerLine, parseNumstat, type DiffView, type Numstat } from "./diff-view";
+import { addNumstat, DEFAULT_VIEW, headerLine, parseNumstat, readDiffView, type DiffView, type Numstat } from "./diff-view";
 import { loadRepoConfig, type DiffConfig } from "./project-config";
 import { getWorkspace, readState } from "./state";
 import { defaultMux, type Mux, type MuxPane } from "./mux";
@@ -119,9 +119,44 @@ function toggleDiffOverlay(ws: string, panes: MuxPane[], claude: MuxPane | undef
 }
 
 /**
+ * Opens the diff overlay unless a live viewer already follows `diff-focus`; the branch scope reads in `less`, which cannot.
+ */
+export function showDiffViewer(ws: string, deps: PaneDeps = defaultDeps()): string | undefined {
+  const isOpen = deps.mux.listPanes().some((p) => !p.exited && p.tab === ws && p.title === overlayTitle(ws));
+
+  if (isOpen || (readDiffView(metaDir(), ws) ?? DEFAULT_VIEW).scope === "turn") return undefined;
+
+  return openDiffOverlay(ws, deps);
+}
+
+/**
+ * Shows the targeted diff panel (`diff-panel.ts`) where the diff is: a live viewer already polls for it; the column's branch scope
+ * reads in `less`, which cannot, so the column is respawned into `diff-pane`, which runs the viewer while a panel is open and
+ * hands the column back to `less` when it closes. A tab with no diff column gets the overlay.
+ */
+export function showDiffPanel(ws: string, deps: PaneDeps = defaultDeps()): string | undefined {
+  const panes = deps.mux.listPanes();
+
+  if (panes.some((p) => !p.exited && p.tab === ws && p.title === overlayTitle(ws))) return undefined;
+
+  const column = findPane(panes, ws, "diff");
+
+  if (!column) return openDiffOverlay(ws, deps);
+
+  if ((readDiffView(metaDir(), ws) ?? DEFAULT_VIEW).scope === "turn") return undefined;
+
+  return deps.mux.respawnPane(column.id, [...deps.self, "diff-pane", "--ws", ws]) ? undefined : "could not open the panel in the diff column";
+}
+
+/**
  * Focus the Claude pane of `tab`'s tab; false when the tab has none (then focus stays where the multiplexer put it).
  * Takes a `Mux` so `overbridge go` can reach the session from outside it.
  */
+/** Whether `ws` has a tab with its agent pane open; true outside a session, where panes cannot be read. */
+export function hasAgentPane(ws: string, mux: Mux): boolean {
+  return !mux.inSession() || (mux.tabs().includes(ws) && findPane(mux.listPanes(), ws, "claude") !== undefined);
+}
+
 export function focusClaude(tab: string, mux: Mux): boolean {
   const claude = findPane(mux.listPanes(), tab, "claude");
 

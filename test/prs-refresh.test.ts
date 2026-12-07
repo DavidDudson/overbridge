@@ -183,3 +183,39 @@ describe("sized reads", () => {
     expect(rows.at(-1)!.merged).toBe(true);
   });
 });
+
+describe("the list is one batch read the watch can trigger from", () => {
+  test("one search asks for threads, mergeability, merge state and checks of every PR", () => {
+    const cmd = graphqlCommand([]);
+    expect(cmd.filter((a) => a.startsWith("query="))).toHaveLength(1);
+    const q = cmd.find((a) => a.startsWith("query="))!;
+
+    for (const field of ["reviewThreads", "mergeable", "mergeStateStatus", "statusCheckRollup", "headRefName"]) {
+      expect(q).toContain(field);
+    }
+  });
+
+  test("a row carries its open bot threads and head branch, however old the threads are", () => {
+    const thread = (login: string, type: string, isResolved = false) => ({ isResolved, comments: { nodes: [{ author: { login, __typename: type } }] } });
+
+    const out = JSON.stringify({
+      data: {
+        search: {
+          nodes: [
+            {
+              number: 7,
+              url: "https://github.com/o/r/pull/7",
+              title: "Fix",
+              headRefName: "feat/7-x",
+              mergeable: "CONFLICTING",
+              repository: { nameWithOwner: "o/r" },
+              reviewThreads: { nodes: [thread("copilot-pull-request-reviewer", "Bot"), thread("some-scanner", "Bot"), thread("coderabbitai", "Bot", true), thread("alice", "User")] },
+            },
+          ],
+        },
+      },
+    });
+
+    expect(rowsFromGraphql(out)[0]).toMatchObject({ botThreads: 2, humanThreads: 1, branch: "feat/7-x", mergeable: "CONFLICTING" });
+  });
+});

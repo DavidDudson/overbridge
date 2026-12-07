@@ -107,7 +107,7 @@ describe("repo summaries", () => {
   });
   test("renders rows, the groups, the full command, and says so when empty", () => {
     const rows = renderRepos(rankedRepos(summarizeRepos(records)), 0, 0, 20, 120, "7d").map(strip);
-    expect(rows[0]).toContain("Performance by repo · 7d");
+    expect(rows[0]).toContain("Stats by repo · 7d");
     expect(rows.some((r) => r.includes("app") && r.includes("1m40s"))).toBe(true);
     expect(rows.some((r) => r.includes("check 2× 1m30s 90.0%"))).toBe(true);
     expect(rows.some((r) => r.includes("command check: nix develop --command just check") && r.includes("lint: just lint"))).toBe(true);
@@ -146,8 +146,8 @@ describe("windows and the cache", () => {
   test("a perf.json from before the dashboard, commands or stages views is not a cache", () => {
     const file = join(dir, "perf.json");
     const window = { workspaces: [], repos: [] };
-    const fresh = { ...window, dashboard: summarize([]), commands: [], prs: [], cycles: [], pressure: { runs: 0, hours: [] }, stages: [] };
-    const bad = [{ "1h": window }, { "1h": { ...window, dashboard: null, commands: [] } }, { "1h": { ...window, dashboard: summarize([]) } }, { "1h": fresh, "24h": window }, { "1h": { ...fresh, dashboard: Object.fromEntries(Object.entries(fresh.dashboard).filter(([k]) => k !== "blockedMs")) } }, { "1h": { ...fresh, stages: undefined } }];
+    const fresh = { ...window, dashboard: summarize([]), commands: [], prs: [], cycles: [], pressure: { runs: 0, hours: [] }, stages: [], reclaims: [], denials: [], reviews: [] };
+    const bad = [{ "1h": window }, { "1h": { ...window, dashboard: null, commands: [] } }, { "1h": { ...window, dashboard: summarize([]) } }, { "1h": fresh, "24h": window }, { "1h": { ...fresh, dashboard: Object.fromEntries(Object.entries(fresh.dashboard).filter(([k]) => k !== "blockedMs")) } }, { "1h": { ...fresh, stages: undefined } }, { "1h": { ...fresh, reclaims: undefined } }, { "1h": { ...fresh, denials: undefined } }, { "1h": { ...fresh, reviews: undefined } }];
 
     for (const windows of bad) {
       writeFileSync(file, JSON.stringify({ at: 1, windows, idle: [] }));

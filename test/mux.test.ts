@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { layoutSpecs, workspaceTabSpec } from "../src/layout";
-import { defaultMux, type MuxExec, PaneResize, TabFocus, tmuxMux } from "../src/mux";
+import { defaultMux, fitPause, type MuxExec, PaneResize, TabFocus, tmuxMux } from "../src/mux";
 import { SIDEBAR_PERCENT } from "../src/pane-widths";
 import { layoutScript, tmuxConf, tmuxQuote } from "../src/tmux-layout";
 
@@ -92,6 +92,12 @@ describe("tmuxMux argv", () => {
     ]);
   });
 
+  test("a new pane with a size takes that share of the split", () => {
+    const t = mux((cmd) => (cmd[1] === "split-window" ? ok("%9\n") : ok()));
+    t.mux.newPane({ anchor: "%3", direction: "right", size: "75%", title: "w · panel", cwd: "/d", command: ["ob", "panel"], closeOnExit: true });
+    expect(t.calls[0]).toEqual(["tmux", "split-window", "-P", "-F", "#{pane_id}", "-t", "%3", "-h", "-l", "75%", "-c", "/d", "ob panel"]);
+  });
+
   test("focusing a pane selects its window first", () => {
     const t = mux();
     expect(t.mux.focusPane("%4")).toBe(true);
@@ -131,26 +137,106 @@ describe("tmuxMux argv", () => {
     expect(tmuxMux(recorder().exec, { env: {} }).inSession()).toBe(false);
   });
 
-  test("fitWidths sets the sidebar to a quarter and Claude to half the rest, leaving panes already right", () => {
+  describe("fitWidths", () => {
     const row = (...f: (string | number)[]) => f.join("|||");
 
-    const r = recorder((cmd) =>
-      cmd[1] === "list-panes"
-        ? ok([row("%1", "@1", 200, "sidebar", 0, 80), row("%2", "@1", 200, "top", 81, 119), row("%3", "@1", 200, "w · claude", 81, 88), row("%4", "@1", 200, "w · diff", 170, 30)].join("\n"))
-        : ok(),
-    );
+    const noPause = () => {
+      const saved = { ...fitPause };
+      fitPause.sleep = () => {};
 
-    tmuxMux(r.exec, { session: "s" }).fitWidths();
-    expect(r.calls.filter((c) => c[1] === "resize-pane")).toEqual([
-      ["tmux", "resize-pane", "-t", "%1", "-x", "50"],
-      ["tmux", "resize-pane", "-t", "%3", "-x", "74"],
-    ]);
+      return () => Object.assign(fitPause, saved);
+    };
+
+    const fake = (clients: string, panes: () => string) =>
+      recorder((cmd) => (cmd[1] === "list-clients" ? ok(clients) : cmd[1] === "list-panes" ? ok(panes()) : ok()));
+
+    test("sets the sidebar to a quarter and Claude to half the rest, leaving panes already right", () => {
+      const restore = noPause();
+      let widths = [80, 119, 88, 30];
+
+      const r = fake("200", () =>
+        [row("%1", "@1", 200, "sidebar", 0, widths[0]!, 1), row("%2", "@1", 200, "top", 81, widths[1]!, 1), row("%3", "@1", 200, "w · claude", 81, widths[2]!, 1), row("%4", "@1", 200, "w · diff", 170, widths[3]!, 1)].join("\n"),
+      );
+
+      const base = r.exec;
+
+      const exec: MuxExec = (cmd) => {
+        const out = base(cmd);
+
+        if (cmd[1] === "resize-pane") widths = [50, 149, 74, 74];
+
+        return out;
+      };
+
+      tmuxMux(exec, { session: "s" }).fitWidths();
+      restore();
+      expect(r.calls.filter((c) => c[1] === "resize-pane")).toEqual([
+        ["tmux", "resize-pane", "-t", "%1", "-x", "50"],
+        ["tmux", "resize-pane", "-t", "%3", "-x", "74"],
+      ]);
+      // verified once more, found right, and stopped: no churn
+      expect(r.calls.filter((c) => c[1] === "list-panes")).toHaveLength(2);
+    });
+
+    test("does nothing with no client attached, so a detached window's 80 columns never set the layout", () => {
+      const r = fake("", () => row("%1", "@1", 80, "sidebar", 0, 5, 1));
+      tmuxMux(r.exec, { session: "s" }).fitWidths();
+      expect(r.calls.some((c) => c[1] === "resize-pane" || c[1] === "list-panes")).toBe(false);
+    });
+
+    test("waits for the shown window to reach the client's width, then fits it", () => {
+      const restore = noPause();
+      let width = 80;
+      let listed = 0;
+
+      const r = recorder((cmd) => {
+        if (cmd[1] === "list-clients") return ok("200");
+
+        if (cmd[1] === "list-panes") {
+          listed++;
+
+          // the window grows to the client on the third read
+          if (listed === 3) width = 200;
+
+          return ok([row("%1", "@1", width, "sidebar", 0, width === 200 ? 50 : 20, 1), row("%3", "@1", width, "w · claude", 51, width === 200 ? 74 : 29, 1), row("%4", "@1", width, "w · diff", 126, width === 200 ? 74 : 29, 1)].join("\n"));
+        }
+
+        return ok();
+      });
+
+      tmuxMux(r.exec, { session: "s" }).fitWidths();
+      restore();
+      expect(r.calls.filter((c) => c[1] === "resize-pane")).toEqual([]);
+      expect(listed).toBe(3);
+    });
+
+    test("gives up after a bounded number of passes when the window never reaches the client's width", () => {
+      const restore = noPause();
+      const r = fake("200", () => row("%1", "@1", 80, "sidebar", 0, 20, 1));
+      tmuxMux(r.exec, { session: "s" }).fitWidths();
+      restore();
+      expect(r.calls.filter((c) => c[1] === "list-panes")).toHaveLength(fitPause.max);
+      expect(r.calls.some((c) => c[1] === "resize-pane")).toBe(false);
+    });
+
+    test("resizes nothing when list-panes fails", () => {
+      const r = recorder((cmd) => (cmd[1] === "list-clients" ? ok("200") : { ok: false, stdout: "" }));
+      tmuxMux(r.exec, { session: "s" }).fitWidths();
+      expect(r.calls.some((c) => c[1] === "resize-pane")).toBe(false);
+    });
   });
 
-  test("fitWidths resizes nothing when list-panes fails", () => {
-    const r = recorder(() => ({ ok: false, stdout: "" }));
-    tmuxMux(r.exec, { session: "s" }).fitWidths();
-    expect(r.calls.some((c) => c[1] === "resize-pane")).toBe(false);
+  test("windowRows reads the height of the window holding a pane", () => {
+    const r = recorder(() => ok("68\n"));
+    expect(tmuxMux(r.exec, { session: "s" }).windowRows("%2")).toBe(68);
+    expect(r.calls.at(-1)).toEqual(["tmux", "display-message", "-p", "-t", "%2", "#{window_height}"]);
+    expect(tmuxMux(() => ({ ok: false, stdout: "" }), { session: "s" }).windowRows("%2")).toBeUndefined();
+  });
+
+  test("the layout fits widths when a tab is shown, as well as on attach and resize", () => {
+    const conf = tmuxConf(self);
+
+    for (const hook of ["client-attached", "client-resized", "after-select-window", "client-session-changed"]) expect(conf).toContain(`set-hook -g ${hook}`);
   });
 
   test("resizes a pane one row at a time: -D grows a top pane, -U shrinks it", () => {

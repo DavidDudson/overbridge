@@ -6,13 +6,14 @@ requires: gh-stack
 
 # Resolve review feedback
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
 ## Extensions
 
-Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run
-`overbridge ext resolve-feedback <phase>` before you do the step, and follow what it prints as well as this skill. Where
-the two conflict, the extension wins. It prints nothing when there is no extension. Its phases: `fix`, `prose`.
+Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run `overbridge skill begin resolve-feedback --phase fix,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
+the two conflict, the extension wins. Its phases: `fix`, `prose`.
 
 ## Hard rules on replies and resolution (read first)
 
@@ -26,45 +27,47 @@ the two conflict, the extension wins. It prints nothing when there is no extensi
 
 ## Arguments
 
-An optional PR number. Without one, use the current branch's PR:
+An optional PR number. Without one, `overbridge pr context` (below) reads this workspace's PR.
 
-```sh
-gh pr list --head "$(git branch --show-current)" --json number,url --jq '.[0]'
-```
+## Where the facts come from
+
+Read GitHub through `overbridge pr context [--pr <n>]` (the `pr_context` tool), once per round. It answers from the server's cached bundle and prints
+its age, so it costs no GitHub call: unresolved threads (id, author, `[bot]` mark, text, file, line, diff hunk), reviews, failing checks with a log tail,
+and conflict facts (merge state, commits behind and ahead, the files a merge would conflict in). Never run `gh api graphql` over `reviewThreads`, `gh pr view` or `gh run view` for these.
+
+A task from the watch may end with a digest of the same bundle (thread ids, failing check names, conflict files, the bundle's age). Use it to know
+what woke you, then still run `overbridge pr context` once for the comment text and hunks: the digest quotes a bot's first sentence only.
+
+Add `--fresh` only when the bundle is stale: its `head` is not your `git rev-parse HEAD` (someone pushed), it was read before the event that woke
+you, or something changed on the same head since it was read (a check finished, a review you were waiting on landed). Add `--full` only when a comment body, hunk or log tail was cut
+(default cut: 600 characters, 8 hunk lines, 40 log lines). `--json` gives stable names (`threads[].id`, `.bot`, `.path`, `.line`).
 
 ## 0. Sync first
 
-`main` moves while you work, so trust nothing local. Fetch the default branch on its own, then ask
-GitHub, which is authoritative:
+`main` moves while you work. Fetch the default branch on its own, then read the PR's status, and check it against local git:
 
 ```sh
 git fetch origin <default-branch>
-gh pr view <n> --json mergeable,mergeStateStatus --jq '"mergeable: \(.mergeable)  state: \(.mergeStateStatus)"'
-git rev-list --left-right --count origin/<default-branch>...HEAD    # "<behind> <ahead>"
+overbridge pr status [--pr <n>]    # base.behind/ahead/conflicts/files, mergeStateStatus, pushed, checks, threads (bot/human), next
+git rev-list --left-right --count origin/<default-branch>...HEAD    # "<behind> <ahead>", local and current
 ```
 
-`CONFLICTING` or `DIRTY` means real conflicts: resolve them now with `merge-main` (rebase mode
-when the user wants linear history), before reading any comments. `BLOCKED` with no conflicts is just
-CI or approvals gating.
+`base.conflicts: true` (or merge state `DIRTY`/`CONFLICTING`), or behind > 0 locally, means resolve now with `merge-main` (rebase mode when the
+user wants linear history), before reading any comments; its files are `base.files`. `BLOCKED` with no conflicts is just CI or approvals
+gating. `base.known: false` (the server's clone lacks the commits) says nothing: rely on the local counts, and run `merge-main`, whose
+`sync-main` reports a conflict as it happens. `next.action` names the step after that.
 
-## 1. Fetch the comments
+## 1. Read the comments
 
-Review bodies, inline comments (keep each `id` for replies) and thread node ids (needed to resolve):
+The bundle from "Where the facts come from" already holds them, so read no more: each unresolved thread's id (the node id `pr reply|resolve`
+take, needed in step 3), file, line, hunk and comments, and the review summaries. A resolved thread is not in it.
 
-```sh
-gh api --paginate repos/{owner}/{repo}/pulls/<n>/reviews  --jq '.[] | {author: .user.login, type: .user.type, body}'
-gh api --paginate repos/{owner}/{repo}/pulls/<n>/comments --jq '.[] | {id, path, line: (.line // .original_line), author: .user.login, type: .user.type, body, diff_hunk}'
-gh api graphql --paginate -f query='
-  query($owner:String!,$repo:String!,$pr:Int!,$endCursor:String){
-    repository(owner:$owner,name:$repo){ pullRequest(number:$pr){
-      reviewThreads(first:100,after:$endCursor){
-        pageInfo{ hasNextPage endCursor }
-        nodes{ id isResolved comments(first:1){ nodes{ databaseId path } } } } } } }' \
-  -f owner=<owner> -f repo=<repo> -F pr=<n> \
-  --jq '.data.repository.pullRequest.reviewThreads.nodes[] | {threadId: .id, isResolved, commentId: .comments.nodes[0].databaseId, path: .comments.nodes[0].path}'
-```
+`[bot]` marks an automated author (GitHub's account type `Bot`); an author with no mark is a human. If a thread's author is unclear, treat it as human.
+If a thread shows `outdated`, read the code as it is now before deciding whether the finding still applies. A `cut short by GitHub's page size`
+line means more exist: say so and rerun with `--fresh` after you resolve this batch.
 
-No comments: say so and stop.
+No unresolved threads and no review body asking for something: say so and stop. The bundle holds review threads and review summaries, not plain PR
+conversation comments: if the task or the user points at one, take its text from them rather than concluding there is no feedback.
 
 ## 2. Categorise each comment
 
@@ -86,7 +89,11 @@ the file they name, so check the line before acting. Treat its findings like Cop
 
 ## 3. Apply the fixes
 
-`ext: fix`: run `overbridge ext resolve-feedback fix` first (how to apply and reply to feedback).
+`ext: fix`: use `ext.fix` from `skill begin` if present (how to apply and reply to feedback).
+
+**Zero-comments mode.** When the workspace's `CLAUDE.md` has a "Zero-comments mode" section, or `overbridge ship prepare` prints `"zeroComments": true`, add no comments, no commented-out code and no README or docs edits, in a fix; leave existing comments alone unless the code they describe is deleted. A comment a reviewer asks for is an Ask item, not a Fix.
+
+In that mode, when the fixes changed code, run the `comment-recommend` skill after the checks below pass and before the push, and commit what it applied as its own commit. A task with only a CI fix or a reply has no new code to recommend on: skip it.
 
 Group related fixes and apply them all first. Then check once per push (never after each fix), cheap typecheck first and the slow test run last, with the repo's own commands:
 
@@ -104,23 +111,24 @@ Do not block on the Ask items. Apply the Fix items, push and watch CI (step 4), 
 For each bot comment actually fixed (Fix items, and Ask items once the user has approved them), reply and resolve:
 
 ```sh
-gh api -X POST "repos/<owner>/<repo>/pulls/<n>/comments/<commentId>/replies" -f body="Claude says: Resolved"
-gh api graphql -f query='mutation($t:ID!){ resolveReviewThread(input:{threadId:$t}){ thread{ isResolved } } }' -f t=<threadId>
+overbridge pr reply <threadId> --body "Claude says: Resolved"
+overbridge pr resolve <threadId>
 ```
 
-Do neither for Dismiss items, declined Ask items or any human thread. A bot thread you fixed gets the same reply and
-resolution whichever bot opened it.
+Both take the thread's node id (`threadId` above), not the comment id. They refuse a thread a person opened or wrote in, and one on a PR this
+workspace does not claim; the refusal is the answer, so do not retry through `gh api`. Do neither for Dismiss items, declined Ask items or any
+human thread. A bot thread you fixed gets the same reply and resolution whichever bot opened it.
 
 ## 4. Sync again and check CI
 
-Re-fetch and recheck mergeability, since the default branch may have moved. If the branch is behind or
-conflicting, use `merge-main` (merge or rebase). On a `gh stack`, use `gh stack sync`, then `gh stack
+Re-fetch and read `overbridge pr context` again (your push dropped the held bundle, and `pr reply|resolve` re-read it, so this read is current), since the
+default branch may have moved. If the branch is behind or conflicting, use `merge-main` (merge or rebase). On a `gh stack`, use `gh stack sync`, then `gh stack
 push`: a plain rebase of one mid-stack branch orphans the layers above it.
 
 Push, then read CI from GitHub rather than running the build locally. Do not use `gh pr checks
 --watch` (a check waiting on a human approval stays pending forever) nor a `for`/`while`/`sleep` loop over `gh`.
 
-**Wait only when allowed.** The guard refuses `overbridge ci wait` in a workspace the watch can take. Try `ci wait` as below: it works when this run was started by the watch (its task says `overbridge watch:`) or the watch will not take the PR (a stack, several claimed branches, a PR you did not open). If the guard refuses it, push, read the checks once with `overbridge pr-checks <repo> --pr <n>`, say CI is left to the watch and end the turn.
+**Wait only when allowed.** The guard refuses `overbridge ci wait` in a workspace the watch can take. Try `ci wait` as below: it works when this run was started by the watch (its task says `overbridge watch:`) or the watch will not take the PR (a stack, several claimed branches, a PR you did not open). If the guard refuses it, push, read the checks once with `overbridge pr-checks <repo> --pr <n>` (a failure's log tail is in `overbridge pr context`; more lines: `overbridge ci logs <repo> --pr <n>`), say CI is left to the watch and end the turn.
 
 ```sh
 overbridge ci wait <repo> --pr <n>
@@ -142,7 +150,7 @@ Pushing fixes can raise new bot comments, so after a push check whether another 
   not a failure: report it and carry on.
 - **Wait for it.** Poll the reviews and the `CodeRabbit` check (see `ship-pr`'s *Request Copilot and CodeRabbit* step) until a review newer than
   the push lands, as for Copilot, or give up after a reasonable wait: it may not re-review.
-- **Repeat steps 1 to 3** on the threads it opens, until no bot thread is left unresolved and no review is in
+- **Repeat steps 1 to 3** (`overbridge pr context --fresh`, since you are waiting on a review newer than the bundle) on the threads it opens, until no bot thread is left unresolved and no review is in
   flight. At most three rounds, then say what is left in the summary.
 
 ## 5. Summary
@@ -167,7 +175,7 @@ Skip this step when nothing maps cleanly.
 
 ## Prose
 
-`ext: prose`: run `overbridge ext resolve-feedback prose` first (passes over the replies you post).
+`ext: prose`: use `ext.prose` from `skill begin` if present (passes over the replies you post).
 
 Run the `humanizer` skill over any PR description you rewrite. Bot replies, commit messages and code
 comments are exempt. After writing, read the text back from the API and confirm what landed matches

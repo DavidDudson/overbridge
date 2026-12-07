@@ -1,19 +1,27 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { snapshotTurn } from "./turn-snapshot";
+import { closeTurn, snapshotTurn } from "./turn-snapshot";
+import { actionOf, goalOf } from "./status-goal";
 import { type AgentState, agentStatePath, clearTooling, isCheckCommand, markTooling, TOOL_NAME, CONTINUING_END_REASONS, clearSubagent, clearSubagents, markSubagent, readAgentState, recordTurn } from "./agent-state";
 import { AgentKind } from "./agent-kind";
 import { ASK_TOOL_REASON, endedOnQuestion, readTail } from "./ask-rule";
 import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
 import { backgroundShells } from "./bg-tasks";
-import { isJsonObject, numberField, parseJson, stringField } from "./json";
+import { isJsonObject, type JsonObject, numberField, parseJson, stringField } from "./json";
+import { enrichCall } from "./bash-pattern";
+import { failureDenial, recordDenial } from "./denial";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
 import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
-import { notifyRefresh } from "./server-net";
+import { call, notifyRefresh } from "./server-net";
+import { recordOrigin } from "./request-origin";
 import { recordWatchTurn } from "./watch-turn";
-
+import { hookAdvice } from "./read-nudge";
+import { shellView } from "./shell-view";
+import { ghWrites } from "./gh-writes";
+import { recordEdit } from "./edit-patches";
+import { clearSeen, zeroCommentsAdvice } from "./zero-comments-nudge";
 /**
  * Claude Code hook that records what a workspace's agent is doing, for the sidebar glyphs.
  * Registered in every workspace's .claude/settings.json for several events and run on every
@@ -24,6 +32,8 @@ import { recordWatchTurn } from "./watch-turn";
 export const EVENT_STATE = {
   SessionStart: "idle",
   UserPromptSubmit: "busy",
+  // the card shows the call that is running, so a call starting is as busy as one ending
+  PreToolUse: "busy",
   PostToolUse: "busy",
   // a denied or failed tool never reaches PostToolUse; the turn carries on, so a prompt on it is over
   PostToolUseFailure: "busy",
@@ -52,7 +62,17 @@ type HookInput = HookPayload & {
   agent_id?: string;
   prompt?: string;
   tool_use_id?: string;
+  /** `PostToolUseFailure`: why the call failed, and whether the user interrupted it. */
+  error?: string;
+  is_interrupt?: boolean;
+  /** `PostToolUse`: what a Bash command printed (`stdout`), or an edit's result (`filePath`, `structuredPatch`). */
+  tool_response?: { stdout?: string } & JsonObject;
 };
+
+/** Context a `PostToolUse` hook adds after the call: advice, never a block. */
+export interface HookContext {
+  hookSpecificOutput: { hookEventName: "PostToolUse"; additionalContext: string };
+}
 
 /**
  * The state a hook event records, given the session's current state. A session just started or cleared is
@@ -74,6 +94,9 @@ export function nextState(
   }
 
   if (event === "Notification") return current === "empty" || !isBlockingNotification(note) ? undefined : "waiting";
+
+  // a tool starting while another waits on the user must not hide the prompt; its PostToolUse (or the answer) ends the wait
+  if (event === "PreToolUse" && current === "waiting") return undefined;
 
   return EVENT_STATES.get(event);
 }
@@ -153,33 +176,95 @@ interface HookRecord {
   at: number;
   since: number;
   tool?: string;
+  goal?: string;
+  action?: string;
+  actionSince?: number;
   bg?: number[];
   reason?: string;
 }
 
-/** Record `state` for `ws` unless it is the same state written moments ago. */
-export function recordState(metaDir: string, ws: string, state: AgentState, now = Date.now(), bg: number[] = [], endReason?: string, tool?: string) {
+/** What a hook event changes about the card's goal and action: a string sets it, `null` clears it, absent keeps it. */
+export interface Activity {
+  goal?: string | null;
+  action?: string | null;
+}
+
+/** States that keep the goal and the running call across a rewrite; any other state ends them. */
+const KEEPS_ACTIVITY: ReadonlySet<AgentState> = new Set<AgentState>(["busy", "waiting"]);
+
+/** What `event` says about the goal and the running call: a prompt sets the goal it states and clears the call, a tool starting sets the call, one ending clears it. */
+export function activityFor(event: string, input: { prompt?: string | undefined; tool_name?: string | undefined; tool_input?: JsonObject | undefined }): Activity {
+  switch (event) {
+    case "UserPromptSubmit":
+      return { goal: goalOf(input.prompt) ?? null, action: null };
+    case "PreToolUse": {
+      const command = stringField(input.tool_input ?? {}, "command");
+      const skill = stringField(input.tool_input ?? {}, "skill");
+
+      return { action: actionOf(input.tool_name, { command, skill, isCheck: command !== undefined && isCheckCommand(command) }) ?? null };
+    }
+
+    case "PostToolUse":
+    case "PostToolUseFailure":
+      return { action: null };
+    default:
+      return {};
+  }
+}
+
+/** Record `state` for `ws` unless it is the same state, with the same goal and call, written moments ago. */
+export function recordState(metaDir: string, ws: string, state: AgentState, now = Date.now(), bg: number[] = [], endReason?: string, tool?: string, activity: Activity = {}) {
   const file = agentStatePath(metaDir, ws);
   let since = now;
+  let sameState = false;
+  let oldAt = 0;
+  let oldBg = false;
+  let oldGoal: string | undefined;
+  let oldAction: string | undefined;
+  let oldActionSince: number | undefined;
 
   try {
     const old = parseJson(readFileSync(file, "utf8"));
 
-    if (isJsonObject(old) && old.state === state) {
-      const at = numberField(old, "at");
-      since = numberField(old, "since") ?? at ?? now;
+    if (isJsonObject(old)) {
+      oldGoal = stringField(old, "goal");
+      oldAction = stringField(old, "action");
+      oldActionSince = numberField(old, "actionSince");
 
-      if (bg.length === 0 && !(Array.isArray(old.bg) && old.bg.length) && now - (at ?? 0) < REWRITE_MS) return;
+      if (old.state === state) {
+        sameState = true;
+        oldAt = numberField(old, "at") ?? 0;
+        since = numberField(old, "since") ?? oldAt ?? now;
+        oldBg = Array.isArray(old.bg) && old.bg.length > 0;
+      }
     }
   } catch {
     // none yet, or unreadable: write it
   }
+
+  const keeps = KEEPS_ACTIVITY.has(state);
+  const goal = activity.goal === undefined ? (keeps ? oldGoal : undefined) : (activity.goal ?? undefined);
+  const action = activity.action === undefined ? (keeps ? oldAction : undefined) : (activity.action ?? undefined);
+  const actionSince = activity.action === undefined ? (keeps && action ? oldActionSince : undefined) : action ? now : undefined;
+
+  // a call that starts is a new call even when it is the same tool, so it restarts the call timer
+  const newCall = activity.action !== undefined && activity.action !== null;
+
+  if (sameState && bg.length === 0 && !oldBg && !newCall && now - oldAt < REWRITE_MS && goal === oldGoal && action === oldAction) return;
 
   mkdirSync(join(metaDir, "agent"), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   const record: HookRecord = { state, at: now, since };
 
   if (tool) record.tool = tool;
+
+  if (goal) record.goal = goal;
+
+  if (action) {
+    record.action = action;
+
+    if (actionSince !== undefined) record.actionSince = actionSince;
+  }
 
   if (bg.length) record.bg = bg;
 
@@ -228,7 +313,10 @@ export function recordHistory(ws: string, input: HookPayload, store: HistoryStor
   try {
     const record = claudeRecord(input, now);
 
-    if (record) store.append(ws, record);
+    if (record) {
+      enrichCall(record, input);
+      store.append(ws, record);
+    }
   } catch {
     // history is best effort
   }
@@ -263,7 +351,7 @@ export function recordHistory(ws: string, input: HookPayload, store: HistoryStor
 
 /** Entry point for `overbridge hook`: the hook payload is JSON on stdin. Always exits 0. agy reads a JSON answer from every hook, so it always gets one. */
 export async function hookMain(source: AgentKind = AgentKind.Claude): Promise<number> {
-  let reply: HookReply | undefined;
+  let reply: HookReply | HookContext | undefined;
 
   try {
     const raw = parseJson(await Bun.stdin.text());
@@ -284,7 +372,9 @@ export async function hookMain(source: AgentKind = AgentKind.Claude): Promise<nu
  * receipt and history. Returns the answer to print, if any: a Stop it blocks, in `source`'s format. The agy guard
  * calls this for PreToolUse too, since one agy hook entry must give the single decision.
  */
-export async function recordHook(input: HookInput, source: AgentKind): Promise<HookReply | undefined> {
+export async function recordHook(input: HookInput, source: AgentKind): Promise<HookReply | HookContext | undefined> {
+  let advice: HookContext | undefined;
+
   try {
     silenceLegacyWarnings();
     const workspace = envVar("NAME");
@@ -314,6 +404,13 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
     // after the compact restart above: a Stop the hook blocks does not end the turn
     recordHistory(ws, input);
 
+    // a call the classifier, a permission rule or the user refused arrives as a failure
+    if (event === "PostToolUseFailure") {
+      const denial = failureDenial(input);
+
+      if (denial) recordDenial(ws, denial);
+    }
+
     try {
       // the sidebar says `tooling` while a Bash command other than a check runs
       if (event === "PreToolUse") {
@@ -335,8 +432,53 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
     try {
       // where the last-turn diff starts from; every prompt restarts it, since an interrupted turn fires no Stop to tell a new one apart
       if (event === "UserPromptSubmit") snapshotTurn(meta, ws);
+      // where the turn ended, so its panel diffs start to end even after a later turn
+      else if (event === "Stop" && !input.stop_hook_active) closeTurn(meta, ws);
     } catch {
       // best effort: without it the turn view says no turn was recorded
+    }
+
+    try {
+      // what each edit changed, so a diff button can show that edit alone
+      if (event === "PostToolUse" && workspace) recordEdit(meta, ws, input.tool_name, input.tool_use_id, input.tool_input, input.tool_response);
+    } catch {
+      // best effort: the button then falls back to the file in its turn
+    }
+
+    try {
+      // a gh write or a push changes what `overbridge gh` cached: tell the server, which drops it (the cache would age out anyway, this is quicker)
+      const command = event === "PostToolUse" && input.tool_name === "Bash" ? stringField(input.tool_input ?? {}, "command") : undefined;
+      const wrote = command === undefined ? undefined : ghWrites(command);
+
+      if (wrote && workspace) await call("POST", `/gh/invalidate?ws=${encodeURIComponent(workspace)}${wrote.numbers.length ? `&numbers=${wrote.numbers.join(",")}` : ""}`, { timeoutMs: 800 });
+    } catch {
+      // best effort: the entry ages out
+    }
+
+    try {
+      // a Bash command that only read part of a file: point to Read (or `rg -C`), after the call. Claude only: agy has no such channel
+      const command = event === "PostToolUse" && source === AgentKind.Claude && input.tool_name === "Bash" ? stringField(input.tool_input ?? {}, "command") : undefined;
+
+      if (command !== undefined && !isCheckCommand(command)) {
+        const text = hookAdvice(shellView(command), input.tool_response?.stdout ?? "", meta, ws);
+
+        if (text) advice = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } };
+      }
+    } catch {
+      // best effort: no advice
+    }
+
+    try {
+      // zero-comments mode: an edit that adds comments or docs gets advice, once per file per turn. Claude only: agy has no such channel
+      if (event === "UserPromptSubmit" && workspace) clearSeen(meta, ws);
+
+      if (event === "PostToolUse" && workspace && source === AgentKind.Claude) {
+        const text = zeroCommentsAdvice(meta, ws, input.tool_name, input.tool_use_id, input.tool_input, input.tool_response);
+
+        if (text) advice = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: advice ? `${advice.hookSpecificOutput.additionalContext}\n${text}` : text } };
+      }
+    } catch {
+      // best effort: no advice
     }
 
     try {
@@ -344,6 +486,15 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       if (event === "UserPromptSubmit" && workspace) recordWatchTurn(meta, ws, input.prompt);
     } catch {
       // best effort: without it the guard denies `ci wait`
+    }
+
+    try {
+      // where this turn came from, for a request to say whether outside text may have steered it
+      if (workspace && (event === "UserPromptSubmit" || event === "SessionStart" || event === "PostToolUse")) {
+        recordOrigin(meta, ws, event, { prompt: input.prompt, session_id: input.session_id, tool_name: input.tool_name, command: stringField(input.tool_input ?? {}, "command"), source: input.source });
+      }
+    } catch {
+      // best effort: without it a request reads as tainted
     }
 
     try {
@@ -357,12 +508,12 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       // subagent bookkeeping is best effort: it must not cost the state record below
     }
 
-    const state = nextState(event, input.source, event === "Notification" ? readAgentState(ws) : undefined, input.reason, {
+    const state = nextState(event, input.source, event === "Notification" || event === "PreToolUse" ? readAgentState(ws) : undefined, input.reason, {
       type: input.notification_type,
       message: input.message,
     });
 
-    if (state) recordState(meta, ws, state, Date.now(), state === "done" ? backgroundShells() : [], state === "end" ? input.reason : undefined, state === "waiting" ? waitingTool(input) : undefined);
+    if (state) recordState(meta, ws, state, Date.now(), state === "done" ? backgroundShells() : [], state === "end" ? input.reason : undefined, state === "waiting" ? waitingTool(input) : undefined, activityFor(event, input));
 
     // the server decides whether a refresh is due; with none answering the hook refreshes on its own
     if (workspace && cacheStale(meta, workspace) && !(await notifyRefresh(workspace)) && claimRefresh(meta, workspace)) startRefresh(workspace);
@@ -370,5 +521,5 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
     // a status hook must never get in the way of the agent
   }
 
-  return undefined;
+  return advice;
 }

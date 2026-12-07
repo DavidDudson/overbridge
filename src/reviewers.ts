@@ -30,6 +30,8 @@ export interface ReviewerView {
   unresolved?: Partial<Record<"Copilot" | "CodeRabbit", number>>;
   /** Unresolved review threads opened by people, not bots. */
   humanUnresolved?: number;
+  /** Unresolved review threads opened by bots; read from the batch reply, which has every thread's author. */
+  botUnresolved?: number;
   reviewDecision?: Decision;
 }
 
@@ -160,13 +162,25 @@ export function countUnresolved(threads: ThreadNodes): NonNullable<ReviewerView[
 /** Logins of bots that open review threads besides Copilot and CodeRabbit. */
 const OTHER_BOT = /\[bot\]$|-bot$|^github-actions$/i;
 
+/** Whether a thread author is an automated reviewer, by GitHub's account type or by login. */
+const isBotAuthor = (author: { login?: string; __typename?: string } | undefined): boolean => {
+  const login = author?.login ?? "";
+
+  return login !== "" && (author?.__typename === "Bot" || COPILOT.test(login) || CODERABBIT.test(login) || OTHER_BOT.test(login));
+};
+
 /** Unresolved review threads opened by a person: not Copilot, CodeRabbit or another bot, by GitHub's account type or by login. */
 export const countHumanUnresolved = (threads: ThreadNodes): number =>
   threads.filter((t) => {
     const author = t.comments?.nodes?.[0]?.author;
-    const login = author?.login ?? "";
 
-    return !t.isResolved && login !== "" && author?.__typename !== "Bot" && !COPILOT.test(login) && !CODERABBIT.test(login) && !OTHER_BOT.test(login);
+    return !t.isResolved && (author?.login ?? "") !== "" && !isBotAuthor(author);
+  }).length;
+
+/** Unresolved review threads opened by an automated reviewer (Copilot, CodeRabbit or any other bot): the ones the watch sends an agent to resolve. */
+export const countBotUnresolved = (threads: ThreadNodes): number =>
+  threads.filter((t) => {
+    return !t.isResolved && isBotAuthor(t.comments?.nodes?.[0]?.author);
   }).length;
 
 /** Open threads per automated reviewer, and how many people opened. */

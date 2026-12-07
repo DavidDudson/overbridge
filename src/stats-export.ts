@@ -7,6 +7,9 @@ import type { PriceTable } from "./prices";
 import { cycleRow, type PrRow, prRows } from "./pr-stats";
 import { GROUP_OF, Stage, STAGES } from "./progress";
 import { spanStats } from "./stage-stats";
+import { denialRows } from "./denial";
+import { latestPanels, reviewerMetrics } from "./review-metrics";
+import { enrichReview, panelsOf } from "./review-enrich";
 
 /**
  * `overbridge stats export`: the performance history as JSON lines for analysis. The format is documented in
@@ -19,7 +22,8 @@ import { spanStats } from "./stage-stats";
  *   (OpenTelemetry GenAI `invoke_agent`), per tool call (`execute_tool`) and per wait on the user;
  * - a CTRF report (`reportFormat`) per `overbridge check` run;
  * - a mob-review panel (`review`): each reviewer's findings, from `overbridge review aggregate`;
- * - a stage span (`stage`): one stretch of a workspace in one lifecycle stage, with what it cost.
+ * - a stage span (`stage`): one stretch of a workspace in one lifecycle stage, with what it cost;
+ * - a denial case (`denial`): one rule that refused tool calls, across the workspaces it hit.
  */
 
 export const EXPORT_VERSION = 1;
@@ -510,6 +514,93 @@ export function stageExportLines(ws: string, all: readonly HistoryRecord[], now:
   });
 }
 
+export interface DenialLine {
+  denial: {
+    source: string;
+    rule: string;
+    reason: string;
+    count: number;
+    /** How many workspaces it hit, and which. */
+    workspaces: number;
+    workspace_names: string[];
+    tools: string[];
+    command_classes: string[];
+    first_seen: string;
+    last_seen: string;
+  };
+}
+
+/** One export line per denial case (source and rule) in the window, most refused first. */
+export function denialExportLines(workspaces: readonly { ws: string; records: readonly HistoryRecord[] }[], since = 0): DenialLine[] {
+  return denialRows(workspaces, since).map((r) => ({
+    denial: {
+      source: r.source,
+      rule: r.rule,
+      reason: r.reason,
+      count: r.count,
+      workspaces: r.workspaces.length,
+      workspace_names: r.workspaces,
+      tools: r.tools,
+      command_classes: r.commandClasses,
+      first_seen: new Date(r.firstAt).toISOString(),
+      last_seen: new Date(r.lastAt).toISOString(),
+    },
+  }));
+}
+
+export interface ReviewerLine {
+  reviewer: {
+    name: string;
+    runs: number;
+    failed: number;
+    skipped: number;
+    skipped_rate: number;
+    total_ms: number;
+    median_ms?: number;
+    p95_ms?: number;
+    found: number;
+    found_change_requested: number;
+    found_nit: number;
+    found_future: number;
+    kept: number;
+    useful: number;
+    hit_rate: number;
+    fixed_rate?: number;
+    duplicate_rate?: number;
+    useful_per_minute?: number;
+    useful_per_usd?: number;
+    cost_usd?: number;
+    verdict?: string;
+  };
+}
+
+/** One export line per mob-review reviewer (a persona, or `code-review`) over the window's panels, across the exported workspaces. */
+export function reviewerExportLines(workspaces: readonly { ws: string; records: readonly HistoryRecord[] }[], since = 0, prices?: PriceTable): ReviewerLine[] {
+  const panels = latestPanels(workspaces.flatMap(({ ws, records }) => panelsOf(ws, records, prices)), { since });
+
+  return reviewerMetrics(panels).map((m) => {
+    const line: ReviewerLine["reviewer"] = { name: m.name, runs: m.runs, failed: m.failed, skipped: m.skipped, skipped_rate: m.skippedRate, total_ms: m.totalMs, found: m.foundTotal, found_change_requested: m.found.changeRequested, found_nit: m.found.nit, found_future: m.found.future, kept: m.kept, useful: m.useful, hit_rate: m.hitRate };
+
+    if (m.medianMs !== undefined) line.median_ms = m.medianMs;
+
+    if (m.p95Ms !== undefined) line.p95_ms = m.p95Ms;
+
+    if (m.fixedRate !== undefined) line.fixed_rate = m.fixedRate;
+
+    if (m.duplicateRate !== undefined) line.duplicate_rate = m.duplicateRate;
+
+    if (m.usefulPerMin !== undefined) line.useful_per_minute = m.usefulPerMin;
+
+    if (m.usefulPerUsd !== undefined) line.useful_per_usd = m.usefulPerUsd;
+
+    if (m.costUsd !== undefined) line.cost_usd = m.costUsd;
+
+    if (m.verdict) line.verdict = m.verdict;
+
+    return { reviewer: line };
+  });
+}
+
 /** Every line of an export, manifest first. Pure. */
 export function buildExport(input: ExportInput): object[] {
   const { workspaces, now } = input;
@@ -526,9 +617,9 @@ export function buildExport(input: ExportInput): object[] {
   const lines = workspaces.flatMap((w) => [
     ...traceLines(w.ws, w.records, w.links, undefined, { prices: input.prices, idle: w.idle }),
     ...w.records.flatMap((r) => (r.kind === "check" ? [ctrfReport(w.ws, r, now, input.fullCommands, runWait(spans, r, w.ws, input.maxParallel))] : [])),
-    ...w.records.flatMap((r) => (r.kind === "review" ? [reviewLine(w.ws, r)] : [])),
+    ...w.records.flatMap((r) => (r.kind === "review" ? [reviewLine(w.ws, enrichReview(r, w.records, input.prices))] : [])),
     ...stageExportLines(w.ws, w.all ?? w.records, now, input.since, input.prices),
   ]);
 
-  return [manifest, ...lines];
+  return [manifest, ...lines, ...denialExportLines(workspaces, input.since), ...reviewerExportLines(workspaces, input.since, input.prices)];
 }

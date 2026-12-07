@@ -1,15 +1,18 @@
 ---
 name: whip
-description: From the orchestrator (the overbridge root tab), find every workspace that still has work outstanding (a draft PR, a PR conflicting with main, review feedback or red CI, uncommitted changes, commits with no PR, an item not yet shipped) and send its Claude session a tailored "continue" message, skipping workspaces that are done (PR mergeable, meaning `mergeStateStatus` `CLEAN` or `HAS_HOOKS`, and awaiting merge, branch merged, sitting on the default branch with nothing changed) and detached ones with no claim, then print a table of who was sent what and who was skipped and why. Use when the user says "whip", "whip the workspaces", "tell every tab to continue", "nudge everyone", "send continue to all", or invokes /whip. Pass `--dry-run` to print the table without sending. Runs only in the orchestrator, never inside a workspace.
+description: From the orchestrator (the overbridge root tab), find every workspace that still has work outstanding (a draft PR, a PR conflicting with main, review feedback or red CI, uncommitted changes, commits with no PR, an item not yet shipped) and send its Claude session a tailored "continue" message, start a workspace for each open PR that needs the user and that no workspace or watch holds (`overbridge prs triage`), skipping workspaces that are done (PR mergeable, meaning `mergeStateStatus` `CLEAN` or `HAS_HOOKS`, and awaiting merge, branch merged, sitting on the default branch with nothing changed) and detached ones with no claim, then print a table of who was sent what and who was skipped and why. Use when the user says "whip", "whip the workspaces", "tell every tab to continue", "nudge everyone", "send continue to all", or invokes /whip. Pass `--dry-run` to print the table without sending. Runs only in the orchestrator, never inside a workspace.
 requires: gh-stack
 ---
 
 # Whip
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
 Send a plain "continue" to every workspace Claude that still has something to finish. The orchestrator
-only coordinates, so this skill reads git and GitHub, decides, and messages. It changes nothing itself.
+only coordinates, so this skill reads git and GitHub, decides, and messages. The one thing it starts is a
+workspace for an open PR that needs the user and that no workspace holds (step 3b). It changes nothing else.
 
 ## Where it runs
 
@@ -105,7 +108,7 @@ The first match wins, checked in this order:
 | CI worst conclusion is red | PR #n has a red build |
 | worktree dirty | uncommitted changes in `<repo>` |
 | commits ahead of `origin/<default>` or unpushed, and no open PR for the branch | commits on `<branch>` with no PR |
-| claim is an item branch (anything but the default branch) with no open or merged PR and no commits ahead | item not yet shipped on `<branch>` |
+| claim is an item branch (anything but the default branch) with no open or merged PR and no commits ahead | item not yet shipped on `<branch>`: run `/loop-item <id>` (plan approval first, then the work) |
 
 CI still running with nothing else wrong is neither: skip it with reason "CI running". Likewise a PR
 that is pending, not mergeable (no conflict, but `mergeStateStatus` `BLOCKED` or `UNSTABLE` with nothing
@@ -117,6 +120,35 @@ never "mergeable". A PR with
 A workspace whose matched session is `busy` is still sent to: the message queues until its turn ends.
 Note `busy` in the table.
 
+## 3b. Open PRs no workspace holds
+
+The workspaces are not every open PR: a PR whose workspace was removed, or that was opened outside overbridge,
+has no session to message and no watch. Give every open PR of the user's a decision and record it:
+
+```sh
+overbridge prs triage --json    # writes <meta>/pr-triage.json
+```
+
+Each entry has a `decision`:
+
+| decision | what to do |
+| --- | --- |
+| `silenced` | nothing: the user silenced it, and the record says so |
+| `claimed` | nothing here: steps 1 to 3 cover its workspace (`iceboxed` in the reason: say `overbridge thaw <ws>` brings it back) |
+| `watched` | nothing: the watch reopens its workspace when a trigger fires |
+| `waiting` | nothing: CI, a reviewer or the merge queue |
+| `pickup` | start a workspace for it (below) |
+| `unregistered` | report it: its repo needs `overbridge repo add` first |
+
+When the record has an `error`, the @prs list could not be read fresh (`listAt` says when it last was), so a
+`pickup` may be a PR that has since merged or been claimed: start none, and list them with the error under the
+table. Otherwise, for each `pickup` entry, unless `--dry-run`, start a workspace as the orchestrator brief says for a PR with
+no workspace: find its head branch with `gh pr view <url> --json headRefName -q .headRefName`, its item with
+`overbridge item from-branch <branch>` (`null` when it names none), then
+`overbridge start <repo> <id> --prompt '/pickup <url>'` (with no item, `--task pr-<number>` instead of the id).
+`<repo>` is the entry's `registeredRepo`. If `start` refuses because another workspace holds the branch, message that
+workspace's session as in step 4 instead.
+
 ## 4. Send
 
 With `--dry-run`, go to step 5. Otherwise one `SendMessage` per outstanding workspace, to the matched
@@ -127,8 +159,8 @@ Continue. Outstanding in <ws>:
 - <one line per finding from step 3, with the PR title and number, the branch, the repo>
 
 Carry on from your handoff if you have one (`read-handoff` after a clear), otherwise from where you are.
-Don't stop to confirm reversible steps. Stop and say so only when something needs the user: a human review
-thread to answer, a decision the handoff left open, or a failure that is not from this branch.
+Don't stop to confirm reversible steps. Stop and say so only when something needs the user: plan approval
+(`loop-item` always asks), a human review thread to answer, a decision the handoff left open, or a failure that is not from this branch.
 ```
 
 Keep it to that. Never tell a session to undraft, mark ready, merge, publish, release, force-push or
@@ -138,7 +170,8 @@ user, not the whip. Don't restate the handoff or guess at the fix.
 
 ## 5. Report
 
-Print one table, every workspace in `overbridge status --all` order:
+Print one table, every workspace in `overbridge status --all` order, then one row per `pickup` and
+`unregistered` triage entry (ws is the workspace started, or `–`; sent is `started`, `refused` or `dry-run`):
 
 ```
 | ws | session (`agy` for an agy workspace) | sent | reason |
@@ -154,7 +187,7 @@ sessions (which one was used), a `mergeable` of `UNKNOWN`, a repo whose `gh` cal
 
 ## Rules
 
-- Read-only. No `overbridge checkout`, `overbridge pr`, `gh pr edit`, `gh pr ready`, `gh pr merge`, and no
+- Read-only apart from `overbridge start` for a `pickup` PR. No `overbridge checkout`, `overbridge pr`, `gh pr edit`, `gh pr ready`, `gh pr merge`, and no
   git write. If a step seems to need one, it belongs to the workspace session, so put it in the message as
   a finding, not as an instruction.
 - One `gh pr list` per repo, not per workspace. Ten workspaces on one repo is one call.

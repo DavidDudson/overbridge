@@ -208,6 +208,18 @@ export function commandGroup(command: string): string {
   return commandLabel(words.join(" ")) || command.trim().split(/\s+/)[0] || "?";
 }
 
+/** What an interpreter script does: the interpreter, its size, the modules it imports and rough counts of file reads and writes. Never its text. */
+export interface ScriptProfile {
+  interp: string;
+  /** Script size in characters; 0 when it is a file the command only names. */
+  bytes: number;
+  imports: string[];
+  reads: number;
+  writes: number;
+  /** Whether it reads or writes JSON. */
+  json?: true;
+}
+
 export interface ClaudeRecord {
   kind: "claude";
   /** Epoch ms. */
@@ -221,6 +233,19 @@ export interface ClaudeRecord {
   cls?: CommandClass;
   /** What the call ran, for display: `bashLabel` of a Bash command (a program and at most a subcommand), the name of a Skill. */
   label?: string;
+  /** A Bash call's normalised pattern (`bashPattern`): programs, subcommands and flag names, every other word collapsed to a placeholder. On `PreToolUse`. */
+  pattern?: string;
+  /** How many commands a Bash call chains, and how many of the joins are pipes. On `PreToolUse`. */
+  segs?: number;
+  pipes?: number;
+  /** What an interpreter script does (`scriptProfile`), never its text. On `PreToolUse`. */
+  script?: ScriptProfile;
+  /** What a tool call returned, in characters: stdout (or all text), stderr, and the lines of stdout. On `PostToolUse`. */
+  out?: number;
+  err?: number;
+  lines?: number;
+  /** Why a call failed, as a fixed class (`failureClass`), never the message. On `PostToolUseFailure`. */
+  fail?: string;
   /** Claude's session id, on `SessionStart`, `UserPromptSubmit` and `Stop`: what ties a turn to its transcript and its export. */
   session?: string;
   /** A `Notification`'s type (`permission_prompt`, `elicitation_dialog`, `idle_prompt`): what it waits on. */
@@ -276,8 +301,21 @@ export interface CheckRecord {
   /** Time the command ran. */
   runMs: number;
   exit: number;
-  /** Someone stopped the run (the @checks tab, Ctrl-C): not a failure of the command. */
+  /** Someone stopped the run (the @perf check queue view, Ctrl-C): not a failure of the command. */
   killed?: true;
+  /** Nx task cache results of the run, read from its output as it streamed (`nx-output.ts`). Only on an Nx task run whose output was not a terminal. */
+  nx?: {
+    /** Tasks restored from the cache. */
+    hit: number;
+    /** Tasks that ran. */
+    miss: number;
+    /** Cache hits whose outputs were already in place. */
+    replay: number;
+    /** Ms before the first task header: Nx's start-up. */
+    startupMs?: number;
+    /** Whether the Nx daemon was on, when the environment said. */
+    daemon?: boolean;
+  };
 }
 
 /** Findings by severity. */
@@ -287,6 +325,38 @@ export interface SeverityCounts {
   future: number;
 }
 
+/** What started a mob-review panel. */
+export const REVIEW_TRIGGERS = ["ship-pr", "review-pr", "manual"] as const;
+
+export type ReviewTrigger = (typeof REVIEW_TRIGGERS)[number];
+
+/** How a panel or one of its reviewers ended. `skipped`: its guard or its own `inScope:false` left it out; `mark-reused`: the tree was already marked reviewed, so no panel ran. */
+export const REVIEW_STATUSES = ["ok", "failed", "timed-out", "skipped", "mark-reused"] as const;
+
+export type ReviewRunStatus = (typeof REVIEW_STATUSES)[number];
+
+/**
+ * What became of a finding. `open` is what the aggregate kept; `duplicate`, `copilot-duplicate` and `style-dropped` are the aggregate's own
+ * drops; `fixed` and `skipped` are what the apply step did with it; `confirmed` and `contradicted` are what CI or a human review later said.
+ */
+export const FINDING_OUTCOMES = ["open", "fixed", "skipped", "duplicate", "copilot-duplicate", "style-dropped", "confirmed", "contradicted"] as const;
+
+export type FindingOutcome = (typeof FINDING_OUTCOMES)[number];
+
+/** One finding as history keeps it: where it is and the one-line summary already in the report, never the diff, the detail or the fix. */
+export interface FindingRecord {
+  /** Stable for this reviewer, file, line and severity: what a later outcome names. */
+  id: string;
+  /** A `Severity` of `src/review-aggregate.ts`. */
+  severity: string;
+  category: string;
+  file: string;
+  line: number;
+  /** The report's summary line, redacted and cut (`redactSummary`). */
+  summary: string;
+  outcome: FindingOutcome;
+}
+
 /** What one reviewer of a mob-review panel reported (`found`) and what survived the aggregate's filters (`kept`). */
 export interface ReviewerTally {
   /** The persona's name without `persona-`; `code-review` for the built-in review. */
@@ -294,6 +364,21 @@ export interface ReviewerTally {
   inScope: boolean;
   found: SeverityCounts;
   kept: SeverityCounts;
+  /** Absent on records from before it was kept: the reviewer returned a result. */
+  status?: ReviewRunStatus;
+  /** Epoch ms the panel started and the reviewer's result was written; `ms` is the difference, so it includes any wait in the agent gate. */
+  startedAt?: number;
+  endedAt?: number;
+  ms?: number;
+  /** Time spent waiting before it ran, when known. */
+  queueMs?: number;
+  /** The reviewer's effort, for `code-review`. */
+  effort?: string;
+  model?: string;
+  tokens?: number;
+  /** Dollars, when the model's price is known. */
+  costUsd?: number;
+  findings?: FindingRecord[];
 }
 
 /** One mob-review panel, written by `overbridge review aggregate`: who ran, what each found, who was skipped. */
@@ -312,6 +397,36 @@ export interface ReviewRecord {
   own: boolean;
   reviewers: ReviewerTally[];
   skipped: string[];
+  /** One id per `review plan`: the panel's runs and a later outcome share it. */
+  run?: string;
+  base?: string;
+  trigger?: ReviewTrigger;
+  /** Epoch ms of the plan, and the whole panel's wall time to the aggregate. */
+  startedAt?: number;
+  wallMs?: number;
+  status?: ReviewRunStatus;
+  /** Why each persona the plan left out was left out. */
+  skippedWhy?: { name: string; reason: string }[];
+  /** Whether Claude's built-in `/code-review` was part of the panel. */
+  codeReview?: boolean;
+  /** How the panel was chosen: `review.personas` or the guards. */
+  panel?: string;
+  /** What the panel's subagents cost, where their usage was read and priced. */
+  costUsd?: number;
+  /** Fields filled in at read time from the workspace's other records (`enrichReview`), not written by the aggregate. */
+  derived?: true;
+}
+
+/**
+ * What became of findings after the panel (`overbridge review outcome`): the apply step fixed or skipped them, or CI or a human review
+ * later confirmed or contradicted them. Names them by `FindingRecord.id` within a run; the newest record for an id wins.
+ */
+export interface ReviewOutcomeRecord {
+  kind: "review-outcome";
+  at: number;
+  /** The panel's `ReviewRecord.run`. */
+  run: string;
+  outcomes: { id: string; outcome: FindingOutcome }[];
 }
 
 /**
@@ -330,7 +445,101 @@ export interface StageRecord {
   from?: string;
 }
 
-export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | StageRecord;
+/**
+ * The reclaimer (`src/reclaim-run.ts`) force-stopped this workspace's build/test processes because it alone held most of the machine's
+ * CPU or memory. Written to the workspace's own history, so the @perf dashboard can show it.
+ */
+export interface ReclaimRecord {
+  kind: "reclaim";
+  /** Epoch ms when the processes were stopped. */
+  at: number;
+  reason: "cpu" | "memory";
+  /** The workspace's share of the machine's CPU and memory (percent) when it was stopped. */
+  cpuPercent: number;
+  memPercent: number;
+  /** Processes stopped. */
+  procs: number;
+  /** The shortened command lines of the trees' top processes (for a machine-loop `action`, the program acted on, whatever the action). */
+  killed: string[];
+  /** Whether the agent was told. */
+  told: boolean;
+  /**
+   * What the machine-level loop did (`src/pressure-run.ts`); unset is a per-workspace kill. `deprioritise` reniced a build tree,
+   * `sleep` stopped it with SIGSTOP, `resume` continued it, `kill` ended it.
+   */
+  action?: "kill" | "sleep" | "resume" | "deprioritise" | "pause" | "unpause" | "remove";
+  /** The full command line of the tree acted on. */
+  command?: string;
+  /** For `resume`: how long it was stopped, in ms. */
+  sleptMs?: number;
+}
+
+/** Who refused a tool call. */
+export const DENIAL_SOURCES = ["guard", "classifier", "permission", "user"] as const;
+
+export type DenialSource = (typeof DENIAL_SOURCES)[number];
+
+/**
+ * A tool call was refused (`src/denial.ts`): by overbridge's guard (written by the guard), or by Claude's permission
+ * classifier, a permission rule or the user (read from the `PostToolUseFailure` hook). Never the prompt or the command's text: only a
+ * rule id, the guard's own reason with its paths and numbers collapsed, and the command class.
+ */
+export interface DenialRecord {
+  kind: "denial";
+  /** Epoch ms of the refusal. */
+  at: number;
+  source: DenialSource;
+  /** Claude's tool name. */
+  tool: string;
+  /** A stable id for the case: `<source>:<slug>`. */
+  rule: string;
+  /** The normalised reason: paths, hashes and numbers collapsed. Fixed wording for every source but the guard. */
+  reason: string;
+  /** For a Bash call, its class. */
+  cls?: CommandClass;
+}
+
+/** The audited privileged commands an agent may run (`overbridge repo unlock`, `pr reply|resolve`, `scratch-tree`). */
+export const AuditAction = { RepoUnlock: "repo-unlock", PrReply: "pr-reply", PrResolve: "pr-resolve", ScratchTree: "scratch-tree", ScratchRemove: "scratch-remove" } as const;
+
+export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction];
+
+/**
+ * One run of an audited command, allowed or refused. Never holds a reply's text, only what it acted on.
+ */
+export interface AuditRecord {
+  kind: "audit";
+  at: number;
+  action: AuditAction;
+  /** What it acted on: a lock file, a thread id with its PR, a worktree. */
+  target: string;
+  /** Whether it did what was asked. */
+  ok: boolean;
+  /** Why it refused or failed, or a note on what it did. */
+  detail?: string;
+}
+
+/**
+ * A request an agent made (`src/request-run.ts`): who decided it and how it ended. It names the program only, never the arguments or
+ * the agent's reason, like the Claude records that keep a tool name and no command text.
+ */
+export interface RequestHistoryRecord {
+  kind: "request";
+  /** Epoch ms of the event. */
+  at: number;
+  event: "approved" | "denied" | "ran" | "refused";
+  /** The program of the argv. */
+  program: string;
+  /** How it was approved: once by the user, for the workspace, or by the root config's allow list. */
+  decision?: "once" | "workspace" | "allowed";
+  /** Whether the turn had outside text in it. */
+  tainted: boolean;
+  /** For `ran`: the exit code (null when it was killed) and how long it took. */
+  exit?: number | null;
+  ms?: number;
+}
+
+export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | ReviewOutcomeRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord | RequestHistoryRecord;
 
 export interface HistoryStore {
   append(ws: string, record: HistoryRecord): void;
@@ -347,7 +556,7 @@ const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
 const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "stage");
+  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request");
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -422,6 +631,11 @@ export interface HookPayload {
   agent_type?: string;
   /** `SubagentStop`: the subagent's own transcript, when Claude gives it. */
   agent_transcript_path?: string;
+  /** `PostToolUse`: what the tool returned. A Bash call's holds `stdout` and `stderr`. */
+  tool_response?: JsonValue;
+  /** `PostToolUseFailure`: Claude's failure text. History keeps only its class. */
+  error?: string;
+  is_interrupt?: boolean;
 }
 
 /** The record for a Claude hook payload, or undefined for an event that is not recorded. */
@@ -1005,7 +1219,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
       continue;
     }
 
-    if (r.kind === "review" || r.kind === "stage") {
+    if (r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request") {
       continue;
     }
 

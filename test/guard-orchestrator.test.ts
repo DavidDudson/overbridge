@@ -30,6 +30,13 @@ describe("orchestrator: file and other tools", () => {
     expect(checkOrchestrator(tool("mcp__atlassian__transitionJiraIssue"))).toBeDefined();
   });
 
+  test("overbridge's own tools: the orchestrator's rows only", () => {
+    for (const t of ["status", "start", "send", "rm", "tab", "prs_triage", "cleanup"]) expect(checkOrchestrator(tool("mcp__overbridge__" + t))).toBeUndefined();
+
+    for (const t of ["phase", "checkout", "pr_record", "item_create", "review_plan", "nonsense"]) expect(checkOrchestrator(tool("mcp__overbridge__" + t))).toBeDefined();
+    expect(checkOrchestrator(tool("mcp__other__status"))).toBeDefined();
+  });
+
   test("fails closed on a tool it does not know", () => {
     expect(checkOrchestrator(tool("SomeNewTool"))).toBeDefined();
     expect(checkOrchestrator({ cwd: "/w" })).toBeDefined();
@@ -146,6 +153,8 @@ describe("orchestrator: bash", () => {
     "overbridge pr app",
     "overbridge worklist refresh",
     "overbridge worklist",
+    "overbridge prs act merge u/r#3",
+    "overbridge prs refresh",
     "overbridge history --json > out.json",
     "overbridge item create --title x",
     "overbridge item edit 3",
@@ -205,7 +214,10 @@ describe("orchestrator: bash", () => {
     "overbridge status --all",
     "overbridge ahead --json",
     "overbridge whoami",
+    "overbridge ps --json",
+    "overbridge worktree ls",
     "overbridge worklist show",
+    "overbridge prs triage --json",
     "overbridge repo ls",
     "overbridge item view 90",
     "overbridge config get commands.test",

@@ -2,25 +2,43 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { go, pickGo } from "../src/go";
-import { focusClaude } from "../src/panes";
-import { withState } from "../src/state";
+import { go, pickGo, tablessHint } from "../src/go";
+import { focusClaude, hasAgentPane } from "../src/panes";
+import { holderNote, type State, withState } from "../src/state";
 import { tmuxMux } from "../src/mux";
 import type { RunResult } from "../src/util";
 
 const ok = (stdout = ""): RunResult => ({ ok: true, code: 0, stdout, stderr: "" });
 const failed = (stderr = ""): RunResult => ({ ok: false, code: 1, stdout: "", stderr });
 
+describe("a workspace with no tab", () => {
+  const created = "2026-12-01T00:00:00.000Z";
+  const removing = { since: created, pid: process.pid };
+
+  test("go names why a workspace state holds has no tab, and what opens it", () => {
+    expect(tablessHint("w", { w: { created, repos: {} } })).toBe(": w has no tab; `overbridge tab w` opens it");
+    expect(tablessHint("w", { w: { created, repos: {}, iceboxed: { since: created } } })).toContain("overbridge thaw w");
+    expect(tablessHint("w", { w: { created, repos: {}, removing } })).toBe(": w is being removed");
+    expect(tablessHint("w", {})).toBe("");
+  });
+
+  test("a claim refusal says when the holder is being removed", () => {
+    const s: State = { version: 1, workspaces: { w: { created, repos: {}, removing }, v: { created, repos: {} } } };
+    expect(holderNote(s, "w")).toContain("w is being removed");
+    expect(holderNote(s, "v")).toBe("");
+  });
+});
+
 describe("pickGo", () => {
   const tabs = ["@root", "a", "b"];
-  test("a number picks by the sidebar's 1-based order", () => {
-    expect(pickGo(tabs, "a", "1")).toEqual({ tab: "@root" });
-    expect(pickGo(tabs, "a", "3")).toEqual({ tab: "b" });
+  test("a number picks a workspace by the sidebar's 1-based order; orchestration tabs have no number", () => {
+    expect(pickGo(tabs, "a", "1", 1)).toEqual({ tab: "a" });
+    expect(pickGo(tabs, "a", "2", 1)).toEqual({ tab: "b" });
   });
-  test("a number past the end, or zero, names the count", () => {
-    expect(pickGo(tabs, "a", "4")).toEqual({ error: "no tab 4: 3 tabs" });
-    expect(pickGo(tabs, "a", "0")).toEqual({ error: "no tab 0: 3 tabs" });
-    expect(pickGo(["a"], "a", "2")).toEqual({ error: "no tab 2: 1 tab" });
+  test("a number past the end, or zero, names the workspace count", () => {
+    expect(pickGo(tabs, "a", "3", 1)).toEqual({ error: "no workspace 3: 2 workspaces" });
+    expect(pickGo(tabs, "a", "0", 1)).toEqual({ error: "no workspace 0: 2 workspaces" });
+    expect(pickGo(["a"], "a", "2")).toEqual({ error: "no workspace 2: 1 workspace" });
   });
   test("a name picks that tab; root reaches @root", () => {
     expect(pickGo(tabs, "a", "b")).toEqual({ tab: "b" });
@@ -84,6 +102,15 @@ const fakeTmux = (tabs: string[], current: string | undefined, panes: { id: stri
 
 const claudePane = (tab: string, id: number) => ({ id: `%${id}`, tab, title: `${tab} · claude` });
 
+describe("hasAgentPane", () => {
+  test("needs the tab and its claude pane in a session; outside one it cannot tell, so it says yes", () => {
+    expect(hasAgentPane("a", fakeTmux(["a"], "a", [claudePane("a", 4)]).mux)).toBe(true);
+    expect(hasAgentPane("a", fakeTmux(["a"], "a", [{ id: "%5", tab: "a", title: "a · terminal" }]).mux)).toBe(false);
+    expect(hasAgentPane("a", fakeTmux(["b"], "b", [claudePane("a", 4)]).mux)).toBe(false);
+    expect(hasAgentPane("a", tmuxMux(() => ok(), { session: "s", env: {} }))).toBe(true);
+  });
+});
+
 describe("focusClaude", () => {
   test("focuses the tab's claude pane", () => {
     const z = fakeTmux([], undefined, [claudePane("a", 4), claudePane("b", 7)]);
@@ -116,31 +143,28 @@ describe("go", () => {
   });
 
   test("switches tab and lands on its claude pane", () => {
-    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "b", "a"], "a", [claudePane("b", 9)]);
-    expect(go("9", z.mux)).toBe("→ b");
-    expect(z.actions()).toEqual(["list-windows", "display-message", "list-windows", "select-window @8", "list-panes", "select-window %9", "select-pane %9"]);
+    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "b", "a"], "a", [claudePane("b", 9)]);
+    expect(go("1", z.mux)).toBe("→ b");
+    expect(z.actions()).toEqual(["list-windows", "display-message", "list-windows", "select-window @6", "list-panes", "select-window %9", "select-pane %9"]);
   });
-  test("numbers follow the sidebar: orchestration tabs first, then workspaces in tab order", () => {
-    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "b", "a"], "a");
-    expect(go("1", z.mux)).toBe("→ @root");
-    expect(go("2", z.mux)).toBe("→ @work");
-    expect(go("5", z.mux)).toBe("→ @perf");
+  test("numbers count the workspaces in tab order; orchestration tabs go by name", () => {
+    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "b", "a"], "a");
+    expect(go("1", z.mux)).toBe("→ b");
+    expect(go("2", z.mux)).toBe("→ a");
+    expect(go("root", z.mux)).toBe("→ @root");
     expect(go("perf", z.mux)).toBe("→ @perf");
-    expect(go("6", z.mux)).toBe("→ @checks");
-    expect(go("7", z.mux)).toBe("→ @frozen");
-    expect(go("8", z.mux)).toBe("→ @explore");
-    expect(go("10", z.mux)).toBe("→ a");
+    expect(go("explore", z.mux)).toBe("→ @explore");
     expect(go("next", z.mux)).toBe("→ @root");
     expect(go("prev", z.mux)).toBe("→ b");
   });
   test("the switch stands when the tab has no claude pane", () => {
-    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "a", "b"], "a");
+    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "a", "b"], "a");
     expect(go("b", z.mux)).toBe("→ b");
-    expect(z.actions()).toEqual(["list-windows", "display-message", "list-windows", "select-window @9", "list-panes"]);
+    expect(z.actions()).toEqual(["list-windows", "display-message", "list-windows", "select-window @7", "list-panes"]);
   });
   test("a bad target or a failed switch is an error", () => {
-    expect(() => go("11", fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "a", "b"], "a").mux)).toThrow("no tab 11: 10 tabs");
-    expect(() => go("next", fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "a", "b"], undefined).mux)).toThrow("not on a tab");
-    expect(() => go("b", fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@checks", "@frozen", "@explore", "a", "b"], "a", [], false).mux)).toThrow("could not switch to b: no such tab");
+    expect(() => go("11", fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "a", "b"], "a").mux)).toThrow("no workspace 11: 2 workspaces");
+    expect(() => go("next", fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "a", "b"], undefined).mux)).toThrow("not on a tab");
+    expect(() => go("b", fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "a", "b"], "a", [], false).mux)).toThrow("could not switch to b: no such tab");
   });
 });

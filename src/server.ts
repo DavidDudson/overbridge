@@ -18,6 +18,8 @@ import { readState } from "./state";
 import { claimSweep } from "./sweep-trigger";
 import { PRIORITY_PASS_MS, startPriorityPass } from "./cpu-priority-run";
 import { REAP_PASS_MS, startReapPass } from "./reap";
+import { RECLAIM_PASS_MS, startReclaimPass } from "./reclaim-run";
+import { resumeAll } from "./pressure-state";
 import { startUsagePass } from "./usage-sample";
 import { USAGE_PASS_MS } from "./usage-file";
 import { type PrefetchedPrs, type PrView, readTopCache, type TopCache } from "./top";
@@ -26,7 +28,15 @@ import { recordGreens } from "./pr-green";
 import { createWorklistRefresher } from "./server-worklist";
 import { finishWorklist } from "./worklist-data";
 import type { PrListCache, PrListKind } from "./prlist-data";
-import { cachedClaimedPrs, prefetchFor } from "./server-prs";
+import { cachedClaimedPrs, prefetchFor, slugsOfWorkspace } from "./server-prs";
+import { GhBulk, type GhBulkPolicy } from "./gh-bulk";
+import { type GhReply, type GhRequest, requestProblem, runGhRequest } from "./gh-bulk-api";
+import { defaultGhBulkConfig, loadRootLayers } from "./project-config";
+import { ghRun } from "./pr-batch";
+import { fetchLogs, type LogsReply, type LogsRequest, parseLogsRequest } from "./ci-logs";
+import { serverLogsDeps } from "./ci-logs-run";
+import { type ContextReply, PrContextStore } from "./pr-context-store";
+import { contextDeps } from "./pr-context-run";
 import { log } from "./util";
 import { overbridgeBuildTime, overbridgeVersion, parseBuildTime, shouldReplace } from "./version";
 
@@ -63,6 +73,13 @@ export interface BatchedPrView {
   error?: string;
 }
 
+/** What a write touched: a repo, or every repo of a workspace, and the items it named. */
+export interface GhInvalidation {
+  repo?: string;
+  ws?: string;
+  numbers?: number[];
+}
+
 export interface HandlerDeps {
   refreshTop: (ws: string, o?: { force?: boolean }) => Promise<TopCache>;
   /** Build every perf view and write `perf.json`; resolves with when it was built (a cached value cannot be undefined). */
@@ -81,6 +98,16 @@ export interface HandlerDeps {
   /** What the PR batcher has done, for `/status`. */
   prBatch?: () => object;
   prBusy?: () => boolean;
+  /** `overbridge gh`: one bulk read against the shared item cache. Absent: `POST /gh/read` answers 404. */
+  ghRead?: (req: GhRequest) => Promise<GhReply>;
+  /** A write the server knows of (a push, a PR edit): drop what it may have changed. Resolves how many entries it touched. */
+  ghInvalidate?: (o: GhInvalidation) => number;
+  ghStats?: () => object;
+  /** `overbridge pr context`: one PR's context bundle, kept in `<meta>/pr-context`; `fresh` reads it again. Absent: `GET /pr-context` answers 404. */
+  prContext?: (repo: string, pr: number, fresh: boolean) => Promise<ContextReply>;
+  prContextStats?: () => object;
+  /** `overbridge ci logs`: one failed job's or run's trimmed log, cached and behind the rate-limit gate. Absent: `POST /ci/logs` answers 404. */
+  ciLogs?: (req: LogsRequest) => Promise<LogsReply>;
   worklistBusy?: () => boolean;
   /** The rate-limit gate's state for `/status`. */
   rateStats?: () => object;
@@ -109,6 +136,8 @@ interface StatusBody extends CacheStats {
   subscribers: number;
   perf: CacheStats;
   prBatch?: object;
+  ghBulk?: object;
+  prContext?: object;
   worklist?: object;
   sweep?: object;
   export?: object;
@@ -246,6 +275,10 @@ export function createHandler(deps: HandlerDeps) {
 
       if (deps.prBatch) status.prBatch = deps.prBatch();
 
+      if (deps.ghStats) status.ghBulk = deps.ghStats();
+
+      if (deps.prContextStats) status.prContext = deps.prContextStats();
+
       if (deps.worklistStats) status.worklist = deps.worklistStats();
 
       if (deps.sweepStats) status.sweep = deps.sweepStats();
@@ -325,6 +358,72 @@ export function createHandler(deps: HandlerDeps) {
       } catch (e) {
         return json(502, { error: errorText(e) });
       }
+    }
+
+    if (req.method === "GET" && url.pathname === "/pr-context" && deps.prContext) {
+      const repo = url.searchParams.get("repo") ?? "";
+      const pr = Number(url.searchParams.get("pr"));
+
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !Number.isInteger(pr) || pr <= 0) return json(400, { error: "pass repo=<owner/name> and pr=<number>" });
+
+      try {
+        return json(200, await deps.prContext(repo, pr, url.searchParams.get("fresh") === "1"));
+      } catch (e) {
+        return json(502, { error: errorText(e) });
+      }
+    }
+
+    if (req.method === "POST" && url.pathname === "/gh/read" && deps.ghRead) {
+      let request: GhRequest;
+
+      try {
+        // SAFETY: shape-checked by `requestProblem` below
+        request = JSON.parse(await req.text()) as GhRequest;
+      } catch {
+        return json(400, { error: "body must be a JSON request" });
+      }
+
+      const problem = requestProblem(request);
+
+      if (problem) return json(400, { error: problem });
+
+      try {
+        return json(200, await deps.ghRead(request));
+      } catch (e) {
+        return json(502, { error: errorText(e) });
+      }
+    }
+
+    if (req.method === "POST" && url.pathname === "/ci/logs" && deps.ciLogs) {
+      const parsed = parseLogsRequest(await req.text());
+
+      if ("problem" in parsed) return json(400, { error: parsed.problem });
+
+      try {
+        return json(200, await deps.ciLogs(parsed.request));
+      } catch (e) {
+        return json(502, { error: errorText(e) });
+      }
+    }
+
+    if (req.method === "POST" && url.pathname === "/gh/invalidate" && deps.ghInvalidate) {
+      const repo = url.searchParams.get("repo") ?? undefined;
+      const ws = url.searchParams.get("ws") ?? undefined;
+      const numbers = (url.searchParams.get("numbers") ?? "").split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0);
+
+      if (repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(repo)) return json(400, { error: "repo must be owner/name" });
+
+      if (ws !== undefined && !NAME_RE.test(ws)) return json(400, { error: "ws is not a workspace name" });
+
+      const scope: GhInvalidation = {};
+
+      if (repo) scope.repo = repo;
+
+      if (ws) scope.ws = ws;
+
+      if (numbers.length) scope.numbers = numbers;
+
+      return json(200, { touched: deps.ghInvalidate(scope) });
     }
 
     const list = /^\/refresh\/prlist\/(prs|reviews)$/.exec(url.pathname);
@@ -606,6 +705,37 @@ export async function serve(): Promise<void> {
     log,
   });
 
+  const ghConfig = (() => {
+    try {
+      return loadRootLayers().ghBulk;
+    } catch {
+      return defaultGhBulkConfig();
+    }
+  })();
+
+  const ghPolicy: Partial<GhBulkPolicy> = {
+    metaTtlMs: ghConfig.metaTtlSeconds * 1000,
+    metaStaleMs: ghConfig.metaStaleSeconds * 1000,
+    stateTtlMs: ghConfig.stateTtlSeconds * 1000,
+    stateSettledTtlMs: ghConfig.stateSettledTtlSeconds * 1000,
+    searchTtlMs: ghConfig.searchTtlSeconds * 1000,
+    missingTtlMs: ghConfig.missingTtlSeconds * 1000,
+    immutableTtlMs: ghConfig.immutableTtlSeconds * 1000,
+    lowRemaining: ghConfig.lowRemaining,
+    maxEntries: ghConfig.maxEntries,
+  };
+
+  const ghBulk = new GhBulk({
+    run: ghRun,
+    policy: ghPolicy,
+    paused: () => gate.message(),
+    onLimited: (text) => void gate.observe(text, RateBudget.GraphQl),
+  });
+
+  const contextStore = new PrContextStore(
+    contextDeps(ghBulk, { paused: () => gate.message(), onLimited: (text) => void gate.observe(text, RateBudget.Core) }),
+  );
+
   const batcher = new PrBatcher({
     claimed: cachedClaimedPrs(CLAIMED_TTL_MS),
     paused: () => gate.message(),
@@ -614,7 +744,12 @@ export async function serve(): Promise<void> {
       log(`${key}: ${e.message}`);
     },
     // the batch already reads every claimed PR's checks: note when one first went green, with no call of its own
-    onViews: (repo, prs) => void recordGreens(repo, prs),
+    onViews: (repo, prs) => {
+      void recordGreens(repo, prs);
+
+      // `overbridge gh pr-state` of a claimed PR then costs no call
+      for (const [n, view] of Object.entries(prs)) ghBulk.seed(repo, Number(n), view);
+    },
   });
 
   // set while a forced worklist refresh that the gate let through is running: its board reads call `gh` despite the pause
@@ -720,6 +855,18 @@ export async function serve(): Promise<void> {
       return error ? { view: prs[pr], error } : { view: prs[pr] };
     },
     prBusy: () => batcher.busy,
+    ghRead: ghConfig.enabled
+      ? (req) => runGhRequest(ghBulk, req)
+      : (req) => runGhRequest(new GhBulk({ run: ghRun, paused: () => gate.message(), onLimited: (text) => void gate.observe(text, RateBudget.GraphQl) }), { ...req, fresh: true }),
+    ghInvalidate: (o) => {
+      const repos = o.repo ? [o.repo] : o.ws ? slugsOfWorkspace(o.ws) : [];
+
+      return repos.reduce((n, r) => n + ghBulk.invalidate(r, o.numbers) + contextStore.invalidate(r, o.numbers), 0);
+    },
+    ghStats: () => ghBulk.stats(),
+    prContext: (repo, pr, fresh) => contextStore.get(repo, pr, fresh),
+    prContextStats: () => contextStore.stats(),
+    ciLogs: (req) => fetchLogs(req, serverLogsDeps({ paused: () => gate.message(), onLimited: (text) => void gate.observe(text, RateBudget.Core) })),
     refreshPerf: refreshPerfInWorker,
     exportStats: () => (liveExport ? exporter.stats() : { off: "perf.live-export is false" }),
     workspaceExists: (ws) => ws in readState().workspaces,
@@ -772,6 +919,14 @@ export async function serve(): Promise<void> {
     // finish what runs, then go: the next client call starts the new version; an export cut short would leave its temporary file
     while (handler.busy() || exporter.busy) await Bun.sleep(100);
     stopWatchdog();
+
+    // nothing the machine-pressure loop stopped stays stopped
+    try {
+      resumeAll();
+    } catch {
+      // the watchdog sh it started resumes them in the end
+    }
+
     handler.closeStreams();
     await server.stop();
 
@@ -811,6 +966,23 @@ export async function serve(): Promise<void> {
         priorityPassRunning = false;
       });
   }, PRIORITY_PASS_MS);
+
+  // a workspace that holds most of the machine for a minute loses its build and test processes; one pass at a time, like the priority pass
+  let reclaimPassRunning = false;
+  setInterval(() => {
+    if (exiting || reclaimPassRunning) return;
+    reclaimPassRunning = true;
+    startReclaimPass()
+      .then((code) => {
+        if (code !== 0) {
+          log(`reclaim pass exited ${code}; run \`overbridge reclaim apply --dry-run\` to see why`);
+        }
+      })
+      .catch((e: Error) => log(`reclaim pass failed to start: ${e.message}`))
+      .finally(() => {
+        reclaimPassRunning = false;
+      });
+  }, RECLAIM_PASS_MS);
 
   // stray sessions and the daemons of removed workspaces keep running unseen; one pass at a time, like the priority pass
   let reapPassRunning = false;

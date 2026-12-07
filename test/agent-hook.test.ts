@@ -179,6 +179,23 @@ describe("overbridge hook", () => {
     expect(existsSync(marker)).toBe(false);
   });
 
+  test("a turn's origin is recorded for requests: a typed prompt is clean, a watch task and a GitHub read taint it", () => {
+    const origin = () => JSON.parse(readFileSync(join(meta, "agent", "w1.origin.json"), "utf8"));
+
+    hook(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt: "fix it", session_id: "s1" }), "w1");
+    expect(origin()).toMatchObject({ taint: [], session: "s1" });
+    const turn = origin().turn;
+
+    hook(JSON.stringify({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "gh issue view 5" } }), "w1");
+    expect(origin().turn).toBe(turn);
+    expect(origin().taint).toHaveLength(1);
+    hook(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt: "overbridge watch: CI failed" }), "w1");
+    expect(origin().turn).not.toBe(turn);
+    expect(origin().taint[0]).toContain("watch");
+    hook(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt: "thanks" }), "w1");
+    expect(origin().taint).toEqual([]);
+  });
+
   const agyHook = (payload: JsonObject) => {
     const p = Bun.spawnSync({
       cmd: [process.execPath, CLI, "hook", "--agy"],
@@ -229,6 +246,18 @@ describe("overbridge hook", () => {
     expect(existsSync(turnPath(meta, "w3"))).toBe(false);
     hook(JSON.stringify({ hook_event_name: "PostToolUse", tool_name: "Edit" }), "w3");
     expect(JSON.parse(readFileSync(turnPath(meta, "w3"), "utf8")).edits).toBe(1);
+  });
+
+  test("a Bash command that only reads a file gets Read advice as context, never a block", () => {
+    const post = (command: string, stdout = "") => hook(JSON.stringify({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command }, tool_response: { stdout } }), "w5");
+    const read = post("sed -n '10,20p' src/a.ts");
+
+    expect(JSON.parse(read.out).hookSpecificOutput).toMatchObject({ hookEventName: "PostToolUse", additionalContext: expect.stringContaining("offset 10, limit 11") });
+    expect(JSON.parse(read.out).decision).toBeUndefined();
+    expect(post("git log | head -5").out).toBe("");
+    expect(post("sed -i 's/a/b/' src/a.ts").out).toBe("");
+    post("rg -n foo src/b.ts", "src/b.ts:4:foo");
+    expect(JSON.parse(post("sed -n '1,9p' src/b.ts").out).hookSpecificOutput.additionalContext).toContain("rg -n -C");
   });
 
   test("records an orchestration tab's state under its tab name, without a top panel refresh", () => {

@@ -1,8 +1,8 @@
-import { Action, keyOf } from "./keys";
+import { ADMIN_MARK, isAdmin } from "./admin";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readPhase } from "./task-status";
-import { type BarCell, barCells, barText, groupReached, type Progress, StageGroup, workspaceProgress } from "./progress";
+import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, sectionStep, StageGroup, workspaceProgress } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { createStageTracker } from "./stage-track";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, readTooling, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
@@ -10,10 +10,13 @@ import { DiffSeed, ensureAgentPane, seedDiffPane } from "./agent-keep";
 import { iceboxHint } from "./icebox-suggest";
 import { type SidebarLayout, sidebarLayout } from "./config";
 import { prHealthInput, timeTint, titleTone } from "./card-look";
-import { type CardView, cardPlan, detailRows, isExpanded, promptWithHint, viewFor } from "./sidebar-card";
+import { type CardView, detailRows, isExpanded, promptWithHint, viewFor } from "./sidebar-card";
+import { layoutOf, readLayoutChoice, toggleLayoutChoice } from "./sidebar-layout-choice";
 import { recentToolCalls } from "./history-tail";
 import { createReaper, type ReapResult } from "./auto-remove";
 import { requireWs } from "./commands";
+import { markLive, markText, readHeadSha } from "./cleanup-mark";
+import { worktreePath } from "./paths";
 import { type QueueView, readQueue } from "./check-queue";
 import { CleanupCause } from "./cleanup-log";
 import { Motion, sidebarMotion } from "./config";
@@ -25,7 +28,7 @@ import { metaDir, selfCommand } from "./paths";
 import { type Gauge, gaugeText, readGauge, readReceipt, type Receipt, receiptText } from "./gauge";
 import { type Limits, limitRows, readLimits } from "./limits";
 import { next } from "./next";
-import { ORCHESTRATION_TABS, orchestrationTab } from "./orchestration";
+import { ORCHESTRATION_TABS, type OrchestrationTab, orchestrationTab } from "./orchestration";
 import { ensureOrchestrationTabs } from "./orchestration-keep";
 import { moveWithHistory, readHistory, Travel, travel, visit } from "./sidebar-history";
 import { type Held, keptFindings, readHeld } from "./review-held";
@@ -36,44 +39,28 @@ import { childError, type Finished, type Spawner, spawnAsync } from "./child";
 import { claimSweep, createSweepTrigger, startSweep } from "./sweep-trigger";
 import { createFinisher, Finish } from "./finish";
 import { isResting, watchedWorkspaces } from "./watch";
-import { watchTurn } from "./watch-trigger";
+import { WATCH_STARTUP_MS, WATCH_TICK_MS, watchTurn } from "./watch-trigger";
 import { readPriorityReportCached } from "./cpu-priority";
+import { readAsleepCached } from "./pressure-state";
 import { startPriorityPass } from "./cpu-priority-run";
 import { bold, boxBottom, boxDivider, boxRow, boxTop, type Color, colorize, decodeInput, dim, ENTER_SCREEN, fit, frame, type Input, inverse, LEAVE_SCREEN, stripControl, textWidth } from "./term";
 import { beginRemoval } from "./remove";
-import { cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCacheChecked, type PrStatus, type TopCache } from "./top";
+import { cardId, cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCacheChecked, type PrStatus, type TopCache } from "./top";
 import { defaultMux, type Mux } from "./mux";
 import { focusClaude, openArtifactsOverlay } from "./panes";
 import { currentTab, tabOrder } from "./tab";
 import { createPainter, isFocused, readView, shouldPoll } from "./mux-view";
+import { publishDigits } from "./digits";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
 import { ICON } from "./icons";
+import { helpGroups } from "./help-keys";
+import { borderLabel, helpKeyStep, helpLines, panelRows, renderHelp, scrollHelp } from "./help-panel";
 
-/** The key that jumps to the performance tab, and the tab it reaches. */
-export const PERF_KEY = "p";
-export const PERF_TAB = "@perf";
+import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
 
-/** Opens the artifacts viewer over this tab (`overbridge artifacts viewer`). */
-export const ARTIFACTS_KEY = "v";
-
-/** Ices this sidebar's workspace (`overbridge icebox`); the @frozen tab thaws it. */
-export const FREEZE_KEY = keyOf(Action.Freeze);
-
-/** Pressed twice within `CLEANUP_ARM_MS`, removes this sidebar's workspace and discards its unsaved work. */
-export const KILL_KEY = keyOf(Action.Delete);
-
-/** Cycles how the workspaces are ordered: a-z, by status, by age. */
-export const SORT_KEY = keyOf(Action.Sort);
-
-/** Opens the new-workspace prompt. */
-export const NEW_KEY = keyOf(Action.New);
-
-/** Jumps to the next tab that needs attention (`overbridge next`); also Alt+w on tmux. */
-export const NEXT_KEY = "a";
-
-/** How long a held digit waits for a second one before it goes to its one-digit tab. */
-export const DIGIT_MS = 600;
+// the keys keep their old public path
+export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
 
 /**
  * The vertical tab sidebar. Every tab runs its own copy, which marks its own tab as current.
@@ -109,12 +96,18 @@ export interface Entry {
   state?: AgentState | undefined;
   /** Item id and title when known, else the workspace name. */
   label: string;
+  /** An admin workspace: marked on its card, and never reaped. */
+  admin?: boolean;
+  /** The work item id alone (`#12`, `ENG-123`), which a compact card shows in place of the label. */
+  itemId?: string;
   /** Why the last background removal failed; replaces the status line. */
   error?: string;
   /** Why the merged-PR sweep kept this workspace; replaces the agent status line. */
   blocked?: RemovalBlock;
   /** The session ended, but uncommitted or unpushed work keeps the workspace. */
   unsaved?: boolean;
+  /** The agent's live cleanup recommendation (reason, then filed items): it ended with no PR to ship. */
+  cleanup?: string;
   /** Stacked PRs of this workspace, bottom first, with the claimed one's number; one compact line each. */
   stacks?: { prs: number[]; current: number; reached?: Record<number, string> }[];
   /** Its claimed PRs with their state, for the expanded card. */
@@ -147,10 +140,19 @@ export interface Entry {
   priorityIcon?: string;
   /** Its class rose, but processes started under the old class keep their nice until they restart. */
   priorityStuck?: boolean;
+  /** The machine-pressure loop stopped one of its build trees; it resumes when the machine is calm. */
+  asleep?: boolean;
   /** How many of its checks run and wait in the queue. */
   checks?: { running: number; waiting: number };
   /** The agent is running a command that is not a check. */
   tooling?: boolean;
+  /** On the Orchestrator's card: how many workspaces are watched and how many want you (`withCounts`). */
+  counts?: { watching: number; needsYou: number };
+  /** What the turn is after (`resolving feedback`): replaces the stage section on the status line. */
+  goal?: string;
+  /** The tool call running now, and when it began. */
+  action?: string;
+  actionSince?: number;
 }
 
 export { cardLabel, sidebarLabel, stripConventional } from "./top";
@@ -170,6 +172,12 @@ const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge
   if (detail?.tool) entry.tool = detail.tool;
 
   if (detail?.agents) entry.agents = detail.agents;
+
+  if (detail?.goal) entry.goal = detail.goal;
+
+  if (detail?.action) entry.action = detail.action;
+
+  if (detail?.actionSince !== undefined) entry.actionSince = detail.actionSince;
 
   return entry;
 };
@@ -236,6 +244,17 @@ export function reviewLine(r: NonNullable<WorkspaceState["review"]>, held: Held 
   return held ? `${base} · ${keptFindings(held).length}/${held.findings.length} held` : `${base} · ready`;
 }
 
+/** The agent's cleanup recommendation while it still holds: HEAD unmoved since the mark and no PR claimed. Reads git files, never runs git. */
+function cleanupText(ws: string, w: WorkspaceState): string | undefined {
+  const mark = w.cleanup;
+
+  if (!mark) return undefined;
+
+  const repos = Object.fromEntries(Object.entries(w.repos).map(([repo, c]) => [repo, { sha: readHeadSha(worktreePath(ws, repo)), pr: c.pr !== undefined }]));
+
+  return markLive(mark, repos) ? markText(mark) : undefined;
+}
+
 function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Section.Workspaces): Entry {
   const recordFault = workspaceFault(w);
 
@@ -249,13 +268,25 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   const stacks = stacksOf(cache);
   const prs = prsOf(cache);
   const idleHint = fault ? undefined : iceboxHint(ws, cache);
-  const progress = fault ? undefined : workspaceProgress(cache, readPhase(ws), readLocalFacts(ws), entry.state === "busy");
-  const task = progress?.text;
+  const local = fault ? undefined : readLocalFacts(ws);
+  const progress = fault ? undefined : workspaceProgress(cache, readPhase(ws), local ?? {}, entry.state === "busy");
+  const note = reviewNote(local?.review, Date.now());
+  const task = progress?.text && note ? `${progress.text} · ${note}` : progress?.text;
   const gauge = entry.state === "busy" ? readGauge(ws) : undefined;
 
   const card: Entry = { ...entry };
+  const itemId = cardId(cache);
+
+  if (itemId) {
+    card.itemId = itemId;
+  }
 
   if (gauge) card.gauge = gauge;
+
+  if (isAdmin(w)) {
+    card.admin = true;
+    card.label = `${ADMIN_MARK} ${card.label}`;
+  }
 
   if (!fault && cacheIsStale(cache.at, Date.now())) card.stale = true;
 
@@ -281,11 +312,17 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
 
   if (blocked) card.blocked = blocked;
 
+  const cleanup = cleanupText(ws, w);
+
+  if (cleanup) card.cleanup = cleanup;
+
   if (idleHint) card.idleHint = idleHint;
 
   if (!fault && cache.priorityIcon) card.priorityIcon = cache.priorityIcon;
 
   if (readPriorityReportCached().workspaces[ws]?.stuck) card.priorityStuck = true;
+
+  if (readAsleepCached().has(ws)) card.asleep = true;
 
   if (entry.state === "busy" && readTooling(ws)) card.tooling = true;
 
@@ -329,10 +366,26 @@ const hiddenByRemoval = (workspaces: State["workspaces"], ws: string): boolean =
 
 /**
  * The orchestration tabs, then every workspace in tab order, so the Alt+digit keys match the digits shown.
- * The generated layout opens the orchestration tabs first, so their digits come first in tab order too.
+ * Only workspaces have digits: the generated layout opens the orchestration tabs first, and digits count from the first workspace.
  * Each card is built on its own: a workspace whose files are bad or whose readers throw gets a fault card.
  */
 export function entries(order: string[] = tabOrder(), state: State = readState(), queue?: QueueView): Entry[] {
+  const workspaces = state.workspaces;
+  const ordered = workspaceOrder(order, state);
+
+  return [
+    ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => orchestrationEntry(t, queue), t.label)),
+    ...ordered.map(({ ws, section }) => {
+      const e = guardedEntry(ws, section, () => workspaceEntry(ws, workspaces[ws]!, section));
+      const checks = checksOf(queue, ws);
+
+      return checks ? { ...e, checks } : e;
+    }),
+  ];
+}
+
+/** The workspaces with a card, in the order the sidebar lists them (and numbers them): the main list, review environments, then watched ones. */
+export function workspaceOrder(order: string[], state: State): { ws: string; section: Section }[] {
   const workspaces = state.workspaces;
   const names = Object.keys(workspaces).filter((ws) => !hiddenByRemoval(workspaces, ws) && !isIced(workspaces, ws)).sort(naturalSort);
 
@@ -351,18 +404,23 @@ export function entries(order: string[] = tabOrder(), state: State = readState()
     }
   };
 
-  const ordered = names.toSorted((a, b) => rank(a) - rank(b));
+  const byTab = names.toSorted((a, b) => rank(a) - rank(b));
 
-  return [
-    ...ORCHESTRATION_TABS.map((t) => guardedEntry(t.tab, Section.Orchestration, () => entryFor(t.tab, Section.Orchestration, t.label, readBadge(t.tab, { state, queue })), t.label)),
-    // watched workspaces follow the rest, under their own Watching header
-    ...[...ordered.filter((ws) => sectionOf(ws) === Section.Workspaces), ...ordered.filter((ws) => sectionOf(ws) === Section.Reviews), ...ordered.filter((ws) => sectionOf(ws) === Section.Watching)].map((ws) => {
-      const e = guardedEntry(ws, sectionOf(ws), () => workspaceEntry(ws, workspaces[ws]!, sectionOf(ws)));
-      const checks = checksOf(queue, ws);
+  // watched workspaces follow the rest, under their own Watching header
+  return [Section.Workspaces, Section.Reviews, Section.Watching].flatMap((section) => byTab.filter((ws) => sectionOf(ws) === section).map((ws) => ({ ws, section })));
+}
 
-      return checks ? { ...e, checks } : e;
-    }),
-  ];
+/** An orchestration tab's card: a list tab's badge, or for one with an agent (the Orchestrator) its last turn. */
+function orchestrationEntry(t: OrchestrationTab, queue: QueueView | undefined): Entry {
+  const entry = entryFor(t.tab, Section.Orchestration, t.label, readBadge(t.tab, { queue }));
+
+  if (t.pane !== undefined || entry.state === "busy") {
+    return entry;
+  }
+
+  const receipt = readReceipt(t.tab);
+
+  return receipt ? { ...entry, receipt } : entry;
 }
 
 /** How many of `ws`'s checks run and wait; undefined for none. */
@@ -434,6 +492,31 @@ export function sortEntries(list: Entry[], mode: SortMode): Entry[] {
   return [...pinned, ...LANE_ORDER.flatMap(sorted)];
 }
 
+/** The groups the focused view keeps: what wants you, what has stopped, and review environments. Working, checking, waiting and watching hide. */
+const FOCUS_LANES: readonly Lane[] = [Lane.NeedsYou, Lane.Stopped, Lane.Reviews];
+
+/** `list` without the workspaces that are working, tooling, checking, waiting or watching. Orchestration tabs and `keep` (the pane's own tab, so the list never loses its place) stay. */
+export const focusEntries = (list: Entry[], keep?: string): Entry[] =>
+  list.filter((e) => {
+    const lane = laneOf(e);
+
+    return lane === undefined || e.tab === keep || FOCUS_LANES.includes(lane);
+  });
+
+/** The list the sidebar draws, and how many workspaces the focused view left out of it. */
+export interface Arranged {
+  list: Entry[];
+  hidden: number;
+}
+
+/** `list` in the order `mode` gives, trimmed by `focusEntries` when `focused`; `hidden` is how many it left out. */
+export function arrangeEntries(list: Entry[], mode: SortMode, focused: boolean, keep?: string): Arranged {
+  const sorted = sortEntries(list, mode);
+  const shown = focused ? focusEntries(sorted, keep) : sorted;
+
+  return { list: shown, hidden: sorted.length - shown.length };
+}
+
 /** How many leading entries sit in the Orchestration frame, which never scrolls. */
 export const pinnedCount = (list: Entry[]) => list.filter((e) => e.section === Section.Orchestration).length;
 
@@ -442,10 +525,10 @@ export const pinnedRowsFor = (heights: number[], pinned: number) => (pinned ? 2 
 
 /**
  * Rows between the Workspaces frame's top border and its divider, for a pane `height` rows tall, after the
- * Orchestration frame and the footer rows (a prompt, a busy note or an error) under the divider.
+ * Orchestration frame, the footer rows (a prompt, a busy note or an error) under the divider and the rows of the help panel.
  */
-export const bodyRowsFor = (height: number, pinnedRows = 0, footerRowCount = 0) =>
-  Math.max(1, height - pinnedRows - CHROME_TOP - CHROME_BOTTOM - footerRowCount);
+export const bodyRowsFor = (height: number, pinnedRows = 0, footerRowCount = 0, helpRowCount = 0) =>
+  Math.max(1, height - pinnedRows - CHROME_TOP - CHROME_BOTTOM - footerRowCount - helpRowCount);
 
 /** The scroll offset closest to `offset` that shows entry `selected`, given each entry's row `heights`. */
 export function scrollFor(selected: number, offset: number, heights: number[], rows: number): number {
@@ -475,9 +558,14 @@ export const CHROME_BOTTOM = 4;
 /** Longest a title may wrap to. */
 const MAX_TITLE_ROWS = 3;
 
-/** A status line: its words and their colour. */
-/** `barAt` is where the bar starts on the line, in code points, so a bar cut short by fitting keeps its colours. */
-type StatusLine = { text: string; color: Color; tint?: { text: string; color: Color }; bar?: BarCell[]; barAt?: number };
+/**
+ * A status line: its words and their colour. `time` is the elapsed time, kept apart because it sits after the bar and before the words.
+ * `bar` is the progress bar at the line's left; a bar cut short by fitting keeps its colours (`paintStatus` finds it by its glyphs).
+ */
+type StatusLine = { text: string; color: Color; time?: string; tint?: { text: string; color: Color }; bar?: BarCell[] };
+
+/** The line as plain text: its time, then its words. */
+const plainStatus = (s: StatusLine): string => [s.time, s.text].filter(Boolean).join(" ");
 
 /** The agent half of a card's status line: what Claude is doing. */
 const STATE_TEXT: Record<AgentState, StatusLine> = {
@@ -518,6 +606,7 @@ export function withFinish(e: Entry, finish: Finish | undefined): Entry {
   return e.state === "done" && finish === Finish.Stalled ? { ...judged, glyph: STALLED_GLYPH } : judged;
 }
 
+const ASLEEP_TEXT: StatusLine = { text: "asleep · machine busy", color: "yellow" };
 const PRIORITY_STUCK_TEXT: StatusLine = { text: "priority raised · restart to apply", color: "yellow" };
 const FAULT_COLOR: Color = "red";
 
@@ -531,9 +620,13 @@ function statusFor(e: Entry): StatusLine | undefined {
 
   if (e.unsaved) return UNSAVED_TEXT;
 
+  if (e.cleanup && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return { text: `ready for cleanup: ${e.cleanup}`, color: "cyan" };
+
   if (e.idleHint && !(e.state && ATTENTION.includes(e.state))) return { text: e.idleHint, color: "cyan" };
 
   if (e.priorityStuck && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return PRIORITY_STUCK_TEXT;
+
+  if (e.asleep) return withTask(ASLEEP_TEXT, e);
 
   const lane = laneOf(e);
 
@@ -557,15 +650,25 @@ function statusFor(e: Entry): StatusLine | undefined {
   return withTask(claude, e);
 }
 
-/** `line` followed by the progress bar and the task, or by ` - task` for a card with a task but no bar. */
+/** `line` as `bar time words task`, the bar hard left; a card with a task but no bar reads `time words - task`. */
 function withTask(line: StatusLine, e: Entry): StatusLine {
   if (e.progress) {
     const bar = barCells(e.progress);
 
-    return { ...line, text: `${line.text} ${barText(bar)}${e.task ? ` ${e.task}` : ""}`, bar, barAt: [...line.text].length + 1 };
+    return { ...line, text: [barText(bar), line.time, line.text, e.task].filter(Boolean).join(" "), bar };
   }
 
-  return e.task ? { ...line, text: `${line.text} - ${e.task}` } : line;
+  const text = plainStatus(line);
+
+  return { ...line, text: e.task ? `${text} - ${e.task}` : text };
+}
+
+/** What a working card says it is doing: `goal:step:action`, the goal standing in for the stage's section while there is one. */
+function busyText(e: Entry): string {
+  const stage = e.progress ? sectionStep(e.progress) : undefined;
+  const lead = e.goal ?? stage?.section ?? (e.tooling && !e.action ? "tooling" : "working");
+
+  return [lead, stage?.step, e.action].filter(Boolean).join(":");
 }
 
 /** `4m12s` under ten minutes, then `12m`, then `1h05m`; `seconds: false` rounds down to whole minutes (under a minute stays in seconds). */
@@ -591,16 +694,18 @@ export function stateText(e: Entry, now = Date.now()): StatusLine {
 
   if (!state) return { text: "", color: "grey" };
   const base = STATE_TEXT[state];
-  const head = state === "bg" && e.agents ? `finished · ${plural(e.agents, "task")} running` : state === "busy" && e.tooling ? "tooling" : base.text;
-  const ms = e.since === undefined ? undefined : now - e.since;
-  const timed = ms !== undefined && TIMED.has(state) && (state === "busy" || ms >= 60_000) ? ` ${durationText(ms, { seconds: state === "busy" })}` : "";
+  const head = state === "bg" && e.agents ? `finished · ${plural(e.agents, "task")} running` : state === "busy" ? busyText(e) : base.text;
+  // a working card times the call that is running, else the turn
+  const from = state === "busy" && e.actionSince !== undefined ? e.actionSince : e.since;
+  const ms = from === undefined ? undefined : now - from;
+  const time = ms !== undefined && TIMED.has(state) && (state === "busy" || ms >= 60_000) ? durationText(ms, { seconds: state === "busy" }) : "";
   const tool = state === "waiting" && e.tool ? ` · ${e.tool}` : "";
   const agents = state === "busy" && e.agents ? ` · ${plural(e.agents, "agent")}` : "";
 
   const tint = ms === undefined ? undefined : timeTint(state, ms);
-  const time = timed.trim();
+  const line: StatusLine = { text: `${head}${tool}${agents}`, color: base.color };
 
-  const line: StatusLine = { text: `${head}${timed}${tool}${agents}`, color: base.color };
+  if (time) line.time = time;
 
   if (tint && tint !== base.color && time) line.tint = { text: time, color: tint };
 
@@ -608,11 +713,12 @@ export function stateText(e: Entry, now = Date.now()): StatusLine {
 }
 
 /** The Workspaces frame title: with how many agents want you (`ATTENTION` states) once any do. */
-export function workspacesTitle(list: Entry[], mode?: SortMode): string {
+export function workspacesTitle(list: Entry[], mode?: SortMode, hidden?: number): string {
   const n = list.filter((e) => e.section !== Section.Orchestration && wantsYou(e)).length;
   const base = n ? `Workspaces · ${n} need you` : "Workspaces";
+  const sorted = mode ? `${base} · ${SORT_LABEL[mode]}` : base;
 
-  return mode ? `${base} · ${SORT_LABEL[mode]}` : base;
+  return hidden === undefined ? sorted : `${sorted} · focus, ${hidden} hidden`;
 }
 
 /** `text` broken at spaces into lines of at most `width` columns; an over-long word is split. */
@@ -650,10 +756,16 @@ export function wrapText(text: string, width: number): string[] {
   return lines.length ? lines : [""];
 }
 
-/** The unstyled title rows of an entry: the digit hint and glyph lead the first, the rest are indented under the text. */
-function titleRows(e: Entry, index: number, inner: number, maxRows = MAX_TITLE_ROWS): string[] {
-  const digit = index < 9 ? `⌥${index + 1}` : String(index + 1).padStart(2);
-  const lead = `${digit} ${e.glyph} `;
+/** What starts a card's first row: a workspace's digit hint and agent glyph; an orchestration card shows neither. */
+const leadOf = (e: Entry, workspaceIndex: number): string =>
+  e.section === Section.Orchestration ? "" : `${workspaceIndex < 9 ? `⌥${workspaceIndex + 1}` : String(workspaceIndex + 1).padStart(2)} ${e.glyph} `;
+
+/**
+ * The unstyled title rows of an entry: a workspace's digit hint and glyph lead the first, the rest are indented under the text.
+ * `workspaceIndex` is the entry's place among the workspaces, negative for an orchestration card, which shows neither.
+ */
+function titleRows(e: Entry, workspaceIndex: number, inner: number, maxRows = MAX_TITLE_ROWS): string[] {
+  const lead = leadOf(e, workspaceIndex);
   const lines = wrapText(e.label, Math.max(1, inner - textWidth(lead)));
   const clipped = lines.length > maxRows ? [...lines.slice(0, maxRows - 1), `${lines.slice(maxRows - 1).join(" ")}`] : lines;
 
@@ -663,12 +775,20 @@ function titleRows(e: Entry, index: number, inner: number, maxRows = MAX_TITLE_R
 /** The expanded card never clips its title. */
 const EXPANDED_TITLE_ROWS = Number.POSITIVE_INFINITY;
 
-/** Screen rows one entry takes: its wrapped title, a status line, its stack lines and receipt (a compact card drops the last two). */
-export const entryHeight = (e: Entry, index: number, inner: number, view: CardView = {}) => {
-  if (isExpanded(e, view)) return expandedLines(e, index, false, inner, view).length;
-  const plan = cardPlan(e, view);
+/** Whether `e` is drawn as a compact card under `view`: only in the Workspaces frame; orchestration cards are always one line already. */
+const drawsCompactRow = (e: Entry, view: CardView): boolean => Boolean(view.compact) && e.section !== Section.Orchestration;
 
-  return titleRows(e, index, inner).length + (plan.status ? 1 : 0) + (plan.stacks ? (e.stacks?.length ?? 0) + (e.receipt ? 1 : 0) : 0);
+/** Screen rows one entry takes: its wrapped title, a status line, its stack lines and receipt; a compact card is one row. */
+export const entryHeight = (e: Entry, workspaceIndex: number, inner: number, view: CardView = {}) => {
+  if (isOneLine(e)) return 1;
+
+  if (isExpanded(e, view)) return expandedLines(e, workspaceIndex, false, inner, view).length;
+
+  if (drawsCompactRow(e, view)) {
+    return 1;
+  }
+
+  return titleRows(e, workspaceIndex, inner).length + 1 + (e.stacks?.length ?? 0) + (e.receipt ? 1 : 0);
 };
 
 /** The entry fields that decide a lane. */
@@ -689,15 +809,18 @@ export const laneHeader = (lane: Lane, inner: number): string => {
 };
 
 /** Row heights for the whole list in a pane `width` columns wide; the first entry of each lane carries its header. */
-export const entryHeights = (list: Entry[], width: number, view: CardView = {}) =>
-  list.map((e, i) => entryHeight(e, i, Math.max(1, width - 4), view) + (startsLane(list, i) ? 1 : 0));
+export const entryHeights = (list: Entry[], width: number, view: CardView = {}) => {
+  const pinned = pinnedCount(list);
+
+  return list.map((e, i) => entryHeight(e, i - pinned, Math.max(1, width - 4), view) + (startsLane(list, i) ? 1 : 0));
+};
 
 /** The expanded card: the whole title, the state, the PR and CI rows and the last tool calls. */
-function expandedLines(e: Entry, index: number, selected: boolean, inner: number, view: CardView): string[] {
+function expandedLines(e: Entry, workspaceIndex: number, selected: boolean, inner: number, view: CardView): string[] {
   const { toolCalls = [], now = 0 } = view.expanded ?? {};
   const indent = statusIndent(e);
   const status = statusFor(e);
-  const titles = titleRows(e, index, inner, EXPANDED_TITLE_ROWS).map((r) => fit(r, inner));
+  const titles = titleRows(e, workspaceIndex, inner, EXPANDED_TITLE_ROWS).map((r) => fit(r, inner));
   const statusRow = status ? [fit(`${indent}${status.text}`, inner)] : [];
   const details = detailRows(e, toolCalls, now).map((r) => fit(`${" ".repeat(textWidth(indent))}${r}`, inner));
 
@@ -738,7 +861,7 @@ const statusRow = (text: string, gauge: string | undefined, inner: number): stri
 /** `line` in the status colour, with the elapsed time in its own tint and each bar cell in its own colour, where they are still on the line after fitting. */
 function paintStatus(line: string, status: StatusLine): string {
   const chars = [...line];
-  const { tint, bar, barAt } = status;
+  const { tint, bar } = status;
 
   // positions count code points, as `chars` does
   const startOf = (part: string | undefined): number => {
@@ -748,9 +871,9 @@ function paintStatus(line: string, status: StatusLine): string {
   };
 
   const tintFrom = startOf(tint?.text);
-  // the row puts an indent before the status text, so the bar is found by the text that leads it
-  const leadFrom = barAt === undefined ? -1 : startOf([...status.text].slice(0, barAt).join(""));
-  const barFrom = barAt === undefined || leadFrom < 0 ? -1 : leadFrom + barAt;
+  // the bar leads the text, after the row's indent; fitting may have cut it, so look for the longest part of it still on the line
+  const glyphs = bar ? [...barText(bar)] : [];
+  const barFrom = glyphs.map((_, i) => startOf(glyphs.slice(0, glyphs.length - i).join(""))).find((at) => at >= 0) ?? -1;
 
   const colorAt = (i: number): Color => {
     // fitting can cut the bar short, so a cell is coloured only while its glyph is still on the line
@@ -796,20 +919,150 @@ function toneRows(rows: string[], e: Entry): string[] {
   return rows.map(paint);
 }
 
+/**
+ * The one row of a compact card, `inner` columns wide: digit, glyph, the item id (the label when it has none) in the
+ * card's title tone, then the progress bar in its cell colours when it fits.
+ */
+function compactRow(e: Entry, index: number, selected: boolean, inner: number): string {
+  const head = `${leadOf(e, index)}${e.itemId ?? e.label}`;
+  const cells = e.progress ? barCells(e.progress) : [];
+  const glyphs = barText(cells);
+  const used = textWidth(head) + 1 + textWidth(glyphs);
+
+  if (cells.length === 0 || used > inner) {
+    const row = selected ? inverse(fit(head, inner)) : toneRows([fit(head, inner)], e)[0]!;
+
+    return e.stale && !selected ? dim(row) : row;
+  }
+
+  if (selected) {
+    return inverse(fit(`${head} ${glyphs}`, inner));
+  }
+
+  const row = `${toneRows([head], e)[0]!} ${cells.map((c) => colorize(c.glyph, c.color)).join("")}${" ".repeat(inner - used)}`;
+
+  return e.stale ? dim(row) : row;
+}
+
+/** Every orchestration tab is one row, with or without a pane, in fault state or not: its status is inline. */
+const isOneLine = (e: Entry): boolean => e.section === Section.Orchestration;
+
+/** The Orchestrator's card: the orchestration tab with an agent and no pane. */
+const isOrchestrator = (e: Entry): boolean => isOneLine(e) && orchestrationTab(e.tab)?.pane === undefined;
+
+/** Columns of an inline fault's short text; the full text goes to the footer for the selected card. */
+const FAULT_SHORT_COLS = 24;
+
+/** Columns a tab badge may take inline. */
+const BADGE_INLINE_COLS = 12;
+
+/** Narrowest cut of a segment worth showing; a first segment with less room than this is dropped whole. */
+const MIN_CUT_COLS = 4;
+
+/** Joins the inline status segments. */
+const SEGMENT_GAP = " · ";
+
+interface Segment {
+  text: string;
+  color: Color;
+}
+
+/** The first line of a fault, cut to `FAULT_SHORT_COLS`. */
+export const shortFault = (fault: string): string => fit(`✗ ${fault.split("\n")[0]!.trim()}`, FAULT_SHORT_COLS).trimEnd();
+
+/** The counters of the Orchestrator's card: `2 watching · 1 need you`; undefined when both are zero. */
+const countsText = (c: NonNullable<Entry["counts"]>): string | undefined => {
+  const parts = [c.watching ? `${c.watching} watching` : "", c.needsYou ? `${c.needsYou} need you` : ""].filter(Boolean);
+
+  return parts.length ? parts.join(SEGMENT_GAP) : undefined;
+};
+
+/**
+ * An orchestration card's inline status, highest priority first: the fault, the agent's state with its elapsed time,
+ * the tab's badge, the counters, the last turn. A fault replaces the rest, which a broken card cannot vouch for.
+ */
+export function inlineSegments(e: Entry): Segment[] {
+  if (e.fault) return [{ text: shortFault(e.fault), color: FAULT_COLOR }];
+
+  const status = e.state ? stateText(e) : undefined;
+  const counts = e.counts ? countsText(e.counts) : undefined;
+
+  const segments: (Segment | undefined)[] = [
+    status && plainStatus(status) ? { text: plainStatus(status), color: status.color } : undefined,
+    e.badge ? { text: badgeText(e.badge, BADGE_INLINE_COLS), color: badgeColor(e.badge) } : undefined,
+    counts ? { text: counts, color: "cyan" } : undefined,
+    e.receipt && e.state !== "busy" ? { text: receiptText(e.receipt), color: "grey" } : undefined,
+  ];
+
+  return segments.filter((s) => s !== undefined);
+}
+
+/** The segments that fit `room` columns, in priority order; one that does not fit is skipped. Only the first is ever cut to fit, and only when at least `MIN_CUT_COLS` remain. */
+export function fitSegments(segments: Segment[], room: number): Segment[] {
+  const kept: Segment[] = [];
+  let used = 0;
+
+  for (const s of segments) {
+    const gap = kept.length ? textWidth(SEGMENT_GAP) : 0;
+
+    if (used + gap + textWidth(s.text) <= room) {
+      kept.push(s);
+      used += gap + textWidth(s.text);
+      continue;
+    }
+
+    if (kept.length === 0 && room >= MIN_CUT_COLS) {
+      kept.push({ ...s, text: fit(s.text, room).trimEnd() });
+      break;
+    }
+  }
+
+  return kept;
+}
+
+/** The one row of an orchestration card: the name, then its inline status in the state's colours. */
+function oneLine(e: Entry, selected: boolean, inner: number): string {
+  const name = fit(e.label, inner).trimEnd();
+  const head = `${name}  `;
+  const room = inner - textWidth(head);
+  const kept = room > 0 && textWidth(e.label) < inner ? fitSegments(inlineSegments(e), room) : [];
+
+  if (selected) {
+    return inverse(fit(kept.length ? `${head}${kept.map((s) => s.text).join(SEGMENT_GAP)}` : name, inner));
+  }
+
+  if (!kept.length) {
+    return fit(name, inner);
+  }
+
+  const detail = kept.map((s) => colorize(s.text, s.color)).join(SEGMENT_GAP);
+  const pad = " ".repeat(Math.max(0, room - textWidth(kept.map((s) => s.text).join(SEGMENT_GAP))));
+
+  return `${head}${detail}${pad}`;
+}
+
 /** The rows of one entry, each `inner` columns wide: the current one inverse, others with a coloured status line; `view` can make it compact or the expanded card. */
-export function entryLines(e: Entry, index: number, selected: boolean, inner: number, view: CardView = {}): string[] {
-  if (isExpanded(e, view)) return expandedLines(e, index, selected, inner, view);
-  const plan = cardPlan(e, view);
-  const titles = titleRows(e, index, inner).map((l) => fit(l, inner));
+export function entryLines(e: Entry, workspaceIndex: number, selected: boolean, inner: number, view: CardView = {}): string[] {
+  if (isOneLine(e)) {
+    return [oneLine(e, selected, inner)];
+  }
+
+  if (isExpanded(e, view)) return expandedLines(e, workspaceIndex, selected, inner, view);
+
+  if (drawsCompactRow(e, view)) {
+    return [compactRow(e, workspaceIndex, selected, inner)];
+  }
+
+  const titles = titleRows(e, workspaceIndex, inner).map((l) => fit(l, inner));
   const indent = statusIndent(e);
   const status = e.badge ? { text: badgeText(e.badge, Math.max(1, inner - textWidth(indent))), color: badgeColor(e.badge) } : statusFor(e);
   const sub = statusRow(`${indent}${status?.text ?? ""}`, edgeFor(e), inner);
   const pad = " ".repeat(textWidth(indent));
-  const stacks = (plan.stacks ? (e.stacks ?? []) : []).map((st) => fit(`${pad}${stackText(st)}`, inner));
-  const receipt = plan.stacks && e.receipt ? [fit(`${pad}${receiptText(e.receipt)}`, inner)] : [];
-  const subRow = plan.status ? [status ? paintStatus(sub, status) : sub] : [];
+  const stacks = (e.stacks ?? []).map((st) => fit(`${pad}${stackText(st)}`, inner));
+  const receipt = e.receipt ? [fit(`${pad}${receiptText(e.receipt)}`, inner)] : [];
+  const subRow = [status ? paintStatus(sub, status) : sub];
 
-  if (selected) return [...titles, ...(plan.status ? [sub] : []), ...stacks, ...receipt].map(inverse);
+  if (selected) return [...titles, sub, ...stacks, ...receipt].map(inverse);
   const lines = [...toneRows(titles, e), ...subRow, ...stacks.map(dim), ...receipt.map(dim)];
 
   return e.stale ? lines.map(dim) : lines;
@@ -910,7 +1163,7 @@ export function gather(readers: SidebarReaders, last: Model): Model {
 
   const limits = attempt("limits", readers.limits, undefined);
 
-  const model: Model = { list, limits, state };
+  const model: Model = { list: withCounts(list), limits, state };
 
   if (faults[0]) model.fault = faults[0];
 
@@ -921,30 +1174,31 @@ export function gather(readers: SidebarReaders, last: Model): Model {
  * The whole sidebar as `height` rows of `width` columns. A rounded frame titled "Orchestration" holds a card per
  * orchestration tab; below it a frame titled "Workspaces" holds a card per workspace (title wraps), scrolled by
  * `offset` (an index into the workspaces), then a divider, the usage limits and any `footer` row,
- * with `version` set into the bottom border. `current` indexes the whole list. `view` picks compact cards and the one
+ * with the `? keys` hint and `version` set into the bottom border. `current` indexes the whole list. `help` is the open help panel's rows, which sit above it. `view` picks compact cards and the one
  * expanded card.
  */
-export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}): string[] {
+export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}, help: string[] = []): string[] {
   const inner = Math.max(0, width - 4);
   const footerLines = footerRows(footer, inner);
   const pinned = pinnedCount(list);
 
   const cards = (from: number, to: number) =>
-    list.slice(from, to).flatMap((e, i) => [...(startsLane(list, from + i) ? [laneHeader(laneOf(e)!, inner)] : []), ...entryLines(e, from + i, from + i === current, inner, view)]);
+    list.slice(from, to).flatMap((e, i) => [...(startsLane(list, from + i) ? [laneHeader(laneOf(e)!, inner)] : []), ...entryLines(e, from + i - pinned, from + i === current, inner, view)]);
 
   const pinnedFrame = pinned ? [boxTop("Orchestration", width), ...cards(0, pinned).map(boxRow), boxBottom(width)] : [];
-  const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - footerLines.length);
+  const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - footerLines.length - help.length);
   const visible = cards(pinned + offset, list.length).slice(0, bodyRows);
   const body = [...visible, ...Array<string>(bodyRows - visible.length).fill(" ".repeat(inner))];
 
   return [
     ...pinnedFrame,
-    boxTop(workspacesTitle(list, view.sort), width),
+    boxTop(workspacesTitle(list, view.sort, view.hidden), width),
     ...body.slice(0, bodyRows).map(boxRow),
     boxDivider(width),
     ...limitRows(limits, inner, now).map(boxRow),
     ...footerLines.map(boxRow),
-    boxBottom(width, version, "grey"),
+    ...help,
+    boxBottom(width, borderLabel(version), "grey"),
   ];
 }
 
@@ -980,9 +1234,20 @@ export type PromptFooter = Extract<Footer, { kind: typeof FooterKind.Prompt }>;
 
 export const IDLE_FOOTER: Footer = { kind: FooterKind.Idle };
 
-/** The footer to draw: the user's prompt or message first, else the last key press's fault, else this poll's, else none. */
-export function footerToDraw(footer: Footer, inputFault: string | undefined, pollFault: string | undefined): Footer {
-  const fault = inputFault ?? pollFault;
+/** The Orchestrator's card with its watched and needs-you counts, which the other orchestration cards do not show. */
+export function withCounts(list: Entry[]): Entry[] {
+  const watching = list.filter((e) => e.section === Section.Watching).length;
+  const needsYou = list.filter((e) => e.section !== Section.Orchestration && wantsYou(e)).length;
+
+  return list.map((e) => (isOrchestrator(e) ? { ...e, counts: { watching, needsYou } } : e));
+}
+
+/**
+ * The footer to draw: the user's prompt or message first, else the last key press's fault, else this poll's, else the
+ * selected orchestration card's own fault (its row shows only a short form), else none.
+ */
+export function footerToDraw(footer: Footer, inputFault: string | undefined, pollFault: string | undefined, selectedFault?: string): Footer {
+  const fault = inputFault ?? pollFault ?? selectedFault;
 
   return footer.kind === FooterKind.Idle && fault ? { kind: FooterKind.Error, message: fault } : footer;
 }
@@ -1199,18 +1464,20 @@ export interface Step {
 }
 
 /**
- * Like `targetFor`, plus ←/`h` and →/`l` for the history and one- or two-digit tab numbers. A digit is held in
- * `pending` only when a two-digit number could start with it; a second digit then picks that tab, falling back to the
- * held digit's own tab when the number is past the end. Any other input drops a held digit.
+ * Like `targetFor`, plus ←/`h` and →/`l` for the history and one- or two-digit workspace numbers. Numbers count the
+ * workspaces only: the first `pinned` (orchestration) entries have none. A digit is held in `pending` only when a
+ * two-digit number could start with it; a second digit then picks that workspace, falling back to the held digit's own
+ * when the number is past the end. Any other input drops a held digit.
  */
 export function stepFor(input: Input, current: number, offset: number, heights: number[], rows: number, pinned = 0, pending = ""): Step {
   const count = heights.length;
+  const numbered = count - pinned;
 
   if (input.kind === "key" && /^[0-9]$/.test(input.key)) {
     if (pending) {
       const number = Number(pending + input.key);
 
-      return { target: inRange((number <= count ? number : Number(pending)) - 1, count, current), pending: "" };
+      return { target: inRange(pinned + (number <= numbered ? number : Number(pending)) - 1, count, current), pending: "" };
     }
 
     const held = Number(input.key);
@@ -1219,7 +1486,7 @@ export function stepFor(input: Input, current: number, offset: number, heights: 
       return { pending: "" };
     }
 
-    return count >= held * 10 ? { pending: input.key } : { target: inRange(held - 1, count, current), pending: "" };
+    return numbered >= held * 10 ? { pending: input.key } : { target: held <= numbered ? inRange(pinned + held - 1, count, current) : undefined, pending: "" };
   }
 
   if (input.kind === "key" && (input.key === "left" || input.key === "h")) {
@@ -1260,7 +1527,7 @@ export function commitDigit(pending: string, list: Entry[], self: string, focuse
     return undefined;
   }
 
-  return inRange(Number(pending) - 1, list.length, list.findIndex((e) => e.tab === self));
+  return inRange(pinnedCount(list) + Number(pending) - 1, list.length, list.findIndex((e) => e.tab === self));
 }
 
 /** Each sidebar records its multiplexer pane id here, so another tab's sidebar can focus it. */
@@ -1322,6 +1589,7 @@ export async function sidebar(wsOpt?: string) {
   const version = overbridgeVersion();
   // an orchestration tab has no diff column
   let diffSeeded = orchestrationTab(self) !== undefined;
+  let watchStarted = false;
   // a bad `[sidebar] layout` must not close the pane before it can say so: fall back and show the message in the footer
   let layoutSetting: SidebarLayout = "auto";
   let startFault: string | undefined;
@@ -1361,7 +1629,10 @@ export async function sidebar(wsOpt?: string) {
     queue: () => readQueue(),
     entries: (order, state, queue) => withReceipt(entries(order, state, queue), self),
     reap: createReaper(),
-    watch: (state) => watchTurn(state.watchAt),
+    watch: (state) => {
+      watchTurn(state.watchAt, Date.now(), watchStarted ? WATCH_TICK_MS : WATCH_STARTUP_MS);
+      watchStarted = true;
+    },
     finish: createFinisher(),
     limits: readLimits,
   };
@@ -1370,11 +1641,21 @@ export async function sidebar(wsOpt?: string) {
   let offset = 0;
   let footer: Footer = IDLE_FOOTER;
   let footerRowCount = 0;
+  /** The hotkey help panel (`HELP_KEY`): open or not, how far it is scrolled, and the rows and lines the last draw gave it. */
+  let helpOpen = false;
+  let helpOffset = 0;
+  let helpRowCount = 0;
+  let helpLineCount = 0;
   let pending = "";
   /** Space shows this pane's own card in full. Nothing extra is read until it is on. */
   let expanded = false;
   let view: CardView = {};
   let sortMode: SortMode = "alpha";
+  /** The focused view (`FOCUS_KEY`): working and watched workspaces are left out of the list. */
+  let focused = false;
+  /** The gathered list before the focused view trims it, so toggling needs no new read. */
+  let full: Entry[] = [];
+
   let killArmedAtMs: number | undefined;
   let digitTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -1434,8 +1715,12 @@ export async function sidebar(wsOpt?: string) {
     try {
       // a half-typed two-digit number must keep meaning the same workspace, so the list holds still until it ends
       if (!pending) {
-        last = gather(readers, last);
-        last = { ...last, list: sortEntries(last.list, sortMode) };
+        last = gather(readers, { ...last, list: full });
+        full = last.list;
+        last = { ...last, list: arrangeEntries(full, sortMode, focused, self).list };
+
+        // the focused sidebar's numbering is the one the user's keys follow; the @prs panel reads it. Unknown focus keeps the last mapping.
+        if (readView().focused === self) publishDigits(last.list);
       }
     } catch (e) {
       last = { ...last, fault: `sidebar: ${errorMessage(e)}` };
@@ -1444,16 +1729,21 @@ export async function sidebar(wsOpt?: string) {
     try {
       const list = animate(last.list, Date.now(), motion);
       const current = Math.max(0, list.findIndex((e) => e.tab === self));
-      view = { ...viewFor(layoutSetting, width, expanded ? self : undefined, recentToolCalls), sort: sortMode };
+      view = { ...viewFor(layoutOf(readLayoutChoice(), layoutSetting), width, expanded ? self : undefined, recentToolCalls), sort: sortMode, hidden: focused ? arrangeEntries(full, sortMode, focused, self).hidden : undefined };
       const heights = entryHeights(list, width, view);
       const pinned = pinnedCount(list);
       const workspaceHeights = heights.slice(pinned);
-      const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault);
+      const picked = list[current];
+      const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault, picked?.section === Section.Orchestration ? picked.fault : undefined);
       footerRowCount = footerRows(drawn, inner).length;
-      const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount);
+      const helpText = helpOpen ? helpLines(helpGroups(self), inner) : [];
+      helpLineCount = helpText.length;
+      helpRowCount = panelRows(helpOpen, height, helpText.length);
+      helpOffset = scrollHelp(helpOffset, 0, helpText.length, helpRowCount);
+      const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount, helpRowCount);
       const scrolled = current >= pinned ? scrollFor(current - pinned, offset, workspaceHeights, rows) : offset;
       offset = clampScroll(scrolled, workspaceHeights, rows);
-      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view), height, width));
+      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view, renderHelp(helpText, helpOffset, helpRowCount, width)), height, width));
     } catch (e) {
       painter.paint(frame([colorize(fit(`sidebar: ${errorMessage(e)}`, width), FAULT_COLOR)], height, width));
     }
@@ -1550,6 +1840,20 @@ export async function sidebar(wsOpt?: string) {
         }
 
         guarded("key", () => {
+          const help = helpKeyStep(helpOpen, input, size().height);
+
+          if (help.kind !== "pass") {
+            hold("");
+
+            if (help.kind === "scroll") helpOffset = scrollHelp(helpOffset, help.delta, helpLineCount, helpRowCount);
+            else {
+              helpOpen = help.kind === "toggle" ? !helpOpen : false;
+              helpOffset = 0;
+            }
+
+            return;
+          }
+
           if (input.kind === "key" && input.key === NEXT_KEY) {
             hold("");
             next(self);
@@ -1613,7 +1917,22 @@ export async function sidebar(wsOpt?: string) {
           if (input.kind === "key" && input.key === SORT_KEY) {
             hold("");
             sortMode = nextSort(sortMode);
-            last = { ...last, list: sortEntries(last.list, sortMode) };
+            last = { ...last, list: arrangeEntries(full, sortMode, focused, self).list };
+
+            return;
+          }
+
+          if (input.kind === "key" && input.key === FOCUS_KEY) {
+            hold("");
+            focused = !focused;
+            last = { ...last, list: arrangeEntries(full, sortMode, focused, self).list };
+
+            return;
+          }
+
+          if (input.kind === "key" && input.key === LAYOUT_KEY) {
+            hold("");
+            toggleLayoutChoice(layoutSetting, size().width);
 
             return;
           }
@@ -1632,7 +1951,7 @@ export async function sidebar(wsOpt?: string) {
           const { height, width } = size();
           const heights = entryHeights(list, width, view);
           const pinned = pinnedCount(list);
-          const step = stepFor(input, current, offset, heights, bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount), pinned, pending);
+          const step = stepFor(input, current, offset, heights, bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount, helpRowCount), pinned, pending);
           hold(step.pending);
 
           if (step.clicked !== undefined) {

@@ -9,15 +9,28 @@ prompt and no status line entry.
   A failed call is cut to its exit code and last line (`✗ Bash  tsc · exit 1 · TS2322: ...`); a run whose output reports failed tests behind
   exit 0 is a warning (`! Bash  just test · tests failed`). Paths are relative to the cwd and cut from the front. Result blocks stay hidden;
   ctrl+o shows them.
-- A row that changed a file (an edit, or a shell command that wrote one) ends in 👁: press it to jump the diff column to that file.
+- Repeat updates of one file in a request fold into the first row (`✓ Update  a.ts +9/-3 · 3 edits`); the later ones draw nothing.
+- The mod adds a prompt instruction asking Claude for one line of why before each call or batch; the indented row under it is the what. It is a
+  request, not enforcement: a call made with no text before it still shows its row.
+- Tool rows are indented under the message they belong to. A run of calls that is not just reads and searches (shell commands, say)
+  lists each call as its own row, with the command's description, instead of `Ran 6 shell commands`.
+- An edit or write row names the file by folder and file name (`deep/a.ts`) and has ✎ (open in the editor, `zed://`) and ↗ (open at HEAD on
+  GitHub) beside 👁, the same links replies carry (`overbridge open-file`).
+- A row that changed a file (an edit, or a shell command that wrote one) ends in 👁: press it to open a targeted panel in the diff column
+  with only that change. It runs `overbridge diff-panel toggle --edit <tool call id> --path <file> --turn-at <turn start>`: an Edit, Write or
+  MultiEdit shows exactly that call's hunk; a file a shell command wrote shows its change in the turn the row belongs to. The panel takes the
+  diff column in every scope (the branch scope's `less` is swapped for the viewer while it is open), nothing in the main diff moves or
+  expands, and Esc, `q`, 👁 again or 30 seconds with no key puts the previous view back.
 - A folded run of reads and searches names what it touched (`✓ Read top.ts, sidebar.ts +3 · Grep TODO`), not only how many.
-- The line that closes a turn says what the turn did: `Baked for 1m 4s · 12 tools · 1 failed · 3 files · committed 1a2b3c4`.
+- The line that closes a turn says what the turn did: `Baked for 1m 4s · 12 tools · 1 failed · 3 files · committed 1a2b3c4`. When the
+  turn changed files it ends in 👁 too: it opens the panel on exactly that turn's files and hunks (its start tree against its end tree, from
+  overbridge's per-turn ring of the last 20), however many turns came after.
 - A diff pasted in a reply folds to one line with its files and counts, in every view (ctrl+o does not unfold it). When it names a file
-  changed in this request, 👁 jumps the diff column there; otherwise `/copy` still has the text.
-- While a TodoWrite plan runs, the spinner names the step in progress in place of its random word. Code Mode's `Poll` rows are hidden
-  unless one fails.
-- Each file change runs `overbridge diff-focus <file>`: an open `overbridge diff-viewer` re-reads git and jumps to that file.
-  In the viewer, `[` and `]` step back and forward through the recent files.
+  changed in this request, 👁 opens the panel on the turn that is running (or ran last), filtered to that file; otherwise `/copy` still has the text.
+- While a TodoWrite plan runs, the spinner names the step in progress in place of its random word. Code Mode's `Poll` rows, and a REPL call whose
+  only job is `tools.Skill({...})` (the Skill row already says so), are hidden unless one fails.
+- Each file change runs `overbridge diff-focus <file>`: an open `overbridge diff-viewer` re-reads git and jumps to that file (held while a
+  targeted panel is open, applied when it closes). In the viewer, `[` and `]` step back and forward through the recent files.
 
 It ships with overbridge: every workspace Claude loads it from the installed package, so an upgrade brings the new version. To work on it, link
 your checkout over it with `overbridge mods install ./mods/compact-work --name compact-work-dev` (from outside a workspace; agents cannot install

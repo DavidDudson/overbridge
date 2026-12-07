@@ -7,9 +7,9 @@ import { beginRemoval } from "./remove";
 import { togglePane } from "./panes";
 import { mergePr, setReady } from "./pr-actions";
 import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
-import { afterStep, type FitState, planFit, settle } from "./top-fit";
+import { afterStep, type FitState, maxTopRows, planFit, settle } from "./top-fit";
 import { TOP_ROWS } from "./layout";
-import { defaultMux } from "./mux";
+import { defaultMux, PaneResize } from "./mux";
 import { watchPresses } from "./top-press";
 import { ENTER_SCREEN, LEAVE_SCREEN } from "./term";
 import { errorMessage, log, spawnCwd } from "./util";
@@ -45,8 +45,8 @@ export interface PanelOptions {
   /** The name apps and the cache are kept under. */
   name: string;
   scope: TopScope;
-  /** Label of the button that leaves the panel. */
-  back: string;
+  /** Label of the button that leaves the panel; unset, the panel has none. */
+  back?: string;
   pane: (pane: PaneKind) => string | undefined;
   /** Shown on the message row when the panel opens. */
   message?: string;
@@ -72,7 +72,7 @@ export async function topPanel(wsOpt?: string, panel?: PanelOptions): Promise<Pa
   const snapshot = async (): Promise<TopSnapshot> => {
     const s = await snapshotTop(ws, process.env, panel?.scope);
 
-    return panel ? { ...s, back: panel.back } : s;
+    return panel?.back === undefined ? s : { ...s, back: panel.back };
   };
 
   let snap: TopSnapshot = await snapshot();
@@ -179,8 +179,11 @@ export async function topPanel(wsOpt?: string, panel?: PanelOptions): Promise<Pa
 
     const needed = Math.max(TOP_ROWS, topRowsNeeded(shown, process.stdout.columns ?? 80));
     const step = planFit(rows, needed, fit);
+    // never grow past a third of the window (a stale or tiny window would otherwise squeeze the agent pane a row at a time)
+    const room = step === PaneResize.Grow ? mux.windowRows(ownPaneId) : undefined;
+    const capped = room !== undefined && rows >= maxTopRows(room);
 
-    if (!step) {
+    if (!step || capped) {
       fit = settle(fit, needed);
 
       return;

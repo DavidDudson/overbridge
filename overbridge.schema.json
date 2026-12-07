@@ -112,7 +112,9 @@
         "personas": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "exclude": { "type": "array", "items": { "type": "string", "minLength": 1 } },
         "local-dir": { "type": "string", "minLength": 1 },
-        "ship-pr": { "type": "boolean", "description": "Run mob-review inside ship-pr, on the committed branch before it is pushed and the PR is opened. Default true." }
+        "ship-pr": { "type": "boolean", "description": "Run mob-review inside ship-pr, on the committed branch before it is pushed and the PR is opened. Default true." },
+        "max-parallel": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Most reviewers a panel starts at once. Unset follows the root agent-gate max-running." },
+        "record": { "type": "boolean", "description": "Record each panel and its findings in the workspace history (review stats, the Stats tab). Default true." }
       }
     },
     "ide": {
@@ -151,6 +153,14 @@
         }
       ]
     },
+    "loop": {
+      "description": "Settings for the `loop-item` skill. Every key is optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pr": { "type": "boolean", "description": "Whether loop-item opens the PR after self-review. false stops with a committed, reviewed branch (the same as `--no-pr`); `--pr` overrides it for one run. Default true." }
+      }
+    },
     "icebox": {
       "description": "Settings for `overbridge icebox`. Every key is optional.",
       "type": "object",
@@ -167,6 +177,22 @@
           "minimum": 1
         }
       }
+    },
+    "agent": {
+      "description": "How the agent behaves in this repo. Every key is optional. The root config.yml can set a default under `defaults.agent`.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "zero-comments": {
+          "description": "Zero-comments mode: agents add no code comments (no `//`, `#`, block, `<!-- -->` or doc comments, no commented-out code) and make no README or docs edits while they work; existing comments stay unless their code is deleted, and generated files and licence headers are exempt. A workspace's own setting (`overbridge start --zero-comments` or `--no-zero-comments`) wins over this. Default false.",
+          "type": "boolean"
+        }
+      }
+    },
+    "check-inputs": {
+      "description": "Check command (exactly as passed to `overbridge check`, after the `--`) to the globs, relative to the repo root, of the files it reads. A pass is reused while those files (tracked and untracked, not ignored) are unchanged, whatever else in the tree changes. `--force` reruns; a failure is never reused; globs that match no file turn the reuse off.",
+      "type": "object",
+      "additionalProperties": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
     },
     "check-queue": {
       "description": "How `overbridge check` queues a command. Every key is optional.",
@@ -199,6 +225,26 @@
           "description": "Repo-relative folders a bare program in a check is looked up in, nearest the current directory first, ahead of the dev shell's PATH. An empty list turns the lookup off. Default [\"node_modules/.bin\"].",
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
+        },
+        "threads": {
+          "description": "Worker threads each check may use: sets NX_PARALLEL, GOMAXPROCS (esbuild), NG_BUILD_MAX_WORKERS, VITEST_MAX_WORKERS and UV_THREADPOOL_SIZE, turns the nx daemon off and shares one nx cache per repo across workspaces. Read only from the root config. 0 turns the caps, the nx cache directory and the nx daemon setting off. Default 2.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "heavy-max-parallel": {
+          "description": "At most this many heavy checks (Angular and other compiles, nx runs, tsc, bundlers, test runners, build and test package scripts) run at once, beside max-parallel. Read only from the root config. 0 leaves only max-parallel. Default 1.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "heavy-threads": {
+          "description": "Worker threads a heavy check may use, in place of threads (NX_PARALLEL, NG_BUILD_MAX_WORKERS, GOMAXPROCS, ...). Read only from the root config. 0 uses threads. Default 1.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "heavy-memory-mb": {
+          "description": "--max-old-space-size, in MB, added to NODE_OPTIONS for a heavy check unless the caller already sets one. Read only from the root config. 0 sets none. Default 4096.",
+          "type": "integer",
+          "minimum": 0
         },
         "skip-queue-seconds": {
           "description": "A check whose last passing runs (at least 3 of the exact command) took under this long (the median) starts at once, skipping the queue and the CPU and load gates. 0 queues every check. Default 10.",

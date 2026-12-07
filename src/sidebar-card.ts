@@ -13,27 +13,18 @@ export const COMPACT_BELOW = 36;
 /** Whether a pane `width` columns wide draws compact cards under `setting`. */
 export const isCompact = (setting: SidebarLayout, width: number): boolean => setting === "compact" || (setting === "auto" && width < COMPACT_BELOW);
 
-/** How the cards are drawn: compact drops stack lines and the status row; `expanded` is the one card shown in full. */
+/** The layout the view key flips to: wide from whatever draws compact cards now, else compact. */
+export const toggledLayout = (setting: SidebarLayout, width: number): SidebarLayout => (isCompact(setting, width) ? "wide" : "compact");
+
+/** How the cards are drawn: compact is one row per card; `expanded` is the one card shown in full. */
 export interface CardView {
   compact?: boolean;
   expanded?: { tab: string; toolCalls: ToolCall[] | undefined; now: number };
   /** How the workspaces are ordered, shown in the Workspaces title. */
   sort?: SortMode;
+  /** How many workspaces the focused view hides; undefined when the view is not focused. */
+  hidden?: number;
 }
-
-/** The card's extra lines hold something to act on, so even a compact card keeps its status row. */
-export const needsAttention = (e: Entry): boolean => Boolean(e.fault || e.error || e.blocked || e.unsaved);
-
-/** Which optional rows `e`'s card shows under `view`. */
-export interface CardPlan {
-  status: boolean;
-  stacks: boolean;
-}
-
-export const cardPlan = (e: Entry, view: CardView): CardPlan => ({
-  status: !view.compact || needsAttention(e) || e.badge !== undefined,
-  stacks: !view.compact,
-});
 
 export const isExpanded = (e: Entry, view: CardView): boolean => view.expanded?.tab === e.tab;
 

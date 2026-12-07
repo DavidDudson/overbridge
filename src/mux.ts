@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import type { TabSpec } from "./layout";
-import { type PaneBox, planWidths } from "./pane-widths";
+import { activeIsStale, type PaneBox, planWidths } from "./pane-widths";
 import { metaDir, sessionName as configuredSession } from "./paths";
 import { tabFill, tabOpen } from "./tmux-layout";
 import { run, shellQuote } from "./util";
@@ -31,6 +31,8 @@ export interface NewPane {
   closeOnExit: boolean;
   /** Open as an overlay on top of the tab (a tmux popup) instead of a split. */
   floating?: boolean;
+  /** The new pane's share of the split, such as `75%`; unset splits evenly. */
+  size?: string;
 }
 
 /** Where focus ends up after a tab opens: back on the tab you were on, or on the new tab. */
@@ -74,10 +76,18 @@ export interface Mux {
   listPanes(): MuxPane[];
   focusPane(id: string): boolean;
   closePane(id: string): boolean;
+  /** Replace what pane `id` runs with `command`, keeping the pane, its title and its place; whatever ran there is killed. */
+  respawnPane(id: string, command: string[]): boolean;
   /** Move pane `id`'s bottom border by one multiplexer step: down to grow the pane, up to shrink it. */
   resizePane(id: string, change: PaneResize): boolean;
-  /** Put the sidebar at its share of each tab and the Claude and diff panes at an even split of the rest. */
+  /**
+   * Put the sidebar at its share of each tab and the Claude and diff panes at an even split of the rest. Fits only windows
+   * already as wide as the attached client, re-reads and retries while the shown window is still resizing or a step did not
+   * take, and touches nothing that already has its width.
+   */
   fitWidths(): void;
+  /** The height of the window holding pane `id`; undefined when it cannot say. */
+  windowRows(id: string): number | undefined;
   /** Type `text` into pane `id` as one paste, then press Enter, as if the user had sent it. */
   sendText(id: string, text: string): boolean;
   newPane(req: NewPane): boolean;
@@ -103,6 +113,9 @@ export const safeExec: MuxExec = (cmd) => {
 
 /** Pause between a paste and its Enter, so the agent's TUI has taken the paste in before it is submitted. */
 export const sendPause = { ms: 150, sleep: (ms: number) => Bun.sleepSync(ms) };
+
+/** Pause between `fitWidths` passes, so tmux has applied a resize before the widths are read again. */
+export const fitPause = { ms: 150, max: 8, sleep: (ms: number) => Bun.sleepSync(ms) };
 
 const settle = () => {
   sendPause.sleep(sendPause.ms);
@@ -204,24 +217,44 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
     },
     focusPane: (id) => tmux("select-window", "-t", id).ok && tmux("select-pane", "-t", id).ok,
     closePane: (id) => tmux("kill-pane", "-t", id).ok,
+    respawnPane: (id, command) => tmux("respawn-pane", "-k", "-t", id, command.map(shellQuote).join(" ")).ok,
     resizePane: (id, change) => tmux("resize-pane", "-t", id, change === PaneResize.Grow ? "-D" : "-U", "1").ok,
     fitWidths() {
-      const r = tmux("list-panes", "-s", "-t", `=${session}`, "-F", ["#{pane_id}", "#{window_id}", "#{window_width}", "#{pane_title}", "#{pane_left}", "#{pane_width}"].join(SEP));
+      for (let pass = 0; pass < fitPause.max; pass++) {
+        const c = tmux("list-clients", "-t", `=${session}`, "-F", "#{client_width}");
+        const clientWidth = c.ok ? Math.max(0, ...lines(c.stdout).map(Number).filter(Number.isFinite)) : 0;
 
-      if (!r.ok) return;
+        // no client yet: its attach runs this again, and fitting to the 80 columns of a detached window would drift
+        if (!clientWidth) return;
+        const r = tmux("list-panes", "-s", "-t", `=${session}`, "-F", ["#{pane_id}", "#{window_id}", "#{window_width}", "#{pane_title}", "#{pane_left}", "#{pane_width}", "#{window_active}"].join(SEP));
 
-      const boxes: PaneBox[] = lines(r.stdout).map((l) => {
-        const [id = "", window = "", windowWidth = "0", title = "", left = "0", width = "0"] = l.split(SEP);
+        if (!r.ok) return;
 
-        return { id, window, windowWidth: Number(windowWidth), title, left: Number(left), width: Number(width) };
-      });
+        const boxes: PaneBox[] = lines(r.stdout).map((l) => {
+          const [id = "", window = "", windowWidth = "0", title = "", left = "0", width = "0", active = "0"] = l.split(SEP);
 
-      for (const step of planWidths(boxes)) tmux("resize-pane", "-t", step.id, "-x", String(step.width));
+          return { id, window, windowWidth: Number(windowWidth), title, left: Number(left), width: Number(width), active: active === "1" };
+        });
+
+        const steps = planWidths(boxes, clientWidth);
+
+        for (const step of steps) tmux("resize-pane", "-t", step.id, "-x", String(step.width));
+
+        // done once nothing was set and the shown window is as wide as the client; else look again after tmux applies it
+        if (!steps.length && !activeIsStale(boxes, clientWidth)) return;
+        fitPause.sleep(fitPause.ms);
+      }
+    },
+    windowRows(id) {
+      const r = tmux("display-message", "-p", "-t", id, "#{window_height}");
+      const rows = Number(r.stdout.trim());
+
+      return r.ok && rows > 0 ? rows : undefined;
     },
     sendText: (id, text) => tmux("send-keys", "-t", id, "-l", "--", text).ok && settle() && tmux("send-keys", "-t", id, "Enter").ok,
     newPane(req) {
       if (req.floating) return tmux("display-popup", "-E", "-w", "90%", "-h", "90%", "-T", req.title, "-d", req.cwd, req.command.map(shellQuote).join(" ")).ok;
-      const args = ["split-window", "-P", "-F", "#{pane_id}", "-t", req.anchor, ...SPLIT_FLAGS[req.direction], "-c", req.cwd];
+      const args = ["split-window", "-P", "-F", "#{pane_id}", "-t", req.anchor, ...SPLIT_FLAGS[req.direction], ...(req.size ? ["-l", req.size] : []), "-c", req.cwd];
 
       if (req.command.length) args.push(req.command.map(shellQuote).join(" "));
       const r = tmux(...args);

@@ -29,14 +29,14 @@
     "defaults": {
       "description": "Applied under every repo's overbridge.yml.",
       "type": "object",
-      "properties": { "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
+      "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
     },
     "owners": {
       "description": "Per GitHub owner (user or org, any case), matched against the remote URL of each repo in repos.toml: applied over defaults and under the repo's overbridge.yml.",
       "type": "object",
       "additionalProperties": {
         "type": ["object", "null"],
-        "properties": { "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
+        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
       }
     },
     "repos": {
@@ -44,7 +44,7 @@
       "type": "object",
       "additionalProperties": {
         "type": ["object", "null"],
-        "properties": { "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
+        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
       }
     },
     "skill-extensions": {
@@ -73,7 +73,7 @@
       "type": "boolean"
     },
     "prices": {
-      "description": "What each model costs, in USD per million tokens, so `overbridge history`, the @perf tab and `overbridge stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-5` also prices a dated id of it); the longest match wins. Nothing is built in, because prices change: with no price for a model its turns have no cost (shown as n/a), never 0. Cache prices left out leave a turn that used that kind of token unpriced. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "What each model costs, in USD per million tokens, so `overbridge history`, the Stats (@perf) tab and `overbridge stats export` can show cost. A key is a model name or a prefix of one (`claude-sonnet-5-5` also prices a dated id of it); the longest match wins. Nothing is built in, because prices change: with no price for a model its turns have no cost (shown as n/a), never 0. Cache prices left out leave a turn that used that kind of token unpriced. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",
       "additionalProperties": {
         "type": "object",
@@ -89,11 +89,11 @@
       }
     },
     "perf": {
-      "description": "Settings for the @perf tab and the stats export. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "description": "Settings for the Stats (@perf) tab and the stats export. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "idle-days": { "description": "A workspace claim with no turn in this many days is listed in the @perf dashboard as an icebox candidate. Default: 7.", "type": "integer", "minimum": 1 },
+        "idle-days": { "description": "A workspace claim with no turn in this many days is listed in the Stats (@perf) dashboard as an icebox candidate. Default: 7.", "type": "integer", "minimum": 1 },
         "live-export": { "description": "Whether overbridge serve keeps the stats export (<meta>/export/overbridge-stats.jsonl) current. false leaves it to overbridge stats export. Default: true.", "type": "boolean" }
       }
     },
@@ -104,7 +104,11 @@
       "properties": {
         "enabled": { "description": "Watch finished workspaces with an open PR: list them under Watching, remove them once idle, and bring them back when a bot reviews or comments, a conflict appears or CI fails. Default: true.", "type": "boolean" },
         "idle-minutes": { "description": "A watched workspace whose agent has been at rest this long is removed (worktree and claim); its PR stays watched. Default: 10.", "type": "integer", "minimum": 1 },
-        "bots": { "description": "Bot logins, as case-insensitive regular expressions, whose new review or comment brings a watched workspace back. Only GitHub app (Bot) accounts count, whatever the pattern. Default: ^coderabbitai$, ^copilot-pull-request-reviewer$, ^claude$.", "type": "array", "items": { "type": "string", "minLength": 1 } }
+        "bots": { "description": "Bot logins, as case-insensitive regular expressions, whose new review or comment brings a watched workspace back. Only GitHub app (Bot) accounts count, whatever the pattern. Default: ^coderabbitai$, ^copilot-pull-request-reviewer$, ^claude$.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "nudge": { "description": "Send an idle workspace a message listing what its PR needs (merge conflict, failing checks, unresolved bot threads, behind the base), with a hash of the need-set so the same needs are not sent twice within the cooldown. Default: true.", "type": "boolean" },
+        "nudge-cooldown-minutes": { "description": "Minutes before the same need-set is sent to a workspace again. Default: 30.", "type": "integer", "minimum": 1 },
+        "nudge-max": { "description": "Times one need-set is sent before the PR is flagged in @prs instead of nudged again. Default: 3.", "type": "integer", "minimum": 1 },
+        "nudge-thaw": { "description": "Thaw an iceboxed workspace whose PR has needs, so a later tick can nudge it. Off, an iceboxed workspace is never touched. Default: false.", "type": "boolean" }
       }
     },
     "review-env": {
@@ -117,9 +121,70 @@
         "include-teams": { "description": "Also open one for a request made of one of your teams. Default: false (only requests naming you).", "type": "boolean" }
       }
     },
+    "request": {
+      "description": "The request channel: what a workspace agent may ask you to run with overbridge request, and the limits on asking. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "description": "False turns the request channel off: every overbridge request command is refused. Default: true.", "type": "boolean" },
+        "allow": { "description": "Exact argv lists that run with no click, only on a turn with no outside text and never past the hard deny list (shells, interpreters, sudo, recursive rm, force push, credential and config paths). An entry the deny list refuses is a config error. Default: none.", "type": "array", "items": { "type": "array", "minItems": 1, "items": { "type": "string" } } },
+        "env": { "description": "Environment variable names let through the scrubbed environment a request runs in (for example SSH_AUTH_SOCK). Default: none.", "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "max-pending": { "description": "Pending requests per workspace. Default: 3.", "type": "integer", "minimum": 1, "maximum": 10 },
+        "expiry-seconds": { "description": "Seconds before an undecided request expires. Default: 600.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "timeout-seconds": { "description": "Seconds a requested command may run before its process group is killed. Default: 120.", "type": "integer", "minimum": 1, "maximum": 900 },
+        "max-per-hour": { "description": "Requests per workspace per hour. Default: 20.", "type": "integer", "minimum": 1, "maximum": 200 },
+        "output-bytes": { "description": "Bytes of a command's output kept and returned to the agent. Default: 65536.", "type": "integer", "minimum": 1, "maximum": 1048576 },
+        "grant-hours": { "description": "Hours an approve-for-this-workspace grant lasts. Default: 12.", "type": "integer", "minimum": 1, "maximum": 168 }
+      }
+    },
     "reap": {
       "description": "Whether `overbridge reap` (every minute from the server, and from `overbridge up`) ends stray sessions and kills the processes of workspaces with no state entry and no folder. false stops it; `overbridge reap --dry-run` still reports. Default: true. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "boolean"
+    },
+    "reclaim": {
+      "description": "The server force-stops the build and test processes (nx, ng, ngc, tsc, bundlers, test runners) of a workspace that alone holds more than cpu-percent of the machine's CPU or memory-percent of its memory for samples passes in a row (one pass every 20 seconds), then tells its agent to use CI or ask the user. It never touches the agent, overbridge, the multiplexer, an orchestration tab or the server. false turns it off. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "oneOf": [
+        { "type": "boolean", "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "description": "false turns the reclaimer off. Default true.", "type": "boolean" },
+            "cpu-percent": { "description": "Share of the machine's CPU (all cores = 100) one workspace may hold. Default 80.", "type": "integer", "minimum": 1, "maximum": 100 },
+            "memory-percent": { "description": "Share of the machine's memory one workspace may hold. Default 80.", "type": "integer", "minimum": 1, "maximum": 100 },
+            "samples": { "description": "Passes in a row over a limit before anything is stopped. Default 3.", "type": "integer", "minimum": 1 },
+            "grace-seconds": { "description": "Seconds between TERM and KILL. Default 5.", "type": "integer", "minimum": 1 },
+            "machine": {
+              "description": "The machine-wide loop: when the whole machine is over a limit for samples passes it renices, then SIGSTOPs, then kills the worst build tree of the lowest-priority workspaces, and tells their agents to use CI. Everything stopped resumes when the machine is calm, and after sleep-max-seconds at the latest. false turns it off.",
+              "oneOf": [
+                { "type": "boolean", "const": false },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": { "description": "false turns the loop off. Default true.", "type": "boolean" },
+                    "dry-run": { "description": "Only log what it would do. Default false.", "type": "boolean" },
+                    "cpu-limit": { "description": "Busy share of all cores, percent. Default 90.", "type": "integer", "minimum": 1, "maximum": 100 },
+                    "memory-percent": { "description": "Memory in use, percent. Default 92.", "type": "integer", "minimum": 1, "maximum": 100 },
+                    "memory-critical": { "description": "Memory in use at which the worst tree is killed at once. Default 97.", "type": "integer", "minimum": 1, "maximum": 100 },
+                    "swap-rate": { "description": "Pages swapped in plus out per second that count as thrashing (with memory over 80%). Default 500.", "type": "integer", "minimum": 1 },
+                    "psi-memory": { "description": "Linux PSI memory 'some' avg10, percent; 0 ignores it. Default 25.", "type": "integer", "minimum": 0, "maximum": 100 },
+                    "psi-cpu": { "description": "Linux PSI cpu 'some' avg10, percent; 0 ignores it. Default 0.", "type": "integer", "minimum": 0, "maximum": 100 },
+                    "samples": { "description": "Hot passes in a row before the first step. Default 3.", "type": "integer", "minimum": 1 },
+                    "clear-samples": { "description": "Calm passes in a row before one sleeper resumes. Default 4.", "type": "integer", "minimum": 1 },
+                    "cooldown-seconds": { "description": "Seconds between two steps of the ladder. Default 60.", "type": "integer", "minimum": 1 },
+                    "sleep-max-seconds": { "description": "The longest a tree stays stopped. Default 600.", "type": "integer", "minimum": 1 },
+                    "pause": { "description": "Before stopping a tree, pause the whole workspace (checks and apps stopped, handoff written, tab closed, iceboxed as paused) when it holds no unsaved work; it thaws when the machine is calm. Default true.", "type": "boolean" },
+                    "pause-die-seconds": { "description": "An idle workspace the loop paused is removed (it holds nothing unsaved) after staying paused this long, unless the machine calmed first; 0 never removes. Default 3600.", "type": "integer", "minimum": 0 },
+                    "min-share": { "description": "A tree under this percent of the machine's CPU and memory is never a victim. Default 3.", "type": "integer", "minimum": 1, "maximum": 100 },
+                    "protect": { "description": "Workspace names and program names that are never touched, besides the highest priority class.", "type": "array", "items": { "type": "string", "minLength": 1 } }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
     "agent-gate": {
       "description": "Paces subagents (Claude's Agent tool) across every workspace, so a mob review in each one does not start a dozen at once: a new subagent waits while max-running run or the CPU is over max-cpu-percent busy, and is refused after wait-seconds. One always starts on an idle machine. false lets every subagent start at once. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
@@ -132,6 +197,44 @@
             "max-running": { "description": "Subagents running at once across every workspace. Default: 6.", "type": "integer", "minimum": 1 },
             "max-cpu-percent": { "description": "How busy every core may be, in percent, for a new subagent to start. Default: 85.", "type": "integer", "minimum": 1 },
             "wait-seconds": { "description": "How long a subagent waits for room before it is refused. Default: 600. A Claude session reads the hook timeout (this plus 30 s) when it starts, so a change applies to sessions started after it.", "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
+    "native-tools": {
+      "description": "Whether an agent's Bash tool may run the overbridge CLI. overbridge's own tools (the MCP server, tools named mcp__overbridge__*) return the same results as structured data with nothing to quote, so a Bash call that has one is refused (ban) or let through with advice (nudge). A command with no tool yet, and overbridge check and overbridge shell (which run the user's own command and stay shell), are always allowed. A session whose tool server is not running (it started before the tools existed) is only advised, never stranded. false is mode off. Hooks, the statusline, the sidebars and the user's terminal never pass through this guard. Root-only.",
+      "oneOf": [
+        { "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "description": "off: nothing. nudge: the call runs, with advice naming the tool. ban: the call is refused, naming the tool. Default: ban.", "enum": ["off", "nudge", "ban"] },
+            "allow": { "description": "CLI forms (status, item view) or tool names that stay allowed through Bash.", "type": "array", "items": { "type": "string" } }
+          }
+        }
+      ]
+    },
+    "gh-bulk": {
+      "description": "overbridge gh: bulk, cached GitHub reads for agents (many issues and PRs in one GraphQL call, served from the server's shared cache with their age), and the guard's nudge off per-item gh issue view / pr view / pr list calls. Immutable items (a merged PR, a closed issue or PR) stay cached until evicted. false turns both off. Durations are seconds. Root-only.",
+      "oneOf": [
+        { "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": { "description": "false: overbridge gh reads live every time and nothing is cached. Default: true.", "type": "boolean" },
+            "meta-ttl-seconds": { "description": "How long an open item's title, state and labels are served without a read. Default: 600.", "type": "integer", "minimum": 1 },
+            "meta-stale-seconds": { "description": "How long past the TTL a meta read is served while one refetch runs. Default: 3600.", "type": "integer", "minimum": 0 },
+            "state-ttl-seconds": { "description": "A PR's live state (checks, mergeability, review threads) while something still moves: checks pending or mergeability unknown. Default: 20.", "type": "integer", "minimum": 0 },
+            "state-settled-ttl-seconds": { "description": "A PR's live state once its checks are done and mergeability is known. Default: 120.", "type": "integer", "minimum": 0 },
+            "search-ttl-seconds": { "description": "A PR list or search (gh prs, gh search). Default: 120.", "type": "integer", "minimum": 0 },
+            "missing-ttl-seconds": { "description": "How long a number GitHub does not have is remembered. Default: 60.", "type": "integer", "minimum": 0 },
+            "immutable-ttl-seconds": { "description": "How long a merged PR or closed item is served. Default: 0, which keeps it until evicted.", "type": "integer", "minimum": 0 },
+            "low-remaining": { "description": "Below this many GraphQL points left, only items not held are read; held ones are served until the reset. Default: 300.", "type": "integer", "minimum": 0 },
+            "max-entries": { "description": "Items kept. Default: 5000.", "type": "integer", "minimum": 1 },
+            "nudge": { "description": "The guard answers a second gh issue view / pr view / pr list of the same kind within window-seconds with the exact overbridge gh command (once per window), and refuses a loop or chain of them. Writes are never touched. Default: true.", "type": "boolean" },
+            "window-seconds": { "description": "How close two per-item gh reads of one kind must be for the guard to nudge. Default: 120.", "type": "integer", "minimum": 1 }
           }
         }
       ]
@@ -150,7 +253,7 @@
         "required": ["name", "icon"],
         "properties": {
           "name": { "type": "string", "minLength": 1 },
-          "icon": { "description": "Shown on the sidebar card and in the @checks tab; one column wide, such as a Nerd Font glyph, so card rows stay aligned.", "type": "string", "minLength": 1 },
+          "icon": { "description": "Shown on the sidebar card and in the Stats (@perf) check queue view; one column wide, such as a Nerd Font glyph, so card rows stay aligned.", "type": "string", "minLength": 1 },
           "default": { "description": "The class a claim gets when no rule or repo priority names one. Default: the first class.", "type": "boolean" },
           "nice": { "description": "The nice value of the workspace's processes. 0 is kept for the multiplexer and the sidebars. Default: 1 + 4 × the class's place in the list, capped at 19.", "type": "integer", "minimum": 1, "maximum": 19 },
           "background": { "description": "On macOS, also run the workspace's processes in Darwin background (efficiency cores, throttled disk I/O). Default: false, except for the built-in low class.", "type": "boolean" }
@@ -173,7 +276,12 @@
           "items": { "type": "string", "minLength": 1 }
         },
         "require-check": {
-          "description": "Programs a workspace agent may run only through `overbridge check`, so they queue with every workspace's checks: run directly, or through npx, bunx, pnpm exec or yarn, the call is blocked. An empty list turns the rule off. Default: tsc, vue-tsc, eslint, oxlint, vitest, jest, nx, playwright. Builds older than the one that added it reject this key: remove it before downgrading.",
+          "description": "Programs a workspace agent may run only through `overbridge check`, so they queue with every workspace's checks: run directly, or through npx, bunx, pnpm exec or yarn, the call is blocked. An empty list turns the rule off. Default: tsc, vue-tsc, eslint, oxlint, vitest, jest, nx, playwright, ng, ngc, ng-packagr, karma, cypress, webpack, vite, esbuild, rollup, rspack, turbo, storybook, bun test. Builds older than the one that added it reject this key: remove it before downgrading.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "require-check-scripts": {
+          "description": "Package script names (the part before any colon) an agent may run only through `overbridge check`: `pnpm build` and `npm run test:unit` are blocked. An empty list turns the rule off. Default: build, test, lint, typecheck, e2e, compile.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         },
@@ -194,6 +302,14 @@
     }
   },
   "$defs": {
+    "agent-settings": {
+      "description": "How the agent behaves in a repo. Every key is optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "zero-comments": { "description": "Zero-comments mode: agents add no code comments and make no README or docs edits while they work. `overbridge start --zero-comments` or `--no-zero-comments` sets it per workspace and wins.", "type": "boolean", "default": false }
+      }
+    },
     "agent-launch": {
       "type": "object",
       "additionalProperties": false,
@@ -237,6 +353,15 @@
       "properties": {
         "mode": { "description": "enforce refuses the command (exit 1); warn prints why and runs it; off skips the check. Default enforce.", "enum": ["enforce", "warn", "off"] },
         "max-projects": { "description": "`nx run-many` with a longer -p/--projects list counts as unscoped. Default 5.", "type": "integer", "minimum": 1 }
+      }
+    },
+    "check-assertions": {
+      "description": "The assertion-density gate of `overbridge check --assertions` (also run by `--changed`): fails a test added or changed on the branch that has no assertion, and a coverage threshold that went down or was removed; warns on a skipped test, a strong matcher swapped for a weak one and fewer assertions. Only allowed in the root config.yml, so a branch can't loosen it.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "description": "fail exits 1 on a fail-level finding; warn prints every finding and exits 0; off skips the gate. Default warn.", "enum": ["fail", "warn", "off"] },
+        "helpers": { "description": "Extra function names that count as an assertion in a test body (for example `expectOk`).", "type": "array", "items": { "type": "string" } }
       }
     },
     "buttons": {

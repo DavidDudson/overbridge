@@ -1,6 +1,6 @@
 # Stats export, version 1
 
-`overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the performance history as JSON lines. This is the
+`overbridge stats export [--ws name] [--hours n] [--out path|-] [--offline] [--full-commands]` writes the stats history (the Stats tab's data) as JSON lines. This is the
 contract with the analysis repo. Within version 1 changes only **add** line types, attributes and fields; nothing is renamed,
 removed or re-typed. A reader must ignore what it does not know. A change that breaks that bumps `overbridge_export_version`,
 and a reader rejects a major version it does not know.
@@ -55,7 +55,9 @@ Each line is one JSON object. Tell them apart by their top-level key:
 | `resourceSpans` | an OTLP `ExportTraceServiceRequest` for one workspace session |
 | `reportFormat` | a CTRF report for one check run |
 | `review` | one mob-review panel: each reviewer's findings |
+| `reviewer` | one mob-review reviewer (a persona, or `code-review`) over the window: runs, time, findings, rates, cost |
 | `stage` | one stretch of a workspace in one lifecycle stage, with what it cost |
+| `denial` | one rule that refused tool calls, across the workspaces it hit |
 
 ### Manifest
 
@@ -63,7 +65,7 @@ Each line is one JSON object. Tell them apart by their top-level key:
 {"overbridge_export_version":1,"type":"manifest","exported_at":"2026-11-29T12:00:00.000Z","since":"2026-11-22T12:00:00.000Z","generator":"overbridge 1.2.3","workspaces":["perf-stats"]}
 ```
 
-`since` is present only with `--hours`. `workspaces` lists every workspace exported.
+`exported_at` is the time the export was built, and the export's timestamp. `since` is present only with `--hours`. `workspaces` lists every workspace exported.
 
 ### Traces
 
@@ -151,7 +153,7 @@ The working time is not a span: it is `overbridge.turn.working_ms`.
 
 One report per `overbridge check` run in the window: `reportFormat: "CTRF"`, `specVersion` `0.0.0`, a `reportId` derived from the run, `generatedBy: "overbridge"`.
 `results.tool.name` is `overbridge check`. `results.tests` has one test: `name` is the command group (`check`, `lint`), `status` is `passed`,
-`failed` or `other` (a killed run, such as a stop from the @checks tab or a timeout, is not a failure of the command), `duration` is the
+`failed` or `other` (a killed run, such as a stop from the @perf check queue view or a timeout, is not a failure of the command), `duration` is the
 run time in ms, `suite` is the repo, and `extra` is `{cls, command, exit, queue_ms, killed}` (`command` is the short command label, or with `--full-commands` the redacted command line).
 `results.summary` has the CTRF counts and `start`/`stop` in epoch ms. `results.extra` is `{workspace, repo, queue_ms}`.
 
@@ -186,6 +188,25 @@ entered before the window still owns the time inside it. History from before sta
 - **Counts and tokens**: `turns`, `tool_calls`, `input_tokens` (with cache reads and writes), `output_tokens`, `cache_read_tokens`,
   `cache_creation_tokens`, `checks`, `check_failures`, `subagents` and `subagent_tokens`.
 - **Cost**: `cost_usd` and `subagent_cost_usd` in USD, each absent when nothing in the span had a price, and `unpriced_turns`.
+
+### Mob review
+
+A `review` line is one panel. Besides the fields above it holds, when known (added within version 1): `run` (one id per `review plan`), `base`, `trigger` (`ship-pr`, `review-pr` or `manual`), `startedAt` (epoch ms) and `wallMs` (plan to aggregate), `status` (`ok`, `failed`, `timed-out`, `skipped` or `mark-reused`; a `mark-reused` or `skipped` line has no reviewers and is no panel), `skippedWhy` (`{name, reason}` for each persona the plan left out), `codeReview` and `panel` (`review.personas` or the guards chose it). Each entry of `reviewers` may add `status`, `startedAt`, `endedAt` and `ms` (the plan to its result file, so it includes any wait in the agent gate), `effort` (`code-review`'s level), `tokens`, `costUsd` and `findings`: one `{id, severity, category, file, line, summary, outcome}` per finding, `outcome` being `open`, `fixed`, `skipped`, `duplicate`, `copilot-duplicate`, `style-dropped`, `confirmed` or `contradicted`. A summary is the report's one-line summary, cut to 160 characters, with code in fences or long backticks and anything that looks like a secret removed; the diff, the detail and the suggested fix are never kept.
+
+`reviewer` lines come after the denial lines, one per reviewer over the window's panels (the newest per `repo` and `tree`): `name`, `runs`, `failed`, `skipped` and `skipped_rate`, `total_ms`, `median_ms` and `p95_ms` (absent with no timed run), `found` (with `found_change_requested`, `found_nit` and `found_future`), `kept`, `useful`, `hit_rate`, `fixed_rate` and `duplicate_rate` (absent when no finding has an outcome), `useful_per_minute`, `useful_per_usd` and `cost_usd` (absent without time or price), and `verdict` (`never-finds` or `only-duplicates` after five runs).
+
+### Tool denials
+
+One line per case (a `source` and a `rule`) that refused tool calls in the window, after every workspace's own lines, most refused first (added within version 1). The agent hook records a `denial` history record when the guard blocks a call, and when a `PostToolUseFailure` is a refusal by the permission classifier, a permission rule or the user. A line adds up those records over every exported workspace; nothing of the prompt or the command is kept.
+
+`denial` holds:
+
+- **`source`**: `guard`, `classifier`, `permission` or `user`. Claude's failure text is matched best effort, so a refusal it words differently is not counted.
+- **`rule`**: a stable id for the case. A guard rule is `guard:` and the first six words of its reason; the other sources use `<source>:<tool>`, such as `user:edit`. Key a case on `source` and `rule`, since its counts and times change between exports.
+- **`reason`**: the newest reason, with paths, hashes and numbers collapsed (`<path>`, `<hash>`, `<n>`). Fixed wording for every source but the guard.
+- **`count`**: refusals in the window. **`workspaces`**: how many workspaces it hit; **`workspace_names`**: which.
+- **`tools`**: the Claude tools refused. **`command_classes`**: the classes of the Bash calls refused (`test`, `lint`, `build`, `typecheck`, `format`, `git`, `other`); empty when none was Bash.
+- **`first_seen`**, **`last_seen`**: ISO 8601 times of the first and last refusal in the window.
 
 ### Added to version 1 (all optional)
 

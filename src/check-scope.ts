@@ -39,7 +39,22 @@ const PREFIXES = new Map<string, { valueFlags: ReadonlySet<string>; positionals:
   ["nice", { valueFlags: new Set(["-n"]), positionals: 0 }],
   ["timeout", { valueFlags: new Set(["-s", "-k", "--signal", "--kill-after"]), positionals: 1 }],
   ["xargs", { valueFlags: new Set(["-I", "-n", "-P", "-L", "-d", "-E", "-s"]), positionals: 0 }],
+  ["setsid", { valueFlags: new Set(), positionals: 0 }],
+  ["ionice", { valueFlags: new Set(["-c", "-n", "-p", "-P", "-u"]), positionals: 0 }],
+  ["stdbuf", { valueFlags: new Set(["-i", "-o", "-e"]), positionals: 0 }],
+  ["sudo", { valueFlags: new Set(["-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T"]), positionals: 0 }],
+  ["corepack", { valueFlags: new Set(), positionals: 0 }],
+  ["cross-env", { valueFlags: new Set(), positionals: 0 }],
+  ["dotenv", { valueFlags: new Set(["-e", "-c", "-p", "-v"]), positionals: 0 }],
 ]);
+
+/** Programs whose `-c`/`--command`/`--run` value (or the words after `--`) is a command line: `nix develop -c`, `nix-shell --run`. */
+const COMMAND_FLAG_PROGRAMS = new Set(["nix", "nix-shell", "nix-develop", "devenv", "mise", "direnv", "overbridge", "asdf", "fnm", "volta", "proto"]);
+const COMMAND_FLAGS = new Set(["-c", "--command", "--run"]);
+
+/** Interpreters run on a script: the script's name stands in for the program (`node node_modules/.bin/ng`, `node …/@angular/cli/bin/ng.js`). */
+const SCRIPT_INTERPRETERS = new Set(["node", "nodejs", "bun", "deno"]);
+const INTERPRETER_VALUE_FLAGS = new Set(["-r", "--require", "--import", "--loader", "--experimental-loader", "-e", "--eval", "-p", "--print", "--cwd", "--env-file", "--conditions", "-C"]);
 
 /** Test runner and nx flags that take the next word as their value, so a path there is not a test filter. */
 const TEST_VALUE_FLAGS = new Set(["--config", "-c", "--reporter", "--outputFile", "--project", "--root", "-r", "--dir", "--base", "--head", "--environment", "--pool", "--shard", "--configuration", "--testNamePattern", "-t", "--include"]);
@@ -49,8 +64,8 @@ const SKIP_CACHE = /^--skip-?nx-?cache(?:=(?!false$).*)?$/i;
 const SKIP_CACHE_ENV = /^NX_SKIP_NX_CACHE=(?!false$|0$|$)/i;
 const SPEC_FILE = /\.(?:spec|test)\.[cm]?[jt]sx?$/;
 const SCOPED_TEST_FLAG = /^--(?:changed|related|onlyChanged|findRelatedTests|testFile|testPathPattern)(?:=|$)|^-o$/;
-const PROJECTS_FLAG = /^(?:-p|--projects)(?:=(.*))?$/;
-const TARGETS_FLAG = /^(?:-t|--targets?)(?:=(.*))?$/;
+export const PROJECTS_FLAG = /^(?:-p|--projects)(?:=(.*))?$/;
+export const TARGETS_FLAG = /^(?:-t|--targets?)(?:=(.*))?$/;
 
 const basename = (word: string) => word.split("/").pop() ?? word;
 const isAssignment = (word: string) => /^[A-Za-z_]\w*=/.test(word);
@@ -110,16 +125,106 @@ function firstPositional(words: readonly string[], from: number, valueFlags: Rea
   return at < 0 ? words.length : from + at;
 }
 
-interface Invocation {
+export interface Invocation {
   env: string[];
   program: string;
   args: string[];
   /** A package script (`pnpm test`) rather than a binary. */
   isPackageScript: boolean;
+  /** The package manager a package script ran through (`pnpm` in `pnpm build`). */
+  manager?: string;
+  /** The manager's own flags before the script (`--filter web`, `-C dir`), which pick where it runs. */
+  managerFlags?: string[];
+}
+
+/**
+ * The words a wrapper runs as its command, or undefined when `program` is no such wrapper: `direnv exec <dir> cmd`, `overbridge shell [repo] -- cmd`
+ * (never `overbridge check`, the sanctioned path), `nix develop -c cmd`, `nix-shell --run "cmd"`, `devenv shell -- cmd`, `mise exec -- cmd`.
+ */
+function wrappedCommand(program: string, rest: readonly string[]): string[] | undefined {
+  if (!COMMAND_FLAG_PROGRAMS.has(program)) return undefined;
+
+  const sub = rest[firstPositional(rest, 1, new Set())];
+
+  if (program === "overbridge" && sub !== "shell") return undefined;
+
+  if (program === "direnv") {
+    if (sub !== "exec") return undefined;
+    const at = firstPositional(rest, rest.indexOf("exec") + 1, new Set());
+
+    return rest.slice(at + 1);
+  }
+
+  const flag = rest.findIndex((w, i) => i > 0 && COMMAND_FLAGS.has(w));
+
+  if (flag >= 0) {
+    const value = rest[flag + 1];
+
+    // the value is a command line (`--run "nx build"`) or, for nix develop, the program's own words
+    return value === undefined ? [] : program === "nix-shell" || /\s/.test(value) ? ["sh", "-c", value] : rest.slice(flag + 1);
+  }
+
+  const dash = rest.indexOf("--");
+
+  return dash >= 0 ? rest.slice(dash + 1) : undefined;
+}
+
+/** `node ./node_modules/.bin/ng build`: the script's name (no directory, no `.js`) and the words after it. */
+function interpretedScript(program: string, rest: readonly string[]): { program: string; args: string[] } | undefined {
+  if (!SCRIPT_INTERPRETERS.has(program)) return undefined;
+
+  const at = firstPositional(rest, program === "deno" ? 2 : 1, INTERPRETER_VALUE_FLAGS);
+  const script = rest[at];
+
+  // `bun test`, `bun x` and `bun run` are the package manager's, not a script
+  if (script === undefined || !/[\\/]|\.[cm]?[jt]s$/.test(script)) return undefined;
+
+  return { program: basename(script).replace(/\.[cm]?[jt]s$/, ""), args: rest.slice(at + 1) };
 }
 
 /** Every command a shell command line runs, quote-aware and unwrapped as `invocations` does. */
 export const commandInvocations = (cmd: string): Invocation[] => segmentsOf(cmd).flatMap((words) => invocations(words));
+
+/** The package runner (`npx`, `pnpm dlx`, `bun x`, `npm exec` ...) a shell command line runs in command position, unwrapped like `invocations`; undefined when it runs none. Quoted text never matches. */
+export const runnerIn = (cmd: string): string | undefined => segmentsOf(cmd).map((words) => runnerOf(words)).find((r) => r !== undefined);
+
+function runnerOf(argv: readonly string[], depth = 0): string | undefined {
+  const { rest } = stripEnv(argv);
+  const program = basename(rest[0] ?? "");
+
+  if (!program || depth > MAX_UNWRAP_DEPTH) {
+    return undefined;
+  }
+
+  if (SHELLS.has(program)) {
+    const flag = rest.findIndex((w, i) => i > 0 && /^-[a-z]*c[a-z]*$/.test(w));
+    const script = flag < 0 ? undefined : rest[flag + 1];
+
+    return script === undefined ? undefined : segmentsOf(script).map((w) => runnerOf(w, depth + 1)).find((r) => r !== undefined);
+  }
+
+  const inner = wrappedCommand(program, rest);
+
+  if (inner) return runnerOf(inner, depth + 1);
+
+  const prefix = PREFIXES.get(program);
+
+  if (prefix) {
+    return runnerOf(rest.slice(firstPositional(rest, 1, prefix.valueFlags) + prefix.positionals), depth + 1);
+  }
+
+  if (RUNNERS.has(program)) {
+    return program;
+  }
+
+  if (PACKAGE_MANAGERS.has(program)) {
+    const sub = rest[firstPositional(rest, 1, PM_VALUE_FLAGS)];
+
+    return (sub === "dlx" && program !== "bun") || (program === "bun" && sub === "x") || (program === "npm" && sub === "exec") ? `${program} ${sub}` : undefined;
+  }
+
+  return undefined;
+}
 
 /** Every command `argv` runs, unwrapped from shells, env prefixes, runners, package managers and prefixes such as `timeout`. */
 export function invocations(argv: readonly string[], depth = 0): Invocation[] {
@@ -138,6 +243,10 @@ export function invocations(argv: readonly string[], depth = 0): Invocation[] {
     return shellScript === undefined ? [] : segmentsOf(shellScript).flatMap(unwrap);
   }
 
+  const inner = wrappedCommand(program, rest);
+
+  if (inner) return unwrap(inner);
+
   const prefix = PREFIXES.get(program);
 
   if (prefix) {
@@ -145,6 +254,10 @@ export function invocations(argv: readonly string[], depth = 0): Invocation[] {
 
     return unwrap(rest.slice(at + prefix.positionals));
   }
+
+  const script = interpretedScript(program, rest);
+
+  if (script) return [{ env, program: script.program, args: script.args, isPackageScript: false }];
 
   if (RUNNERS.has(program)) {
     return unwrap(rest.slice(firstPositional(rest, 1, new Set(["-p", "--package"]))));
@@ -178,7 +291,7 @@ function packageManagerCalls(program: string, env: string[], rest: readonly stri
     const nameAt = firstPositional(rest, at + 1, PM_VALUE_FLAGS);
     const name = rest[nameAt];
 
-    return name === undefined ? [] : [packageCall(env, name, rest.slice(nameAt + 1))];
+    return name === undefined ? [] : [packageCall(env, name, rest.slice(nameAt + 1), program, [...rest.slice(1, at), ...rest.slice(at + 1, nameAt)])];
   }
 
   // `bun test` is bun's own runner, not a script
@@ -186,16 +299,22 @@ function packageManagerCalls(program: string, env: string[], rest: readonly stri
     return [{ env, program: "bun test", args: rest.slice(at + 1), isPackageScript: false }];
   }
 
-  return [packageCall(env, sub, rest.slice(at + 1))];
+  return [packageCall(env, sub, rest.slice(at + 1), program, rest.slice(1, at))];
 }
 
 /** `pnpm nx …` runs the nx binary and `pnpm vitest …` the runner; any other name is a package script. */
-function packageCall(env: string[], name: string, args: string[]): Invocation {
-  return { env, program: name, args, isPackageScript: name !== "nx" && !TEST_RUNNERS.has(name) };
+function packageCall(env: string[], name: string, args: string[], manager?: string, managerFlags: string[] = []): Invocation {
+  const call: Invocation = { env, program: name, args, isPackageScript: name !== "nx" && !TEST_RUNNERS.has(name) };
+
+  if (manager && call.isPackageScript) call.manager = manager;
+
+  if (managerFlags.length && call.isPackageScript) call.managerFlags = managerFlags;
+
+  return call;
 }
 
 /** The values of a list flag (`-p a,b`, `-p a b`, `--projects=a,b`), split on commas; undefined when the flag is absent. */
-function flagValues(args: readonly string[], flag: RegExp): string[] | undefined {
+export function flagValues(args: readonly string[], flag: RegExp): string[] | undefined {
   const lists = args.flatMap((w, i) => {
     const m = flag.exec(w);
 

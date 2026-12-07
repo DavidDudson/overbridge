@@ -6,6 +6,8 @@ requires: gh-stack
 
 # Review PR: checkout + mob-review
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed by `overbridge native-tools ls`) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
 Resolve any handle that points at an open PR (**PR URL, PR number, work-item id, or branch name**), claim and check out its branch through `overbridge`, then delegate to the `mob-review` skill for the full review panel.
@@ -46,16 +48,16 @@ Resolve with `gh` against an explicit repo. Take `<owner>/<repo>` from a PR URL;
 
 - **PR number / URL:**
   ```sh
-  gh pr view <n> -R <owner>/<repo> --json number,title,headRefName,baseRefName,url,state
+  overbridge gh issues <n> --repo <owner>/<repo> --json --fields number,kind,title,state,url,head,base
   ```
 - **Item id:**
   ```sh
-  gh pr list -R <owner>/<repo> --state open --search "<id>" --json number,title,headRefName,baseRefName,url,state
+  overbridge gh prs --repo <owner>/<repo> --search "<id>" --json --fields number,title,state,url,head,base
   ```
-  If none, broaden with `--state all --search "<id> in:title,body"`. A match there may be `MERGED` or `CLOSED`: report that and ask before going on, since its branch may be gone.
+  If none, broaden with `--state all --search "<id> in:title,body"` (`overbridge gh prs` takes the same flags). A match there may be `MERGED` or `CLOSED`: report that and ask before going on, since its branch may be gone.
 - **Branch name:**
   ```sh
-  gh pr list -R <owner>/<repo> --state open --head "<branch>" --json number,title,headRefName,baseRefName,url
+  overbridge gh prs --repo <owner>/<repo> --head "<branch>" --json --fields number,title,state,url,head,base
   ```
 
 Resolution rules:
@@ -90,7 +92,7 @@ No hard reset, no merge: mob-review diffs against `origin/main` (or the stack ba
 
 ## Phase 3: Run the panel
 
-Invoke the **`mob-review`** skill against the checked-out branch. It computes the diff vs `origin/main` (or the base branch of a stacked PR), selects the panel from `review.personas`/`review.exclude` in the repo's `overbridge.yml` (or by diff-signal guards when unset), spawns the in-scope reviewers in parallel, aggregates, and reports once via `ReportFindings` plus the coverage table.
+Invoke the **`mob-review`** skill against the checked-out branch, telling it the trigger is `review-pr` (its plan step passes `--trigger review-pr`). It computes the diff vs `origin/main` (or the base branch of a stacked PR), selects the panel from `review.personas`/`review.exclude` in the repo's `overbridge.yml` (or by diff-signal guards when unset), spawns the in-scope reviewers in parallel, aggregates, and reports once via `ReportFindings` plus the coverage table.
 
 ## Phase 4: Report
 

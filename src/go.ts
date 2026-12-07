@@ -1,21 +1,24 @@
 import { focusClaude } from "./panes";
 import { orchestrationTab } from "./orchestration";
-import { entries } from "./sidebar";
+import { entries, pinnedCount } from "./sidebar";
 import { defaultMux, type Mux } from "./mux";
+import { isIceboxed, isRemoving, tryReadState } from "./state";
 import { OverbridgeError } from "./util";
 
 export const GO_USAGE = "usage: overbridge go <n>|<name>|next|prev";
 
 /**
- * Which tab `arg` asks for among `tabs` (the sidebar's order, so numbers match its digits): a 1-based
- * number, `next` or `prev` from `current` (wrapping), or a name (`root` reaches `@root`). An error says why not.
+ * Which tab `arg` asks for among `tabs` (the sidebar's order, so numbers match its digits): a 1-based workspace
+ * number (the first `pinned` tabs are orchestration tabs, which have none), `next` or `prev` from `current`
+ * (wrapping), or a name (`root` reaches `@root`). An error says why not.
  */
-export function pickGo(tabs: string[], current: string | undefined, arg: string): { tab: string } | { error: string } {
+export function pickGo(tabs: string[], current: string | undefined, arg: string, pinned = 0): { tab: string } | { error: string } {
   if (/^\d+$/.test(arg)) {
     const n = Number(arg);
-    const tab = n >= 1 ? tabs[n - 1] : undefined;
+    const numbered = tabs.length - pinned;
+    const tab = n >= 1 && n <= numbered ? tabs[pinned + n - 1] : undefined;
 
-    return tab === undefined ? { error: `no tab ${n}: ${tabs.length} tab${tabs.length === 1 ? "" : "s"}` } : { tab };
+    return tab === undefined ? { error: `no workspace ${n}: ${numbered} workspace${numbered === 1 ? "" : "s"}` } : { tab };
   }
 
   if (arg === "next" || arg === "prev") {
@@ -36,15 +39,30 @@ export function pickGo(tabs: string[], current: string | undefined, arg: string)
   return { error: `no tab '${arg}'` };
 }
 
+/** Why a workspace named `arg` has no tab, and what opens it; empty when state holds no such workspace. */
+export function tablessHint(arg: string, workspaces = tryReadState().state.workspaces): string {
+  const w = workspaces[arg];
+
+  if (!w) {
+    return "";
+  }
+
+  if (isRemoving(w)) {
+    return `: ${arg} is being removed`;
+  }
+
+  return isIceboxed(w) ? `: ${arg} is iceboxed; \`overbridge thaw ${arg}\` reopens it` : `: ${arg} has no tab; \`overbridge tab ${arg}\` opens it`;
+}
+
 /**
  * `overbridge go <n>|<name>|next|prev`: switch to the tab and focus its Claude pane. Reaches the session by name
  * when run outside it. The sidebar's history is not touched, like `overbridge next`.
  */
 export function go(arg: string, mux: Mux = defaultMux()): string {
-  const tabs = entries(mux.tabs()).map((e) => e.tab);
-  const picked = pickGo(tabs, mux.currentTab(), arg);
+  const list = entries(mux.tabs());
+  const picked = pickGo(list.map((e) => e.tab), mux.currentTab(), arg, pinnedCount(list));
 
-  if ("error" in picked) throw new OverbridgeError(picked.error);
+  if ("error" in picked) throw new OverbridgeError(picked.error + tablessHint(arg));
   const r = mux.goToTab(picked.tab);
 
   if (!r.ok) throw new OverbridgeError(`could not switch to ${picked.tab}: ${r.error || "no session"}`.trim());

@@ -2,6 +2,8 @@ import type { ReviewerStatus } from "./reviewers";
 import type { CiState } from "./pr-look";
 import type { SortMode } from "./sort-mode";
 import type { WatchMark } from "./watch";
+import type { WsCell } from "./pr-workspace";
+import type { WatchEntry } from "./state";
 
 /** Rows the frame uses besides the PR rows: top border, header, legend, bottom border. */
 export const CHROME = 4;
@@ -22,6 +24,10 @@ export interface PrRow {
   mergeState?: string;
   /** Unresolved review threads opened by people. */
   humanThreads?: number;
+  /** Unresolved review threads opened by bots (Copilot, CodeRabbit, ...): what the watch sends an agent to resolve, whenever they were opened. */
+  botThreads?: number;
+  /** The PR's head branch, so the watch can recreate a workspace on it. */
+  branch?: string;
   /** A reviewer is asked and has not answered yet. */
   reviewRequested?: boolean;
   /** In GitHub's merge queue. */
@@ -33,6 +39,8 @@ export interface PrRow {
   /** Bot login to the ISO time of its newest review or comment on the PR: what the watch's bot trigger reads. */
   activity?: Record<string, string>;
   ci?: CiState;
+  /** Names of the failed checks on the head commit, sorted (at most `MAX_FAILING`). */
+  failing?: string[];
   /** GitHub's `reviewDecision`. */
   decision?: string;
   /** Copilot and CodeRabbit, from `reviewerStatuses`. */
@@ -74,5 +82,26 @@ export interface ViewState {
   /** URLs of the rows silenced now, drawn dim with a bell. */
   silenced?: ReadonlySet<string>;
   /** Watched rows by URL, and when a sidebar last ran the watch tick (ms). */
-  watch?: { marks: ReadonlyMap<string, WatchMark>; checkedAt?: number | undefined };
+  watch?: { marks: ReadonlyMap<string, WatchMark>; checkedAt?: number | undefined; /** The watch entry of each watched row, by URL. */ entries?: ReadonlyMap<string, WatchEntry> };
+  /** The workspace behind each row's PR, by URL. */
+  workspaces?: ReadonlyMap<string, WsCell>;
+}
+
+/** One screen line of a sectioned PR list: a section header, or the row at `row` of the ordered rows. */
+export type ScrollLine = { header: unknown } | { row: number };
+
+/** The offset into `lines` (section headers and rows) that keeps row `selected`, and its header when it leads a section, in `body` lines. */
+export function scrollLines(lines: readonly ScrollLine[], selected: number, offset: number, body: number): number {
+  const at = lines.findIndex((l) => "row" in l && l.row === selected);
+
+  if (at < 0) return 0;
+  const first = lines[at - 1] && "header" in lines[at - 1]!;
+  const top = first ? at - 1 : at;
+  let next = offset;
+
+  if (top < next) next = top;
+
+  if (at >= next + body) next = at - body + 1;
+
+  return Math.max(0, Math.min(next, Math.max(0, lines.length - body)));
 }

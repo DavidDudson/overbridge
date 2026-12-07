@@ -8,23 +8,30 @@
  * from agy's shape first; a deny is agy's JSON decision on stdout and an allow prints nothing.
  */
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { agyToolDecision, fromAgy, UNREADABLE_TOOL } from "./agy-hook";
 import { recordHook } from "./agent-hook";
+import { guardDenial, recordDenial } from "./denial";
 import { AgentKind } from "./agent-kind";
 import { commandInvocations } from "./check-scope";
+import { suggestCheck } from "./check-suggest";
+import { runnerRefusal } from "./runner-ban";
 import { checkOrchestrator } from "./guard-orchestrator";
 import { isJsonString, type JsonObject, stringField } from "./json";
-import { currentWorkspace, isInside, ORCHESTRATION_ENV, realPath, root } from "./paths";
-import { type GuardConfig, loadRootLayers } from "./project-config";
+import { currentWorkspace, envVar, isInside, metaDir, ORCHESTRATION_ENV, realPath, root } from "./paths";
+import { type GuardConfig, loadRootLayers, type NativeToolsConfig } from "./project-config";
+import { cdTarget, pathView, shellView } from "./shell-view";
 import { readState } from "./state";
 import { ciWaitAllowed } from "./watch-scope";
+import { fileStore, ghNudge } from "./gh-nudge";
+import { mcpLoaded, nativeVerdictFor } from "./native-guard";
+import type { NativePolicy } from "./native-tools";
 
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
 export type HookInput = { cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
 
 /** `extra` is the root config's `guard` block: more paths to read and more commands to block. `ciWaitAllowed` (given the command's `--pr`) unset means a CI wait is denied. */
-export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; ciWaitAllowed?: (pr?: number) => boolean; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean };
+export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; ciWaitAllowed?: (pr?: number) => boolean; /** The repos the workspace holds, for the check command the guard suggests. */ repos?: readonly string[]; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean; /** The per-item `gh` read nudge: given the command with its data dropped and as typed, a reason to refuse it with the bulk command, or undefined. Unset: no nudge. */ ghNudge?: (view: string, raw: string) => string | undefined; /** `overbridge` through Bash: refused (ban) or advised (nudge) in favour of the native tools. Unset: left alone. */ native?: { policy: NativePolicy; advise: (text: string) => void } };
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS"]);
@@ -51,7 +58,7 @@ const AGY_BASH_RULES: [RegExp, string][] = [
 
 /** Commands that block on CI. A workspace agent stops after the push and lets the watch take the PR; only a run the watch started, or a PR it will not take, may wait. */
 const CI_WAIT_REASON =
-  "do not wait on CI in a workspace: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR. It brings this workspace back when CI fails, a conflict appears or a review bot comments. `overbridge pr-checks` reads the checks once";
+  "do not wait on CI in a workspace: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR. It brings this workspace back when CI fails, a conflict appears or a review bot comments. `overbridge pr-checks` (the `pr_checks` tool) reads the checks once";
 
 /** A command that blocks on CI, found with the quote-aware parser (wrappers such as `timeout`, `command` and `sh -c` unwrapped). `pr` is its `--pr` target. */
 function ciWaiter(cmd: string): { pr?: number } | undefined {
@@ -75,7 +82,8 @@ function ciWaiter(cmd: string): { pr?: number } | undefined {
 const BASH_RULES: [RegExp, string][] = [
   [new RegExp(GIT + String.raw`switch\b`), "branch changes go through `overbridge checkout <repo> <branch|#pr>`, not `git switch`"],
   [
-    new RegExp(GIT + String.raw`checkout\b` + END),
+    // `--ours`/`--theirs` take a side of a conflict in a file: no branch changes
+    new RegExp(GIT + String.raw`checkout\b(?![^;&|\n]*\s--(?:ours|theirs)\b)` + END),
     "branch changes go through `overbridge checkout <repo> <branch|#pr>`; to discard file changes use `git restore <path>` or `git checkout -- <path>`",
   ],
   [/\bgh\s+pr\s+checkout\b/, "use `overbridge checkout <repo> #<number>` so the PR is claimed for this workspace"],
@@ -98,9 +106,12 @@ const BASH_RULES: [RegExp, string][] = [
     new RegExp(GH_STACK + String.raw`(?:-\S*\s+)*(?!(?:init|add|up|down|top|bottom|push|submit|rebase|sync|view)\b)[^\s-]`),
     "only `gh stack init/add/up/down/top/bottom/push/submit/rebase/sync/view` are allowed here; ask the user to run other stack commands",
   ],
-  [new RegExp(GIT + String.raw`worktree\b`), "worktrees are managed by overbridge; ask the user"],
+  [new RegExp(GIT + String.raw`worktree\b(?!\s+list\b)`), "worktrees are managed by overbridge; `git worktree list` and `overbridge worktree ls` read them, `overbridge scratch-tree <repo> <rev>` makes a throwaway one, anything else is the user's"],
   [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+watch\s+(?:wake|toggle)\b`), "waking or pausing a watched PR is the user's, from the @prs tab"],
   [new RegExp(String.raw`\b(?:overbridge|ws)\s+review\s+(?:post|approve|toggle|dismiss)\b`), "posting, approving and dismissing a review are the user's: hold the feedback with `overbridge review hold` and stop"],
+  [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+guard\s+(?:apply|reject)\b`), "applying or rejecting a rule change is the user's: propose it with `overbridge guard propose --why <reason>` and the user decides"],
+  [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+admin\b`), "an admin workspace is started by the user, not by an agent"],
+  [new RegExp(String.raw`\b(?:overbridge|ws)\s+request\s+(?:approve|deny|revoke|ls|show|grants)\b`), "approving, denying and listing requests are the user's: ask with `overbridge request --why <reason> -- <argv...>` and wait"],
   [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+(?:new|rm|up|claude|send|init|layout|spinup|checks|config\s+set|mods\s+(?:install|update|rm))\b`),"workspace admin commands are for the user, not a workspace Claude"],
   [
     new RegExp(CMD + String.raw`(?:overbridge|ws)\s+relaunch\b[^;&|\n]*\s['"]?(?:--env\b|--['"]?(?:\s|$))`),
@@ -124,8 +135,9 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
   const tool = input.tool_name ?? "";
   const ti = input.tool_input ?? {};
 
-  const expand = (p: string) =>
-    realPath(resolve(cwd, p === "~" || p.startsWith("~/") ? join(ctx.home, p.slice(1)) : p));
+  const expandIn = (dir: string, p: string) => realPath(resolve(dir, p === "~" || p.startsWith("~/") ? join(ctx.home, p.slice(1)) : p));
+
+  const expand = (p: string) => expandIn(cwd, p);
 
   const readable = (ctx.extra?.readPaths ?? []).map(expand);
 
@@ -177,8 +189,10 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
     // a script's string literals (agy's run_workflow) are each checked as a command of their own, so anchored rules see them
     const literals = Array.isArray(ti.commands) ? ti.commands.filter(isJsonString) : [];
 
-    for (const each of [String(ti.command ?? ""), ...literals]) {
-      const reason = shellReason(each.replace(/\$\{?HOME\}?/g, ctx.home), { ctx, wsPath, expand, foreign });
+    for (const [i, each] of [String(ti.command ?? ""), ...literals].entries()) {
+      // only the Bash command is shell text; an agy script literal keeps every string visible
+      const isBashCommand = i === 0;
+      const reason = shellReason(each.replace(/\$\{?HOME\}?/g, ctx.home), { ctx, wsPath, expand, expandIn, foreign, cwd: expand(cwd) }, isBashCommand);
 
       if (reason) {
         return reason;
@@ -192,7 +206,11 @@ interface ShellScope {
   ctx: GuardCtx;
   wsPath: string;
   expand: (p: string) => string;
+  /** `expand` from another folder: where a `cd` in the command leads. */
+  expandIn: (dir: string, p: string) => string;
   foreign: (abs: string) => boolean;
+  /** The folder the command runs in. */
+  cwd: string;
 }
 
 /**
@@ -210,59 +228,121 @@ const GH_WRITES: [RegExp, string][] = [
 ];
 
 /** Why the shell command `cmd` is blocked, by the branch, admin and deny rules and the paths it names, or undefined. */
-function shellReason(cmd: string, { ctx, wsPath, expand, foreign }: ShellScope): string | undefined {
-  for (const [re, reason] of BASH_RULES) if (re.test(cmd)) return reason;
+function shellReason(cmd: string, { ctx, wsPath, expandIn, foreign, cwd }: ShellScope, isShell = true): string | undefined {
+  // the text rules read the command without its data (heredoc bodies, commit messages, echo strings), which they would otherwise take for commands and paths
+  const view = isShell ? shellView(cmd) : cmd;
+
+  for (const [re, reason] of BASH_RULES) if (re.test(view)) return reason;
+
+  // before the runner ban: `bunx nx run app:build` is a compile that belongs in the queue, and the reply says how
+  const unchecked = uncheckedTool(cmd, ctx.extra?.requireCheck ?? [], ctx.extra?.requireCheckScripts ?? []);
+
+  if (unchecked) return uncheckedReason(cmd, unchecked, repoOf(ctx, wsPath, cwd));
+
+  const runner = runnerRefusal(cmd);
+
+  if (runner) return runner;
 
   const waiter = ciWaiter(cmd);
 
   if (waiter && !ctx.ciWaitAllowed?.(waiter.pr)) return CI_WAIT_REASON;
+
+  const native = isShell && ctx.agent !== AgentKind.Agy && ctx.native ? nativeVerdictFor(cmd, ctx.native.policy) : {};
+
+  if (native.block) return native.block;
+
+  if (native.advice) ctx.native?.advise(native.advice);
 
   if (ctx.review) for (const [re, reason] of GH_WRITES) if (re.test(cmd)) return reason;
 
   if (ctx.agent === AgentKind.Agy) for (const [re, reason] of AGY_BASH_RULES) if (re.test(cmd)) return reason;
 
   for (const { pattern, reason } of ctx.extra?.deny ?? []) if (pattern.test(cmd)) return reason;
-  const unchecked = uncheckedTool(cmd, ctx.extra?.requireCheck ?? []);
-
-  if (unchecked) {
-    return `run ${unchecked} through \`overbridge check <repo> -- ${unchecked} ...\`, so it queues with every workspace's checks instead of loading the machine beside them`;
-  }
-
-  const other = /--ws[=\s]+(\S+)/.exec(cmd);
+  const other = /--ws[=\s]+(\S+)/.exec(view);
 
   if (other && other[1] !== ctx.ws) return `workspace ${ctx.ws} cannot act on workspace ${other[1]}`;
 
-  for (const m of cmd.matchAll(PATH_TOKEN)) {
-    const abs = expand(m[1]!);
+  // a relative path means what it does after the `cd` that came before it: `cd app && rg x ../lib`
+  // a cd that may have failed (`cd x || ...`, `cd x; ...`) leaves the shell where it was, so both folders count
+  let dirs = [cwd];
+  const parts = (isShell ? pathView(view) : view).split(/(&&|\|\||;|\n)/);
 
-    if (foreign(abs)) return `${abs} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
+  for (let i = 0; i < parts.length; i += 2) {
+    const piece = parts[i]!;
+
+    for (const dir of dirs) {
+      for (const m of piece.matchAll(PATH_TOKEN)) {
+        const abs = expandIn(dir, m[1]!);
+
+        if (foreign(abs)) return `${abs} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
+      }
+    }
+
+    const target = isShell ? cdTarget(piece) : undefined;
+
+    if (target !== undefined) {
+      const moved = dirs.map((d) => expandIn(d, target));
+      const bad = moved.find(foreign);
+
+      if (bad !== undefined) return `${bad} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
+
+      dirs = parts[i + 1] === "&&" ? moved : [...new Set([...dirs, ...moved])];
+    }
   }
+
+  // last, so a call another rule blocks is not recorded as a read
+  return isShell ? ctx.ghNudge?.(view, cmd) : undefined;
+}
+
+/** The repo a command in `cwd` belongs to: the first folder under the workspace, else the workspace's only repo, else a placeholder. */
+function repoOf(ctx: GuardCtx, wsPath: string, cwd: string): string {
+  const first = relative(wsPath, cwd).split("/")[0];
+
+  if (first && first !== ".." && !first.startsWith(".") && (!ctx.repos || ctx.repos.includes(first))) return first;
+
+  return ctx.repos?.length === 1 ? ctx.repos[0]! : "<repo>";
+}
+
+/** The block message for a compile or test run outside the check queue: the exact `overbridge check` command to run instead. */
+function uncheckedReason(cmd: string, unchecked: string, repo: string): string {
+  const exact = suggestCheck(cmd, unchecked, repo);
+  const instead = exact ? `run exactly: \`${exact}\`` : `run it as \`overbridge check ${repo} -- <the same command>\``;
+
+  return `${unchecked} is a compile or test run, so it goes through the check queue, where it waits behind every workspace's checks instead of loading the machine beside them: ${instead}. Package runners (bunx, npx, pnpm dlx, bun x) are not needed: a check runs package bins by name, and builds go through \`--graph-build\`, one project at a time in dependency order. A long-running server goes through \`overbridge app\``;
 }
 
 /**
  * The first of `programs` that `cmd` runs directly: in command position, or unwrapped from a shell, a package runner
  * (`npx`, `pnpm exec`, `bunx`, `yarn`), env assignments or a wrapper such as `timeout`. A command that goes through
- * `overbridge check` runs only `overbridge`, so it never matches. Undefined when it runs none.
+ * `overbridge check` runs only `overbridge`, so it never matches. A package script (`pnpm build`, `npm run test:unit`)
+ * matches when its name, before any `:`, is one of `scripts`; it comes back as written. Undefined when it runs none.
  */
-export function uncheckedTool(cmd: string, programs: readonly string[]): string | undefined {
-  if (!programs.length) {
-    return undefined;
-  }
+export function uncheckedTool(cmd: string, programs: readonly string[], scripts: readonly string[] = []): string | undefined {
+  const calls = commandInvocations(cmd);
+  const run = new Set(calls.map((inv) => inv.program));
+  const program = programs.find((p) => run.has(p));
 
-  const run = new Set(commandInvocations(cmd).map((inv) => inv.program));
+  if (program) return program;
 
-  return programs.find((program) => run.has(program));
+  return calls.find((inv) => inv.isPackageScript && scripts.includes(inv.program.split(":")[0]!))?.program;
 }
 
 export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<number> {
   try {
     const raw = JSON.parse(await Bun.stdin.text());
     const input: HookInput = agent === AgentKind.Agy ? fromAgy(raw) : raw;
-    const reason = guardReason(input, process.env, agent);
+    const advice: string[] = [];
+    const reason = guardReason(input, process.env, agent, (text) => advice.push(text));
     const message = reason && `overbridge guard: ${reason}`;
+
+    // history keeps each denial for the Stats tab; an agent outside any workspace has no history to write to
+    if (reason) recordDenial(envVar("NAME") || process.env[ORCHESTRATION_ENV] || currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd()) || "", guardDenial(input, reason));
 
     // agy takes one decision per hook entry, so its PreToolUse runs only the guard, which records the call too
     if (agent === AgentKind.Agy) await recordHook(input, AgentKind.Agy);
+
+    // an allowed call that should have been a native tool still runs, with the advice beside it
+    if (!reason && advice.length) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: "overbridge guard: " + advice.join(" ") } }));
 
     return answer(agent, message);
   } catch (e) {
@@ -288,6 +368,35 @@ function answer(agent: AgentKind, message: string | undefined): number {
   return 2;
 }
 
+/** The `native-tools` policy for session `key`. A config that cannot be read turns the ban off rather than blocking: it is a convenience, and `loadRootLayers` reports the error wherever the config is needed. */
+function nativeFor(who: NativePolicy["who"], key: string, advise: (text: string) => void, config?: NativeToolsConfig): NonNullable<GuardCtx["native"]> {
+  let cfg = config;
+
+  try {
+    cfg ??= loadRootLayers().nativeTools;
+  } catch {
+    cfg = { mode: "off", allow: [] };
+  }
+
+  return { policy: { mode: cfg.mode, allow: cfg.allow, who, loaded: mcpLoaded(key) }, advise };
+}
+
+/** The per-item `gh` read nudge for `ws`, remembering its recent reads in the meta folder. */
+function ghNudgeFor(ws: string, windowMs: number): (view: string, raw: string) => string | undefined {
+  const store = fileStore(join(metaDir(), "gh-nudge"), ws);
+
+  return (view, raw) => ghNudge(view, raw, { ...store, now: Date.now, windowMs });
+}
+
+/** The repos `ws` holds; undefined when the state cannot be read. */
+function reposOf(ws: string): string[] | undefined {
+  try {
+    return Object.keys(readState().workspaces[ws]?.repos ?? {});
+  } catch {
+    return undefined;
+  }
+}
+
 /** Prefix of every review environment's name (`reviewWsName`). */
 const REVIEW_WS_PREFIX = "review-";
 
@@ -305,9 +414,9 @@ export function tryReview(ws: string): boolean {
  * `OVERBRIDGE_TAB` set and no workspace name, wherever its cwd is; else the workspace guard, if the call is
  * inside a workspace.
  */
-export function guardReason(input: HookInput, env: Record<string, string | undefined>, agent: AgentKind = AgentKind.Claude): string | undefined {
+export function guardReason(input: HookInput, env: Record<string, string | undefined>, agent: AgentKind = AgentKind.Claude, advise: (text: string) => void = () => {}): string | undefined {
   if (env[ORCHESTRATION_ENV] && !env.OVERBRIDGE_NAME) {
-    return checkOrchestrator(input);
+    return checkOrchestrator(input, nativeFor("orchestrator", env[ORCHESTRATION_ENV]!, advise));
   }
 
   const ws = currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd());
@@ -317,5 +426,12 @@ export function guardReason(input: HookInput, env: Record<string, string | undef
   }
 
   // a config.yml that can't be read throws, and guardMain's catch blocks: the guard fails closed
-  return check(input, { root: root(), ws, home: homedir(), extra: loadRootLayers().guard, agent, review: tryReview(ws), ciWaitAllowed: (pr) => ciWaitAllowed(ws, pr) });
+  const layers = loadRootLayers();
+  const nudge = layers.ghBulk.nudge ? ghNudgeFor(ws, layers.ghBulk.windowSeconds * 1000) : undefined;
+
+  const ctx: GuardCtx = { root: root(), ws, home: homedir(), extra: layers.guard, agent, review: tryReview(ws), repos: reposOf(ws), ciWaitAllowed: (pr) => ciWaitAllowed(ws, pr), native: nativeFor("workspace", ws, advise, layers.nativeTools) };
+
+  if (nudge) ctx.ghNudge = nudge;
+
+  return check(input, ctx);
 }

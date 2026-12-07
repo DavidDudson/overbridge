@@ -2,9 +2,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AgentLaunch, envNameFault } from "./agent-launch";
 import { AGENT_KINDS, AgentKind } from "./agent-kind";
+import { GateMode } from "./assertion-gate";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
+import { NATIVE_MODES, type NativeMode } from "./native-tools";
 import { repoOf, root, worktreePath } from "./paths";
+import { programVerdict } from "./request-policy";
 import type { ModelPrice, PriceTable } from "./prices";
 import { loadRepos } from "./config";
 import { slugFromUrl, WORKLIST_SCOPES, type WorklistScope } from "./pm/board-github";
@@ -136,6 +139,14 @@ export interface CheckQueue {
   skipQueueSeconds: number;
   /** Repo-relative folders a bare program in a check is looked up in, nearest the cwd first, before PATH. */
   binDirs: readonly string[];
+  /** Worker threads each check may use (0 turns the caps off): caps nx (`NX_PARALLEL`), esbuild (`GOMAXPROCS`), Angular, vitest and libuv, so one build cannot spawn hundreds of processes. Root config only. */
+  threads: number;
+  /** At most this many heavy (Angular and other compile) runs at once, beside `max-parallel`; 0 leaves only `max-parallel`. Root config only. */
+  heavyMaxParallel: number;
+  /** Worker threads a heavy run may use, in place of `threads`; 0 uses `threads`. Root config only. */
+  heavyThreads: number;
+  /** `--max-old-space-size` (MB) a heavy run's node processes get through `NODE_OPTIONS`, unless one is already set; 0 sets none. Root config only. */
+  heavyMemoryMb: number;
   /** The class a claim's checks queue at; higher classes start first. */
   priority?: string;
   /** Tried in order before `priority`; the first whose patterns match the claim names its class. */
@@ -158,6 +169,18 @@ export interface CheckScope {
   maxProjects: number;
 }
 
+/** What `overbridge check --assertions` does with a finding: `fail` fails the run on a fail-level one, `warn` only prints, `off` skips the gate. */
+export interface CheckAssertions {
+  mode: GateMode;
+  /** Extra function names that count as an assertion. */
+  helpers: string[];
+}
+
+const CHECK_ASSERTIONS_MODES: readonly GateMode[] = Object.values(GateMode);
+
+/** Warn first: the scan is a text heuristic, so a repo opts into `fail` once its false-positive rate is known. */
+export const defaultCheckAssertions = (): CheckAssertions => ({ mode: GateMode.Warn, helpers: [] });
+
 export const defaultCheckScope = (): CheckScope => ({ mode: CheckScopeMode.Enforce, maxProjects: 5 });
 
 export const defaultCheckQueue = (): CheckQueue => ({
@@ -168,11 +191,18 @@ export const defaultCheckQueue = (): CheckQueue => ({
   waitSeconds: 900,
   skipQueueSeconds: 10,
   binDirs: ["node_modules/.bin"],
+  threads: 2,
+  heavyMaxParallel: 1,
+  heavyThreads: 1,
+  heavyMemoryMb: 4096,
   priorityRules: [],
   classes: DEFAULT_CLASSES,
 });
 
 export const DEFAULT_PERSONA_DIR = ".overbridge/personas";
+
+/** Subagents the harness runs at once. */
+export const HARNESS_SUBAGENT_CAP = 20;
 
 export interface ReviewConfig {
   /** Reviewer personas to run; unset means auto-select by diff signals. */
@@ -183,6 +213,10 @@ export interface ReviewConfig {
   localDir: string;
   /** Whether `ship-pr` runs `mob-review` on the branch before pushing and opening the PR. Default true. */
   shipPr: boolean;
+  /** Most reviewers a panel starts at once; 0 follows the root `agent-gate`'s `max-running` (or the harness cap of 20 with the gate off). */
+  maxParallel: number;
+  /** Whether each panel and its findings are recorded in the workspace's history (`review stats`, the Stats tab). Default true. */
+  record: boolean;
 }
 
 /** How `overbridge ci wait` reads a PR's checks. */
@@ -210,6 +244,18 @@ export interface IceboxConfig {
   idleDays?: number;
 }
 
+/** `agent` in `overbridge.yml` (and the root `defaults`): how the agent behaves in the repo. */
+export interface AgentSettings {
+  /** `agent.zero-comments`: agents add no code comments and make no README or docs edits (`src/zero-comments.ts`). A workspace's own setting wins. */
+  zeroComments: boolean;
+}
+
+/** `loop-item` settings. */
+export interface LoopConfig {
+  /** Whether `loop-item` opens the PR after self-review (default true); false stops with a committed branch, like `--no-pr`. */
+  pr: boolean;
+}
+
 export interface ProjectConfig {
   version: typeof CONFIG_VERSION;
   projectManagement?: ProjectManagement;
@@ -224,9 +270,16 @@ export interface ProjectConfig {
   /** The repo's dev shell, if it declares one. */
   shell?: ShellSpec;
   checkQueue: CheckQueue;
+  /** `check-inputs`: a check command to the globs (repo-relative) of the files it reads; a pass is reused while those files are unchanged. */
+  checkInputs: Record<string, string[]>;
+  /** `agent`: settings for the agent that works in this repo. */
+  agent: AgentSettings;
   /** How `overbridge check` treats an unscoped command, from the root `config.yml` only. */
   checkScope: CheckScope;
+  /** The assertion-density gate of `overbridge check --assertions`, from the root `config.yml` only. */
+  checkAssertions: CheckAssertions;
   icebox: IceboxConfig;
+  loop: LoopConfig;
   /** Lifecycle hooks, from the root `config.yml` only. Present only when there are any. */
   hooks?: Hooks;
   /** Top panel buttons, from the root `config.yml` only. */
@@ -242,25 +295,31 @@ export const defaultConfig = (): ProjectConfig => ({
   boardColumns: {},
   apps: [],
   commands: {},
-  review: { exclude: [], localDir: DEFAULT_PERSONA_DIR, shipPr: true },
+  review: { exclude: [], localDir: DEFAULT_PERSONA_DIR, shipPr: true, maxParallel: 0, record: true },
   ci: { gates: [] },
   diff: { generated: [], context: 1, relaxedContext: 3 },
   checkQueue: defaultCheckQueue(),
+  checkInputs: {},
+  agent: { zeroComments: false },
   checkScope: defaultCheckScope(),
+  checkAssertions: defaultCheckAssertions(),
   icebox: { prune: [] },
+  loop: { pr: true },
   buttons: [],
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-scope", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "icebox", "loop", "diff", "hooks", "buttons", "mcp-servers", "agent"];
+const AGENT_SETTING_KEYS = ["zero-comments"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
+const CHECK_ASSERTIONS_KEYS = ["mode", "helpers"];
 const SHELL_KEYS = ["enter", "env", "key"];
-const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "priority", "priority-rules"];
+const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
 const ICEBOX_KEYS = ["prune", "idle-days"];
 const DIFF_KEYS = ["generated", "context", "relaxed-context"];
 const CI_KEYS = ["gates"];
-const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr"];
+const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr", "max-parallel", "record"];
 const BOARD_KEYS = ["columns"];
 const PM_KEYS = ["name", "project", "url", "tech-debt", "branch", "workspace", "branch-types", "issue-type", "worklist-jql", "worklist-scope", "worklist-project", "worklist-statuses"];
 const APP_KEYS = ["id", "label", "dir", "start", "stop", "prepare", "ports", "ready", "open", "when"];
@@ -664,6 +723,24 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
     }
   }
 
+  const checkAssertions = raw["check-assertions"];
+
+  // root-only like check-scope: a branch must not switch off the gate that judges its own tests
+  if (!root && checkAssertions !== undefined) {
+    p.add("check-assertions", "only allowed in the root config.yml, so a checked-out branch can't loosen it");
+  } else if (checkAssertions !== undefined && checkAssertions !== null) {
+    if (!isRecord(checkAssertions)) {
+      p.add("check-assertions", `expected a mapping with ${CHECK_ASSERTIONS_KEYS.join(", ")}`);
+    } else {
+      p.unknownKeys(checkAssertions, CHECK_ASSERTIONS_KEYS, "check-assertions");
+      // YAML reads a bare `off` as false
+      const mode = checkAssertions.mode === false ? GateMode.Off : p.oneOf(p.string(checkAssertions, "mode", "check-assertions", false), CHECK_ASSERTIONS_MODES, "check-assertions.mode");
+      const helpers = p.stringList(checkAssertions, "helpers", "check-assertions");
+
+      config.checkAssertions = { mode: mode ?? config.checkAssertions.mode, helpers: helpers ?? config.checkAssertions.helpers };
+    }
+  }
+
   const diffConfig = raw.diff;
 
   // a repo file's `diff: null` would drop a root layer's globs in the overlay, so it is refused too
@@ -677,6 +754,37 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       config.diff.generated = p.stringList(diffConfig, "generated", "diff") ?? [];
       config.diff.context = p.positiveInt(diffConfig, "context", "diff") ?? config.diff.context;
       config.diff.relaxedContext = p.positiveInt(diffConfig, "relaxed-context", "diff") ?? config.diff.relaxedContext;
+    }
+  }
+
+  const agentSettings = raw.agent;
+
+  if (agentSettings !== undefined && agentSettings !== null) {
+    if (!isRecord(agentSettings)) {
+      p.add("agent", `expected a mapping with ${AGENT_SETTING_KEYS.join(", ")}`);
+    } else {
+      p.unknownKeys(agentSettings, AGENT_SETTING_KEYS, "agent");
+      const zeroComments = agentSettings["zero-comments"];
+
+      if (zeroComments !== undefined && zeroComments !== null) {
+        if (isBoolean(zeroComments)) config.agent.zeroComments = zeroComments;
+        else p.add("agent.zero-comments", "expected true or false");
+      }
+    }
+  }
+
+  const checkInputs = raw["check-inputs"];
+
+  if (checkInputs !== undefined && checkInputs !== null) {
+    if (!isRecord(checkInputs)) {
+      p.add("check-inputs", "expected a mapping of check command to a list of globs");
+    } else {
+      for (const command of Object.keys(checkInputs)) {
+        const globs = p.stringList(checkInputs, command, "check-inputs");
+
+        if (globs && globs.length === 0) p.add(`check-inputs.${command}`, "expected at least one glob");
+        else if (globs) config.checkInputs[command] = globs;
+      }
     }
   }
 
@@ -765,6 +873,12 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       if (shipPr === undefined || shipPr === null) config.review.shipPr = true;
       else if (!isBoolean(shipPr)) p.add("review.ship-pr", "expected true or false");
       else config.review.shipPr = shipPr;
+      config.review.maxParallel = p.positiveInt(review, "max-parallel", "review", HARNESS_SUBAGENT_CAP) ?? 0;
+      const record = review.record;
+
+      if (record === undefined || record === null) config.review.record = true;
+      else if (!isBoolean(record)) p.add("review.record", "expected true or false");
+      else config.review.record = record;
     }
   }
 
@@ -786,6 +900,20 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
           p.add("ci.gates", `'${gate}' is not a valid regular expression`);
         }
       }
+    }
+  }
+
+  const loop = raw.loop;
+
+  if (loop !== undefined && loop !== null) {
+    if (!isRecord(loop)) p.add("loop", "expected a mapping with pr");
+    else {
+      p.unknownKeys(loop, ["pr"], "loop");
+      const pr = loop.pr;
+
+      if (pr === undefined || pr === null) config.loop.pr = true;
+      else if (!isBoolean(pr)) p.add("loop.pr", "expected true or false");
+      else config.loop.pr = pr;
     }
   }
 
@@ -856,6 +984,15 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
 
       if (root) {
         set(timeoutSeconds, "timeoutSeconds");
+      }
+
+      const threads = p.wholeInt(checkQueue, "threads", "check-queue");
+
+      if (root) {
+        set(threads, "threads");
+        set(p.wholeInt(checkQueue, "heavy-max-parallel", "check-queue"), "heavyMaxParallel");
+        set(p.wholeInt(checkQueue, "heavy-threads", "check-queue"), "heavyThreads");
+        set(p.wholeInt(checkQueue, "heavy-memory-mb", "check-queue"), "heavyMemoryMb");
       }
 
       set(p.positiveInt(checkQueue, "stall-seconds", "check-queue"), "stallSeconds");
@@ -1073,7 +1210,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1103,7 +1240,7 @@ export interface PerfConfig {
 
 export const DEFAULT_IDLE_DAYS = 7;
 
-const WATCH_KEYS = ["enabled", "idle-minutes", "bots"];
+const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw"];
 
 /** How overbridge watches a finished workspace's open PR (`watch`, root-only). */
 export interface WatchConfig {
@@ -1113,16 +1250,100 @@ export interface WatchConfig {
   idleMinutes: number;
   /** Bot logins (case-insensitive patterns) whose new review or comment brings the workspace back; a person's account never does. */
   bots: RegExp[];
+  /** Whether an idle workspace whose PR has needs (conflict, failing checks, bot threads, behind) is sent a message listing them. */
+  nudge: boolean;
+  /** Minutes before the same need-set is sent to a workspace again. */
+  nudgeCooldownMinutes: number;
+  /** Times one need-set is sent before the PR is flagged in @prs instead of nudged again. */
+  nudgeMax: number;
+  /** Thaw an iceboxed workspace whose PR has needs, so the next tick can nudge it; off, an iceboxed workspace is never touched. */
+  nudgeThaw: boolean;
 }
 
 export const DEFAULT_WATCH_IDLE_MINUTES = 10;
+export const DEFAULT_NUDGE_COOLDOWN_MINUTES = 30;
+export const DEFAULT_NUDGE_MAX = 3;
 export const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilot-pull-request-reviewer$", "^claude$"];
 
 export const defaultWatchConfig = (): WatchConfig => ({
   enabled: true,
   idleMinutes: DEFAULT_WATCH_IDLE_MINUTES,
   bots: DEFAULT_WATCH_BOTS.map((b) => new RegExp(b, "i")),
+  nudge: true,
+  nudgeCooldownMinutes: DEFAULT_NUDGE_COOLDOWN_MINUTES,
+  nudgeMax: DEFAULT_NUDGE_MAX,
+  nudgeThaw: false,
 });
+
+/** The root `gh-bulk` block: the server's cache policy for `overbridge gh` and the guard's nudge off per-item `gh` loops. Durations are seconds. */
+export interface GhBulkConfig {
+  /** false: `overbridge gh` always reads live (one query per call, no cache) and the guard does not nudge. */
+  enabled: boolean;
+  metaTtlSeconds: number;
+  metaStaleSeconds: number;
+  stateTtlSeconds: number;
+  stateSettledTtlSeconds: number;
+  searchTtlSeconds: number;
+  missingTtlSeconds: number;
+  /** 0: a merged PR, a closed issue or PR stays cached until evicted. */
+  immutableTtlSeconds: number;
+  lowRemaining: number;
+  maxEntries: number;
+  /** The guard answers a second per-item `gh issue view`/`pr view`/`pr list` within `windowSeconds` with the bulk command (once per window), and refuses a loop of them. */
+  nudge: boolean;
+  windowSeconds: number;
+}
+
+export const defaultGhBulkConfig = (): GhBulkConfig => ({
+  enabled: true,
+  metaTtlSeconds: 600,
+  metaStaleSeconds: 3600,
+  stateTtlSeconds: 20,
+  stateSettledTtlSeconds: 120,
+  searchTtlSeconds: 120,
+  missingTtlSeconds: 60,
+  immutableTtlSeconds: 0,
+  lowRemaining: 300,
+  maxEntries: 5000,
+  nudge: true,
+  windowSeconds: 120,
+});
+
+const GH_BULK_KEYS = ["enabled", "meta-ttl-seconds", "meta-stale-seconds", "state-ttl-seconds", "state-settled-ttl-seconds", "search-ttl-seconds", "missing-ttl-seconds", "immutable-ttl-seconds", "low-remaining", "max-entries", "nudge", "window-seconds"];
+
+/** `gh-bulk`: false, or a mapping of `GH_BULK_KEYS`; unset keys take the defaults. */
+function parseGhBulk(p: Problems, raw: Json | undefined): GhBulkConfig {
+  const d = defaultGhBulkConfig();
+
+  if (raw === false) return { ...d, enabled: false, nudge: false };
+
+  if (raw === undefined || raw === null) return d;
+
+  if (!isRecord(raw)) {
+    p.add("gh-bulk", `expected false or a mapping with ${GH_BULK_KEYS.join(", ")}`);
+
+    return d;
+  }
+
+  p.unknownKeys(raw, GH_BULK_KEYS, "gh-bulk");
+
+  for (const key of ["enabled", "nudge"]) if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`gh-bulk.${key}`, "expected true or false");
+
+  return {
+    enabled: raw.enabled !== false,
+    metaTtlSeconds: p.positiveInt(raw, "meta-ttl-seconds", "gh-bulk") ?? d.metaTtlSeconds,
+    metaStaleSeconds: p.wholeInt(raw, "meta-stale-seconds", "gh-bulk") ?? d.metaStaleSeconds,
+    stateTtlSeconds: p.wholeInt(raw, "state-ttl-seconds", "gh-bulk") ?? d.stateTtlSeconds,
+    stateSettledTtlSeconds: p.wholeInt(raw, "state-settled-ttl-seconds", "gh-bulk") ?? d.stateSettledTtlSeconds,
+    searchTtlSeconds: p.wholeInt(raw, "search-ttl-seconds", "gh-bulk") ?? d.searchTtlSeconds,
+    missingTtlSeconds: p.wholeInt(raw, "missing-ttl-seconds", "gh-bulk") ?? d.missingTtlSeconds,
+    immutableTtlSeconds: p.wholeInt(raw, "immutable-ttl-seconds", "gh-bulk") ?? d.immutableTtlSeconds,
+    lowRemaining: p.wholeInt(raw, "low-remaining", "gh-bulk") ?? d.lowRemaining,
+    maxEntries: p.positiveInt(raw, "max-entries", "gh-bulk") ?? d.maxEntries,
+    nudge: raw.nudge !== false,
+    windowSeconds: p.positiveInt(raw, "window-seconds", "gh-bulk") ?? d.windowSeconds,
+  };
+}
 
 function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   const config = defaultWatchConfig();
@@ -1138,6 +1359,11 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   p.unknownKeys(raw, WATCH_KEYS, "watch");
 
   if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("watch.enabled", "expected true or false");
+
+  for (const key of ["nudge", "nudge-thaw"]) {
+    if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`watch.${key}`, "expected true or false");
+  }
+
   const bots = p.stringList(raw, "bots", "watch");
 
   const compiled = (bots ?? []).flatMap((source, i) => {
@@ -1154,6 +1380,212 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
     enabled: raw.enabled !== false,
     idleMinutes: p.positiveInt(raw, "idle-minutes", "watch") ?? DEFAULT_WATCH_IDLE_MINUTES,
     bots: bots === undefined ? config.bots : compiled,
+    nudge: raw.nudge !== false,
+    nudgeCooldownMinutes: p.positiveInt(raw, "nudge-cooldown-minutes", "watch") ?? DEFAULT_NUDGE_COOLDOWN_MINUTES,
+    nudgeMax: p.positiveInt(raw, "nudge-max", "watch") ?? DEFAULT_NUDGE_MAX,
+    nudgeThaw: raw["nudge-thaw"] === true,
+  };
+}
+
+const REQUEST_KEYS = ["enabled", "allow", "env", "max-pending", "expiry-seconds", "timeout-seconds", "max-per-hour", "output-bytes", "grant-hours"];
+
+/** The request channel (`request`, root-only): what an agent may ask the user to run, and the limits on asking. */
+export interface RequestConfig {
+  /** False turns the channel off: `overbridge request` refuses every command, an agent's or the user's. */
+  enabled: boolean;
+  /** Exact argv lists that run with no click (never when the turn is tainted, and never past the hard deny list). */
+  allow: string[][];
+  /** Variable names let through the scrubbed environment of a request. */
+  env: string[];
+  /** Pending requests per workspace. */
+  maxPending: number;
+  /** Seconds before an undecided request expires. */
+  expirySeconds: number;
+  /** Seconds a request's command may run. */
+  timeoutSeconds: number;
+  /** Requests per workspace per hour. */
+  maxPerHour: number;
+  /** Bytes of output kept. */
+  outputBytes: number;
+  /** Hours a workspace grant lasts. */
+  grantHours: number;
+}
+
+export const defaultRequestConfig = (): RequestConfig => ({ enabled: true, allow: [], env: [], maxPending: 3, expirySeconds: 600, timeoutSeconds: 120, maxPerHour: 20, outputBytes: 65_536, grantHours: 12 });
+
+function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
+  const config = defaultRequestConfig();
+
+  if (raw === undefined || raw === null) return config;
+
+  if (!isRecord(raw)) {
+    p.add("request", `expected a mapping with ${REQUEST_KEYS.join(", ")}`);
+
+    return config;
+  }
+
+  p.unknownKeys(raw, REQUEST_KEYS, "request");
+  let enabled = config.enabled;
+
+  if (raw.enabled !== undefined && raw.enabled !== null) {
+    if (isBoolean(raw.enabled)) enabled = raw.enabled;
+    else p.add("request.enabled", "expected true or false");
+  }
+
+  const allow: string[][] = [];
+
+  if (raw.allow !== undefined && raw.allow !== null) {
+    if (!Array.isArray(raw.allow)) p.add("request.allow", "expected a list of argv lists");
+    else {
+      raw.allow.forEach((entry, i) => {
+        if (!Array.isArray(entry) || !entry.every(isString)) return p.add(`request.allow[${i}]`, "expected a list of strings: the exact argv");
+        const verdict = programVerdict(entry);
+
+        if (verdict.kind !== "ok") return p.add(`request.allow[${i}]`, `can never be requested: ${verdict.reason}`);
+        allow.push(entry);
+      });
+    }
+  }
+
+  return {
+    enabled,
+    allow,
+    env: p.stringList(raw, "env", "request") ?? [],
+    maxPending: p.positiveInt(raw, "max-pending", "request", 10) ?? config.maxPending,
+    expirySeconds: p.positiveInt(raw, "expiry-seconds", "request", 3600) ?? config.expirySeconds,
+    timeoutSeconds: p.positiveInt(raw, "timeout-seconds", "request", 900) ?? config.timeoutSeconds,
+    maxPerHour: p.positiveInt(raw, "max-per-hour", "request", 200) ?? config.maxPerHour,
+    outputBytes: p.positiveInt(raw, "output-bytes", "request", 1_048_576) ?? config.outputBytes,
+    grantHours: p.positiveInt(raw, "grant-hours", "request", 168) ?? config.grantHours,
+  };
+}
+
+const RECLAIM_KEYS = ["enabled", "cpu-percent", "memory-percent", "samples", "grace-seconds", "machine"];
+const MACHINE_KEYS = ["enabled", "dry-run", "cpu-limit", "memory-percent", "memory-critical", "swap-rate", "psi-memory", "psi-cpu", "samples", "clear-samples", "cooldown-seconds", "sleep-max-seconds", "pause", "pause-die-seconds", "min-share", "protect"];
+
+/**
+ * `reclaim.machine`: the machine-level control loop. When the whole machine (not one workspace) is over a limit for `samples`
+ * passes, it climbs a ladder, one step per `cooldown-seconds`: deprioritise the heaviest low-priority workspaces, SIGSTOP their
+ * heavy process trees, then kill the worst ones. Everything it stops resumes when the machine has been calm for `clear-samples`
+ * passes, and never later than `sleep-max-seconds`.
+ */
+export interface MachineConfig {
+  enabled: boolean;
+  /** Decide and log only: nothing is niced, stopped or killed, no agent is told. */
+  dryRun: boolean;
+  /** Busy share of every core, percent. */
+  cpuLimit: number;
+  /** Memory in use (total minus available), percent. */
+  memoryPercent: number;
+  /** Memory in use at which stopping is not enough and the worst tree is killed at once. */
+  memoryCritical: number;
+  /** Pages swapped in plus out per second that count as thrashing. */
+  swapRate: number;
+  /** Linux PSI `/proc/pressure/memory` "some" avg10, percent; 0 ignores it. */
+  psiMemory: number;
+  /** PSI cpu "some" avg10, percent; 0 ignores it. */
+  psiCpu: number;
+  /** Passes in a row over a limit before the first step. */
+  samples: number;
+  /** Calm passes in a row before one sleeping workspace is resumed. */
+  clearSamples: number;
+  /** Seconds between two steps of the ladder. */
+  cooldownSeconds: number;
+  /** The longest a workspace stays stopped or paused. */
+  sleepMaxSeconds: number;
+  /** Before stopping a tree, pause the whole workspace (stop its checks and apps, write a handoff, close its tab: iceboxed as `paused`) when it holds nothing unsaved; calm thaws it. */
+  pause: boolean;
+  /** An idle workspace the loop paused is removed (clean, branch pushed) once it has stayed paused this long; 0 never removes. */
+  pauseDieSeconds: number;
+  /** A tree under this share of the machine's CPU or memory (percent) is never a victim. */
+  minShare: number;
+  /** Workspace names and program names that are never touched, besides the highest priority class. */
+  protect: string[];
+}
+
+export const defaultMachineConfig = (): MachineConfig => ({ enabled: true, dryRun: false, cpuLimit: 90, memoryPercent: 92, memoryCritical: 97, swapRate: 500, psiMemory: 25, psiCpu: 0, samples: 3, clearSamples: 4, cooldownSeconds: 60, sleepMaxSeconds: 600, pause: true, pauseDieSeconds: 3600, minShare: 3, protect: [] });
+
+function parseMachine(p: Problems, raw: Json | undefined): MachineConfig {
+  const d = defaultMachineConfig();
+
+  if (raw === false) return { ...d, enabled: false };
+
+  if (raw === undefined || raw === null) return d;
+
+  if (!isRecord(raw)) {
+    p.add("reclaim.machine", `expected false or a mapping with ${MACHINE_KEYS.join(", ")}`);
+
+    return d;
+  }
+
+  p.unknownKeys(raw, MACHINE_KEYS, "reclaim.machine");
+
+  for (const key of ["enabled", "dry-run", "pause"]) if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`reclaim.machine.${key}`, "expected true or false");
+
+  const int = (key: string, fallback: number, max?: number) => p.positiveInt(raw, key, "reclaim.machine", max) ?? fallback;
+  const zeroOr = (key: string, fallback: number) => p.wholeInt(raw, key, "reclaim.machine") ?? fallback;
+
+  return {
+    enabled: raw.enabled !== false,
+    dryRun: raw["dry-run"] === true,
+    cpuLimit: int("cpu-limit", d.cpuLimit, 100),
+    memoryPercent: int("memory-percent", d.memoryPercent, 100),
+    memoryCritical: int("memory-critical", d.memoryCritical, 100),
+    swapRate: int("swap-rate", d.swapRate),
+    psiMemory: zeroOr("psi-memory", d.psiMemory),
+    psiCpu: zeroOr("psi-cpu", d.psiCpu),
+    samples: int("samples", d.samples),
+    clearSamples: int("clear-samples", d.clearSamples),
+    cooldownSeconds: int("cooldown-seconds", d.cooldownSeconds),
+    sleepMaxSeconds: int("sleep-max-seconds", d.sleepMaxSeconds),
+    pause: raw.pause !== false,
+    pauseDieSeconds: zeroOr("pause-die-seconds", d.pauseDieSeconds),
+    minShare: int("min-share", d.minShare, 100),
+    protect: p.stringList(raw, "protect", "reclaim.machine") ?? d.protect,
+  };
+}
+
+/** `reclaim` (root-only): the server ends a workspace's build and test process tree when that workspace alone holds most of the machine. */
+export interface ReclaimConfig {
+  enabled: boolean;
+  /** A workspace over this share of the machine's CPU (all cores = 100) counts as hogging it. */
+  cpuPercent: number;
+  /** A workspace over this share of the machine's memory counts as hogging it. */
+  memoryPercent: number;
+  /** Consecutive passes (20 s apart) over a limit before anything is ended, so a blip is left alone. */
+  samples: number;
+  /** Seconds between the TERM and the KILL. */
+  graceSeconds: number;
+  /** The machine-wide loop (`MachineConfig`). */
+  machine: MachineConfig;
+}
+
+export const defaultReclaimConfig = (): ReclaimConfig => ({ enabled: true, cpuPercent: 80, memoryPercent: 80, samples: 3, graceSeconds: 5, machine: defaultMachineConfig() });
+
+function parseReclaim(p: Problems, raw: Json | undefined): ReclaimConfig {
+  const d = defaultReclaimConfig();
+
+  if (raw === false) return { ...d, enabled: false };
+
+  if (raw === undefined || raw === null) return d;
+
+  if (!isRecord(raw)) {
+    p.add("reclaim", `expected false or a mapping with ${RECLAIM_KEYS.join(", ")}`);
+
+    return d;
+  }
+
+  p.unknownKeys(raw, RECLAIM_KEYS, "reclaim");
+
+  if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("reclaim.enabled", "expected true or false");
+
+  return {
+    enabled: raw.enabled !== false,
+    cpuPercent: p.positiveInt(raw, "cpu-percent", "reclaim", 100) ?? d.cpuPercent,
+    memoryPercent: p.positiveInt(raw, "memory-percent", "reclaim", 100) ?? d.memoryPercent,
+    samples: p.positiveInt(raw, "samples", "reclaim") ?? d.samples,
+    graceSeconds: p.positiveInt(raw, "grace-seconds", "reclaim") ?? d.graceSeconds,
+    machine: parseMachine(p, raw.machine),
   };
 }
 
@@ -1197,10 +1629,13 @@ function parseReviewEnv(p: Problems, raw: Json | undefined): ReviewEnvConfig {
   };
 }
 
-const GUARD_KEYS = ["read-paths", "deny", "require-check"];
+const GUARD_KEYS = ["read-paths", "deny", "require-check", "require-check-scripts"];
 
 /** Programs an agent must run through `overbridge check`, so they queue with every other workspace's: build, lint, type and test tools. */
-export const DEFAULT_REQUIRE_CHECK: readonly string[] = ["tsc", "vue-tsc", "eslint", "oxlint", "vitest", "jest", "nx", "playwright"];
+export const DEFAULT_REQUIRE_CHECK: readonly string[] = ["tsc", "vue-tsc", "eslint", "oxlint", "vitest", "jest", "nx", "playwright", "ng", "ngc", "ng-packagr", "karma", "cypress", "webpack", "vite", "esbuild", "rollup", "rspack", "turbo", "storybook", "bun test"];
+
+/** Package script names (the part before any `:`) an agent must run through `overbridge check`: `pnpm build`, `npm run test:unit` run these tools behind the guard's back. */
+export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test", "lint", "typecheck", "e2e", "compile", "check", "verify", "ci", "tsc"];
 
 /**
  * Additions to the workspace guard, from the root `config.yml` only. They can only tighten it, apart
@@ -1213,6 +1648,8 @@ export interface GuardConfig {
   deny: { pattern: RegExp; reason: string }[];
   /** Programs a Bash call may run only inside `overbridge check`; empty or unset turns the rule off. */
   requireCheck?: readonly string[];
+  /** Package script names a Bash call may run only inside `overbridge check`; empty or unset turns the rule off. */
+  requireCheckScripts?: readonly string[];
 }
 
 /**
@@ -1255,6 +1692,39 @@ export interface RootLayers {
   perf: PerfConfig;
   watch: WatchConfig;
   reviewEnv: ReviewEnvConfig;
+  reclaim: ReclaimConfig;
+  ghBulk: GhBulkConfig;
+  /** The root `native-tools`: whether `overbridge` through Bash is refused in favour of the tool server's tools. */
+  nativeTools: NativeToolsConfig;
+  request: RequestConfig;
+}
+
+const NATIVE_TOOLS_KEYS = ["mode", "allow"];
+
+export interface NativeToolsConfig {
+  mode: NativeMode;
+  allow: string[];
+}
+
+export const defaultNativeTools = (): NativeToolsConfig => ({ mode: "ban", allow: [] });
+
+/** `native-tools`: a mapping of `NATIVE_TOOLS_KEYS`; `false` is `mode: off`. */
+function parseNativeTools(p: Problems, raw: Json | undefined): NativeToolsConfig {
+  const d = defaultNativeTools();
+
+  if (raw === false) return { ...d, mode: "off" };
+
+  if (raw === undefined || raw === null) return d;
+
+  if (!isRecord(raw)) {
+    p.add("native-tools", `expected false or a mapping with ${NATIVE_TOOLS_KEYS.join(", ")}`);
+
+    return d;
+  }
+
+  p.unknownKeys(raw, NATIVE_TOOLS_KEYS, "native-tools");
+
+  return { mode: p.oneOf(p.string(raw, "mode", "native-tools", false), NATIVE_MODES, "native-tools.mode") ?? d.mode, allow: p.stringList(raw, "allow", "native-tools") ?? d.allow };
 }
 
 /** `agent-gate`: false, or a mapping of `AGENT_GATE_KEYS`; unset keys take the defaults. */
@@ -1450,7 +1920,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1505,6 +1975,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
 
   layers.reap = raw.reap !== false;
   layers.agentGate = parseAgentGate(p, raw["agent-gate"]);
+  layers.nativeTools = parseNativeTools(p, raw["native-tools"]);
 
   layers.agentLaunch = parseAgentLaunch(p, raw["agent-launch"]);
   const modsDir = p.string(raw, "mods-dir", "", false);
@@ -1519,6 +1990,9 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   layers.prices = parsePrices(p, raw.prices);
   layers.watch = parseWatch(p, raw.watch);
   layers.reviewEnv = parseReviewEnv(p, raw["review-env"]);
+  layers.reclaim = parseReclaim(p, raw.reclaim);
+  layers.ghBulk = parseGhBulk(p, raw["gh-bulk"]);
+  layers.request = parseRequest(p, raw.request);
 
   if (raw.perf !== undefined && raw.perf !== null) {
     if (!isRecord(raw.perf)) p.add("perf", `expected a mapping with ${PERF_KEYS.join(", ")}`);
@@ -1537,6 +2011,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
       p.unknownKeys(raw.guard, GUARD_KEYS, "guard");
       layers.guard.readPaths = p.stringList(raw.guard, "read-paths", "guard") ?? [];
       layers.guard.requireCheck = p.stringList(raw.guard, "require-check", "guard") ?? DEFAULT_REQUIRE_CHECK;
+      layers.guard.requireCheckScripts = p.stringList(raw.guard, "require-check-scripts", "guard") ?? DEFAULT_REQUIRE_CHECK_SCRIPTS;
       const deny = raw.guard.deny;
 
       if (deny !== undefined && deny !== null) {
@@ -1652,7 +2127,7 @@ export function resolveConfig(
   ].filter(Boolean);
 
   const label = sources.join(" + ") || file;
-  // the repo file was checked for root-only keys above, so any left come from the root config
+  // a repo file's root-only check-queue keys are dropped here, so any left come from the root config
   const [base, owned, own, top] = [layers.defaults, under?.layer, withoutRootOnlyTimeout(repoRaw), over].map(ideAsMapping);
   const config = validateConfig(overlay(overlay(overlay(base, owned), own), top), label, { root: true });
 
@@ -1668,7 +2143,10 @@ export function resolveConfig(
 /** Whether a repo file sets `check-queue.timeout-seconds`, which only the root config may set; loading ignores it. */
 export const setsRootOnlyTimeout = (raw: Json | undefined): boolean => isRecord(raw) && isRecord(raw["check-queue"]) && raw["check-queue"]["timeout-seconds"] !== undefined;
 
-/** `raw` without `check-queue.timeout-seconds`, so a repo file can never raise the root's limit. A `check-queue: null` goes too, since the overlay would drop the root's limit with it. */
+/** The check-queue keys only the root config sets: a repo file can never raise the root's limits. */
+const ROOT_ONLY_QUEUE_KEYS = new Set(["timeout-seconds", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb"]);
+
+/** `raw` without the root-only `check-queue` keys. A `check-queue: null` goes too, since the overlay would drop the root's limits with it. */
 function withoutRootOnlyTimeout(raw: Json | undefined): Json | undefined {
   if (isRecord(raw) && raw["check-queue"] === null) {
     return Object.fromEntries(Object.entries(raw).filter(([key]) => key !== "check-queue"));
@@ -1678,7 +2156,7 @@ function withoutRootOnlyTimeout(raw: Json | undefined): Json | undefined {
     return raw;
   }
 
-  const checkQueue = Object.fromEntries(Object.entries(raw["check-queue"]).filter(([key]) => key !== "timeout-seconds"));
+  const checkQueue = Object.fromEntries(Object.entries(raw["check-queue"]).filter(([key]) => !ROOT_ONLY_QUEUE_KEYS.has(key)));
 
   return { ...raw, "check-queue": checkQueue };
 }

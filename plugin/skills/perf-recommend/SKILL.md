@@ -1,9 +1,11 @@
 ---
 name: perf-recommend
-description: Read where each workspace's time went (`overbridge history`) and recommend where to get time back, ranked by hours saved: slow or often-repeated repo tools such as check, lint and test, check-queue wait, failed runs that were rerun, permission prompts, and waiting on the user. Use when the user says "perf-recommend", "where can we get time back", "what is slow", "how do I speed up my checks", "optimise the checks", or asks what the @perf tab shows.
+description: Read where each workspace's time went (`overbridge history`) and recommend where to get time back, ranked by hours saved: slow or often-repeated repo tools such as check, lint and test, check-queue wait, failed runs that were rerun, permission prompts, and waiting on the user. Use when the user says "perf-recommend", "where can we get time back", "what is slow", "how do I speed up my checks", "optimise the checks", or asks what the Stats (@perf) tab shows.
 ---
 
 # Recommend where to get time back
+
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
 
 Read-only. It reads recorded history and proposes changes. It edits nothing and files nothing without being asked.
 
@@ -17,6 +19,7 @@ overbridge history --hours 168 --json               # rows of {ws, summary}: Cla
 overbridge history --by repo --hours 24             # the same, for today only
 overbridge history --by queue --hours 168 --json    # check-queue pressure by hour: depth, waits, cap vs gate
 overbridge history --by prs --hours 168 --json      # per PR: time to green, review wait, rework, cost
+overbridge history --by denials --hours 168 --json  # refused tool calls per rule: source, count, workspaces hit, last seen
 overbridge history --idle --json                    # claims with no turn in perf.idle-days days
 ```
 

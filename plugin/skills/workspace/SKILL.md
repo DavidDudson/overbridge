@@ -6,6 +6,8 @@ requires: gh-stack
 
 # Working in an overbridge workspace
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
 Sessions launched by `overbridge` are bound to one workspace (`$OVERBRIDGE_NAME`). An `overbridge guard`
@@ -42,6 +44,19 @@ overbridge checkout <branch>            # repo omitted when the workspace has ex
 Never use `git switch`, `git checkout <branch>`, `gh pr checkout` or `git worktree`.
 Use `git restore <path>` (or `git checkout -- <path>`) to discard file changes.
 
+## Audited helpers
+
+Three commands cover what the guard would otherwise block. Each acts for this workspace only and is logged.
+
+```sh
+overbridge repo unlock [repo]               # git says index.lock exists and none of your gits runs: removes that one file once it is 60 s old
+overbridge scratch-tree <repo> <rev>        # a detached worktree to measure or compare a rev; prints its path. `ls`, `rm <path>`; removed with the workspace
+overbridge pr reply <thread-id> --body t    # a bot's review thread on your PR (see resolve-feedback); `pr resolve <thread-id>`
+```
+
+A refusal says why (a git is running, the lock is too young, a person wrote in the thread): do not work around it; wait, or tell the user.
+Never `rm` a lock by hand and never `git worktree add` for a measurement.
+
 If `overbridge checkout` says the branch, PR or issue is **claimed by workspace X**: stop and tell
 the user. Do not create a near-duplicate branch name to dodge the claim. Name branches
 `<type>/<issue>-<slug>` (`feat/383-iwr`): the issue number is part of the claim, so a
@@ -59,6 +74,10 @@ Read `items.md` before starting a different item, re-binding a task workspace, o
 
 Read `restart.md` when the user asks to restart with other settings or to switch model.
 
+## A command the guard blocks
+
+Read `requests.md` when a command is blocked and you cannot do the work another way, before asking the user to run it for you.
+
 ## Branch naming
 
 New branches: short kebab-case with a type prefix, e.g. `feat/tmux-layout`,
@@ -68,6 +87,8 @@ New branches: short kebab-case with a type prefix, e.g. `feat/tmux-layout`,
 
 ```sh
 overbridge release <repo>   # detaches the worktree in place and frees the claim
+overbridge cleanup mark --reason "<why>" [--items a,b]   # ended with no PR (split, tickets filed, spike, duplicate, blocked): recommend removal
+                                                         # (`release --cleanup --reason ...` does both; a commit, push or PR clears the mark)
 ```
 
 Release only when the user says the work is finished or abandoned. Uncommitted

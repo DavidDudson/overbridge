@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { PaneResize } from "../src/mux";
-import { afterStep, planFit, settle } from "../src/top-fit";
+import { afterStep, MAX_FIT_STEPS, maxTopRows, planFit, settle } from "../src/top-fit";
 
 describe("planFit", () => {
   test("grows a short pane, and shrinks only while a known step leaves it tall enough", () => {
@@ -37,7 +37,28 @@ describe("planFit", () => {
     expect(stuck.stuckRows).toBe(8);
     expect(planFit(5, 8, stuck)).toBeUndefined();
     expect(planFit(5, 9, stuck)).toBe(PaneResize.Grow);
-    expect(afterStep({}, 5, 8, 8)).toEqual({ stepRows: 3 });
-    expect(afterStep({}, 8, 5, 5)).toEqual({ stepRows: 3 });
+    expect(afterStep({}, 5, 8, 8)).toMatchObject({ stepRows: 3 });
+    expect(afterStep({}, 8, 5, 5)).toMatchObject({ stepRows: 3 });
+  });
+
+  test("steps toward one height are bounded, and the budget restarts when the needed height changes", () => {
+    let state = {};
+    let rows = 5;
+    let taken = 0;
+
+    while (planFit(rows, 40, state) === PaneResize.Grow) {
+      state = afterStep(state, rows, rows + 1, 40);
+      rows++;
+      taken++;
+    }
+
+    expect(taken).toBe(MAX_FIT_STEPS);
+    expect(planFit(rows, 41, state)).toBe(PaneResize.Grow);
+  });
+
+  test("the top pane may take a third of its window at most", () => {
+    expect(maxTopRows(68)).toBe(22);
+    expect(maxTopRows(24)).toBe(8);
+    expect(maxTopRows(1)).toBe(1);
   });
 });

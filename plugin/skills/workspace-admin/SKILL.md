@@ -28,7 +28,7 @@ overbridge repo ls
 overbridge sync                                   # fetch all bare repos
 
 overbridge start <repo> <id>                      # workspace named for the item (ENG-123, gh-app-12), on its
-                                          # branch, in a new tab running /start-item; focuses an existing
+                                          # branch, in a new tab running /loop-item; focuses an existing
                                           # one's tab, or opens it when it has none
 overbridge start <repo> --task <slug> --prompt <text>  # no item yet (a ticket to file, a spike): workspace <slug>
                                           # on branch task/<slug>, its Claude starting with <text>.
@@ -51,6 +51,7 @@ overbridge cleanup [--json] [--no-fetch]          # report which workspaces and 
                                           # rebind, ask, keep); removes nothing. The cleanup skill acts on it
 overbridge icebox <name> [--prune] [--drop-worktree]  # pause: stop apps and checks, write a handoff, close the tab; claims stay; refuses with unsaved work
                                                   # --prune deletes the repo's icebox.prune paths (untracked only); --drop-worktree removes worktrees, keeps branches
+overbridge block <name> --on <workspace>             # freeze like icebox until <workspace> merges; the merged-PR sweep then thaws it with a note (a blocker removed unmerged is shown, not thawed; thaw clears a block)
 overbridge thaw <name> [--prompt text]            # reopen an iceboxed workspace; its agent resumes, reads the handoff, then does --prompt (else the handoff's Next); recreates dropped worktrees
 overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- args]
                                                   # write a handoff and restart the agent in its tab on /read-handoff, resuming its conversation (--fresh starts a new one)
@@ -59,8 +60,8 @@ overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--
 overbridge model <name> [<model>|default] [--fresh] [--force]
                                                   # relaunch the agent on <model>, keeping its other launch settings; sticks for up, tab and thaw; default drops it
                                                   # no model: print the one it starts on. Agents may run it (the orchestrator for any workspace, an agent for its own)
-overbridge checks                                 # the @checks tab's pane: the check queue; K/J move a waiting check, t/b to top/bottom
-overbridge frozen                                 # the @frozen tab's pane: lists iceboxed workspaces, t thaws one (f in a sidebar iceboxes its workspace)
+overbridge perf                                   # the Stats tab's (@perf) pane; v reaches the tool denials view, the check queue (K/J move a waiting check, T/B to top/bottom, d kills), the check runs, and the recent bash, repl and tool calls
+overbridge worklist                               # the @work tab's pane (Tickets); v shows the frozen workspaces, z thaws one (z in a sidebar iceboxes its workspace)
 overbridge explore [sync <repo>|shell <repo>]     # the @explore tab's pane: pick a repo, run its apps and editor on a default-branch checkout; sync fast-forwards it when clean
 overbridge status --all
 

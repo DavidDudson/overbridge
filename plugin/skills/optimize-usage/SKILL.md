@@ -1,9 +1,11 @@
 ---
 name: optimize-usage
-description: Read the last 7 days of `overbridge history` and propose where to cut waste, whether that is trimming or merging skills, or speeding up individual Bash commands and checks. Use when the user says "optimize-usage", "optimise my usage", "what should I trim", "which skills are worth keeping", "which commands are slow", "speed up my bash commands", or asks for improvements from the @perf tab.
+description: Read the last 7 days of `overbridge history` and propose where to cut waste, whether that is trimming or merging skills, or speeding up individual Bash commands and checks. Use when the user says "optimize-usage", "optimise my usage", "what should I trim", "which skills are worth keeping", "which commands are slow", "speed up my bash commands", or asks for improvements from the Stats (@perf) tab.
 ---
 
 # Optimize usage
+
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
 
 Read-only. It reads recorded history and proposes changes. It edits and files nothing unless asked. For slow repo checks in depth (queue wait, overlapping groups) hand off to `perf-recommend`.
 
@@ -12,6 +14,7 @@ Read-only. It reads recorded history and proposes changes. It edits and files no
 ```sh
 overbridge history --hours 168 --by total --json      # everything added up: tools, bash classes, skills, checks, time split
 overbridge history --hours 168 --by commands --json   # every Bash and check command: label, cls, count, ms, maxMs, failed, fulls
+overbridge history --hours 168 --by calls --slower-than 1m --json   # single slow calls (also --failed, --retried, --larger-than 50k, --tool bash|repl)
 overbridge history --hours 168 --json                 # per workspace, to see where a pattern concentrates
 overbridge history --hours 168 --by skills --json     # tokens and cost per skill: [{name, turns, tokens, usd, priced}]
 ```

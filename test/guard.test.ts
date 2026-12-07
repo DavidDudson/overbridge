@@ -17,6 +17,16 @@ const tool = (tool_name: string, tool_input: JsonObject): HookInput => ({
   tool_input,
 });
 
+describe("rule-change and admin commands", () => {
+  test.each(["overbridge guard apply abc12345", "overbridge guard reject abc12345", "ws guard apply abc", "overbridge admin start x"])("blocks %s", (cmd) => {
+    expect(check(bash(cmd), ctx)).toBeDefined();
+  });
+
+  test.each(["overbridge guard propose --why x", "overbridge guard ls", "overbridge guard show abc", "overbridge guard draft abc --patch p.diff"])("allows %s", (cmd) => {
+    expect(check(bash(cmd), ctx)).toBeUndefined();
+  });
+});
+
 describe("file tools", () => {
   test("allows reads and writes inside own workspace", () => {
     expect(check(tool("Write", { file_path: "/w/ws1/app/x.ts" }), ctx)).toBeUndefined();
@@ -132,7 +142,8 @@ describe("bash", () => {
     "cd app && git checkout .",
     "gh pr checkout 12",
     "git worktree add ../x",
-    "overbridge rm ws2",
+    "git worktree remove ../x",
+    "git worktree list; git worktree remove ../x",    "overbridge rm ws2",
     'overbridge send ws2 "/pickup #3"',
     "cd app && ws send ws2 hi",
     "overbridge up --fresh",
@@ -188,6 +199,10 @@ describe("bash", () => {
     "git status",
     "overbridge check app -- just test",
     "git checkout -- src/x.ts",
+    "git checkout --ours src/x.ts",
+    "git checkout --theirs a.ts b.ts",
+    "git worktree list",
+    "git worktree list --porcelain",
     "git restore src/x.ts",
     "git commit -m 'fix checkout flow'",
     "git push -u origin feat",
@@ -199,7 +214,7 @@ describe("bash", () => {
     "overbridge pr app",
     "overbridge add infra",
     "overbridge start app 12",
-    "overbridge start app ENG-12 --prompt '/start-item ENG-12'",
+    "overbridge start app ENG-12 --prompt '/loop-item ENG-12'",
     "overbridge checkout overbridge claude-md-map",
     "overbridge checkout app new-ui",
     "overbridge repo add infra git@github.com:u/infra.git",
@@ -336,6 +351,20 @@ describe("uncheckedTool", () => {
     expect(uncheckedTool("pnpm nx build portal", tools)).toBe("nx");
   });
 
+  test("names Angular tools and package scripts such as pnpm build", () => {
+    const programs = ["ng", "bun test"];
+    const scripts = ["build", "test", "lint"];
+
+    expect(uncheckedTool("ng build --configuration production", programs, scripts)).toBe("ng");
+    expect(uncheckedTool("pnpm build", programs, scripts)).toBe("build");
+    expect(uncheckedTool("npm run test:unit -- --watch", programs, scripts)).toBe("test:unit");
+    expect(uncheckedTool("cd app && yarn lint", programs, scripts)).toBe("lint");
+    expect(uncheckedTool("bun test a.test.ts", programs, scripts)).toBe("bun test");
+    expect(uncheckedTool("pnpm install", programs, scripts)).toBeUndefined();
+    expect(uncheckedTool("overbridge check app -- pnpm build", programs, scripts)).toBeUndefined();
+    expect(uncheckedTool("pnpm build", programs, [])).toBeUndefined();
+  });
+
   test("lets the same program through overbridge check, and words that only mention it", () => {
     expect(uncheckedTool("overbridge check app -- vitest run a.test.ts", tools)).toBeUndefined();
     expect(uncheckedTool("set -o pipefail; overbridge check app -- tsc --noEmit | tail", tools)).toBeUndefined();
@@ -366,7 +395,10 @@ describe("uncheckedTool", () => {
 
   test("the guard refuses a direct run with a pointer to overbridge check", () => {
     const ctx = { root: "/r", ws: "w", home: "/h", extra: { readPaths: [], deny: [], requireCheck: tools } };
-    expect(check({ tool_name: "Bash", tool_input: { command: "vitest run" }, cwd: "/r/w/app" }, ctx)).toContain("overbridge check <repo> -- vitest");
+    expect(check({ tool_name: "Bash", tool_input: { command: "vitest run" }, cwd: "/r/w/app" }, ctx)).toContain("overbridge check app -- vitest run");
+    const withScripts = { ...ctx, extra: { ...ctx.extra, requireCheckScripts: ["build"] } };
+    expect(check({ tool_name: "Bash", tool_input: { command: "pnpm build" }, cwd: "/r/w/app" }, withScripts)).toContain("overbridge check app -- pnpm run build");
+    expect(check({ tool_name: "Bash", tool_input: { command: "pnpm build" }, cwd: "/r/w/app" }, ctx)).toBeUndefined();
   });
 });
 
@@ -467,5 +499,21 @@ describe("relaunch", () => {
 
   test("blocks --env and agent arguments with the reason", () => {
     expect(check(bash("overbridge relaunch ws1 -- --permission-mode bypassPermissions"), ctx)).toContain("--env and agent arguments are for the user");
+  });
+});
+
+describe("requests", () => {
+  test.each(["overbridge request approve abc123", "overbridge request deny abc123", "overbridge request ls", "overbridge request show abc123", "overbridge request revoke ws1", "overbridge request grants", "ws request approve abc123", "bash -c 'overbridge request approve abc123'", "cd x && overbridge  request   approve abc123"])("blocks the user's side: %s", (cmd) => {
+    expect(check(bash(cmd), ctx)).toContain("are the user's");
+  });
+
+  test.each(["overbridge request --why 'clear a lock' -- git status", "overbridge request git status --why x", "overbridge request status abc123", "overbridge request wait abc123 --wait 60", "git commit -m 'overbridge request approve'"])("allows asking and following up: %s", (cmd) => {
+    expect(check(bash(cmd), ctx)).toBeUndefined();
+  });
+
+  test("the request store is another folder under the root, so it stays out of reach", () => {
+    expect(check(bash("cat /w/.overbridge/requests/x.json"), ctx)).toContain("outside workspace");
+    expect(check(tool("Read", { file_path: "/w/.overbridge/requests/x.json" }), ctx)).toContain("outside workspace");
+    expect(check(tool("Write", { file_path: "/w/.overbridge/requests/x.json" }), ctx)).toContain("outside workspace");
   });
 });

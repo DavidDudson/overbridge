@@ -1,9 +1,9 @@
-import { closeSync, mkdirSync, openSync, rmSync, statSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sidebarWidth } from "./config";
 import { orchestrationTabSpec, type TabSpec } from "./layout";
 import { defaultMux, type Mux, TabFocus } from "./mux";
-import { ORCHESTRATION_TABS, type OrchestrationTab } from "./orchestration";
+import { ORCHESTRATION_TABS, type OrchestrationTab, RETIRED_TABS } from "./orchestration";
 import { metaDir, selfCommand } from "./paths";
 
 /** A reopen lock older than this belongs to a sidebar that died holding it. */
@@ -78,6 +78,21 @@ function reopen(t: OrchestrationTab, index: number, mux: Mux, spec: (t: Orchestr
   return true;
 }
 
+export const retiredMarkerPath = (tab: string) => join(orchestrationDir(), `${tab}.retired`);
+
+/**
+ * Close the tabs an older build opened that no longer exist, such as `@checks`, once per root: a sidebar still on that
+ * build reopens them, and closing on every poll would make the two fight. A failed close is tried again next poll.
+ */
+function closeRetired(tabs: readonly string[], mux: Mux) {
+  RETIRED_TABS.filter((t) => tabs.includes(t) && !existsSync(retiredMarkerPath(t))).forEach((t) => {
+    if (mux.closeTab(t)) {
+      mkdirSync(orchestrationDir(), { recursive: true });
+      writeFileSync(retiredMarkerPath(t), "");
+    }
+  });
+}
+
 /**
  * Reopen any orchestration tab missing from the running session; returns the tabs it reopened.
  * Every sidebar calls this on its poll, so a per-tab lock picks one owner. The owner checks again under
@@ -92,6 +107,8 @@ export function ensureOrchestrationTabs(tabs: string[], deps: KeepDeps = {}): st
   if (!tabs.length) {
     return [];
   }
+
+  closeRetired(tabs, mux);
 
   return ORCHESTRATION_TABS.flatMap((t, index) => {
     if (tabs.includes(t.tab)) {

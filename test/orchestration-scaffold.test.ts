@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { orchestrationArgs } from "../src/commands";
-import { orchestratorPrompt, scaffoldOrchestration } from "../src/scaffold";
+import { firstSessionArgs, orchestrationArgs } from "../src/commands";
+import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffoldOrchestration } from "../src/scaffold";
 
 let tmp: string;
 const savedRoot = process.env.OVERBRIDGE_ROOT;
@@ -47,7 +47,10 @@ describe("orchestration tab scaffolding", () => {
   test("its brief tells it to start a workspace with the user's request for every task", () => {
     const brief = orchestratorPrompt();
     expect(brief).toContain("never do the work yourself");
-    expect(brief).toContain("overbridge start <repo> <id> --prompt");
+    expect(brief).toContain("overbridge start <repo> <id>`");
+    expect(brief).toContain("/loop-item <id>");
+    expect(brief).toContain("--no-pr");
+    expect(brief).not.toContain("start-item");
     expect(brief).toContain("overbridge start <repo> --task");
     expect(brief).toContain("/pickup #<pr>");
   });
@@ -94,6 +97,16 @@ describe("orchestration tab scaffolding", () => {
 
   test("claude starts with the settings and the brief appended to the system prompt", () => {
     const args = orchestrationArgs("/s.json", ["--resume"]);
-    expect(args).toEqual(["claude", "--settings", "/s.json", "--append-system-prompt", orchestratorPrompt(), "--resume"]);
+    expect(args).toEqual(["claude", "--settings", "/s.json", "--mcp-config", mcpConfig(), "--append-system-prompt", orchestratorPrompt(), "--resume"]);
+  });
+
+  test("the orchestrator's first session triages every open PR, also when it resumes, unless given a prompt", () => {
+    expect(firstSessionArgs({ tab: "@root" }, [])).toEqual(["--", orchestratorLaunchPrompt()]);
+    expect(firstSessionArgs({ tab: "@root" }, ["--continue"])).toEqual(["--continue", "--", orchestratorLaunchPrompt()]);
+    expect(firstSessionArgs({ tab: "@root" }, ["--", "hi"])).toEqual(["--", "hi"]);
+    // `overbridge claude @root -- hi` reaches here with its `--` already stripped
+    expect(firstSessionArgs({ tab: "@root" }, ["hi"])).toEqual(["hi"]);
+    expect(firstSessionArgs({ tab: "@other" }, [])).toEqual([]);
+    expect(orchestratorLaunchPrompt()).toContain("overbridge prs triage");
   });
 });

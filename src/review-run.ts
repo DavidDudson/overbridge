@@ -1,23 +1,28 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { getRepo } from "./config";
 import { defaultBranch } from "./git";
 import { currentWorkspace, expandRootDir, metaDir, packageRoot, repoOf } from "./paths";
 import { frontmatter } from "./persona-guard";
-import { loadRepoConfig, loadRootLayers } from "./project-config";
+import { HARNESS_SUBAGENT_CAP, loadRepoConfig, loadRootLayers } from "./project-config";
 import { providerFor } from "./pm/registry";
 import { aggregate, type Aggregate, type AggregateInput, type PlanLike } from "./review-aggregate";
 import { type PersonaFile, type Plan, PanelSource, planReview, type PlanDeps, type PlanInput } from "./review-plan";
 import { localStacks, stackOf } from "./stack";
 import { fail, isRecord, isString, run } from "./util";
 import { worktreeTree } from "./turn-snapshot";
-import { historyStore, type ReviewRecord } from "./history";
-import { recordReviewFindings, recordReviewMarked } from "./progress-facts";
+import { type HistoryStore, historyStore, type ReviewRecord, type ReviewTrigger } from "./history";
+import { type ReviewFilter, statsReport, type WsReview } from "./review-metrics";
+import { PANEL_LOOKBACK_MS, panelsOf } from "./review-enrich";
+import { type OutcomeSets, panelSummary } from "./review-summary";
+import type { PriceTable } from "./prices";
+import { rootPerf } from "./perf-deps";
+import { recordReviewFindings, recordReviewFixed, recordReviewMarked } from "./progress-facts";
 import { holdFindings, keptFindings, readHeld, toggled, writeHeld } from "./review-held";
 import { dismissReview, postHeld, realGh, reviewTarget, type PostOptions } from "./review-post";
 import { readState, ReviewStatus, withState } from "./state";
-import { findingsToFix, type PlanFacts, renderReviewStats, reviewRecord, reviewStats } from "./review-stats";
+import { findingsToFix, outcomeRecord, type PlanFacts, reviewRecord, runId } from "./review-stats";
 
 /** The real git, `gh`, disk and persona folders for `overbridge review`. */
 
@@ -107,7 +112,7 @@ export function prepareOutDir(d: string): void {
 }
 
 /** `review plan`: print the plan as JSON. */
-export function reviewPlan(base: string | undefined, out: string | undefined): Plan {
+export function reviewPlan(base: string | undefined, out: string | undefined, trigger?: ReviewTrigger): Plan {
   const dir = repoDir();
   const repo = repoOf(dir);
   const config = loadRepoConfig(dir);
@@ -143,7 +148,27 @@ export function reviewPlan(base: string | undefined, out: string | undefined): P
 
   if (out) input.out = out;
 
-  return planReview(input, deps);
+  if (trigger) input.trigger = trigger;
+  const gate = loadRootLayers().agentGate;
+  input.parallel = Math.min(HARNESS_SUBAGENT_CAP, config.review.maxParallel || (gate.enabled ? gate.maxRunning : HARNESS_SUBAGENT_CAP));
+  const plan = planReview(input, deps);
+  const ws = currentWorkspace();
+
+  // a plan that finds the tree already reviewed, or nothing to review, ends the run here: record it, apart from the panels that ran
+  if (ws && config.review.record && (plan.alreadyReviewed || plan.empty)) {
+    appendHistory(ws, reviewRecord(plan, [], plan.own, Date.now(), repo, plan.alreadyReviewed ? "mark-reused" : "skipped"));
+  }
+
+  return plan;
+}
+
+/** Append a review record; a history that cannot be written loses the stats, not the review. */
+function appendHistory(ws: string, record: ReviewRecord): void {
+  try {
+    historyStore().append(ws, record);
+  } catch (e) {
+    console.error(`overbridge review: could not record the panel in ${ws}'s history (${e instanceof Error ? e.message : String(e)}); review stats will not count it`);
+  }
 }
 
 /** `review aggregate <dir>`: merge the persona outputs in `dir`, with the plan in `dir/plan.json`. */
@@ -156,12 +181,13 @@ export function reviewAggregate(dir: string, own: boolean | undefined): Aggregat
   const outputs = readdirSync(dir)
     .filter((f) => f.endsWith(".json") && !skip.has(f))
     .toSorted()
-    .map((file) => ({ file, text: read(file) }));
+    .map((file) => ({ file, text: read(file), mtimeMs: statSync(join(dir, file)).mtimeMs }));
 
   const input: AggregateInput = { outputs, copilot: read("copilot.jsonl"), own: own ?? plan?.own ?? false };
 
   if (plan) input.plan = plan;
   const result = aggregate(input);
+  result.summary = panelSummary(result, { dir, own: input.own, copilotBodies: result.copilotBodies });
   writeFileSync(join(dir, "aggregate.json"), `${JSON.stringify(result)}\n`);
   const ws = currentWorkspace();
 
@@ -175,26 +201,69 @@ export function reviewAggregate(dir: string, own: boolean | undefined): Aggregat
       recordReviewFindings(ws, findingsToFix(record), record.at);
     }
 
-    // the report is already written: a history that cannot be written loses the stats, not the review
-    try {
-      historyStore().append(ws, record);
-    } catch (e) {
-      console.error(`overbridge review aggregate: could not record the panel in ${ws}'s history (${e instanceof Error ? e.message : String(e)}); review stats will not count it`);
-    }
+    // the report is already written
+    if (!top || loadRepoConfig(top).review.record) appendHistory(ws, record);
   }
 
   return result;
 }
 
+/** `review outcome <dir>`: record what became of the panel's findings, named by the ids in `dir/aggregate.json`. */
+export function reviewOutcome(dir: string, sets: OutcomeSets): string {
+  const ws = currentWorkspace();
+
+  if (!ws) fail("review outcome runs in a workspace");
+  const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
+
+  const parse = <T>(name: string): T | undefined => {
+    try {
+      return read(name) ? JSON.parse(read(name)) : undefined;
+    } catch (e) {
+      return fail(`${join(dir, name)} is not valid JSON (${e instanceof Error ? e.message : String(e)})`);
+    }
+  };
+
+
+  const plan = parse<PlanFacts>("plan.json");
+  const agg = parse<Aggregate>("aggregate.json");
+
+  if (!plan?.startedAt || !agg) fail(`${dir} has no plan.json and aggregate.json from this panel: run review plan and aggregate first`);
+  const known = new Set(agg.findings.map((f) => f.id));
+  const record = outcomeRecord(runId(plan.startedAt, plan.scope?.branch, plan.scope?.head), known, sets, Date.now());
+
+  if (record.outcomes.length === 0) fail("name at least one finding: --fixed, --skipped, --confirmed or --contradicted, each a comma-separated list of ids");
+  const top = run(["git", "rev-parse", "--show-toplevel"]).stdout;
+
+  if (!top || loadRepoConfig(top).review.record) historyStore().append(ws, record);
+
+  const fixed = new Set(sets.fixed ?? []).size;
+
+  if (fixed > 0) recordReviewFixed(ws, fixed);
+
+  return `recorded ${record.outcomes.length} outcome(s)`;
+}
+
+/** Every workspace's review records at or after `since`. */
+export const reviewRecords = (store: HistoryStore, since: number, prices?: PriceTable, names = store.workspaces()): WsReview[] => names.flatMap((ws) => panelsOf(ws, store.read(ws, since - PANEL_LOOKBACK_MS), prices).filter((p) => p.record.at >= since));
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** `review stats`: every workspace's panels over the last `days`, as a table. */
-export function reviewStatsText(days: number, now = Date.now()): string {
-  const store = historyStore();
-  const since = now - days * DAY_MS;
-  const records = store.workspaces().flatMap((ws) => store.read(ws, since).filter((r): r is ReviewRecord => r.kind === "review"));
+export interface StatsOptions {
+  repo?: string;
+  ws?: string;
+  json?: boolean;
+}
 
-  return renderReviewStats(reviewStats(records), days);
+/** `review stats`: every workspace's panels over the last `days`, as a table. */
+export function reviewStatsText(days: number, opts: StatsOptions = {}, now = Date.now()): string {
+  const since = now - days * DAY_MS;
+  const filter: ReviewFilter = { since };
+
+  if (opts.repo) filter.repo = opts.repo;
+
+  if (opts.ws) filter.ws = opts.ws;
+
+  return statsReport(reviewRecords(historyStore(), since, rootPerf().prices), days, filter, opts.json === true);
 }
 
 /** `review hold <dir>`: keep the panel's aggregated findings for the user to post, and mark the review environment ready. Posts nothing. */

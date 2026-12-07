@@ -5,13 +5,15 @@
  */
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import type { HookInput } from "./guard";
+import type { GuardCtx, HookInput } from "./guard";
+import { nativeVerdictFor } from "./native-guard";
 import { stringField } from "./json";
+import { MCP_PREFIX, TOOLS, allowedFor } from "./native-tools";
 import { isInside, orchestrationPlansDir, realPath } from "./paths";
 
 export const START_HINT =
-  'All work happens in a workspace: start one with `overbridge start <repo> <id> --prompt "<the request>"`, or ' +
-  '`overbridge start <repo> --task <slug> --prompt "<the request>"` when there is no item yet.';
+  'All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt "<the request>"`), or ' +
+  'with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt "<the request>"`) when there is no item yet.';
 
 const blocked = (what: string) => `the orchestrator only coordinates, so ${what} is not allowed here. ${START_HINT}`;
 
@@ -46,6 +48,9 @@ const ALLOWED_TOOLS = new Set([
 
 /** MCP tools whose action names a read. Anything else from an MCP server could write. */
 const MCP_READ = /^mcp__.+__(?:get|search|list|read|fetch|view|lookup|query|find)[A-Za-z_]*$/i;
+
+/** One of overbridge's own tools (`mcp__overbridge__*`) that an orchestrator may call: the table's `any` and `orchestrator` rows, the same set its Bash allow list has. */
+const ownTool = (tool: string) => tool.startsWith(MCP_PREFIX) && TOOLS.some((s) => MCP_PREFIX + s.tool === tool && allowedFor(s, "orchestrator"));
 
 /** Utilities that only read or print, each with the flags that would let it write or run a command. */
 const READ_UTILS = new Map<string, readonly string[]>(
@@ -130,10 +135,15 @@ const OVERBRIDGE_ALLOWED = new Map<string, readonly string[]>(
     status: [],
     ahead: [],
     whoami: [],
+    ps: [],
+    gh: [],
+    "pr-checks": [],
+    worktree: ["ls", "list"],
     next: [],
     start: [],
     rm: [],
     icebox: [],
+    block: [],
     thaw: [],
     relaunch: [],
     model: [],
@@ -157,6 +167,7 @@ const OVERBRIDGE_ALLOWED = new Map<string, readonly string[]>(
     config: ["get", "check", "show"],
     ext: [],
     worklist: ["show"],
+    prs: ["triage"],
   }),
 );
 
@@ -460,24 +471,32 @@ function writesPlan(input: HookInput): boolean {
 }
 
 /** Returns a reason to block the orchestrator's tool call, or undefined to allow it. */
-export function checkOrchestrator(input: HookInput): string | undefined {
+export function checkOrchestrator(input: HookInput, native?: NonNullable<GuardCtx["native"]>): string | undefined {
   const tool = input.tool_name ?? "";
 
   if (tool === "Bash") {
-    const split = splitCommand(String(input.tool_input?.command ?? ""));
+    const command = String(input.tool_input?.command ?? "");
+    const split = splitCommand(command);
 
     if ("reason" in split) {
       return split.reason;
     }
 
-    return split.segments.map(segmentReason).find((r) => r !== undefined);
+    const refused = split.segments.map(segmentReason).find((r) => r !== undefined);
+
+    if (refused || !native) return refused;
+    const verdict = nativeVerdictFor(command, native.policy);
+
+    if (verdict.advice) native.advise(verdict.advice);
+
+    return verdict.block;
   }
 
   if (FILE_WRITE_TOOLS.has(tool) && writesPlan(input)) {
     return undefined;
   }
 
-  if (ALLOWED_TOOLS.has(tool) || MCP_READ.test(tool)) {
+  if (ALLOWED_TOOLS.has(tool) || MCP_READ.test(tool) || ownTool(tool)) {
     return undefined;
   }
 

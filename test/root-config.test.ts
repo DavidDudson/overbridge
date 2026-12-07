@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { DEFAULT_REQUIRE_CHECK, defaultAgentGate } from "../src/project-config";
+import { DEFAULT_REQUIRE_CHECK, DEFAULT_REQUIRE_CHECK_SCRIPTS, defaultAgentGate, defaultNativeTools } from "../src/project-config";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,7 @@ import { configCheck, configGet } from "../src/commands";
 import { repoOf } from "../src/paths";
 import {
   checkClassNames,
+  defaultGhBulkConfig, defaultMachineConfig, defaultReclaimConfig, defaultRequestConfig,
   defaultReviewEnvConfig,
   defaultWatchConfig,
   getConfigValue,
@@ -74,9 +75,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -88,7 +89,7 @@ describe("loadRootLayers", () => {
       repos: { app: { commands: { test: "bun test" } } },
       skillExtensions: [],
       personaDirs: [],
-      guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK },
+      guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS },
       githubOrgs: [],
       checkClasses: DEFAULT_CLASSES,
       agent: "claude",
@@ -102,6 +103,10 @@ describe("loadRootLayers", () => {
       perf: { idleDays: 7, liveExport: true },
       watch: defaultWatchConfig(),
       reviewEnv: defaultReviewEnvConfig(),
+      reclaim: defaultReclaimConfig(),
+      ghBulk: defaultGhBulkConfig(),
+      nativeTools: defaultNativeTools(),
+      request: defaultRequestConfig(),
     });
   });
 
@@ -148,6 +153,66 @@ describe("loadRootLayers", () => {
     expect(thrown(() => loadRootLayers())).toContain("agent-launch.claude.args: expected a list of strings");
   });
 
+  test("gh-bulk defaults, overrides, false and bad values", () => {
+    expect(loadRootLayers().ghBulk).toEqual(defaultGhBulkConfig());
+    expect(defaultGhBulkConfig()).toMatchObject({ enabled: true, nudge: true, metaTtlSeconds: 600, stateTtlSeconds: 20, immutableTtlSeconds: 0, windowSeconds: 120 });
+    writeRoot("gh-bulk:\n  meta-ttl-seconds: 30\n  immutable-ttl-seconds: 86400\n  nudge: false\n  window-seconds: 60\n");
+    expect(loadRootLayers().ghBulk).toEqual({ ...defaultGhBulkConfig(), metaTtlSeconds: 30, immutableTtlSeconds: 86400, nudge: false, windowSeconds: 60 });
+    writeRoot("gh-bulk: false\n");
+    expect(loadRootLayers().ghBulk).toMatchObject({ enabled: false, nudge: false });
+    writeRoot("gh-bulk:\n  meta-ttl-seconds: 0\n");
+    expect(thrown(() => loadRootLayers())).toContain("gh-bulk.meta-ttl-seconds");
+    writeRoot("gh-bulk:\n  ttl: 1\n");
+    expect(thrown(() => loadRootLayers())).toContain("gh-bulk.ttl: unknown key");
+    writeRoot("gh-bulk:\n  nudge: maybe\n");
+    expect(thrown(() => loadRootLayers())).toContain("gh-bulk.nudge");
+  });
+
+
+  test("request defaults, overrides, and an allow entry that can never be requested", () => {
+    expect(loadRootLayers().request).toEqual(defaultRequestConfig());
+    writeRoot("request:\n  allow:\n    - [nh, os, test, .]\n  env: [SSH_AUTH_SOCK]\n  max-pending: 5\n  expiry-seconds: 300\n  timeout-seconds: 60\n  max-per-hour: 10\n  output-bytes: 1000\n  grant-hours: 1\n");
+    expect(loadRootLayers().request).toEqual({ enabled: true, allow: [["nh", "os", "test", "."]], env: ["SSH_AUTH_SOCK"], maxPending: 5, expirySeconds: 300, timeoutSeconds: 60, maxPerHour: 10, outputBytes: 1000, grantHours: 1 });
+    writeRoot("request:\n  enabled: false\n");
+    expect(loadRootLayers().request.enabled).toBe(false);
+    writeRoot("request:\n  enabled: maybe\n");
+    expect(thrown(() => loadRootLayers())).toContain("request.enabled");
+    writeRoot("request:\n  allow:\n    - [bash, -c, id]\n");
+    expect(thrown(() => loadRootLayers())).toContain("request.allow[0]: can never be requested");
+    writeRoot("request:\n  allow:\n    - [sudo, nh]\n");
+    expect(thrown(() => loadRootLayers())).toContain("request.allow[0]: can never be requested");
+    writeRoot("request:\n  allow: [git status]\n");
+    expect(thrown(() => loadRootLayers())).toContain("request.allow[0]: expected a list of strings");
+    writeRoot("request:\n  max-pending: 50\n");
+    expect(thrown(() => loadRootLayers())).toContain("request.max-pending");
+    writeRoot("request:\n  expiry-seconds: 99999\n");
+    expect(thrown(() => loadRootLayers())).toContain("request.expiry-seconds");
+    writeRoot("request:\n  bogus: 1\n");
+    expect(thrown(() => loadRootLayers())).toContain("request.bogus: unknown key");
+  });
+
+  test("reclaim defaults, overrides and bad values", () => {
+    expect(loadRootLayers().reclaim).toEqual({ enabled: true, cpuPercent: 80, memoryPercent: 80, samples: 3, graceSeconds: 5, machine: defaultMachineConfig() });
+    writeRoot("reclaim:\n  cpu-percent: 60\n  memory-percent: 90\n  samples: 5\n  grace-seconds: 2\n");
+    expect(loadRootLayers().reclaim).toEqual({ enabled: true, cpuPercent: 60, memoryPercent: 90, samples: 5, graceSeconds: 2, machine: defaultMachineConfig() });
+    writeRoot("reclaim:\n  machine:\n    dry-run: true\n    cpu-limit: 85\n    psi-memory: 0\n    protect: [web, nx]\n");
+    expect(loadRootLayers().reclaim.machine).toEqual({ ...defaultMachineConfig(), dryRun: true, cpuLimit: 85, psiMemory: 0, protect: ["web", "nx"] });
+    writeRoot("reclaim:\n  machine: false\n");
+    expect(loadRootLayers().reclaim.machine.enabled).toBe(false);
+    writeRoot("reclaim:\n  machine:\n    cpu-limit: 150\n");
+    expect(thrown(() => loadRootLayers())).toContain("reclaim.machine.cpu-limit");
+    writeRoot("reclaim:\n  machine:\n    bogus: 1\n");
+    expect(thrown(() => loadRootLayers())).toContain("reclaim.machine.bogus: unknown key");
+    writeRoot("reclaim:\n  machine:\n    dry-run: yes please\n");
+    expect(thrown(() => loadRootLayers())).toContain("reclaim.machine.dry-run");
+    writeRoot("reclaim: false\n");
+    expect(loadRootLayers().reclaim.enabled).toBe(false);
+    writeRoot("reclaim:\n  cpu-percent: 150\n");
+    expect(thrown(() => loadRootLayers())).toContain("reclaim.cpu-percent");
+    writeRoot("reclaim:\n  cpus: 1\n");
+    expect(thrown(() => loadRootLayers())).toContain("reclaim.cpus: unknown key");
+  });
+
   test("reap is on unless set to false", () => {
     writeRoot("version: 1\n");
     expect(loadRootLayers().reap).toBe(true);
@@ -166,6 +231,18 @@ describe("loadRootLayers", () => {
     expect(thrown(() => loadRootLayers())).toContain("cpu-priority: expected true or false");
   });
 
+  test("native-tools defaults to a ban, takes false, a mode and an allow list", () => {
+    expect(loadRootLayers().nativeTools).toEqual({ mode: "ban", allow: [] });
+    writeRoot("native-tools: false\n");
+    expect(loadRootLayers().nativeTools.mode).toBe("off");
+    writeRoot("native-tools:\n  mode: nudge\n  allow: [status, item view]\n");
+    expect(loadRootLayers().nativeTools).toEqual({ mode: "nudge", allow: ["status", "item view"] });
+    writeRoot("native-tools:\n  mode: loud\n");
+    expect(thrown(() => loadRootLayers())).toContain("native-tools.mode");
+    writeRoot("native-tools:\n  banned: true\n");
+    expect(thrown(() => loadRootLayers())).toContain("native-tools");
+  });
+
   test("agent-gate takes false or its limits, and guard.require-check replaces the default list", () => {
     writeRoot("agent-gate: false\n");
     expect(loadRootLayers().agentGate.enabled).toBe(false);
@@ -173,6 +250,8 @@ describe("loadRootLayers", () => {
     expect(loadRootLayers().agentGate).toEqual({ ...defaultAgentGate(), maxRunning: 3 });
     writeRoot("agent-gate:\n  slots: 3\n");
     expect(thrown(() => loadRootLayers())).toContain("agent-gate");
+    writeRoot("guard:\n  require-check-scripts: []\n");
+    expect(loadRootLayers().guard.requireCheckScripts).toEqual([]);
     writeRoot("guard:\n  require-check: []\n");
     expect(loadRootLayers().guard.requireCheck).toEqual([]);
   });
@@ -545,7 +624,7 @@ describe("guard hook", () => {
   test("applies the root config's deny rules", () => {
     writeRoot("guard:\n  deny:\n    - pattern: '\\bnpm publish\\b'\n      reason: no publishing from a workspace\n");
     expect(guard(call("npm publish"))).toEqual({ code: 2, err: "overbridge guard: no publishing from a workspace\n" });
-    expect(guard(call("npm test")).code).toBe(0);
+    expect(guard(call("npm ls")).code).toBe(0);
   });
 
   const agyGuard = (CommandLine: string) => {
@@ -564,9 +643,9 @@ describe("guard hook", () => {
 
   test("under agy, exits 0: a JSON deny, nothing on stdout to allow (agy reads {} as a deny), and a deny on an internal error", () => {
     expect(agyGuard("git switch main")).toEqual({ code: 0, out: { decision: "deny", reason: expect.stringContaining("overbridge checkout") } });
-    expect(agyGuard("bun test")).toEqual({ code: 0, out: "" });
+    expect(agyGuard("bun --version")).toEqual({ code: 0, out: "" });
     writeRoot("guard: [x]\n");
-    expect(agyGuard("bun test").out).toEqual({ decision: "deny", reason: expect.stringContaining("internal error, blocking to be safe") });
+    expect(agyGuard("bun --version").out).toEqual({ decision: "deny", reason: expect.stringContaining("internal error, blocking to be safe") });
   });
 
   test("a root config that can't be read blocks everything", () => {
@@ -623,6 +702,30 @@ describe("check-scope", () => {
     const message = thrown(() => loadRootLayers());
     expect(message).toContain('check-scope.mode: expected one of enforce, warn, off (got "loose")');
     expect(message).toContain("check-scope.max-projects: expected a whole number from 1 up (got 0)");
+  });
+});
+
+describe("check-assertions", () => {
+  test("defaults to warn, and the root layers set it per repo", () => {
+    expect(resolveConfig(undefined, "app", "overbridge.yml").checkAssertions).toEqual({ mode: "warn", helpers: [] });
+    writeRoot("defaults:\n  check-assertions:\n    helpers: [expectOk]\nrepos:\n  app:\n    check-assertions:\n      mode: fail\n  quiet:\n    check-assertions:\n      mode: off\n");
+    expect(resolveConfig(undefined, "app", "overbridge.yml").checkAssertions).toEqual({ mode: "fail", helpers: ["expectOk"] });
+    expect(resolveConfig(undefined, "quiet", "overbridge.yml").checkAssertions.mode).toBe("off");
+  });
+
+  test("helpers must be strings", () => {
+    writeRoot("defaults:\n  check-assertions:\n    helpers: [1]\n");
+    expect(thrown(() => loadRootLayers())).toContain("check-assertions.helpers");
+  });
+
+  test("a repo's own overbridge.yml can't loosen it", () => {
+    const dir = worktree("ws1", "app", "check-assertions:\n  mode: off\n");
+    expect(thrown(() => loadRepoConfig(dir))).toContain("check-assertions: only allowed in the root config.yml, so a checked-out branch can't loosen it");
+  });
+
+  test("bad values name their key", () => {
+    writeRoot("defaults:\n  check-assertions:\n    mode: loose\n");
+    expect(thrown(() => loadRootLayers())).toContain("check-assertions.mode: expected one of fail, warn, off");
   });
 });
 

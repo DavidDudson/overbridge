@@ -6,6 +6,8 @@ requires: gh-stack
 
 # Ship a PR from a workspace
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 > Prerequisites: the `gh-stack` skill (run `overbridge prereqs` first; if it fails, stop and tell the user to install it) and, unless `overbridge config get review.ship-pr` (run from the repo directory) prints `false`, the `overbridge-review` plugin for `mob-review`. If the plugin is missing, stop and tell the user to install it or set `review.ship-pr: false` in `overbridge.yml`.
 
 Commit the work, run the review panel, push, open a PR with the shared body template, get the build green and the review feedback resolved. Everything runs from the repo directory inside the workspace, on the branch the workspace has claimed.
@@ -14,7 +16,7 @@ Commit the work, run the review panel, push, open a PR with the shared body temp
 
 ## Extensions
 
-At each step marked `ext: <phase>`, run `overbridge ext ship-pr <phase>` before the step and follow what it prints as well as this skill; the extension wins a conflict. It prints nothing when there is none. Phases: `commit`, `screenshots`, `pr-body`, `post-pr`, `prose`.
+At each step marked `ext: <phase>`, run `overbridge skill begin ship-pr --phase commit,screenshots,pr-body,post-pr,prose` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause. Phases: `commit`, `screenshots`, `pr-body`, `post-pr`, `prose`.
 
 ## Run to completion
 
@@ -35,7 +37,7 @@ Ownership is `own` in `overbridge ship prepare` (step 1), read once:
 overbridge ship prepare
 ```
 
-One JSON blob with everything steps 1 and 2 need: `branch`, `detached`, `onDefault`, `defaultBranch`, `claimed`, `stack` (the local gh stack's layers, bottom first, or null) and `stackBase`, `permission` and `own`, `item` (`{id,title,url}` or null), `ahead` (the commits since the base: the stack base for a layer, else `origin/<default>`), `dirty`, `pr` (`{number,url,isDraft,baseRefName}` or null), `reviewShipPr`, `watch` (steps 10-11) and `errors` (reads that failed: when it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them).
+One JSON blob with everything steps 1 and 2 need: `branch`, `detached`, `onDefault`, `defaultBranch`, `claimed`, `stack` (the local gh stack's layers, bottom first, or null) and `stackBase`, `permission` and `own`, `item` (`{id,title,url}` or null), `ahead` (the commits since the base: the stack base for a layer, else `origin/<default>`), `dirty`, `pr` (`{number,url,isDraft,baseRefName}` or null), `reviewShipPr`, `zeroComments` (the workspace is in zero-comments mode: the diff and PR add no comments or README/docs edits), `watch` (steps 10-11) and `errors` (reads that failed: when it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them).
 
 Confirm `claimed` is true: a branch, not `detached`, not `onDefault`. On the default branch or detached, ask for a branch name and run `overbridge checkout <repo> <branch>`; uncommitted changes carry over. If `stack` is set, or the branch was cut from another feature branch with its own open PR, this is a stacked PR: the PR must target its stack base, not the default branch (say so if the user did not ask for a stack). Read `stacked.md`.
 
@@ -69,6 +71,10 @@ If there are uncommitted changes:
 - Commit without asking (on a repo you do not own, show the message, PR title and one-line body summary in one question first). Use a HEREDOC. If a pre-commit hook fails, fix the cause and make a **new** commit; never amend.
 
 All changes already committed: skip.
+
+## 4a. Comment recommendation
+
+Only when `zeroComments` is `true` (step 1's `overbridge ship prepare`); otherwise skip it, with no change. Run the `comment-recommend` skill now, after the checks and the commit and **before** the review panel. It leaves the comments the user chose as an uncommitted edit, so the panel (which reviews committed work) sees the diff without them. Commit them as their own commit once the panel is done, and before the push (step 6). With none chosen there is nothing to commit.
 
 ## 5. Review panel
 
@@ -106,7 +112,7 @@ Read `feedback.md` now. A single PR goes straight here from step 10; stacks and 
 
 `ext: post-pr` (what to do with the item once the PR is open).
 
-`overbridge item` has no transition command, so:
+`overbridge item close` closes an item once the work is done (and files what is left); it is not for the PR flow below, which has no merge yet, so:
 
 - **GitHub**: a closing keyword (`Closes #<n>`) on the last line of the PR body closes the issue on merge. Add it unless the PR is one slice of a larger item (then `Refs #<n>`).
 - **Jira**: the key in the PR title or the commit body links it. Moving the ticket to review is the Jira integration's or the user's job; offer `jira issue move <key> "<status>"` only when asked, and look up the status names first rather than guessing.
@@ -119,6 +125,7 @@ Read `stacked.md` for a stacked PR (or when step 1 finds a stack), and `split.md
 
 The steps above own the rest (panel before push, drafts, template, gaps in chat only, green build confirmed on GitHub, `/steward` or `resolve-feedback`, no `/ship`, no ask on a repo you own, no to-do-list endings, stack and split checks). Also:
 
+- **Zero-comments mode.** When the workspace's `CLAUDE.md` has a "Zero-comments mode" section, or `overbridge ship prepare` prints `"zeroComments": true`, add no comments, no commented-out code and no README or docs edits; leave existing comments alone unless the code they describe is deleted. Do not add them to satisfy a reviewer either.
 - **Verify once per push** (step 3) and **never wait on CI where the watch can take the PR**; where waiting is allowed (a stack, a split, a run the watch started) use only `overbridge ci wait` (step 10).
 - **Attribution**: end commits and PR bodies with exactly the attribution lines the session's instructions specify; add none if none are specified, never invent one, and always commit with the user's git identity.
 - **Never name a personal skill, agent or review tool in a PR body or title.** Describe outcomes, not tooling.

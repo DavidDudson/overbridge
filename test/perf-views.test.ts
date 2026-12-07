@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { bashLabel, claudeRecord, type ClaudeRecord, type HistoryRecord, summarize } from "../src/history";
 import { commandRows, formatTokens, mergeSummaries } from "../src/history-report";
 import { emptyTokens } from "../src/usage";
-import { dashboardLines, listCommands, nextView, renderCommands, renderDashboard, VIEWS } from "../src/perf-views";
+import { COMMAND_DEFAULT, dashboardLines, listCommands, nextView, renderCommands, renderDashboard, VIEWS } from "../src/perf-views";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "");
 
@@ -116,20 +116,26 @@ describe("dashboard and commands", () => {
 
   test("filters by source and sorts", () => {
     const rows = commandRows(s);
-    expect(listCommands(rows, "check", "time").map((r) => r.label)).toEqual(["check"]);
-    expect(listCommands(rows, "bash", "runs")[0]!.label).toBe("bun test");
+    expect(listCommands(rows, "check").map((r) => r.label)).toEqual(["check"]);
+    expect(listCommands(rows, "bash", { column: "runs", desc: true })[0]!.label).toBe("bun test");
   });
 
   test("sorts by worst run and by mean", () => {
     const rows = commandRows(s);
-    expect(listCommands(rows, "all", "worst")[0]!.label).toBe("check");
-    expect(listCommands(rows, "bash", "mean")[0]!.label).toBe("bun test");
+    expect(listCommands(rows, "all", { column: "worst", desc: true })[0]!.label).toBe("check");
+    expect(listCommands(rows, "bash", { column: "mean", desc: true })[0]!.label).toBe("bun test");
   });
 
-  test("v cycles dashboard, sessions, commands, procs", () => {
-    expect(VIEWS).toEqual(["dashboard", "sessions", "commands", "procs"]);
-    expect(nextView("commands")).toBe("procs");
-    expect(nextView("procs")).toBe("dashboard");
+  test("v cycles dashboard, sessions, commands, denials, procs, then the check queue, its recent runs and the recent Bash and REPL calls", () => {
+    expect(VIEWS).toEqual(["dashboard", "sessions", "commands", "denials", "mob review", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"]);
+    expect(nextView("commands")).toBe("denials");
+    expect(nextView("denials")).toBe("mob review");
+    expect(nextView("mob review")).toBe("procs");
+    expect(nextView("procs")).toBe("checks");
+    expect(nextView("check runs")).toBe("bash calls");
+    expect(nextView("bash calls")).toBe("repl calls");
+    expect(nextView("repl calls")).toBe("tool calls");
+    expect(nextView("tool calls")).toBe("dashboard");
   });
 
   test("renders both views to the frame height", () => {
@@ -137,7 +143,7 @@ describe("dashboard and commands", () => {
     expect(d.length).toBe(30);
     expect(d.join("\n")).toContain("Time in each tool");
     expect(d.join("\n")).toContain("1 session start");
-    const c = renderCommands(commandRows(s), 0, 0, 20, 110, "7d", "all", "time").map(strip);
+    const c = renderCommands(commandRows(s), 0, 0, 20, 110, "7d", "all", COMMAND_DEFAULT).map(strip);
     expect(c.length).toBe(20);
     expect(c.join("\n")).toContain("bun test");
     expect(renderDashboard(dashboardLines(summarize([]), 0, []), 0, 12, 80, "1h").map(strip)[1]).toContain("no history yet");

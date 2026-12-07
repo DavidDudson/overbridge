@@ -6,6 +6,8 @@ requires: gh-stack
 
 # Update the branch from main
 
+> Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
+
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
 Two modes. **Merge** is the default: it never rewrites commits, so it is safe on a branch other people build
@@ -26,6 +28,9 @@ gh stack push       # push every layer with a lease
 Before any of those writes, run `overbridge stack verify --fix`: a stale local copy of a lower layer gets force-pushed over origin and GitHub closes its PR. It lines each lower layer up with origin and stops on a divergence (`ship-pr`'s `stacked.md` has the detail).
 
 ## 1. Sync
+
+When the branch has a PR, read its status first (cached, no GitHub call unless stale): `overbridge pr status` gives `base.behind`, `base.conflicts` and the conflicting `base.files`, so you know what to expect before the merge. `--fresh` only when its `head` is not your `git rev-parse HEAD`, it was read before the event that
+brought you here, or something changed on the same head since (a check finished). `base.known: false` (not measured) says nothing; carry on.
 
 ```sh
 overbridge sync-main              # merge (the default)
@@ -89,10 +94,12 @@ rebase, so push without asking: `git push --force-with-lease`. If rejected, fetc
 rebase again; never a bare `--force`. Leave the backup ref and name it in the report, with
 `git branch -D "<branch>-pre-rebase-backup"` as the line that removes it.
 
+In zero-comments mode, when resolving a conflict meant writing new lines (not just taking one side), run the `comment-recommend` skill before the push and commit what it applied as its own commit. A clean merge has no new code to recommend on.
+
 Then confirm the PR is mergeable:
 
 ```sh
-gh pr view --json mergeable,mergeStateStatus --jq '"mergeable: \(.mergeable)  state: \(.mergeStateStatus)"'
+overbridge pr context --fresh     # merge state and conflict facts for the pushed head, read live
 ```
 
 `BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: if the branch has a PR,

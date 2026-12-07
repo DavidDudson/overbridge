@@ -5,6 +5,9 @@ import { spawnCwd } from "./util";
 /** How often the watch tick runs, across every sidebar together. */
 export const WATCH_TICK_MS = 60_000;
 
+/** A sidebar's first poll takes a tick this soon after the last one, instead of waiting out `WATCH_TICK_MS`: a restart enrolls and checks every PR at once. Sidebars starting together still share one. */
+export const WATCH_STARTUP_MS = 10_000;
+
 /** Take this interval's watch tick, so one sidebar runs it and the others skip. Reads state first, so a sidebar that is not due never takes the lock. */
 export function claimWatch(now: number = Date.now(), intervalMs: number = WATCH_TICK_MS): boolean {
   const due = (at: number | undefined) => now - (at ?? 0) >= intervalMs;
@@ -33,8 +36,8 @@ export function startWatch(): void {
 }
 
 /** The sidebar's watch turn: claim the tick when it is due and start it. `watchAt` is the poll's own read of state, so a pane that is not due reads nothing more. */
-export function watchTurn(watchAt: number | undefined, now: number = Date.now()): void {
-  if (now - (watchAt ?? 0) >= WATCH_TICK_MS && claimWatch(now)) {
+export function watchTurn(watchAt: number | undefined, now: number = Date.now(), interval: number = WATCH_TICK_MS): void {
+  if (now - (watchAt ?? 0) >= interval && claimWatch(now, interval)) {
     startWatch();
   }
 }

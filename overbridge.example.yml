@@ -54,6 +54,8 @@ review:
   # exclude: [performance]              # skipped after selection; default: none
   local-dir: .overbridge/personas       # repo-local personas; this is the default
   # ship-pr: false                      # skip the mob-review step in ship-pr; default true
+  # max-parallel: 6                     # most reviewers started at once; default follows the root agent-gate
+  # record: false                       # keep panels out of the history (review stats, Stats tab); default true
 
 # The repo's dev shell: agents, skills and terminals run commands in it (`overbridge shell <repo> -- <cmd>`).
 # A plain string is a command prefix; the command to run is appended.
@@ -63,6 +65,13 @@ shell: direnv exec .
 #   enter: direnv exec .
 #   env: direnv exec . env -0      # prints NUL-separated KEY=VALUE pairs
 #   key: [.envrc, flake.lock]      # files whose contents invalidate the cache; needs env
+
+# A check that reads only a few paths (an install, a content import) need not rerun on every unrelated edit: list the
+# globs it reads and a pass is reused while those files are unchanged. Key is the command as given to `overbridge check`.
+# Repos with Nx should prefer Nx caching; this is for commands outside it.
+# check-inputs:
+#   "bun install": [package.json, bun.lock]
+#   "just content-import": ["content/**", justfile]
 
 # `overbridge check [repo] -- <cmd>` runs heavy commands (the skills send lint, typecheck, test, and build through
 # it) in queue order across all workspaces, several at once while the load allows, in the dev shell above. These
@@ -75,6 +84,10 @@ check-queue:
   stall-seconds: 60          # kill the run once its processes have used no CPU for this long
   wait-seconds: 900          # give up (exit 75) when there is still no turn after this long
   skip-queue-seconds: 10     # a check whose last passing runs took under this long starts at once, skipping the queue; 0 queues every check
+  # threads: 2              # workers each check may use (NX_PARALLEL, GOMAXPROCS, NG_BUILD_MAX_WORKERS ...), 0 = off; root config.yml only
+  # heavy-max-parallel: 1   # at most this many compile / whole-suite checks (nx, ng, ngc, tsc, test runners) at once; 0 = only max-parallel; root config.yml only
+  # heavy-threads: 1        # workers a heavy check may use in place of threads; 0 = threads; root config.yml only
+  # heavy-memory-mb: 4096   # --max-old-space-size for a heavy check (NODE_OPTIONS); 0 = none; root config.yml only
   bin-dirs: [node_modules/.bin]  # a bare program in a check runs from the nearest of these first; [] leaves it to PATH
   # Checks start by the workspace's class (the root config.yml's priority-classes; default high, normal, low),
   # and the @work list ranks items of the same priority by class.
@@ -86,6 +99,11 @@ check-queue:
   #   - { priority: low, label: "^tech-debt$" }
   #   - { priority: low, branch: "^chore/" }
 
+# `loop-item` always stops for plan approval. After self-review it opens the PR (default) or, with pr: false,
+# stops with a committed, reviewed branch. `/loop-item <id> --no-pr` and `--pr` override this for one run.
+# loop:
+#   pr: false
+
 # What `overbridge icebox <ws> --prune` deletes: repo-relative paths git ignores and does not track.
 # Default: none, so --prune reclaims nothing.
 # `idle-days` makes the sidebar suggest `overbridge icebox` for a workspace whose PRs are all drafts and idle that
@@ -93,6 +111,11 @@ check-queue:
 icebox:
   prune: [node_modules, target]
   # idle-days: 14
+
+# Zero-comments mode: agents add no code comments and make no README or docs edits while they work.
+# `overbridge start --zero-comments` (or `--no-zero-comments`) sets it per workspace and wins over this. Default: false.
+# agent:
+#   zero-comments: true
 
 ide: vscode                  # vscode | zed | webstorm | none; default: $OVERBRIDGE_IDE, then $EDITOR (personal; usually leave unset)
 # or a mapping, for the links agents write for file references (see the README):

@@ -1,45 +1,54 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
+import { runnerRefusal } from "./runner-ban";
 import { appendRepo, getRepo, initReposFile, loadRepos, REPO_NAME_RE } from "./config";
+import { markLive, markText, parseItems, readHeadSha } from "./cleanup-mark";
 import * as git from "./git";
 import type { PrChecksTarget } from "./pr-checks";
 import { slugOfDir } from "./repo-slug";
 import { CheckScopeMode, checkClassNames, configPath, getConfigValue, loadConfigFile, loadRepoConfig, loadRootLayers, parseYaml, type ProjectConfig, rootConfigPath, setsRootOnlyTimeout } from "./project-config";
 import { aheadRows } from "./ahead";
+import { parseWorktrees, psRows, psTable, worktreesFor, worktreeTable } from "./ps-view";
 import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
-import { redactCommand } from "./history";
+import { historyStore, redactCommand } from "./history";
+import { runAssertions } from "./assertion-run";
+import { checkChanged, DEFAULT_TARGETS, type StepResult } from "./check-changed";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
 import { agentDirOf, canResume, chooseLayout } from "./layout";
-import { isOrchestrationTab, orchestrationRemoveMessage, type OrchestrationTab } from "./orchestration";
+import { isOrchestrationTab, orchestrationRemoveMessage, ROOT_TAB, type OrchestrationTab } from "./orchestration";
 import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
-import { passedOn, readPasses, recordPass, shouldRecord } from "./check-pass";
+import { passedOn, readPasses, recordPass, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
 import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
-import { orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
+import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
+import { adminPrompt, isAdmin } from "./admin";
 import { runCheck, timeoutRefusal } from "./check-queue";
+import { graphBuild, readGraphFile, removeGraphFile } from "./graph-build";
+import { isHeavy } from "./heavy";
 import { refusalMessage, scopeRefusal } from "./check-scope";
 import { type ClaimContext, workspaceClass } from "./workspace-class";
 import { worklistFacts } from "./worklist-class";
 import { trustFolder, untrustFolder } from "./claude-trust";
 import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
-import { agentOf, type Claim, claimOwner, type ReboundFrom, getWorkspace, isIceboxed, readState, withState, type WorkspaceState } from "./state";
+import { agentOf, iceboxLabel, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
 import { errorMessage, exec, fail, isRecord, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
 import { type AgentLaunch, CODE_MODE_ENV, codeModeDefault, layerLaunch } from "./agent-launch";
 import { clearLauncher, ancestry, descendants, stopLauncherProcs, RELAUNCH_SIGNAL, relaunchExtra, takeRelaunchRequest, writeLauncher } from "./agent-supervisor";
-import { listEnvProcs, listProcs, pidAlive, pidsAlive, readProc } from "./proc";
+import { listEnvProcs, listProcInfo, listProcs, pidAlive, pidsAlive, readProc } from "./proc";
 import { constants } from "node:os";
 import { reapForUp, stopWorkspaceProcs } from "./reap";
+import { dropScratchTrees } from "./scratch-tree";
 import type { Subprocess } from "bun";
 
 /** What a workspace really holds in `repo`: its claim, its worktree head, and the stacks of either. */
@@ -93,8 +102,8 @@ export function newWorkspace(name: string | undefined, repos: string[], mux?: Mu
   console.log(name);
 }
 
-/** Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default). */
-export function createWorkspace(name: string, repos: string[], agent: AgentKind = loadRootLayers().agent) {
+/** Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default), with zero-comments mode as `zeroComments` says (unset follows each repo's config). */
+export function createWorkspace(name: string, repos: string[], agent: AgentKind = loadRootLayers().agent, zeroComments?: boolean) {
   const state = readState();
 
   if (!NAME_RE.test(name)) fail(`invalid workspace name '${name}'`);
@@ -110,6 +119,8 @@ export function createWorkspace(name: string, repos: string[], agent: AgentKind 
     const record: WorkspaceState = { created: new Date().toISOString(), repos: {} };
 
     if (agent !== AgentKind.Claude) record.agent = agent;
+
+    if (zeroComments !== undefined) record.zeroComments = zeroComments;
     s.workspaces[name] = record;
   });
   scaffold(name);
@@ -263,8 +274,18 @@ function removeFolder(ws: string) {
   }
 
   rmSync(wsDir(ws), { recursive: true, force: true });
+
+  try {
+    // scratch trees are registered in the shared clones: unregister them before their folder goes
+    const stuck = dropScratchTrees(ws);
+
+    if (stuck.length) log(`warning: could not unregister ${stuck.join(", ")} from the shared clone; run git worktree prune there`);
+  } catch (e) {
+    log(`warning: could not remove ${ws}'s scratch trees: ${errorMessage(e)}`);
+  }
+
   clearSubagents(metaDir(), ws);
-  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("progress", `${ws}.json`), join("progress", `${ws}.stage.json`), join("sidebars", ws), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws), join("artifacts", ws)].forEach((f) =>
+  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.zero-comments`), join("agent", `${ws}.zero-comments.seen.json`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("progress", `${ws}.json`), join("progress", `${ws}.stage.json`), join("sidebars", ws), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws), join("artifacts", ws)].forEach((f) =>
     rmSync(join(metaDir(), f), { recursive: true, force: true }),
   );
 }
@@ -360,7 +381,7 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
     const want = cover(stacks, [branch, ...(remote?.layers.map((l) => l.branch) ?? [])], [pr]);
     const owner = claimOwner(s, repo, want, holdings(repo, stacks), ws);
 
-    if (owner) fail(`${repo} ${pr ? `PR #${pr} (${branch})` : branch} (or its stack or issue) is claimed by workspace ${owner}`);
+    if (owner) fail(`${repo} ${pr ? `PR #${pr} (${branch})` : branch} (or its stack or issue) is claimed by workspace ${owner}${holderNote(s, owner)}`);
 
     // A URL, because gh stack reads a bare number as a stack number first.
     if (remote) must(["gh", "stack", "checkout", prUrl!], { cwd: wt });
@@ -369,6 +390,7 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
 
     if (opts.reboundFrom) claimed.reboundFrom = opts.reboundFrom;
     getWorkspace(s, ws).repos[repo] = claimed;
+    delete getWorkspace(s, ws).cleanup;
   });
   const stack = stackOf(displayStacks(repo), branch);
   log(`${ws}/${repo} → ${branch}${pr ? ` (PR #${pr})` : ""}${stack ? `\nstack: ${chain(stack)}` : ""}`);
@@ -379,8 +401,55 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
   runHooks("post-checkout", hookCtx);
 }
 
-export function release(repo: string | undefined, wsOpt?: string) {
+/** What `release --cleanup` and `cleanup mark` record: why the workspace can go and the follow-up items it filed. */
+export interface CleanupRequest {
+  reason?: string | undefined;
+  /** Comma-separated item ids. */
+  items?: string | undefined;
+}
+
+/** Record the agent's cleanup mark on `w`: each repo's HEAD now, so a later commit, push or PR makes it stale. */
+function setMark(w: WorkspaceState, ws: string, request: CleanupRequest) {
+  const reason = request.reason?.trim();
+
+  if (!reason) fail("a cleanup mark needs --reason \"<why this workspace can go>\"");
+
+  const heads: Record<string, string> = {};
+
+  for (const r of Object.keys(w.repos)) {
+    const sha = git.headSha(worktreePath(ws, r));
+
+    if (sha) heads[r] = sha;
+  }
+
+  if (!Object.keys(heads).length) fail(`${ws} has no readable worktree to mark`);
+  const items = parseItems(request.items);
+  w.cleanup = { reason, at: new Date().toISOString(), heads };
+
+  if (items.length) w.cleanup.items = items;
+}
+
+/** `overbridge cleanup mark --reason <why> [--items a,b]`: this workspace's agent says it is done with nothing to ship. */
+export function cleanupMark(request: CleanupRequest, wsOpt?: string) {
   const ws = requireWs(wsOpt);
+  withState((s) => setMark(getWorkspace(s, ws), ws, request));
+  log(`${ws} marked ready for cleanup; it goes once it holds nothing unsaved (a commit, push or PR clears the mark)`);
+}
+
+/** `overbridge cleanup unmark`: take the mark back. */
+export function cleanupUnmark(wsOpt?: string) {
+  const ws = requireWs(wsOpt);
+  withState((s) => {
+    delete getWorkspace(s, ws).cleanup;
+  });
+  log(`${ws} is no longer marked for cleanup`);
+}
+
+export function release(repo: string | undefined, wsOpt?: string, cleanup?: CleanupRequest) {
+  const ws = requireWs(wsOpt);
+
+  if (cleanup && !cleanup.reason?.trim()) fail("release --cleanup needs --reason \"<why this workspace can go>\"");
+
   withState((s) => {
     const w = getWorkspace(s, ws);
     const repos = repo ? [repo] : Object.keys(w.repos);
@@ -391,6 +460,11 @@ export function release(repo: string | undefined, wsOpt?: string) {
       run(["git", "-C", worktreePath(ws, r), "switch", "--quiet", "--detach"]);
       w.repos[r] = {};
       log(`released ${ws}/${r}`);
+    }
+
+    if (cleanup) {
+      setMark(w, ws, cleanup);
+      log(`${ws} marked ready for cleanup`);
     }
   });
 }
@@ -427,6 +501,19 @@ export function prChecksTarget(repo: string | undefined, prOpt: string | undefin
   return target;
 }
 
+/** The GitHub slug for a run id with no PR: the repo named, else this directory's, else the workspace's only repo. */
+export function slugForRun(repo: string | undefined, wsOpt?: string): string {
+  const ws = requireWs(wsOpt);
+  const names = Object.keys(getWorkspace(readState(), ws).repos);
+  const name = repo ?? (names.length === 1 ? names[0] : undefined);
+
+  if (name !== undefined && !names.includes(name)) fail(`${name} is not in ${ws}`);
+
+  const dir = name === undefined ? process.cwd() : worktreePath(ws, name);
+
+  return slugOfDir(dir) ?? fail(name === undefined ? "name a repo: overbridge ci logs <repo> --run <id>" : `${name}'s origin is not a GitHub repo`);
+}
+
 export function recordPr(repo: string | undefined, wsOpt?: string) {
   const ws = requireWs(wsOpt);
   // hooks run after the lock is released, so a hook may call overbridge itself
@@ -452,7 +539,10 @@ export function recordPr(repo: string | undefined, wsOpt?: string) {
       c.pr = git.prForBranch(worktreePath(ws, r), c.branch);
       log(`${ws}/${r} ${c.branch}: ${c.pr ? `PR #${c.pr}` : "no PR"}`);
 
-      if (c.pr) found.push({ repo: r, branch: c.branch, pr: c.pr });
+      if (c.pr) {
+        found.push({ repo: r, branch: c.branch, pr: c.pr });
+        delete w.cleanup;
+      }
     }
   });
 
@@ -468,8 +558,14 @@ type StatusRow = {
   head: string;
   dirty: boolean;
   iceboxed: boolean;
+  /** Why it is iceboxed (`frozen`, `blocked on …`, `paused`); unset when it is not. */
+  reason: string | undefined;
   stack: Stack | undefined;
   reboundFrom: ReboundFrom | undefined;
+  /** The agent's live cleanup recommendation, with its follow-up items. */
+  cleanup: string | undefined;
+  /** Being removed: it has no tab, and its claims go once the removal ends. */
+  removing: boolean;
 };
 
 export function status(all: boolean, json: boolean) {
@@ -480,10 +576,16 @@ export function status(all: boolean, json: boolean) {
   const rows = names.flatMap((ws): StatusRow[] => {
     const repos = Object.entries(getWorkspace(s, ws).repos);
     const iceboxed = isIceboxed(getWorkspace(s, ws));
+    const record = getWorkspace(s, ws).iceboxed;
+    const reason = record ? iceboxLabel(record) : undefined;
     const agent = agentOf(getWorkspace(s, ws));
+    const mark = getWorkspace(s, ws).cleanup;
+    const live = markLive(mark, Object.fromEntries(repos.map(([repo, c]) => [repo, { sha: readHeadSha(worktreePath(ws, repo)), pr: c.pr !== undefined }])));
+    const cleanup = live && mark ? markText(mark) : undefined;
+    const removing = isRemoving(getWorkspace(s, ws));
 
     if (!repos.length)
-      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, stack: undefined, reboundFrom: undefined }];
+      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, reason, stack: undefined, reboundFrom: undefined, cleanup, removing }];
 
     return repos.map(([repo, c]) => {
       const wt = worktreePath(ws, repo);
@@ -491,7 +593,7 @@ export function status(all: boolean, json: boolean) {
       const stacks = displayStacks(repo);
       const stack = stackOf(stacks, head) ?? stackOf(stacks, c.branch);
 
-      return { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: git.isDirty(wt), iceboxed, stack, reboundFrom: c.reboundFrom };
+      return { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: git.isDirty(wt), iceboxed, reason, stack, reboundFrom: c.reboundFrom, cleanup, removing };
     });
   });
 
@@ -514,7 +616,7 @@ export function status(all: boolean, json: boolean) {
       r.pr ? `#${r.pr}` : "",
       r.head === r.branch ? "" : r.head,
       stackCell(r),
-      [r.agent === AgentKind.Claude ? "" : r.agent, r.iceboxed ? "iceboxed" : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
+      [r.agent === AgentKind.Claude ? "" : r.agent, r.removing ? "removing" : "", r.reason ?? "", r.cleanup ? `ready for cleanup: ${r.cleanup}` : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
     ]),
   );
 }
@@ -583,7 +685,7 @@ export function spinup(mux: Mux = defaultMux()) {
 }
 
 /** A workspace Claude's argv: `--name <ws>` names the session after its workspace so `ListAgents` and `SendMessage` reach it by that name. */
-export const workspaceClaudeArgs = (ws: string, settings: string, extra: readonly string[]) => ["claude", "--settings", settings, "--name", ws, ...extra];
+export const workspaceClaudeArgs = (ws: string, settings: string, extra: readonly string[]) => ["claude", "--settings", settings, "--mcp-config", mcpConfig(), "--name", ws, ...extra];
 
 /**
  * Launch the agent in `agentDir` (the repo folder, so its `overbridge.yml` is found; see `layout.ts`). With
@@ -752,7 +854,7 @@ function agentInvocation(ws: string, extra: string[]) {
   if (cwd !== wsDir(ws)) trustFolder(cwd);
   const [only] = repos;
   const spec = repos.length === 1 && only ? loadRepoConfig(worktreePath(ws, only), only).shell : undefined;
-  const args = [...launch.args, ...extra];
+  const args = [...launch.args, ...extra, ...(isAdmin(w) && !isAgy ? ["--append-system-prompt", adminPrompt()] : [])];
   const argv = isAgy ? agyArgs(args) : workspaceClaudeArgs(ws, cwd === wsDir(ws) ? scaffoldPlugins() : workspaceSettingsPath(ws), args);
   const inv = shellInvocation(only ?? "", only ? worktreePath(ws, only) : wsDir(ws), spec, argv, cwd);
   // Code Mode is a Claude Code setting; the launch layers and the shell's env override this default
@@ -772,6 +874,8 @@ export const orchestrationArgs = (settings: string, extra: readonly string[]) =>
   "claude",
   "--settings",
   settings,
+  "--mcp-config",
+  mcpConfig(),
   "--append-system-prompt",
   orchestratorPrompt(),
   ...extra,
@@ -786,8 +890,8 @@ const rootCodeMode = (): Record<string, string> => {
 
 /**
  * Run an orchestration tab's Claude in its folder, with the agent-state hooks, the orchestrator guard and its
- * brief, and start a fresh session each time one ends, so the tab always has one. `extra` applies to the first
- * session only. Closing the tab or the session (a hang-up or terminate signal) stops the loop.
+ * brief, and start a fresh session each time one ends, so the tab always has one. `extra` and the launch
+ * triage apply to the first session only. Closing the tab or the session (a hang-up or terminate signal) stops the loop.
  * `OVERBRIDGE_NAME` is blanked so a value inherited from the launching shell cannot bind it to a workspace.
  */
 export function claudeOrchestration(t: OrchestrationTab, extra: string[]): never {
@@ -815,7 +919,14 @@ export function claudeOrchestration(t: OrchestrationTab, extra: string[]): never
     return session([], next.streak);
   };
 
-  return session(extra, 0);
+  return session(firstSessionArgs(t, extra), 0);
+}
+
+/** The first session's args: unless they carry a prompt (a word that is not a flag, or anything after `--`), the orchestrator triages every open PR as it opens. */
+export function firstSessionArgs(t: Pick<OrchestrationTab, "tab">, extra: readonly string[]): string[] {
+  const hasPrompt = extra.some((a) => a === "--" || !a.startsWith("-"));
+
+  return t.tab === ROOT_TAB && !hasPrompt ? [...extra, "--", orchestratorLaunchPrompt()] : [...extra];
 }
 
 /** `overbridge shell <repo> -- <cmd>`: run `cmd` in the repo's dev shell, or as it is when the repo has none. */
@@ -839,20 +950,32 @@ export function shell(repo: string, cmd: string[], wsOpt?: string) {
   process.exit(exec(inv.cmd, { cwd: inv.cwd, env: inv.env }));
 }
 
+/** The repo a check runs in: the one named, else the one the cwd is in, else the workspace's only repo. */
+function checkRepo(ws: string, repoArg: string | undefined): string {
+  const repos = Object.keys(getWorkspace(readState(), ws).repos);
+  const here = repoOf(process.cwd());
+
+  return (
+    repoArg ??
+    (here && repos.includes(here) ? here : undefined) ??
+    (repos.length === 1 ? repos[0] : undefined) ??
+    fail(`name the repo to check in: overbridge check <repo> -- <cmd> (${ws} holds ${repos.join(", ") || "no repos"})`)
+  );
+}
+
 /**
  * `overbridge check [repo] -- <cmd>`: run `cmd` in the repo's dev shell through the shared check queue. The repo
  * defaults to the one the cwd is in, then to the workspace's only repo.
  */
-export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false): Promise<number> {
+export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string): Promise<number> {
   const ws = requireWs(wsOpt);
-  const repos = Object.keys(getWorkspace(readState(), ws).repos);
-  const here = repoOf(process.cwd());
+  const repo = checkRepo(ws, repoArg);
 
-  const repo =
-    repoArg ??
-    (here && repos.includes(here) ? here : undefined) ??
-    (repos.length === 1 ? repos[0] : undefined) ??
-    fail(`name the repo to check in: overbridge check <repo> -- <cmd> (${ws} holds ${repos.join(", ") || "no repos"})`);
+  const runner = runnerRefusal(cmd.join(" "));
+
+  if (runner) {
+    fail(runner);
+  }
 
   const chained = chainRefusal(cmd, repo);
 
@@ -861,6 +984,9 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   }
 
   const { config, inv } = inRepoShell(ws, repo, cmd, (repoConfig, cwd, dir) => withLocalBin(cmd, cwd, dir, repoConfig.checkQueue.binDirs));
+
+  if (stdoutFile) inv.stdout = stdoutFile;
+
   const command = cmd.map(shellQuote).join(" ");
   const scope = config.checkScope;
   const refusal = scope.mode === CheckScopeMode.Off ? undefined : scopeRefusal(cmd, scope.maxProjects, process.env);
@@ -883,6 +1009,8 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   const cls = workspaceClass(claimContexts(ws, repo, config), worklistFacts);
   const who: Parameters<typeof runCheck>[1] = { ws, repo, command };
 
+  if (isHeavy(cmd)) who.heavy = true;
+
   if (cls) {
     who.priority = cls.name;
     who.rank = cls.rank;
@@ -893,12 +1021,20 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   const meta = metaDir();
   // a command that reads another ref (`--changed origin/main`) can change its answer with the tree unchanged
   const worktree = worktreePath(ws, repo);
-  const tree = force || READS_A_REF.test(command) ? undefined : worktreeTree(worktree);
+  const inputs = Object.hasOwn(config.checkInputs, command) ? config.checkInputs[command] : undefined;
+  // a command with `check-inputs` is stamped by those files alone; any other by the whole tree
+  const currentStamp = () => (inputs ? worktreeInputsStamp(worktree, inputs) : worktreeTree(worktree));
+  const stamp = force || READS_A_REF.test(command) ? undefined : currentStamp();
+
+  if (inputs && !force && stamp === undefined && !READS_A_REF.test(command)) {
+    log(`overbridge check: check-inputs for this command matched no readable file (or git ls-files failed), so it runs without reuse: ${command}`);
+  }
+
   // the same command in another directory of the repo is another check
   const passDir = relative(worktree, inv.cwd);
 
-  if (tree !== undefined && passedOn(readPasses(meta), repo, command, tree, passDir)) {
-    log(`overbridge check: already passed on this exact tree, not running it again (--force runs it anyway): ${command}`);
+  if (stamp !== undefined && passedOn(readPasses(meta), repo, command, stamp, passDir)) {
+    log(`overbridge check: already passed on ${inputs ? "these exact inputs" : "this exact tree"}, not running it again (--force runs it anyway): ${command}`);
     recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Passed);
 
     return 0;
@@ -906,10 +1042,103 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
 
   const code = await runCheck(inv, who, settings);
 
-  // the tree is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing
-  if (tree !== undefined && shouldRecord(code, tree, worktreeTree(worktree))) recordPass(meta, repo, command, tree, Date.now(), passDir);
+  // the stamp is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing
+  if (stamp !== undefined && shouldRecord(code, stamp, currentStamp())) recordPass(meta, repo, command, stamp, Date.now(), passDir);
 
   return code;
+}
+
+/** `overbridge check [repo] --assertions [--base ref]`: the assertion-density gate over what the branch changed (see `src/assertion-gate.ts`). */
+export function checkAssertionsCmd(repoArg: string | undefined, o: { base?: string | undefined }, wsOpt?: string): number {
+  const ws = requireWs(wsOpt);
+  const repo = checkRepo(ws, repoArg);
+  const worktree = worktreePath(ws, repo);
+  const config = loadRepoConfig(worktree, repo);
+
+  return runAssertions(
+    { base: o.base ?? `origin/${git.defaultBranch(getRepo(repo))}`, mode: config.checkAssertions.mode, helpers: config.checkAssertions.helpers },
+    {
+      git: (args) => {
+        const r = Bun.spawnSync({ cmd: ["git", "-C", worktree, ...args], stdout: "pipe", stderr: "pipe" });
+
+        return r.exitCode === 0 ? r.stdout.toString() : undefined;
+      },
+      readFile: (path) => {
+        const full = join(worktree, path);
+
+        return existsSync(full) ? readFileSync(full, "utf8") : undefined;
+      },
+      log,
+    },
+  );
+}
+
+/**
+ * `overbridge check [repo] --changed [--base ref] [--targets a,b]`: every changed project's lint, typecheck and test, each run to the
+ * end, then one summary (see `src/check-changed.ts`). Each step is a normal `overbridge check`, so the queue, scope rules and time limit apply.
+ */
+export async function checkChangedCmd(repoArg: string | undefined, o: { base?: string | undefined; targets?: string[] | undefined }, wsOpt?: string, timeoutSeconds?: number): Promise<number> {
+  const ws = requireWs(wsOpt);
+  const repo = checkRepo(ws, repoArg);
+  const worktree = worktreePath(ws, repo);
+  const config = loadRepoConfig(worktree, repo);
+  const dir = ensureWsTmp(ws);
+  let n = 0;
+
+  const step = async (cmd: string[]): Promise<StepResult> => {
+    const file = join(dir, `check-changed-${process.pid}-${n++}.out`);
+    const started = Date.now();
+    let refusal = "";
+
+    // a refusal (scope, chain, time limit) throws; it is this step's failure, not the end of the run
+    const code = await check(repoArg ?? repo, cmd, wsOpt, timeoutSeconds, true, file).catch((e: Error) => {
+      refusal = errorMessage(e);
+
+      return 1;
+    });
+
+    const wallMs = Date.now() - started;
+    const output = refusal || (existsSync(file) ? readFileSync(file, "utf8") : "");
+    rmSync(file, { force: true });
+
+    const lastCheck = historyStore()
+      .read(ws, started)
+      .flatMap((r) => (r.kind === "check" ? [r] : []))
+      .at(-1);
+
+    return { code, output, wallMs, queuedMs: lastCheck?.queuedMs };
+  };
+
+  // the gate is a text scan of the diff: run it first and fold its exit code into the run's
+  const assertionsCode = checkAssertionsCmd(repoArg, { base: o.base }, wsOpt);
+
+  const code = await checkChanged(
+    { repo, base: o.base ?? `origin/${git.defaultBranch(getRepo(repo))}`, targets: o.targets ?? DEFAULT_TARGETS, nx: existsSync(join(worktree, "nx.json")), commands: config.commands },
+    { step, log },
+  );
+
+  return code !== 0 ? code : assertionsCode;
+}
+
+/** What `overbridge check --graph-build` takes besides the target. */
+export interface GraphBuildArgs {
+  target: string;
+  projects?: string[] | undefined;
+  only?: boolean | undefined;
+  affected?: boolean | undefined;
+  base?: string | undefined;
+}
+
+/** `overbridge check [repo] --graph-build <target>`: each project's target as its own check, dependencies first, stopping at the first failure. */
+export async function checkGraphBuild(repoArg: string | undefined, args: GraphBuildArgs, wsOpt?: string, timeoutSeconds?: number, force = false): Promise<number> {
+  const ws = requireWs(wsOpt);
+  const graphFile = join(ensureWsTmp(ws), `nx-graph-${process.pid}.json`);
+
+  return graphBuild(
+    { target: args.target, projects: args.projects, only: args.only, affected: args.affected, base: args.base, graphFile, affectedFile: `${graphFile}.affected` },
+    // a step that prints to a file is always run: a pass on this tree would leave the file empty
+    { step: (cmd, stdout) => check(repoArg, cmd, wsOpt, timeoutSeconds, force || stdout !== undefined, stdout), read: readGraphFile, remove: removeGraphFile, log },
+  );
 }
 
 const READS_A_REF = /\borigin\/|--(?:changed|base|since|related)\b|=origin\b/;
@@ -963,6 +1192,27 @@ export function phase(args: string[], stack: string | undefined, clear: boolean)
   writePhase(ws, known, layer);
 }
 
+/** Read-only: the processes of this workspace (the orchestrator sees every workspace's). */
+export function ps(json: boolean) {
+  const procs = listProcInfo() ?? fail("cannot read the process list");
+  const rows = psRows(procs, root(), process.env.OVERBRIDGE_NAME || undefined);
+
+  if (json) console.log(JSON.stringify(rows, null, 2));
+  else table(["pid", "ppid", "workspace", "cpu s", "rss", "age", "command"], psTable(rows));
+}
+
+/** Read-only: the worktrees of the registered repos (a workspace sees its own folder's). */
+export function worktreeLs(json: boolean) {
+  const ws = process.env.OVERBRIDGE_NAME || undefined;
+  const all = Object.values(loadRepos()).flatMap((r) => (existsSync(barePath(r.name)) ? parseWorktrees(r.name, git_worktreeList(barePath(r.name))) : []));
+  const rows = worktreesFor(all, ws === undefined ? undefined : wsDir(ws));
+
+  if (json) console.log(JSON.stringify(rows, null, 2));
+  else table(["repo", "path", "branch", "head", "flags"], worktreeTable(rows));
+}
+
+const git_worktreeList = (bare: string): string => must(["git", "-C", bare, "worktree", "list", "--porcelain"]);
+
 export function whoami() {
   console.log(currentWorkspace() ?? fail("not inside a workspace"));
 }
@@ -978,7 +1228,7 @@ export function table(header: string[], rows: string[][]) {
  * The file a `config` command targets (the arg, else the git root of the cwd) and the repo it belongs to,
  * which picks the root config's `repos.<name>` layer.
  */
-function configTarget(arg?: string): { file: string; repo?: string } {
+export function configTarget(arg?: string): { file: string; repo?: string } {
   const given = resolve(arg ?? (run(["git", "rev-parse", "--show-toplevel"]).stdout || process.cwd()));
   const isFile = existsSync(given) && statSync(given).isFile();
   const file = isFile ? given : configPath(given);

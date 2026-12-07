@@ -3,7 +3,9 @@
  * Nothing here removes anything; the `cleanup` skill asks the user and runs `overbridge rm`.
  */
 import type { AgentState } from "./agent-state";
+import { markLive, markText } from "./cleanup-mark";
 import { ItemStatus } from "./pm/provider";
+import type { CleanupMark } from "./state";
 
 /** What the scan says to do with a workspace. */
 export const CleanupVerdict = {
@@ -37,6 +39,8 @@ export const CleanupReason = {
   /** No PR, no commits, nothing unsaved, session at rest, item not done. */
   NeverStarted: "never-started",
   InProgress: "in-progress",
+  /** The agent ended with no PR to ship and marked the workspace ready for cleanup (`overbridge cleanup mark`). */
+  AgentRecommended: "agent-recommended",
   /** A read failed, so nothing can be said about it. */
   Unreadable: "unreadable",
 } as const;
@@ -76,6 +80,8 @@ export interface RepoFacts {
   claim?: string;
   /** The checked-out branch; unset when detached. */
   head?: string;
+  /** HEAD's commit id; unread when git failed. */
+  sha?: string;
   /** The claim is a task branch: work started with no item. */
   task: boolean;
   /** The claim is a layer of a gh stack with more than one layer. */
@@ -107,6 +113,8 @@ export interface WorkspaceFacts {
   item?: ItemFact;
   /** The item the workspace's name stands for. */
   named?: ItemFact;
+  /** The agent's cleanup mark, as state holds it (live or not: `classify` checks). */
+  mark?: CleanupMark;
   agent?: AgentState;
   /** No turn is in progress in the workspace's session. */
   agentAtRest: boolean;
@@ -201,6 +209,7 @@ const SUMMARY: Record<CleanupReason, (f: WorkspaceFacts) => string> = {
     return `${f.named?.id} is done, but the workspace holds ${pr?.item}'s open PR #${pr?.number}`;
   },
   [CleanupReason.NeverStarted]: (f) => `no commits and no PR${(f.item ?? f.named) ? `; ${(f.item ?? f.named)?.id} is not done` : ""}`,
+  [CleanupReason.AgentRecommended]: (f) => `agent recommends cleanup: ${f.mark ? markText(f.mark) : "no reason given"}`,
   [CleanupReason.InProgress]: () => "work in progress",
   [CleanupReason.Unreadable]: (f) => `could not be read: ${f.problems.join("; ")}`,
 };
@@ -227,6 +236,13 @@ export function classify(f: WorkspaceFacts): Finding {
 
   if (reason) {
     return removeOrReview(reason);
+  }
+
+  const live = markLive(f.mark, Object.fromEntries(f.repos.map((r) => [r.repo, { sha: r.sha, pr: prsOf(r).length > 0 }])));
+
+  // the agent's own word that it ended with nothing to ship; unsaved work still sends it to review
+  if (live) {
+    return removeOrReview(CleanupReason.AgentRecommended);
   }
 
   if (neverStarted(f) && !blockers.length) {
