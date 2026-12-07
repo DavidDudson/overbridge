@@ -30,7 +30,7 @@ import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaf
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
 import { adminPrompt, isAdmin } from "./admin";
-import { runCheck, timeoutRefusal } from "./check-queue";
+import { runCheck, timeoutRefusal, waitSecondsWarning } from "./check-queue";
 import { graphBuild, readGraphFile, removeGraphFile } from "./graph-build";
 import { isHeavy } from "./heavy";
 import { refusalMessage, scopeRefusal } from "./check-scope";
@@ -1038,6 +1038,12 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Passed);
 
     return 0;
+  }
+
+  const waitWarning = process.env.CLAUDECODE ? waitSecondsWarning(settings.waitSeconds) : undefined;
+
+  if (waitWarning) {
+    log(waitWarning);
   }
 
   const code = await runCheck(inv, who, settings);

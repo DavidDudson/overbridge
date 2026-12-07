@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { recordHistory } from "../src/agent-hook";
 import { bashClass, type ClaudeEvent, classifyCommand, commandLabel, type CommandClass, claudeRecord, type ClaudeRecord, fileStore, type HistoryRecord, summarize } from "../src/history";
 import { CheckExit, recordCheck, recordKilled } from "../src/check-queue";
+import { WaitCause } from "../src/wait-cause";
 import { readLocalFacts } from "../src/progress-facts";
 import { duration, summaries, summaryLines } from "../src/history-report";
 
@@ -200,6 +201,17 @@ describe("recordCheck", () => {
     const store = fileStore(dir);
     recordCheck(queued, 7000, undefined, 75, store);
     expect(store.read("w")[0]).toMatchObject({ queuedMs: 6000, runMs: 0, exit: 75 });
+  });
+  test("a heavy run keeps its flag and its wait split by cause", () => {
+    const store = fileStore(dir);
+    recordCheck({ ...queued, heavy: true }, 4000, 9000, 0, store, undefined, { [WaitCause.Heavy]: 2000, [WaitCause.HeadOfLine]: 1000 });
+    expect(store.read("w")[0]).toMatchObject({ heavy: true, waitsMs: { heavy: 2000, headOfLine: 1000 } });
+  });
+  test("a run with no measured wait has no split or flag", () => {
+    const store = fileStore(dir);
+    recordKilled(queued, 4000, 5000, 130, store);
+    expect(store.read("w")[0]).not.toContainKey("waitsMs");
+    expect(store.read("w")[0]).not.toContainKey("heavy");
   });
   test("a run records its outcome for the progress bar; a run that never started, timed out or was stopped records none", () => {
     const saved = process.env.OVERBRIDGE_ROOT;

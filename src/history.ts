@@ -4,6 +4,7 @@ import { isJsonObject, isJsonString, numberField, parseJson, type JsonObject, ty
 import { metaDir } from "./paths";
 import { addCost, type CostTotals, emptyCost, usageCost, type PriceTable } from "./prices";
 import { addTokens, contextOf, emptyTokens, type TokenTotals, type TurnUsage } from "./usage";
+import type { WaitsMs } from "./wait-cause";
 
 /**
  * What each workspace's agent and checks spent their time on. Events are appended by the agent hook and by
@@ -298,6 +299,10 @@ export interface CheckRecord {
   cls: CommandClass;
   /** Time waiting in the check queue. */
   queuedMs: number;
+  /** `queuedMs` split by what held the run back, measured as it waited. Absent on older records and runs that skipped the queue. */
+  waitsMs?: WaitsMs;
+  /** A heavy run (`isHeavy`), held by `heavy-max-parallel`. */
+  heavy?: true;
   /** Time the command ran. */
   runMs: number;
   exit: number;

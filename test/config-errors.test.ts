@@ -162,13 +162,13 @@ describe("check-queue", () => {
   });
 
   test("defaults apply and each key overrides its own value", () => {
-    expect(parseConfig("", "f.yml").checkQueue).toEqual({ maxLoadPercent: 300, maxCpuPercent: 75, timeoutSeconds: 120, stallSeconds: 60, waitSeconds: 900, skipQueueSeconds: 10, binDirs: ["node_modules/.bin"], threads: 2, heavyMaxParallel: 1, heavyThreads: 1, heavyMemoryMb: 4096, priorityRules: [], classes: DEFAULT_CLASSES });
+    expect(parseConfig("", "f.yml").checkQueue).toEqual({ maxLoadPercent: 300, maxCpuPercent: 75, timeoutSeconds: 120, stallSeconds: 60, waitSeconds: 540, skipQueueSeconds: 10, binDirs: ["node_modules/.bin"], threads: 2, heavyMaxParallel: 1, heavyThreads: 1, heavyMemoryMb: 4096, priorityRules: [], classes: DEFAULT_CLASSES });
     expect(validateConfig({ "check-queue": { "timeout-seconds": 360, "max-load-percent": 50 } }, "f.yml", { root: true }).checkQueue).toEqual({
       maxLoadPercent: 50,
       maxCpuPercent: 75,
       timeoutSeconds: 360,
       stallSeconds: 60,
-      waitSeconds: 900,
+      waitSeconds: 540,
       skipQueueSeconds: 10,
       binDirs: ["node_modules/.bin"],
       threads: 2,

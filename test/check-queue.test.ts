@@ -30,12 +30,15 @@ import {
   type Ticket,
   ticketName,
   unsettledLoad,
+  waitCauseOf,
+  waitSecondsWarning,
   waitForStart,
   watchStep,
   type RunWatch,
   type WatchVerdict,
 } from "../src/check-queue";
 import { defaultCheckQueue } from "../src/project-config";
+import { WaitCause } from "../src/wait-cause";
 
 const ticket = (pid: number, queuedAtMs: number, extra: Partial<Ticket> = {}): Ticket => ({
   pid,
@@ -360,6 +363,35 @@ describe("watchStep (timeout and stall, no real waits)", () => {
   });
 });
 
+describe("waitSecondsWarning", () => {
+  test("is quiet while the wait fits under an agent's Bash call", () => {
+    expect(waitSecondsWarning(defaultCheckQueue().waitSeconds)).toBeUndefined();
+    expect(waitSecondsWarning(570)).toBeUndefined();
+  });
+
+  test("names the limit and the value to set past it", () => {
+    expect(waitSecondsWarning(900)).toContain("wait-seconds is 900s, but an agent's Bash call ends after 600s");
+    expect(waitSecondsWarning(571)).toContain("set it to 570 or less");
+  });
+});
+
+describe("waitCauseOf", () => {
+  const waitingHeavy = ticket(1, 0, { heavy: true });
+  const runningHeavy = ticket(2, 0, { heavy: true, runPid: 2 });
+
+  test.each([
+    [Gate.Queue, [], WaitCause.Queue],
+    [Gate.Queue, [runningHeavy], WaitCause.Queue],
+    [Gate.Queue, [ticket(3, 0), waitingHeavy], WaitCause.HeadOfLine],
+    [Gate.Parallel, [waitingHeavy], WaitCause.Parallel],
+    [Gate.Heavy, [], WaitCause.Heavy],
+    [Gate.Load, [], WaitCause.Load],
+    [Gate.Cpu, [], WaitCause.Cpu],
+  ] as const)("%p with %p ahead is %p", (gate, ahead, cause) => {
+    expect(waitCauseOf(gate, ahead)).toBe(cause);
+  });
+});
+
 describe("waitForStart (wait-seconds and max-parallel, fake clock)", () => {
   let dir: string;
   const clock0 = 1_000_000;
@@ -378,7 +410,7 @@ describe("waitForStart (wait-seconds and max-parallel, fake clock)", () => {
     const clock = fakeClock(clock0);
     put(holder());
     put(me());
-    expect(await waitForStart(me(), dir, settings, clock0 + 5_000, clock)).toBe(false);
+    expect(await waitForStart(me(), dir, settings, clock0 + 5_000, clock)).toEqual({ started: false, waitsMs: { parallel: 5_000 } });
     expect(clock.now()).toBe(clock0 + 5_000);
     expect(clock.sleeps.reduce((a, b) => a + b, 0)).toBe(5_000);
     expect(Math.max(...clock.sleeps)).toBeLessThanOrEqual(1_000);
@@ -388,7 +420,7 @@ describe("waitForStart (wait-seconds and max-parallel, fake clock)", () => {
   test("starts at once when a slot is free, with no sleep", async () => {
     const clock = fakeClock(clock0);
     put(me());
-    expect(await waitForStart(me(), dir, settings, clock0 + 5_000, clock)).toBe(true);
+    expect(await waitForStart(me(), dir, settings, clock0 + 5_000, clock)).toEqual({ started: true, waitsMs: {} });
     expect(clock.sleeps).toEqual([]);
   });
 
@@ -396,9 +428,27 @@ describe("waitForStart (wait-seconds and max-parallel, fake clock)", () => {
     const clock = fakeClock(clock0);
     put(holder());
     put(me());
-    expect(await waitForStart(me(), dir, { ...settings, maxParallel: 2 }, clock0 + 5_000, clock)).toBe(true);
+    expect((await waitForStart(me(), dir, { ...settings, maxParallel: 2 }, clock0 + 5_000, clock)).started).toBe(true);
     expect(clock.sleeps).toEqual([]);
     // the holder was counted as live, not reaped
     expect(existsSync(join(dir, ticketName(holder())))).toBe(true);
+  });
+
+  const heavySettings = { ...settings, maxParallel: undefined, heavyMaxParallel: 1 };
+
+  test("a heavy run held by heavy-max-parallel books its wait to the heavy slot", async () => {
+    const clock = fakeClock(clock0);
+    put({ ...holder(), heavy: true });
+    const mine = { ...me(), heavy: true };
+    put(mine);
+    expect(await waitForStart(mine, dir, heavySettings, clock0 + 5_000, clock)).toEqual({ started: false, waitsMs: { heavy: 5_000 } });
+  });
+
+  test("a light run queued behind a waiting heavy one books its wait to head-of-line", async () => {
+    const clock = fakeClock(clock0);
+    put({ ...holder(), heavy: true });
+    put(ticket(process.pid, clock0 - 1_000, { heavy: true }));
+    put(me());
+    expect(await waitForStart(me(), dir, heavySettings, clock0 + 5_000, clock)).toEqual({ started: false, waitsMs: { headOfLine: 5_000 } });
   });
 });

@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { recordHistory } from "../src/agent-hook";
 import { checkPressure, runSpans, runWait } from "../src/check-pressure";
 import { type CheckRecord, type ClaudeEvent, type ClaudeRecord, claudeRecord, fileStore, foldHistory, type HistoryRecord, mergeSummaries, type SubagentRecord, type UsageRecord } from "../src/history";
-import { extraLines, topSkillTokens } from "../src/history-report";
+import { extraLines, pressureLines, topSkillTokens } from "../src/history-report";
+import { WaitCause } from "../src/wait-cause";
 import { historyReport } from "../src/history-cli";
 import { idleWorkspaces, lastTurnAt } from "../src/idle-workspaces";
 import { idleFromState } from "../src/perf-deps";
@@ -237,6 +238,29 @@ describe("check queue pressure", () => {
 
     expect(p.capMs).toBe(0);
     expect(p.maxParallel).toBeUndefined();
+  });
+
+  test("recorded causes sum into totals and hours without a cap; a run with no split is unattributed", () => {
+    const withCauses = [run("w1", 0, 0, 20), { ...run("w2", 5, 10, 30), waitsMs: { [WaitCause.Heavy]: 3 * S, [WaitCause.HeadOfLine]: 2 * S } }, run("w3", 12, 20, 25)];
+    const p = checkPressure(withCauses, { hourOf: () => 9 });
+
+    expect(p.waitsMs).toEqual({ heavy: 3 * S, headOfLine: 2 * S });
+    expect(p.unattributedMs).toBe(8 * S);
+    expect(p.hours[0]).toMatchObject({ waitsMs: { heavy: 3 * S, headOfLine: 2 * S }, unattributedMs: 8 * S });
+    expect(pressureLines(p)).toContain("wait by cause: heavy slot (heavy-max-parallel) 3.0s, behind a waiting heavy check 2.0s, unattributed 8.0s");
+    expect(pressureLines(p).at(-1)).toEndWith(" heavy 5.0s");
+  });
+
+  test("a record's wait split reaches its span", () => {
+    const rec: CheckRecord = { kind: "check", at: 30 * S, repo: "r", command: "x", cls: "other", queuedMs: 5 * S, runMs: 20 * S, exit: 0, heavy: true, waitsMs: { [WaitCause.Heavy]: 5 * S } };
+
+    expect(runSpans("w", [rec])[0]?.waitsMs).toEqual({ heavy: 5 * S });
+  });
+
+  test("lines from a cached pressure with no split still render", () => {
+    const cached = JSON.stringify(checkPressure(spans, { hourOf: () => 9 }), (k, v) => (k === "waitsMs" || k === "unattributedMs" ? undefined : v));
+
+    expect(pressureLines(JSON.parse(cached))[0]).toStartWith("queue: 3 runs");
   });
 
   test("runs are bucketed by the hour they joined the queue", () => {
