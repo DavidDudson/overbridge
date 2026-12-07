@@ -188,6 +188,9 @@ Workspaces
   overbridge check [repo] --assertions [--base ref]
                                         fail a test with no assertion or a lowered coverage threshold in what the branch
                                         changed, warn on skipped or weakened tests (check-assertions in the root config.yml)
+  overbridge check [repo] --pre-commit [--base ref] [--force]
+                                        run the repo's pre-commit tools over every file the branch changed (pre-commit
+                                        in overbridge.yml); agent commits skip that hook, so ship-pr runs this once
   overbridge rm <name> [--force]              remove a workspace and its worktrees (the top panel's
                                         Cleanup button does this once the PR is open and nothing is unpushed);
                                         also removes an orphan: a workspace folder that status does not list
@@ -1286,7 +1289,7 @@ async function main(argv: string[]): Promise<number> {
     case "check": {
       // everything after `--` belongs to the child: never parse its flags
       const cut = rest.indexOf("--");
-      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]";
+      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
 
       const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), {
         ...ws,
@@ -1299,23 +1302,29 @@ async function main(argv: string[]): Promise<number> {
         base: { type: "string" },
         changed: { type: "boolean" },
         assertions: { type: "boolean" },
+        "pre-commit": { type: "boolean" },
         targets: { type: "string" },
       });
 
       const graphTarget = values["graph-build"];
       const changed = !!values.changed;
       const assertions = !!values.assertions;
+      const preCommit = !!values["pre-commit"];
+
+      if (preCommit && (assertions || changed || cut >= 0 || graphTarget !== undefined)) throw new OverbridgeError(`--pre-commit takes no command and cannot combine with --assertions, --changed or --graph-build\n${usage}`);
 
       if (assertions && (changed || cut >= 0 || graphTarget !== undefined)) throw new OverbridgeError(`--assertions takes no command and cannot combine with --changed or --graph-build\n${usage}`);
 
       if (changed && (cut >= 0 || graphTarget !== undefined)) throw new OverbridgeError(`--changed takes no command and cannot combine with --graph-build\n${usage}`);
 
-      if (positionals.length > 1 || (!changed && !assertions && graphTarget === undefined && (cut < 0 || cut === rest.length - 1)) || (graphTarget !== undefined && cut >= 0)) throw new OverbridgeError(usage);
+      if (positionals.length > 1 || (!changed && !assertions && !preCommit && graphTarget === undefined && (cut < 0 || cut === rest.length - 1)) || (graphTarget !== undefined && cut >= 0)) throw new OverbridgeError(usage);
       const timeout = values["timeout-seconds"];
       const timeoutSeconds = timeout === undefined ? undefined : Number(timeout);
 
       if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1))
         throw new OverbridgeError(`--timeout-seconds expects a whole number of seconds above 0 (got '${timeout}')\n${usage}`);
+
+      if (preCommit) return cmd.checkPreCommitCmd(positionals[0], { base: values.base }, values.ws, timeoutSeconds, !!values.force);
 
       if (assertions) return cmd.checkAssertionsCmd(positionals[0], { base: values.base }, values.ws);
 

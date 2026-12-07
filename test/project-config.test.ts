@@ -103,6 +103,14 @@ review:
     expect(() => parseConfig("review:\n  ship-pr: maybe\n")).toThrow("review.ship-pr: expected true or false");
   });
 
+  test("pre-commit skips by default; skip and run come from the file", () => {
+    expect(parseConfig("version: 1").preCommit).toEqual({ skip: true });
+    expect(parseConfig("pre-commit: { skip: false }").preCommit).toEqual({ skip: false });
+    expect(parseConfig("pre-commit: { run: 'pnpm fix {base}' }").preCommit).toEqual({ skip: true, run: "pnpm fix {base}" });
+    expect(err("pre-commit: { skip: maybe }")).toContain("pre-commit.skip: expected true or false");
+    expect(err("pre-commit: { skp: true }")).toContain("did you mean 'skip'");
+  });
+
   test("icebox.prune lists repo-relative paths and defaults to none", () => {
     expect(parseConfig("icebox: { prune: [node_modules, target/debug] }").icebox.prune).toEqual(["node_modules", "target/debug"]);
     expect(parseConfig("version: 1").icebox.prune).toEqual([]);

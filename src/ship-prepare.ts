@@ -1,3 +1,4 @@
+import { baseOf, stackBaseOf } from "./branch-base";
 import { isRecord, type RunResult } from "./util";
 
 /**
@@ -30,6 +31,8 @@ export interface PreparedShip {
   zeroComments: boolean;
   /** overbridge will watch the open PR, so the skill run ends once it is open: root `watch.enabled` for this repo's owner and a PR that is yours or not opened yet; every layer of a stack and every claimed branch counts. */
   watch: boolean;
+  /** What runs the repo's pre-commit tools over the branch's changes before the push (`overbridge check <repo> --pre-commit`), base filled in; absent when agent commits run the hook as usual. */
+  preCommit?: string;
   /** Reads that failed (git, gh), so a blank field is not mistaken for a real answer. Empty when every read worked. */
   errors: string[];
 }
@@ -48,6 +51,8 @@ export interface PrepareDeps {
   zeroComments: boolean;
   /** Root `watch.enabled`. */
   watch: boolean;
+  /** The pre-commit hook's replacement with `{base}` filled in as `base`; undefined when commits run the hook. */
+  preCommit: (base: string) => string | undefined;
   /** The `gh` user's login; read only when a PR exists. */
   viewer: () => string | undefined;
 }
@@ -94,10 +99,9 @@ export function prepareShip(deps: PrepareDeps): PreparedShip {
   const name = git("branch", "--show-current");
   const branch = name === "" ? null : name;
   const layers = branch ? (deps.stackOf(branch) ?? null) : null;
-  const at = branch && layers ? layers.indexOf(branch) : -1;
   const stack = layers && layers.length > 1 ? layers : null;
-  const stackBase = stack && at > 0 ? (stack[at - 1] ?? null) : null;
-  const base = stackBase ?? `origin/${deps.defaultBranch}`;
+  const stackBase = branch ? stackBaseOf(branch, stack ?? undefined) : null;
+  const base = baseOf(stackBase, deps.defaultBranch);
   const viewed = deps.gh(["repo", "view", "--json", "viewerPermission", "--jq", ".viewerPermission"]);
   const permission = viewed.stdout;
 
@@ -113,9 +117,10 @@ export function prepareShip(deps: PrepareDeps): PreparedShip {
       return { sha, subject: subject.join("\t") };
     });
 
+  const preCommit = deps.preCommit(base);
   const pr = readPr(deps.gh(["pr", "view", "--json", "number,url,isDraft,baseRefName,author"]), errors);
 
-  return {
+  const prepared: PreparedShip = {
     repo: deps.repo ?? null,
     branch,
     detached: branch === null,
@@ -136,4 +141,6 @@ export function prepareShip(deps: PrepareDeps): PreparedShip {
     watch: deps.watch && (pr === null || pr.author?.login === deps.viewer()),
     errors,
   };
+
+  return preCommit === undefined ? prepared : { ...prepared, preCommit };
 }

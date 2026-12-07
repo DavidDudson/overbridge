@@ -42,13 +42,17 @@ import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type
 import { agentOf, iceboxLabel, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
-import { errorMessage, exec, fail, isRecord, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
+import { errorMessage, exec, fail, isRecord, isString, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
 import { type AgentLaunch, CODE_MODE_ENV, codeModeDefault, layerLaunch } from "./agent-launch";
 import { clearLauncher, ancestry, descendants, stopLauncherProcs, RELAUNCH_SIGNAL, relaunchExtra, takeRelaunchRequest, writeLauncher } from "./agent-supervisor";
 import { listEnvProcs, listProcInfo, listProcs, pidAlive, pidsAlive, readProc } from "./proc";
 import { constants } from "node:os";
 import { reapForUp, stopWorkspaceProcs } from "./reap";
 import { dropScratchTrees } from "./scratch-tree";
+import { agentGitEnv, preCommitReplacement } from "./git-hook";
+import { type PreCommitConfig, withBase } from "./pre-commit";
+import { branchBase } from "./branch-base";
+import { splitCommand } from "./guard-orchestrator";
 import type { Subprocess } from "bun";
 
 /** What a workspace really holds in `repo`: its claim, its worktree head, and the stacks of either. */
@@ -840,6 +844,15 @@ async function runAgent(ws: string, extra: string[], agent: RunningAgent): Promi
   return { code: child.exitCode ?? 1, signal: child.signalCode?.toString() ?? null };
 }
 
+/** A repo's `pre-commit` settings for `agentGitEnv`; none when its config cannot load, so its hooks run as written. */
+function preCommitOf(dir: string, repo: string): { dir: string; config: PreCommitConfig }[] {
+  try {
+    return [{ dir, config: loadRepoConfig(dir, repo).preCommit }];
+  } catch {
+    return [];
+  }
+}
+
 function agentInvocation(ws: string, extra: string[]) {
   const w = getWorkspace(readState(), ws);
   const launch = agentLaunchOf(w);
@@ -864,7 +877,10 @@ function agentInvocation(ws: string, extra: string[]) {
   if (spec && only) writeFileSync(agentShellFile(ws), only);
   else rmSync(agentShellFile(ws), { force: true });
 
-  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...agentEnv, ...inv.env, ...launch.env, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws) } };
+  const env = { ...agentEnv, ...inv.env, ...launch.env };
+  const gitEnv = agentGitEnv(ws, { ...process.env, ...env }, repos.flatMap((r) => preCommitOf(worktreePath(ws, r), r)));
+
+  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...env, ...gitEnv, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws) } };
 }
 
 /**
@@ -1071,6 +1087,74 @@ export function checkAssertionsCmd(repoArg: string | undefined, o: { base?: stri
       log,
     },
   );
+}
+
+/** Where `check --pre-commit` records the last commit and base it passed on, per repo, so the pre-push hook does not run it twice. */
+const preCommitPassFile = (ws: string): string => join(ensureWsTmp(ws), "pre-commit-pass.json");
+
+function readPreCommitPasses(ws: string): Record<string, string> {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(preCommitPassFile(ws), "utf8"));
+
+    return isRecord(parsed) ? Object.fromEntries(Object.entries(parsed).flatMap(([k, v]) => (isString(v) ? [[k, v]] : []))) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * `overbridge check [repo] --pre-commit [--base ref] [--force]`: the repo's pre-commit tools over every file the branch changed since
+ * `base`, as one normal check. Agent commits skip that hook (`src/git-hook.ts`), so ship-pr and the forwarded pre-push hook run it
+ * here instead; a pass on the same commit and base, with a clean tree, is not run again.
+ */
+export async function checkPreCommitCmd(repoArg: string | undefined, o: { base?: string | undefined }, wsOpt?: string, timeoutSeconds?: number, force = false): Promise<number> {
+  const ws = requireWs(wsOpt);
+  const repo = checkRepo(ws, repoArg);
+  const worktree = worktreePath(ws, repo);
+  const replacement = preCommitReplacement(worktree, loadRepoConfig(worktree, repo).preCommit);
+
+  if (replacement === undefined) {
+    log(`overbridge check --pre-commit: commits in ${repo} run its pre-commit hook as usual (there is none, \`pre-commit.skip\` is false, or nothing replaces it), so there is nothing to run`);
+
+    return 0;
+  }
+
+  const base = o.base ?? branchBase(worktree, repo);
+  const command = withBase(replacement, base);
+  const split = splitCommand(command);
+  const words = "segments" in split && split.segments.length === 1 ? split.segments[0] : undefined;
+
+  if (!words) {
+    fail(`overbridge check --pre-commit: '${command}' is not one simple command, so overbridge check cannot run it; set \`pre-commit.run\` in overbridge.yml to one command, such as a package script`);
+  }
+
+  const revs = run(["git", "rev-parse", "HEAD", base], { cwd: worktree }).stdout.split("\n");
+  const stamp = revs.length === 2 ? `${revs.join(":")}:${command}` : undefined;
+  const clean = () => run(["git", "status", "--porcelain"], { cwd: worktree }).stdout === "";
+
+  if (!force && stamp !== undefined && readPreCommitPasses(ws)[repo] === stamp && clean()) {
+    log(`overbridge check --pre-commit: already passed on this commit and base, not running it again (--force runs it anyway): ${command}`);
+
+    return 0;
+  }
+
+  const code = await check(repo, words, wsOpt, timeoutSeconds, force);
+
+  if (code !== 0) {
+    return code;
+  }
+
+  if (!clean()) {
+    log("overbridge check --pre-commit: the tools changed files; commit them, and the next run checks the new commit");
+
+    return 0;
+  }
+
+  if (stamp !== undefined) {
+    writeFileSync(preCommitPassFile(ws), JSON.stringify({ ...readPreCommitPasses(ws), [repo]: stamp }));
+  }
+
+  return 0;
 }
 
 /**

@@ -178,6 +178,22 @@
         }
       }
     },
+    "pre-commit": {
+      "description": "Whether agent commits skip the repo's pre-commit hook, and what runs its tools before each agent push instead (`overbridge check <repo> --pre-commit`, run by ship-pr and the forwarded pre-push hook). Commits outside an agent, and every other hook, are unchanged. Every key is optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "skip": {
+          "description": "Skip the pre-commit hook on agent commits when something replaces it: `run`, or a hook overbridge recognises (one that only runs lint-staged 12.5.0 or later, or one the pre-commit framework wrote). false always runs the hook; under the root `defaults` it turns the feature off. Default true.",
+          "type": "boolean"
+        },
+        "run": {
+          "description": "One command that runs the hook's tools over every file the branch changed; `{base}` is the ref the branch is compared with (the stack base, else origin/<default>). Default: `lint-staged --diff={base}...HEAD`, or `<INSTALL_PYTHON> -mpre_commit run --from-ref {base} --to-ref HEAD` for a pre-commit framework hook.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
     "agent": {
       "description": "How the agent behaves in this repo. Every key is optional. The root config.yml can set a default under `defaults.agent`.",
       "type": "object",
