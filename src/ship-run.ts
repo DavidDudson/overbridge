@@ -42,7 +42,6 @@ export function shipPrepare(): PreparedShip {
     reviewShipPr: config.review.shipPr,
     zeroComments: workspaceZeroComments(currentWorkspace() ?? ""),
     watch: watchCovers(repo),
-    singleClaim: Object.values(readState().workspaces[currentWorkspace() ?? ""]?.repos ?? {}).filter((c) => c.branch).length === 1,
     viewer: () => {
       try {
         return githubLogin();

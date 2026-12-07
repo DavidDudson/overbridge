@@ -1,6 +1,6 @@
 import { isJsonObject, isJsonString, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
 import { CheckBucket, newestPerName, rowOf } from "./pr-checks";
-import { runIds } from "./ci-wait";
+import { runIds } from "./ci-checks";
 import { type Parsed } from "./gh-bulk";
 
 /**

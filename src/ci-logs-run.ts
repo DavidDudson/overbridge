@@ -1,8 +1,8 @@
 import { join } from "node:path";
 import { CheckBucket, type CheckRow, type PrChecksTarget } from "./pr-checks";
-import { runIds } from "./ci-wait";
+import { runIds } from "./ci-checks";
 import { fetchLogs, fileStore, type GhResult, type LogsDeps, type LogsReply, type LogsRequest, type RenderOptions, renderSections } from "./ci-logs";
-import { readCheckRows } from "./ci-wait-run";
+import { readCheckRows } from "./ci-rerun-run";
 import { metaDir } from "./paths";
 import { call, startServer } from "./server-net";
 

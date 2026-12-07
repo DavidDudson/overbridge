@@ -1,6 +1,6 @@
 # 5. Review panel
 
-Required, and it runs **before the first push** of this run, so no PR is opened or updated on code the panel has not seen. Fixes pushed later for a red build (step 10) or bot feedback (step 11) get no second panel.
+Required, and it runs **before the first push** of this run, so no PR is opened or updated on code the panel has not seen. Fixes pushed later for a red build (`ci.md`) or bot feedback (`/resolve-feedback`) get no second panel.
 
 `overbridge config get review.ship-pr` prints `false` when the repo turned the step off: skip it, say so in the final summary, and go to step 6. Anything else (it prints `true` by default) means run it.
 

@@ -1,7 +1,7 @@
 import { CleanupCause, CleanupOutcome, type CleanupRecord } from "./cleanup-log";
 import { icebox, thaw } from "./icebox";
 import { isOrchestrationTab } from "./orchestration";
-import { blockOf, type Blocked, describeBlocker, IceboxReason, type Blocker, getWorkspace, isIceboxed, isRemoving, readState, type State, withState } from "./state";
+import { blockOf, type Blocked, describeBlocker, IceboxReason, type Blocker, getWorkspace, isIceboxed, isPrBlocker, isRemoving, readState, type State, withState, type WorkspaceBlocker } from "./state";
 import { claimedCache } from "./top";
 import { errorMessage, fail, log } from "./util";
 
@@ -38,8 +38,8 @@ export interface BlockDecision {
 export type BlockResults = Record<string, BlockVerdict>;
 
 /** Decide one blocked workspace. A blocker removed by the merged-PR sweep merged; any other removal is not a merge. */
-export function blockVerdict(blocked: Blocked, facts: BlockFacts): BlockDecision {
-  const name = blocked.on.ws;
+export function blockVerdict(blocked: Pick<Blocked, "on">, facts: BlockFacts): BlockDecision {
+  const name = isPrBlocker(blocked.on) ? describeBlocker(blocked.on) : blocked.on.ws;
 
   if (facts.present) {
     return facts.merged ? { verdict: BlockVerdict.Merged, why: `${name} merged` } : { verdict: BlockVerdict.Wait, why: `${name} is still open` };
@@ -74,12 +74,13 @@ export function blockRefusal(state: State, ws: string, on: string): string | und
 
   for (let at: string | undefined = on, hops = 0; at !== undefined && hops <= Object.keys(state.workspaces).length; hops++) {
     if (at === ws) return `${on} is itself waiting on ${ws}: a cycle would never thaw`;
-    at = blockOf(state.workspaces[at])?.on.ws;
+    const next: Blocker | undefined = blockOf(state.workspaces[at])?.on;
+    at = next && !isPrBlocker(next) ? next.ws : undefined;
   }
 }
 
 /** The blocker's claim to remember: its single claimed branch, whose PR the sweep watches. */
-export function blockerOf(state: State, on: string): Blocker {
+export function blockerOf(state: State, on: string): WorkspaceBlocker {
   const claims = Object.entries(getWorkspace(state, on).repos).filter(([, c]) => c.branch);
   const only = claims.length === 1 ? claims[0] : undefined;
 
@@ -87,7 +88,7 @@ export function blockerOf(state: State, on: string): Blocker {
 
   const [repo, c] = only;
 
-  const blocker: Blocker = { ws: on, repo };
+  const blocker: WorkspaceBlocker = { ws: on, repo };
 
   if (c.branch) blocker.branch = c.branch;
 
@@ -150,14 +151,16 @@ export function resolveBlocked(deps: ResolveDeps = defaultResolveDeps()) {
 
   for (const [ws, w] of Object.entries(state.workspaces)) {
     const blocked = blockOf(w);
+    const on = blocked?.on;
 
     // a surfaced block is looked at again: removal deletes the workspace before it logs the merge, so a pass in between reads "gone"
-    if (!blocked || isRemoving(w)) continue;
+    // a PR blocker is the watch's (`resolvePrBlockers`): the sweep reads no GitHub
+    if (!blocked || !on || isPrBlocker(on) || isRemoving(w)) continue;
 
     try {
-      const { verdict, why } = blockVerdict(blocked, {
-        present: state.workspaces[blocked.on.ws] !== undefined,
-        merged: state.workspaces[blocked.on.ws] !== undefined && deps.merged(blocked.on.ws),
+      const { verdict, why } = blockVerdict({ on }, {
+        present: state.workspaces[on.ws] !== undefined,
+        merged: state.workspaces[on.ws] !== undefined && deps.merged(on.ws),
         cleanups: state.cleanups ?? [],
         since: w.iceboxed?.since ?? "",
       });

@@ -101,8 +101,10 @@ question in plain text, or on an offer that waits for a go-ahead ("ready to ship
 only when nothing is left. That means no uncommitted, stashed, or unpushed work, and either its PRs are open or merged,
 or it has no commits to raise one for. Otherwise the card shows 󰹇 `stopped · work left` and counts as needing you.
 
-**Watching.** A finished workspace with one claimed branch and its PR open is watched. `ship-pr` ends its run once a
-single PR is open and the bot reviews are requested, and leaves CI to the watch. The card moves under a 󰛐 Watching
+**Watching.** Every open PR of a finished workspace is watched: each claimed branch's PR, and every layer of a stack
+(the claim covers the whole stack). `ship-pr` ends its run once the PRs are open and the bot reviews are requested, and
+leaves CI to the watch. Nothing waits on CI. Only a PR on the @prs list is taken, and that list holds only your own PRs, so
+a PR someone else opened is never watched; a PR your work waits on is a blocker instead (**Block**, below). The card moves under a 󰛐 Watching
 header at the end of the sidebar list. Once its agent has been at rest for `watch.idle-minutes`, 10 by default, the
 workspace is removed, worktree and claim included, unless its tab is in view or its PR has a trigger waiting. The PR stays watched. Every minute, one sidebar runs `overbridge watch tick`. It
 refreshes the @prs list and fires a trigger for each watched PR where:
@@ -116,7 +118,8 @@ refreshes the @prs list and fires a trigger for each watched PR where:
 
 Only agents that stop after the watch first runs are watched, so turning it on leaves existing workspaces alone. A
 trigger sends the agent a task: `/resolve-feedback` for review feedback, `/merge-main` for a conflict, or a request to
-fix the failing checks. When the server holds a PR context bundle of the head that fired (`overbridge pr context`), the task
+fix the failing checks. Every task ends "Then push and stop.". A task for a stack layer other than the one the workspace
+has checked out names that layer and says to move to it first (`gh stack up` or `down`, then `overbridge pr`). When the server holds a PR context bundle of the head that fired (`overbridge pr context`), the task
 ends with a one-line digest of it: unresolved thread ids with path:line (a bot's first sentence only, never a human's words),
 failing check names (never log text, which is the contributor's own output), the conflicted files, the bundle's age and its
 path, capped at 1,800 characters. With no bundle, one of an older head, or one read before the PR last changed, the plain task
@@ -125,7 +128,7 @@ finishes first. A workspace with no agent pane running, such as one whose tab wa
 agent is reopened with the task, whatever state its agent last recorded. A removed workspace is recreated under the same name on the PR's branch, and Claude starts with
 `--continue`, so it has the earlier conversation. A delivery that fails, such as a branch another workspace holds, is retried after 30 minutes. A PR that leaves the
 list, merged or closed, stops being watched. A PR the list never shows, such as one you didn't open, cannot fire. `overbridge watch rm` keeps the PR from being
-watched again, and a stack's layers are never watched.
+watched again.
 `overbridge watch ls` lists the watched PRs, and `overbridge watch rm <owner/repo#n>` stops watching one. Set
 `watch.enabled: false` in the root `config.yml` to turn this off.
 
@@ -190,6 +193,13 @@ blocker as merged, typing a note that the blocker merged into the agent after th
 shows `blocker <ws> removed, not merged`; `thaw <name>` it by hand or block it on something else. Refused: itself, a
 missing or departing blocker, and a cycle. An agent may block only its own workspace; the orchestrator any. `thaw`
 clears the block.
+
+`overbridge block <name> --on-pr <owner/name#n | PR URL>` waits on a PR instead, whoever opened it. This is the only way a
+PR you did not open is followed. The PR must be open; failed CI or a conflict already on its head when the block is set is
+recorded as seen. Each watch tick reads every blocking PR, one batched call per repo through the server's item store, and
+thaws the workspace when the PR merges (with a note to merge the default branch), or when its CI fails or it conflicts on a
+head the block had not seen (with a note naming the change, so the agent can block again or carry on). A PR closed without
+merging leaves the workspace frozen and shows `blocker <owner/name#n> closed, not merged`.
 
 **Explore.** The `@explore` orchestration tab (`overbridge explore`) is for looking at a repo as it is on its default
 branch, with nothing claimed. Pick a repo and it gets a detached checkout of `origin/<default>` at `<root>/@explore/<repo>`,
@@ -285,7 +295,6 @@ overbridge pr status                       # one JSON line: behind/conflicts, ch
 overbridge pr context                      # the PR's threads (text, path, line, hunk), reviews, failing checks with log tail and conflict facts, from the server's cache (see PR context bundle)
 overbridge gh issues 12 13 14 --repo o/r   # any number of issues and PRs in one cached GraphQL call; also gh pr-state, gh linked, gh prs, gh search (see Bulk GitHub reads)
 overbridge ci logs app --pr 42             # [--failed, the default, is accepted] the failing step output of the PR's failed checks: last 40 lines per step, no ANSI or timestamps, rerun hint. A failed job's log is cached by job id for good; --run <id> reads one run (cached once complete); --tail n sets the lines. Goes through the server's rate-limit gate when it runs
-overbridge ci wait app --pr 42             # block until the PR's checks finish; JSON, exit 0 = green. The guard refuses it unless the watch started the run or will not take the PR
 overbridge status --all                    # claims, PRs, stacks; `from <branch>` marks a workspace re-bound from another claim
 overbridge release app
 overbridge shell app -- just test         # run a command in the repo's dev shell
@@ -398,7 +407,7 @@ Other steps the skills used to do by hand are commands too:
 - `overbridge stack verify [--fix] [--below a,b]` lines every branch below the head of a gh stack up with origin (`create`,
   `fast-forward` with `--fix`, `keep`, or a stop on `diverged`) and checks a push drops no origin commit, comparing patches.
   Exit 1 when a push would not be safe.
-- A workspace agent never waits on CI: it pushes, checks the PR is open and everything is pushed, then stops, and the watch takes the PR and brings the workspace back on a CI failure, a conflict or a review. The guard denies `overbridge ci wait`, `gh pr checks --watch`, `gh run watch` and a `for`/`while`/`until` loop over `gh pr|api|run`. Two cases may still use `ci wait`: a turn the watch started (the hook marks a prompt containing `overbridge watch:`, so `/resolve-feedback` or `/merge-main` fired by the watch waits for its own CI), and a PR the watch will not take (a stack, several claimed branches, `watch.enabled: false`, an owner outside `github-orgs`, a PR you did not open). The watch-turn marker is Claude only: agy's hook payload carries no prompt.
+- Nothing waits on CI: an agent pushes, checks the PR is open and everything is pushed, then stops, and the watch takes every PR it owns (each layer of a stack, each claimed branch) and brings the workspace back on a CI failure, a conflict, or a review. The guard denies `ci wait` (which does not exist), `gh pr checks --watch`, `gh run watch` and a `for`/`while`/`until` loop over `gh pr|api|run`, in every workspace and every turn. The `pr_checks` tool reads the checks once. `skills lint` refuses a skill file that mentions `ci wait`.
 
 ### Skill extensions
 
@@ -908,7 +917,7 @@ out, so move it up if it has to run.
 | `review.record` | `true` | Records each panel (reviewers, timing, status, findings with their outcomes, no code) in the workspace history for `review stats`, `history --by reviews`, the Stats tab's Mob review view and the export. `false` records nothing |
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` on the committed branch and applies its fixes before it pushes and opens the PR. `false` skips that step |
 | `agent.zero-comments` | `false` | zero-comments mode: agents add no comments and make no README or docs edits; `start --zero-comments` overrides it per workspace. See [Zero-comments mode](#zero-comments-mode) |
-| `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). `overbridge ci wait` (where allowed) reports them but does not wait on them |
+| `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). The `pr_status` tool reports them apart from the other checks |
 | `ide` | `$OVERBRIDGE_IDE`, then `$EDITOR` | `vscode`, `zed`, `webstorm` or `none`; the top panel's editor button opens the workspace folder. Unset or `none`, the button runs `$OVERBRIDGE_IDE` (an ide name or a command) or else `$EDITOR`; set those per user, not in the repo file. GUI editors only, as it is launched detached. The ide also sets the links agents write for file references (see [File links](#file-links)) |
 | `ide.link` | per ide | the editor link for a file reference, with `{path}` (absolute), `{line}`, `{relpath}`, `{owner}`, `{repo}` and `{sha}`; it needs `{path}` or `{relpath}`. Defaults: `zed://file{path}:{line}`, `vscode://file{path}:{line}`, `webstorm://open?file={path}&line={line}`, none for `none`. `{path}` already starts with `/` |
 | `ide.github` | `true` | add a GitHub permalink, `[↗](https://github.com/{owner}/{repo}/blob/{sha}/{relpath}#L{line})`, after the editor link |

@@ -44,19 +44,33 @@ export type Iceboxed = { since: string; handoff?: string; dropped?: DroppedRepo[
 export const iceboxReason = (i: Iceboxed): IceboxReason => i.reason ?? (i.blocked ? IceboxReason.Blocked : IceboxReason.Frozen);
 
 /** The workspace (and its claim, as it was when the block was set) that another one waits on. */
-export type Blocker = { ws: string; repo?: string; branch?: string; pr?: number };
+export type WorkspaceBlocker = { ws: string; repo?: string; branch?: string; pr?: number };
 
-/** Why an iceboxed workspace is frozen: it waits on `on`, and the merged-PR sweep thaws it when that merges (`src/block.ts`). */
+/** A PR that a workspace waits on, whoever opened it: `slug` is its `owner/name`. */
+export type PrBlocker = { slug: string; pr: number };
+
+export type Blocker = WorkspaceBlocker | PrBlocker;
+
+export const isPrBlocker = (b: Blocker): b is PrBlocker => !("ws" in b);
+
+/**
+ * Why an iceboxed workspace is frozen: it waits on `on`. The merged-PR sweep thaws it when a workspace blocker merges; the watch
+ * thaws it when a PR blocker merges, or its CI fails or it conflicts on a head other than `seen` records (`src/block.ts`).
+ */
 export type Blocked = {
   on: Blocker;
   /** Set once the blocker was removed without merging (ISO time and why): nothing revives the workspace; `thaw` or a new `block` does. */
   gone?: { at: string; why: string };
+  /** A PR blocker's head that already had failed CI or a conflict when the block was set, so only a change wakes the workspace. */
+  seen?: { ci?: string; conflict?: string };
 };
 
-export const describeBlocker = (b: Blocker): string => `${b.ws}${b.branch ? ` (${b.repo ? `${b.repo}:` : ""}${b.branch}${b.pr ? ` #${b.pr}` : ""})` : ""}`;
+export const describeBlocker = (b: Blocker): string =>
+  isPrBlocker(b) ? `${b.slug}#${b.pr}` : `${b.ws}${b.branch ? ` (${b.repo ? `${b.repo}:` : ""}${b.branch}${b.pr ? ` #${b.pr}` : ""})` : ""}`;
 
 /** What a blocked workspace waits on, or that its blocker went without merging. */
-export const blockedLabel = (b: Blocked): string => (b.gone ? `blocker ${b.on.ws} removed, not merged` : `blocked on ${describeBlocker(b.on)}`);
+export const blockedLabel = (b: Blocked): string =>
+  b.gone ? `blocker ${isPrBlocker(b.on) ? `${describeBlocker(b.on)} closed` : `${b.on.ws} removed`}, not merged` : `blocked on ${describeBlocker(b.on)}`;
 
 /** What to show for an iceboxed workspace: its block, or its plain reason (frozen, paused). */
 export const iceboxLabel = (i: Iceboxed): string => (iceboxReason(i) === IceboxReason.Blocked && i.blocked ? blockedLabel(i.blocked) : iceboxReason(i));

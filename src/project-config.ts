@@ -219,9 +219,9 @@ export interface ReviewConfig {
   record: boolean;
 }
 
-/** How `overbridge ci wait` reads a PR's checks. */
+/** How `overbridge pr status` reads a PR's checks. */
 export interface CiConfig {
-  /** Case-insensitive regexes of check names that wait for a person (a policy or approval bot): `ci wait` does not wait on them. */
+  /** Case-insensitive regexes of check names that wait for a person (a policy or approval bot): `pr status` reports them apart from the rest. */
   gates: string[];
 }
 
@@ -886,7 +886,7 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
 
   // a repo file's `ci: null` would drop a root layer's gates in the overlay, so it is refused too
   if (!root && ci !== undefined) {
-    p.add("ci", "only allowed in the root config.yml, so a checked-out branch can't exempt its own failing checks from `overbridge ci wait`");
+    p.add("ci", "only allowed in the root config.yml, so a checked-out branch can't exempt its own failing checks");
   } else if (ci !== undefined && ci !== null) {
     if (!isRecord(ci)) p.add("ci", "expected a mapping with gates");
     else {

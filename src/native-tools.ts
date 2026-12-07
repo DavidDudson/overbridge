@@ -101,7 +101,7 @@ export const TOOLS: readonly ToolSpec[] = [
     flags: [flag("prompt", "First prompt for the new agent"), flag("task", "Slug for work with no item"), flag("stack", "ids are a stack, bottom first", "boolean"), flag("name", "Workspace name for a stack"), flag("here", "Re-bind this workspace instead of opening one", "boolean"), flag("agent", "claude or agy"), flag("zero-comments", "The new workspace's agent adds no comments and edits no README or docs", "boolean"), flag("no-zero-comments", "Turn zero-comments mode off for the new workspace, over the repo's agent.zero-comments", "boolean")],
   }),
   spec({ tool: "send", cli: ["send"], description: "Type text into a workspace's agent pane and submit it. Quoting is not an issue: text is passed as one argument.", positionals: [word("workspace", "Workspace name", true), { name: "text", description: "The message", required: true, text: true }], scope: "orchestrator" }),
-  spec({ tool: "block", cli: ["block"], description: "Freeze a workspace like icebox until another workspace merges; the sweep then thaws it with a note that the blocker merged. An agent may block only its own workspace.", positionals: [word("workspace", "Workspace to freeze", true)], flags: [flag("on", "Workspace whose merge it waits on (required)")] }),
+  spec({ tool: "block", cli: ["block"], description: "Freeze a workspace like icebox until another workspace merges (on), or until a PR anyone opened merges, fails CI or conflicts (on-pr); it is then thawed with what changed. Give exactly one of on and on-pr. An agent may block only its own workspace.", positionals: [word("workspace", "Workspace to freeze", true)], flags: [flag("on", "Workspace whose merge it waits on"), flag("on-pr", "PR it waits on, as owner/name#number or its URL", "string", "acme/app#12")] }),
   spec({ tool: "tab", cli: ["tab"], description: "Open a workspace's tab when it has none, else focus it.", positionals: [word("workspace", "Workspace name", true)], flags: [flag("prompt", "Prompt for the agent when the tab opens")], scope: "orchestrator" }),
   spec({ tool: "rm", cli: ["rm"], description: "Remove a workspace and its worktrees; refuses unsaved work unless force=true.", positionals: [word("workspace", "Workspace name", true)], flags: [flag("force", "Remove despite unsaved work", "boolean")], scope: "orchestrator" }),
   spec({ tool: "cleanup", cli: ["cleanup"], description: "What each workspace and orphan folder is fit for: remove, review, rebind, ask or keep. Removes nothing.", flags: [flag("no-fetch", "Skip the fetch", "boolean")], json: true, readOnly: true, scope: "orchestrator" }),
@@ -159,10 +159,9 @@ export const STAYS_SHELL: readonly { cli: string; why: string }[] = [
 
 /**
  * Commands with no tool yet: allowed, and the reason, so the table says what is left. Moving one into TOOLS widens the ban.
- * `ci wait` and `ci logs`, `start --many` and the request channel wait on their own branches; each becomes a row when it lands.
+ * `ci logs`, `start --many` and the request channel wait on their own branches; each becomes a row when it lands.
  */
 export const PLANNED: readonly { cli: string; why: string }[] = [
-  { cli: "ci wait", why: "the guard lets it run only for a watch-started turn or a PR the watch skips; the tool must apply the same rule" },
   { cli: "relaunch", why: "launch settings; own-workspace and flag checks to carry over" },
   { cli: "model", why: "launch settings" },
   { cli: "app", why: "starts and stops the repo's apps" },

@@ -28,7 +28,7 @@ export interface PreparedShip {
   reviewShipPr: boolean;
   /** Zero-comments mode is on for this workspace: add no comments and make no README or docs edits (the workspace's own setting, else the repo's `agent.zero-comments`). */
   zeroComments: boolean;
-  /** overbridge will watch the open PR, so the skill run ends once it is open: root `watch.enabled`, one claimed branch, no stack, and a PR that is yours or not opened yet. */
+  /** overbridge will watch the open PR, so the skill run ends once it is open: root `watch.enabled` for this repo's owner and a PR that is yours or not opened yet; every layer of a stack and every claimed branch counts. */
   watch: boolean;
   /** Reads that failed (git, gh), so a blank field is not mistaken for a real answer. Empty when every read worked. */
   errors: string[];
@@ -48,8 +48,6 @@ export interface PrepareDeps {
   zeroComments: boolean;
   /** Root `watch.enabled`. */
   watch: boolean;
-  /** The workspace claims exactly one branch: the only shape the watch takes. */
-  singleClaim: boolean;
   /** The `gh` user's login; read only when a PR exists. */
   viewer: () => string | undefined;
 }
@@ -135,7 +133,7 @@ export function prepareShip(deps: PrepareDeps): PreparedShip {
     reviewShipPr: deps.reviewShipPr,
     zeroComments: deps.zeroComments,
     // the @prs list the watch reads holds only your own PRs
-    watch: deps.watch && deps.singleClaim && stack === null && (pr === null || pr.author?.login === deps.viewer()),
+    watch: deps.watch && (pr === null || pr.author?.login === deps.viewer()),
     errors,
   };
 }

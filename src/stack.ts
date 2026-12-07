@@ -117,6 +117,17 @@ export const displayStacks = (repo: string): Stack[] => stacksIn(barePath(repo),
 export const stackOf = (stacks: Stack[], branch?: string) =>
   branch ? stacks.find((s) => s.layers.some((l) => l.branch === branch)) : undefined;
 
+/** The branches of the multi-layer stack `branch` sits in for `repo`; none when it is in no stack or the catalogs cannot be read. */
+export function stackBranches(repo: string, branch: string): string[] {
+  try {
+    const layers = stackOf(displayStacks(repo), branch)?.layers ?? [];
+
+    return layers.length > 1 ? layers.map((l) => l.branch) : [];
+  } catch {
+    return [];
+  }
+}
+
 /** Branches, PRs and issues covered by `branches`/`prs`, widened to every layer of any stack they touch. */
 export function cover(stacks: Stack[], branches: (string | undefined)[], prs: (number | undefined)[] = []): Cover {
   const c: Cover = { branches: new Set(), prs: new Set(), issues: new Set() };

@@ -22,7 +22,6 @@ import { currentWorkspace, envVar, isInside, metaDir, ORCHESTRATION_ENV, realPat
 import { type GuardConfig, loadRootLayers, type NativeToolsConfig } from "./project-config";
 import { cdTarget, pathView, shellView } from "./shell-view";
 import { readState } from "./state";
-import { ciWaitAllowed } from "./watch-scope";
 import { fileStore, ghNudge } from "./gh-nudge";
 import { mcpLoaded, nativeVerdictFor } from "./native-guard";
 import type { NativePolicy } from "./native-tools";
@@ -30,8 +29,8 @@ import type { NativePolicy } from "./native-tools";
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
 export type HookInput = { cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
 
-/** `extra` is the root config's `guard` block: more paths to read and more commands to block. `ciWaitAllowed` (given the command's `--pr`) unset means a CI wait is denied. */
-export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; ciWaitAllowed?: (pr?: number) => boolean; /** The repos the workspace holds, for the check command the guard suggests. */ repos?: readonly string[]; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean; /** The per-item `gh` read nudge: given the command with its data dropped and as typed, a reason to refuse it with the bulk command, or undefined. Unset: no nudge. */ ghNudge?: (view: string, raw: string) => string | undefined; /** `overbridge` through Bash: refused (ban) or advised (nudge) in favour of the native tools. Unset: left alone. */ native?: { policy: NativePolicy; advise: (text: string) => void } };
+/** `extra` is the root config's `guard` block: more paths to read and more commands to block. */
+export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; /** The repos the workspace holds, for the check command the guard suggests. */ repos?: readonly string[]; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean; /** The per-item `gh` read nudge: given the command with its data dropped and as typed, a reason to refuse it with the bulk command, or undefined. Unset: no nudge. */ ghNudge?: (view: string, raw: string) => string | undefined; /** `overbridge` through Bash: refused (ban) or advised (nudge) in favour of the native tools. Unset: left alone. */ native?: { policy: NativePolicy; advise: (text: string) => void } };
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS"]);
@@ -56,27 +55,21 @@ const AGY_BASH_RULES: [RegExp, string][] = [
   ],
 ];
 
-/** Commands that block on CI. A workspace agent stops after the push and lets the watch take the PR; only a run the watch started, or a PR it will not take, may wait. */
+/** Commands that block on CI. Nothing waits on CI: an agent stops after the push and the watch takes every PR it owns. */
 const CI_WAIT_REASON =
-  "do not wait on CI in a workspace: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR. It brings this workspace back when CI fails, a conflict appears or a review bot comments. `overbridge pr-checks` (the `pr_checks` tool) reads the checks once";
+  "nothing waits on CI: push, make sure the PR is open and everything is pushed, then stop. overbridge's watch brings this workspace back when CI fails on any of its PRs (every layer of a stack), a conflict appears or a review bot comments. `overbridge pr-checks` (the `pr_checks` tool) reads the checks once";
 
-/** A command that blocks on CI, found with the quote-aware parser (wrappers such as `timeout`, `command` and `sh -c` unwrapped). `pr` is its `--pr` target. */
-function ciWaiter(cmd: string): { pr?: number } | undefined {
-  for (const inv of commandInvocations(cmd)) {
+/** Whether `cmd` blocks on CI, found with the quote-aware parser (wrappers such as `timeout`, `command` and `sh -c` unwrapped). */
+function waitsOnCi(cmd: string): boolean {
+  return commandInvocations(cmd).some((inv) => {
     // `gh -R o/r pr checks`: drop the repo flag and its value
     const words = inv.args.filter((a, i) => !(a === "-R" || a === "--repo" || inv.args[i - 1] === "-R" || inv.args[i - 1] === "--repo" || a.startsWith("--repo=")));
-    const prFlag = inv.args.findIndex((a) => a === "--pr" || a.startsWith("--pr="));
-    const prText = prFlag < 0 ? undefined : inv.args[prFlag]!.includes("=") ? inv.args[prFlag]!.split("=")[1] : inv.args[prFlag + 1];
-    const pr = prText && /^\d+$/.test(prText) ? Number(prText) : undefined;
-
     const isCiWait = (inv.program === "overbridge" || inv.program === "ws") && words[0] === "ci" && words[1] === "wait";
     const isChecksWatch = inv.program === "gh" && words[0] === "pr" && words[1] === "checks" && words.includes("--watch");
     const isRunWatch = inv.program === "gh" && words[0] === "run" && words[1] === "watch";
 
-    if (isCiWait || isChecksWatch || isRunWatch) return { pr };
-  }
-
-  return undefined;
+    return isCiWait || isChecksWatch || isRunWatch;
+  });
 }
 
 const BASH_RULES: [RegExp, string][] = [
@@ -90,7 +83,7 @@ const BASH_RULES: [RegExp, string][] = [
   [
     // a loop keyword in command position (so a commit message saying "wait for it" never matches), a `do` and a `sleep` somewhere (a poll, not a plain loop over items), and a gh read or run after it
     new RegExp(CMD + String.raw`(?:for\s+\S+\s+in|while|until)\b(?=[\s\S]*\bdo\b)(?=[\s\S]*\bsleep\b)[\s\S]*\bgh\s+(?:pr|api|run)\b`),
-    "do not poll GitHub in a shell loop: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR (a PR it will not take, such as a stack, may use `overbridge ci wait`); `overbridge pr-checks` reads the checks once",
+    "do not poll GitHub in a shell loop: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR; `overbridge pr-checks` reads the checks once",
   ],
   [
     new RegExp(GH_STACK + String.raw`checkout\b`),
@@ -243,9 +236,7 @@ function shellReason(cmd: string, { ctx, wsPath, expandIn, foreign, cwd }: Shell
 
   if (runner) return runner;
 
-  const waiter = ciWaiter(cmd);
-
-  if (waiter && !ctx.ciWaitAllowed?.(waiter.pr)) return CI_WAIT_REASON;
+  if (waitsOnCi(cmd)) return CI_WAIT_REASON;
 
   const native = isShell && ctx.agent !== AgentKind.Agy && ctx.native ? nativeVerdictFor(cmd, ctx.native.policy) : {};
 
@@ -429,7 +420,7 @@ export function guardReason(input: HookInput, env: Record<string, string | undef
   const layers = loadRootLayers();
   const nudge = layers.ghBulk.nudge ? ghNudgeFor(ws, layers.ghBulk.windowSeconds * 1000) : undefined;
 
-  const ctx: GuardCtx = { root: root(), ws, home: homedir(), extra: layers.guard, agent, review: tryReview(ws), repos: reposOf(ws), ciWaitAllowed: (pr) => ciWaitAllowed(ws, pr), native: nativeFor("workspace", ws, advise, layers.nativeTools) };
+  const ctx: GuardCtx = { root: root(), ws, home: homedir(), extra: layers.guard, agent, review: tryReview(ws), repos: reposOf(ws), native: nativeFor("workspace", ws, advise, layers.nativeTools) };
 
   if (nudge) ctx.ghNudge = nudge;
 

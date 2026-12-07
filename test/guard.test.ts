@@ -270,35 +270,21 @@ describe("ci wait", () => {
     'sh -c "overbridge ci wait app --pr 7"',
   ];
 
-  test.each(waits)("denies %s and points at the watch", (cmd) => {
+  test.each(waits)("denies %s in every workspace and turn, and points at the watch", (cmd) => {
     const reason = check(bash(cmd), ctx);
 
-    expect(reason).toContain("do not wait on CI");
-    expect(reason).toContain("let overbridge's watch take the PR");
+    expect(reason).toContain("nothing waits on CI");
+    expect(reason).toContain("overbridge's watch brings this workspace back");
   });
 
-  test.each(waits)("allows %s when the watch started the run or will not take the PR", (cmd) => {
-    expect(check(bash(cmd), { ...ctx, ciWaitAllowed: () => true })).toBeUndefined();
-  });
-
-  test("a poll loop is denied even then, and points at the watch", () => {
-    const reason = check(bash("while true; do gh pr checks 7; sleep 30; done"), { ...ctx, ciWaitAllowed: () => true });
+  test("a poll loop is denied and points at the watch", () => {
+    const reason = check(bash("while true; do gh pr checks 7; sleep 30; done"), ctx);
 
     expect(reason).toContain("do not poll GitHub");
   });
 
   test("a quoted mention is not a command", () => {
     expect(check(bash("git commit -m 'note; overbridge ci wait app --pr 7'"), ctx)).toBeUndefined();
-  });
-
-  test("the guard asks about the PR the command names", () => {
-    const seen: (number | undefined)[] = [];
-    const ask = (pr?: number) => (seen.push(pr), true);
-
-    check(bash("overbridge ci wait app --pr 7"), { ...ctx, ciWaitAllowed: ask });
-    check(bash("overbridge ci wait app --pr=9"), { ...ctx, ciWaitAllowed: ask });
-    check(bash("overbridge ci wait app"), { ...ctx, ciWaitAllowed: ask });
-    expect(seen).toEqual([7, 9, undefined]);
   });
 
   test("a one-shot read and a rerun stay allowed", () => {
