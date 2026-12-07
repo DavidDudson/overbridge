@@ -206,6 +206,9 @@ Workspaces
   overbridge block <name> --on <workspace>      freeze <name> like icebox until <workspace> merges, then thaw it with a
                                         note that the blocker merged (the merged-PR sweep does it). A blocker
                                         removed without merging is shown, not thawed: thaw <name> by hand
+  overbridge block <name> --on-pr <owner/name#n|PR url>
+                                        freeze <name> until that PR (anyone's) merges, or its CI fails or it
+                                        conflicts; the watch reads it each tick and thaws <name> with what changed
   overbridge thaw <name> [--prompt text]        reopen an iceboxed workspace's tab, its agent resuming,
                                         reading the handoff, then doing --prompt (else the handoff's Next);
                                         recreates dropped worktrees on their branches
@@ -265,10 +268,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge gh issues <n>... [--repo r]        issues and PRs together in ONE GraphQL call, from the server's shared cache (says its age;
         [--fields a,b] [--json] [--fresh]       --fresh reads live). Also: gh pr-state [n]..., gh linked <n>..., gh prs --head b.../--search q,
                                         gh search <query>. Use these instead of looping gh issue view / gh pr view / gh pr list
-  overbridge ci wait [repo] [--pr n]            (guard: only a watch-started run, or a PR the watch skips) block until the PR's checks finish (not the ci.gates ones, which wait on a
-        [--gates re] [--interval s]             person); reruns infra-looking failures up to 2x per check; prints
-        [--timeout s] [--no-rerun]              {green,failed:[{name,class,logTail}],gates}; exit 0 green, 1 not, 124 timeout
-  overbridge ci rerun [repo] --check <name>     rerun one failed check, within the same 2-rerun budget
+  overbridge ci rerun [repo] --check <name>     rerun one failed check, at most 2 reruns per check and commit
   overbridge ci logs [repo] [--pr n | --run id] the failing step output of a PR's failed checks (or one run): last --tail lines (40) per step,
         [--failed] [--tail n]                   no ANSI or timestamps, rerun hint; cached by job/run id, behind the server's rate-limit gate
   overbridge request --why <text> -- <argv...>  ask the user to run one command you may not run (no shell, scrubbed env); waits for the decision
@@ -1157,10 +1157,11 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "block": {
-      const { values, positionals } = opts(rest, { on: { type: "string" } });
+      const { values, positionals } = opts(rest, { on: { type: "string" }, "on-pr": { type: "string" } });
       const ws = positionals[0];
+      const onPr = values["on-pr"];
 
-      if (positionals.length !== 1 || !values.on) throw new OverbridgeError("usage: overbridge block <name> --on <workspace>");
+      if (positionals.length !== 1 || (values.on === undefined) === (onPr === undefined)) throw new OverbridgeError("usage: overbridge block <name> --on <workspace> | --on-pr <owner/name#n|PR url>");
       cmd.requireWs(ws!);
       const caller = currentCaller();
 
@@ -1168,7 +1169,14 @@ async function main(argv: string[]): Promise<number> {
 
       if (refusal) throw new OverbridgeError(refusal);
 
-      const handoff = await block(ws!, cmd.requireWs(values.on));
+      if (onPr !== undefined) {
+        const { blockOnPr } = await import("./block-pr-run");
+        const handoff = await blockOnPr(ws!, onPr);
+        console.log(`blocked ${ws} on ${onPr}; handoff at ${handoff}; the watch thaws it when that PR merges, or its CI fails or it conflicts`);
+        break;
+      }
+
+      const handoff = await block(ws!, cmd.requireWs(values.on!));
       console.log(`blocked ${ws} on ${values.on}; handoff at ${handoff}; it thaws when ${values.on} merges`);
       break;
     }

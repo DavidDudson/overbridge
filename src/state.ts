@@ -44,19 +44,45 @@ export type Iceboxed = { since: string; handoff?: string; dropped?: DroppedRepo[
 export const iceboxReason = (i: Iceboxed): IceboxReason => i.reason ?? (i.blocked ? IceboxReason.Blocked : IceboxReason.Frozen);
 
 /** The workspace (and its claim, as it was when the block was set) that another one waits on. */
-export type Blocker = { ws: string; repo?: string; branch?: string; pr?: number };
+export type WorkspaceBlocker = { ws: string; repo?: string; branch?: string; pr?: number };
 
-/** Why an iceboxed workspace is frozen: it waits on `on`, and the merged-PR sweep thaws it when that merges (`src/block.ts`). */
-export type Blocked = {
-  on: Blocker;
+/** A PR that a workspace waits on, whoever opened it: `slug` is its `owner/name`. */
+export type PrBlocker = { slug: string; pr: number };
+
+export type Blocker = WorkspaceBlocker | PrBlocker;
+
+export const isPrBlocker = (b: Blocker): b is PrBlocker => !("ws" in b);
+
+type BlockedBase = {
   /** Set once the blocker was removed without merging (ISO time and why): nothing revives the workspace; `thaw` or a new `block` does. */
   gone?: { at: string; why: string };
+  /** A PR blocker's head that already had failed CI or a conflict when the block was set, so only a change wakes the workspace. */
+  seen?: { ci?: string; conflict?: string };
 };
 
-export const describeBlocker = (b: Blocker): string => `${b.ws}${b.branch ? ` (${b.repo ? `${b.repo}:` : ""}${b.branch}${b.pr ? ` #${b.pr}` : ""})` : ""}`;
+/** Waits on another workspace: the merged-PR sweep thaws it when that one merges (`src/block.ts`). */
+export type WorkspaceBlocked = BlockedBase & { on: WorkspaceBlocker };
+
+/**
+ * Waits on a PR: the watch thaws it when the PR merges, or its CI fails or it conflicts on a head `seen` does not hold
+ * (`src/block-pr.ts`). Stored as `onPr`, never `on`, because a build that predates PR blocks reads `on.ws` and would mark it gone.
+ */
+export type PrBlocked = BlockedBase & { onPr: PrBlocker };
+
+/** Why an iceboxed workspace is frozen. */
+export type Blocked = WorkspaceBlocked | PrBlocked;
+
+export const isPrBlocked = (b: Blocked): b is PrBlocked => "onPr" in b;
+
+/** What `b` waits on. */
+export const waitsOn = (b: Blocked): Blocker => (isPrBlocked(b) ? b.onPr : b.on);
+
+export const describeBlocker = (b: Blocker): string =>
+  isPrBlocker(b) ? `${b.slug}#${b.pr}` : `${b.ws}${b.branch ? ` (${b.repo ? `${b.repo}:` : ""}${b.branch}${b.pr ? ` #${b.pr}` : ""})` : ""}`;
 
 /** What a blocked workspace waits on, or that its blocker went without merging. */
-export const blockedLabel = (b: Blocked): string => (b.gone ? `blocker ${b.on.ws} removed, not merged` : `blocked on ${describeBlocker(b.on)}`);
+export const blockedLabel = (b: Blocked): string =>
+  b.gone ? `blocker ${isPrBlocked(b) ? `${describeBlocker(b.onPr)} closed` : `${b.on.ws} removed`}, not merged` : `blocked on ${describeBlocker(waitsOn(b))}`;
 
 /** What to show for an iceboxed workspace: its block, or its plain reason (frozen, paused). */
 export const iceboxLabel = (i: Iceboxed): string => (iceboxReason(i) === IceboxReason.Blocked && i.blocked ? blockedLabel(i.blocked) : iceboxReason(i));

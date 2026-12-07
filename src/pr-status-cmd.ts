@@ -1,5 +1,5 @@
-import { gatesRegex } from "./ci-wait";
-import { keyOf, readRerunCounts } from "./ci-wait-run";
+import { gatesRegex } from "./ci-checks";
+import { keyOf, readRerunCounts } from "./ci-rerun-run";
 import type { PrChecksTarget } from "./pr-checks";
 import { contextFor } from "./pr-context-run";
 import type { ContextReply } from "./pr-context-store";

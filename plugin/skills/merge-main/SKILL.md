@@ -102,10 +102,11 @@ Then confirm the PR is mergeable:
 overbridge pr context --fresh     # merge state and conflict facts for the pushed head, read live
 ```
 
-`BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: if the branch has a PR,
-do not wait on it by hand. Follow `ship-pr` step 10 (fix what the update broke, push, `overbridge ci wait`, repeat) and report any check
-that is not green; the guard allows `ci wait` only in a run the watch started or for a PR the watch will not take. If it refuses, the
-watch has this PR: say CI is left to the watch and stop.
+`BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: do not wait on it. Stop once
+everything is pushed and say CI is left to the watch, which brings the workspace back if the update broke the build
+(`ship-pr`'s `ci.md` says how to fix it then).
+When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing
+follows CI for you: say so, and give the user the PR's checks link instead.
 
 ## Rules
 

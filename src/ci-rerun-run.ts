@@ -1,11 +1,11 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type ChecksRead, ciWait, type CiWaitDeps, type CiWaitOptions, type CiWaitResult, exitCodeOf, gatesRegex, RERUN_BUDGET, runIds, tailOf } from "./ci-wait";
+import { type ChecksRead, RERUN_BUDGET, runIds } from "./ci-checks";
 import { checksReport, type CheckRow, parseServedView, type PrChecksTarget } from "./pr-checks";
 import { call, startServer } from "./server-net";
 import { isRecord, run, type RunResult } from "./util";
 
-/** The real clock, `gh`, server and rerun budget for `overbridge ci wait`. */
+/** The real `gh`, server and rerun budget for `ci rerun` and `ci logs`. */
 
 export type Runner = (cmd: string[], opts?: { cwd?: string }) => RunResult;
 
@@ -83,38 +83,6 @@ export async function readCheckRows(target: PrChecksTarget, gh: Runner = run): P
   }
 }
 
-export interface RealDepsOptions {
-  meta: string;
-  gh?: Runner;
-  sleep?: (ms: number) => Promise<void>;
-  now?: () => number;
-  note?: (text: string) => void;
-}
-
-/** The deps `ciWait` runs on for `target`. */
-export function realCiWaitDeps(target: PrChecksTarget, o: RealDepsOptions): CiWaitDeps {
-  const gh = o.gh ?? run;
-  const cwd = { cwd: target.dir };
-
-  return {
-    checks: () => readCheckRows(target, gh),
-    logTail: (row) => {
-      const ids = runIds(row.link);
-
-      if (!ids) return "";
-      const out = gh(["gh", "run", "view", ...(ids.job ? ["--job", ids.job] : [ids.run]), "--log-failed"], cwd);
-
-      return tailOf(out.stdout || out.stderr);
-    },
-    rerun: (row) => rerunRow(row, gh, target.dir),
-    spent: (name) => readRerunCounts(o.meta)[keyOf(target, name)] ?? 0,
-    spend: (name) => bumpRerunCount(o.meta, keyOf(target, name)),
-    sleep: o.sleep ?? ((ms) => Bun.sleep(ms)),
-    now: o.now ?? Date.now,
-    note: o.note ?? ((text) => console.error(`overbridge ci: ${text}`)),
-  };
-}
-
 /** Rerun the job `row` failed in; false when its link is no Actions run or `gh` refused. */
 export function rerunRow(row: CheckRow, gh: Runner, dir: string): boolean {
   const ids = runIds(row.link);
@@ -122,26 +90,7 @@ export function rerunRow(row: CheckRow, gh: Runner, dir: string): boolean {
   return ids !== undefined && gh(["gh", "run", "rerun", ...(ids.job ? ["--job", ids.job] : [ids.run, "--failed"])], { cwd: dir }).ok;
 }
 
-export interface CiWaitArgs {
-  target: PrChecksTarget;
-  /** `ci.gates` from the repo's config, unless `--gates` replaced it. */
-  gates: readonly string[];
-  intervalMs: number;
-  timeoutMs: number;
-  rerun: boolean;
-  meta: string;
-}
-
-/** Run the wait, print the result as JSON on stdout, and resolve the exit code. */
-export async function ciWaitMain(a: CiWaitArgs, out: (text: string) => void = (t) => void process.stdout.write(t), deps?: CiWaitDeps): Promise<number> {
-  const opts: CiWaitOptions = { gates: gatesRegex(a.gates), intervalMs: a.intervalMs, timeoutMs: a.timeoutMs, rerun: a.rerun };
-  const result: CiWaitResult = await ciWait(opts, deps ?? realCiWaitDeps(a.target, { meta: a.meta }));
-  out(`${JSON.stringify(result)}\n`);
-
-  return exitCodeOf(result);
-}
-
-/** How long `ci rerun` waits for GitHub to show the new attempt, so a `ci wait` right after it does not read the old failure as final. */
+/** How long `ci rerun` waits for GitHub to show the new attempt, so a checks read right after it does not see the old failure as final. */
 export interface Settle {
   tries: number;
   ms: number;
@@ -161,7 +110,7 @@ async function settleRerun(target: PrChecksTarget, check: string, oldLink: strin
   }
 }
 
-/** `ci rerun`: rerun `check`'s failed job once, within the same budget `ci wait` uses. Resolves the exit code. */
+/** `ci rerun`: rerun `check`'s failed job once, within `RERUN_BUDGET` per check and commit. Resolves the exit code. */
 export async function ciRerunMain(target: PrChecksTarget, check: string, meta: string, out: (t: string) => void, gh: Runner = run, settle: Settle = SETTLE): Promise<number> {
   const read = await readCheckRows(target, gh);
 

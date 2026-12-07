@@ -184,24 +184,38 @@ export function manualTriggers(row: Partial<WatchRow>): Trigger[] {
 
 /**
  * The task the agent gets. Review feedback goes to `/resolve-feedback`, which also merges the default branch and gets CI
- * green; a conflict alone to `/merge-main`; failed CI alone to a plain request. Each says why, so the agent knows what woke it.
- * A `digest` (`watch-digest.ts`, from the cached PR context bundle) follows, so the agent starts with the facts.
+ * green; a conflict alone to `/merge-main`; failed CI alone to a plain request. Each says why, so the agent knows what woke it,
+ * names the stack layer to move to when `layer` is given, and ends at the push.
+ * A `digest` (`watch-digest.ts`, from the cached PR context bundle) follows the task, so the agent starts with the facts.
  */
-export function promptFor(triggers: readonly Trigger[], url: string, digest?: string): string {
+export function promptFor(triggers: readonly Trigger[], url: string, digest?: string, layer?: TaskLayer): string {
   const why = `${WATCH_MARKER} ${triggers.map((t) => t.why).join(", ")} on ${url}`;
   const kinds = new Set(triggers.map((t) => t.kind));
   const facts = digest ? ` ${digest}` : "";
 
+  const move = layer ? ` ${layerNote(layer)}` : "";
+
   if (kinds.has(TriggerKind.Feedback)) {
-    return `/resolve-feedback ${url} (${why})${facts}`;
+    return `/resolve-feedback ${url} (${why}).${move}${facts} ${PUSH_AND_STOP}`;
   }
 
   if (kinds.has(TriggerKind.Conflict)) {
-    return `/merge-main (${why}). Then push, and fix CI if it fails.${facts}`;
+    return `/merge-main (${why}).${move}${facts} ${PUSH_AND_STOP}`;
   }
 
-  return `${why}. Read the failing checks with \`overbridge pr-checks\` (the \`pr_checks\` tool), fix them, and push.${facts}`;
+  return `${why}.${move} Read the failing checks once with \`overbridge pr-checks\` (the \`pr_checks\` tool) and fix them.${facts} ${PUSH_AND_STOP}`;
 }
+
+/** How every watch task ends: the watch brings the workspace back if CI fails again, so nobody waits on it. */
+export const PUSH_AND_STOP = "Then push and stop.";
+
+/** A stack layer the task is about, when the workspace's HEAD sits on another layer. */
+export interface TaskLayer {
+  repo: string;
+  branch: string;
+}
+
+const layerNote = (l: TaskLayer): string => `\`${l.branch}\` is a layer of your stack: move to it with \`gh stack up\` or \`gh stack down\`, record it with the \`pr_record\` tool for ${l.repo}, then start.`;
 
 /** What the triggers ask about, for the digest. */
 export const wantsOf = (triggers: readonly Trigger[]): DigestWants => ({
@@ -235,16 +249,18 @@ export interface EnrollFacts {
 /** A workspace is watched once its agent has stopped, everything is pushed and its PR is open. */
 export const shouldWatch = (f: EnrollFacts): boolean => f.state === "done" && f.prOpen && f.clean();
 
-/** The one claimed repo of `w` with its PR, or undefined when it holds none or several. */
-export function watchedClaim(w: WorkspaceState): { repo: string; branch: string; pr: number } | undefined {
+/** Every claimed repo of `w` with its PR; none for a review environment or the admin workspace. */
+export function watchedClaims(w: WorkspaceState): { repo: string; branch: string; pr: number }[] {
   // a review environment holds someone else's PR for the user to decide on: nothing may be sent to it or close it
-  if (w.review || w.admin) return undefined;
+  if (w.review || w.admin) {
+    return [];
+  }
 
-  const claims = Object.entries(w.repos).flatMap(([repo, c]) => (c.branch && c.pr !== undefined ? [{ repo, branch: c.branch, pr: c.pr }] : []));
-  const branches = Object.values(w.repos).filter((c) => c.branch).length;
-
-  return claims.length === 1 && branches === 1 ? claims[0] : undefined;
+  return Object.entries(w.repos).flatMap(([repo, c]) => (c.branch && c.pr !== undefined ? [{ repo, branch: c.branch, pr: c.pr }] : []));
 }
+
+/** The branches of the gh stack `branch` sits in, or none when it is in no stack. */
+export type LayersOf = (repo: string, branch: string) => readonly string[];
 
 /**
  * The entry `enroll` writes: a new one, or `old` with its notice moved up to `readFromIso`, when the agent's last turn
@@ -262,14 +278,18 @@ export function enrollEntry(old: WatchEntry | undefined, fresh: Omit<WatchEntry,
   return { ...kept, ...fresh, since: old?.since ?? nowIso, noticedAt, turnStartedAt };
 }
 
-/** Whether `entry`'s workspace still holds the watched branch. */
-export const holdsWatchedBranch = (state: Pick<State, "workspaces">, entry: WatchEntry): boolean => state.workspaces[entry.ws]?.repos[entry.repo]?.branch === entry.branch;
+/** Whether `entry`'s workspace still holds the watched branch: claims it, or claims another layer of its stack. */
+export function holdsWatchedBranch(state: Pick<State, "workspaces">, entry: WatchEntry, layers?: LayersOf): boolean {
+  const claimed = state.workspaces[entry.ws]?.repos[entry.repo]?.branch;
+
+  return claimed !== undefined && (claimed === entry.branch || (layers?.(entry.repo, claimed).includes(entry.branch) ?? false));
+}
 
 /** The workspaces the sidebar lists under Watching: each one a watch entry names that still holds that entry's branch. */
-export const watchedWorkspaces = (state: Pick<State, "watching" | "workspaces">): Set<string> =>
+export const watchedWorkspaces = (state: Pick<State, "watching" | "workspaces">, layers?: LayersOf): Set<string> =>
   new Set(
     Object.values(state.watching ?? {})
-      .filter((e) => !isPaused(e) && holdsWatchedBranch(state, e))
+      .filter((e) => !isPaused(e) && holdsWatchedBranch(state, e, layers))
       .map((e) => e.ws),
   );
 

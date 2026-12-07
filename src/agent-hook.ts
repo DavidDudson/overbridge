@@ -482,10 +482,10 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
     }
 
     try {
-      // whether the watch started this turn: the guard lets only such a run wait on CI
+      // whether the watch started this turn, for the @prs panel's workspace column
       if (event === "UserPromptSubmit" && workspace) recordWatchTurn(meta, ws, input.prompt);
     } catch {
-      // best effort: without it the guard denies `ci wait`
+      // best effort: without it the panel reads the turn as the user's
     }
 
     try {

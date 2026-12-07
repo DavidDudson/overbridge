@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { bumpRerunCount, ciRerunMain, readCheckRows, readRerunCounts, rerunRow, type Runner } from "../src/ci-wait-run";
+import { bumpRerunCount, ciRerunMain, readCheckRows, readRerunCounts, rerunRow, type Runner } from "../src/ci-rerun-run";
 import { CheckBucket, type CheckRow } from "../src/pr-checks";
 
 const JOB = "https://github.com/o/r/actions/runs/11/job/22";

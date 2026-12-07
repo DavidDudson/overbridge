@@ -1,6 +1,6 @@
 ---
 name: loop-item
-description: Run a work item (GitHub issue or Jira ticket) end to end. The one entry point for an item: reads it, runs the scope check, claims the branch, enters plan mode and stops for the user to approve the plan and its scope, then implements, self-reviews and, unless told `--no-pr` (or `loop.pr: false`), opens the PR and gets it to a green build or hands it to overbridge's watch. Stops for the user at the scope gate (SPLIT or CLARIFY) and at plan approval, and again only if the work outgrows its scope or a review finding cannot be fixed. Use when the user says "start 123", "work on ENG-123", "loop 123", "run ENG-123 end to end", "take this issue through to a PR", "do the full process on this item", or passes an item id and wants to begin.
+description: Run a work item (GitHub issue or Jira ticket) end to end. The one entry point for an item: reads it, runs the scope check, claims the branch, enters plan mode and stops for the user to approve the plan and its scope, then implements, self-reviews and, unless told `--no-pr` (or `loop.pr: false`), opens the PR and hands it to overbridge's watch. Stops for the user at the scope gate (SPLIT or CLARIFY) and at plan approval, and again only if the work outgrows its scope or a review finding cannot be fixed. Use when the user says "start 123", "work on ENG-123", "loop 123", "run ENG-123 end to end", "take this issue through to a PR", "do the full process on this item", or passes an item id and wants to begin.
 requires: gh-stack
 ---
 
@@ -11,14 +11,14 @@ requires: gh-stack
 > Prerequisite: the `gh-stack` skill. Run `overbridge prereqs` first; if it fails, stop and tell the user to install it.
 
 ```
-orient → read the item → scope gate → claim branch → PLAN MODE (approval) → implement → commit → self-review → ship-pr → green build (or the watch)
+orient → read the item → scope gate → claim branch → PLAN MODE (approval) → implement → commit → self-review → ship-pr → the watch
 ```
 
 Two modes, set per run:
 
 | mode | after self-review |
 | --- | --- |
-| **full** (default) | `ship-pr`: open the PR, then a green build or the watch |
+| **full** (default) | `ship-pr`: open the PR, then leave it to the watch |
 | **stop before PR** (`--no-pr`, or `loop.pr: false` in `overbridge.yml` / the root `config.yml`) | stop with the reviewed work committed on the claimed branch; push nothing and open no PR |
 
 Both modes stop for the user at the scope gate (`SPLIT`/`CLARIFY`) and at plan approval, and again only if the work outgrows its scope (step 6) or a review finding cannot be fixed (step 7). Approving the
@@ -197,21 +197,19 @@ Set no further phase, and go to the report. End the turn there: the branch is co
 Run `ship-pr`. It opens the PR without asking on a repo you own, and asks first on anyone else's. Put `Closes <id>` in the PR body when
 this PR finishes the item, and `Refs <id>` when it does not. Run the humanizer pass over the PR body.
 
-## 9. Green build
+## 9. Leave CI to the watch
 
-When `ship-pr` handed a single PR to overbridge's watch (its steps 10-11), skip this step: the turn ends with the PR open, and the
-watch brings the workspace back when CI fails, a conflict appears or a review bot comments. Otherwise (a stack, a split, or a run the watch started) `ship-pr` step 10 does this; keep going until it ends. Wait only with `overbridge ci wait` (never `gh pr checks --watch`, which hangs on an approval gate, nor a `for`/`while`/`sleep` loop over `gh`). If the guard refuses `ci wait`, the watch has this PR: stop and leave CI to it. Where it ran, read every failure's log with `overbridge ci logs <repo> --pr <n>`, fix what this branch caused, push, and watch
-again. Rerun a flaky job (a 5xx while downloading a tool in a setup step is one) at most twice. Stop
-and report when a failure is not from this branch or the rerun budget is spent, naming each check
-that is not green. Every push after this (a review fix, a merge of main) starts the watch again. Do
-not loop on human review comments: that is `resolve-feedback`, run on its own when the reviews land.
+`ship-pr` hands every PR to overbridge's watch (its steps 10-11), a stack's layers and a split's PRs included, so the turn ends
+with the PRs open and everything pushed. Do not wait on CI: the watch brings the workspace back when CI fails, a conflict appears
+or a review bot comments, and `ship-pr`'s `ci.md` says how to fix a failed build then. Do not loop on human review comments: that
+is `resolve-feedback`, run on its own when the reviews land.
 
 ## Report
 
 A run that ends with no PR (a `SPLIT` whose slices were filed for other workspaces, an item that was already done or a duplicate, a block you cannot clear) ends with `overbridge cleanup mark --reason "<why>" [--items <filed ids>]` once nothing is uncommitted or unpushed, so the orchestrator can remove the workspace.
 
 Stop-before-PR mode: item id, branch, the commits left on it, and what the review left for the user; say that no PR was opened.
-Full mode, one line: item id, branch, PR URL, build status ("left to the watch" when step 9 was skipped), and what the review left for the user. When the loop
+Full mode, one line: item id, branch, PR URL, build status ("left to the watch"), and what the review left for the user. When the loop
 spun off follow-up items, name them and say where each should run, per the table in the `workspace` skill's `items.md` (`../workspace/items.md` from this skill's folder).
 
 ## Rules

@@ -1,6 +1,6 @@
 ---
 name: resolve-feedback
-description: Action PR review feedback. Fetches review comments, applies the clear fixes, asks about the ambiguous ones, replies to and resolves threads only for automated reviewers (Copilot, CodeRabbit and other bots) and never for humans, syncs with the default branch, checks CI is green and prints a summary table. Use when the user says "resolve feedback", "address review comments", "check PR comments", "handle the Copilot review", "handle the CodeRabbit review", or passes a PR with reviews on it.
+description: Action PR review feedback. Fetches review comments, applies the clear fixes, asks about the ambiguous ones, replies to and resolves threads only for automated reviewers (Copilot, CodeRabbit and other bots) and never for humans, syncs with the default branch, pushes and stops (the watch follows CI) and prints a summary table. Use when the user says "resolve feedback", "address review comments", "check PR comments", "handle the Copilot review", "handle the CodeRabbit review", or passes a PR with reviews on it.
 requires: gh-stack
 ---
 
@@ -106,7 +106,7 @@ Run each through the check queue: `overbridge check <repo> -- <command>`. Exit 1
 
 An unset command means the repo has none. Run the smallest scope that covers the change.
 
-Do not block on the Ask items. Apply the Fix items, push and watch CI (step 4), then list each Ask item in the summary with your analysis and recommendation. Apply one later if the user answers.
+Do not block on the Ask items. Apply the Fix items, push, and stop (step 4), then list each Ask item in the summary with your analysis and recommendation. Apply one later if the user answers.
 
 For each bot comment actually fixed (Fix items, and Ask items once the user has approved them), reply and resolve:
 
@@ -119,39 +119,30 @@ Both take the thread's node id (`threadId` above), not the comment id. They refu
 workspace does not claim; the refusal is the answer, so do not retry through `gh api`. Do neither for Dismiss items, declined Ask items or any
 human thread. A bot thread you fixed gets the same reply and resolution whichever bot opened it.
 
-## 4. Sync again and check CI
+## 4. Sync again, push, and stop
 
 Re-fetch and read `overbridge pr context` again (your push dropped the held bundle, and `pr reply|resolve` re-read it, so this read is current), since the
 default branch may have moved. If the branch is behind or conflicting, use `merge-main` (merge or rebase). On a `gh stack`, use `gh stack sync`, then `gh stack
 push`: a plain rebase of one mid-stack branch orphans the layers above it.
 
-Push, then read CI from GitHub rather than running the build locally. Do not use `gh pr checks
---watch` (a check waiting on a human approval stays pending forever) nor a `for`/`while`/`sleep` loop over `gh`.
-
-**Wait only when allowed.** The guard refuses `overbridge ci wait` in a workspace the watch can take. Try `ci wait` as below: it works when this run was started by the watch (its task says `overbridge watch:`) or the watch will not take the PR (a stack, several claimed branches, a PR you did not open). If the guard refuses it, push, read the checks once with `overbridge pr-checks <repo> --pr <n>` (a failure's log tail is in `overbridge pr context`; more lines: `overbridge ci logs <repo> --pr <n>`), say CI is left to the watch and end the turn.
-
-```sh
-overbridge ci wait <repo> --pr <n>
-```
-
-It blocks until every non-gate check has finished (gates are the checks in `ci.gates` that wait on a person), reruns a
-failure whose log looks like infrastructure up to twice per check, and prints `{green, failed:[{name,class,logTail,link}], gates}`;
-exit 0 is green. `<repo>` is the name `overbridge status` shows. `ship-pr` step 10 (`ci.md`) lists what to do with each
-failure `class`. A pending gate does not block: tell the user it is waiting on them. Fix what this branch caused, commit,
-push, and wait again. Report failures from elsewhere (a broken default branch, a job still failing after its reruns)
-instead of chasing them. Never call the build green without `green: true`.
+Push, then stop: do not wait on CI. The guard refuses `gh pr checks --watch`, `gh run watch`, and a `for`/`while`/`sleep` loop
+over `gh`. When you need the checks (CI was red before this run, or the watch woke you for it), read them once with
+`overbridge pr-checks <repo> --pr <n>` (a failure's log tail is in `overbridge pr context`; more lines: `overbridge ci logs <repo> --pr <n>`)
+and fix what this branch caused, as `ship-pr`'s `ci.md` says. A pending gate (a check in `ci.gates` that waits on a person) is not a
+failure: tell the user it is waiting on them. Report failures from elsewhere (a broken default branch, a job still failing after its
+reruns) instead of chasing them. Say CI is left to the watch: it brings the workspace back when CI fails.
+When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing
+follows CI for you: say so, and give the user the PR's checks link instead.
 
 ### Go round again
 
-Pushing fixes can raise new bot comments, so after a push check whether another round is due:
+Pushing fixes can raise new bot comments:
 
 - **CodeRabbit.** Never re-request a review (ship-pr's first-review rule is the only ask) or post `@coderabbitai review` after a push: incremental review covers it, and a
   re-request adds nothing. A rate-limit reply (`rate limited by coderabbit.ai`, which says when it is back) is quota,
   not a failure: report it and carry on.
-- **Wait for it.** Poll the reviews and the `CodeRabbit` check (see `ship-pr`'s *Request Copilot and CodeRabbit* step) until a review newer than
-  the push lands, as for Copilot, or give up after a reasonable wait: it may not re-review.
-- **Repeat steps 1 to 3** (`overbridge pr context --fresh`, since you are waiting on a review newer than the bundle) on the threads it opens, until no bot thread is left unresolved and no review is in
-  flight. At most three rounds, then say what is left in the summary.
+- **Do not wait for it.** The watch brings the workspace back with `/resolve-feedback` when a bot reviews again or opens new
+  threads, so end the turn after the push and say in the summary which reviews may still come.
 
 ## 5. Summary
 

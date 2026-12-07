@@ -1,4 +1,4 @@
-import { classify, FailClass, RERUN_BUDGET } from "./ci-wait";
+import { classify, FailClass, RERUN_BUDGET } from "./ci-checks";
 import { CheckBucket } from "./pr-checks";
 import type { ContextThread, PrContext } from "./pr-context";
 

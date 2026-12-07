@@ -212,6 +212,13 @@ function personaRefProblems(input: LintInput, file: string, text: string, folder
   });
 }
 
+/** Commands no skill may tell an agent to run: nothing waits on CI, since the watch brings the workspace back. */
+const RETIRED_COMMANDS: readonly { re: RegExp; why: string }[] = [{ re: /\bci wait\b/g, why: "`ci wait` does not exist: end the flow at the push and leave CI to the watch" }];
+
+function retiredProblems(file: string, text: string): Problem[] {
+  return RETIRED_COMMANDS.flatMap(({ re, why }) => [...text.matchAll(re)].map((m) => ({ file, line: lineOf(text, m.index), message: why })));
+}
+
 /** Every problem in `input`, ordered by file and line. */
 export function lintSkills(input: LintInput): Problem[] {
   const panelFile = [...input.files.keys()].find((p) => p.endsWith("skills/mob-review/panel.md"));
@@ -220,7 +227,7 @@ export function lintSkills(input: LintInput): Problem[] {
   const out: Problem[] = [];
 
   for (const [file, text] of input.files) {
-    out.push(...linkProblems(input, file, text), ...stepProblems(input, steps, file, text), ...personaProblems(input, file, text, panel, panelFile));
+    out.push(...linkProblems(input, file, text), ...stepProblems(input, steps, file, text), ...personaProblems(input, file, text, panel, panelFile), ...retiredProblems(file, text));
   }
 
   if (panel && panelFile) {

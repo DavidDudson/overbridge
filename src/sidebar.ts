@@ -39,6 +39,7 @@ import { childError, type Finished, type Spawner, spawnAsync } from "./child";
 import { claimSweep, createSweepTrigger, startSweep } from "./sweep-trigger";
 import { createFinisher, Finish } from "./finish";
 import { isResting, watchedWorkspaces } from "./watch";
+import { stackBranches } from "./stack";
 import { WATCH_STARTUP_MS, WATCH_TICK_MS, watchTurn } from "./watch-trigger";
 import { readPriorityReportCached } from "./cpu-priority";
 import { readAsleepCached } from "./pressure-state";
@@ -434,7 +435,7 @@ export const checksOf = (queue: QueueView | undefined, ws: string): Entry["check
 /** A watch entry in a state file of any shape: the sidebar never lets one bad entry cost the list. */
 const watchedOf = (state: State): Set<string> => {
   try {
-    return watchedWorkspaces({ watching: isRecord(state.watching) ? state.watching : {}, workspaces: state.workspaces });
+    return watchedWorkspaces({ watching: isRecord(state.watching) ? state.watching : {}, workspaces: state.workspaces }, stackBranches);
   } catch {
     return new Set();
   }

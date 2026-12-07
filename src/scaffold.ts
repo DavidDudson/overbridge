@@ -435,9 +435,9 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   from the server's shared cache and print how old each answer is; add \`--fresh\` before you act on one (right after a push, before a
   merge, when resolving review threads). Merged PRs and closed issues never change, so they are not re-read. The guard sends a loop of
   per-item \`gh\` reads back with the exact command, and answers a second one within two minutes once. Writes stay \`gh\`.
-- Never wait on CI: no \`overbridge ci wait\`, \`gh pr checks --watch\`, \`gh run watch\` or poll loop. The guard refuses them. Push, then
-  stop and let the watch take the PR. Only a task the watch typed (\`overbridge watch:\` in it, such as \`/resolve-feedback\`), or a PR
-  the watch will not take (a stack, several claimed branches, a PR you did not open), may wait with \`overbridge ci wait\`.
+- Never wait on CI: no \`gh pr checks --watch\`, \`gh run watch\` or poll loop. The guard refuses them. Push, then stop: the watch takes
+  every PR this workspace owns (each layer of a stack, each claimed branch) and brings it back when CI fails, a conflict appears or a
+  review bot comments. Read the checks once with the \`pr_checks\` tool when you need them.
 ${devShells}
 ## GitHub repos
 

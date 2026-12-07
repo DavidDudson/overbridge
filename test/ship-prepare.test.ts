@@ -29,7 +29,6 @@ function deps(over: { git?: Record<string, string>; gh?: Record<string, RunResul
     reviewShipPr: true,
     zeroComments: false,
     watch: true,
-    singleClaim: true,
     viewer: () => "me",
     ...over.d,
   };
@@ -38,15 +37,14 @@ function deps(over: { git?: Record<string, string>; gh?: Record<string, RunResul
 describe("prepareShip watch", () => {
   const prOf = (login: string) => ok(JSON.stringify({ number: 5, url: "u", isDraft: true, baseRefName: "main", author: { login } }));
 
-  test("watch is on for one claimed branch with no PR yet or your own PR", () => {
+  test("watch is on for a PR not opened yet or your own, a stack layer included", () => {
     expect(prepareShip(deps()).watch).toBe(true);
     expect(prepareShip(deps({ gh: { "pr view": prOf("me") } })).watch).toBe(true);
+    expect(prepareShip(deps({ d: { stackOf: () => ["feat/11-base", "feat/12-x"] } })).watch).toBe(true);
   });
 
-  test("someone else's PR, a stack, several claims or watch.enabled off keep the skill waiting on CI", () => {
+  test("someone else's PR or watch.enabled off leave the PR unwatched", () => {
     expect(prepareShip(deps({ gh: { "pr view": prOf("alice") } })).watch).toBe(false);
-    expect(prepareShip(deps({ d: { stackOf: () => ["feat/11-base", "feat/12-x"] } })).watch).toBe(false);
-    expect(prepareShip(deps({ d: { singleClaim: false } })).watch).toBe(false);
     expect(prepareShip(deps({ d: { watch: false } })).watch).toBe(false);
   });
 });

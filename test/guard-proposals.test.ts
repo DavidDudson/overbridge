@@ -8,7 +8,7 @@ import { guardCommand, type GuardDeps, realPatchDeps } from "../src/proposal-cmd
 import { createProposal, isGuardSubcommand, listProposals, OPEN_LIMIT, patchProblem, plainText, ProposalStatus, readProposal, writeProposal } from "../src/proposal";
 import { createReaper } from "../src/auto-remove";
 import { targets } from "../src/cleanup-gather";
-import { watchedClaim } from "../src/watch";
+import { watchedClaims } from "../src/watch";
 import type { State, WorkspaceState } from "../src/state";
 
 let base: string;
@@ -301,8 +301,8 @@ describe("admin workspace", () => {
 
   test("it is not watched, reaped or listed for cleanup", () => {
     expect(isAdmin(ws({ admin: { since: "x" } }))).toBe(true);
-    expect(watchedClaim(ws())).toBeDefined();
-    expect(watchedClaim(ws({ admin: { since: "x" } }))).toBeUndefined();
+    expect(watchedClaims(ws())).not.toEqual([]);
+    expect(watchedClaims(ws({ admin: { since: "x" } }))).toEqual([]);
 
     const state: State = { version: 1, workspaces: { a: ws({ admin: { since: "x" } }), b: ws() } };
     expect(targets(state).map((t) => t.ws)).toEqual(["b"]);

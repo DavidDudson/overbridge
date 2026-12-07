@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { BlockVerdict, blockerOf, blockRefusal, blockVerdict, blockCallerRefusal, mergedPrompt, resolveBlocked, type ResolveDeps } from "../src/block";
 import { CleanupCause, CleanupOutcome, type CleanupRecord } from "../src/cleanup-log";
 import { frozenRows } from "../src/frozen";
-import { type Blocked, blockedLabel, IceboxReason, iceboxLabel, iceboxReason, type State, type WorkspaceState } from "../src/state";
+import { type Blocked, blockedLabel, IceboxReason, type WorkspaceBlocked, iceboxLabel, iceboxReason, type State, type WorkspaceState } from "../src/state";
 
 const SINCE = "2026-01-01T00:00:00.000Z";
 const T0 = Date.parse(SINCE);
-const blocked: Blocked = { on: { ws: "api", repo: "app", branch: "feat/api", pr: 7 } };
+const blocked: WorkspaceBlocked = { on: { ws: "api", repo: "app", branch: "feat/api", pr: 7 } };
 
 const ws = (extra: Partial<WorkspaceState> = {}): WorkspaceState => ({ created: SINCE, repos: { app: { branch: "feat/x" } }, ...extra });
 const frozen = (b?: Blocked): WorkspaceState => ws({ iceboxed: { since: SINCE, blocked: b } });
@@ -103,6 +103,14 @@ describe("resolveBlocked", () => {
 
     return { result: resolveBlocked(deps), thawed, gone };
   }
+
+  test("leaves a PR block to the watch", () => {
+    const { result, thawed, gone } = run(stateOf({ waits: frozen({ onPr: { slug: "other/lib", pr: 40 } }) }));
+
+    expect(result).toEqual({});
+    expect(thawed).toEqual([]);
+    expect(gone).toEqual([]);
+  });
 
   test("thaws the blocked workspace with a merged note once the blocker merged", () => {
     const { result, thawed, gone } = run(stateOf({ api: ws(), waits: frozen(blocked) }), ["api"]);

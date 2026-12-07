@@ -13,7 +13,8 @@ import {
   promptFor,
   TriggerKind,
   triggersFor,
-  watchedClaim,
+  watchedClaims,
+  PUSH_AND_STOP,
   watchedWorkspaces,
   watchKey,
   manualTriggers,
@@ -115,6 +116,26 @@ describe("triggers", () => {
     expect(promptFor([conflict, ci], url)).toStartWith("/merge-main (overbridge watch: merge conflict, CI failed");
     expect(promptFor([ci], url)).toContain("overbridge pr-checks");
   });
+
+  test("every task ends at the push, after the digest", () => {
+    const url = "https://github.com/acme/app/pull/7";
+    const kinds = [TriggerKind.Feedback, TriggerKind.Conflict, TriggerKind.Ci].map((kind) => [{ kind, key: "h", why: kind }]);
+
+    expect(PUSH_AND_STOP).toBe("Then push and stop.");
+
+    for (const triggers of kinds) {
+      expect(promptFor(triggers, url)).toEndWith(" Then push and stop.");
+      expect(promptFor(triggers, url, "Facts: x.")).toEndWith("Facts: x. Then push and stop.");
+    }
+  });
+
+  test("a task for another stack layer says to move to it first", () => {
+    const prompt = promptFor([{ kind: TriggerKind.Ci, key: "h", why: "CI failed" }], "u", undefined, { repo: "app", branch: "feat/3-top" });
+
+    expect(prompt).toContain("`feat/3-top` is a layer of your stack");
+    expect(prompt).toContain("`gh stack up`");
+    expect(prompt).toEndWith("Then push and stop.");
+  });
 });
 
 describe("rules", () => {
@@ -126,11 +147,14 @@ describe("rules", () => {
     expect(idleExpired("done", undefined, T0_MS, 10)).toBe(false);
   });
 
-  test("only a single claimed branch with a PR is watched", () => {
+  test("every claimed branch with a PR is watched", () => {
     const entry = entryFor();
-    expect(watchedClaim(workspaceFor(entry))).toEqual({ repo: "app", branch: "feat/1-x", pr: 7 });
-    expect(watchedClaim({ created: T0, repos: { app: { branch: "b" } } })).toBeUndefined();
-    expect(watchedClaim({ created: T0, repos: { app: { branch: "b", pr: 1 }, lib: { branch: "c", pr: 2 } } })).toBeUndefined();
+    expect(watchedClaims(workspaceFor(entry))).toEqual([{ repo: "app", branch: "feat/1-x", pr: 7 }]);
+    expect(watchedClaims({ created: T0, repos: { app: { branch: "b" } } })).toEqual([]);
+    expect(watchedClaims({ created: T0, repos: { app: { branch: "b", pr: 1 }, lib: { branch: "c", pr: 2 } } })).toEqual([
+      { repo: "app", branch: "b", pr: 1 },
+      { repo: "lib", branch: "c", pr: 2 },
+    ]);
   });
 
   test("enrolling again keeps the first watch time and never moves the notice back", () => {
@@ -189,7 +213,7 @@ describe("rules", () => {
 });
 
 /** A fake world for one tick: the state lives in memory and every action is recorded. */
-function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacked?: boolean; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; hasAgentPane?: (ws: string) => boolean }) {
+function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacks?: Record<string, string[]>; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; hasAgentPane?: (ws: string) => boolean }) {
   let state = structuredClone(opts.state);
   const removed: string[] = [];
   const delivered: { ws: string; prompt: string }[] = [];
@@ -203,7 +227,7 @@ function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: bool
     cache: () => ({ prsOpen: opts.prsOpen ?? true }),
     slug: (repo) => `acme/${repo}`,
     repoOf: (slug) => (opts.registered === false ? undefined : slug.split("/")[1]),
-    stacked: () => opts.stacked ?? false,
+    layers: (_repo, branch) => Object.values(opts.stacks ?? {}).find((layers) => layers.includes(branch)) ?? [],
     hasAgentPane: opts.hasAgentPane ?? (() => true),
     focused: () => opts.focused,
     remove: (ws) => {
@@ -238,9 +262,10 @@ describe("watchTick", () => {
   const key = watchKey(entry.slug, entry.pr);
 
   test("a workspace whose agent stopped with its PR open and nothing unsaved is watched from the start of its last turn", () => {
-    const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, agents: { ws1: { state: "done", atMs: T0_MS + 90 * 60_000, turnStartMs: T0_MS + 60 * 60_000 } } });
+    const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, rows: [rowFor(entry)], agents: { ws1: { state: "done", atMs: T0_MS + 90 * 60_000, turnStartMs: T0_MS + 60 * 60_000 } } });
     expect(watchTick(w.deps).enrolled).toEqual([key]);
     expect(w.state().watching?.[key]).toMatchObject({ ws: "ws1", branch: "feat/1-x", noticedAt: T1 });
+    expect(w.state().watching?.[key]?.listed).toBeUndefined();
     expect(watchTick(w.deps).enrolled).toEqual([]);
   });
 
@@ -250,13 +275,75 @@ describe("watchTick", () => {
     expect(w.state().watchSince).toBe(T0_MS + 60 * 60_000);
   });
 
-  test("a stack layer, or a PR the user stopped watching, is not watched; the resolved agent kind is kept", () => {
-    const base = { state: { version: 1 as const, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, agents: { ws1: { state: "done" as const, atMs: T0_MS } } };
-    expect(watchTick(world({ ...base, stacked: true }).deps).enrolled).toEqual([]);
+  test("a PR the user stopped watching is not watched; the resolved agent kind is kept", () => {
+    const base = { state: { version: 1 as const, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, rows: [rowFor(entry)], agents: { ws1: { state: "done" as const, atMs: T0_MS } } };
     expect(watchTick(world({ ...base, state: { ...base.state, unwatched: [key] } }).deps).enrolled).toEqual([]);
     const w = world(base);
     watchTick(w.deps);
     expect(w.state().watching?.[key]?.agent).toBe("claude");
+  });
+
+  test("a three-layer stack in one workspace is woken for whichever layer's CI fails, told to move to it", () => {
+    const layers = ["feat/1-base", "feat/2-mid", "feat/3-top"];
+    const mid = entryFor({ branch: "feat/2-mid", pr: 12 });
+    const rows = layers.map((branch, i) => rowFor(entryFor({ branch, pr: 11 + i }), { branch, ci: i === 2 ? "failure" : "success", head: `h${i}` }));
+    const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(mid) } }, rows, stacks: { app: layers }, agents: { ws1: { state: "done", atMs: T0_MS } } });
+
+    const report = watchTick(w.deps);
+
+    expect(report.enrolled.toSorted()).toEqual([11, 12, 13].map((pr) => watchKey("acme/app", pr)));
+    expect(Object.values(w.state().watching ?? {}).map((e) => [e.ws, e.branch])).toEqual(layers.map((b) => ["ws1", b]));
+    expect(w.delivered).toEqual([{ ws: "ws1", prompt: expect.stringContaining("`feat/3-top` is a layer of your stack") }]);
+    expect(w.delivered[0]?.prompt).toContain("/pull/13");
+
+    // the other layers stay watched while HEAD sits on the middle one
+    const second = watchTick(w.deps);
+    expect(Object.keys(w.state().watching ?? {})).toHaveLength(3);
+    expect(second.dropped).toEqual([]);
+  });
+
+  test("a workspace with two claimed branches has both PRs watched, and either one's failure wakes it", () => {
+    const app = entryFor();
+    const lib = entryFor({ repo: "lib", slug: "acme/lib", branch: "feat/1-y", pr: 8 });
+    const ws1: WorkspaceState = { created: T0, repos: { app: { branch: app.branch, pr: app.pr }, lib: { branch: lib.branch, pr: lib.pr } } };
+    const w = world({ state: { version: 1, workspaces: { ws1 }, watchSince: T0_MS }, rows: [rowFor(app), rowFor(lib, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS } } });
+
+    expect(watchTick(w.deps).enrolled.toSorted()).toEqual([watchKey("acme/app", 7), watchKey("acme/lib", 8)]);
+    expect(w.state().watching?.[watchKey("acme/lib", 8)]?.listed).toBeUndefined();
+    expect(w.delivered).toEqual([{ ws: "ws1", prompt: expect.stringContaining("acme/lib/pull/8") }]);
+  });
+
+  test("two failing PRs of one workspace send one task per tick; the other fires on the next", () => {
+    const app = entryFor();
+    const lib = entryFor({ repo: "lib", slug: "acme/lib", branch: "feat/1-y", pr: 8 });
+    const ws1: WorkspaceState = { created: T0, repos: { app: { branch: app.branch, pr: app.pr }, lib: { branch: lib.branch, pr: lib.pr } } };
+    const state: State = { version: 1, workspaces: { ws1 }, watching: { [watchKey("acme/app", 7)]: app, [watchKey("acme/lib", 8)]: lib } };
+    const w = world({ state, rows: [rowFor(app, { ci: "failure" }), rowFor(lib, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
+
+    watchTick(w.deps);
+    expect(w.delivered).toHaveLength(1);
+
+    watchTick(w.deps);
+    expect(w.delivered.map((d) => /pull\/(\d+)/.exec(d.prompt)?.[1]).toSorted()).toEqual(["7", "8"]);
+  });
+
+  test("an idle workspace with several watched PRs is removed once, and kept while any of them is paused", () => {
+    const app = entryFor();
+    const lib = entryFor({ repo: "lib", slug: "acme/lib", branch: "feat/1-y", pr: 8 });
+    const ws1: WorkspaceState = { created: T0, repos: { app: { branch: app.branch, pr: app.pr }, lib: { branch: lib.branch, pr: lib.pr } } };
+    const idle = { ws1: { state: "done" as const, atMs: T0_MS } };
+    const watching = (libEntry: WatchEntry) => ({ [watchKey("acme/app", 7)]: app, [watchKey("acme/lib", 8)]: libEntry });
+
+    expect(watchTick(world({ state: { version: 1, workspaces: { ws1 }, watching: watching(lib) }, agents: idle }).deps).removed).toEqual(["ws1"]);
+    expect(watchTick(world({ state: { version: 1, workspaces: { ws1 }, watching: watching({ ...lib, paused: T0 }) }, agents: idle }).deps).removed).toEqual([]);
+  });
+
+  test("a claimed PR missing from the @prs list (someone else opened it) is never watched", () => {
+    const other = rowFor(entryFor({ pr: 99 }), { branch: "b" });
+    const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, rows: [other], agents: { ws1: { state: "done", atMs: T0_MS } } });
+
+    watchTick(w.deps);
+    expect(w.state().watching?.[key]).toBeUndefined();
   });
 
   test("an agent whose state is unknown is never treated as idle", () => {
@@ -424,7 +511,7 @@ describe("watching from @prs", () => {
     expect(none.delivered[0]?.prompt).not.toContain("Bundle read");
   });
 
-  test("every kind of task ends with the digest, and none changes without one", () => {
+  test("every kind of task carries the digest just before the closing push-and-stop line, and none changes without one", () => {
     const url = "https://github.com/acme/app/pull/7";
     const fb = { kind: TriggerKind.Feedback, key: T1, why: "a bot commented" };
     const conflict = { kind: TriggerKind.Conflict, key: "h", why: "merge conflict" };
@@ -432,11 +519,11 @@ describe("watching from @prs", () => {
 
     for (const triggers of [[fb], [conflict], [ci]]) {
       const plain = promptFor(triggers, url);
-      expect(promptFor(triggers, url, "DIGEST")).toBe(plain + " DIGEST");
+      expect(promptFor(triggers, url, "DIGEST")).toBe(plain.replace(` ${PUSH_AND_STOP}`, ` DIGEST ${PUSH_AND_STOP}`));
       expect(promptFor(triggers, url, undefined)).toBe(plain);
     }
 
-    expect(promptFor([fb], url, "DIGEST")).toStartWith(`/resolve-feedback ${url} (overbridge watch: a bot commented on ${url}) DIGEST`);
+    expect(promptFor([fb], url, "DIGEST")).toStartWith(`/resolve-feedback ${url} (overbridge watch: a bot commented on ${url}). DIGEST ${PUSH_AND_STOP}`);
     expect(promptFor([conflict], url, "DIGEST")).toStartWith("/merge-main (overbridge watch: merge conflict");
   });
 
@@ -555,14 +642,12 @@ describe("watching every PR on the list", () => {
     expect(done.state().watching?.[key]?.listed).toBeUndefined();
   });
 
-  test("a blocked PR is watched (silence is not an input: it only mutes badges); paused, opted out, stacked, unregistered and branchless ones say why not", () => {
+  test("a blocked PR is watched (silence is not an input: it only mutes badges); paused, opted out, unregistered and branchless ones say why not", () => {
     const rows = [rowFor(entry, { mergeState: "BLOCKED" })];
     expect(watchTick(world({ state: empty, rows: rows.map((r) => ({ ...r, branch: "b" })) }).deps).enrolled).toEqual([key]);
     const paused = world({ state: { ...empty, watching: { [key]: { ...entry, paused: T1 } } }, rows });
     expect(watchTick(paused.deps).notWatched).toEqual([{ key, reason: expect.stringContaining("paused") }]);
     expect(watchTick(world({ state: { ...empty, unwatched: [key] }, rows }).deps).notWatched[0]?.reason).toContain("watch rm");
-    const claimed: State = { version: 1, workspaces: { ws1: workspaceFor(entry) } };
-    expect(watchTick(world({ state: claimed, rows, stacked: true }).deps).notWatched[0]?.reason).toContain("stack");
     expect(watchTick(world({ state: empty, rows, registered: false }).deps).notWatched[0]?.reason).toContain("not registered");
     expect(watchTick(world({ state: empty, rows }).deps).notWatched[0]?.reason).toContain("branch");
   });
