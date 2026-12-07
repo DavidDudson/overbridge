@@ -297,9 +297,9 @@ describe("watchTick", () => {
     expect(w.delivered[0]?.prompt).toContain("/pull/13");
 
     // the other layers stay watched while HEAD sits on the middle one
-    watchTick(w.deps);
+    const second = watchTick(w.deps);
     expect(Object.keys(w.state().watching ?? {})).toHaveLength(3);
-    expect(report.dropped).toEqual([]);
+    expect(second.dropped).toEqual([]);
   });
 
   test("a workspace with two claimed branches has both PRs watched, and either one's failure wakes it", () => {
