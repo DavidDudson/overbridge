@@ -500,7 +500,7 @@ export interface DenialRecord {
 }
 
 /** The audited privileged commands an agent may run (`overbridge repo unlock`, `pr reply|resolve`, `scratch-tree`). */
-export const AuditAction = { RepoUnlock: "repo-unlock", PrReply: "pr-reply", PrResolve: "pr-resolve", ScratchTree: "scratch-tree", ScratchRemove: "scratch-remove" } as const;
+export const AuditAction = { RepoUnlock: "repo-unlock", PrReply: "pr-reply", PrResolve: "pr-resolve", PrShip: "pr-ship", ScratchTree: "scratch-tree", ScratchRemove: "scratch-remove" } as const;
 
 export type AuditAction = (typeof AuditAction)[keyof typeof AuditAction];
 

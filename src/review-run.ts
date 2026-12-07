@@ -74,7 +74,7 @@ function personaAt(dir: string, entry: string): PersonaFile[] {
 const reviewedFile = () => join(metaDir(), "review", `${currentWorkspace() ?? "none"}.json`);
 
 /** The trees marked reviewed, by worktree directory. */
-function readReviewed(): Record<string, string> {
+export function readReviewed(): Record<string, string> {
   try {
     const parsed: unknown = JSON.parse(readFileSync(reviewedFile(), "utf8"));
 

@@ -13,16 +13,9 @@ The body summarises in `**Label:** value` lines with no `##` headings and never 
 # 9. Create the PR
 
 1. Title in the repo's convention, under 80 characters.
-2. Create it as a **draft** unless the user says it is ready (without asking when you own the repo):
-   ```sh
-   gh pr create --draft --title "<title>" --body "$(cat <<'EOF'
-   <filled template>
-   EOF
-   )"
-   ```
-   If the session's instructions specify a PR-body footer, end the body with exactly that line. A stacked branch uses `gh stack submit` instead (see `stacked.md`).
-3. **Record it.** `overbridge pr <repo>` so `overbridge status` and claim checks know the PR belongs to this workspace. On a stack, run it after submitting and after moving between layers.
-4. Attach screenshots now if there are any (step 7), then read the body back (`gh pr view "$pr" --json body`) and confirm what landed matches what you sent. A write can silently drop a section.
-5. Keep a copy for the artifacts view: pipe the body you sent into `overbridge artifacts add --kind pr-body --title "<PR title>" -` (stdin, so no temp file is left to list twice). Skip it when the command fails; the PR is the record.
+2. `overbridge pr ship --title "<title>" -F <body file>` creates it as a **draft** (`--ready` only when the user says so; without asking when you own the repo) after pushing, and edits it when it exists. A stacked branch goes through the same call (`gh stack submit` inside; see `stacked.md`). If the session's instructions specify a PR-body footer, end the body with exactly that line.
+3. **Record it.** `pr ship` does (`overbridge pr <repo>`); run that by hand only after moving between layers of a stack, so `overbridge status` and claim checks know the PR belongs to this workspace.
+4. `pr ship` reads the body back and fails with `step: "readback"` when a section was dropped. Attach screenshots first (step 7) so they are in the body you send.
+5. `pr ship` keeps a copy for the artifacts view (`steps` shows `artifact`).
 6. If the repo has a counterpart PR in another repo (a frontend change and its e2e tests, an API and its client), name each in the other's description at the very top, in full `owner/repo#number` form, and say which one carries the change. Keep both honest as things move.
 7. Report the PR as a link and confirm: draft or ready, base branch, and what the screenshots ended up as (N images, or the reason there are none).

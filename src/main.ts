@@ -281,6 +281,8 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
   overbridge comment-recommend table|apply <file> zero-comments mode's end-of-work step: cap proposed comments per file, then apply the chosen ones (--all | --pick 1,3)
+  overbridge commit --paths a,b -F <msg file>   stage exactly those paths (no -A, no secrets), commit through the dev shell, print the commit and ship prepare
+  overbridge pr ship [--base b] [--ready] [--title t] [-F body.md] [--dry-run]   push, create or edit the PR, record it, request reviewers, read the body back, one status snapshot
   overbridge pr sync [repo] [--pr n] [--rebase] [--continue] [--no-push]   sync-main, push when ahead, then the pr status snapshot (one JSON line)
   overbridge stack verify [--fix] [--below a,b] line lower stack branches up with origin and check a push drops nothing; exit 1 if not
   overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
@@ -952,6 +954,12 @@ async function main(argv: string[]): Promise<number> {
         return prStatus(() => cmd.prChecksTarget(positionals[0], values.pr, values.ws), values.fresh === true, positionals[0]);
       }
 
+      if (rest[0] === "ship" && !(await import("./config")).loadRepos()["ship"]) {
+        const { prShipCommand } = await import("./ship-pr-cmd");
+
+        return prShipCommand(rest.slice(1));
+      }
+
       if (rest[0] === "sync" && !(await import("./config")).loadRepos()["sync"]) {
         const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, rebase: { type: "boolean" as const }, continue: { type: "boolean" as const }, "no-push": { type: "boolean" as const } });
         const { prSyncCommand } = await import("./pr-sync-cmd");
@@ -988,6 +996,12 @@ async function main(argv: string[]): Promise<number> {
       const { values, positionals } = opts(rest, ws);
       cmd.recordPr(positionals[0], values.ws);
       break;
+    }
+
+    case "commit": {
+      const { commitCommand } = await import("./ship-pr-cmd");
+
+      return commitCommand(rest);
     }
 
     case "ship": {

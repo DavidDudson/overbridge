@@ -1,24 +1,8 @@
 # 11. Request Copilot and CodeRabbit, wait, then resolve feedback
 
-**Copilot.** The reviewer is the bot `copilot-pull-request-reviewer[bot]`; `--reviewer` does not accept it, so use the REST API:
+**Copilot and CodeRabbit** are requested by `overbridge pr ship` (steps 8-9), by the usual rule: Copilot through the REST API (a 404 or "Reviews may only be requested from collaborators" means it is not enabled: noted in `steps`, carry on), CodeRabbit with one comment only on a draft of a repo that uses it and that has no CodeRabbit review yet. Never ask again after a later push. A `rate limited by coderabbit.ai` comment is quota, not a failure: skip its wait below. When `pr ship` was not used, do the same by hand: `gh api -X POST repos/<owner>/<repo>/pulls/<pr>/requested_reviewers -f 'reviewers[]=copilot-pull-request-reviewer[bot]'`, and for CodeRabbit `gh pr comment <pr> --body "@coderabbitai review"`.
 
-```sh
-read -r owner repo <<<"$(gh repo view --json owner,name --jq '.owner.login + " " + .name')"
-pr=$(gh pr view --json number --jq '.number')
-gh api -X POST "repos/$owner/$repo/pulls/$pr/requested_reviewers" -f 'reviewers[]=copilot-pull-request-reviewer[bot]'
-```
-
-A 404 or "Reviews may only be requested from collaborators" means Copilot review is not enabled for the repo: note it and carry on. An account out of Copilot premium requests gets a 201 and no review: if the PR timeline shows no `review_requested` event for `Copilot` after the request, say the quota may be spent and skip the wait below.
-
-**CodeRabbit, when the repo uses it.** CodeRabbit skips draft PRs on its own. The repo uses it when it has a `.coderabbit.yaml` or `.coderabbit.yml`, or a `coderabbitai` comment or check shows up on the PR within about a minute of opening it. Ask for a review with a comment only once, and only when none exists yet: the PR has no actual `coderabbitai` review yet (a "review skipped: draft" notice does not count), and it is a draft (CodeRabbit skips drafts) whose config does not set `drafts: true` under `reviews.auto_review`. On a ready PR it reviews on its own, and with incremental review it covers each later push, so never comment there:
-
-```sh
-gh pr comment "$pr" --body "@coderabbitai review"
-```
-
-Never ask again after a later push: no `@coderabbitai review` on follow-up pushes, whether the PR is a draft or not. If CodeRabbit answers that it is rate limited (a comment containing `rate limited by coderabbit.ai`, which says when it is back), note it and skip its wait below; that is quota, not a failure.
-
-Record in the report: Copilot and CodeRabbit reviews requested (or why not).
+Record in the report: Copilot and CodeRabbit reviews requested (the `copilot` and `coderabbit` entries of `steps`, or why not).
 
 On a single PR, start Claude Code's `/steward <pr>` now, as a user command typed at the prompt (a built-in, not a skill). It is the watch half of `/ship` ([docs](https://code.claude.com/docs/en/ship-command)): it fixes failing checks, reruns failed ones, merges the base branch into the branch, answers review comments, resolves threads and re-requests reviews, and says so in the session when checks pass and comments are answered. Never run `/ship` here: it would commit and review again, duplicating step 5, and it cannot make a draft, use `TEMPLATE.md` or set a base. The watch pushes to the checked-out branch, so stay on it. Then:
 
