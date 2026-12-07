@@ -56,7 +56,7 @@ export interface Ticket {
 }
 
 /** What the watchdog of a running command has seen: why it stopped it, and the last CPU sample. */
-interface RunWatch {
+export interface RunWatch {
   stopped?: StopReason;
   sample?: CpuSample;
   sampledMs: number;
@@ -71,6 +71,14 @@ interface HeldRun {
 }
 
 const TURN_POLL_MS = 1_000;
+
+/** Time as `waitForStart` sees it; tests drive it with a fake so the wait-seconds and max-parallel cases never sleep. The kill and stop waits still use real time. */
+export interface Clock {
+  now(): number;
+  sleep(ms: number): Promise<void>;
+}
+
+export const realClock: Clock = { now: () => Date.now(), sleep: (ms) => Bun.sleep(ms) };
 
 /** How long the 1-minute load average takes to show most of a new run. */
 const LOAD_SETTLE_MS = 60_000;
@@ -476,7 +484,7 @@ function etaLine(me: Ticket, live: Ticket[], settings: CheckQueue, now: number, 
 }
 
 /** Wait until `me` may start (see `gateFor`); false when `deadlineMs` passes first. */
-async function waitForStart(me: Ticket, dir: string, settings: CheckQueue, deadlineMs: number): Promise<boolean> {
+export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue, deadlineMs: number, clock: Clock = realClock): Promise<boolean> {
   const cores = availableParallelism();
   const limit = (cores * settings.maxLoadPercent) / 100;
   let announced: string | undefined;
@@ -486,7 +494,7 @@ async function waitForStart(me: Ticket, dir: string, settings: CheckQueue, deadl
     const overrides = readOverrides(dir);
     const { live, dead } = splitLive(readTickets(dir, overrides));
     dead.forEach((t) => reap(t, dir));
-    const now = Date.now();
+    const now = clock.now();
     const ahead = aheadOf(me, live, comparatorFor(live, overrides));
     const load1 = loadavg()[0] ?? 0;
     const cpuPercent = readCpu();
@@ -523,8 +531,32 @@ async function waitForStart(me: Ticket, dir: string, settings: CheckQueue, deadl
       log(gate === Gate.Load || gate === Gate.Cpu ? `overbridge check: ${overMachine}, waiting; ${runningNow}${eta}` : `overbridge check: waiting behind ${ahead.length} in the queue${cap}; ${runningNow}${eta}`);
     }
 
-    await Bun.sleep(Math.min(TURN_POLL_MS, Math.max(0, deadlineMs - now)));
+    await clock.sleep(Math.min(TURN_POLL_MS, Math.max(0, deadlineMs - now)));
   }
+}
+
+export interface WatchVerdict {
+  reason: StopReason;
+  message: string;
+}
+
+/**
+ * One watchdog tick over a running command at `now`: the reason to stop it, if any. Timeout wins over a stall; the CPU is
+ * read (`cpuSeconds`) only when a sample is due, and `watch` keeps the last sample between ticks.
+ */
+export function watchStep(watch: RunWatch, startedMs: number, now: number, settings: Pick<CheckQueue, "timeoutSeconds" | "stallSeconds">, cpuSeconds: () => number): WatchVerdict | undefined {
+  if (now - startedMs >= settings.timeoutSeconds * 1_000) {
+    return { reason: StopReason.TimedOut, message: timedOutMessage(settings.timeoutSeconds) };
+  }
+
+  if (now - watch.sampledMs < sampleIntervalMs(settings.stallSeconds)) {
+    return undefined;
+  }
+
+  watch.sampledMs = now;
+  watch.sample = nextSample(watch.sample, cpuSeconds(), now);
+
+  return isStalled(watch.sample, now, settings.stallSeconds) ? { reason: StopReason.Stalled, message: `killed: it used no CPU for ${settings.stallSeconds}s (stall-seconds)` } : undefined;
 }
 
 const signalExitOf = (signal: NodeJS.Signals | number) => (isNumber(signal) ? 128 + signal : signalExit(signal));
@@ -661,21 +693,10 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
   const sampleMs = sampleIntervalMs(settings.stallSeconds);
 
   const timer = setInterval(() => {
-    const now = Date.now();
+    const verdict = watchStep(watch, startedMs, Date.now(), settings, () => groupCpuSeconds(child.pid));
 
-    if (now - startedMs >= settings.timeoutSeconds * 1_000) {
-      stop(StopReason.TimedOut, timedOutMessage(settings.timeoutSeconds));
-
-      return;
-    }
-
-    if (now - watch.sampledMs >= sampleMs) {
-      watch.sampledMs = now;
-      watch.sample = nextSample(watch.sample, groupCpuSeconds(child.pid), now);
-
-      if (isStalled(watch.sample, now, settings.stallSeconds)) {
-        stop(StopReason.Stalled, `killed: it used no CPU for ${settings.stallSeconds}s (stall-seconds)`);
-      }
+    if (verdict) {
+      stop(verdict.reason, verdict.message);
     }
   }, Math.min(1_000, sampleMs));
 
