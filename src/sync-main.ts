@@ -50,7 +50,7 @@ export function syncMain(defaultBranch: string, rebase: boolean, deps: SyncDeps)
 
   if (git("status", "--porcelain", "--untracked-files=no").stdout !== "") return refuse("the working tree has uncommitted changes");
 
-  if (deps.stackLayers(branch) > 1) return refuse("the branch is in a gh stack: use gh stack sync, which cascades through every layer");
+  if (deps.stackLayers(branch) > 1) return refuse("the branch is in a gh stack: use overbridge stack sync (gh stack sync underneath), which cascades through every layer");
   const fetched = git("fetch", "origin", defaultBranch);
 
   if (!fetched.ok) return refuse(`could not fetch origin ${defaultBranch}: ${fetched.stderr}`);

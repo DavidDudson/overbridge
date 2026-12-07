@@ -3,11 +3,11 @@ import { OverbridgeError } from "./util";
 
 const SHIP_USAGE = "usage: overbridge ship prepare";
 const SYNC_USAGE = "usage: overbridge sync-main [--rebase]";
-const STACK_USAGE = "usage: overbridge stack verify [--fix] [--below <branch>,<branch>]";
+const STACK_USAGE = "usage: overbridge stack verify [--fix] [--below <branch>,<branch>]\n       overbridge stack sync [--continue]";
 
 const parse = (args: string[], usage: string) => {
   try {
-    return parseArgs({ args, options: { rebase: { type: "boolean" }, fix: { type: "boolean" }, below: { type: "string" } }, allowPositionals: true, strict: true });
+    return parseArgs({ args, options: { rebase: { type: "boolean" }, fix: { type: "boolean" }, below: { type: "string" }, continue: { type: "boolean" } }, allowPositionals: true, strict: true });
   } catch {
     throw new OverbridgeError(usage);
   }
@@ -40,7 +40,21 @@ export async function syncMainCommand(args: string[]): Promise<number> {
 export async function stackCommand(args: string[]): Promise<number> {
   const { values, positionals } = parse(args, STACK_USAGE);
 
-  if (positionals.join(" ") !== "verify") throw new OverbridgeError(STACK_USAGE);
+  // a stop is data with the next command, as in `pr sync`: exit 0 whenever it ran
+  if (positionals.join(" ") === "sync" && values.fix !== true && values.below === undefined) {
+    const { stackSyncRun } = await import("./stack-sync-run");
+    const { failureOf } = await import("./pr-status");
+
+    try {
+      console.log(JSON.stringify(stackSyncRun(values.continue === true)));
+    } catch (e) {
+      console.log(JSON.stringify(failureOf("target", e instanceof Error ? e.message : String(e), "overbridge stack sync")));
+    }
+
+    return 0;
+  }
+
+  if (positionals.join(" ") !== "verify" || values.continue === true) throw new OverbridgeError(STACK_USAGE);
   const { stackVerifyBelow } = await import("./stack-verify-run");
   const result = stackVerifyBelow(values.fix === true, values.below?.split(",").filter(Boolean));
   console.log(JSON.stringify(result));
