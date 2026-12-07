@@ -129,6 +129,8 @@ export type WatchFired = {
   conflict?: string;
   /** The count (as text) of open bot threads the feedback trigger last fired for; cleared once none are open. */
   threads?: string;
+  /** The head whose CI trigger was re-armed once already, so CI flapping on one head fires at most twice. */
+  ciRearmed?: string;
 };
 
 /**
@@ -361,6 +363,13 @@ export function isRemoving(w: WorkspaceState, now = Date.now(), alive: (pid: num
   }
 
   return now - Date.parse(w.removing.since) < REMOVING_GRACE_MS;
+}
+
+/** What a claim refusal adds about `owner`: one being removed lets the claim go once it is gone. */
+export function holderNote(s: State, owner: string): string {
+  const w = s.workspaces[owner];
+
+  return w && isRemoving(w) ? ` (${owner} is being removed: run the same command again once it is gone)` : "";
 }
 
 /** Whether `w` is paused by `overbridge icebox`. */
