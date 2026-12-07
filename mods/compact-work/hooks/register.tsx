@@ -10,8 +10,10 @@ import {
   changedIn,
   changeOf,
   clip,
+  createReadFold,
   emptyTurn,
   fenceLine,
+  foldedTail,
   GLYPH,
   gitEventsOf,
   groupOutcome,
@@ -22,6 +24,7 @@ import {
   Outcome,
   outcomeOf,
   parseFenceDiff,
+  readFoldKey,
   relTo,
   type Input,
   type Row,
@@ -74,6 +77,9 @@ const isRepeatUpdate = (id: string | undefined, path: string): boolean => {
   updatesOf.set(path, (updatesOf.get(path) ?? 0) + 1)
   return isRepeat
 }
+/** Consecutive identical Read rows (polling one output file, say) fold into the first, which shows ×N. Like updates, the first row picks up the count when it next renders. */
+const readFold = createReadFold()
+
 const EYE = '👁'
 
 const INSTRUCTION = [
@@ -253,6 +259,7 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     await update($, files, () => [])
     resetUpdates()
+    readFold.reset()
     return next(e)
   })
 
@@ -346,6 +353,8 @@ export const register: Register = on => {
     }
 
     const callId = String(e.props.tool_use_id ?? row.target)
+    if (readFold.isRepeat(callId, readFoldKey(call, row))) return <Box />
+    row.tail = foldedTail(row.tail, readFold.countOf(callId))
 
     return rowView($, e, row, state, callId, callId, (await read($, turn)).startedAt)
   })
@@ -377,6 +386,8 @@ export const register: Register = on => {
             const row = rowOf(c, cwd)
             const isUpdate = isEditTool(c.tool) && row.verb === 'Update' && outcomeOf(c) === Outcome.Ok && row.focus !== undefined
             if (isUpdate && isRepeatUpdate((c as Input).tool_use_id, row.focus!)) return null
+            if (readFold.isRepeat(id, readFoldKey(c, row))) return null
+            row.tail = foldedTail(row.tail, readFold.countOf(id))
             return rowView($, e, row, outcomeOf(c), `group:${id}`, id, startedAt)
           })}
         </Box>

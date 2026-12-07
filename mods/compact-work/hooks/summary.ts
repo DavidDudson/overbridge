@@ -445,6 +445,55 @@ export const isSkillRun = (call: Call): boolean =>
 export const isQuiet = (call: Call): boolean =>
   (call.tool === ToolName.Poll || isSkillRun(call)) && outcomeOf(call) === Outcome.Ok
 
+/** What makes two Read rows the same line, or undefined for a row that never folds: anything else, or a Read that did not succeed. */
+export const readFoldKey = (call: Call, row: Row): string | undefined =>
+  call.tool === ToolName.Read && outcomeOf(call) === Outcome.Ok ? rowText(row) : undefined
+
+/** Folds a run of identical Read rows into its first row. */
+export type ReadFold = {
+  /** True when this row repeats the Read row just before it (and so draws nothing). A row decides once, so a re-render never flips it. */
+  isRepeat(id: string, key: string | undefined): boolean
+  /** How many rows the run that starts at `id` holds, itself included. */
+  countOf(id: string): number
+  reset(): void
+}
+
+export const createReadFold = (): ReadFold => {
+  const decided = new Map<string, boolean>()
+  const counts = new Map<string, number>()
+  const run = { key: '', first: '' }
+
+  const startRun = (key: string, first: string): void => {
+    run.key = key
+    run.first = first
+  }
+
+  return {
+    isRepeat(id, key) {
+      const known = decided.get(id)
+      if (known !== undefined) {
+        return known
+      }
+      const isRepeat = key !== undefined && run.first !== '' && run.key === key
+      if (isRepeat) {
+        counts.set(run.first, (counts.get(run.first) ?? 1) + 1)
+      } else {
+        startRun(key ?? '', key === undefined ? '' : id)
+      }
+      decided.set(id, isRepeat)
+      return isRepeat
+    },
+    countOf: id => counts.get(id) ?? 1,
+    reset() {
+      startRun('', '')
+      counts.clear()
+    },
+  }
+}
+
+/** The tail of the first row of a folded run: `1 line ×56`. */
+export const foldedTail = (tail: string, count: number): string => (count > 1 ? `${tail ? tail + ' ' : ''}×${count}` : tail)
+
 /** An empty count of the main loop's work in one turn. */
 export const emptyTurn = (): Omit<TurnSummary, 'durationMs'> => ({ tools: 0, failed: 0, files: [], git: [] })
 

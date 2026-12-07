@@ -10,6 +10,8 @@ prompt and no status line entry.
   exit 0 is a warning (`! Bash  just test · tests failed`). Paths are relative to the cwd and cut from the front. Result blocks stay hidden;
   ctrl+o shows them.
 - Repeat updates of one file in a request fold into the first row (`✓ Update  a.ts +9/-3 · 3 edits`); the later ones draw nothing.
+- A run of identical Read rows (polling one output file, say) folds into its first row (`✓ Read  …/tasks/b1.output · 1 line ×56`). Any other
+  row, or a read with a different result, ends the run.
 - The mod adds a prompt instruction asking Claude for one line of why before each call or batch; the indented row under it is the what. It is a
   request, not enforcement: a call made with no text before it still shows its row.
 - Tool rows are indented under the message they belong to. A run of calls that is not just reads and searches (shell commands, say)
