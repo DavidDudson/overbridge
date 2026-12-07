@@ -285,12 +285,12 @@ describe("on disk", () => {
     expect(readFileSync(join(tmp, ".overbridge", "silenced.json"), "utf8")).toBe(body);
   });
 
-  test("a refresh keeps each row's first sighting", () => {
+  test("a refresh keeps each row's first sighting", async () => {
     const node = { number: 1, title: "Fix", url: URL_A, isDraft: false, updatedAt: T2, repository: { nameWithOwner: "o/r" }, reviewRequests: { nodes: [] } };
 
     const runner = (cmd: string[]): RunResult => (cmd.includes("user") ? ok("me\n") : ok(JSON.stringify({ data: { search: { nodes: [node] } } })));
 
-    refreshPrList("reviews", Date.parse(T2), runner);
+    await refreshPrList("reviews", Date.parse(T2), runner);
     expect(readPrList("reviews").rows.map((r) => r.seenAt)).toEqual([T0]);
   });
 

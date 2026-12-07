@@ -4,7 +4,7 @@ import { actionSucceeded, parseRef, runPanelAction } from "../src/pr-panel-actio
 import { actionForKey, keyStep, watchKeyStep } from "../src/prlist-run";
 import { WatchMark } from "../src/watch";
 import type { PrRow } from "../src/pr-rows";
-import { MERGED_PAGE_SIZE, mergedQuery, graphqlCommand, rowsFromGraphql } from "../src/prs-refresh";
+import { MERGED_PAGE_SIZE, mergedQuery, graphqlCommand, rowsFromDetails, searchFromGraphql } from "../src/prs-refresh";
 import { legendFor, linesOf, prsView, watchSummary } from "../src/prs-view";
 import { badgeText } from "../src/tab-badge";
 import type { Json } from "../src/util";
@@ -35,12 +35,12 @@ const node = (over: Record<string, Json> = {}) => ({
 
 describe("rows", () => {
   test("a row carries the merge state, human threads, requested review, queue and auto-merge", () => {
-    const [r] = rowsFromGraphql(JSON.stringify({ data: { search: { nodes: [node()] } } }));
+    const [r] = rowsFromDetails(JSON.stringify({ data: { nodes: [node()] } }));
     expect(r).toMatchObject({ mergeState: "BEHIND", humanThreads: 1, reviewRequested: true, queued: true, autoMerge: true });
   });
 
   test("a plain PR leaves the optional flags off", () => {
-    const [r] = rowsFromGraphql(JSON.stringify({ data: { search: { nodes: [node({ isInMergeQueue: false, autoMergeRequest: null, reviewRequests: { nodes: [] }, reviewThreads: { nodes: [] } })] } } }));
+    const [r] = rowsFromDetails(JSON.stringify({ data: { nodes: [node({ isInMergeQueue: false, autoMergeRequest: null, reviewRequests: { nodes: [] }, reviewThreads: { nodes: [] } })] } }));
     expect(r).not.toHaveProperty("queued");
     expect(r).not.toHaveProperty("autoMerge");
     expect(r).not.toHaveProperty("reviewRequested");
@@ -53,8 +53,8 @@ describe("rows", () => {
       { number: 4, url: "https://github.com/o/r/pull/4", title: "Closed", state: "CLOSED", repository: { nameWithOwner: "o/r" } },
     ];
 
-    const rows = rowsFromGraphql(JSON.stringify({ data: { search: { nodes: [] }, recent: { nodes: recent } } }));
-    expect(rows).toEqual([expect.objectContaining({ number: 3, merged: true, updatedAt: "2026-12-01T01:00:00Z", draft: false })]);
+    const { merged } = searchFromGraphql(JSON.stringify({ data: { search: { nodes: [] }, recent: { nodes: recent } } }));
+    expect(merged).toEqual([expect.objectContaining({ number: 3, merged: true, updatedAt: "2026-12-01T01:00:00Z", draft: false })]);
   });
 
   test("the command asks for the merged search too, a day back, sized small", () => {

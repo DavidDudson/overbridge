@@ -126,9 +126,7 @@ async function refreshList(): Promise<string | undefined> {
     const served = await serverRefreshPrList("prs");
 
     if (!served) {
-      refreshPrList("prs");
-
-      return undefined;
+      return (await refreshPrList("prs")).error;
     }
 
     return served.ok ? undefined : served.error;

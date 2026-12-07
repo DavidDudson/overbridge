@@ -15,8 +15,8 @@ describe("pr lists", () => {
   test("rows from gh output", () => {
     expect(rowsFromSearch(JSON.stringify([hit]))[0]).toMatchObject({ repo: "o/r", number: 7, author: "a", draft: false });
   });
-  test("failed gh throws its first line", () => {
-    expect(() => readPrs("prs", [], () => ({ ok: false, code: 1, stdout: "", stderr: "boom\nmore" }))).toThrow("boom");
+  test("failed gh throws its first line", async () => {
+    await expect(readPrs("prs", [], () => ({ ok: false, code: 1, stdout: "", stderr: "boom\nmore" }))).rejects.toThrow("boom");
   });
   test("age", () => {
     const now = Date.parse("2026-11-11T03:00:00Z");
@@ -64,10 +64,10 @@ describe("reviews data", () => {
     expect(filterOrgs(rows, ["DavidDudson"]).map((r) => r.number)).toEqual([9]);
     expect(filterOrgs(rows, [])).toHaveLength(2);
   });
-  test("readPrs reviews: one search per org, login first", () => {
+  test("readPrs reviews: one search per org, login first", async () => {
     const calls: string[][] = [];
 
-    const rows = readPrs("reviews", ["DavidDudson"], (cmd) => {
+    const rows = await readPrs("reviews", ["DavidDudson"], (cmd) => {
       calls.push(cmd);
 
       return { ok: true, code: 0, stdout: cmd[2] === "user" ? "me\n" : JSON.stringify({ data: { search: { nodes: [node()] } } }), stderr: "" };
