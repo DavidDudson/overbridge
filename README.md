@@ -195,7 +195,7 @@ missing or departing blocker, and a cycle. An agent may block only its own works
 clears the block.
 
 `overbridge block <name> --on-pr <owner/name#n | PR URL>` waits on a PR instead, whoever opened it. This is the only way a
-PR you did not open is followed. The PR must be open; failed CI or a conflict already on its head when the block is set is
+PR you did not open is followed. The watch must be on (`watch.enabled`) and the PR open; failed CI or a conflict already on its head when the block is set is
 recorded as seen. Each watch tick reads every blocking PR, one batched call per repo through the server's item store, and
 thaws the workspace when the PR merges (with a note to merge the default branch), or when its CI fails or it conflicts on a
 head the block had not seen (with a note naming the change, so the agent can block again or carry on). A PR closed without

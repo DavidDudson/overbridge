@@ -105,6 +105,8 @@ overbridge pr context --fresh     # merge state and conflict facts for the pushe
 `BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: do not wait on it. Stop once
 everything is pushed and say CI is left to the watch, which brings the workspace back if the update broke the build
 (`ship-pr`'s `ci.md` says how to fix it then).
+When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing
+follows CI for you: say so, and give the user the PR's checks link instead.
 
 ## Rules
 

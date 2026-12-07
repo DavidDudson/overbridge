@@ -313,6 +313,31 @@ describe("watchTick", () => {
     expect(w.delivered).toEqual([{ ws: "ws1", prompt: expect.stringContaining("acme/lib/pull/8") }]);
   });
 
+  test("two failing PRs of one workspace send one task per tick; the other fires on the next", () => {
+    const app = entryFor();
+    const lib = entryFor({ repo: "lib", slug: "acme/lib", branch: "feat/1-y", pr: 8 });
+    const ws1: WorkspaceState = { created: T0, repos: { app: { branch: app.branch, pr: app.pr }, lib: { branch: lib.branch, pr: lib.pr } } };
+    const state: State = { version: 1, workspaces: { ws1 }, watching: { [watchKey("acme/app", 7)]: app, [watchKey("acme/lib", 8)]: lib } };
+    const w = world({ state, rows: [rowFor(app, { ci: "failure" }), rowFor(lib, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
+
+    watchTick(w.deps);
+    expect(w.delivered).toHaveLength(1);
+
+    watchTick(w.deps);
+    expect(w.delivered.map((d) => /pull\/(\d+)/.exec(d.prompt)?.[1]).toSorted()).toEqual(["7", "8"]);
+  });
+
+  test("an idle workspace with several watched PRs is removed once, and kept while any of them is paused", () => {
+    const app = entryFor();
+    const lib = entryFor({ repo: "lib", slug: "acme/lib", branch: "feat/1-y", pr: 8 });
+    const ws1: WorkspaceState = { created: T0, repos: { app: { branch: app.branch, pr: app.pr }, lib: { branch: lib.branch, pr: lib.pr } } };
+    const idle = { ws1: { state: "done" as const, atMs: T0_MS } };
+    const watching = (libEntry: WatchEntry) => ({ [watchKey("acme/app", 7)]: app, [watchKey("acme/lib", 8)]: libEntry });
+
+    expect(watchTick(world({ state: { version: 1, workspaces: { ws1 }, watching: watching(lib) }, agents: idle }).deps).removed).toEqual(["ws1"]);
+    expect(watchTick(world({ state: { version: 1, workspaces: { ws1 }, watching: watching({ ...lib, paused: T0 }) }, agents: idle }).deps).removed).toEqual([]);
+  });
+
   test("a claimed PR missing from the @prs list (someone else opened it) is never watched", () => {
     const other = rowFor(entryFor({ pr: 99 }), { branch: "b" });
     const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, rows: [other], agents: { ws1: { state: "done", atMs: T0_MS } } });

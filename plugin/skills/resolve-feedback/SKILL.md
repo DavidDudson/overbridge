@@ -131,6 +131,8 @@ over `gh`. When you need the checks (CI was red before this run, or the watch wo
 and fix what this branch caused, as `ship-pr`'s `ci.md` says. A pending gate (a check in `ci.gates` that waits on a person) is not a
 failure: tell the user it is waiting on them. Report failures from elsewhere (a broken default branch, a job still failing after its
 reruns) instead of chasing them. Say CI is left to the watch: it brings the workspace back when CI fails.
+When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing
+follows CI for you: say so, and give the user the PR's checks link instead.
 
 ### Go round again
 

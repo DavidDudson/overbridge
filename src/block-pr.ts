@@ -1,5 +1,5 @@
 import { isOrchestrationTab } from "./orchestration";
-import { blockOf, describeBlocker, isIceboxed, isPrBlocker, isRemoving, type Blocked, type PrBlocker, type State } from "./state";
+import { blockOf, describeBlocker, isIceboxed, isPrBlocked, isRemoving, type PrBlocked, type PrBlocker, type State } from "./state";
 import type { GhItem } from "./gh-bulk";
 
 /** What the watch does with a workspace blocked on a PR. */
@@ -19,14 +19,19 @@ export type PrBlockVerdict = (typeof PrBlockVerdict)[keyof typeof PrBlockVerdict
 export interface PrBlockDecision {
   verdict: PrBlockVerdict;
   why: string;
+  /** What changed on the PR, for `Changed`: "its CI failed", "it has a merge conflict". */
+  changes: readonly string[];
 }
+
+/** One read of a repo's blocking PRs: null for a number GitHub has none of. */
+export type PrReads = Record<number, GhItem | null>;
 
 const FAILING_CHECKS: ReadonlySet<string> = new Set(["FAILURE", "ERROR"]);
 
 /** The head of `item` with failed CI and the head with a conflict, as `Blocked.seen` records them. */
-export function seenOf(item: GhItem): NonNullable<Blocked["seen"]> {
+export function seenOf(item: GhItem): NonNullable<PrBlocked["seen"]> {
   const head = item.headSha ?? "";
-  const seen: NonNullable<Blocked["seen"]> = {};
+  const seen: NonNullable<PrBlocked["seen"]> = {};
 
   if (item.checks !== undefined && FAILING_CHECKS.has(item.checks)) {
     seen.ci = head;
@@ -40,23 +45,23 @@ export function seenOf(item: GhItem): NonNullable<Blocked["seen"]> {
 }
 
 /** Decide one workspace blocked on a PR, from its read (`undefined`: the read failed, `null`: GitHub has no such PR). */
-export function prBlockVerdict(blocked: Blocked & { on: PrBlocker }, item: GhItem | null | undefined): PrBlockDecision {
-  const name = describeBlocker(blocked.on);
+export function prBlockVerdict(blocked: PrBlocked, item: GhItem | null | undefined): PrBlockDecision {
+  const name = describeBlocker(blocked.onPr);
 
   if (item === undefined) {
-    return { verdict: PrBlockVerdict.Wait, why: `${name} could not be read` };
+    return { verdict: PrBlockVerdict.Wait, why: `${name} could not be read`, changes: [] };
   }
 
   if (item === null) {
-    return { verdict: PrBlockVerdict.Gone, why: `${name} does not exist` };
+    return { verdict: PrBlockVerdict.Gone, why: `${name} does not exist`, changes: [] };
   }
 
   if (item.state === "MERGED") {
-    return { verdict: PrBlockVerdict.Merged, why: `${name} merged` };
+    return { verdict: PrBlockVerdict.Merged, why: `${name} merged`, changes: [] };
   }
 
   if (item.state !== "OPEN") {
-    return { verdict: PrBlockVerdict.Gone, why: `${name} was closed without merging` };
+    return { verdict: PrBlockVerdict.Gone, why: `${name} was closed without merging`, changes: [] };
   }
 
   const now = seenOf(item);
@@ -66,7 +71,9 @@ export function prBlockVerdict(blocked: Blocked & { on: PrBlocker }, item: GhIte
     now.conflict !== undefined && now.conflict !== blocked.seen?.conflict ? "it has a merge conflict" : undefined,
   ].filter((c) => c !== undefined);
 
-  return changes.length ? { verdict: PrBlockVerdict.Changed, why: `${name}: ${changes.join(" and ")}` } : { verdict: PrBlockVerdict.Wait, why: `${name} is still open` };
+  return changes.length
+    ? { verdict: PrBlockVerdict.Changed, why: `${name}: ${changes.join(" and ")}`, changes }
+    : { verdict: PrBlockVerdict.Wait, why: `${name} is still open`, changes: [] };
 }
 
 /** `owner/name#n` or a GitHub PR URL as a PR blocker; undefined when it is neither. */
@@ -103,21 +110,21 @@ export const prBlockedNext = (b: PrBlocker): string =>
 export const prMergedPrompt = (b: PrBlocker): string =>
   `The PR you were blocked on, ${describeBlocker(b)}, has merged. Merge the latest default branch into your branch, then carry on with the work you were waiting to do.`;
 
-export const prChangedPrompt = (b: PrBlocker, why: string): string =>
-  `You were blocked on ${describeBlocker(b)}, and ${why.slice(why.indexOf(": ") + 2)}. It is not yours to fix. Decide whether your work still waits on it: if it does, block on it again (the \`block\` tool with \`on-pr\` ${describeBlocker(b)}) and stop; if not, carry on.`;
+export const prChangedPrompt = (b: PrBlocker, changes: readonly string[]): string =>
+  `You were blocked on ${describeBlocker(b)}, and ${changes.join(" and ")}. It is not yours to fix. Decide whether your work still waits on it: if it does, block on it again (the \`block\` tool with \`on-pr\` ${describeBlocker(b)}) and stop; if not, carry on.`;
 
 /** Each workspace blocked on a PR, with its block. */
-export const prBlocked = (state: State): { ws: string; blocked: Blocked & { on: PrBlocker } }[] =>
+export const prBlocked = (state: State): { ws: string; blocked: PrBlocked }[] =>
   Object.entries(state.workspaces).flatMap(([ws, w]) => {
     const blocked = blockOf(w);
 
-    return blocked && isPrBlocker(blocked.on) && !blocked.gone && !isRemoving(w) ? [{ ws, blocked: { ...blocked, on: blocked.on } }] : [];
+    return blocked && isPrBlocked(blocked) && !blocked.gone && !isRemoving(w) ? [{ ws, blocked }] : [];
   });
 
 export interface PrBlockDeps {
   state: () => State;
-  /** Read `numbers` of `slug` in one call: null for a number GitHub has none of; undefined when the read failed. */
-  read: (slug: string, numbers: number[]) => Promise<Record<number, GhItem | null> | undefined>;
+  /** Read `numbers` of `slug` in one call; undefined when the read failed. A number missing from the reply was not read. */
+  read: (slug: string, numbers: number[]) => Promise<PrReads | undefined>;
   thaw: (ws: string, prompt: string) => void;
   /** Record that the blocker went without merging. */
   gone: (ws: string, why: string) => void;
@@ -127,12 +134,12 @@ export interface PrBlockDeps {
 /** Thaw each workspace whose PR blocker merged or changed, and surface each whose blocker closed. One read per repo; one workspace's failure never stops the rest. */
 export async function resolvePrBlockers(deps: PrBlockDeps): Promise<Record<string, PrBlockVerdict>> {
   const blocked = prBlocked(deps.state());
-  const slugs = [...new Set(blocked.map((b) => b.blocked.on.slug.toLowerCase()))];
+  const slugs = [...new Set(blocked.map((b) => b.blocked.onPr.slug.toLowerCase()))];
 
   const reads = new Map(
     await Promise.all(
       slugs.map(async (slug) => {
-        const numbers = [...new Set(blocked.filter((b) => b.blocked.on.slug.toLowerCase() === slug).map((b) => b.blocked.on.pr))];
+        const numbers = [...new Set(blocked.filter((b) => b.blocked.onPr.slug.toLowerCase() === slug).map((b) => b.blocked.onPr.pr))];
 
         try {
           return [slug, await deps.read(slug, numbers)] as const;
@@ -145,15 +152,14 @@ export async function resolvePrBlockers(deps: PrBlockDeps): Promise<Record<strin
 
   return Object.fromEntries(
     blocked.map(({ ws, blocked: b }) => {
-      const items = reads.get(b.on.slug.toLowerCase());
-      const { verdict, why } = prBlockVerdict(b, items === undefined ? undefined : (items[b.on.pr] ?? null));
+      const { verdict, why, changes } = prBlockVerdict(b, reads.get(b.onPr.slug.toLowerCase())?.[b.onPr.pr]);
 
       try {
         if (verdict === PrBlockVerdict.Merged) {
-          deps.thaw(ws, prMergedPrompt(b.on));
+          deps.thaw(ws, prMergedPrompt(b.onPr));
           deps.log(`thawed ${ws}: ${why}`);
         } else if (verdict === PrBlockVerdict.Changed) {
-          deps.thaw(ws, prChangedPrompt(b.on, why));
+          deps.thaw(ws, prChangedPrompt(b.onPr, changes));
           deps.log(`thawed ${ws}: ${why}`);
         } else if (verdict === PrBlockVerdict.Gone) {
           deps.gone(ws, why);

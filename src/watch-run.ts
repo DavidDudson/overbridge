@@ -294,29 +294,33 @@ function hasPending(entry: WatchEntry, read: WatchRows | undefined, config: Watc
   return row !== undefined && triggersFor({ ...entry, fired: rearmFired(entry.fired, row) }, row, config.bots).length > 0;
 }
 
-/** Remove each watched workspace that has idled past `watch.idle-minutes` with nothing unsaved, unless it is in view or its PR has a trigger waiting. */
+/**
+ * Remove each watched workspace that has idled past `watch.idle-minutes` with nothing unsaved, unless it is in view or any of
+ * its PRs (a stack's layers, several claims) is paused, listed or has a trigger waiting. Each workspace is removed once.
+ */
 function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport, read: WatchRows | undefined) {
-  Object.values(state.watching ?? {})
-    .filter((e) => holdsWatchedBranch(state, e, deps.layers))
-    .forEach((e) => {
-      const w = state.workspaces[e.ws];
+  const held = Object.values(state.watching ?? {}).filter((e) => holdsWatchedBranch(state, e, deps.layers));
+  const byWorkspace = Map.groupBy(held, (e) => e.ws);
 
-      // a trigger waiting on this tick goes to the workspace as it is, so removing it first would only make fire recreate it
-      if (!actionable(w) || isPaused(e) || e.listed || deps.focused() === e.ws || hasPending(e, read, config)) {
-        return;
-      }
+  byWorkspace.forEach((entries, ws) => {
+    const w = state.workspaces[ws];
 
-      const agent = deps.agent(e.ws);
+    // a trigger waiting on this tick goes to the workspace as it is, so removing it first would only make fire recreate it
+    if (!actionable(w) || deps.focused() === ws || entries.some((e) => isPaused(e) || e.listed || hasPending(e, read, config))) {
+      return;
+    }
 
-      if (!idleExpired(agent.state, agent.atMs, deps.now(), config.idleMinutes) || !deps.clean(e.ws)) {
-        return;
-      }
+    const agent = deps.agent(ws);
 
-      const refusal = deps.remove(e.ws);
-      deps.log(refusal ?? `removing ${e.ws}: watched and idle for ${config.idleMinutes}m`);
+    if (!idleExpired(agent.state, agent.atMs, deps.now(), config.idleMinutes) || !deps.clean(ws)) {
+      return;
+    }
 
-      if (!refusal) report.removed.push(e.ws);
-    });
+    const refusal = deps.remove(ws);
+    deps.log(refusal ?? `removing ${ws}: watched and idle for ${config.idleMinutes}m`);
+
+    if (!refusal) report.removed.push(ws);
+  });
 }
 
 /** Fire each entry's triggers, and drop entries whose PR left the list (closed or merged) or whose workspace moved to another branch. */
@@ -373,7 +377,8 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
     const paneOpen = justFired || (deps.hasAgentPane?.(entry.ws) ?? true);
 
     // a removed workspace comes back, an iceboxed or departing one waits, and a running or asking agent finishes first; one with no agent pane has nothing to finish
-    if (!triggers.length || retryHeld(entry, now) || (w && (!actionable(w) || (paneOpen && !isResting(deps.agent(entry.ws).state))))) {
+    // one task per workspace per tick: a second PR's triggers stay armed for the next tick, once the agent rests again
+    if (!triggers.length || messaged.has(entry.ws) || retryHeld(entry, now) || (w && (!actionable(w) || (paneOpen && !isResting(deps.agent(entry.ws).state))))) {
       return;
     }
 

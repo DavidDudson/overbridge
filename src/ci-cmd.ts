@@ -13,14 +13,14 @@ export const NO_CI_WAIT = "nothing waits on CI: push and stop, and overbridge's 
 export async function ciCommand(args: string[]): Promise<number> {
   const [sub, ...rest] = args;
 
+  if (sub === "wait") throw new OverbridgeError(NO_CI_WAIT);
+
   const { values, positionals } = parseArgs({
     args: rest,
     options: { ws: { type: "string" }, pr: { type: "string" }, check: { type: "string" }, run: { type: "string" }, tail: { type: "string" }, failed: { type: "boolean" } },
     allowPositionals: true,
     strict: true,
   });
-
-  if (sub === "wait") throw new OverbridgeError(NO_CI_WAIT);
 
   if (positionals.length > 1) throw new OverbridgeError(USAGE);
   const out = (text: string) => void process.stdout.write(text);

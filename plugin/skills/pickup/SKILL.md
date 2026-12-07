@@ -1,6 +1,6 @@
 ---
 name: pickup
-description: Pick up an open PR from any handle (a PR URL, PR number, work item id or branch name), claim its branch in this workspace, sync it with the remote, merge the latest default branch, resolve the review feedback and confirm the build is green. Use when the user says "pickup <thing>", "pick up this PR", "get on <branch>", "jump on 123's PR", or hands you a PR link, number, item id or branch and wants it cleaned up.
+description: Pick up an open PR from any handle (a PR URL, PR number, work item id or branch name), claim its branch in this workspace, sync it with the remote, merge the latest default branch, resolve the review feedback, push, and leave CI to the watch. Use when the user says "pickup <thing>", "pick up this PR", "get on <branch>", "jump on 123's PR", or hands you a PR link, number, item id or branch and wants it cleaned up.
 requires: gh-stack
 ---
 
@@ -108,6 +108,8 @@ comments it stops after a short note, which is fine.
 Anything pushed in steps 4 and 5 starts CI again: do not wait on it. If CI was already failing before your push, read the
 checks once with `overbridge pr-checks <repo> --pr <n>` and fix what this branch caused, as `ship-pr`'s `ci.md` says. Then
 stop once everything is pushed and say CI is left to the watch. Never report a build green you did not see green.
+When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing
+follows CI for you: say so, and give the user the PR's checks link instead.
 
 ## 7. Report
 

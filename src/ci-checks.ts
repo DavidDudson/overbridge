@@ -2,8 +2,7 @@ import { CheckBucket, type CheckRow } from "./pr-checks";
 
 /**
  * Shared reading of a PR's failed checks: how a failure is classed (a log that looks like infrastructure is worth a rerun, at
- * most `RERUN_BUDGET` times per check and commit), Actions run ids, log tails and the gate regex. `ci rerun`, `ci logs` and
- * `pr status` use it.
+ * most `RERUN_BUDGET` times per check and commit), Actions run ids, log tails and the gate regex.
  */
 
 /** Reruns of one check on one commit before its failure is reported as real. */
