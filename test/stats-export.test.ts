@@ -160,6 +160,62 @@ describe("buildExport", () => {
   });
 });
 
+describe("buildExport: call output, failure class, usage per model, interruptions and Nx", () => {
+  const byModel = { "model-a": { ...emptyTokens(), input: 4, output: 5, cacheCreate: 6, cacheCreate1h: 1, cacheRead: 7, calls: 2, thinking: 3 } };
+
+  const recs: HistoryRecord[] = [
+    ev(0, "UserPromptSubmit", { session: "s1" }),
+    ev(1 * S, "UserPromptSubmit", { session: "s1" }),
+    ev(2 * S, "PreToolUse", { id: "a", tool: "Bash", cls: "test", label: "bun test" }),
+    ev(3 * S, "PostToolUse", { id: "a", tool: "Bash", out: 120, err: 4, lines: 9 }),
+    ev(4 * S, "PreToolUse", { id: "b", tool: "Bash", cls: "other", label: "ls" }),
+    ev(5 * S, "PostToolUseFailure", { id: "b", tool: "Bash", fail: "exit 2: bad flag" }),
+    ev(6 * S, "Stop", { session: "s1" }),
+    { ...usage, at: 6 * S, byModel },
+    ev(10 * S, "UserPromptSubmit", { session: "s1" }),
+    ev(11 * S, "Stop", { session: "s1" }),
+    { kind: "check", at: 40 * S, repo: "app", command: "nx", cls: "test", queuedMs: 0, runMs: S, exit: 0, nx: { hit: 3, miss: 1, replay: 2, startupMs: 800, daemon: false } },
+    { kind: "check", at: 50 * S, repo: "app", command: "tsc", cls: "typecheck", queuedMs: 0, runMs: S, exit: 0 },
+  ];
+
+  const out = buildExport({ workspaces: [{ ws: "w3", records: recs }], now: 100 * S });
+  const spans = spansOf(traces(out)[0]!);
+  const turns = spans.filter((s) => s.name === "invoke_agent");
+  const tools = spans.filter((s) => s.name === "execute_tool");
+
+  test("a tool span carries its output size, or its failure class, never the command", () => {
+    const [ok, failed] = tools;
+
+    expect(find(ok!.attributes, "overbridge.tool.out_chars")).toEqual({ intValue: "120" });
+    expect(find(ok!.attributes, "overbridge.tool.err_chars")).toEqual({ intValue: "4" });
+    expect(find(ok!.attributes, "overbridge.tool.out_lines")).toEqual({ intValue: "9" });
+    expect(find(ok!.attributes, "overbridge.tool.fail")).toBeUndefined();
+    expect(find(failed!.attributes, "overbridge.tool.fail")).toEqual({ stringValue: "exit 2: bad flag" });
+    expect(find(failed!.attributes, "overbridge.tool.out_chars")).toBeUndefined();
+  });
+
+  test("a turn carries its tokens per model as JSON, absent without byModel", () => {
+    const json = find(turns[0]!.attributes, "overbridge.usage.by_model");
+
+    expect(json && "stringValue" in json ? JSON.parse(json.stringValue) : undefined).toEqual({ "model-a": { input: 4, output: 5, cacheCreate: 6, cacheCreate1h: 1, cacheRead: 7, calls: 2 } });
+    expect(find(turns[1]!.attributes, "overbridge.usage.by_model")).toBeUndefined();
+
+    const plain = buildExport({ workspaces: [{ ws: "w1", records, links }], now: 100 * S });
+    expect(find(spansOf(traces(plain)[0]!).find((s) => s.name === "invoke_agent")!.attributes, "overbridge.usage.by_model")).toBeUndefined();
+  });
+
+  test("a turn whose prompt arrived before the previous turn stopped is marked", () => {
+    expect(turns.map((t) => find(t.attributes, "overbridge.turn.interrupted_before"))).toEqual([{ boolValue: true }, { boolValue: false }]);
+  });
+
+  test("CTRF extra carries the Nx cache counts, absent on a run with none", () => {
+    const [nx, plain] = reports(out).map((r) => r.results.tests[0]!.extra);
+
+    expect(nx).toMatchObject({ nx_hit: 3, nx_miss: 1, nx_replay: 2, nx_startup_ms: 800, nx_daemon: false });
+    expect(Object.keys(plain!).filter((k) => k.startsWith("nx_"))).toEqual([]);
+  });
+});
+
 describe("links", () => {
   const state: State = { version: 1, workspaces: { w1: { created: "2026-01-01T00:00:00Z", repos: { app: { branch: "feat/12-x", pr: 7, reboundFrom: { branch: "task/a", pr: 6 } } } } } };
 
