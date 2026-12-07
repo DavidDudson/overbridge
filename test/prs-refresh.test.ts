@@ -3,7 +3,7 @@ import type { CiState } from "../src/pr-look";
 import { readPrs } from "../src/prlist-run";
 import { textWidth } from "../src/term";
 import { botIcon, decisionIcon, prsView } from "../src/prs-view";
-import { activityOf, detailCommand, graphqlCommand, PARALLEL_CALLS, PRS_PER_CALL, readMyPrs, rowsFromGraphql, searchFromGraphql, searchQuery } from "../src/prs-refresh";
+import { activityOf, detailCommand, graphqlCommand, PARALLEL_CALLS, PRS_PER_CALL, readMyPrs, rowsFromDetails, searchFromGraphql, searchQuery } from "../src/prs-refresh";
 import type { RunResult } from "../src/util";
 
 describe("activityOf", () => {
@@ -72,12 +72,12 @@ describe("my PRs read", () => {
     expect(graphqlCommand([]).join(" ")).toContain("q=is:pr is:open author:@me");
   });
   test("a row carries merge state, checks, decision and bots", () => {
-    const [row] = rowsFromGraphql(reply(node()));
+    const [row] = rowsFromDetails(reply(node()));
     expect(row).toMatchObject({ repo: "o/r", number: 7, mergeable: "MERGEABLE", ci: "success", decision: "APPROVED", draft: false });
     expect(row!.bots?.find((b) => b.name === "Copilot")?.state).toBe("reviewed");
   });
   test("a reply with no search or nodes is a failure; gh stderr wins when there is no data", async () => {
-    expect(() => rowsFromGraphql("{}")).toThrow("no pull requests");
+    expect(() => rowsFromDetails("{}")).toThrow("no pull requests");
     expect(() => searchFromGraphql("{}")).toThrow("no search results");
     await expect(readMyPrs([], () => ({ ok: false, code: 1, stdout: "", stderr: "boom\nmore" }))).rejects.toThrow("boom");
   });
@@ -85,14 +85,35 @@ describe("my PRs read", () => {
     const { runner } = github(1, () => ({ ok: false, code: 1, stdout: reply(node(), null), stderr: "partial" }));
     expect(await readMyPrs([], runner)).toHaveLength(1);
   });
-  test("a failed detail call fails the read", async () => {
+  test("a detail call that fails twice fails the read, naming the step", async () => {
     const { runner } = github(9, (cmd) => (idsOf(cmd).includes("PR_8") ? { ok: false, code: 1, stdout: "", stderr: "HTTP 502" } : ok(reply(node()))));
-    await expect(readMyPrs([], runner)).rejects.toThrow("gh api graphql failed: HTTP 502");
+    await expect(readMyPrs([], runner)).rejects.toThrow("gh api graphql failed: HTTP 502 (details)");
+  });
+  test("a detail call that fails once is tried again and the read succeeds", async () => {
+    const failed = new Set<string>();
+
+    const { runner, calls } = github(2, (cmd) => {
+      const key = idsOf(cmd).join(",");
+
+      if (!failed.has(key)) {
+        failed.add(key);
+
+        return { ok: false, code: 1, stdout: "", stderr: "HTTP 504" };
+      }
+
+      return ok(reply(...idsOf(cmd).map((id) => node({ number: Number(id.slice(3)) }))));
+    });
+
+    expect((await readMyPrs([], runner)).map((r) => r.number)).toEqual([0, 1]);
+    expect(calls).toHaveLength(3);
+  });
+  test("a failed search names the step", async () => {
+    await expect(readMyPrs([], () => ({ ok: false, code: 1, stdout: "", stderr: "HTTP 502" }))).rejects.toThrow("(search)");
   });
 });
 
 describe("my PRs view", () => {
-  const rows = rowsFromGraphql(reply(node(), node({ number: 8, mergeable: "CONFLICTING" })));
+  const rows = rowsFromDetails(reply(node(), node({ number: 8, mergeable: "CONFLICTING" })));
   const ui = { selected: 0, offset: 0, height: 12, width: 90, message: "", now: 0 };
 
   test("a conflict shows, pulses between two glyphs and animates the pane", () => {
@@ -123,7 +144,7 @@ describe("my PRs read, edge cases", () => {
     ["SUCCESS", "success"],
   ])("GitHub rollup %s shows as %s", (state, expected) => {
     const withState = { ...node(), commits: { nodes: [{ commit: { statusCheckRollup: { state, contexts: { nodes: [] } } } }] } };
-    expect(rowsFromGraphql(reply(withState))[0]!.ci).toBe(expected);
+    expect(rowsFromDetails(reply(withState))[0]!.ci).toBe(expected);
   });
   test("readPrs routes prs through the GraphQL read", async () => {
     const { runner, calls } = github(1);
@@ -137,7 +158,7 @@ describe("my PRs read, edge cases", () => {
     await expect(readMyPrs([], () => ({ ok: false, code: 4, stdout: "", stderr: "" }))).rejects.toThrow("exit 4");
   });
   test("control characters in API text never reach a row", () => {
-    const [row] = rowsFromGraphql(reply(node({ title: "evil\x1b]0;x\x07title" })));
+    const [row] = rowsFromDetails(reply(node({ title: "evil\x1b]0;x\x07title" })));
     expect(row!.title).toBe("evil]0;xtitle");
   });
 });
@@ -168,7 +189,8 @@ describe("sized reads", () => {
 
       inFlight += 1;
       most = Math.max(most, inFlight);
-      await Bun.sleep(1);
+      // let every call of the wave start before this one ends
+      await Promise.resolve();
       inFlight -= 1;
 
       return ok(reply(...idsOf(cmd).map((id) => node({ number: Number(id.slice(3)) }))));
@@ -185,8 +207,8 @@ describe("sized reads", () => {
 });
 
 describe("the list is one batch read the watch can trigger from", () => {
-  test("one search asks for threads, mergeability, merge state and checks of every PR", () => {
-    const cmd = graphqlCommand([]);
+  test("each detail call asks for threads, mergeability, merge state, checks and branch of its PRs", () => {
+    const cmd = detailCommand(["PR_a"]);
     expect(cmd.filter((a) => a.startsWith("query="))).toHaveLength(1);
     const q = cmd.find((a) => a.startsWith("query="))!;
 
@@ -200,8 +222,7 @@ describe("the list is one batch read the watch can trigger from", () => {
 
     const out = JSON.stringify({
       data: {
-        search: {
-          nodes: [
+        nodes: [
             {
               number: 7,
               url: "https://github.com/o/r/pull/7",
@@ -212,10 +233,9 @@ describe("the list is one batch read the watch can trigger from", () => {
               reviewThreads: { nodes: [thread("copilot-pull-request-reviewer", "Bot"), thread("some-scanner", "Bot"), thread("coderabbitai", "Bot", true), thread("alice", "User")] },
             },
           ],
-        },
       },
     });
 
-    expect(rowsFromGraphql(out)[0]).toMatchObject({ botThreads: 2, humanThreads: 1, branch: "feat/7-x", mergeable: "CONFLICTING" });
+    expect(rowsFromDetails(out)[0]).toMatchObject({ botThreads: 2, humanThreads: 1, branch: "feat/7-x", mergeable: "CONFLICTING" });
   });
 });

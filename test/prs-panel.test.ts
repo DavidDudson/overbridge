@@ -4,7 +4,7 @@ import { actionSucceeded, parseRef, runPanelAction } from "../src/pr-panel-actio
 import { actionForKey, keyStep, watchKeyStep } from "../src/prlist-run";
 import { WatchMark } from "../src/watch";
 import type { PrRow } from "../src/pr-rows";
-import { MERGED_PAGE_SIZE, mergedQuery, graphqlCommand, rowsFromGraphql, searchFromGraphql } from "../src/prs-refresh";
+import { MERGED_PAGE_SIZE, mergedQuery, graphqlCommand, rowsFromDetails, searchFromGraphql } from "../src/prs-refresh";
 import { legendFor, linesOf, prsView, watchSummary } from "../src/prs-view";
 import { badgeText } from "../src/tab-badge";
 import type { Json } from "../src/util";
@@ -35,12 +35,12 @@ const node = (over: Record<string, Json> = {}) => ({
 
 describe("rows", () => {
   test("a row carries the merge state, human threads, requested review, queue and auto-merge", () => {
-    const [r] = rowsFromGraphql(JSON.stringify({ data: { nodes: [node()] } }));
+    const [r] = rowsFromDetails(JSON.stringify({ data: { nodes: [node()] } }));
     expect(r).toMatchObject({ mergeState: "BEHIND", humanThreads: 1, reviewRequested: true, queued: true, autoMerge: true });
   });
 
   test("a plain PR leaves the optional flags off", () => {
-    const [r] = rowsFromGraphql(JSON.stringify({ data: { nodes: [node({ isInMergeQueue: false, autoMergeRequest: null, reviewRequests: { nodes: [] }, reviewThreads: { nodes: [] } })] } }));
+    const [r] = rowsFromDetails(JSON.stringify({ data: { nodes: [node({ isInMergeQueue: false, autoMergeRequest: null, reviewRequests: { nodes: [] }, reviewThreads: { nodes: [] } })] } }));
     expect(r).not.toHaveProperty("queued");
     expect(r).not.toHaveProperty("autoMerge");
     expect(r).not.toHaveProperty("reviewRequested");

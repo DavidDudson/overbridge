@@ -192,7 +192,7 @@ export function searchFromGraphql(out: string): SearchResult {
 }
 
 /** Rows from a detail reply. A reply with no `data.nodes` is a failure of the whole call. */
-export function rowsFromGraphql(out: string): PrRow[] {
+export function rowsFromDetails(out: string): PrRow[] {
   const body = bodyOf(out);
   const data = isJsonObject(body) ? objectField(body, "data") : undefined;
   const nodes = data?.nodes;
@@ -204,8 +204,13 @@ export function rowsFromGraphql(out: string): PrRow[] {
   return nodes.filter((n): n is JsonObject => isJsonObject(n)).flatMap(rowOf);
 }
 
-/** Parse a `gh api graphql` reply. `gh` exits 1 when any node errors yet still prints the data, so the body decides. */
-function parsed<T>(r: RunResult, parse: (out: string) => T): T {
+/** Which of the read's calls failed, named in its error. */
+const ReadStep = { Search: "search", Details: "details" } as const;
+
+type ReadStep = (typeof ReadStep)[keyof typeof ReadStep];
+
+/** Parse a `gh api graphql` reply, or throw naming the `step`. `gh` exits 1 when any node errors yet still prints the data, so the body decides. */
+function parseReply<T>(r: RunResult, parse: (out: string) => T, step: ReadStep): T {
   try {
     return parse(r.stdout);
   } catch (e) {
@@ -215,7 +220,18 @@ function parsed<T>(r: RunResult, parse: (out: string) => T): T {
 
     const line = (r.stderr || r.stdout).trim().split("\n")[0];
 
-    throw new Error(`gh api graphql failed: ${line || `exit ${r.code}`}`);
+    throw new Error(`gh api graphql failed: ${line || `exit ${r.code}`} (${step})`);
+  }
+}
+
+/** The rows of the PRs with `ids`. GitHub answers a busy moment with a 502 or 504, so a failed call is tried once more before the read fails. */
+async function detailRows(ids: readonly string[], runner: AnyRunner): Promise<PrRow[]> {
+  const once = async () => parseReply(await runner(detailCommand(ids)), rowsFromDetails, ReadStep.Details);
+
+  try {
+    return await once();
+  } catch {
+    return once();
   }
 }
 
@@ -225,15 +241,15 @@ const chunks = <T>(items: readonly T[], size: number): T[][] =>
 
 /**
  * Read up to `pageSize` PRs of the list: one search for the ids, then the details `PRS_PER_CALL` at a time,
- * `PARALLEL_CALLS` calls at once, in search order. Throws with `gh`'s message when any call fails with no data.
+ * `PARALLEL_CALLS` calls at once, in search order. Throws with `gh`'s message when the search, or a detail call twice, fails with no data.
  */
 export async function readMyPrs(orgs: readonly string[], runner: AnyRunner, pageSize = MAX_PAGE_SIZE): Promise<PrRow[]> {
-  const { ids, merged } = parsed(await runner(graphqlCommand(orgs, pageSize)), searchFromGraphql);
+  const { ids, merged } = parseReply(await runner(graphqlCommand(orgs, pageSize)), searchFromGraphql, ReadStep.Search);
 
   const open = await chunks(chunks(ids, PRS_PER_CALL), PARALLEL_CALLS).reduce<Promise<PrRow[]>>(async (done, wave) => {
     // wait for the wave before so no more than PARALLEL_CALLS run at once
     const before = await done;
-    const replies = await Promise.all(wave.map(async (part) => parsed(await runner(detailCommand(part)), rowsFromGraphql)));
+    const replies = await Promise.all(wave.map((part) => detailRows(part, runner)));
 
     return [...before, ...replies.flat()];
   }, Promise.resolve([]));

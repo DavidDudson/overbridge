@@ -39,16 +39,41 @@ export function run(cmd: string[], opts: { cwd?: string } = {}): RunResult {
   };
 }
 
-/** `run` without blocking, so several commands can be awaited together. */
-export async function runAsync(cmd: string[], opts: { cwd?: string } = {}): Promise<RunResult> {
-  const p = Bun.spawn({ cmd, cwd: spawnCwd(opts.cwd), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-  const [stdout, stderr, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+/** How long `runAsync` lets a command run before it kills it. */
+export const RUN_ASYNC_TIMEOUT_MS = 30_000;
 
-  return { ok: code === 0, code, stdout: stdout.trim(), stderr: stderr.trim() };
+/** The exit code `runAsync` reports for a command it killed on its timeout, as `timeout(1)` does. */
+export const TIMED_OUT_CODE = 124;
+
+/** `run` without blocking, so several commands can be awaited together. Kills the command after `timeoutMs`, so one hung call cannot stall its callers. */
+export async function runAsync(cmd: string[], opts: { cwd?: string; timeoutMs?: number } = {}): Promise<RunResult> {
+  const timeoutMs = opts.timeoutMs ?? RUN_ASYNC_TIMEOUT_MS;
+  const p = Bun.spawn({ cmd, cwd: spawnCwd(opts.cwd), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+  const timer = { fired: false };
+
+  const kill = setTimeout(() => {
+    timer.fired = true;
+    p.kill();
+  }, timeoutMs);
+
+  try {
+    const [stdout, stderr, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+
+    if (timer.fired) {
+      return { ok: false, code: TIMED_OUT_CODE, stdout: "", stderr: `${cmd[0]} timed out after ${timeoutMs / 1000}s` };
+    }
+
+    return { ok: code === 0, code, stdout: stdout.trim(), stderr: stderr.trim() };
+  } finally {
+    clearTimeout(kill);
+  }
 }
 
 /** A command runner that may answer now or later: `run`, `runAsync` or a test's fake. */
 export type AnyRunner = (cmd: string[]) => RunResult | Promise<RunResult>;
+
+/** The runner to use where calls should overlap: `runAsync` for the blocking `run`, any other runner (a test's fake) as it is. */
+export const overlapping = (runner: AnyRunner): AnyRunner => (runner === run ? runAsync : runner);
 
 /** Run a command, failing with its stderr if it exits non-zero. Returns trimmed stdout. */
 export function must(cmd: string[], opts: { cwd?: string } = {}): string {

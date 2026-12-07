@@ -5,7 +5,7 @@ import type { PrRow } from "./pr-rows";
 import { readMyPrs, searchQuery } from "./prs-refresh";
 import { filterOrgs, mergeRows, REVIEW_PAGE_SIZE, reviewCommand, rowsFromReviews, searchString } from "./review-batch";
 import { carrySeenAt } from "./silence";
-import { errorMessage, run, runAsync, type RunResult } from "./util";
+import { errorMessage, overlapping, run, type RunResult } from "./util";
 import { githubLogin } from "./gh-login";
 
 /** Reading the two PR lists into their caches, with no pane code, so the server's worker can run it. */
@@ -39,8 +39,7 @@ export function readReviews(orgs: readonly string[], runner: Runner = run, pageS
 
 /** Read one list in full. `pageSizes` sizes each search. Throws with `gh`'s message when a search fails. */
 export async function readPrs(kind: PrListKind, orgs: readonly string[], runner: Runner = run, pageSizes: readonly number[] = [], login?: string): Promise<PrRow[]> {
-  // the real runner blocks, so @prs's parallel detail calls get its async twin
-  return kind === "reviews" ? readReviews(orgs, runner, pageSizes, login) : readMyPrs(orgs, runner === run ? runAsync : runner, pageSizes[0] ?? MAX_PAGE_SIZE);
+  return kind === "reviews" ? readReviews(orgs, runner, pageSizes, login) : readMyPrs(orgs, overlapping(runner), pageSizes[0] ?? MAX_PAGE_SIZE);
 }
 
 /** Probe each search the full read of `kind` runs, in the same order. */
