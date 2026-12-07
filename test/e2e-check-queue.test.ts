@@ -135,6 +135,9 @@ describe("check queue", () => {
     // `a` has never finished before, so nothing estimates when `b` can start
     expect(waited).not.toContain("estimated start");
     expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["start a", "end a", "start b", "end b"]);
+    const history = readFileSync(join(root, ".overbridge", "history", "cq.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    // the run that queued keeps what held it: the max-parallel slot
+    expect(history.some((r) => r.waitsMs?.parallel > 0)).toBe(true);
   }, CHECK_TEST_MS);
 
   test("the ticket records the workspace's class: the repo's priority, from the default classes", () => {

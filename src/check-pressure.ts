@@ -110,7 +110,7 @@ export interface CheckPressure {
   gateMs: number;
   /** Recorded wait by cause. */
   waitsMs: WaitsMs;
-  /** Wait with no recorded cause. */
+  /** Wait with no recorded cause: older records, or the part a run did not measure. */
   unattributedMs: number;
   /** Hours of the day (0-23) that had any run, in order. */
   hours: HourPressure[];

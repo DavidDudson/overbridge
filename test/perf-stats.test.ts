@@ -248,7 +248,7 @@ describe("check queue pressure", () => {
     expect(p.unattributedMs).toBe(8 * S);
     expect(p.hours[0]).toMatchObject({ waitsMs: { heavy: 3 * S, headOfLine: 2 * S }, unattributedMs: 8 * S });
     expect(pressureLines(p)).toContain("wait by cause: heavy slot (heavy-max-parallel) 3.0s, behind a waiting heavy check 2.0s, unattributed 8.0s");
-    expect(pressureLines(p).at(-1)).toEndWith(" heavy 5.0s");
+    expect(pressureLines(p).at(-1)).toEndWith(" heavy-held 5.0s");
   });
 
   test("a record's wait split reaches its span", () => {

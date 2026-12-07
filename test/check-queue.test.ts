@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  agentWaitSeconds,
   byQueueOrder,
   CheckExit,
   type Clock,
@@ -15,6 +16,7 @@ import {
   timeoutRefusal,
   Gate,
   gateFor,
+  heavySlotFull,
   isStalled,
   KILL_GRACE_ENV,
   killGraceMs,
@@ -31,7 +33,6 @@ import {
   ticketName,
   unsettledLoad,
   waitCauseOf,
-  waitSecondsWarning,
   waitForStart,
   watchStep,
   type RunWatch,
@@ -363,15 +364,15 @@ describe("watchStep (timeout and stall, no real waits)", () => {
   });
 });
 
-describe("waitSecondsWarning", () => {
-  test("is quiet while the wait fits under an agent's Bash call", () => {
-    expect(waitSecondsWarning(defaultCheckQueue().waitSeconds)).toBeUndefined();
-    expect(waitSecondsWarning(570)).toBeUndefined();
+describe("agentWaitSeconds", () => {
+  test("cuts the wait so the wait, the run's time limit and the margin fit in a 600 s Bash call", () => {
+    expect(agentWaitSeconds({ waitSeconds: 900, timeoutSeconds: 120 })).toBe(450);
+    expect(agentWaitSeconds({ waitSeconds: 900, timeoutSeconds: 300 })).toBe(270);
   });
 
-  test("names the limit and the value to set past it", () => {
-    expect(waitSecondsWarning(900)).toContain("wait-seconds is 900s, but an agent's Bash call ends after 600s");
-    expect(waitSecondsWarning(571)).toContain("set it to 570 or less");
+  test("keeps a wait that already fits, and never goes below 1", () => {
+    expect(agentWaitSeconds({ waitSeconds: 60, timeoutSeconds: 120 })).toBe(60);
+    expect(agentWaitSeconds({ waitSeconds: 900, timeoutSeconds: 600 })).toBe(1);
   });
 });
 
@@ -380,15 +381,22 @@ describe("waitCauseOf", () => {
   const runningHeavy = ticket(2, 0, { heavy: true, runPid: 2 });
 
   test.each([
-    [Gate.Queue, [], WaitCause.Queue],
-    [Gate.Queue, [runningHeavy], WaitCause.Queue],
-    [Gate.Queue, [ticket(3, 0), waitingHeavy], WaitCause.HeadOfLine],
-    [Gate.Parallel, [waitingHeavy], WaitCause.Parallel],
-    [Gate.Heavy, [], WaitCause.Heavy],
-    [Gate.Load, [], WaitCause.Load],
-    [Gate.Cpu, [], WaitCause.Cpu],
-  ] as const)("%p with %p ahead is %p", (gate, ahead, cause) => {
-    expect(waitCauseOf(gate, ahead)).toBe(cause);
+    [Gate.Queue, [], true, WaitCause.Queue],
+    [Gate.Queue, [runningHeavy], true, WaitCause.Queue],
+    [Gate.Queue, [ticket(3, 0), waitingHeavy], true, WaitCause.HeadOfLine],
+    [Gate.Queue, [ticket(3, 0), waitingHeavy], false, WaitCause.Queue],
+    [Gate.Parallel, [waitingHeavy], true, WaitCause.Parallel],
+    [Gate.Heavy, [], true, WaitCause.Heavy],
+    [Gate.Load, [], false, WaitCause.Load],
+    [Gate.Cpu, [], false, WaitCause.Cpu],
+  ] as const)("%p with %p ahead and the heavy slot full %p is %p", (gate, ahead, slotFull, cause) => {
+    expect(waitCauseOf(gate, ahead, slotFull)).toBe(cause);
+  });
+
+  test("the heavy slot is full only with heavy-max-parallel set and that many heavy runs going", () => {
+    expect(heavySlotFull([runningHeavy], { heavyMaxParallel: 1 })).toBe(true);
+    expect(heavySlotFull([runningHeavy], { heavyMaxParallel: 0 })).toBe(false);
+    expect(heavySlotFull([waitingHeavy, ticket(4, 0, { runPid: 4 })], { heavyMaxParallel: 1 })).toBe(false);
   });
 });
 
@@ -450,5 +458,35 @@ describe("waitForStart (wait-seconds and max-parallel, fake clock)", () => {
     put(ticket(process.pid, clock0 - 1_000, { heavy: true }));
     put(me());
     expect(await waitForStart(me(), dir, heavySettings, clock0 + 5_000, clock)).toEqual({ started: false, waitsMs: { headOfLine: 5_000 } });
+  });
+
+  test("a wait that changes cause, then starts, keeps each gap under the cause seen at its start", async () => {
+    const heavyHolder = { ...holder(), heavy: true };
+    const waitingHeavy = ticket(process.pid, clock0 - 1_000, { heavy: true });
+    put(heavyHolder);
+    put(waitingHeavy);
+    put(me());
+    const base = fakeClock(clock0);
+    const seen: object[] = [];
+
+    // after 2 s the heavy run ends and the waiting one starts; 1 s later that one ends too
+    const clock: Clock = {
+      now: base.now,
+      sleep: async (ms) => {
+        await base.sleep(ms);
+
+        if (base.now() === clock0 + 2_000) {
+          rmSync(join(dir, ticketName(heavyHolder)));
+          put({ ...waitingHeavy, runPid: process.pid, runningSinceMs: base.now() });
+        }
+
+        if (base.now() === clock0 + 3_000) {
+          rmSync(join(dir, ticketName(waitingHeavy)));
+        }
+      },
+    };
+
+    expect(await waitForStart(me(), dir, { ...settings, heavyMaxParallel: 1 }, clock0 + 5_000, clock, (w) => seen.push(w))).toEqual({ started: true, waitsMs: { headOfLine: 2_000, parallel: 1_000 } });
+    expect(seen.at(-1)).toEqual({ headOfLine: 2_000, parallel: 1_000 });
   });
 });

@@ -82,7 +82,7 @@ check-queue:
   # max-parallel: 4          # at most this many runs at once; unset leaves the load as the only limit
   # timeout-seconds: 120     # kill the run after this long; root config.yml only, `--timeout-seconds n` can only lower it
   stall-seconds: 60          # kill the run once its processes have used no CPU for this long
-  wait-seconds: 540          # give up (exit 75) when there is still no turn after this long; keep it 570 or under for agents
+  wait-seconds: 900          # give up (exit 75) when there is still no turn after this long (cut to fit an agent's 600 s Bash call)
   skip-queue-seconds: 10     # a check whose last passing runs took under this long starts at once, skipping the queue; 0 queues every check
   # threads: 2              # workers each check may use (NX_PARALLEL, GOMAXPROCS, NG_BUILD_MAX_WORKERS ...), 0 = off; root config.yml only
   # heavy-max-parallel: 1   # at most this many compile / whole-suite checks (nx, ng, ngc, tsc, test runners) at once; 0 = only max-parallel; root config.yml only

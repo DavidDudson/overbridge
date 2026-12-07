@@ -1,6 +1,6 @@
 import { cacheHitRate } from "./usage";
 import { checkPressure, type CheckPressure, runSpans } from "./check-pressure";
-import { WAIT_CAUSES, WaitCause, type WaitsMs } from "./wait-cause";
+import { heavyWaitMs, WAIT_CAUSES, WaitCause, type WaitsMs } from "./wait-cause";
 import { costLabel, formatUsd, type PriceTable } from "./prices";
 import { mergeTallies, spanStats, STAGE_ORDER, stageLabel, type StageTally, stageTallies } from "./stage-stats";
 import { type CycleRow, cycleRow, type PrRow, prRows } from "./pr-stats";
@@ -344,8 +344,8 @@ export function pressureLines(p: CheckPressure): string[] {
   }
 
   for (const h of p.hours) {
-    const heavy = (h.waitsMs?.heavy ?? 0) + (h.waitsMs?.headOfLine ?? 0);
-    lines.push(`  ${String(h.hour).padStart(2, "0")}h ${String(h.runs).padStart(4)} runs ${String(h.waited).padStart(4)} waited ${duration(h.queuedMs).padStart(8)} depth ${h.waited ? (h.depthSum / h.waited).toFixed(1) : "0"} (max ${h.maxDepth})${p.maxParallel !== undefined ? ` cap ${duration(h.capMs)} gate ${duration(h.gateMs)}` : ""}${heavy ? ` heavy ${duration(heavy)}` : ""}`);
+    const heavyHeldMs = heavyWaitMs(h.waitsMs ?? {});
+    lines.push(`  ${String(h.hour).padStart(2, "0")}h ${String(h.runs).padStart(4)} runs ${String(h.waited).padStart(4)} waited ${duration(h.queuedMs).padStart(8)} depth ${h.waited ? (h.depthSum / h.waited).toFixed(1) : "0"} (max ${h.maxDepth})${p.maxParallel !== undefined ? ` cap ${duration(h.capMs)} gate ${duration(h.gateMs)}` : ""}${heavyHeldMs ? ` heavy-held ${duration(heavyHeldMs)}` : ""}`);
   }
 
   return lines;

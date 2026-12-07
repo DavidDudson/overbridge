@@ -188,7 +188,7 @@ export const defaultCheckQueue = (): CheckQueue => ({
   maxCpuPercent: 75,
   timeoutSeconds: 120,
   stallSeconds: 60,
-  waitSeconds: 540,
+  waitSeconds: 900,
   skipQueueSeconds: 10,
   binDirs: ["node_modules/.bin"],
   threads: 2,
