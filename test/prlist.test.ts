@@ -55,6 +55,10 @@ describe("reviews data", () => {
     expect(rowFromNode(node(direct), "me").group).toBe("direct");
     expect(requestedOf(node(direct), "me")).toEqual({ direct: true, teams: [] });
   });
+  test("a row carries its head and base branches, and whether its head is a fork's", () => {
+    expect(rowFromNode(node({ headRefName: "feat/b", baseRefName: "feat/a", isCrossRepository: true }), "me")).toMatchObject({ branch: "feat/b", base: "feat/a", crossRepo: true });
+    expect(rowFromNode(node(), "me").crossRepo).toBeUndefined();
+  });
   test("rows from a response, deduped and filtered to the org", () => {
     const json = JSON.stringify({ data: { search: { nodes: [node(), {}, node({ number: 10, url: "https://github.com/other/x/pull/10", repository: { nameWithOwner: "other/x" } })] } } });
     const rows = rowsFromReviews(json, "me");

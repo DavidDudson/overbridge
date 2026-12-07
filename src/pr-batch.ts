@@ -19,7 +19,7 @@ export const PR_TTL_MS = 60_000;
 export const PR_SETTLED_TTL_MS = 3 * 60_000;
 export const PR_STALE_MS = 10 * 60_000;
 
-export const PR_FRAGMENT = `fragment F on PullRequest{url title isDraft updatedAt state headRefOid headRefName baseRefName mergeable mergeStateStatus reviewDecision author{login}
+export const PR_FRAGMENT = `fragment F on PullRequest{url title isDraft updatedAt state headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login}
 labels(first:20){nodes{name} pageInfo{hasNextPage}}
 reviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Bot{login} ...on Team{name}}}}
 latestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}

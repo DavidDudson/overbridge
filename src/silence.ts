@@ -36,9 +36,9 @@ export interface MentionCache {
 /** What silence reads from a row of any tab. */
 export interface Silenceable {
   url: string;
-  /** Reviews tab: a review asked only of a team starts silenced. */
+  /** Reviews list: a review asked only of a team starts silenced. */
   group?: "direct" | "team";
-  /** Reviews tab: when the row first appeared, which is when a team row's silence starts. */
+  /** Reviews list: when the row first appeared, which is when a team row's silence starts. */
   seenAt?: string;
   /** When GitHub last saw a change to the item (a new comment among them), when the tab knows it. */
   updatedAt?: string;

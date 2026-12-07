@@ -8,7 +8,7 @@ import { SORT_LABEL, type SortMode } from "./sort-mode";
 import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";
 import { bold, boxBottom, boxRow, boxTop, type Color, colorize, dim, fit, inverse } from "./term";
 import { ICON } from "./icons";
-import { prCount, stackPrefix, topsOf, withLayers } from "./pr-stacks";
+import { prsIn, stackPrefix, withLayers, withoutLayers } from "./pr-stacks";
 
 /** How the reviews are ordered until the user cycles it: what needs doing first. */
 export const DEFAULT_REVIEWS_SORT: SortMode = "status";
@@ -24,13 +24,10 @@ const groupOf = (r: PrRow): Group => r.group ?? "direct";
 
 /** The rows split into the two tables, each keeping the order of `rows`; an expanded stack's layers stay under its bottom PR's group. */
 export const split = (rows: readonly PrRow[]): Record<Group, PrRow[]> => {
-  const tops = topsOf(rows);
+  const leads = withoutLayers(rows);
 
-  return { direct: withLayers(tops.filter((r) => groupOf(r) === "direct"), rows), team: withLayers(tops.filter((r) => groupOf(r) === "team"), rows) };
+  return { direct: withLayers(leads.filter((r) => groupOf(r) === "direct"), rows), team: withLayers(leads.filter((r) => groupOf(r) === "team"), rows) };
 };
-
-/** PRs in `rows`, a folded stack counting all its layers. */
-const prsIn = (rows: readonly PrRow[]): number => rows.reduce((n, r) => n + prCount(r), 0);
 
 /** Cursor order: the direct table, then the team table. */
 const order = (rows: readonly PrRow[]): readonly PrRow[] => {
@@ -193,7 +190,7 @@ const scroll = (rows: readonly PrRow[], selected: number, offset: number, body: 
 
 const legend = (sort: SortMode) => legendOf(Keyset.reviews, { [Action.Enter]: "", [Action.Sort]: `sort: ${SORT_LABEL[sort]}`, [Action.View]: "diff", [Action.Expand]: "stack", [Action.NextTable]: "", [Action.Open]: "web" });
 
-/** The Pull Request Reviews panel as screen rows: one table, the requests asked of you above those asked of your teams, each under its own header. Pure, so it is snapshot-tested. */
+/** The reviews table of the Pull Requests tab as screen rows: the requests asked of you above those asked of your teams, each under its own header. Pure, so it is snapshot-tested. */
 function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, sort = DEFAULT_REVIEWS_SORT, silenced = new Set() }: ViewState): string[] {
   const inner = width - 4;
   const cols = columnsFor(inner);
@@ -221,4 +218,4 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
   return [boxTop(title, width), boxRow(headerText(cols, inner)), ...drawn, ...padding, boxRow(footer), boxBottom(width, parts.join(" · "), direct.length ? "cyan" : "yellow")];
 }
 
-export const reviewsView: PrView = { order, scroll, render, animated: (rows) => rows.some(hasMotion) };
+export const reviewsView: PrView = { order, scroll, render, lineCount: (rows) => linesOf(rows).length, animated: (rows) => rows.some(hasMotion) };

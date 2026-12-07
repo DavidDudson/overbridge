@@ -685,7 +685,7 @@ export function takeWatchLock(pid: number, alive: (pid: number) => boolean = pid
   });
 }
 
-/** Refresh the @reviews list (through the server when it answers), then open, re-prepare and finish review environments. A failure is logged, never thrown: the watch's own tick has already run. */
+/** Refresh the reviews list (through the server when it answers), then open, re-prepare and finish review environments. A failure is logged, never thrown: the watch's own tick has already run. */
 async function runReviewTick(): Promise<void> {
   try {
     const served = await serverRefreshPrList("reviews");

@@ -45,7 +45,7 @@ export const graphqlCommand = (orgs: readonly string[], pageSize = MAX_PAGE_SIZE
 /** The `gh api graphql` command for the details of the PRs with `ids`. */
 export const detailCommand = (ids: readonly string[]): string[] => ["gh", "api", "graphql", "-f", `query=${DETAIL_QUERY}`, ...ids.flatMap((id) => ["-f", `ids[]=${id}`])];
 
-/** GitHub's own rollup state for the PR's last commit, so it matches the Reviews tab and counts every check. */
+/** GitHub's own rollup state for the PR's last commit, so it matches the reviews list and counts every check. */
 function rollupState(node: JsonObject): string | undefined {
   const commits = objectField(node, "commits");
   const last = Array.isArray(commits?.nodes) ? commits.nodes[0] : undefined;
@@ -118,6 +118,8 @@ function rowOf(node: JsonObject): PrRow[] {
   const base = stringField(node, "baseRefName");
 
   if (base) row.base = base;
+
+  if (node.isCrossRepository === true) row.crossRepo = true;
 
   if ((view.reviewRequests ?? []).length > 0) row.reviewRequested = true;
 

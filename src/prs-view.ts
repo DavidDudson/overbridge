@@ -8,7 +8,7 @@ import { WatchMark } from "./watch";
 import { doingOf, watchActivity, type WsCell, wsText } from "./pr-workspace";
 import { bold, boxBottom, boxRow, boxTop, cell, colorize, dim, fit, inverse, textWidth } from "./term";
 import { ICON } from "./icons";
-import { prCount, stackPrefix, topsOf, withLayers } from "./pr-stacks";
+import { ownRow, prsIn, stackPrefix, withLayers, withoutLayers } from "./pr-stacks";
 
 /** How one PR list draws itself. `order` is the rows in cursor order, which is how the pane indexes them. */
 export interface PrView {
@@ -20,6 +20,8 @@ export interface PrView {
   animated(rows: readonly PrRow[]): boolean;
   /** Rows the frame uses besides the PR rows; `CHROME` when unset. */
   chrome?: number;
+  /** Screen lines the rows take, section headers included. */
+  lineCount(rows: readonly PrRow[]): number;
 }
 
 /** The Pull Requests frame has a detail line above the footer for the selected PR's watch and workspace. */
@@ -42,7 +44,7 @@ const isConflict = (r: PrRow) => r.mergeable === "CONFLICTING";
 type Line = { header: Stage; count: number } | { row: number };
 
 /** Each stage's rows, a stack placed by its summary and followed by its expanded layers. */
-const sectionsWithLayers = (rows: readonly PrRow[]) => sectionsOf(topsOf(rows)).map((s) => ({ stage: s.stage, rows: withLayers(s.rows, rows) }));
+const sectionsWithLayers = (rows: readonly PrRow[]) => sectionsOf(withoutLayers(rows)).map((s) => ({ stage: s.stage, rows: withLayers(s.rows, rows) }));
 
 /** The ordered rows as screen lines: a header before each stage's rows, counting every PR a folded stack holds. */
 export function linesOf(rows: readonly PrRow[]): Line[] {
@@ -50,7 +52,7 @@ export function linesOf(rows: readonly PrRow[]): Line[] {
   let i = 0;
 
   for (const s of sectionsWithLayers(rows)) {
-    out.push({ header: s.stage, count: s.rows.reduce((n, r) => n + prCount(r), 0) });
+    out.push({ header: s.stage, count: prsIn(s.rows) });
 
     for (let n = 0; n < s.rows.length; n++) out.push({ row: i++ });
   }
@@ -203,15 +205,15 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
   const detail = detailLine(rows[selected], watch, workspaces?.get(rows[selected]?.url ?? ""), now);
 
   out.push(boxRow(detail ? fit(detail, inner) : fit("", inner)));
-  out.push(boxRow(message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legendFor(rows[selected], markOf(rows[selected])), inner))));
+  out.push(boxRow(message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legendFor(rows[selected] && ownRow(rows[selected]), markOf(rows[selected])), inner))));
   const open = rows.filter((r) => !r.merged);
   const conflicts = open.filter(isConflict).length;
   const mine = open.filter(needsMe).length;
-  const parts = [`${open.reduce((n, r) => n + prCount(r), 0)} open`, ...(mine > 0 ? [`${mine} need you`] : []), ...(conflicts > 0 ? [`${conflicts} conflicting`] : []), ...watchSummary(watch, now, workspaces)];
+  const parts = [`${prsIn(open)} open`, ...(mine > 0 ? [`${mine} need you`] : []), ...(conflicts > 0 ? [`${conflicts} conflicting`] : []), ...watchSummary(watch, now, workspaces)];
 
   out.push(boxBottom(width, parts.join(" · "), conflicts > 0 ? "red" : "yellow"));
 
   return out;
 }
 
-export const prsView: PrView = { order, scroll, render, chrome: PRS_CHROME, animated: (rows) => rows.some(isConflict) };
+export const prsView: PrView = { order, scroll, render, chrome: PRS_CHROME, lineCount: (rows) => linesOf(rows).length, animated: (rows) => rows.some(isConflict) };

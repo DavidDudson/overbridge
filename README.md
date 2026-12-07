@@ -1526,7 +1526,8 @@ when they don't, a table that needs less than half the pane keeps what it needs 
 branch, marked `▸ 3` for a stack of three. That row sums up the whole stack. It shows the worst CI of any layer, a conflict
 or change request in any layer, every layer's threads and failed checks, and the newest update, so in `@prs` the stack
 sits in the section of its most urgent layer. `␣` expands it: each layer then shows as itself, bottom first, the ones
-above indented with `├`/`└`, and `␣` again folds it. Keys such as `m` merge act on the bottom PR. Linking stacks costs
+above indented with `├`/`└`, and `␣` again folds it. Keys such as `m` merge act on the bottom PR, and `x` silences every layer together. A fork's PR, or a
+head branch two listed PRs share, holds no stack up. Linking stacks costs
 no extra `gh` call, since each read asks for the PR's base branch too.
 
 `@prs` splits your PRs into sections by stage, most urgent first: Conflicting, Checks failing, Changes requested (a review, or

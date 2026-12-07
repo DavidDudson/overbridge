@@ -5,10 +5,10 @@ import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
 import { spinner } from "./anim";
 import { serverRefreshPrList } from "./server-client";
 import { mentionScanError, silencedSet, spawnMentionRefresh, toggleMessage } from "./silence-refresh";
-import { linesOf as prsLines, prsView } from "./prs-view";
+import { prsView } from "./prs-view";
 import { ACTION_KEY, actionsOf, PrAction, WATCH_KEY } from "./pr-stage";
-import { DEFAULT_REVIEWS_SORT, linesOf as reviewLines, reviewsView } from "./reviews-view";
-import { foldStacks, ownRow, stackKeyOf, toggleStack } from "./pr-stacks";
+import { DEFAULT_REVIEWS_SORT, reviewsView } from "./reviews-view";
+import { foldStacks, ownRow, ownRows, stackKeyOf, toggleStack } from "./pr-stacks";
 import { sortPrRows } from "./pr-sort";
 import { nextSort, type SortMode } from "./sort-mode";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
@@ -235,16 +235,20 @@ export const minHeight = (kind: PrListKind): number => (VIEWS[kind].chrome ?? CH
 /** The lines a table needs to show every row it has (one for its empty note). */
 export function heightNeeded(kind: PrListKind, rows: readonly PrRow[]): number {
   const view = VIEWS[kind];
-  const lines = kind === "prs" ? prsLines(rows).length : reviewLines(rows).length;
 
-  return (view.chrome ?? CHROME) + Math.max(1, lines);
+  return (view.chrome ?? CHROME) + Math.max(1, view.lineCount(rows));
 }
 
 /**
  * The lines of `total` each table gets, top first. Both fit: the PRs take what they need and the reviews the rest.
  * Otherwise a table that needs less than half keeps what it needs and the other takes what is left; else they split it.
+ * A pane too short for both frames shows only the `focus` table.
  */
-export function splitHeight(total: number, prsNeed: number, reviewsNeed: number, prsMin: number, reviewsMin: number): [number, number] {
+export function splitHeight(total: number, prsNeed: number, reviewsNeed: number, prsMin: number, reviewsMin: number, focus: PrListKind): [number, number] {
+  if (total < prsMin + reviewsMin) {
+    return focus === "prs" ? [total, 0] : [0, total];
+  }
+
   const half = Math.floor(total / 2);
   const prs = prsNeed + reviewsNeed <= total || prsNeed <= half ? prsNeed : reviewsNeed <= total - half ? total - reviewsNeed : half;
   const top = Math.max(prsMin, Math.min(prs, total - reviewsMin));
@@ -342,13 +346,18 @@ export async function prPanel(first: PrListKind = "prs") {
     }
 
     const rows = { prs: rowsOf("prs"), reviews: rowsOf("reviews") };
-    const heights = splitHeight(height, heightNeeded("prs", rows.prs), heightNeeded("reviews", rows.reviews), minHeight("prs"), minHeight("reviews"));
+    const heights = splitHeight(height, heightNeeded("prs", rows.prs), heightNeeded("reviews", rows.reviews), minHeight("prs"), minHeight("reviews"), focus);
     const now = Date.now();
 
     const drawn = KINDS.flatMap((kind, i) => {
       const view = VIEWS[kind];
       const list = lists[kind];
       const tableHeight = heights[i]!;
+
+      if (tableHeight === 0) {
+        return [];
+      }
+
       list.selected = Math.min(list.selected, Math.max(0, rows[kind].length - 1));
       const body = Math.max(1, tableHeight - (view.chrome ?? CHROME));
       const focused = kind === focus;
@@ -356,6 +365,8 @@ export async function prPanel(first: PrListKind = "prs") {
       // a view that draws more lines than rows (section headers) scrolls by line; only the focused table follows the cursor
       if (focused && view.scroll) {
         list.offset = view.scroll(rows[kind], list.selected, list.offset, body);
+      } else {
+        list.offset = Math.min(list.offset, Math.max(0, view.lineCount(rows[kind]) - body));
       }
 
       const message = list.busy ? `${spinner(now)} ${list.message}` : list.message;
@@ -522,6 +533,22 @@ export async function prPanel(first: PrListKind = "prs") {
     overlay = openChecklist(ws, held, action === Action.Approve);
   };
 
+  /** Silence or un-silence every PR a row stands for together, so a folded stack's layers follow its bottom PR. */
+  const silenceAll = (prs: readonly PrRow[]): string => {
+    const [bottom, ...layers] = prs;
+
+    if (!bottom) {
+      return "";
+    }
+
+    const label = `${bottom.repo}#${bottom.number}${layers.length ? ` and the ${layers.length} PR(s) stacked on it` : ""}`;
+    const message = toggleMessage(bottom, label);
+    const silenced = silencedSet([bottom]).has(bottom.url);
+    const failed = layers.filter((l) => silencedSet([l]).has(l.url) !== silenced).map((l) => toggleMessage(l, `${l.repo}#${l.number}`)).find((m) => m.startsWith("error: "));
+
+    return failed ?? message;
+  };
+
   /** Expand or fold the stack of the selected row; folding from a layer puts the cursor on the summary. */
   const toggleSelectedStack = (row: PrRow) => {
     const key = stackKeyOf(row);
@@ -604,8 +631,8 @@ export async function prPanel(first: PrListKind = "prs") {
         const url = rowsOf("reviews")[lists.reviews.selected]?.url;
         sort = nextSort(sort);
         lists.reviews.selected = Math.max(0, rowsOf("reviews").findIndex((r) => r.url === url));
-      } else if (action === Action.Silence && chosen) {
-        list.message = toggleMessage(chosen, `${chosen.repo}#${chosen.number}`);
+      } else if (action === Action.Silence && shown) {
+        list.message = silenceAll(ownRows(shown));
       } else if (action === Action.Refresh) refresh(focus, true);
       else if (focus === "reviews" && chosen && (action === Action.View || action === Action.Post || action === Action.Approve || action === Action.Dismiss)) onReviewKey(chosen, action);
       else if ((action === Action.Open || action === Action.Enter) && chosen) {
