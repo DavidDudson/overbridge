@@ -1,4 +1,4 @@
-import { atom, read, update } from 'claude-code'
+import { atom, memberOf, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { FileChange, Todo } from '../types'
@@ -10,7 +10,11 @@ import {
   changedIn,
   changeOf,
   clip,
+  collapsedTurn,
+  countUse,
   createReadFold,
+  createTurnTracker,
+  describeTurn,
   emptyTurn,
   fenceLine,
   foldReadRow,
@@ -20,6 +24,7 @@ import {
   groupParts,
   isDiffFence,
   isEditTool,
+  isPastTurn,
   isQuiet,
   Outcome,
   outcomeOf,
@@ -28,6 +33,7 @@ import {
   type Input,
   type Row,
   rowOf,
+  shownClock,
   Tone,
   toneOf,
   ToolName,
@@ -48,7 +54,38 @@ const turns = atom({ plugin: 'compact-work', key: 'turns' } as const, [], {
   shape: 'turns-1',
 })
 
+const current = atom({ plugin: 'compact-work', key: 'current' } as const, 0, {
+  shape: 'current-1',
+})
+/** One member per tool_use_id (`memberOf`), so a row redraws when its own time lands and no other. */
+const callMs = atom({ plugin: 'compact-work', key: 'callMs' } as const, 0, {
+  shape: 'callMs-1',
+})
+
 const MAX_TURNS = 200
+
+/**
+ * Which turn each row and call belongs to. Rows of a turn before the current one collapse: the prompt to one line,
+ * the closing line to what the turn used, everything between to nothing. The tags live in the module, so after a
+ * reload the rows drawn before it show in full.
+ */
+const tracker = createTurnTracker()
+
+type State$ = Parameters<typeof read>[0]
+
+/** True when the row or call `id` belongs to a past turn. Reads `current`, so the row redraws as the turn moves on. */
+const isPastRow = async ($: State$, id: string | undefined): Promise<boolean> => {
+  const turnOfRow = id === undefined ? undefined : tracker.turnOf(id)
+  return turnOfRow !== undefined && isPastTurn(turnOfRow, await read($, current))
+}
+
+const timeOf = async ($: State$, id: string | undefined): Promise<number | undefined> => {
+  if (id === undefined) {
+    return undefined
+  }
+  const ms = await read($, memberOf(callMs, { requestId: id }))
+  return ms > 0 ? ms : undefined
+}
 
 /**
  * Collapses repeat updates of one file within a request into the row of the first. Rows decide once, on first render,
@@ -103,8 +140,11 @@ const TONE_COLOR: Record<Tone, string> = {
   [Tone.Meta]: 'permission',
 }
 
+/** Times (a call's, a turn's) are drawn in the theme's grey. */
+const GREY = 'inactive'
+
 const PART_COLOR: Record<TurnPartKind, string | undefined> = {
-  [TurnPartKind.Duration]: undefined,
+  [TurnPartKind.Duration]: GREY,
   [TurnPartKind.Tools]: 'suggestion',
   [TurnPartKind.Failed]: 'error',
   [TurnPartKind.Files]: 'claude',
@@ -220,9 +260,10 @@ const openFile = ($: { process: { run(argv: string[]): Promise<unknown> } }, pat
   void $.process.run(['overbridge', 'open-file', `--${via}`, path]).catch(() => undefined)
 
 /** One row as parts, with the buttons for the file it changed. */
-const rowView = ($: any, e: any, row: Row, state: Outcome, key: string, callId: string, startedAt: number | undefined) => {
+const rowView = ($: any, e: any, row: Row, state: Outcome, key: string, callId: string, startedAt: number | undefined, ms: number | undefined) => {
   const { Box, Button, Text } = ($ as Ui).ui.resolve(e)
   const focus = row.focus
+  const clock = state === Outcome.Running ? '' : shownClock(ms)
 
   return (
     <Box>
@@ -234,6 +275,7 @@ const rowView = ($: any, e: any, row: Row, state: Outcome, key: string, callId: 
         {row.added !== undefined ? <Text color="success"> +{row.added}</Text> : null}
         {row.removed !== undefined ? <Text color="error">/-{row.removed}</Text> : null}
         {row.tail ? <Text color={TAIL_COLOR[state]} dimColor={!TAIL_COLOR[state]}> · {row.tail}</Text> : null}
+        {clock ? <Text color={GREY}> - {clock}</Text> : null}
         {focus ? <Text> </Text> : null}
       </Text>
       {focus ? <Button key={`eye:${key}`} plain label={EYE} dimColor onPress={() => toggleDiffPanel($, editArgs(callId, focus, startedAt))} /> : null}
@@ -254,6 +296,26 @@ export const register: Register = on => {
     }
   })
 
+  // A reload forgets the tags but not the turn count, so new rows still land in a turn after the collapsed ones.
+  on('session.start', async ($, e, next) => {
+    tracker.resume(await read($, current))
+    return next(e)
+  })
+
+  // Each main-loop row is tagged with its turn; a typed prompt opens the next turn, which collapses the one before.
+  on('session.append', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      if (e.door === 'prompt') {
+        if (tracker.onPrompt(e.uuid)) {
+          await update($, current, () => tracker.current())
+        }
+      } else {
+        tracker.tag(e.uuid)
+      }
+    }
+    return next(e)
+  })
+
   // A new request starts a new file list; the plan stays.
   on('prompt.submit', async ($, e, next) => {
     await update($, files, () => [])
@@ -265,7 +327,10 @@ export const register: Register = on => {
   // Each main-loop turn counts its own work; the closing line reads it back by duration.
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
-      await update($, turn, () => ({ ...emptyTurn(), startedAt: Date.now() }))
+      if (tracker.onTurnStart()) {
+        await update($, current, () => tracker.current())
+      }
+      await update($, turn, () => ({ ...emptyTurn(), startedAt: Date.now(), seq: tracker.current() }))
     }
     return next(e)
   })
@@ -295,10 +360,27 @@ export const register: Register = on => {
       await update($, todos, () => (input.todos ?? []) as Todo[])
     }
 
+    const callId = typeof input.tool_use_id === 'string' ? input.tool_use_id : undefined
+    if (isMain && callId !== undefined) {
+      tracker.tag(callId)
+    }
+    const startedMs = Date.now()
     const ran = await next(e)
+    if (callId !== undefined) {
+      await update($, memberOf(callMs, { requestId: callId }), () => Date.now() - startedMs)
+    }
     const isFailed = ran.deny !== undefined || ran.isError === true
     if (isMain && e.tool !== ToolName.Poll) {
-      await update($, turn, t => ({ ...t, tools: t.tools + 1, failed: t.failed + (isFailed ? 1 : 0) }))
+      await update($, turn, t => ({ ...t, tools: t.tools + 1, failed: t.failed + (isFailed ? 1 : 0), uses: countUse(t.uses, e.tool) }))
+    }
+    const noteLines = async (changes: readonly FileChange[]): Promise<void> => {
+      if (isMain && changes.length) {
+        await update($, turn, t => ({
+          ...t,
+          added: (t.added ?? 0) + changes.reduce((n, c) => n + c.added, 0),
+          removed: (t.removed ?? 0) + changes.reduce((n, c) => n + c.removed, 0),
+        }))
+      }
     }
     if (isFailed) return ran
     const result = ran.result && typeof ran.result === 'object' ? (ran.result as Input) : undefined
@@ -308,6 +390,7 @@ export const register: Register = on => {
       if (c) {
         await update($, files, list => merge(list, c))
         await noteFiles([c.path])
+        await noteLines([c])
         focusDiff($, c.path)
       }
     } else if (e.tool === ToolName.Bash && typeof input.command === 'string') {
@@ -317,6 +400,7 @@ export const register: Register = on => {
         : removedBy(input.command, cwd).map(path => ({ path, rel: relTo(cwd, path), kind: ChangeKind.Delete, added: 0, removed: 0 }))
       await update($, files, list => changed.reduce(merge, list))
       await noteFiles(changed.map(c => c.path))
+      await noteLines(changed)
       changed.forEach(c => focusDiff($, c.path))
 
       const events = result ? gitEventsOf(result) : []
@@ -334,7 +418,7 @@ export const register: Register = on => {
     if (e.props.isExpanded) return next(e)
     const { Box } = $.ui.resolve(e)
     const call: Call = e.props
-    if (isQuiet(call)) return <Box />
+    if (isQuiet(call) || (await isPastRow($, e.props.tool_use_id))) return <Box />
     const cwd = await cwdOf($)
     const row = rowOf(call, cwd)
     const state = outcomeOf(call)
@@ -357,7 +441,7 @@ export const register: Register = on => {
       return <Box />
     }
 
-    return rowView($, e, shown, state, callId, callId, (await read($, turn)).startedAt)
+    return rowView($, e, shown, state, callId, callId, (await read($, turn)).startedAt, await timeOf($, e.props.tool_use_id))
   })
 
   // The row already names the error, so the result block stays hidden too.
@@ -367,19 +451,33 @@ export const register: Register = on => {
     return <Box />
   })
 
+  // A past turn's prompt is its description: one line.
+  on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
+    if (!(await isPastRow($, e.requestId))) return next(e)
+    return next({ ...e, props: { ...e.props, text: describeTurn(e.props.text) } })
+  })
+
+  // A past turn's replies are hidden; its closing line says what it used.
+  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
+    if (!(await isPastRow($, e.requestId))) return next(e)
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
+
   // A folded run of reads and searches names what it touched, not only how many. Any other run (shell
   // commands, REPL scripts, edits) lists each call as a row, so each is explained. Quiet calls such as Poll are left out.
   on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
     if (e.props.isExpanded || e.props.calls.length === 0) return next(e)
     const { Box, Text } = $.ui.resolve(e)
-    const calls: Call[] = e.props.calls
+    const calls: readonly Call[] = e.props.calls
 
     const visible = calls.filter(c => !isQuiet(c))
-    if (visible.length === 0) return <Box />
+    if (visible.length === 0 || (await isPastRow($, (calls[0] as Input).tool_use_id))) return <Box />
 
     if (e.props.isCallsOnly !== true || !visible.every(c => toneOf(c.tool) === Tone.Look)) {
       const cwd = await cwdOf($)
       const startedAt = (await read($, turn)).startedAt
+      const times = await Promise.all(visible.map(c => timeOf($, (c as Input).tool_use_id as string | undefined)))
       return (
         <Box flexDirection="column">
           {visible.map((c, i) => {
@@ -391,7 +489,7 @@ export const register: Register = on => {
             if (!shown) {
               return null
             }
-            return rowView($, e, shown, outcomeOf(c), `group:${id}`, id, startedAt)
+            return rowView($, e, shown, outcomeOf(c), `group:${id}`, id, startedAt, times[i])
           })}
         </Box>
       )
@@ -399,6 +497,8 @@ export const register: Register = on => {
 
     readFold.breakRun()
     const state = groupOutcome(visible)
+    const groupMs = (await Promise.all(visible.map(c => timeOf($, (c as Input).tool_use_id as string | undefined)))).reduce<number>((n, ms) => n + (ms ?? 0), 0)
+    const groupClock = state === Outcome.Running ? '' : shownClock(groupMs)
 
     return (
       <Box>
@@ -412,6 +512,7 @@ export const register: Register = on => {
               {p.targets ? <Text> {p.targets}</Text> : null}
             </Text>
           ))}
+          {groupClock ? <Text color={GREY}> - {groupClock}</Text> : null}
         </Text>
       </Box>
     )
@@ -425,6 +526,22 @@ export const register: Register = on => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const startedAt = summary.startedAt
     const hasChanges = summary.files.length > 0 && startedAt !== undefined
+    if (isPastTurn(summary.seq, await read($, current))) {
+      const c = collapsedTurn(e.props.word, summary)
+      return (
+        <Box>
+          <Text>
+            <Text>{INDENT}</Text>
+            <Text color={TONE_COLOR[Tone.Meta]}>{c.uses}</Text>
+            {c.added || c.removed ? <Text color="success"> +{c.added}</Text> : null}
+            {c.added || c.removed ? <Text color="error">/-{c.removed}</Text> : null}
+            <Text> </Text>
+          </Text>
+          {hasChanges ? <Button key={`eye:turn:${startedAt}`} plain label={EYE} dimColor onPress={() => toggleDiffPanel($, turnArgs(startedAt))} /> : null}
+          <Text color={GREY}>{hasChanges ? ' ' : ''}{c.clock}</Text>
+        </Box>
+      )
+    }
     return (
       <Box>
         <Text>

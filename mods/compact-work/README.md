@@ -24,6 +24,14 @@ prompt and no status line entry.
   diff column in every scope (the branch scope's `less` is swapped for the viewer while it is open), nothing in the main diff moves or
   expands, and Esc, `q`, 👁 again or 30 seconds with no key puts the previous view back.
 - A folded run of reads and searches names what it touched (`✓ Read top.ts, sidebar.ts +3 · Grep TODO`), not only how many.
+- Only the current turn is drawn in full. Each earlier turn collapses to two lines: its prompt's first line, then what it used, its
+  line counts and its time (`Read ×15, Bash ×10 +10/-20 👁 2:31`). 👁 opens that turn's diff, as on the closing line below. Its
+  replies, tool rows and results draw nothing; ctrl+o still shows tool rows in full. A turn starts at each prompt, and at each
+  turn the engine starts with no prompt (a background task's notice, say). Rows are tagged with their turn as they are added, so
+  rows drawn before the mod loaded (a resume, a reload) stay in full, and outside fullscreen a row that has scrolled away keeps
+  what it drew.
+- A finished call's row ends in its time in grey (`✓ Bash  just test · 3 lines - 2:31`); calls under a second show none. A
+  folded group shows the sum of its calls.
 - The line that closes a turn says what the turn did: `Baked for 1m 4s · 12 tools · 1 failed · 3 files · committed 1a2b3c4`. When the
   turn changed files it ends in 👁 too: it opens the panel on exactly that turn's files and hunks (its start tree against its end tree, from
   overbridge's per-turn ring of the last 20), however many turns came after.
