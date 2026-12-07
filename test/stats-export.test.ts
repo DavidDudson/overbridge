@@ -169,7 +169,7 @@ describe("buildExport: call output, failure class, usage per model, interruption
     ev(2 * S, "PreToolUse", { id: "a", tool: "Bash", cls: "test", label: "bun test" }),
     ev(3 * S, "PostToolUse", { id: "a", tool: "Bash", out: 120, err: 4, lines: 9 }),
     ev(4 * S, "PreToolUse", { id: "b", tool: "Bash", cls: "other", label: "ls" }),
-    ev(5 * S, "PostToolUseFailure", { id: "b", tool: "Bash", fail: "exit 2: bad flag" }),
+    ev(5 * S, "PostToolUseFailure", { id: "b", tool: "Bash", out: 37, fail: "exit 2: bad flag" }),
     ev(6 * S, "Stop", { session: "s1" }),
     { ...usage, at: 6 * S, byModel },
     ev(10 * S, "UserPromptSubmit", { session: "s1" }),

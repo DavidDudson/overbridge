@@ -1102,7 +1102,7 @@ interface TurnAcc {
   interruptedBefore: boolean;
 }
 
-const freshTurn = (interruptedBefore: boolean): TurnAcc => ({ calls: [], waits: [], spans: [], permissionMs: 0, questionMs: 0, interruptedBefore });
+const freshTurn = (): TurnAcc => ({ calls: [], waits: [], spans: [], permissionMs: 0, questionMs: 0, interruptedBefore: false });
 
 /** A workspace's records, folded. */
 export interface Folded {
@@ -1127,7 +1127,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
   let notifiedAt: number | undefined;
   let session: string | undefined;
   let before: WaitSpan | undefined;
-  let cur = freshTurn(false);
+  let cur = freshTurn();
   const open = new Map<string, OpenCall>();
   // parallel tool calls overlap, so tool time is the union of the intervals, not their sum
   const spans: [number, number][] = [];
@@ -1294,7 +1294,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
         session = r.session ?? session;
         open.clear();
         break;
-      case "UserPromptSubmit":
+      case "UserPromptSubmit": {
         before = undefined;
         const interrupted = turnStart !== undefined;
 
@@ -1313,9 +1313,12 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
         turnStart = r.at;
         session = r.session ?? session;
         lastStop = notifiedAt = undefined;
-        cur = freshTurn(interrupted);
+        cur = { ...freshTurn(), interruptedBefore: interrupted };
         open.clear();
+
         break;
+      }
+
       case "PreToolUse":
         if (turnStart !== undefined && r.id) open.set(r.id, openCall(r));
         break;
@@ -1337,15 +1340,16 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
 
         if (started.label) call.label = started.label;
 
-        if (r.out !== undefined) {
+        // the hook measures a failure's error text as out; it is not what the call returned
+        if (!failed && r.out !== undefined) {
           call.outChars = r.out;
         }
 
-        if (r.err !== undefined) {
+        if (!failed && r.err !== undefined) {
           call.errChars = r.err;
         }
 
-        if (r.lines !== undefined) {
+        if (!failed && r.lines !== undefined) {
           call.outLines = r.lines;
         }
 
