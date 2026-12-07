@@ -32,7 +32,7 @@ try to work around the guard.
 
 ```sh
 overbridge sync                      # fetch every bare repo, so origin/<default> is current
-overbridge status --all --json       # ws, agent, repo, branch (claim), pr, head, dirty, stack
+overbridge fleet                     # status --all plus each agent's state (busy, idle, waiting...), one row per workspace, with counts
 overbridge repo ls                   # repo name → URL; take OWNER/REPO from the URL
 ```
 
@@ -152,7 +152,7 @@ workspace's session as in step 4 instead.
 ## 4. Send
 
 With `--dry-run`, go to step 5. Otherwise one `SendMessage` per outstanding workspace, to the matched
-session row's name; an agy workspace gets the same text through `overbridge send <ws> '<message>'` (single quotes: the orchestrator guard refuses a backtick inside double quotes; write a `'` in the message as `'\''`). The message is a plain continue. It names what is outstanding and nothing else:
+session row's name; agy workspaces that get the same text go in one `overbridge fleet send <ws>,<ws> -- '<message>'` (it reports each; one that fails does not stop the rest), a lone one through `overbridge send <ws> '<message>'` (single quotes: the orchestrator guard refuses a backtick inside double quotes; write a `'` in the message as `'\''`). The message is a plain continue. It names what is outstanding and nothing else:
 
 ```
 Continue. Outstanding in <ws>:

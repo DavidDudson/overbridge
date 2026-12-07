@@ -3,6 +3,7 @@ import { OverbridgeError } from "./util";
 
 const SHIP_USAGE = "usage: overbridge ship prepare";
 const SYNC_USAGE = "usage: overbridge sync-main [--rebase]";
+const FLEET_USAGE = "usage: overbridge fleet [--state busy,idle,...]\n       overbridge fleet send <ws,ws,...> -- <text>   (also: overbridge send --many <ws,ws,...> -- <text>)";
 const STACK_USAGE = "usage: overbridge stack verify [--fix] [--below <branch>,<branch>]\n       overbridge stack sync [--continue]";
 
 const parse = (args: string[], usage: string) => {
@@ -34,6 +35,41 @@ export async function syncMainCommand(args: string[]): Promise<number> {
   console.log(JSON.stringify(result));
 
   return result.status === "refused" || result.status === "conflict" ? 1 : 0;
+}
+
+/** `overbridge fleet` and `fleet send`: one JSON line; exit 0 whenever it ran, a send that reached nobody exits 1. */
+export async function fleetCommand(args: string[]): Promise<number> {
+  const i = args.indexOf("--");
+  const head = i < 0 ? args : args.slice(0, i);
+
+  const parsed = (() => {
+    try {
+      return parseArgs({ args: head, options: { state: { type: "string" }, json: { type: "boolean" } }, allowPositionals: true, strict: true });
+    } catch {
+      throw new OverbridgeError(FLEET_USAGE);
+    }
+  })();
+
+  const [word, list, ...extra] = parsed.positionals;
+
+  if (word === "send") {
+    // before `--` every word is a workspace name; with no `--` the first word is the list and the rest is the text
+    const names = i < 0 ? list : [list, ...extra].join(",");
+    const text = i < 0 ? extra.join(" ") : args.slice(i + 1).join(" ");
+
+    if (!names || !text || parsed.values.state !== undefined) throw new OverbridgeError(FLEET_USAGE);
+    const { fleetSendRun } = await import("./fleet-run");
+    const result = fleetSendRun(names, text);
+    console.log(JSON.stringify(result));
+
+    return result.sent > 0 ? 0 : 1;
+  }
+
+  if (word !== undefined || i >= 0) throw new OverbridgeError(FLEET_USAGE);
+  const { fleetRun } = await import("./fleet-run");
+  console.log(JSON.stringify(fleetRun((parsed.values.state ?? "").split(",").filter(Boolean))));
+
+  return 0;
 }
 
 /** `overbridge stack verify`: JSON result; exit 1 when a push would not be safe. */

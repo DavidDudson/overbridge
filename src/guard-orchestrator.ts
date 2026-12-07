@@ -148,6 +148,7 @@ const OVERBRIDGE_ALLOWED = new Map<string, readonly string[]>(
     relaunch: [],
     model: [],
     send: [],
+    fleet: [],
     tab: [],
     go: [],
     cleanup: [],

@@ -145,6 +145,7 @@ describe("bash", () => {
     "git worktree remove ../x",
     "git worktree list; git worktree remove ../x",    "overbridge rm ws2",
     'overbridge send ws2 "/pickup #3"',
+    "overbridge fleet send ws2,ws3 -- hi",
     "cd app && ws send ws2 hi",
     "overbridge up --fresh",
     "overbridge relaunch ws1 -- --dangerously-skip-permissions",

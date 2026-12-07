@@ -284,6 +284,8 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge commit --paths a,b -F <msg file>   stage exactly those paths (no -A, no secrets), commit through the dev shell, print the commit and ship prepare
   overbridge pr ship [--base b] [--ready] [--title t] [-F body.md] [--dry-run]   push, create or edit the PR, record it, request reviewers, read the body back, one status snapshot
   overbridge pr sync [repo] [--pr n] [--rebase] [--continue] [--no-push]   sync-main, push when ahead, then the pr status snapshot (one JSON line)
+  overbridge fleet [--state a,b]                every workspace: claims, heads, dirty, stack position, agent state, counts (one JSON line)
+  overbridge fleet send <ws,ws> -- <text>       type one message into several agent panes; one result each (also: send --many)
   overbridge stack sync [--continue]            restack the gh stack: verify --fix, gh stack sync, record the PR (one JSON line; stops at the first conflict)
   overbridge stack verify [--fix] [--below a,b] line lower stack branches up with origin and check a push drops nothing; exit 1 if not
   overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
@@ -1024,6 +1026,12 @@ async function main(argv: string[]): Promise<number> {
       return syncMainCommand(rest);
     }
 
+    case "fleet": {
+      const { fleetCommand } = await import("./ship-cmd");
+
+      return fleetCommand(rest);
+    }
+
     case "stack": {
       const { stackCommand } = await import("./ship-cmd");
 
@@ -1115,6 +1123,13 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "send": {
+      // `send --many a,b -- text` is `fleet send a,b -- text`
+      if (rest[0] === "--many") {
+        const { fleetCommand } = await import("./ship-cmd");
+
+        return fleetCommand(["send", ...rest.slice(1)]);
+      }
+
       const [name, ...words] = rest;
       const text = (words[0] === "--" ? words.slice(1) : words).join(" ");
 
