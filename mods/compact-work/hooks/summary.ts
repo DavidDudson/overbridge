@@ -445,9 +445,14 @@ export const isSkillRun = (call: Call): boolean =>
 export const isQuiet = (call: Call): boolean =>
   (call.tool === ToolName.Poll || isSkillRun(call)) && outcomeOf(call) === Outcome.Ok
 
-/** What makes two Read rows the same line, or undefined for a row that never folds: anything else, or a Read that did not succeed. */
-export const readFoldKey = (call: Call, row: Row): string | undefined =>
-  call.tool === ToolName.Read && outcomeOf(call) === Outcome.Ok ? rowText(row) : undefined
+/** What makes two Read rows the same, or undefined for a row that never folds: anything but a finished, successful Read. The content counts, so a polled file whose text changed starts a new run. */
+export const readFoldKey = (call: Call, row: Row): string | undefined => {
+  if (call.tool !== ToolName.Read || outcomeOf(call) !== Outcome.Ok) {
+    return undefined
+  }
+  const file = (call.output as Input | undefined)?.file as Input | undefined
+  return `${rowText(row)}\n${String(file?.content ?? '')}`
+}
 
 /** Folds a run of identical Read rows into its first row. */
 export type ReadFold = {
@@ -455,18 +460,16 @@ export type ReadFold = {
   isRepeat(id: string, key: string | undefined): boolean
   /** How many rows the run that starts at `id` holds, itself included. */
   countOf(id: string): number
-  reset(): void
+  /** Ends the current run: a row that draws without asking `isRepeat` (a folded group) calls it. */
+  breakRun(): void
 }
+
+type Run = { key: string; first: string }
 
 export const createReadFold = (): ReadFold => {
   const decided = new Map<string, boolean>()
   const counts = new Map<string, number>()
-  const run = { key: '', first: '' }
-
-  const startRun = (key: string, first: string): void => {
-    run.key = key
-    run.first = first
-  }
+  const current: { run: Run | undefined } = { run: undefined }
 
   return {
     isRepeat(id, key) {
@@ -474,25 +477,39 @@ export const createReadFold = (): ReadFold => {
       if (known !== undefined) {
         return known
       }
-      const isRepeat = key !== undefined && run.first !== '' && run.key === key
-      if (isRepeat) {
+      const run = current.run
+      const repeatsRun = key !== undefined && run !== undefined && run.key === key
+      if (repeatsRun) {
         counts.set(run.first, (counts.get(run.first) ?? 1) + 1)
       } else {
-        startRun(key ?? '', key === undefined ? '' : id)
+        current.run = key === undefined ? undefined : { key, first: id }
       }
-      decided.set(id, isRepeat)
-      return isRepeat
+      decided.set(id, repeatsRun)
+      return repeatsRun
     },
     countOf: id => counts.get(id) ?? 1,
-    reset() {
-      startRun('', '')
-      counts.clear()
+    breakRun() {
+      current.run = undefined
     },
   }
 }
 
 /** The tail of the first row of a folded run: `1 line ×56`. */
 export const foldedTail = (tail: string, count: number): string => (count > 1 ? `${tail ? tail + ' ' : ''}×${count}` : tail)
+
+/**
+ * The row to draw for a tool call under the Read fold, or undefined when it repeats the Read just before it.
+ * A running call and a call with no id are drawn as they are and decide nothing, so the finished draw decides.
+ */
+export const foldReadRow = (fold: ReadFold, id: string | undefined, call: Call, row: Row): Row | undefined => {
+  if (id === undefined || outcomeOf(call) === Outcome.Running) {
+    return row
+  }
+  if (fold.isRepeat(id, readFoldKey(call, row))) {
+    return undefined
+  }
+  return { ...row, tail: foldedTail(row.tail, fold.countOf(id)) }
+}
 
 /** An empty count of the main loop's work in one turn. */
 export const emptyTurn = (): Omit<TurnSummary, 'durationMs'> => ({ tools: 0, failed: 0, files: [], git: [] })
