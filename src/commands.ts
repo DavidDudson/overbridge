@@ -49,6 +49,10 @@ import { listEnvProcs, listProcInfo, listProcs, pidAlive, pidsAlive, readProc } 
 import { constants } from "node:os";
 import { reapForUp, stopWorkspaceProcs } from "./reap";
 import { dropScratchTrees } from "./scratch-tree";
+import { agentGitEnv, preCommitRun } from "./git-hook";
+import { withBase } from "./pre-commit";
+import { branchBase } from "./ship-run";
+import { splitCommand } from "./guard-orchestrator";
 import type { Subprocess } from "bun";
 
 /** What a workspace really holds in `repo`: its claim, its worktree head, and the stacks of either. */
@@ -864,7 +868,9 @@ function agentInvocation(ws: string, extra: string[]) {
   if (spec && only) writeFileSync(agentShellFile(ws), only);
   else rmSync(agentShellFile(ws), { force: true });
 
-  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...agentEnv, ...inv.env, ...launch.env, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws) } };
+  const env = { ...agentEnv, ...inv.env, ...launch.env };
+
+  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...env, ...agentGitEnv({ ...process.env, ...env }), OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws) } };
 }
 
 /**
@@ -1071,6 +1077,33 @@ export function checkAssertionsCmd(repoArg: string | undefined, o: { base?: stri
       log,
     },
   );
+}
+
+/**
+ * `overbridge check [repo] --pre-commit [--base ref]`: the repo's pre-commit tools over every file the branch changed since `base`, as one
+ * normal check. Agent commits skip that hook (`src/git-hook.ts`), so the ship runs it here once instead.
+ */
+export async function checkPreCommitCmd(repoArg: string | undefined, o: { base?: string | undefined }, wsOpt?: string, timeoutSeconds?: number, force = false): Promise<number> {
+  const ws = requireWs(wsOpt);
+  const repo = checkRepo(ws, repoArg);
+  const worktree = worktreePath(ws, repo);
+  const run = preCommitRun(worktree, loadRepoConfig(worktree, repo).preCommit);
+
+  if (run === undefined) {
+    log(`overbridge check --pre-commit: commits in ${repo} run its pre-commit hook as usual (there is none, \`pre-commit.skip\` is false, or nothing replaces it), so there is nothing to run`);
+
+    return 0;
+  }
+
+  const command = withBase(run, o.base ?? branchBase(worktree, repo));
+  const split = splitCommand(command);
+  const words = "segments" in split && split.segments.length === 1 ? split.segments[0] : undefined;
+
+  if (!words) {
+    fail(`overbridge check --pre-commit: '${command}' is not one simple command, so overbridge check cannot run it; set \`pre-commit.run\` in overbridge.yml to one command, such as a package script`);
+  }
+
+  return check(repoArg ?? repo, words, wsOpt, timeoutSeconds, force);
 }
 
 /**

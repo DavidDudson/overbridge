@@ -37,7 +37,7 @@ Ownership is `own` in `overbridge ship prepare` (step 1), read once:
 overbridge ship prepare
 ```
 
-One JSON blob with everything steps 1 and 2 need: `branch`, `detached`, `onDefault`, `defaultBranch`, `claimed`, `stack` (the local gh stack's layers, bottom first, or null) and `stackBase`, `permission` and `own`, `item` (`{id,title,url}` or null), `ahead` (the commits since the base: the stack base for a layer, else `origin/<default>`), `dirty`, `pr` (`{number,url,isDraft,baseRefName}` or null), `reviewShipPr`, `zeroComments` (the workspace is in zero-comments mode: the diff and PR add no comments or README/docs edits), `watch` (steps 10-11) and `errors` (reads that failed: when it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them).
+One JSON blob with everything steps 1 and 2 need: `branch`, `detached`, `onDefault`, `defaultBranch`, `claimed`, `stack` (the local gh stack's layers, bottom first, or null) and `stackBase`, `permission` and `own`, `item` (`{id,title,url}` or null), `ahead` (the commits since the base: the stack base for a layer, else `origin/<default>`), `dirty`, `pr` (`{number,url,isDraft,baseRefName}` or null), `reviewShipPr`, `zeroComments` (the workspace is in zero-comments mode: the diff and PR add no comments or README/docs edits), `watch` (steps 10-11), `preCommit` (step 5a; absent when commits run the repo's pre-commit hook) and `errors` (reads that failed: when it is not empty, `pr`, `dirty` or `own` may be wrong, so retry or say so rather than acting on them).
 
 Confirm `claimed` is true: a branch, not `detached`, not `onDefault`. On the default branch or detached, ask for a branch name and run `overbridge checkout <repo> <branch>`; uncommitted changes carry over. If `stack` is set, or the branch was cut from another feature branch with its own open PR, this is a stacked PR: the PR must target its stack base, not the default branch (say so if the user did not ask for a stack). Read `stacked.md`.
 
@@ -68,7 +68,7 @@ If there are uncommitted changes:
 
 - Stage explicit file names, not `git add -A`. Never stage secrets (`.env`, credentials, tokens), build output or screenshots.
 - Draft the message in the repo's convention (its `CLAUDE.md`, or Conventional Commits by default): subject ≤ 50 chars, body explains why, `Refs <id>` when there is an item. End it with the attribution lines the session's instructions specify, and add none if none are specified.
-- Commit without asking (on a repo you do not own, show the message, PR title and one-line body summary in one question first). Use a HEREDOC. If a pre-commit hook fails, fix the cause and make a **new** commit; never amend.
+- Commit without asking (on a repo you do not own, show the message, PR title and one-line body summary in one question first). Use a HEREDOC. If a pre-commit hook fails, fix the cause and make a **new** commit; never amend. When `preCommit` is set, your commits skip that hook and step 5a runs its tools once.
 
 All changes already committed: skip.
 
@@ -79,6 +79,10 @@ Only when `zeroComments` is `true` (step 1's `overbridge ship prepare`); otherwi
 ## 5. Review panel
 
 Read `review.md` now. Every run unless `review.ship-pr` is `false`.
+
+## 5a. Pre-commit tools
+
+Only when `preCommit` is set (step 1). After the panel's fixes are committed and right before the push, run `overbridge check <repo> --pre-commit` once. It runs the repo's pre-commit tools over every file the branch changed. If it fails, fix the cause, commit, and run it again. If it changed files, commit them as their own commit (`style: apply pre-commit fixes`, or the repo's convention). Do not push while it fails.
 
 ## 6. Push
 

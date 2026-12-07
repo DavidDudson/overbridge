@@ -30,6 +30,7 @@ function deps(over: { git?: Record<string, string>; gh?: Record<string, RunResul
     zeroComments: false,
     watch: true,
     viewer: () => "me",
+    preCommit: () => undefined,
     ...over.d,
   };
 }
@@ -46,6 +47,18 @@ describe("prepareShip watch", () => {
   test("someone else's PR or watch.enabled off leave the PR unwatched", () => {
     expect(prepareShip(deps({ gh: { "pr view": prOf("alice") } })).watch).toBe(false);
     expect(prepareShip(deps({ d: { watch: false } })).watch).toBe(false);
+  });
+});
+
+describe("prepareShip preCommit", () => {
+  test("fills the hook's replacement with the base: origin/<default>, or the layer below on a stack", () => {
+    const preCommit = (base: string) => `lint-staged --diff=${base}...HEAD`;
+    expect(prepareShip(deps({ d: { preCommit } })).preCommit).toBe("lint-staged --diff=origin/main...HEAD");
+    expect(prepareShip(deps({ d: { preCommit, stackOf: () => ["feat/11-base", "feat/12-x"] } })).preCommit).toBe("lint-staged --diff=feat/11-base...HEAD");
+  });
+
+  test("absent when commits run the hook", () => {
+    expect("preCommit" in prepareShip(deps())).toBe(false);
   });
 });
 

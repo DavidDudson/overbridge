@@ -7,7 +7,9 @@ import { currentWorkspace, repoOf } from "./paths";
 import { providerFor } from "./pm/registry";
 import { loadRepoConfig } from "./project-config";
 import { workspaceZeroComments } from "./scaffold";
-import { prepareShip, type PreparedShip } from "./ship-prepare";
+import { preCommitRun } from "./git-hook";
+import { withBase } from "./pre-commit";
+import { baseOf, prepareShip, type PreparedShip, stackBaseOf } from "./ship-prepare";
 import { readState } from "./state";
 import { localStacks, stackOf } from "./stack";
 import { syncMain, type SyncResult } from "./sync-main";
@@ -41,6 +43,11 @@ export function shipPrepare(): PreparedShip {
     itemLink: (id) => provider?.link(id) ?? "",
     reviewShipPr: config.review.shipPr,
     zeroComments: workspaceZeroComments(currentWorkspace() ?? ""),
+    preCommit: (base) => {
+      const run = preCommitRun(dir, config.preCommit);
+
+      return run === undefined ? undefined : withBase(run, base);
+    },
     watch: watchCovers(repo),
     viewer: () => {
       try {
@@ -50,6 +57,13 @@ export function shipPrepare(): PreparedShip {
       }
     },
   });
+}
+
+/** The ref the branch checked out at `dir` is compared with: its stack base, else `origin/<default>`. */
+export function branchBase(dir: string, repo: string | undefined): string {
+  const branch = run(["git", "branch", "--show-current"], { cwd: dir }).stdout;
+
+  return baseOf(branch ? stackBaseOf(branch, stackLayers(repo, branch)) : null, defaultOf(repo));
 }
 
 export function syncMainRun(rebase: boolean): SyncResult {

@@ -7,6 +7,7 @@ import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { NATIVE_MODES, type NativeMode } from "./native-tools";
 import { repoOf, root, worktreePath } from "./paths";
+import { defaultPreCommit, type PreCommitConfig } from "./pre-commit";
 import { programVerdict } from "./request-policy";
 import type { ModelPrice, PriceTable } from "./prices";
 import { loadRepos } from "./config";
@@ -279,6 +280,8 @@ export interface ProjectConfig {
   /** The assertion-density gate of `overbridge check --assertions`, from the root `config.yml` only. */
   checkAssertions: CheckAssertions;
   icebox: IceboxConfig;
+  /** `pre-commit`: whether agent commits skip the repo's pre-commit hook, and what runs its tools once before shipping. */
+  preCommit: PreCommitConfig;
   loop: LoopConfig;
   /** Lifecycle hooks, from the root `config.yml` only. Present only when there are any. */
   hooks?: Hooks;
@@ -304,12 +307,13 @@ export const defaultConfig = (): ProjectConfig => ({
   checkScope: defaultCheckScope(),
   checkAssertions: defaultCheckAssertions(),
   icebox: { prune: [] },
+  preCommit: defaultPreCommit(),
   loop: { pr: true },
   buttons: [],
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "icebox", "loop", "diff", "hooks", "buttons", "mcp-servers", "agent"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "icebox", "pre-commit", "loop", "diff", "hooks", "buttons", "mcp-servers", "agent"];
 const AGENT_SETTING_KEYS = ["zero-comments"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const CHECK_ASSERTIONS_KEYS = ["mode", "helpers"];
@@ -317,6 +321,7 @@ const SHELL_KEYS = ["enter", "env", "key"];
 const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
 const ICEBOX_KEYS = ["prune", "idle-days"];
+const PRE_COMMIT_KEYS = ["skip", "run"];
 const DIFF_KEYS = ["generated", "context", "relaxed-context"];
 const CI_KEYS = ["gates"];
 const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr", "max-parallel", "record"];
@@ -933,6 +938,25 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       const idleDays = p.positiveInt(icebox, "idle-days", "icebox");
 
       if (idleDays !== undefined) config.icebox.idleDays = idleDays;
+    }
+  }
+
+  const preCommit = raw["pre-commit"];
+
+  if (preCommit !== undefined && preCommit !== null) {
+    if (!isRecord(preCommit)) {
+      p.add("pre-commit", "expected a mapping with skip, run");
+    } else {
+      p.unknownKeys(preCommit, PRE_COMMIT_KEYS, "pre-commit");
+      const skip = preCommit.skip;
+
+      if (skip !== undefined && skip !== null && !isBoolean(skip)) {
+        p.add("pre-commit.skip", `expected true or false (got ${JSON.stringify(skip)})`);
+      }
+
+      const run = p.string(preCommit, "run", "pre-commit", false);
+      const skips = isBoolean(skip) ? skip : true;
+      config.preCommit = run === undefined ? { skip: skips } : { skip: skips, run };
     }
   }
 
