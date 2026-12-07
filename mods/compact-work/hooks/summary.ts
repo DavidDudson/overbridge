@@ -547,77 +547,125 @@ export const countUse = (uses: Readonly<Record<string, number>> | undefined, too
   [tool]: (uses?.[tool] ?? 0) + 1,
 })
 
+/** The `session.append` doors the mod reads. */
+export const Door = { Prompt: 'prompt' } as const
+export type Door = (typeof Door)[keyof typeof Door]
+
 /**
- * Which main-loop turn each transcript row and tool call belongs to. A typed prompt opens the next turn (its row comes
- * before the turn starts, and the turn takes it); a turn that starts with no prompt (a continuation) opens one itself.
+ * Which main-loop turn each transcript row and tool call belongs to, numbered from 1.
+ * A typed prompt opens the next turn. Typed while a turn runs, it waits for that turn to end, so the running turn stays current.
  */
 export type TurnTracker = {
-  /** Tags the prompt row with the turn it opens; true when that moved the current turn on. */
+  /** Tags the prompt row with its turn; true when that moved the current turn on. */
   onPrompt(id: string): boolean
-  /** True when the starting turn moved the current turn on, as one with no prompt of its own does. */
+  /** True when the starting turn moved the current turn on. */
   onTurnStart(): boolean
+  onTurnEnd(): void
   /** Tags a row or call with the current turn; a second tag of one id keeps the first. */
   tag(id: string): void
   turnOf(id: string): number | undefined
   current(): number
-  /** Carries the count on after a reload, which keeps the current turn but forgets every tag. */
-  resume(turn: number): void
+  /** Carries the count on after a reload, which keeps the current turn but forgets every tag; never lowers it. */
+  resume(turnNumber: number): void
 }
+
+type TrackerState = { turn: number; pending: number | undefined; isRunning: boolean; rowsThisTurn: number }
 
 export const createTurnTracker = (): TurnTracker => {
   const turns = new Map<string, number>()
-  const state = { turn: 0, isOpenedByPrompt: false }
+  const state: TrackerState = { turn: 0, pending: undefined, isRunning: false, rowsThisTurn: 0 }
 
   return {
     onPrompt(id) {
-      const opens = !state.isOpenedByPrompt
-      if (opens) {
-        state.turn += 1
-        state.isOpenedByPrompt = true
-      }
-      turns.set(id, state.turn)
-      return opens
-    },
-    onTurnStart() {
-      if (state.isOpenedByPrompt) {
-        state.isOpenedByPrompt = false
+      // The engine may start the turn before it appends the prompt that started it.
+      if (state.isRunning && state.rowsThisTurn === 0 && state.pending === undefined) {
+        turns.set(id, state.turn)
+        state.rowsThisTurn += 1
         return false
       }
-      state.turn += 1
+      const next = state.pending ?? state.turn + 1
+      state.pending = next
+      turns.set(id, next)
+      if (state.isRunning || state.turn === next) {
+        return false
+      }
+      state.turn = next
       return true
+    },
+    onTurnStart() {
+      state.isRunning = true
+      state.rowsThisTurn = 0
+      const next = state.pending ?? state.turn + 1
+      state.pending = undefined
+      const moved = next !== state.turn
+      state.turn = next
+      return moved
+    },
+    onTurnEnd() {
+      state.isRunning = false
     },
     tag(id) {
       if (!turns.has(id)) {
         turns.set(id, state.turn)
+        state.rowsThisTurn += 1
       }
     },
     turnOf: id => turns.get(id),
     current: () => state.turn,
-    resume(turn) {
-      state.turn = Math.max(state.turn, turn)
+    resume(turnNumber) {
+      state.turn = Math.max(state.turn, turnNumber)
     },
   }
 }
 
 /** True for a row of a turn before the current one, which draws collapsed; a row with no known turn draws in full. */
-export const isPastTurn = (turn: number | undefined, current: number): boolean => turn !== undefined && turn < current
+export const isPastTurn = (turnNumber: number | undefined, current: number): boolean =>
+  turnNumber !== undefined && turnNumber < current
 
-/** A past turn's one line: the tools it used, its line counts and its time. */
-export type CollapsedTurn = { uses: string; added: number; removed: number; clock: string }
-
-export const collapsedTurn = (word: string, turn: TurnSummary): CollapsedTurn => ({
-  uses: usesText(turn.uses ?? {}) || word,
-  added: turn.added ?? 0,
-  removed: turn.removed ?? 0,
-  clock: clockOf(turn.durationMs),
+/** The lines a set of file changes added and removed. */
+export const linesOf = (changes: readonly FileChange[]): { added: number; removed: number } => ({
+  added: changes.reduce((n, c) => n + c.added, 0),
+  removed: changes.reduce((n, c) => n + c.removed, 0),
 })
 
-/** A collapsed turn as plain text: `Read ×15, Bash ×10 +10/-20 2:31`. */
-export const collapsedText = (c: CollapsedTurn): string =>
-  `${c.uses}${c.added || c.removed ? ` +${c.added}/-${c.removed}` : ''} ${c.clock}`
+/** One piece of a collapsed turn's line, which the renderer colours by kind. */
+export const CollapsedKind = {
+  Uses: 'uses',
+  Added: 'added',
+  Removed: 'removed',
+  Failed: 'failed',
+  Git: 'git',
+  Clock: 'clock',
+} as const
+export type CollapsedKind = (typeof CollapsedKind)[keyof typeof CollapsedKind]
 
-/** A past turn's prompt as its description: the first line, clipped. */
-export const describeTurn = (text: string): string => clip(text, TARGET_CHARS)
+/** `sep` is drawn dim before `text`. */
+export type CollapsedPart = { kind: CollapsedKind; sep: string; text: string }
+
+/** A past turn's line in parts: what it used, its line counts, failures, git work, then its time. */
+export const collapsedParts = (word: string, turn: TurnSummary): CollapsedPart[] => {
+  const added = turn.added ?? 0
+  const removed = turn.removed ?? 0
+  const hasLines = added > 0 || removed > 0
+  return [
+    { kind: CollapsedKind.Uses, sep: '', text: usesText(turn.uses ?? {}) || word },
+    ...(hasLines
+      ? [
+          { kind: CollapsedKind.Added, sep: ' ', text: `+${added}` },
+          { kind: CollapsedKind.Removed, sep: '/', text: `-${removed}` },
+        ]
+      : []),
+    ...(turn.failed > 0 ? [{ kind: CollapsedKind.Failed, sep: ' · ', text: `${turn.failed} failed` }] : []),
+    ...turn.git.map(text => ({ kind: CollapsedKind.Git, sep: ' · ', text })),
+    { kind: CollapsedKind.Clock, sep: ' ', text: clockOf(turn.durationMs) },
+  ]
+}
+
+/** A collapsed turn as plain text: `Read ×15, Bash ×10 +10/-20 · committed 1a2b3c4 2:31`. */
+export const collapsedText = (parts: readonly CollapsedPart[]): string => parts.map(p => p.sep + p.text).join('')
+
+/** A past turn's prompt as its description: its first line that is not blank, clipped. */
+export const describeTurn = (text: string): string => clip(text.trim(), TARGET_CHARS)
 
 /** One piece of a turn's closing line, which the renderer colours by kind. */
 export const TurnPartKind = { Duration: 'duration', Tools: 'tools', Failed: 'failed', Files: 'files', Git: 'git' } as const

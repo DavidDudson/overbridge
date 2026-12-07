@@ -16,7 +16,7 @@ export type TurnSummary = {
   files: string[]
   git: string[]
   /** Which main-loop turn this was, counted by the mod's turn tracker; absent on a summary stored before it. */
-  seq?: number
+  turnNumber?: number
   /** Calls per tool. */
   uses?: Record<string, number>
   /** Lines the turn's file changes added and removed. */
@@ -38,7 +38,7 @@ declare module 'claude-code' {
       turn: Shaped<Omit<TurnSummary, 'durationMs'>>
       turns: Shaped<TurnSummary[]>
       /** The main-loop turn running or ran last; rows of earlier turns collapse. */
-      current: Shaped<number>
+      currentTurn: Shaped<number>
       /** How long each tool call took, one member per tool_use_id. */
       callMs: Shaped<number>
     }

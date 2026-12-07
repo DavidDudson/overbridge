@@ -6,8 +6,8 @@ import {
   changedIn,
   cleanText,
   clockOf,
+  collapsedParts,
   collapsedText,
-  collapsedTurn,
   countUse,
   createReadFold,
   createTurnTracker,
@@ -23,6 +23,7 @@ import {
   isDiffFence,
   isPastTurn,
   isQuiet,
+  linesOf,
   Outcome,
   outcomeOf,
   parseFenceDiff,
@@ -433,27 +434,43 @@ describe("usesText", () => {
   });
 });
 
-describe("collapsedTurn", () => {
+describe("collapsedParts", () => {
   const summary = { ...emptyTurn(), durationMs: 151_000, uses: { [ToolName.Bash]: 10, [ToolName.Read]: 15 }, added: 10, removed: 20 };
 
   test("says what a turn used, its line counts and its time", () => {
-    expect(collapsedText(collapsedTurn("Baked", summary))).toBe("Read ×15, Bash ×10 +10/-20 2:31");
+    expect(collapsedText(collapsedParts("Baked", summary))).toBe("Read ×15, Bash ×10 +10/-20 2:31");
+  });
+
+  test("keeps failures and git work", () => {
+    const busy = { ...summary, failed: 1, git: ["committed 1a2b3c4"] };
+    expect(collapsedText(collapsedParts("Baked", busy))).toBe("Read ×15, Bash ×10 +10/-20 · 1 failed · committed 1a2b3c4 2:31");
   });
 
   test("falls back to the turn's word when it used no tools", () => {
     const quiet = { ...emptyTurn(), durationMs: 4_000 };
-    expect(collapsedText(collapsedTurn("Baked", quiet))).toBe("Baked 0:04");
+    expect(collapsedText(collapsedParts("Baked", quiet))).toBe("Baked 0:04");
   });
 
   test("reads a summary stored before uses and counts existed", () => {
     const old = { durationMs: 2_000, tools: 3, failed: 0, files: [], git: [] };
-    expect(collapsedText(collapsedTurn("Baked", old))).toBe("Baked 0:02");
+    expect(collapsedText(collapsedParts("Baked", old))).toBe("Baked 0:02");
+  });
+});
+
+describe("linesOf", () => {
+  test("sums the lines of every change", () => {
+    const change = (added: number, removed: number) => ({ path: "/repo/a.ts", rel: "a.ts", kind: ChangeKind.Update, added, removed });
+    expect(linesOf([change(3, 1), change(2, 4)])).toEqual({ added: 5, removed: 5 });
   });
 });
 
 describe("describeTurn", () => {
   test("keeps the first line of the prompt", () => {
     expect(describeTurn("fix the build\nand then ship it")).toBe("fix the build");
+  });
+
+  test("skips leading blank lines", () => {
+    expect(describeTurn("\n\nfix the build")).toBe("fix the build");
   });
 });
 
@@ -480,6 +497,7 @@ describe("createTurnTracker", () => {
     tracker.onPrompt("p1");
     tracker.onTurnStart();
     tracker.tag("reply1");
+    tracker.onTurnEnd();
     tracker.onPrompt("p2");
     expect(isPastTurn(tracker.turnOf("reply1"), tracker.current())).toBe(true);
     expect(isPastTurn(tracker.turnOf("p2"), tracker.current())).toBe(false);
@@ -494,6 +512,46 @@ describe("createTurnTracker", () => {
     tracker.onPrompt("p2");
     tracker.tag("tool1");
     expect(tracker.turnOf("tool1")).toBe(1);
+  });
+
+  test("a second prompt before the turn starts joins the same turn", () => {
+    const tracker = createTurnTracker();
+    tracker.onPrompt("p1");
+    expect(tracker.onPrompt("p2")).toBe(false);
+    expect(tracker.onTurnStart()).toBe(false);
+    expect([tracker.turnOf("p1"), tracker.turnOf("p2"), tracker.current()]).toEqual([1, 1, 1]);
+  });
+
+  test("a prompt typed while a turn runs waits for the next turn", () => {
+    const tracker = createTurnTracker();
+    tracker.onPrompt("p1");
+    tracker.onTurnStart();
+    tracker.tag("tool1");
+    expect(tracker.onPrompt("p2")).toBe(false);
+    tracker.tag("tool2");
+    expect([tracker.current(), tracker.turnOf("tool2"), tracker.turnOf("p2")]).toEqual([1, 1, 2]);
+    tracker.onTurnEnd();
+    expect(tracker.onTurnStart()).toBe(true);
+    expect(isPastTurn(tracker.turnOf("tool2"), tracker.current())).toBe(true);
+    expect(isPastTurn(tracker.turnOf("p2"), tracker.current())).toBe(false);
+  });
+
+  test("a prompt appended just after its turn started belongs to that turn", () => {
+    const tracker = createTurnTracker();
+    expect(tracker.onTurnStart()).toBe(true);
+    expect(tracker.onPrompt("p1")).toBe(false);
+    tracker.tag("tool1");
+    expect([tracker.turnOf("p1"), tracker.turnOf("tool1"), tracker.current()]).toEqual([1, 1, 1]);
+  });
+
+  test("resume never lowers the count", () => {
+    const tracker = createTurnTracker();
+    tracker.onPrompt("p1");
+    tracker.onTurnStart();
+    tracker.onTurnEnd();
+    tracker.onPrompt("p2");
+    tracker.resume(1);
+    expect(tracker.current()).toBe(2);
   });
 
   test("resume carries the count on after a reload", () => {
