@@ -392,6 +392,7 @@ Other steps the skills used to do by hand are commands too:
   a merge already in progress and a stacked branch; otherwise it fetches the default branch alone and merges (or rebases,
   behind a `<branch>-pre-rebase-backup` ref). It stops at the first conflict, leaves it in place and lists the unmerged files,
   and never pushes. Exit 1 on a refusal or a conflict.
+- `overbridge pr sync [repo] [--pr n] [--rebase] [--continue] [--no-push]` (tool `pr_sync`) is `merge-main`'s mechanical half in one call: `sync-main`, a push when the branch is ahead of its remote (a rebase goes with `--force-with-lease`; none yet: `push -u`), then a fresh `pr status` snapshot, as one JSON line `{ok, done, sync, pushed, status}`. Every step is idempotent. It stops at the first conflict with `{ok:false, step:"conflict", files, next}`; resolve, `git add`, then `pr sync --continue` finishes the merge or rebase and carries on. A refusal (dirty tree, stacked branch: `next` is `overbridge stack sync`) or a failed push is `{ok:false, step, error, done, next}`. Exit 0 whenever it ran. The skill keeps the conflict judgement.
 - `overbridge stack verify [--fix] [--below a,b]` lines every branch below the head of a gh stack up with origin (`create`,
   `fast-forward` with `--fix`, `keep`, or a stop on `diverged`) and checks a push drops no origin commit, comparing patches.
   Exit 1 when a push would not be safe.

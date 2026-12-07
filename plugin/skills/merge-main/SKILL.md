@@ -32,6 +32,8 @@ Before any of those writes, run `overbridge stack verify --fix`: a stale local c
 When the branch has a PR, read its status first (cached, no GitHub call unless stale): `overbridge pr status` gives `base.behind`, `base.conflicts` and the conflicting `base.files`, so you know what to expect before the merge. `--fresh` only when its `head` is not your `git rev-parse HEAD`, it was read before the event that
 brought you here, or something changed on the same head since (a check finished). `base.known: false` (not measured) says nothing; carry on.
 
+With a PR and a single (unstacked) branch, `overbridge pr sync` (tool `pr_sync`) does this step, the push and a fresh `pr status` in one call; `--rebase` and `--no-push` as below. On a conflict it returns `{ok:false, step:"conflict", files, next}`: resolve by step 2, `git add` each file, then `overbridge pr sync --continue`. Without a PR, or to run the checks before pushing, use `sync-main`:
+
 ```sh
 overbridge sync-main              # merge (the default)
 overbridge sync-main --rebase     # rebase, behind a <branch>-pre-rebase-backup ref
