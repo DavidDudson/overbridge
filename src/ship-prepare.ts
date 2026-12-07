@@ -1,3 +1,4 @@
+import { baseOf, stackBaseOf } from "./branch-base";
 import { isRecord, type RunResult } from "./util";
 
 /**
@@ -82,16 +83,6 @@ function readPr(r: RunResult, errors: string[]): PreparedShip["pr"] {
 
     return null;
   }
-}
-
-/** The ref a branch is compared with: the layer below it in its stack, else `origin/<default>`. */
-export const baseOf = (stackBase: string | null, defaultBranch: string): string => stackBase ?? `origin/${defaultBranch}`;
-
-/** The layer below `branch` in `layers` (bottom first), or null on the bottom layer, a one-layer stack or no stack. */
-export function stackBaseOf(branch: string, layers: readonly string[] | undefined): string | null {
-  const at = layers && layers.length > 1 ? layers.indexOf(branch) : -1;
-
-  return layers && at > 0 ? (layers[at - 1] ?? null) : null;
 }
 
 export function prepareShip(deps: PrepareDeps): PreparedShip {

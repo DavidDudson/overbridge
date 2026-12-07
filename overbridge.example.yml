@@ -112,10 +112,10 @@ icebox:
   prune: [node_modules, target]
   # idle-days: 14
 
-# Agent commits skip the repo's pre-commit hook when something replaces it, and ship-pr runs that once over the
-# branch's changes (`overbridge check <repo> --pre-commit`). A hook that only runs lint-staged, or one the pre-commit
-# framework wrote, is replaced without config; `run` names the command for any other ({base}: the ref the branch is
-# compared with). skip: false always runs the hook. Default: skip true, run detected.
+# Agent commits skip the repo's pre-commit hook when something replaces it, and that replacement runs over the
+# branch's changes before each agent push (`overbridge check <repo> --pre-commit`). A hook that only runs lint-staged
+# 12.5.0 or later, or one the pre-commit framework wrote, is replaced without config; `run` names the command for any
+# other ({base}: the ref the branch is compared with). skip: false always runs the hook. Default: skip true, run detected.
 # pre-commit:
 #   skip: true
 #   run: pnpm lint-staged --diff={base}...HEAD
