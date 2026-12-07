@@ -1,6 +1,14 @@
 {
   "name": "compact-work",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Coloured one-line tool rows and groups that say what each call touched and how it went, with 👁 to jump overbridge's diff column to a changed file; turn summaries; folded diff fences",
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "collapsePastTurns": {
+      "type": "boolean",
+      "title": "Collapse past turns",
+      "description": "Draw only the current turn in full; earlier turns fold to their prompt and one line of what they used.",
+      "default": true
+    }
+  }
 }
