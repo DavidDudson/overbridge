@@ -5,8 +5,11 @@ import {
   ChangeKind,
   changedIn,
   cleanText,
+  createReadFold,
   errorOf,
   fenceLine,
+  foldedTail,
+  foldReadRow,
   gitEventsOf,
   groupLine,
   groupOutcome,
@@ -15,6 +18,7 @@ import {
   Outcome,
   outcomeOf,
   parseFenceDiff,
+  readFoldKey,
   rowLine,
   rowOf,
   rowText,
@@ -312,5 +316,81 @@ describe("helpers", () => {
 
   test("gitEventsOf skips a PR action gh did not perform", () => {
     expect(gitEventsOf({ gitOperation: { pr: { number: 3, action: "merged", changed: false } } })).toEqual([]);
+  });
+});
+
+describe("read fold", () => {
+  const read = (lines = 1, content = "") =>
+    call(ToolName.Read, { file_path: "/repo/src/a.ts" }, { output: { ...readOutput(lines), file: { ...readOutput(lines).file, content } } });
+
+  const keyOf = (c: Call) => readFoldKey(c, rowOf(c, CWD));
+
+  const drawn = (fold: ReturnType<typeof createReadFold>, id: string | undefined, c: Call) => foldReadRow(fold, id, c, rowOf(c, CWD));
+
+  test("folds consecutive identical reads into the first row", () => {
+    const fold = createReadFold();
+    expect(fold.isRepeat("r1", keyOf(read()))).toBe(false);
+    expect(fold.isRepeat("r2", keyOf(read()))).toBe(true);
+    expect(fold.isRepeat("r3", keyOf(read()))).toBe(true);
+    expect(fold.countOf("r1")).toBe(3);
+    expect(foldedTail("1 line", fold.countOf("r1"))).toBe("1 line ×3");
+  });
+
+  test("a re-render keeps each row's first answer and its count", () => {
+    const fold = createReadFold();
+    fold.isRepeat("r1", keyOf(read()));
+    fold.isRepeat("r2", keyOf(read()));
+    fold.isRepeat("b", undefined);
+    expect(fold.isRepeat("r1", keyOf(read()))).toBe(false);
+    expect(fold.isRepeat("r2", keyOf(read()))).toBe(true);
+    expect(fold.countOf("r1")).toBe(2);
+  });
+
+  test("a different read or another tool between them breaks the run", () => {
+    const fold = createReadFold();
+    fold.isRepeat("r1", keyOf(read()));
+    expect(fold.isRepeat("r2", keyOf(read(2)))).toBe(false);
+    expect(fold.isRepeat("b", keyOf(call(ToolName.Bash, { command: "ls" }, { output: bashOutput() })))).toBe(false);
+    expect(fold.isRepeat("r3", keyOf(read(2)))).toBe(false);
+    expect(fold.countOf("r1")).toBe(1);
+    expect(foldedTail("1 line", fold.countOf("r1"))).toBe("1 line");
+  });
+
+  test("a read whose content changed starts a new run", () => {
+    const fold = createReadFold();
+    fold.isRepeat("r1", keyOf(read(1, "10%")));
+    expect(fold.isRepeat("r2", keyOf(read(1, "FAILED")))).toBe(false);
+  });
+
+  test("a failed read never folds", () => {
+    const failed = call(ToolName.Read, { file_path: "/repo/src/a.ts" }, { isErrored: true, output: "boom" });
+    expect(keyOf(failed)).toBeUndefined();
+  });
+
+  test("breakRun ends the run and keeps the old count", () => {
+    const fold = createReadFold();
+    fold.isRepeat("r1", keyOf(read()));
+    fold.isRepeat("r1b", keyOf(read()));
+    fold.breakRun();
+    expect(fold.isRepeat("r2", keyOf(read()))).toBe(false);
+    expect(fold.isRepeat("r3", keyOf(read()))).toBe(true);
+    expect(fold.countOf("r1")).toBe(2);
+    expect(fold.countOf("r2")).toBe(2);
+  });
+
+  test("a read drawn running first still folds once it finishes", () => {
+    const fold = createReadFold();
+    const running = call(ToolName.Read, { file_path: "/repo/src/a.ts" }, { isRunning: true });
+    expect(drawn(fold, "r1", running)).toBeDefined();
+    expect(drawn(fold, "r1", read())?.tail).toBe("1 line");
+    expect(drawn(fold, "r2", running)).toBeDefined();
+    expect(drawn(fold, "r2", read())).toBeUndefined();
+    expect(drawn(fold, "r1", read())?.tail).toBe("1 line ×2");
+  });
+
+  test("a row with no id never folds", () => {
+    const fold = createReadFold();
+    drawn(fold, undefined, read());
+    expect(drawn(fold, undefined, read())).toBeDefined();
   });
 });

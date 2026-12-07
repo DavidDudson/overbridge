@@ -10,8 +10,10 @@ import {
   changedIn,
   changeOf,
   clip,
+  createReadFold,
   emptyTurn,
   fenceLine,
+  foldReadRow,
   GLYPH,
   gitEventsOf,
   groupOutcome,
@@ -74,6 +76,9 @@ const isRepeatUpdate = (id: string | undefined, path: string): boolean => {
   updatesOf.set(path, (updatesOf.get(path) ?? 0) + 1)
   return isRepeat
 }
+/** Consecutive identical Read rows (polling one output file, say) fold into the first, which shows ×N. Like updates, the first row picks up the count when it next renders. Counts outlive a request, so a redraw of an older run still shows them. */
+const readFold = createReadFold()
+
 const EYE = '👁'
 
 const INSTRUCTION = [
@@ -253,6 +258,7 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     await update($, files, () => [])
     resetUpdates()
+    readFold.breakRun()
     return next(e)
   })
 
@@ -346,8 +352,12 @@ export const register: Register = on => {
     }
 
     const callId = String(e.props.tool_use_id ?? row.target)
+    const shown = foldReadRow(readFold, e.props.tool_use_id, call, row)
+    if (!shown) {
+      return <Box />
+    }
 
-    return rowView($, e, row, state, callId, callId, (await read($, turn)).startedAt)
+    return rowView($, e, shown, state, callId, callId, (await read($, turn)).startedAt)
   })
 
   // The row already names the error, so the result block stays hidden too.
@@ -377,12 +387,17 @@ export const register: Register = on => {
             const row = rowOf(c, cwd)
             const isUpdate = isEditTool(c.tool) && row.verb === 'Update' && outcomeOf(c) === Outcome.Ok && row.focus !== undefined
             if (isUpdate && isRepeatUpdate((c as Input).tool_use_id, row.focus!)) return null
-            return rowView($, e, row, outcomeOf(c), `group:${id}`, id, startedAt)
+            const shown = foldReadRow(readFold, (c as Input).tool_use_id as string | undefined, c, row)
+            if (!shown) {
+              return null
+            }
+            return rowView($, e, shown, outcomeOf(c), `group:${id}`, id, startedAt)
           })}
         </Box>
       )
     }
 
+    readFold.breakRun()
     const state = groupOutcome(visible)
 
     return (
