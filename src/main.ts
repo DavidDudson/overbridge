@@ -37,7 +37,7 @@ import { sweepWithServer } from "./merge-sweep";
 import { showTab, start, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
-import { prListPane, refreshPrList, type PrListKind } from "./prlist-run";
+import { prPanel, refreshPrList, type PrListKind } from "./prlist-run";
 import { isPrAction, runPanelAction, actionSucceeded } from "./pr-panel-actions";
 import { PrAction } from "./pr-stage";
 import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
@@ -116,7 +116,7 @@ Setup
                                         triggers (sidebars run it every minute); rm stops watching one; toggle pauses or resumes one
                                         (w in @prs); wake sends its workspace the task now (W in @prs)
   overbridge worklist [refresh|show]            Tickets pane (the @work tab; v shows frozen workspaces, z thaws); refresh reads every board into its cache; show prints it
-  overbridge prs [refresh]                      PRs you opened (the @prs tab); reviews [refresh]: PRs waiting for your review (@reviews)
+  overbridge prs [refresh]                      PRs you opened and, below them, PRs waiting for your review (the @prs tab); reviews [refresh]: refresh the review list
   overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
@@ -733,7 +733,7 @@ async function main(argv: string[]): Promise<number> {
       } else if (rest[0] !== undefined) {
         throw new OverbridgeError(`usage: overbridge ${kind} [refresh [--force]${kind === "prs" ? "|triage [--json] [--cached]" : ""}]`);
       } else {
-        await prListPane(kind);
+        await prPanel(kind);
       }
 
       break;

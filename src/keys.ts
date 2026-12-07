@@ -186,8 +186,8 @@ const A = Action;
  * checks' `K/J` ticket move) stay in their pane and are appended to its legend there.
  */
 export const Keyset = {
-  prs: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Open, A.Silence, A.Refresh, A.Quit],
-  reviews: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.View, A.Post, A.Approve, A.Dismiss, A.Open, A.Sort, A.Silence, A.Refresh, A.Quit],
+  prs: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Expand, A.NextTable, A.Open, A.Silence, A.Refresh, A.Quit],
+  reviews: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Expand, A.NextTable, A.View, A.Post, A.Approve, A.Dismiss, A.Open, A.Sort, A.Silence, A.Refresh, A.Quit],
   worklist: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.In, A.New, A.Open, A.Filter, A.Silence, A.View, A.Refresh, A.Quit],
   worklistDetail: [A.New, A.Open, A.Back, A.Quit],
   checksQueue: [A.Down, A.Up, A.Top, A.Bottom, A.Delete, A.View, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],

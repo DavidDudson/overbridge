@@ -14,16 +14,16 @@ const script = (workspaces: string[], self: string[], opts = {}) => layoutScript
 // Line counts of each block of the script: the root tab, each of the six list tabs, each workspace tab.
 const ROOT_TAB = 5;
 const LIST_TAB = 4;
-const LIST_TABS = 6;
+const LIST_TABS = 5;
 const WORKSPACE_TAB = 11;
 const FIRST_WORKSPACE = ROOT_TAB + LIST_TABS * LIST_TAB;
-const LIST_NAMES = ["@work", "@prs", "@reviews", "@requests", "@perf", "@explore"];
+const LIST_NAMES = ["@work", "@prs", "@requests", "@perf", "@explore"];
 
 describe("generated layout", () => {
   let lines: string[] = [];
   beforeAll(() => void (lines = script(["ws1", "ws2"], ["overbridge"], { resume: new Set(["ws2"]) })));
 
-  test("the script is the root tab, six list tabs, one block per workspace, the focus line and a trailing newline", () => {
+  test("the script is the root tab, five list tabs, one block per workspace, the focus line and a trailing newline", () => {
     expect(lines).toHaveLength(FIRST_WORKSPACE + 2 * WORKSPACE_TAB + 2);
     expect(lines.at(-2)).toBe('"select-window" "-t" "s:0"');
     expect(lines.at(-1)).toBe("");
@@ -42,7 +42,6 @@ describe("generated layout", () => {
   test.each([
     ["@work","worklist"],
     ["@prs","prs"],
-    ["@reviews","reviews"],
     ["@requests","requests"],
     ["@perf","perf"],
     ["@explore","explore"],
@@ -59,32 +58,32 @@ describe("generated layout", () => {
   test("a workspace tab: agent, diff column, top panel over the agent, sidebar", () => {
     expect(lines.slice(FIRST_WORKSPACE, FIRST_WORKSPACE + WORKSPACE_TAB)).toEqual([
       '"new-window" "-d" "-t" "s:" "-n" "ws1" "-c" "/ws-root/ws1" "overbridge claude ws1"',
-      '"select-pane" "-t" "s:7" "-T" "ws1 · claude"',
-      '"set-option" "-p" "-t" "s:7" "pane-border-status" "top"',
-      '"split-window" "-h" "-l" "50%" "-t" "s:7" "-c" "/ws-root/ws1" "overbridge diff-pane --ws ws1"',
-      '"select-pane" "-t" "s:7" "-T" "ws1 · diff"',
-      '"set-option" "-p" "-t" "s:7" "pane-border-status" "top"',
-      '"select-pane" "-t" "s:7" "-L"',
-      '"split-window" "-f" "-b" "-v" "-l" "5" "-t" "s:7" "-c" "/ws-root/ws1" "overbridge top --ws ws1"',
-      '"select-pane" "-t" "s:7" "-T" "top"',
-      '"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:7" "-c" "/ws-root/ws1" "overbridge sidebar --ws ws1"',
-      '"select-pane" "-t" "s:7" "-T" "sidebar"',
+      '"select-pane" "-t" "s:6" "-T" "ws1 · claude"',
+      '"set-option" "-p" "-t" "s:6" "pane-border-status" "top"',
+      '"split-window" "-h" "-l" "50%" "-t" "s:6" "-c" "/ws-root/ws1" "overbridge diff-pane --ws ws1"',
+      '"select-pane" "-t" "s:6" "-T" "ws1 · diff"',
+      '"set-option" "-p" "-t" "s:6" "pane-border-status" "top"',
+      '"select-pane" "-t" "s:6" "-L"',
+      '"split-window" "-f" "-b" "-v" "-l" "5" "-t" "s:6" "-c" "/ws-root/ws1" "overbridge top --ws ws1"',
+      '"select-pane" "-t" "s:6" "-T" "top"',
+      '"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:6" "-c" "/ws-root/ws1" "overbridge sidebar --ws ws1"',
+      '"select-pane" "-t" "s:6" "-T" "sidebar"',
     ]);
   });
 
   test("a resuming workspace restarts its agent with --continue", () => {
     expect(lines.slice(FIRST_WORKSPACE + WORKSPACE_TAB, FIRST_WORKSPACE + 2 * WORKSPACE_TAB)).toEqual([
       '"new-window" "-d" "-t" "s:" "-n" "ws2" "-c" "/ws-root/ws2" "overbridge claude ws2 -- --continue"',
-      '"select-pane" "-t" "s:8" "-T" "ws2 · claude"',
-      '"set-option" "-p" "-t" "s:8" "pane-border-status" "top"',
-      '"split-window" "-h" "-l" "50%" "-t" "s:8" "-c" "/ws-root/ws2" "overbridge diff-pane --ws ws2"',
-      '"select-pane" "-t" "s:8" "-T" "ws2 · diff"',
-      '"set-option" "-p" "-t" "s:8" "pane-border-status" "top"',
-      '"select-pane" "-t" "s:8" "-L"',
-      '"split-window" "-f" "-b" "-v" "-l" "5" "-t" "s:8" "-c" "/ws-root/ws2" "overbridge top --ws ws2"',
-      '"select-pane" "-t" "s:8" "-T" "top"',
-      '"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:8" "-c" "/ws-root/ws2" "overbridge sidebar --ws ws2"',
-      '"select-pane" "-t" "s:8" "-T" "sidebar"',
+      '"select-pane" "-t" "s:7" "-T" "ws2 · claude"',
+      '"set-option" "-p" "-t" "s:7" "pane-border-status" "top"',
+      '"split-window" "-h" "-l" "50%" "-t" "s:7" "-c" "/ws-root/ws2" "overbridge diff-pane --ws ws2"',
+      '"select-pane" "-t" "s:7" "-T" "ws2 · diff"',
+      '"set-option" "-p" "-t" "s:7" "pane-border-status" "top"',
+      '"select-pane" "-t" "s:7" "-L"',
+      '"split-window" "-f" "-b" "-v" "-l" "5" "-t" "s:7" "-c" "/ws-root/ws2" "overbridge top --ws ws2"',
+      '"select-pane" "-t" "s:7" "-T" "top"',
+      '"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:7" "-c" "/ws-root/ws2" "overbridge sidebar --ws ws2"',
+      '"select-pane" "-t" "s:7" "-T" "sidebar"',
     ]);
   });
 
@@ -94,27 +93,26 @@ describe("generated layout", () => {
     expect(wide.slice(0, ROOT_TAB)[3]).toBe('"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:0" "-c" "/ws-root" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws @root"');
     expect(wide.slice(FIRST_WORKSPACE, FIRST_WORKSPACE + WORKSPACE_TAB)).toEqual([
       '"new-window" "-d" "-t" "s:" "-n" "ws1" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts claude ws1"',
-      '"select-pane" "-t" "s:7" "-T" "ws1 · claude"',
-      '"set-option" "-p" "-t" "s:7" "pane-border-status" "top"',
-      '"split-window" "-h" "-l" "50%" "-t" "s:7" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts diff-pane --ws ws1"',
-      '"select-pane" "-t" "s:7" "-T" "ws1 · diff"',
-      '"set-option" "-p" "-t" "s:7" "pane-border-status" "top"',
-      '"select-pane" "-t" "s:7" "-L"',
-      '"split-window" "-f" "-b" "-v" "-l" "5" "-t" "s:7" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts top --ws ws1"',
-      '"select-pane" "-t" "s:7" "-T" "top"',
-      '"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:7" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws ws1"',
-      '"select-pane" "-t" "s:7" "-T" "sidebar"',
+      '"select-pane" "-t" "s:6" "-T" "ws1 · claude"',
+      '"set-option" "-p" "-t" "s:6" "pane-border-status" "top"',
+      '"split-window" "-h" "-l" "50%" "-t" "s:6" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts diff-pane --ws ws1"',
+      '"select-pane" "-t" "s:6" "-T" "ws1 · diff"',
+      '"set-option" "-p" "-t" "s:6" "pane-border-status" "top"',
+      '"select-pane" "-t" "s:6" "-L"',
+      '"split-window" "-f" "-b" "-v" "-l" "5" "-t" "s:6" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts top --ws ws1"',
+      '"select-pane" "-t" "s:6" "-T" "top"',
+      '"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:6" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws ws1"',
+      '"select-pane" "-t" "s:6" "-T" "sidebar"',
     ]);
   });
 
   test("structure: the orchestration tab is sidebar | agent, every workspace tab sidebar | (top panel over agent)", () => {
     const specs = layoutSpecs(["a", "b", "c"], ["overbridge"]);
     const names = (t: (typeof specs)[number]) => [t.sidebar, ...(t.top ? [t.top] : []), t.main].map((p) => p.name);
-    const [orchestration, work, prs, reviews, requests, perf, explore, ...tabs] = specs;
+    const [orchestration, work, prs, requests, perf, explore, ...tabs] = specs;
     expect(names(orchestration!)).toEqual(["sidebar", "@root · claude"]);
     expect(names(work!)).toEqual(["sidebar", "@work · worklist"]);
     expect(names(prs!)).toEqual(["sidebar", "@prs · prs"]);
-    expect(names(reviews!)).toEqual(["sidebar", "@reviews · reviews"]);
     expect(names(requests!)).toEqual(["sidebar", "@requests · requests"]);
     expect(names(perf!)).toEqual(["sidebar", "@perf · perf"]);
     expect(names(explore!)).toEqual(["sidebar", "@explore · explore"]);

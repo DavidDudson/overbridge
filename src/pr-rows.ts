@@ -4,6 +4,7 @@ import type { SortMode } from "./sort-mode";
 import type { WatchMark } from "./watch";
 import type { WsCell } from "./pr-workspace";
 import type { WatchEntry } from "./state";
+import type { StackMark } from "./pr-stacks";
 
 /** Rows the frame uses besides the PR rows: top border, header, legend, bottom border. */
 export const CHROME = 4;
@@ -28,6 +29,8 @@ export interface PrRow {
   botThreads?: number;
   /** The PR's head branch, so the watch can recreate a workspace on it. */
   branch?: string;
+  /** The branch the PR merges into: another PR's head branch when the two are stacked. */
+  base?: string;
   /** A reviewer is asked and has not answered yet. */
   reviewRequested?: boolean;
   /** In GitHub's merge queue. */
@@ -53,6 +56,8 @@ export interface PrRow {
   review?: { status: string; kept: number; total: number };
   /** ISO time the row first appeared in its list: when a team review's silence starts. */
   seenAt?: string;
+  /** Where the row sits in a stack of PRs, set by `foldStacks` when drawn, never cached. */
+  stack?: StackMark;
 }
 
 /** Age as `5m`, `3h`, `2d`; empty for an unreadable date. */

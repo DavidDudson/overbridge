@@ -143,12 +143,12 @@ describe("go", () => {
   });
 
   test("switches tab and lands on its claude pane", () => {
-    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "b", "a"], "a", [claudePane("b", 9)]);
+    const z = fakeTmux(["@root", "@work", "@prs", "@perf", "@explore", "b", "a"], "a", [claudePane("b", 9)]);
     expect(go("1", z.mux)).toBe("→ b");
-    expect(z.actions()).toEqual(["list-windows", "display-message", "list-windows", "select-window @6", "list-panes", "select-window %9", "select-pane %9"]);
+    expect(z.actions()).toEqual(["list-windows", "display-message", "list-windows", "select-window @5", "list-panes", "select-window %9", "select-pane %9"]);
   });
   test("numbers count the workspaces in tab order; orchestration tabs go by name", () => {
-    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "b", "a"], "a");
+    const z = fakeTmux(["@root", "@work", "@prs", "@perf", "@explore", "b", "a"], "a");
     expect(go("1", z.mux)).toBe("→ b");
     expect(go("2", z.mux)).toBe("→ a");
     expect(go("root", z.mux)).toBe("→ @root");
@@ -158,13 +158,13 @@ describe("go", () => {
     expect(go("prev", z.mux)).toBe("→ b");
   });
   test("the switch stands when the tab has no claude pane", () => {
-    const z = fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "a", "b"], "a");
+    const z = fakeTmux(["@root", "@work", "@prs", "@perf", "@explore", "a", "b"], "a");
     expect(go("b", z.mux)).toBe("→ b");
-    expect(z.actions()).toEqual(["list-windows", "display-message", "list-windows", "select-window @7", "list-panes"]);
+    expect(z.actions()).toEqual(["list-windows", "display-message", "list-windows", "select-window @6", "list-panes"]);
   });
   test("a bad target or a failed switch is an error", () => {
-    expect(() => go("11", fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "a", "b"], "a").mux)).toThrow("no workspace 11: 2 workspaces");
-    expect(() => go("next", fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "a", "b"], undefined).mux)).toThrow("not on a tab");
-    expect(() => go("b", fakeTmux(["@root", "@work", "@prs", "@reviews", "@perf", "@explore", "a", "b"], "a", [], false).mux)).toThrow("could not switch to b: no such tab");
+    expect(() => go("11", fakeTmux(["@root", "@work", "@prs", "@perf", "@explore", "a", "b"], "a").mux)).toThrow("no workspace 11: 2 workspaces");
+    expect(() => go("next", fakeTmux(["@root", "@work", "@prs", "@perf", "@explore", "a", "b"], undefined).mux)).toThrow("not on a tab");
+    expect(() => go("b", fakeTmux(["@root", "@work", "@prs", "@perf", "@explore", "a", "b"], "a", [], false).mux)).toThrow("could not switch to b: no such tab");
   });
 });

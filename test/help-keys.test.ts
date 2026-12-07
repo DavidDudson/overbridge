@@ -17,7 +17,7 @@ describe("help keys", () => {
   });
 
   test("no pane lists the help key as its own", () => {
-    for (const tab of ["w1", "@work", "@prs", "@reviews", "@requests", "@perf", "@explore"]) {
+    for (const tab of ["w1", "@work", "@prs", "@requests", "@perf", "@explore"]) {
       const own = helpGroups(tab).filter((g) => !SIDEBAR_GROUPS.some((s) => s.title === g.title));
 
       for (const g of own) expect(g.entries.map((x) => x.key)).not.toContain(keys.HELP_KEY);

@@ -1454,9 +1454,9 @@ current tab visible. Long titles wrap under their text (up to three rows).
 
 The sidebar has two frames. The Orchestration frame is on top, lists the orchestration tabs, and does
 not scroll. Its cards have no number and no agent glyph. They are Orchestrator (`@root`), Tickets (`@work`), Pull
-Requests (`@prs`), Pull Request Reviews (`@reviews`), Requests (`@requests`), Stats (`@perf`), and Explore (`@explore`). Each list tab
+Requests (`@prs`), Requests (`@requests`), Stats (`@perf`), and Explore (`@explore`). Each list tab
 shows its count and a badge line. The Orchestrator card is one line: its state and its last turn, such as
-`Orchestrator  finished 4m · last turn 2m14s · 3 edits`. A session that still has an `@checks` or `@frozen` tab from
+`Orchestrator  finished 4m · last turn 2m14s · 3 edits`. A session that still has an `@checks`, `@frozen` or `@reviews` tab from
 an older build has it closed on the next sidebar poll.
 The Orchestrator tab runs Claude in the overbridge root (`$OVERBRIDGE_ROOT`,
 `~/workspaces` by default). That Claude coordinates and doesn't do the work itself. It loads the
@@ -1478,7 +1478,7 @@ the workspaces only, so `1` goes to the first workspace.
 then the rest) or by age (longest in its state first). The mode shows in the Workspaces title, every mode ends in the
 workspace name so the order never shifts between redraws, and the Orchestration tabs stay first. Digits typed in the
 sidebar follow the order shown; the multiplexer's `⌥1`-`⌥9` keys follow tab position, so they match only in a-z order
-when tabs were opened in name order. In `@reviews`, `s` cycles the same three orders (by status by default: conflicts first).
+when tabs were opened in name order. In the reviews table of `@prs`, `s` cycles the same three orders (by status by default: conflicts first).
 Orchestration tab names start with `@`, which a workspace name can't, so an orchestration tab's state
 and sidebar files never share a name with a workspace's.
 
@@ -1489,7 +1489,7 @@ opens it again at the front and returns focus to the tab you were on. A lock in
 `<meta>/orchestration/@root.reopen.lock` makes sure only one sidebar reopens it.
 
 **Keys.** Every list pane shares one key table (`src/keys.ts`), so a key means the same thing in the sidebar, `@prs`,
-`@reviews`, `@work` (and its frozen view), `@perf` (and its check views), and the explore repo list; a pane answers only to the actions it has,
+`@work` (and its frozen view), `@perf` (and its check views), and the explore repo list; a pane answers only to the actions it has,
 and its footer legend is built from the same table.
 
 | Key | Action | Key | Action |
@@ -1499,7 +1499,7 @@ and its footer legend is built from the same table.
 | `⏎` | primary action on the row | `d` | kill (asks again) |
 | `l`, `→` | drill in | `z` | freeze / thaw |
 | `esc`, `h`, `←` | back, cancel, clear filter | `r` | refresh |
-| `/` | filter | `␣` | expand |
+| `/` | filter | `␣` | expand (a stack in `@prs`) |
 | `s` | cycle sort | `q` | quit |
 | `<` / `>`, `[` / `]` | sort column left / right (Stats tables) | `S` | flip ascending / descending (Stats tables) |
 | `v` | cycle view | `a` | sidebar: next tab that needs you |
@@ -1515,8 +1515,19 @@ bindings in its generated config. `overbridge keys` prints the table and the lea
 
 Pane-only keys: `K`/`J`/`T`/`B` reorder a waiting check, `w` cycles the `@perf` window and `b` its grouping.
 
-Two more orchestration tabs list GitHub PRs through `gh search`: `@prs` (open PRs you opened) and `@reviews` (open PRs
-waiting for your review). `j`/`k` move, `o` opens the PR in a browser, `r` refreshes (every minute otherwise).
+One more orchestration tab lists GitHub PRs through `gh search`. `@prs`, the Pull Requests tab, holds two tables, one above the
+other: the open PRs you opened, then the open PRs waiting for your review. `j`/`k` move, and moving past the last row of
+one table goes on into the other. `tab` jumps between them. `o` opens the PR in a browser, and `r` refreshes the table
+the cursor is in. Each table also refreshes every minute. When both tables fit, the reviews table takes the space left;
+when they don't, a table that needs less than half the pane keeps what it needs and the other scrolls.
+
+**Stacked PRs.** A PR whose base branch is the head branch of another PR in the same table sits on top of it, so a
+`gh stack`, or any chain of PRs built on each other, shows as one row: its bottom PR, the one closest to the default
+branch, marked `▸ 3` for a stack of three. That row sums up the whole stack. It shows the worst CI of any layer, a conflict
+or change request in any layer, every layer's threads and failed checks, and the newest update, so in `@prs` the stack
+sits in the section of its most urgent layer. `␣` expands it: each layer then shows as itself, bottom first, the ones
+above indented with `├`/`└`, and `␣` again folds it. Keys such as `m` merge act on the bottom PR. Linking stacks costs
+no extra `gh` call, since each read asks for the PR's base branch too.
 
 `@prs` splits your PRs into sections by stage, most urgent first: Conflicting, Checks failing, Changes requested (a review, or
 unresolved threads opened by people), Behind base, Draft, Checks running, Needs review, Ready to merge, Merge queue (in
@@ -1548,7 +1559,7 @@ The record also lists `duplicates`: a workspace whose PRs another workspace hold
 a watch entry names, then the larger claim, then an active agent over an idle one. Each is printed as a `duplicate` line with
 whether it is idle, and never nudged. `overbridge watch ls` lists them too.
 
-`@reviews` draws two tables with the same columns: reviews asked of you directly, and reviews asked of a team of yours
+The reviews table has two sections with the same columns: reviews asked of you directly, and reviews asked of a team of yours
 (the `asked via` column names the team). Each row shows merge state (a conflict is red and pulses), CI, and Copilot and
 CodeRabbit status (a spinner while a reviewer is working, `󰆈 n` for its unresolved threads, `󰜺` when rate limited).
 Its sidebar card shows the count and one icon per PR, worst first: 󰉁 conflict, 󰀨 changes requested, 󰅙 checks failing,
@@ -1557,13 +1568,13 @@ owner in `github-orgs`, so a refresh costs one `gh` call per owner plus one for 
 
 **Review environments.** With `review-env.enabled: true` (off by default), each PR whose review is asked of you directly gets its own workspace, `review-<repo>-<n>`, under a
 Reviews header in the sidebar (a team request only with `review-env.include-teams`; drafts never). Every minute the same
-tick as the watch reads `@reviews`, checks the PR out, and starts an agent that runs `mob-review` in hold mode: it edits,
+tick as the watch reads the review list, checks the PR out, and starts an agent that runs `mob-review` in hold mode: it edits,
 pushes and posts nothing, and keeps its aggregated findings with `overbridge review hold` in `<meta>/review-held/`.
 When the PR head moves the agent is told to review again; when the request is gone after you posted or approved, the
 workspace is removed. At most `review-env.max-active` are open at once. The guard blocks every `gh` write in a review
 environment, and `overbridge review post|approve|toggle|dismiss` is the user's alone.
 
-`@reviews` shows a `review` column for them (`● 2/5`: five findings held, two will be sent). On the selected row:
+The reviews table shows a `review` column for them (`● 2/5`: five findings held, two will be sent). On the selected row:
 
 - `v` opens the diff viewer, with each file's held findings above it (◆ sent, ◇ toggled off).
 - `P` opens the post checklist: `␣` toggles a finding, `a` all of them, `c` picks comment or request changes, `⏎` goes to
@@ -1583,7 +1594,7 @@ review-env:
   include-teams: false # also requests made of your teams
 ```
 
-`x` in `@prs`, `@reviews`, or `@work` silences the selected item, and `x` again brings it back. A silenced item stays in
+`x` in `@prs` or `@work` silences the selected item, and `x` again brings it back. A silenced item stays in
 its list, dim and marked 󰂛, but its sidebar card leaves it out of the count and icons. A review asked only of a team of
 yours starts silenced. A comment that mentions you (`@<your login>`) after the silence started lifts it: after each list
 refresh, `overbridge silence refresh` reads the comments, review bodies, and review comments of every silenced GitHub

@@ -36,7 +36,6 @@ const prExtras = [...new Map(Object.values(ACTION_KEY).map((a) => [a.key, entry(
 const PANES: readonly PaneHelp[] = [
   { pane: "worklist", title: "Tickets", entries: legendEntries(Keyset.worklist) },
   { pane: "prs", title: "Pull Requests", entries: [...legendEntries(Keyset.prs), ...prExtras] },
-  { pane: "reviews", title: "Pull Request Reviews", entries: legendEntries(Keyset.reviews) },
   { pane: "requests", title: "Requests", entries: [...legendEntries(Keyset.requests, { approve: "approve once", delete: "deny" }), entry("w", "approve for workspace")] },
   { pane: "perf", title: "Stats", entries: [...legendEntries(Keyset.perfCommands), entry("t", "filter threshold (commands) / tree (procs)"), entry("w", "window"), entry("b", "group by")] },
   { pane: "explore", title: "Explore", entries: legendEntries(Keyset.explore, { enter: "open" }) },
@@ -44,6 +43,7 @@ const PANES: readonly PaneHelp[] = [
 
 /** The keys of the checks and frozen views, which live inside the Stats and Tickets tabs. */
 const SUBVIEWS: readonly PaneHelp[] = [
+  { pane: "prs", title: "Pull Requests · reviews table", entries: legendEntries(Keyset.reviews).filter((e) => !legendEntries(Keyset.prs).some((p) => p.key === e.key)) },
   { pane: "perf", title: "Stats · checks", entries: [...legendEntries(Keyset.checksQueue, { delete: "stop check" }), entry("K/J", "move ticket up / down")] },
   { pane: "perf", title: "Stats · calls and check runs", entries: [...legendEntries(Keyset.checksRecent), entry("t", "threshold of the slow / large filter"), entry("w", "window")] },
   { pane: "worklist", title: "Tickets · frozen", entries: legendEntries(Keyset.frozen, { freeze: "thaw", view: "tickets" }) },

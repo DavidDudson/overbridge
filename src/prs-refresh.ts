@@ -115,6 +115,10 @@ function rowOf(node: JsonObject): PrRow[] {
 
   if (branch) row.branch = branch;
 
+  const base = stringField(node, "baseRefName");
+
+  if (base) row.base = base;
+
   if ((view.reviewRequests ?? []).length > 0) row.reviewRequested = true;
 
   if (node.isInMergeQueue === true) row.queued = true;

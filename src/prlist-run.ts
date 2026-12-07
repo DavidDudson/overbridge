@@ -1,13 +1,14 @@
 import { metaDir, selfCommand } from "./paths";
-import { type PrListKind, readPrList } from "./prlist-data";
+import { type PrListCache, type PrListKind, readPrList } from "./prlist-data";
 import { spawnCwd } from "./util";
 import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
 import { spinner } from "./anim";
 import { serverRefreshPrList } from "./server-client";
 import { mentionScanError, silencedSet, spawnMentionRefresh, toggleMessage } from "./silence-refresh";
-import { prsView } from "./prs-view";
+import { linesOf as prsLines, prsView } from "./prs-view";
 import { ACTION_KEY, actionsOf, PrAction, WATCH_KEY } from "./pr-stage";
-import { DEFAULT_REVIEWS_SORT, reviewsView } from "./reviews-view";
+import { DEFAULT_REVIEWS_SORT, linesOf as reviewLines, reviewsView } from "./reviews-view";
+import { foldStacks, ownRow, stackKeyOf, toggleStack } from "./pr-stacks";
 import { sortPrRows } from "./pr-sort";
 import { nextSort, type SortMode } from "./sort-mode";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
@@ -220,28 +221,98 @@ export async function refreshPrListAny(kind: PrListKind, o: { force?: boolean } 
 /** The view of each list: how its rows are ordered for the cursor and drawn. */
 const VIEWS = { prs: prsView, reviews: reviewsView } as const;
 
-/** The panel as screen rows. Pure, so it is snapshot-tested. */
+/** The panel's tables, top to bottom: my PRs, then the reviews asked of me. */
+export const KINDS: readonly PrListKind[] = ["prs", "reviews"];
+
+/** The panel as screen rows for one list. Pure, so it is snapshot-tested. */
 export function renderPrList(kind: PrListKind, rows: readonly PrRow[], selected: number, offset: number, height: number, width: number, message = "", now = Date.now()): string[] {
   return VIEWS[kind].render(rows, { selected, offset, height, width, message, now });
 }
 
-/** `overbridge prs` / `overbridge reviews`: the pane of an orchestration tab. */
-export async function prListPane(kind: PrListKind) {
+/** The fewest lines a table keeps: its frame and one row. */
+export const minHeight = (kind: PrListKind): number => (VIEWS[kind].chrome ?? CHROME) + 1;
+
+/** The lines a table needs to show every row it has (one for its empty note). */
+export function heightNeeded(kind: PrListKind, rows: readonly PrRow[]): number {
   const view = VIEWS[kind];
-  let cache = readPrList(kind);
+  const lines = kind === "prs" ? prsLines(rows).length : reviewLines(rows).length;
+
+  return (view.chrome ?? CHROME) + Math.max(1, lines);
+}
+
+/**
+ * The lines of `total` each table gets, top first. Both fit: the PRs take what they need and the reviews the rest.
+ * Otherwise a table that needs less than half keeps what it needs and the other takes what is left; else they split it.
+ */
+export function splitHeight(total: number, prsNeed: number, reviewsNeed: number, prsMin: number, reviewsMin: number): [number, number] {
+  const half = Math.floor(total / 2);
+  const prs = prsNeed + reviewsNeed <= total || prsNeed <= half ? prsNeed : reviewsNeed <= total - half ? total - reviewsNeed : half;
+  const top = Math.max(prsMin, Math.min(prs, total - reviewsMin));
+
+  return [top, total - top];
+}
+
+/** Which table has the cursor, and its row there. */
+export interface PanelCursor {
+  focus: PrListKind;
+  selected: number;
+}
+
+/** Where the cursor goes for a move key: within the focused table, then over its edge into the other one. */
+export function moveAcross(action: Action | undefined, focus: PrListKind, selected: number, lengths: Record<PrListKind, number>): PanelCursor {
+  const other: PrListKind = focus === "prs" ? "reviews" : "prs";
+
+  if (action === Action.Down && focus === "prs" && selected >= lengths.prs - 1 && lengths.reviews > 0) return { focus: other, selected: 0 };
+
+  if (action === Action.Up && focus === "reviews" && selected === 0 && lengths.prs > 0) return { focus: other, selected: lengths.prs - 1 };
+
+  if (action === Action.Top && lengths.prs > 0) return { focus: "prs", selected: 0 };
+
+  if (action === Action.Bottom && lengths.reviews > 0) return { focus: "reviews", selected: lengths.reviews - 1 };
+
+  return { focus, selected: moveSelection(action, selected, lengths[focus]) };
+}
+
+/** One list of the panel: its rows, cursor, scroll, footer and the refresh running for it. */
+interface ListState {
+  cache: PrListCache;
+  selected: number;
+  offset: number;
+  message: string;
+  /** What the last action said; it outlives the refresh that follows, until the next key. */
+  note: string;
+  busy: boolean;
+  startedAt: number;
+  forceNext: boolean;
+}
+
+/** `overbridge prs`: the Pull Requests tab, my PRs above the reviews asked of me. `first` is the table the cursor starts in. */
+export async function prPanel(first: PrListKind = "prs") {
+  const listOf = (kind: PrListKind): ListState => {
+    const cache = readPrList(kind);
+
+    return { cache, selected: 0, offset: 0, message: cache.error ? `error: ${cache.error}` : "", note: "", busy: false, startedAt: 0, forceNext: false };
+  };
+
+  const lists: Record<PrListKind, ListState> = { prs: listOf("prs"), reviews: listOf("reviews") };
+
+  let focus: PrListKind = first;
   let sort: SortMode = DEFAULT_REVIEWS_SORT;
-  // only the reviews tab sorts; the PRs list keeps the order its source gave
-  const rowsOf = () => view.order(kind === "reviews" ? sortPrRows(decorated(cache.rows), sort) : cache.rows);
+  /** Stacks shown layer by layer, by their bottom PR's URL; every other stack is one summary row. */
+  let expanded: ReadonlySet<string> = new Set();
+
+  // only the reviews table sorts; the PRs list keeps the order its source gave
+  const rowsOf = (kind: PrListKind) => {
+    const rows = kind === "reviews" ? sortPrRows(decorated(lists.reviews.cache.rows), sort) : lists.prs.cache.rows;
+
+    return VIEWS[kind].order(foldStacks(rows, expanded));
+  };
+
   // the post checklist (or a pending dismiss) that has the keys while it is open
   let overlay: Checklist | undefined;
   let confirmDismiss: string | undefined;
-  let selected = 0;
-  let offset = 0;
-  let message = cache.error ? `error: ${cache.error}` : "";
-  let busy = false;
-  let startedAt = 0;
   // with the watch off, its old entries are not shown, so W cannot act on them
-  const watchOn = kind === "prs" && loadRootLayers().watch.enabled;
+  const watchOn = loadRootLayers().watch.enabled;
   /** The watch entries and last tick, re-read on the slow tick and after a watch key; a state it cannot read shows nothing watched. */
   let watchFacts: Pick<State, "watching" | "watchAt"> = {};
   let wsFacts: ReadonlyMap<string, WsCell> = new Map();
@@ -251,7 +322,7 @@ export async function prListPane(kind: PrListKind) {
     watchFacts = watchOn ? { watching: state.watching, watchAt: state.watchAt } : {};
 
     try {
-      wsFacts = kind === "prs" ? workspacesOf(state, cache.rows) : new Map();
+      wsFacts = workspacesOf(state, lists.prs.cache.rows);
     } catch {
       // a workspace column that cannot be read is left empty, never a dead pane
       wsFacts = new Map();
@@ -263,18 +334,6 @@ export async function prListPane(kind: PrListKind) {
   const draw = () => {
     const height = process.stdout.rows ?? 24;
     const width = process.stdout.columns ?? 80;
-    const rows = rowsOf();
-    selected = Math.min(selected, Math.max(0, rows.length - 1));
-    const body = Math.max(1, height - (view.chrome ?? CHROME));
-
-    // a view that draws more lines than rows (section headers) scrolls by line
-    if (view.scroll) {
-      offset = view.scroll(rows, selected, offset, body);
-    } else {
-      if (selected < offset) offset = selected;
-
-      if (selected >= offset + body) offset = selected - body + 1;
-    }
 
     if (overlay) {
       process.stdout.write(frame(renderChecklist(overlay, width, height), height, width));
@@ -282,50 +341,73 @@ export async function prListPane(kind: PrListKind) {
       return;
     }
 
-    const ui: ViewState = { selected, offset, height, width, message: busy ? `${spinner(Date.now())} ${message}` : message, now: Date.now(), sort, silenced: silencedSet(rows) };
+    const rows = { prs: rowsOf("prs"), reviews: rowsOf("reviews") };
+    const heights = splitHeight(height, heightNeeded("prs", rows.prs), heightNeeded("reviews", rows.reviews), minHeight("prs"), minHeight("reviews"));
+    const now = Date.now();
 
-    if (watchOn) ui.watch = watchViewOf(watchFacts, rows);
+    const drawn = KINDS.flatMap((kind, i) => {
+      const view = VIEWS[kind];
+      const list = lists[kind];
+      const tableHeight = heights[i]!;
+      list.selected = Math.min(list.selected, Math.max(0, rows[kind].length - 1));
+      const body = Math.max(1, tableHeight - (view.chrome ?? CHROME));
+      const focused = kind === focus;
 
-    if (kind === "prs") ui.workspaces = wsFacts;
-    process.stdout.write(frame(view.render(rows, ui), height, width));
+      // a view that draws more lines than rows (section headers) scrolls by line; only the focused table follows the cursor
+      if (focused && view.scroll) {
+        list.offset = view.scroll(rows[kind], list.selected, list.offset, body);
+      }
+
+      const message = list.busy ? `${spinner(now)} ${list.message}` : list.message;
+      const ui: ViewState = { selected: focused ? list.selected : -1, offset: list.offset, height: tableHeight, width, message, now, sort, silenced: silencedSet(rows[kind]) };
+
+      if (kind === "prs") {
+        if (watchOn) ui.watch = watchViewOf(watchFacts, rows.prs);
+        ui.workspaces = wsFacts;
+      }
+
+      return view.render(rows[kind], ui);
+    });
+
+    process.stdout.write(frame(drawn, height, width));
   };
 
-  /** Replace the rows; the cursor stays on the same PR when the new order moves it. */
-  const installCache = (next: typeof cache) => {
-    const url = rowsOf()[selected]?.url;
-    cache = next;
-    const moved = rowsOf().findIndex((r) => r.url === url);
+  /** Replace a list's rows; the cursor stays on the same PR when the new order moves it. */
+  const installCache = (kind: PrListKind, next: PrListCache) => {
+    const list = lists[kind];
+    const url = rowsOf(kind)[list.selected]?.url;
+    list.cache = next;
+    const moved = rowsOf(kind).findIndex((r) => r.url === url);
 
-    if (moved >= 0) selected = moved;
+    if (moved >= 0) list.selected = moved;
 
     if (kind === "prs") readWatchFacts();
   };
 
-  let forceNext = false;
-  /** What the last action said; it outlives the refresh that follows, until the next key. */
-  let note = "";
   /** An action waiting for y/enter: a merge cannot be undone, so it asks first. */
   let confirming: Pending;
 
-  /** Run `run` in a child while the footer shows `progress`, then show its message and run `after`. */
+  /** Run `run` in a child while the PRs footer shows `progress`, then show its message and run `after`. */
   const runChild = (progress: string, row: PrRow, run: () => Promise<{ ok: boolean; message: string }>, after: () => void) => {
-    if (busy) return;
-    busy = true;
-    message = `${progress} ${row.repo}#${row.number}…`;
+    const list = lists.prs;
+
+    if (list.busy) return;
+    list.busy = true;
+    list.message = `${progress} ${row.repo}#${row.number}…`;
     draw();
     void run()
       .catch((e: Error) => ({ ok: false, message: e.message }))
       .then((result) => {
-        busy = false;
-        note = result.ok ? result.message : `error: ${result.message}`;
-        message = note;
+        list.busy = false;
+        list.note = result.ok ? result.message : `error: ${result.message}`;
+        list.message = list.note;
         draw();
         after();
       });
   };
 
   // the change shows up in the list only after a full read
-  const act = (action: PrAction, row: PrRow) => runChild(ACTION_KEY[action].word, row, () => actInChild(action, row), () => refresh(true));
+  const act = (action: PrAction, row: PrRow) => runChild(ACTION_KEY[action].word, row, () => actInChild(action, row), () => refresh("prs", true));
 
   // a wake can recreate the workspace, so it runs in a child too
   const watchAct = (args: string[], progress: string, row: PrRow) =>
@@ -334,37 +416,41 @@ export async function prListPane(kind: PrListKind) {
       draw();
     });
 
-  const refresh = (force = false) => {
-    // a refresh redraws the footer, which would wipe the merge prompt the next key answers
-    if (confirming) return;
+  const refresh = (kind: PrListKind, force = false) => {
+    const list = lists[kind];
 
-    if (busy) {
+    // a refresh redraws the footer, which would wipe the merge prompt the next key answers
+    if (kind === "prs" && confirming) return;
+
+    if (list.busy) {
       // the read running may keep the old rows; the user's `r` must still get a full read once it ends
-      forceNext ||= force;
+      list.forceNext ||= force;
 
       return;
     }
 
-    busy = true;
-    startedAt = Date.now();
-    message = "refreshing…";
+    list.busy = true;
+    list.startedAt = Date.now();
+    list.message = "refreshing…";
     draw();
     void refreshPrListAny(kind, { force }).then((result) => {
-      installCache(readPrList(kind));
-      message = note || (result.ok ? (cache.error ? `error: ${cache.error}` : mentionScanError()) : `error: ${result.error}`);
-      busy = false;
-      message ||= spawnMentionRefresh();
+      installCache(kind, readPrList(kind));
+      list.message = list.note || (result.ok ? (list.cache.error ? `error: ${list.cache.error}` : mentionScanError()) : `error: ${result.error}`);
+      list.busy = false;
+      list.message ||= spawnMentionRefresh();
       draw();
 
-      if (forceNext) {
-        forceNext = false;
-        refresh(true);
+      if (list.forceNext) {
+        list.forceNext = false;
+        refresh(kind, true);
       }
     });
   };
 
   /** Run what the checklist asked for. A send posts after one draw, so the pane shows "posting…" first. */
   const runEffect = (effect: Effect | undefined) => {
+    const list = lists.reviews;
+
     if (!effect) return;
 
     if (effect.kind === "save" && overlay) {
@@ -373,20 +459,20 @@ export async function prListPane(kind: PrListKind) {
 
       if (now?.head !== effect.held.head || now?.at !== overlay.held.at) {
         overlay = undefined;
-        message = "the feedback was refreshed while this was open; open it again";
+        list.message = "the feedback was refreshed while this was open; open it again";
       } else writeHeld(overlay.ws, effect.held);
     }
     else if (effect.kind === "close") overlay = undefined;
     else if (effect.kind === "send" && overlay) {
       const { ws, held: confirmed } = overlay;
       overlay = undefined;
-      message = "posting…";
+      list.message = "posting…";
       draw();
 
       try {
-        message = postHeld(ws, { event: effect.event, withComments: effect.withComments, dryRun: false, force: false, confirmed }, realGh).message;
+        list.message = postHeld(ws, { event: effect.event, withComments: effect.withComments, dryRun: false, force: false, confirmed }, realGh).message;
       } catch (e) {
-        message = `error: ${errorMessage(e)}`;
+        list.message = `error: ${errorMessage(e)}`;
       }
 
       forgetDecorations();
@@ -395,10 +481,11 @@ export async function prListPane(kind: PrListKind) {
 
   /** A key on a review request: the diff, the post checklist, an approval or a dismissal. Nothing is sent from here. */
   const onReviewKey = (row: PrRow, action: Action) => {
+    const list = lists.reviews;
     const { state, fault } = tryReadState();
 
     if (fault) {
-      message = `error: ${fault}`;
+      list.message = `error: ${fault}`;
 
       return;
     }
@@ -406,20 +493,20 @@ export async function prListPane(kind: PrListKind) {
     const ws = reviewWsFor(state, row);
 
     if (!ws) {
-      message = "no review environment for this PR (is review-env on, and is the repo registered?)";
+      list.message = "no review environment for this PR (is review-env on, and is the repo registered?)";
 
       return;
     }
 
     if (action === Action.View) {
-      message = openDiffOverlay(ws) ?? "";
+      list.message = openDiffOverlay(ws) ?? "";
 
       return;
     }
 
     if (action === Action.Dismiss) {
       confirmDismiss = ws;
-      message = `dismiss ${ws} and stop reviewing this PR? y / any key cancels`;
+      list.message = `dismiss ${ws} and stop reviewing this PR? y / any key cancels`;
 
       return;
     }
@@ -427,12 +514,27 @@ export async function prListPane(kind: PrListKind) {
     const held = readHeld(ws);
 
     if (!held) {
-      message = "feedback is not prepared yet: the agent is still reviewing";
+      list.message = "feedback is not prepared yet: the agent is still reviewing";
 
       return;
     }
 
     overlay = openChecklist(ws, held, action === Action.Approve);
+  };
+
+  /** Expand or fold the stack of the selected row; folding from a layer puts the cursor on the summary. */
+  const toggleSelectedStack = (row: PrRow) => {
+    const key = stackKeyOf(row);
+    const list = lists[focus];
+
+    if (!key) {
+      list.message = "not part of a stack";
+
+      return;
+    }
+
+    expanded = toggleStack(expanded, key);
+    list.selected = Math.max(0, rowsOf(focus).findIndex((r) => r.stack?.key === key));
   };
 
   const quit = () => {
@@ -447,8 +549,11 @@ export async function prListPane(kind: PrListKind) {
   process.stdin.on("data", (data: string) => {
     for (const input of decodeInput(data)) {
       if (input.kind !== "key") continue;
-      note = "";
-      const chosen = rowsOf()[selected];
+      const list = lists[focus];
+      list.note = "";
+      const shown = rowsOf(focus)[list.selected];
+      // a folded stack's keys act on its bottom PR, never on the summary drawn for it
+      const chosen = shown ? ownRow(shown) : undefined;
 
       if (overlay) {
         const next = stepChecklist(overlay, input.key);
@@ -458,44 +563,51 @@ export async function prListPane(kind: PrListKind) {
       }
 
       if (confirmDismiss) {
-        message = input.key === "y" ? reviewDismiss(confirmDismiss) : "";
+        lists.reviews.message = input.key === "y" ? reviewDismiss(confirmDismiss) : "";
         confirmDismiss = undefined;
         forgetDecorations();
         continue;
       }
 
-      const step = kind === "prs" ? keyStep(confirming, input.key, chosen, busy, (url) => rowsOf().find((r) => r.url === url)) : undefined;
+      const step = focus === "prs" || confirming ? keyStep(confirming, input.key, focus === "prs" ? chosen : undefined, lists.prs.busy, (url) => rowsOf("prs").map(ownRow).find((r) => r.url === url)) : undefined;
 
       if (step?.handled) {
         confirming = step.pending;
 
-        if (step.message) message = step.message;
+        if (step.message) lists.prs.message = step.message;
 
         if (step.run) act(step.run.action, step.run.row);
         continue;
       }
 
-      const watchStep = watchOn && !step?.pending ? watchKeyStep(input.key, chosen, chosen ? watchViewOf(watchFacts, [chosen]).marks.get(chosen.url) : undefined) : undefined;
+      const watchStep = watchOn && focus === "prs" && !step?.pending ? watchKeyStep(input.key, chosen, chosen ? watchViewOf(watchFacts, [chosen]).marks.get(chosen.url) : undefined) : undefined;
 
       if (watchStep && chosen) {
-        if ("message" in watchStep) message = watchStep.message;
+        if ("message" in watchStep) list.message = watchStep.message;
         else watchAct(watchStep.args, watchStep.progress, chosen);
         continue;
       }
 
-      const action = resolve(kind === "reviews" ? Keyset.reviews : Keyset.prs, input.key);
+      const action = resolve(focus === "reviews" ? Keyset.reviews : Keyset.prs, input.key);
 
       if (action === Action.Quit) quit();
-      else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) selected = moveSelection(action, selected, rowsOf().length);
-      else if (action === Action.Sort) {
+      else if (action === Action.Down || action === Action.Up || action === Action.Top || action === Action.Bottom) {
+        const next = moveAcross(action, focus, list.selected, { prs: rowsOf("prs").length, reviews: rowsOf("reviews").length });
+        focus = next.focus;
+        lists[focus].selected = next.selected;
+      } else if (action === Action.NextTable) {
+        focus = focus === "prs" ? "reviews" : "prs";
+      } else if (action === Action.Expand && shown) {
+        toggleSelectedStack(shown);
+      } else if (action === Action.Sort) {
         // the cursor stays on the same PR when the order changes under it
-        const url = rowsOf()[selected]?.url;
+        const url = rowsOf("reviews")[lists.reviews.selected]?.url;
         sort = nextSort(sort);
-        selected = Math.max(0, rowsOf().findIndex((r) => r.url === url));
+        lists.reviews.selected = Math.max(0, rowsOf("reviews").findIndex((r) => r.url === url));
       } else if (action === Action.Silence && chosen) {
-        message = toggleMessage(chosen, `${chosen.repo}#${chosen.number}`);
-      } else if (action === Action.Refresh) refresh(true);
-      else if (kind === "reviews" && chosen && (action === Action.View || action === Action.Post || action === Action.Approve || action === Action.Dismiss)) onReviewKey(chosen, action);
+        list.message = toggleMessage(chosen, `${chosen.repo}#${chosen.number}`);
+      } else if (action === Action.Refresh) refresh(focus, true);
+      else if (focus === "reviews" && chosen && (action === Action.View || action === Action.Post || action === Action.Approve || action === Action.Dismiss)) onReviewKey(chosen, action);
       else if ((action === Action.Open || action === Action.Enter) && chosen) {
         Bun.spawn({ cmd: ["gh", "pr", "view", "--web", chosen.url], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore" });
       }
@@ -505,21 +617,28 @@ export async function prListPane(kind: PrListKind) {
   });
   process.stdout.on("resize", draw);
   setInterval(() => {
-    if (Date.now() - Math.max(cache.at, startedAt) >= PRLIST_REFRESH_MS) refresh();
+    for (const kind of KINDS) {
+      if (Date.now() - Math.max(lists[kind].cache.at, lists[kind].startedAt) >= PRLIST_REFRESH_MS) refresh(kind);
+    }
   }, 1000);
   setInterval(() => {
-    const latest = readPrList(kind);
+    for (const kind of KINDS) {
+      const latest = readPrList(kind);
 
-    if (latest.at > cache.at) installCache(latest);
+      if (latest.at > lists[kind].cache.at) installCache(kind, latest);
+    }
 
-    if (kind === "prs") readWatchFacts();
+    readWatchFacts();
     draw();
   }, 5000);
   setInterval(() => {
-    if (busy || view.animated(rowsOf())) draw();
+    if (KINDS.some((kind) => lists[kind].busy || VIEWS[kind].animated(rowsOf(kind)))) draw();
   }, 250);
   draw();
 
-  if (cache.at === 0) refresh();
+  for (const kind of KINDS) {
+    if (lists[kind].cache.at === 0) refresh(kind);
+  }
+
   await new Promise(() => {});
 }
