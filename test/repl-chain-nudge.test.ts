@@ -1,72 +1,94 @@
-import { describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CHAIN_ADVICE, CHAIN_AT, chainAdviceFor, chainStore, hookChainAdvice, type ChainDeps, type ChainState } from "../src/repl-chain-nudge";
+import { CHAIN_ADVICE, CHAIN_AT, chainAdviceFor, hookChainAdvice, STALE_MS } from "../src/repl-chain-nudge";
 import { TOOLS, toArgv } from "../src/native-tools";
 
-function deps(): ChainDeps & { state: () => ChainState | undefined } {
-  let s: ChainState | undefined;
+let dir: string;
 
-  return { load: () => s, save: (n) => (s = n), now: () => 1_000, state: () => s };
-}
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "chain-"));
+});
 
-const bashes = (d: ChainDeps, n: number) => Array.from({ length: n }, () => chainAdviceFor("PostToolUse", "Bash", d));
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+const ev = (event: string, tool?: string, now?: number) => chainAdviceFor(event, tool, dir, "w", now);
+const bashes = (n: number, event = "PostToolUse") => Array.from({ length: n }, () => ev(event, "Bash"));
+const adviceCount = (out: (string | undefined)[]) => out.filter((x) => x !== undefined).length;
 
 describe("chain advice", () => {
-  test("only the 30th Bash call of a REPL call is advised", () => {
-    const d = deps();
-
-    chainAdviceFor("PreToolUse", "REPL", d);
-    const out = bashes(d, CHAIN_AT + 5);
+  test("only the CHAIN_AT-th Bash call of a REPL call is advised", () => {
+    ev("PreToolUse", "REPL");
+    const out = bashes(CHAIN_AT + 5);
 
     expect(out.findIndex((x) => x !== undefined)).toBe(CHAIN_AT - 1);
     expect(out.filter((x) => x !== undefined)).toEqual([CHAIN_ADVICE]);
   });
 
+  test("failed Bash calls count too", () => {
+    ev("PreToolUse", "REPL");
+
+    expect(adviceCount(bashes(CHAIN_AT, "PostToolUseFailure"))).toBe(1);
+  });
+
   test("a new REPL call restarts the count, so it is advised again", () => {
-    const d = deps();
+    ev("PreToolUse", "REPL");
+    bashes(CHAIN_AT);
+    ev("PostToolUse", "REPL");
+    ev("PreToolUse", "REPL");
 
-    chainAdviceFor("PreToolUse", "REPL", d);
-    bashes(d, CHAIN_AT);
-    chainAdviceFor("PostToolUse", "REPL", d);
-    chainAdviceFor("PreToolUse", "REPL", d);
-
-    expect(bashes(d, CHAIN_AT).filter((x) => x !== undefined)).toHaveLength(1);
+    expect(adviceCount(bashes(CHAIN_AT))).toBe(1);
   });
 
   test("Bash calls outside a REPL call never count", () => {
-    const d = deps();
+    expect(adviceCount(bashes(CHAIN_AT * 2))).toBe(0);
+    ev("PreToolUse", "REPL");
+    ev("PostToolUse", "REPL");
 
-    expect(bashes(d, CHAIN_AT * 2).every((x) => x === undefined)).toBe(true);
-    chainAdviceFor("PreToolUse", "REPL", d);
-    chainAdviceFor("PostToolUse", "REPL", d);
+    expect(adviceCount(bashes(CHAIN_AT * 2))).toBe(0);
+  });
 
-    expect(bashes(d, CHAIN_AT * 2).every((x) => x === undefined)).toBe(true);
+  test.each([
+    ["PostToolUse", "REPL"],
+    ["PostToolUseFailure", "REPL"],
+    ["UserPromptSubmit", undefined],
+    ["Stop", undefined],
+  ])("%s ends the chain", (event, tool) => {
+    ev("PreToolUse", "REPL");
+    bashes(CHAIN_AT - 1);
+    ev(event, tool);
+
+    expect(adviceCount(bashes(CHAIN_AT * 2))).toBe(0);
   });
 
   test("other tools and events do not count", () => {
-    const d = deps();
-
-    chainAdviceFor("PreToolUse", "REPL", d);
+    ev("PreToolUse", "REPL");
 
     for (let i = 0; i < CHAIN_AT * 2; i++) {
-      chainAdviceFor("PreToolUse", "Bash", d);
-      chainAdviceFor("PostToolUse", "Read", d);
+      ev("PreToolUse", "Bash");
+      ev("PostToolUse", "Read");
     }
 
-    expect(d.state()?.count).toBe(0);
+    expect(adviceCount(bashes(CHAIN_AT - 1))).toBe(0);
   });
 
-  test("a chain idle for ten minutes is stale", () => {
-    let now = 0;
-    let s: ChainState | undefined;
-    const d: ChainDeps = { load: () => s, save: (n) => (s = n), now: () => now };
+  test("a chain idle past the stale window is ignored", () => {
+    ev("PreToolUse", "REPL");
+    bashes(CHAIN_AT - 1);
+    const old = new Date(Date.now() - STALE_MS - 60_000);
 
-    chainAdviceFor("PreToolUse", "REPL", d);
-    now = 11 * 60_000;
+    utimesSync(join(dir, "w.chain"), old, old);
 
-    expect(bashes(d, CHAIN_AT * 2).every((x) => x === undefined)).toBe(true);
+    expect(adviceCount(bashes(CHAIN_AT * 2))).toBe(0);
+  });
+
+  test("chains are per workspace", () => {
+    ev("PreToolUse", "REPL");
+    bashes(CHAIN_AT - 1);
+
+    expect(chainAdviceFor("PostToolUse", "Bash", dir, "other")).toBeUndefined();
+    expect(ev("PostToolUse", "Bash")).toBe(CHAIN_ADVICE);
   });
 });
 
@@ -79,42 +101,27 @@ describe("advice text", () => {
     const m = /Example: mcp__overbridge__(\w+) (\{.*?\})\./.exec(CHAIN_ADVICE);
     const spec = TOOLS.find((s) => s.tool === m?.[1]);
 
-    expect(spec).toBeDefined();
+    if (!m || !spec) throw new Error("CHAIN_ADVICE has no Example the native tool table knows");
+
     // SAFETY: the example is JSON written in this repo
-    expect("argv" in toArgv(spec!, JSON.parse(m![2]!))).toBe(true);
+    expect("argv" in toArgv(spec, JSON.parse(m[2] ?? "{}"))).toBe(true);
   });
 });
 
-describe("store", () => {
-  test("a bad file reads as none and an unwritable dir does not throw", () => {
-    const dir = mkdtempSync(join(tmpdir(), "chain-"));
+describe("hook entry", () => {
+  test("keeps state under the meta folder, and the env var turns it off", () => {
+    hookChainAdvice("PreToolUse", "REPL", dir, "w");
+    const out = Array.from({ length: CHAIN_AT }, () => hookChainAdvice("PostToolUse", "Bash", dir, "w"));
 
-    try {
-      writeFileSync(join(dir, "w.json"), "{nope");
-      expect(chainStore(dir, "w").load()).toBeUndefined();
-      writeFileSync(join(dir, "w.json"), JSON.stringify({ active: "yes" }));
-      expect(chainStore(dir, "w").load()).toBeUndefined();
-      expect(() => chainStore(join(dir, "w.json", "x"), "w").save({ active: true, count: 1, advised: false, at: 1 })).not.toThrow();
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    expect(out.filter(Boolean)).toEqual([CHAIN_ADVICE]);
+    hookChainAdvice("PreToolUse", "REPL", dir, "w");
+
+    const off = Array.from({ length: CHAIN_AT }, () => hookChainAdvice("PostToolUse", "Bash", dir, "w", { OVERBRIDGE_NO_REPL_CHAIN_NUDGE: "1" }));
+
+    expect(off.every((x) => x === undefined)).toBe(true);
   });
 
-  test("hookChainAdvice persists across calls and the env var turns it off", () => {
-    const dir = mkdtempSync(join(tmpdir(), "chain-"));
-
-    try {
-      hookChainAdvice("PreToolUse", "REPL", dir, "w");
-      const out = Array.from({ length: CHAIN_AT }, () => hookChainAdvice("PostToolUse", "Bash", dir, "w")).filter(Boolean);
-
-      expect(out).toEqual([CHAIN_ADVICE]);
-      hookChainAdvice("PreToolUse", "REPL", dir, "w");
-
-      const off = Array.from({ length: CHAIN_AT }, () => hookChainAdvice("PostToolUse", "Bash", dir, "w", { OVERBRIDGE_NO_REPL_CHAIN_NUDGE: "1" }));
-
-      expect(off.every((x) => x === undefined)).toBe(true);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+  test("an unwritable folder never throws", () => {
+    expect(() => chainAdviceFor("PreToolUse", "REPL", join(dir, "w.chain", "x"), "w")).not.toThrow();
   });
 });

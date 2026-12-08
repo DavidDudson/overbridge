@@ -1,26 +1,11 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { isJsonBoolean, isJsonNumber, isJsonObject, parseJson } from "./json";
+import { appendFileSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 /** How many Bash calls inside one REPL call before the advice. */
 export const CHAIN_AT = 30;
 
-/** A chain that saw no call for this long is a REPL call that never reported its end. */
-const STALE_MS = 10 * 60_000;
-
-/** What the hook remembers of the REPL call a workspace is running. */
-export interface ChainState {
-  active: boolean;
-  count: number;
-  advised: boolean;
-  at: number;
-}
-
-export interface ChainDeps {
-  load: () => ChainState | undefined;
-  save: (s: ChainState) => void;
-  now: () => number;
-}
+/** A chain with no call for this long is a REPL call that never reported its end. */
+export const STALE_MS = 10 * 60_000;
 
 /** The advice text. Its example is a call the native tool table accepts (a test checks it). */
 export const CHAIN_ADVICE =
@@ -29,68 +14,42 @@ export const CHAIN_ADVICE =
   'Example: mcp__overbridge__gh_issues {"numbers":[12,34],"repo":"acme/app"}. Advice only; the script keeps running.';
 
 /**
- * The hook's decision for one event: a REPL call starting or ending, or a Bash call finishing. Returns the advice on the
- * `CHAIN_AT`th Bash call of a REPL call, once, else undefined.
+ * The hook's decision for one event. A REPL call starting opens a chain: an empty file that each finished Bash call appends one
+ * byte to (an append is atomic, so scripts that run `$` in parallel from separate hook processes lose no count), and the call
+ * that sees the `CHAIN_AT`th byte claims an exclusive marker, so exactly one advises. A REPL call ending, a new prompt or a
+ * Stop closes it. Returns the advice, or undefined. Any file error means no advice.
  */
-export function chainAdviceFor(event: string, tool: string | undefined, d: ChainDeps): string | undefined {
-  const now = d.now();
+export function chainAdviceFor(event: string, tool: string | undefined, dir: string, ws: string, now: number = Date.now()): string | undefined {
+  const chain = join(dir, ws + ".chain");
+  const advised = join(dir, ws + ".advised");
 
-  if (tool === "REPL") {
-    if (event === "PreToolUse") d.save({ active: true, count: 0, advised: false, at: now });
-    else if (event === "PostToolUse" || event === "PostToolUseFailure") d.save({ active: false, count: 0, advised: false, at: now });
+  try {
+    if (tool === "REPL" && event === "PreToolUse") {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(chain, "");
+      rmSync(advised, { force: true });
+    } else if ((tool === "REPL" && (event === "PostToolUse" || event === "PostToolUseFailure")) || event === "UserPromptSubmit" || event === "Stop") rmSync(chain, { force: true });
+    else if (tool === "Bash" && (event === "PostToolUse" || event === "PostToolUseFailure")) {
+      if (now - statSync(chain).mtimeMs > STALE_MS) return undefined;
 
-    return undefined;
+      appendFileSync(chain, "x");
+
+      if (statSync(chain).size < CHAIN_AT) return undefined;
+
+      writeFileSync(advised, "", { flag: "wx" });
+
+      return CHAIN_ADVICE;
+    }
+  } catch {
+    // best effort: no chain (ENOENT), an advice already given (EEXIST) or an unwritable folder all mean no advice
   }
 
-  if (event !== "PostToolUse" || tool !== "Bash") return undefined;
-
-  const s = d.load();
-
-  if (!s?.active || now - s.at > STALE_MS) return undefined;
-
-  const count = s.count + 1;
-  const advise = count >= CHAIN_AT && !s.advised;
-
-  d.save({ active: true, count, advised: s.advised || advise, at: now });
-
-  return advise ? CHAIN_ADVICE : undefined;
+  return undefined;
 }
 
-/** One small file per workspace under `dir`. A file that cannot be read or written means no advice, never an error. */
-export function chainStore(dir: string, ws: string): Pick<ChainDeps, "load" | "save"> {
-  const file = join(dir, ws + ".json");
-
-  return {
-    load: () => {
-      try {
-        const s = parseJson(readFileSync(file, "utf8"));
-
-        if (!isJsonObject(s)) return undefined;
-
-        const { active, count, advised, at } = s;
-
-        return isJsonBoolean(active) && isJsonNumber(count) && isJsonBoolean(advised) && isJsonNumber(at) ? { active, count, advised, at } : undefined;
-      } catch {
-        return undefined;
-      }
-    },
-    save: (s) => {
-      try {
-        mkdirSync(dirname(file), { recursive: true });
-        const tmp = file + "." + process.pid;
-
-        writeFileSync(tmp, JSON.stringify(s));
-        renameSync(tmp, file);
-      } catch {
-        // best effort
-      }
-    },
-  };
-}
-
-/** What the agent hook calls: the advice text or undefined. Off when `OVERBRIDGE_NO_REPL_CHAIN_NUDGE` is set. */
+/** What the agent hook calls. Off when `OVERBRIDGE_NO_REPL_CHAIN_NUDGE` is set. */
 export function hookChainAdvice(event: string, tool: string | undefined, metaDir: string, ws: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
   if (env.OVERBRIDGE_NO_REPL_CHAIN_NUDGE) return undefined;
 
-  return chainAdviceFor(event, tool, { ...chainStore(join(metaDir, "repl-chain"), ws), now: Date.now });
+  return chainAdviceFor(event, tool, join(metaDir, "repl-chain"), ws);
 }
