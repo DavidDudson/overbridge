@@ -4,7 +4,7 @@ import { formatCpu, formatKb } from "./proc-usage";
 import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { bold, boxBottom, boxRow, boxTop, dim, fit, inverse } from "./term";
 import { hasLimits, type LimitsView, type MachineView, type UsageRow } from "./usage-stats";
-import type { LimitStats, Stat } from "./usage-series";
+import { LIMIT_WINDOWS, type LimitStats, type LimitWindow, type Stat } from "./usage-series";
 import { timeLeft } from "./limits";
 
 /**
@@ -118,7 +118,7 @@ export function machineLines(view: MachineView, cells: number, now = Date.now(),
   ];
 }
 
-const LIMIT_NAMES = { fiveHour: "hourly", weekly: "weekly" } as const;
+const LIMIT_NAMES: Record<LimitWindow, string> = { fiveHour: "session", weekly: "weekly" };
 
 /** "12%/h, 100% in 4h30m, before the reset": how one window is being used up. */
 function burnText(s: LimitStats): string {
@@ -133,7 +133,7 @@ function burnText(s: LimitStats): string {
 export function limitLines(view: LimitsView, cells: number, now = Date.now()): string[] {
   const out: string[] = [];
 
-  for (const w of ["fiveHour", "weekly"] as const) {
+  for (const w of LIMIT_WINDOWS) {
     const s = view[w];
 
     if (!s) continue;
@@ -151,9 +151,14 @@ export function limitLines(view: LimitsView, cells: number, now = Date.now()): s
 export function limitSummary(view: LimitsView | undefined): string {
   if (!hasLimits(view)) return "";
 
-  const part = (name: string, s: LimitStats | undefined) => (s ? `${name} ${percent(s.last.pct)} (peak ${percent(s.pct.max)}${s.burnPerHour === undefined ? "" : `, ${s.burnPerHour.toFixed(1)}%/h`})` : `${name} –`);
+  const part = (w: LimitWindow) => {
+    const s = view[w];
+    const name = LIMIT_NAMES[w];
 
-  return `limits  ${part("hourly", view.fiveHour)}; ${part("weekly", view.weekly)}`;
+    return s ? `${name} ${percent(s.last.pct)} (peak ${percent(s.pct.max)}${s.burnPerHour === undefined ? "" : `, ${s.burnPerHour.toFixed(1)}%/h`})` : `${name} –`;
+  };
+
+  return `limits  ${LIMIT_WINDOWS.map(part).join("; ")}`;
 }
 
 /** The machine view as screen rows. */

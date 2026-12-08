@@ -133,18 +133,18 @@ describe("limits", () => {
   test("lines per window and the one-line summary", () => {
     const text = limitLines(view, 20, 10 * MIN).map(strip).join("\n");
 
-    expect(text).toContain("hourly");
+    expect(text).toContain("session");
     expect(text).toContain("max   19%");
     expect(text).toContain("now 19%");
     expect(text).toContain("weekly");
-    expect(limitSummary(view)).toContain("hourly 19% (peak 19%");
+    expect(limitSummary(view)).toContain("session 19% (peak 19%");
     expect(limitSummary(limitsView({ ...series, limits: [] }, 0, MIN, GAP))).toBe("");
   });
 
   test("the machine and usage views show them", () => {
-    expect(renderMachine(machineView(series, 0, 10 * MIN, GAP), 30, 110, "1d", "", 10 * MIN, view).map(strip).join("\n")).toContain("hourly");
+    expect(renderMachine(machineView(series, 0, 10 * MIN, GAP), 30, 110, "1d", "", 10 * MIN, view).map(strip).join("\n")).toContain("session");
     expect(renderMachine(undefined, 20, 100, "1d", "", 10 * MIN, view).map(strip).join("\n")).toContain("no machine samples yet");
-    expect(renderUsage(usageRows(series, 0, 10 * MIN, GAP), 0, 0, 20, 110, "1d", undefined, undefined, "", 10 * MIN, view).map(strip).join("\n")).toContain("limits  hourly 19%");
+    expect(renderUsage(usageRows(series, 0, 10 * MIN, GAP), 0, 0, 20, 110, "1d", undefined, undefined, "", 10 * MIN, view).map(strip).join("\n")).toContain("limits  session 19%");
   });
 });
 

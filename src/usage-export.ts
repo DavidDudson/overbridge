@@ -37,7 +37,7 @@ export interface MachineExportLine {
   };
 }
 
-/** One `usage` line per workspace with samples in [since, now], by name, then the `machine` line when there are machine samples. */
+/** One Claude usage-limit window over the export's range. */
 export interface LimitExportLine {
   limit: {
     /** `session` (the five-hour window) or `weekly`. */
@@ -93,6 +93,7 @@ export function limitExportLines(series: Series, now: number, since: number | un
   });
 }
 
+/** One `usage` line per workspace with samples in [since, now], by name, then the `machine` line when there are machine samples, then a `limit` line per Claude usage-limit window. */
 export function usageExportLines(series: Series, now: number, since: number | undefined, gapMs: number): (UsageExportLine | MachineExportLine | LimitExportLine)[] {
   const from = since ?? 0;
 

@@ -297,6 +297,28 @@ describe("foldLimit", () => {
   });
 });
 
+describe("foldLimit weekly and closed windows", () => {
+  const week = 7 * 86400;
+
+  test("the weekly window burns against its own length", () => {
+    // 3.5 days in, 35% used: 10% a day, 100% a week out
+    const s = foldLimit([{ kind: "limit-sample", at: 3.5 * 24 * HOUR, weekly: { pct: 35, resetsAt: week } }], "weekly", 0, 3.5 * 24 * HOUR, HOUR)!;
+
+    expect(s.burnPerHour).toBe(0.42);
+    expect(s.projectedPct).toBe(70);
+    expect(s.hitsLimit).toBe(false);
+  });
+
+  test("a window that closed before the end of the range has no burn or projection", () => {
+    const s = foldLimit([lim(0, 85, 4 * 3600), lim(3 * HOUR, 85, 4 * 3600)], "fiveHour", 0, 2 * 86_400_000, 4 * HOUR)!;
+
+    expect(s.burnPerHour).toBeUndefined();
+    expect(s.hoursToLimit).toBeUndefined();
+    expect(s.projectedPct).toBeUndefined();
+    expect(s.hitsLimit).toBe(false);
+  });
+});
+
 describe("recordUsage limits", () => {
   test("records the limits once per statusline write, never stale ones, and keeps the series apart", () => {
     const dir = mkdtempSync(join(tmpdir(), "usage-limits-"));

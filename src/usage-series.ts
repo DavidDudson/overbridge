@@ -327,9 +327,12 @@ export function foldLimit(records: readonly LimitSampleRecord[], which: LimitWin
     hitsLimit: p.pct >= 100,
   };
 
-  if (p.pct >= 100) stats.hoursToLimit = 0;
+  // a window that closed before the end of the range says nothing about burn or time to the limit
+  const open = p.resetsAt * 1000 > to;
 
-  if (leftSecs > 0 && elapsedSecs > 0 && elapsedSecs * 10 >= windowSecs) {
+  if (p.pct >= 100 && open) stats.hoursToLimit = 0;
+
+  if (open && leftSecs > 0 && elapsedSecs > 0 && elapsedSecs * 10 >= windowSecs) {
     const burn = p.pct / (elapsedSecs / 3600);
 
     stats.burnPerHour = round(burn, 2);
