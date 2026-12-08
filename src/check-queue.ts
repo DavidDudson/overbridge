@@ -17,7 +17,7 @@ import { exec, isNumber, isRecord, type Json, log } from "./util";
 /**
  * `overbridge check`: heavy commands from every workspace, started in queue order while the load leaves room.
  * Each caller drops a ticket in `<meta>/check-queue/`; tickets queue by `queueComparator`. A ticket starts once every
- * live ticket ahead of it is running, fewer than `max-parallel` live tickets are, and the load allows. Only a ticket's owner writes it, and
+ * live ticket ahead of it that blocks it (`blockersOf`: a light ticket does not wait for a heavy one held by a full heavy slot) is running, fewer than `max-parallel` live tickets of its lane are (a heavy ticket counts every run), and the load allows. Only a ticket's owner writes it, and
  * only the first waiting ticket may start, so the queue needs no lock. Each run has its own process group,
  * which its owner kills on a timeout or a stall.
  */
@@ -263,7 +263,7 @@ export const unsettledLoad = (running: Ticket[], nowMs: number) =>
 
 export const Gate = {
   Start: "start",
-  /** A ticket ahead has not started, so starting now would jump the queue. */
+  /** A ticket ahead that blocks this one (`blockersOf`) has not started, so starting now would jump the queue. */
   Queue: "queue",
   /** `max-parallel` runs are already going. */
   Parallel: "parallel",
