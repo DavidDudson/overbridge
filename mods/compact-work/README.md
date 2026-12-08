@@ -14,6 +14,12 @@ prompt and no status line entry.
   tool row, or a read whose range or content differs, ends the run. Like the update fold, the first row shows the count when it next renders.
 - The mod adds a prompt instruction asking Claude for one line of why before each call or batch; the indented row under it is the what. It is a
   request, not enforcement: a call made with no text before it still shows its row.
+- The same instruction covers polling (Code Mode's `Poll`, `sleep`, re-reading an output file, any wait loop): each poll gets its line of
+  why, naming what Claude waits for, and polling that may last more than 1 minute in total waits on the user's permission, asked with
+  `AskUserQuestion`. Since `Poll` rows are hidden, that line is often the only trace of the wait. The mod enforces the limit: once the
+  main loop's polling calls in a turn add up to more than 60 seconds (or one names a longer sleep, such as `sleep 90` or `sleep(90_000)`),
+  the next one is refused with a message telling Claude to ask. Any answered `AskUserQuestion` lifts the limit for the rest of the turn.
+  Subagents are not limited, since they cannot ask the user.
 - Tool rows are indented under the message they belong to. A run of calls that is not just reads and searches (shell commands, say)
   lists each call as its own row, with the command's description, instead of `Ran 6 shell commands`.
 - An edit or write row names the file by folder and file name (`deep/a.ts`) and has ✎ (open in the editor, `zed://`) and ↗ (open at HEAD on

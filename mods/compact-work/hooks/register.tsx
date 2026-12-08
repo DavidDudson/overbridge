@@ -43,6 +43,7 @@ import {
   TurnPartKind,
   turnParts,
 } from './summary'
+import { afterPoll, emptyGate, granted, pollDenial, pollPlanOf } from './poll-gate'
 
 const files = atom({ plugin: 'compact-work', key: 'files' } as const, [], {
   shape: 'files-1',
@@ -126,12 +127,17 @@ const isRepeatUpdate = (id: string | undefined, path: string): boolean => {
 /** Consecutive identical Read rows (polling one output file, say) fold into the first, which shows ×N. Like updates, the first row picks up the count when it next renders. Counts outlive a request, so a redraw of an older run still shows them. */
 const readFold = createReadFold()
 
+/** The main loop's polling this turn. A reload starts it over, which only gives a turn more slack. */
+const pollGate = { current: emptyGate() }
+
 const EYE = '👁'
 
 const INSTRUCTION = [
   'Use TodoWrite for any task of 3+ steps; name each step by what it does ("Adding a button to x/y", "Implementing AC D: Eat Pasta").',
   'Do not paste diffs into your replies; the diff column shows the files you changed.',
   'Before each tool call, or each batch of calls made together, write one short line saying why you are making it (the goal it serves, not the command). The row under it shows what.',
+  'Polling (Poll, sleep, re-reading an output file, any wait loop) always gets that line too: name what you are waiting for and why it is worth waiting on, never a bare "Checking again".',
+  'Before polling or waiting that may last more than 1 minute in total, ask the user for permission with AskUserQuestion, saying what you would wait for, why, and for how long; poll only after they agree. The mod refuses polling past 1 minute in a turn until an AskUserQuestion has been answered.',
 ].join(' ')
 
 /** Theme keys, so the colours follow the person's theme. */
@@ -362,6 +368,7 @@ export const register: Register = (on, options) => {
   // Each main-loop turn counts its own work; the closing line reads it back by duration.
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
+      pollGate.current = emptyGate()
       const moved = tracker.onTurnStart()
       if (moved && collapses) {
         await syncTurn($)
@@ -401,8 +408,20 @@ export const register: Register = (on, options) => {
     if (isMain && callId !== undefined) {
       tracker.tag(callId)
     }
+    const plan = pollPlanOf(e.tool, input)
+    const denial = isMain ? pollDenial(pollGate.current, plan) : undefined
+    if (denial !== undefined) {
+      return { deny: denial }
+    }
+    const startedMs = Date.now()
     const ran = await next(e)
     const isFailed = ran.deny !== undefined || ran.isError === true
+    if (isMain && plan.isPolling) {
+      pollGate.current = afterPoll(pollGate.current, Date.now() - startedMs)
+    }
+    if (isMain && e.tool === ToolName.AskUserQuestion && !isFailed) {
+      pollGate.current = granted(pollGate.current)
+    }
     if (isMain && e.tool !== ToolName.Poll) {
       await update($, turn, t => ({ ...t, tools: t.tools + 1, failed: t.failed + (isFailed ? 1 : 0), uses: countUse(t.uses, e.tool) }))
     }
