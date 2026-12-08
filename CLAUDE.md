@@ -121,6 +121,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   They never go away: every removal path checks `isOrchestrationTab` (`removeWorkspace`, `cleanable`, `beginRemoval`, `verdictFor`; add it to any
   new one), `claudeOrchestration` restarts Claude when it exits (`restartAfter`), and the sidebar poll reopens a closed tab
   (`ensureOrchestrationTabs` in `src/orchestration-keep.ts`, one owner per tab through a reopen lock).
+- Speed: a fetch costs seconds, so `git.fetchOnce` (process-local, `FETCH_REUSE_MS`) is what `start`, `addWorktree` and `checkout` call; only `sync` and `cleanup` fetch unconditionally. `cleanup`'s PR reads go through `cachedExec` with the file store `loadFacts`/`saveFacts` (`<meta>/cleanup-facts.json`; merged reads are `immutable` for `IMMUTABLE_MAX_AGE_MS`, the rest `CLEANUP_FACT_TTL_MS`); the sweep keeps its 60 s in-memory TTL.
 - `src/start.ts` is `overbridge start <repo> <id>` (or `--task <slug>` for work with no item, on `task/<slug>`, or `--stack <id>...`, bottom first:
   `startStack` claims the bottom branch, runs `gh stack init` for every layer, and leaves HEAD on layer 1; the catalog then makes the claim cover all
   layers, and a failed init is undone by `undoStack`; layers already on origin are refused): one workspace per work item, named by `Provider.workspaceName`,

@@ -89,7 +89,7 @@ type StartDeps = { provider?: Provider; mux?: Mux; plugins?: () => PluginProblem
  */
 export function start(repo: string, id: string, prompt?: string, deps: StartDeps = {}) {
   const spec = getRepo(repo);
-  git.fetch(spec);
+  git.fetchOnce(spec);
   const provider = deps.provider ?? providerForRepo(spec);
   const title = provider.title(id) ?? fail(`${id}: not found in ${provider.name}`);
   const name = provider.workspaceName(id, repo);
@@ -192,7 +192,7 @@ export function startTask(repo: string, slug: string, prompt: string, deps: { mu
   if (!prompt.trim()) fail("a task needs --prompt: say what the workspace's Claude should do");
   requirePlugins(deps.plugins, agentFor(slug, deps.agent));
   const spec = getRepo(repo);
-  git.fetch(spec);
+  git.fetchOnce(spec);
   openWorkspace(slug, repo, `${TASK_BRANCH_PREFIX}${slug}`, { prompt, agent: deps.agent, zeroComments: deps.zeroComments }, deps.mux);
 }
 
@@ -229,7 +229,7 @@ export function startStack(
 
   if (!(deps.ghStack ?? hasGhStack)()) fail("gh-stack is not installed: run `gh extension install github/gh-stack`");
   const spec = getRepo(repo);
-  git.fetch(spec);
+  git.fetchOnce(spec);
   const provider = deps.provider ?? providerForRepo(spec);
 
   // resolve every item before anything exists, so a typo in the last id leaves nothing behind

@@ -10,16 +10,17 @@ import { getRepo, loadRepos } from "./config";
 import * as git from "./git";
 import { isOrchestrationTab } from "./orchestration";
 import { orphanNames, strayFiles, worktreesIn } from "./orphan";
-import { barePath, worktreePath, wsDir } from "./paths";
+import { barePath, metaDir, worktreePath, wsDir } from "./paths";
 import { providerFor } from "./pm";
 import type { Provider } from "./pm/provider";
 import { loadRepoConfig } from "./project-config";
+import { writeJsonAtomic } from "./progress-facts";
 import { localStacks, stackOf } from "./stack";
 import { type Claim, type CleanupMark, isRemoving, readState, type State, TASK_BRANCH_PREFIX } from "./state";
 import { isJsonObject, type JsonObject, type JsonValue, numberField, parseJson, stringField } from "./json";
 import { errorMessage, log, naturalSort, type RunResult, run } from "./util";
-import { existsSync } from "node:fs";
-import { basename } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
 
 /** Every outside read the scan makes, so tests need no git, `gh` or provider. */
 export interface GatherDeps {
@@ -41,30 +42,87 @@ export const PR_FACT_TTL_MS = 60_000;
 const isPrRead = (cmd: string[]) => cmd[0] === "gh" && ((cmd[1] === "pr" && (cmd[2] === "view" || cmd[2] === "list")) || (cmd[1] === "api" && /\/pulls(\/\d+|\?head=.*)?$|^search\/issues\?/.test(cmd[2] ?? "")));
 
 /**
- * `run`, with a PR read answered from memory while it is under the TTL. A failed read is never cached or served stale.
- * Memory, not `values.json`: these are full PR payloads per working directory and command, which would grow that shared
- * file and have every process rewrite it. The server runs both the sweep and the scans, so they still share one read.
+ * `run`, with a PR read answered from `store` while it is under `ttl`; an `immutable` entry (a merged PR) never expires.
+ * A failed read is never cached or served stale. The sweep keeps the default in-memory store, so the server's sweep and
+ * scans share one read. `cleanup` passes a store it loads from and saves to `cleanup-facts.json` (`loadFacts`/`saveFacts`),
+ * not `values.json`, which these full PR payloads would grow for every process.
  */
-export function cachedExec(exec: (cmd: string[], cwd: string) => RunResult, now: () => number = Date.now, store: Map<string, { at: number; stdout: string }> = PR_FACTS): (cmd: string[], cwd: string) => RunResult {
+export function cachedExec(exec: (cmd: string[], cwd: string) => RunResult, now: () => number = Date.now, store: Map<string, PrFactEntry> = PR_FACTS, ttl: number = PR_FACT_TTL_MS): (cmd: string[], cwd: string) => RunResult {
   return (cmd, cwd) => {
     if (!isPrRead(cmd)) return exec(cmd, cwd);
     const key = `${cwd}\0${cmd.join(" ")}`;
     const t = now();
     const hit = store.get(key);
 
-    if (hit && t - hit.at < PR_FACT_TTL_MS) return { ok: true, code: 0, stdout: hit.stdout, stderr: "" };
+    if (hit && (hit.immutable || t - hit.at < ttl)) return { ok: true, code: 0, stdout: hit.stdout, stderr: "" };
     const r = exec(cmd, cwd);
 
     if (r.ok) {
-      for (const [k, v] of store) if (t - v.at >= PR_FACT_TTL_MS) store.delete(k);
-      store.set(key, { at: t, stdout: r.stdout });
+      for (const [k, v] of store) if (!v.immutable && t - v.at >= ttl) store.delete(k);
+      store.set(key, { at: t, stdout: r.stdout, immutable: isMergedRead(cmd, r.stdout) });
     }
 
     return r;
   };
 }
 
-const PR_FACTS = new Map<string, { at: number; stdout: string }>();
+/** One cached PR read. `immutable` marks a merged PR, whose reads can never change, so it never expires. */
+export interface PrFactEntry {
+  at: number;
+  stdout: string;
+  immutable?: boolean;
+}
+
+/** A read of one PR that is merged, or of the PRs holding a commit when one is merged: a merged PR never changes. */
+function isMergedRead(cmd: string[], stdout: string): boolean {
+  const api = cmd[2] ?? "";
+
+  if (!/\/pulls\/\d+$/.test(api) && !/\/commits\/[0-9a-f]+\/pulls$/.test(api)) return false;
+  const value = parse(stdout);
+
+  return Array.isArray(value) ? value.some((pr) => isJsonObject(pr) && !!pr.merged_at) : isJsonObject(value) && !!value.merged_at;
+}
+
+const PR_FACTS = new Map<string, PrFactEntry>();
+
+/** How long `overbridge cleanup` trusts an open or empty PR read an earlier run saved, so a scan right after another costs git reads only. */
+export const CLEANUP_FACT_TTL_MS = 120_000;
+
+/** An immutable read nobody has asked for in this long is dropped when the file is saved, so it cannot grow without bound. */
+export const IMMUTABLE_MAX_AGE_MS = 30 * 24 * 3600_000;
+
+const factsFile = () => join(metaDir(), "cleanup-facts.json");
+
+/** The PR reads a previous `overbridge cleanup` saved; a missing or unreadable file is an empty cache. */
+export function loadFacts(file: string = factsFile()): Map<string, PrFactEntry> {
+  const store = new Map<string, PrFactEntry>();
+
+  try {
+    const saved = parseJson(readFileSync(file, "utf8"));
+
+    for (const [key, v] of isJsonObject(saved) ? Object.entries(saved) : []) {
+      const at = isJsonObject(v) ? numberField(v, "at") : undefined;
+      const stdout = isJsonObject(v) ? stringField(v, "stdout") : undefined;
+
+      if (at !== undefined && stdout !== undefined) store.set(key, { at, stdout, immutable: isJsonObject(v) && v.immutable === true });
+    }
+  } catch {
+    // no cache yet, or a damaged one: read everything again
+  }
+
+  return store;
+}
+
+/** Save the reads that can still be reused (merged ones for `IMMUTABLE_MAX_AGE_MS`, the rest until their TTL runs out). */
+export function saveFacts(store: Map<string, PrFactEntry>, now: number = Date.now(), file: string = factsFile()) {
+  const live = Object.fromEntries([...store].filter(([, v]) => now - v.at < (v.immutable ? IMMUTABLE_MAX_AGE_MS : CLEANUP_FACT_TTL_MS)));
+
+  try {
+    writeJsonAtomic(file, live);
+  } catch (e) {
+    log(`could not save ${file}: ${errorMessage(e)}`);
+  }
+}
 
 const defaultDeps = (): GatherDeps => ({
   exec: cachedExec((cmd, cwd) => run(cmd, { cwd })),
@@ -427,7 +485,9 @@ export function cleanup(format: Format, fetch: Fetch) {
       });
   }
 
-  const findings = scan();
+  const facts = loadFacts();
+  const findings = scan({ ...defaultDeps(), exec: cachedExec((cmd, cwd) => run(cmd, { cwd }), Date.now, facts, CLEANUP_FACT_TTL_MS) });
+  saveFacts(facts);
 
   if (format === Format.Json) {
     console.log(JSON.stringify(findings, null, 2));

@@ -347,7 +347,7 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
 
   const spec = getRepo(repo);
   const wt = worktreePath(ws, repo);
-  git.fetch(spec);
+  git.fetchOnce(spec);
 
   let branch = ref;
   let pr: number | undefined;
