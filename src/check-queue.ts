@@ -17,7 +17,7 @@ import { exec, isNumber, isRecord, type Json, log } from "./util";
 /**
  * `overbridge check`: heavy commands from every workspace, started in queue order while the load leaves room.
  * Each caller drops a ticket in `<meta>/check-queue/`; tickets queue by `queueComparator`. A ticket starts once every
- * live ticket ahead of it is running, fewer than `max-parallel` live tickets are, and the load allows. Only a ticket's owner writes it, and
+ * live ticket ahead of it that blocks it (`blockersOf`: a light ticket does not wait for a heavy one held by a full heavy slot) is running, fewer than `max-parallel` live tickets of its lane are (a heavy ticket counts every run), and the load allows. Only a ticket's owner writes it, and
  * only the first waiting ticket may start, so the queue needs no lock. Each run has its own process group,
  * which its owner kills on a timeout or a stall.
  */
@@ -126,6 +126,10 @@ export const comparatorFor = (tickets: readonly Ticket[], overrides: QueueOverri
 
 /** The live tickets that sort ahead of `me`. */
 export const aheadOf = (me: Ticket, live: readonly Ticket[], cmp: TicketComparator): Ticket[] => live.filter((t) => cmp(t, me) < 0);
+
+/** The tickets ahead that `me` waits for: a light ticket skips heavy ones that wait on a full heavy slot, never one that could start, so lights cannot starve it. */
+export const blockersOf = (me: Ticket, live: readonly Ticket[], cmp: TicketComparator, slotFull: boolean): Ticket[] =>
+  aheadOf(me, live, cmp).filter((t) => me.heavy || !t.heavy || isRunning(t) || !slotFull);
 
 const isRank = (v: Json | undefined) => v === undefined || (Number.isInteger(v) && isNumber(v) && v >= 0);
 
@@ -259,7 +263,7 @@ export const unsettledLoad = (running: Ticket[], nowMs: number) =>
 
 export const Gate = {
   Start: "start",
-  /** A ticket ahead has not started, so starting now would jump the queue. */
+  /** A ticket ahead that blocks this one (`blockersOf`) has not started, so starting now would jump the queue. */
   Queue: "queue",
   /** `max-parallel` runs are already going. */
   Parallel: "parallel",
@@ -281,14 +285,16 @@ export interface Machine {
 
 /** Whether `me` may start now, given the live queue, or what holds it back. */
 export function gateFor(me: Ticket, live: Ticket[], settings: CheckQueue, machine: Machine, nowMs: number, overrides: QueueOverrides = {}): Gate {
-  if (!aheadOf(me, live, comparatorFor(live, overrides)).every(isRunning)) {
+  if (!blockersOf(me, live, comparatorFor(live, overrides), heavySlotFull(live, settings)).every(isRunning)) {
     return Gate.Queue;
   }
 
   // a higher class or a moved ticket can sort ahead of runs already going, so the caps count every run
   const running = live.filter(isRunning);
+  // `max-parallel` is per lane: heavy runs do not use up a light run's slots, and light runs do not hold a heavy one back
+  const inLane = me.heavy ? running : running.filter((t) => !t.heavy);
 
-  if (settings.maxParallel !== undefined && running.length >= settings.maxParallel) {
+  if (settings.maxParallel !== undefined && inLane.length >= settings.maxParallel) {
     return Gate.Parallel;
   }
 
@@ -557,7 +563,7 @@ export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue
     const { live, dead } = splitLive(readTickets(dir, overrides));
     dead.forEach((t) => reap(t, dir));
     const now = clock.now();
-    const ahead = aheadOf(me, live, comparatorFor(live, overrides));
+    const ahead = blockersOf(me, live, comparatorFor(live, overrides), heavySlotFull(live, settings));
     const load1 = loadavg()[0] ?? 0;
     const cpuPercent = readCpu();
     const gate = gateFor(me, live, settings, { load1, cores, cpuPercent }, now, overrides);

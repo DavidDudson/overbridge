@@ -107,6 +107,56 @@ describe("startMany", () => {
     expect((await done).every((r) => r.status === OutcomeStatus.Started)).toBe(true);
   });
 
+  test("launches are at least the stagger apart, and the first one waits for nothing", async () => {
+    const h = harness();
+    const stamps: number[] = [];
+    const startOne = h.deps.startOne;
+    h.deps.startOne = (id) => {
+      stamps.push(h.deps.now());
+
+      return startOne(id);
+    };
+
+    const done = startMany(["1", "2", "3"], h.deps, { max: 3, waitMs: 1000, pollMs: 1000, staggerMs: 2500 });
+
+    for (let i = 0; i < 10; i++) await settle();
+
+    await h.release("1", "2", "3");
+    const rows = await done;
+    expect(rows.every((r) => r.status === OutcomeStatus.Started)).toBe(true);
+    expect(stamps[0]).toBe(0);
+    expect(stamps[1]! - stamps[0]!).toBeGreaterThanOrEqual(2500);
+    expect(stamps[2]! - stamps[1]!).toBeGreaterThanOrEqual(2500);
+  });
+
+  test("the stagger is not a pressure wait: a long gap never skips the rest", async () => {
+    const h = harness();
+    const stamps: number[] = [];
+    const startOne = h.deps.startOne;
+    h.deps.startOne = (id) => {
+      stamps.push(h.deps.now());
+
+      return startOne(id);
+    };
+
+    const done = startMany(["1", "2"], h.deps, { max: 2, waitMs: 1000, pollMs: 1000, staggerMs: 30_000 });
+
+    for (let i = 0; i < 40; i++) await settle();
+    await h.release("1", "2");
+    expect((await done).map((r) => r.status)).toEqual([OutcomeStatus.Started, OutcomeStatus.Started]);
+    expect(stamps[1]! - stamps[0]!).toBeGreaterThanOrEqual(30_000);
+  });
+
+  test("a stagger of 0 launches back to back", async () => {
+    const h = harness();
+    const done = startMany(["1", "2", "3"], h.deps, { max: 3, waitMs: 1000, staggerMs: 0 });
+    await settle();
+    expect(h.log.started).toEqual(["1", "2", "3"]);
+    expect(h.log.sleeps).toBe(0);
+    await h.release("1", "2", "3");
+    await done;
+  });
+
   test("a stopped machine holds the rest, then skips them after the wait", async () => {
     let stopped = false;
     const h = harness({ pressure: () => (stopped ? { level: 2, hot: 0, asleep: 1 } : calmPressure()) });

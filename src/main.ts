@@ -50,7 +50,7 @@ const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--ch
 const MODEL_USAGE = "usage: overbridge model <name> [<model>|default] [--fresh] [--force]";
 
 const START_USAGE =
-  "usage: overbridge start <repo> <id> [--prompt text] [--here] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
+  "usage: overbridge start <repo> <id> [--prompt text] [--here] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
 
 /** `--agent` as an agent kind, or undefined when it was not given (the root config's `agent` applies). */
 export function agentFlag(v: string | undefined): AgentKind | undefined {
@@ -149,11 +149,13 @@ Workspaces
                                         the first item's name plus -stack) holding a gh stack with one layer
                                         (branch + claim) per item, on layer 1, in a new tab running /loop-item
   overbridge start ... --zero-comments          the new workspace's agent adds no comments and edits no README/docs (--no-zero-comments over the repo's agent.zero-comments)
-  overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n]
+  overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--stagger-seconds n]
                                         one start per item, in parallel (default half the CPUs, at most 4; --jobs caps it).
                                         The cap follows the machine-pressure state: one at a time while the
                                         machine is hot, none while a workspace is stopped or killed (waits
-                                        --wait-seconds, 120 by default, then skips the rest). One table of
+                                        --wait-seconds, 120 by default, then skips the rest). Launches are
+                                        --stagger-seconds apart (10 by default, 0 for none) so the new agents'
+                                        first checks do not all queue at once. One table of
                                         outcomes; a failure names the claim that refused and removes any
                                         half-made workspace. Exit 1 if any item did not start
   overbridge start ... --agent claude|agy       the new workspace's agent: Claude Code or Antigravity CLI;
@@ -1203,6 +1205,7 @@ async function main(argv: string[]): Promise<number> {
         many: { type: "boolean" },
         jobs: { type: "string" },
         "wait-seconds": { type: "string" },
+        "stagger-seconds": { type: "string" },
         "zero-comments": { type: "boolean" },
         "no-zero-comments": { type: "boolean" },
       });
@@ -1217,16 +1220,19 @@ async function main(argv: string[]): Promise<number> {
         const sm = await import("./start-many");
         const jobs = values.jobs === undefined ? sm.defaultMax() : Number(values.jobs);
         const waitSeconds = values["wait-seconds"] === undefined ? 120 : Number(values["wait-seconds"]);
+        const staggerSeconds = values["stagger-seconds"] === undefined ? sm.DEFAULT_STAGGER_SECONDS : Number(values["stagger-seconds"]);
 
         if (!Number.isInteger(jobs) || jobs < 1) throw new OverbridgeError("--jobs must be a whole number of at least 1");
 
         if (!Number.isFinite(waitSeconds) || waitSeconds < 0) throw new OverbridgeError("--wait-seconds must be a number of at least 0");
 
+        if (!Number.isFinite(staggerSeconds) || staggerSeconds < 0) throw new OverbridgeError("--stagger-seconds must be a number of at least 0");
+
         // a child inherits this workspace, and `start` re-binds a workspace on a task branch instead of opening a new one
         if (currentWorkspace()) throw new OverbridgeError("start --many opens new workspaces, so run it from the orchestrator, not inside a workspace");
         const [repo, ...ids] = positionals;
         const extra = [...(values.prompt === undefined ? [] : ["--prompt", values.prompt]), ...(agent ? ["--agent", agent] : []), ...(zeroComments === undefined ? [] : [zeroComments ? "--zero-comments" : "--no-zero-comments"])];
-        const rows = await sm.startMany(sm.parseIds(ids), sm.realManyDeps(repo!, extra), { max: jobs, waitMs: waitSeconds * 1000 });
+        const rows = await sm.startMany(sm.parseIds(ids), sm.realManyDeps(repo!, extra), { max: jobs, waitMs: waitSeconds * 1000, staggerMs: staggerSeconds * 1000 });
         console.log(sm.renderOutcomes(rows));
 
         return rows.every((r) => r.status === sm.OutcomeStatus.Started) ? 0 : 1;
