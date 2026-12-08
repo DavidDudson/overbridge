@@ -1,6 +1,8 @@
 import { bounded, TIMED_OUT_CODE } from "./bounded";
 import { timeoutMs } from "./timeouts";
 import { readFileSync } from "node:fs";
+import { createPanePainter, guardPane } from "./pane-paint";
+import { onResize } from "./frame-budget";
 import { AppStatus, logPath, openBrowser, startApp, stopApp, waitReady } from "./apps";
 import { requireWs } from "./commands";
 import { selfCommand } from "./paths";
@@ -16,7 +18,7 @@ import { watchPresses } from "./top-press";
 import { ENTER_SCREEN, LEAVE_SCREEN } from "./term";
 import { errorMessage, log, spawnCwd } from "./util";
 import { subscribeEvents } from "./events-client";
-import { createPainter, isFocused, readView, shouldPoll } from "./mux-view";
+import { isFocused, readView, shouldPoll } from "./mux-view";
 
 const POLL_MS = 2_000;
 const REFRESH_MS = 60_000;
@@ -67,6 +69,8 @@ export type PanelExit = (typeof PanelExit)[keyof typeof PanelExit];
  * With `panel` it draws that scope instead and never refreshes the PR cache; `b` (or its button) leaves.
  */
 export async function topPanel(wsOpt?: string, panel?: PanelOptions): Promise<PanelExit> {
+  guardPane("top");
+
   const ws = panel ? panel.name : requireWs(wsOpt);
 
   if (!process.stdin.isTTY) throw new Error("overbridge top needs a terminal");
@@ -210,7 +214,7 @@ export async function topPanel(wsOpt?: string, panel?: PanelOptions): Promise<Pa
     }, FIT_SETTLE_MS);
   };
 
-  const painter = createPainter((text) => process.stdout.write(text));
+  const painter = createPanePainter();
 
   const draw = () => {
     if (hasLeft) return;
@@ -348,10 +352,7 @@ export async function topPanel(wsOpt?: string, panel?: PanelOptions): Promise<Pa
 
       onKey(key);
     });
-    process.stdout.on("resize", () => {
-      painter.invalidate();
-      draw();
-    });
+    onResize(process.stdout, draw, () => painter.invalidate());
   });
 
   draw();

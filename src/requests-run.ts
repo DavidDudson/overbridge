@@ -1,10 +1,11 @@
 // The @requests pane: a tty loop over requests-view.ts. Approval runs the request here, in the pane's own process, which is the
 // user's terminal and never the agent's. The digest taken from the row is what the approval binds to.
 import { defaultDeps, runDeps } from "./request-cmd";
+import { createPanePainter } from "./pane-paint";
+import { onResize } from "./frame-budget";
 import { metaDir } from "./paths";
 import { approve, deny, type RunDeps } from "./request-run";
 import { listRequests, PERMISSION_KIND, readRequest } from "./request-store";
-import { createPainter } from "./mux-view";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
 import { detailFits, emptyModel, reload, type RequestAction, renderRequests, type RequestsModel, stepRequests } from "./requests-view";
 import { Decision } from "./request-store";
@@ -46,7 +47,7 @@ async function carryOut(action: RequestAction, deps: RunDeps): Promise<string> {
 export async function requestsPane(): Promise<void> {
   let model: RequestsModel = emptyModel();
   let busy = false;
-  const painter = createPainter((text) => process.stdout.write(text));
+  const painter = createPanePainter();
 
   const size = () => ({ height: process.stdout.rows || 24, width: process.stdout.columns || 80 });
 
@@ -105,10 +106,7 @@ export async function requestsPane(): Promise<void> {
     draw();
   });
 
-  process.stdout.on("resize", () => {
-    painter.invalidate();
-    draw();
-  });
+  onResize(process.stdout, draw, () => painter.invalidate());
   setInterval(refresh, REQUESTS_REFRESH_MS);
   refresh();
   await new Promise(() => {});

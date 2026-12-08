@@ -1,6 +1,8 @@
 import { bounded, TIMED_OUT_CODE } from "./bounded";
 import { timeoutMs } from "./timeouts";
 import { metaDir, selfCommand } from "./paths";
+import { guardPane } from "./pane-paint";
+import { onResize } from "./frame-budget";
 import { type PrListCache, type PrListKind, readPrList } from "./prlist-data";
 import { spawnCwd } from "./util";
 import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
@@ -294,6 +296,8 @@ interface ListState {
 
 /** `overbridge prs`: the Pull Requests tab, my PRs above the reviews asked of me. `first` is the table the cursor starts in. */
 export async function prPanel(first: PrListKind = "prs") {
+  guardPane("prs");
+
   const listOf = (kind: PrListKind): ListState => {
     const cache = readPrList(kind);
 
@@ -644,7 +648,7 @@ export async function prPanel(first: PrListKind = "prs") {
 
     draw();
   });
-  process.stdout.on("resize", draw);
+  onResize(process.stdout, draw);
   setInterval(() => {
     for (const kind of KINDS) {
       if (Date.now() - Math.max(lists[kind].cache.at, lists[kind].startedAt) >= PRLIST_REFRESH_MS) refresh(kind);
