@@ -55,12 +55,15 @@ export function cachedExec(exec: (cmd: string[], cwd: string) => RunResult, now:
     const t = now();
     const hit = store.get(key);
 
-    if (hit && (hit.immutable || t - hit.at < ttl)) return { ok: true, code: 0, stdout: hit.stdout, stderr: "" };
+    if (hit && (hit.immutable || t - hit.at < ttl)) return hit.failed ? { ok: false, code: 1, stdout: "", stderr: "an earlier read of this failed" } : { ok: true, code: 0, stdout: hit.stdout, stderr: "" };
     const r = exec(cmd, cwd);
 
     if (r.ok) {
       for (const [k, v] of store) if (!v.immutable && t - v.at >= ttl) store.delete(k);
       store.set(key, { at: t, stdout: r.stdout, immutable: isMergedRead(cmd, r.stdout) });
+    } else if (isCommitPulls(cmd)) {
+      // a commit GitHub does not know (never pushed) answers 422 every time; the scan reads that as unpushed work, so remembering it for the TTL only saves the call
+      store.set(key, { at: t, stdout: "", failed: true });
     }
 
     return r;
@@ -72,7 +75,11 @@ export interface PrFactEntry {
   at: number;
   stdout: string;
   immutable?: boolean;
+  /** A failed read of a commit's PRs, kept for the TTL (see `cachedExec`). */
+  failed?: boolean;
 }
+
+const isCommitPulls = (cmd: string[]) => cmd[0] === "gh" && cmd[1] === "api" && /\/commits\/[0-9a-f]+\/pulls$/.test(cmd[2] ?? "");
 
 /** A read of one PR that is merged, or of the PRs holding a commit when one is merged: a merged PR never changes. */
 function isMergedRead(cmd: string[], stdout: string): boolean {
@@ -105,7 +112,11 @@ export function loadFacts(file: string = factsFile()): Map<string, PrFactEntry> 
       const at = isJsonObject(v) ? numberField(v, "at") : undefined;
       const stdout = isJsonObject(v) ? stringField(v, "stdout") : undefined;
 
-      if (at !== undefined && stdout !== undefined) store.set(key, { at, stdout, immutable: isJsonObject(v) && v.immutable === true });
+      if (at === undefined || stdout === undefined) continue;
+      const entry: PrFactEntry = { at, stdout, immutable: isJsonObject(v) && v.immutable === true };
+
+      if (isJsonObject(v) && v.failed === true) entry.failed = true;
+      store.set(key, entry);
     }
   } catch {
     // no cache yet, or a damaged one: read everything again

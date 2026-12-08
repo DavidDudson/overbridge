@@ -177,4 +177,23 @@ describe("scanInRounds", () => {
     expect(result[0]?.problems.join()).toContain("spawn gh ENOENT");
     expect(unanswered).toBe(0);
   });
+
+  test("a failed read of a commit's PRs is stored for the TTL, a failed PR read is not", () => {
+    const store = new Map<string, PrFactEntry>();
+    let calls = 0;
+
+    const exec = cachedExec(() => {
+      calls++;
+
+      return failed("HTTP 422");
+    }, () => 0, store, 1000);
+
+    exec(["gh", "api", "repos/{owner}/{repo}/commits/abc123/pulls"], "/w");
+    exec(["gh", "api", "repos/{owner}/{repo}/commits/abc123/pulls"], "/w");
+    exec(["gh", "api", "repos/{owner}/{repo}/pulls/9"], "/w");
+    exec(["gh", "api", "repos/{owner}/{repo}/pulls/9"], "/w");
+
+    expect(calls).toBe(3);
+    expect(exec(["gh", "api", "repos/{owner}/{repo}/commits/abc123/pulls"], "/w").ok).toBe(false);
+  });
 });
