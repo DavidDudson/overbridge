@@ -1360,7 +1360,7 @@ export const DEFAULT_IDLE_DAYS = 7;
 /** Seconds between usage samples. */
 export const DEFAULT_USAGE_INTERVAL_SECONDS = 60;
 
-const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red"];
+const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red", "conditional-poll", "reconcile-minutes"];
 
 /** How overbridge watches a finished workspace's open PR (`watch`, root-only). */
 export interface WatchConfig {
@@ -1382,12 +1382,17 @@ export interface WatchConfig {
   draftHoldHours: number;
   /** Whether a CI failure whose failing checks are all red on the default branch fires no watch trigger. */
   skipMainRed: boolean;
+  /** Whether the @prs refresh asks `GET /notifications` (free on a 304) before the one-point GraphQL probe, and skips the probe while it is quiet. */
+  conditionalPoll: boolean;
+  /** Minutes a quiet notification feed may stand in for the GraphQL probe before one real probe runs anyway (CI state does not always notify). */
+  reconcileMinutes: number;
 }
 
 export const DEFAULT_WATCH_IDLE_MINUTES = 10;
 export const DEFAULT_DRAFT_HOLD_HOURS = 24;
 export const DEFAULT_NUDGE_COOLDOWN_MINUTES = 30;
 export const DEFAULT_NUDGE_MAX = 3;
+export const DEFAULT_RECONCILE_MINUTES = 5;
 export const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilot-pull-request-reviewer$", "^claude$"];
 
 export const defaultWatchConfig = (): WatchConfig => ({
@@ -1400,6 +1405,8 @@ export const defaultWatchConfig = (): WatchConfig => ({
   nudgeThaw: false,
   draftHoldHours: DEFAULT_DRAFT_HOLD_HOURS,
   skipMainRed: true,
+  conditionalPoll: true,
+  reconcileMinutes: DEFAULT_RECONCILE_MINUTES,
 });
 
 /** The root `gh-bulk` block: the server's cache policy for `overbridge gh` and the guard's nudge off per-item `gh` loops. Durations are seconds. */
@@ -1487,7 +1494,7 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
 
   if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("watch.enabled", "expected true or false");
 
-  for (const key of ["nudge", "nudge-thaw"]) {
+  for (const key of ["nudge", "nudge-thaw", "conditional-poll"]) {
     if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`watch.${key}`, "expected true or false");
   }
 
@@ -1513,6 +1520,8 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
     nudgeThaw: raw["nudge-thaw"] === true,
     draftHoldHours: p.wholeInt(raw, "draft-hold-hours", "watch") ?? DEFAULT_DRAFT_HOLD_HOURS,
     skipMainRed: raw["skip-main-red"] !== false,
+    conditionalPoll: raw["conditional-poll"] !== false,
+    reconcileMinutes: p.positiveInt(raw, "reconcile-minutes", "watch", 1440) ?? DEFAULT_RECONCILE_MINUTES,
   };
 }
 

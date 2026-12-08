@@ -318,6 +318,7 @@ export function foldLimit(records: readonly LimitSampleRecord[], which: LimitWin
   const windowSecs = LIMIT_WINDOW_SECS[which];
   const leftSecs = p.resetsAt - lastRow.at / 1000;
   const elapsedSecs = windowSecs - leftSecs;
+
   const stats: LimitStats = {
     samples: rows.length,
     coveredMs: pts.reduce((t, x) => t + x.w, 0),

@@ -40,6 +40,7 @@ describe("usageExportLines", () => {
   });
 
   test("a limit line per window with the burn and projection", () => {
+    // SAFETY: lines 3 and 4 are the limit lines the export wrote above, asserted by their `limit` fields below
     const [session, weekly] = lines.slice(3) as LimitExportLine[];
 
     expect(session!.limit).toMatchObject({ window: "session", samples: 2, percent_used: { avg: 45, max: 50 }, current_percent: 50, resets_at: new Date(18_000_000).toISOString(), windows: 1, hits_limit: false });

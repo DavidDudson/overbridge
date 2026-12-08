@@ -305,13 +305,16 @@ describe("sweepMerged with a cleanup mark", () => {
     for (const ws of ["k4", "k5", "k6", "k7"]) markedWorkspace(ws);
     withState((s) => {
       s.workspaces.k4!.admin = { since: new Date().toISOString() };
+      // SAFETY: only `review`'s presence is read by the sweep, not its fields
       s.workspaces.k5!.review = { repo: "app", pr: 1 } as never;
       s.workspaces.k6!.removeError = "boom";
       s.workspaces.k6!.removeErrorAt = new Date().toISOString();
       s.workspaces.k7!.repos.app!.pr = 9;
     });
     const { deps, removed } = recordingDeps();
+
     sweepMerged(deps);
+
     for (const ws of ["k4", "k5", "k6", "k7"]) expect(removed).not.toContain(ws);
   });
 
