@@ -263,6 +263,8 @@ export type LoopApprove = "ask" | "auto";
 
 const LOOP_APPROVE: readonly LoopApprove[] = ["ask", "auto"];
 
+const isLoopApprove = (v: string): v is LoopApprove => LOOP_APPROVE.some((a) => a === v);
+
 export interface ProjectConfig {
   version: typeof CONFIG_VERSION;
   projectManagement?: ProjectManagement;
@@ -923,8 +925,8 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       const approve = loop.approve;
 
       if (approve === undefined || approve === null) config.loop.approve = "ask";
-      else if (!isString(approve) || !LOOP_APPROVE.some((a) => a === approve)) p.add("loop.approve", `expected ${LOOP_APPROVE.join(" or ")}`);
-      else config.loop.approve = LOOP_APPROVE.find((a) => a === approve) ?? "ask";
+      else if (!isString(approve) || !isLoopApprove(approve)) p.add("loop.approve", `expected ${LOOP_APPROVE.join(" or ")}`);
+      else config.loop.approve = approve;
       const pr = loop.pr;
 
       if (pr === undefined || pr === null) config.loop.pr = true;

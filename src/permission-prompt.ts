@@ -17,26 +17,39 @@ export interface PermissionInput {
   agent_cwd?: string;
 }
 
-export type Answer = "allowed" | "declined" | "timeout" | "gone";
+export type Answer = "allowed" | "declined" | "timeout" | "gone" | "too-long";
 
 export const DECLINED_MESSAGE = "The user declined this permission prompt. Do not retry it: carry on with other work that needs no permission, and note what was skipped in your report.";
 
 export const TIMEOUT_MESSAGE = "Nobody answered this permission prompt in time, so it was skipped (declined). Do not retry it: carry on with other work that needs no permission, and note what was skipped in your report.";
 
-const clean = (s: string): string => s.replace(/\0/g, "").slice(0, ARGV_ITEM_MAX);
+export const TOO_LONG_MESSAGE = "This permission prompt was declined because the call is too long to show for approval. Do not retry it as it is: split it into smaller calls, or carry on with other work, and note what was skipped in your report.";
+
+/** Tools whose prompt is a question for the user, not a permission: Claude shows these itself, since declining would stop the agent from asking or getting a plan approved. */
+export const SELF_PROMPTING: readonly string[] = ["AskUserQuestion", "ExitPlanMode"];
+
+const clean = (s: string): string => s.replace(/\0/g, "");
+
+const summaryOf = (input: PermissionInput): string => {
+  const args: JsonObject = input.tool_input ?? {};
+
+  return clean(stringField(args, "command") ?? JSON.stringify(args));
+};
+
+/** Whether the call's input is more than the inbox can show: approving a cut-off summary would allow the unseen rest. */
+export const tooLong = (input: PermissionInput): boolean => summaryOf(input).length > ARGV_ITEM_MAX || clean(input.tool_name ?? "").length > ARGV_ITEM_MAX;
 
 /** The tool name and a summary of its input, as the argv the inbox shows: a Bash call shows its command, any other tool its input as JSON. */
 export function promptArgv(input: PermissionInput): string[] {
   const tool = clean(input.tool_name ?? "").replace(/^-+/, "").trim() || "unknown-tool";
-  const args: JsonObject = input.tool_input ?? {};
-  const command = stringField(args, "command");
 
-  return [tool, clean(command ?? JSON.stringify(args))];
+  return [tool, summaryOf(input)];
 }
 
 /** What Claude's PermissionRequest hook reads from stdout. */
 export function promptOutput(answer: Answer): string {
-  const decision = answer === "allowed" ? { behavior: "allow" } : { behavior: "deny", message: answer === "declined" ? DECLINED_MESSAGE : TIMEOUT_MESSAGE };
+  const messages: Record<Exclude<Answer, "allowed">, string> = { declined: DECLINED_MESSAGE, timeout: TIMEOUT_MESSAGE, gone: TIMEOUT_MESSAGE, "too-long": TOO_LONG_MESSAGE };
+  const decision = answer === "allowed" ? { behavior: "allow" } : { behavior: "deny", message: messages[answer] };
 
   return JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision } });
 }
@@ -77,7 +90,14 @@ export async function permissionGateMain(config: RequestConfig = loadRootLayers(
     const input: PermissionInput = JSON.parse(await Bun.stdin.text());
     const ws = workspaceOf(input);
 
-    if (!ws) return 0;
+    if (!ws || SELF_PROMPTING.includes(input.tool_name ?? "")) return 0;
+
+    if (tooLong(input)) {
+      console.log(promptOutput("too-long"));
+
+      return 0;
+    }
+
     const meta = metaDir();
     const origin = readOrigin(meta, ws);
     const taint = origin ? origin.taint : ["no hook record of this turn, so it is treated as tainted"];

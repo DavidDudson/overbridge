@@ -8,7 +8,8 @@ import { limitsOf, runDeps, type CmdDeps } from "../src/request-cmd";
 import { allowOutput, rmTargetOfCommand, rmTargetOfTool, rmVerdict, type RmFacts } from "../src/rm-allow";
 import { approve, deny } from "../src/request-run";
 import { Decision, createRequest, effectiveStatus, listRequests, PERMISSION_KIND, readRequest, Status } from "../src/request-store";
-import { DECLINED_MESSAGE, POLL_MS, promptArgv, promptOutput, TIMEOUT_MESSAGE, waitForAnswer } from "../src/permission-prompt";
+import { safeRmAllow } from "../src/guard";
+import { DECLINED_MESSAGE, POLL_MS, promptArgv, promptOutput, SELF_PROMPTING, TIMEOUT_MESSAGE, TOO_LONG_MESSAGE, tooLong, waitForAnswer } from "../src/permission-prompt";
 import { describeRequest } from "../src/request-view";
 import { emptyModel, reload, renderRequests, stepRequests, waitingCount } from "../src/requests-view";
 import { scaffoldOrchestration } from "../src/scaffold";
@@ -135,6 +136,18 @@ describe("the hook", () => {
     expect(JSON.parse(promptOutput("declined")).hookSpecificOutput.decision).toEqual({ behavior: "deny", message: DECLINED_MESSAGE });
     expect(JSON.parse(promptOutput("timeout")).hookSpecificOutput.decision).toEqual({ behavior: "deny", message: TIMEOUT_MESSAGE });
     expect(TIMEOUT_MESSAGE).toContain("carry on with other work");
+    expect(JSON.parse(promptOutput("too-long")).hookSpecificOutput.decision).toEqual({ behavior: "deny", message: TOO_LONG_MESSAGE });
+  });
+
+  test("a call too long to show in full is declined, never approved from a cut-off summary", () => {
+    expect(tooLong({ tool_name: "Bash", tool_input: { command: "x".repeat(4096) } })).toBe(false);
+    expect(tooLong({ tool_name: "Bash", tool_input: { command: "x".repeat(4097) } })).toBe(true);
+    expect(tooLong({ tool_name: "Write", tool_input: { content: "y".repeat(5000) } })).toBe(true);
+    expect(promptArgv({ tool_name: "Bash", tool_input: { command: "x".repeat(4096) } })[1]).toHaveLength(4096);
+  });
+
+  test("a question or plan approval is left to Claude's own prompt", () => {
+    expect(SELF_PROMPTING).toEqual(["AskUserQuestion", "ExitPlanMode"]);
   });
 
   const wait = (rec: { id: string }, act?: (n: number) => void) => {
@@ -242,6 +255,29 @@ describe("rm of a workspace the orchestrator may run without a prompt", () => {
   test("a live mark and nothing unsaved is allowed", () => {
     expect(rmVerdict("w1", facts())).toEqual({ ok: true });
     expect(JSON.parse(allowOutput("w1")).hookSpecificOutput).toMatchObject({ hookEventName: "PreToolUse", permissionDecision: "allow" });
+  });
+
+  test("the allow carries the guard's advice in the same single JSON object", () => {
+    const out = allowOutput("w1", "use the rm tool");
+
+    expect(JSON.parse(out).hookSpecificOutput).toMatchObject({ permissionDecision: "allow", additionalContext: "use the rm tool" });
+    expect(out.includes("\n")).toBe(false);
+  });
+
+  describe("the guard's shortcut", () => {
+    const orch = { OVERBRIDGE_TAB: "@root" };
+    const rm = { tool_name: "Bash", tool_input: { command: "overbridge rm w1" } };
+
+    test("a workspace agent never gets it, nor does a call that is not an rm", async () => {
+      expect(await safeRmAllow(rm, {})).toBeUndefined();
+      expect(await safeRmAllow(rm, { ...orch, OVERBRIDGE_NAME: "w2" })).toBeUndefined();
+      expect(await safeRmAllow({ tool_name: "Bash", tool_input: { command: "ls" } }, orch)).toBeUndefined();
+      expect(await safeRmAllow({ tool_name: "Bash", tool_input: { command: "overbridge rm w1 --force" } }, orch)).toBeUndefined();
+    });
+
+    test("an unmarked or unknown workspace, or facts that cannot be read, is no shortcut and never throws", async () => {
+      expect(await safeRmAllow(rm, orch)).toBeUndefined();
+    });
   });
 
   const refused: [string, Partial<RmFacts>, string][] = [

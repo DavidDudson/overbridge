@@ -1,6 +1,6 @@
-// Safe admin calls the orchestrator's guard allows outright, so Claude's auto-mode classifier never prompts for them. One today:
-// `overbridge rm <workspace>` (the Bash command or the `rm` tool, never with force) on a workspace whose agent marked it ready for
-// cleanup (`overbridge cleanup mark`, still live) with nothing uncommitted or unpushed. Pure: the facts come in, a verdict goes out.
+// Safe admin calls the orchestrator's guard allows outright, so Claude's auto-mode classifier never prompts for them.
+// `overbridge rm <workspace>` (the Bash command or the `rm` tool, never with force) is allowed on a workspace whose agent marked it
+// ready for cleanup (`overbridge cleanup mark`, still live) with nothing uncommitted or unpushed. Pure: the facts come in, a verdict goes out.
 import { markLive, type MarkRepo } from "./cleanup-mark";
 import { splitCommand } from "./guard-orchestrator";
 import { type JsonObject, stringField } from "./json";
@@ -62,5 +62,21 @@ export function rmVerdict(ws: string, f: RmFacts): RmVerdict {
 }
 
 /** What Claude's PreToolUse hook reads to skip the permission prompt for this call. */
-export const allowOutput = (ws: string): string =>
-  JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: `overbridge guard: ${ws} is marked ready for cleanup and holds no unsaved work` } });
+interface AllowDecision {
+  hookEventName: string;
+  permissionDecision: string;
+  permissionDecisionReason: string;
+  additionalContext?: string;
+}
+
+export function allowOutput(ws: string, context?: string): string {
+  const out: AllowDecision = {
+    hookEventName: "PreToolUse",
+    permissionDecision: "allow",
+    permissionDecisionReason: `overbridge guard: ${ws} is marked ready for cleanup and holds no unsaved work`,
+  };
+
+  if (context) out.additionalContext = context;
+
+  return JSON.stringify({ hookSpecificOutput: out });
+}

@@ -343,11 +343,13 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<nu
     // agy takes one decision per hook entry, so its PreToolUse runs only the guard, which records the call too
     if (agent === AgentKind.Agy) await recordHook(input, AgentKind.Agy);
 
-    // an allowed call that should have been a native tool still runs, with the advice beside it
-    if (!reason && advice.length) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: "overbridge guard: " + advice.join(" ") } }));
-
     // the orchestrator's own removal of a workspace that is marked ready for cleanup with nothing unsaved needs no prompt
-    if (!reason && agent === AgentKind.Claude) await allowSafeRm(input, process.env);
+    const allowed = !reason && agent === AgentKind.Claude ? await safeRmAllow(input, process.env) : undefined;
+    const context = advice.length ? "overbridge guard: " + advice.join(" ") : undefined;
+
+    // an allowed call that should have been a native tool still runs, with the advice beside it: one JSON object either way
+    if (!reason && allowed) console.log(allowOutput(allowed, context));
+    else if (!reason && context) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: context } }));
 
     return answer(agent, message);
   } catch (e) {
@@ -355,16 +357,21 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<nu
   }
 }
 
-/** Print an allow decision, which skips Claude's permission prompt and its auto-mode classifier, for the orchestrator's `overbridge rm <ws>` when `rmVerdict` says it is safe. */
-async function allowSafeRm(input: HookInput, env: Record<string, string | undefined>): Promise<void> {
-  if (!env[ORCHESTRATION_ENV] || env.OVERBRIDGE_NAME) return;
+/** The workspace whose removal may skip Claude's permission prompt and its auto-mode classifier: the orchestrator's `overbridge rm <ws>` when `rmVerdict` says it is safe. An optional shortcut, so a failed read means no shortcut, never a block. */
+export async function safeRmAllow(input: HookInput, env: Record<string, string | undefined>): Promise<string | undefined> {
+  if (!env[ORCHESTRATION_ENV] || env.OVERBRIDGE_NAME) return undefined;
   const tool = input.tool_name ?? "";
   const ws = tool === "Bash" ? rmTargetOfCommand(String(input.tool_input?.command ?? "")) : rmTargetOfTool(tool, input.tool_input);
 
-  if (!ws) return;
-  const { gatherRmFacts } = await import("./rm-allow-run");
+  if (!ws) return undefined;
 
-  if (rmVerdict(ws, gatherRmFacts(ws)).ok) console.log(allowOutput(ws));
+  try {
+    const { gatherRmFacts } = await import("./rm-allow-run");
+
+    return rmVerdict(ws, gatherRmFacts(ws)).ok ? ws : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Block with `message`, or allow when there is none: exit 2 and stderr for Claude; for agy, exit 0 with its JSON deny on stdout, or nothing on stdout to allow. */
