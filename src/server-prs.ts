@@ -1,3 +1,5 @@
+import { bounded } from "./bounded";
+import { timeoutMs } from "./timeouts";
 import { getRepo } from "./config";
 import { worktreePath } from "./paths";
 import { ownerRepo } from "./repo-slug";
@@ -92,9 +94,9 @@ export function cachedClaimedPrs(ttlMs: number, now: () => number = Date.now): (
 export async function localHead(dir: string): Promise<string | undefined> {
   try {
     const p = Bun.spawn(["git", "-C", dir, "rev-parse", "HEAD"], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
-    const out = (await new Response(p.stdout).text()).trim();
+    const [out, code] = await Promise.all([new Response(p.stdout).text(), bounded(p, timeoutMs("git"))]);
 
-    return (await p.exited) === 0 && out ? out : undefined;
+    return code === 0 && out.trim() ? out.trim() : undefined;
   } catch {
     return undefined;
   }

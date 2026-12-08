@@ -28,8 +28,11 @@ export function spawnCwd(cwd?: string): string {
   return homedir();
 }
 
-export function run(cmd: string[], opts: { cwd?: string } = {}): RunResult {
-  const p = Bun.spawnSync({ cmd, cwd: spawnCwd(opts.cwd), stdout: "pipe", stderr: "pipe" });
+/** The longest `run` lets a command go before it kills it: a hung `git` or `gh` must not stall its caller for good. */
+export const RUN_TIMEOUT_MS = 300_000;
+
+export function run(cmd: string[], opts: { cwd?: string; timeoutMs?: number } = {}): RunResult {
+  const p = Bun.spawnSync({ cmd, cwd: spawnCwd(opts.cwd), stdout: "pipe", stderr: "pipe", timeout: opts.timeoutMs ?? RUN_TIMEOUT_MS, killSignal: "SIGKILL" });
 
   return {
     ok: p.exitCode === 0,

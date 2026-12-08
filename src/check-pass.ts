@@ -79,10 +79,13 @@ export function inputsStamp(globs: readonly string[], deps: InputsDeps, salt = "
 /** The largest `git ls-files` listing read; a bigger one gives no stamp, so no reuse. */
 const LS_FILES_MAX_BYTES = 256 * 1024 * 1024;
 
+/** The longest a local `git` query here may take before it is killed. */
+const GIT_QUERY_TIMEOUT_MS = 30_000;
+
 /** `inputsStamp` over a real worktree. A failed `git ls-files` gives undefined (no reuse). */
 export function worktreeInputsStamp(dir: string, globs: readonly string[]): string | undefined {
   try {
-    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: dir, encoding: "utf8", maxBuffer: LS_FILES_MAX_BYTES });
+    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: dir, encoding: "utf8", maxBuffer: LS_FILES_MAX_BYTES, timeout: GIT_QUERY_TIMEOUT_MS });
 
     return inputsStamp(
       globs,
@@ -154,7 +157,7 @@ export function refStamp(tree: string, command: string, resolve: (ref: string) =
 /** The commit `ref` names in `dir`; undefined when it does not resolve. */
 export function resolveRef(dir: string, ref: string): string | undefined {
   try {
-    return execFileSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || undefined;
+    return execFileSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: GIT_QUERY_TIMEOUT_MS }).trim() || undefined;
   } catch {
     return undefined;
   }

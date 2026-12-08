@@ -1,3 +1,5 @@
+import { bounded } from "./bounded";
+import { timeoutMs } from "./timeouts";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ancestry, byPidOf, orphanProcs, workspacePids } from "./proc-tree";
@@ -291,7 +293,7 @@ export function reapCommand(args: readonly string[]): number {
 export async function startReapPass(): Promise<number> {
   const proc = Bun.spawn({ cmd: [...selfCommand(), "reap"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
 
-  return proc.exited;
+  return bounded(proc, timeoutMs("pass"));
 }
 
 /** Kill the processes of gone workspaces before `overbridge up` starts or attaches. */

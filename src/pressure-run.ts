@@ -252,7 +252,7 @@ export const defaultPressureDeps = (sample: () => UsageSnapshot | undefined): Pr
   alive: pidAlive,
   sleep: (ms) => Bun.sleep(ms),
   renice: (nice, pids) => {
-    Bun.spawnSync({ cmd: ["renice", String(nice), "-p", ...pids.flatMap(threadIds).map(String)], stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+    Bun.spawnSync({ cmd: ["renice", String(nice), "-p", ...pids.flatMap(threadIds).map(String)], stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: 5_000 });
   },
   watchdog: (pids, seconds) => {
     Bun.spawn({ cmd: ["sh", "-c", 'sleep "$1"; shift; kill -CONT "$@" 2>/dev/null', "sh", String(seconds), ...pids.map(String)], stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();

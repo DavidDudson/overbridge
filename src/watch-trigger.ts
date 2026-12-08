@@ -1,3 +1,5 @@
+import { bounded } from "./bounded";
+import { timeoutMs } from "./timeouts";
 import { selfCommand } from "./paths";
 import { readState, withState } from "./state";
 import { spawnCwd } from "./util";
@@ -32,7 +34,9 @@ export function claimWatch(now: number = Date.now(), intervalMs: number = WATCH_
  * types into panes, which needs the multiplexer session the sidebar runs in.
  */
 export function startWatch(): void {
-  Bun.spawn({ cmd: [...selfCommand(), "watch", "tick"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
+  const proc = Bun.spawn({ cmd: [...selfCommand(), "watch", "tick"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
+  void bounded(proc, timeoutMs("pass"));
+  proc.unref();
 }
 
 /** The sidebar's watch turn: claim the tick when it is due and start it. `watchAt` is the poll's own read of state, so a pane that is not due reads nothing more. */

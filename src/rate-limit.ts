@@ -1,3 +1,5 @@
+import { watchdog } from "./bounded";
+import { timeoutMs } from "./timeouts";
 import { errorText } from "./server-cache";
 
 /**
@@ -158,10 +160,16 @@ export type GhOutput = (args: string[]) => Promise<string>;
 
 const ghOutput: GhOutput = async (args) => {
   const p = Bun.spawn(["gh", ...args], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
-  const out = (await new Response(p.stdout).text()).trim();
-  await p.exited;
+  const dog = watchdog(p, timeoutMs("gh"));
 
-  return out;
+  try {
+    const out = (await new Response(p.stdout).text()).trim();
+    await p.exited;
+
+    return dog.fired() ? "" : out;
+  } finally {
+    dog.cancel();
+  }
 };
 
 const RATE_LIMIT_QUERY = "query{rateLimit{remaining resetAt}}";

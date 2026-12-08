@@ -1,3 +1,5 @@
+import { bounded } from "./bounded";
+import { timeoutMs } from "./timeouts";
 import { readPrList } from "./prlist-data";
 import { readWorklist } from "./worklist-data";
 import { scanMentions } from "./mention-scan";
@@ -115,7 +117,7 @@ export function mentionScanError(): string {
 }
 
 const spawnDetached = (cmd: string[]) => {
-  Bun.spawn({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+  void bounded(Bun.spawn({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore" }), timeoutMs("pass"));
 };
 
 /** When a pane last claimed a scan (ms); 0 when none has. */

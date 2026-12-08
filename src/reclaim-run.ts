@@ -1,3 +1,5 @@
+import { bounded } from "./bounded";
+import { timeoutMs } from "./timeouts";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { availableParallelism, totalmem } from "node:os";
 import { dirname, join } from "node:path";
@@ -212,5 +214,5 @@ export async function reclaimCommand(args: readonly string[]): Promise<number> {
 export async function startReclaimPass(): Promise<number> {
   const proc = Bun.spawn({ cmd: [...selfCommand(), "reclaim", "apply"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
 
-  return proc.exited;
+  return bounded(proc, timeoutMs("pass"));
 }
