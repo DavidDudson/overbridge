@@ -174,6 +174,31 @@ describe("bucketSeries", () => {
   });
 });
 
+describe("bucketSeries edge", () => {
+  test("a sample at the window's end lands in the last bucket", () => {
+    expect(bucketSeries([{ at: 100, v: 7 }], (r) => r.v, 0, 100, 4)).toEqual([undefined, undefined, undefined, 7]);
+  });
+
+  test("an empty window has no values and no NaN slot", () => {
+    expect(bucketSeries([{ at: 5, v: 7 }], (r) => r.v, 5, 5, 3)).toEqual([undefined, undefined, undefined]);
+  });
+});
+
+describe("pressured thresholds", () => {
+  const base = { kind: "machine-sample" as const, at: 0, memUsedPercent: 10, memAvailKb: 1, memTotalKb: 2, swapUsedPercent: 0 };
+
+  test.each([
+    ["psiMemory", 10],
+    ["psiCpu", 50],
+    ["psiIo", 50],
+  ] as const)("%s at its limit is pressure, below it is not", (key, limit) => {
+    const calm = { ...base, psiMemory: 0, psiCpu: 0, psiIo: 0 };
+
+    expect(pressured({ ...calm, [key]: limit })).toBe(true);
+    expect(pressured({ ...calm, [key]: limit - 1 })).toBe(false);
+  });
+});
+
 describe("recordUsage", () => {
   const dir = mkdtempSync(join(tmpdir(), "usage-record-"));
 

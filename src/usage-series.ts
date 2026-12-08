@@ -96,6 +96,7 @@ export interface Stat {
   max: number;
 }
 
+/** A measure and the time it held, ms. */
 interface Weighted {
   v: number;
   w: number;
@@ -206,12 +207,12 @@ export function foldMachine(records: readonly MachineSampleRecord[], from: numbe
   if (!last) return undefined;
 
   const mem = weigh(rows, (r) => r.memUsedPercent, to, maxGapMs);
-  const weights = weigh(rows, (r) => (pressured(r) ? 1 : 0), to, maxGapMs);
+  const pressurePoints = weigh(rows, (r) => (pressured(r) ? 1 : 0), to, maxGapMs);
 
   return {
     samples: rows.length,
     coveredMs: mem.reduce((t, p) => t + p.w, 0),
-    pressureMs: weights.reduce((t, p) => t + p.v * p.w, 0),
+    pressureMs: pressurePoints.reduce((t, p) => t + p.v * p.w, 0),
     cpu: statOf(weigh(rows, (r) => r.cpu, to, maxGapMs)),
     load1: statOf(weigh(rows, (r) => r.load1, to, maxGapMs)),
     memUsedPercent: statOf(mem)!,
@@ -221,9 +222,12 @@ export function foldMachine(records: readonly MachineSampleRecord[], from: numbe
   };
 }
 
-/** The window cut into `buckets` equal parts, each the time-weighted mean of the measure there (undefined where no sample lies): the series a sparkline draws. */
+/** The window cut into `buckets` equal parts, each the mean of the samples in it (undefined where no sample lies): the series a sparkline draws. */
 export function bucketSeries<T extends { at: number }>(rows: readonly T[], value: (r: T) => number | undefined, from: number, to: number, buckets: number): (number | undefined)[] {
   const size = (to - from) / buckets;
+
+  if (!(size > 0)) return Array.from({ length: buckets }, () => undefined);
+
   const sums = Array.from({ length: buckets }, () => ({ t: 0, n: 0 }));
 
   for (const r of rows) {

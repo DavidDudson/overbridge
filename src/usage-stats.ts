@@ -18,8 +18,8 @@ import {
  * machine's summary with a bucketed series for a sparkline. Pure over the records; `readSeries` is the one read.
  */
 
-/** Each series file is cut to its newest half past this size: about a month of one workspace's minutes. */
-export const USAGE_MAX_BYTES = 3 * 1024 * 1024;
+/** Each series file is cut to its newest half past this size. The machine file is the largest, about 330 KB a day at one sample a minute, so this keeps 24 to 48 days of it. */
+export const USAGE_MAX_BYTES = 16 * 1024 * 1024;
 
 export const usageHistoryDir = () => join(metaDir(), "usage-history");
 

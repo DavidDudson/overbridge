@@ -58,7 +58,7 @@ export function renderUsage(list: readonly UsageRow[], selected: number, offset:
     rows.push(boxRow(offset + i === selected ? inverse(text) : text));
   }
 
-  for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit("no samples yet: the server records one per minute (perf.usage-interval-seconds)", inner)) : fit("", inner)));
+  for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit("no samples yet: the server records every perf.usage-interval-seconds", inner)) : fit("", inner)));
   const r = list[selected];
 
   rows.push(boxRow(fit(r ? `memory  p95 ${formatKb(r.memKb.p95)}, max ${formatKb(r.memKb.max)}; CPU p95 ${formatCpu(r.cpu.p95)}, max ${formatCpu(r.cpu.max)}; up to ${r.procsMax} processes` : "", inner)));
@@ -72,10 +72,20 @@ export function renderUsage(list: readonly UsageRow[], selected: number, offset:
 
 const BLOCKS = "▁▂▃▄▅▆▇█";
 
-/** A cell per value, scaled 0..`max`; a space where there was no sample. Shows the newest `cells` values. */
+/** `values` as at most `cells` values: each the mean of its group's samples, null when the group has none. */
+function downsample(values: readonly (number | null)[], cells: number): (number | null)[] {
+  if (values.length <= cells) return [...values];
+
+  return Array.from({ length: cells }, (_, i) => {
+    const group = values.slice(Math.floor((i * values.length) / cells), Math.floor(((i + 1) * values.length) / cells)).filter((v): v is number => v !== null);
+
+    return group.length ? group.reduce((t, v) => t + v, 0) / group.length : null;
+  });
+}
+
+/** A cell per value, scaled 0..`max`; a space where there was no sample. More values than `cells` are averaged in groups, so the row spans the whole window. */
 export function sparkline(values: readonly (number | null)[], max: number, cells: number): string {
-  return values
-    .slice(-cells)
+  return downsample(values, cells)
     .map((v) => (v === null ? " " : BLOCKS[Math.min(BLOCKS.length - 1, Math.max(0, Math.round((v / (max || 1)) * (BLOCKS.length - 1))))]!))
     .join("");
 }
@@ -86,7 +96,7 @@ const load = (n: number) => n.toFixed(1);
 const scaleOf = (values: readonly (number | null)[]) => Math.max(1, ...values.map((v) => v ?? 0));
 
 /** What the machine views say with no sample. */
-export const NO_MACHINE_SAMPLES = "no machine samples yet: the server records one per minute (perf.usage-interval-seconds)";
+export const NO_MACHINE_SAMPLES = "no machine samples yet: the server records every perf.usage-interval-seconds";
 
 /** The machine summary as plain lines: one per measure with its numbers and a sparkline `cells` wide, then the time under pressure and coverage. */
 export function machineLines(view: MachineView, cells: number, now = Date.now()): string[] {

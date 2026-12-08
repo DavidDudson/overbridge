@@ -1,10 +1,11 @@
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { join } from "node:path";
 import type { HistoryStore } from "./history";
 import { type MachineRaw, readMachine, sampleOf } from "./machine-load";
 import { metaDir } from "./paths";
 import { rootPerf } from "./perf-deps";
+import { writeJsonAtomic } from "./progress-facts";
 import type { UsageSnapshot } from "./proc-usage";
 import { USAGE_PASS_MS } from "./usage-file";
 import { usageStore } from "./usage-stats";
@@ -47,12 +48,6 @@ function readRecordState(file: string): RecordState | undefined {
   }
 }
 
-function writeRecordState(file: string, state: RecordState) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(state) + "\n", { mode: 0o600 });
-  renameSync(tmp, file);
-}
-
 /** Everything a record needs from outside, injectable for tests. */
 export interface RecordDeps {
   store: HistoryStore;
@@ -77,12 +72,12 @@ export function recordUsage(snapshot: UsageSnapshot, deps: RecordDeps = defaultR
   if (!recordDue(last?.at, snapshot.at, deps.intervalMs, USAGE_PASS_MS)) return false;
 
   const raw = deps.readMachine(snapshot.at);
+  // state first: a failing append then loses a sample instead of repeating it every pass
+  writeJsonAtomic<RecordState>(deps.stateFile, { at: snapshot.at, raw });
   const sample = sampleOf(raw, baselineFor(last?.raw, snapshot.at, deps.intervalMs));
   deps.store.append(MACHINE_KEY, machineRecord(sample, deps.load1()));
 
   for (const [ws, rec] of workspaceRecords(snapshot)) deps.store.append(ws, rec);
-
-  writeRecordState(deps.stateFile, { at: snapshot.at, raw });
 
   return true;
 }

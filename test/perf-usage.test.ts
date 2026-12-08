@@ -113,9 +113,11 @@ describe("machine view", () => {
     expect(renderMachine(undefined, 20, 100, "1d").map(strip).join("\n")).toContain("no machine samples yet");
   });
 
-  test("sparkline scales, blanks a gap and keeps the newest cells", () => {
+  test("sparkline scales, blanks a gap and averages down to the cells it has", () => {
     expect(sparkline([0, 50, 100, null], 100, 10)).toBe("▁▅█ ");
-    expect(sparkline([0, 100, 0, 100], 100, 2)).toBe("▁█");
+    expect(sparkline([0, 100, 0, 100], 100, 2)).toBe("▅▅");
+    expect(sparkline([0, 0, 100, 100], 100, 2)).toBe("▁█");
+    expect(sparkline([null, null, 100, 100], 100, 2)).toBe(" █");
   });
 });
 
