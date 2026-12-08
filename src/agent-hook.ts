@@ -17,6 +17,7 @@ import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
 import { call, notifyRefresh } from "./server-net";
 import { recordOrigin } from "./request-origin";
 import { recordWatchTurn } from "./watch-turn";
+import { isNotFoundError, missingRead, scopeFor } from "./missing-path";
 import { hookAdvice } from "./read-nudge";
 import { hookChainAdvice } from "./repl-chain-nudge";
 import { shellView } from "./shell-view";
@@ -70,9 +71,9 @@ type HookInput = HookPayload & {
   tool_response?: { stdout?: string } & JsonObject;
 };
 
-/** Context a `PostToolUse` hook adds after the call: advice, never a block. */
+/** Context a `PostToolUse` or `PostToolUseFailure` hook adds after the call: advice, never a block. */
 export interface HookContext {
-  hookSpecificOutput: { hookEventName: "PostToolUse"; additionalContext: string };
+  hookSpecificOutput: { hookEventName: "PostToolUse" | "PostToolUseFailure"; additionalContext: string };
 }
 
 /**
@@ -315,7 +316,7 @@ export function recordHistory(ws: string, input: HookPayload, store: HistoryStor
     const record = claudeRecord(input, now);
 
     if (record) {
-      enrichCall(record, input);
+      enrichCall(record, input, () => scopeFor(ws, input.cwd));
       store.append(ws, record);
     }
   } catch {
@@ -410,6 +411,17 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       const denial = failureDenial(input);
 
       if (denial) recordDenial(ws, denial);
+    }
+
+    try {
+      // a Read of a file that is not there: say where it probably is. Claude only: agy has no such channel. `OVERBRIDGE_NO_MISSING_HINT` turns it off
+      if (event === "PostToolUseFailure" && source === AgentKind.Claude && workspace && !process.env.OVERBRIDGE_NO_MISSING_HINT && isNotFoundError(input.error)) {
+        const missing = missingRead(input.tool_name, input.tool_input, () => scopeFor(ws, input.cwd));
+
+        if (missing) advice = { hookSpecificOutput: { hookEventName: "PostToolUseFailure", additionalContext: missing.hint } };
+      }
+    } catch {
+      // best effort: no hint
     }
 
     try {
