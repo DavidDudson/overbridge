@@ -727,10 +727,20 @@ describe("check queue", () => {
     expect(check(["app", "--changed", "--graph-build", "build"]).code).not.toBe(0);
   }, CHECK_TEST_MS);
 
-  test("a check that reads another ref is not skipped on an unchanged tree", () => {
+  test("a check that names a ref is skipped while the tree and the ref's commit are unchanged", () => {
     config();
     const log = join(tmp, "tree-ref.log");
     const ref = [...script("tree-ref", `echo ran >> ${log}`), "origin/main"];
+
+    expect(check(["app", ...ref]).code).toBe(0);
+    expect(check(["app", ...ref]).code).toBe(0);
+    expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(1);
+  }, CHECK_TEST_MS);
+
+  test("reuse-ref-checks: false runs a check that names a ref every time", () => {
+    config("  reuse-ref-checks: false\n");
+    const log = join(tmp, "tree-ref-off.log");
+    const ref = [...script("tree-ref-off", `echo ran >> ${log}`), "origin/main"];
 
     expect(check(["app", ...ref]).code).toBe(0);
     expect(check(["app", ...ref]).code).toBe(0);

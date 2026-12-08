@@ -20,7 +20,7 @@ import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
-import { passedOn, readPasses, recordPass, shouldRecord, worktreeInputsStamp } from "./check-pass";
+import { passedOn, readPasses, recordPass, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
 import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
@@ -951,10 +951,22 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   const worktree = worktreePath(ws, repo);
   const inputs = Object.hasOwn(config.checkInputs, command) ? config.checkInputs[command] : undefined;
   // a command with `check-inputs` is stamped by those files alone; any other by the whole tree
-  const currentStamp = () => (inputs ? worktreeInputsStamp(worktree, inputs) : worktreeTree(worktree));
-  const stamp = force || READS_A_REF.test(command) ? undefined : currentStamp();
+  // a command naming a ref is stamped by the tree and what each ref resolves to now, so a hook rerunning it after a pass is skipped
+  const readsRef = READS_A_REF.test(command);
 
-  if (inputs && !force && stamp === undefined && !READS_A_REF.test(command)) {
+  const refReuse = readsRef && !inputs && config.checkQueue.reuseRefChecks;
+
+  const currentStamp = () => {
+    if (inputs) return worktreeInputsStamp(worktree, inputs);
+
+    const tree = worktreeTree(worktree);
+
+    return refReuse && tree !== undefined ? refStamp(tree, command, true, (ref) => resolveRef(worktree, ref)) : tree;
+  };
+
+  const stamp = force || (readsRef && !refReuse) ? undefined : currentStamp();
+
+  if (inputs && !force && stamp === undefined && !readsRef) {
     log(`overbridge check: check-inputs for this command matched no readable file (or git ls-files failed), so it runs without reuse: ${command}`);
   }
 

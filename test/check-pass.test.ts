@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KEPT_PASSES, inputsStamp, passedOn, passesFile, readPasses, recordPass, shouldRecord, withPass } from "../src/check-pass";
+import { KEPT_PASSES, inputsStamp, passedOn, passesFile, readPasses, recordPass, refStamp, refsIn, shouldRecord, withPass } from "../src/check-pass";
 
 describe("check inputs", () => {
   const files = (m: Record<string, string>) => ({ list: () => Object.keys(m), read: (p: string) => (p in m ? Buffer.from(m[p] ?? "") : undefined) });
@@ -106,5 +106,41 @@ describe("check passes", () => {
     expect(shouldRecord(0, "t1", "t2")).toBe(false);
     expect(shouldRecord(0, "t1", undefined)).toBe(false);
     expect(shouldRecord(0, undefined, undefined)).toBe(false);
+  });
+});
+
+describe("ref stamps", () => {
+  const at = (m: Record<string, string>) => (ref: string) => m[ref];
+
+  test("refsIn finds origin words and the value of --changed, --base and --since", () => {
+    expect(refsIn("vitest run --changed origin/main")).toEqual(["origin/main"]);
+    expect(refsIn("nx affected -t lint --base=origin/main")).toEqual(["origin/main"]);
+    expect(refsIn("nx affected -t lint --base main")).toEqual(["main"]);
+    expect(refsIn("vitest run --changed")).toEqual([]);
+    expect(refsIn("vitest run --changed --reporter dot")).toEqual([]);
+    expect(refsIn("just lint")).toEqual([]);
+  });
+
+  test("same tree and same ref commit give the same stamp; a moved ref or tree does not", () => {
+    const cmd = "vitest run --changed origin/main";
+    const a = refStamp("t1", cmd, true, at({ "origin/main": "c1" }));
+    expect(a).toBeDefined();
+    expect(refStamp("t1", cmd, true, at({ "origin/main": "c1" }))).toBe(a);
+    expect(refStamp("t1", cmd, true, at({ "origin/main": "c2" }))).not.toBe(a);
+    expect(refStamp("t2", cmd, true, at({ "origin/main": "c1" }))).not.toBe(a);
+  });
+
+  test("a ref that does not resolve, or a ref flag with no ref, gives no reuse", () => {
+    expect(refStamp("t1", "vitest run --changed origin/gone", true, at({}))).toBeUndefined();
+    expect(refStamp("t1", "vitest run --changed", true, at({}))).toBeUndefined();
+  });
+
+  test("a hit needs the pass recorded under the same ref stamp", () => {
+    const cmd = "nx affected -t lint --base=origin/main";
+    const s1 = refStamp("t1", cmd, true, at({ "origin/main": "c1" })) ?? "";
+    const s2 = refStamp("t1", cmd, true, at({ "origin/main": "c2" })) ?? "";
+    const store = withPass({}, "app", cmd, s1, 1);
+    expect(passedOn(store, "app", cmd, s1)).toBe(true);
+    expect(passedOn(store, "app", cmd, s2)).toBe(false);
   });
 });
