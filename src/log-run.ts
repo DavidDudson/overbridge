@@ -72,11 +72,25 @@ const buildId = (): string => {
 
 const PRUNE_EVERY_MS = 10 * 60 * 1000;
 
+/** One logger per file component: `server.reclaim` writes through the `server` logger, since both name the same file. */
 const loggers = new Map<string, { logger: Logger; build: string }>();
+
+/** What `src/engine-error.ts` registers when it loads, so the exit and crash handlers need no async import. */
+export interface ErrorSink {
+  report: (component: string, err: unknown, ctx: { what: string; fatal?: boolean }) => void;
+  flush: () => void;
+}
+
+let errorSink: ErrorSink | undefined;
+
+export const registerErrorSink = (sink: ErrorSink): void => {
+  errorSink = sink;
+};
 
 /** The logger of `component` in this process, made on first use. */
 export function engineLog(component: string): { logger: Logger; build: string } {
-  const have = loggers.get(component);
+  const base = component.split(".")[0] ?? component;
+  const have = loggers.get(base);
 
   if (have) return have;
   const build = buildId();
@@ -86,7 +100,7 @@ export function engineLog(component: string): { logger: Logger; build: string } 
     later: (fn, ms) => void setTimeout(fn, ms).unref(),
     dir: logsDir(),
     config: logConfig,
-    component: component.split(".")[0] ?? component,
+    component: base,
     ...(envVar("NAME") ? { ws: envVar("NAME") } : {}),
     pid: process.pid,
     session: logSession(),
@@ -94,7 +108,7 @@ export function engineLog(component: string): { logger: Logger; build: string } 
   });
   const made = { logger, build };
 
-  loggers.set(component, made);
+  loggers.set(base, made);
 
   return made;
 }
@@ -102,6 +116,44 @@ export function engineLog(component: string): { logger: Logger; build: string } 
 /** Writes every buffered line now. */
 export function flushLogs(): void {
   for (const { logger } of loggers.values()) logger.flush();
+}
+
+const CRASH_GRACE_MS = 2000;
+
+/**
+ * An uncaught exception or rejected promise: report it, then exit 1 as the runtime would without a handler, and print the trace to stderr
+ * as it would. The process never survives a crash, even when reporting fails (an upgrade can delete the module under a running server).
+ */
+function crash(component: string, err: unknown, what: string): void {
+  const die = () => {
+    flushLogs();
+    process.exit(1);
+  };
+
+  process.stderr.write(`${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
+  setTimeout(die, CRASH_GRACE_MS).unref();
+
+  try {
+    const sink = errorSink;
+
+    if (sink) {
+      sink.report(component, err, { what, fatal: true });
+      sink.flush();
+      die();
+
+      return;
+    }
+
+    void import("./engine-error")
+      .then((m) => {
+        m.reportError(component, err, { what, fatal: true });
+        m.flushErrors();
+      })
+      .catch(() => undefined)
+      .finally(die);
+  } catch {
+    die();
+  }
 }
 
 let started = false;
@@ -119,25 +171,17 @@ export function startLogging(component: string): Logger {
   try {
     void import("./project-config")
       .then(({ loadRootLayers }) => setLogConfig(loadRootLayers().logs))
-      .catch(() => undefined)
+      .catch((e) => logger.warn(`logs config not loaded, using defaults: ${e instanceof Error ? e.message : String(e)}`))
       .finally(() => logger.prune());
     setInterval(() => {
       for (const l of loggers.values()) l.logger.prune();
     }, PRUNE_EVERY_MS).unref();
     process.on("exit", () => {
-      void import("./engine-error").then((m) => m.flushErrors());
+      errorSink?.flush();
       flushLogs();
     });
-    process.on("uncaughtException", (e) => {
-      void import("./engine-error").then(({ reportError, flushErrors }) => {
-        reportError(component, e, { what: "uncaught exception", fatal: true });
-        flushErrors();
-        process.exit(1);
-      });
-    });
-    process.on("unhandledRejection", (e) => {
-      void import("./engine-error").then(({ reportError }) => reportError(component, e, { what: "unhandled rejection" }));
-    });
+    process.on("uncaughtException", (e) => crash(component, e, "uncaught exception"));
+    process.on("unhandledRejection", (e) => crash(component, e, "unhandled rejection"));
   } catch {
     // logging is optional
   }

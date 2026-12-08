@@ -427,6 +427,8 @@ export async function perfPane() {
   };
 
   /** Back to the top of a rebuilt list. */
+  let seenFor: unknown;
+
   const reset = () => {
     selected = offset = scroll = 0;
     list = rows();
@@ -490,7 +492,12 @@ export async function perfPane() {
     }
 
     if (list.kind === "errors") {
-      markErrorsSeen();
+      // once per row set, not per paint: a redraw would rewrite the seen file and wake every sidebar
+      if (seenFor !== list) {
+        markErrorsSeen();
+        seenFor = list;
+      }
+
       painter.paint(frame(renderErrors(list.rows, selected, offset, height, width, label, sorts.get("errors"), notice), height, width));
 
       return;

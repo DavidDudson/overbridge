@@ -91,22 +91,30 @@ describe("logger", () => {
 });
 
 describe("retention", () => {
-  const cfg: LogConfig = { level: "info", maxSize: MB, maxFiles: 2, maxTotal: 100, maxAge: 1000 };
-  const f = (path: string, component: string, bytes: number, mtimeMs: number): LogFile => ({ path, component, bytes, mtimeMs });
+  const HOUR = 3_600_000;
+  const NOW = 100 * HOUR;
+  const cfg: LogConfig = { level: "info", maxSize: MB, maxFiles: 2, maxTotal: 100, maxAge: 50 * HOUR };
+  // `age` is how long ago the file was last written
+  const f = (path: string, component: string, bytes: number, age: number): LogFile => ({ path, component, bytes, mtimeMs: NOW - age });
 
   test("expires by age", () => {
-    expect(planRetention([f("a", "x", 1, 0), f("b", "x", 1, 9500)], cfg, 10_000)).toEqual(["a"]);
+    expect(planRetention([f("a", "x", 1, 60 * HOUR), f("b", "x", 1, 2 * HOUR)], cfg, NOW)).toEqual(["a"]);
   });
 
   test("keeps maxFiles per component, newest first", () => {
-    const files = [f("a", "x", 1, 9000), f("b", "x", 1, 9100), f("c", "x", 1, 9200), f("d", "y", 1, 9000)];
-    expect(planRetention(files, cfg, 10_000)).toEqual(["a"]);
+    const files = [f("a", "x", 1, 4 * HOUR), f("b", "x", 1, 3 * HOUR), f("c", "x", 1, 2 * HOUR), f("d", "y", 1, 4 * HOUR)];
+    expect(planRetention(files, cfg, NOW)).toEqual(["a"]);
   });
 
   test("deletes the oldest until the total fits, never an open file", () => {
-    const files = [f("a", "x", 60, 9000), f("b", "y", 60, 9100), f("c", "z", 60, 9200)];
-    expect(planRetention(files, cfg, 10_000)).toEqual(["a", "b"]);
-    expect(planRetention(files, cfg, 10_000, new Set(["a"]))).toEqual(["b", "c"]);
+    const files = [f("a", "x", 60, 4 * HOUR), f("b", "y", 60, 3 * HOUR), f("c", "z", 60, 2 * HOUR)];
+    expect(planRetention(files, cfg, NOW)).toEqual(["a", "b"]);
+    expect(planRetention(files, cfg, NOW, new Set(["a"]))).toEqual(["b", "c"]);
+  });
+
+  test("a file written lately may be another live process's, so the caps leave it", () => {
+    const files = [f("a", "x", 60, 4 * HOUR), f("b", "x", 60, 60_000), f("c", "x", 60, 30_000), f("d", "x", 60, 10_000)];
+    expect(planRetention(files, cfg, NOW)).toEqual(["a"]);
   });
 });
 

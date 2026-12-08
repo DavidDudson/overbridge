@@ -1,6 +1,6 @@
 import { type EngineErrorRecord, fileStore, type HistoryStore } from "./history";
 import { describeError, fingerprint, type LogError, type LogOp, topFrame } from "./log";
-import { engineLog, flushLogs } from "./log-run";
+import { engineLog, flushLogs, registerErrorSink } from "./log-run";
 import { metaDir } from "./paths";
 import { join } from "node:path";
 
@@ -32,6 +32,8 @@ interface Held {
   /** Occurrences not yet written. */
   unwritten: number;
   lastWrite: number;
+  /** A trailing write is scheduled. */
+  timer?: boolean;
 }
 
 export interface ReporterDeps {
@@ -40,6 +42,8 @@ export interface ReporterDeps {
   /** Writes the log line. */
   log: (component: string, message: string, err: LogError, ctx: ErrorContext) => void;
   build: () => string;
+  /** Runs `fn` after `ms` without keeping the process alive; repeats still held when a burst stops are written then. */
+  later?: (fn: () => void, ms: number) => void;
 }
 
 export interface Reporter {
@@ -81,6 +85,13 @@ export function createReporter(deps: ReporterDeps): Reporter {
           if (at - prior.lastWrite >= ERROR_WINDOW_MS || ctx.fatal) {
             deps.log(component, `${message} (x${prior.unwritten} since the last line)`, described, ctx);
             write(prior, at);
+          } else if (deps.later && !prior.timer) {
+            prior.timer = true;
+            deps.later(() => {
+              prior.timer = false;
+
+              if (prior.unwritten > 0) write(prior, prior.record.at);
+            }, ERROR_WINDOW_MS);
           }
 
           return;
@@ -128,7 +139,8 @@ const sharedReporter = (): Reporter =>
     store: engineErrorStore(),
     now: Date.now,
     build: () => engineLog("engine").build,
-    log: (component, message, err, ctx) => engineLog(component).logger.error(message, { err: err.stack ? Object.assign(new Error(err.message), { stack: err.stack }) : err.message, ...(ctx.op ? { op: ctx.op } : {}), ...(ctx.ws ? { ws: ctx.ws } : {}) }),
+    later: (fn, ms) => void setTimeout(fn, ms).unref(),
+    log: (component, message, err, ctx) => engineLog(component).logger.error(component.includes(".") ? `[${component}] ${message}` : message, { err: err.stack ? Object.assign(new Error(err.message), { stack: err.stack }) : err.message, ...(ctx.op ? { op: ctx.op } : {}), ...(ctx.ws ? { ws: ctx.ws } : {}) }),
   }));
 
 /**
@@ -138,6 +150,8 @@ const sharedReporter = (): Reporter =>
 export function reportError(component: string, err: unknown, ctx?: ErrorContext): void {
   sharedReporter().report(component, err, ctx);
 }
+
+registerErrorSink({ report: reportError, flush: flushErrors });
 
 /** Writes held counts and buffered log lines. Called at exit. */
 export function flushErrors(): void {

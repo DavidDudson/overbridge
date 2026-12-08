@@ -171,12 +171,17 @@ export const logFileName = (component: string, session: string, seq: number): st
 /** The component of a file name made by `logFileName`. */
 export const componentOfFile = (name: string): string | undefined => /^(.+?)\.[^.]+\.\d+\.log$/.exec(name)?.[1];
 
+/** A log file written within this long is treated as open by a live process. */
+export const LIVE_MS = 10 * 60 * 1000;
+
 /**
  * The files to delete: older than `maxAge`, then past `maxFiles` per component (oldest first), then oldest first until the
  * total is within `maxTotal`. `keep` (a process's open files) is never chosen.
  */
-export function planRetention(files: readonly LogFile[], cfg: LogConfig, now: number, keep: ReadonlySet<string> = new Set()): string[] {
+export function planRetention(files: readonly LogFile[], cfg: LogConfig, now: number, own: ReadonlySet<string> = new Set()): string[] {
   const doomed = new Set<string>();
+  // a file written lately may belong to another live process (every sidebar and pane shares a component): only age removes a stale one
+  const keep = { has: (path: string) => own.has(path) || now - (files.find((f) => f.path === path)?.mtimeMs ?? 0) < LIVE_MS };
   const alive = () => files.filter((f) => !doomed.has(f.path));
 
   for (const f of files) if (!keep.has(f.path) && now - f.mtimeMs > cfg.maxAge) doomed.add(f.path);

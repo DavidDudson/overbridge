@@ -51,6 +51,19 @@ describe("reportError", () => {
     expect(s.records).toHaveLength(3);
   });
 
+  test("repeats held back when a burst stops are written by the trailing timer", () => {
+    const records: HistoryRecord[] = [];
+    const timers: (() => void)[] = [];
+    const store: HistoryStore = { append: (ws, r) => void (ws === ENGINE_KEY && records.push(r)), read: () => records, workspaces: () => [ENGINE_KEY] };
+    const r = createReporter({ store, now: () => 1_000_000, build: () => "v", log: () => {}, later: (fn) => void timers.push(fn) });
+
+    for (let i = 0; i < 5; i++) r.report("server", new Error("same"));
+    expect(records).toHaveLength(1);
+    expect(timers).toHaveLength(1);
+    timers[0]!();
+    expect(records.map((x) => (x as EngineErrorRecord).count)).toEqual([1, 4]);
+  });
+
   test("never throws", () => {
     const store: HistoryStore = { append: () => { throw new Error("disk"); }, read: () => [], workspaces: () => [] };
     const r = createReporter({ store, now: Date.now, build: () => "v", log: () => { throw new Error("log"); } });
