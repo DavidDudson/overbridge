@@ -6,6 +6,7 @@ import { type BadgeIcon, badgeFromIcons, type TabBadge } from "./tab-badge";
 import { Action, Keyset, legendOf } from "./keys";
 import { bold, boxBottom, type Color, boxRow, boxTop, cell, colorize, dim, fit, inverse, stripControl, textWidth } from "./term";
 import { ICON } from "./icons";
+import { type Column, ColumnKind, markCell, type SortState, sortTitle } from "./table-sort";
 
 /** One check as the check queue view lists it. */
 export interface CheckRow {
@@ -13,13 +14,30 @@ export interface CheckRow {
   /** Sort key under the current overrides. */
   key: number;
   running: boolean;
+  /** Where the check is in queue order: running first, then the waiting in the order they start. */
+  order: number;
 }
 
 /** Running checks first, then the waiting ones in the order they will start; `queue` is already in queue order. */
-export const checkRows = (queue: QueueView, overrides: QueueOverrides): CheckRow[] => [
-  ...queue.running.map((ticket) => ({ ticket, key: ticketKey(ticket, overrides), running: true })),
-  ...queue.waiting.map((ticket) => ({ ticket, key: ticketKey(ticket, overrides), running: false })),
+export const checkRows = (queue: QueueView, overrides: QueueOverrides): CheckRow[] =>
+  [...queue.running.map((ticket) => ({ ticket, key: ticketKey(ticket, overrides), running: true })), ...queue.waiting.map((ticket) => ({ ticket, key: ticketKey(ticket, overrides), running: false }))].map((r, order) => ({ ...r, order }));
+
+/** Milliseconds until a running check is done or a waiting one starts; undefined when it cannot be known. */
+const etaMs = (r: CheckRow, eta: Eta | undefined) => (r.running ? eta?.doneMs : eta?.startMs);
+
+/** The queue view's columns. `state` sorts by how long the check has been running or waiting; `est` and `eta` come from the estimates. */
+export const queueColumns = (estimates: QueueEstimates = NO_ESTIMATES): readonly Column<CheckRow>[] => [
+  { id: "queue", label: "#", kind: ColumnKind.Count, startsAsc: true, value: (r) => r.order },
+  { id: "workspace", label: "workspace", kind: ColumnKind.String, value: (r) => r.ticket.ws },
+  { id: "repo", label: "repo", kind: ColumnKind.String, value: (r) => r.ticket.repo },
+  { id: "state", label: "state", kind: ColumnKind.Duration, value: (r) => -(r.running ? (r.ticket.runningSinceMs ?? r.ticket.queuedAtMs) : r.ticket.queuedAtMs) },
+  { id: "est", label: "est", kind: ColumnKind.Duration, value: (r) => estimates.etas.get(ticketName(r.ticket))?.runMs },
+  { id: "eta", label: "eta", kind: ColumnKind.Duration, startsAsc: true, value: (r) => etaMs(r, estimates.etas.get(ticketName(r.ticket))) },
+  { id: "command", label: "command", kind: ColumnKind.String, value: (r) => r.ticket.command },
 ];
+
+/** True when `sort` leaves the queue in the order it will run, so a check can be moved. */
+export const isQueueOrder = (sort: SortState | undefined): boolean => !sort || (sort.column === "queue" && !sort.desc);
 
 /**
  * The overrides after moving `rows[selected]`: the waiting checks take the same keys in their new order, so a move
@@ -57,7 +75,7 @@ export type ChecksMode = (typeof ChecksMode)[keyof typeof ChecksMode];
 const EMPTY = "no checks queued; `overbridge check <repo> -- <cmd>` queues one";
 const LEGEND = `${legendOf(Keyset.checksQueue, { [Action.Down]: "select", [Action.Delete]: "kill" })}   K/J T/B reorder`;
 const RECENT_EMPTY = "no checks finished in this window";
-const RECENT_LEGEND = legendOf(Keyset.checksRecent, { [Action.Down]: "select" });
+const RECENT_LEGEND = `${legendOf(Keyset.checksRecent, { [Action.Down]: "select" })}   t threshold   w window`;
 
 /** Rows the frame takes beyond the list: top border, header, footer, bottom border. */
 export const CHECKS_CHROME = 4;
@@ -70,12 +88,20 @@ const STATE_COLUMNS = 9;
 export { formatDuration };
 
 export interface ChecksView {
+  /** The window's label for the title, "24h" when absent. */
+  windowLabel?: string;
+  /** The active filter's words ("slow > 1m"); empty or absent for none. */
+  filterNote?: string;
+  /** Runs read before the filter, to show "shown of total". */
+  total?: number;
   selected: number;
   offset: number;
   height: number;
   width: number;
   message: string;
   now: number;
+  /** The sort in force, for the header marker; none shows the default order. */
+  sort?: SortState;
 }
 
 /** The queue view's estimates: each ticket's ETA by `ticketName`, and when the queue should be empty. */
@@ -130,10 +156,11 @@ const rowText = (r: CheckRow, now: number, estimates: QueueEstimates) => {
 const queueDoneText = ({ clearMs }: QueueEstimates) => (clearMs !== undefined && clearMs > 0 ? ` · clear ~${formatDuration(clearMs)}` : "");
 
 /** The check queue view as screen rows. Pure, so it is snapshot-tested. */
-export function renderChecks(rows: readonly CheckRow[], { selected, offset, height, width, message, now }: ChecksView, estimates: QueueEstimates = NO_ESTIMATES): string[] {
+export function renderChecks(rows: readonly CheckRow[], { selected, offset, height, width, message, now, sort }: ChecksView, estimates: QueueEstimates = NO_ESTIMATES): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - CHECKS_CHROME);
-  const head = `${cell("", ICON_COLUMNS)} ${cell("workspace", WS_COLUMNS)} ${cell("repo", REPO_COLUMNS)} ${cell("state", STATE_COLUMNS)} ${cell("est", EST_COLUMNS)} ${cell("eta", ETA_COLUMNS)} command`;
+  const m = (label: string, width: number, id: string) => markCell(cell(label, width), label, sort, id);
+  const head = `${m("#", ICON_COLUMNS, "queue")} ${m("workspace", WS_COLUMNS, "workspace")} ${m("repo", REPO_COLUMNS, "repo")} ${m("state", STATE_COLUMNS, "state")} ${m("est", EST_COLUMNS, "est")} ${m("eta", ETA_COLUMNS, "eta")} ${markCell("command", "command", sort, "command", true)}`;
   const visible = rows.slice(offset, offset + body);
 
   const lines = visible.map((r, i) => {
@@ -146,7 +173,7 @@ export function renderChecks(rows: readonly CheckRow[], { selected, offset, heig
   const footer = message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(LEGEND, inner));
   const running = rows.filter((r) => r.running).length;
 
-  return [boxTop("Check queue", width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, `${running} running · ${rows.length - running} waiting${queueDoneText(estimates)}`, "blue")];
+  return [boxTop(`Check queue${sort ? ` · ${sortTitle(sort, queueColumns())}` : ""}`, width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, `${running} running · ${rows.length - running} waiting${queueDoneText(estimates)}`, "blue")];
 }
 
 /** Identifies a finished run across re-reads, so the cursor can stay on it. */
@@ -200,6 +227,17 @@ const AGO_COLUMNS = 10;
 const RESULT_COLUMNS = 11;
 const TIME_COLUMNS = 7;
 
+/** The check runs view's columns. `ended` sorts by time, so its first press lists the newest first. */
+export const RECENT_COLUMNS: readonly Column<RecentCheck>[] = [
+  { id: "ended", label: "ended", kind: ColumnKind.Duration, startsAsc: true, value: (r) => -r.record.at },
+  { id: "workspace", label: "workspace", kind: ColumnKind.String, value: (r) => r.ws },
+  { id: "repo", label: "repo", kind: ColumnKind.String, value: (r) => r.record.repo },
+  { id: "result", label: "result", kind: ColumnKind.String, value: (r) => outcomeText(r.record) },
+  { id: "wait", label: "wait", kind: ColumnKind.Duration, value: (r) => r.record.queuedMs },
+  { id: "run", label: "run", kind: ColumnKind.Duration, value: (r) => r.record.runMs },
+  { id: "command", label: "command", kind: ColumnKind.String, value: (r) => r.record.full ?? r.record.command },
+];
+
 const recentText = ({ ws, record }: RecentCheck, now: number) =>
   [
     cell(`${formatDuration(now - record.at)} ago`, AGO_COLUMNS),
@@ -221,10 +259,11 @@ export function recentTotals(rows: readonly RecentCheck[]): string {
 }
 
 /** The check runs view as screen rows: finished runs, newest first. Pure, so it is snapshot-tested. */
-export function renderRecent(rows: readonly RecentCheck[], { selected, offset, height, width, message, now }: ChecksView): string[] {
+export function renderRecent(rows: readonly RecentCheck[], { selected, offset, height, width, message, now, windowLabel = "24h", filterNote = "", total = rows.length, sort }: ChecksView): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - CHECKS_CHROME);
-  const head = [cell("ended", AGO_COLUMNS), cell("workspace", WS_COLUMNS), cell("repo", REPO_COLUMNS), cell("result", RESULT_COLUMNS), cell("wait", TIME_COLUMNS), cell("run", TIME_COLUMNS), "command"].join(" ");
+  const m = (label: string, width: number, id: string) => markCell(cell(label, width), label, sort, id);
+  const head = [m("ended", AGO_COLUMNS, "ended"), m("workspace", WS_COLUMNS, "workspace"), m("repo", REPO_COLUMNS, "repo"), m("result", RESULT_COLUMNS, "result"), m("wait", TIME_COLUMNS, "wait"), m("run", TIME_COLUMNS, "run"), markCell("command", "command", sort, "command", true)].join(" ");
   const visible = rows.slice(offset, offset + body);
 
   const lines = visible.map((r, i) => {
@@ -233,10 +272,10 @@ export function renderRecent(rows: readonly RecentCheck[], { selected, offset, h
     return boxRow(offset + i === selected ? inverse(text) : colorize(text, OUTCOME_COLOR[outcomeOf(r.record)]));
   });
 
-  const padding = Array.from({ length: body - visible.length }, (_, i) => boxRow(rows.length === 0 && i === 0 ? dim(fit(RECENT_EMPTY, inner)) : fit("", inner)));
+  const padding = Array.from({ length: body - visible.length }, (_, i) => boxRow(rows.length === 0 && i === 0 ? dim(fit(filterNote ? `no check runs match ${filterNote}` : RECENT_EMPTY, inner)) : fit("", inner)));
   const footer = message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(RECENT_LEGEND, inner));
 
-  return [boxTop("Recent checks (24h)", width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, recentTotals(rows), "blue")];
+  return [boxTop(`Recent checks (${windowLabel})${filterNote ? ` · ${filterNote} · ${rows.length} of ${total}` : ""}${sort ? ` · ${sortTitle(sort, RECENT_COLUMNS)}` : ""}`, width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, recentTotals(rows), "blue")];
 }
 
 export const CHECK_RUNNING_ICON: BadgeIcon = { icon: ICON.Sync, color: "yellow", rank: 0 };

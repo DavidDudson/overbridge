@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { cpuBar, procRows, ProcSort, renderProcs } from "../src/perf-procs";
+import { cpuBar, PROC_DEFAULT, procRows, renderProcs } from "../src/perf-procs";
 import { GroupKind, type UsageGroup, type UsageSnapshot } from "../src/proc-usage";
+import type { SortState } from "../src/table-sort";
+
+const MEM: SortState = { column: "mem", desc: true };
 
 const group = (o: Partial<UsageGroup> & { name: string }): UsageGroup => ({
   kind: GroupKind.Workspace,
@@ -24,20 +27,20 @@ const snapshot: UsageSnapshot = {
 
 describe("procRows", () => {
   test("one row per group, strays first, then by the sort", () => {
-    const names = (sort: ProcSort) => procRows(snapshot, { tree: false, expanded: new Set(), sort }).map((r) => r.group);
-    expect(names(ProcSort.Cpu)).toEqual(["stray tmux w (5)", "busy", "big"]);
-    expect(names(ProcSort.Mem)).toEqual(["stray tmux w (5)", "big", "busy"]);
+    const names = (sort: SortState) => procRows(snapshot, { tree: false, expanded: new Set(), sort }).map((r) => r.group);
+    expect(names(PROC_DEFAULT)).toEqual(["stray tmux w (5)", "busy", "big"]);
+    expect(names(MEM)).toEqual(["stray tmux w (5)", "big", "busy"]);
   });
 
   test("an expanded group shows its process tree and running subagents", () => {
-    const rows = procRows(snapshot, { tree: false, expanded: new Set(["big"]), sort: ProcSort.Cpu });
+    const rows = procRows(snapshot, { tree: false, expanded: new Set(["big"]), sort: PROC_DEFAULT });
     const big = rows.filter((r) => r.group === "big");
     expect(big.map((r) => r.key)).toEqual(["big", "big:10", "big:sub:s1"]);
     expect(big[2]?.text).toContain("persona-x");
   });
 
   test("tree mode opens every group, and expanding one then closes it", () => {
-    const rows = procRows(snapshot, { tree: true, expanded: new Set(["busy"]), sort: ProcSort.Cpu });
+    const rows = procRows(snapshot, { tree: true, expanded: new Set(["busy"]), sort: PROC_DEFAULT });
     expect(rows.filter((r) => r.group === "busy")).toHaveLength(1);
     expect(rows.filter((r) => r.group === "big")).toHaveLength(3);
   });
@@ -45,8 +48,8 @@ describe("procRows", () => {
 
 describe("renderProcs", () => {
   test("fills the frame to the height, with totals", () => {
-    const rows = procRows(snapshot, { tree: false, expanded: new Set(), sort: ProcSort.Cpu });
-    const screen = renderProcs(rows, 0, 0, 20, 100, { snapshot, sort: ProcSort.Cpu, tree: false, now: 4000 });
+    const rows = procRows(snapshot, { tree: false, expanded: new Set(), sort: PROC_DEFAULT });
+    const screen = renderProcs(rows, 0, 0, 20, 100, { snapshot, sort: PROC_DEFAULT, tree: false, now: 4000 });
     expect(screen).toHaveLength(20);
     expect(screen.join("\n")).toContain("3 processes");
     expect(screen[0]).toContain("4s ago");

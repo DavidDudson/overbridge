@@ -3,6 +3,7 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { chainRefusal, withLocalBin } from "./check-command";
 import { runnerRefusal } from "./runner-ban";
 import { appendRepo, getRepo, initReposFile, loadRepos, REPO_NAME_RE } from "./config";
+import { markLive, markText, parseItems, readHeadSha } from "./cleanup-mark";
 import * as git from "./git";
 import type { PrChecksTarget } from "./pr-checks";
 import { slugOfDir } from "./repo-slug";
@@ -12,6 +13,7 @@ import { parseWorktrees, psRows, psTable, worktreesFor, worktreeTable } from "./
 import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
 import { historyStore, redactCommand } from "./history";
+import { runAssertions } from "./assertion-run";
 import { checkChanged, DEFAULT_TARGETS, type StepResult } from "./check-changed";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
 import { agentDirOf, canResume, chooseLayout } from "./layout";
@@ -28,7 +30,7 @@ import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaf
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
 import { adminPrompt, isAdmin } from "./admin";
-import { runCheck, timeoutRefusal } from "./check-queue";
+import { agentWaitSeconds, runCheck, timeoutRefusal } from "./check-queue";
 import { graphBuild, readGraphFile, removeGraphFile } from "./graph-build";
 import { isHeavy } from "./heavy";
 import { refusalMessage, scopeRefusal } from "./check-scope";
@@ -37,16 +39,20 @@ import { worklistFacts } from "./worklist-class";
 import { trustFolder, untrustFolder } from "./claude-trust";
 import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
-import { agentOf, type Claim, claimOwner, type ReboundFrom, getWorkspace, isIceboxed, readState, withState, type WorkspaceState } from "./state";
+import { agentOf, iceboxLabel, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
-import { errorMessage, exec, fail, isRecord, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
+import { errorMessage, exec, fail, isRecord, isString, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
 import { type AgentLaunch, CODE_MODE_ENV, codeModeDefault, layerLaunch } from "./agent-launch";
 import { clearLauncher, ancestry, descendants, stopLauncherProcs, RELAUNCH_SIGNAL, relaunchExtra, takeRelaunchRequest, writeLauncher } from "./agent-supervisor";
 import { listEnvProcs, listProcInfo, listProcs, pidAlive, pidsAlive, readProc } from "./proc";
 import { constants } from "node:os";
 import { reapForUp, stopWorkspaceProcs } from "./reap";
 import { dropScratchTrees } from "./scratch-tree";
+import { agentGitEnv, preCommitReplacement } from "./git-hook";
+import { type PreCommitConfig, withBase } from "./pre-commit";
+import { branchBase } from "./branch-base";
+import { splitCommand } from "./guard-orchestrator";
 import type { Subprocess } from "bun";
 
 /** What a workspace really holds in `repo`: its claim, its worktree head, and the stacks of either. */
@@ -100,8 +106,8 @@ export function newWorkspace(name: string | undefined, repos: string[], mux?: Mu
   console.log(name);
 }
 
-/** Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default). */
-export function createWorkspace(name: string, repos: string[], agent: AgentKind = loadRootLayers().agent) {
+/** Create workspace `name` holding a worktree of each of `repos`, running `agent` (else the root config's default), with zero-comments mode as `zeroComments` says (unset follows each repo's config). */
+export function createWorkspace(name: string, repos: string[], agent: AgentKind = loadRootLayers().agent, zeroComments?: boolean) {
   const state = readState();
 
   if (!NAME_RE.test(name)) fail(`invalid workspace name '${name}'`);
@@ -117,6 +123,8 @@ export function createWorkspace(name: string, repos: string[], agent: AgentKind 
     const record: WorkspaceState = { created: new Date().toISOString(), repos: {} };
 
     if (agent !== AgentKind.Claude) record.agent = agent;
+
+    if (zeroComments !== undefined) record.zeroComments = zeroComments;
     s.workspaces[name] = record;
   });
   scaffold(name);
@@ -281,7 +289,7 @@ function removeFolder(ws: string) {
   }
 
   clearSubagents(metaDir(), ws);
-  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("progress", `${ws}.json`), join("progress", `${ws}.stage.json`), join("sidebars", ws), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws), join("artifacts", ws)].forEach((f) =>
+  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.zero-comments`), join("agent", `${ws}.zero-comments.seen.json`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("progress", `${ws}.json`), join("progress", `${ws}.stage.json`), join("sidebars", ws), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws), join("artifacts", ws)].forEach((f) =>
     rmSync(join(metaDir(), f), { recursive: true, force: true }),
   );
 }
@@ -377,7 +385,7 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
     const want = cover(stacks, [branch, ...(remote?.layers.map((l) => l.branch) ?? [])], [pr]);
     const owner = claimOwner(s, repo, want, holdings(repo, stacks), ws);
 
-    if (owner) fail(`${repo} ${pr ? `PR #${pr} (${branch})` : branch} (or its stack or issue) is claimed by workspace ${owner}`);
+    if (owner) fail(`${repo} ${pr ? `PR #${pr} (${branch})` : branch} (or its stack or issue) is claimed by workspace ${owner}${holderNote(s, owner)}`);
 
     // A URL, because gh stack reads a bare number as a stack number first.
     if (remote) must(["gh", "stack", "checkout", prUrl!], { cwd: wt });
@@ -386,6 +394,7 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
 
     if (opts.reboundFrom) claimed.reboundFrom = opts.reboundFrom;
     getWorkspace(s, ws).repos[repo] = claimed;
+    delete getWorkspace(s, ws).cleanup;
   });
   const stack = stackOf(displayStacks(repo), branch);
   log(`${ws}/${repo} → ${branch}${pr ? ` (PR #${pr})` : ""}${stack ? `\nstack: ${chain(stack)}` : ""}`);
@@ -396,8 +405,55 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
   runHooks("post-checkout", hookCtx);
 }
 
-export function release(repo: string | undefined, wsOpt?: string) {
+/** What `release --cleanup` and `cleanup mark` record: why the workspace can go and the follow-up items it filed. */
+export interface CleanupRequest {
+  reason?: string | undefined;
+  /** Comma-separated item ids. */
+  items?: string | undefined;
+}
+
+/** Record the agent's cleanup mark on `w`: each repo's HEAD now, so a later commit, push or PR makes it stale. */
+function setMark(w: WorkspaceState, ws: string, request: CleanupRequest) {
+  const reason = request.reason?.trim();
+
+  if (!reason) fail("a cleanup mark needs --reason \"<why this workspace can go>\"");
+
+  const heads: Record<string, string> = {};
+
+  for (const r of Object.keys(w.repos)) {
+    const sha = git.headSha(worktreePath(ws, r));
+
+    if (sha) heads[r] = sha;
+  }
+
+  if (!Object.keys(heads).length) fail(`${ws} has no readable worktree to mark`);
+  const items = parseItems(request.items);
+  w.cleanup = { reason, at: new Date().toISOString(), heads };
+
+  if (items.length) w.cleanup.items = items;
+}
+
+/** `overbridge cleanup mark --reason <why> [--items a,b]`: this workspace's agent says it is done with nothing to ship. */
+export function cleanupMark(request: CleanupRequest, wsOpt?: string) {
   const ws = requireWs(wsOpt);
+  withState((s) => setMark(getWorkspace(s, ws), ws, request));
+  log(`${ws} marked ready for cleanup; it goes once it holds nothing unsaved (a commit, push or PR clears the mark)`);
+}
+
+/** `overbridge cleanup unmark`: take the mark back. */
+export function cleanupUnmark(wsOpt?: string) {
+  const ws = requireWs(wsOpt);
+  withState((s) => {
+    delete getWorkspace(s, ws).cleanup;
+  });
+  log(`${ws} is no longer marked for cleanup`);
+}
+
+export function release(repo: string | undefined, wsOpt?: string, cleanup?: CleanupRequest) {
+  const ws = requireWs(wsOpt);
+
+  if (cleanup && !cleanup.reason?.trim()) fail("release --cleanup needs --reason \"<why this workspace can go>\"");
+
   withState((s) => {
     const w = getWorkspace(s, ws);
     const repos = repo ? [repo] : Object.keys(w.repos);
@@ -408,6 +464,11 @@ export function release(repo: string | undefined, wsOpt?: string) {
       run(["git", "-C", worktreePath(ws, r), "switch", "--quiet", "--detach"]);
       w.repos[r] = {};
       log(`released ${ws}/${r}`);
+    }
+
+    if (cleanup) {
+      setMark(w, ws, cleanup);
+      log(`${ws} marked ready for cleanup`);
     }
   });
 }
@@ -482,7 +543,10 @@ export function recordPr(repo: string | undefined, wsOpt?: string) {
       c.pr = git.prForBranch(worktreePath(ws, r), c.branch);
       log(`${ws}/${r} ${c.branch}: ${c.pr ? `PR #${c.pr}` : "no PR"}`);
 
-      if (c.pr) found.push({ repo: r, branch: c.branch, pr: c.pr });
+      if (c.pr) {
+        found.push({ repo: r, branch: c.branch, pr: c.pr });
+        delete w.cleanup;
+      }
     }
   });
 
@@ -498,8 +562,14 @@ type StatusRow = {
   head: string;
   dirty: boolean;
   iceboxed: boolean;
+  /** Why it is iceboxed (`frozen`, `blocked on …`, `paused`); unset when it is not. */
+  reason: string | undefined;
   stack: Stack | undefined;
   reboundFrom: ReboundFrom | undefined;
+  /** The agent's live cleanup recommendation, with its follow-up items. */
+  cleanup: string | undefined;
+  /** Being removed: it has no tab, and its claims go once the removal ends. */
+  removing: boolean;
 };
 
 export function status(all: boolean, json: boolean) {
@@ -510,10 +580,16 @@ export function status(all: boolean, json: boolean) {
   const rows = names.flatMap((ws): StatusRow[] => {
     const repos = Object.entries(getWorkspace(s, ws).repos);
     const iceboxed = isIceboxed(getWorkspace(s, ws));
+    const record = getWorkspace(s, ws).iceboxed;
+    const reason = record ? iceboxLabel(record) : undefined;
     const agent = agentOf(getWorkspace(s, ws));
+    const mark = getWorkspace(s, ws).cleanup;
+    const live = markLive(mark, Object.fromEntries(repos.map(([repo, c]) => [repo, { sha: readHeadSha(worktreePath(ws, repo)), pr: c.pr !== undefined }])));
+    const cleanup = live && mark ? markText(mark) : undefined;
+    const removing = isRemoving(getWorkspace(s, ws));
 
     if (!repos.length)
-      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, stack: undefined, reboundFrom: undefined }];
+      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, reason, stack: undefined, reboundFrom: undefined, cleanup, removing }];
 
     return repos.map(([repo, c]) => {
       const wt = worktreePath(ws, repo);
@@ -521,7 +597,7 @@ export function status(all: boolean, json: boolean) {
       const stacks = displayStacks(repo);
       const stack = stackOf(stacks, head) ?? stackOf(stacks, c.branch);
 
-      return { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: git.isDirty(wt), iceboxed, stack, reboundFrom: c.reboundFrom };
+      return { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: git.isDirty(wt), iceboxed, reason, stack, reboundFrom: c.reboundFrom, cleanup, removing };
     });
   });
 
@@ -544,7 +620,7 @@ export function status(all: boolean, json: boolean) {
       r.pr ? `#${r.pr}` : "",
       r.head === r.branch ? "" : r.head,
       stackCell(r),
-      [r.agent === AgentKind.Claude ? "" : r.agent, r.iceboxed ? "iceboxed" : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
+      [r.agent === AgentKind.Claude ? "" : r.agent, r.removing ? "removing" : "", r.reason ?? "", r.cleanup ? `ready for cleanup: ${r.cleanup}` : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
     ]),
   );
 }
@@ -768,6 +844,15 @@ async function runAgent(ws: string, extra: string[], agent: RunningAgent): Promi
   return { code: child.exitCode ?? 1, signal: child.signalCode?.toString() ?? null };
 }
 
+/** A repo's `pre-commit` settings for `agentGitEnv`; none when its config cannot load, so its hooks run as written. */
+function preCommitOf(dir: string, repo: string): { dir: string; config: PreCommitConfig }[] {
+  try {
+    return [{ dir, config: loadRepoConfig(dir, repo).preCommit }];
+  } catch {
+    return [];
+  }
+}
+
 function agentInvocation(ws: string, extra: string[]) {
   const w = getWorkspace(readState(), ws);
   const launch = agentLaunchOf(w);
@@ -792,7 +877,10 @@ function agentInvocation(ws: string, extra: string[]) {
   if (spec && only) writeFileSync(agentShellFile(ws), only);
   else rmSync(agentShellFile(ws), { force: true });
 
-  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...agentEnv, ...inv.env, ...launch.env, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws) } };
+  const env = { ...agentEnv, ...inv.env, ...launch.env };
+  const gitEnv = agentGitEnv(ws, { ...process.env, ...env }, repos.flatMap((r) => preCommitOf(worktreePath(ws, r), r)));
+
+  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...env, ...gitEnv, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws) } };
 }
 
 /**
@@ -980,12 +1068,106 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     return 0;
   }
 
-  const code = await runCheck(inv, who, settings);
+  // an agent's Bash call ends at a fixed limit: give up in time to say why, rather than die mid-wait
+  const code = await runCheck(inv, who, process.env.CLAUDECODE ? { ...settings, waitSeconds: agentWaitSeconds(settings) } : settings);
 
   // the stamp is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing
   if (stamp !== undefined && shouldRecord(code, stamp, currentStamp())) recordPass(meta, repo, command, stamp, Date.now(), passDir);
 
   return code;
+}
+
+/** `overbridge check [repo] --assertions [--base ref]`: the assertion-density gate over what the branch changed (see `src/assertion-gate.ts`). */
+export function checkAssertionsCmd(repoArg: string | undefined, o: { base?: string | undefined }, wsOpt?: string): number {
+  const ws = requireWs(wsOpt);
+  const repo = checkRepo(ws, repoArg);
+  const worktree = worktreePath(ws, repo);
+  const config = loadRepoConfig(worktree, repo);
+
+  return runAssertions(
+    { base: o.base ?? `origin/${git.defaultBranch(getRepo(repo))}`, mode: config.checkAssertions.mode, helpers: config.checkAssertions.helpers },
+    {
+      git: (args) => {
+        const r = Bun.spawnSync({ cmd: ["git", "-C", worktree, ...args], stdout: "pipe", stderr: "pipe" });
+
+        return r.exitCode === 0 ? r.stdout.toString() : undefined;
+      },
+      readFile: (path) => {
+        const full = join(worktree, path);
+
+        return existsSync(full) ? readFileSync(full, "utf8") : undefined;
+      },
+      log,
+    },
+  );
+}
+
+/** Where `check --pre-commit` records the last commit and base it passed on, per repo, so the pre-push hook does not run it twice. */
+const preCommitPassFile = (ws: string): string => join(ensureWsTmp(ws), "pre-commit-pass.json");
+
+function readPreCommitPasses(ws: string): Record<string, string> {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(preCommitPassFile(ws), "utf8"));
+
+    return isRecord(parsed) ? Object.fromEntries(Object.entries(parsed).flatMap(([k, v]) => (isString(v) ? [[k, v]] : []))) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * `overbridge check [repo] --pre-commit [--base ref] [--force]`: the repo's pre-commit tools over every file the branch changed since
+ * `base`, as one normal check. Agent commits skip that hook (`src/git-hook.ts`), so ship-pr and the forwarded pre-push hook run it
+ * here instead; a pass on the same commit and base, with a clean tree, is not run again.
+ */
+export async function checkPreCommitCmd(repoArg: string | undefined, o: { base?: string | undefined }, wsOpt?: string, timeoutSeconds?: number, force = false): Promise<number> {
+  const ws = requireWs(wsOpt);
+  const repo = checkRepo(ws, repoArg);
+  const worktree = worktreePath(ws, repo);
+  const replacement = preCommitReplacement(worktree, loadRepoConfig(worktree, repo).preCommit);
+
+  if (replacement === undefined) {
+    log(`overbridge check --pre-commit: commits in ${repo} run its pre-commit hook as usual (there is none, \`pre-commit.skip\` is false, or nothing replaces it), so there is nothing to run`);
+
+    return 0;
+  }
+
+  const base = o.base ?? branchBase(worktree, repo);
+  const command = withBase(replacement, base);
+  const split = splitCommand(command);
+  const words = "segments" in split && split.segments.length === 1 ? split.segments[0] : undefined;
+
+  if (!words) {
+    fail(`overbridge check --pre-commit: '${command}' is not one simple command, so overbridge check cannot run it; set \`pre-commit.run\` in overbridge.yml to one command, such as a package script`);
+  }
+
+  const revs = run(["git", "rev-parse", "HEAD", base], { cwd: worktree }).stdout.split("\n");
+  const stamp = revs.length === 2 ? `${revs.join(":")}:${command}` : undefined;
+  const clean = () => run(["git", "status", "--porcelain"], { cwd: worktree }).stdout === "";
+
+  if (!force && stamp !== undefined && readPreCommitPasses(ws)[repo] === stamp && clean()) {
+    log(`overbridge check --pre-commit: already passed on this commit and base, not running it again (--force runs it anyway): ${command}`);
+
+    return 0;
+  }
+
+  const code = await check(repo, words, wsOpt, timeoutSeconds, force);
+
+  if (code !== 0) {
+    return code;
+  }
+
+  if (!clean()) {
+    log("overbridge check --pre-commit: the tools changed files; commit them, and the next run checks the new commit");
+
+    return 0;
+  }
+
+  if (stamp !== undefined) {
+    writeFileSync(preCommitPassFile(ws), JSON.stringify({ ...readPreCommitPasses(ws), [repo]: stamp }));
+  }
+
+  return 0;
 }
 
 /**
@@ -1024,10 +1206,15 @@ export async function checkChangedCmd(repoArg: string | undefined, o: { base?: s
     return { code, output, wallMs, queuedMs: lastCheck?.queuedMs };
   };
 
-  return checkChanged(
+  // the gate is a text scan of the diff: run it first and fold its exit code into the run's
+  const assertionsCode = checkAssertionsCmd(repoArg, { base: o.base }, wsOpt);
+
+  const code = await checkChanged(
     { repo, base: o.base ?? `origin/${git.defaultBranch(getRepo(repo))}`, targets: o.targets ?? DEFAULT_TARGETS, nx: existsSync(join(worktree, "nx.json")), commands: config.commands },
     { step, log },
   );
+
+  return code !== 0 ? code : assertionsCode;
 }
 
 /** What `overbridge check --graph-build` takes besides the target. */

@@ -12,7 +12,7 @@ export const GH_USAGE = `usage: overbridge gh issues <n|owner/repo#n>... [--repo
        overbridge gh search <query> [--repo r] [--type issues|prs] [--limit n] [--json] [--fresh]
 Reads come from the server's shared cache and say how old they are; --fresh reads live. Writes and bodies of comments are not here: use gh.`;
 
-const ALL_FIELDS: readonly string[] = [...ITEM_FIELDS, ...PR_ONLY_FIELDS, "closedBy"];
+export const ALL_FIELDS: readonly string[] = [...ITEM_FIELDS, ...PR_ONLY_FIELDS, "closedBy"];
 
 /** A number as typed: `12`, `#12`, or `owner/name#12`. */
 export function parseRef(token: string, repo: string | undefined) {
@@ -146,6 +146,8 @@ export async function ghCommand(args: string[], deps: GhDeps): Promise<number> {
   };
 
   const repo = values.repo === undefined ? deps.repo() : values.repo;
+
+  if (values.repo !== undefined && !/^[\w.-]+\/[\w.-]+$/.test(values.repo)) throw new OverbridgeError("--repo must be owner/name, got '" + values.repo + "'; for example: overbridge gh issues 12 --repo acme/app");
   const json = values.json === true;
   const fresh = values.fresh === true;
   let code = 0;

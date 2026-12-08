@@ -80,7 +80,7 @@ describe("refreshPrList", () => {
   const fullNode = { ...probeNode(URL_A, T1, "SUCCESS"), number: 1, title: "Fix", isDraft: false, repository: { nameWithOwner: "o/r" }, author: { login: "me" } };
 
   /** A runner that answers the probe and the full read, recording which ran. */
-  function github(nodes: () => unknown[]) {
+  function github(nodes: () => (typeof fullNode & { reviewRequests?: { nodes: never[] } })[]) {
     const calls: string[] = [];
 
     const runner = (cmd: string[]): RunResult => {
@@ -92,6 +92,19 @@ describe("refreshPrList", () => {
         return ok("me\n");
       }
 
+      // @prs reads in two steps: a search for ids, then the details by id
+      if (query.includes("nodes(ids")) {
+        calls.push("detail");
+
+        return ok(JSON.stringify({ data: { nodes: nodes() } }));
+      }
+
+      if (query.includes("recent:")) {
+        calls.push(`full ${/first:(\d+)/.exec(query)?.[1]}`);
+
+        return ok(reply(nodes().map((n, i) => ({ id: `PR_${i}`, ...n }))));
+      }
+
       calls.push(query.includes("reviewThreads") || query.includes("reviewRequests") ? `full ${/first: ?(\d+)/.exec(query)?.[1]}` : "probe");
 
       return ok(reply(nodes()));
@@ -100,43 +113,43 @@ describe("refreshPrList", () => {
     return { runner, calls };
   }
 
-  test("an unchanged probe keeps the rows and skips the full read until they are old", () => {
+  test("an unchanged probe keeps the rows and skips the full read until they are old", async () => {
     const { runner, calls } = github(() => [fullNode]);
-    const first = refreshPrList("prs", 1_000, runner);
-    expect(calls).toEqual(["probe", `full ${1 + PAGE_HEADROOM}`]);
+    const first = await refreshPrList("prs", 1_000, runner);
+    expect(calls).toEqual(["probe", `full ${1 + PAGE_HEADROOM}`, "detail"]);
     expect(first.rows.map((r) => r.url)).toEqual([URL_A]);
 
-    const kept = refreshPrList("prs", 61_000, runner);
-    expect(calls).toEqual(["probe", `full ${1 + PAGE_HEADROOM}`, "probe"]);
+    const kept = await refreshPrList("prs", 61_000, runner);
+    expect(calls).toEqual(["probe", `full ${1 + PAGE_HEADROOM}`, "detail", "probe"]);
     expect(kept).toMatchObject({ at: 61_000, fullAt: 1_000 });
     expect(readPrList("prs").rows).toHaveLength(1);
 
-    refreshPrList("prs", 1_000 + FULL_MAX_AGE_MS, runner);
-    expect(calls.at(-1)).toStartWith("full");
+    await refreshPrList("prs", 1_000 + FULL_MAX_AGE_MS, runner);
+    expect(calls.at(-1)).toBe("detail");
   });
 
-  test("a changed probe, a forced refresh, or a failed last read reads in full", () => {
+  test("a changed probe, a forced refresh, or a failed last read reads in full", async () => {
     let updated = T1;
     const { runner, calls } = github(() => [{ ...fullNode, updatedAt: updated }]);
-    refreshPrList("prs", 1_000, runner);
+    await refreshPrList("prs", 1_000, runner);
     updated = T2;
-    refreshPrList("prs", 2_000, runner);
+    await refreshPrList("prs", 2_000, runner);
     expect(calls.filter((c) => c.startsWith("full"))).toHaveLength(2);
-    refreshPrList("prs", 3_000, runner, { force: true });
+    await refreshPrList("prs", 3_000, runner, { force: true });
     expect(calls.filter((c) => c.startsWith("full"))).toHaveLength(3);
 
-    const failed = refreshPrList("prs", 4_000, () => ({ ok: false, code: 1, stdout: "", stderr: "offline" }));
+    const failed = await refreshPrList("prs", 4_000, () => ({ ok: false, code: 1, stdout: "", stderr: "offline" }));
     expect(failed).toMatchObject({ error: "gh api graphql failed: offline", rows: [{ url: URL_A }] });
     expect(keepRows(failed, failed.signature ?? "", 4_001)).toBe(false);
-    refreshPrList("prs", 5_000, runner);
-    expect(calls.at(-1)).toStartWith("full");
+    await refreshPrList("prs", 5_000, runner);
+    expect(calls.at(-1)).toBe("detail");
     expect(readPrList("prs").error).toBeUndefined();
   });
 
-  test("reviews probe each owner with the signed-in login and size each full search", () => {
+  test("reviews probe each owner with the signed-in login and size each full search", async () => {
     writeFileSync(join(tmp, "config.yml"), "github-orgs: [o, p]\n");
     const { runner, calls } = github(() => [{ ...fullNode, reviewRequests: { nodes: [] } }]);
-    const cache = refreshPrList("reviews", 1_000, runner);
+    const cache = await refreshPrList("reviews", 1_000, runner);
     expect(calls).toEqual(["user", "probe", "probe", `full ${1 + PAGE_HEADROOM}`, `full ${1 + PAGE_HEADROOM}`]);
     expect(cache.rows).toHaveLength(1);
   });

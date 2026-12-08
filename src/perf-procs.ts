@@ -2,15 +2,23 @@ import { Action, Keyset, legendOf } from "./keys";
 import { formatCpu, formatKb, GroupKind, type ProcNode, type UsageGroup, type UsageSnapshot } from "./proc-usage";
 import { bold, boxBottom, boxRow, boxTop, colorize, dim, fit, inverse } from "./term";
 import { VIEW_CHROME } from "./perf-views";
+import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 
 /** The perf tab's process view: one row per workspace (htop style), with its process tree when expanded. Pure. */
 
-/** What the group rows sort by; strays and gone workspaces stay on top whatever the sort. */
-export const ProcSort = { Cpu: "cpu", Mem: "mem", Name: "name" } as const;
+/** The group rows' columns: what the header cells are and how each sorts. */
+export const PROC_COLUMNS: readonly Column<UsageGroup>[] = [
+  { id: "workspace", label: "workspace", kind: ColumnKind.String, value: (g) => g.name },
+  { id: "procs", label: "procs", kind: ColumnKind.Count, value: (g) => g.procs },
+  { id: "cpu", label: "cpu", kind: ColumnKind.Number, value: (g) => g.cpuPercent },
+  { id: "mem", label: "mem", kind: ColumnKind.Number, value: (g) => g.rssKb },
+];
 
-export type ProcSort = (typeof ProcSort)[keyof typeof ProcSort];
+/** The columns `s` steps through, in order. */
+export const PROC_PRESETS: readonly string[] = ["cpu", "mem", "workspace"];
 
-export const PROC_SORTS: readonly ProcSort[] = Object.values(ProcSort);
+/** The sort the view starts in: busiest first. */
+export const PROC_DEFAULT: SortState = { column: "cpu", desc: true };
 
 /** One screen row: a group, a process under it, or a running subagent. `key` keeps the selection across samples. */
 export interface ProcRow {
@@ -35,18 +43,13 @@ export function cpuBar(percent: number): string {
 
 const URGENT: readonly GroupKind[] = [GroupKind.Stray, GroupKind.Gone];
 
-function sortGroups(groups: readonly UsageGroup[], sort: ProcSort): UsageGroup[] {
-  const by = (a: UsageGroup, b: UsageGroup) => {
-    if (sort === ProcSort.Mem) {
-      return b.rssKb - a.rssKb;
-    }
+/** Strays and gone workspaces first, then each part in the chosen order; equal rows go by name. */
+function sortGroups(groups: readonly UsageGroup[], sort: SortState | undefined): UsageGroup[] {
+  const byName = groups.toSorted((a, b) => a.name.localeCompare(b.name));
+  const urgent = byName.filter((g) => URGENT.includes(g.kind));
+  const rest = byName.filter((g) => !URGENT.includes(g.kind));
 
-    return sort === ProcSort.Name ? a.name.localeCompare(b.name) : b.cpuPercent - a.cpuPercent;
-  };
-
-  const urgent = (g: UsageGroup) => (URGENT.includes(g.kind) ? 0 : 1);
-
-  return groups.toSorted((a, b) => urgent(a) - urgent(b) || by(a, b) || a.name.localeCompare(b.name));
+  return [...sortRows(urgent, PROC_COLUMNS, sort), ...sortRows(rest, PROC_COLUMNS, sort)];
 }
 
 const NOTE: Partial<Record<GroupKind, string>> = {
@@ -90,7 +93,7 @@ function treeRows(group: UsageGroup): ProcRow[] {
 }
 
 /** The rows on screen: each group, and under it its process tree when `tree` is on or the group is in `expanded`. */
-export function procRows(snapshot: UsageSnapshot | undefined, o: { tree: boolean; expanded: ReadonlySet<string>; sort: ProcSort }): ProcRow[] {
+export function procRows(snapshot: UsageSnapshot | undefined, o: { tree: boolean; expanded: ReadonlySet<string>; sort: SortState | undefined }): ProcRow[] {
   return sortGroups(snapshot?.groups ?? [], o.sort).flatMap((g) => {
     const top = busiest(g.roots);
     const subs = g.subagents.length ? `${g.subagents.length} subagent${g.subagents.length === 1 ? "" : "s"}  ` : "";
@@ -124,13 +127,15 @@ export function renderProcs(
   offset: number,
   height: number,
   width: number,
-  o: { snapshot: UsageSnapshot | undefined; sort: ProcSort; tree: boolean; message?: string; now: number },
+  o: { snapshot: UsageSnapshot | undefined; sort: SortState | undefined; tree: boolean; message?: string; now: number },
 ): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - VIEW_CHROME);
-  const head = `${"workspace".padEnd(NAME_CELLS)} ${"procs".padStart(5)} ${"cpu".padStart(6)} ${"".padEnd(BAR_CELLS + 2)} ${"mem".padStart(6)}  busiest / note`;
+  const state = o.sort;
+  const mark = (label: string, padded: string, id: string) => markCell(padded, label, state, id);
+  const head = `${mark("workspace", "workspace".padEnd(NAME_CELLS), "workspace")} ${mark("procs", "procs".padStart(5), "procs")} ${mark("cpu", "cpu".padStart(6), "cpu")} ${"".padEnd(BAR_CELLS + 2)} ${mark("mem", "mem".padStart(6), "mem")}  busiest / note`;
   const age = o.snapshot ? `${Math.max(0, Math.round((o.now - o.snapshot.at) / 1000))}s ago` : "no sample yet";
-  const out: string[] = [boxTop(`Processes · sorted by ${o.sort} · ${age}`, width), boxRow(dim(fit(head, inner)))];
+  const out: string[] = [boxTop(`Processes · ${sortTitle(state, PROC_COLUMNS) || "default order"} · ${age}`, width), boxRow(dim(fit(head, inner)))];
   const visible = rows.slice(offset, offset + body);
 
   visible.forEach((row, i) => {

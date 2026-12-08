@@ -27,9 +27,10 @@ function deps(over: { git?: Record<string, string>; gh?: Record<string, RunResul
     itemTitle: () => "Do the thing",
     itemLink: (id) => `https://example.test/${id}`,
     reviewShipPr: true,
+    zeroComments: false,
     watch: true,
-    singleClaim: true,
     viewer: () => "me",
+    preCommit: () => undefined,
     ...over.d,
   };
 }
@@ -37,16 +38,34 @@ function deps(over: { git?: Record<string, string>; gh?: Record<string, RunResul
 describe("prepareShip watch", () => {
   const prOf = (login: string) => ok(JSON.stringify({ number: 5, url: "u", isDraft: true, baseRefName: "main", author: { login } }));
 
-  test("watch is on for one claimed branch with no PR yet or your own PR", () => {
+  test("watch is on for a PR not opened yet or your own, a stack layer included", () => {
     expect(prepareShip(deps()).watch).toBe(true);
     expect(prepareShip(deps({ gh: { "pr view": prOf("me") } })).watch).toBe(true);
+    expect(prepareShip(deps({ d: { stackOf: () => ["feat/11-base", "feat/12-x"] } })).watch).toBe(true);
   });
 
-  test("someone else's PR, a stack, several claims or watch.enabled off keep the skill waiting on CI", () => {
+  test("someone else's PR or watch.enabled off leave the PR unwatched", () => {
     expect(prepareShip(deps({ gh: { "pr view": prOf("alice") } })).watch).toBe(false);
-    expect(prepareShip(deps({ d: { stackOf: () => ["feat/11-base", "feat/12-x"] } })).watch).toBe(false);
-    expect(prepareShip(deps({ d: { singleClaim: false } })).watch).toBe(false);
     expect(prepareShip(deps({ d: { watch: false } })).watch).toBe(false);
+  });
+});
+
+describe("prepareShip preCommit", () => {
+  test("fills the hook's replacement with the base: origin/<default>, or the layer below on a stack", () => {
+    const preCommit = (base: string) => `lint-staged --diff=${base}...HEAD`;
+    expect(prepareShip(deps({ d: { preCommit } })).preCommit).toBe("lint-staged --diff=origin/main...HEAD");
+    expect(prepareShip(deps({ d: { preCommit, stackOf: () => ["feat/11-base", "feat/12-x"] } })).preCommit).toBe("lint-staged --diff=feat/11-base...HEAD");
+  });
+
+  test("absent when commits run the hook", () => {
+    expect("preCommit" in prepareShip(deps())).toBe(false);
+  });
+});
+
+describe("prepareShip zeroComments", () => {
+  test("reports the mode the caller resolved", () => {
+    expect(prepareShip(deps()).zeroComments).toBe(false);
+    expect(prepareShip(deps({ d: { zeroComments: true } })).zeroComments).toBe(true);
   });
 });
 
@@ -73,6 +92,7 @@ describe("prepareShip", () => {
       dirty: false,
       pr: null,
       reviewShipPr: true,
+      zeroComments: false,
       watch: true,
       errors: [],
     });

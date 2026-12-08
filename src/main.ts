@@ -10,14 +10,16 @@ import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
 import { cleanup, Fetch, Format } from "./cleanup-gather";
 import { extCommand } from "./ext";
 import { agentRefusal, configSet } from "./config-set";
+import { block, blockCallerRefusal } from "./block";
 import { icebox, thaw } from "./icebox";
 import { DEFAULT_MODEL, launchFromFlags, launchModel } from "./agent-launch";
 import { SessionMode } from "./agent-supervisor";
-import { relaunch, switchModel } from "./relaunch";
+import { currentCaller, relaunch, switchModel } from "./relaunch";
 import { getWorkspace, readState } from "./state";
 import { item } from "./item";
 import { go, GO_USAGE } from "./go";
 import { CALL_VIEWS, isCallView } from "./call-stats";
+import type { CallTool } from "./recent-calls";
 import { historyStore } from "./history";
 import { mergeDenialRows } from "./denial";
 import { commandLine, commandRows, mergeSummaries, repoLines, repoSummaries, summaries, summaryLines } from "./history-report";
@@ -35,7 +37,7 @@ import { sweepWithServer } from "./merge-sweep";
 import { showTab, start, startStack, startTask } from "./start";
 import { perfPane } from "./perf-run";
 import { topPanel, topRefresh } from "./top-run";
-import { prListPane, refreshPrList, type PrListKind } from "./prlist-run";
+import { prPanel, refreshPrList, type PrListKind } from "./prlist-run";
 import { isPrAction, runPanelAction, actionSucceeded } from "./pr-panel-actions";
 import { PrAction } from "./pr-stage";
 import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
@@ -48,7 +50,7 @@ const RELAUNCH_USAGE = "usage: overbridge relaunch <name> [--no-code-mode] [--ch
 const MODEL_USAGE = "usage: overbridge model <name> [<model>|default] [--fresh] [--force]";
 
 const START_USAGE =
-  "usage: overbridge start <repo> <id> [--prompt text] [--here] [--agent claude|agy] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--prompt text] [--agent claude|agy] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy]";
+  "usage: overbridge start <repo> <id> [--prompt text] [--here] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text] [--agent claude|agy] [--zero-comments] | overbridge start <repo> --task <slug> --prompt <text> [--agent claude|agy] [--zero-comments]\n  --zero-comments / --no-zero-comments: the new workspace's agent writes no comments or docs edits (or may, over the repo's agent.zero-comments)";
 
 /** `--agent` as an agent kind, or undefined when it was not given (the root config's `agent` applies). */
 export function agentFlag(v: string | undefined): AgentKind | undefined {
@@ -114,13 +116,14 @@ Setup
                                         triggers (sidebars run it every minute); rm stops watching one; toggle pauses or resumes one
                                         (w in @prs); wake sends its workspace the task now (W in @prs)
   overbridge worklist [refresh|show]            Tickets pane (the @work tab; v shows frozen workspaces, z thaws); refresh reads every board into its cache; show prints it
-  overbridge prs [refresh]                      PRs you opened (the @prs tab); reviews [refresh]: PRs waiting for your review (@reviews)
+  overbridge prs [refresh]                      PRs you opened and, below them, PRs waiting for your review (the @prs tab); reviews [refresh]: refresh the review list
   overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
   overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, commands, tool denials, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
-  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
-                                                the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check
+  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
+                                                the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
+                                                'calls' lists the calls (--tool), and --slower-than/--larger-than/--failed/--retried keep the problem ones ('commands' takes --slower-than and --failed)
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
 
 Work items (the repo's project-management provider)
@@ -133,7 +136,7 @@ Skill extensions
 
 Workspaces
   overbridge start <repo> <id> [--prompt text]  workspace named for a work item (ENG-123, gh-app-12), on its
-                                        branch, in a new tab running /start-item; focuses an existing one's
+                                        branch, in a new tab running /loop-item; focuses an existing one's
                                         tab, or opens it when it has none. Inside a workspace on a task/
                                         branch with no PR, re-binds that workspace to the item instead
                                         (the item's branch is claimed in place, carrying the task's work)
@@ -144,7 +147,8 @@ Workspaces
   overbridge start <repo> --stack <id1> <id2>... [--name slug] [--prompt text]
                                         items in dependency order, bottom first: one workspace (<slug>, else
                                         the first item's name plus -stack) holding a gh stack with one layer
-                                        (branch + claim) per item, on layer 1, in a new tab running /start-item
+                                        (branch + claim) per item, on layer 1, in a new tab running /loop-item
+  overbridge start ... --zero-comments          the new workspace's agent adds no comments and edits no README/docs (--no-zero-comments over the repo's agent.zero-comments)
   overbridge start <repo> --many <id1> <id2>... [--jobs n] [--wait-seconds n]
                                         one start per item, in parallel (default half the CPUs, at most 4; --jobs caps it).
                                         The cap follows the machine-pressure state: one at a time while the
@@ -181,17 +185,33 @@ Workspaces
                                         run lint, typecheck and test for what the branch changed (one nx run-many,
                                         else each repo command as its own check), every target to the end, then one
                                         summary: result table, failures by file, the command that reruns only what failed
+  overbridge check [repo] --assertions [--base ref]
+                                        fail a test with no assertion or a lowered coverage threshold in what the branch
+                                        changed, warn on skipped or weakened tests (check-assertions in the root config.yml)
+  overbridge check [repo] --pre-commit [--base ref] [--force]
+                                        run the repo's pre-commit tools over every file the branch changed (pre-commit
+                                        in overbridge.yml); agent commits skip that hook, so ship-pr runs this once
   overbridge rm <name> [--force]              remove a workspace and its worktrees (the top panel's
                                         Cleanup button does this once the PR is open and nothing is unpushed);
                                         also removes an orphan: a workspace folder that status does not list
   overbridge cleanup [--json] [--no-fetch]      report what each workspace and orphan folder is fit for: remove,
                                         review (unsaved work), rebind, ask or keep. Removes nothing; --dry-run
                                         is accepted and changes nothing (the cleanup skill acts on the report)
+  overbridge cleanup mark --reason <why> [--items a,b]
+                                        agent: this workspace ended with no PR to ship (split, tickets filed,
+                                        spike done, duplicate, blocked); a clean one then reads as "remove"
+                                        with the reason. A commit, push or PR clears it. cleanup unmark takes it back
   overbridge icebox <name> [--prune] [--drop-worktree]
                                         pause a workspace: stop its apps and checks, write a handoff, close
                                         its tab; keeps claims; refuses with unsaved work. --prune deletes the
                                         repo's icebox.prune paths (never tracked files); --drop-worktree removes
                                         the worktrees, keeping the branches. Nothing is reclaimed without a flag
+  overbridge block <name> --on <workspace>      freeze <name> like icebox until <workspace> merges, then thaw it with a
+                                        note that the blocker merged (the merged-PR sweep does it). A blocker
+                                        removed without merging is shown, not thawed: thaw <name> by hand
+  overbridge block <name> --on-pr <owner/name#n|PR url>
+                                        freeze <name> until that PR (anyone's) merges, or its CI fails or it
+                                        conflicts; the watch reads it each tick and thaws <name> with what changed
   overbridge thaw <name> [--prompt text]        reopen an iceboxed workspace's tab, its agent resuming,
                                         reading the handoff, then doing --prompt (else the handoff's Next);
                                         recreates dropped worktrees on their branches
@@ -237,7 +257,9 @@ Workspaces
 Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge checkout [repo] <branch|#pr|url>   claim + switch (adds repo if missing);
                                         a stacked PR pulls its whole stack via gh stack
-  overbridge release [repo]                     drop claim, detach worktree in place
+  overbridge release [repo] [--cleanup --reason <why> [--items a,b]]
+                                        drop claim, detach worktree in place; --cleanup also marks the workspace
+                                        ready for cleanup (same as cleanup mark)
   overbridge pr [repo]                          record the open PR; claim follows HEAD within a stack
   overbridge pr reply <thread-id> (--body t | --body-file f|-)   reply to a bot's review thread on a PR this workspace claims; audited
   overbridge pr resolve <thread-id>             resolve such a thread
@@ -249,10 +271,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge gh issues <n>... [--repo r]        issues and PRs together in ONE GraphQL call, from the server's shared cache (says its age;
         [--fields a,b] [--json] [--fresh]       --fresh reads live). Also: gh pr-state [n]..., gh linked <n>..., gh prs --head b.../--search q,
                                         gh search <query>. Use these instead of looping gh issue view / gh pr view / gh pr list
-  overbridge ci wait [repo] [--pr n]            (guard: only a watch-started run, or a PR the watch skips) block until the PR's checks finish (not the ci.gates ones, which wait on a
-        [--gates re] [--interval s]             person); reruns infra-looking failures up to 2x per check; prints
-        [--timeout s] [--no-rerun]              {green,failed:[{name,class,logTail}],gates}; exit 0 green, 1 not, 124 timeout
-  overbridge ci rerun [repo] --check <name>     rerun one failed check, within the same 2-rerun budget
+  overbridge ci rerun [repo] --check <name>     rerun one failed check, at most 2 reruns per check and commit
   overbridge ci logs [repo] [--pr n | --run id] the failing step output of a PR's failed checks (or one run): last --tail lines (40) per step,
         [--failed] [--tail n]                   no ANSI or timestamps, rerun hint; cached by job/run id, behind the server's rate-limit gate
   overbridge request --why <text> -- <argv...>  ask the user to run one command you may not run (no shell, scrubbed env); waits for the decision
@@ -264,6 +283,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge review stats [--days n]            each reviewer's runs, hit rate and findings over every workspace's panels (default 30 days)
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
+  overbridge comment-recommend table|apply <file> zero-comments mode's end-of-work step: cap proposed comments per file, then apply the chosen ones (--all | --pick 1,3)
   overbridge stack verify [--fix] [--below a,b] line lower stack branches up with origin and check a push drops nothing; exit 1 if not
   overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
   overbridge review mark                        record this tree as reviewed, so a repeat panel run on it is skipped
@@ -295,6 +315,8 @@ Extending
   overbridge <name> [args]                      runs overbridge-<name> from PATH when <name> is not built in;
                                         it gets OVERBRIDGE_ROOT, OVERBRIDGE_SELF and OVERBRIDGE_NAME
 `;
+
+const TOOL_NAMES = new Map<string, CallTool>([["bash", "Bash"], ["repl", "REPL"], ["all", "all"]]);
 
 function opts<T extends Record<string, { type: "string" | "boolean"; short?: string; multiple?: boolean }>>(
   args: string[],
@@ -557,21 +579,39 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "history": {
-      const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, idle: { type: "boolean" } });
+      const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, idle: { type: "boolean" }, tool: { type: "string" }, "slower-than": { type: "string" }, "larger-than": { type: "string" }, failed: { type: "boolean" }, retried: { type: "boolean" } });
       const hours = values.hours === undefined ? undefined : Number(values.hours);
-      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates] [--idle] [--json]";
+      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
 
       if (hours !== undefined && !(hours > 0)) throw new OverbridgeError(usage);
 
-      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "denials", "reviews", ...CALL_VIEWS].includes(values.by)) throw new OverbridgeError(usage);
+      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "denials", "reviews", "calls", "cache", "blocked", ...CALL_VIEWS].includes(values.by)) throw new OverbridgeError(usage);
+
+      const { parseDuration, parseSize } = await import("./call-filter");
+      const slowerThanMs = values["slower-than"] === undefined ? undefined : parseDuration(values["slower-than"]);
+      const largerThanChars = values["larger-than"] === undefined ? undefined : parseSize(values["larger-than"]);
+      const filtering = values["slower-than"] !== undefined || values["larger-than"] !== undefined || values.failed === true || values.retried === true;
+
+      if ((values["slower-than"] !== undefined && slowerThanMs === undefined) || (values["larger-than"] !== undefined && largerThanChars === undefined)) throw new OverbridgeError(`${usage}\n--slower-than takes a duration (30s, 1m), --larger-than a character count (50k)`);
+
+      const tool = TOOL_NAMES.get((values.tool ?? "all").toLowerCase());
+
+      if (tool === undefined) throw new OverbridgeError(usage);
+
+      // --by commands folds calls into rows, so it has no per-call retry or output size
+      const commandsFilters = values.by === "commands" && values.tool === undefined && !values.retried && largerThanChars === undefined;
+
+      if ((filtering || values.tool !== undefined) && values.by !== "calls" && !commandsFilters) throw new OverbridgeError(`${usage}\nthe filters need --by calls (--by commands takes --slower-than and --failed only)`);
+
+      const criteria = { slowerThanMs, largerThanChars, failed: values.failed === true || undefined, retried: values.retried === true || undefined };
 
       if (values.ws && !historyStore().workspaces().includes(values.ws)) throw new OverbridgeError(`no history for ${values.ws}`);
       const windowMs = hours === undefined ? undefined : hours * 3600_000;
 
-      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "denials" || values.by === "reviews" || isCallView(values.by) || values.idle) {
+      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "denials" || values.by === "reviews" || isCallView(values.by) || values.by === "calls" || values.by === "cache" || values.by === "blocked" || values.idle) {
         const { historyReport } = await import("./history-cli");
 
-        console.log(historyReport({ by: values.by, idle: values.idle === true, json: values.json === true, ws: values.ws, windowMs }));
+        console.log(historyReport({ by: values.by, idle: values.idle === true, json: values.json === true, ws: values.ws, windowMs, tool, criteria }));
         break;
       }
 
@@ -596,8 +636,14 @@ async function main(argv: string[]): Promise<number> {
         const total = mergeSummaries(rows.map((r) => r.summary));
 
         if (values.by === "total") console.log(values.json ? JSON.stringify(total, null, 2) : summaryLines({ ws: `all ${rows.length} workspaces`, summary: total, denials: mergeDenialRows(rows.map((r) => r.denials ?? [])) }).join("\n"));
-        else if (values.json) console.log(JSON.stringify(commandRows(total), null, 2));
-        else for (const c of commandRows(total)) console.log(commandLine(c));
+        else {
+          const { filterCommands } = await import("./call-filter");
+          const commands = filterCommands(commandRows(total), criteria);
+
+          if (values.json) console.log(JSON.stringify(commands, null, 2));
+          else for (const c of commands) console.log(commandLine(c));
+        }
+
         break;
       }
 
@@ -670,7 +716,7 @@ async function main(argv: string[]): Promise<number> {
       const kind: PrListKind = sub;
 
       if (rest[0] === "refresh" && (rest.length === 1 || (rest.length === 2 && rest[1] === "--force"))) {
-        const cache = refreshPrList(kind, Date.now(), undefined, { force: rest[1] === "--force" });
+        const cache = await refreshPrList(kind, Date.now(), undefined, { force: rest[1] === "--force" });
         log(`${kind}: ${cache.rows.filter((r) => !r.merged).length} open PR(s)${cache.error ? `; ${cache.error}` : ""}`);
       } else if (kind === "prs" && rest[0] === "act") {
         const [, action, ref, flag, sha] = rest;
@@ -687,7 +733,7 @@ async function main(argv: string[]): Promise<number> {
       } else if (rest[0] !== undefined) {
         throw new OverbridgeError(`usage: overbridge ${kind} [refresh [--force]${kind === "prs" ? "|triage [--json] [--cached]" : ""}]`);
       } else {
-        await prListPane(kind);
+        await prPanel(kind);
       }
 
       break;
@@ -818,6 +864,16 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "cleanup": {
+      if (rest[0] === "mark" || rest[0] === "unmark") {
+        const { values, positionals } = opts(rest.slice(1), { ...ws, reason: { type: "string" }, items: { type: "string" } });
+
+        if (positionals.length) throw new OverbridgeError("usage: overbridge cleanup mark --reason <why> [--items a,b] | cleanup unmark");
+
+        if (rest[0] === "mark") cmd.cleanupMark({ reason: values.reason, items: values.items }, values.ws);
+        else cmd.cleanupUnmark(values.ws);
+        break;
+      }
+
       const { values, positionals } = opts(rest, { json: { type: "boolean" }, "no-fetch": { type: "boolean" }, "dry-run": { type: "boolean" } });
 
       if (positionals.length) throw new OverbridgeError("usage: overbridge cleanup [--json] [--no-fetch]");
@@ -875,8 +931,10 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "release": {
-      const { values, positionals } = opts(rest, ws);
-      cmd.release(positionals[0], values.ws);
+      const { values, positionals } = opts(rest, { ...ws, cleanup: { type: "boolean" }, reason: { type: "string" }, items: { type: "string" } });
+
+      if (!values.cleanup && (values.reason !== undefined || values.items !== undefined)) throw new OverbridgeError("--reason and --items go with --cleanup");
+      cmd.release(positionals[0], values.ws, values.cleanup ? { reason: values.reason, items: values.items } : undefined);
       break;
     }
 
@@ -887,6 +945,13 @@ async function main(argv: string[]): Promise<number> {
         const { prContext } = await import("./pr-context-cmd");
 
         return prContext(target, { fresh: values.fresh === true, full: values.full === true, json: values.json === true });
+      }
+
+      if (rest[0] === "status" && !(await import("./config")).loadRepos()["status"]) {
+        const { values, positionals } = opts(rest.slice(1), { ...ws, pr: { type: "string" as const }, fresh: { type: "boolean" as const } });
+        const { prStatus } = await import("./pr-status-cmd");
+
+        return prStatus(() => cmd.prChecksTarget(positionals[0], values.pr, values.ws), values.fresh === true, positionals[0]);
       }
 
       if ((rest[0] === "reply" || rest[0] === "resolve") && !(await import("./config")).loadRepos()[rest[0]]) {
@@ -924,6 +989,13 @@ async function main(argv: string[]): Promise<number> {
       const { shipCommand } = await import("./ship-cmd");
 
       return shipCommand(rest);
+    }
+
+    case "comment-recommend": {
+      const { recommendCommand } = await import("./comment-recommend-cmd");
+      const { workspaceZeroComments } = await import("./scaffold");
+
+      return recommendCommand(rest, { on: () => workspaceZeroComments(currentWorkspace() ?? ""), cwd: process.cwd() });
     }
 
     case "sync-main": {
@@ -1087,6 +1159,31 @@ async function main(argv: string[]): Promise<number> {
       break;
     }
 
+    case "block": {
+      const { values, positionals } = opts(rest, { on: { type: "string" }, "on-pr": { type: "string" } });
+      const ws = positionals[0];
+      const onPr = values["on-pr"];
+
+      if (positionals.length !== 1 || (values.on === undefined) === (onPr === undefined)) throw new OverbridgeError("usage: overbridge block <name> --on <workspace> | --on-pr <owner/name#n|PR url>");
+      cmd.requireWs(ws!);
+      const caller = currentCaller();
+
+      const refusal = blockCallerRefusal(caller, ws!);
+
+      if (refusal) throw new OverbridgeError(refusal);
+
+      if (onPr !== undefined) {
+        const { blockOnPr } = await import("./block-pr-run");
+        const handoff = await blockOnPr(ws!, onPr);
+        console.log(`blocked ${ws} on ${onPr}; handoff at ${handoff}; the watch thaws it when that PR merges, or its CI fails or it conflicts`);
+        break;
+      }
+
+      const handoff = await block(ws!, cmd.requireWs(values.on!));
+      console.log(`blocked ${ws} on ${values.on}; handoff at ${handoff}; it thaws when ${values.on} merges`);
+      break;
+    }
+
     case "thaw": {
       const { values, positionals } = opts(rest, { prompt: { type: "string" } });
 
@@ -1106,9 +1203,14 @@ async function main(argv: string[]): Promise<number> {
         many: { type: "boolean" },
         jobs: { type: "string" },
         "wait-seconds": { type: "string" },
+        "zero-comments": { type: "boolean" },
+        "no-zero-comments": { type: "boolean" },
       });
 
       const agent = agentFlag(values.agent);
+
+      if (values["zero-comments"] && values["no-zero-comments"]) throw new OverbridgeError("--zero-comments and --no-zero-comments cannot be combined");
+      const zeroComments = values["zero-comments"] ? true : values["no-zero-comments"] ? false : undefined;
 
       if (values.many) {
         if (values.stack || values.task !== undefined || values.here || values.name !== undefined || positionals.length < 2) throw new OverbridgeError(START_USAGE);
@@ -1123,7 +1225,7 @@ async function main(argv: string[]): Promise<number> {
         // a child inherits this workspace, and `start` re-binds a workspace on a task branch instead of opening a new one
         if (currentWorkspace()) throw new OverbridgeError("start --many opens new workspaces, so run it from the orchestrator, not inside a workspace");
         const [repo, ...ids] = positionals;
-        const extra = [...(values.prompt === undefined ? [] : ["--prompt", values.prompt]), ...(agent ? ["--agent", agent] : [])];
+        const extra = [...(values.prompt === undefined ? [] : ["--prompt", values.prompt]), ...(agent ? ["--agent", agent] : []), ...(zeroComments === undefined ? [] : [zeroComments ? "--zero-comments" : "--no-zero-comments"])];
         const rows = await sm.startMany(sm.parseIds(ids), sm.realManyDeps(repo!, extra), { max: jobs, waitMs: waitSeconds * 1000 });
         console.log(sm.renderOutcomes(rows));
 
@@ -1132,7 +1234,7 @@ async function main(argv: string[]): Promise<number> {
 
       if (values.stack) {
         if (values.task !== undefined || values.here || positionals.length < 3) throw new OverbridgeError(START_USAGE);
-        startStack(positionals[0]!, positionals.slice(1), { name: values.name, prompt: values.prompt, agent });
+        startStack(positionals[0]!, positionals.slice(1), { name: values.name, prompt: values.prompt, agent, zeroComments });
         break;
       }
 
@@ -1143,12 +1245,15 @@ async function main(argv: string[]): Promise<number> {
           throw new OverbridgeError("usage: overbridge start <repo> --task <slug> --prompt <text>");
         }
 
-        startTask(positionals[0]!, values.task, values.prompt, { agent });
+        startTask(positionals[0]!, values.task, values.prompt, { agent, zeroComments });
         break;
       }
 
       if (positionals.length !== 2) throw new OverbridgeError(START_USAGE);
-      start(positionals[0]!, positionals[1]!, values.prompt, { here: values.here, agent });
+
+      if (values.here && zeroComments !== undefined) throw new OverbridgeError("--zero-comments and --no-zero-comments apply to a new workspace, so they do not go with --here");
+
+      start(positionals[0]!, positionals[1]!, values.prompt, { here: values.here, agent, zeroComments });
       break;
     }
 
@@ -1184,7 +1289,7 @@ async function main(argv: string[]): Promise<number> {
     case "check": {
       // everything after `--` belongs to the child: never parse its flags
       const cut = rest.indexOf("--");
-      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]";
+      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
 
       const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), {
         ...ws,
@@ -1196,20 +1301,32 @@ async function main(argv: string[]): Promise<number> {
         affected: { type: "boolean" },
         base: { type: "string" },
         changed: { type: "boolean" },
+        assertions: { type: "boolean" },
+        "pre-commit": { type: "boolean" },
         targets: { type: "string" },
       });
 
       const graphTarget = values["graph-build"];
       const changed = !!values.changed;
+      const assertions = !!values.assertions;
+      const preCommit = !!values["pre-commit"];
+
+      if (preCommit && (assertions || changed || cut >= 0 || graphTarget !== undefined)) throw new OverbridgeError(`--pre-commit takes no command and cannot combine with --assertions, --changed or --graph-build\n${usage}`);
+
+      if (assertions && (changed || cut >= 0 || graphTarget !== undefined)) throw new OverbridgeError(`--assertions takes no command and cannot combine with --changed or --graph-build\n${usage}`);
 
       if (changed && (cut >= 0 || graphTarget !== undefined)) throw new OverbridgeError(`--changed takes no command and cannot combine with --graph-build\n${usage}`);
 
-      if (positionals.length > 1 || (!changed && graphTarget === undefined && (cut < 0 || cut === rest.length - 1)) || (graphTarget !== undefined && cut >= 0)) throw new OverbridgeError(usage);
+      if (positionals.length > 1 || (!changed && !assertions && !preCommit && graphTarget === undefined && (cut < 0 || cut === rest.length - 1)) || (graphTarget !== undefined && cut >= 0)) throw new OverbridgeError(usage);
       const timeout = values["timeout-seconds"];
       const timeoutSeconds = timeout === undefined ? undefined : Number(timeout);
 
       if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1))
         throw new OverbridgeError(`--timeout-seconds expects a whole number of seconds above 0 (got '${timeout}')\n${usage}`);
+
+      if (preCommit) return cmd.checkPreCommitCmd(positionals[0], { base: values.base }, values.ws, timeoutSeconds, !!values.force);
+
+      if (assertions) return cmd.checkAssertionsCmd(positionals[0], { base: values.base }, values.ws);
 
       if (changed) {
         const targets = values.targets?.split(",").map((s) => s.trim()).filter(Boolean);

@@ -51,7 +51,7 @@ overbridge init
 overbridge repo add app git@github.com:you/app.git
 overbridge repo add infra git@github.com:you/infra.git
 overbridge spinup                       # fresh tmux session over the existing workspaces ('scratch' if none)
-overbridge start app 12                 # workspace gh-app-12 on the issue's branch, in a new tab running /start-item
+overbridge start app 12                 # workspace gh-app-12 on the issue's branch, in a new tab running /loop-item (plan approval, then the work)
 overbridge start app ENG-123            # a Jira item: workspace ENG-123
 overbridge start app --task file-x --prompt 'file a ticket for X'   # no item yet: workspace file-x on branch task/file-x
 overbridge start app --many 12 13 14   # one workspace per item in parallel (--jobs n), capped by machine pressure; one outcome table
@@ -101,24 +101,34 @@ question in plain text, or on an offer that waits for a go-ahead ("ready to ship
 only when nothing is left. That means no uncommitted, stashed, or unpushed work, and either its PRs are open or merged,
 or it has no commits to raise one for. Otherwise the card shows 󰹇 `stopped · work left` and counts as needing you.
 
-**Watching.** A finished workspace with one claimed branch and its PR open is watched. `ship-pr` ends its run once a
-single PR is open and the bot reviews are requested, and leaves CI to the watch. The card moves under a 󰛐 Watching
+**Watching.** Every open PR of a finished workspace is watched: each claimed branch's PR, and every layer of a stack
+(the claim covers the whole stack). `ship-pr` ends its run once the PRs are open and the bot reviews are requested, and
+leaves CI to the watch. Nothing waits on CI. Only a PR on the @prs list is taken, and that list holds only your own PRs, so
+a PR someone else opened is never watched; a PR your work waits on is a blocker instead (**Block**, below). The card moves under a 󰛐 Watching
 header at the end of the sidebar list. Once its agent has been at rest for `watch.idle-minutes`, 10 by default, the
-workspace is removed, worktree and claim included, unless its tab is in view. The PR stays watched. Every minute, one sidebar runs `overbridge watch tick`. It
+workspace is removed, worktree and claim included, unless its tab is in view or its PR has a trigger waiting. The PR stays watched. Every minute, one sidebar runs `overbridge watch tick`. It
 refreshes the @prs list and fires a trigger for each watched PR where:
 
 - a bot account matching `watch.bots` reviewed or commented after the agent's last turn began. The CodeRabbit, Copilot,
   and Claude apps match by default. A person's account never counts, whatever its login.
 - GitHub reports a merge conflict.
-- CI failed on a head commit the watch has not fired for.
+- CI failed on a head commit the watch has not fired for. When a tick sees CI on that head running or passing again (a
+  rerun), the head is forgotten once, so a rerun that fails again fires a second time. A rerun that starts and fails
+  between two ticks is not seen.
 
 Only agents that stop after the watch first runs are watched, so turning it on leaves existing workspaces alone. A
 trigger sends the agent a task: `/resolve-feedback` for review feedback, `/merge-main` for a conflict, or a request to
-fix the failing checks. A running agent gets it typed into its pane, and an agent that is busy or waiting on you
-finishes first. A removed workspace is recreated under the same name on the PR's branch, and Claude starts with
+fix the failing checks. Every task ends "Then push and stop.". A task for a stack layer other than the one the workspace
+has checked out names that layer and says to move to it first (`gh stack up` or `down`, then `overbridge pr`). When the server holds a PR context bundle of the head that fired (`overbridge pr context`), the task
+ends with a one-line digest of it: unresolved thread ids with path:line (a bot's first sentence only, never a human's words),
+failing check names (never log text, which is the contributor's own output), the conflicted files, the bundle's age and its
+path, capped at 1,800 characters. With no bundle, one of an older head, or one read before the PR last changed, the plain task
+is sent. A running agent gets it typed into its pane, and an agent that is busy or waiting on you
+finishes first. A workspace with no agent pane running, such as one whose tab was closed, has nothing to finish: its tab or
+agent is reopened with the task, whatever state its agent last recorded. A removed workspace is recreated under the same name on the PR's branch, and Claude starts with
 `--continue`, so it has the earlier conversation. A delivery that fails, such as a branch another workspace holds, is retried after 30 minutes. A PR that leaves the
 list, merged or closed, stops being watched. A PR the list never shows, such as one you didn't open, cannot fire. `overbridge watch rm` keeps the PR from being
-watched again, and a stack's layers are never watched.
+watched again.
 `overbridge watch ls` lists the watched PRs, and `overbridge watch rm <owner/repo#n>` stops watching one. Set
 `watch.enabled: false` in the root `config.yml` to turn this off.
 
@@ -138,6 +148,14 @@ shows ⚠ in @prs and `watch ls` lists it as STUCK. A changed need-set resets th
 asking agent, a workspace a trigger just woke, a paused PR (`w`) or one stopped with `watch rm`, a review environment, or an
 iceboxed workspace; with `watch.nudge-thaw: true` it thaws the iceboxed one and nudges it on the next tick.
 `watch.nudge: false` turns nudges off.
+
+**Saving CI.** Every fix the watch asks for ends in a push, and every push runs CI, so the watch leaves two cases alone.
+A draft last pushed more than `watch.draft-hold-hours` ago (24; 0 turns it off) gets no conflict or CI trigger and no
+conflict, CI or behind nudge. The push time is the head commit's, or the first check run on it when that is later. Bot
+feedback still fires. A push or marking the PR ready ends the hold, and a wake from @prs (`W`) or a request you type
+ignores it. With `watch.skip-main-red` (on by default), a CI failure whose failing checks are all red on the default
+branch fires no trigger, since no push to the PR fixes it; the nudge still sends one workspace per repo to fix the
+default branch, and the trigger fires once the default branch is green if the PR still fails. Checks match by name.
 
 Main-wide breaks: when a PR has failing checks, one GraphQL call per repo (not per PR) reads the failing checks of the default
 branch's latest run. A PR whose only failures are red there is not nudged (nothing in it can fix them). Of the workspaces
@@ -169,6 +187,27 @@ its `--prompt` on the same way when the workspace it reaches is iceboxed. If eve
 workspace merges, the merged-PR check removes it like any other. With `icebox.idle-days` set, the sidebar suggests
 iceboxing a workspace whose claimed PRs are all drafts and untouched that long: its card reads
 `draft PRs idle <n>d · icebox?` unless the agent is waiting on you. It only suggests; run `overbridge icebox <name>` to act.
+
+Every iceboxed workspace has a reason (`Iceboxed.reason`): `frozen` (`icebox`), `blocked` (below) or `paused` (set by the machine-pressure loop's pause step, see
+Machine pressure). `status` and the frozen view
+show it; a record from before reasons reads as `frozen`, or `blocked` when it names a blocker.
+
+**Block.** `overbridge block <name> --on <workspace>` freezes a workspace that cannot go on until another one merges.
+It is `icebox` (same refusals, handoff and closed tab, claims kept) plus a record of the blocker and its branch and PR.
+`status` and the frozen view show `blocked on <ws> (<repo>:<branch> #<pr>)`. The merged-PR sweep (`overbridge top sweep`,
+run by the server and the sidebars) thaws it once the blocker's PRs merged, or once the sweep's own cleanup removed the
+blocker as merged, typing a note that the blocker merged into the agent after the handoff. A blocker removed any other way
+(Cleanup, kill, watch, session end) or lost with no record is never taken for a merge: the workspace stays frozen and
+shows `blocker <ws> removed, not merged`; `thaw <name>` it by hand or block it on something else. Refused: itself, a
+missing or departing blocker, and a cycle. An agent may block only its own workspace; the orchestrator any. `thaw`
+clears the block.
+
+`overbridge block <name> --on-pr <owner/name#n | PR URL>` waits on a PR instead, whoever opened it. This is the only way a
+PR you did not open is followed. The watch must be on (`watch.enabled`) and the PR open; failed CI or a conflict already on its head when the block is set is
+recorded as seen. Each watch tick reads every blocking PR, one batched call per repo through the server's item store, and
+thaws the workspace when the PR merges (with a note to merge the default branch), or when its CI fails or it conflicts on a
+head the block had not seen (with a note naming the change, so the agent can block again or carry on). A PR closed without
+merging leaves the workspace frozen and shows `blocker <owner/name#n> closed, not merged`.
 
 **Explore.** The `@explore` orchestration tab (`overbridge explore`) is for looking at a repo as it is on its default
 branch, with nothing claimed. Pick a repo and it gets a detached checkout of `origin/<default>` at `<root>/@explore/<repo>`,
@@ -244,6 +283,8 @@ verdict:
 - **`ask`**: no PR, no commits, and nothing unsaved, and the item is not done. It was never started.
 - **`keep`**: work in progress, or a read failed.
 
+**Agent-recommended cleanup.** A workspace that ends with no PR to ship (the scope check said SPLIT and filed the slices, an audit or spike filed tickets, a duplicate was closed, the work is blocked) runs `overbridge cleanup mark --reason "<why>" [--items a,b]`, or `overbridge release --cleanup --reason "<why>"`, which also frees its claim. The mark records each repo's HEAD. `overbridge cleanup` then reports a clean workspace as `remove` / `agent-recommended` with the reason and the filed items, and one with unsaved work as `review`. A later commit, a push that moves HEAD, or a PR clears the mark with no step from the agent (`cleanup unmark` takes it back). `overbridge status` shows `ready for cleanup: <reason>` and the sidebar card says the same while the agent is at rest. The `mcp__overbridge__cleanup_mark` tool does the same from an agent.
+
 `overbridge cleanup --json` prints the facts behind each verdict, and `--no-fetch` skips fetching the repos first.
 `overbridge rm <name>` also removes an orphan: it removes the folder's registered worktrees from their bare repos,
 prunes them, and deletes the folder. Without `--force` it refuses when a worktree has uncommitted changes or
@@ -258,10 +299,10 @@ overbridge checkout infra '#42'           # pick up a PR
 overbridge pr                              # record PRs for claimed branches
 overbridge item brief 12                   # one JSON document for a work item: body, newest comments (10), lineage, open PRs and branches naming it, who claims it, its proposed branch. Reads through the bulk store; on failure {ok:false,step,done,next} with the command to run, exit 1. Tool item_brief
 overbridge pr-checks                       # the PR's checks from the server's shared read, as gh pr checks --json
+overbridge pr status                       # one JSON line: behind/conflicts, checks grouped, threads bot/human, reviews in flight, next action (see PR context bundle)
 overbridge pr context                      # the PR's threads (text, path, line, hunk), reviews, failing checks with log tail and conflict facts, from the server's cache (see PR context bundle)
 overbridge gh issues 12 13 14 --repo o/r   # any number of issues and PRs in one cached GraphQL call; also gh pr-state, gh linked, gh prs, gh search (see Bulk GitHub reads)
 overbridge ci logs app --pr 42             # [--failed, the default, is accepted] the failing step output of the PR's failed checks: last 40 lines per step, no ANSI or timestamps, rerun hint. A failed job's log is cached by job id for good; --run <id> reads one run (cached once complete); --tail n sets the lines. Goes through the server's rate-limit gate when it runs
-overbridge ci wait app --pr 42             # block until the PR's checks finish; JSON, exit 0 = green. The guard refuses it unless the watch started the run or will not take the PR
 overbridge status --all                    # claims, PRs, stacks; `from <branch>` marks a workspace re-bound from another claim
 overbridge release app
 overbridge shell app -- just test         # run a command in the repo's dev shell
@@ -288,8 +329,8 @@ Run `overbridge help` for every command.
 ## Claude Code plugin
 
 `plugin/` ships skills: `workspace`, `ship-pr` (commit, mob-review panel and fixes before the push, PR, stacked PRs and splitting a branch into a stack,
-green build, Copilot and CodeRabbit feedback (CodeRabbit is asked for a first review at most once, on a draft with none yet, and never again after a push: incremental review covers that); a single PR is watched by Claude Code's `/steward`), `workspace-admin`, and the dev loop (`loop-item`, `start-item`,
-`scope-item`, `pickup`, `resolve-feedback`, `merge-main`, which also rebases), the dependency skills (`update-library`, `audit-vulns`, `loop-tech-debt`), `read-handoff` (continue from a handoff file after `/clear`), `perf-recommend` (read the performance history and rank where to get time back), `optimize-usage` (read the last 7 days of history and propose skill reductions and faster Bash commands) `revisit` (from the orchestration tab: find workspaces whose branch is ahead of main and ask each one's Claude whether the commits are still relevant, continuing if so) and `whip` (from the
+green build, Copilot and CodeRabbit feedback (CodeRabbit is asked for a first review at most once, on a draft with none yet, and never again after a push: incremental review covers that); a single PR is watched by Claude Code's `/steward`), `workspace-admin`, and the dev loop (`loop-item`, the one entry point for a work item: scope gate, plan approval, implement, self-review, then PR and green build; `--no-pr` or `loop.pr: false` stops before the PR,
+`scope-item`, `comment-recommend` (zero-comments mode only), `pickup`, `resolve-feedback`, `merge-main`, which also rebases), the dependency skills (`update-library`, `audit-vulns`, `loop-tech-debt`), `read-handoff` (continue from a handoff file after `/clear`), `perf-recommend` (read the performance history and rank where to get time back), `optimize-usage` (read the last 7 days of history and propose skill reductions and faster Bash commands) `revisit` (from the orchestration tab: find workspaces whose branch is ahead of main and ask each one's Claude whether the commits are still relevant, continuing if so) and `whip` (from the
 orchestration tab: find every workspace with work still outstanding, such as a draft PR, a conflict with main,
 review feedback, a red build, uncommitted or unpushed work or an item not yet shipped, and message its Claude a
 plain "continue" naming what is left; done workspaces are skipped; it ends with a sent/skipped table and takes
@@ -298,6 +339,7 @@ workspaces that `overbridge cleanup` finds, and remove the safe ones once you co
 changing what they tell the agent to do, then report the bytes saved per file). They read the
 repo's `overbridge.yml` (`project-management`, `commands`) and work with work items through `overbridge item`.
 `loop-tech-debt` files items with `overbridge item create --tech-debt`, so set `project-management.tech-debt`.
+`overbridge item close <id> --done|--partial [--gap text|--gap-file -]` closes the item (`--done`) or leaves it open with a comment (`--partial`), and files the gap as a new item under the same parent. It prints one JSON object with both URLs. Every step skips itself when its effect is already there (a finished item, a gap item carrying the `[overbridge-gap-of: <id>]` line, an identical comment), so a rerun is safe; a failure prints `{ok:false,step,done,next}` with the command to run again and exits 1. Jira closes by moving the ticket to `Done`: a workflow that names it otherwise fails with jira's message.
 `audit-vulns` reads Dependabot alerts, so it needs a GitHub repo.
 
 You don't install it. Every workspace and orchestration Claude starts with both plugins enabled from the
@@ -373,7 +415,7 @@ Other steps the skills used to do by hand are commands too:
 - `overbridge stack verify [--fix] [--below a,b]` lines every branch below the head of a gh stack up with origin (`create`,
   `fast-forward` with `--fix`, `keep`, or a stop on `diverged`) and checks a push drops no origin commit, comparing patches.
   Exit 1 when a push would not be safe.
-- A workspace agent never waits on CI: it pushes, checks the PR is open and everything is pushed, then stops, and the watch takes the PR and brings the workspace back on a CI failure, a conflict or a review. The guard denies `overbridge ci wait`, `gh pr checks --watch`, `gh run watch` and a `for`/`while`/`until` loop over `gh pr|api|run`. Two cases may still use `ci wait`: a turn the watch started (the hook marks a prompt containing `overbridge watch:`, so `/resolve-feedback` or `/merge-main` fired by the watch waits for its own CI), and a PR the watch will not take (a stack, several claimed branches, `watch.enabled: false`, an owner outside `github-orgs`, a PR you did not open). The watch-turn marker is Claude only: agy's hook payload carries no prompt.
+- Nothing waits on CI: an agent pushes, checks the PR is open and everything is pushed, then stops, and the watch takes every PR it owns (each layer of a stack, each claimed branch) and brings the workspace back on a CI failure, a conflict, or a review. The guard denies `ci wait` (which does not exist), `gh pr checks --watch`, `gh run watch` and a `for`/`while`/`until` loop over `gh pr|api|run`, in every workspace and every turn. The `pr_checks` tool reads the checks once. `skills lint` refuses a skill file that mentions `ci wait`.
 
 ### Skill extensions
 
@@ -401,7 +443,7 @@ skill-extensions:
 | skill | phases |
 | --- | --- |
 | `ship-pr` | `commit`, `screenshots`, `pr-body`, `post-pr`, `prose` |
-| `start-item` | `read-item`, `plan` |
+| `loop-item` | `read-item`, `plan` (extension files kept under the retired item-start skill's folder must move to `ext/loop-item/`) |
 | `scope-item` | `verdict` |
 | `resolve-feedback` | `fix`, `prose` |
 | `loop-tech-debt` | `create-item` |
@@ -508,6 +550,32 @@ leaves the call to agy's own permission check. agy reads `{}` as a deny with an 
 
 Not there yet for agy: the context gauge and usage limits (both read Claude's statusline), and the orchestrator
 hearing when an agy workspace finishes.
+
+### Zero-comments mode
+
+A workspace can run in zero-comments mode: its agent adds no code comments (no `//`, `#`, block, `<!-- -->` or doc comments, no
+commented-out code) and makes no README or docs edits while it works. Existing comments stay unless the code they describe is
+deleted, and generated files and licence headers are exempt. The diff the agent produces then has no comment noise for a
+reviewer or the mob-review panel.
+
+Switch it on in any of three places; the narrowest wins:
+
+- `overbridge start ... --zero-comments` (or `--no-zero-comments` to turn a repo's mode off) sets it for the new workspace, stored in
+  its state. A flag on a workspace that already exists changes nothing.
+- `agent.zero-comments: true` in a repo's `overbridge.yml`.
+- `defaults.agent.zero-comments: true` in the root `config.yml`, for every repo (`owners.<owner>` and `repos.<name>` work too).
+
+A workspace holding several repos is in the mode when its own setting says so, else when any of its repos is. While the mode is
+on, the generated `CLAUDE.md` (and agy's `AGENTS.md`) has a "Zero-comments mode" section, `overbridge ship prepare` prints
+`"zeroComments": true`, and the `ship-pr`, `loop-item`, `update-library` and `resolve-feedback` skills follow it.
+
+The last step before shipping is the `comment-recommend` skill: it lists the few comments that would earn their place as a table of file:line, text and reason (three per file at most), asks accept all / pick / none, and `overbridge comment-recommend apply` writes exactly the chosen ones above their lines, as an uncommitted edit. `ship-pr` runs it before the review panel (its step 4a), so the panel sees the diff without the comments, then commits them as their own commit. `loop-item` (stop-before-PR mode), `resolve-feedback` and `merge-main` run it too, which is how watch tasks reach it. `overbridge comment-recommend table|apply <proposals.json>` refuses while the mode is off.
+
+A nudge backs the rule up (`src/comment-detect.ts`, `src/zero-comments-nudge.ts`). While the mode is on, an `Edit`, `Write` or
+`MultiEdit` that adds comment lines (`//`, `/* */`, `#`, `<!-- -->`, `--`, doc comments) or changes a README or docs file gets an
+`additionalContext` reminder after the call, once per file per turn. It never blocks. Generated files, licence headers, shebangs
+and lint pragmas are exempt, and a comment-like line inside a string can trigger it. Scaffold writes `<meta>/agent/<ws>.zero-comments`
+while the mode is on, and the hook only checks that file, so a change to the mode applies from the workspace's next launch.
 
 ## Install
 
@@ -720,13 +788,19 @@ defaults:
    command started inside a held run, such as a git hook, runs straight away instead of queueing behind its parent.
 4. **Stop.** The command is killed (TERM, then KILL after 10 seconds) when it runs past `timeout-seconds` (exit 124),
    or when its process group uses no CPU for `stall-seconds` (exit 137). If a call cannot start within `wait-seconds`, it
-   gives up with exit 75. Otherwise it exits with the command's own code.
+   gives up with exit 75. Otherwise it exits with the command's own code. The history record of each run keeps its
+   wait split by what held it back (`waitsMs`: `heavy` slot, `headOfLine` behind a waiting heavy check, `parallel`,
+   `queue` order, `load`, `cpu`), which `overbridge history --by queue` and the Stats tab sum by hour.
 5. **Quick checks.** A check whose own passing runs took under `skip-queue-seconds` (the median of its last runs,
    default 10) starts at once, past the queue and the CPU and load gates. It needs at least 3 passing runs of the exact
    command: a failed run is not timed, and a command never borrows the time of others in its group.
 6. **Heavy checks.** A compile or whole-suite command (`ng`, `ngc`, `nx run`/`run-many`/`affected`, `tsc`, bundlers, test runners, a `build` or `test` script; `nx graph`/`show` and `--version` are light) is marked heavy in its ticket. At most `check-queue.heavy-max-parallel` (default 1) heavy checks run at once, across every workspace, and a heavy check runs with `heavy-threads` workers (default 1) and `NODE_OPTIONS=--max-old-space-size=<heavy-memory-mb>` (default 4096) unless the caller already sets a heap size.
    **Builds one project at a time.** `overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]` reads the project graph (`nx graph --file`, one check), then runs `nx run <project>:<target>` for each project as its own check, dependencies first, and stops at the first failure. `-p` names the projects (their dependencies come first unless `--only`); `--affected` builds the projects `nx show projects --affected --base <ref> --with-target <target>` lists. A call with a configuration or another nx option (`web:build:production`, `--parallel`) is not rewritten as `--graph-build`: the guard suggests a plain check with the original arguments. Every step is queued, so other workspaces' checks run between them, and a step that already passed on this tree is skipped.
+   **Assertion gate.** `overbridge check [repo] --assertions [--base ref]` (also run first by `--changed`) reads the diff since the branch left `--base` (default `origin/<default branch>`) and fails on a test added or changed that has no assertion (`expect`, `assert`, `t.is` and friends, or a name in `helpers`) and on a coverage threshold that was lowered or removed (`vitest`/`jest` config, `bunfig.toml`, `package.json`, `.nycrc`, `.c8rc`). It warns on a skipped test, a strong matcher swapped for a weak one and fewer assertions in a file. The scan is text-based (strings and comments are blanked first), not a parser. Root-only `check-assertions` (under `defaults`, `owners.<owner>` or `repos.<name>`) sets `mode` (`warn` default: prints and exits 0; `fail` exits 1 on a fail-level finding; `off`) and `helpers`. The scan also covers new files git does not track yet. A failure of the gate itself (no merge base, git error) fails the run only in `fail` mode.
+
    **Everything changed, one summary.** `overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]` lists the projects changed since `--base` (default `origin/<default branch>`; `nx show projects --affected`), then runs the targets as one `nx run-many` over them. A repo without `nx.json` runs each of its `commands.lint`, `commands.typecheck` and `commands.test` as its own check. Every target runs to the end, even after a failure. It prints a table (project:target, result, Nx cache hit or miss when Nx's output says, time, queue wait), the failures grouped by file with their first lines, and the exact `overbridge check` command that reruns only what failed, and exits non-zero if anything failed: 124 when a step hit the time limit, 137 when it was killed, else 1. A refused step (scope, time limit) is a failed row with the refusal text, and the other targets still run. Each step is a normal `overbridge check`, so the queue, `check-scope` and the time limit apply unchanged. Per-target times are not in Nx's output, so an Nx run shows the whole run's time.
+
+   **Pre-commit hook.** An agent's commits skip the repo's pre-commit hook when something replaces it, and the replacement runs once before the push. The command is `overbridge check [repo] --pre-commit [--base ref] [--force]`, and it covers every file the branch changed since `--base`. The base defaults to the stack base, else `origin/<default branch>`. `ship-pr` runs it before its push, and the forwarded `pre-push` hook runs it before every agent push, so a push from `merge-main`, `resolve-feedback` or a watch task gets it too. A pass on the same commit and base, with a clean tree, is not run again. The push stops when the tools fail or change files. overbridge replaces the hook only when it has something to run in its place, which is `pre-commit.run` in `overbridge.yml` or a hook it recognises. A hook that only runs lint-staged (12.5.0 or later, read from `node_modules`) becomes `lint-staged --diff={base}...HEAD`. A hook the pre-commit framework wrote becomes `<INSTALL_PYTHON> -mpre_commit run --from-ref {base} --to-ref HEAD`, through the interpreter the hook names. Any other hook runs on every commit, and so does every hook when `pre-commit.skip` is `false`. When no claimed repo has a hook to replace, the agent's git is left alone, so `pre-commit.skip: false` under the root `defaults` turns the whole feature off after a relaunch. Otherwise the agent's env sets `core.hooksPath` to `<meta>/tmp/<ws>/git-hooks` through `GIT_CONFIG_COUNT`, so no git config file changes. Each script in that folder runs `overbridge git-hook --dir <folder> <name>`, which forwards the hook to the repo's own hooks folder: its `core.hooksPath`, such as husky's `.husky/_`, else `.git/hooks`. When the overbridge that wrote a script is gone, the script runs the repo's hook itself. The folder holds the client-side hooks husky installs, so an agent's git does not run a repo's `reference-transaction` or `post-index-change` hook. `commit-msg` and every other hook still run, and a commit from your terminal or editor runs every hook. A hook installer that writes to `git rev-parse --git-path hooks` (`lefthook install`, `simple-git-hooks`) writes into the agent's folder while this is on, and `pre-commit install` refuses. CI runs as before. `ship prepare` reports the command as `preCommit`.
 7. **One command.** A check is one command. `overbridge check` refuses a `sh -c` script that chains several with `;`,
    `&&`, `||`, `&` or a newline (quotes, `$(...)`, backticks, `[[ ]]` and comments do not count), so queue each as
    its own check, `cd` before the call and pipe its output with `pipefail` on, so a failed check still fails (`set -o pipefail; overbridge check -- vitest run a.ts | tail`). A bare
@@ -803,8 +877,8 @@ running checks first, then the waiting ones in the order they will start. The St
 count and one icon per check: 󰓦 running, then 󰔟 waiting.
 `j`/`k` select a check, `K`/`J` move a waiting one up or down, `T` moves it to the top
 and `B` to the bottom. `d` then `y` kills the selected check, running or waiting: its `overbridge check` exits
-with 143 and the run is recorded as killed. Each row shows `est`, the median of the last 20 runs of exactly that command in the repo, and `eta`: when a waiting check should start, or how long a running one has left. The bottom border shows when the queue should be clear. A waiting `overbridge check` prints its estimated start and run time too. A command that has never finished in the repo has no estimate (`?`), and nothing that waits behind it gets a start, clear or done time. Run times live in `.overbridge/check-estimates.json`, built from the last week of history the first time the view opens. The next views are check runs, then bash calls, repl calls and tool calls (the last hour's Claude Bash calls, REPL calls, or every tool call, newest first, with result, time and class; a Bash call shows its program and task; history never keeps a command, code or description, so any other tool shows its name). Check runs lists the checks that finished in the last 24 hours, newest
-first, with each one's result, queue wait and run time, and the totals in the bottom border. A move is saved in `.overbridge/check-queue/order.state` and lasts until the check leaves the
+with 143 and the run is recorded as killed. Each row shows `est`, the median of the last 20 runs of exactly that command in the repo, and `eta`: when a waiting check should start, or how long a running one has left. The bottom border shows when the queue should be clear. A waiting `overbridge check` prints its estimated start and run time too. A command that has never finished in the repo has no estimate (`?`), and nothing that waits behind it gets a start, clear or done time. Run times live in `.overbridge/check-estimates.json`, built from the last week of history the first time the view opens. The next views are check runs, then bash calls, repl calls and tool calls (Claude Bash calls, REPL calls, or every tool call, newest first, with result, time and class; a Bash call shows its program and task; history never keeps a command, code or description, so any other tool shows its name). Check runs lists the checks that finished, newest
+first, with each one's result, queue wait and run time, and the totals in the bottom border. These four views look back an hour (calls) or 24 hours (check runs) until `w` picks a window (1h, 24h, 7d, all), shared with the rest of the tab (at most the newest 500 are read). `/` filters them to the problem rows, one at a time: slow (over a threshold), failed (a failed or denied call; any outcome but a pass for a check run), retried (the next call of the turn has the same pattern; the next run of the same command) and, for calls, large output (stdout plus stderr in characters). `t` steps the threshold of the slow filter (10s, 30s, 1m, 5m) or the large one (10k, 50k, 200k); the title shows the window, the filter and how many of the rows it keeps. The commands view takes `/` and `t` too (slow = its worst run, failed = any failure). A move is saved in `.overbridge/check-queue/order.state` and lasts until the check leaves the
 queue. A running check never moves. A low class can wait behind a stream of higher ones until `wait-seconds` runs
 out, so move it up if it has to run.
 
@@ -826,6 +900,7 @@ out, so move it up if it has to run.
 | `project-management.worklist-jql` | `(sprint in openSprints() OR statusCategory = "In Progress")` | Jira only: JQL that narrows the `@work` tab to some of your open tickets. Set it to `""` to list every open ticket. Repos on the same project and filter share one read, so each ticket appears once and `n` asks which repo to start it in |
 | `project-management.worklist-scope` | `assigned` | GitHub only: whose open issues `@work` lists. `assigned` is yours; `unassigned` is nobody's issues that sit on a Projects v2 board; `all` is both |
 | `board.columns` | none | GitHub Projects v2 only: maps a `Status` column name (any case) to `todo`, `in-progress`, `blocked` or `done`. Unlisted names fall back to common ones (done, in progress, blocked), then to labels. Needs `gh auth refresh -s read:project` |
+| `loop.pr` | `true` | `loop-item` always stops for plan approval. With `true` it then implements, self-reviews and opens the PR; with `false` it stops after self-review with the work committed on the branch and no PR (the same as `/loop-item <id> --no-pr`; `--pr` overrides it for one run) |
 | `apps` | `[]` | launchable apps, see [Apps](#apps) |
 | `commands.lint`, `typecheck`, `test`, `build`, `format` | none | shell commands the skills run to check a change; a missing one means the repo has none |
 | `check-queue.max-load-percent` | `300` | beside a running check, start another only while the 1-minute load average is under this share of the cores (with none running, the first in line always starts); over 100 allows more load than cores. See [Check queue](#check-queue) |
@@ -833,7 +908,7 @@ out, so move it up if it has to run.
 | `check-queue.max-parallel` | none | run at most this many commands at once; unset leaves the load as the only limit |
 | `check-queue.timeout-seconds` | `120` | kill a queued run after this long; root `config.yml` only, and `--timeout-seconds` can only lower it |
 | `check-queue.stall-seconds` | `60` | kill a queued run once its processes have used no CPU for this long |
-| `check-queue.wait-seconds` | `900` | give up (exit 75) when a run cannot start for this long, because of the queue ahead, `max-parallel`, or the load |
+| `check-queue.wait-seconds` | `900` | give up (exit 75) when a run cannot start for this long, because of the queue ahead, `max-parallel`, or the load. Under an agent it is cut to 600 s (the Bash call's limit) less `timeout-seconds` and 30 s, so the check gives up with its reason before the call ends |
 | `check-queue.reuse-ref-checks` | `true` | a command that names a git ref (`--changed origin/main`, `--base=origin/main`) is reused like any pass while the tree and the commit each named ref resolves to are unchanged; `false` runs such a command every time |
 | `check-queue.skip-queue-seconds` | `10` | a check whose last passing runs (at least 3) took under this long starts at once, skipping the queue and the CPU and load gates; `0` queues every check |
 | `check-queue.bin-dirs` | `[node_modules/.bin]` | repo-relative folders a bare program in a check is looked up in, nearest the current directory first, before the dev shell's PATH; `[]` turns the lookup off |
@@ -844,6 +919,8 @@ out, so move it up if it has to run.
 | `reclaim` | on | root `config.yml` only: a mapping `enabled` (`false` turns it off), `cpu-percent` (`80`, of all cores), `memory-percent` (`80`), `samples` (`3` passes, 20 s apart) and `grace-seconds` (`5`) and `machine` (the machine-wide loop: `enabled`, `dry-run`, `cpu-limit` `90`, `memory-percent` `92`, `memory-critical` `97`, `swap-rate` `500`, `psi-memory` `25`, `psi-cpu` `0`, `samples` `3`, `clear-samples` `4`, `cooldown-seconds` `60`, `sleep-max-seconds` `600`, `min-share` `3`, `protect`; `machine: false` turns it off). See the Reclaim paragraph under Server |
 | `check-queue.priority` | the default class | the class this repo's claims get when no rule matches: a name from the root `priority-classes` |
 | `check-queue.priority-rules` | none | list of `{ priority, branch?, item?, type?, label? }`; the first rule whose regexes all match the claim or work item sets the class, for the check queue and the `@work` list |
+| `pre-commit.skip` | `true` | agent commits skip the repo's pre-commit hook when `pre-commit.run` or a recognised hook replaces it, and the agent's `pre-push` runs the replacement. `false` always runs the hook. Under the root `defaults` it turns the feature off. See **Pre-commit hook** under Check queue |
+| `pre-commit.run` | detected | one command that runs the hook's tools over the branch's changes. `{base}` is the ref the branch is compared with. Detected: `lint-staged --diff={base}...HEAD` for a hook that only runs lint-staged 12.5.0 or later, and `<INSTALL_PYTHON> -mpre_commit run --from-ref {base} --to-ref HEAD` for a pre-commit framework hook |
 | `icebox.idle-days` | none | suggest iceboxing a workspace whose claimed PRs are all drafts and idle this many days (last commit, PR update and agent activity, whichever is latest). The sidebar card shows `draft PRs idle <n>d · icebox?`; nothing is iceboxed automatically. Unset turns it off. Set it for every repo in the root `config.yml` under `defaults.icebox` |
 | `icebox.prune` | `[]` | repo-relative paths `overbridge icebox --prune` deletes, such as `node_modules` or `target`; only paths git ignores and does not track. No `..`, absolute paths, globs, `.git` or `.claude` |
 | `shell` | none | the repo's dev shell: a command prefix (`nix develop --command`, `direnv exec .`), or a mapping `enter` (the prefix), `env` (a command printing the env NUL-separated, as `env -0` does) and `key` (repo-relative files whose contents invalidate the cached env; needs `env`). See [Dev shells](#dev-shells) |
@@ -853,7 +930,8 @@ out, so move it up if it has to run.
 | `review.max-parallel` | agent gate | Most reviewers a panel starts at once (1 to 20). `review plan` splits the panel into waves of this size; unset uses the root `agent-gate`'s `max-running`, or 20 with the gate off |
 | `review.record` | `true` | Records each panel (reviewers, timing, status, findings with their outcomes, no code) in the workspace history for `review stats`, `history --by reviews`, the Stats tab's Mob review view and the export. `false` records nothing |
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` on the committed branch and applies its fixes before it pushes and opens the PR. `false` skips that step |
-| `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). `overbridge ci wait` (where allowed) reports them but does not wait on them |
+| `agent.zero-comments` | `false` | zero-comments mode: agents add no comments and make no README or docs edits; `start --zero-comments` overrides it per workspace. See [Zero-comments mode](#zero-comments-mode) |
+| `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). The `pr_status` tool reports them apart from the other checks |
 | `ide` | `$OVERBRIDGE_IDE`, then `$EDITOR` | `vscode`, `zed`, `webstorm` or `none`; the top panel's editor button opens the workspace folder. Unset or `none`, the button runs `$OVERBRIDGE_IDE` (an ide name or a command) or else `$EDITOR`; set those per user, not in the repo file. GUI editors only, as it is launched detached. The ide also sets the links agents write for file references (see [File links](#file-links)) |
 | `ide.link` | per ide | the editor link for a file reference, with `{path}` (absolute), `{line}`, `{relpath}`, `{owner}`, `{repo}` and `{sha}`; it needs `{path}` or `{relpath}`. Defaults: `zed://file{path}:{line}`, `vscode://file{path}:{line}`, `webstorm://open?file={path}&line={line}`, none for `none`. `{path}` already starts with `/` |
 | `ide.github` | `true` | add a GitHub permalink, `[↗](https://github.com/{owner}/{repo}/blob/{sha}/{relpath}#L{line})`, after the editor link |
@@ -909,6 +987,8 @@ watch:                # watching finished workspaces' PRs (see How a workspace f
   nudge-cooldown-minutes: 30   # the same need-set is not sent again before this
   nudge-max: 3                 # sends of one need-set before the PR is flagged in @prs instead
   nudge-thaw: false            # thaw an iceboxed workspace whose PR has needs
+  draft-hold-hours: 24         # leave a draft's conflicts, red CI and behind-base alone once it was last pushed this long ago (0: never)
+  skip-main-red: true          # no CI trigger when every failing check is also red on the default branch
 request:              # what an agent may ask you to run (see Requests)
   enabled: true                # false refuses every `overbridge request` command
   allow:                       # exact argv lists that run with no click, on a turn with no outside text
@@ -1059,6 +1139,9 @@ guard:
 - **`read-paths`**: paths, absolute or starting with `~/`, that a workspace's Claude may read even though they are
   under the root. Write tools still can't touch them. A Bash command may name them, because the guard can't tell a
   read from a write in a shell command.
+- **`read-root-config`** (default `true`): a workspace's Claude may read the root `config.yml` with its Read, Grep and Glob
+  tools, so it can write a `guard propose` diff against it. Bash still can't name it, and a review environment never reads it.
+  Set it to `false` to close that read; keep secrets out of `config.yml` while it is on.
 - **`deny`**: a regular expression matched against each Bash command, and the reason Claude is shown when it
   matches.
 
@@ -1146,12 +1229,16 @@ The guard and the other root-only blocks of `config.yml` stay the user's. An age
 instead of working around it:
 
 ```
-overbridge guard propose --why <reason> [--patch <file>]   # any workspace; the reason is shown to you as the agent's words
-overbridge guard draft <id> --patch <file>                  # attach a unified diff of config.yml (an admin workspace drafts these)
+overbridge guard propose --why <reason> [--diff <text> | --patch <file>]   # any workspace or the orchestrator; the reason is shown to you as the agent's words
+overbridge guard draft <id> (--diff <text> | --patch <file>)               # attach a unified diff of config.yml (an admin workspace, or the proposal's own workspace)
 overbridge guard ls | show <id>
 overbridge guard apply <id> | reject <id>                   # user only: from a terminal outside Claude, in no admin workspace
 ```
 
+Agents call these through the `guard_propose`, `guard_ls` and `guard_show` tools, and the orchestrator may propose too, so a
+config change the user asks it for needs no workspace. The guard's refusal of an edit to the root `config.yml` points at `guard_propose`. To write the diff, a workspace agent may read the root
+`config.yml` with its Read, Grep and Glob tools (never through Bash, never in a review environment); `guard.read-root-config: false` turns
+that off, so keep secrets out of `config.yml`.
 A patch may change `config.yml` only (no rename, mode, new, deleted or binary change, at most 64 KiB). It is applied to a scratch copy,
 parsed as a root config, and shown as the diff it makes. `apply` prints the reason (escaped, labelled as the agent's) and that diff, asks
 `y/N`, refuses when the file changed while you read, and keeps the old file in `<meta>/proposals/<id>.before.yml`. Proposals live in
@@ -1261,14 +1348,14 @@ then cut to the newest half). Two things write it:
 
 Four more events are recorded: `PreCompact` (with its trigger), `SessionStart` with source `compact`, and `SubagentStart`/`SubagentStop`; on a subagent's stop the hook reads the subagent's own transcript for a `subagent` record of its token counts. The transcript's compaction boundary lines give the context size before and after each compaction.
 
-`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates`, `--idle`, `--json`) folds that into time totals: turn time split into model,
+`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|calls`, `--tool`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`) folds that into time totals: turn time split into model,
 tool time, time **blocked on the user** and **idle** time, and the checks by group. Blocked is the agent unable to go on: a
 permission or elicitation prompt (`permission`, from the prompt to the tool running) or an `AskUserQuestion`/`ExitPlanMode` call
 (`question`, the whole call). Idle is the turn having ended with nothing running until someone sends more (Stop to the next prompt);
 a gap over 30 minutes is `away`, not idle. `--json` keeps `userMs` (= `idleMs`) and `permissionMs` for older readers, and adds `blockedMs`,
 `questionMs`, `idleMs`, tool calls per turn (`toolCalls`, `maxCallsPerTurn`, `toolFailures`), `interrupted` turns and `tokens`
 (input, output, cache write and read, hit rate = cache read / all input, context mean and peak). Each workspace's text summary adds a
-`tokens` and a `context` line, and the Stats (`@perf`) dashboard a Tokens section; its sessions table shows `block` and `idle`. Shares are exact, to one decimal (`12.4%`). `--by repo` totals the check runs of every workspace per repo.
+`tokens` and a `context` line, and the Stats (`@perf`) dashboard a Tokens section; its sessions table shows `block` and `idle`. Shares are exact, to one decimal (`12.4%`). `--by repo` totals the check runs of every workspace per repo. `--by calls` lists the calls themselves (`--tool bash|repl|all`, newest first, at most 200 in text), and the filters keep the problem ones, combined: `--slower-than 1m`, `--larger-than 50k` (output characters), `--failed`, `--retried`; `--by commands` takes `--slower-than` and `--failed`. They are the same rows the Stats tab filters.
 Cost in USD comes from the root `config.yml`'s `prices` (`prices: {<model or model prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}`, USD per million tokens; only `input` and `output` are required). A turn is priced only when every kind of token it used has a price: with no price the cost is absent (`n/a`), never $0. History and `@perf` show cost per workspace, turn and session, and per PR. Other stats: compactions (count, auto/manual, context before and after, turns between), subagents (count, time, tokens, cost by type: the fan-out cost), tokens and cost per skill (a turn's tokens are split between the skills it ran; `--by skills` lists the top), and per PR the time to green CI (open, first green, merge; read from the PR batch the server already fetches, so no extra `gh` load), review wait (ready, first review, approval), rework (turns, check reruns after a failure, commits after the PR opened) and cost, plus the cycle time per work item (workspace created, first commit, PR opened, merged). `--by prs` lists the PRs. `--by queue` shows check-queue pressure by hour of day: runs, queue depth, waits, and how much of the wait was the `check-queue.max-parallel` cap against the CPU/load gate. `--idle` lists claims with no turn in `perf.idle-days` days (root `config.yml`, `perf: {idle-days: 7}`, default 7): icebox candidates (`z` in the sidebar, `overbridge icebox`). The `@perf` dashboard shows each of these as a section.
 **Tool denials.** Every refused tool call is a `denial` record in the workspace's history: when overbridge's guard blocks a call (written by the guard itself), and when Claude's `PostToolUseFailure` hook reports one the permission classifier, a permission rule or you refused (`source` is `guard`, `classifier`, `permission` or `user`; Claude's wording is matched best effort, so a refusal it words differently is counted as an ordinary failure). A record has the time, the tool, a stable `rule` id (`guard:<first words of the reason>`, or `<source>:<tool>` for the others), the reason with its paths, hashes and numbers collapsed, and for Bash the command class. It never keeps the prompt or the command, and for the three sources that are not the guard the reason is fixed wording rather than Claude's text. The Stats tab's **denials** view lists one row per case (source and rule) with its count, workspaces hit and last seen; `s` orders by count, last seen or workspaces hit, `w` cycles the window, and the selected row's reason, tools and workspaces show below it. The dashboard lists the top cases, `overbridge history --by denials` prints the table (a workspace's own summary has `denied` lines too), and `overbridge stats export` writes a `denial` line per case (see [docs/stats-export.md](docs/stats-export.md)). Compare a window before and after a guard change to see whether it cut denials.
 
@@ -1282,7 +1369,7 @@ window and both groupings into `.overbridge/perf.json` (`POST /refresh/perf`, re
 reads that file while it is under 30 seconds old and computes the views itself otherwise, so it works with no server.
 The `perf-recommend` skill reads this history and recommends where to get time back.
 
-The call views read what the hook records about each Bash call, never its text: `--by patterns` groups calls by a normalised pattern (programs, subcommands and flag names; every other word becomes a placeholder), `output` ranks what came back to context, `retries` shows whether the call after a failure repeated, tweaked or changed course, `repl` shows how many Bash calls ran inside a REPL call, `chains` lists runs of 3+ same-pattern calls in a turn, `failures` counts failures by program and fixed class, and `scripts` groups interpreter calls (`python3`, `node`, …) by interpreter from the script profile: calls, workspaces, how many handle JSON, how many of those also write files (rewrites) and how many only read, calls with no readable body, failures, run times and the imports seen most. Records from before these fields group by label.
+The call views read what the hook records about each Bash call, never its text: `--by patterns` groups calls by a normalised pattern (programs, subcommands and flag names; every other word becomes a placeholder), `output` ranks what came back to context, `retries` shows whether the call after a failure repeated, tweaked or changed course, `repl` shows how many Bash calls ran inside a REPL call, `chains` lists runs of 3+ same-pattern calls in a turn, `failures` counts failures by program and fixed class, and `scripts` groups interpreter calls (`python3`, `node`, …) by interpreter from the script profile: calls, workspaces, how many handle JSON, how many of those also write files (rewrites) and how many only read, calls with no readable body, failures, run times and the imports seen most. Records from before these fields group by label. `--by blocked` lists the Bash calls that waited rather than worked, by what they waited on: the check queue (a `check` call's queue wait, from its check record), CI (`ci wait`, `--watch`) or you (a permission prompt or question raised during the call). `--by cache` lists Nx check runs per command: tasks restored from the cache (hit), cache hits whose outputs were already in place (replay) and tasks that ran (miss), the start-up before the first task and whether the Nx daemon was on. It reads the `nx` field of check records, which `overbridge check` fills by reading an Nx run's output as it streams past; that happens only when the output is not a terminal, so a run you start by hand in a terminal records none. `OVERBRIDGE_NO_NX_SCAN=1` turns the reading off.
 
 #### Stats export
 
@@ -1384,9 +1471,9 @@ current tab visible. Long titles wrap under their text (up to three rows).
 
 The sidebar has two frames. The Orchestration frame is on top, lists the orchestration tabs, and does
 not scroll. Its cards have no number and no agent glyph. They are Orchestrator (`@root`), Tickets (`@work`), Pull
-Requests (`@prs`), Pull Request Reviews (`@reviews`), Requests (`@requests`), Stats (`@perf`), and Explore (`@explore`). Each list tab
+Requests (`@prs`), Requests (`@requests`), Stats (`@perf`), and Explore (`@explore`). Each list tab
 shows its count and a badge line. The Orchestrator card is one line: its state and its last turn, such as
-`Orchestrator  finished 4m · last turn 2m14s · 3 edits`. A session that still has an `@checks` or `@frozen` tab from
+`Orchestrator  finished 4m · last turn 2m14s · 3 edits`. A session that still has an `@checks`, `@frozen` or `@reviews` tab from
 an older build has it closed on the next sidebar poll.
 The Orchestrator tab runs Claude in the overbridge root (`$OVERBRIDGE_ROOT`,
 `~/workspaces` by default). That Claude coordinates and doesn't do the work itself. It loads the
@@ -1408,7 +1495,7 @@ the workspaces only, so `1` goes to the first workspace.
 then the rest) or by age (longest in its state first). The mode shows in the Workspaces title, every mode ends in the
 workspace name so the order never shifts between redraws, and the Orchestration tabs stay first. Digits typed in the
 sidebar follow the order shown; the multiplexer's `⌥1`-`⌥9` keys follow tab position, so they match only in a-z order
-when tabs were opened in name order. In `@reviews`, `s` cycles the same three orders (by status by default: conflicts first).
+when tabs were opened in name order. In the reviews table of `@prs`, `s` cycles the same three orders (by status by default: conflicts first).
 Orchestration tab names start with `@`, which a workspace name can't, so an orchestration tab's state
 and sidebar files never share a name with a workspace's.
 
@@ -1419,7 +1506,7 @@ opens it again at the front and returns focus to the tab you were on. A lock in
 `<meta>/orchestration/@root.reopen.lock` makes sure only one sidebar reopens it.
 
 **Keys.** Every list pane shares one key table (`src/keys.ts`), so a key means the same thing in the sidebar, `@prs`,
-`@reviews`, `@work` (and its frozen view), `@perf` (and its check views), and the explore repo list; a pane answers only to the actions it has,
+`@work` (and its frozen view), `@perf` (and its check views), and the explore repo list; a pane answers only to the actions it has,
 and its footer legend is built from the same table.
 
 | Key | Action | Key | Action |
@@ -1429,10 +1516,13 @@ and its footer legend is built from the same table.
 | `⏎` | primary action on the row | `d` | kill (asks again) |
 | `l`, `→` | drill in | `z` | freeze / thaw |
 | `esc`, `h`, `←` | back, cancel, clear filter | `r` | refresh |
-| `/` | filter | `␣` | expand |
+| `/` | filter | `␣` | expand (a stack in `@prs`) |
 | `s` | cycle sort | `q` | quit |
+| `<` / `>`, `[` / `]` | sort column left / right (Stats tables) | `S` | flip ascending / descending (Stats tables) |
 | `v` | cycle view | `a` | sidebar: next tab that needs you |
 | `f` | cycle source filter (sidebar: focus, hiding working, tooling, checking and watched workspaces) | `n` | new (sidebar: workspace; `@work`: start item) |
+
+**Sorting Stats tables.** The dashboard's tables sort too: `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the same keys then sort it. Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls. `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` still steps through the few columns the view had presets for. The sorted column's header shows ▲ or ▼, the choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order. In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way. Columns are declared with a typed comparator (`src/table-sort.ts`), so a new column is one row in its view's list.
 
 **Pressing a top panel button while Claude has the keyboard.** The multiplexer takes one chord, the leader
 (`Ctrl+Space`; set `[keys] leader = "alt-x"` in `repos.toml` for another), before Claude sees it; the next key is a
@@ -1442,8 +1532,20 @@ bindings in its generated config. `overbridge keys` prints the table and the lea
 
 Pane-only keys: `K`/`J`/`T`/`B` reorder a waiting check, `w` cycles the `@perf` window and `b` its grouping.
 
-Two more orchestration tabs list GitHub PRs through `gh search`: `@prs` (open PRs you opened) and `@reviews` (open PRs
-waiting for your review). `j`/`k` move, `o` opens the PR in a browser, `r` refreshes (every minute otherwise).
+One more orchestration tab lists GitHub PRs through `gh search`. `@prs`, the Pull Requests tab, holds two tables, one above the
+other: the open PRs you opened, then the open PRs waiting for your review. `j`/`k` move, and moving past the last row of
+one table goes on into the other. `tab` jumps between them. `o` opens the PR in a browser, and `r` refreshes the table
+the cursor is in. Each table also refreshes every minute. When both tables fit, the reviews table takes the space left;
+when they don't, a table that needs less than half the pane keeps what it needs and the other scrolls.
+
+**Stacked PRs.** A PR whose base branch is the head branch of another PR in the same table sits on top of it, so a
+`gh stack`, or any chain of PRs built on each other, shows as one row: its bottom PR, the one closest to the default
+branch, marked `▸ 3` for a stack of three. That row sums up the whole stack. It shows the worst CI of any layer, a conflict
+or change request in any layer, every layer's threads and failed checks, and the newest update, so in `@prs` the stack
+sits in the section of its most urgent layer. `␣` expands it: each layer then shows as itself, bottom first, the ones
+above indented with `├`/`└`, and `␣` again folds it. Keys such as `m` merge act on the bottom PR, and `x` silences every layer together. A fork's PR, or a
+head branch two listed PRs share, holds no stack up. Linking stacks costs
+no extra `gh` call, since each read asks for the PR's base branch too.
 
 `@prs` splits your PRs into sections by stage, most urgent first: Conflicting, Checks failing, Changes requested (a review, or
 unresolved threads opened by people), Behind base, Draft, Checks running, Needs review, Ready to merge, Merge queue (in
@@ -1475,7 +1577,7 @@ The record also lists `duplicates`: a workspace whose PRs another workspace hold
 a watch entry names, then the larger claim, then an active agent over an idle one. Each is printed as a `duplicate` line with
 whether it is idle, and never nudged. `overbridge watch ls` lists them too.
 
-`@reviews` draws two tables with the same columns: reviews asked of you directly, and reviews asked of a team of yours
+The reviews table has two sections with the same columns: reviews asked of you directly, and reviews asked of a team of yours
 (the `asked via` column names the team). Each row shows merge state (a conflict is red and pulses), CI, and Copilot and
 CodeRabbit status (a spinner while a reviewer is working, `󰆈 n` for its unresolved threads, `󰜺` when rate limited).
 Its sidebar card shows the count and one icon per PR, worst first: 󰉁 conflict, 󰀨 changes requested, 󰅙 checks failing,
@@ -1484,13 +1586,13 @@ owner in `github-orgs`, so a refresh costs one `gh` call per owner plus one for 
 
 **Review environments.** With `review-env.enabled: true` (off by default), each PR whose review is asked of you directly gets its own workspace, `review-<repo>-<n>`, under a
 Reviews header in the sidebar (a team request only with `review-env.include-teams`; drafts never). Every minute the same
-tick as the watch reads `@reviews`, checks the PR out, and starts an agent that runs `mob-review` in hold mode: it edits,
+tick as the watch reads the review list, checks the PR out, and starts an agent that runs `mob-review` in hold mode: it edits,
 pushes and posts nothing, and keeps its aggregated findings with `overbridge review hold` in `<meta>/review-held/`.
 When the PR head moves the agent is told to review again; when the request is gone after you posted or approved, the
 workspace is removed. At most `review-env.max-active` are open at once. The guard blocks every `gh` write in a review
 environment, and `overbridge review post|approve|toggle|dismiss` is the user's alone.
 
-`@reviews` shows a `review` column for them (`● 2/5`: five findings held, two will be sent). On the selected row:
+The reviews table shows a `review` column for them (`● 2/5`: five findings held, two will be sent). On the selected row:
 
 - `v` opens the diff viewer, with each file's held findings above it (◆ sent, ◇ toggled off).
 - `P` opens the post checklist: `␣` toggles a finding, `a` all of them, `c` picks comment or request changes, `⏎` goes to
@@ -1510,7 +1612,7 @@ review-env:
   include-teams: false # also requests made of your teams
 ```
 
-`x` in `@prs`, `@reviews`, or `@work` silences the selected item, and `x` again brings it back. A silenced item stays in
+`x` in `@prs` or `@work` silences the selected item, and `x` again brings it back. A silenced item stays in
 its list, dim and marked 󰂛, but its sidebar card leaves it out of the count and icons. A review asked only of a team of
 yours starts silenced. A comment that mentions you (`@<your login>`) after the silence started lifts it: after each list
 refresh, `overbridge silence refresh` reads the comments, review bodies, and review comments of every silenced GitHub
@@ -1783,7 +1885,19 @@ clone, by commit id, so no ref has to be current; commits not yet in the clone r
 expires. The agent hook's gh-write and push invalidation drops the bundle at once, and `overbridge pr reply|resolve` read it again in the
 same call. Only `--fresh` always calls GitHub; otherwise GitHub is read only when there is no bundle or it is stale. A rate-limit pause, or a
 failed read, serves the held bundle marked `stale` with the reason. With no server the same read runs once in the CLI and writes the file.
-[#405 `pr status`] reads the same `PrContext` (`src/pr-context.ts`).
+The bundle also keeps every check of the newest run (name, bucket, link) and the reviews still requested (a Copilot or CodeRabbit run in flight), both read in the same single call. A bundle file of an older version is never read: it is rebuilt.
+
+#### `overbridge pr status`
+
+`overbridge pr status [repo] [--pr n] [--fresh]` (tool `pr_status`) is the short form for deciding what to do next. It prints one JSON line built from the same bundle, so it costs no GitHub call of its own (`--fresh` reads GitHub again, as in `pr context`):
+
+- `base`: ref, `behind`, `ahead`, `conflicts` and the conflicting `files`; `mergeStateStatus`; `pushed` (this worktree's HEAD is the PR's head; `null` when the worktree is not on the PR's branch).
+- `checks`: `rollup`; `failed` (name, class `fail`|`infra`|`cancel`, link, a 12-line `logTail`, `rerunsLeft` of the 2-rerun budget); `gates` (checks matching `ci.gates`); `pending`; `passed`.
+- `threads`: unresolved, split `bot` and `human`, each with id, path, line, `outdated` and the first line of the text.
+- `reviews`: `inFlight` (requested, not given) and the `latest` per author; `watch`: `watching`, `paused` or `none`.
+- `next`: `{action, command, why}` from the first rule that matches: not open, conflicts or merge state `DIRTY`, or `BEHIND` (`/merge-main`; being behind alone is not a step), unpushed, infra failure with reruns left (`ci rerun`), failing check (`ci logs`), bot threads (`/resolve-feedback`), human threads or requested changes, pending checks, pending gates, reviews in flight or an unknown merge state (wait), a stale bundle (`refresh`: read again with `--fresh`), a bundle still cut short or stale after a fresh read (`verify`: check by hand), blocked on a rule (wait), ready. Nothing is called ready on a read it could not trust.
+
+A failure is `{ok:false, step, error, done, next}` with the exact command to run next, and the exit code stays 0.
 
 ### Read advice
 
@@ -1817,7 +1931,7 @@ still read `top/<ws>.json`, so the server is a faster writer, not a dependency f
   the socket it bound. When a racing start or a stop has taken either, no client can reach it, so it exits, and it
   removes only the files that are still its own.
 - **Reclaim.** Every 20 seconds the server runs `overbridge reclaim apply`: it samples the usage of each workspace (not an orchestration tab, the session or the server). A workspace whose processes alone hold more than `reclaim.cpu-percent` of the machine's CPU (all cores = 100) or `reclaim.memory-percent` of its memory for `reclaim.samples` passes in a row (default 3, a minute) has the topmost build or test process of each tree (`HEAVY_PROGRAMS` in `src/heavy.ts`: nx, ng, ngc, tsc, bundlers, test runners) sent TERM, then KILL after `reclaim.grace-seconds`. The agent, `overbridge`, the multiplexer, the server and shells are never touched, and a workspace with no heavy tree running keeps its streak but loses nothing. The workspace's agent is then told, typed into its pane (`overbridge send` for agy), not to rerun it locally: use CI (`overbridge pr-checks`) or ask the user with `AskUserQuestion`. Each reclaim is a `reclaim` record in the workspace's history (reason, shares, processes, what was stopped, whether the agent was told) and shows under **Reclaimed** on the @perf dashboard. `overbridge reclaim` shows the streaks, `overbridge reclaim apply --dry-run` plans a pass without counting or stopping anything, and `reclaim: false` in the root `config.yml` turns it off.
-- **Machine pressure.** The same 20-second pass also watches the whole machine (`reclaim.machine`), since many workspaces that are each under their limit can still overload it. It reads CPU busy share over all cores (`/proc/stat`), memory in use (`MemAvailable`), swap use and swap traffic (`/proc/vmstat`), and on Linux the kernel's pressure-stall numbers (`/proc/pressure/memory` and `cpu`, the best signal; `psi-memory` is the "some" average over 10 s). The machine is *hot* when CPU is over `cpu-limit` (90), memory in use is over `memory-percent` (92), swap traffic is over `swap-rate` pages/s while memory is over 80%, or a PSI limit is met. After `samples` hot passes in a row it climbs a ladder, one step per `cooldown-seconds`, cheapest first: (1) **renice** the worst build tree of up to three workspaces to nice 19 (skipped when memory is the problem, since nice frees none); (2) **sleep**: SIGSTOP the worst tree (for a check, the `overbridge check` that owns it too, so its stall timer stops with it), one tree per step; (3) **kill**: TERM then KILL the worst tree (a stopped tree is continued first so it sees the signal). Memory at `memory-critical` (97) or a full stall skips to the kill. Stopping frees no memory, so under memory pressure a sleeping tree can be killed next; under CPU pressure only a running one is. Victims are ranked by priority class (lowest first), then a check, lint, test or benchmark before another build tool before any other tree, then the biggest by the scarce resource, then the shortest running (least work lost). A tree under `min-share` percent of the machine's CPU or memory is never a victim. The agent, overbridge, the multiplexer, the server, orchestration tabs, a workspace in the highest priority class (when there is more than one class) and anything named in `protect` (a workspace or a program) are never touched. Calm (CPU under 80% of the limit, memory 5 points under its limit, swap and PSI under a fraction of theirs) for `clear-samples` passes resumes *one* sleeper, oldest first, then waits again, so the load returns in steps; nothing sleeps longer than `sleep-max-seconds`. What is asleep is kept in `<meta>/pressure.json`: the server continues every sleeper when it exits, each stop starts a detached `sh` that continues the same pids after the cap, and `overbridge reclaim resume` does it by hand. Turning the loop off or on dry run continues whatever was asleep. Each kill or sleep is typed into the owning agent's pane (`overbridge send` for agy) with the machine's numbers, the command and what to do next: for a check, lint, test or benchmark, do not rerun it locally: push and use CI (`overbridge pr-checks`) or ask the user with `AskUserQuestion`, with the exact `overbridge check` line to queue once the machine is calm; for another process, tell the user with its command, size and options. Every step is a `reclaim` record in the workspace's history (`action` is `deprioritise`, `sleep`, `resume` or `kill`), shown under **Reclaimed** on the @perf dashboard with the time spent asleep, and a sleeping workspace's sidebar card reads `asleep · machine busy`. `machine.dry-run: true` (or `overbridge reclaim apply --dry-run`) only logs what it would do, to `<meta>/pressure.log`. `overbridge reclaim` shows the sleepers and the last sample.
+- **Machine pressure.** The same 20-second pass also watches the whole machine (`reclaim.machine`), since many workspaces that are each under their limit can still overload it. It reads CPU busy share over all cores (`/proc/stat`), memory in use (`MemAvailable`), swap use and swap traffic (`/proc/vmstat`), and on Linux the kernel's pressure-stall numbers (`/proc/pressure/memory` and `cpu`, the best signal; `psi-memory` is the "some" average over 10 s). The machine is *hot* when CPU is over `cpu-limit` (90), memory in use is over `memory-percent` (92), swap traffic is over `swap-rate` pages/s while memory is over 80%, or a PSI limit is met. After `samples` hot passes in a row it climbs a ladder, one step per `cooldown-seconds`, cheapest first: (1) **renice** the worst build tree of up to three workspaces to nice 19 (skipped when memory is the problem, since nice frees none); (2) **pause**: the worst tree's workspace is paused politely: its checks and apps are stopped, a handoff is written, its tab is closed (so its agent and subagents end) and it is iceboxed with reason `paused`. Only a workspace with nothing unsaved is paused, and only from inside the multiplexer session; anything else goes straight to the next step. An idle agent (no turn in progress) is paused before a busy workspace, lowest class and biggest first, even with no heavy tree of its own. `machine.pause: false` skips this step. An idle pause has no `sleep-max-seconds` cap: it thaws on calm, and one still paused after `pause-die-seconds` (3600; 0 never) is removed, since it holds nothing unsaved and its branch is pushed (the watch recreates it if a PR needs it; a merged PR's workspace is removed by the merged-PR sweep as usual). A paused workspace is thawed by the loop, one per calm step after any sleeper (a workspace you thawed or froze yourself is left alone), and a busy workspace's pause also ends after `sleep-max-seconds`; (3) **sleep**: SIGSTOP the worst tree (for a check, the `overbridge check` that owns it too, so its stall timer stops with it), one tree per step; (4) **kill**: TERM then KILL the worst tree (a stopped tree is continued first so it sees the signal). Memory at `memory-critical` (97) or a full stall skips to the kill. Stopping frees no memory, so under memory pressure a sleeping tree can be killed next; under CPU pressure only a running one is. Victims are ranked by priority class (lowest first), then a check, lint, test or benchmark before another build tool before any other tree, then the biggest by the scarce resource, then the shortest running (least work lost). A tree under `min-share` percent of the machine's CPU or memory is never a victim. The agent, overbridge, the multiplexer, the server, orchestration tabs, a workspace in the highest priority class (when there is more than one class) and anything named in `protect` (a workspace or a program) are never touched. Calm (CPU under 80% of the limit, memory 5 points under its limit, swap and PSI under a fraction of theirs) for `clear-samples` passes resumes *one* sleeper, oldest first, then waits again, so the load returns in steps; nothing sleeps longer than `sleep-max-seconds`. What is asleep is kept in `<meta>/pressure.json`: the server continues every sleeper when it exits, each stop starts a detached `sh` that continues the same pids after the cap, and `overbridge reclaim resume` does it by hand. Turning the loop off or on dry run continues whatever was asleep. Each kill or sleep is typed into the owning agent's pane (`overbridge send` for agy) with the machine's numbers, the command and what to do next: for a check, lint, test or benchmark, do not rerun it locally: push and use CI (`overbridge pr-checks`) or ask the user with `AskUserQuestion`, with the exact `overbridge check` line to queue once the machine is calm; for another process, tell the user with its command, size and options. Every step is a `reclaim` record in the workspace's history (`action` is `deprioritise`, `sleep`, `resume` or `kill`), shown under **Reclaimed** on the @perf dashboard with the time spent asleep, and a sleeping workspace's sidebar card reads `asleep · machine busy`. `machine.dry-run: true` (or `overbridge reclaim apply --dry-run`) only logs what it would do, to `<meta>/pressure.log`. `overbridge reclaim` shows the sleepers and the last sample.
 - **Reap.** Every minute the server runs `overbridge reap`. It kills the processes of workspaces that have no state
   entry and no folder holding a workspace, such as an nx daemon, a language server, or a dev server that outlived its
   workspace. A folder holds a workspace when it has a worktree, `.claude`, or `.agents`. A folder that such a process

@@ -19,7 +19,7 @@ import { errorMessage, log } from "./util";
  * `reviewPlan` is the pure rule; `reviewTick` applies it. Nothing here posts to GitHub.
  */
 
-/** The @reviews list is trusted while younger than this. */
+/** The reviews list list is trusted while younger than this. */
 export const REVIEW_ROWS_MAX_AGE_MS = 15 * 60_000;
 
 export { reviewKey } from "./review-held";
@@ -113,7 +113,7 @@ export const refreshPrompt = (head: string, pr: number): string =>
 export interface ReviewDeps {
   config: () => ReviewEnvConfig;
   state: () => State;
-  /** The @reviews rows, or undefined when the list is too old or failed: nothing is opened or finished then. */
+  /** The reviews list rows, or undefined when the list is too old or failed: nothing is opened or finished then. */
   rows: () => { rows: PrRow[]; complete: boolean } | undefined;
   repoOf: (slug: string) => string | undefined;
   /** Create the workspace on the PR's branch and start its agent with `prompt`; throws when it cannot. */
@@ -182,7 +182,7 @@ export function reviewTick(deps: ReviewDeps): ReviewReport {
   return report;
 }
 
-/** The @reviews list when young enough to act on; a list as long as the page size may be cut off, so it never proves a request gone. */
+/** The reviews list list when young enough to act on; a list as long as the page size may be cut off, so it never proves a request gone. */
 export function freshReviewRows(now: number): { rows: PrRow[]; complete: boolean } | undefined {
   const cache = readPrList("reviews");
 

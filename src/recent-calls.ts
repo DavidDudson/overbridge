@@ -1,6 +1,7 @@
 import type { HistoryStore } from "./history";
 import { formatDuration } from "./check-estimate";
 import { Action, Keyset, legendOf } from "./keys";
+import { type Column, ColumnKind, markCell, type SortState, sortTitle } from "./table-sort";
 import { bold, boxBottom, type Color, boxRow, boxTop, cell, colorize, dim, fit, inverse, stripControl } from "./term";
 
 /** The tools whose calls the recent-calls views list. */
@@ -20,6 +21,15 @@ export interface RecentCall {
   cls?: string;
   label?: string;
   id: string;
+  /** The turn (prompts seen so far in the read) it started in: what "the next call" is measured within. */
+  turn: number;
+  /** A Bash call's normalised pattern, when the hook recorded one. */
+  pattern?: string;
+  /** What it returned, in characters (stdout, stderr), when recorded. */
+  out?: number;
+  err?: number;
+  /** The failure class, on a failed call. */
+  fail?: string;
 }
 
 /** How long the recent-calls views look back. */
@@ -40,12 +50,14 @@ export function recentCalls(store: HistoryStore, tool: CallTool, sinceMs: number
 
   for (const ws of store.workspaces()) {
     const open = new Map<string, RecentCall>();
+    let turn = 0;
 
     for (const r of store.read(ws, sinceMs)) {
       if (r.kind !== "claude") continue;
 
       // a turn that ended or began leaves no call running: one still open was blocked or interrupted
       if (r.event === "Stop" || r.event === "UserPromptSubmit") {
+        if (r.event === "UserPromptSubmit") turn++;
         open.clear();
 
         continue;
@@ -54,9 +66,11 @@ export function recentCalls(store: HistoryStore, tool: CallTool, sinceMs: number
       if (!r.tool || (tool !== CallTool.All && r.tool !== tool) || !r.id) continue;
 
       if (r.event === "PreToolUse") {
-        const call: RecentCall = { ws, tool: r.tool, start: r.at, failed: false, id: r.id };
+        const call: RecentCall = { ws, tool: r.tool, start: r.at, failed: false, id: r.id, turn };
 
         if (r.cls) call.cls = r.cls;
+
+        if (r.pattern) call.pattern = r.pattern;
 
         if (r.label) call.label = r.label;
         open.set(r.id, call);
@@ -65,7 +79,14 @@ export function recentCalls(store: HistoryStore, tool: CallTool, sinceMs: number
 
         if (!call) continue;
         open.delete(r.id);
-        calls.push({ ...call, end: r.at, failed: r.event === "PostToolUseFailure" });
+        const done: RecentCall = { ...call, end: r.at, failed: r.event === "PostToolUseFailure" };
+
+        if (r.out !== undefined) done.out = r.out;
+
+        if (r.err !== undefined) done.err = r.err;
+
+        if (r.fail) done.fail = r.fail;
+        calls.push(done);
       }
     }
 
@@ -78,18 +99,26 @@ export function recentCalls(store: HistoryStore, tool: CallTool, sinceMs: number
 }
 
 export interface CallsView {
+  /** The window's label for the title, "1h" when absent. */
+  windowLabel?: string;
+  /** The active filter's words ("slow > 1m"); empty or absent for none. */
+  filterNote?: string;
+  /** Calls read before the filter, to show "shown of total". */
+  total?: number;
   selected: number;
   offset: number;
   height: number;
   width: number;
   message: string;
   now: number;
+  /** The sort in force, for the header marker; none shows newest first. */
+  sort?: SortState;
 }
 
 /** Rows the frame takes beyond the list: top border, header, footer, bottom border. */
 export const CALLS_CHROME = 4;
 
-const LEGEND = legendOf(Keyset.checksRecent, { [Action.Down]: "select" });
+const LEGEND = `${legendOf(Keyset.checksRecent, { [Action.Down]: "select" })}   t threshold   w window`;
 const AGO_COLUMNS = 10;
 const WS_COLUMNS = 24;
 const RESULT_COLUMNS = 10;
@@ -100,6 +129,19 @@ const TOOL_COLUMNS = 12;
 const resultOf = (c: RecentCall) => (c.end === undefined ? "▶ running" : c.failed ? "✗ failed" : "✓ ok");
 
 const colorOf = (c: RecentCall): Color => (c.end === undefined ? "blue" : c.failed ? "red" : "green");
+
+const tookMs = (c: RecentCall) => (c.end === undefined ? undefined : c.end - c.start);
+
+/** The calls views' columns (`tool` only where every tool is listed). `started` sorts by time, so its first press lists the newest first. */
+export const callColumns = (all: boolean): readonly Column<RecentCall>[] => [
+  { id: "started", label: "started", kind: ColumnKind.Duration, startsAsc: true, value: (c) => -c.start },
+  { id: "workspace", label: "workspace", kind: ColumnKind.String, value: (c) => c.ws },
+  ...(all ? [{ id: "tool", label: "tool", kind: ColumnKind.String, value: (c: RecentCall) => c.tool }] : []),
+  { id: "result", label: "result", kind: ColumnKind.String, value: resultOf },
+  { id: "took", label: "took", kind: ColumnKind.Duration, value: tookMs },
+  { id: "class", label: "class", kind: ColumnKind.String, value: (c) => c.cls },
+  { id: "what", label: "what", kind: ColumnKind.String, value: (c) => c.label ?? c.tool },
+];
 
 const callText = (c: RecentCall, now: number, all: boolean) =>
   [
@@ -121,12 +163,13 @@ export function callTotals(rows: readonly RecentCall[]): string {
 }
 
 /** The recent calls view as screen rows: newest first. Pure, so it is snapshot-tested. */
-export function renderCalls(rows: readonly RecentCall[], tool: CallTool, { selected, offset, height, width, message, now }: CallsView): string[] {
+export function renderCalls(rows: readonly RecentCall[], tool: CallTool, { selected, offset, height, width, message, now, windowLabel = "1h", filterNote = "", total = rows.length, sort }: CallsView): string[] {
   const inner = width - 4;
   const all = tool === CallTool.All;
   const noun = all ? "tool" : tool;
   const body = Math.max(1, height - CALLS_CHROME);
-  const head = [cell("started", AGO_COLUMNS), cell("workspace", WS_COLUMNS), ...(all ? [cell("tool", TOOL_COLUMNS)] : []), cell("result", RESULT_COLUMNS), cell("took", TIME_COLUMNS), cell("class", CLASS_COLUMNS), "what"].join(" ");
+  const m = (label: string, width: number, id: string) => markCell(cell(label, width), label, sort, id);
+  const head = [m("started", AGO_COLUMNS, "started"), m("workspace", WS_COLUMNS, "workspace"), ...(all ? [m("tool", TOOL_COLUMNS, "tool")] : []), m("result", RESULT_COLUMNS, "result"), m("took", TIME_COLUMNS, "took"), m("class", CLASS_COLUMNS, "class"), markCell("what", "what", sort, "what", true)].join(" ");
   const visible = rows.slice(offset, offset + body);
 
   const lines = visible.map((c, i) => {
@@ -135,9 +178,9 @@ export function renderCalls(rows: readonly RecentCall[], tool: CallTool, { selec
     return boxRow(offset + i === selected ? inverse(text) : colorize(text, colorOf(c)));
   });
 
-  const empty = `no ${noun} calls in this window`;
+  const empty = filterNote ? `no ${noun} calls match ${filterNote}` : `no ${noun} calls in this window`;
   const padding = Array.from({ length: body - visible.length }, (_, i) => boxRow(rows.length === 0 && i === 0 ? dim(fit(empty, inner)) : fit("", inner)));
   const footer = message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(LEGEND, inner));
 
-  return [boxTop(`Recent ${noun} calls (1h)`, width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, callTotals(rows), "blue")];
+  return [boxTop(`Recent ${noun} calls (${windowLabel})${filterNote ? ` · ${filterNote} · ${rows.length} of ${total}` : ""}${sort ? ` · ${sortTitle(sort, callColumns(all))}` : ""}`, width), boxRow(dim(fit(head, inner))), ...lines, ...padding, boxRow(footer), boxBottom(width, callTotals(rows), "blue")];
 }

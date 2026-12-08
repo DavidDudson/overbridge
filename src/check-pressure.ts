@@ -1,4 +1,5 @@
 import type { CheckRecord, HistoryRecord } from "./history";
+import { addWaits, totalWaitMs, type WaitsMs } from "./wait-cause";
 
 /**
  * How hard the check queue was pressed, from `overbridge check` history alone (every workspace's runs share one queue). A
@@ -6,7 +7,8 @@ import type { CheckRecord, HistoryRecord } from "./history";
  * `start` to `runStart`, running until `end`. From those, per hour of the day: how many runs there were, how many waited,
  * how long, how many checks were already in the system when a waiting one joined (its queue depth), and how much of the
  * wait was the `max-parallel` cap (every slot taken) against the gate (a slot was free, so the load or CPU limits, or the
- * order of the queue, held it back).
+ * order of the queue, held it back). Runs that recorded what held them (`CheckRecord.waitsMs`) are summed by cause too; the
+ * rest of the wait is `unattributedMs`.
  */
 
 /** One run's intervals, in epoch ms. */
@@ -18,6 +20,8 @@ export interface RunSpan {
   /** Left the queue and started running. */
   runStart: number;
   end: number;
+  /** The wait split by cause, when the run recorded it. */
+  waitsMs?: WaitsMs;
 }
 
 /** The runs in `records`, with the workspace each came from. */
@@ -26,7 +30,13 @@ export function runSpans(ws: string, records: readonly HistoryRecord[]): RunSpan
     if (r.kind !== "check") return [];
     const runStart = r.at - r.runMs;
 
-    return [{ ws, repo: r.repo, start: runStart - r.queuedMs, runStart, end: r.at }];
+    const span: RunSpan = { ws, repo: r.repo, start: runStart - r.queuedMs, runStart, end: r.at };
+
+    if (r.waitsMs) {
+      span.waitsMs = r.waitsMs;
+    }
+
+    return [span];
   });
 }
 
@@ -83,6 +93,10 @@ export interface HourPressure {
   maxDepth: number;
   capMs: number;
   gateMs: number;
+  /** Recorded wait by cause. */
+  waitsMs: WaitsMs;
+  /** Wait with no recorded cause: older records, or the part a run did not measure. */
+  unattributedMs: number;
 }
 
 export interface CheckPressure {
@@ -94,11 +108,15 @@ export interface CheckPressure {
   maxDepth: number;
   capMs: number;
   gateMs: number;
+  /** Recorded wait by cause. */
+  waitsMs: WaitsMs;
+  /** Wait with no recorded cause: older records, or the part a run did not measure. */
+  unattributedMs: number;
   /** Hours of the day (0-23) that had any run, in order. */
   hours: HourPressure[];
 }
 
-export const emptyPressure = (): CheckPressure => ({ runs: 0, waited: 0, queuedMs: 0, maxDepth: 0, capMs: 0, gateMs: 0, hours: [] });
+export const emptyPressure = (): CheckPressure => ({ runs: 0, waited: 0, queuedMs: 0, maxDepth: 0, capMs: 0, gateMs: 0, waitsMs: {}, unattributedMs: 0, hours: [] });
 
 /** Queue pressure over every workspace's runs. `hourOf` maps a time to its hour of the day (local time by default). */
 export function checkPressure(spans: readonly RunSpan[], o: { maxParallel?: number | undefined; hourOf?: ((ms: number) => number) | undefined } = {}): CheckPressure {
@@ -110,12 +128,14 @@ export function checkPressure(spans: readonly RunSpan[], o: { maxParallel?: numb
 
   for (const run of spans) {
     const hour = hourOf(run.start);
-    const h = hours.get(hour) ?? { hour, runs: 0, waited: 0, queuedMs: 0, maxQueuedMs: 0, depthSum: 0, maxDepth: 0, capMs: 0, gateMs: 0 };
+    const h = hours.get(hour) ?? { hour, runs: 0, waited: 0, queuedMs: 0, maxQueuedMs: 0, depthSum: 0, maxDepth: 0, capMs: 0, gateMs: 0, waitsMs: {}, unattributedMs: 0 };
     h.runs++;
     total.runs++;
 
     if (run.runStart > run.start) {
       const f = waitFacts(spans, run, o.maxParallel);
+      const recorded = run.waitsMs ?? {};
+      const unattributedMs = Math.max(0, f.waitedMs - totalWaitMs(recorded));
       h.waited++;
       h.queuedMs += f.waitedMs;
       h.maxQueuedMs = Math.max(h.maxQueuedMs, f.waitedMs);
@@ -123,11 +143,15 @@ export function checkPressure(spans: readonly RunSpan[], o: { maxParallel?: numb
       h.maxDepth = Math.max(h.maxDepth, f.depth);
       h.capMs += f.capMs ?? 0;
       h.gateMs += f.gateMs ?? 0;
+      h.waitsMs = addWaits(h.waitsMs, recorded);
+      h.unattributedMs += unattributedMs;
       total.waited++;
       total.queuedMs += f.waitedMs;
       total.maxDepth = Math.max(total.maxDepth, f.depth);
       total.capMs += f.capMs ?? 0;
       total.gateMs += f.gateMs ?? 0;
+      total.waitsMs = addWaits(total.waitsMs, recorded);
+      total.unattributedMs += unattributedMs;
     }
 
     hours.set(hour, h);

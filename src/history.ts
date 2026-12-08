@@ -4,6 +4,7 @@ import { isJsonObject, isJsonString, numberField, parseJson, type JsonObject, ty
 import { metaDir } from "./paths";
 import { addCost, type CostTotals, emptyCost, usageCost, type PriceTable } from "./prices";
 import { addTokens, contextOf, emptyTokens, type TokenTotals, type TurnUsage } from "./usage";
+import type { WaitsMs } from "./wait-cause";
 
 /**
  * What each workspace's agent and checks spent their time on. Events are appended by the agent hook and by
@@ -298,11 +299,28 @@ export interface CheckRecord {
   cls: CommandClass;
   /** Time waiting in the check queue. */
   queuedMs: number;
+  /** `queuedMs` split by what held the run back, measured as it waited. Absent on older records and runs that skipped the queue. */
+  waitsMs?: WaitsMs;
+  /** A heavy run (`isHeavy`), held by `heavy-max-parallel`. */
+  heavy?: true;
   /** Time the command ran. */
   runMs: number;
   exit: number;
   /** Someone stopped the run (the @perf check queue view, Ctrl-C): not a failure of the command. */
   killed?: true;
+  /** Nx task cache results of the run, read from its output as it streamed (`nx-output.ts`). Only on an Nx task run whose output was not a terminal. */
+  nx?: {
+    /** Tasks restored from the cache. */
+    hit: number;
+    /** Tasks that ran. */
+    miss: number;
+    /** Cache hits whose outputs were already in place. */
+    replay: number;
+    /** Ms before the first task header: Nx's start-up. */
+    startupMs?: number;
+    /** Whether the Nx daemon was on, when the environment said. */
+    daemon?: boolean;
+  };
 }
 
 /** Findings by severity. */
@@ -454,7 +472,7 @@ export interface ReclaimRecord {
    * What the machine-level loop did (`src/pressure-run.ts`); unset is a per-workspace kill. `deprioritise` reniced a build tree,
    * `sleep` stopped it with SIGSTOP, `resume` continued it, `kill` ended it.
    */
-  action?: "kill" | "sleep" | "resume" | "deprioritise";
+  action?: "kill" | "sleep" | "resume" | "deprioritise" | "pause" | "unpause" | "remove";
   /** The full command line of the tree acted on. */
   command?: string;
   /** For `resume`: how long it was stopped, in ms. */
@@ -815,10 +833,10 @@ export interface SkillCost {
 
 export const emptySummaryTokens = (): SummaryTokens => ({ ...emptyTokens(), turns: 0, peakContext: 0, contextSum: 0, sidechainCalls: 0, models: {} });
 
-/** The tools that put a question or a plan to the user and wait: their whole call is time blocked on the user. */
-export /** Notification types that ask the user for something: a permission prompt or an elicitation dialog. */
+/** Notification types that ask the user for something: a permission prompt or an elicitation dialog. */
 const BLOCKING_NOTICES = ["permission_prompt", "elicitation_dialog"];
 
+/** The tools that put a question or a plan to the user and wait: their whole call is time blocked on the user. */
 const QUESTION_TOOLS: readonly string[] = ["AskUserQuestion", "ExitPlanMode"];
 
 export interface Summary {
@@ -881,7 +899,7 @@ export const emptySummary = (): Summary => ({
   cost: emptyCost(), compaction: emptyCompaction(), subagents: emptySubagents(), skillTokens: {},
 });
 
-const addTally = <T extends Tally>(into: Partial<Record<string, T>>, key: string, t: T, join: (a: T, b: T) => T) => {
+const addTally = <T>(into: Partial<Record<string, T>>, key: string, t: T, join: (a: T, b: T) => T) => {
   const prev = into[key];
   into[key] = prev ? join(prev, t) : { ...t };
 };
@@ -899,11 +917,6 @@ function addSummaryTokens(into: SummaryTokens, t: SummaryTokens | undefined) {
 
   for (const [m, n] of Object.entries(t.models)) into.models[m] = (into.models[m] ?? 0) + n;
 }
-
-const addTally2 = <T>(into: Partial<Record<string, T>>, key: string, t: T, join: (a: T, b: T) => T) => {
-  const prev = into[key];
-  into[key] = prev ? join(prev, t) : { ...t };
-};
 
 function addCostTotals(into: CostTotals, c: CostTotals | undefined) {
   if (!c) return;
@@ -933,7 +946,7 @@ function addSubagents(into: SubagentStats, s: SubagentStats | undefined) {
   addTokens(into.tokens, s.tokens);
   addCostTotals(into.cost, s.cost);
 
-  for (const [k, t] of Object.entries(s.types)) addTally2(into.types, k, t, (a, b) => ({ count: a.count + b.count, ms: a.ms + b.ms, tokens: a.tokens + b.tokens, usd: a.usd + b.usd, priced: a.priced + b.priced }));
+  for (const [k, t] of Object.entries(s.types)) addTally(into.types, k, t, (a, b) => ({ count: a.count + b.count, ms: a.ms + b.ms, tokens: a.tokens + b.tokens, usd: a.usd + b.usd, priced: a.priced + b.priced }));
 }
 
 /** Sum summaries into one: the dashboard over every workspace. Tool time adds across workspaces, which run side by side. */
@@ -963,7 +976,7 @@ export function mergeSummaries(list: readonly Summary[]): Summary {
     addCompaction(out.compaction, s.compaction);
     addSubagents(out.subagents, s.subagents);
 
-    for (const [k, t] of Object.entries(s.skillTokens ?? {})) addTally2(out.skillTokens, k, t, (a, b) => ({ turns: a.turns + b.turns, tokens: a.tokens + b.tokens, output: a.output + b.output, usd: a.usd + b.usd, priced: a.priced + b.priced }));
+    for (const [k, t] of Object.entries(s.skillTokens ?? {})) addTally(out.skillTokens, k, t, (a, b) => ({ turns: a.turns + b.turns, tokens: a.tokens + b.tokens, output: a.output + b.output, usd: a.usd + b.usd, priced: a.priced + b.priced }));
 
     for (const [k, t] of Object.entries(s.tools)) addTally(out.tools, k, t, plus);
 
@@ -1026,6 +1039,12 @@ export interface ToolSpan {
   failed: boolean;
   cls?: CommandClass;
   label?: string;
+  /** What the call returned, in characters (stdout, stderr) and stdout lines; absent when the record did not say. */
+  outChars?: number;
+  errChars?: number;
+  outLines?: number;
+  /** Why the call failed, as a fixed class (`failureClass`). */
+  fail?: string;
 }
 
 /** One finished turn: prompt to stop. */
@@ -1047,6 +1066,8 @@ export interface TurnRow {
   waits: WaitSpan[];
   /** The gap between the previous stop and this prompt, `idle` or `away`; none for a session's first turn. */
   before?: WaitSpan;
+  /** The prompt arrived while the previous turn had not stopped. */
+  interruptedBefore: boolean;
   usage?: UsageRecord;
   /** The turn's tokens priced at the root config's prices; absent when it has no usage or a model has no price. */
   costUsd?: number;
@@ -1083,9 +1104,10 @@ interface TurnAcc {
   spans: [number, number][];
   permissionMs: number;
   questionMs: number;
+  interruptedBefore: boolean;
 }
 
-const freshTurn = (): TurnAcc => ({ calls: [], waits: [], spans: [], permissionMs: 0, questionMs: 0 });
+const freshTurn = (): TurnAcc => ({ calls: [], waits: [], spans: [], permissionMs: 0, questionMs: 0, interruptedBefore: false });
 
 /** A workspace's records, folded. */
 export interface Folded {
@@ -1277,10 +1299,13 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
         session = r.session ?? session;
         open.clear();
         break;
-      case "UserPromptSubmit":
+      case "UserPromptSubmit": {
         before = undefined;
+        const interrupted = turnStart !== undefined;
 
-        if (turnStart !== undefined) s.interrupted++;
+        if (interrupted) {
+          s.interrupted++;
+        }
 
         if (lastStop !== undefined) {
           const gap = r.at - lastStop;
@@ -1293,9 +1318,12 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
         turnStart = r.at;
         session = r.session ?? session;
         lastStop = notifiedAt = undefined;
-        cur = freshTurn();
+        cur = { ...freshTurn(), interruptedBefore: interrupted };
         open.clear();
+
         break;
+      }
+
       case "PreToolUse":
         if (turnStart !== undefined && r.id) open.set(r.id, openCall(r));
         break;
@@ -1316,6 +1344,24 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
         if (started.cls) call.cls = started.cls;
 
         if (started.label) call.label = started.label;
+
+        // the hook measures a failure's error text as out; it is not what the call returned
+        if (!failed && r.out !== undefined) {
+          call.outChars = r.out;
+        }
+
+        if (!failed && r.err !== undefined) {
+          call.errChars = r.err;
+        }
+
+        if (!failed && r.lines !== undefined) {
+          call.outLines = r.lines;
+        }
+
+        if (r.fail !== undefined) {
+          call.fail = r.fail;
+        }
+
         cur.calls.push(call);
 
         if (QUESTION_TOOLS.includes(started.tool)) {
@@ -1382,6 +1428,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
             workingMs: Math.max(0, durationMs - toolMs - cur.permissionMs - cur.questionMs),
             calls: cur.calls,
             waits: cur.waits,
+            interruptedBefore: cur.interruptedBefore,
           };
 
           const sid = r.session ?? session;

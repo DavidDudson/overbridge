@@ -214,7 +214,7 @@ describe("bash", () => {
     "overbridge pr app",
     "overbridge add infra",
     "overbridge start app 12",
-    "overbridge start app ENG-12 --prompt '/start-item ENG-12'",
+    "overbridge start app ENG-12 --prompt '/loop-item ENG-12'",
     "overbridge checkout overbridge claude-md-map",
     "overbridge checkout app new-ui",
     "overbridge repo add infra git@github.com:u/infra.git",
@@ -270,35 +270,21 @@ describe("ci wait", () => {
     'sh -c "overbridge ci wait app --pr 7"',
   ];
 
-  test.each(waits)("denies %s and points at the watch", (cmd) => {
+  test.each(waits)("denies %s in every workspace and turn, and points at the watch", (cmd) => {
     const reason = check(bash(cmd), ctx);
 
-    expect(reason).toContain("do not wait on CI");
-    expect(reason).toContain("let overbridge's watch take the PR");
+    expect(reason).toContain("nothing waits on CI");
+    expect(reason).toContain("overbridge's watch brings this workspace back");
   });
 
-  test.each(waits)("allows %s when the watch started the run or will not take the PR", (cmd) => {
-    expect(check(bash(cmd), { ...ctx, ciWaitAllowed: () => true })).toBeUndefined();
-  });
-
-  test("a poll loop is denied even then, and points at the watch", () => {
-    const reason = check(bash("while true; do gh pr checks 7; sleep 30; done"), { ...ctx, ciWaitAllowed: () => true });
+  test("a poll loop is denied and points at the watch", () => {
+    const reason = check(bash("while true; do gh pr checks 7; sleep 30; done"), ctx);
 
     expect(reason).toContain("do not poll GitHub");
   });
 
   test("a quoted mention is not a command", () => {
     expect(check(bash("git commit -m 'note; overbridge ci wait app --pr 7'"), ctx)).toBeUndefined();
-  });
-
-  test("the guard asks about the PR the command names", () => {
-    const seen: (number | undefined)[] = [];
-    const ask = (pr?: number) => (seen.push(pr), true);
-
-    check(bash("overbridge ci wait app --pr 7"), { ...ctx, ciWaitAllowed: ask });
-    check(bash("overbridge ci wait app --pr=9"), { ...ctx, ciWaitAllowed: ask });
-    check(bash("overbridge ci wait app"), { ...ctx, ciWaitAllowed: ask });
-    expect(seen).toEqual([7, 9, undefined]);
   });
 
   test("a one-shot read and a rerun stay allowed", () => {
@@ -464,6 +450,29 @@ describe("agy calls", () => {
     expect(check(agy("run_workflow", { Script: "run('./app/x.js') // done" }), ctx)).toBeUndefined();
     expect(check(agy("run_workflow", { Script: "read(`./app/x`)" }), ctx)).toBeUndefined();
     expect(check(fromAgy({ hookEventName: "PreToolUse", cwd: "/w/ws1/app", toolCall: { name: "run_workflow", args: { Script: "run()", Cwd: ".." } } }), ctx)).toBeUndefined();
+  });
+
+  test("an edit of the root config.yml points at guard_propose; another outside write does not", () => {
+    expect(check({ cwd: "/w/ws1", tool_name: "Edit", tool_input: { file_path: "/w/config.yml" } }, ctx)).toContain("guard_propose");
+    expect(check({ cwd: "/w/ws1", tool_name: "Edit", tool_input: { file_path: "/w/ws2/config.yml" } }, ctx)).not.toContain("guard_propose");
+  });
+
+  test("the root config.yml is readable with Read, never through Bash, and another workspace's stays foreign", () => {
+    expect(check({ cwd: "/w/ws1", tool_name: "Read", tool_input: { file_path: "/w/config.yml" } }, ctx)).toBeUndefined();
+    expect(check({ cwd: "/w/ws1", tool_name: "Grep", tool_input: { pattern: "x", path: "/w/config.yml" } }, ctx)).toBeUndefined();
+    expect(check({ cwd: "/w/ws1", tool_name: "Read", tool_input: { file_path: "/w/ws2/config.yml" } }, ctx)).toContain("outside workspace ws1");
+    expect(check({ cwd: "/w/ws1", tool_name: "Bash", tool_input: { command: "sd a b /w/config.yml" } }, ctx)).toContain("Read tool");
+  });
+
+  test("guard.read-root-config: false and a review environment keep the root config.yml closed", () => {
+    const read = { cwd: "/w/ws1", tool_name: "Read", tool_input: { file_path: "/w/config.yml" } };
+
+    expect(check(read, { ...ctx, extra: { readPaths: [], deny: [], readRootConfig: false } })).toContain("outside workspace ws1");
+    expect(check(read, { ...ctx, review: true })).toContain("outside workspace ws1");
+  });
+
+  test("a quoted --diff or --why is data, so a proposal naming a path or a blocked command is not refused", () => {
+    expect(check({ cwd: "/w/ws1", tool_name: "Bash", tool_input: { command: "overbridge guard propose --why 'block /w/ws2' --diff '+  - git worktree add'" } }, ctx)).toBeUndefined();
   });
 
   test("agy CLI 1.5.16: foreign reads, outside writes, .agents edits and a foreign subagent are blocked", () => {

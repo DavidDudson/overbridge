@@ -28,7 +28,7 @@ overbridge repo ls
 overbridge sync                                   # fetch all bare repos
 
 overbridge start <repo> <id>                      # workspace named for the item (ENG-123, gh-app-12), on its
-                                          # branch, in a new tab running /start-item; focuses an existing
+                                          # branch, in a new tab running /loop-item; focuses an existing
                                           # one's tab, or opens it when it has none
 overbridge start <repo> --task <slug> --prompt <text>  # no item yet (a ticket to file, a spike): workspace <slug>
                                           # on branch task/<slug>, its Claude starting with <text>.
@@ -51,6 +51,8 @@ overbridge cleanup [--json] [--no-fetch]          # report which workspaces and 
                                           # rebind, ask, keep); removes nothing. The cleanup skill acts on it
 overbridge icebox <name> [--prune] [--drop-worktree]  # pause: stop apps and checks, write a handoff, close the tab; claims stay; refuses with unsaved work
                                                   # --prune deletes the repo's icebox.prune paths (untracked only); --drop-worktree removes worktrees, keeps branches
+overbridge block <name> --on <workspace>             # freeze like icebox until <workspace> merges; the merged-PR sweep then thaws it with a note (a blocker removed unmerged is shown, not thawed; thaw clears a block)
+overbridge block <name> --on-pr <owner/name#n|url>   # freeze until that PR (anyone's) merges, or its CI fails or it conflicts on a new head; the watch reads it and thaws with a note (needs watch.enabled)
 overbridge thaw <name> [--prompt text]            # reopen an iceboxed workspace; its agent resumes, reads the handoff, then does --prompt (else the handoff's Next); recreates dropped worktrees
 overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--prompt text] [--fresh] [--force] [-- args]
                                                   # write a handoff and restart the agent in its tab on /read-handoff, resuming its conversation (--fresh starts a new one)

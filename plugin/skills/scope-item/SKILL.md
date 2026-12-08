@@ -1,6 +1,6 @@
 ---
 name: scope-item
-description: Check that a work item (GitHub issue or Jira ticket) is one clear goal before any branch is cut, and say PROCEED, SPLIT or CLARIFY. Use before starting work on an item, when the user says "scope this", "is this too big", "should we split this", or when start-item calls it.
+description: Check that a work item (GitHub issue or Jira ticket) is one clear goal before any branch is cut, and say PROCEED, SPLIT or CLARIFY. Use before starting work on an item, when the user says "scope this", "is this too big", "should we split this", or when loop-item calls it.
 ---
 
 # Scope an item
@@ -25,7 +25,7 @@ An item id (`123`, `#123`, `ENG-123`). Ask for it if missing.
 overbridge item brief <id>         # title, body, newest comments, lineage, PRs, claim, branch
 ```
 
-Skip this when `start-item` already ran it. A body past 4000 characters has `bodyTruncated`: read the rest with
+Skip this when `loop-item` already ran it. A body past 4000 characters has `bodyTruncated`: read the rest with
 `overbridge gh issues <id> --body`. A Jira item has no body or comments in the brief: use `jira issue view <id> --comments 20`.
 
 Read linked or parent items too, when the body names them.
@@ -53,6 +53,8 @@ Print exactly one of:
   land first). The first slice is the one to run now.
 - `CLARIFY`: list the questions, each naming the line of the item that is unclear. Do not guess
   answers.
+
+When `SPLIT` or a closed duplicate leaves nothing to run in this workspace (the slices are filed for other workspaces), run `overbridge cleanup mark --reason "split into <ids>" --items <ids>` after filing. A `CLARIFY` stays open: do not mark it.
 
 `SPLIT` and `CLARIFY` are stops. Put them to the user and wait. Never carry on unsplit on their
 behalf.

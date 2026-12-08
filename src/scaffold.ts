@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { agentDirOf } from "./layout";
 import { excludeInRepo } from "./git";
@@ -10,6 +10,8 @@ import { type IdeConfig, ideFromEnv } from "./ide";
 import { defaultAgentGate, loadRepoConfig, loadRootLayers, resolveConfig, rootConfigPath, rootMcpServers } from "./project-config";
 import { ADMIN_ASK, isAdmin } from "./admin";
 import { agentOf, getWorkspace, readState } from "./state";
+import { zeroCommentsForRepos, zeroCommentsSection } from "./zero-comments";
+import { zeroCommentsMarker } from "./zero-comments-nudge";
 import { AgentKind } from "./agent-kind";
 import { scaffoldAgy } from "./agy";
 import { errorMessage, log, shellQuote } from "./util";
@@ -55,10 +57,42 @@ export function scaffold(ws: string) {
   mkdirSync(dirname(workspaceSettingsPath(ws)), { recursive: true });
   writeFileSync(workspaceSettingsPath(ws), settings);
   excludePlans(ws);
-  const brief = claudeMd(ws, dir, devShellSection(ws) + fileLinkSection(workspaceIde(ws)));
+  const zeroComments = workspaceZeroComments(ws);
+  const brief = claudeMd(ws, dir, devShellSection(ws) + fileLinkSection(workspaceIde(ws)) + zeroCommentsSection(zeroComments));
   writeFileSync(join(dir, "CLAUDE.md"), brief);
+  writeZeroCommentsMarker(ws, zeroComments);
 
   if (agentOf(readState().workspaces[ws]) === AgentKind.Agy) scaffoldAgy(ws, brief);
+}
+
+/** The marker the agent hook reads for the mode: present while it is on, gone while it is off. */
+export function writeZeroCommentsMarker(ws: string, on: boolean) {
+  const file = zeroCommentsMarker(metaDir(), ws);
+
+  if (on) {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, "");
+  } else rmSync(file, { force: true });
+}
+
+/** Whether workspace `ws` is in zero-comments mode: its own setting, else any of its repos' `agent.zero-comments`. A repo whose config does not load counts as off: the generated files must never block a launch. */
+export function workspaceZeroComments(ws: string): boolean {
+  const w = getWorkspace(readState(), ws);
+
+  if (w.zeroComments !== undefined) return w.zeroComments;
+
+  return zeroCommentsForRepos(
+    w,
+    Object.keys(w.repos).map((repo) => {
+      try {
+        return loadRepoConfig(worktreePath(ws, repo), repo).agent.zeroComments;
+      } catch (e) {
+        log(`${repo}: cannot read overbridge.yml for agent.zero-comments (${errorMessage(e)}); zero-comments mode is off for it`);
+
+        return false;
+      }
+    }),
+  );
 }
 
 /** The copy of workspace `ws`'s settings kept in the meta dir, for a Claude whose cwd is a repo folder. */
@@ -251,7 +285,9 @@ When the user asks for any task (fixing something, filing a ticket, planning a s
 a PR), start a workspace for it first, passing their request on, then stop. To look at issues and PRs, use
 \`overbridge gh issues <n>...\` (any number, one cached GraphQL call), \`overbridge gh prs --head <branch>...\` and \`overbridge gh pr-state\`, not a \`gh\` call per item:
 
-- For a work item: \`overbridge start <repo> <id> --prompt "<the request, in the user's words>"\`
+- For a work item: \`overbridge start <repo> <id>\`. Its agent runs \`/loop-item <id>\`: plan approval first, then
+  implement, self-review, PR. The user approving the plan is what continues it into the work. To stop before the PR,
+  when the user gave more than the id (a constraint, "stop before the PR"), give the whole prompt so it is not lost: \`--prompt "/loop-item <id> [--no-pr] <the request, in the user's words>"\`
 - For a PR (pick up, fix, resolve a conflict or review feedback, rebase): first look for the workspace that
   already has it. Run \`overbridge status --all\` and find the row whose \`pr\` is that PR, whose \`claim\` (or
   \`head\`) is the PR's head branch (\`gh pr view <pr> --json headRefName,url\`), or whose \`stack\` holds that
@@ -299,7 +335,13 @@ You may read anything, and run \`overbridge status --all\`, \`overbridge repo ls
 \`git\` and \`gh\` commands, and the workspace admin commands (\`overbridge rm\`, \`icebox\`, \`thaw\`, \`relaunch\`, \`model\`, \`release\`, \`up\`, \`tab\`, \`go\`, \`repo add\`). \`relaunch\` takes only \`--no-code-mode\`, \`--chrome\`, \`--prompt\`, \`--fresh\` and \`--force\` from you. To switch a workspace's model, run \`overbridge model <workspace> <model>\` (\`default\` drops it); it relaunches the agent on that model, and the model sticks. You may also message
 workspace Claudes with \`ListAgents\` and \`SendMessage\`, and agy workspaces with \`overbridge send\`, for example to tell every tab to resume its work; the
 \`whip\` skill does that for every workspace whose work is still outstanding. The \`cleanup\` skill finds finished
-and orphaned workspaces with \`overbridge cleanup --json\` and removes the safe ones once the user confirms.
+and orphaned workspaces with \`overbridge cleanup --json\` and removes the safe ones once the user confirms. A workspace whose agent ended with no PR marks itself ready for cleanup (\`agent-recommended\`, shown as \`ready for cleanup: <reason>\` in \`overbridge status --all\` and on its sidebar card): that scan reads it as \`remove\` once the workspace holds nothing unsaved, so offer it with the agent's reason.
+When the user asks to change the root config.yml (a guard rule, a default such as \`defaults.agent.zero-comments\`, any
+root-only block), do not tell them to edit it by hand and do not start a workspace for it: read config.yml, then call
+\`mcp__overbridge__guard_propose {"why":..,"diff":..}\` with the reason and the change as a unified diff of config.yml
+(\`--- a/config.yml\`, \`+++ b/config.yml\`). Tell the user the proposal id and that \`overbridge guard apply <id>\` shows them the
+diff and applies it; \`guard_ls\` and \`guard_show\` read proposals back. When the diff does not apply, the reason is still saved: fix it with \`guard_draft\`, never by proposing again. Proposals change config.yml only. The \`@requests\` tab is
+something else: commands a workspace agent asked the user to run (\`overbridge request\`).
 In Code Mode your only tools are \`REPL\` and \`Poll\`: call these from a REPL script (\`tools.ListAgents({})\`,
 \`tools.SendMessage({...})\`, \`tools.mcp__overbridge__status({all: true})\`: overbridge's tools are there too, several per script, with no shell and
 no parsing); the guard checks each call the script makes, and \`$\` is for what has no tool.
@@ -356,10 +398,13 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   \`fix/383-y\` elsewhere is refused). If \`overbridge checkout\` refuses, stop and tell the user.
 - After \`gh pr create\`, run \`overbridge pr <repo>\` to record the PR against this workspace.
 - \`overbridge status\` shows this workspace's claims; \`overbridge status --all\` shows every workspace.
-- \`overbridge release <repo>\` frees a branch when you are done with it.
+- \`overbridge release <repo>\` frees a branch when you are done with it. \`overbridge cleanup mark --reason <why> [--items a,b]\` (or \`release --cleanup --reason <why>\`) tells the orchestrator the workspace ended with no PR to ship (split, tickets filed, spike done, duplicate, blocked); a commit, push or PR clears it.
 - Audited helpers for what the guard blocks: \`overbridge repo unlock\` clears a stale \`index.lock\` of this workspace's worktree;
   \`overbridge pr reply|resolve <thread-id>\` answers or resolves a bot's review thread; \`overbridge scratch-tree <repo> <rev>\`
   makes a throwaway detached worktree (never \`git worktree add\`).
+- A change to the root \`config.yml\` (a guard rule that keeps blocking you, a default the user asks for) is a proposal, never a
+  hand edit or a workaround. Read the root \`config.yml\` with the Read tool, then run \`overbridge guard propose --why <reason> --diff <unified diff of config.yml>\` (tool \`guard_propose\`).
+  The user applies it. A blocked command is \`overbridge request\` instead; the \`@requests\` tab lists those, not proposals.
 - \`overbridge icebox <workspace>\` pauses a workspace you will not touch for a while (no process, no tab; claims stay);
   commit and push first. \`overbridge thaw <workspace>\` brings it back.
 - One workspace per work item. To start a different item, run \`overbridge start <repo> <id>\` (it opens the
@@ -399,9 +444,9 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   from the server's shared cache and print how old each answer is; add \`--fresh\` before you act on one (right after a push, before a
   merge, when resolving review threads). Merged PRs and closed issues never change, so they are not re-read. The guard sends a loop of
   per-item \`gh\` reads back with the exact command, and answers a second one within two minutes once. Writes stay \`gh\`.
-- Never wait on CI: no \`overbridge ci wait\`, \`gh pr checks --watch\`, \`gh run watch\` or poll loop. The guard refuses them. Push, then
-  stop and let the watch take the PR. Only a task the watch typed (\`overbridge watch:\` in it, such as \`/resolve-feedback\`), or a PR
-  the watch will not take (a stack, several claimed branches, a PR you did not open), may wait with \`overbridge ci wait\`.
+- Never wait on CI: no \`gh pr checks --watch\`, \`gh run watch\` or poll loop. The guard refuses them. Push, then stop: the watch takes
+  every PR this workspace owns (each layer of a stack, each claimed branch) and brings it back when CI fails, a conflict appears or a
+  review bot comments. Read the checks once with the \`pr_checks\` tool when you need them.
 ${devShells}
 ## GitHub repos
 

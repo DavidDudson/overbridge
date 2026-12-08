@@ -10,8 +10,21 @@ prompt and no status line entry.
   exit 0 is a warning (`! Bash  just test · tests failed`). Paths are relative to the cwd and cut from the front. Result blocks stay hidden;
   ctrl+o shows them.
 - Repeat updates of one file in a request fold into the first row (`✓ Update  a.ts +9/-3 · 3 edits`); the later ones draw nothing.
+- A run of identical Read rows (polling one output file, say) folds into its first row (`✓ Read  …/tasks/b1.output · 1 line ×56`). Another
+  tool row, or a read whose range or content differs, ends the run. Like the update fold, the first row shows the count when it next renders.
 - The mod adds a prompt instruction asking Claude for one line of why before each call or batch; the indented row under it is the what. It is a
   request, not enforcement: a call made with no text before it still shows its row.
+- The same instruction covers polling (Code Mode's `Poll`, `sleep`, re-reading an output file, any wait loop): each poll gets its line of
+  why, naming what Claude waits for, and polling that may last more than 1 minute in total waits on the user's permission, asked with
+  `AskUserQuestion`. Since `Poll` rows are hidden, that line is often the only trace of the wait.
+- The mod enforces that limit for `Poll` and sleeps only (re-reads of a file are left to the instruction). It counts the main loop's
+  polling since the last prompt: a `Poll`'s whole wait, a loop that sleeps (`while …; do sleep 5; done`, `for (…) await sleep(ms)`) for its
+  whole run, and for any other command only the sleeps it names (`sleep 2 && just test` counts 2 s). Calls that overlap count their shared
+  time once, and a `sleep` inside quotes (a commit message, an `rg` pattern) is data, not a wait. Once the total passes 60 seconds, or a
+  call names more sleep than is left, the next polling call is refused with a message telling Claude to ask. The check runs before a call,
+  so one `Poll` that starts inside the budget can still wait past it. An answered `AskUserQuestion` lifts the limit until the next prompt
+  when it followed a refusal or its question mentions waiting or polling. Subagents are not limited, since they cannot ask the user. Turn
+  it off with the `limitPolling` option in `/config`.
 - Tool rows are indented under the message they belong to. A run of calls that is not just reads and searches (shell commands, say)
   lists each call as its own row, with the command's description, instead of `Ran 6 shell commands`.
 - An edit or write row names the file by folder and file name (`deep/a.ts`) and has ✎ (open in the editor, `zed://`) and ↗ (open at HEAD on
@@ -22,6 +35,16 @@ prompt and no status line entry.
   diff column in every scope (the branch scope's `less` is swapped for the viewer while it is open), nothing in the main diff moves or
   expands, and Esc, `q`, 👁 again or 30 seconds with no key puts the previous view back.
 - A folded run of reads and searches names what it touched (`✓ Read top.ts, sidebar.ts +3 · Grep TODO`), not only how many.
+- Only the current turn is drawn in full. Each earlier turn collapses to two lines: its prompt's first line, then what it used, its
+  line counts, failures, git work and its time (`Read ×15, Bash ×10 +10/-20 · committed 1a2b3c4 👁 2:31`). 👁 opens that turn's
+  diff, as on the closing line below. Its replies, tool rows and results draw nothing; ctrl+o still shows prompts and tool rows in
+  full, but not replies, which carry no expanded flag. A turn starts at each prompt, and at each turn the engine starts with no
+  prompt (a background task's notice, say); a prompt typed while a turn runs waits for that turn to end. Turn it off with the
+  `collapsePastTurns` option in `/config`. Rows are tagged with their turn as they are added, so
+  rows drawn before the mod loaded (a resume, a reload) stay in full, and outside fullscreen a row that has scrolled away keeps
+  what it drew.
+- A finished call's row ends in its time in grey (`✓ Bash  just test · 3 lines - 2:31`), from when it was allowed, so a
+  permission prompt's wait is not counted; calls under a second show none. A folded group shows the sum of its calls.
 - The line that closes a turn says what the turn did: `Baked for 1m 4s · 12 tools · 1 failed · 3 files · committed 1a2b3c4`. When the
   turn changed files it ends in 👁 too: it opens the panel on exactly that turn's files and hunks (its start tree against its end tree, from
   overbridge's per-turn ring of the last 20), however many turns came after.

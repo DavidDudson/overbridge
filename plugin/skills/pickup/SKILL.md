@@ -1,6 +1,6 @@
 ---
 name: pickup
-description: Pick up an open PR from any handle (a PR URL, PR number, work item id or branch name), claim its branch in this workspace, sync it with the remote, merge the latest default branch, resolve the review feedback and confirm the build is green. Use when the user says "pickup <thing>", "pick up this PR", "get on <branch>", "jump on 123's PR", or hands you a PR link, number, item id or branch and wants it cleaned up.
+description: Pick up an open PR from any handle (a PR URL, PR number, work item id or branch name), claim its branch in this workspace, sync it with the remote, merge the latest default branch, resolve the review feedback, push, and leave CI to the watch. Use when the user says "pickup <thing>", "pick up this PR", "get on <branch>", "jump on 123's PR", or hands you a PR link, number, item id or branch and wants it cleaned up.
 requires: gh-stack
 ---
 
@@ -66,6 +66,14 @@ If the claim is refused because another workspace holds the branch, look it up i
   `overbridge thaw <workspace> --prompt "/pickup <pr-url> <anything else the user asked>"`.
   Its Claude reads its handoff, then picks the PR up. Tell the user which workspace took it and stop here.
   If `thaw` refuses, report why and stop.
+- Marked `removing` (the refusal also says it is being removed): its claim goes once the removal ends. Run the same
+  `overbridge checkout` again after a minute, up to three times, then report that it is still held and stop.
+- Held by the watch (a `watch-<repo>-<n>` workspace, or one `overbridge watch ls` lists for this PR; `watch` has no
+  tool yet, so run `overbridge watch ls` in Bash): the watch sends
+  it a task when CI fails, a review bot comments or a conflict appears, and reopens its tab to do so, so a missing tab
+  is not a dead end. Ask the user with `AskUserQuestion` whether to leave the PR to the watch, or to take it over:
+  they open the workspace with `overbridge tab <workspace>` (or `W` on its `@prs` row to wake it now), or remove it
+  with `overbridge rm <workspace>` so this checkout can run again. Do not try to wake or remove it yourself.
 - Otherwise: stop and tell the user which workspace holds it.
 A stacked PR pulls its whole stack. Say so, and treat the rest of this skill as running on the layer
 you were asked for.
@@ -75,7 +83,8 @@ you were asked for.
 ```sh
 git fetch origin <branch>
 git status -sb
-git rev-list --left-right --count origin/<branch>...HEAD     # "<behind> <ahead>"
+git rev-list --left-right --count origin/<branch>...HEAD     # "<behind> <ahead>": which way local and remote differ
+overbridge pr status --fresh    # when the branch has a PR: pushed, base.behind/conflicts, checks, threads, next
 ```
 
 - Behind only: fast-forward with `git merge --ff-only origin/<branch>`.
@@ -91,17 +100,20 @@ is `gh stack sync`). Skip it when `git log --oneline HEAD..origin/<default>` is 
 
 ## 5. Review feedback
 
-Run `resolve-feedback` on the PR. It also confirms mergeability and CI. If the PR has no review
+Run `resolve-feedback` on the PR. It also confirms mergeability. If the PR has no review
 comments it stops after a short note, which is fine.
 
 ## 6. CI
 
-Anything pushed in steps 4 and 5 starts CI again. Try `overbridge ci wait` as `ship-pr` step 10 does; the guard allows it only in a run the watch started or for a PR the watch will not
-take (a stack, a PR you did not open). If it refuses, the watch has this PR: stop once everything is pushed and say CI is left to the watch.
-Where it ran, read each failure's
-log, fix what this branch caused, push, wait again. Never report a build green you did not see green.
+Anything pushed in steps 4 and 5 starts CI again: do not wait on it. If CI was already failing before your push, read the
+checks once with `overbridge pr-checks <repo> --pr <n>` and fix what this branch caused, as `ship-pr`'s `ci.md` says. Then
+stop once everything is pushed and say CI is left to the watch. Never report a build green you did not see green.
+When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing
+follows CI for you: say so, and give the user the PR's checks link instead.
 
 ## 7. Report
+
+When the PR turns out to be merged or closed and there is nothing to push, run `overbridge cleanup mark --reason "<PR state>, nothing to do"` first.
 
 One short block: PR title and URL, branch, how it was brought up to date, what was done with feedback,
 and the CI status. List anything that needs the user: a human thread to answer, an approval gate, a

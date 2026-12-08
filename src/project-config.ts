@@ -2,10 +2,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AgentLaunch, envNameFault } from "./agent-launch";
 import { AGENT_KINDS, AgentKind } from "./agent-kind";
+import { GateMode } from "./assertion-gate";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { NATIVE_MODES, type NativeMode } from "./native-tools";
 import { repoOf, root, worktreePath } from "./paths";
+import { defaultPreCommit, type PreCommitConfig } from "./pre-commit";
 import { programVerdict } from "./request-policy";
 import type { ModelPrice, PriceTable } from "./prices";
 import { loadRepos } from "./config";
@@ -170,6 +172,18 @@ export interface CheckScope {
   maxProjects: number;
 }
 
+/** What `overbridge check --assertions` does with a finding: `fail` fails the run on a fail-level one, `warn` only prints, `off` skips the gate. */
+export interface CheckAssertions {
+  mode: GateMode;
+  /** Extra function names that count as an assertion. */
+  helpers: string[];
+}
+
+const CHECK_ASSERTIONS_MODES: readonly GateMode[] = Object.values(GateMode);
+
+/** Warn first: the scan is a text heuristic, so a repo opts into `fail` once its false-positive rate is known. */
+export const defaultCheckAssertions = (): CheckAssertions => ({ mode: GateMode.Warn, helpers: [] });
+
 export const defaultCheckScope = (): CheckScope => ({ mode: CheckScopeMode.Enforce, maxProjects: 5 });
 
 export const defaultCheckQueue = (): CheckQueue => ({
@@ -209,9 +223,9 @@ export interface ReviewConfig {
   record: boolean;
 }
 
-/** How `overbridge ci wait` reads a PR's checks. */
+/** How `overbridge pr status` reads a PR's checks. */
 export interface CiConfig {
-  /** Case-insensitive regexes of check names that wait for a person (a policy or approval bot): `ci wait` does not wait on them. */
+  /** Case-insensitive regexes of check names that wait for a person (a policy or approval bot): `pr status` reports them apart from the rest. */
   gates: string[];
 }
 
@@ -234,6 +248,18 @@ export interface IceboxConfig {
   idleDays?: number;
 }
 
+/** `agent` in `overbridge.yml` (and the root `defaults`): how the agent behaves in the repo. */
+export interface AgentSettings {
+  /** `agent.zero-comments`: agents add no code comments and make no README or docs edits (`src/zero-comments.ts`). A workspace's own setting wins. */
+  zeroComments: boolean;
+}
+
+/** `loop-item` settings. */
+export interface LoopConfig {
+  /** Whether `loop-item` opens the PR after self-review (default true); false stops with a committed branch, like `--no-pr`. */
+  pr: boolean;
+}
+
 export interface ProjectConfig {
   version: typeof CONFIG_VERSION;
   projectManagement?: ProjectManagement;
@@ -250,9 +276,16 @@ export interface ProjectConfig {
   checkQueue: CheckQueue;
   /** `check-inputs`: a check command to the globs (repo-relative) of the files it reads; a pass is reused while those files are unchanged. */
   checkInputs: Record<string, string[]>;
+  /** `agent`: settings for the agent that works in this repo. */
+  agent: AgentSettings;
   /** How `overbridge check` treats an unscoped command, from the root `config.yml` only. */
   checkScope: CheckScope;
+  /** The assertion-density gate of `overbridge check --assertions`, from the root `config.yml` only. */
+  checkAssertions: CheckAssertions;
   icebox: IceboxConfig;
+  /** `pre-commit`: whether agent commits skip the repo's pre-commit hook, and what runs its tools once before shipping. */
+  preCommit: PreCommitConfig;
+  loop: LoopConfig;
   /** Lifecycle hooks, from the root `config.yml` only. Present only when there are any. */
   hooks?: Hooks;
   /** Top panel buttons, from the root `config.yml` only. */
@@ -273,18 +306,25 @@ export const defaultConfig = (): ProjectConfig => ({
   diff: { generated: [], context: 1, relaxedContext: 3 },
   checkQueue: defaultCheckQueue(),
   checkInputs: {},
+  agent: { zeroComments: false },
   checkScope: defaultCheckScope(),
+  checkAssertions: defaultCheckAssertions(),
   icebox: { prune: [] },
+  preCommit: defaultPreCommit(),
+  loop: { pr: true },
   buttons: [],
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "icebox", "diff", "hooks", "buttons", "mcp-servers"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "icebox", "pre-commit", "loop", "diff", "hooks", "buttons", "mcp-servers", "agent"];
+const AGENT_SETTING_KEYS = ["zero-comments"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
+const CHECK_ASSERTIONS_KEYS = ["mode", "helpers"];
 const SHELL_KEYS = ["enter", "env", "key"];
 const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "reuse-ref-checks", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
 const ICEBOX_KEYS = ["prune", "idle-days"];
+const PRE_COMMIT_KEYS = ["skip", "run"];
 const DIFF_KEYS = ["generated", "context", "relaxed-context"];
 const CI_KEYS = ["gates"];
 const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr", "max-parallel", "record"];
@@ -705,6 +745,24 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
     }
   }
 
+  const checkAssertions = raw["check-assertions"];
+
+  // root-only like check-scope: a branch must not switch off the gate that judges its own tests
+  if (!root && checkAssertions !== undefined) {
+    p.add("check-assertions", "only allowed in the root config.yml, so a checked-out branch can't loosen it");
+  } else if (checkAssertions !== undefined && checkAssertions !== null) {
+    if (!isRecord(checkAssertions)) {
+      p.add("check-assertions", `expected a mapping with ${CHECK_ASSERTIONS_KEYS.join(", ")}`);
+    } else {
+      p.unknownKeys(checkAssertions, CHECK_ASSERTIONS_KEYS, "check-assertions");
+      // YAML reads a bare `off` as false
+      const mode = checkAssertions.mode === false ? GateMode.Off : p.oneOf(p.string(checkAssertions, "mode", "check-assertions", false), CHECK_ASSERTIONS_MODES, "check-assertions.mode");
+      const helpers = p.stringList(checkAssertions, "helpers", "check-assertions");
+
+      config.checkAssertions = { mode: mode ?? config.checkAssertions.mode, helpers: helpers ?? config.checkAssertions.helpers };
+    }
+  }
+
   const diffConfig = raw.diff;
 
   // a repo file's `diff: null` would drop a root layer's globs in the overlay, so it is refused too
@@ -718,6 +776,22 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       config.diff.generated = p.stringList(diffConfig, "generated", "diff") ?? [];
       config.diff.context = p.positiveInt(diffConfig, "context", "diff") ?? config.diff.context;
       config.diff.relaxedContext = p.positiveInt(diffConfig, "relaxed-context", "diff") ?? config.diff.relaxedContext;
+    }
+  }
+
+  const agentSettings = raw.agent;
+
+  if (agentSettings !== undefined && agentSettings !== null) {
+    if (!isRecord(agentSettings)) {
+      p.add("agent", `expected a mapping with ${AGENT_SETTING_KEYS.join(", ")}`);
+    } else {
+      p.unknownKeys(agentSettings, AGENT_SETTING_KEYS, "agent");
+      const zeroComments = agentSettings["zero-comments"];
+
+      if (zeroComments !== undefined && zeroComments !== null) {
+        if (isBoolean(zeroComments)) config.agent.zeroComments = zeroComments;
+        else p.add("agent.zero-comments", "expected true or false");
+      }
     }
   }
 
@@ -834,7 +908,7 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
 
   // a repo file's `ci: null` would drop a root layer's gates in the overlay, so it is refused too
   if (!root && ci !== undefined) {
-    p.add("ci", "only allowed in the root config.yml, so a checked-out branch can't exempt its own failing checks from `overbridge ci wait`");
+    p.add("ci", "only allowed in the root config.yml, so a checked-out branch can't exempt its own failing checks");
   } else if (ci !== undefined && ci !== null) {
     if (!isRecord(ci)) p.add("ci", "expected a mapping with gates");
     else {
@@ -848,6 +922,20 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
           p.add("ci.gates", `'${gate}' is not a valid regular expression`);
         }
       }
+    }
+  }
+
+  const loop = raw.loop;
+
+  if (loop !== undefined && loop !== null) {
+    if (!isRecord(loop)) p.add("loop", "expected a mapping with pr");
+    else {
+      p.unknownKeys(loop, ["pr"], "loop");
+      const pr = loop.pr;
+
+      if (pr === undefined || pr === null) config.loop.pr = true;
+      else if (!isBoolean(pr)) p.add("loop.pr", "expected true or false");
+      else config.loop.pr = pr;
     }
   }
 
@@ -867,6 +955,25 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       const idleDays = p.positiveInt(icebox, "idle-days", "icebox");
 
       if (idleDays !== undefined) config.icebox.idleDays = idleDays;
+    }
+  }
+
+  const preCommit = raw["pre-commit"];
+
+  if (preCommit !== undefined && preCommit !== null) {
+    if (!isRecord(preCommit)) {
+      p.add("pre-commit", "expected a mapping with skip, run");
+    } else {
+      p.unknownKeys(preCommit, PRE_COMMIT_KEYS, "pre-commit");
+      const skip = preCommit.skip;
+
+      if (skip !== undefined && skip !== null && !isBoolean(skip)) {
+        p.add("pre-commit.skip", `expected true or false (got ${JSON.stringify(skip)})`);
+      }
+
+      const run = p.string(preCommit, "run", "pre-commit", false);
+      const skips = isBoolean(skip) ? skip : true;
+      config.preCommit = run === undefined ? { skip: skips } : { skip: skips, run };
     }
   }
 
@@ -1177,7 +1284,7 @@ export interface PerfConfig {
 
 export const DEFAULT_IDLE_DAYS = 7;
 
-const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw"];
+const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red"];
 
 /** How overbridge watches a finished workspace's open PR (`watch`, root-only). */
 export interface WatchConfig {
@@ -1195,9 +1302,14 @@ export interface WatchConfig {
   nudgeMax: number;
   /** Thaw an iceboxed workspace whose PR has needs, so the next tick can nudge it; off, an iceboxed workspace is never touched. */
   nudgeThaw: boolean;
+  /** Hours since a draft's last push after which the watch and nudges leave its conflicts, red CI and behind-base alone; 0 never holds. */
+  draftHoldHours: number;
+  /** Whether a CI failure whose failing checks are all red on the default branch fires no watch trigger. */
+  skipMainRed: boolean;
 }
 
 export const DEFAULT_WATCH_IDLE_MINUTES = 10;
+export const DEFAULT_DRAFT_HOLD_HOURS = 24;
 export const DEFAULT_NUDGE_COOLDOWN_MINUTES = 30;
 export const DEFAULT_NUDGE_MAX = 3;
 export const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilot-pull-request-reviewer$", "^claude$"];
@@ -1210,6 +1322,8 @@ export const defaultWatchConfig = (): WatchConfig => ({
   nudgeCooldownMinutes: DEFAULT_NUDGE_COOLDOWN_MINUTES,
   nudgeMax: DEFAULT_NUDGE_MAX,
   nudgeThaw: false,
+  draftHoldHours: DEFAULT_DRAFT_HOLD_HOURS,
+  skipMainRed: true,
 });
 
 /** The root `gh-bulk` block: the server's cache policy for `overbridge gh` and the guard's nudge off per-item `gh` loops. Durations are seconds. */
@@ -1321,6 +1435,8 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
     nudgeCooldownMinutes: p.positiveInt(raw, "nudge-cooldown-minutes", "watch") ?? DEFAULT_NUDGE_COOLDOWN_MINUTES,
     nudgeMax: p.positiveInt(raw, "nudge-max", "watch") ?? DEFAULT_NUDGE_MAX,
     nudgeThaw: raw["nudge-thaw"] === true,
+    draftHoldHours: p.wholeInt(raw, "draft-hold-hours", "watch") ?? DEFAULT_DRAFT_HOLD_HOURS,
+    skipMainRed: raw["skip-main-red"] !== false,
   };
 }
 
@@ -1398,7 +1514,7 @@ function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
 }
 
 const RECLAIM_KEYS = ["enabled", "cpu-percent", "memory-percent", "samples", "grace-seconds", "machine"];
-const MACHINE_KEYS = ["enabled", "dry-run", "cpu-limit", "memory-percent", "memory-critical", "swap-rate", "psi-memory", "psi-cpu", "samples", "clear-samples", "cooldown-seconds", "sleep-max-seconds", "min-share", "protect"];
+const MACHINE_KEYS = ["enabled", "dry-run", "cpu-limit", "memory-percent", "memory-critical", "swap-rate", "psi-memory", "psi-cpu", "samples", "clear-samples", "cooldown-seconds", "sleep-max-seconds", "pause", "pause-die-seconds", "min-share", "protect"];
 
 /**
  * `reclaim.machine`: the machine-level control loop. When the whole machine (not one workspace) is over a limit for `samples`
@@ -1428,15 +1544,19 @@ export interface MachineConfig {
   clearSamples: number;
   /** Seconds between two steps of the ladder. */
   cooldownSeconds: number;
-  /** The longest a workspace stays stopped. */
+  /** The longest a workspace stays stopped or paused. */
   sleepMaxSeconds: number;
+  /** Before stopping a tree, pause the whole workspace (stop its checks and apps, write a handoff, close its tab: iceboxed as `paused`) when it holds nothing unsaved; calm thaws it. */
+  pause: boolean;
+  /** An idle workspace the loop paused is removed (clean, branch pushed) once it has stayed paused this long; 0 never removes. */
+  pauseDieSeconds: number;
   /** A tree under this share of the machine's CPU or memory (percent) is never a victim. */
   minShare: number;
   /** Workspace names and program names that are never touched, besides the highest priority class. */
   protect: string[];
 }
 
-export const defaultMachineConfig = (): MachineConfig => ({ enabled: true, dryRun: false, cpuLimit: 90, memoryPercent: 92, memoryCritical: 97, swapRate: 500, psiMemory: 25, psiCpu: 0, samples: 3, clearSamples: 4, cooldownSeconds: 60, sleepMaxSeconds: 600, minShare: 3, protect: [] });
+export const defaultMachineConfig = (): MachineConfig => ({ enabled: true, dryRun: false, cpuLimit: 90, memoryPercent: 92, memoryCritical: 97, swapRate: 500, psiMemory: 25, psiCpu: 0, samples: 3, clearSamples: 4, cooldownSeconds: 60, sleepMaxSeconds: 600, pause: true, pauseDieSeconds: 3600, minShare: 3, protect: [] });
 
 function parseMachine(p: Problems, raw: Json | undefined): MachineConfig {
   const d = defaultMachineConfig();
@@ -1453,7 +1573,7 @@ function parseMachine(p: Problems, raw: Json | undefined): MachineConfig {
 
   p.unknownKeys(raw, MACHINE_KEYS, "reclaim.machine");
 
-  for (const key of ["enabled", "dry-run"]) if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`reclaim.machine.${key}`, "expected true or false");
+  for (const key of ["enabled", "dry-run", "pause"]) if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`reclaim.machine.${key}`, "expected true or false");
 
   const int = (key: string, fallback: number, max?: number) => p.positiveInt(raw, key, "reclaim.machine", max) ?? fallback;
   const zeroOr = (key: string, fallback: number) => p.wholeInt(raw, key, "reclaim.machine") ?? fallback;
@@ -1471,6 +1591,8 @@ function parseMachine(p: Problems, raw: Json | undefined): MachineConfig {
     clearSamples: int("clear-samples", d.clearSamples),
     cooldownSeconds: int("cooldown-seconds", d.cooldownSeconds),
     sleepMaxSeconds: int("sleep-max-seconds", d.sleepMaxSeconds),
+    pause: raw.pause !== false,
+    pauseDieSeconds: zeroOr("pause-die-seconds", d.pauseDieSeconds),
     minShare: int("min-share", d.minShare, 100),
     protect: p.stringList(raw, "protect", "reclaim.machine") ?? d.protect,
   };
@@ -1560,7 +1682,7 @@ function parseReviewEnv(p: Problems, raw: Json | undefined): ReviewEnvConfig {
   };
 }
 
-const GUARD_KEYS = ["read-paths", "deny", "require-check", "require-check-scripts"];
+const GUARD_KEYS = ["read-paths", "read-root-config", "deny", "require-check", "require-check-scripts"];
 
 /** Programs an agent must run through `overbridge check`, so they queue with every other workspace's: build, lint, type and test tools. */
 export const DEFAULT_REQUIRE_CHECK: readonly string[] = ["tsc", "vue-tsc", "eslint", "oxlint", "vitest", "jest", "nx", "playwright", "ng", "ngc", "ng-packagr", "karma", "cypress", "webpack", "vite", "esbuild", "rollup", "rspack", "turbo", "storybook", "bun test"];
@@ -1575,6 +1697,8 @@ export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test"
 export interface GuardConfig {
   /** Paths, absolute or `~/`-relative, that a workspace may read even though they are under the root. */
   readPaths: string[];
+  /** Whether a workspace agent may Read the root config.yml (never in a review environment), to write a proposal's diff against it. */
+  readRootConfig?: boolean;
   /** Extra Bash commands to block, with the reason shown to Claude. */
   deny: { pattern: RegExp; reason: string }[];
   /** Programs a Bash call may run only inside `overbridge check`; empty or unset turns the rule off. */
@@ -1598,7 +1722,7 @@ export interface RootLayers {
   /** Directories of reviewer personas (`persona-*` folders), as written: absolute, `~/` or root-relative. Read before the repo's `review.local-dir`. */
   personaDirs: string[];
   guard: GuardConfig;
-  /** GitHub owners the `@prs` and `@reviews` tabs search. Empty means every owner. */
+  /** GitHub owners the `@prs` tab's two lists search. Empty means every owner. */
   githubOrgs: string[];
   /** The check queue classes, highest first. */
   checkClasses: readonly PriorityClass[];
@@ -1851,7 +1975,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -1941,6 +2065,13 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
     else {
       p.unknownKeys(raw.guard, GUARD_KEYS, "guard");
       layers.guard.readPaths = p.stringList(raw.guard, "read-paths", "guard") ?? [];
+      const readRoot = raw.guard["read-root-config"];
+
+      if (readRoot !== undefined && !isBoolean(readRoot)) {
+        p.add("guard.read-root-config", "expected true or false");
+      }
+
+      layers.guard.readRootConfig = readRoot !== false;
       layers.guard.requireCheck = p.stringList(raw.guard, "require-check", "guard") ?? DEFAULT_REQUIRE_CHECK;
       layers.guard.requireCheckScripts = p.stringList(raw.guard, "require-check-scripts", "guard") ?? DEFAULT_REQUIRE_CHECK_SCRIPTS;
       const deny = raw.guard.deny;

@@ -46,6 +46,14 @@ describe("skills lint: links and pointers", () => {
     expect(lint(files, ["r/skills/s/run.sh"])).toEqual(["r/skills/s/SKILL.md:1: link target other.md does not exist", "r/skills/s/SKILL.md:1: link target gone.md does not exist"]);
   });
 
+  test("a skill that tells the agent to wait on CI is refused, in prose or a code block", () => {
+    const files = { ...BASE, "r/skills/s/SKILL.md": "Push, then run `overbridge ci wait`.\n```sh\noverbridge ci wait app --pr 1\n```\n`ci rerun` is fine\n" };
+    expect(lint(files)).toEqual([
+      "r/skills/s/SKILL.md:1: `ci wait` does not exist: end the flow at the push and leave CI to the watch",
+      "r/skills/s/SKILL.md:3: `ci wait` does not exist: end the flow at the push and leave CI to the watch",
+    ]);
+  });
+
   test("links inside code fences are not checked", () => {
     expect(lint({ ...BASE, "r/skills/s/SKILL.md": "```\n[a](nope.md)\n```\n" })).toEqual([]);
   });

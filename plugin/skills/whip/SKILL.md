@@ -108,7 +108,13 @@ The first match wins, checked in this order:
 | CI worst conclusion is red | PR #n has a red build |
 | worktree dirty | uncommitted changes in `<repo>` |
 | commits ahead of `origin/<default>` or unpushed, and no open PR for the branch | commits on `<branch>` with no PR |
-| claim is an item branch (anything but the default branch) with no open or merged PR and no commits ahead | item not yet shipped on `<branch>` |
+| claim is an item branch (anything but the default branch) with no open or merged PR and no commits ahead | item not yet shipped on `<branch>`: run `/loop-item <id>` (plan approval first, then the work) |
+
+A held draft is a draft PR whose head commit (`git log -1 --format=%cI` in the claimed worktree, run with the step 2 git reads) is older than the root `watch.draft-hold-hours` (24 by default, read it with
+`overbridge config get watch.draft-hold-hours`; 0 holds none). For a held draft, leave out the draft, conflict, behind and
+red-build lines: fixing them only starts CI on a draft nobody is moving. A held draft with nothing else outstanding is
+skipped with reason "held draft". One with other lines (a dirty worktree, review feedback) is sent those, with "held draft"
+added to its reason. To work on a held draft, the user wakes it from @prs (`W`) or asks its workspace directly.
 
 CI still running with nothing else wrong is neither: skip it with reason "CI running". Likewise a PR
 that is pending, not mergeable (no conflict, but `mergeStateStatus` `BLOCKED` or `UNSTABLE` with nothing
@@ -159,8 +165,8 @@ Continue. Outstanding in <ws>:
 - <one line per finding from step 3, with the PR title and number, the branch, the repo>
 
 Carry on from your handoff if you have one (`read-handoff` after a clear), otherwise from where you are.
-Don't stop to confirm reversible steps. Stop and say so only when something needs the user: a human review
-thread to answer, a decision the handoff left open, or a failure that is not from this branch.
+Don't stop to confirm reversible steps. Stop and say so only when something needs the user: plan approval
+(`loop-item` always asks), a human review thread to answer, a decision the handoff left open, or a failure that is not from this branch.
 ```
 
 Keep it to that. Never tell a session to undraft, mark ready, merge, publish, release, force-push or

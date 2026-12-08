@@ -27,7 +27,7 @@ export interface TabOptions {
   /** Resume the agent's last conversation (`claude --continue`). */
   resume?: boolean;
   sidebarWidth?: number;
-  /** First message for the agent, e.g. `/start-item 51`. Sent after the resumed conversation when `resume` is set. */
+  /** First message for the agent, e.g. `/loop-item 51`. Sent after the resumed conversation when `resume` is set. */
   prompt?: string;
   focus?: boolean;
   /** Folder the agent pane opens in (`agentDir`); the workspace root when unset. */

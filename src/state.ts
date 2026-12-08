@@ -32,8 +32,60 @@ export type RemovalBlock = (typeof RemovalBlock)[keyof typeof RemovalBlock];
 /** A repo whose worktree `icebox --drop-worktree` removed, and the branch it was on; `thaw` recreates it there. */
 export type DroppedRepo = { repo: string; branch?: string };
 
+/** Why a workspace is iceboxed: the user froze it, it waits on another workspace, or overbridge paused it (machine pressure). */
+export const IceboxReason = { Frozen: "frozen", Blocked: "blocked", Paused: "paused" } as const;
+
+export type IceboxReason = (typeof IceboxReason)[keyof typeof IceboxReason];
+
 /** A paused workspace: no tab, no processes, claims kept. */
-export type Iceboxed = { since: string; handoff?: string; dropped?: DroppedRepo[] };
+export type Iceboxed = { since: string; handoff?: string; dropped?: DroppedRepo[]; /** Unset on records from before reasons: read through `iceboxReason`. */ reason?: IceboxReason; blocked?: Blocked };
+
+/** The reason `i` is iceboxed; an older record is blocked when it names a blocker, else frozen. */
+export const iceboxReason = (i: Iceboxed): IceboxReason => i.reason ?? (i.blocked ? IceboxReason.Blocked : IceboxReason.Frozen);
+
+/** The workspace (and its claim, as it was when the block was set) that another one waits on. */
+export type WorkspaceBlocker = { ws: string; repo?: string; branch?: string; pr?: number };
+
+/** A PR that a workspace waits on, whoever opened it: `slug` is its `owner/name`. */
+export type PrBlocker = { slug: string; pr: number };
+
+export type Blocker = WorkspaceBlocker | PrBlocker;
+
+export const isPrBlocker = (b: Blocker): b is PrBlocker => !("ws" in b);
+
+type BlockedBase = {
+  /** Set once the blocker was removed without merging (ISO time and why): nothing revives the workspace; `thaw` or a new `block` does. */
+  gone?: { at: string; why: string };
+  /** A PR blocker's head that already had failed CI or a conflict when the block was set, so only a change wakes the workspace. */
+  seen?: { ci?: string; conflict?: string };
+};
+
+/** Waits on another workspace: the merged-PR sweep thaws it when that one merges (`src/block.ts`). */
+export type WorkspaceBlocked = BlockedBase & { on: WorkspaceBlocker };
+
+/**
+ * Waits on a PR: the watch thaws it when the PR merges, or its CI fails or it conflicts on a head `seen` does not hold
+ * (`src/block-pr.ts`). Stored as `onPr`, never `on`, because a build that predates PR blocks reads `on.ws` and would mark it gone.
+ */
+export type PrBlocked = BlockedBase & { onPr: PrBlocker };
+
+/** Why an iceboxed workspace is frozen. */
+export type Blocked = WorkspaceBlocked | PrBlocked;
+
+export const isPrBlocked = (b: Blocked): b is PrBlocked => "onPr" in b;
+
+/** What `b` waits on. */
+export const waitsOn = (b: Blocked): Blocker => (isPrBlocked(b) ? b.onPr : b.on);
+
+export const describeBlocker = (b: Blocker): string =>
+  isPrBlocker(b) ? `${b.slug}#${b.pr}` : `${b.ws}${b.branch ? ` (${b.repo ? `${b.repo}:` : ""}${b.branch}${b.pr ? ` #${b.pr}` : ""})` : ""}`;
+
+/** What a blocked workspace waits on, or that its blocker went without merging. */
+export const blockedLabel = (b: Blocked): string =>
+  b.gone ? `blocker ${isPrBlocked(b) ? `${describeBlocker(b.onPr)} closed` : `${b.on.ws} removed`}, not merged` : `blocked on ${describeBlocker(waitsOn(b))}`;
+
+/** What to show for an iceboxed workspace: its block, or its plain reason (frozen, paused). */
+export const iceboxLabel = (i: Iceboxed): string => (iceboxReason(i) === IceboxReason.Blocked && i.blocked ? blockedLabel(i.blocked) : iceboxReason(i));
 
 /** Where a review environment is: prepared feedback is held until the user posts or dismisses it. */
 export const ReviewStatus = { Queued: "queued", Preparing: "preparing", Ready: "ready", Approved: "approved", Posted: "posted" } as const;
@@ -55,8 +107,23 @@ export type ReviewEnv = {
 /** An admin workspace (`src/admin.ts`): started by the user for home, nix-home and rule changes. */
 export type AdminMark = { since: string };
 
+/**
+ * The agent's recommendation to remove its workspace (`overbridge cleanup mark`, `release --cleanup`): it ended with no PR to ship.
+ * `heads` is each repo's HEAD commit at the time; a later commit, push or PR makes the mark stale (`src/cleanup-mark.ts`).
+ */
+export type CleanupMark = {
+  reason: string;
+  /** Follow-up items the agent filed, for the report. */
+  items?: string[];
+  /** When it was marked (ISO). */
+  at: string;
+  heads: Record<string, string>;
+};
+
 export type WorkspaceState = {
   created: string;
+  /** Set by the agent when it finished with no PR; `overbridge cleanup` reads it, a commit, push or PR clears it. */
+  cleanup?: CleanupMark;
   /** Set on an admin workspace: marked in the sidebar, stricter prompt and permissions, never reaped, swept or watched, and it cannot decide requests. */
   admin?: AdminMark;
   /** Set on a review environment; it gets its own sidebar section and is never swept, watched or cleaned up by the PR rules. */
@@ -78,6 +145,8 @@ export type WorkspaceState = {
   agent?: AgentKind;
   /** Set by `overbridge relaunch`: env and args the agent starts with, over the root config's `agent-launch`. */
   launch?: AgentLaunch;
+  /** Set by `overbridge start --zero-comments` (true) or `--no-zero-comments` (false): over the repo's `agent.zero-comments`. Unset follows the repo. */
+  zeroComments?: boolean;
 };
 
 /** What a watched PR's triggers last fired for, so each fires once: the PR head commit for CI and conflicts. */
@@ -86,6 +155,8 @@ export type WatchFired = {
   conflict?: string;
   /** The count (as text) of open bot threads the feedback trigger last fired for; cleared once none are open. */
   threads?: string;
+  /** The head whose CI trigger was re-armed once already, so CI flapping on one head fires at most twice. */
+  ciRearmed?: string;
 };
 
 /**
@@ -217,6 +288,10 @@ export function workspaceFault(w: Json | undefined): string | undefined {
     return `state record has removalBlocked as ${JSON.stringify(w.removalBlocked)}`;
   }
 
+  if (w.cleanup !== undefined && !(isRecord(w.cleanup) && isString(w.cleanup.reason) && isString(w.cleanup.at) && isRecord(w.cleanup.heads))) {
+    return `state record has cleanup as ${describeValue(w.cleanup)}`;
+  }
+
   if (w.agent !== undefined && !isAgentKind(w.agent)) return `state record has agent as ${JSON.stringify(w.agent)}`;
 
   const launch = w.launch === undefined ? undefined : launchFault(w.launch);
@@ -316,7 +391,17 @@ export function isRemoving(w: WorkspaceState, now = Date.now(), alive: (pid: num
   return now - Date.parse(w.removing.since) < REMOVING_GRACE_MS;
 }
 
+/** What a claim refusal adds about `owner`: one being removed lets the claim go once it is gone. */
+export function holderNote(s: State, owner: string): string {
+  const w = s.workspaces[owner];
+
+  return w && isRemoving(w) ? ` (${owner} is being removed: run the same command again once it is gone)` : "";
+}
+
 /** Whether `w` is paused by `overbridge icebox`. */
+/** The block `w` is frozen by, if any. */
+export const blockOf = (w: WorkspaceState | undefined): Blocked | undefined => w?.iceboxed?.blocked;
+
 export const isIceboxed = (w: WorkspaceState | undefined): boolean => w?.iceboxed !== undefined;
 
 /** The agent workspace `w` runs; Claude for a record with none. */

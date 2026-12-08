@@ -8,7 +8,7 @@
  */
 import { clearMcpMarker, writeMcpMarker } from "./native-guard";
 import { isJsonNumber, isJsonObject, isJsonString, type JsonObject, type JsonValue, parseJson } from "./json";
-import { allowedFor, mcpName, MCP_SERVER, type ToolSpec, TOOLS, toArgv } from "./native-tools";
+import { allowedFor, describeParam, failureText, type Flag, kindOf, mcpName, MCP_SERVER, type Positional, softFailure, type ToolSpec, TOOLS, toArgv } from "./native-tools";
 
 export const PROTOCOL_VERSION = "2024-11-05";
 
@@ -35,7 +35,24 @@ interface Request {
 
 type Reply = { jsonrpc: "2.0"; id: string | number | null; result: JsonValue } | { jsonrpc: "2.0"; id: string | number | null; error: { code: number; message: string } };
 
-const TYPES = { boolean: "boolean", string: "string" } as const;
+const WORD = { anyOf: [{ type: "string" }, { type: "number" }] };
+
+/** The JSON schema of one argument: numbers and numeric strings where an id is natural, a bare word where a list is expected. */
+function property(p: Positional | Flag): JsonObject {
+  const description = describeParam(p);
+
+  switch (kindOf(p)) {
+    case "boolean":
+      return { type: "boolean", description };
+    case "number":
+    case "id":
+      return { ...WORD, description };
+    case "list":
+      return { anyOf: [{ type: "array", items: WORD }, { type: "string" }, { type: "number" }], description };
+    default:
+      return { type: "string", description };
+  }
+}
 
 /** The MCP tool definition of `s`. */
 export function definition(s: ToolSpec) {
@@ -43,12 +60,12 @@ export function definition(s: ToolSpec) {
   const required: string[] = [];
 
   for (const p of s.positionals) {
-    properties[p.name] = p.rest ? { type: "array", items: { type: "string" }, description: p.description } : { type: "string", description: p.description };
+    properties[p.name] = property(p);
 
     if (p.required) required.push(p.name);
   }
 
-  for (const f of s.flags) properties[f.name] = { type: TYPES[f.type], description: f.description };
+  for (const f of s.flags) properties[f.name] = property(f);
 
   return {
     name: s.tool,
@@ -97,7 +114,12 @@ export async function call(who: Who, name: string, args: JsonObject, exec: Exec)
 
   const ran = await exec(built.argv);
 
-  if (ran.code !== 0) return textResult(compact(ran.stderr.trim() || ran.stdout) || "exit " + ran.code, true);
+  if (ran.code !== 0) {
+    const text = compact(ran.stderr.trim() || ran.stdout) || "exit " + ran.code;
+    const soft = softFailure(s, text);
+
+    return soft === undefined ? textResult(failureText(s, text), true) : textResult(soft);
+  }
 
   return textResult(compact(ran.stdout) || "ok");
 }

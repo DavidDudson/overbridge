@@ -1,16 +1,16 @@
 import { isJsonObject, isJsonString, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
 import { CheckBucket, newestPerName, rowOf } from "./pr-checks";
-import { runIds } from "./ci-wait";
+import { runIds } from "./ci-checks";
 import { type Parsed } from "./gh-bulk";
 
 /**
  * The PR context bundle: everything an agent rebuilds by hand when it picks a PR up (unresolved review threads with their text and
  * diff hunk, review summaries, failing checks with a log tail, conflict facts), read once and kept on the server so a later read
  * costs no GitHub call. Pure: the query, its parser, the conflict reader (over an injected git), the freshness rule and the render.
- * `pr-context-store.ts` keeps it and `pr-context-run.ts` is the client; a future `pr status` reads the same `PrContext`.
+ * `pr-context-store.ts` keeps it and `pr-context-run.ts` is the client; `pr-status.ts` (`pr status`) reads the same `PrContext`.
  */
 
-export const CONTEXT_VERSION = 1;
+export const CONTEXT_VERSION = 2;
 
 /** Threads read per PR, and comments kept per thread: a PR with more is cut and says so in `truncated`. */
 export const MAX_THREADS = 100;
@@ -59,6 +59,20 @@ export interface FailingCheck {
   logError?: string;
 }
 
+/** A check as `pr status` groups them: every row of the last commit's rollup, whatever its state. */
+export interface ContextCheck {
+  name: string;
+  bucket: CheckBucket;
+  link: string;
+}
+
+/** A reviewer a review is still asked of (a Copilot or CodeRabbit run in flight shows here). */
+export interface ContextReviewer {
+  /** A user or bot login, or a team's name. */
+  login: string;
+  bot: boolean;
+}
+
 export interface ConflictFacts {
   /** False when the commits are not in the server's clone, so nothing below was measured. */
   known: boolean;
@@ -97,6 +111,10 @@ export interface PrContext {
   key: string;
   threads: ContextThread[];
   reviews: ContextReview[];
+  /** Reviews requested and not yet given. */
+  requested: ContextReviewer[];
+  /** Every check of the last commit; `failing` holds the failed ones' logs. */
+  rows: ContextCheck[];
   failing: FailingCheck[];
   conflict: ConflictFacts;
   /** What was cut short: `threads`, `comments`, `reviews`, `checks`. */
@@ -110,6 +128,7 @@ title state url headRefOid baseRefName baseRefOid mergeable mergeStateStatus upd
 reviewThreads(first:${MAX_THREADS}){ pageInfo{hasNextPage} nodes{ id isResolved isOutdated path line originalLine
 comments(first:${MAX_COMMENTS}){ pageInfo{hasNextPage} nodes{ id body createdAt updatedAt diffHunk author{__typename login} } } } }
 reviews(last:30){ pageInfo{hasPreviousPage} nodes{ id state body submittedAt author{__typename login} } }
+reviewRequests(first:20){ pageInfo{hasNextPage} nodes{ requestedReviewer{ __typename ...on User{login} ...on Bot{login} ...on Team{name} } } }
 commits(last:1){ nodes{ commit{ statusCheckRollup{ contexts(first:100){ pageInfo{hasNextPage} nodes{ __typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl} } } } } } }
 } }
 rateLimit{cost remaining resetAt} }`;
@@ -170,7 +189,7 @@ export function rollupOf(rows: readonly { bucket: CheckBucket }[]): string {
 }
 
 /** What the query reads, before the log tails and the conflict facts (which need more than GitHub's reply) are added. */
-export type RawContext = Omit<PrContext, "failing" | "conflict" | "builtAt" | "key"> & { rows: ReturnType<typeof checkRows> };
+export type RawContext = Omit<PrContext, "failing" | "conflict" | "builtAt" | "key" | "rows"> & { rows: ReturnType<typeof checkRows> };
 
 /** The newest time among the threads', comments' and reviews' own stamps: moves on any reply, edit or review. */
 const newest = (stamps: readonly string[]): string => stamps.reduce((a, b) => (a > b ? a : b), "");
@@ -230,6 +249,13 @@ export function parseContext(out: string, slug: string, pr: number): Parsed<RawC
     return state === "PENDING" ? [] : [{ id: stringField(r, "id") ?? "", author: login, bot, state, body: stringField(r, "body") ?? "", submittedAt: stringField(r, "submittedAt") ?? "" }];
   });
 
+  const requested = nodesOf(pull.reviewRequests).flatMap((n): ContextReviewer[] => {
+    const who = objectField(n, "requestedReviewer");
+    const login = who && (stringField(who, "login") ?? stringField(who, "name"));
+
+    return login ? [{ login, bot: stringField(who, "__typename") === "Bot" }] : [];
+  });
+
   const rows = checkRows(pull, truncated);
   const rate = objectField(data, "rateLimit") ?? {};
   const headSha = stringField(pull, "headRefOid") ?? "";
@@ -250,6 +276,7 @@ export function parseContext(out: string, slug: string, pr: number): Parsed<RawC
     updatedAt: stringField(pull, "updatedAt") ?? "",
     threads,
     reviews,
+    requested,
     truncated,
     rows,
   };
@@ -345,7 +372,7 @@ export function isFresh(bundle: PrContext, probe: ContextProbe | undefined, dirt
 }
 
 /** Whether a parsed file has the shape of a bundle of this version. Only the store writes it, so the top level is what is checked. */
-export const isPrContext = (v: unknown): v is PrContext => isJsonObject(v) && v.v === CONTEXT_VERSION && isJsonString(v.slug) && Array.isArray(v.threads) && Array.isArray(v.failing) && isJsonObject(v.conflict);
+export const isPrContext = (v: unknown): v is PrContext => isJsonObject(v) && v.v === CONTEXT_VERSION && isJsonString(v.slug) && Array.isArray(v.threads) && Array.isArray(v.failing) && Array.isArray(v.rows) && Array.isArray(v.requested) && isJsonObject(v.conflict);
 
 /** A stored bundle, or undefined for a file that does not have this shape (another version, hand-edited). */
 export function readBundle(text: string): PrContext | undefined {
@@ -396,6 +423,7 @@ export function viewOf(b: PrContext, o: RenderOptions): JsonValue {
       comments: t.comments.map(comment),
     })),
     reviews: b.reviews.map((r) => ({ author: r.author, bot: r.bot, state: r.state, body: o.full ? r.body : cut(r.body, BODY_CUT) })),
+    requested: b.requested.map((r) => r.login),
     failing: b.failing.map((f) => ({ name: f.name, state: f.state, link: f.link, logTail: f.logTail === undefined ? null : o.full ? f.logTail : f.logTail.split("\n").slice(-TAIL_LINES).join("\n"), logError: f.logError ?? null })),
     conflict: { ...b.conflict },
     truncated: b.truncated,

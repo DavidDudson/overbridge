@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentState } from "../src/agent-state";
 import { defaultWatchConfig, type WatchConfig } from "../src/project-config";
+import { DraftHold } from "../src/ci-hold";
 import type { PrRow } from "../src/pr-rows";
 import type { ReviewEnv, State, WatchEntry, WorkspaceState } from "../src/state";
 import {
@@ -13,10 +14,13 @@ import {
   promptFor,
   TriggerKind,
   triggersFor,
-  watchedClaim,
+  watchedClaims,
+  PUSH_AND_STOP,
   watchedWorkspaces,
   watchKey,
   manualTriggers,
+  OPEN_GATE,
+  rearmFired,
   toggleWatch,
   watchMarks,
   WatchMark,
@@ -25,6 +29,7 @@ import { freshRows, openPrRow, takeWatchLock, wakeWatched, WATCH_ROWS_MAX_AGE_MS
 import { writePrList } from "../src/prlist-data";
 import { MAX_PAGE_SIZE } from "../src/prlist-probe";
 import { readState, withState } from "../src/state";
+import { CONTEXT_VERSION, type PrContext } from "../src/pr-context";
 import { claimWatch, WATCH_STARTUP_MS, WATCH_TICK_MS } from "../src/watch-trigger";
 
 const BOTS = defaultWatchConfig().bots;
@@ -51,6 +56,32 @@ const rowFor = (entry: WatchEntry, over: Partial<PrRow> = {}): PrRow => ({
   ...over,
 });
 
+/** An empty bundle of `acme/app#7`. */
+const contextOf = (): PrContext => ({
+  v: CONTEXT_VERSION,
+  slug: "acme/app",
+  pr: 7,
+  title: "x",
+  state: "OPEN",
+  url: "https://github.com/acme/app/pull/7",
+  headSha: "h1",
+  baseRef: "main",
+  baseSha: "b1",
+  mergeable: "MERGEABLE",
+  mergeStateStatus: "CLEAN",
+  checks: "SUCCESS",
+  updatedAt: T0,
+  builtAt: T0_MS,
+  key: "k",
+  threads: [],
+  reviews: [],
+  requested: [],
+  rows: [],
+  failing: [],
+  conflict: { known: true, behind: 0, ahead: 1, conflicts: false, files: [] },
+  truncated: [],
+});
+
 /** A workspace holding `entry`'s branch with its PR. */
 const workspaceFor = (entry: WatchEntry, over: Partial<WorkspaceState> = {}): WorkspaceState => ({ created: T0, repos: { [entry.repo]: { branch: entry.branch, pr: entry.pr } }, ...over });
 
@@ -72,6 +103,22 @@ describe("triggers", () => {
     expect(triggersFor(fired, { ...row, head: "h3" }, BOTS).map((t) => t.kind)).toEqual([TriggerKind.Conflict, TriggerKind.Ci]);
   });
 
+  test("a held draft fires no conflict or CI trigger, but bot feedback still fires", () => {
+    const entry = entryFor();
+    const row = rowFor(entry, { draft: true, mergeable: "CONFLICTING", ci: "failure", botThreads: 1 });
+    expect(triggersFor(entry, row, BOTS, { ...OPEN_GATE, draft: DraftHold.Held }).map((t) => t.kind)).toEqual([TriggerKind.Feedback]);
+    expect(triggersFor(entry, row, BOTS, OPEN_GATE).map((t) => t.kind)).toEqual([TriggerKind.Feedback, TriggerKind.Conflict, TriggerKind.Ci]);
+  });
+
+  test("a CI failure made only of checks red on the default branch fires nothing; one of the PR's own does", () => {
+    const entry = entryFor();
+    const gate = { ...OPEN_GATE, mainFailing: ["e2e"] };
+    expect(triggersFor(entry, rowFor(entry, { ci: "failure", failing: ["e2e"] }), BOTS, gate)).toEqual([]);
+    expect(triggersFor(entry, rowFor(entry, { ci: "failure", failing: ["e2e", "lint"] }), BOTS, gate).map((t) => t.kind)).toEqual([TriggerKind.Ci]);
+    expect(triggersFor(entry, rowFor(entry, { ci: "failure" }), BOTS, gate).map((t) => t.kind)).toEqual([TriggerKind.Ci]);
+    expect(triggersFor(entry, rowFor(entry, { ci: "failure", failing: ["e2e"], checksCut: true }), BOTS, gate).map((t) => t.kind)).toEqual([TriggerKind.Ci]);
+  });
+
   test("feedback moves the notice on and keeps the heads already fired", () => {
     const entry = entryFor({ fired: { ci: "h1" } });
     const fired = markFired(entry, [{ kind: TriggerKind.Feedback, key: T1, why: "coderabbitai reviewed or commented" }], T2);
@@ -87,6 +134,26 @@ describe("triggers", () => {
     expect(promptFor([conflict, ci], url)).toStartWith("/merge-main (overbridge watch: merge conflict, CI failed");
     expect(promptFor([ci], url)).toContain("overbridge pr-checks");
   });
+
+  test("every task ends at the push, after the digest", () => {
+    const url = "https://github.com/acme/app/pull/7";
+    const kinds = [TriggerKind.Feedback, TriggerKind.Conflict, TriggerKind.Ci].map((kind) => [{ kind, key: "h", why: kind }]);
+
+    expect(PUSH_AND_STOP).toBe("Then push and stop.");
+
+    for (const triggers of kinds) {
+      expect(promptFor(triggers, url)).toEndWith(" Then push and stop.");
+      expect(promptFor(triggers, url, "Facts: x.")).toEndWith("Facts: x. Then push and stop.");
+    }
+  });
+
+  test("a task for another stack layer says to move to it first", () => {
+    const prompt = promptFor([{ kind: TriggerKind.Ci, key: "h", why: "CI failed" }], "u", undefined, { repo: "app", branch: "feat/3-top" });
+
+    expect(prompt).toContain("`feat/3-top` is a layer of your stack");
+    expect(prompt).toContain("`gh stack up`");
+    expect(prompt).toEndWith("Then push and stop.");
+  });
 });
 
 describe("rules", () => {
@@ -98,11 +165,14 @@ describe("rules", () => {
     expect(idleExpired("done", undefined, T0_MS, 10)).toBe(false);
   });
 
-  test("only a single claimed branch with a PR is watched", () => {
+  test("every claimed branch with a PR is watched", () => {
     const entry = entryFor();
-    expect(watchedClaim(workspaceFor(entry))).toEqual({ repo: "app", branch: "feat/1-x", pr: 7 });
-    expect(watchedClaim({ created: T0, repos: { app: { branch: "b" } } })).toBeUndefined();
-    expect(watchedClaim({ created: T0, repos: { app: { branch: "b", pr: 1 }, lib: { branch: "c", pr: 2 } } })).toBeUndefined();
+    expect(watchedClaims(workspaceFor(entry))).toEqual([{ repo: "app", branch: "feat/1-x", pr: 7 }]);
+    expect(watchedClaims({ created: T0, repos: { app: { branch: "b" } } })).toEqual([]);
+    expect(watchedClaims({ created: T0, repos: { app: { branch: "b", pr: 1 }, lib: { branch: "c", pr: 2 } } })).toEqual([
+      { repo: "app", branch: "b", pr: 1 },
+      { repo: "lib", branch: "c", pr: 2 },
+    ]);
   });
 
   test("enrolling again keeps the first watch time and never moves the notice back", () => {
@@ -161,7 +231,7 @@ describe("rules", () => {
 });
 
 /** A fake world for one tick: the state lives in memory and every action is recorded. */
-function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacked?: boolean; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean }) {
+function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacks?: Record<string, string[]>; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; hasAgentPane?: (ws: string) => boolean; mainFailing?: string[] }) {
   let state = structuredClone(opts.state);
   const removed: string[] = [];
   const delivered: { ws: string; prompt: string }[] = [];
@@ -175,13 +245,15 @@ function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: bool
     cache: () => ({ prsOpen: opts.prsOpen ?? true }),
     slug: (repo) => `acme/${repo}`,
     repoOf: (slug) => (opts.registered === false ? undefined : slug.split("/")[1]),
-    stacked: () => opts.stacked ?? false,
+    layers: (_repo, branch) => Object.values(opts.stacks ?? {}).find((layers) => layers.includes(branch)) ?? [],
+    hasAgentPane: opts.hasAgentPane ?? (() => true),
     focused: () => opts.focused,
     remove: (ws) => {
       removed.push(ws);
 
       return undefined;
     },
+    context: (slug, pr) => (opts.context && opts.context.slug === slug && opts.context.pr === pr ? { bundle: opts.context, file: "/meta/pr-context/acme-app-7.json" } : undefined),
     deliver: (entry, prompt) => {
       if (opts.failDelivery) {
         throw new Error(opts.failDelivery);
@@ -198,6 +270,7 @@ function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: bool
     },
     now: () => T0_MS + 60 * 60_000,
     log: () => undefined,
+    mainRed: (slugs) => new Map(opts.mainFailing ? slugs.map((s) => [s, { branch: "main", failing: opts.mainFailing! }]) : []),
   };
 
   return { deps, removed, delivered, state: () => state };
@@ -208,9 +281,10 @@ describe("watchTick", () => {
   const key = watchKey(entry.slug, entry.pr);
 
   test("a workspace whose agent stopped with its PR open and nothing unsaved is watched from the start of its last turn", () => {
-    const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, agents: { ws1: { state: "done", atMs: T0_MS + 90 * 60_000, turnStartMs: T0_MS + 60 * 60_000 } } });
+    const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, rows: [rowFor(entry)], agents: { ws1: { state: "done", atMs: T0_MS + 90 * 60_000, turnStartMs: T0_MS + 60 * 60_000 } } });
     expect(watchTick(w.deps).enrolled).toEqual([key]);
     expect(w.state().watching?.[key]).toMatchObject({ ws: "ws1", branch: "feat/1-x", noticedAt: T1 });
+    expect(w.state().watching?.[key]?.listed).toBeUndefined();
     expect(watchTick(w.deps).enrolled).toEqual([]);
   });
 
@@ -220,13 +294,75 @@ describe("watchTick", () => {
     expect(w.state().watchSince).toBe(T0_MS + 60 * 60_000);
   });
 
-  test("a stack layer, or a PR the user stopped watching, is not watched; the resolved agent kind is kept", () => {
-    const base = { state: { version: 1 as const, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, agents: { ws1: { state: "done" as const, atMs: T0_MS } } };
-    expect(watchTick(world({ ...base, stacked: true }).deps).enrolled).toEqual([]);
+  test("a PR the user stopped watching is not watched; the resolved agent kind is kept", () => {
+    const base = { state: { version: 1 as const, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, rows: [rowFor(entry)], agents: { ws1: { state: "done" as const, atMs: T0_MS } } };
     expect(watchTick(world({ ...base, state: { ...base.state, unwatched: [key] } }).deps).enrolled).toEqual([]);
     const w = world(base);
     watchTick(w.deps);
     expect(w.state().watching?.[key]?.agent).toBe("claude");
+  });
+
+  test("a three-layer stack in one workspace is woken for whichever layer's CI fails, told to move to it", () => {
+    const layers = ["feat/1-base", "feat/2-mid", "feat/3-top"];
+    const mid = entryFor({ branch: "feat/2-mid", pr: 12 });
+    const rows = layers.map((branch, i) => rowFor(entryFor({ branch, pr: 11 + i }), { branch, ci: i === 2 ? "failure" : "success", head: `h${i}` }));
+    const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(mid) } }, rows, stacks: { app: layers }, agents: { ws1: { state: "done", atMs: T0_MS } } });
+
+    const report = watchTick(w.deps);
+
+    expect(report.enrolled.toSorted()).toEqual([11, 12, 13].map((pr) => watchKey("acme/app", pr)));
+    expect(Object.values(w.state().watching ?? {}).map((e) => [e.ws, e.branch])).toEqual(layers.map((b) => ["ws1", b]));
+    expect(w.delivered).toEqual([{ ws: "ws1", prompt: expect.stringContaining("`feat/3-top` is a layer of your stack") }]);
+    expect(w.delivered[0]?.prompt).toContain("/pull/13");
+
+    // the other layers stay watched while HEAD sits on the middle one
+    const second = watchTick(w.deps);
+    expect(Object.keys(w.state().watching ?? {})).toHaveLength(3);
+    expect(second.dropped).toEqual([]);
+  });
+
+  test("a workspace with two claimed branches has both PRs watched, and either one's failure wakes it", () => {
+    const app = entryFor();
+    const lib = entryFor({ repo: "lib", slug: "acme/lib", branch: "feat/1-y", pr: 8 });
+    const ws1: WorkspaceState = { created: T0, repos: { app: { branch: app.branch, pr: app.pr }, lib: { branch: lib.branch, pr: lib.pr } } };
+    const w = world({ state: { version: 1, workspaces: { ws1 }, watchSince: T0_MS }, rows: [rowFor(app), rowFor(lib, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS } } });
+
+    expect(watchTick(w.deps).enrolled.toSorted()).toEqual([watchKey("acme/app", 7), watchKey("acme/lib", 8)]);
+    expect(w.state().watching?.[watchKey("acme/lib", 8)]?.listed).toBeUndefined();
+    expect(w.delivered).toEqual([{ ws: "ws1", prompt: expect.stringContaining("acme/lib/pull/8") }]);
+  });
+
+  test("two failing PRs of one workspace send one task per tick; the other fires on the next", () => {
+    const app = entryFor();
+    const lib = entryFor({ repo: "lib", slug: "acme/lib", branch: "feat/1-y", pr: 8 });
+    const ws1: WorkspaceState = { created: T0, repos: { app: { branch: app.branch, pr: app.pr }, lib: { branch: lib.branch, pr: lib.pr } } };
+    const state: State = { version: 1, workspaces: { ws1 }, watching: { [watchKey("acme/app", 7)]: app, [watchKey("acme/lib", 8)]: lib } };
+    const w = world({ state, rows: [rowFor(app, { ci: "failure" }), rowFor(lib, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
+
+    watchTick(w.deps);
+    expect(w.delivered).toHaveLength(1);
+
+    watchTick(w.deps);
+    expect(w.delivered.map((d) => /pull\/(\d+)/.exec(d.prompt)?.[1]).toSorted()).toEqual(["7", "8"]);
+  });
+
+  test("an idle workspace with several watched PRs is removed once, and kept while any of them is paused", () => {
+    const app = entryFor();
+    const lib = entryFor({ repo: "lib", slug: "acme/lib", branch: "feat/1-y", pr: 8 });
+    const ws1: WorkspaceState = { created: T0, repos: { app: { branch: app.branch, pr: app.pr }, lib: { branch: lib.branch, pr: lib.pr } } };
+    const idle = { ws1: { state: "done" as const, atMs: T0_MS } };
+    const watching = (libEntry: WatchEntry) => ({ [watchKey("acme/app", 7)]: app, [watchKey("acme/lib", 8)]: libEntry });
+
+    expect(watchTick(world({ state: { version: 1, workspaces: { ws1 }, watching: watching(lib) }, agents: idle }).deps).removed).toEqual(["ws1"]);
+    expect(watchTick(world({ state: { version: 1, workspaces: { ws1 }, watching: watching({ ...lib, paused: T0 }) }, agents: idle }).deps).removed).toEqual([]);
+  });
+
+  test("a claimed PR missing from the @prs list (someone else opened it) is never watched", () => {
+    const other = rowFor(entryFor({ pr: 99 }), { branch: "b" });
+    const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(entry) }, watchSince: T0_MS }, rows: [other], agents: { ws1: { state: "done", atMs: T0_MS } } });
+
+    watchTick(w.deps);
+    expect(w.state().watching?.[key]).toBeUndefined();
   });
 
   test("an agent whose state is unknown is never treated as idle", () => {
@@ -256,6 +392,24 @@ describe("watchTick", () => {
     expect(w.delivered[0]?.ws).toBe("ws1");
     expect(w.state().watching?.[key]?.fired).toEqual({ ci: "h1" });
     expect(watchTick(w.deps).fired).toEqual([]);
+  });
+
+  test("a draft untouched past draft-hold-hours is left alone until its hold lifts", () => {
+    const state: State = { version: 1, workspaces: {}, watching: { [key]: entry } };
+    const dayOld = new Date(T0_MS - 24 * 60 * 60_000).toISOString();
+    const stale = rowFor(entry, { draft: true, ci: "failure", mergeable: "CONFLICTING", headPushedAt: dayOld });
+    expect(watchTick(world({ state, rows: [stale] }).deps).fired).toEqual([]);
+    expect(watchTick(world({ state, rows: [{ ...stale, headPushedAt: T0 }] }).deps).fired).toHaveLength(1);
+    expect(watchTick(world({ state, rows: [{ ...stale, draft: false }] }).deps).fired).toHaveLength(1);
+    expect(watchTick(world({ state, rows: [stale], config: { draftHoldHours: 0 } }).deps).fired).toHaveLength(1);
+  });
+
+  test("CI red only where the default branch is red wakes no one", () => {
+    const state: State = { version: 1, workspaces: {}, watching: { [key]: entry } };
+    const rows = [rowFor(entry, { ci: "failure", failing: ["e2e"] })];
+    expect(watchTick(world({ state, rows, mainFailing: ["e2e"] }).deps).fired).toEqual([]);
+    expect(watchTick(world({ state, rows, mainFailing: ["lint"] }).deps).fired).toHaveLength(1);
+    expect(watchTick(world({ state, rows, mainFailing: ["e2e"], config: { skipMainRed: false } }).deps).fired).toHaveLength(1);
   });
 
   test("a running or asking agent finishes first; the trigger fires on a later tick", () => {
@@ -372,6 +526,60 @@ describe("watching from @prs", () => {
     expect(w.state().watching?.[key]).toMatchObject({ fired: { ci: "h1" }, firedFor: "CI failed", paused: T0 });
   });
 
+  test("a task carries the digest of a bundle of the head that fired, and the plain task otherwise", () => {
+    const state: State = { version: 1, workspaces: {}, watching: { [key]: entry } };
+    const held: PrContext = { ...contextOf(), headSha: "h1", builtAt: T0_MS + 60 * 60_000 - 30_000, failing: [{ name: "build", state: "FAILURE", link: "l", logTail: "boom" }] };
+    const withBundle = world({ state, rows: [rowFor(entry, { ci: "failure" })], context: held });
+    watchTick(withBundle.deps);
+    expect(withBundle.delivered[0]?.prompt).toContain("Failing checks (1): build.");
+    expect(withBundle.delivered[0]?.prompt).toContain("/meta/pr-context/acme-app-7.json");
+
+    // a bundle read before the PR last changed predates what fired
+    const behind = world({ state, rows: [rowFor(entry, { ci: "failure", updatedAt: T2 })], context: held });
+    watchTick(behind.deps);
+    expect(behind.delivered[0]?.prompt).not.toContain("Bundle read");
+
+    const older = world({ state, rows: [rowFor(entry, { ci: "failure" })], context: { ...held, headSha: "h0" } });
+    watchTick(older.deps);
+    expect(older.delivered[0]?.prompt).toBe(promptFor([{ kind: TriggerKind.Ci, key: "h1", why: "CI failed" }], "https://github.com/acme/app/pull/7"));
+
+    const none = world({ state, rows: [rowFor(entry, { ci: "failure" })] });
+    watchTick(none.deps);
+    expect(none.delivered[0]?.prompt).not.toContain("Bundle read");
+  });
+
+  test("every kind of task carries the digest just before the closing push-and-stop line, and none changes without one", () => {
+    const url = "https://github.com/acme/app/pull/7";
+    const fb = { kind: TriggerKind.Feedback, key: T1, why: "a bot commented" };
+    const conflict = { kind: TriggerKind.Conflict, key: "h", why: "merge conflict" };
+    const ci = { kind: TriggerKind.Ci, key: "h", why: "CI failed" };
+
+    for (const triggers of [[fb], [conflict], [ci]]) {
+      const plain = promptFor(triggers, url);
+      expect(promptFor(triggers, url, "DIGEST")).toBe(plain.replace(` ${PUSH_AND_STOP}`, ` DIGEST ${PUSH_AND_STOP}`));
+      expect(promptFor(triggers, url, undefined)).toBe(plain);
+    }
+
+    expect(promptFor([fb], url, "DIGEST")).toStartWith(`/resolve-feedback ${url} (overbridge watch: a bot commented on ${url}). DIGEST ${PUSH_AND_STOP}`);
+    expect(promptFor([conflict], url, "DIGEST")).toStartWith("/merge-main (overbridge watch: merge conflict");
+  });
+
+  test("a wake carries the digest too, and a bundle read that throws sends the plain task", () => {
+    const state: State = { version: 1, workspaces: {}, watching: { [key]: paused } };
+    const held: PrContext = { ...contextOf(), headSha: "h1", builtAt: T0_MS + 60 * 60_000, failing: [{ name: "lint", state: "FAILURE", link: "l" }] };
+    const w = world({ state, context: held });
+    wakeWatched(w.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }));
+    expect(w.delivered[0]?.prompt).toContain("Failing checks (1): lint.");
+
+    const broken = world({ state });
+    broken.deps.context = () => {
+      throw new Error("unreadable");
+    };
+
+    wakeWatched(broken.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }));
+    expect(broken.delivered[0]?.prompt).not.toContain("Bundle read");
+  });
+
   test("a failed wake leaves the triggers unfired, so the tick still sends them", () => {
     const w = world({ state: { version: 1, workspaces: {}, watching: { [key]: entry } }, failDelivery: "no tab" });
     expect(() => wakeWatched(w.deps, "acme/app", 7, rowFor(entry, { ci: "failure" }))).toThrow("no tab");
@@ -471,14 +679,12 @@ describe("watching every PR on the list", () => {
     expect(done.state().watching?.[key]?.listed).toBeUndefined();
   });
 
-  test("a blocked PR is watched (silence is not an input: it only mutes badges); paused, opted out, stacked, unregistered and branchless ones say why not", () => {
+  test("a blocked PR is watched (silence is not an input: it only mutes badges); paused, opted out, unregistered and branchless ones say why not", () => {
     const rows = [rowFor(entry, { mergeState: "BLOCKED" })];
     expect(watchTick(world({ state: empty, rows: rows.map((r) => ({ ...r, branch: "b" })) }).deps).enrolled).toEqual([key]);
     const paused = world({ state: { ...empty, watching: { [key]: { ...entry, paused: T1 } } }, rows });
     expect(watchTick(paused.deps).notWatched).toEqual([{ key, reason: expect.stringContaining("paused") }]);
     expect(watchTick(world({ state: { ...empty, unwatched: [key] }, rows }).deps).notWatched[0]?.reason).toContain("watch rm");
-    const claimed: State = { version: 1, workspaces: { ws1: workspaceFor(entry) } };
-    expect(watchTick(world({ state: claimed, rows, stacked: true }).deps).notWatched[0]?.reason).toContain("stack");
     expect(watchTick(world({ state: empty, rows, registered: false }).deps).notWatched[0]?.reason).toContain("not registered");
     expect(watchTick(world({ state: empty, rows }).deps).notWatched[0]?.reason).toContain("branch");
   });
@@ -538,6 +744,77 @@ describe("watching every PR on the list", () => {
     const triggers = manualTriggers(rowFor(e, { botThreads: 2 }));
     expect(markFired(e, triggers, T1).fired?.threads).toBe("2");
     expect(triggersFor(markFired(e, triggers, T1), rowFor(e, { botThreads: 2 }), BOTS)).toEqual([]);
+  });
+});
+
+describe("a watched PR whose workspace lost its tab", () => {
+  const entry = entryFor();
+  const key = watchKey(entry.slug, entry.pr);
+  const held: State = { version: 1, workspaces: { ws1: workspaceFor(entry) }, watching: { [key]: entry } };
+
+  test("a workspace with no agent pane gets the task even when its last recorded state is busy or unknown", () => {
+    const rows = [rowFor(entry, { ci: "failure", botThreads: 1 })];
+    const stale = world({ state: held, rows, agents: { ws1: { state: "busy", atMs: T0_MS } }, hasAgentPane: () => false });
+    expect(watchTick(stale.deps).fired.map((f) => f.key)).toEqual([key]);
+    expect(stale.delivered[0]?.prompt).toStartWith("/resolve-feedback");
+    const unknown = world({ state: held, rows, agents: { ws1: { state: undefined } }, hasAgentPane: () => false });
+    expect(watchTick(unknown.deps).fired).toHaveLength(1);
+    const running = world({ state: held, rows, agents: { ws1: { state: "busy", atMs: T0_MS } }, hasAgentPane: () => true });
+    expect(watchTick(running.deps).fired).toEqual([]);
+  });
+
+  test("CI that fails again on the same head after a rerun fires again; a steady failure fires once", () => {
+    const w = world({ state: held, rows: [rowFor(entry, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
+    expect(watchTick(w.deps).fired).toHaveLength(1);
+    expect(watchTick(w.deps).fired).toEqual([]);
+    const rerun = world({ state: w.state(), rows: [rowFor(entry, { ci: "pending" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
+    watchTick(rerun.deps);
+    expect(rerun.state().watching?.[key]?.fired?.ci).toBeUndefined();
+    const again = world({ state: rerun.state(), rows: [rowFor(entry, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
+    expect(watchTick(again.deps).fired.map((f) => f.prompt)[0]).toContain("CI failed");
+    const flap = world({ state: again.state(), rows: [rowFor(entry, { ci: "pending" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
+    watchTick(flap.deps);
+    const third = world({ state: flap.state(), rows: [rowFor(entry, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS + 59 * 60_000 } } });
+    expect(watchTick(third.deps).fired).toEqual([]);
+  });
+
+  test("a pane the last fire opened counts as starting for a while, so a second task does not chase the first", () => {
+    const rows = [rowFor(entry, { mergeable: "CONFLICTING", head: "h2" })];
+    const firedAt = new Date(T0_MS + 58 * 60_000).toISOString();
+    const recent: State = { ...held, watching: { [key]: { ...entry, firedAt } } };
+    const starting = world({ state: recent, rows, agents: { ws1: { state: "busy", atMs: T0_MS } }, hasAgentPane: () => false });
+    expect(watchTick(starting.deps).fired).toEqual([]);
+    const old: State = { ...held, watching: { [key]: { ...entry, firedAt: T0 } } };
+    expect(watchTick(world({ state: old, rows, agents: { ws1: { state: "busy", atMs: T0_MS } }, hasAgentPane: () => false }).deps).fired).toHaveLength(1);
+  });
+
+  test("an idle watched workspace with a trigger waiting is sent the task, not removed", () => {
+    const idle = { ws1: { state: "done" as const, atMs: T0_MS } };
+    const w = world({ state: held, rows: [rowFor(entry, { ci: "failure" })], agents: idle });
+    const report = watchTick(w.deps);
+    expect(report.removed).toEqual([]);
+    expect(w.delivered.map((d) => d.ws)).toEqual(["ws1"]);
+    expect(watchTick(world({ state: held, rows: [rowFor(entry)], agents: idle }).deps).removed).toEqual(["ws1"]);
+  });
+
+  test("a trigger whose delivery failed does not keep its idle workspace", () => {
+    const failing: State = { ...held, watching: { [key]: { ...entry, failure: "no pane", failedAt: T1 } } };
+    const w = world({ state: failing, rows: [rowFor(entry, { ci: "failure" })], agents: { ws1: { state: "done", atMs: T0_MS } } });
+    expect(watchTick(w.deps).removed).toEqual(["ws1"]);
+  });
+
+  test("rearmFired forgets a thread count with no open threads and a CI head that is no longer failing, and keeps the rest", () => {
+    const fired = { ci: "h1", threads: "2", conflict: "h1" };
+    expect(rearmFired(fired, { ci: "failure", botThreads: 2 })).toBe(fired);
+    expect(rearmFired(fired, { ci: "pending", botThreads: 2 })).toEqual({ threads: "2", conflict: "h1", ciRearmed: "h1" });
+    expect(rearmFired(fired, { ci: "success", botThreads: 2 })).toEqual({ threads: "2", conflict: "h1", ciRearmed: "h1" });
+    expect(rearmFired(fired, { ci: "failure", botThreads: 0 })).toEqual({ ci: "h1", conflict: "h1" });
+    expect(rearmFired(fired, { ci: undefined, botThreads: 2 })).toBe(fired);
+    expect(rearmFired(fired, { ci: "none", botThreads: 2 })).toBe(fired);
+    const once = { ci: "h1", ciRearmed: "h1" };
+    expect(rearmFired(once, { ci: "pending" })).toBe(once);
+    expect(rearmFired({ ci: "h2", ciRearmed: "h1" }, { ci: "pending" })).toEqual({ ciRearmed: "h2" });
+    expect(rearmFired(undefined, { ci: "success" })).toBeUndefined();
   });
 });
 

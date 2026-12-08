@@ -1,14 +1,15 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { getRepo } from "./config";
 import { githubLogin } from "./gh-login";
-import { defaultBranch } from "./git";
 import { currentWorkspace, repoOf } from "./paths";
 import { providerFor } from "./pm/registry";
 import { loadRepoConfig } from "./project-config";
+import { workspaceZeroComments } from "./scaffold";
+import { defaultOf, stackLayers } from "./branch-base";
+import { preCommitReplacement } from "./git-hook";
+import { withBase } from "./pre-commit";
 import { prepareShip, type PreparedShip } from "./ship-prepare";
 import { readState } from "./state";
-import { localStacks, stackOf } from "./stack";
 import { syncMain, type SyncResult } from "./sync-main";
 import { fail, run } from "./util";
 import { watchCovers } from "./watch-scope";
@@ -16,10 +17,6 @@ import { watchCovers } from "./watch-scope";
 /** The real git, `gh`, config and state behind `overbridge ship prepare` and `overbridge sync-main`. */
 
 const repoDir = (): string => run(["git", "rev-parse", "--show-toplevel"]).stdout || fail("run this from inside a repo worktree");
-
-const defaultOf = (repo: string | undefined): string => (repo ? defaultBranch(getRepo(repo)) : "main");
-
-const stackLayers = (repo: string | undefined, branch: string): string[] | undefined => (repo ? stackOf(localStacks(repo), branch)?.layers.map((l) => l.branch) : undefined);
 
 export function shipPrepare(): PreparedShip {
   const dir = repoDir();
@@ -39,8 +36,13 @@ export function shipPrepare(): PreparedShip {
     itemTitle: (id) => provider?.title(id),
     itemLink: (id) => provider?.link(id) ?? "",
     reviewShipPr: config.review.shipPr,
+    zeroComments: workspaceZeroComments(currentWorkspace() ?? ""),
+    preCommit: (base) => {
+      const replacement = preCommitReplacement(dir, config.preCommit);
+
+      return replacement === undefined ? undefined : withBase(replacement, base);
+    },
     watch: watchCovers(repo),
-    singleClaim: Object.values(readState().workspaces[currentWorkspace() ?? ""]?.repos ?? {}).filter((c) => c.branch).length === 1,
     viewer: () => {
       try {
         return githubLogin();

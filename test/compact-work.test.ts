@@ -5,23 +5,38 @@ import {
   ChangeKind,
   changedIn,
   cleanText,
+  clockOf,
+  collapsedParts,
+  collapsedText,
+  countUse,
+  createReadFold,
+  createTurnTracker,
+  describeTurn,
+  emptyTurn,
   errorOf,
   fenceLine,
+  foldedTail,
+  foldReadRow,
   gitEventsOf,
   groupLine,
   groupOutcome,
   isDiffFence,
+  isPastTurn,
   isQuiet,
+  linesOf,
   Outcome,
   outcomeOf,
   parseFenceDiff,
+  readFoldKey,
   rowLine,
   rowOf,
   rowText,
+  shownClock,
   Tone,
   ToolName,
   truncatePath,
   turnLine,
+  usesText,
 } from "../mods/compact-work/hooks/summary";
 
 const CWD = "/repo";
@@ -312,5 +327,237 @@ describe("helpers", () => {
 
   test("gitEventsOf skips a PR action gh did not perform", () => {
     expect(gitEventsOf({ gitOperation: { pr: { number: 3, action: "merged", changed: false } } })).toEqual([]);
+  });
+});
+
+describe("read fold", () => {
+  const read = (lines = 1, content = "") =>
+    call(ToolName.Read, { file_path: "/repo/src/a.ts" }, { output: { ...readOutput(lines), file: { ...readOutput(lines).file, content } } });
+
+  const keyOf = (c: Call) => readFoldKey(c, rowOf(c, CWD));
+
+  const drawn = (fold: ReturnType<typeof createReadFold>, id: string | undefined, c: Call) => foldReadRow(fold, id, c, rowOf(c, CWD));
+
+  test("folds consecutive identical reads into the first row", () => {
+    const fold = createReadFold();
+    expect(fold.isRepeat("r1", keyOf(read()))).toBe(false);
+    expect(fold.isRepeat("r2", keyOf(read()))).toBe(true);
+    expect(fold.isRepeat("r3", keyOf(read()))).toBe(true);
+    expect(fold.countOf("r1")).toBe(3);
+    expect(foldedTail("1 line", fold.countOf("r1"))).toBe("1 line ×3");
+  });
+
+  test("a re-render keeps each row's first answer and its count", () => {
+    const fold = createReadFold();
+    fold.isRepeat("r1", keyOf(read()));
+    fold.isRepeat("r2", keyOf(read()));
+    fold.isRepeat("b", undefined);
+    expect(fold.isRepeat("r1", keyOf(read()))).toBe(false);
+    expect(fold.isRepeat("r2", keyOf(read()))).toBe(true);
+    expect(fold.countOf("r1")).toBe(2);
+  });
+
+  test("a different read or another tool between them breaks the run", () => {
+    const fold = createReadFold();
+    fold.isRepeat("r1", keyOf(read()));
+    expect(fold.isRepeat("r2", keyOf(read(2)))).toBe(false);
+    expect(fold.isRepeat("b", keyOf(call(ToolName.Bash, { command: "ls" }, { output: bashOutput() })))).toBe(false);
+    expect(fold.isRepeat("r3", keyOf(read(2)))).toBe(false);
+    expect(fold.countOf("r1")).toBe(1);
+    expect(foldedTail("1 line", fold.countOf("r1"))).toBe("1 line");
+  });
+
+  test("a read whose content changed starts a new run", () => {
+    const fold = createReadFold();
+    fold.isRepeat("r1", keyOf(read(1, "10%")));
+    expect(fold.isRepeat("r2", keyOf(read(1, "FAILED")))).toBe(false);
+  });
+
+  test("a failed read never folds", () => {
+    const failed = call(ToolName.Read, { file_path: "/repo/src/a.ts" }, { isErrored: true, output: "boom" });
+    expect(keyOf(failed)).toBeUndefined();
+  });
+
+  test("breakRun ends the run and keeps the old count", () => {
+    const fold = createReadFold();
+    fold.isRepeat("r1", keyOf(read()));
+    fold.isRepeat("r1b", keyOf(read()));
+    fold.breakRun();
+    expect(fold.isRepeat("r2", keyOf(read()))).toBe(false);
+    expect(fold.isRepeat("r3", keyOf(read()))).toBe(true);
+    expect(fold.countOf("r1")).toBe(2);
+    expect(fold.countOf("r2")).toBe(2);
+  });
+
+  test("a read drawn running first still folds once it finishes", () => {
+    const fold = createReadFold();
+    const running = call(ToolName.Read, { file_path: "/repo/src/a.ts" }, { isRunning: true });
+    expect(drawn(fold, "r1", running)).toBeDefined();
+    expect(drawn(fold, "r1", read())?.tail).toBe("1 line");
+    expect(drawn(fold, "r2", running)).toBeDefined();
+    expect(drawn(fold, "r2", read())).toBeUndefined();
+    expect(drawn(fold, "r1", read())?.tail).toBe("1 line ×2");
+  });
+
+  test("a row with no id never folds", () => {
+    const fold = createReadFold();
+    drawn(fold, undefined, read());
+    expect(drawn(fold, undefined, read())).toBeDefined();
+  });
+});
+
+describe("clockOf", () => {
+  test("reads as minutes and seconds under an hour", () => {
+    expect(clockOf(42_000)).toBe("0:42");
+    expect(clockOf(151_000)).toBe("2:31");
+  });
+
+  test("adds hours past an hour", () => {
+    expect(clockOf(3_723_000)).toBe("1:02:03");
+  });
+
+  test("hides calls under a second and unknown ones", () => {
+    expect(shownClock(400)).toBe("");
+    expect(shownClock(undefined)).toBe("");
+    expect(shownClock(1_000)).toBe("0:01");
+  });
+});
+
+describe("usesText", () => {
+  test("lists the most used tool first, ties by name", () => {
+    const uses = [ToolName.Bash, ToolName.Read, ToolName.Read, ToolName.Grep].reduce(countUse, {});
+    expect(usesText(uses)).toBe("Read ×2, Bash ×1, Grep ×1");
+  });
+
+  test("names an MCP tool without its server prefix", () => {
+    expect(usesText(countUse({}, "mcp__overbridge__status"))).toBe("status ×1");
+  });
+});
+
+describe("collapsedParts", () => {
+  const summary = { ...emptyTurn(), durationMs: 151_000, uses: { [ToolName.Bash]: 10, [ToolName.Read]: 15 }, added: 10, removed: 20 };
+
+  test("says what a turn used, its line counts and its time", () => {
+    expect(collapsedText(collapsedParts("Baked", summary))).toBe("Read ×15, Bash ×10 +10/-20 2:31");
+  });
+
+  test("keeps failures and git work", () => {
+    const busy = { ...summary, failed: 1, git: ["committed 1a2b3c4"] };
+    expect(collapsedText(collapsedParts("Baked", busy))).toBe("Read ×15, Bash ×10 +10/-20 · 1 failed · committed 1a2b3c4 2:31");
+  });
+
+  test("falls back to the turn's word when it used no tools", () => {
+    const quiet = { ...emptyTurn(), durationMs: 4_000 };
+    expect(collapsedText(collapsedParts("Baked", quiet))).toBe("Baked 0:04");
+  });
+
+  test("reads a summary stored before uses and counts existed", () => {
+    const old = { durationMs: 2_000, tools: 3, failed: 0, files: [], git: [] };
+    expect(collapsedText(collapsedParts("Baked", old))).toBe("Baked 0:02");
+  });
+});
+
+describe("linesOf", () => {
+  test("sums the lines of every change", () => {
+    const change = (added: number, removed: number) => ({ path: "/repo/a.ts", rel: "a.ts", kind: ChangeKind.Update, added, removed });
+    expect(linesOf([change(3, 1), change(2, 4)])).toEqual({ added: 5, removed: 5 });
+  });
+});
+
+describe("describeTurn", () => {
+  test("keeps the first line of the prompt", () => {
+    expect(describeTurn("fix the build\nand then ship it")).toBe("fix the build");
+  });
+
+  test("skips leading blank lines", () => {
+    expect(describeTurn("\n\nfix the build")).toBe("fix the build");
+  });
+});
+
+describe("createTurnTracker", () => {
+  test("a prompt opens the next turn and the turn it starts keeps it", () => {
+    const tracker = createTurnTracker();
+    expect(tracker.onPrompt("p1")).toBe(true);
+    expect(tracker.onTurnStart()).toBe(false);
+    tracker.tag("tool1");
+    expect([tracker.turnOf("p1"), tracker.turnOf("tool1"), tracker.current()]).toEqual([1, 1, 1]);
+  });
+
+  test("a turn with no prompt opens its own", () => {
+    const tracker = createTurnTracker();
+    tracker.onPrompt("p1");
+    tracker.onTurnStart();
+    expect(tracker.onTurnStart()).toBe(true);
+    tracker.tag("reply2");
+    expect(tracker.turnOf("reply2")).toBe(2);
+  });
+
+  test("rows of earlier turns are past, untagged rows never are", () => {
+    const tracker = createTurnTracker();
+    tracker.onPrompt("p1");
+    tracker.onTurnStart();
+    tracker.tag("reply1");
+    tracker.onTurnEnd();
+    tracker.onPrompt("p2");
+    expect(isPastTurn(tracker.turnOf("reply1"), tracker.current())).toBe(true);
+    expect(isPastTurn(tracker.turnOf("p2"), tracker.current())).toBe(false);
+    expect(isPastTurn(tracker.turnOf("unknown"), tracker.current())).toBe(false);
+  });
+
+  test("a second tag keeps the first turn", () => {
+    const tracker = createTurnTracker();
+    tracker.onPrompt("p1");
+    tracker.onTurnStart();
+    tracker.tag("tool1");
+    tracker.onPrompt("p2");
+    tracker.tag("tool1");
+    expect(tracker.turnOf("tool1")).toBe(1);
+  });
+
+  test("a second prompt before the turn starts joins the same turn", () => {
+    const tracker = createTurnTracker();
+    tracker.onPrompt("p1");
+    expect(tracker.onPrompt("p2")).toBe(false);
+    expect(tracker.onTurnStart()).toBe(false);
+    expect([tracker.turnOf("p1"), tracker.turnOf("p2"), tracker.current()]).toEqual([1, 1, 1]);
+  });
+
+  test("a prompt typed while a turn runs waits for the next turn", () => {
+    const tracker = createTurnTracker();
+    tracker.onPrompt("p1");
+    tracker.onTurnStart();
+    tracker.tag("tool1");
+    expect(tracker.onPrompt("p2")).toBe(false);
+    tracker.tag("tool2");
+    expect([tracker.current(), tracker.turnOf("tool2"), tracker.turnOf("p2")]).toEqual([1, 1, 2]);
+    tracker.onTurnEnd();
+    expect(tracker.onTurnStart()).toBe(true);
+    expect(isPastTurn(tracker.turnOf("tool2"), tracker.current())).toBe(true);
+    expect(isPastTurn(tracker.turnOf("p2"), tracker.current())).toBe(false);
+  });
+
+  test("a prompt appended just after its turn started belongs to that turn", () => {
+    const tracker = createTurnTracker();
+    expect(tracker.onTurnStart()).toBe(true);
+    expect(tracker.onPrompt("p1")).toBe(false);
+    tracker.tag("tool1");
+    expect([tracker.turnOf("p1"), tracker.turnOf("tool1"), tracker.current()]).toEqual([1, 1, 1]);
+  });
+
+  test("resume never lowers the count", () => {
+    const tracker = createTurnTracker();
+    tracker.onPrompt("p1");
+    tracker.onTurnStart();
+    tracker.onTurnEnd();
+    tracker.onPrompt("p2");
+    tracker.resume(1);
+    expect(tracker.current()).toBe(2);
+  });
+
+  test("resume carries the count on after a reload", () => {
+    const tracker = createTurnTracker();
+    tracker.resume(7);
+    tracker.onPrompt("p8");
+    expect(tracker.turnOf("p8")).toBe(8);
   });
 });

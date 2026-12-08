@@ -29,14 +29,14 @@
     "defaults": {
       "description": "Applied under every repo's overbridge.yml.",
       "type": "object",
-      "properties": { "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
+      "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
     },
     "owners": {
       "description": "Per GitHub owner (user or org, any case), matched against the remote URL of each repo in repos.toml: applied over defaults and under the repo's overbridge.yml.",
       "type": "object",
       "additionalProperties": {
         "type": ["object", "null"],
-        "properties": { "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
+        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
       }
     },
     "repos": {
@@ -44,7 +44,7 @@
       "type": "object",
       "additionalProperties": {
         "type": ["object", "null"],
-        "properties": { "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
+        "properties": { "agent": { "$ref": "#/$defs/agent-settings" }, "hooks": { "$ref": "#/$defs/hooks" }, "buttons": { "$ref": "#/$defs/buttons" }, "mcp-servers": { "$ref": "#/$defs/mcp-servers" }, "check-scope": { "$ref": "#/$defs/check-scope" }, "check-assertions": { "$ref": "#/$defs/check-assertions" }, "diff": { "$ref": "#/$defs/diff" }, "ci": { "$ref": "#/$defs/ci" } }
       }
     },
     "skill-extensions": {
@@ -108,7 +108,9 @@
         "nudge": { "description": "Send an idle workspace a message listing what its PR needs (merge conflict, failing checks, unresolved bot threads, behind the base), with a hash of the need-set so the same needs are not sent twice within the cooldown. Default: true.", "type": "boolean" },
         "nudge-cooldown-minutes": { "description": "Minutes before the same need-set is sent to a workspace again. Default: 30.", "type": "integer", "minimum": 1 },
         "nudge-max": { "description": "Times one need-set is sent before the PR is flagged in @prs instead of nudged again. Default: 3.", "type": "integer", "minimum": 1 },
-        "nudge-thaw": { "description": "Thaw an iceboxed workspace whose PR has needs, so a later tick can nudge it. Off, an iceboxed workspace is never touched. Default: false.", "type": "boolean" }
+        "nudge-thaw": { "description": "Thaw an iceboxed workspace whose PR has needs, so a later tick can nudge it. Off, an iceboxed workspace is never touched. Default: false.", "type": "boolean" },
+        "draft-hold-hours": { "description": "A draft PR last pushed at least this many hours ago (its head commit time, or the first check run on it when later) gets no conflict or CI trigger and no conflict, CI or behind-base nudge, so the watch starts no CI on a draft nobody is moving. Bot feedback still fires, a push or marking it ready lifts the hold, and a wake from @prs (W) ignores it. 0 never holds. Default: 24.", "type": "integer", "minimum": 0 },
+        "skip-main-red": { "description": "A CI failure whose failing checks are all red on the default branch fires no watch trigger, since no push to the PR fixes it; the nudge still sends one workspace per repo to fix the default branch. A check list cut short at the query's page always fires. Default: true.", "type": "boolean" }
       }
     },
     "review-env": {
@@ -174,6 +176,8 @@
                     "clear-samples": { "description": "Calm passes in a row before one sleeper resumes. Default 4.", "type": "integer", "minimum": 1 },
                     "cooldown-seconds": { "description": "Seconds between two steps of the ladder. Default 60.", "type": "integer", "minimum": 1 },
                     "sleep-max-seconds": { "description": "The longest a tree stays stopped. Default 600.", "type": "integer", "minimum": 1 },
+                    "pause": { "description": "Before stopping a tree, pause the whole workspace (checks and apps stopped, handoff written, tab closed, iceboxed as paused) when it holds no unsaved work; it thaws when the machine is calm. Default true.", "type": "boolean" },
+                    "pause-die-seconds": { "description": "An idle workspace the loop paused is removed (it holds nothing unsaved) after staying paused this long, unless the machine calmed first; 0 never removes. Default 3600.", "type": "integer", "minimum": 0 },
                     "min-share": { "description": "A tree under this percent of the machine's CPU and memory is never a victim. Default 3.", "type": "integer", "minimum": 1, "maximum": 100 },
                     "protect": { "description": "Workspace names and program names that are never touched, besides the highest priority class.", "type": "array", "items": { "type": "string", "minLength": 1 } }
                   }
@@ -259,7 +263,7 @@
       }
     },
     "github-orgs": {
-      "description": "GitHub owners (users or orgs) the @prs and @reviews tabs search. Leave out to search every owner gh can see.",
+      "description": "GitHub owners (users or orgs) the @prs tab's two lists search. Leave out to search every owner gh can see.",
       "type": "array",
       "items": { "type": "string", "minLength": 1 }
     },
@@ -272,6 +276,10 @@
           "description": "Paths under the root that any workspace may read (never write). Absolute or ~/-relative.",
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
+        },
+        "read-root-config": {
+          "description": "Whether a workspace agent may read the root config.yml with its Read, Grep and Glob tools (never through Bash, never in a review environment), so it can write a `guard propose` diff against it. Keep secrets out of config.yml while this is on. Default: true.",
+          "type": "boolean"
         },
         "require-check": {
           "description": "Programs a workspace agent may run only through `overbridge check`, so they queue with every workspace's checks: run directly, or through npx, bunx, pnpm exec or yarn, the call is blocked. An empty list turns the rule off. Default: tsc, vue-tsc, eslint, oxlint, vitest, jest, nx, playwright, ng, ngc, ng-packagr, karma, cypress, webpack, vite, esbuild, rollup, rspack, turbo, storybook, bun test. Builds older than the one that added it reject this key: remove it before downgrading.",
@@ -300,6 +308,14 @@
     }
   },
   "$defs": {
+    "agent-settings": {
+      "description": "How the agent behaves in a repo. Every key is optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "zero-comments": { "description": "Zero-comments mode: agents add no code comments and make no README or docs edits while they work. `overbridge start --zero-comments` or `--no-zero-comments` sets it per workspace and wins.", "type": "boolean", "default": false }
+      }
+    },
     "agent-launch": {
       "type": "object",
       "additionalProperties": false,
@@ -343,6 +359,15 @@
       "properties": {
         "mode": { "description": "enforce refuses the command (exit 1); warn prints why and runs it; off skips the check. Default enforce.", "enum": ["enforce", "warn", "off"] },
         "max-projects": { "description": "`nx run-many` with a longer -p/--projects list counts as unscoped. Default 5.", "type": "integer", "minimum": 1 }
+      }
+    },
+    "check-assertions": {
+      "description": "The assertion-density gate of `overbridge check --assertions` (also run by `--changed`): fails a test added or changed on the branch that has no assertion, and a coverage threshold that went down or was removed; warns on a skipped test, a strong matcher swapped for a weak one and fewer assertions. Only allowed in the root config.yml, so a branch can't loosen it.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "description": "fail exits 1 on a fail-level finding; warn prints every finding and exits 0; off skips the gate. Default warn.", "enum": ["fail", "warn", "off"] },
+        "helpers": { "description": "Extra function names that count as an assertion in a test body (for example `expectOk`).", "type": "array", "items": { "type": "string" } }
       }
     },
     "buttons": {

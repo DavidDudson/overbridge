@@ -153,6 +153,14 @@
         }
       ]
     },
+    "loop": {
+      "description": "Settings for the `loop-item` skill. Every key is optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pr": { "type": "boolean", "description": "Whether loop-item opens the PR after self-review. false stops with a committed, reviewed branch (the same as `--no-pr`); `--pr` overrides it for one run. Default true." }
+      }
+    },
     "icebox": {
       "description": "Settings for `overbridge icebox`. Every key is optional.",
       "type": "object",
@@ -167,6 +175,33 @@
           "description": "Suggest iceboxing a workspace whose claimed PRs are all drafts and whose last activity (commit, PR update or agent state) is older than this many days. The sidebar card shows a hint; nothing is iceboxed automatically. Unset turns the suggestion off.",
           "type": "integer",
           "minimum": 1
+        }
+      }
+    },
+    "pre-commit": {
+      "description": "Whether agent commits skip the repo's pre-commit hook, and what runs its tools before each agent push instead (`overbridge check <repo> --pre-commit`, run by ship-pr and the forwarded pre-push hook). Commits outside an agent, and every other hook, are unchanged. Every key is optional.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "skip": {
+          "description": "Skip the pre-commit hook on agent commits when something replaces it: `run`, or a hook overbridge recognises (one that only runs lint-staged 12.5.0 or later, or one the pre-commit framework wrote). false always runs the hook; under the root `defaults` it turns the feature off. Default true.",
+          "type": "boolean"
+        },
+        "run": {
+          "description": "One command that runs the hook's tools over every file the branch changed; `{base}` is the ref the branch is compared with (the stack base, else origin/<default>). Default: `lint-staged --diff={base}...HEAD`, or `<INSTALL_PYTHON> -mpre_commit run --from-ref {base} --to-ref HEAD` for a pre-commit framework hook.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "agent": {
+      "description": "How the agent behaves in this repo. Every key is optional. The root config.yml can set a default under `defaults.agent`.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "zero-comments": {
+          "description": "Zero-comments mode: agents add no code comments (no `//`, `#`, block, `<!-- -->` or doc comments, no commented-out code) and make no README or docs edits while they work; existing comments stay unless their code is deleted, and generated files and licence headers are exempt. A workspace's own setting (`overbridge start --zero-comments` or `--no-zero-comments`) wins over this. Default false.",
+          "type": "boolean"
         }
       }
     },
@@ -201,7 +236,7 @@
           "type": "integer",
           "minimum": 1
         },
-        "wait-seconds": { "description": "Give up waiting for a turn after this long. Default 900.", "type": "integer", "minimum": 1 },
+        "wait-seconds": { "description": "Give up waiting for a turn after this long. Default 900. Under an agent it is cut so that the wait, timeout-seconds and 30 s fit in the agent's 600 s Bash call.", "type": "integer", "minimum": 1 },
         "bin-dirs": {
           "description": "Repo-relative folders a bare program in a check is looked up in, nearest the current directory first, ahead of the dev shell's PATH. An empty list turns the lookup off. Default [\"node_modules/.bin\"].",
           "type": "array",

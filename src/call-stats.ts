@@ -396,7 +396,7 @@ export type CallView = (typeof CALL_VIEWS)[number];
 /** Whether `by` names a call view (`--by patterns|output|retries|repl|chains|failures|scripts|gates`). */
 export const isCallView = (by: string | undefined): by is CallView => CALL_VIEWS.some((v) => v === by);
 
-const secs = (ms: number) => (ms >= 10_000 ? `${Math.round(ms / 1000)}s` : `${(ms / 1000).toFixed(1)}s`);
+export const secs = (ms: number) => (ms >= 10_000 ? `${Math.round(ms / 1000)}s` : `${(ms / 1000).toFixed(1)}s`);
 
 const kilo = (n: number) => (n >= 10_000 ? `${Math.round(n / 1000)}k` : String(n));
 

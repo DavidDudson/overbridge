@@ -15,6 +15,8 @@ import { layoutOf, readLayoutChoice, toggleLayoutChoice } from "./sidebar-layout
 import { recentToolCalls } from "./history-tail";
 import { createReaper, type ReapResult } from "./auto-remove";
 import { requireWs } from "./commands";
+import { markLive, markText, readHeadSha } from "./cleanup-mark";
+import { worktreePath } from "./paths";
 import { type QueueView, readQueue } from "./check-queue";
 import { CleanupCause } from "./cleanup-log";
 import { Motion, sidebarMotion } from "./config";
@@ -37,6 +39,7 @@ import { childError, type Finished, type Spawner, spawnAsync } from "./child";
 import { claimSweep, createSweepTrigger, startSweep } from "./sweep-trigger";
 import { createFinisher, Finish } from "./finish";
 import { isResting, watchedWorkspaces } from "./watch";
+import { stackBranches } from "./stack";
 import { WATCH_STARTUP_MS, WATCH_TICK_MS, watchTurn } from "./watch-trigger";
 import { readPriorityReportCached } from "./cpu-priority";
 import { readAsleepCached } from "./pressure-state";
@@ -104,6 +107,8 @@ export interface Entry {
   blocked?: RemovalBlock;
   /** The session ended, but uncommitted or unpushed work keeps the workspace. */
   unsaved?: boolean;
+  /** The agent's live cleanup recommendation (reason, then filed items): it ended with no PR to ship. */
+  cleanup?: string;
   /** Stacked PRs of this workspace, bottom first, with the claimed one's number; one compact line each. */
   stacks?: { prs: number[]; current: number; reached?: Record<number, string> }[];
   /** Its claimed PRs with their state, for the expanded card. */
@@ -142,6 +147,8 @@ export interface Entry {
   checks?: { running: number; waiting: number };
   /** The agent is running a command that is not a check. */
   tooling?: boolean;
+  /** On the Orchestrator's card: how many workspaces are watched and how many want you (`withCounts`). */
+  counts?: { watching: number; needsYou: number };
   /** What the turn is after (`resolving feedback`): replaces the stage section on the status line. */
   goal?: string;
   /** The tool call running now, and when it began. */
@@ -238,6 +245,17 @@ export function reviewLine(r: NonNullable<WorkspaceState["review"]>, held: Held 
   return held ? `${base} · ${keptFindings(held).length}/${held.findings.length} held` : `${base} · ready`;
 }
 
+/** The agent's cleanup recommendation while it still holds: HEAD unmoved since the mark and no PR claimed. Reads git files, never runs git. */
+function cleanupText(ws: string, w: WorkspaceState): string | undefined {
+  const mark = w.cleanup;
+
+  if (!mark) return undefined;
+
+  const repos = Object.fromEntries(Object.entries(w.repos).map(([repo, c]) => [repo, { sha: readHeadSha(worktreePath(ws, repo)), pr: c.pr !== undefined }]));
+
+  return markLive(mark, repos) ? markText(mark) : undefined;
+}
+
 function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Section.Workspaces): Entry {
   const recordFault = workspaceFault(w);
 
@@ -294,6 +312,10 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   if (error) card.error = error;
 
   if (blocked) card.blocked = blocked;
+
+  const cleanup = cleanupText(ws, w);
+
+  if (cleanup) card.cleanup = cleanup;
 
   if (idleHint) card.idleHint = idleHint;
 
@@ -413,7 +435,7 @@ export const checksOf = (queue: QueueView | undefined, ws: string): Entry["check
 /** A watch entry in a state file of any shape: the sidebar never lets one bad entry cost the list. */
 const watchedOf = (state: State): Set<string> => {
   try {
-    return watchedWorkspaces({ watching: isRecord(state.watching) ? state.watching : {}, workspaces: state.workspaces });
+    return watchedWorkspaces({ watching: isRecord(state.watching) ? state.watching : {}, workspaces: state.workspaces }, stackBranches);
   } catch {
     return new Set();
   }
@@ -599,6 +621,8 @@ function statusFor(e: Entry): StatusLine | undefined {
 
   if (e.unsaved) return UNSAVED_TEXT;
 
+  if (e.cleanup && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return { text: `ready for cleanup: ${e.cleanup}`, color: "cyan" };
+
   if (e.idleHint && !(e.state && ATTENTION.includes(e.state))) return { text: e.idleHint, color: "cyan" };
 
   if (e.priorityStuck && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return PRIORITY_STUCK_TEXT;
@@ -752,14 +776,16 @@ function titleRows(e: Entry, workspaceIndex: number, inner: number, maxRows = MA
 /** The expanded card never clips its title. */
 const EXPANDED_TITLE_ROWS = Number.POSITIVE_INFINITY;
 
-/** Whether `e` is drawn as a compact card under `view`: only in the Workspaces frame, so orchestration cards stay whole. */
+/** Whether `e` is drawn as a compact card under `view`: only in the Workspaces frame; orchestration cards are always one line already. */
 const drawsCompactRow = (e: Entry, view: CardView): boolean => Boolean(view.compact) && e.section !== Section.Orchestration;
 
 /** Screen rows one entry takes: its wrapped title, a status line, its stack lines and receipt; a compact card is one row. */
 export const entryHeight = (e: Entry, workspaceIndex: number, inner: number, view: CardView = {}) => {
+  if (isOneLine(e)) return 1;
+
   if (isExpanded(e, view)) return expandedLines(e, workspaceIndex, false, inner, view).length;
 
-  if (isOneLine(e) || drawsCompactRow(e, view)) {
+  if (drawsCompactRow(e, view)) {
     return 1;
   }
 
@@ -807,11 +833,7 @@ function expandedLines(e: Entry, workspaceIndex: number, selected: boolean, inne
 }
 
 /** What leads a status row: the priority icon under the agent glyph, else blanks as wide as the title's lead. */
-export function statusIndent(e: Pick<Entry, "glyph" | "priorityIcon" | "section">): string {
-  if (e.section === Section.Orchestration) {
-    return ORCHESTRATION_INDENT;
-  }
-
+export function statusIndent(e: Pick<Entry, "glyph" | "priorityIcon">): string {
   const width = 3 + textWidth(e.glyph) + 1;
 
   if (!e.priorityIcon) {
@@ -923,37 +945,110 @@ function compactRow(e: Entry, index: number, selected: boolean, inner: number): 
   return e.stale ? dim(row) : row;
 }
 
-/** What leads an orchestration card's status row, which has no digit or glyph above it. */
-const ORCHESTRATION_INDENT = "  ";
+/** Every orchestration tab is one row, with or without a pane, in fault state or not: its status is inline. */
+const isOneLine = (e: Entry): boolean => e.section === Section.Orchestration;
 
-/** An orchestration tab with an agent and no pane (the Orchestrator) is one row: its name, then what its agent did. A fault keeps its own row. */
-const isOneLine = (e: Entry): boolean => e.section === Section.Orchestration && orchestrationTab(e.tab)?.pane === undefined && !e.fault;
+/** The Orchestrator's card: the orchestration tab with an agent and no pane. */
+const isOrchestrator = (e: Entry): boolean => isOneLine(e) && orchestrationTab(e.tab)?.pane === undefined;
 
-/** The one row of a one-line card: the name, then the agent's state and its last turn, in the state's colour. */
-function oneLine(e: Entry, selected: boolean, inner: number): string {
+/** Columns of an inline fault's short text; the full text goes to the footer for the selected card. */
+const FAULT_SHORT_COLS = 24;
+
+/** Columns a tab badge may take inline. */
+const BADGE_INLINE_COLS = 12;
+
+/** Narrowest cut of a segment worth showing; a first segment with less room than this is dropped whole. */
+const MIN_CUT_COLS = 4;
+
+/** Joins the inline status segments. */
+const SEGMENT_GAP = " · ";
+
+interface Segment {
+  text: string;
+  color: Color;
+}
+
+/** The first line of a fault, cut to `FAULT_SHORT_COLS`. */
+export const shortFault = (fault: string): string => fit(`✗ ${fault.split("\n")[0]!.trim()}`, FAULT_SHORT_COLS).trimEnd();
+
+/** The counters of the Orchestrator's card: `2 watching · 1 need you`; undefined when both are zero. */
+const countsText = (c: NonNullable<Entry["counts"]>): string | undefined => {
+  const parts = [c.watching ? `${c.watching} watching` : "", c.needsYou ? `${c.needsYou} need you` : ""].filter(Boolean);
+
+  return parts.length ? parts.join(SEGMENT_GAP) : undefined;
+};
+
+/**
+ * An orchestration card's inline status, highest priority first: the fault, the agent's state with its elapsed time,
+ * the tab's badge, the counters, the last turn. A fault replaces the rest, which a broken card cannot vouch for.
+ */
+export function inlineSegments(e: Entry): Segment[] {
+  if (e.fault) return [{ text: shortFault(e.fault), color: FAULT_COLOR }];
+
   const status = e.state ? stateText(e) : undefined;
-  const detail = [status ? plainStatus(status) : undefined, e.receipt && e.state !== "busy" ? receiptText(e.receipt) : undefined].filter(Boolean).join(" · ");
-  const head = `${e.label}  `;
-  const rest = inner - textWidth(head);
+  const counts = e.counts ? countsText(e.counts) : undefined;
+
+  const segments: (Segment | undefined)[] = [
+    status && plainStatus(status) ? { text: plainStatus(status), color: status.color } : undefined,
+    e.badge ? { text: badgeText(e.badge, BADGE_INLINE_COLS), color: badgeColor(e.badge) } : undefined,
+    counts ? { text: counts, color: "cyan" } : undefined,
+    e.receipt && e.state !== "busy" ? { text: receiptText(e.receipt), color: "grey" } : undefined,
+  ];
+
+  return segments.filter((s) => s !== undefined);
+}
+
+/** The segments that fit `room` columns, in priority order; one that does not fit is skipped. Only the first is ever cut to fit, and only when at least `MIN_CUT_COLS` remain. */
+export function fitSegments(segments: Segment[], room: number): Segment[] {
+  const kept: Segment[] = [];
+  let used = 0;
+
+  for (const s of segments) {
+    const gap = kept.length ? textWidth(SEGMENT_GAP) : 0;
+
+    if (used + gap + textWidth(s.text) <= room) {
+      kept.push(s);
+      used += gap + textWidth(s.text);
+      continue;
+    }
+
+    if (kept.length === 0 && room >= MIN_CUT_COLS) {
+      kept.push({ ...s, text: fit(s.text, room).trimEnd() });
+      break;
+    }
+  }
+
+  return kept;
+}
+
+/** The one row of an orchestration card: the name, then its inline status in the state's colours. */
+function oneLine(e: Entry, selected: boolean, inner: number): string {
+  const name = fit(e.label, inner).trimEnd();
+  const head = `${name}  `;
+  const room = inner - textWidth(head);
+  const kept = room > 0 && textWidth(e.label) < inner ? fitSegments(inlineSegments(e), room) : [];
 
   if (selected) {
-    return inverse(fit(detail ? `${head}${detail}` : e.label, inner));
+    return inverse(fit(kept.length ? `${head}${kept.map((s) => s.text).join(SEGMENT_GAP)}` : name, inner));
   }
 
-  if (!detail || rest <= 0) {
-    return fit(e.label, inner);
+  if (!kept.length) {
+    return fit(name, inner);
   }
 
-  return `${head}${colorize(fit(detail, rest), status?.color ?? "grey")}`;
+  const detail = kept.map((s) => colorize(s.text, s.color)).join(SEGMENT_GAP);
+  const pad = " ".repeat(Math.max(0, room - textWidth(kept.map((s) => s.text).join(SEGMENT_GAP))));
+
+  return `${head}${detail}${pad}`;
 }
 
 /** The rows of one entry, each `inner` columns wide: the current one inverse, others with a coloured status line; `view` can make it compact or the expanded card. */
 export function entryLines(e: Entry, workspaceIndex: number, selected: boolean, inner: number, view: CardView = {}): string[] {
-  if (isExpanded(e, view)) return expandedLines(e, workspaceIndex, selected, inner, view);
-
   if (isOneLine(e)) {
     return [oneLine(e, selected, inner)];
   }
+
+  if (isExpanded(e, view)) return expandedLines(e, workspaceIndex, selected, inner, view);
 
   if (drawsCompactRow(e, view)) {
     return [compactRow(e, workspaceIndex, selected, inner)];
@@ -1069,7 +1164,7 @@ export function gather(readers: SidebarReaders, last: Model): Model {
 
   const limits = attempt("limits", readers.limits, undefined);
 
-  const model: Model = { list, limits, state };
+  const model: Model = { list: withCounts(list), limits, state };
 
   if (faults[0]) model.fault = faults[0];
 
@@ -1140,9 +1235,20 @@ export type PromptFooter = Extract<Footer, { kind: typeof FooterKind.Prompt }>;
 
 export const IDLE_FOOTER: Footer = { kind: FooterKind.Idle };
 
-/** The footer to draw: the user's prompt or message first, else the last key press's fault, else this poll's, else none. */
-export function footerToDraw(footer: Footer, inputFault: string | undefined, pollFault: string | undefined): Footer {
-  const fault = inputFault ?? pollFault;
+/** The Orchestrator's card with its watched and needs-you counts, which the other orchestration cards do not show. */
+export function withCounts(list: Entry[]): Entry[] {
+  const watching = list.filter((e) => e.section === Section.Watching).length;
+  const needsYou = list.filter((e) => e.section !== Section.Orchestration && wantsYou(e)).length;
+
+  return list.map((e) => (isOrchestrator(e) ? { ...e, counts: { watching, needsYou } } : e));
+}
+
+/**
+ * The footer to draw: the user's prompt or message first, else the last key press's fault, else this poll's, else the
+ * selected orchestration card's own fault (its row shows only a short form), else none.
+ */
+export function footerToDraw(footer: Footer, inputFault: string | undefined, pollFault: string | undefined, selectedFault?: string): Footer {
+  const fault = inputFault ?? pollFault ?? selectedFault;
 
   return footer.kind === FooterKind.Idle && fault ? { kind: FooterKind.Error, message: fault } : footer;
 }
@@ -1628,7 +1734,8 @@ export async function sidebar(wsOpt?: string) {
       const heights = entryHeights(list, width, view);
       const pinned = pinnedCount(list);
       const workspaceHeights = heights.slice(pinned);
-      const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault);
+      const picked = list[current];
+      const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault, picked?.section === Section.Orchestration ? picked.fault : undefined);
       footerRowCount = footerRows(drawn, inner).length;
       const helpText = helpOpen ? helpLines(helpGroups(self), inner) : [];
       helpLineCount = helpText.length;

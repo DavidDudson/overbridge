@@ -29,6 +29,9 @@ Before any of those writes, run `overbridge stack verify --fix`: a stale local c
 
 ## 1. Sync
 
+When the branch has a PR, read its status first (cached, no GitHub call unless stale): `overbridge pr status` gives `base.behind`, `base.conflicts` and the conflicting `base.files`, so you know what to expect before the merge. `--fresh` only when its `head` is not your `git rev-parse HEAD`, it was read before the event that
+brought you here, or something changed on the same head since (a check finished). `base.known: false` (not measured) says nothing; carry on.
+
 ```sh
 overbridge sync-main              # merge (the default)
 overbridge sync-main --rebase     # rebase, behind a <branch>-pre-rebase-backup ref
@@ -91,16 +94,19 @@ rebase, so push without asking: `git push --force-with-lease`. If rejected, fetc
 rebase again; never a bare `--force`. Leave the backup ref and name it in the report, with
 `git branch -D "<branch>-pre-rebase-backup"` as the line that removes it.
 
+In zero-comments mode, when resolving a conflict meant writing new lines (not just taking one side), run the `comment-recommend` skill before the push and commit what it applied as its own commit. A clean merge has no new code to recommend on.
+
 Then confirm the PR is mergeable:
 
 ```sh
-overbridge gh pr-state --fresh    # merge:<mergeable>/<mergeStateStatus>, read live
+overbridge pr context --fresh     # merge state and conflict facts for the pushed head, read live
 ```
 
-`BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: if the branch has a PR,
-do not wait on it by hand. Follow `ship-pr` step 10 (fix what the update broke, push, `overbridge ci wait`, repeat) and report any check
-that is not green; the guard allows `ci wait` only in a run the watch started or for a PR the watch will not take. If it refuses, the
-watch has this PR: say CI is left to the watch and stop.
+`BLOCKED` with no conflicts is only CI or approvals gating. The push starts CI again: do not wait on it. Stop once
+everything is pushed and say CI is left to the watch, which brings the workspace back if the update broke the build
+(`ship-pr`'s `ci.md` says how to fix it then).
+When `overbridge ship prepare` prints `"watch": false` (the watch is off, or does not cover this repo or this PR), nothing
+follows CI for you: say so, and give the user the PR's checks link instead.
 
 ## Rules
 

@@ -75,9 +75,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -89,7 +89,7 @@ describe("loadRootLayers", () => {
       repos: { app: { commands: { test: "bun test" } } },
       skillExtensions: [],
       personaDirs: [],
-      guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS },
+      guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS },
       githubOrgs: [],
       checkClasses: DEFAULT_CLASSES,
       agent: "claude",
@@ -705,6 +705,30 @@ describe("check-scope", () => {
   });
 });
 
+describe("check-assertions", () => {
+  test("defaults to warn, and the root layers set it per repo", () => {
+    expect(resolveConfig(undefined, "app", "overbridge.yml").checkAssertions).toEqual({ mode: "warn", helpers: [] });
+    writeRoot("defaults:\n  check-assertions:\n    helpers: [expectOk]\nrepos:\n  app:\n    check-assertions:\n      mode: fail\n  quiet:\n    check-assertions:\n      mode: off\n");
+    expect(resolveConfig(undefined, "app", "overbridge.yml").checkAssertions).toEqual({ mode: "fail", helpers: ["expectOk"] });
+    expect(resolveConfig(undefined, "quiet", "overbridge.yml").checkAssertions.mode).toBe("off");
+  });
+
+  test("helpers must be strings", () => {
+    writeRoot("defaults:\n  check-assertions:\n    helpers: [1]\n");
+    expect(thrown(() => loadRootLayers())).toContain("check-assertions.helpers");
+  });
+
+  test("a repo's own overbridge.yml can't loosen it", () => {
+    const dir = worktree("ws1", "app", "check-assertions:\n  mode: off\n");
+    expect(thrown(() => loadRepoConfig(dir))).toContain("check-assertions: only allowed in the root config.yml, so a checked-out branch can't loosen it");
+  });
+
+  test("bad values name their key", () => {
+    writeRoot("defaults:\n  check-assertions:\n    mode: loose\n");
+    expect(thrown(() => loadRootLayers())).toContain("check-assertions.mode: expected one of fail, warn, off");
+  });
+});
+
 describe("root watch", () => {
   const watchOf = (yaml: string) => rootLayersFrom(parseYaml(yaml, "config.yml"), "config.yml").watch;
 
@@ -717,6 +741,14 @@ describe("root watch", () => {
   test("reads enabled, idle-minutes and bots, matching logins case-insensitively", () => {
     const watch = watchOf("watch: { enabled: false, idle-minutes: 30, bots: ['^Rabbit'] }\n");
     expect([watch.enabled, watch.idleMinutes, watch.bots.map((b) => b.test("rabbit-bot"))]).toEqual([false, 30, [true]]);
+  });
+
+  test("holds drafts after 24 hours and skips main-only CI by default; both can be turned off", () => {
+    expect(rootLayersFrom(undefined, "config.yml").watch).toMatchObject({ draftHoldHours: 24, skipMainRed: true });
+    expect(watchOf("watch: { draft-hold-hours: 0, skip-main-red: false }\n")).toMatchObject({ draftHoldHours: 0, skipMainRed: false });
+    expect(watchOf("watch: { draft-hold-hours: 48 }\n").draftHoldHours).toBe(48);
+    expect(() => watchOf("watch: { draft-hold-hours: -1 }\n")).toThrow("watch.draft-hold-hours");
+    expect(() => watchOf("watch: { draft-hold-hours: 1.5 }\n")).toThrow("watch.draft-hold-hours");
   });
 
   test("refuses unknown keys, a bad pattern and a non-positive idle time", () => {

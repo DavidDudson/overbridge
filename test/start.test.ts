@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AgentKind } from "../src/agent-kind";
 import { checkout, createWorkspace, newWorkspace, removeWorkspace, repoAdd } from "../src/commands";
+import { scaffold } from "../src/scaffold";
 import { localStacks } from "../src/stack";
 import { agentFor, showTab, start, startStack, startTask } from "../src/start";
 import { readState, withState } from "../src/state";
@@ -90,7 +91,7 @@ describe("start", () => {
     const plugins = () => ({ errors: ["marketplace.json is missing"], warnings: [] });
     expect(() => start("app", "12", undefined, { provider: provider(), plugins })).toThrow("marketplace.json is missing");
     const thirteen = fakeProvider([{ id: "13", title: "Add light mode", url: "" }]);
-    expect(() => start("app", "13", undefined, { provider: thirteen, plugins })).toThrow("/start-item would be unknown");
+    expect(() => start("app", "13", undefined, { provider: thirteen, plugins })).toThrow("/loop-item would be unknown");
     expect(readState().workspaces["gh-app-13"]).toBeUndefined();
   });
 
@@ -363,12 +364,12 @@ describe("tabs", () => {
     spy?.mockRestore();
   });
 
-  test("start on a workspace with no tab opens one in front, running /start-item", () => {
+  test("start on a workspace with no tab opens one in front, running /loop-item", () => {
     const z = fakeTmux("mine");
     start("app", "12", undefined, { provider: provider(), mux: z.mux, plugins: noProblems });
     expect(z.actions()).toEqual(["list-windows", "new-window", "select-window"]);
     expect(z.calls[1]).toContain("gh-app-12");
-    expect(z.newWindow()).toContain("/start-item 12");
+    expect(z.newWindow()).toContain("/loop-item 12");
   });
 
   test("start on a workspace with no tab opens one running the given prompt", () => {
@@ -400,6 +401,15 @@ describe("tabs", () => {
     expect(z.actions()).toEqual(["new-window"]);
     expect(z.newWindow()).toContain("fresh");
     expect(z.newWindow()).toContain("claude fresh");
+  });
+
+  test("showTab refuses a workspace being removed and opens nothing", () => {
+    const z = fakeTmux("mine", true, ["mine"]);
+    withState((s) => {
+      s.workspaces.leaving = { created: "now", repos: {}, removing: { since: "now", pid: process.pid } };
+    });
+    expect(() => showTab("leaving", {}, z.mux)).toThrow("is being removed");
+    expect(z.actions()).toEqual([]);
   });
 
   test("showTab reopens a closed tab in front with the prompt", () => {
@@ -712,5 +722,47 @@ describe("agent-rules", () => {
     writeFileSync(rootConfig(), RULES);
     startStack("app", ["96", "97"], { name: "debt-stack" }, { provider: ruleItems(), plugins: noProblems });
     expect(readState().workspaces["debt-stack"]?.agent).toBe(AgentKind.Agy);
+  });
+});
+
+describe("start --zero-comments", () => {
+  const rootConfig = () => join(tmp, "workspaces", "config.yml");
+  const claudeMd = (ws: string) => readFileSync(join(tmp, "workspaces", ws, "CLAUDE.md"), "utf8");
+  const SECTION = "## Zero-comments mode";
+
+  afterEach(() => rmSync(rootConfig(), { force: true }));
+
+  test("--zero-comments stores the mode and the brief states it", () => {
+    startTask("app", "zc-on", "x", { plugins: noProblems, zeroComments: true });
+    expect(readState().workspaces["zc-on"]?.zeroComments).toBe(true);
+    expect(claudeMd("zc-on")).toContain(SECTION);
+  });
+
+  test("with no flag nothing is stored and the brief is unchanged", () => {
+    startTask("app", "zc-unset", "x", { plugins: noProblems });
+    expect("zeroComments" in readState().workspaces["zc-unset"]!).toBe(false);
+    expect(claudeMd("zc-unset")).not.toContain(SECTION);
+  });
+
+  test("the root defaults turn it on, and --no-zero-comments turns it off for one workspace", () => {
+    writeFileSync(rootConfig(), "version: 1\ndefaults:\n  agent:\n    zero-comments: true\n");
+    startTask("app", "zc-default", "x", { plugins: noProblems });
+    startTask("app", "zc-off", "x", { plugins: noProblems, zeroComments: false });
+    expect(claudeMd("zc-default")).toContain(SECTION);
+    expect(readState().workspaces["zc-off"]?.zeroComments).toBe(false);
+    expect(claudeMd("zc-off")).not.toContain(SECTION);
+  });
+
+  test("the generated brief is idempotent", () => {
+    startTask("app", "zc-idem", "x", { plugins: noProblems, zeroComments: true });
+    const before = claudeMd("zc-idem");
+    scaffold("zc-idem");
+    expect(claudeMd("zc-idem")).toBe(before);
+  });
+
+  test("a flag on an existing workspace changes nothing", () => {
+    startTask("app", "zc-keep", "x", { plugins: noProblems, zeroComments: true });
+    startTask("app", "zc-keep", "x", { plugins: noProblems, zeroComments: false });
+    expect(readState().workspaces["zc-keep"]?.zeroComments).toBe(true);
   });
 });

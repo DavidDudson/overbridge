@@ -82,7 +82,7 @@ check-queue:
   # max-parallel: 4          # at most this many runs at once; unset leaves the load as the only limit
   # timeout-seconds: 120     # kill the run after this long; root config.yml only, `--timeout-seconds n` can only lower it
   stall-seconds: 60          # kill the run once its processes have used no CPU for this long
-  wait-seconds: 900          # give up (exit 75) when there is still no turn after this long
+  wait-seconds: 900          # give up (exit 75) when there is still no turn after this long (cut to fit an agent's 600 s Bash call)
   skip-queue-seconds: 10     # a check whose last passing runs took under this long starts at once, skipping the queue; 0 queues every check
   reuse-ref-checks: true     # a check naming a ref (--changed origin/main) is reused while the tree and the ref's commit are unchanged; false reruns it every time
   # threads: 2              # workers each check may use (NX_PARALLEL, GOMAXPROCS, NG_BUILD_MAX_WORKERS ...), 0 = off; root config.yml only
@@ -100,6 +100,11 @@ check-queue:
   #   - { priority: low, label: "^tech-debt$" }
   #   - { priority: low, branch: "^chore/" }
 
+# `loop-item` always stops for plan approval. After self-review it opens the PR (default) or, with pr: false,
+# stops with a committed, reviewed branch. `/loop-item <id> --no-pr` and `--pr` override this for one run.
+# loop:
+#   pr: false
+
 # What `overbridge icebox <ws> --prune` deletes: repo-relative paths git ignores and does not track.
 # Default: none, so --prune reclaims nothing.
 # `idle-days` makes the sidebar suggest `overbridge icebox` for a workspace whose PRs are all drafts and idle that
@@ -107,6 +112,19 @@ check-queue:
 icebox:
   prune: [node_modules, target]
   # idle-days: 14
+
+# Agent commits skip the repo's pre-commit hook when something replaces it, and that replacement runs over the
+# branch's changes before each agent push (`overbridge check <repo> --pre-commit`). A hook that only runs lint-staged
+# 12.5.0 or later, or one the pre-commit framework wrote, is replaced without config; `run` names the command for any
+# other ({base}: the ref the branch is compared with). skip: false always runs the hook. Default: skip true, run detected.
+# pre-commit:
+#   skip: true
+#   run: pnpm lint-staged --diff={base}...HEAD
+
+# Zero-comments mode: agents add no code comments and make no README or docs edits while they work.
+# `overbridge start --zero-comments` (or `--no-zero-comments`) sets it per workspace and wins over this. Default: false.
+# agent:
+#   zero-comments: true
 
 ide: vscode                  # vscode | zed | webstorm | none; default: $OVERBRIDGE_IDE, then $EDITOR (personal; usually leave unset)
 # or a mapping, for the links agents write for file references (see the README):

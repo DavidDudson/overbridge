@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DEFAULT_CLASSES } from "../src/check-priority";
-import { checkClassNames, parseConfig, resolveConfig, rootLayersFrom, validateConfig } from "../src/project-config";
+import { checkClassNames, getConfigValue, parseConfig, resolveConfig, rootLayersFrom, validateConfig } from "../src/project-config";
 import { errorMessage } from "../src/util";
 
 /** The message `parseConfig` throws for `yaml`, without the file-name header. */
@@ -44,6 +44,22 @@ describe("config validation messages", () => {
     expect(problems('check-inputs:\n  "bun install": []\n')).toEqual(["check-inputs.bun install: expected at least one glob"]);
     expect(problems('check-inputs:\n  "bun install": package.json\n')).toEqual(["check-inputs.bun install: expected a list of strings"]);
     expect(parseConfig('check-inputs:\n  "bun install": [package.json, bun.lock]\n', "f.yml").checkInputs).toEqual({ "bun install": ["package.json", "bun.lock"] });
+  });
+
+  test("loop.pr: a boolean that defaults to true", () => {
+    expect(parseConfig("", "f.yml").loop).toEqual({ pr: true });
+    expect(parseConfig("loop:\n  pr: false\n", "f.yml").loop).toEqual({ pr: false });
+    expect(problems("loop:\n  pr: maybe\n")).toEqual(["loop.pr: expected true or false"]);
+    expect(getConfigValue(parseConfig("loop:\n  pr: false\n", "f.yml"), "loop.pr")).toBe(false);
+    expect(getConfigValue(parseConfig("", "f.yml"), "loop.pr")).toBe(true);
+    expect(problems("loop: x\n")).toEqual(["loop: expected a mapping with pr"]);
+    expect(problems("loop:\n  nopr: true\n")[0]).toContain("loop.nopr: unknown key");
+  });
+
+  test("loop.pr set in the root defaults reaches the resolved config", () => {
+    const layers = rootLayersFrom({ defaults: { loop: { pr: false } } }, "config.yml");
+    expect(getConfigValue(resolveConfig(undefined, "app", "f.yml", layers), "loop.pr")).toBe(false);
+    expect(getConfigValue(resolveConfig({ loop: { pr: true } }, "app", "f.yml", layers), "loop.pr")).toBe(true);
   });
 
   test("a file that is not a mapping says so", () => {

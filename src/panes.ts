@@ -152,6 +152,11 @@ export function showDiffPanel(ws: string, deps: PaneDeps = defaultDeps()): strin
  * Focus the Claude pane of `tab`'s tab; false when the tab has none (then focus stays where the multiplexer put it).
  * Takes a `Mux` so `overbridge go` can reach the session from outside it.
  */
+/** Whether `ws` has a tab with its agent pane open; true outside a session, where panes cannot be read. */
+export function hasAgentPane(ws: string, mux: Mux): boolean {
+  return !mux.inSession() || (mux.tabs().includes(ws) && findPane(mux.listPanes(), ws, "claude") !== undefined);
+}
+
 export function focusClaude(tab: string, mux: Mux): boolean {
   const claude = findPane(mux.listPanes(), tab, "claude");
 
