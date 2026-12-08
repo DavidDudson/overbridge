@@ -17,6 +17,11 @@ export const JOB_WS = "server";
 
 export const jobHistoryStore = (): HistoryStore => fileStore(join(metaDir(), "job-history"), JOB_HISTORY_MAX_BYTES);
 
+/** Record one finished run of `job` that took `ms` and ended `ok` or `error`, from a process that timed it itself. */
+export function recordRun(job: string, ms: number, ok: boolean, deps: JobDeps = realJobDeps()): void {
+  put(deps, { kind: "job", at: deps.now(), job, ms, outcome: ok ? "ok" : "error" });
+}
+
 export const outcomeOf = (code: number): JobOutcome => (code === 0 ? "ok" : code === TIMED_OUT_CODE ? "timeout" : "error");
 
 export interface JobDeps {
@@ -55,28 +60,7 @@ export async function timedPass(job: string, run: () => Promise<number>, deps: J
   }
 }
 
-/** One pass at a time: a tick that finds the last pass of `job` still running is recorded as skipped and returns undefined, else the pass runs timed and its exit code is returned. */
-export function singleFlight(job: string, start: () => Promise<number>, deps: JobDeps = realJobDeps()): () => Promise<number | undefined> {
-  let running = false;
-
-  return async () => {
-    if (running) {
-      skippedPass(job, deps);
-
-      return undefined;
-    }
-
-    running = true;
-
-    try {
-      return await timedPass(job, start, deps);
-    } finally {
-      running = false;
-    }
-  };
-}
-
-/** Record a tick that was skipped because the last pass of `job` was still running. */
+/** Record a tick that was skipped because the last run of `job` was still running. */
 export function skippedPass(job: string, deps: JobDeps = realJobDeps()): void {
   put(deps, { kind: "job", at: deps.now(), job, ms: 0, outcome: "skipped" });
 }

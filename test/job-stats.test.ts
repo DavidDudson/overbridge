@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { JobRecord } from "../src/history";
 import { TIMED_OUT_CODE } from "../src/bounded";
 import { historyReport } from "../src/history-cli";
-import { type JobDeps, JOB_WS, jobHistoryStore, outcomeOf, singleFlight, skippedPass, timedPass } from "../src/job-record";
+import { type JobDeps, JOB_WS, jobHistoryStore, outcomeOf, recordRun, skippedPass, timedPass } from "../src/job-record";
 import { jobLines, jobRecords, jobRows } from "../src/job-stats";
 
 const rec = (job: string, ms: number, outcome: JobRecord["outcome"] = "ok"): JobRecord => ({ kind: "job", at: 1, job, ms, outcome });
@@ -71,43 +71,19 @@ describe("timedPass", () => {
     expect(() => skippedPass("reap", deps)).not.toThrow();
   });
 
+  test("recordRun records ok and error runs", () => {
+    const { out, deps } = fake();
+
+    recordRun("usage", 12, true, deps);
+    recordRun("reap", 5, false, deps);
+    expect(out).toMatchObject([{ job: "usage", ms: 12, outcome: "ok" }, { job: "reap", ms: 5, outcome: "error" }]);
+  });
+
   test("a skipped tick records zero time", () => {
     const { out, deps } = fake();
 
     skippedPass("reclaim", deps);
     expect(out[0]).toMatchObject({ job: "reclaim", ms: 0, outcome: "skipped" });
-  });
-});
-
-describe("singleFlight", () => {
-  test("a tick while the last pass runs is skipped, and the next one runs", async () => {
-    const out: JobRecord[] = [];
-    const deps: JobDeps = { now: Date.now, append: (r) => out.push(r) };
-    let release: (code: number) => void = () => undefined;
-    const pass = singleFlight("reap", () => new Promise<number>((resolve) => (release = resolve)), deps);
-
-    const first = pass();
-
-    expect(await pass()).toBeUndefined();
-    release(0);
-    expect(await first).toBe(0);
-    expect(out.map((r) => r.outcome)).toEqual(["skipped", "ok"]);
-
-    const again = pass();
-
-    release(3);
-    expect(await again).toBe(3);
-    expect(out.at(-1)).toMatchObject({ outcome: "error", exit: 3 });
-  });
-
-  test("a throw frees the flag", async () => {
-    const deps: JobDeps = { now: Date.now, append: () => undefined };
-    let fail = true;
-    const pass = singleFlight("usage", async () => (fail ? Promise.reject(new Error("x")) : 0), deps);
-
-    await expect(pass()).rejects.toThrow("x");
-    fail = false;
-    expect(await pass()).toBe(0);
   });
 });
 

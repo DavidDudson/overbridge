@@ -16,13 +16,14 @@ import { historyDir } from "./history";
 import { linksDir } from "./stats-links";
 import { readState } from "./state";
 import { claimSweep } from "./sweep-trigger";
-import { PRIORITY_PASS_MS, startPriorityPass } from "./cpu-priority-run";
-import { REAP_PASS_MS, startReapPass } from "./reap";
-import { RECLAIM_PASS_MS, startReclaimPass } from "./reclaim-run";
+import { PRIORITY_PASS_MS } from "./cpu-priority-run";
+import { REAP_PASS_MS } from "./reap";
+import { RECLAIM_PASS_MS } from "./reclaim-run";
+import { duePasses, type PassEvery, type PassName } from "./pass-schedule";
+import { startPassTick } from "./pass-tick";
+import { skippedPass, timedPass } from "./job-record";
 import { resumeAll } from "./pressure-state";
-import { startUsagePass } from "./usage-sample";
 import { USAGE_PASS_MS } from "./usage-file";
-import { singleFlight } from "./job-record";
 import { type PrefetchedPrs, type PrView, readTopCache, type TopCache } from "./top";
 import { PrBatcher } from "./pr-batch";
 import { recordGreens } from "./pr-green";
@@ -43,6 +44,11 @@ import type { Thrown } from "./log";
 import { startLogging } from "./log-run";
 import { log as consoleLog } from "./util";
 import { overbridgeBuildTime, overbridgeVersion, parseBuildTime, shouldReplace } from "./version";
+
+const PASS_EVERY_MS: PassEvery = { usage: USAGE_PASS_MS, reclaim: RECLAIM_PASS_MS, reap: REAP_PASS_MS, priority: PRIORITY_PASS_MS };
+
+/** The beat of the shortest pass; the others are multiples of it. */
+const PASS_TICK_MS = USAGE_PASS_MS;
 
 /**
  * `overbridge serve`: one process per workspaces root that owns the network refreshes and serves one cache over HTTP on
@@ -982,67 +988,38 @@ export async function serve(): Promise<void> {
       }),
     SWEEP_TICK_MS,
   );
-  // one pass at a time: a slow `ps` is skipped over, never stacked
-  const priorityPass = singleFlight("priority", startPriorityPass);
+  // usage, reclaim, reap and priority share one beat: each tick starts one child that runs the passes now due,
+  // so they read one process list. A child still running is skipped over, never stacked.
+  const lastPass: Partial<Record<PassName, number>> = {};
+  let passTickRunning = false;
   setInterval(() => {
     if (exiting) return;
-    void priorityPass()
+    if (passTickRunning) return skippedPass("pass-tick");
+    const now = Date.now();
+    const due = duePasses(PASS_EVERY_MS, lastPass, now);
+
+    if (!due.length) return;
+
+    due.forEach((p) => (lastPass[p] = now));
+    passTickRunning = true;
+    timedPass("pass-tick", () => startPassTick(due))
       .then((code) => {
-        if (code !== undefined && code !== 0) {
-          log(`priority pass exited ${code}; run \`overbridge priority apply\` to see why`);
-          reportError("server.priority", new Error(`priority pass exited ${code}`), { op: { cmd: "overbridge", argv: "overbridge priority apply", exit: code } });
+        if (code !== 0) {
+          // a failed or timed-out child gives its passes another try next tick, not a whole beat later
+          due.forEach((p) => delete lastPass[p]);
+          log(`pass tick (${due.join(", ")}) exited ${code}; run \`overbridge pass-tick ${due.join(" ")}\` to see why`);
+          reportError("server.pass-tick", new Error(`pass tick exited ${code}`), { op: { cmd: "overbridge", argv: `overbridge pass-tick ${due.join(" ")}`, exit: code } });
         }
       })
       .catch((e: Error) => {
-        log(`priority pass failed to start: ${e.message}`);
-        reportError("server.priority", e, { what: "pass failed to start", op: { cmd: "overbridge", argv: "overbridge priority apply" } });
-      });
-  }, PRIORITY_PASS_MS);
-
-  // a workspace that holds most of the machine for a minute loses its build and test processes; one pass at a time, like the priority pass
-  const reclaimPass = singleFlight("reclaim", startReclaimPass);
-  setInterval(() => {
-    if (exiting) return;
-    void reclaimPass()
-      .then((code) => {
-        if (code !== undefined && code !== 0) {
-          log(`reclaim pass exited ${code}; run \`overbridge reclaim apply --dry-run\` to see why`);
-          reportError("server.reclaim", new Error(`reclaim pass exited ${code}`), { op: { cmd: "overbridge", argv: "overbridge reclaim apply", exit: code } });
-        }
+        due.forEach((p) => delete lastPass[p]);
+        log(`pass tick failed to start: ${e.message}`);
+        reportError("server.pass-tick", e, { what: "pass failed to start", op: { cmd: "overbridge", argv: `overbridge pass-tick ${due.join(" ")}` } });
       })
-      .catch((e: Error) => {
-        log(`reclaim pass failed to start: ${e.message}`);
-        reportError("server.reclaim", e, { what: "pass failed to start", op: { cmd: "overbridge", argv: "overbridge reclaim apply" } });
+      .finally(() => {
+        passTickRunning = false;
       });
-  }, RECLAIM_PASS_MS);
-
-  // stray sessions and the daemons of removed workspaces keep running unseen; one pass at a time, like the priority pass
-  const reapPass = singleFlight("reap", startReapPass);
-  setInterval(() => {
-    if (exiting) return;
-    void reapPass()
-      .then((code) => {
-        if (code !== undefined && code !== 0) {
-          log(`reap pass exited ${code}; run \`overbridge reap --dry-run\` to see why`);
-          reportError("server.reap", new Error(`reap pass exited ${code}`), { op: { cmd: "overbridge", argv: "overbridge reap", exit: code } });
-        }
-      })
-      .catch((e: Error) => {
-        log(`reap pass failed to start: ${e.message}`);
-        reportError("server.reap", e, { what: "pass failed to start", op: { cmd: "overbridge", argv: "overbridge reap" } });
-      });
-  }, REAP_PASS_MS);
-
-  // the pane titles and the @perf process view read usage.json; a pass still running is skipped over
-  const usagePass = singleFlight("usage", startUsagePass);
-  setInterval(() => {
-    if (exiting) return;
-    void usagePass()
-      .catch((e: Error) => {
-        log(`usage pass failed to start: ${e.message}`);
-        reportError("server.usage", e, { what: "pass failed to start", op: { cmd: "overbridge", argv: "overbridge usage" } });
-      });
-  }, USAGE_PASS_MS);
+  }, PASS_TICK_MS);
 
   if (liveExport) {
     setInterval(() => {

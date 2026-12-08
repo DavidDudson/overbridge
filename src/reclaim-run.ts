@@ -1,11 +1,9 @@
-import { bounded } from "./bounded";
-import { timeoutMs } from "./timeouts";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { availableParallelism, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import { historyStore, type ReclaimRecord } from "./history";
 import { isJsonObject, numberField, parseJson } from "./json";
-import { metaDir, selfCommand } from "./paths";
+import { metaDir } from "./paths";
 import { pidAlive } from "./proc";
 import { type Hog, type Machine, planReclaim, type ReclaimPlan, type ReclaimState, emptyReclaimState, programOf, reclaimMessage } from "./reclaim";
 import { loadRootLayers, type ReclaimConfig } from "./project-config";
@@ -14,10 +12,7 @@ import { readServerPid } from "./server-net";
 import { defaultPressureDeps, pressurePass } from "./pressure-run";
 import { readPressureState, resumeAll } from "./pressure-state";
 import { describeAction, machineLine } from "./pressure";
-import type { UsageSnapshot } from "./proc-usage";
-import { readUsage, USAGE_MAX_AGE_MS } from "./usage-file";
-import { sampleUsage } from "./usage-sample";
-import { spawnCwd } from "./util";
+import { sampleMeasured, type UsageSample } from "./usage-sample";
 
 /** How often the server runs a pass (the same beat as the priority pass). */
 export const RECLAIM_PASS_MS = 20_000;
@@ -55,7 +50,7 @@ function writeReclaimState(state: ReclaimState, file = reclaimStatePath()): void
 export interface ReclaimDeps {
   config: () => ReclaimConfig;
   /** A fresh usage sample, and whether it had an earlier one to measure CPU against; undefined when the process list cannot be read. */
-  sample: () => { snapshot: UsageSnapshot; cpuMeasured: boolean } | undefined;
+  sample: () => UsageSample | undefined;
   machine: () => Machine;
   readState: () => ReclaimState;
   writeState: (state: ReclaimState) => void;
@@ -114,18 +109,9 @@ export async function reclaimPass(deps: ReclaimDeps, dryRun = false): Promise<Re
   return report;
 }
 
-/** A usage sample taken now, measured against the server's last one when that is recent enough to average over. */
-function sampleNow(): { snapshot: UsageSnapshot; cpuMeasured: boolean } | undefined {
-  const previous = readUsage();
-  const cpuMeasured = previous !== undefined && Date.now() - previous.at < USAGE_MAX_AGE_MS * 2;
-  const snapshot = sampleUsage(previous);
-
-  return snapshot ? { snapshot, cpuMeasured } : undefined;
-}
-
-export const defaultReclaimDeps = (): ReclaimDeps => ({
+export const defaultReclaimDeps = (sample: ReclaimDeps["sample"] = () => sampleMeasured()): ReclaimDeps => ({
   config: () => loadRootLayers().reclaim,
-  sample: sampleNow,
+  sample,
   machine: () => ({ cores: availableParallelism(), memKb: totalmem() / 1024 }),
   readState: () => readReclaimState(),
   writeState: (state) => writeReclaimState(state),
@@ -158,8 +144,8 @@ export const defaultReclaimDeps = (): ReclaimDeps => ({
   now: Date.now,
 });
 
-/** `overbridge reclaim [apply [--dry-run]] [--json]`: the streaks the server has counted, or a pass now. */
-export async function reclaimCommand(args: readonly string[]): Promise<number> {
+/** `overbridge reclaim [apply [--dry-run]] [--json]`: the streaks the server has counted, or a pass now. `sample` is a usage sample the caller already took, so a tick of passes scans once. */
+export async function reclaimCommand(args: readonly string[], sample: ReclaimDeps["sample"] = () => sampleMeasured()): Promise<number> {
   const [action] = args;
   const json = args.includes("--json");
 
@@ -172,10 +158,10 @@ export async function reclaimCommand(args: readonly string[]): Promise<number> {
 
   if (action === "apply") {
     const dry = args.includes("--dry-run");
-    const report = await reclaimPass(defaultReclaimDeps(), dry);
+    const report = await reclaimPass(defaultReclaimDeps(sample), dry);
 
     // the machine-wide loop shares the pass, so one process list serves both
-    const machine = await pressurePass(defaultPressureDeps(() => sampleNow()?.snapshot), dry).catch((e: Error) => {
+    const machine = await pressurePass(defaultPressureDeps(() => sample()?.snapshot), dry).catch((e: Error) => {
       console.error(`machine pressure pass failed: ${e.message}`);
 
       return undefined;
@@ -210,9 +196,3 @@ export async function reclaimCommand(args: readonly string[]): Promise<number> {
   return 0;
 }
 
-/** Run a pass in a detached child, so its `ps` and kills never hold up the server. Resolves to its exit code; a failed spawn rejects. */
-export async function startReclaimPass(): Promise<number> {
-  const proc = Bun.spawn({ cmd: [...selfCommand(), "reclaim", "apply"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
-
-  return bounded(proc, timeoutMs("job"));
-}
