@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { REQUIRED_SKILLS, requiredSkillProblems } from "./plugins";
 import { appCommand } from "./app-command";
-import { guardMain } from "./guard";
+import { guardCommand } from "./guard";
 import { isGuardSubcommand } from "./proposal";
 import { send } from "./send";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
@@ -41,7 +41,7 @@ import { prPanel, refreshPrList, type PrListKind } from "./prlist-run";
 import { isPrAction, runPanelAction, actionSucceeded } from "./pr-panel-actions";
 import { PrAction } from "./pr-stage";
 import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
-import { currentWorkspace, metaDir, selfCommand, silenceLegacyWarnings } from "./paths";
+import { currentWorkspace, metaDir, selfCommand } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, log, OverbridgeError } from "./util";
 
@@ -1405,9 +1405,7 @@ async function main(argv: string[]): Promise<number> {
         return guardSubcommand(rest);
       }
 
-      silenceLegacyWarnings();
-
-      return guardMain(rest[0] === "--agy" ? AgentKind.Agy : AgentKind.Claude);
+      return guardCommand(rest);
     case undefined:
     case "help":
     case "-h":

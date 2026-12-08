@@ -550,8 +550,8 @@ export const HOOK_NAMES = ["guard", "hook", "agent-gate"] as const;
 
 export type HookName = (typeof HOOK_NAMES)[number];
 
-/** How a hook run ended: allowed or recorded, blocked a call, or failed inside the hook. */
-export const HOOK_OUTCOMES = ["ok", "block", "error"] as const;
+/** How a hook run ended: allowed or recorded, blocked a call, failed inside the hook, or hit its own deadline. */
+export const HOOK_OUTCOMES = ["ok", "block", "error", "timeout"] as const;
 
 export type HookOutcome = (typeof HOOK_OUTCOMES)[number];
 
