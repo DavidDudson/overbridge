@@ -110,6 +110,11 @@ The first match wins, checked in this order:
 | commits ahead of `origin/<default>` or unpushed, and no open PR for the branch | commits on `<branch>` with no PR |
 | claim is an item branch (anything but the default branch) with no open or merged PR and no commits ahead | item not yet shipped on `<branch>`: run `/loop-item <id>` (plan approval first, then the work) |
 
+A held draft is a draft PR whose head commit (`git log -1 --format=%cI` in the claimed worktree, run with the step 2 git reads) is older than the root `watch.draft-hold-hours` (24 by default, read it with
+`overbridge config get watch.draft-hold-hours`; 0 holds none). For a held draft, leave out the conflict, behind and red-build
+lines: fixing them only starts CI on a draft nobody is moving. Say "held draft" in the table. Send them only when the user
+asked for that PR by name.
+
 CI still running with nothing else wrong is neither: skip it with reason "CI running". Likewise a PR
 that is pending, not mergeable (no conflict, but `mergeStateStatus` `BLOCKED` or `UNSTABLE` with nothing
 else wrong, such as a required review still missing): skip it with reason "pending (<mergeStateStatus>)",

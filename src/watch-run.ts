@@ -26,6 +26,7 @@ import { localStacks, stackBranches, stackOf } from "./stack";
 import { typeInto } from "./send";
 import { emptyNudgeReport, type NudgeDeps, type NudgeReport, nudgeTick } from "./nudge-run";
 import { readMainRed } from "./main-red";
+import { draftHoldOf, type MainBreak } from "./nudge";
 import { thaw } from "./icebox";
 import { digestOf } from "./watch-digest";
 import { contextDir, readStored } from "./pr-context-run";
@@ -53,6 +54,7 @@ import {
   wantsOf,
   shouldWatch,
   stoppedSinceWatch,
+  type TriggerGate,
   triggersFor,
   unwatch,
   WATCH_RETRY_MS,
@@ -284,21 +286,43 @@ const rowOf = (read: WatchRows | undefined, entry: Pick<WatchEntry, "slug" | "pr
   read?.rows.find((r) => r.repo.toLowerCase() === entry.slug.toLowerCase() && r.number === entry.pr);
 
 /** Whether `entry`'s PR has a trigger waiting on this tick's rows that the watch can still deliver. */
-function hasPending(entry: WatchEntry, read: WatchRows | undefined, config: WatchConfig): boolean {
+function hasPending(entry: WatchEntry, read: WatchRows | undefined, config: WatchConfig, gateOf: GateOf): boolean {
   if (entry.failure !== undefined) {
     return false;
   }
 
   const row = rowOf(read, entry);
 
-  return row !== undefined && triggersFor({ ...entry, fired: rearmFired(entry.fired, row) }, row, config.bots).length > 0;
+  return row !== undefined && triggersFor({ ...entry, fired: rearmFired(entry.fired, row) }, row, config.bots, gateOf(row)).length > 0;
+}
+
+/** The trigger gate of one row on this tick. */
+type GateOf = (row: PrRow) => TriggerGate;
+
+/** One tick's gates, and the default branches' red checks they were built from. */
+interface TickGates {
+  gateOf: GateOf;
+  mainRed: Map<string, MainBreak>;
+}
+
+/**
+ * The default branch's red checks for every repo with a failing PR on `read` (one read for the tick, shared with the nudges),
+ * and the gate each row gets: held when a stale draft, and blind to checks that are also red on its default branch.
+ */
+function tickGates(deps: WatchDeps, read: WatchRows | undefined, config: WatchConfig): TickGates {
+  const slugs = [...new Set((read?.rows ?? []).filter((r) => r.ci === "failure" && r.failing?.length).map((r) => r.repo))];
+  const mainRed = slugs.length ? (deps.mainRed?.(slugs) ?? new Map<string, MainBreak>()) : new Map<string, MainBreak>();
+  const now = deps.now();
+  const mainFailingOf = (slug: string) => [...mainRed].find(([s]) => s.toLowerCase() === slug.toLowerCase())?.[1].failing ?? [];
+
+  return { mainRed, gateOf: (row) => ({ draft: draftHoldOf(row, now, config.draftHoldHours), mainFailing: mainFailingOf(row.repo) }) };
 }
 
 /**
  * Remove each watched workspace that has idled past `watch.idle-minutes` with nothing unsaved, unless it is in view or any of
  * its PRs (a stack's layers, several claims) is paused, listed or has a trigger waiting. Each workspace is removed once.
  */
-function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport, read: WatchRows | undefined) {
+function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport, read: WatchRows | undefined, gateOf: GateOf) {
   const held = Object.values(state.watching ?? {}).filter((e) => holdsWatchedBranch(state, e, deps.layers));
   const byWorkspace = Map.groupBy(held, (e) => e.ws);
 
@@ -306,7 +330,7 @@ function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
     const w = state.workspaces[ws];
 
     // a trigger waiting on this tick goes to the workspace as it is, so removing it first would only make fire recreate it
-    if (!actionable(w) || deps.focused() === ws || entries.some((e) => isPaused(e) || e.listed || hasPending(e, read, config))) {
+    if (!actionable(w) || deps.focused() === ws || entries.some((e) => isPaused(e) || e.listed || hasPending(e, read, config, gateOf))) {
       return;
     }
 
@@ -324,7 +348,7 @@ function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
 }
 
 /** Fire each entry's triggers, and drop entries whose PR left the list (closed or merged) or whose workspace moved to another branch. */
-function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport, read: WatchRows | undefined): Set<string> {
+function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport, read: WatchRows | undefined, gateOf: GateOf): Set<string> {
   let respawns = 0;
   const messaged = new Set<string>();
 
@@ -370,7 +394,7 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
       });
     }
 
-    const triggers = triggersFor({ ...entry, fired: rearmed }, row, config.bots);
+    const triggers = triggersFor({ ...entry, fired: rearmed }, row, config.bots, gateOf(row));
     const now = deps.now();
     // a pane the last fire opened may not be titled yet, so it counts as open until AGENT_START_GRACE_MS has passed
     const justFired = entry.firedAt !== undefined && now - Date.parse(entry.firedAt) < AGENT_START_GRACE_MS;
@@ -450,10 +474,11 @@ export function watchTick(deps: WatchDeps): WatchReport {
     report.error = "the @prs list is older than 15 minutes or failed to refresh: nothing was read, so no PR was enrolled or checked";
   }
 
-  reap(deps, deps.state(), config, report, read);
-  const messaged = fire(deps, deps.state(), config, report, read);
+  const { gateOf, mainRed } = tickGates(deps, read, config);
+  reap(deps, deps.state(), config, report, read, gateOf);
+  const messaged = fire(deps, deps.state(), config, report, read, gateOf);
 
-  if (read) nudgeTick({ ...deps, nudge: deps.nudge, thaw: deps.thaw }, read, config, report, messaged);
+  if (read) nudgeTick({ ...deps, nudge: deps.nudge, thaw: deps.thaw, mainRed: () => mainRed }, read, config, report, messaged);
 
   return report;
 }

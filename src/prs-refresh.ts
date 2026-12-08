@@ -126,6 +126,8 @@ function rowOf(node: JsonObject): PrRow[] {
   if (mergeable !== undefined) row.mergeable = mergeable;
 
   if (view.headRefOid) row.head = view.headRefOid;
+
+  if (view.headCommittedAt) row.headAt = view.headCommittedAt;
   const activity = activityOf(view);
 
   if (Object.keys(activity).length) row.activity = activity;

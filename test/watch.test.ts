@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentState } from "../src/agent-state";
 import { defaultWatchConfig, type WatchConfig } from "../src/project-config";
+import { DraftHold } from "../src/nudge";
 import type { PrRow } from "../src/pr-rows";
 import type { ReviewEnv, State, WatchEntry, WorkspaceState } from "../src/state";
 import {
@@ -18,6 +19,7 @@ import {
   watchedWorkspaces,
   watchKey,
   manualTriggers,
+  OPEN_GATE,
   rearmFired,
   toggleWatch,
   watchMarks,
@@ -99,6 +101,21 @@ describe("triggers", () => {
     const fired = markFired(entry, triggers, T1);
     expect(triggersFor(fired, row, BOTS)).toEqual([]);
     expect(triggersFor(fired, { ...row, head: "h3" }, BOTS).map((t) => t.kind)).toEqual([TriggerKind.Conflict, TriggerKind.Ci]);
+  });
+
+  test("a held draft fires no conflict or CI trigger, but bot feedback still fires", () => {
+    const entry = entryFor();
+    const row = rowFor(entry, { draft: true, mergeable: "CONFLICTING", ci: "failure", botThreads: 1 });
+    expect(triggersFor(entry, row, BOTS, { ...OPEN_GATE, draft: DraftHold.Held }).map((t) => t.kind)).toEqual([TriggerKind.Feedback]);
+    expect(triggersFor(entry, row, BOTS, OPEN_GATE).map((t) => t.kind)).toEqual([TriggerKind.Feedback, TriggerKind.Conflict, TriggerKind.Ci]);
+  });
+
+  test("a CI failure made only of checks red on the default branch fires nothing; one of the PR's own does", () => {
+    const entry = entryFor();
+    const gate = { ...OPEN_GATE, mainFailing: ["e2e"] };
+    expect(triggersFor(entry, rowFor(entry, { ci: "failure", failing: ["e2e"] }), BOTS, gate)).toEqual([]);
+    expect(triggersFor(entry, rowFor(entry, { ci: "failure", failing: ["e2e", "lint"] }), BOTS, gate).map((t) => t.kind)).toEqual([TriggerKind.Ci]);
+    expect(triggersFor(entry, rowFor(entry, { ci: "failure" }), BOTS, gate).map((t) => t.kind)).toEqual([TriggerKind.Ci]);
   });
 
   test("feedback moves the notice on and keeps the heads already fired", () => {
@@ -213,7 +230,7 @@ describe("rules", () => {
 });
 
 /** A fake world for one tick: the state lives in memory and every action is recorded. */
-function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacks?: Record<string, string[]>; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; hasAgentPane?: (ws: string) => boolean }) {
+function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacks?: Record<string, string[]>; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; hasAgentPane?: (ws: string) => boolean; mainFailing?: string[] }) {
   let state = structuredClone(opts.state);
   const removed: string[] = [];
   const delivered: { ws: string; prompt: string }[] = [];
@@ -252,6 +269,7 @@ function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: bool
     },
     now: () => T0_MS + 60 * 60_000,
     log: () => undefined,
+    mainRed: (slugs) => new Map(opts.mainFailing ? slugs.map((s) => [s, { branch: "main", failing: opts.mainFailing! }]) : []),
   };
 
   return { deps, removed, delivered, state: () => state };
@@ -373,6 +391,23 @@ describe("watchTick", () => {
     expect(w.delivered[0]?.ws).toBe("ws1");
     expect(w.state().watching?.[key]?.fired).toEqual({ ci: "h1" });
     expect(watchTick(w.deps).fired).toEqual([]);
+  });
+
+  test("a draft untouched past draft-hold-hours is left alone until its hold lifts", () => {
+    const state: State = { version: 1, workspaces: {}, watching: { [key]: entry } };
+    const dayOld = new Date(T0_MS - 24 * 60 * 60_000).toISOString();
+    const stale = rowFor(entry, { draft: true, ci: "failure", mergeable: "CONFLICTING", headAt: dayOld });
+    expect(watchTick(world({ state, rows: [stale] }).deps).fired).toEqual([]);
+    expect(watchTick(world({ state, rows: [{ ...stale, headAt: T0 }] }).deps).fired).toHaveLength(1);
+    expect(watchTick(world({ state, rows: [{ ...stale, draft: false }] }).deps).fired).toHaveLength(1);
+    expect(watchTick(world({ state, rows: [stale], config: { draftHoldHours: 0 } }).deps).fired).toHaveLength(1);
+  });
+
+  test("CI red only where the default branch is red wakes no one", () => {
+    const state: State = { version: 1, workspaces: {}, watching: { [key]: entry } };
+    const rows = [rowFor(entry, { ci: "failure", failing: ["e2e"] })];
+    expect(watchTick(world({ state, rows, mainFailing: ["e2e"] }).deps).fired).toEqual([]);
+    expect(watchTick(world({ state, rows, mainFailing: ["lint"] }).deps).fired).toHaveLength(1);
   });
 
   test("a running or asking agent finishes first; the trigger fires on a later tick", () => {

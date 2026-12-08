@@ -2,7 +2,7 @@ import { isIceboxed, isRemoving, type State, type WorkspaceState } from "./state
 import { isOrchestrationTab } from "./orchestration";
 import type { AgentState } from "./agent-state";
 import type { MainBreak, MainRole, NudgeLayer, NudgeRecord } from "./nudge";
-import { decideNudge, duplicatesOf, type Holder, needHash, needsOf, nudgeMessage, recordSent, routeMainFix, withoutMainOnly } from "./nudge";
+import { decideNudge, draftHoldOf, duplicatesOf, type Holder, needHash, needsOf, nudgeMessage, recordSent, routeMainFix, withoutMainOnly } from "./nudge";
 import type { PrRow } from "./pr-rows";
 import type { WatchConfig } from "./project-config";
 import type { StackLayer } from "./stack";
@@ -142,7 +142,7 @@ export function nudgeTick(deps: NudgeDeps, read: { rows: readonly PrRow[] }, con
     const layers = layersOf(unit).map((l) => ({ pr: l.pr, url: l.row.url, row: l.row }));
     const shared = [...new Set(layers.flatMap((l) => (l.row.failing ?? []).filter((f) => reds.has(f))))].toSorted();
 
-    return { unit, shared, layers: layers.map((l) => ({ pr: l.pr, url: l.url, needs: needsOf(l.row, main), failing: l.row.failing ?? [] })) };
+    return { unit, shared, layers: layers.map((l) => ({ pr: l.pr, url: l.url, needs: needsOf(l.row, main, draftHoldOf(l.row, now, config.draftHoldHours)), failing: l.row.failing ?? [] })) };
   });
 
   // one workspace per repo fixes a break on the default branch; the others leave it

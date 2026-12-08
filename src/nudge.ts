@@ -55,14 +55,43 @@ export interface MainBreak {
   failing: readonly string[];
 }
 
-/** The needs of one PR, none when it has none. `main` marks failing checks that are also red on the default branch. */
-export function needsOf(row: NeedRow, main?: MainBreak): Need[] {
+/** Whether a draft has gone untouched long enough that its conflicts, red CI and behind-base wait until someone asks or pushes. */
+export const DraftHold = { Open: "open", Held: "held" } as const;
+
+export type DraftHold = (typeof DraftHold)[keyof typeof DraftHold];
+
+const HOUR_MS = 3_600_000;
+
+/** `Held` for a draft whose head commit is at least `holdHours` old; `Open` for a ready PR, an unknown commit time, or `holdHours` 0. */
+export function draftHoldOf(row: Pick<PrRow, "draft" | "headAt">, nowMs: number, holdHours: number): DraftHold {
+  const at = row.headAt === undefined ? Number.NaN : Date.parse(row.headAt);
+
+  if (!row.draft || holdHours <= 0 || !Number.isFinite(at)) {
+    return DraftHold.Open;
+  }
+
+  return nowMs - at >= holdHours * HOUR_MS ? DraftHold.Held : DraftHold.Open;
+}
+
+/** Whether every failing check is also red on the default branch, so no push to the PR can fix them. */
+export function failsOnlyWithMain(failing: readonly string[] | undefined, mainFailing: readonly string[]): boolean {
+  const red = new Set(mainFailing);
+
+  return (failing ?? []).length > 0 && (failing ?? []).every((f) => red.has(f));
+}
+
+/**
+ * The needs of one PR, none when it has none. `main` marks failing checks that are also red on the default branch. A held
+ * draft (`draftHoldOf`) has no conflict, CI or behind need: fixing them would only start CI on work nobody is moving.
+ */
+export function needsOf(row: NeedRow, main?: MainBreak, draft: DraftHold = DraftHold.Open): Need[] {
   const needs: Need[] = [];
   const conflicting = row.mergeable === "CONFLICTING" || row.mergeState === "DIRTY";
+  const held = draft === DraftHold.Held;
 
-  if (conflicting) needs.push({ kind: NeedKind.Conflict, key: "conflict", text: "merge conflict with the base branch: run /merge-main" });
+  if (conflicting && !held) needs.push({ kind: NeedKind.Conflict, key: "conflict", text: "merge conflict with the base branch: run /merge-main" });
 
-  if (row.ci === "failure") {
+  if (row.ci === "failure" && !held) {
     const failing = row.failing ?? [];
     const red = new Set(main?.failing ?? []);
     const shared = failing.filter((f) => red.has(f));
@@ -83,7 +112,7 @@ export function needsOf(row: NeedRow, main?: MainBreak): Need[] {
     needs.push({ kind: NeedKind.Threads, key: `threads:${threads}`, text: `${threads} unresolved bot review thread${threads === 1 ? "" : "s"}: run /resolve-feedback` });
   }
 
-  if (row.mergeState === "BEHIND") needs.push({ kind: NeedKind.Behind, key: "behind", text: "behind the base branch: run /merge-main" });
+  if (row.mergeState === "BEHIND" && !held) needs.push({ kind: NeedKind.Behind, key: "behind", text: "behind the base branch: run /merge-main" });
 
   const blocked = [
     row.decision === "CHANGES_REQUESTED" ? "a reviewer requested changes" : undefined,
@@ -97,10 +126,7 @@ export function needsOf(row: NeedRow, main?: MainBreak): Need[] {
 
 /** Drop the ci need whose failing checks are all red on the default branch: nothing in the PR can fix them, so it is not a need to act on. */
 export function withoutMainOnly(needs: readonly Need[], row: Pick<NeedRow, "failing">, main: MainBreak | undefined): Need[] {
-  const failing = row.failing ?? [];
-  const red = new Set(main?.failing ?? []);
-
-  if (!failing.length || !failing.every((f) => red.has(f))) return [...needs];
+  if (!failsOnlyWithMain(row.failing, main?.failing ?? [])) return [...needs];
 
   return needs.filter((n) => n.kind !== NeedKind.Ci);
 }

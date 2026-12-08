@@ -20,6 +20,8 @@ export interface PrRow {
   mergeable?: string;
   /** The PR's head commit. */
   head?: string;
+  /** When the head commit was committed (ISO): the watch holds a draft untouched past `watch.draft-hold-hours`. */
+  headAt?: string;
   /** GitHub's `mergeStateStatus` (`BEHIND`, `BLOCKED`, `CLEAN`, ...). */
   mergeState?: string;
   /** Unresolved review threads opened by people. */

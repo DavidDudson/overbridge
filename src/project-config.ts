@@ -1240,7 +1240,7 @@ export interface PerfConfig {
 
 export const DEFAULT_IDLE_DAYS = 7;
 
-const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw"];
+const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours"];
 
 /** How overbridge watches a finished workspace's open PR (`watch`, root-only). */
 export interface WatchConfig {
@@ -1258,9 +1258,12 @@ export interface WatchConfig {
   nudgeMax: number;
   /** Thaw an iceboxed workspace whose PR has needs, so the next tick can nudge it; off, an iceboxed workspace is never touched. */
   nudgeThaw: boolean;
+  /** Hours since a draft's last commit after which the watch and nudges leave its conflicts, red CI and behind-base alone; 0 never holds. */
+  draftHoldHours: number;
 }
 
 export const DEFAULT_WATCH_IDLE_MINUTES = 10;
+export const DEFAULT_DRAFT_HOLD_HOURS = 24;
 export const DEFAULT_NUDGE_COOLDOWN_MINUTES = 30;
 export const DEFAULT_NUDGE_MAX = 3;
 export const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilot-pull-request-reviewer$", "^claude$"];
@@ -1273,6 +1276,7 @@ export const defaultWatchConfig = (): WatchConfig => ({
   nudgeCooldownMinutes: DEFAULT_NUDGE_COOLDOWN_MINUTES,
   nudgeMax: DEFAULT_NUDGE_MAX,
   nudgeThaw: false,
+  draftHoldHours: DEFAULT_DRAFT_HOLD_HOURS,
 });
 
 /** The root `gh-bulk` block: the server's cache policy for `overbridge gh` and the guard's nudge off per-item `gh` loops. Durations are seconds. */
@@ -1384,6 +1388,7 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
     nudgeCooldownMinutes: p.positiveInt(raw, "nudge-cooldown-minutes", "watch") ?? DEFAULT_NUDGE_COOLDOWN_MINUTES,
     nudgeMax: p.positiveInt(raw, "nudge-max", "watch") ?? DEFAULT_NUDGE_MAX,
     nudgeThaw: raw["nudge-thaw"] === true,
+    draftHoldHours: p.wholeInt(raw, "draft-hold-hours", "watch") ?? DEFAULT_DRAFT_HOLD_HOURS,
   };
 }
 

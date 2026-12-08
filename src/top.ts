@@ -115,6 +115,8 @@ export interface PrView extends ReviewerView {
   updatedAt?: string;
   state?: string;
   headRefOid?: string;
+  /** When the head commit was committed (ISO): how long a draft has gone untouched. */
+  headCommittedAt?: string;
   mergeable?: string;
   mergeStateStatus?: string;
   /** The labels' names, for button `status` commands that read the view (`prViewFile`). */

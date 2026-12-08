@@ -25,7 +25,7 @@ reviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typenam
 latestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}
 comments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body createdAt url}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}
-commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}`;
+commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}`;
 
 /** The aliased query for `numbers` (`p<n>: pullRequest(number:<n>)`), with the call's cost in `rateLimit`. */
 export function buildBatchQuery(numbers: number[]): string {
@@ -114,9 +114,12 @@ const cutShort = (connection: JsonValue | undefined, flag: "hasNextPage" | "hasP
   return info?.[flag] === true;
 };
 
+/** The head commit of a reply node (the query asks for the last one). */
+const headCommit = (node: JsonObject): JsonObject | undefined => objectField(nodes(node.commits)[0] ?? {}, "commit");
+
 /** The first commit's check contexts of a reply node. */
 const rollup = (node: JsonObject): JsonValue | undefined => {
-  const commit = objectField(nodes(node.commits)[0] ?? {}, "commit");
+  const commit = headCommit(node);
   const status = commit ? objectField(commit, "statusCheckRollup") : undefined;
 
   return status?.contexts;
@@ -151,6 +154,7 @@ export function mapPr(node: JsonObject): PrView {
     updatedAt: stringField(node, "updatedAt"),
     state: stringField(node, "state"),
     headRefOid: stringField(node, "headRefOid"),
+    headCommittedAt: stringField(headCommit(node) ?? {}, "committedDate"),
     mergeable: stringField(node, "mergeable"),
     mergeStateStatus: stringField(node, "mergeStateStatus"),
     statusCheckRollup: contexts,
