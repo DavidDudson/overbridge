@@ -20,7 +20,7 @@ import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
-import { passedOn, readPasses, recordPass, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
+import { passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
 import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
@@ -961,7 +961,7 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
 
     const tree = worktreeTree(worktree);
 
-    return refReuse && tree !== undefined ? refStamp(tree, command, true, (ref) => resolveRef(worktree, ref)) : tree;
+    return refReuse && tree !== undefined ? refStamp(tree, command, (ref) => resolveRef(inv.cwd, ref)) : tree;
   };
 
   const stamp = force || (readsRef && !refReuse) ? undefined : currentStamp();
@@ -1050,8 +1050,6 @@ export async function checkGraphBuild(repoArg: string | undefined, args: GraphBu
     { step: (cmd, stdout) => check(repoArg, cmd, wsOpt, timeoutSeconds, force || stdout !== undefined, stdout), read: readGraphFile, remove: removeGraphFile, log },
   );
 }
-
-const READS_A_REF = /\borigin\/|--(?:changed|base|since|related)\b|=origin\b/;
 
 /** Every claimed repo of `ws` for its class; `repo`'s config is already loaded, and a repo whose config fails to load is left out. */
 function claimContexts(ws: string, repo: string, config: ProjectConfig): ClaimContext[] {
