@@ -743,6 +743,14 @@ describe("root watch", () => {
     expect([watch.enabled, watch.idleMinutes, watch.bots.map((b) => b.test("rabbit-bot"))]).toEqual([false, 30, [true]]);
   });
 
+  test("holds drafts after 24 hours and skips main-only CI by default; both can be turned off", () => {
+    expect(rootLayersFrom(undefined, "config.yml").watch).toMatchObject({ draftHoldHours: 24, skipMainRed: true });
+    expect(watchOf("watch: { draft-hold-hours: 0, skip-main-red: false }\n")).toMatchObject({ draftHoldHours: 0, skipMainRed: false });
+    expect(watchOf("watch: { draft-hold-hours: 48 }\n").draftHoldHours).toBe(48);
+    expect(() => watchOf("watch: { draft-hold-hours: -1 }\n")).toThrow("watch.draft-hold-hours");
+    expect(() => watchOf("watch: { draft-hold-hours: 1.5 }\n")).toThrow("watch.draft-hold-hours");
+  });
+
   test("refuses unknown keys, a bad pattern and a non-positive idle time", () => {
     expect(() => watchOf("watch: { nap: 1 }\n")).toThrow("watch");
     expect(() => watchOf("watch: { bots: ['('] }\n")).toThrow("watch.bots[0]");

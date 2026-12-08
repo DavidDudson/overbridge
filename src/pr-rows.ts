@@ -21,6 +21,8 @@ export interface PrRow {
   mergeable?: string;
   /** The PR's head commit. */
   head?: string;
+  /** When the head was last pushed (ISO): the watch holds a draft untouched past `watch.draft-hold-hours`. */
+  headPushedAt?: string;
   /** GitHub's `mergeStateStatus` (`BEHIND`, `BLOCKED`, `CLEAN`, ...). */
   mergeState?: string;
   /** Unresolved review threads opened by people. */
@@ -46,6 +48,8 @@ export interface PrRow {
   ci?: CiState;
   /** Names of the failed checks on the head commit, sorted (at most `MAX_FAILING`). */
   failing?: string[];
+  /** The head's check list was cut at the query's page, so `failing` may miss some. */
+  checksCut?: boolean;
   /** GitHub's `reviewDecision`. */
   decision?: string;
   /** Copilot and CodeRabbit, from `reviewerStatuses`. */

@@ -108,7 +108,9 @@
         "nudge": { "description": "Send an idle workspace a message listing what its PR needs (merge conflict, failing checks, unresolved bot threads, behind the base), with a hash of the need-set so the same needs are not sent twice within the cooldown. Default: true.", "type": "boolean" },
         "nudge-cooldown-minutes": { "description": "Minutes before the same need-set is sent to a workspace again. Default: 30.", "type": "integer", "minimum": 1 },
         "nudge-max": { "description": "Times one need-set is sent before the PR is flagged in @prs instead of nudged again. Default: 3.", "type": "integer", "minimum": 1 },
-        "nudge-thaw": { "description": "Thaw an iceboxed workspace whose PR has needs, so a later tick can nudge it. Off, an iceboxed workspace is never touched. Default: false.", "type": "boolean" }
+        "nudge-thaw": { "description": "Thaw an iceboxed workspace whose PR has needs, so a later tick can nudge it. Off, an iceboxed workspace is never touched. Default: false.", "type": "boolean" },
+        "draft-hold-hours": { "description": "A draft PR last pushed at least this many hours ago (its head commit time, or the first check run on it when later) gets no conflict or CI trigger and no conflict, CI or behind-base nudge, so the watch starts no CI on a draft nobody is moving. Bot feedback still fires, a push or marking it ready lifts the hold, and a wake from @prs (W) ignores it. 0 never holds. Default: 24.", "type": "integer", "minimum": 0 },
+        "skip-main-red": { "description": "A CI failure whose failing checks are all red on the default branch fires no watch trigger, since no push to the PR fixes it; the nudge still sends one workspace per repo to fix the default branch. A check list cut short at the query's page always fires. Default: true.", "type": "boolean" }
       }
     },
     "review-env": {

@@ -1,5 +1,6 @@
 import type { AgentState } from "./agent-state";
 import { type DigestWants } from "./watch-digest";
+import { DraftHold, failsOnlyWithMain } from "./ci-hold";
 import type { PrRow } from "./pr-rows";
 import { WATCH_MARKER } from "./watch-turn";
 import type { State, WatchEntry, WatchFired, WorkspaceState } from "./state";
@@ -81,7 +82,16 @@ export interface Trigger {
 }
 
 /** The row fields a trigger reads. */
-export type WatchRow = Pick<PrRow, "url" | "mergeable" | "ci" | "head" | "updatedAt" | "activity" | "botThreads">;
+export type WatchRow = Pick<PrRow, "url" | "mergeable" | "ci" | "head" | "updatedAt" | "activity" | "botThreads" | "failing" | "checksCut">;
+
+/** What holds a PR's conflict and CI triggers back on one tick (`draftHoldOf`, `failsOnlyWithMain`). */
+export interface TriggerGate {
+  draft: DraftHold;
+  /** Checks red on the default branch. */
+  mainFailing: readonly string[];
+}
+
+export const OPEN_GATE: TriggerGate = { draft: DraftHold.Open, mainFailing: [] };
 
 /** The newest review or comment by a login that matches `bots` after `since` (ISO), with its login. */
 export function newBotActivity(row: Pick<PrRow, "activity">, bots: readonly RegExp[], since: string): { login: string; at: string } | undefined {
@@ -94,10 +104,11 @@ export function newBotActivity(row: Pick<PrRow, "activity">, bots: readonly RegE
 /**
  * The triggers `row` fires for `entry`: each once per bot activity, per head commit, or per count of open bot threads.
  * Feedback and conflicts read the PR as it is now (open bot threads, `mergeable`), so what was there before the watch
- * began fires too; only bot activity needs a time to compare with.
+ * began fires too; only bot activity needs a time to compare with. `gate` holds conflicts and CI back (`TriggerGate`).
  */
-export function triggersFor(entry: Pick<WatchEntry, "noticedAt" | "fired">, row: WatchRow, bots: readonly RegExp[]): Trigger[] {
+export function triggersFor(entry: Pick<WatchEntry, "noticedAt" | "fired">, row: WatchRow, bots: readonly RegExp[], gate: TriggerGate = OPEN_GATE): Trigger[] {
   const head = row.head ?? "";
+  const unheld = gate.draft === DraftHold.Open;
   const activity = newBotActivity(row, bots, entry.noticedAt);
   const threads = row.botThreads ?? 0;
   const newThreads = threads > 0 && entry.fired?.threads !== String(threads);
@@ -106,8 +117,8 @@ export function triggersFor(entry: Pick<WatchEntry, "noticedAt" | "fired">, row:
 
   if (threads > 0) feedbackTrigger.threads = threads;
   const feedback: Trigger[] = activity || newThreads ? [feedbackTrigger] : [];
-  const conflict: Trigger[] = row.mergeable === "CONFLICTING" && entry.fired?.conflict !== head ? [{ kind: TriggerKind.Conflict, key: head, why: "merge conflict" }] : [];
-  const ci: Trigger[] = row.ci === "failure" && entry.fired?.ci !== head ? [{ kind: TriggerKind.Ci, key: head, why: "CI failed" }] : [];
+  const conflict: Trigger[] = unheld && row.mergeable === "CONFLICTING" && entry.fired?.conflict !== head ? [{ kind: TriggerKind.Conflict, key: head, why: "merge conflict" }] : [];
+  const ci: Trigger[] = unheld && row.ci === "failure" && !failsOnlyWithMain(row, gate.mainFailing) && entry.fired?.ci !== head ? [{ kind: TriggerKind.Ci, key: head, why: "CI failed" }] : [];
 
   return [...feedback, ...conflict, ...ci];
 }

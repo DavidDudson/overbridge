@@ -25,7 +25,7 @@ reviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typenam
 latestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}
 comments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body createdAt url}}
 reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}
-commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}`;
+commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}`;
 
 /** The aliased query for `numbers` (`p<n>: pullRequest(number:<n>)`), with the call's cost in `rateLimit`. */
 export function buildBatchQuery(numbers: number[]): string {
@@ -114,9 +114,23 @@ const cutShort = (connection: JsonValue | undefined, flag: "hasNextPage" | "hasP
   return info?.[flag] === true;
 };
 
+/** The head commit of a reply node (the query asks for the last one). */
+const headCommit = (node: JsonObject): JsonObject | undefined => objectField(nodes(node.commits)[0] ?? {}, "commit");
+
+/** When the head was last pushed, as near as the reply shows: its commit time, or the first check run on it when that is later. */
+function headPushedAt(node: JsonObject, contexts: readonly { startedAt?: string }[]): string | undefined {
+  const committed = stringField(headCommit(node) ?? {}, "committedDate");
+  const firstCheck = contexts.flatMap((c) => (c.startedAt ? [c.startedAt] : [])).toSorted()[0];
+
+  return [committed, firstCheck].flatMap((t) => (t ? [t] : [])).toSorted().at(-1);
+}
+
+/** Whether the head's check list stopped at the query's page. */
+export const checksCut = (node: JsonObject): boolean => cutShort(rollup(node), "hasNextPage");
+
 /** The first commit's check contexts of a reply node. */
 const rollup = (node: JsonObject): JsonValue | undefined => {
-  const commit = objectField(nodes(node.commits)[0] ?? {}, "commit");
+  const commit = headCommit(node);
   const status = commit ? objectField(commit, "statusCheckRollup") : undefined;
 
   return status?.contexts;
@@ -151,6 +165,7 @@ export function mapPr(node: JsonObject): PrView {
     updatedAt: stringField(node, "updatedAt"),
     state: stringField(node, "state"),
     headRefOid: stringField(node, "headRefOid"),
+    headPushedAt: headPushedAt(node, contexts),
     mergeable: stringField(node, "mergeable"),
     mergeStateStatus: stringField(node, "mergeStateStatus"),
     statusCheckRollup: contexts,
@@ -182,7 +197,7 @@ const author = (node: JsonObject): Pick<PrView, "author"> => {
  */
 const truncated = (node: JsonObject): boolean =>
   cutShort(node.reviewThreads, "hasNextPage") ||
-  cutShort(rollup(node), "hasNextPage") ||
+  checksCut(node) ||
   cutShort(node.comments, "hasPreviousPage") ||
   cutShort(node.latestReviews, "hasNextPage") ||
   cutShort(node.reviewRequests, "hasNextPage") ||

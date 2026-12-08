@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentState } from "../src/agent-state";
+import { DraftHold, draftHoldOf } from "../src/ci-hold";
 import { duplicatesOf, decideNudge, failingChecks, needHash, needsOf, nudgeMessage, recordSent, routeMainFix, withoutMainOnly, type NudgeRecord } from "../src/nudge";
 import { emptyNudgeReport, nudgeKey, nudgeTick, type NudgeDeps } from "../src/nudge-run";
 import { mainRedQuery, parseMainRed, readMainRed } from "../src/main-red";
@@ -74,6 +75,32 @@ describe("needs", () => {
     const other = needHash([{ pr: 1, needs: needsOf(row(1, { ci: "failure", failing: ["a"] })) }]);
     expect(a).toBe(same);
     expect(a).not.toBe(other);
+  });
+});
+
+describe("draft hold", () => {
+  const HOUR = 60 * MIN;
+  const at = (hoursAgo: number) => new Date(T0 - hoursAgo * HOUR).toISOString();
+
+  test("holds a draft whose head commit is at least the hold old, and nothing else", () => {
+    expect(draftHoldOf(row(1, { draft: true, headPushedAt: at(24) }), T0, 24)).toBe(DraftHold.Held);
+    expect(draftHoldOf(row(1, { draft: true, headPushedAt: at(23) }), T0, 24)).toBe(DraftHold.Open);
+    expect(draftHoldOf(row(1, { draft: false, headPushedAt: at(48) }), T0, 24)).toBe(DraftHold.Open);
+    expect(draftHoldOf(row(1, { draft: true }), T0, 24)).toBe(DraftHold.Open);
+    expect(draftHoldOf(row(1, { draft: true, headPushedAt: at(48) }), T0, 0)).toBe(DraftHold.Open);
+  });
+
+  test("a held draft needs no conflict, CI or behind fix, but keeps bot threads and a reviewer's block", () => {
+    const r = row(1, { draft: true, mergeable: "CONFLICTING", ci: "failure", failing: ["lint"], botThreads: 1 });
+    expect(needsOf(r, undefined, DraftHold.Held).map((n) => n.kind)).toEqual(["threads"]);
+    expect(needsOf(row(1, { mergeState: "BEHIND" }), undefined, DraftHold.Held)).toEqual([]);
+    expect(needsOf(row(1, { decision: "CHANGES_REQUESTED" }), undefined, DraftHold.Held).map((n) => n.kind)).toEqual(["blocked"]);
+  });
+
+  test("nudgeTick leaves a held draft's conflict alone", () => {
+    const stale = row(7, { draft: true, mergeable: "CONFLICTING", mergeState: "DIRTY", headPushedAt: at(30) });
+    expect(world({ workspaces: { w1: ws("b7", 7) }, rows: [stale] }).tick().nudged).toHaveLength(0);
+    expect(world({ workspaces: { w1: ws("b7", 7) }, rows: [{ ...stale, headPushedAt: at(1) }] }).tick().nudged).toHaveLength(1);
   });
 });
 

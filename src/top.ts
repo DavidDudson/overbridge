@@ -115,6 +115,8 @@ export interface PrView extends ReviewerView {
   updatedAt?: string;
   state?: string;
   headRefOid?: string;
+  /** When the head was last pushed (ISO), as near as the batched read shows. */
+  headPushedAt?: string;
   mergeable?: string;
   mergeStateStatus?: string;
   /** The labels' names, for button `status` commands that read the view (`prViewFile`). */

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { DraftHold, failsOnlyWithMain } from "./ci-hold";
 import type { PrRow } from "./pr-rows";
 
 /**
@@ -47,7 +48,7 @@ export interface Need {
 }
 
 /** The row fields a need reads. */
-export type NeedRow = Pick<PrRow, "mergeable" | "mergeState" | "ci" | "botThreads" | "humanThreads" | "decision" | "failing" | "draft">;
+export type NeedRow = Pick<PrRow, "mergeable" | "mergeState" | "ci" | "botThreads" | "humanThreads" | "decision" | "failing" | "checksCut" | "draft">;
 
 /** What is red on a repo's default branch: its name and the failing checks of its latest run. */
 export interface MainBreak {
@@ -55,14 +56,17 @@ export interface MainBreak {
   failing: readonly string[];
 }
 
-/** The needs of one PR, none when it has none. `main` marks failing checks that are also red on the default branch. */
-export function needsOf(row: NeedRow, main?: MainBreak): Need[] {
+/** The needs of one PR, none when it has none. `main` marks checks also red on the default branch; a held `draft` has no conflict, CI or behind need. */
+export function needsOf(row: NeedRow, main?: MainBreak, draft: DraftHold = DraftHold.Open): Need[] {
   const needs: Need[] = [];
   const conflicting = row.mergeable === "CONFLICTING" || row.mergeState === "DIRTY";
+  const held = draft === DraftHold.Held;
 
-  if (conflicting) needs.push({ kind: NeedKind.Conflict, key: "conflict", text: "merge conflict with the base branch: run /merge-main" });
+  if (conflicting && !held) {
+    needs.push({ kind: NeedKind.Conflict, key: "conflict", text: "merge conflict with the base branch: run /merge-main" });
+  }
 
-  if (row.ci === "failure") {
+  if (row.ci === "failure" && !held) {
     const failing = row.failing ?? [];
     const red = new Set(main?.failing ?? []);
     const shared = failing.filter((f) => red.has(f));
@@ -83,7 +87,9 @@ export function needsOf(row: NeedRow, main?: MainBreak): Need[] {
     needs.push({ kind: NeedKind.Threads, key: `threads:${threads}`, text: `${threads} unresolved bot review thread${threads === 1 ? "" : "s"}: run /resolve-feedback` });
   }
 
-  if (row.mergeState === "BEHIND") needs.push({ kind: NeedKind.Behind, key: "behind", text: "behind the base branch: run /merge-main" });
+  if (row.mergeState === "BEHIND" && !held) {
+    needs.push({ kind: NeedKind.Behind, key: "behind", text: "behind the base branch: run /merge-main" });
+  }
 
   const blocked = [
     row.decision === "CHANGES_REQUESTED" ? "a reviewer requested changes" : undefined,
@@ -96,11 +102,10 @@ export function needsOf(row: NeedRow, main?: MainBreak): Need[] {
 }
 
 /** Drop the ci need whose failing checks are all red on the default branch: nothing in the PR can fix them, so it is not a need to act on. */
-export function withoutMainOnly(needs: readonly Need[], row: Pick<NeedRow, "failing">, main: MainBreak | undefined): Need[] {
-  const failing = row.failing ?? [];
-  const red = new Set(main?.failing ?? []);
-
-  if (!failing.length || !failing.every((f) => red.has(f))) return [...needs];
+export function withoutMainOnly(needs: readonly Need[], row: Pick<NeedRow, "failing" | "checksCut">, main: MainBreak | undefined): Need[] {
+  if (!failsOnlyWithMain(row, main?.failing ?? [])) {
+    return [...needs];
+  }
 
   return needs.filter((n) => n.kind !== NeedKind.Ci);
 }

@@ -60,9 +60,16 @@ const node = {
 const reply = (prs: Record<number, JsonValue>, cost = 1) => JSON.stringify({ data: { rateLimit: { cost }, repository: Object.fromEntries(Object.entries(prs).map(([n, v]) => [`p${n}`, v])) } });
 
 describe("PR batch mapping", () => {
+  test("dates the head push from the first check run on it when that is later than the commit", () => {
+    const pushed = (committedDate: string, startedAt: string[]) => mapPr({ ...node, commits: { nodes: [{ commit: { committedDate, statusCheckRollup: { contexts: { nodes: startedAt.map((s) => ({ __typename: "CheckRun", name: "ci", status: "COMPLETED", conclusion: "SUCCESS", startedAt: s })) } } } }] } }).headPushedAt;
+    expect(pushed("2026-06-01T10:00:00Z", ["2026-06-04T09:00:00Z", "2026-06-04T08:00:00Z"])).toBe("2026-06-04T08:00:00Z");
+    expect(pushed("2026-06-01T10:00:00Z", ["2026-05-30T08:00:00Z"])).toBe("2026-06-01T10:00:00Z");
+  });
+
   test("reads the review decision, empty when none is required, and the human threads", () => {
     expect(mapPr({ ...node, reviewDecision: "CHANGES_REQUESTED" })).toMatchObject({ reviewDecision: "CHANGES_REQUESTED", humanUnresolved: 1 });
     expect(mapPr({ ...node, reviewDecision: null }).reviewDecision).toBe("");
+    expect(mapPr({ ...node, commits: { nodes: [{ commit: { committedDate: "2026-06-01T10:00:00Z", statusCheckRollup: null } }] } }).headPushedAt).toBe("2026-06-01T10:00:00Z");
     expect(buildBatchQuery([1])).toContain("reviewDecision");
   });
   test("query aliases every PR and names the cost", () => {
