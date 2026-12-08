@@ -275,6 +275,10 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 }
         },
+        "read-root-config": {
+          "description": "Whether a workspace agent may read the root config.yml with its Read, Grep and Glob tools (never through Bash, never in a review environment), so it can write a `guard propose` diff against it. Keep secrets out of config.yml while this is on. Default: true.",
+          "type": "boolean"
+        },
         "require-check": {
           "description": "Programs a workspace agent may run only through `overbridge check`, so they queue with every workspace's checks: run directly, or through npx, bunx, pnpm exec or yarn, the call is blocked. An empty list turns the rule off. Default: tsc, vue-tsc, eslint, oxlint, vitest, jest, nx, playwright, ng, ngc, ng-packagr, karma, cypress, webpack, vite, esbuild, rollup, rspack, turbo, storybook, bun test. Builds older than the one that added it reject this key: remove it before downgrading.",
           "type": "array",

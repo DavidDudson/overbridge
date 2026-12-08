@@ -6,10 +6,11 @@
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { GuardCtx, HookInput } from "./guard";
+import { ORCHESTRATOR_PROPOSE_HINT, rootConfigOf } from "./propose-hint";
 import { nativeVerdictFor } from "./native-guard";
 import { stringField } from "./json";
 import { MCP_PREFIX, TOOLS, allowedFor } from "./native-tools";
-import { isInside, orchestrationPlansDir, realPath } from "./paths";
+import { isInside, orchestrationPlansDir, realPath, root } from "./paths";
 
 export const START_HINT =
   'All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt "<the request>"`), or ' +
@@ -17,10 +18,12 @@ export const START_HINT =
 
 const blocked = (what: string) => `the orchestrator only coordinates, so ${what} is not allowed here. ${START_HINT}`;
 
-export const PROPOSE_HINT =
-  "To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: " +
-  'propose it with the `guard_propose` tool (`mcp__overbridge__guard_propose {"why":..,"diff":"<unified diff of config.yml>"}`), ' +
-  "and the user applies it with `overbridge guard apply <id>`.";
+/** Whether `path`, read from `cwd`, is the root config.yml. */
+const isRootConfig = (cwd: string, path: string): boolean => {
+  const expanded = path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path;
+
+  return realPath(resolve(cwd, expanded)) === rootConfigOf(root());
+};
 
 /**
  * Tools that cannot change anything, whose own tool calls come back through this hook (Agent, Skill, REPL), or
@@ -173,7 +176,7 @@ const OVERBRIDGE_ALLOWED = new Map<string, readonly string[]>(
     ext: [],
     worklist: ["show"],
     prs: ["triage"],
-    guard: ["propose", "ls", "show"],
+    guard: ["propose", "draft", "ls", "show"],
   }),
 );
 
@@ -490,8 +493,8 @@ export function checkOrchestrator(input: HookInput, native?: NonNullable<GuardCt
 
     const refused = split.segments.map(segmentReason).find((r) => r !== undefined);
 
-    if (refused && command.includes("config.yml")) {
-      return `${refused} ${PROPOSE_HINT}`;
+    if (refused && "segments" in split && split.segments.flat().some((w) => w.endsWith("config.yml") && isRootConfig(input.cwd ?? "/", w))) {
+      return `${refused} ${ORCHESTRATOR_PROPOSE_HINT}`;
     }
 
     if (refused || !native) return refused;
@@ -506,8 +509,10 @@ export function checkOrchestrator(input: HookInput, native?: NonNullable<GuardCt
     return undefined;
   }
 
-  if (FILE_WRITE_TOOLS.has(tool)) {
-    return `${blocked(`the ${tool} tool`)} ${PROPOSE_HINT}`;
+  const target = input.tool_input ? stringField(input.tool_input, "file_path") : undefined;
+
+  if (FILE_WRITE_TOOLS.has(tool) && target !== undefined && isRootConfig(input.cwd ?? "/", target)) {
+    return `${blocked(`the ${tool} tool`)} ${ORCHESTRATOR_PROPOSE_HINT}`;
   }
 
   if (ALLOWED_TOOLS.has(tool) || MCP_READ.test(tool) || ownTool(tool)) {

@@ -31,8 +31,9 @@ overbridge guard propose --why "<which setting, what it changes, why it is safe>
 
 - The tool is `guard_propose` (`why`, `diff`); `--patch <file>` takes the diff from a file instead.
 - Read the root `config.yml` first with the Read tool (Bash may not name it), so the diff's context lines match.
-- The diff uses `--- a/config.yml` and `+++ b/config.yml`. It is checked against the current file and parsed as a root config;
-  a diff that fails still saves the reason, and the error says why.
+- The diff uses `--- a/config.yml` and `+++ b/config.yml`. It is checked against the current file and parsed as a root config.
+- A diff that fails still saves the reason, and the error says why. Re-read `config.yml` and attach a fixed diff to that proposal with
+  `overbridge guard draft <id> --diff "<diff>"` (tool `guard_draft`). Do not propose again.
 - The reason is shown to the user as yours. `overbridge guard ls` and `guard show <id>` read proposals back.
-- You cannot apply or reject a proposal: `overbridge guard apply|reject` are the user's, and show them the diff first.
+- You may draft only your own workspace's proposals. You cannot apply or reject one: `overbridge guard apply|reject` are the user's, and show them the diff first.
 - Proposals change `config.yml` only. A command you need run is a request (above), which the user decides in the `@requests` tab.

@@ -17,6 +17,7 @@ import { commandInvocations } from "./check-scope";
 import { suggestCheck } from "./check-suggest";
 import { runnerRefusal } from "./runner-ban";
 import { checkOrchestrator } from "./guard-orchestrator";
+import { PROPOSE_CALL, rootConfigOf, WORKSPACE_PROPOSE_HINT } from "./propose-hint";
 import { isJsonString, type JsonObject, stringField } from "./json";
 import { currentWorkspace, envVar, isInside, metaDir, ORCHESTRATION_ENV, realPath, root } from "./paths";
 import { type GuardConfig, loadRootLayers, type NativeToolsConfig } from "./project-config";
@@ -32,9 +33,6 @@ export type HookInput = { cwd?: string; agent_cwd?: string; tool_name?: string; 
 /** `extra` is the root config's `guard` block: more paths to read and more commands to block. */
 export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; /** The repos the workspace holds, for the check command the guard suggests. */ repos?: readonly string[]; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean; /** The per-item `gh` read nudge: given the command with its data dropped and as typed, a reason to refuse it with the bulk command, or undefined. Unset: no nudge. */ ghNudge?: (view: string, raw: string) => string | undefined; /** `overbridge` through Bash: refused (ban) or advised (nudge) in favour of the native tools. Unset: left alone. */ native?: { policy: NativePolicy; advise: (text: string) => void } };
 
-/** What a workspace agent does instead of editing the root config.yml. */
-export const WORKSPACE_PROPOSE_HINT =
-  'The root config.yml is the user\'s: propose the change with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it. A blocked command goes through `overbridge request` instead.';
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 const READ_TOOLS = new Set(["Read", "Glob", "Grep", "LS"]);
@@ -106,7 +104,7 @@ const BASH_RULES: [RegExp, string][] = [
   [new RegExp(GIT + String.raw`worktree\b(?!\s+list\b)`), "worktrees are managed by overbridge; `git worktree list` and `overbridge worktree ls` read them, `overbridge scratch-tree <repo> <rev>` makes a throwaway one, anything else is the user's"],
   [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+watch\s+(?:wake|toggle)\b`), "waking or pausing a watched PR is the user's, from the @prs tab"],
   [new RegExp(String.raw`\b(?:overbridge|ws)\s+review\s+(?:post|approve|toggle|dismiss)\b`), "posting, approving and dismissing a review are the user's: hold the feedback with `overbridge review hold` and stop"],
-  [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+guard\s+(?:apply|reject)\b`), "applying or rejecting a rule change is the user's: propose it with `overbridge guard propose --why <reason> --diff <unified diff of config.yml>` and the user decides"],
+  [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+guard\s+(?:apply|reject)\b`), "applying or rejecting a rule change is the user's: propose it with " + PROPOSE_CALL + " and the user decides"],
   [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+admin\b`), "an admin workspace is started by the user, not by an agent"],
   [new RegExp(String.raw`\b(?:overbridge|ws)\s+request\s+(?:approve|deny|revoke|ls|show|grants)\b`), "approving, denying and listing requests are the user's: ask with `overbridge request --why <reason> -- <argv...>` and wait"],
   [new RegExp(CMD + String.raw`(?:overbridge|ws)\s+(?:new|rm|up|claude|send|init|layout|spinup|checks|config\s+set|mods\s+(?:install|update|rm))\b`),"workspace admin commands are for the user, not a workspace Claude"],
@@ -138,8 +136,9 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
 
   const readable = (ctx.extra?.readPaths ?? []).map(expand);
 
-  // the root config.yml is readable with the read tools only, so an agent can write a proposal's diff against it; Bash still may not name it
-  const rootConfig = join(rootPath, "config.yml");
+  // the read tools may open the root config.yml, so an agent can write a proposal's diff against it; Bash never may, and a review environment never does
+  const rootConfig = rootConfigOf(ctx.root);
+  const readsRootConfig = ctx.extra?.readRootConfig !== false && ctx.review !== true;
 
   // Under the root but outside this workspace. `read-paths` only ever relaxes reads, never writes.
   const foreign = (abs: string) =>
@@ -174,7 +173,7 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
         if (isInside(abs, join(wsPath, ".claude"))) return "workspace .claude config is managed by overbridge";
 
         if (isInside(abs, join(wsPath, ".agents"))) return "workspace .agents config is managed by overbridge";
-      } else if (foreign(abs) && abs !== rootConfig) {
+      } else if (foreign(abs) && !(readsRootConfig && abs === rootConfig)) {
         return `${abs} is outside workspace ${ctx.ws}; only ${wsPath} is accessible`;
       }
     }
@@ -275,7 +274,7 @@ function shellReason(cmd: string, { ctx, wsPath, expandIn, foreign, cwd }: Shell
         const abs = expandIn(dir, m[1]!);
 
         if (foreign(abs)) {
-          return `${abs} is outside workspace ${ctx.ws}; only ${wsPath} is accessible${abs === join(realPath(ctx.root), "config.yml") ? `. Read the root config.yml with the Read tool. ${WORKSPACE_PROPOSE_HINT}` : ""}`;
+          return `${abs} is outside workspace ${ctx.ws}; only ${wsPath} is accessible${abs === rootConfigOf(ctx.root) ? `. Read the root config.yml with the Read tool. ${WORKSPACE_PROPOSE_HINT}` : ""}`;
         }
       }
     }

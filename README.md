@@ -1129,6 +1129,9 @@ guard:
 - **`read-paths`**: paths, absolute or starting with `~/`, that a workspace's Claude may read even though they are
   under the root. Write tools still can't touch them. A Bash command may name them, because the guard can't tell a
   read from a write in a shell command.
+- **`read-root-config`** (default `true`): a workspace's Claude may read the root `config.yml` with its Read, Grep and Glob
+  tools, so it can write a `guard propose` diff against it. Bash still can't name it, and a review environment never reads it.
+  Set it to `false` to close that read; keep secrets out of `config.yml` while it is on.
 - **`deny`**: a regular expression matched against each Bash command, and the reason Claude is shown when it
   matches.
 
@@ -1217,13 +1220,15 @@ instead of working around it:
 
 ```
 overbridge guard propose --why <reason> [--diff <text> | --patch <file>]   # any workspace or the orchestrator; the reason is shown to you as the agent's words
-overbridge guard draft <id> (--diff <text> | --patch <file>)               # attach a unified diff of config.yml (an admin workspace drafts these)
+overbridge guard draft <id> (--diff <text> | --patch <file>)               # attach a unified diff of config.yml (an admin workspace, or the proposal's own workspace)
 overbridge guard ls | show <id>
 overbridge guard apply <id> | reject <id>                   # user only: from a terminal outside Claude, in no admin workspace
 ```
 
 Agents call these through the `guard_propose`, `guard_ls` and `guard_show` tools, and the orchestrator may propose too, so a
-config change the user asks it for needs no workspace. The guard's refusal of an edit to the root `config.yml` points at `guard_propose`.
+config change the user asks it for needs no workspace. The guard's refusal of an edit to the root `config.yml` points at `guard_propose`. To write the diff, a workspace agent may read the root
+`config.yml` with its Read, Grep and Glob tools (never through Bash, never in a review environment); `guard.read-root-config: false` turns
+that off, so keep secrets out of `config.yml`.
 A patch may change `config.yml` only (no rename, mode, new, deleted or binary change, at most 64 KiB). It is applied to a scratch copy,
 parsed as a root config, and shown as the diff it makes. `apply` prints the reason (escaped, labelled as the agent's) and that diff, asks
 `y/N`, refuses when the file changed while you read, and keeps the old file in `<meta>/proposals/<id>.before.yml`. Proposals live in

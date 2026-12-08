@@ -1653,7 +1653,7 @@ function parseReviewEnv(p: Problems, raw: Json | undefined): ReviewEnvConfig {
   };
 }
 
-const GUARD_KEYS = ["read-paths", "deny", "require-check", "require-check-scripts"];
+const GUARD_KEYS = ["read-paths", "read-root-config", "deny", "require-check", "require-check-scripts"];
 
 /** Programs an agent must run through `overbridge check`, so they queue with every other workspace's: build, lint, type and test tools. */
 export const DEFAULT_REQUIRE_CHECK: readonly string[] = ["tsc", "vue-tsc", "eslint", "oxlint", "vitest", "jest", "nx", "playwright", "ng", "ngc", "ng-packagr", "karma", "cypress", "webpack", "vite", "esbuild", "rollup", "rspack", "turbo", "storybook", "bun test"];
@@ -1668,6 +1668,8 @@ export const DEFAULT_REQUIRE_CHECK_SCRIPTS: readonly string[] = ["build", "test"
 export interface GuardConfig {
   /** Paths, absolute or `~/`-relative, that a workspace may read even though they are under the root. */
   readPaths: string[];
+  /** Whether a workspace agent may Read the root config.yml (never in a review environment), to write a proposal's diff against it. */
+  readRootConfig?: boolean;
   /** Extra Bash commands to block, with the reason shown to Claude. */
   deny: { pattern: RegExp; reason: string }[];
   /** Programs a Bash call may run only inside `overbridge check`; empty or unset turns the rule off. */
@@ -1944,7 +1946,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -2034,6 +2036,13 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
     else {
       p.unknownKeys(raw.guard, GUARD_KEYS, "guard");
       layers.guard.readPaths = p.stringList(raw.guard, "read-paths", "guard") ?? [];
+      const readRoot = raw.guard["read-root-config"];
+
+      if (readRoot !== undefined && !isBoolean(readRoot)) {
+        p.add("guard.read-root-config", "expected true or false");
+      }
+
+      layers.guard.readRootConfig = readRoot !== false;
       layers.guard.requireCheck = p.stringList(raw.guard, "require-check", "guard") ?? DEFAULT_REQUIRE_CHECK;
       layers.guard.requireCheckScripts = p.stringList(raw.guard, "require-check-scripts", "guard") ?? DEFAULT_REQUIRE_CHECK_SCRIPTS;
       const deny = raw.guard.deny;

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { adminName, ADMIN_ASK, adminPrompt, isAdmin } from "../src/admin";
 import { startAdmin } from "../src/admin-cmd";
-import { guardCommand, type GuardDeps, proposerOf, realPatchDeps } from "../src/proposal-cmd";
+import { adminOf, guardCommand, type GuardDeps, proposerOf, realPatchDeps } from "../src/proposal-cmd";
 import { createProposal, isGuardSubcommand, listProposals, OPEN_LIMIT, patchProblem, plainText, ProposalStatus, readProposal, writeProposal } from "../src/proposal";
 import { createReaper } from "../src/auto-remove";
 import { targets } from "../src/cleanup-gather";
@@ -151,8 +151,26 @@ describe("proposals", () => {
     const out = await guardCommand(["propose", "--why", "y", "--diff", "junk"], deps());
 
     expect(out.code).toBe(1);
-    expect(out.text).toContain("--diff");
+    expect(out.text).toContain("guard draft");
     expect(listProposals(meta)).toHaveLength(1);
+  });
+
+  test("an agent drafts a fixed diff onto its own proposal, never another workspace's", async () => {
+    await guardCommand(["propose", "--why", "raise the cap", "--diff", "junk"], deps());
+    const id = idOf().slice(0, 8);
+
+    expect((await guardCommand(["draft", id, "--diff", PATCH], deps({ ws: "ws2", underAgent: true }))).code).toBe(77);
+    expect((await guardCommand(["draft", id, "--diff", PATCH], deps({ underAgent: true }))).code).toBe(0);
+    expect(readProposal(meta, idOf())!.patch).toBe(PATCH);
+  });
+
+  test("draft refuses a patch given twice and saves nothing", async () => {
+    await guardCommand(["propose", "--why", "raise the cap"], deps());
+    const out = await guardCommand(["draft", idOf().slice(0, 8), "--diff", PATCH, "--patch", patchFile(PATCH)], deps({ admin: true, underAgent: true }));
+
+    expect(out.code).toBe(1);
+    expect(out.text).toContain("not both");
+    expect(readProposal(meta, idOf())!.patch).toBeUndefined();
   });
 
   test("an admin workspace drafts from an inline diff", async () => {
@@ -351,16 +369,28 @@ describe("proposerOf", () => {
   const none = () => undefined;
 
   test("the bound workspace wins", () => {
-    expect(proposerOf("/r/ws1", { OVERBRIDGE_TAB: "@root" }, () => "ws1")).toBe("ws1");
+    expect(proposerOf("/r/ws1", "/r", { OVERBRIDGE_TAB: "@root" }, () => "ws1")).toBe("ws1");
   });
 
-  test("the orchestrator tab proposes under its own name", () => {
-    expect(proposerOf("/r", { OVERBRIDGE_TAB: "@root" }, none)).toBe("@root");
+  test("the orchestrator tab proposes under its own name, from the root folder", () => {
+    expect(proposerOf("/r", "/r", { OVERBRIDGE_TAB: "@root" }, none)).toBe("@root");
+  });
+
+  test("OVERBRIDGE_TAB set outside the root names no one, so a workspace agent cannot pose as the orchestrator", () => {
+    expect(proposerOf("/tmp", "/r", { OVERBRIDGE_TAB: "@root" }, none)).toBeUndefined();
   });
 
   test("a workspace name or an unknown tab does not make an orchestrator", () => {
-    expect(proposerOf("/r", { OVERBRIDGE_TAB: "@root", OVERBRIDGE_NAME: "ws9" }, none)).toBeUndefined();
-    expect(proposerOf("/r", { OVERBRIDGE_TAB: "@nope" }, none)).toBeUndefined();
-    expect(proposerOf("/r", {}, none)).toBeUndefined();
+    expect(proposerOf("/r", "/r", { OVERBRIDGE_TAB: "@root", OVERBRIDGE_NAME: "ws9" }, none)).toBeUndefined();
+    expect(proposerOf("/r", "/r", { OVERBRIDGE_TAB: "@nope" }, none)).toBeUndefined();
+    expect(proposerOf("/r", "/r", {}, none)).toBeUndefined();
+  });
+});
+
+describe("adminOf", () => {
+  test("an orchestration tab is never admin, even when the admin check doubts", () => {
+    expect(adminOf("@root", () => true)).toBe(false);
+    expect(adminOf("ws1", () => true)).toBe(true);
+    expect(adminOf(undefined, () => true)).toBe(false);
   });
 });
