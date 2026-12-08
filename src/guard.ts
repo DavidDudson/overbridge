@@ -362,7 +362,19 @@ export function guardCommand(args: readonly string[]): Promise<number> {
   return guardMain(agent, { record });
 }
 
-const sleepMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/** Tools that only read or search: the ones the guard lets through when it runs out of time. A write, an edit, a Bash command and any other tool are blocked. */
+const READ_ONLY_TOOLS: ReadonlySet<string> = new Set(["Read", "Glob", "Grep", "WebFetch", "WebSearch", "TodoWrite"]);
+
+/** Resolves when `promise` does, or after `ms`, and never leaves its timer behind. */
+async function within(promise: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    await Promise.race([promise, new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function guardMain(agent: AgentKind = AgentKind.Claude, opts: GuardOptions = {}): Promise<number> {
   const timer = startHookTimer("guard");
@@ -370,6 +382,9 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude, opts: Guard
   let ws = hookWorkspace();
   let tool: string | undefined;
   let code: number;
+  // the verdict, once made: a deadline that fires after it answers with it, never with a fail-open
+  let verdict: { message: string | undefined } | undefined;
+  let expired = false;
 
   const decide = async (): Promise<number> => {
     const raw = await timer.run("stdin", async () => JSON.parse(await (opts.readStdin ?? (() => Bun.stdin.text()))()));
@@ -379,6 +394,7 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude, opts: Guard
     const advice: string[] = [];
     const reason = guardReason(input, process.env, agent, (text) => advice.push(text), timer);
     const message = reason && `overbridge guard: ${reason}`;
+    verdict = { message };
     ws ||= currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd()) || undefined;
 
     // history keeps each denial for the Stats tab; an agent outside any workspace has no history to write to
@@ -387,7 +403,10 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude, opts: Guard
     // agy takes one decision per hook entry, so its PreToolUse runs only the guard, which records the call too
     if (agent === AgentKind.Agy) await recordHook(input, AgentKind.Agy, timer);
     // one process for PreToolUse: the decision is made, so the record is bounded and never costs the call more than its budget
-    else if (opts.record) await Promise.race([recordHook(input, AgentKind.Claude, timer), sleepMs(RECORD_BUDGET_MS)]);
+    else if (opts.record) await within(recordHook(input, AgentKind.Claude, timer), RECORD_BUDGET_MS);
+
+    // the deadline already answered for this call: a second answer would reach Claude too
+    if (expired) return 0;
 
     // the orchestrator's own removal of a workspace that is marked ready for cleanup with nothing unsaved needs no prompt
     const allowed = !reason && agent === AgentKind.Claude ? await safeRmAllow(input, process.env) : undefined;
@@ -411,11 +430,18 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude, opts: Guard
 
     const result = await Promise.race([decide(), deadline]);
 
-    if (result === undefined) {
-      // a tool that only reads or writes a file the guard has not judged goes ahead; a Bash command, which can do anything, does not
+    if (result !== undefined) code = result;
+    else if (verdict) {
+      // decided, then slow to record: the decision stands
+      expired = true;
+      outcome = verdict.message ? "block" : "ok";
+      code = answer(agent, verdict.message);
+    } else {
+      // undecided: a tool that only reads goes ahead; anything else, a Bash command above all, does not
+      expired = true;
       outcome = "timeout";
       code = timedOut(agent, tool);
-    } else code = result;
+    }
   } catch (e) {
     outcome = "error";
     code = answer(agent, `overbridge guard: internal error, blocking to be safe: ${e}`);
@@ -445,12 +471,12 @@ export async function safeRmAllow(input: HookInput, env: Record<string, string |
 }
 
 
-/** The answer when the guard ran out of time: Bash (or a call it could not read) is blocked, any other tool is let through with a note. */
+/** The answer when the guard ran out of time before deciding: a read-only tool is let through with a note, anything else (Bash, a write, an unread call) is blocked. */
 export function timedOut(agent: AgentKind, tool: string | undefined): number {
   const note = "overbridge guard: timed out before it could check this call";
 
-  if (agent === AgentKind.Claude && tool !== undefined && tool !== "Bash") {
-    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: `${note}; it ran unchecked because ${tool} is not a shell command.` } }));
+  if (agent === AgentKind.Claude && tool !== undefined && READ_ONLY_TOOLS.has(tool)) {
+    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: `${note}; it ran unchecked because ${tool} only reads.` } }));
 
     return 0;
   }

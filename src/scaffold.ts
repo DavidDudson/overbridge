@@ -182,15 +182,16 @@ function permissionGateHook(seconds: number) {
   return { type: "command", command: [...selfCommand(), "permission-gate"].map(shellQuote).join(" "), timeout: seconds + 30 };
 }
 
-/**
- * Claude kills a hook at its timeout and goes on without it; with none set that is a long default, so a hook stuck on a loaded machine stalls
- * every tool call that long. The guard (with the recorder, in one process) gets room for a slow start; the recorder alone, which never blocks
- * a call, gets less.
- */
+/** Claude kills a hook at its timeout and carries on without it, so each gets one: a stuck hook must not stall a tool call for Claude's long default. */
 export const GUARD_TIMEOUT_SECONDS = 30;
-export const RECORD_TIMEOUT_SECONDS = 15;
 
-const hook = (sub: string, args: readonly string[] = [], timeout = RECORD_TIMEOUT_SECONDS) => ({ type: "command", command: [...selfCommand(), sub, ...args].map(shellQuote).join(" "), timeout });
+/** The recorder after a tool call, which never blocks it. */
+export const HOOK_TIMEOUT_SECONDS = 15;
+
+/** The state hooks (turn start and end, session start and end) snapshot or close a turn in git, which can take a while on a big worktree. */
+export const STATE_HOOK_TIMEOUT_SECONDS = 60;
+
+const hook = (sub: string, args: readonly string[] = [], timeout = HOOK_TIMEOUT_SECONDS) => ({ type: "command", command: [...selfCommand(), sub, ...args].map(shellQuote).join(" "), timeout });
 
 /** The PreToolUse guard: one process that decides the call and then records it (`--record`), so a tool call starts one runtime, not two. */
 const guardHook = () => hook("guard", ["--record"], GUARD_TIMEOUT_SECONDS);
@@ -200,7 +201,7 @@ const guardHook = () => hook("guard", ["--record"], GUARD_TIMEOUT_SECONDS);
  * the history of where its time goes): see agent-hook.ts and history.ts.
  */
 function agentStateHooks() {
-  const state = [{ hooks: [hook("hook")] }];
+  const state = [{ hooks: [hook("hook", [], STATE_HOOK_TIMEOUT_SECONDS)] }];
   const promptSeconds = permissionPromptSeconds();
 
   return {
