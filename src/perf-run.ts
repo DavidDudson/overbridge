@@ -1,6 +1,8 @@
 import { Action, Keyset, legendOf, moveSelection, resolve } from "./keys";
 import type { RepoSummary, Summary } from "./history";
 import type { DenialRow } from "./denial";
+import type { HookRow } from "./hook-stats";
+import { HOOK_COLUMNS, HOOK_DEFAULT, HOOK_PRESETS, hookView, type HookView, listHooks, renderHooks } from "./perf-hooks";
 import { stageLabel, type StageTally } from "./stage-stats";
 import { activeMs, type CommandRow, checkTotals, duration, emptySummary, pct, rankedRepos, formatTokens, topGroups, WINDOWS, type WorkspaceSummary } from "./history-report";
 import { emptyPressure } from "./check-pressure";
@@ -27,6 +29,9 @@ import { ChecksMode } from "./checks";
 import { COMMAND_KINDS, criteriaOf, filterCommands, filterNote, initialFilter, nextKind, nextThreshold } from "./call-filter";
 
 export { rankedRepos, WINDOWS };
+
+/** How long the hooks view keeps what it read from the hook timing files. */
+const HOOKS_MAX_AGE_MS = 10_000;
 
 /** What a row is: one workspace, or one repo (its check runs from every workspace). */
 export type Grouping = "workspace" | "repo";
@@ -183,6 +188,7 @@ export type PerfList =
   | { kind: "workspace"; rows: readonly WorkspaceSummary[] }
   | { kind: "commands"; rows: readonly CommandRow[] }
   | { kind: "denials"; rows: readonly DenialRow[] }
+  | { kind: "hooks"; rows: readonly HookRow[] }
   | { kind: "reviewers"; rows: readonly ReviewerMetrics[] }
   | { kind: "review runs"; rows: readonly WsReview[] }
   | { kind: "procs"; rows: readonly ProcRow[] }
@@ -206,7 +212,7 @@ const DASH_KEYS: ReadonlySet<Action> = new Set([Action.NextTable, Action.PrevTab
 /** The list views that have columns to sort by. */
 type Sortable = Exclude<PerfList["kind"], "dashboard" | "checks" | "machine">;
 
-const sortColumns = (kind: Sortable): readonly Column<never>[] => ({ usage: USAGE_COLUMNS, workspace: WORKSPACE_COLUMNS, repo: REPO_COLUMNS, commands: COMMAND_COLUMNS, denials: DENIAL_COLUMNS, reviewers: REVIEWER_COLUMNS, "review runs": RUN_COLUMNS, procs: PROC_COLUMNS })[kind];
+const sortColumns = (kind: Sortable): readonly Column<never>[] => ({ usage: USAGE_COLUMNS, workspace: WORKSPACE_COLUMNS, repo: REPO_COLUMNS, commands: COMMAND_COLUMNS, denials: DENIAL_COLUMNS, hooks: HOOK_COLUMNS, reviewers: REVIEWER_COLUMNS, "review runs": RUN_COLUMNS, procs: PROC_COLUMNS })[kind];
 
 /** The columns `s` steps through in a list view; none for a view that has no presets. */
 function sortPresets(kind: Sortable, mode: "reviewers" | "runs"): readonly string[] | undefined {
@@ -215,6 +221,8 @@ function sortPresets(kind: Sortable, mode: "reviewers" | "runs"): readonly strin
       return COMMAND_PRESETS;
     case "denials":
       return DENIAL_PRESETS;
+    case "hooks":
+      return HOOK_PRESETS;
     case "procs":
       return PROC_PRESETS;
     case "usage":
@@ -238,6 +246,8 @@ function rowKeys(list: PerfList): string[] {
       return list.rows.map((r) => `${r.source}:${r.label}`);
     case "denials":
       return list.rows.map((r) => `${r.source}:${r.rule}`);
+    case "hooks":
+      return list.rows.map((r) => `${r.hook}:${r.event}`);
     case "reviewers":
       return list.rows.map((r) => r.name);
     case "review runs":
@@ -272,6 +282,7 @@ export async function perfPane() {
     ["commands", COMMAND_DEFAULT],
     ["denials", DENIAL_DEFAULT],
     ["usage", USAGE_DEFAULT],
+    ["hooks", HOOK_DEFAULT],
     ["procs", PROC_DEFAULT],
     ["mob:reviewers", REVIEW_DEFAULTS.reviewers],
     ["mob:runs", REVIEW_DEFAULTS.runs],
@@ -291,6 +302,17 @@ export async function perfPane() {
 
   const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure(), stages: [], reclaims: [], denials: [], reviews: [], usage: [] };
 
+  /** The hooks view reads the hook timing files, not perf.json: kept this long so a redraw does not reread them. */
+  let hookCache: { label: string; at: number; view: HookView } | undefined;
+
+  const hooks = (): HookView => {
+    const w = WINDOWS[windowAt]!;
+
+    if (!hookCache || hookCache.label !== w.label || Date.now() - hookCache.at > HOOKS_MAX_AGE_MS) hookCache = { label: w.label, at: Date.now(), view: hookView(w.ms === undefined ? 0 : Date.now() - w.ms) };
+
+    return hookCache.view;
+  };
+
   const reviewFilter = () => filterOf(reviewRepo, reviewWs);
 
   const rows = (): PerfList => {
@@ -305,6 +327,8 @@ export async function perfPane() {
     if (view === "machine") return { kind: "machine", rows: [] };
 
     if (view === "denials") return { kind: "denials", rows: listDenials(window().denials, sorts.get("denials")) };
+
+    if (view === "hooks") return { kind: "hooks", rows: listHooks(hooks().rows, sorts.get("hooks")) };
 
     if (view === "mob review") return reviewMode === "runs" ? { kind: "review runs", rows: runList(window().reviews, reviewFilter(), sorts.get("mob:runs")) } : { kind: "reviewers", rows: reviewerList(window().reviews, reviewFilter(), sorts.get("mob:reviewers")) };
 
@@ -442,6 +466,13 @@ export async function perfPane() {
       return;
     }
 
+
+    if (list.kind === "hooks") {
+      painter.paint(frame(renderHooks(hooks(), list.rows, selected, offset, height, width, label, sorts.get("hooks"), VIEW_CHROME, notice), height, width));
+
+      return;
+    }
+
     if (list.kind === "denials") {
       painter.paint(frame(renderDenials(list.rows, selected, offset, height, width, label, sorts.get("denials"), notice), height, width));
 
@@ -497,7 +528,7 @@ export async function perfPane() {
     for (const input of decodeInput(data)) {
       if (input.kind !== "key") continue;
 
-      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "denials" ? Keyset.perfDenials : view === "usage" ? Keyset.perfUsage : view === "machine" ? Keyset.perfMachine : view === "mob review" ? Keyset.perfReviews : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
+      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "denials" ? Keyset.perfDenials : view === "hooks" ? Keyset.perfHooks : view === "usage" ? Keyset.perfUsage : view === "machine" ? Keyset.perfMachine : view === "mob review" ? Keyset.perfReviews : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
       const action = resolve(keyset, input.key);
 
       if (action === Action.Quit) quit();
@@ -561,7 +592,10 @@ export async function perfPane() {
       } else if (action === Action.Refresh && view === "procs") {
         usage = sampleUsage(usage) ?? usage;
         keepSelection();
-      } else if (action === Action.Refresh) void reload(true);
+      } else if (action === Action.Refresh) {
+        hookCache = undefined;
+        void reload(true);
+      }
     }
 
     draw();
