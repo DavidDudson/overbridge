@@ -124,7 +124,7 @@ export async function sweepWithServer(): Promise<Record<string, Verdict>> {
  * `overbridge top sweep`: refresh every single-claim workspace with a PR, remove the ones whose PR has merged with nothing unsaved (agent busy or not),
  * and mark the ones held back by unsaved work. Returns each checked workspace's verdict.
  */
-export function sweepMerged(deps: SweepDeps = defaultSweepDeps()): Record<string, Verdict> {
+export function sweepMerged(deps: SweepDeps = defaultSweepDeps()) {
   const candidates = sweepCandidates();
   const verdicts = Object.fromEntries(candidates.map((ws) => [ws, checkOne(ws, deps)] as const));
   const marked = Object.fromEntries(markedCandidates().map((ws) => [ws, checkMarked(ws, deps)] as const));
