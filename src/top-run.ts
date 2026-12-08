@@ -1,4 +1,4 @@
-import { bounded } from "./bounded";
+import { bounded, TIMED_OUT_CODE } from "./bounded";
 import { timeoutMs } from "./timeouts";
 import { readFileSync } from "node:fs";
 import { AppStatus, logPath, openBrowser, startApp, stopApp, waitReady } from "./apps";
@@ -248,13 +248,14 @@ export async function topPanel(wsOpt?: string, panel?: PanelOptions): Promise<Pa
     void (async () => {
       // through the server when it is up; otherwise a child process rebuilds the cache
       const served = await serverRefresh(ws, { force });
+      let timedOut = false;
 
       if (!served) {
-        const child = Bun.spawn({ cmd: [...selfCommand(), "top", "refresh", "--ws", ws, ...(force ? ["--force"] : [])], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore" });
-        await bounded(child, timeoutMs("refresh"));
+        const child = Bun.spawn({ cmd: [...selfCommand(), "top", "refresh", "--ws", ws, ...(force ? ["--force"] : [])], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
+        timedOut = (await bounded(child, timeoutMs("refresh"))) === TIMED_OUT_CODE;
       }
 
-      note = served?.error ? `refresh failed: ${served.error}` : keep;
+      note = served?.error ? `refresh failed: ${served.error}` : timedOut ? "refresh timed out" : keep;
       await reload();
     })();
   };

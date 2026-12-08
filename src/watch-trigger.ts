@@ -35,7 +35,7 @@ export function claimWatch(now: number = Date.now(), intervalMs: number = WATCH_
  */
 export function startWatch(): void {
   const proc = Bun.spawn({ cmd: [...selfCommand(), "watch", "tick"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
-  void bounded(proc, timeoutMs("pass"));
+  void bounded(proc, timeoutMs("job"));
   proc.unref();
 }
 

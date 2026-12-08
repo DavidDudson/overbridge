@@ -166,7 +166,9 @@ const ghOutput: GhOutput = async (args) => {
     const out = (await new Response(p.stdout).text()).trim();
     await p.exited;
 
-    return dog.fired() ? "" : out;
+    if (dog.fired()) throw new Error(`gh ${args[0] ?? ""} timed out after ${timeoutMs("gh") / 1000}s`);
+
+    return out;
   } finally {
     dog.cancel();
   }

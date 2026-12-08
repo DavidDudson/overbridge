@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { type BoundDeps, bounded, DEFAULT_TIMEOUT_SECONDS, KILL_GRACE_MS, TIMED_OUT_CODE, watchdog } from "../src/bounded";
 import { loadRootLayers, rootConfigPath } from "../src/project-config";
+import { run } from "../src/util";
 import { resetTimeoutCache, timeoutMs } from "../src/timeouts";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -86,6 +87,11 @@ describe("bounded", () => {
 });
 
 describe("timeoutMs", () => {
+  afterEach(() => {
+    rmSync(rootConfigPath(), { force: true });
+    resetTimeoutCache();
+  });
+
   test("defaults, then the root timeouts block, cached for 30 s", () => {
     const file = rootConfigPath();
     mkdirSync(dirname(file), { recursive: true });
@@ -98,8 +104,6 @@ describe("timeoutMs", () => {
     expect(timeoutMs("pass", () => 31_001)).toBe(9000);
     expect(timeoutMs("gh", () => 31_002)).toBe(4000);
     expect(timeoutMs("git", () => 31_003)).toBe(DEFAULT_TIMEOUT_SECONDS.git * 1000);
-    rmSync(file, { force: true });
-    resetTimeoutCache();
   });
 
   test("a broken root config leaves the defaults", () => {
@@ -109,8 +113,6 @@ describe("timeoutMs", () => {
     resetTimeoutCache();
     expect(timeoutMs("refresh")).toBe(DEFAULT_TIMEOUT_SECONDS.refresh * 1000);
     expect(() => loadRootLayers()).toThrow(/timeouts/);
-    rmSync(file, { force: true });
-    resetTimeoutCache();
   });
 
   test("an unknown key is a config error", () => {
@@ -118,6 +120,56 @@ describe("timeoutMs", () => {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, "timeouts:\n  sometimes-seconds: 3\n");
     expect(() => loadRootLayers()).toThrow(/sometimes-seconds/);
-    rmSync(file, { force: true });
+  });
+});
+
+describe("timeouts block bounds", () => {
+  const load = (body: string) => {
+    mkdirSync(dirname(rootConfigPath()), { recursive: true });
+    writeFileSync(rootConfigPath(), body);
+
+    return loadRootLayers();
+  };
+
+  afterEach(() => rmSync(rootConfigPath(), { force: true }));
+
+  test("1 and 3600 are accepted", () => {
+    expect(load("timeouts:\n  job-seconds: 1\n  pass-seconds: 3600\n").timeouts).toMatchObject({ job: 1, pass: 3600, gh: DEFAULT_TIMEOUT_SECONDS.gh });
+  });
+
+  test.each(["0", "-1", "1.5", "3601", "soon"])("%s is an error", (value) => {
+    expect(() => load(`timeouts:\n  git-seconds: ${value}\n`)).toThrow("timeouts.git-seconds");
+  });
+
+  test("a scalar block is an error", () => {
+    expect(() => load("timeouts: 5\n")).toThrow("timeouts");
+  });
+});
+
+describe("run", () => {
+  test("a hung command is killed and reported as 124", () => {
+    const started = Date.now();
+    const r = run(["sleep", "5"], { timeoutMs: 100 });
+
+    expect(r).toMatchObject({ ok: false, code: TIMED_OUT_CODE });
+    expect(r.stderr).toContain("timed out");
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+
+  test("a quick command with the override still succeeds", () => {
+    expect(run(["echo", "hi"], { timeoutMs: 5000 })).toMatchObject({ ok: true, stdout: "hi" });
+  });
+});
+
+describe("real process groups", () => {
+  test("a detached child and its grandchild are gone after the limit", async () => {
+    const child = Bun.spawn({ cmd: ["sh", "-c", "sleep 30 & echo $!; wait"], stdin: "ignore", stdout: "pipe", stderr: "ignore", detached: true });
+    const reader = child.stdout.getReader();
+    const grandchild = Number(new TextDecoder().decode((await reader.read()).value).trim());
+
+    expect(await bounded(child, 200)).toBe(TIMED_OUT_CODE);
+    await Bun.sleep(200);
+
+    expect(() => process.kill(grandchild, 0)).toThrow();
   });
 });

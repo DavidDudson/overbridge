@@ -10,12 +10,7 @@ const BOUND = /\btimeout\b|\bbounded\(|\bwatchdog\(|\btimeoutMs\(|killSignal|set
 
 const WINDOW = 12;
 
-/**
- * Spawns that may stay unbounded, per file: interactive children (a pager, an editor, the agent itself), launchers that
- * detach and are not awaited, and one-shot user commands. A periodic job, a `gh` or `git` read or a server-side child is
- * never one of them: bound it with `bounded`/`watchdog` from `src/bounded.ts` (limits from `src/timeouts.ts`).
- * The count may only go down: lower it when a spawn here gets a limit.
- */
+/** Spawns that may stay unbounded, per file: interactive children and detached launchers that nobody awaits. The count may only go down. */
 const ALLOWED = new Map(Object.entries({
   "src/agent-hook.ts": 1,
   "src/apps.ts": 3,

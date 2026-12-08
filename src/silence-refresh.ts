@@ -117,7 +117,7 @@ export function mentionScanError(): string {
 }
 
 const spawnDetached = (cmd: string[]) => {
-  void bounded(Bun.spawn({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore" }), timeoutMs("pass"));
+  void bounded(Bun.spawn({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }), timeoutMs("job")).catch(() => undefined);
 };
 
 /** When a pane last claimed a scan (ms); 0 when none has. */

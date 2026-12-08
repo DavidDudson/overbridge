@@ -1,17 +1,16 @@
-/**
- * One place for how long a periodic job, a child or a `gh`/`git` call may run, and how it is stopped.
- * Pure over injected `BoundDeps` (tests drive a fake clock); imports nothing, so any module may use it.
- * The limits' defaults are here; the root-only `timeouts` block (`src/timeouts.ts`) overrides them.
- */
+/** Shared run-with-timeout helper: TERM then KILL on a child's process group (limits: `src/timeouts.ts`). Imports nothing. */
 
-/** What a limit bounds: a periodic pass child, a pane/list refresh child, a `gh` call, a `git` call, a quick local query. */
-export type TimeoutKind = "pass" | "refresh" | "gh" | "git" | "query";
+/** What a limit bounds: a short periodic pass, a long job (watch tick, sweep, reclaim, mention scan), a pane refresh child, a `gh` call, a `git` call, a quick local query. */
+export type TimeoutKind = "pass" | "job" | "refresh" | "gh" | "git" | "query";
 
 export type TimeoutSeconds = Record<TimeoutKind, number>;
 
-export const TIMEOUT_KINDS: readonly TimeoutKind[] = ["pass", "refresh", "gh", "git", "query"];
+export const TIMEOUT_KINDS: readonly TimeoutKind[] = ["pass", "job", "refresh", "gh", "git", "query"];
 
-export const DEFAULT_TIMEOUT_SECONDS: TimeoutSeconds = { pass: 120, refresh: 180, gh: 60, git: 30, query: 15 };
+export const DEFAULT_TIMEOUT_SECONDS: TimeoutSeconds = { pass: 120, job: 600, refresh: 180, gh: 60, git: 30, query: 15 };
+
+/** The longest a local helper call (`renice`, `taskpolicy`) may take. */
+export const LOCAL_CALL_TIMEOUT_MS = 5_000;
 
 /** The exit code of a child that was killed on its limit, as `timeout(1)` reports it. */
 export const TIMED_OUT_CODE = 124;

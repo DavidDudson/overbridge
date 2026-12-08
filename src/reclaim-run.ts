@@ -214,5 +214,5 @@ export async function reclaimCommand(args: readonly string[]): Promise<number> {
 export async function startReclaimPass(): Promise<number> {
   const proc = Bun.spawn({ cmd: [...selfCommand(), "reclaim", "apply"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
 
-  return bounded(proc, timeoutMs("pass"));
+  return bounded(proc, timeoutMs("job"));
 }

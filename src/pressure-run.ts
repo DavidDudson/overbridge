@@ -1,3 +1,4 @@
+import { LOCAL_CALL_TIMEOUT_MS } from "./bounded";
 import { availableParallelism } from "node:os";
 import { classInfo, MAX_NICE } from "./check-priority";
 import { historyStore, type ReclaimRecord } from "./history";
@@ -252,7 +253,7 @@ export const defaultPressureDeps = (sample: () => UsageSnapshot | undefined): Pr
   alive: pidAlive,
   sleep: (ms) => Bun.sleep(ms),
   renice: (nice, pids) => {
-    Bun.spawnSync({ cmd: ["renice", String(nice), "-p", ...pids.flatMap(threadIds).map(String)], stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: 5_000 });
+    Bun.spawnSync({ cmd: ["renice", String(nice), "-p", ...pids.flatMap(threadIds).map(String)], stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: LOCAL_CALL_TIMEOUT_MS });
   },
   watchdog: (pids, seconds) => {
     Bun.spawn({ cmd: ["sh", "-c", 'sleep "$1"; shift; kill -CONT "$@" 2>/dev/null', "sh", String(seconds), ...pids.map(String)], stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();

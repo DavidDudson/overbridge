@@ -1,3 +1,4 @@
+import { DEFAULT_TIMEOUT_SECONDS } from "./bounded";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -80,7 +81,7 @@ export function inputsStamp(globs: readonly string[], deps: InputsDeps, salt = "
 const LS_FILES_MAX_BYTES = 256 * 1024 * 1024;
 
 /** The longest a local `git` query here may take before it is killed. */
-const GIT_QUERY_TIMEOUT_MS = 30_000;
+const GIT_QUERY_TIMEOUT_MS = DEFAULT_TIMEOUT_SECONDS.git * 1000;
 
 /** `inputsStamp` over a real worktree. A failed `git ls-files` gives undefined (no reuse). */
 export function worktreeInputsStamp(dir: string, globs: readonly string[]): string | undefined {

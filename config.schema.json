@@ -103,7 +103,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "pass-seconds": { "description": "A periodic pass child (reap, priority apply, reclaim apply, usage sample, top sweep, watch tick, silence refresh). Default: 120.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "pass-seconds": { "description": "A short periodic pass child (reap, priority apply, usage sample). Default: 120.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "job-seconds": { "description": "A long job child (watch tick, top sweep, reclaim apply, mention scan). Default: 600.", "type": "integer", "minimum": 1, "maximum": 3600 },
         "refresh-seconds": { "description": "A pane's refresh child (top, PR lists, worklist) and a CI log download. Default: 180.", "type": "integer", "minimum": 1, "maximum": 3600 },
         "gh-seconds": { "description": "A short gh read (the rate-limit probe). Default: 60.", "type": "integer", "minimum": 1, "maximum": 3600 },
         "git-seconds": { "description": "A local git query the server makes (a worktree's HEAD, a bare clone's refs). Default: 30.", "type": "integer", "minimum": 1, "maximum": 3600 },

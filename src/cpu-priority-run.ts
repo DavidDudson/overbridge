@@ -1,3 +1,4 @@
+import { LOCAL_CALL_TIMEOUT_MS } from "./bounded";
 import { bounded } from "./bounded";
 import { timeoutMs } from "./timeouts";
 import { classTarget, classTargets, type PriorityClass } from "./check-priority";
@@ -124,7 +125,7 @@ export const defaultApplyDeps = (): ApplyDeps => ({
   threads: threadIds,
   previous: () => readPriorityReport(),
   run: (cmd) => {
-    Bun.spawnSync({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: 5_000 });
+    Bun.spawnSync({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: LOCAL_CALL_TIMEOUT_MS });
   },
   write: (report) => writePriorityReport(report),
   policy: backgroundPolicy(),

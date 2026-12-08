@@ -1286,7 +1286,7 @@ export interface AgentGate {
 export const defaultAgentGate = (): AgentGate => ({ enabled: true, maxRunning: 6, maxCpuPercent: 85, waitSeconds: 600 });
 
 const PRICE_KEYS = ["input", "output", "cache-write-5m", "cache-write-1h", "cache-read"];
-const TIMEOUT_KEYS = ["pass-seconds", "refresh-seconds", "gh-seconds", "git-seconds", "query-seconds"];
+const TIMEOUT_KEYS = ["pass-seconds", "job-seconds", "refresh-seconds", "gh-seconds", "git-seconds", "query-seconds"];
 
 /** `timeouts` (root-only): the longest a periodic child, a `gh` call, a `git` call or a quick local query may run before its process group is killed. */
 function parseTimeouts(p: Problems, raw: Json | undefined): TimeoutSeconds {
@@ -1303,7 +1303,7 @@ function parseTimeouts(p: Problems, raw: Json | undefined): TimeoutSeconds {
   p.unknownKeys(raw, TIMEOUT_KEYS, "timeouts");
   const at = (kind: TimeoutKind) => p.positiveInt(raw, `${kind}-seconds`, "timeouts", 3600) ?? d[kind];
 
-  return { pass: at("pass"), refresh: at("refresh"), gh: at("gh"), git: at("git"), query: at("query") };
+  return { pass: at("pass"), job: at("job"), refresh: at("refresh"), gh: at("gh"), git: at("git"), query: at("query") };
 }
 
 const PERF_KEYS = ["idle-days", "live-export", "usage-interval-seconds"];

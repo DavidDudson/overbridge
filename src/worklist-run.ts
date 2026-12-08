@@ -78,7 +78,7 @@ export interface RefreshResult {
 export type RefreshSpawner = (cmd: string[]) => Promise<{ code: number; stderr: string }>;
 
 const spawnRefresh: RefreshSpawner = async (cmd) => {
-  const child = Bun.spawn({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe" });
+  const child = Bun.spawn({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe", detached: true });
   const [code, stderr] = await Promise.all([bounded(child, timeoutMs("refresh")), new Response(child.stderr).text()]);
 
   return { code, stderr };

@@ -11,7 +11,7 @@ export function timeoutMs(kind: TimeoutKind, now: () => number = Date.now): numb
   const at = now();
 
   if (cached === undefined || at - cached.at > CACHE_MS || at < cached.at) {
-    let seconds = DEFAULT_TIMEOUT_SECONDS;
+    let seconds = { ...DEFAULT_TIMEOUT_SECONDS };
 
     try {
       seconds = loadRootLayers().timeouts;
