@@ -75,9 +75,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true, usageIntervalSeconds: 60 }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true, usageIntervalSeconds: 60 }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -100,7 +100,7 @@ describe("loadRootLayers", () => {
       agentLaunch: {},
       bundledMods: true,
       prices: {},
-      perf: { idleDays: 7, liveExport: true },
+      perf: { idleDays: 7, liveExport: true, usageIntervalSeconds: 60 },
       watch: defaultWatchConfig(),
       reviewEnv: defaultReviewEnvConfig(),
       reclaim: defaultReclaimConfig(),
@@ -789,6 +789,11 @@ describe("root prices and perf", () => {
     expect(() => rootLayersFrom(parseYaml("prices:\n  m: { input: 1 }\n", "config.yml"), "config.yml")).toThrow("prices.m.output: required");
     expect(() => rootLayersFrom(parseYaml("prices:\n  m: { input: -1, output: 2 }\n", "config.yml"), "config.yml")).toThrow("prices.m.input");
     expect(() => rootLayersFrom(parseYaml("prices:\n  m: { input: 1, output: 2, cache: 3 }\n", "config.yml"), "config.yml")).toThrow("unknown key");
+  });
+
+  test("usage-interval-seconds defaults to 60 and takes a positive integer", () => {
+    expect(rootLayersFrom(undefined, "config.yml").perf.usageIntervalSeconds).toBe(60);
+    expect(rootLayersFrom(parseYaml("perf: { usage-interval-seconds: 30 }\n", "config.yml"), "config.yml").perf.usageIntervalSeconds).toBe(30);
   });
 
   test("live-export defaults to true, and false turns it off", () => {

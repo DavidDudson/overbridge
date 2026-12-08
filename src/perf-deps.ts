@@ -1,7 +1,7 @@
 import { type ClaimedWorkspace, idleWorkspaces, lastTurnAt } from "./idle-workspaces";
 import type { HistoryStore } from "./history";
 import type { ViewDeps } from "./history-report";
-import { loadRepoConfig, loadRootLayers } from "./project-config";
+import { DEFAULT_USAGE_INTERVAL_SECONDS, loadRepoConfig, loadRootLayers } from "./project-config";
 import { type State, readState } from "./state";
 import { defaultLinkSources, readLinks, readSnapshot } from "./stats-links";
 import { worktreePath } from "./paths";
@@ -12,15 +12,16 @@ export interface RootPerf {
   prices: ViewDeps["prices"];
   idleDays: number;
   liveExport: boolean;
+  usageIntervalSeconds: number;
 }
 
 export function rootPerf(): RootPerf {
   try {
     const l = loadRootLayers();
 
-    return { prices: Object.keys(l.prices).length ? l.prices : undefined, idleDays: l.perf.idleDays, liveExport: l.perf.liveExport };
+    return { prices: Object.keys(l.prices).length ? l.prices : undefined, idleDays: l.perf.idleDays, liveExport: l.perf.liveExport, usageIntervalSeconds: l.perf.usageIntervalSeconds };
   } catch {
-    return { prices: undefined, idleDays: 7, liveExport: true };
+    return { prices: undefined, idleDays: 7, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS };
   }
 }
 

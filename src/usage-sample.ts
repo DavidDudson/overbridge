@@ -6,6 +6,7 @@ import { liveHostOf } from "./proc-tree";
 import { formatCpu, formatKb, type UsageGroup, type UsageInput, type UsageSnapshot, usageSnapshot } from "./proc-usage";
 import { liveFromLog } from "./live-session";
 import { readServerPid } from "./server-net";
+import { recordUsage } from "./usage-record";
 import { tryReadState } from "./state";
 import { spawnCwd } from "./util";
 
@@ -82,6 +83,7 @@ export function usageCommand(args: readonly string[]): number {
 
   if (args.includes("sample")) {
     writeUsage(snapshot);
+    recordUsage(snapshot);
 
     return 0;
   }

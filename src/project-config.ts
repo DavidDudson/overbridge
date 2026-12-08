@@ -1272,7 +1272,7 @@ export interface AgentGate {
 export const defaultAgentGate = (): AgentGate => ({ enabled: true, maxRunning: 6, maxCpuPercent: 85, waitSeconds: 600 });
 
 const PRICE_KEYS = ["input", "output", "cache-write-5m", "cache-write-1h", "cache-read"];
-const PERF_KEYS = ["idle-days", "live-export"];
+const PERF_KEYS = ["idle-days", "live-export", "usage-interval-seconds"];
 
 /** The `@perf` tab's settings from the root `config.yml`. */
 export interface PerfConfig {
@@ -1280,9 +1280,14 @@ export interface PerfConfig {
   idleDays: number;
   /** Whether `overbridge serve` keeps the stats export current. */
   liveExport: boolean;
+  /** Seconds between the usage samples kept for the Stats usage and machine views (the server samples every 10 s, so less is the same). */
+  usageIntervalSeconds: number;
 }
 
 export const DEFAULT_IDLE_DAYS = 7;
+
+/** Seconds between usage samples. */
+export const DEFAULT_USAGE_INTERVAL_SECONDS = 60;
 
 const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red"];
 
@@ -1975,7 +1980,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -2055,6 +2060,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
       p.unknownKeys(raw.perf, PERF_KEYS, "perf");
       layers.perf.idleDays = p.positiveInt(raw.perf, "idle-days", "perf") ?? DEFAULT_IDLE_DAYS;
       layers.perf.liveExport = raw.perf["live-export"] !== false;
+      layers.perf.usageIntervalSeconds = p.positiveInt(raw.perf, "usage-interval-seconds", "perf") ?? DEFAULT_USAGE_INTERVAL_SECONDS;
     }
   }
 

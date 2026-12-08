@@ -1,0 +1,199 @@
+import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileStore } from "../src/history";
+import type { MachineRaw } from "../src/machine-load";
+import { GroupKind, type UsageGroup, type UsageSnapshot } from "../src/proc-usage";
+import { type RecordDeps, recordUsage } from "../src/usage-record";
+import {
+  baselineFor,
+  bucketSeries,
+  foldMachine,
+  foldUsage,
+  MACHINE_KEY,
+  type MachineSampleRecord,
+  machineRecord,
+  pressured,
+  recordDue,
+  statOf,
+  type UsageSampleRecord,
+  workspaceRecords,
+} from "../src/usage-series";
+
+const MIN = 60_000;
+const GAP = 150_000;
+
+const u = (at: number, rssKb: number, cpu = 0, procs = 1): UsageSampleRecord => ({ kind: "usage-sample", at, rssKb, cpu, procs });
+
+const m = (at: number, over: Partial<MachineSampleRecord> = {}): MachineSampleRecord => ({ kind: "machine-sample", at, memUsedPercent: 50, memAvailKb: 1000, memTotalKb: 2000, swapUsedPercent: 0, ...over });
+
+const rawAt = (at: number, busy: number): MachineRaw => ({ at, cpu: { busy, total: busy * 2 }, memTotalKb: 1000, memAvailKb: 500, swapTotalKb: 0, swapFreeKb: 0 });
+
+const group = (name: string, kind: UsageGroup["kind"], rssKb: number, cpuPercent: number): UsageGroup => ({ name, kind, rssKb, cpuPercent, procs: 2, roots: [], subagents: [] });
+
+describe("statOf", () => {
+  test("weights by time", () => {
+    const s = statOf([{ v: 10, w: 90 }, { v: 100, w: 10 }])!;
+
+    expect(s.avg).toBeCloseTo(19);
+    expect(s.max).toBe(100);
+    expect(s.p95).toBe(100);
+  });
+
+  test("p95 ignores a spike under 5% of the time", () => {
+    expect(statOf([{ v: 10, w: 97 }, { v: 100, w: 3 }])!.p95).toBe(10);
+  });
+
+  test("one instant weighs its points alike", () => {
+    expect(statOf([{ v: 2, w: 0 }, { v: 4, w: 0 }])!.avg).toBe(3);
+  });
+
+  test("nothing in, nothing out", () => {
+    expect(statOf([])).toBeUndefined();
+  });
+});
+
+describe("foldUsage", () => {
+  test("time-weighted memory over a steady series", () => {
+    const rows = [u(0, 1000, 10), u(MIN, 1000, 10), u(2 * MIN, 4000, 40)];
+    const s = foldUsage(rows, 0, 3 * MIN, GAP)!;
+
+    expect(s.samples).toBe(3);
+    expect(s.coveredMs).toBe(3 * MIN);
+    expect(s.memKb.avg).toBeCloseTo(2000);
+    expect(s.memKb.max).toBe(4000);
+    expect(s.cpu.max).toBe(40);
+    expect(s.last.rssKb).toBe(4000);
+  });
+
+  test("a gap is not filled in", () => {
+    // server down for an hour between the two samples: the first counts for GAP only, so the average is not dragged to it
+    const rows = [u(0, 1000), u(60 * MIN, 5000)];
+    const s = foldUsage(rows, 0, 61 * MIN, GAP)!;
+
+    expect(s.coveredMs).toBe(GAP + MIN);
+    expect(s.memKb.avg).toBeCloseTo((1000 * GAP + 5000 * MIN) / (GAP + MIN));
+  });
+
+  test("samples outside the window are left out", () => {
+    const s = foldUsage([u(0, 9000), u(10 * MIN, 1000), u(11 * MIN, 3000)], 5 * MIN, 12 * MIN, GAP)!;
+
+    expect(s.samples).toBe(2);
+    expect(s.memKb.max).toBe(3000);
+  });
+
+  test("an unsorted series folds the same", () => {
+    const a = [u(0, 1000), u(MIN, 3000)];
+
+    expect(foldUsage([...a].reverse(), 0, 2 * MIN, GAP)).toEqual(foldUsage(a, 0, 2 * MIN, GAP));
+  });
+
+  test("no samples is undefined", () => {
+    expect(foldUsage([], 0, MIN, GAP)).toBeUndefined();
+  });
+});
+
+describe("foldMachine", () => {
+  test("time under pressure counts only covered time", () => {
+    const rows = [m(0), m(MIN, { psiMemory: 30 }), m(2 * MIN, { psiMemory: 0 })];
+    const s = foldMachine(rows, 0, 3 * MIN, GAP)!;
+
+    expect(s.pressureMs).toBe(MIN);
+    expect(s.coveredMs).toBe(3 * MIN);
+  });
+
+  test("no pressure time across a gap", () => {
+    const rows = [m(0, { psiMemory: 30 }), m(60 * MIN, { psiMemory: 30 })];
+
+    expect(foldMachine(rows, 0, 61 * MIN, GAP)!.pressureMs).toBe(GAP + MIN);
+  });
+
+  test("cpu and load are skipped where unset", () => {
+    const s = foldMachine([m(0), m(MIN, { cpu: 50, load1: 2 })], 0, 2 * MIN, GAP)!;
+
+    expect(s.cpu!.avg).toBe(50);
+    expect(s.load1!.max).toBe(2);
+    expect(foldMachine([m(0)], 0, MIN, GAP)!.cpu).toBeUndefined();
+  });
+
+  test("lowest available memory", () => {
+    expect(foldMachine([m(0, { memAvailKb: 500 }), m(MIN, { memAvailKb: 900 })], 0, 2 * MIN, GAP)!.memAvailMinKb).toBe(500);
+  });
+
+  test("without PSI, nearly full memory is pressure", () => {
+    expect(pressured(m(0, { memUsedPercent: 95 }))).toBe(true);
+    expect(pressured(m(0, { memUsedPercent: 50 }))).toBe(false);
+    expect(pressured(m(0, { memUsedPercent: 95, psiMemory: 1 }))).toBe(false);
+  });
+});
+
+describe("recordDue", () => {
+  test("first, interval passed, a pass that lands early, a clock gone back", () => {
+    expect(recordDue(undefined, 5, MIN, 10_000)).toBe(true);
+    expect(recordDue(0, MIN, MIN, 10_000)).toBe(true);
+    expect(recordDue(0, MIN - 4_000, MIN, 10_000)).toBe(true);
+    expect(recordDue(0, MIN - 6_000, MIN, 10_000)).toBe(false);
+    expect(recordDue(100, 50, MIN, 10_000)).toBe(true);
+  });
+});
+
+describe("records", () => {
+  test("a snapshot gives workspace and orchestration groups only", () => {
+    const snap: UsageSnapshot = {
+      at: 7,
+      cpuSeconds: {},
+      groups: [group("ws1", GroupKind.Workspace, 500, 12.34), group("@root", GroupKind.Orchestration, 100, 1), group("server", GroupKind.Server, 1, 1), group("old", GroupKind.Gone, 1, 1)],
+    };
+
+    expect([...workspaceRecords(snap).keys()]).toEqual(["ws1", "@root"]);
+    expect(workspaceRecords(snap).get("ws1")).toEqual({ kind: "usage-sample", at: 7, rssKb: 500, cpu: 12.3, procs: 2 });
+  });
+
+  test("a machine record keeps only what is set", () => {
+    const r = machineRecord({ at: 1, memUsedPercent: 40.04, memAvailKb: 10.4, memTotalKb: 20, swapUsedPercent: 0 });
+
+    expect(r).toEqual({ kind: "machine-sample", at: 1, memUsedPercent: 40, memAvailKb: 10, memTotalKb: 20, swapUsedPercent: 0 });
+    expect(machineRecord({ at: 1, cpuPercent: 33.33, memUsedPercent: 1, memAvailKb: 1, memTotalKb: 1, swapUsedPercent: 0, psi: { cpu: 1, memory: 2, memoryFull: 0, io: 3 } }, 1.234)).toMatchObject({ cpu: 33.3, load1: 1.23, psiMemory: 2, psiCpu: 1, psiIo: 3 });
+  });
+
+  test("a baseline older than the gap is dropped", () => {
+    const raw = rawAt(0, 0);
+
+    expect(baselineFor(raw, MIN, MIN)).toBe(raw);
+    expect(baselineFor(raw, 10 * MIN, MIN)).toBeUndefined();
+    expect(baselineFor(undefined, MIN, MIN)).toBeUndefined();
+  });
+});
+
+describe("bucketSeries", () => {
+  test("means per bucket, undefined where empty", () => {
+    const rows = [u(0, 10), u(5, 30), u(95, 50)];
+
+    expect(bucketSeries(rows, (r) => r.rssKb, 0, 100, 4)).toEqual([20, undefined, undefined, 50]);
+  });
+});
+
+describe("recordUsage", () => {
+  const dir = mkdtempSync(join(tmpdir(), "usage-record-"));
+
+  const snap = (at: number): UsageSnapshot => ({ at, cpuSeconds: {}, groups: [group("ws1", GroupKind.Workspace, 100, 5)] });
+
+  test("writes one line per workspace and the machine each interval, and no more between", () => {
+    const store = fileStore(join(dir, "series"));
+    const deps: RecordDeps = { store, stateFile: join(dir, "state.json"), intervalMs: MIN, readMachine: (at) => rawAt(at, at / 1000), load1: () => 0.5 };
+
+    expect(recordUsage(snap(1_000), deps)).toBe(true);
+    expect(recordUsage(snap(11_000), deps)).toBe(false);
+    expect(recordUsage(snap(61_000), deps)).toBe(true);
+
+    expect(store.read("ws1")).toHaveLength(2);
+    const machine = store.read(MACHINE_KEY).filter((r) => r.kind === "machine-sample");
+
+    expect(machine).toHaveLength(2);
+    expect(machine[0]!.cpu).toBeUndefined();
+    expect(machine[1]!.cpu).toBeCloseTo(50);
+    expect(machine[1]!.load1).toBe(0.5);
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
