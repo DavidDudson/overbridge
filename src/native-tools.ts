@@ -83,7 +83,7 @@ const spec = (s: Omit<ToolSpec, "positionals" | "flags" | "readOnly" | "scope"> 
 export const GH_FIELDS = ["number", "kind", "repo", "title", "state", "url", "labels", "author", "updatedAt", "closedAt", "mergedAt", "body", "isDraft", "head", "base", "headSha", "mergeable", "mergeStateStatus", "reviewDecision", "checks", "unresolved", "closes", "closedBy"] as const;
 
 /** The groupings `history --by` takes; a test keeps it equal to the CLI's list. */
-export const HISTORY_BY = ["repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "reviews", "patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates", "cache", "blocked", "hooks", "calls"] as const;
+export const HISTORY_BY = ["repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors", "reviews", "patterns", "output", "retries", "repl", "chains", "failures", "scripts", "gates", "cache", "blocked", "hooks", "calls"] as const;
 
 export const TOOLS: readonly ToolSpec[] = [
   spec({ tool: "status", cli: ["status"], alias: "st", description: "Claims, heads, gh-stack position, dirty and iceboxed state of this workspace; all=true lists every workspace.", flags: [flag("all", "Every workspace, not only this one", "boolean")], json: true, readOnly: true }),

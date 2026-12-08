@@ -2,6 +2,7 @@ import { ADMIN_MARK, isAdmin } from "./admin";
 import { createPanePainter, guardPane } from "./pane-paint";
 import { coalesce, onResize } from "./frame-budget";
 import { reportError } from "./engine-error";
+import { createErrorHintReader } from "./error-hint";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readPhase } from "./task-status";
@@ -1095,6 +1096,8 @@ export interface SidebarReaders {
   entries: (order: string[], state: State, queue: QueueView | undefined) => Entry[];
   reap: (list: Entry[]) => ReapResult;
   limits: () => Limits | undefined;
+  /** A hint that new internal errors appeared (`src/error-hint.ts`); shown in the footer when nothing is faulted. */
+  errors?: () => string | undefined;
 }
 
 /** One poll's result. The last good one is kept, so a poll that fails keeps the list on screen. */
@@ -1105,6 +1108,8 @@ export interface Model {
   state: State;
   /** The first thing that failed this poll, shown in the footer until a poll succeeds. */
   fault?: string;
+  /** New internal errors since the Stats errors view was last shown; the footer's last resort. */
+  errorHint?: string;
 }
 
 export const EMPTY_MODEL: Model = { list: [], limits: undefined, state: { version: 1, workspaces: {} } };
@@ -1171,6 +1176,9 @@ export function gather(readers: SidebarReaders, last: Model): Model {
   const model: Model = { list: withCounts(list), limits, state };
 
   if (faults[0]) model.fault = faults[0];
+  const errorHint = readers.errors ? attempt("errors", readers.errors, undefined) : undefined;
+
+  if (errorHint) model.errorHint = errorHint;
 
   return model;
 }
@@ -1642,6 +1650,7 @@ export async function sidebar(wsOpt?: string) {
     },
     finish: createFinisher(),
     limits: readLimits,
+    errors: createErrorHintReader(),
   };
 
   let last: Model = EMPTY_MODEL;
@@ -1741,7 +1750,7 @@ export async function sidebar(wsOpt?: string) {
       const pinned = pinnedCount(list);
       const workspaceHeights = heights.slice(pinned);
       const picked = list[current];
-      const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault, picked?.section === Section.Orchestration ? picked.fault : undefined);
+      const drawn = footerToDraw(footer, inputFault, last.fault ?? startFault ?? last.errorHint, picked?.section === Section.Orchestration ? picked.fault : undefined);
       footerRowCount = footerRows(drawn, inner).length;
       const helpText = helpOpen ? helpLines(helpGroups(self), inner) : [];
       helpLineCount = helpText.length;
