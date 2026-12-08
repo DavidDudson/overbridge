@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { enrichCall } from "../src/bash-pattern";
 import type { ClaudeRecord } from "../src/history";
-import { Cause, missingPath, missingRead, nearest, type PathFs, type PathScope } from "../src/missing-path";
+import { wsDir, wsTmpPath } from "../src/paths";
+import { Cause, isNotFoundError, missingPath, missingRead, nearest, scopeFor, type PathFs, type PathScope } from "../src/missing-path";
 
 const files = new Set(["/w/ws/repo/src/agent-hook.ts", "/w/ws/repo/src/guard.ts", "/w/ws/repo/README.md"]);
 
@@ -33,6 +35,13 @@ describe("missingPath", () => {
     expect(m?.hint).toContain("did you mean /w/ws/repo/src/agent-hook.ts");
   });
 
+  test("a bare file name is never matched at a repo root", () => {
+    const m = missingPath("/w/ws/repo/docs/README.md", scope, fs);
+
+    expect(m?.hint).not.toContain("/w/ws/repo/README.md does");
+    expect(m?.cause).toBe(Cause.NoDir);
+  });
+
   test("a path outside the workspace says so and finds the same tail in a repo", () => {
     const m = missingPath("/elsewhere/old/repo/src/guard.ts", scope, fs);
 
@@ -45,6 +54,7 @@ describe("missingPath", () => {
 
     expect(m?.cause).toBe(Cause.Outside);
     expect(m?.hint).toContain("outside the workspace (/w/ws)");
+    expect(m?.hint).not.toContain("holds:");
   });
 
   test("a missing folder points to the nearest one that exists", () => {
@@ -85,7 +95,7 @@ describe("enrichCall on a failed Read", () => {
     const r = rec("Read");
 
     enrichCall(r, { error: "File does not exist.", tool_input: { file_path: "src/guard.ts" } }, () => scope);
-    expect(r.fail).toMatch(/^error: not found \(/);
+    expect(r.fail).toBe("error: not found (relative)");
     expect(JSON.stringify(r)).not.toContain("guard.ts");
   });
 
@@ -97,5 +107,28 @@ describe("enrichCall on a failed Read", () => {
     enrichCall(denied, { error: "permission denied", tool_input: { file_path: "/x" } }, () => scope);
     expect(bash.fail).toBe("error: not found");
     expect(denied.fail).toBe("error: permission denied");
+  });
+});
+
+describe("isNotFoundError", () => {
+  test("reads the texts Claude and the shell give", () => {
+    expect(isNotFoundError("File does not exist.")).toBe(true);
+    expect(isNotFoundError("ENOENT: no such file or directory")).toBe(true);
+    expect(isNotFoundError("permission denied")).toBe(false);
+    expect(isNotFoundError(undefined)).toBe(false);
+  });
+});
+
+describe("scopeFor", () => {
+  test("repos are the workspace's folders with a .git; the roots are the folder and its scratch", () => {
+    const dir = wsDir("w1");
+    const have = new Set([join(dir, "api", ".git"), join(dir, "web", ".git")]);
+    const sfs: PathFs = { exists: (p) => have.has(p), list: () => ["api", "web", "notes", ".hidden"] };
+    const s = scopeFor("w1", undefined, sfs);
+
+    expect(s.repos).toEqual([join(dir, "api"), join(dir, "web")]);
+    expect(s.roots).toEqual([dir, wsTmpPath("w1")]);
+    expect(s.cwd).toBe(dir);
+    expect(scopeFor("w1", "/somewhere", sfs).cwd).toBe("/somewhere");
   });
 });

@@ -17,7 +17,7 @@ import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
 import { call, notifyRefresh } from "./server-net";
 import { recordOrigin } from "./request-origin";
 import { recordWatchTurn } from "./watch-turn";
-import { missingRead, scopeFor } from "./missing-path";
+import { isNotFoundError, missingRead, scopeFor } from "./missing-path";
 import { hookAdvice } from "./read-nudge";
 import { shellView } from "./shell-view";
 import { ghWrites } from "./gh-writes";
@@ -70,7 +70,7 @@ type HookInput = HookPayload & {
   tool_response?: { stdout?: string } & JsonObject;
 };
 
-/** Context a `PostToolUse` hook adds after the call: advice, never a block. */
+/** Context a `PostToolUse` or `PostToolUseFailure` hook adds after the call: advice, never a block. */
 export interface HookContext {
   hookSpecificOutput: { hookEventName: "PostToolUse" | "PostToolUseFailure"; additionalContext: string };
 }
@@ -413,8 +413,8 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
     }
 
     try {
-      // a Read of a file that is not there: say where it probably is. Claude only: agy has no such channel
-      if (event === "PostToolUseFailure" && source === AgentKind.Claude && workspace && /not found|does not exist|no such file|ENOENT/i.test(input.error ?? "")) {
+      // a Read of a file that is not there: say where it probably is. Claude only: agy has no such channel. `OVERBRIDGE_NO_MISSING_HINT` turns it off
+      if (event === "PostToolUseFailure" && source === AgentKind.Claude && workspace && !process.env.OVERBRIDGE_NO_MISSING_HINT && isNotFoundError(input.error)) {
         const missing = missingRead(input.tool_name, input.tool_input, () => scopeFor(ws, input.cwd));
 
         if (missing) advice = { hookSpecificOutput: { hookEventName: "PostToolUseFailure", additionalContext: missing.hint } };

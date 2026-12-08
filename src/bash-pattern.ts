@@ -6,7 +6,7 @@
  */
 import { type ClaudeRecord, type HookPayload, runningSegment, type ScriptProfile } from "./history";
 import { isJsonObject, isJsonString, type JsonValue, stringField } from "./json";
-import { missingRead, type PathScope } from "./missing-path";
+import { isNotFoundError, missingRead, type PathScope } from "./missing-path";
 import { shellView } from "./shell-view";
 
 /** The longest pattern kept. */
@@ -376,7 +376,7 @@ export function enrichCall(record: ClaudeRecord, input: HookPayload, scope?: () 
       record.fail = failureClass(input.error ?? "", input.is_interrupt === true);
 
       // a Read of a missing file: say why, as a fixed class, so `history --by failures` shows which cause dominates
-      if (scope && record.tool === "Read" && /: (?:not found|no such file)$/.test(record.fail)) {
+      if (scope && record.tool === "Read" && isNotFoundError(input.error)) {
         const missing = missingRead(record.tool, input.tool_input, scope);
 
         if (missing) record.fail += ` (${missing.cause})`;

@@ -15,7 +15,7 @@ export const Cause = {
   Outside: "outside workspace",
   /** Some folder on the way does not exist. */
   NoDir: "no directory",
-  /** The folder exists and holds a file with a close name. */
+  /** A file with a close name exists in the folder, or the same tail exists under a repo worktree. */
   Near: "near name",
   /** The folder exists and holds nothing close. */
   Gone: "gone",
@@ -55,13 +55,16 @@ export const realFs: PathFs = {
   },
 };
 
-/** How many names a hint lists. */
-const LISTED = 8;
+/** The most names a hint lists. */
+const MAX_LISTED_NAMES = 8;
+
+/** The most folder entries compared for a close name, so a huge folder costs little. */
+const MAX_SCANNED = 500;
 
 /** The most trailing path segments tried under a repo. */
-const SUFFIXES = 6;
+const MAX_TAIL_SEGMENTS = 6;
 
-function distance(a: string, b: string): number {
+function editDistance(a: string, b: string): number {
   let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
 
   for (let i = 1; i <= a.length; i++) {
@@ -78,12 +81,12 @@ function distance(a: string, b: string): number {
 export function nearest(name: string, entries: readonly string[]): string | undefined {
   const lower = name.toLowerCase();
   const limit = Math.max(2, Math.floor(name.length / 3));
-  let best: { entry: string; d: number } | undefined;
+  let best: { entry: string; edits: number } | undefined;
 
   for (const entry of entries) {
-    const d = entry.toLowerCase() === lower ? 0 : distance(lower, entry.toLowerCase());
+    const edits = entry.toLowerCase() === lower ? 0 : editDistance(lower, entry.toLowerCase());
 
-    if (d <= limit && (!best || d < best.d)) best = { entry, d };
+    if (edits <= limit && (!best || edits < best.edits)) best = { entry, edits };
   }
 
   return best?.entry;
@@ -95,7 +98,8 @@ const inside = (p: string, dir: string) => p === dir || p.startsWith(dir.endsWit
 function underRepos(abs: string, repos: readonly string[], fs: PathFs): string | undefined {
   const parts = abs.split(sep).filter(Boolean);
 
-  for (let n = Math.min(parts.length, SUFFIXES); n >= 1; n--) {
+  // at least two segments: a bare file name would match any file of that name at a repo root
+  for (let n = Math.min(parts.length, MAX_TAIL_SEGMENTS); n >= 2; n--) {
     const tail = parts.slice(parts.length - n);
 
     for (const repo of repos) {
@@ -125,25 +129,28 @@ export function missingPath(path: string, scope: PathScope, fs: PathFs = realFs)
 
   const found = underRepos(abs, scope.repos, fs);
   const outside = !scope.roots.some((r) => inside(abs, r));
-  const lead = relative ? Cause.Relative : outside ? Cause.Outside : undefined;
+  // a relative or outside path keeps that cause even when a nearer match is found
+  const forcedCause = relative ? Cause.Relative : outside ? Cause.Outside : undefined;
 
-  if (found) return { cause: lead ?? Cause.Near, hint: `${abs} does not exist; ${found} does.` };
+  if (found) return { cause: forcedCause ?? Cause.Near, hint: `${abs} does not exist; ${found} does.` };
+
+  // the guard refuses reads here: do not list a folder the agent may not read
+  if (outside) return { cause: forcedCause ?? Cause.Outside, hint: `${abs} does not exist and is outside the workspace (${scope.roots[0]}); reads there are refused. Use a path inside the workspace.` };
 
   // walk up to the folder that exists
   let dir = dirname(abs);
 
   while (dir !== dirname(dir) && !fs.exists(dir)) dir = dirname(dir);
   const entries = fs.list(dir);
-  const shown = entries.slice(0, LISTED).join(", ") + (entries.length > LISTED ? ", ..." : "");
-  const scopeNote = outside ? ` It is outside the workspace (${scope.roots[0]}); reads there are refused.` : "";
+  const shown = entries.slice(0, MAX_LISTED_NAMES).join(", ") + (entries.length > MAX_LISTED_NAMES ? ", ..." : "");
 
-  if (dir !== dirname(abs)) return { cause: lead ?? Cause.NoDir, hint: `${abs} does not exist; nearest folder that does is ${dir} (holds: ${shown || "nothing"}).${scopeNote}` };
+  if (dir !== dirname(abs)) return { cause: forcedCause ?? Cause.NoDir, hint: `${abs} does not exist; nearest folder that does is ${dir} (holds: ${shown || "nothing"}).` };
 
-  const close = nearest(basename(abs), entries);
+  const close = nearest(basename(abs), entries.slice(0, MAX_SCANNED));
 
-  if (close) return { cause: lead ?? Cause.Near, hint: `${abs} does not exist; did you mean ${join(dir, close)}?${scopeNote}` };
+  if (close) return { cause: forcedCause ?? Cause.Near, hint: `${abs} does not exist; did you mean ${join(dir, close)}?` };
 
-  return { cause: lead ?? Cause.Gone, hint: `${abs} does not exist; ${dir} holds: ${shown || "nothing"}.${scopeNote}` };
+  return { cause: forcedCause ?? Cause.Gone, hint: `${abs} does not exist; ${dir} holds: ${shown || "nothing"}.` };
 }
 
 /** The scope of workspace `ws`, with `cwd` as the call's working folder (the workspace folder when Claude sent none). */
@@ -153,6 +160,9 @@ export function scopeFor(ws: string, cwd: string | undefined, fs: PathFs = realF
 
   return { cwd: cwd || dir, roots: [dir, wsTmpPath(ws)], repos };
 }
+
+/** Whether a failure text says a file is missing: the one test the hint and the history class share. */
+export const isNotFoundError = (error: string | undefined): boolean => /not found|does not exist|no such file|ENOENT/i.test(error ?? "");
 
 /** The missing file of a failed `Read` payload, or undefined for any other call or a file that is there. */
 export function missingRead(tool: string | undefined, input: JsonObject | undefined, scope: () => PathScope, fs: PathFs = realFs): Missing | undefined {
