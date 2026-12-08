@@ -582,6 +582,14 @@ async function main(argv: string[]): Promise<number> {
       break;
     }
 
+    case "logs": {
+      const { logsCommand } = await import("./logs-cmd");
+
+      for (const line of logsCommand(rest)) console.log(line);
+
+      break;
+    }
+
     case "history": {
       const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, idle: { type: "boolean" }, tool: { type: "string" }, "slower-than": { type: "string" }, "larger-than": { type: "string" }, failed: { type: "boolean" }, retried: { type: "boolean" } });
       const hours = values.hours === undefined ? undefined : Number(values.hours);

@@ -1,0 +1,142 @@
+import { type EngineErrorRecord, fileStore, type HistoryStore } from "./history";
+import { describeError, fingerprint, type LogError, type LogOp, topFrame } from "./log";
+import { engineLog, flushLogs } from "./log-run";
+import { metaDir } from "./paths";
+import { join } from "node:path";
+
+// `reportError`: the one place the engine says that something it caught or crashed on went wrong. It writes the log line and a compact,
+// deduplicated record for the Stats errors view. It never throws and never blocks.
+
+/** The key the engine's errors are kept under in their store. */
+export const ENGINE_KEY = "@engine";
+
+export const engineErrorDir = () => join(metaDir(), "engine-errors");
+
+/** The engine's errors, in a folder of their own so they do not show as a workspace's history. */
+export const engineErrorStore = (dir = engineErrorDir()): HistoryStore => fileStore(dir, 2 * 1024 * 1024);
+
+/** A fingerprint is written at once the first time, then at most this often with the count since. */
+export const ERROR_WINDOW_MS = 60_000;
+
+export interface ErrorContext {
+  ws?: string;
+  op?: LogOp;
+  /** What was being done, when the message alone does not say. */
+  what?: string;
+  /** The process is going down. */
+  fatal?: boolean;
+}
+
+interface Held {
+  record: EngineErrorRecord;
+  /** Occurrences not yet written. */
+  unwritten: number;
+  lastWrite: number;
+}
+
+export interface ReporterDeps {
+  store: HistoryStore;
+  now: () => number;
+  /** Writes the log line. */
+  log: (component: string, message: string, err: LogError, ctx: ErrorContext) => void;
+  build: () => string;
+}
+
+export interface Reporter {
+  report(component: string, err: unknown, ctx?: ErrorContext): void;
+  /** Writes counts still held back. */
+  flush(): void;
+}
+
+export function createReporter(deps: ReporterDeps): Reporter {
+  const held = new Map<string, Held>();
+  let busy = false;
+
+  const write = (h: Held, at: number) => {
+    deps.store.append(ENGINE_KEY, { ...h.record, at, count: h.unwritten });
+    h.unwritten = 0;
+    h.lastWrite = at;
+  };
+
+  return {
+    report(component, err, ctx = {}) {
+      if (busy) return;
+      busy = true;
+
+      try {
+        const described = describeError(err);
+        const message = ctx.what ? `${ctx.what}: ${described.message}` : described.message;
+        const fp = fingerprint(component, described);
+        const at = deps.now();
+
+        deps.log(component, message, described, ctx);
+        const prior = held.get(fp);
+
+        if (prior) {
+          prior.unwritten += 1;
+          prior.record.at = at;
+
+          if (ctx.ws) prior.record.ws = ctx.ws;
+
+          if (at - prior.lastWrite >= ERROR_WINDOW_MS || ctx.fatal) write(prior, at);
+
+          return;
+        }
+        const frame = topFrame(described.stack);
+        const record: EngineErrorRecord = {
+          kind: "engine-error",
+          at,
+          fp,
+          component,
+          message: message.slice(0, 300),
+          ...(frame ? { frame } : {}),
+          ...(described.stack ? { stack: described.stack } : {}),
+          count: 1,
+          ...(ctx.ws ? { ws: ctx.ws } : {}),
+          ...(ctx.op ? { op: ctx.op } : {}),
+          build: deps.build(),
+          ...(ctx.fatal ? { fatal: true } : {}),
+        };
+        const entry: Held = { record, unwritten: 1, lastWrite: 0 };
+
+        held.set(fp, entry);
+        write(entry, at);
+      } catch {
+        // reporting an error must never raise one
+      } finally {
+        busy = false;
+      }
+    },
+    flush() {
+      try {
+        for (const h of held.values()) if (h.unwritten > 0) write(h, h.record.at);
+      } catch {
+        // best effort
+      }
+    },
+  };
+}
+
+let shared: Reporter | undefined;
+
+const sharedReporter = (): Reporter =>
+  (shared ??= createReporter({
+    store: engineErrorStore(),
+    now: Date.now,
+    build: () => engineLog("engine").build,
+    log: (component, message, err, ctx) => engineLog(component).logger.error(message, { err: err.stack ? Object.assign(new Error(err.message), { stack: err.stack }) : err.message, ...(ctx.op ? { op: ctx.op } : {}), ...(ctx.ws ? { ws: ctx.ws } : {}) }),
+  }));
+
+/**
+ * Report an error the engine caught (a `best effort` catch) or crashed on: a leveled log line plus a deduplicated record. `component` is the
+ * part of the engine (`server.reclaim`, `sidebar`, `watch`); `ctx` names the workspace and the operation that failed. Never throws.
+ */
+export function reportError(component: string, err: unknown, ctx?: ErrorContext): void {
+  sharedReporter().report(component, err, ctx);
+}
+
+/** Writes held counts and buffered log lines. Called at exit. */
+export function flushErrors(): void {
+  shared?.flush();
+  flushLogs();
+}

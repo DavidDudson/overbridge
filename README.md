@@ -1849,6 +1849,29 @@ native-tools:
 30 days (`check` and `shell` were 4,558 more), which is why `ban` is the default. Not covered yet: `ci` (wait and logs), `relaunch`, `app`,
 `sync`, `repo unlock|under`.
 
+### Engine logs and internal errors (`overbridge logs`)
+
+Every long-lived process (server, sidebar, panes, watch, sweep, reclaim, priority, usage, reap) writes leveled logs to `<meta>/logs/` (0600):
+one file per component per process, `<component>.<session>.<n>.log`, one JSON line per event with `ts`, `level`, `component`, `ws`, `pid`,
+`session`, `build` and `msg`; an error adds `err` (message, stack) and `op` (the program, the argv's shape with flag names only, exit code,
+duration, timeout). Messages and stacks go through the same secret redaction as history and request output; prompts and Bash text are never logged.
+Writes are buffered (200 ms) and asynchronous, and a log never throws.
+
+```yaml
+# <root>/config.yml (root-only)
+logs:
+  level: info      # error | warn | info | debug (OVERBRIDGE_LOG_LEVEL overrides it for one process)
+  max-size: 5MB    # a file past this starts the next one
+  max-files: 5     # files kept per component
+  max-total: 200MB # all logs together; the oldest files are deleted first
+  max-age: 14d     # a file not written for this long is deleted
+```
+
+Every caught-and-swallowed error and every crash goes through `reportError(component, err, ctx)` (`src/engine-error.ts`): it writes the log line and an
+`engine-error` record to `<meta>/engine-errors`, deduplicated by a fingerprint of the component, the message with paths and numbers collapsed, and the top
+stack frame (a loop writes one record a minute with its count). `overbridge logs ls`, `logs tail [component] [--lines n] [--level l]` and
+`logs path [component]` read the logs and change nothing.
+
 ### Bulk GitHub reads (`overbridge gh`)
 
 Agents used to read GitHub one item at a time: a dozen `gh issue view <n> --json ...` calls, then `gh pr list --search "2818 OR ..."`, each a
