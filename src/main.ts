@@ -121,7 +121,7 @@ Setup
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
   overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, usage, machine, commands, tool denials, internal errors, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
-  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
+  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
                                                 the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
                                                 'calls' lists the calls (--tool), and --slower-than/--larger-than/--failed/--retried keep the problem ones ('commands' takes --slower-than and --failed)
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
@@ -601,11 +601,11 @@ async function main(argv: string[]): Promise<number> {
     case "history": {
       const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, idle: { type: "boolean" }, tool: { type: "string" }, "slower-than": { type: "string" }, "larger-than": { type: "string" }, failed: { type: "boolean" }, retried: { type: "boolean" } });
       const hours = values.hours === undefined ? undefined : Number(values.hours);
-      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
+      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
 
       if (hours !== undefined && !(hours > 0)) throw new OverbridgeError(usage);
 
-      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors", "reviews", "calls", "cache", "blocked", "hooks", ...CALL_VIEWS].includes(values.by)) throw new OverbridgeError(usage);
+      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors", "reviews", "calls", "cache", "blocked", "hooks", "jobs", ...CALL_VIEWS].includes(values.by)) throw new OverbridgeError(usage);
 
       const { parseDuration, parseSize } = await import("./call-filter");
       const slowerThanMs = values["slower-than"] === undefined ? undefined : parseDuration(values["slower-than"]);
@@ -771,6 +771,12 @@ async function main(argv: string[]): Promise<number> {
       return agentGateMain(rest);
     }
 
+    case "pass-tick": {
+      const { passTickCommand } = await import("./pass-tick");
+
+      return passTickCommand(rest);
+    }
+
     case "usage": {
       const { usageCommand } = await import("./usage-sample");
 
@@ -903,7 +909,7 @@ async function main(argv: string[]): Promise<number> {
       const { values, positionals } = opts(rest, { json: { type: "boolean" }, "no-fetch": { type: "boolean" }, "dry-run": { type: "boolean" } });
 
       if (positionals.length) throw new OverbridgeError("usage: overbridge cleanup [--json] [--no-fetch]");
-      cleanup(values.json ? Format.Json : Format.Table, values["no-fetch"] ? Fetch.No : Fetch.Yes);
+      await cleanup(values.json ? Format.Json : Format.Table, values["no-fetch"] ? Fetch.No : Fetch.Yes);
       break;
     }
 

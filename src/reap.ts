@@ -1,16 +1,13 @@
-import { bounded } from "./bounded";
-import { timeoutMs } from "./timeouts";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ancestry, byPidOf, orphanProcs, workspacePids } from "./proc-tree";
-import { metaDir, NAME_RE, root, selfCommand, wsDir } from "./paths";
+import { metaDir, NAME_RE, root, wsDir } from "./paths";
 import { listProcInfo, pidAlive, type ProcInfo } from "./proc";
 import { tryReadState } from "./state";
 import { holdsGenerated } from "./orphan";
 import { errorMessage } from "./util";
 import { isJsonString, parseJson } from "./json";
 import { loadRootLayers } from "./project-config";
-import { spawnCwd } from "./util";
 
 /** How often the server runs a reap pass. */
 export const REAP_PASS_MS = 60_000;
@@ -205,11 +202,11 @@ export function terminate(pids: readonly number[], graceMs = TERM_GRACE_MS) {
   pids.filter(pidAlive).forEach((pid) => signal(pid, "SIGKILL"));
 }
 
-export function defaultReapDeps(o: { dryRun?: boolean } = {}): ReapDeps {
+export function defaultReapDeps(o: { dryRun?: boolean; procs?: () => ProcInfo[] | undefined } = {}): ReapDeps {
   const rootDir = root();
 
   return {
-    procs: () => listProcInfo(),
+    procs: o.procs ?? (() => listProcInfo()),
     root: rootDir,
     known: () => {
       const read = tryReadState();
@@ -255,8 +252,8 @@ export function formatReap(report: ReapReport, dryRun: boolean): string {
   return lines.length ? lines.join("\n") : "nothing to reap";
 }
 
-/** `overbridge reap [--dry-run]`: kill processes of gone workspaces. */
-export function reapCommand(args: readonly string[]): number {
+/** `overbridge reap [--dry-run]`: kill processes of gone workspaces. `procs` is a list the caller already read, so a tick of passes scans once. */
+export function reapCommand(args: readonly string[], procs?: () => ProcInfo[] | undefined): number {
   const unknown = args.filter((a) => a !== "--dry-run");
 
   // this command kills processes, so a typo or --help must not run it
@@ -274,7 +271,7 @@ export function reapCommand(args: readonly string[]): number {
     return 0;
   }
 
-  const report = reap(defaultReapDeps({ dryRun }));
+  const report = reap(defaultReapDeps({ dryRun, procs }));
 
   if (!report) {
     throw new Error("overbridge reap: could not list processes (ps failed or timed out); nothing was stopped");
@@ -289,12 +286,6 @@ export function reapCommand(args: readonly string[]): number {
   return 0;
 }
 
-/** Run a pass in a detached child, so its `ps` and kills never hold up the server. Resolves to its exit code. */
-export async function startReapPass(): Promise<number> {
-  const proc = Bun.spawn({ cmd: [...selfCommand(), "reap"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
-
-  return bounded(proc, timeoutMs("pass"));
-}
 
 /** Kill the processes of gone workspaces before `overbridge up` starts or attaches. */
 export function reapForUp() {
