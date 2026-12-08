@@ -21,6 +21,7 @@ import { REAP_PASS_MS } from "./reap";
 import { RECLAIM_PASS_MS } from "./reclaim-run";
 import { duePasses, type PassEvery, type PassName } from "./pass-schedule";
 import { startPassTick } from "./pass-tick";
+import { skippedPass, timedPass } from "./job-record";
 import { resumeAll } from "./pressure-state";
 import { USAGE_PASS_MS } from "./usage-file";
 import { type PrefetchedPrs, type PrView, readTopCache, type TopCache } from "./top";
@@ -992,7 +993,8 @@ export async function serve(): Promise<void> {
   const lastPass: Partial<Record<PassName, number>> = {};
   let passTickRunning = false;
   setInterval(() => {
-    if (exiting || passTickRunning) return;
+    if (exiting) return;
+    if (passTickRunning) return skippedPass("pass-tick");
     const now = Date.now();
     const due = duePasses(PASS_EVERY_MS, lastPass, now);
 
@@ -1000,7 +1002,7 @@ export async function serve(): Promise<void> {
 
     due.forEach((p) => (lastPass[p] = now));
     passTickRunning = true;
-    startPassTick(due)
+    timedPass("pass-tick", () => startPassTick(due))
       .then((code) => {
         if (code !== 0) {
           // a failed or timed-out child gives its passes another try next tick, not a whole beat later

@@ -4,6 +4,7 @@ import { sampleMeasured, storeSample, type UsageSample } from "./usage-sample";
 import { selfCommand } from "./paths";
 import { spawnCwd } from "./util";
 import { bounded } from "./bounded";
+import { recordRun } from "./job-record";
 import { timeoutMs } from "./timeouts";
 
 /** What a tick runs; real ones are in `defaultTickDeps`, so a test can count the process scans. */
@@ -15,6 +16,8 @@ export interface TickDeps {
   reclaim: (sample: () => UsageSample | undefined) => void | Promise<void>;
   priority: () => void | Promise<void>;
   error: (message: string) => void;
+  /** Record how long a pass took and whether it ran clean (`history --by jobs`). Optional: a test that does not count them passes none. */
+  job?: (name: PassName, ms: number, ok: boolean) => void;
 }
 
 /** Run `names` in pass order in one process: one process list serves usage, reap and reclaim (with its machine loop). Resolves to the failure count. */
@@ -25,6 +28,9 @@ export async function runPasses(names: readonly PassName[], deps: TickDeps): Pro
   let failed = 0;
 
   for (const name of wanted) {
+    const started = Date.now();
+    let ok = true;
+
     try {
       if (name === "priority") {
         await deps.priority();
@@ -44,8 +50,11 @@ export async function runPasses(names: readonly PassName[], deps: TickDeps): Pro
       }
     } catch (e) {
       failed += 1;
+      ok = false;
       deps.error(`overbridge pass-tick: ${name} pass failed: ${e instanceof Error ? e.message : String(e)}`);
     }
+
+    deps.job?.(name, Date.now() - started, ok);
   }
 
   return failed;
@@ -73,6 +82,7 @@ const defaultTickDeps = (): TickDeps => ({
     priorityCommand(["apply"]);
   },
   error: (message) => console.error(message),
+  job: (name, ms, ok) => recordRun(name, ms, ok),
 });
 
 /** `overbridge pass-tick [usage|reap|reclaim|priority]...`: the passes the server found due, in one process. */

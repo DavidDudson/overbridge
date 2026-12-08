@@ -576,6 +576,24 @@ export interface HookRecord {
   outcome: HookOutcome;
 }
 
+/** How a periodic server pass ended: exit 0, a failure, its time limit, or a tick skipped because the last pass was still running. */
+export const JOB_OUTCOMES = ["ok", "error", "timeout", "skipped"] as const;
+
+export type JobOutcome = (typeof JOB_OUTCOMES)[number];
+
+/** One run (or skipped tick) of a periodic server pass, written by the server into `<meta>/job-history` (`src/job-record.ts`). */
+export interface JobRecord {
+  kind: "job";
+  /** Epoch ms when the pass ended (or the tick that was skipped). */
+  at: number;
+  job: string;
+  /** Start to end; 0 for a skipped tick. */
+  ms: number;
+  outcome: JobOutcome;
+  /** The pass child's exit code, when it ran. */
+  exit?: number;
+}
+
 /**
  * An internal error the engine caught or crashed on (`reportError`, `src/engine-error.ts`). One record per fingerprint per throttle window:
  * `count` is the occurrences it stands for, so a loop writes a line a minute, not a line a turn. Never holds a prompt, a Bash text or a secret
@@ -605,7 +623,7 @@ export interface EngineErrorRecord {
   fatal?: boolean;
 }
 
-export type HistoryRecord = EngineErrorRecord | UsageSampleRecord | MachineSampleRecord | ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | ReviewOutcomeRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord | RequestHistoryRecord | HookRecord;
+export type HistoryRecord = EngineErrorRecord | UsageSampleRecord | MachineSampleRecord | ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | ReviewOutcomeRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord | RequestHistoryRecord | HookRecord | JobRecord;
 
 export interface HistoryStore {
   append(ws: string, record: HistoryRecord): void;
@@ -622,7 +640,7 @@ const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
 const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "usage-sample" || raw.kind === "machine-sample" || raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request" || raw.kind === "hook" || raw.kind === "engine-error");
+  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "usage-sample" || raw.kind === "machine-sample" || raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request" || raw.kind === "hook" || raw.kind === "engine-error" || raw.kind === "job");
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -1291,7 +1309,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
       continue;
     }
 
-    if (r.kind === "usage-sample" || r.kind === "machine-sample" || r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request" || r.kind === "hook" || r.kind === "engine-error") {
+    if (r.kind === "usage-sample" || r.kind === "machine-sample" || r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request" || r.kind === "hook" || r.kind === "engine-error" || r.kind === "job") {
       continue;
     }
 
