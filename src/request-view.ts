@@ -1,6 +1,6 @@
 // How a stored request reads to the person approving it. Drawn by overbridge from the stored fields, never by a model: the agent
 // writes the argv and the reason, so each is shown escaped and the reason is labelled as the agent's. Pure.
-import { effectiveStatus, type RequestRecord, Status } from "./request-store";
+import { effectiveStatus, PERMISSION_KIND, type RequestRecord, Status } from "./request-store";
 
 /** `s` as one quoted token with every character outside printable ASCII written as a \u escape, so no lookalike or direction control hides in it. */
 export const escapeArg = (s: string): string => JSON.stringify(s).replace(/[^\x20-\x7e]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
@@ -27,6 +27,18 @@ export function originLines(r: Pick<RequestRecord, "tainted" | "taint">): string
 export function describeRequest(r: RequestRecord, now: number): string[] {
   const status = effectiveStatus(r, now);
   const left = status === Status.Pending ? `, expires in ${ageText(r.expiresAt - now)}` : "";
+
+  if (r.kind === PERMISSION_KIND) {
+    return [
+      "permission prompt (the agent's Claude asks to use this tool; allowing runs nothing here):",
+      ...argvLines(r.argv),
+      `folder     ${escapeArg(r.cwd)}`,
+      `workspace  ${escapeArg(r.ws)}`,
+      ...originLines(r),
+      `status     ${status}${left}; unanswered, it is declined and the agent carries on with other work`,
+      `request    ${r.id}`,
+    ];
+  }
 
   return [
     "command (exact argv, run with no shell):",

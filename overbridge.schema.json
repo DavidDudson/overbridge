@@ -158,7 +158,8 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "pr": { "type": "boolean", "description": "Whether loop-item opens the PR after self-review. false stops with a committed, reviewed branch (the same as `--no-pr`); `--pr` overrides it for one run. Default true." }
+        "pr": { "type": "boolean", "description": "Whether loop-item opens the PR after self-review. false stops with a committed, reviewed branch (the same as `--no-pr`); `--pr` overrides it for one run. Default true." },
+        "approve": { "type": "string", "enum": ["ask", "auto"], "description": "ask (default): loop-item stops for you to approve its plan and scope. auto: it treats its own plan and scope as approved and carries on, for runs nobody is watching. A scope-item SPLIT or CLARIFY still stops it." }
       }
     },
     "icebox": {

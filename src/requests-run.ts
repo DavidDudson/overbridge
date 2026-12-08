@@ -3,7 +3,7 @@
 import { defaultDeps, runDeps } from "./request-cmd";
 import { metaDir } from "./paths";
 import { approve, deny, type RunDeps } from "./request-run";
-import { listRequests } from "./request-store";
+import { listRequests, PERMISSION_KIND, readRequest } from "./request-store";
 import { createPainter } from "./mux-view";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
 import { detailFits, emptyModel, reload, type RequestAction, renderRequests, type RequestsModel, stepRequests } from "./requests-view";
@@ -23,15 +23,21 @@ export async function decide(action: RequestAction, deps?: RunDeps): Promise<str
 }
 
 async function carryOut(action: RequestAction, deps: RunDeps): Promise<string> {
+  const permission = readRequest(deps.meta, action.id)?.kind === PERMISSION_KIND;
+
   if (action.kind === "deny") {
     const out = deny(action.id, action.digest, deps);
+
+    if (permission) return out.ok ? "declined: the agent is told to carry on with other work" : `not declined: ${out.reason}`;
 
     return out.ok ? "denied: the agent is told and the same command is blocked for an hour (a sudo request is only cleared)" : `not denied: ${out.reason}`;
   }
 
   const out = await approve(action.id, action.scope === "workspace" ? Decision.Workspace : Decision.Once, action.digest, deps);
 
-  if (!out.ok) return `not run: ${out.reason}`;
+  if (!out.ok) return permission ? `not allowed: ${out.reason}` : `not run: ${out.reason}`;
+
+  if (permission) return "allowed once: the agent's tool call goes ahead";
   const r = out.record.result;
 
   return `ran: ${r?.timedOut ? "timed out" : `exit ${r?.exit ?? "none"}`}; the output went to the agent`;

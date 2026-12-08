@@ -167,6 +167,21 @@ function agentGateHook() {
   return { type: "command", command: [...selfCommand(), "agent-gate", "--wait-seconds", String(waitSeconds)].map(shellQuote).join(" "), timeout: waitSeconds + 30 };
 }
 
+const permissionPromptSeconds = (): number | undefined => {
+  try {
+    const request = loadRootLayers().request;
+
+    return request.enabled && request.prompts ? request.promptTimeoutSeconds : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/** The hook that routes a permission prompt to @requests: only when `request.prompts` is on, with a timeout past the wait. */
+function permissionGateHook(seconds: number) {
+  return { type: "command", command: [...selfCommand(), "permission-gate"].map(shellQuote).join(" "), timeout: seconds + 30 };
+}
+
 const hook = (sub: string) => ({ type: "command", command: [...selfCommand(), sub].map(shellQuote).join(" ") });
 
 /**
@@ -175,10 +190,12 @@ const hook = (sub: string) => ({ type: "command", command: [...selfCommand(), su
  */
 function agentStateHooks() {
   const state = [{ hooks: [hook("hook")] }];
+  const promptSeconds = permissionPromptSeconds();
 
   return {
     PreToolUse: [{ matcher: "*", hooks: [hook("guard"), hook("hook")] }, { matcher: "Agent|Task", hooks: [agentGateHook()] }],
-    ...Object.fromEntries(["SessionStart", "UserPromptSubmit", "Notification", "PermissionRequest", "SubagentStart", "SubagentStop", "PreCompact", "Stop", "SessionEnd"].map((event) => [event, state])),
+    ...Object.fromEntries(["SessionStart", "UserPromptSubmit", "Notification", "SubagentStart", "SubagentStop", "PreCompact", "Stop", "SessionEnd"].map((event) => [event, state])),
+    PermissionRequest: promptSeconds === undefined ? state : [{ hooks: [hook("hook"), permissionGateHook(promptSeconds)] }],
     PostToolUse: [{ matcher: "*", hooks: [hook("hook")] }],
     // a tool that fails never reaches PostToolUse, and its time would count as the model's
     PostToolUseFailure: [{ matcher: "*", hooks: [hook("hook")] }],

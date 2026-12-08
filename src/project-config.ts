@@ -258,7 +258,15 @@ export interface AgentSettings {
 export interface LoopConfig {
   /** Whether `loop-item` opens the PR after self-review (default true); false stops with a committed branch, like `--no-pr`. */
   pr: boolean;
+  /** `ask` (default): `loop-item` stops for the user to approve its plan and scope. `auto`: it treats them as approved and carries on; a scope `SPLIT` or `CLARIFY` still stops it. */
+  approve: LoopApprove;
 }
+
+export type LoopApprove = "ask" | "auto";
+
+const LOOP_APPROVE: readonly LoopApprove[] = ["ask", "auto"];
+
+const isLoopApprove = (v: string): v is LoopApprove => LOOP_APPROVE.some((a) => a === v);
 
 export interface ProjectConfig {
   version: typeof CONFIG_VERSION;
@@ -311,7 +319,7 @@ export const defaultConfig = (): ProjectConfig => ({
   checkAssertions: defaultCheckAssertions(),
   icebox: { prune: [] },
   preCommit: defaultPreCommit(),
-  loop: { pr: true },
+  loop: { pr: true, approve: "ask" },
   buttons: [],
   mcpServers: [],
 });
@@ -928,9 +936,14 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
   const loop = raw.loop;
 
   if (loop !== undefined && loop !== null) {
-    if (!isRecord(loop)) p.add("loop", "expected a mapping with pr");
+    if (!isRecord(loop)) p.add("loop", "expected a mapping with pr, approve");
     else {
-      p.unknownKeys(loop, ["pr"], "loop");
+      p.unknownKeys(loop, ["pr", "approve"], "loop");
+      const approve = loop.approve;
+
+      if (approve === undefined || approve === null) config.loop.approve = "ask";
+      else if (!isString(approve) || !isLoopApprove(approve)) p.add("loop.approve", `expected ${LOOP_APPROVE.join(" or ")}`);
+      else config.loop.approve = approve;
       const pr = loop.pr;
 
       if (pr === undefined || pr === null) config.loop.pr = true;
@@ -1440,7 +1453,7 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   };
 }
 
-const REQUEST_KEYS = ["enabled", "allow", "env", "max-pending", "expiry-seconds", "timeout-seconds", "max-per-hour", "output-bytes", "grant-hours"];
+const REQUEST_KEYS = ["enabled", "allow", "env", "max-pending", "expiry-seconds", "timeout-seconds", "max-per-hour", "output-bytes", "grant-hours", "prompts", "prompt-timeout-seconds"];
 
 /** The request channel (`request`, root-only): what an agent may ask the user to run, and the limits on asking. */
 export interface RequestConfig {
@@ -1462,9 +1475,13 @@ export interface RequestConfig {
   outputBytes: number;
   /** Hours a workspace grant lasts. */
   grantHours: number;
+  /** Route a workspace agent's permission prompts to the @requests inbox (default off); a prompt nobody answers is declined. */
+  prompts: boolean;
+  /** Seconds a routed permission prompt waits for an answer before it is declined and the agent carries on with other work. */
+  promptTimeoutSeconds: number;
 }
 
-export const defaultRequestConfig = (): RequestConfig => ({ enabled: true, allow: [], env: [], maxPending: 3, expirySeconds: 600, timeoutSeconds: 120, maxPerHour: 20, outputBytes: 65_536, grantHours: 12 });
+export const defaultRequestConfig = (): RequestConfig => ({ enabled: true, allow: [], env: [], maxPending: 3, expirySeconds: 600, timeoutSeconds: 120, maxPerHour: 20, outputBytes: 65_536, grantHours: 12, prompts: false, promptTimeoutSeconds: 300 });
 
 function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
   const config = defaultRequestConfig();
@@ -1483,6 +1500,13 @@ function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
   if (raw.enabled !== undefined && raw.enabled !== null) {
     if (isBoolean(raw.enabled)) enabled = raw.enabled;
     else p.add("request.enabled", "expected true or false");
+  }
+
+  let prompts = config.prompts;
+
+  if (raw.prompts !== undefined && raw.prompts !== null) {
+    if (isBoolean(raw.prompts)) prompts = raw.prompts;
+    else p.add("request.prompts", "expected true or false");
   }
 
   const allow: string[][] = [];
@@ -1510,6 +1534,8 @@ function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
     maxPerHour: p.positiveInt(raw, "max-per-hour", "request", 200) ?? config.maxPerHour,
     outputBytes: p.positiveInt(raw, "output-bytes", "request", 1_048_576) ?? config.outputBytes,
     grantHours: p.positiveInt(raw, "grant-hours", "request", 168) ?? config.grantHours,
+    prompts,
+    promptTimeoutSeconds: p.positiveInt(raw, "prompt-timeout-seconds", "request", 3600) ?? config.promptTimeoutSeconds,
   };
 }
 

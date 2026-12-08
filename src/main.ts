@@ -242,6 +242,8 @@ Workspaces
                                         one every 20 s) and tells its agent to use CI instead. The same pass
                                         keeps the whole machine under reclaim.machine's limits (renice, SIGSTOP,
                                         then kill); resume continues everything it stopped
+  overbridge permission-gate            PermissionRequest hook: with request.prompts, routes a permission prompt to @requests and
+                                        declines it after request.prompt-timeout-seconds
   overbridge agent-gate                 PreToolUse hook on Claude's Agent tool: waits while agent-gate.max-running
                                         subagents run or the CPU is busy, refuses after agent-gate.wait-seconds
   overbridge usage [--json]             CPU, memory and processes per workspace, orchestration tab, session
@@ -739,6 +741,12 @@ async function main(argv: string[]): Promise<number> {
       }
 
       break;
+    }
+
+    case "permission-gate": {
+      const { permissionGateMain } = await import("./permission-prompt");
+
+      return permissionGateMain();
     }
 
     case "agent-gate": {

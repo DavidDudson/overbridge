@@ -136,7 +136,9 @@
         "timeout-seconds": { "description": "Seconds a requested command may run before its process group is killed. Default: 120.", "type": "integer", "minimum": 1, "maximum": 900 },
         "max-per-hour": { "description": "Requests per workspace per hour. Default: 20.", "type": "integer", "minimum": 1, "maximum": 200 },
         "output-bytes": { "description": "Bytes of a command's output kept and returned to the agent. Default: 65536.", "type": "integer", "minimum": 1, "maximum": 1048576 },
-        "grant-hours": { "description": "Hours an approve-for-this-workspace grant lasts. Default: 12.", "type": "integer", "minimum": 1, "maximum": 168 }
+        "grant-hours": { "description": "Hours an approve-for-this-workspace grant lasts. Default: 12.", "type": "integer", "minimum": 1, "maximum": 168 },
+        "prompts": { "description": "Route a workspace agent's permission prompts to the @requests inbox instead of the agent's own terminal prompt. A prompt left unanswered for prompt-timeout-seconds is declined and the agent is told to carry on with other work. Default: false.", "type": "boolean" },
+        "prompt-timeout-seconds": { "description": "Seconds a routed permission prompt waits for an answer before it is declined. Default: 300.", "type": "integer", "minimum": 1, "maximum": 3600 }
       }
     },
     "reap": {

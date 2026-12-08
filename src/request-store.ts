@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { isJsonBoolean, isJsonObject, isJsonString, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
 import { argvProblem, WHY_MAX } from "./request-policy";
 
+export const PERMISSION_KIND = "permission";
+
 export enum Status {
   Pending = "pending",
   Running = "running",
@@ -55,6 +57,8 @@ export interface RequestRecord {
   timeoutMs: number;
   status: Status;
   digest: string;
+  /** `permission`: a routed permission prompt. Approving it allows the tool call once and runs nothing; `argv` is the tool name and a summary of its input. */
+  kind?: typeof PERMISSION_KIND;
   decidedAt?: number;
   decision?: Decision;
   startedAt?: number;
@@ -98,7 +102,7 @@ export const requestsDir = (meta: string): string => join(meta, "requests");
 export const argvKeyOf = (argv: readonly string[]): string => createHash("sha256").update(JSON.stringify(argv)).digest("hex");
 
 /** Covers what an approval authorises: the id, the argv, where it runs, for whom and for how long. */
-export const digestOf = (r: Pick<RequestRecord, "id" | "argv" | "cwd" | "ws" | "timeoutMs">): string => createHash("sha256").update(JSON.stringify([r.id, r.argv, r.cwd, r.ws, r.timeoutMs])).digest("hex");
+export const digestOf = (r: Pick<RequestRecord, "id" | "argv" | "cwd" | "ws" | "timeoutMs"> & { kind?: string }): string => createHash("sha256").update(JSON.stringify([r.id, r.argv, r.cwd, r.ws, r.timeoutMs, ...(r.kind ? [r.kind] : [])])).digest("hex");
 
 export const isTerminal = (s: Status): boolean => s !== Status.Pending && s !== Status.Running;
 
@@ -145,6 +149,11 @@ function parseRecord(raw: JsonValue): RequestRecord | undefined {
 
   if (createdAt === undefined || expiresAt === undefined || timeoutMs === undefined) return undefined;
   const record: RequestRecord = { v: 1, id, argv, argvKey, cwd, ws, why, tainted, taint, createdAt, expiresAt, timeoutMs, status, digest };
+
+  if (raw.kind !== undefined) {
+    if (raw.kind !== PERMISSION_KIND) return undefined;
+    record.kind = PERMISSION_KIND;
+  }
 
   if (record.argvKey !== argvKeyOf(argv) || record.digest !== digestOf(record)) return undefined;
   const session = stringField(raw, "session");
@@ -291,6 +300,8 @@ export interface NewRequest {
   timeoutMs: number;
   /** A sudo command: stored for the user to see, never runnable. */
   manual?: boolean;
+  /** A routed permission prompt: no deny block, pending cap or hourly cap applies (the agent is blocked while it waits). */
+  kind?: typeof PERMISSION_KIND;
 }
 
 export type Created = { ok: true; record: RequestRecord } | { ok: false; reason: string };
@@ -308,16 +319,19 @@ export function createRequest(meta: string, n: NewRequest, limits: Limits, now =
 
     for (const r of all) if (isTerminal(effectiveStatus(r, now)) && now - r.createdAt > KEEP_MS) rmSync(fileOf(meta, r.id), { force: true });
     const argvKey = argvKeyOf(n.argv);
-    const denied = all.find((r) => r.argvKey === argvKey && r.status === Status.Denied && now - (r.decidedAt ?? r.createdAt) < BLOCK_MS);
+    const permission = n.kind === PERMISSION_KIND;
+    const denied = permission ? undefined : all.find((r) => r.kind === undefined && r.argvKey === argvKey && r.status === Status.Denied && now - (r.decidedAt ?? r.createdAt) < BLOCK_MS);
 
     if (denied) return { ok: false, reason: `the user denied this exact command ${Math.max(1, Math.round((now - (denied.decidedAt ?? denied.createdAt)) / 60_000))} minute(s) ago; it is blocked for an hour` };
-    const mine = all.filter((r) => r.ws === n.ws);
+    const mine = all.filter((r) => r.ws === n.ws && r.kind === undefined);
 
-    if (mine.filter((r) => effectiveStatus(r, now) === Status.Pending).length >= limits.maxPending) return { ok: false, reason: `this workspace already has ${limits.maxPending} pending requests: wait for the user to decide them` };
+    if (!permission && mine.filter((r) => effectiveStatus(r, now) === Status.Pending).length >= limits.maxPending) return { ok: false, reason: `this workspace already has ${limits.maxPending} pending requests: wait for the user to decide them` };
 
-    if (mine.filter((r) => now - r.createdAt < RATE_WINDOW_MS).length >= limits.maxPerHour) return { ok: false, reason: `this workspace has made ${limits.maxPerHour} requests in the last hour` };
+    if (!permission && mine.filter((r) => now - r.createdAt < RATE_WINDOW_MS).length >= limits.maxPerHour) return { ok: false, reason: `this workspace has made ${limits.maxPerHour} requests in the last hour` };
     const id = randomBytes(16).toString("hex");
-    const base = { id, argv: n.argv, cwd: n.cwd, ws: n.ws, timeoutMs: n.timeoutMs };
+    const base: Parameters<typeof digestOf>[0] = { id, argv: n.argv, cwd: n.cwd, ws: n.ws, timeoutMs: n.timeoutMs };
+
+    if (permission) base.kind = PERMISSION_KIND;
 
     const record: RequestRecord = {
       v: 1,
@@ -335,6 +349,8 @@ export function createRequest(meta: string, n: NewRequest, limits: Limits, now =
       status: n.manual ? Status.Manual : Status.Pending,
       digest: digestOf(base),
     };
+
+    if (permission) record.kind = PERMISSION_KIND;
 
     if (n.session) record.session = n.session;
 

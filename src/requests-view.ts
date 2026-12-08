@@ -2,7 +2,7 @@
 // Pure: the pane (requests-run.ts) feeds it the records and the keys, and carries out the action a key asks for.
 import { Action, Keyset, legendOf, resolve } from "./keys";
 import { ageText, describeRequest, escapeArg, shortId } from "./request-view";
-import { effectiveStatus, type RequestRecord, Status } from "./request-store";
+import { effectiveStatus, PERMISSION_KIND, type RequestRecord, Status } from "./request-store";
 import { bold, boxBottom, boxDivider, boxRow, boxTop, cell, colorize, dim, fit, inverse, textWidth } from "./term";
 
 /** What a decision applies to: this run only, or this exact argv in this folder for the workspace while no outside text is in play. */
@@ -68,7 +68,7 @@ export function reload(model: RequestsModel, records: readonly RequestRecord[], 
 const KEYSET = Keyset.requests;
 
 const confirmPrompt = (rec: RequestRecord, scope: Scope | "deny"): string => {
-  const what = scope === "deny" ? "Deny" : scope === "once" ? "Run exactly as shown" : "Run exactly as shown, and again for this workspace while no outside text is in play";
+  const what = rec.kind === PERMISSION_KIND ? (scope === "deny" ? "Decline this permission prompt" : "Allow this tool call once") : scope === "deny" ? "Deny" : scope === "once" ? "Run exactly as shown" : "Run exactly as shown, and again for this workspace while no outside text is in play";
 
   return `${what}? ${shortId(rec.id)}  y = yes, any other key = cancel`;
 };
@@ -89,6 +89,8 @@ export function stepRequests(model: RequestsModel, key: string): Step {
     if (scope !== "deny" && sel.status === Status.Manual) return { model: { ...model, notice: "a sudo command is never run here: run it yourself, then press d to clear it" } };
 
     if (scope !== "deny" && model.fits === false) return { model: { ...model, notice: "the whole request does not fit: enlarge the pane to approve (deny still works)" } };
+
+    if (scope === "workspace" && sel.kind === PERMISSION_KIND) return { model: { ...model, notice: "a permission prompt can only be allowed once" } };
 
     if (scope === "workspace" && sel.tainted) return { model: { ...model, notice: "a request from a turn with outside text can only be approved once" } };
     const action: RequestAction = scope === "deny" ? { kind: "deny", id: sel.id, digest: sel.digest } : { kind: "approve", scope, id: sel.id, digest: sel.digest };
@@ -119,7 +121,7 @@ export function stepRequests(model: RequestsModel, key: string): Step {
 const LEGEND = legendOf(KEYSET, { [Action.Approve]: "approve once", [Action.Delete]: "deny" }) + "  w approve for workspace";
 
 const row = (r: RequestRecord, now: number, inner: number): string => {
-  const flag = r.status === Status.Manual ? "sudo " : r.tainted ? "TAINT" : "     ";
+  const flag = r.status === Status.Manual ? "sudo " : r.kind === PERMISSION_KIND ? "PERM " : r.tainted ? "TAINT" : "     ";
 
   return fit(`${cell(shortId(r.id), 8)} ${cell(r.ws, 24)} ${cell(ageText(now - r.createdAt), 4)} ${flag} ${r.argv.slice(0, 6).map(escapeArg).join(" ")}`, inner);
 };

@@ -100,10 +100,12 @@ check-queue:
   #   - { priority: low, label: "^tech-debt$" }
   #   - { priority: low, branch: "^chore/" }
 
-# `loop-item` always stops for plan approval. After self-review it opens the PR (default) or, with pr: false,
-# stops with a committed, reviewed branch. `/loop-item <id> --no-pr` and `--pr` override this for one run.
+# `loop-item` stops for plan approval unless approve: auto, which treats its own plan and scope as approved (for overnight
+# runs); a scope SPLIT or CLARIFY still stops it. After self-review it opens the PR (default) or, with pr: false,
+# stops with a committed, reviewed branch. `/loop-item <id> --no-pr` and `--pr` override pr for one run.
 # loop:
 #   pr: false
+#   approve: auto
 
 # What `overbridge icebox <ws> --prune` deletes: repo-relative paths git ignores and does not track.
 # Default: none, so --prune reclaims nothing.

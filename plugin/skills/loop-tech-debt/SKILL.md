@@ -79,7 +79,7 @@ The command prints `{id,title,url}`. Report the id, title and URL as a link. Rea
 
 Invoke **`loop-item`** with the new id.
 
-That handles: scope gate → plan (the user approves it) → implement → self-review → ship-pr → the watch, stopping only at the scope gate and plan approval.
+That handles: scope gate → plan (the user approves it) → implement → self-review → ship-pr → the watch, stopping only at the scope gate and plan approval (plan approval is skipped when `loop.approve` is `auto`).
 
 ## Rules
 
