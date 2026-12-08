@@ -103,6 +103,63 @@ export function worktreeInputsStamp(dir: string, globs: readonly string[]): stri
   }
 }
 
+/** Whether a command may read a git ref (`--changed`, `--base`, `--since`, `--related`, an `origin/` word); one definition for the gate and `refsIn`. */
+export const READS_A_REF = /\borigin\/|--(?:changed|base|since|related)\b|=origin\b/;
+
+/** The git refs a command names: `origin/x` words and the value of `--changed`, `--base` or `--since` (`=` or a space). Empty for none. */
+export function refsIn(command: string): string[] {
+  const words = command.split(/\s+/).map((w) => w.replace(/^['"]|['"]$/g, ""));
+  const refs = new Set<string>();
+
+  words.forEach((w, i) => {
+    const flag = /^--(?:changed|base|since)(?:=(.*))?$/.exec(w);
+
+    if (flag) {
+      const value = (flag[1] ?? words[i + 1])?.replace(/^['"]|['"]$/g, "");
+
+      if (value && !value.startsWith("-")) refs.add(value);
+
+      return;
+    }
+
+    const at = w.indexOf("origin/");
+
+    if (at >= 0 && /^[\w./=-]*$/.test(w)) refs.add(w.slice(at));
+  });
+
+  return [...refs].sort();
+}
+
+/**
+ * The stamp of a command that names git refs: `tree` plus what each ref resolves to, so a moved ref (a fetch) is another stamp.
+ * Undefined, so no reuse, when the command names no ref (a ref flag with no ref) or a ref does not resolve. Call it only for a command matching `READS_A_REF`.
+ */
+export function refStamp(tree: string, command: string, resolve: (ref: string) => string | undefined): string | undefined {
+  const refs = refsIn(command);
+
+  if (refs.length === 0) return undefined;
+
+  const shas: string[] = [];
+
+  for (const ref of refs) {
+    const sha = resolve(ref);
+
+    if (sha === undefined) return undefined;
+    shas.push(`${ref}=${sha}`);
+  }
+
+  return `${tree}+refs:${createHash("sha256").update(JSON.stringify(shas)).digest("hex")}`;
+}
+
+/** The commit `ref` names in `dir`; undefined when it does not resolve. */
+export function resolveRef(dir: string, ref: string): string | undefined {
+  try {
+    return execFileSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The store key: repo, execution directory and a digest of the complete command (never the raw command, and never truncated). */
 export const passKey = (repo: string, dir: string, command: string): string => createHash("sha256").update(JSON.stringify([repo, dir, command])).digest("hex");
 

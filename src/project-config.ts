@@ -138,6 +138,8 @@ export interface CheckQueue {
   waitSeconds: number;
   /** A check whose past runs took under this long starts at once, past the queue and the load gate; 0 queues every check. */
   skipQueueSeconds: number;
+  /** Reuse a pass of a command that names a git ref (`--changed origin/main`) while the tree and what each ref resolves to are unchanged; false reruns such a command every time. */
+  reuseRefChecks: boolean;
   /** Repo-relative folders a bare program in a check is looked up in, nearest the cwd first, before PATH. */
   binDirs: readonly string[];
   /** Worker threads each check may use (0 turns the caps off): caps nx (`NX_PARALLEL`), esbuild (`GOMAXPROCS`), Angular, vitest and libuv, so one build cannot spawn hundreds of processes. Root config only. */
@@ -191,6 +193,7 @@ export const defaultCheckQueue = (): CheckQueue => ({
   stallSeconds: 60,
   waitSeconds: 900,
   skipQueueSeconds: 10,
+  reuseRefChecks: true,
   binDirs: ["node_modules/.bin"],
   threads: 2,
   heavyMaxParallel: 1,
@@ -318,7 +321,7 @@ const AGENT_SETTING_KEYS = ["zero-comments"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const CHECK_ASSERTIONS_KEYS = ["mode", "helpers"];
 const SHELL_KEYS = ["enter", "env", "key"];
-const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
+const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "reuse-ref-checks", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
 const ICEBOX_KEYS = ["prune", "idle-days"];
 const PRE_COMMIT_KEYS = ["skip", "run"];
@@ -423,6 +426,20 @@ class Problems {
   /** A whole number from 1 to `max`, or undefined when the key is absent. */
   positiveInt(obj: JsonObject, key: string, path: string, max = Number.MAX_SAFE_INTEGER): number | undefined {
     return this.wholeNumber(obj, key, path, 1, max);
+  }
+  /** A boolean, or undefined when the key is absent. */
+  bool(obj: JsonObject, key: string, path: string): boolean | undefined {
+    const v = obj[key];
+
+    if (v === undefined || v === null) return;
+
+    if (v !== true && v !== false) {
+      this.add(`${path}.${key}`, `expected true or false (got ${JSON.stringify(v)})`);
+
+      return;
+    }
+
+    return v;
   }
   /** A whole number from 0 up, or undefined when the key is absent. */
   wholeInt(obj: JsonObject, key: string, path: string): number | undefined {
@@ -1022,6 +1039,9 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       set(p.positiveInt(checkQueue, "stall-seconds", "check-queue"), "stallSeconds");
       set(p.positiveInt(checkQueue, "wait-seconds", "check-queue"), "waitSeconds");
       set(p.wholeInt(checkQueue, "skip-queue-seconds", "check-queue"), "skipQueueSeconds");
+      const reuseRef = p.bool(checkQueue, "reuse-ref-checks", "check-queue");
+
+      if (reuseRef !== undefined) config.checkQueue = { ...config.checkQueue, reuseRefChecks: reuseRef };
       const binDirs = p.stringList(checkQueue, "bin-dirs", "check-queue");
 
       if (binDirs) config.checkQueue = { ...config.checkQueue, binDirs };

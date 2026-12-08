@@ -375,6 +375,7 @@ persona-dirs:
 Each persona says when it has work in its own frontmatter (`guard-paths`, `guard-files`, `guard-lines`, `guard-tests`,
 `guard-exclude`, `guard-min-lines`, `guard-item`, `judge-hunks`, `panel-model`, `extends`; values are JSON; see `src/persona-guard.ts`).
 A local persona may use the same keys; with none it always runs and judges for itself.
+To keep the panel cheap, the built-in `tests` persona runs only when a test file changed (`guard-tests: "only"`) and `readability` only when a changed source line is a comment or doc line (`guard-lines`). A persona the guards leave out is not spawned and shows in the coverage table as `skipped (<reason>)`. Compare `overbridge history --by reviews` (useful findings per minute) before and after to check a guard.
 
 The deterministic parts of the panel are commands, so a skill calls them and keeps only the judgement:
 
@@ -735,8 +736,7 @@ workspace's only repo.
 
 **Repeat runs.** A command that passed on exactly this content (HEAD plus every change, untracked files included) is not
 run again: `overbridge check` prints that and exits 0, with no queue wait. Any change to the tree, or `--force`, runs it. Passes live
-in `.overbridge/check-passes.json`, keyed by repo and exact command. A command that reads something outside the tree (a
-`--base` ref that moved, the network) can pass on one run and fail on the next with the same tree, so pass `--force` for that one.
+in `.overbridge/check-passes.json`, keyed by repo and exact command. A command that names a git ref (`--changed origin/main`, `--base=origin/main`, which the scope rules require) is stamped with the tree and the commit each named ref resolves to, so a git hook that reruns it after a passing check is skipped, and a fetch that moves the ref reruns it (`check-queue.reuse-ref-checks: false` turns this off). A ref that does not resolve, or a flag with no ref, gives no reuse. A command that reads something else outside the tree (the network) can pass on one run and fail on the next with the same tree, so pass `--force` for that one.
 
 **Repeat failures.** A command that failed on exactly this content fails again, so it is not rerun either: `overbridge check` prints
 `unchanged since last run`, how long ago it failed, the last 40 lines that run printed, and exits with the same code, with no queue wait.
@@ -745,7 +745,7 @@ caches), as does a failure older than 10 minutes: ignored files and the environm
 back is not seen. `--fresh` only applies to a plain `check -- <cmd>`. A pass clears the entry. Only a failure of the command itself is kept: not a queue give-up (75), a time limit (124), a stall or
 kill (137), nor a signal. The output is read, and passed through unchanged, only when it is not a terminal and not a file, so a run in a
 terminal replays no tail (the failure is still cached). Failures live in `.overbridge/check-failures.json` (0600, as the tail is the
-command's own output), keyed like passes. A command that reads a ref (`--changed origin/main`) is never cached.
+command's own output), keyed like passes, so a command that names a git ref replays only while the ref is unchanged (and `check-queue.reuse-ref-checks: false` turns that reuse off).
 Every failed check ends with `overbridge check failed [<kind>]`, which `history --by failures` shows as `check <kind>` instead of `other`:
 `test`, `lint`, `typecheck`, `build` or `other` from the command's words, `queue` (75), `timeout` (124) or `killed` (137, a signal); a replay adds
 ` unchanged` to the kind.
@@ -922,6 +922,7 @@ out, so move it up if it has to run.
 | `check-queue.timeout-seconds` | `120` | kill a queued run after this long; root `config.yml` only, and `--timeout-seconds` can only lower it |
 | `check-queue.stall-seconds` | `60` | kill a queued run once its processes have used no CPU for this long |
 | `check-queue.wait-seconds` | `900` | give up (exit 75) when a run cannot start for this long, because of the queue ahead, `max-parallel`, or the load. Under an agent it is cut to 600 s (the Bash call's limit) less `timeout-seconds` and 30 s, so the check gives up with its reason before the call ends |
+| `check-queue.reuse-ref-checks` | `true` | a command that names a git ref (`--changed origin/main`, `--base=origin/main`) is reused like any pass while the tree and the commit each named ref resolves to are unchanged; `false` runs such a command every time |
 | `check-queue.skip-queue-seconds` | `10` | a check whose last passing runs (at least 3) took under this long starts at once, skipping the queue and the CPU and load gates; `0` queues every check |
 | `check-queue.bin-dirs` | `[node_modules/.bin]` | repo-relative folders a bare program in a check is looked up in, nearest the current directory first, before the dev shell's PATH; `[]` turns the lookup off |
 | `check-queue.threads` | `2` | workers each check may use: `NX_PARALLEL`, `GOMAXPROCS` (esbuild), `NG_BUILD_MAX_WORKERS`, `VITEST_MAX_WORKERS`, `UV_THREADPOOL_SIZE`; also turns the nx daemon off and points `NX_CACHE_DIRECTORY` (unless already set) at one cache per repo shared by every workspace except review environments; `0` turns all of it off; root `config.yml` only |

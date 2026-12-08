@@ -2,7 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FAILURE_MAX_AGE_MS, KEPT_PASSES, TAIL_CHARS, TAIL_LINES, TailBuffer, cacheableExit, checkKind, failedOn, failureKind, failureMarker, failuresFile, inputsStamp, passedOn, passesFile, readFailures, readPasses, recordFailure, recordPass, shouldRecord, withFailure, withPass } from "../src/check-pass";
+import { execFileSync } from "node:child_process";
+import { FAILURE_MAX_AGE_MS, KEPT_PASSES, TAIL_CHARS, TAIL_LINES, TailBuffer, cacheableExit, checkKind, failedOn, failureKind, failureMarker, failuresFile, inputsStamp, passedOn, passesFile, readFailures, readPasses, recordFailure, recordPass, refStamp, refsIn, resolveRef, shouldRecord, withFailure, withPass } from "../src/check-pass";
 
 describe("check inputs", () => {
   const files = (m: Record<string, string>) => ({ list: () => Object.keys(m), read: (p: string) => (p in m ? Buffer.from(m[p] ?? "") : undefined) });
@@ -188,5 +189,61 @@ describe("failure cache", () => {
     expect(failureKind(143, "tsc")).toBe("killed");
     expect(failureMarker("lint", false)).toBe("overbridge check failed [lint]");
     expect(failureMarker("test", true)).toBe("overbridge check failed [test unchanged]");
+  });
+});
+
+describe("ref stamps", () => {
+  const at = (m: Record<string, string>) => (ref: string) => m[ref];
+
+  test("refsIn finds origin words and the value of --changed, --base and --since", () => {
+    expect(refsIn("vitest run --changed origin/main")).toEqual(["origin/main"]);
+    expect(refsIn("nx affected -t lint --base=origin/main")).toEqual(["origin/main"]);
+    expect(refsIn("nx affected -t lint --base main")).toEqual(["main"]);
+    expect(refsIn("vitest run --changed")).toEqual([]);
+    expect(refsIn("vitest run --changed --reporter dot")).toEqual([]);
+    expect(refsIn("just lint")).toEqual([]);
+    expect(refsIn("vitest run --changed=origin/main")).toEqual(["origin/main"]);
+    expect(refsIn("vitest run --since origin/main")).toEqual(["origin/main"]);
+    expect(refsIn("nx affected --base='origin/main'")).toEqual(["origin/main"]);
+    expect(refsIn("nx affected --base=origin/main --since origin/main")).toEqual(["origin/main"]);
+  });
+
+  test("resolveRef reads a real ref, and gives undefined for a missing one or a path", () => {
+    const dir = mkdtempSync(join(tmpdir(), "ref-"));
+    const git = (...a: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8" }).trim();
+    git("init", "-q", "-b", "main");
+    writeFileSync(join(dir, "a"), "1");
+    git("add", "a");
+    git("commit", "-q", "-m", "one");
+    const first = git("rev-parse", "HEAD");
+    expect(resolveRef(dir, "main")).toBe(first);
+    writeFileSync(join(dir, "a"), "2");
+    git("commit", "-q", "-am", "two");
+    expect(resolveRef(dir, "main")).not.toBe(first);
+    expect(resolveRef(dir, "origin/gone")).toBeUndefined();
+    expect(resolveRef(dir, "a")).toBeUndefined();
+  });
+
+  test("same tree and same ref commit give the same stamp; a moved ref or tree does not", () => {
+    const cmd = "vitest run --changed origin/main";
+    const a = refStamp("t1", cmd, at({ "origin/main": "c1" }));
+    expect(a).toBeDefined();
+    expect(refStamp("t1", cmd, at({ "origin/main": "c1" }))).toBe(a);
+    expect(refStamp("t1", cmd, at({ "origin/main": "c2" }))).not.toBe(a);
+    expect(refStamp("t2", cmd, at({ "origin/main": "c1" }))).not.toBe(a);
+  });
+
+  test("a ref that does not resolve, or a ref flag with no ref, gives no reuse", () => {
+    expect(refStamp("t1", "vitest run --changed origin/gone", at({}))).toBeUndefined();
+    expect(refStamp("t1", "vitest run --changed", at({}))).toBeUndefined();
+  });
+
+  test("a hit needs the pass recorded under the same ref stamp", () => {
+    const cmd = "nx affected -t lint --base=origin/main";
+    const s1 = refStamp("t1", cmd, at({ "origin/main": "c1" })) ?? "";
+    const s2 = refStamp("t1", cmd, at({ "origin/main": "c2" })) ?? "";
+    const store = withPass({}, "app", cmd, s1, 1);
+    expect(passedOn(store, "app", cmd, s1)).toBe(true);
+    expect(passedOn(store, "app", cmd, s2)).toBe(false);
   });
 });
