@@ -19,7 +19,7 @@ import { runnerRefusal } from "./runner-ban";
 import { checkOrchestrator } from "./guard-orchestrator";
 import { PROPOSE_CALL, rootConfigOf, WORKSPACE_PROPOSE_HINT } from "./propose-hint";
 import { isJsonString, type JsonObject, stringField } from "./json";
-import { currentWorkspace, isInside, metaDir, ORCHESTRATION_ENV, realPath, root } from "./paths";
+import { currentWorkspace, isInside, metaDir, ORCHESTRATION_ENV, realPath, root, silenceLegacyWarnings } from "./paths";
 import { type GuardConfig, loadRootLayers, type NativeToolsConfig } from "./project-config";
 import { cdTarget, pathView, shellView } from "./shell-view";
 import { readState } from "./state";
@@ -331,15 +331,50 @@ export function uncheckedTool(cmd: string, programs: readonly string[], scripts:
   return calls.find((inv) => inv.isPackageScript && scripts.includes(inv.program.split(":")[0]!))?.program;
 }
 
-export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<number> {
+/** The guard gives up on its own at this: a call is decided by then or the guard answers for it (see `guardMain`). Under the hook's timeout, so Claude never kills it first. */
+export const GUARD_DEADLINE_MS = 20_000;
+
+/** The recorder's share when the guard also records the call (`--record`): the decision is made, so a slow record is abandoned, not waited for. */
+export const RECORD_BUDGET_MS = 3_000;
+
+export interface GuardOptions {
+  /** Record the call too, as `overbridge hook` would: one process for PreToolUse. */
+  record?: boolean;
+  deadlineMs?: number;
+  readStdin?: () => Promise<string>;
+}
+
+export interface GuardArgs {
+  agent: AgentKind;
+  record: boolean;
+}
+
+/** `overbridge guard [--agy] [--record]`. */
+export function guardArgs(args: readonly string[]): GuardArgs {
+  return { agent: args.includes("--agy") ? AgentKind.Agy : AgentKind.Claude, record: args.includes("--record") };
+}
+
+/** The entry for `overbridge guard`: the flags, then the guard. */
+export function guardCommand(args: readonly string[]): Promise<number> {
+  silenceLegacyWarnings();
+  const { agent, record } = guardArgs(args);
+
+  return guardMain(agent, { record });
+}
+
+const sleepMs = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export async function guardMain(agent: AgentKind = AgentKind.Claude, opts: GuardOptions = {}): Promise<number> {
   const timer = startHookTimer("guard");
   let outcome: HookOutcome = "ok";
   let ws = hookWorkspace();
+  let tool: string | undefined;
   let code: number;
 
-  try {
-    const raw = await timer.run("stdin", async () => JSON.parse(await Bun.stdin.text()));
+  const decide = async (): Promise<number> => {
+    const raw = await timer.run("stdin", async () => JSON.parse(await (opts.readStdin ?? (() => Bun.stdin.text()))()));
     const input: HookInput = agent === AgentKind.Agy ? fromAgy(raw) : raw;
+    tool = input.tool_name;
     timer.payload(input.hook_event_name, input.tool_name);
     const advice: string[] = [];
     const reason = guardReason(input, process.env, agent, (text) => advice.push(text), timer);
@@ -351,6 +386,8 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<nu
 
     // agy takes one decision per hook entry, so its PreToolUse runs only the guard, which records the call too
     if (agent === AgentKind.Agy) await recordHook(input, AgentKind.Agy, timer);
+    // one process for PreToolUse: the decision is made, so the record is bounded and never costs the call more than its budget
+    else if (opts.record) await Promise.race([recordHook(input, AgentKind.Claude, timer), sleepMs(RECORD_BUDGET_MS)]);
 
     // the orchestrator's own removal of a workspace that is marked ready for cleanup with nothing unsaved needs no prompt
     const allowed = !reason && agent === AgentKind.Claude ? await safeRmAllow(input, process.env) : undefined;
@@ -361,12 +398,30 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<nu
     else if (!reason && context) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: context } }));
 
     if (reason) outcome = "block";
-    code = answer(agent, message);
+
+    return answer(agent, message);
+  };
+
+  let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const deadline = new Promise<undefined>((resolve) => {
+      deadlineTimer = setTimeout(() => resolve(undefined), opts.deadlineMs ?? GUARD_DEADLINE_MS);
+    });
+
+    const result = await Promise.race([decide(), deadline]);
+
+    if (result === undefined) {
+      // a tool that only reads or writes a file the guard has not judged goes ahead; a Bash command, which can do anything, does not
+      outcome = "timeout";
+      code = timedOut(agent, tool);
+    } else code = result;
   } catch (e) {
     outcome = "error";
     code = answer(agent, `overbridge guard: internal error, blocking to be safe: ${e}`);
   }
 
+  clearTimeout(deadlineTimer);
   recordHookTiming(ws, timer.finish(outcome));
 
   return code;
@@ -387,6 +442,20 @@ export async function safeRmAllow(input: HookInput, env: Record<string, string |
   } catch {
     return undefined;
   }
+}
+
+
+/** The answer when the guard ran out of time: Bash (or a call it could not read) is blocked, any other tool is let through with a note. */
+export function timedOut(agent: AgentKind, tool: string | undefined): number {
+  const note = "overbridge guard: timed out before it could check this call";
+
+  if (agent === AgentKind.Claude && tool !== undefined && tool !== "Bash") {
+    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: `${note}; it ran unchecked because ${tool} is not a shell command.` } }));
+
+    return 0;
+  }
+
+  return answer(agent, `${note}; blocking to be safe. Retry the call.`);
 }
 
 /** Block with `message`, or allow when there is none: exit 2 and stderr for Claude; for agy, exit 0 with its JSON deny on stdout, or nothing on stdout to allow. */

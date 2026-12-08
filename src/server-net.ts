@@ -74,6 +74,9 @@ export interface Reply {
   body: string;
 }
 
+/** How long past its timeout a call may run: the socket timeout is idle time, this is the total. */
+const HARD_DEADLINE_SLACK_MS = 200;
+
 export type CallOptions = { timeoutMs: number; sock?: string; version?: string; startedAtMs?: number; buildTime?: number; /** A JSON request body. */ body?: string };
 
 /**
@@ -85,9 +88,12 @@ export function call(method: string, path: string, o: CallOptions): Promise<Repl
 
   return new Promise((resolve) => {
     let settled = false;
+    // the socket timeout is an idle one: a server that trickles a reply would hold the hook past it, so the whole call has a deadline too
+    const hard = setTimeout(() => done(undefined), o.timeoutMs + HARD_DEADLINE_SLACK_MS);
 
     const done = (r: Reply | undefined) => {
       if (settled) return;
+      clearTimeout(hard);
       settled = true;
       resolve(r);
     };

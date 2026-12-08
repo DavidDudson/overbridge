@@ -182,7 +182,18 @@ function permissionGateHook(seconds: number) {
   return { type: "command", command: [...selfCommand(), "permission-gate"].map(shellQuote).join(" "), timeout: seconds + 30 };
 }
 
-const hook = (sub: string) => ({ type: "command", command: [...selfCommand(), sub].map(shellQuote).join(" ") });
+/**
+ * Claude kills a hook at its timeout and goes on without it; with none set that is a long default, so a hook stuck on a loaded machine stalls
+ * every tool call that long. The guard (with the recorder, in one process) gets room for a slow start; the recorder alone, which never blocks
+ * a call, gets less.
+ */
+export const GUARD_TIMEOUT_SECONDS = 30;
+export const RECORD_TIMEOUT_SECONDS = 15;
+
+const hook = (sub: string, args: readonly string[] = [], timeout = RECORD_TIMEOUT_SECONDS) => ({ type: "command", command: [...selfCommand(), sub, ...args].map(shellQuote).join(" "), timeout });
+
+/** The PreToolUse guard: one process that decides the call and then records it (`--record`), so a tool call starts one runtime, not two. */
+const guardHook = () => hook("guard", ["--record"], GUARD_TIMEOUT_SECONDS);
 
 /**
  * The hooks every Claude gets: the guard, and the recorder of what the agent is doing (the sidebar glyphs, and
@@ -193,7 +204,7 @@ function agentStateHooks() {
   const promptSeconds = permissionPromptSeconds();
 
   return {
-    PreToolUse: [{ matcher: "*", hooks: [hook("guard"), hook("hook")] }, { matcher: "Agent|Task", hooks: [agentGateHook()] }],
+    PreToolUse: [{ matcher: "*", hooks: [guardHook()] }, { matcher: "Agent|Task", hooks: [agentGateHook()] }],
     ...Object.fromEntries(["SessionStart", "UserPromptSubmit", "Notification", "SubagentStart", "SubagentStop", "PreCompact", "Stop", "SessionEnd"].map((event) => [event, state])),
     PermissionRequest: promptSeconds === undefined ? state : [{ hooks: [hook("hook"), permissionGateHook(promptSeconds)] }],
     PostToolUse: [{ matcher: "*", hooks: [hook("hook")] }],
