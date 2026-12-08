@@ -7,6 +7,8 @@ name: release
 on:
   push:
     branches: [main]
+  # Rerun a release by hand (pick main), e.g. after a failed run.
+  workflow_dispatch:
 
 concurrency:
   group: release
@@ -15,6 +17,9 @@ concurrency:
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
+    with:
+      # PRs keep the macOS leg; a release waits only on Ubuntu.
+      macos: false
 
   release:
     needs: ci
