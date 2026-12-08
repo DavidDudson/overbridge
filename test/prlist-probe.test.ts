@@ -3,8 +3,9 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { combinedSignature, MAX_PAGE_SIZE, PAGE_HEADROOM, pageSizeFor, parseProbe, probeCommand, readProbe } from "../src/prlist-probe";
-import { DEFAULT_POLL_SECONDS, emptyNotifState, judgeNotifs, MAX_POLL_SECONDS, notifCommand, PER_PAGE, probeNotifs, quiet, watchedKeys } from "../src/notif-probe";
-import { FULL_MAX_AGE_MS, keepRows, refreshPrList } from "../src/prlist-refresh";
+import { DEFAULT_POLL_SECONDS, emptyNotifState, judgeNotifs, MAX_POLL_SECONDS, notifCommand, NOTIFS_PER_PAGE, probeNotifs, isQuiet, watchedKeys } from "../src/notif-probe";
+import { readNotifState } from "../src/notif-state";
+import { FULL_MAX_AGE_MS, keepRows, NOTIF_RETRY_MS, refreshPrList } from "../src/prlist-refresh";
 import { readPrList } from "../src/prlist-data";
 import type { RunResult } from "../src/util";
 
@@ -105,7 +106,7 @@ describe("notification probe", () => {
   });
 
   test("a full page may hide more, so it is a change", () => {
-    const body = JSON.stringify(Array.from({ length: PER_PAGE }, (_, i) => notif(`https://api.github.com/repos/x/y/pulls/${i + 10}`, T1)));
+    const body = JSON.stringify(Array.from({ length: NOTIFS_PER_PAGE }, (_, i) => notif(`https://api.github.com/repos/x/y/pulls/${i + 10}`, T1)));
     expect(judgeNotifs(http(200, {}, body), state, watched, 0).kind).toBe("changed");
   });
 
@@ -133,8 +134,8 @@ describe("notification probe", () => {
 
   test("a quiet feed stands in for the probe only while a real probe is recent", () => {
     const v = { kind: "unchanged", state } as const;
-    expect(quiet(v, { ...state, realAt: 1_000 }, 2_000, 60_000)).toBe(true);
-    expect(quiet(v, { ...state, realAt: 1_000 }, 61_000, 60_000)).toBe(false);
+    expect(isQuiet(v, { ...state, realAt: 1_000 }, 2_000, 60_000)).toBe(true);
+    expect(isQuiet(v, { ...state, realAt: 1_000 }, 61_000, 60_000)).toBe(false);
   });
 });
 
@@ -277,6 +278,52 @@ describe("refreshPrList", () => {
     const cache = await refreshPrList("prs", 200_000, runner);
     expect(calls.slice(n)).toEqual(["probe"]);
     expect(cache.error).toBeUndefined();
+  });
+
+  test("a failing feed backs off for ten minutes while the old probe keeps running", async () => {
+    const { runner, calls } = github(() => [fullNode]);
+    await refreshPrList("prs", 1_000, runner);
+    feed = () => ({ ok: false, code: 1, stdout: "", stderr: "Resource not accessible" });
+    await refreshPrList("prs", 200_000, runner);
+    await refreshPrList("prs", 300_000, runner);
+    expect(feedCalls).toHaveLength(1);
+    expect(calls.filter((c) => c === "probe")).toHaveLength(3);
+    await refreshPrList("prs", 200_000 + NOTIF_RETRY_MS, runner);
+    expect(feedCalls).toHaveLength(2);
+  });
+
+  test("a read that fails after a notification leaves it unhandled", async () => {
+    const { runner } = github(() => [fullNode]);
+    await refreshPrList("prs", 1_000, runner);
+    feed = () => http(200, { etag: '"n"' }, JSON.stringify([notif("https://api.github.com/repos/o/r/pulls/1", T2)]));
+    const failing = (cmd: string[]): RunResult => (cmd.includes("--include") ? feed(cmd) : { ok: false, code: 1, stdout: "", stderr: "offline" });
+    expect((await refreshPrList("prs", 70_000, failing)).error).toBeDefined();
+    expect(readNotifState().seen).toEqual({});
+    // the failed read forces the next one in full without asking the feed; the one after still finds the notification
+    await refreshPrList("prs", 140_000, runner);
+    expect(readNotifState().seen).toEqual({});
+    await refreshPrList("prs", 210_000, runner);
+    expect(readNotifState().seen).toEqual({ "o/r#1": T2 });
+  });
+
+  test("PRs the feed cannot match (another host) and conditional-poll: false skip the feed", async () => {
+    const { runner } = github(() => [{ ...fullNode, url: "https://ghe.example.com/o/r/pull/1" }]);
+    await refreshPrList("prs", 1_000, runner);
+    await refreshPrList("prs", 70_000, runner);
+    expect(feedCalls).toEqual([]);
+
+    writeFileSync(join(tmp, "config.yml"), "watch: { conditional-poll: false }\n");
+    const other = github(() => [fullNode]);
+    await refreshPrList("prs", 80_000, other.runner);
+    await refreshPrList("prs", 150_000, other.runner);
+    expect(feedCalls).toEqual([]);
+  });
+
+  test("a corrupt state file starts over", () => {
+    writeFileSync(join(tmp, ".overbridge", "notif-probe.json"), "{not json");
+    expect(readNotifState()).toEqual(emptyNotifState());
+    writeFileSync(join(tmp, ".overbridge", "notif-probe.json"), JSON.stringify({ etag: 5, seen: { a: "x", b: 2 }, nextAt: "soon" }));
+    expect(readNotifState()).toEqual({ ...emptyNotifState(), seen: { a: "x" } });
   });
 
   test("reviews never use the feed", async () => {

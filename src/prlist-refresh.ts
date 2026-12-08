@@ -8,8 +8,9 @@ import { filterOrgs, mergeRows, REVIEW_PAGE_SIZE, reviewCommand, rowsFromReviews
 import { carrySeenAt } from "./silence";
 import { errorMessage, overlapping, run, type RunResult } from "./util";
 import { githubLogin } from "./gh-login";
-import { type NotifAnswer, probeNotifs, quiet, watchedKeys } from "./notif-probe";
+import { isQuiet, type NotifAnswer, type NotifState, probeNotifs, watchedKeys } from "./notif-probe";
 import { readNotifState, writeNotifState } from "./notif-state";
+import { reportError } from "./engine-error";
 import { call, serverDisabled } from "./server-net";
 
 /** Reading the two PR lists into their caches, with no pane code, so the server's worker can run it. */
@@ -59,17 +60,28 @@ function probeList(kind: PrListKind, orgs: readonly string[], runner: Runner, lo
 export const keepRows = (old: PrListCache, signature: string, now: number): boolean =>
   old.error === undefined && old.signature === signature && isYoung(old.fullAt, now, FULL_MAX_AGE_MS);
 
-/** The notification feed's verdict on the open PRs in `rows`, and the state to keep. Undefined when it cannot say: the caller then runs the old probe. */
-function notifVerdict(rows: readonly PrRow[], now: number, runner: Runner): NotifAnswer | undefined {
-  const open = rows.filter((r) => !r.merged);
+/** After a failed notifications call, how long the old probe runs alone. */
+export const NOTIF_RETRY_MS = 10 * 60_000;
 
-  if (!loadRootLayers().watch.conditionalPoll || open.length === 0) {
+/** The notification feed's verdict on the open PRs in `rows`. Undefined when it cannot say (off, backing off, a failed call, or PRs it cannot match, as on a GitHub Enterprise host): the caller then runs the old probe. */
+function notifVerdict(rows: readonly PrRow[], state: NotifState, now: number, runner: Runner): NotifAnswer | undefined {
+  const open = rows.filter((r) => !r.merged);
+  const watched = watchedKeys(open.map((r) => r.url));
+
+  if (!loadRootLayers().watch.conditionalPoll || open.length === 0 || watched.size < open.length || now < state.retryAt) {
     return undefined;
   }
 
-  const v = probeNotifs(readNotifState(), watchedKeys(open.map((r) => r.url)), runner, now);
+  const v = probeNotifs(state, watched, runner, now);
 
-  return v.kind === "unusable" ? undefined : v;
+  if (v.kind !== "unusable") {
+    return v;
+  }
+
+  writeNotifState({ ...state, retryAt: now + NOTIF_RETRY_MS });
+  reportError("prlist", new Error(`notifications probe unusable: ${v.reason}`), { what: "notifications probe" });
+
+  return undefined;
 }
 
 /** Drop what the server holds for the PRs the feed named, so the full read that follows is not served from its caches. Best effort. */
@@ -98,14 +110,19 @@ async function invalidateNamed(rows: readonly PrRow[], keys: readonly string[]):
 export async function refreshPrList(kind: PrListKind, now = Date.now(), runner: Runner = run, o: { force?: boolean } = {}): Promise<PrListCache> {
   const orgs = loadRootLayers().githubOrgs;
   const old = readPrList(kind);
+  const state = readNotifState();
   let cache: PrListCache;
+  let notif: NotifAnswer | undefined;
 
   try {
     const login = kind === "reviews" ? githubLogin(runner) : undefined;
-    const notif = kind === "prs" && !o.force && old.error === undefined && old.fullAt !== undefined ? notifVerdict(old.rows, now, runner) : undefined;
-    const reconcile = loadRootLayers().watch.reconcileMinutes * 60_000;
+    const fullAt = old.fullAt;
 
-    if (notif && quiet(notif, readNotifState(), now, reconcile) && now - old.fullAt! < FULL_MAX_AGE_MS) {
+    if (kind === "prs" && !o.force && old.error === undefined && fullAt !== undefined) {
+      notif = notifVerdict(old.rows, state, now, runner);
+    }
+
+    if (notif && isQuiet(notif, state, now, loadRootLayers().watch.reconcileMinutes * 60_000) && fullAt !== undefined && now - fullAt < FULL_MAX_AGE_MS) {
       writeNotifState(notif.state);
       cache = { ...old, at: now };
       writePrList(kind, cache);
@@ -120,10 +137,6 @@ export async function refreshPrList(kind: PrListKind, now = Date.now(), runner: 
     const probes = probeList(kind, orgs, runner, login);
     const signature = combinedSignature(probes);
 
-    if (kind === "prs") {
-      writeNotifState({ ...(notif?.state ?? readNotifState()), realAt: now });
-    }
-
     if (!o.force && notif?.kind !== "changed" && keepRows(old, signature, now)) {
       cache = { ...old, at: now };
     } else {
@@ -137,6 +150,11 @@ export async function refreshPrList(kind: PrListKind, now = Date.now(), runner: 
   }
 
   writePrList(kind, cache);
+
+  // after the read, so a failed or killed one leaves the notification unhandled and the next refresh sees it again
+  if (kind === "prs" && cache.error === undefined) {
+    writeNotifState({ ...(notif?.state ?? readNotifState()), realAt: now });
+  }
 
   return cache;
 }

@@ -158,8 +158,8 @@ branch fires no trigger, since no push to the PR fixes it; the nudge still sends
 default branch, and the trigger fires once the default branch is green if the PR still fails. Checks match by name.
 
 **Cheaper polling.** The @prs refresh first asks GitHub's notification feed (`GET /notifications` with `If-None-Match` and
-`If-Modified-Since`, REST budget; a 304 costs no points) instead of the one-point GraphQL probe. While the feed is quiet, honours
-`X-Poll-Interval` and a real probe ran within `watch.reconcile-minutes` (5), the cached rows stand and nothing is probed. A notification
+`If-Modified-Since`, REST budget; a 304 costs no points) instead of the one-point GraphQL probe. While the feed is quiet (it honours
+`X-Poll-Interval`) and a real probe ran within `watch.reconcile-minutes` (5), the cached rows stand and nothing is probed. A notification
 newer than the last one seen for a listed PR drops the server's bulk and PR-context caches for it and makes the next refresh read in full.
 An unreadable feed, a failed call or a rate-limit pause runs the old probe, and `r` in @prs always reads in full. The feed misses
 some CI changes, so the periodic real probe and the 10 minute full read stay. `watch.conditional-poll: false` turns it off.
