@@ -9,6 +9,12 @@
       "title": "Collapse past turns",
       "description": "Draw only the current turn in full; earlier turns fold to their prompt and one line of what they used.",
       "default": true
+    },
+    "limitPolling": {
+      "type": "boolean",
+      "title": "Limit polling",
+      "description": "Refuse the main loop's polling (Poll, sleep) past 60 seconds since the last prompt until Claude has asked the user.",
+      "default": true
     }
   }
 }
