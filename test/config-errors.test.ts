@@ -47,13 +47,27 @@ describe("config validation messages", () => {
   });
 
   test("loop.pr: a boolean that defaults to true", () => {
-    expect(parseConfig("", "f.yml").loop).toEqual({ pr: true });
-    expect(parseConfig("loop:\n  pr: false\n", "f.yml").loop).toEqual({ pr: false });
+    expect(parseConfig("", "f.yml").loop).toEqual({ pr: true, approve: "ask" });
+    expect(parseConfig("loop:\n  pr: false\n", "f.yml").loop).toEqual({ pr: false, approve: "ask" });
     expect(problems("loop:\n  pr: maybe\n")).toEqual(["loop.pr: expected true or false"]);
     expect(getConfigValue(parseConfig("loop:\n  pr: false\n", "f.yml"), "loop.pr")).toBe(false);
     expect(getConfigValue(parseConfig("", "f.yml"), "loop.pr")).toBe(true);
-    expect(problems("loop: x\n")).toEqual(["loop: expected a mapping with pr"]);
+    expect(problems("loop: x\n")).toEqual(["loop: expected a mapping with pr, approve"]);
     expect(problems("loop:\n  nopr: true\n")[0]).toContain("loop.nopr: unknown key");
+  });
+
+  test("loop.approve: ask (default) or auto, and nothing else", () => {
+    expect(parseConfig("loop:\n  approve: auto\n", "f.yml").loop).toEqual({ pr: true, approve: "auto" });
+    expect(getConfigValue(parseConfig("", "f.yml"), "loop.approve")).toBe("ask");
+    expect(getConfigValue(parseConfig("loop:\n  approve: auto\n", "f.yml"), "loop.approve")).toBe("auto");
+    expect(problems("loop:\n  approve: true\n")).toEqual(["loop.approve: expected ask or auto"]);
+    expect(problems("loop:\n  approve: yes\n")).toEqual(["loop.approve: expected ask or auto"]);
+  });
+
+  test("loop.approve set in the root defaults and overridden per repo", () => {
+    const layers = rootLayersFrom({ defaults: { loop: { approve: "auto" } } }, "config.yml");
+    expect(getConfigValue(resolveConfig(undefined, "app", "f.yml", layers), "loop.approve")).toBe("auto");
+    expect(getConfigValue(resolveConfig({ loop: { approve: "ask" } }, "app", "f.yml", layers), "loop.approve")).toBe("ask");
   });
 
   test("loop.pr set in the root defaults reaches the resolved config", () => {

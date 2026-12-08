@@ -255,7 +255,13 @@ export interface AgentSettings {
 export interface LoopConfig {
   /** Whether `loop-item` opens the PR after self-review (default true); false stops with a committed branch, like `--no-pr`. */
   pr: boolean;
+  /** `ask` (default): `loop-item` stops for the user to approve its plan and scope. `auto`: it treats them as approved and carries on; a scope `SPLIT` or `CLARIFY` still stops it. */
+  approve: LoopApprove;
 }
+
+export type LoopApprove = "ask" | "auto";
+
+const LOOP_APPROVE: readonly LoopApprove[] = ["ask", "auto"];
 
 export interface ProjectConfig {
   version: typeof CONFIG_VERSION;
@@ -308,7 +314,7 @@ export const defaultConfig = (): ProjectConfig => ({
   checkAssertions: defaultCheckAssertions(),
   icebox: { prune: [] },
   preCommit: defaultPreCommit(),
-  loop: { pr: true },
+  loop: { pr: true, approve: "ask" },
   buttons: [],
   mcpServers: [],
 });
@@ -911,9 +917,14 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
   const loop = raw.loop;
 
   if (loop !== undefined && loop !== null) {
-    if (!isRecord(loop)) p.add("loop", "expected a mapping with pr");
+    if (!isRecord(loop)) p.add("loop", "expected a mapping with pr, approve");
     else {
-      p.unknownKeys(loop, ["pr"], "loop");
+      p.unknownKeys(loop, ["pr", "approve"], "loop");
+      const approve = loop.approve;
+
+      if (approve === undefined || approve === null) config.loop.approve = "ask";
+      else if (typeof approve !== "string" || !LOOP_APPROVE.some((a) => a === approve)) p.add("loop.approve", `expected ${LOOP_APPROVE.join(" or ")}`);
+      else config.loop.approve = LOOP_APPROVE.find((a) => a === approve) ?? "ask";
       const pr = loop.pr;
 
       if (pr === undefined || pr === null) config.loop.pr = true;

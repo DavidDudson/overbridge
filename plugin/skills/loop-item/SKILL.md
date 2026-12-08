@@ -1,6 +1,6 @@
 ---
 name: loop-item
-description: Run a work item (GitHub issue or Jira ticket) end to end. The one entry point for an item: reads it, runs the scope check, claims the branch, enters plan mode and stops for the user to approve the plan and its scope, then implements, self-reviews and, unless told `--no-pr` (or `loop.pr: false`), opens the PR and hands it to overbridge's watch. Stops for the user at the scope gate (SPLIT or CLARIFY) and at plan approval, and again only if the work outgrows its scope or a review finding cannot be fixed. Use when the user says "start 123", "work on ENG-123", "loop 123", "run ENG-123 end to end", "take this issue through to a PR", "do the full process on this item", or passes an item id and wants to begin.
+description: Run a work item (GitHub issue or Jira ticket) end to end. The one entry point for an item: reads it, runs the scope check, claims the branch, enters plan mode and stops for the user to approve the plan and its scope (unless `loop.approve: auto`), then implements, self-reviews and, unless told `--no-pr` (or `loop.pr: false`), opens the PR and hands it to overbridge's watch. Stops for the user at the scope gate (SPLIT or CLARIFY) and at plan approval, and again only if the work outgrows its scope or a review finding cannot be fixed. Use when the user says "start 123", "work on ENG-123", "loop 123", "run ENG-123 end to end", "take this issue through to a PR", "do the full process on this item", or passes an item id and wants to begin.
 requires: gh-stack
 ---
 
@@ -22,7 +22,7 @@ Two modes, set per run:
 | **stop before PR** (`--no-pr`, or `loop.pr: false` in `overbridge.yml` / the root `config.yml`) | stop with the reviewed work committed on the claimed branch; push nothing and open no PR |
 
 Both modes stop for the user at the scope gate (`SPLIT`/`CLARIFY`) and at plan approval, and again only if the work outgrows its scope (step 6) or a review finding cannot be fixed (step 7). Approving the
-plan is the point of starting an item, so it is never skipped, and approving it continues straight into the work.
+plan is the point of starting an item, so it is never skipped, and approving it continues straight into the work. The one exception is `loop.approve: auto` (default `ask`), for runs nobody watches: the loop then treats its own plan and scope as approved and carries on; the scope gate still stops it.
 
 This skill is the only item entry point and chains other skills without redoing their steps: `scope-item`,
 `ship-pr` (and `mob-review` when the `overbridge-review` plugin is installed; `ship-pr` itself needs that plugin unless `review.ship-pr` is `false`).
@@ -43,11 +43,11 @@ Anything else after the id is the user's extra instruction: follow it as well as
 ## 1. Orient
 
 ```sh
-overbridge skill begin loop-item --phase read-item,plan --config loop.pr   # prereqs, workspace, claims, ext text, loop.pr; ok:false means stop and say why
+overbridge skill begin loop-item --phase read-item,plan --config loop.pr,loop.approve   # prereqs, workspace, claims, ext text, loop.pr, loop.approve; ok:false means stop and say why
 overbridge config check            # the repo's overbridge.yml must validate
 ```
 
-Mode: `--no-pr` means stop before the PR, `--pr` means full; with neither, `config.loop.pr` from the call above decides (`false` = stop before the PR, unset or `true` = full). Say which mode you are in when you present the plan.
+Mode: `--no-pr` means stop before the PR, `--pr` means full; with neither, `config.loop.pr` from the call above decides (`false` = stop before the PR, unset or `true` = full). Say which mode you are in when you present the plan. `config.loop.approve` (`ask` when unset) decides step 5.
 
 If the item belongs to a repo this workspace does not hold yet, `overbridge checkout <repo> <branch>`
 adds it in step 4. If `project-management` is unset, stop: tell the user to add it to `overbridge.yml`.
@@ -144,7 +144,9 @@ Enter plan mode, in every mode and however the run started (typed, `overbridge s
   through `overbridge check <repo> -- <command>`.
 - **Open questions**: anything you could not settle from the item.
 
-Do not implement before approval. When the user approves (the plan and its scope), carry straight on to step 6 in the same turn: approval is not the end of the run. If they change the plan or reject it, revise and ask again.
+With `config.loop.approve` = `auto`: skip the stop. Write the same sections as a text block headed "plan and scope self-approved (loop.approve: auto)", keep it for the PR body, and carry straight on to step 6 in the same turn. A `SPLIT` or `CLARIFY` from step 3 has already stopped the run, so nothing here overrides the scope gate.
+
+Otherwise do not implement before approval. When the user approves (the plan and its scope), carry straight on to step 6 in the same turn: approval is not the end of the run. If they change the plan or reject it, revise and ask again.
 Keep the approved plan for the PR body's summary, and for the check in step 6 that the work has not outgrown it.
 
 ## 6. Implement
@@ -214,9 +216,9 @@ spun off follow-up items, name them and say where each should run, per the table
 
 ## Rules
 
-- Never skip the scope gate or plan approval, in any mode and however the run started. Apart from those two, do not stop to ask: not for the PR, or for
+- Never skip the scope gate, in any mode and however the run started. Never skip plan approval either, unless `loop.approve` is `auto`. Apart from those, do not stop to ask: not for the PR, or for
   the build.
-- Never implement before the plan is approved, and never end the turn once it is: approval continues into step 6.
+- Never implement before the plan is approved (or self-approved under `loop.approve: auto`), and never end the turn once it is: approval continues into step 6.
 - Never push or open the PR before the self-review, and never in stop-before-PR mode.
 - Never switch branches with `git switch` or `git checkout`; use `overbridge checkout`.
 - Write files and commands for the shell the user runs, and do not assume bash.

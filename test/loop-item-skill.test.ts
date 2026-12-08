@@ -24,6 +24,13 @@ describe("loop-item skill", () => {
     expect(skill).not.toContain("not for plan approval");
   });
 
+  test("loop.approve: auto self-approves the plan but never the scope gate", () => {
+    expect(skill).toContain("loop.approve");
+    expect(skill).toContain("plan and scope self-approved (loop.approve: auto)");
+    expect(skill).toContain("the scope gate still stops it");
+    expect(skill).toContain("Never skip the scope gate, in any mode");
+  });
+
   test("has a full and a stop-before-PR mode, picked by --no-pr, --pr or loop.pr", () => {
     expect(skill).toContain("--no-pr");
     expect(skill).toContain("--pr");
