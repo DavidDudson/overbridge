@@ -71,6 +71,21 @@ export function formatUsage(snapshot: UsageSnapshot): string {
   return [line(header), ...body.map(line)].join("\n");
 }
 
+/** A usage snapshot and whether it had an earlier one to measure CPU against. */
+export interface UsageSample {
+  snapshot: UsageSnapshot;
+  cpuMeasured: boolean;
+}
+
+/** A sample taken now (from `procs` when the caller already read them), measured against the server's last one when that is recent enough to average over. */
+export function sampleMeasured(procs?: ProcInfo[]): UsageSample | undefined {
+  const previous = readUsage();
+  const cpuMeasured = previous !== undefined && Date.now() - previous.at < USAGE_MAX_AGE_MS * 2;
+  const snapshot = sampleUsage(previous, procs);
+
+  return snapshot ? { snapshot, cpuMeasured } : undefined;
+}
+
 /** Write `usage.json` and append the series. */
 export function storeSample(snapshot: UsageSnapshot): void {
   writeUsage(snapshot);

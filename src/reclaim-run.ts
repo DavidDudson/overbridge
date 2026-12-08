@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { historyStore, type ReclaimRecord } from "./history";
 import { isJsonObject, numberField, parseJson } from "./json";
 import { metaDir } from "./paths";
-import { pidAlive, type ProcInfo } from "./proc";
+import { pidAlive } from "./proc";
 import { type Hog, type Machine, planReclaim, type ReclaimPlan, type ReclaimState, emptyReclaimState, programOf, reclaimMessage } from "./reclaim";
 import { loadRootLayers, type ReclaimConfig } from "./project-config";
 import { typeInto } from "./send";
@@ -12,9 +12,7 @@ import { readServerPid } from "./server-net";
 import { defaultPressureDeps, pressurePass } from "./pressure-run";
 import { readPressureState, resumeAll } from "./pressure-state";
 import { describeAction, machineLine } from "./pressure";
-import type { UsageSnapshot } from "./proc-usage";
-import { readUsage, USAGE_MAX_AGE_MS } from "./usage-file";
-import { sampleUsage } from "./usage-sample";
+import { sampleMeasured, type UsageSample } from "./usage-sample";
 
 /** How often the server runs a pass (the same beat as the priority pass). */
 export const RECLAIM_PASS_MS = 20_000;
@@ -52,7 +50,7 @@ function writeReclaimState(state: ReclaimState, file = reclaimStatePath()): void
 export interface ReclaimDeps {
   config: () => ReclaimConfig;
   /** A fresh usage sample, and whether it had an earlier one to measure CPU against; undefined when the process list cannot be read. */
-  sample: () => { snapshot: UsageSnapshot; cpuMeasured: boolean } | undefined;
+  sample: () => UsageSample | undefined;
   machine: () => Machine;
   readState: () => ReclaimState;
   writeState: (state: ReclaimState) => void;
@@ -111,16 +109,7 @@ export async function reclaimPass(deps: ReclaimDeps, dryRun = false): Promise<Re
   return report;
 }
 
-/** A usage sample taken now, measured against the server's last one when that is recent enough to average over. */
-function sampleNow(procs?: ProcInfo[]): { snapshot: UsageSnapshot; cpuMeasured: boolean } | undefined {
-  const previous = readUsage();
-  const cpuMeasured = previous !== undefined && Date.now() - previous.at < USAGE_MAX_AGE_MS * 2;
-  const snapshot = sampleUsage(previous, procs);
-
-  return snapshot ? { snapshot, cpuMeasured } : undefined;
-}
-
-export const defaultReclaimDeps = (sample: ReclaimDeps["sample"] = () => sampleNow()): ReclaimDeps => ({
+export const defaultReclaimDeps = (sample: ReclaimDeps["sample"] = () => sampleMeasured()): ReclaimDeps => ({
   config: () => loadRootLayers().reclaim,
   sample,
   machine: () => ({ cores: availableParallelism(), memKb: totalmem() / 1024 }),
@@ -155,9 +144,8 @@ export const defaultReclaimDeps = (sample: ReclaimDeps["sample"] = () => sampleN
   now: Date.now,
 });
 
-/** `overbridge reclaim [apply [--dry-run]] [--json]`: the streaks the server has counted, or a pass now. */
-/** `sample` is a usage sample the caller already took, so a tick of passes scans once. */
-export async function reclaimCommand(args: readonly string[], sample: ReclaimDeps["sample"] = () => sampleNow()): Promise<number> {
+/** `overbridge reclaim [apply [--dry-run]] [--json]`: the streaks the server has counted, or a pass now. `sample` is a usage sample the caller already took, so a tick of passes scans once. */
+export async function reclaimCommand(args: readonly string[], sample: ReclaimDeps["sample"] = () => sampleMeasured()): Promise<number> {
   const [action] = args;
   const json = args.includes("--json");
 

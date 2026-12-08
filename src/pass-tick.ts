@@ -1,76 +1,91 @@
-import { type PassName, PASS_ORDER, isPassName } from "./pass-schedule";
+import { isPassName, PASS_ORDER, type PassName } from "./pass-schedule";
 import { listProcInfo, type ProcInfo } from "./proc";
-import { readUsage, USAGE_MAX_AGE_MS } from "./usage-file";
-import { sampleUsage, storeSample } from "./usage-sample";
+import { sampleMeasured, storeSample, type UsageSample } from "./usage-sample";
 import { selfCommand } from "./paths";
 import { spawnCwd } from "./util";
 import { bounded } from "./bounded";
 import { timeoutMs } from "./timeouts";
-import type { UsageSnapshot } from "./proc-usage";
 
-/** Run the passes named in `args` in one process: one process list serves usage, reclaim (and its machine loop) and reap. */
-export async function passTickCommand(args: readonly string[]): Promise<number> {
+/** What a tick runs; real ones are in `defaultTickDeps`, so a test can count the process scans. */
+export interface TickDeps {
+  listProcs: () => ProcInfo[] | undefined;
+  /** Sample from the list, store it and hand it on; undefined when the list cannot be sampled. */
+  usage: (procs: ProcInfo[]) => UsageSample | undefined;
+  reap: (procs: () => ProcInfo[] | undefined) => void | Promise<void>;
+  reclaim: (sample: () => UsageSample | undefined) => void | Promise<void>;
+  priority: () => void | Promise<void>;
+  error: (message: string) => void;
+}
+
+/** Run `names` in pass order in one process: one process list serves usage, reap and reclaim (with its machine loop). Resolves to the failure count. */
+export async function runPasses(names: readonly PassName[], deps: TickDeps): Promise<number> {
+  const wanted = PASS_ORDER.filter((p) => names.includes(p));
+  const procs = wanted.some((p) => p !== "priority") ? deps.listProcs() : undefined;
+  let usage: UsageSample | undefined;
+  let failed = 0;
+
+  for (const name of wanted) {
+    try {
+      if (name === "priority") {
+        await deps.priority();
+      } else if (!procs) {
+        throw new Error("could not list processes");
+      } else if (name === "usage") {
+        usage = deps.usage(procs);
+
+        if (!usage) throw new Error("could not sample processes");
+      } else if (name === "reap") {
+        await deps.reap(() => procs);
+      } else {
+        // with no usage sample this tick, reclaim samples the shared list itself
+        const taken = usage;
+
+        await deps.reclaim(() => taken ?? deps.usage(procs));
+      }
+    } catch (e) {
+      failed += 1;
+      deps.error(`overbridge pass-tick: ${name} pass failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  return failed;
+}
+
+const defaultTickDeps = (): TickDeps => ({
+  listProcs: () => listProcInfo(),
+  usage: (procs) => {
+    const sample = sampleMeasured(procs);
+
+    if (sample) storeSample(sample.snapshot);
+
+    return sample;
+  },
+  reap: async (procs) => {
+    const { reapCommand } = await import("./reap");
+    reapCommand([], procs);
+  },
+  reclaim: async (sample) => {
+    const { reclaimCommand } = await import("./reclaim-run");
+    await reclaimCommand(["apply"], sample);
+  },
+  priority: async () => {
+    const { priorityCommand } = await import("./cpu-priority-run");
+    priorityCommand(["apply"]);
+  },
+  error: (message) => console.error(message),
+});
+
+/** `overbridge pass-tick [usage|reap|reclaim|priority]...`: the passes the server found due, in one process. */
+export async function passTickCommand(args: readonly string[], deps: TickDeps = defaultTickDeps()): Promise<number> {
   const bad = args.filter((a) => !isPassName(a));
 
   if (bad.length) {
-    console.error(`overbridge pass-tick: unknown pass ${bad.join(" ")}. Usage: overbridge pass-tick [${PASS_ORDER.join("|")}]...`);
+    deps.error(`overbridge pass-tick: unknown pass ${bad.join(" ")}. Usage: overbridge pass-tick [${PASS_ORDER.join("|")}]...`);
 
     return 2;
   }
 
-  const wanted = PASS_ORDER.filter((p) => args.includes(p));
-  const needsProcs = wanted.some((p) => p !== "priority");
-  const procs: ProcInfo[] | undefined = needsProcs ? listProcInfo() : undefined;
-  let failed = 0;
-
-  const run = async (name: PassName, pass: () => void | Promise<void>) => {
-    try {
-      await pass();
-    } catch (e) {
-      failed += 1;
-      console.error(`overbridge pass-tick: ${name} pass failed: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  };
-
-  // the usage sample is the one the others read, so it is taken once and handed on
-  let usage: { snapshot: UsageSnapshot; cpuMeasured: boolean } | undefined;
-
-  for (const name of wanted) {
-    if (name !== "priority" && !procs) {
-      failed += 1;
-      console.error(`overbridge pass-tick: ${name} pass skipped: could not list processes`);
-      continue;
-    }
-
-    if (name === "usage") {
-      await run(name, () => {
-        const previous = readUsage();
-        const snapshot = sampleUsage(previous, procs);
-
-        if (!snapshot) throw new Error("could not list processes");
-
-        storeSample(snapshot);
-        usage = { snapshot, cpuMeasured: previous !== undefined && Date.now() - previous.at < USAGE_MAX_AGE_MS * 2 };
-      });
-    } else if (name === "reclaim") {
-      const { reclaimCommand } = await import("./reclaim-run");
-      await run(name, async () => {
-        // with no sample of this tick, reclaim takes its own from the shared list
-        const sample = usage ? () => usage : undefined;
-        await reclaimCommand(["apply"], sample);
-      });
-    } else if (name === "reap") {
-      const { reapCommand } = await import("./reap");
-      await run(name, () => {
-        reapCommand([], () => procs);
-      });
-    } else {
-      const { priorityCommand } = await import("./cpu-priority-run");
-      await run(name, () => priorityCommand(["apply"]));
-    }
-  }
-
-  return failed ? 1 : 0;
+  return (await runPasses(args.filter(isPassName), deps)) ? 1 : 0;
 }
 
 /** Start one detached child for `names`, so no scan or kill holds up the server. Resolves to its exit code. */

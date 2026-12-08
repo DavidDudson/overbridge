@@ -252,8 +252,7 @@ export function formatReap(report: ReapReport, dryRun: boolean): string {
   return lines.length ? lines.join("\n") : "nothing to reap";
 }
 
-/** `overbridge reap [--dry-run]`: kill processes of gone workspaces. */
-/** `procs` is a list the caller already read, so a tick of passes scans once. */
+/** `overbridge reap [--dry-run]`: kill processes of gone workspaces. `procs` is a list the caller already read, so a tick of passes scans once. */
 export function reapCommand(args: readonly string[], procs?: () => ProcInfo[] | undefined): number {
   const unknown = args.filter((a) => a !== "--dry-run");
 

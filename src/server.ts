@@ -972,10 +972,15 @@ export async function serve(): Promise<void> {
     startPassTick(due)
       .then((code) => {
         if (code !== 0) {
+          // a failed or timed-out child gives its passes another try next tick, not a whole beat later
+          due.forEach((p) => delete lastPass[p]);
           log(`pass tick (${due.join(", ")}) exited ${code}; run \`overbridge pass-tick ${due.join(" ")}\` to see why`);
         }
       })
-      .catch((e: Error) => log(`pass tick failed to start: ${e.message}`))
+      .catch((e: Error) => {
+        due.forEach((p) => delete lastPass[p]);
+        log(`pass tick failed to start: ${e.message}`);
+      })
       .finally(() => {
         passTickRunning = false;
       });
