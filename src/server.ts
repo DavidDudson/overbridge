@@ -994,6 +994,7 @@ export async function serve(): Promise<void> {
   let passTickRunning = false;
   setInterval(() => {
     if (exiting) return;
+
     if (passTickRunning) return skippedPass("pass-tick");
     const now = Date.now();
     const due = duePasses(PASS_EVERY_MS, lastPass, now);
