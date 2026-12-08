@@ -142,8 +142,14 @@ describe("watchState", () => {
     const stop = watchState(() => fired++, 10);
 
     try {
-      withState(() => undefined);
-      expect(await until(() => fired > 0, 2_000)).toBe(true);
+      // the OS watcher can take a moment to arm (macOS), and a write before that is never reported, so keep writing until one is seen
+      expect(
+        await until(() => {
+          withState(() => undefined);
+
+          return fired > 0;
+        }, 10_000),
+      ).toBe(true);
     } finally {
       stop();
     }
@@ -366,6 +372,8 @@ describe("the background worker", () => {
     expect(existsSync(join(root, "e1"))).toBe(true);
     expect(await until(() => !readState().workspaces.e1)).toBe(true);
     expect(existsSync(join(root, "e1"))).toBe(false);
+    // the worker drops the workspace from state first and appends the cleanup record in a second write
+    expect(await until(() => readState().cleanups?.some((c) => c.ws === "e1") === true)).toBe(true);
     expect(readState().cleanups?.filter((c) => c.ws === "e1").map((c) => [c.outcome, c.cause])).toEqual([[CleanupOutcome.Removed, CleanupCause.Cleanup]]);
   });
 

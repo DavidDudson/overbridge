@@ -1,4 +1,4 @@
-import { beforeAll, afterAll } from "bun:test";
+import { afterAll, beforeAll, setDefaultTimeout } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,8 +43,16 @@ export function sh(cmd: string[], cwd: string) {
   return p.stdout.toString().trim();
 }
 
+/**
+ * Bun's 5 s default is under what these tests need on a loaded runner: each drives many CLI processes (the slowest, explore sync and
+ * thaw, pass in 2.5-3.8 s on an idle macOS runner), and a timeout leaves the test's synchronous child running into the next test.
+ */
+export const E2E_TEST_MS = 30_000;
+
 /** Register a temp root, a source repo and its bare remote for the calling suite; `init` also runs `init` and registers the repo as `app`. */
 export function useE2e({ init }: { init: boolean }) {
+  setDefaultTimeout(E2E_TEST_MS);
+
   beforeAll(() => {
     tmp = realpathSync(mkdtempSync(join(tmpdir(), "ws-test-")));
     root = join(tmp, "workspaces");
