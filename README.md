@@ -157,6 +157,13 @@ ignores it. With `watch.skip-main-red` (on by default), a CI failure whose faili
 branch fires no trigger, since no push to the PR fixes it; the nudge still sends one workspace per repo to fix the
 default branch, and the trigger fires once the default branch is green if the PR still fails. Checks match by name.
 
+**Cheaper polling.** The @prs refresh first asks GitHub's notification feed (`GET /notifications` with `If-None-Match` and
+`If-Modified-Since`, REST budget; a 304 costs no points) instead of the one-point GraphQL probe. While the feed is quiet, honours
+`X-Poll-Interval` and a real probe ran within `watch.reconcile-minutes` (5), the cached rows stand and nothing is probed. A notification
+newer than the last one seen for a listed PR drops the server's bulk and PR-context caches for it and makes the next refresh read in full.
+An unreadable feed, a failed call or a rate-limit pause runs the old probe, and `r` in @prs always reads in full. The feed misses
+some CI changes, so the periodic real probe and the 10 minute full read stay. `watch.conditional-poll: false` turns it off.
+
 Main-wide breaks: when a PR has failing checks, one GraphQL call per repo (not per PR) reads the failing checks of the default
 branch's latest run. A PR whose only failures are red there is not nudged (nothing in it can fix them). Of the workspaces
 whose PRs share such a failure, one is routed to fix it (the one already routed, else the lowest PR number; `State.mainFix`),
@@ -1005,6 +1012,8 @@ watch:                # watching finished workspaces' PRs (see How a workspace f
   nudge-thaw: false            # thaw an iceboxed workspace whose PR has needs
   draft-hold-hours: 24         # leave a draft's conflicts, red CI and behind-base alone once it was last pushed this long ago (0: never)
   skip-main-red: true          # no CI trigger when every failing check is also red on the default branch
+  conditional-poll: true       # ask GitHub's notification feed (a 304 is free) before the @prs probe; skip the probe while it is quiet
+  reconcile-minutes: 5         # a quiet feed stands in for the probe at most this long before one real probe runs
 request:              # what an agent may ask you to run (see Requests)
   enabled: true                # false refuses every `overbridge request` command
   allow:                       # exact argv lists that run with no click, on a turn with no outside text

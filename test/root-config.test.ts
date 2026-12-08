@@ -754,7 +754,8 @@ describe("root watch", () => {
   });
 
   test("holds drafts after 24 hours and skips main-only CI by default; both can be turned off", () => {
-    expect(rootLayersFrom(undefined, "config.yml").watch).toMatchObject({ draftHoldHours: 24, skipMainRed: true });
+    expect(rootLayersFrom(undefined, "config.yml").watch).toMatchObject({ draftHoldHours: 24, skipMainRed: true, conditionalPoll: true, reconcileMinutes: 5 });
+    expect(watchOf("watch: { conditional-poll: false, reconcile-minutes: 15 }\n")).toMatchObject({ conditionalPoll: false, reconcileMinutes: 15 });
     expect(watchOf("watch: { draft-hold-hours: 0, skip-main-red: false }\n")).toMatchObject({ draftHoldHours: 0, skipMainRed: false });
     expect(watchOf("watch: { draft-hold-hours: 48 }\n").draftHoldHours).toBe(48);
     expect(() => watchOf("watch: { draft-hold-hours: -1 }\n")).toThrow("watch.draft-hold-hours");

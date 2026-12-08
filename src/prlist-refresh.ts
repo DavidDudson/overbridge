@@ -8,6 +8,9 @@ import { filterOrgs, mergeRows, REVIEW_PAGE_SIZE, reviewCommand, rowsFromReviews
 import { carrySeenAt } from "./silence";
 import { errorMessage, overlapping, run, type RunResult } from "./util";
 import { githubLogin } from "./gh-login";
+import { type NotifAnswer, probeNotifs, quiet, watchedKeys } from "./notif-probe";
+import { readNotifState, writeNotifState } from "./notif-state";
+import { call, serverDisabled } from "./server-net";
 
 /** Reading the two PR lists into their caches, with no pane code, so the server's worker can run it. */
 
@@ -56,9 +59,41 @@ function probeList(kind: PrListKind, orgs: readonly string[], runner: Runner, lo
 export const keepRows = (old: PrListCache, signature: string, now: number): boolean =>
   old.error === undefined && old.signature === signature && isYoung(old.fullAt, now, FULL_MAX_AGE_MS);
 
+/** The notification feed's verdict on the open PRs in `rows`, and the state to keep. Undefined when it cannot say: the caller then runs the old probe. */
+function notifVerdict(rows: readonly PrRow[], now: number, runner: Runner): NotifAnswer | undefined {
+  const open = rows.filter((r) => !r.merged);
+
+  if (!loadRootLayers().watch.conditionalPoll || open.length === 0) {
+    return undefined;
+  }
+
+  const v = probeNotifs(readNotifState(), watchedKeys(open.map((r) => r.url)), runner, now);
+
+  return v.kind === "unusable" ? undefined : v;
+}
+
+/** Drop what the server holds for the PRs the feed named, so the full read that follows is not served from its caches. Best effort. */
+async function invalidateNamed(rows: readonly PrRow[], keys: readonly string[]): Promise<void> {
+  if (serverDisabled()) return;
+
+  const byRepo = new Map<string, number[]>();
+
+  for (const k of keys) {
+    const row = rows.find((r) => `${r.repo.toLowerCase()}#${r.number}` === k);
+
+    if (row) byRepo.set(row.repo, [...(byRepo.get(row.repo) ?? []), row.number]);
+  }
+
+  await Promise.all([...byRepo].map(([repo, numbers]) => call("POST", `/gh/invalidate?repo=${encodeURIComponent(repo)}&numbers=${numbers.join(",")}`, { timeoutMs: 800 }).catch(() => undefined)));
+}
+
 /**
  * `overbridge prs refresh` / `reviews refresh`: probe the list and read it in full only when the probe changed, the rows
  * are old, the last read failed, or `force` (the user's `r`). A failed read keeps the old rows.
+ *
+ * For `prs`, a conditional `GET /notifications` (a 304 costs no points) comes first: while it is quiet and a real probe ran
+ * within `watch.reconcile-minutes`, the cached rows stand and nothing is probed. A notification for one of the listed PRs
+ * invalidates the server's caches for it and forces the full read; an unclear answer runs the old path.
  */
 export async function refreshPrList(kind: PrListKind, now = Date.now(), runner: Runner = run, o: { force?: boolean } = {}): Promise<PrListCache> {
   const orgs = loadRootLayers().githubOrgs;
@@ -67,10 +102,29 @@ export async function refreshPrList(kind: PrListKind, now = Date.now(), runner: 
 
   try {
     const login = kind === "reviews" ? githubLogin(runner) : undefined;
+    const notif = kind === "prs" && !o.force && old.error === undefined && old.fullAt !== undefined ? notifVerdict(old.rows, now, runner) : undefined;
+    const reconcile = loadRootLayers().watch.reconcileMinutes * 60_000;
+
+    if (notif && quiet(notif, readNotifState(), now, reconcile) && now - old.fullAt! < FULL_MAX_AGE_MS) {
+      writeNotifState(notif.state);
+      cache = { ...old, at: now };
+      writePrList(kind, cache);
+
+      return cache;
+    }
+
+    if (notif?.kind === "changed") {
+      await invalidateNamed(old.rows, notif.prs);
+    }
+
     const probes = probeList(kind, orgs, runner, login);
     const signature = combinedSignature(probes);
 
-    if (!o.force && keepRows(old, signature, now)) {
+    if (kind === "prs") {
+      writeNotifState({ ...(notif?.state ?? readNotifState()), realAt: now });
+    }
+
+    if (!o.force && notif?.kind !== "changed" && keepRows(old, signature, now)) {
       cache = { ...old, at: now };
     } else {
       const pageSizes = probes.map((p) => Math.min(kind === "reviews" ? REVIEW_PAGE_SIZE : MAX_PAGE_SIZE, pageSizeFor(p.count)));
