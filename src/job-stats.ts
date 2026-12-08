@@ -1,0 +1,72 @@
+import type { HistoryRecord, JobRecord } from "./history";
+import { percentile } from "./review-metrics";
+
+/** Per-job time, folded at read time from the `JobRecord`s the server writes. Pure. */
+
+export interface JobRow {
+  job: string;
+  runs: number;
+  p50: number;
+  p95: number;
+  max: number;
+  totalMs: number;
+  /** Share of the window the job was running (0-1), when the window is known. */
+  busy?: number;
+  timeouts: number;
+  errors: number;
+  skipped: number;
+}
+
+export const jobRecords = (records: readonly HistoryRecord[]): JobRecord[] => records.flatMap((r) => (r.kind === "job" ? [r] : []));
+
+/** One row per job, most time first. `windowMs` turns the total into a busy share. */
+export function jobRows(records: readonly JobRecord[], windowMs?: number): JobRow[] {
+  const groups = new Map<string, JobRecord[]>();
+
+  for (const r of records) {
+    const group = groups.get(r.job);
+
+    if (group) group.push(r);
+    else groups.set(r.job, [r]);
+  }
+
+  return [...groups.entries()]
+    .map(([job, all]): JobRow => {
+      const ran = all.filter((r) => r.outcome !== "skipped");
+      const times = ran.map((r) => r.ms);
+      const totalMs = times.reduce((a, b) => a + b, 0);
+      const row: JobRow = {
+        job,
+        runs: ran.length,
+        p50: percentile(times, 50) ?? 0,
+        p95: percentile(times, 95) ?? 0,
+        max: times.length ? Math.max(...times) : 0,
+        totalMs,
+        timeouts: ran.filter((r) => r.outcome === "timeout").length,
+        errors: ran.filter((r) => r.outcome === "error").length,
+        skipped: all.length - ran.length,
+      };
+
+      if (windowMs !== undefined && windowMs > 0) row.busy = Math.min(1, totalMs / windowMs);
+
+      return row;
+    })
+    .sort((a, b) => b.totalMs - a.totalMs || a.job.localeCompare(b.job));
+}
+
+const msText = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${Math.round(n)}ms`);
+
+/** The `--by jobs` text. */
+export function jobLines(rows: readonly JobRow[]): string[] {
+  if (rows.length === 0) return ["no job runs recorded yet: the server records each periodic pass"];
+
+  const lines = [`${"job".padEnd(10)} ${"runs".padStart(6)} ${"p50".padStart(7)} ${"p95".padStart(7)} ${"max".padStart(7)} ${"total".padStart(8)} ${"busy".padStart(6)} ${"timeout".padStart(8)} ${"error".padStart(6)} ${"skipped".padStart(8)}`];
+
+  for (const r of rows) {
+    const busy = r.busy === undefined ? "-" : `${(r.busy * 100).toFixed(1)}%`;
+
+    lines.push(`${r.job.padEnd(10)} ${String(r.runs).padStart(6)} ${msText(r.p50).padStart(7)} ${msText(r.p95).padStart(7)} ${msText(r.max).padStart(7)} ${msText(r.totalMs).padStart(8)} ${busy.padStart(6)} ${String(r.timeouts).padStart(8)} ${String(r.errors).padStart(6)} ${String(r.skipped).padStart(8)}`);
+  }
+
+  return lines;
+}

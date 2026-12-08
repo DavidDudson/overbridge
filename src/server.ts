@@ -22,6 +22,7 @@ import { RECLAIM_PASS_MS, startReclaimPass } from "./reclaim-run";
 import { resumeAll } from "./pressure-state";
 import { startUsagePass } from "./usage-sample";
 import { USAGE_PASS_MS } from "./usage-file";
+import { skippedPass, timedPass } from "./job-record";
 import { type PrefetchedPrs, type PrView, readTopCache, type TopCache } from "./top";
 import { PrBatcher } from "./pr-batch";
 import { recordGreens } from "./pr-green";
@@ -953,9 +954,10 @@ export async function serve(): Promise<void> {
   // one pass at a time: a slow `ps` is skipped over, never stacked
   let priorityPassRunning = false;
   setInterval(() => {
-    if (exiting || priorityPassRunning) return;
+    if (exiting) return;
+    if (priorityPassRunning) return skippedPass("priority");
     priorityPassRunning = true;
-    startPriorityPass()
+    timedPass("priority", startPriorityPass)
       .then((code) => {
         if (code !== 0) {
           log(`priority pass exited ${code}; run \`overbridge priority apply\` to see why`);
@@ -970,9 +972,10 @@ export async function serve(): Promise<void> {
   // a workspace that holds most of the machine for a minute loses its build and test processes; one pass at a time, like the priority pass
   let reclaimPassRunning = false;
   setInterval(() => {
-    if (exiting || reclaimPassRunning) return;
+    if (exiting) return;
+    if (reclaimPassRunning) return skippedPass("reclaim");
     reclaimPassRunning = true;
-    startReclaimPass()
+    timedPass("reclaim", startReclaimPass)
       .then((code) => {
         if (code !== 0) {
           log(`reclaim pass exited ${code}; run \`overbridge reclaim apply --dry-run\` to see why`);
@@ -987,9 +990,10 @@ export async function serve(): Promise<void> {
   // stray sessions and the daemons of removed workspaces keep running unseen; one pass at a time, like the priority pass
   let reapPassRunning = false;
   setInterval(() => {
-    if (exiting || reapPassRunning) return;
+    if (exiting) return;
+    if (reapPassRunning) return skippedPass("reap");
     reapPassRunning = true;
-    startReapPass()
+    timedPass("reap", startReapPass)
       .then((code) => {
         if (code !== 0) {
           log(`reap pass exited ${code}; run \`overbridge reap --dry-run\` to see why`);
@@ -1004,9 +1008,10 @@ export async function serve(): Promise<void> {
   // the pane titles and the @perf process view read usage.json; a pass still running is skipped over
   let usagePassRunning = false;
   setInterval(() => {
-    if (exiting || usagePassRunning) return;
+    if (exiting) return;
+    if (usagePassRunning) return skippedPass("usage");
     usagePassRunning = true;
-    startUsagePass()
+    timedPass("usage", startUsagePass)
       .catch((e: Error) => log(`usage pass failed to start: ${e.message}`))
       .finally(() => {
         usagePassRunning = false;

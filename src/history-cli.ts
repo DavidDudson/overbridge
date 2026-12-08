@@ -1,6 +1,8 @@
 import { blockedCalls, blockedLines, blockedTallies } from "./blocked-stats";
 import { hookLines, hookRecords, hookRows, missingPre, sumMissing, worstOffenders } from "./hook-stats";
 import { hookTimingStore } from "./hook-timing";
+import { jobHistoryStore } from "./job-record";
+import { jobLines, jobRecords, jobRows } from "./job-stats";
 import { cacheLines, cacheTallies } from "./cache-stats";
 import { callLines, callRows, callView, isCallView } from "./call-stats";
 import { type Criteria, filterCalls, isEmptyCriteria } from "./call-filter";
@@ -80,6 +82,13 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     const missing = sumMissing(all.map(({ records }) => missingPre(records, since)));
 
     return o.json ? JSON.stringify({ rows, offenders, missingPre: missing }, null, 2) : hookLines(rows, offenders, missing).join("\n");
+  }
+
+  if (o.by === "jobs") {
+    const jobs = jobHistoryStore();
+    const rows = jobRows((o.ws ? [o.ws] : jobs.workspaces()).flatMap((ws) => jobRecords(jobs.read(ws, since))), o.windowMs);
+
+    return o.json ? JSON.stringify(rows, null, 2) : jobLines(rows).join("\n");
   }
 
   if (o.by === "blocked") {
