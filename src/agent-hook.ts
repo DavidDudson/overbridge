@@ -19,6 +19,7 @@ import { recordOrigin } from "./request-origin";
 import { recordWatchTurn } from "./watch-turn";
 import { isNotFoundError, missingRead, scopeFor } from "./missing-path";
 import { hookAdvice } from "./read-nudge";
+import { hookChainAdvice } from "./repl-chain-nudge";
 import { shellView } from "./shell-view";
 import { ghWrites } from "./gh-writes";
 import { recordEdit } from "./edit-patches";
@@ -475,6 +476,17 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
         const text = hookAdvice(shellView(command), input.tool_response?.stdout ?? "", meta, ws);
 
         if (text) advice = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } };
+      }
+    } catch {
+      // best effort: no advice
+    }
+
+    try {
+      // a REPL call that makes ~30 Bash calls: point to the bulk native tools, once per call. Claude only: agy has no such channel
+      if (source === AgentKind.Claude && workspace) {
+        const text = hookChainAdvice(event, input.tool_name, meta, ws);
+
+        if (text) advice = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: advice ? `${advice.hookSpecificOutput.additionalContext}\n${text}` : text } };
       }
     } catch {
       // best effort: no advice

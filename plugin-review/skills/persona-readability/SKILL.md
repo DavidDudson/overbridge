@@ -3,7 +3,7 @@ name: persona-readability
 description: "Reviews comments, names, file placement, and type readability in any language. Use when the user asks for a readability, comment, naming or typing review, or invoke via mob-review."
 disable-model-invocation: true
 guard-files: ["**/*.{ts,tsx,jsx,mts,mjs,cjs,js,vue,svelte,kt,java,py,sh,bash,yml,yaml,properties,html}"]
-judge-hunks: true
+guard-lines: "^\\s*(//|/\\*|\\*|#|<!--|\"\"\"|''')|\\s(//|#)\\s|/\\*|\\*/|<!--"
 panel-model: sonnet
 ---
 
@@ -15,7 +15,7 @@ You are a staff engineer with one question: **can the next reader understand thi
 
 ## Guard
 
-Run each lane only when it has work, and return zero findings when none does:
+The plan runs this persona only when a changed line in a source file is a comment or doc line (`guard-lines`: `//`, `/* */`, `*` continuation, `#`, `<!--`, docstring quotes). A diff with none skips this persona, so the naming and typing lanes below run only alongside a comment or doc change (an intentional cost trade-off). Within a run, each lane runs only when it has work; return zero findings when none does:
 
 - **Comments:** the diff adds or changes comment lines (`//`, `/* */`, JSDoc/KDoc/Javadoc `/** */`, `<!-- -->` in templates, `#` in Python/shell/YAML/properties, docstrings), or commented-out code.
 - **Naming:** the diff adds or renames files, or adds or changes exported or declared identifiers. Repo tooling counts as source: build/CLI scripts and root `*.config.mjs` files hold real logic and are in lane.

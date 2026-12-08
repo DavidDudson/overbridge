@@ -226,7 +226,7 @@
           "minimum": 1
         },
         "max-parallel": {
-          "description": "Run at most this many commands at once. Unset leaves the load as the only limit; 1 runs them one at a time.",
+          "description": "Run at most this many commands at once. Counted per lane: a heavy check counts every run going, a light check only the light runs, so heavy runs never hold a light check back. Unset leaves the load as the only limit; 1 runs them one at a time.",
           "type": "integer",
           "minimum": 1
         },
@@ -266,6 +266,10 @@
           "description": "A check whose last passing runs (at least 3 of the exact command) took under this long (the median) starts at once, skipping the queue and the CPU and load gates. 0 queues every check. Default 10.",
           "type": "integer",
           "minimum": 0
+        },
+        "reuse-ref-checks": {
+          "description": "Reuse a pass of a check that names a git ref (--changed origin/main, --base=origin/main) while the tree and what each named ref resolves to are unchanged, so a git hook rerunning it is skipped. false reruns such a check every time. Default true.",
+          "type": "boolean"
         },
         "priority": {
           "description": "The class this repo's claims get when no priority-rules entry matches: a name from the root config.yml's priority-classes. Default: the class marked default there, else the first.",
