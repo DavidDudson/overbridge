@@ -3,7 +3,7 @@ import { parseArgs } from "node:util";
 import * as cmd from "./commands";
 import { REQUIRED_SKILLS, requiredSkillProblems } from "./plugins";
 import { appCommand } from "./app-command";
-import { guardMain } from "./guard";
+import { guardCommand } from "./guard";
 import { isGuardSubcommand } from "./proposal";
 import { send } from "./send";
 import { AGENT_KINDS, AgentKind, isAgentKind } from "./agent-kind";
@@ -41,7 +41,7 @@ import { prPanel, refreshPrList, type PrListKind } from "./prlist-run";
 import { isPrAction, runPanelAction, actionSucceeded } from "./pr-panel-actions";
 import { PrAction } from "./pr-stage";
 import { loadClassOf, readWorklist, refreshWorklist, showWorklist, worklistPane } from "./worklist-run";
-import { currentWorkspace, metaDir, selfCommand, silenceLegacyWarnings } from "./paths";
+import { currentWorkspace, metaDir, selfCommand } from "./paths";
 import { externalCommand, externalEnv, externalHelp } from "./external";
 import { errorMessage, exec, log, OverbridgeError } from "./util";
 
@@ -120,8 +120,8 @@ Setup
   overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
-  overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, usage, machine, commands, tool denials, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
-  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
+  overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, usage, machine, commands, tool denials, internal errors, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
+  overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
                                                 the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
                                                 'calls' lists the calls (--tool), and --slower-than/--larger-than/--failed/--retried keep the problem ones ('commands' takes --slower-than and --failed)
   overbridge stats export [--ws name] [--hours n] [--out path|-]   the history as JSON lines (OTLP traces + CTRF) for analysis, with each workspace's PRs and items
@@ -329,9 +329,17 @@ function opts<T extends Record<string, { type: "string" | "boolean"; short?: str
   return parseArgs({ args, options, allowPositionals: true, strict: true });
 }
 
+/** The log component of each long-lived command (`src/log-run.ts`); a command not listed runs and ends, so it logs nothing. */
+const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff-viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
+
+const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : rest.length === 0 || rest[0]?.startsWith("-") ? "panes" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS.get(sub));
+
 async function main(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv;
   const ws = { ws: { type: "string" as const } };
+  const logComponent = logComponentOf(sub, rest);
+
+  if (logComponent) (await import("./log-run")).startLogging(logComponent);
 
   switch (sub) {
     case "init":
@@ -582,14 +590,22 @@ async function main(argv: string[]): Promise<number> {
       break;
     }
 
+    case "logs": {
+      const { logsCommand } = await import("./logs-cmd");
+
+      for (const line of logsCommand(rest)) console.log(line);
+
+      break;
+    }
+
     case "history": {
       const { values } = opts(rest, { ...ws, hours: { type: "string" }, by: { type: "string" }, json: { type: "boolean" }, idle: { type: "boolean" }, tool: { type: "string" }, "slower-than": { type: "string" }, "larger-than": { type: "string" }, failed: { type: "boolean" }, retried: { type: "boolean" } });
       const hours = values.hours === undefined ? undefined : Number(values.hours);
-      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
+      const usage = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
 
       if (hours !== undefined && !(hours > 0)) throw new OverbridgeError(usage);
 
-      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "reviews", "calls", "cache", "blocked", "hooks", ...CALL_VIEWS].includes(values.by)) throw new OverbridgeError(usage);
+      if (values.by !== undefined && !["repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors", "reviews", "calls", "cache", "blocked", "hooks", ...CALL_VIEWS].includes(values.by)) throw new OverbridgeError(usage);
 
       const { parseDuration, parseSize } = await import("./call-filter");
       const slowerThanMs = values["slower-than"] === undefined ? undefined : parseDuration(values["slower-than"]);
@@ -612,7 +628,7 @@ async function main(argv: string[]): Promise<number> {
       if (values.ws && !historyStore().workspaces().includes(values.ws)) throw new OverbridgeError(`no history for ${values.ws}`);
       const windowMs = hours === undefined ? undefined : hours * 3600_000;
 
-      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "usage" || values.by === "machine" || values.by === "denials" || values.by === "reviews" || isCallView(values.by) || values.by === "calls" || values.by === "cache" || values.by === "blocked" || values.idle) {
+      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "usage" || values.by === "machine" || values.by === "denials" || values.by === "errors" || values.by === "reviews" || isCallView(values.by) || values.by === "calls" || values.by === "cache" || values.by === "blocked" || values.idle) {
         const { historyReport } = await import("./history-cli");
 
         console.log(historyReport({ by: values.by, idle: values.idle === true, json: values.json === true, ws: values.ws, windowMs, tool, criteria }));
@@ -1395,9 +1411,7 @@ async function main(argv: string[]): Promise<number> {
         return guardSubcommand(rest);
       }
 
-      silenceLegacyWarnings();
-
-      return guardMain(rest[0] === "--agy" ? AgentKind.Agy : AgentKind.Claude);
+      return guardCommand(rest);
     case undefined:
     case "help":
     case "-h":

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DEFAULT_REQUIRE_CHECK, DEFAULT_REQUIRE_CHECK_SCRIPTS, defaultAgentGate, defaultNativeTools } from "../src/project-config";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { defaultLogConfig, MB } from "../src/log";
 import { join } from "node:path";
 import { classInfo, DEFAULT_CLASSES, defaultClassName } from "../src/check-priority";
 import { configCheck, configGet } from "../src/commands";
@@ -76,9 +77,9 @@ describe("overlay", () => {
 
 describe("loadRootLayers", () => {
   test("a missing or empty file has no layers", () => {
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true, usageIntervalSeconds: 60 }, timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true, usageIntervalSeconds: 60 }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
     writeRoot("");
-    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true, usageIntervalSeconds: 60 }, timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
+    expect(loadRootLayers()).toEqual({ file: rootConfigPath(), owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: "claude", agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: 7, liveExport: true, usageIntervalSeconds: 60 }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() });
   });
 
   test("reads defaults and per-repo layers", () => {
@@ -103,6 +104,7 @@ describe("loadRootLayers", () => {
       prices: {},
       perf: { idleDays: 7, liveExport: true, usageIntervalSeconds: 60 },
       timeouts: DEFAULT_TIMEOUT_SECONDS,
+      logs: defaultLogConfig(),
       watch: defaultWatchConfig(),
       reviewEnv: defaultReviewEnvConfig(),
       reclaim: defaultReclaimConfig(),
@@ -801,6 +803,8 @@ describe("root prices and perf", () => {
 
   test("usage-interval-seconds defaults to 60 and takes a positive integer", () => {
     expect(rootLayersFrom(undefined, "config.yml").perf.usageIntervalSeconds).toBe(60);
+    expect(rootLayersFrom(parseYaml("logs: { level: debug, max-size: 1MB, max-files: 2, max-total: 10MB, max-age: 2d }\n", "config.yml"), "config.yml").logs).toEqual({ level: "debug", maxSize: MB, maxFiles: 2, maxTotal: 10 * MB, maxAge: 2 * 86_400_000 });
+    expect(() => rootLayersFrom(parseYaml("logs: { level: loud }\n", "config.yml"), "config.yml")).toThrow(/logs.level/);
     expect(rootLayersFrom(parseYaml("perf: { usage-interval-seconds: 30 }\n", "config.yml"), "config.yml").perf.usageIntervalSeconds).toBe(30);
   });
 

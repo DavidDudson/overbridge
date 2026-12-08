@@ -23,7 +23,7 @@ const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
 describe("the keys", () => {
   test("< > [ ] move the sort column and S flips it, in every sortable pane", () => {
-    for (const keyset of [Keyset.perfSessions, Keyset.perfCommands, Keyset.perfDenials, Keyset.perfHooks, Keyset.perfUsage, Keyset.perfReviews, Keyset.perfProcs, Keyset.checksQueue, Keyset.checksRecent]) {
+    for (const keyset of [Keyset.perfSessions, Keyset.perfCommands, Keyset.perfDenials, Keyset.perfErrors, Keyset.perfHooks, Keyset.perfUsage, Keyset.perfReviews, Keyset.perfProcs, Keyset.checksQueue, Keyset.checksRecent]) {
       expect(resolve(keyset, ">")).toBe(Action.SortNext);
       expect(resolve(keyset, "]")).toBe(Action.SortNext);
       expect(resolve(keyset, "<")).toBe(Action.SortPrev);

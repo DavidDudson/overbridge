@@ -30,7 +30,9 @@ describe("orchestration tab scaffolding", () => {
     const preToolUse = settings.hooks.PreToolUse;
     expect(preToolUse).toHaveLength(2);
     expect(preToolUse[0].matcher).toBe("*");
-    expect(preToolUse[0].hooks.map((h: { command: string }) => h.command).join(" ")).toMatch(/ guard .* hook$/);
+    // one process decides and records the call
+    expect(preToolUse[0].hooks).toHaveLength(1);
+    expect(preToolUse[0].hooks[0].command).toMatch(/ guard --record$/);
     // subagents wait at the agent gate, past whose longest wait the hook may run
     expect(preToolUse[1]).toMatchObject({ matcher: "Agent|Task", hooks: [{ timeout: 630 }] });
     expect(preToolUse[1].hooks[0].command).toMatch(/ agent-gate --wait-seconds 600$/);

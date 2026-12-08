@@ -550,8 +550,8 @@ export const HOOK_NAMES = ["guard", "hook", "agent-gate"] as const;
 
 export type HookName = (typeof HOOK_NAMES)[number];
 
-/** How a hook run ended: allowed or recorded, blocked a call, or failed inside the hook. */
-export const HOOK_OUTCOMES = ["ok", "block", "error"] as const;
+/** How a hook run ended: allowed or recorded, blocked a call, failed inside the hook, or hit its own deadline. */
+export const HOOK_OUTCOMES = ["ok", "block", "error", "timeout"] as const;
 
 export type HookOutcome = (typeof HOOK_OUTCOMES)[number];
 
@@ -576,7 +576,36 @@ export interface HookRecord {
   outcome: HookOutcome;
 }
 
-export type HistoryRecord = UsageSampleRecord | MachineSampleRecord | ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | ReviewOutcomeRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord | RequestHistoryRecord | HookRecord;
+/**
+ * An internal error the engine caught or crashed on (`reportError`, `src/engine-error.ts`). One record per fingerprint per throttle window:
+ * `count` is the occurrences it stands for, so a loop writes a line a minute, not a line a turn. Never holds a prompt, a Bash text or a secret
+ * (the message and stack are redacted). Kept in the engine's own store (`<meta>/engine-errors`), not a workspace's history.
+ */
+export interface EngineErrorRecord {
+  kind: "engine-error";
+  /** Epoch ms of the latest occurrence this record counts. */
+  at: number;
+  /** `fingerprint` of component, normalised message and top frame. */
+  fp: string;
+  component: string;
+  message: string;
+  /** The top stack frame, as `function file`. */
+  frame?: string;
+  /** The stack of the first occurrence in the window. */
+  stack?: string;
+  /** Occurrences this record stands for. */
+  count: number;
+  /** The workspace it affected, when known. */
+  ws?: string;
+  /** The operation that failed: program, argv class, exit code, duration, timeout. */
+  op?: { cmd?: string; argv?: string; exit?: number | null; ms?: number; timeout?: boolean };
+  /** The build that reported it. */
+  build?: string;
+  /** Whether the process went down with it. */
+  fatal?: boolean;
+}
+
+export type HistoryRecord = EngineErrorRecord | UsageSampleRecord | MachineSampleRecord | ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | ReviewOutcomeRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord | RequestHistoryRecord | HookRecord;
 
 export interface HistoryStore {
   append(ws: string, record: HistoryRecord): void;
@@ -593,7 +622,7 @@ const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
 const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "usage-sample" || raw.kind === "machine-sample" || raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request" || raw.kind === "hook");
+  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "usage-sample" || raw.kind === "machine-sample" || raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request" || raw.kind === "hook" || raw.kind === "engine-error");
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -1262,7 +1291,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
       continue;
     }
 
-    if (r.kind === "usage-sample" || r.kind === "machine-sample" || r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request" || r.kind === "hook") {
+    if (r.kind === "usage-sample" || r.kind === "machine-sample" || r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request" || r.kind === "hook" || r.kind === "engine-error") {
       continue;
     }
 

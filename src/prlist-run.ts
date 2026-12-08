@@ -1,5 +1,6 @@
 import { bounded, TIMED_OUT_CODE } from "./bounded";
 import { timeoutMs } from "./timeouts";
+import { reportError } from "./engine-error";
 import { metaDir, selfCommand } from "./paths";
 import { guardPane } from "./pane-paint";
 import { onResize } from "./frame-budget";
@@ -333,8 +334,9 @@ export async function prPanel(first: PrListKind = "prs") {
 
     try {
       wsFacts = workspacesOf(state, lists.prs.cache.rows);
-    } catch {
+    } catch (e) {
       // a workspace column that cannot be read is left empty, never a dead pane
+      reportError("panes", e, { what: "workspace column" });
       wsFacts = new Map();
     }
   };
@@ -413,7 +415,11 @@ export async function prPanel(first: PrListKind = "prs") {
     list.message = `${progress} ${row.repo}#${row.number}…`;
     draw();
     void run()
-      .catch((e: Error) => ({ ok: false, message: e.message }))
+      .catch((e: Error) => {
+        reportError("panes", e, { what: "pr action" });
+
+        return { ok: false, message: e.message };
+      })
       .then((result) => {
         list.busy = false;
         list.note = result.ok ? result.message : `error: ${result.message}`;
@@ -489,6 +495,7 @@ export async function prPanel(first: PrListKind = "prs") {
       try {
         list.message = postHeld(ws, { event: effect.event, withComments: effect.withComments, dryRun: false, force: false, confirmed }, realGh).message;
       } catch (e) {
+        reportError("panes", e, { what: "post held review" });
         list.message = `error: ${errorMessage(e)}`;
       }
 
