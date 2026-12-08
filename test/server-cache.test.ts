@@ -88,6 +88,25 @@ describe("ttl", () => {
   });
 });
 
+describe("expire", () => {
+  test("an expired value inside its ttl is fetched again, and served stale when that fails", async () => {
+    const { cache } = setup();
+    let n = 0;
+    await cache.get("k", async () => ++n, opts);
+    expect((await cache.get("k", async () => ++n, opts)).served).toBe("hit");
+    cache.expire("k");
+    expect((await cache.get("k", async () => ++n, opts)).value).toBe(2);
+    cache.expire("k");
+
+    const got = await cache.get("k", async () => {
+      throw new Error("down");
+    }, opts);
+
+    expect(got).toMatchObject({ value: 2, served: "stale", error: "down" });
+    expect(() => cache.expire("none")).not.toThrow();
+  });
+});
+
 describe("errors", () => {
   test("a failure keeps the last good value and backs off, doubling to a cap", async () => {
     const { cache, tick } = setup({ backoffBaseMs: 100, backoffMaxMs: 250 });

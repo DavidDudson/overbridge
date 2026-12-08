@@ -7,6 +7,7 @@ import { DEFAULT_POLL_SECONDS, emptyNotifState, judgeNotifs, MAX_POLL_SECONDS, n
 import { readNotifState } from "../src/notif-state";
 import { FULL_MAX_AGE_MS, keepRows, NOTIF_RETRY_MS, refreshPrList } from "../src/prlist-refresh";
 import { readPrList } from "../src/prlist-data";
+import { appendHint, hintsPending } from "../src/watch-hints";
 import type { RunResult } from "../src/util";
 
 const URL_A = "https://github.com/o/r/pull/1";
@@ -324,6 +325,21 @@ describe("refreshPrList", () => {
     expect(readNotifState()).toEqual(emptyNotifState());
     writeFileSync(join(tmp, ".overbridge", "notif-probe.json"), JSON.stringify({ etag: 5, seen: { a: "x", b: 2 }, nextAt: "soon" }));
     expect(readNotifState()).toEqual({ ...emptyNotifState(), seen: { a: "x" } });
+  });
+
+
+  test("a webhook hint forces the full read past a quiet feed and is taken once", async () => {
+    const { runner, calls } = github(() => [fullNode]);
+    await refreshPrList("prs", 1_000, runner);
+    feed = () => http(304, {});
+    appendHint({ repo: "o/r", numbers: [1], event: "check_run", delivery: "d", at: 2_000 });
+    await refreshPrList("prs", 3_000, runner);
+    expect(calls.filter((c) => c.startsWith("full"))).toHaveLength(2);
+    expect(hintsPending()).toBe(false);
+
+    const n = calls.length;
+    await refreshPrList("prs", 4_000, runner);
+    expect(calls.slice(n)).toEqual([]);
   });
 
   test("reviews never use the feed", async () => {

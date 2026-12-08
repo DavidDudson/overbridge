@@ -742,6 +742,15 @@ describe("check-assertions", () => {
 describe("root watch", () => {
   const watchOf = (yaml: string) => rootLayersFrom(parseYaml(yaml, "config.yml"), "config.yml").watch;
 
+  test("webhooks reject a secret in the config, a low port, an unknown event and an unknown key", () => {
+    const bad = (body: string) => () => watchOf(`watch: { webhooks: { ${body} } }\n`);
+    expect(bad("secret-env: 'abc def'")).toThrow("never the secret itself");
+    expect(bad("port: 80")).toThrow("1024 to 65535");
+    expect(bad("events: [star]")).toThrow("unknown event star");
+    expect(bad("secret: x")).toThrow("unknown key");
+    expect(bad("host: 0.0.0.0")).toThrow("unknown key");
+  });
+
   test("defaults to on, 10 idle minutes and the CodeRabbit, Copilot and Claude bots", () => {
     const watch = rootLayersFrom(undefined, "config.yml").watch;
     expect([watch.enabled, watch.idleMinutes]).toEqual([true, 10]);
@@ -756,6 +765,8 @@ describe("root watch", () => {
   test("holds drafts after 24 hours and skips main-only CI by default; both can be turned off", () => {
     expect(rootLayersFrom(undefined, "config.yml").watch).toMatchObject({ draftHoldHours: 24, skipMainRed: true, conditionalPoll: true, reconcileMinutes: 5 });
     expect(watchOf("watch: { conditional-poll: false, reconcile-minutes: 15 }\n")).toMatchObject({ conditionalPoll: false, reconcileMinutes: 15 });
+    expect(rootLayersFrom(undefined, "config.yml").watch.webhooks).toMatchObject({ enabled: false, port: 47821, secretEnv: "OVERBRIDGE_WEBHOOK_SECRET", secretCommand: [], maxBodyKb: 256 });
+    expect(watchOf("watch: { webhooks: { enabled: true, port: 9000, secret-env: WH, secret-command: [op, read, x], max-body-kb: 64, events: [push, check_run] } }\n").webhooks).toEqual({ enabled: true, port: 9000, secretEnv: "WH", secretCommand: ["op", "read", "x"], maxBodyKb: 64, events: ["push", "check_run"] });
     expect(watchOf("watch: { draft-hold-hours: 0, skip-main-red: false }\n")).toMatchObject({ draftHoldHours: 0, skipMainRed: false });
     expect(watchOf("watch: { draft-hold-hours: 48 }\n").draftHoldHours).toBe(48);
     expect(() => watchOf("watch: { draft-hold-hours: -1 }\n")).toThrow("watch.draft-hold-hours");

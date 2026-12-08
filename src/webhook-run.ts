@@ -1,0 +1,153 @@
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { isJsonObject, parseJson } from "./json";
+import { metaDir } from "./paths";
+import type { WebhookConfig } from "./project-config";
+import { runAsync } from "./util";
+import { appendHint } from "./watch-hints";
+import { DeliveryRing, handleDelivery, WakeBatcher, type WebhookHint } from "./webhook";
+
+/** The receiver itself: a loopback listener over the pure core. Only the server starts it, and only when `watch.webhooks.enabled`. */
+
+/** How long a secret read by command is kept before the command runs again. */
+export const SECRET_TTL_MS = 5 * 60_000;
+
+/** The longest the secret command may run. */
+export const SECRET_COMMAND_MS = 10_000;
+
+export const deliveriesPath = () => join(metaDir(), "webhook-deliveries.json");
+
+/** Whether a delivery for `repo` concerns anything watched: a repo with a listed PR, or an owner named in `github-orgs`. */
+export function isRelevant(repo: string, listedRepos: ReadonlySet<string>, orgs: readonly string[]): boolean {
+  const slug = repo.toLowerCase();
+
+  return listedRepos.has(slug) || orgs.some((o) => slug.startsWith(`${o.toLowerCase()}/`));
+}
+
+export interface WebhookWiring {
+  /** Drop the server's gh-bulk and PR-context entries for these PRs (none: the repo's). */
+  invalidate: (repo: string, numbers: number[]) => void;
+  /** Make the cached @prs list count as old, so the next refresh reads. */
+  expireList: () => void;
+  relevant: (repo: string) => boolean;
+  /** Ask the sidebars for a watch tick now. */
+  wake: () => void;
+  log: (line: string) => void;
+  /** Bind this port instead of the configured one (tests use 0). */
+  port?: number;
+  env?: Record<string, string | undefined>;
+  now?: () => number;
+}
+
+export interface Webhooks {
+  port: number;
+  stop: () => Promise<void>;
+}
+
+function loadRing(now: () => number): DeliveryRing {
+  try {
+    const raw = parseJson(readFileSync(deliveriesPath(), "utf8"));
+
+    return new DeliveryRing(now, isJsonObject(raw) ? Object.fromEntries(Object.entries(raw).flatMap(([k, v]) => (Number.isFinite(v) ? [[k, Number(v)]] : []))) : {});
+  } catch {
+    return new DeliveryRing(now);
+  }
+}
+
+function saveRing(ring: DeliveryRing): void {
+  mkdirSync(metaDir(), { recursive: true });
+  const tmp = `${deliveriesPath()}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(ring) + "\n", { mode: 0o600 });
+  renameSync(tmp, deliveriesPath());
+}
+
+/** The secret: the named variable, else the command's first output line (kept `SECRET_TTL_MS`). Undefined when neither gives one. */
+export function secretSource(cfg: Pick<WebhookConfig, "secretEnv" | "secretCommand">, env: Record<string, string | undefined>, now: () => number, runner = runAsync): () => Promise<string | undefined> {
+  let held: { value: string; at: number } | undefined;
+
+  return async () => {
+    const fromEnv = env[cfg.secretEnv];
+
+    if (fromEnv) return fromEnv;
+
+    if (held && now() - held.at < SECRET_TTL_MS) return held.value;
+
+    if (cfg.secretCommand.length === 0) return undefined;
+
+    const r = await runner(cfg.secretCommand, { timeoutMs: SECRET_COMMAND_MS });
+    const value = r.ok ? r.stdout.trim().split("\n")[0] : undefined;
+
+    if (!value) return undefined;
+
+    held = { value, at: now() };
+
+    return value;
+  };
+}
+
+/** Start the listener. Returns undefined when it is off or cannot bind; never throws. */
+export function startWebhooks(cfg: WebhookConfig, w: WebhookWiring): Webhooks | undefined {
+  if (!cfg.enabled) return undefined;
+
+  const now = w.now ?? Date.now;
+  const maxBytes = cfg.maxBodyKb * 1024;
+  const ring = loadRing(now);
+  const secret = secretSource(cfg, w.env ?? process.env, now);
+
+  const schedule = (fn: () => void, ms: number) => {
+    const timer = setTimeout(fn, ms);
+
+    return () => clearTimeout(timer);
+  };
+
+  const batcher = new WakeBatcher({ now, schedule, fire: w.wake });
+  const counts = { accepted: 0, dropped: 0 };
+
+  const onHint = (h: WebhookHint) => {
+    if (!w.relevant(h.repo)) {
+      counts.dropped++;
+
+      return;
+    }
+
+    counts.accepted++;
+    w.invalidate(h.repo, h.numbers);
+    w.expireList();
+    appendHint(h);
+    batcher.poke();
+  };
+
+  try {
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: w.port ?? cfg.port,
+      maxRequestBodySize: maxBytes,
+      fetch: async (req) => {
+        const url = new URL(req.url);
+        let body: Uint8Array;
+
+        try {
+          body = new Uint8Array(await req.arrayBuffer());
+        } catch {
+          return new Response("unreadable body", { status: 400 });
+        }
+
+        const r = await handleDelivery(
+          { method: req.method, path: url.pathname, header: (n) => req.headers.get(n) ?? undefined, body },
+          { secret, ring, now, events: new Set(cfg.events), maxBytes, onHint, persist: saveRing },
+        );
+
+        return new Response(r.body, { status: r.status });
+      },
+      error: () => new Response("error", { status: 500 }),
+    });
+
+    w.log(`webhooks: listening on 127.0.0.1:${server.port}`);
+
+    return { port: server.port ?? 0, stop: () => server.stop(true) };
+  } catch (e) {
+    w.log(`webhooks: could not listen on 127.0.0.1:${w.port ?? cfg.port}: ${e instanceof Error ? e.message : String(e)}`);
+
+    return undefined;
+  }
+}
