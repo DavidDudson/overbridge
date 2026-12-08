@@ -2,9 +2,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AgentLaunch, envNameFault } from "./agent-launch";
 import { AGENT_KINDS, AgentKind } from "./agent-kind";
+import { DEFAULT_TIMEOUT_SECONDS, type TimeoutKind, type TimeoutSeconds } from "./bounded";
 import { GateMode } from "./assertion-gate";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
+import { defaultLogConfig, isLogLevel, LOG_LEVELS, type LogConfig, parseAge, parseBytes, parseCount } from "./log";
 import { NATIVE_MODES, type NativeMode } from "./native-tools";
 import { repoOf, root, worktreePath } from "./paths";
 import { defaultPreCommit, type PreCommitConfig } from "./pre-commit";
@@ -1267,7 +1269,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1285,6 +1287,62 @@ export interface AgentGate {
 export const defaultAgentGate = (): AgentGate => ({ enabled: true, maxRunning: 6, maxCpuPercent: 85, waitSeconds: 600 });
 
 const PRICE_KEYS = ["input", "output", "cache-write-5m", "cache-write-1h", "cache-read"];
+const TIMEOUT_KEYS = ["pass-seconds", "job-seconds", "refresh-seconds", "gh-seconds", "git-seconds", "query-seconds"];
+
+/** `timeouts` (root-only): the longest a periodic child, a `gh` call, a `git` call or a quick local query may run before its process group is killed. */
+function parseTimeouts(p: Problems, raw: Json | undefined): TimeoutSeconds {
+  const d = DEFAULT_TIMEOUT_SECONDS;
+
+  if (raw === undefined || raw === null) return d;
+
+  if (!isRecord(raw)) {
+    p.add("timeouts", `expected a mapping with ${TIMEOUT_KEYS.join(", ")}`);
+
+    return d;
+  }
+
+  p.unknownKeys(raw, TIMEOUT_KEYS, "timeouts");
+  const at = (kind: TimeoutKind) => p.positiveInt(raw, `${kind}-seconds`, "timeouts", 3600) ?? d[kind];
+
+  return { pass: at("pass"), job: at("job"), refresh: at("refresh"), gh: at("gh"), git: at("git"), query: at("query") };
+}
+
+const LOGS_KEYS = ["level", "max-size", "max-files", "max-total", "max-age"];
+
+function parseLogs(p: Problems, raw: Json | undefined): LogConfig {
+  const out = defaultLogConfig();
+
+  if (raw === undefined || raw === null) return out;
+
+  if (!isRecord(raw)) {
+    p.add("logs", `expected a mapping with ${LOGS_KEYS.join(", ")}`);
+
+    return out;
+  }
+
+  p.unknownKeys(raw, LOGS_KEYS, "logs");
+
+  if (raw.level !== undefined) {
+    if (isLogLevel(raw.level)) out.level = raw.level;
+    else p.add("logs.level", `expected one of ${LOG_LEVELS.join(", ")}`);
+  }
+
+  const size = (key: string, set: (n: number) => void, parse: (v: Json | undefined) => number | undefined, hint: string) => {
+    if (raw[key] === undefined) return;
+    const n = parse(raw[key]);
+
+    if (n === undefined) p.add(`logs.${key}`, `expected ${hint}`);
+    else set(n);
+  };
+
+  size("max-size", (n) => (out.maxSize = n), parseBytes, "a size such as 5MB");
+  size("max-total", (n) => (out.maxTotal = n), parseBytes, "a size such as 200MB");
+  size("max-age", (n) => (out.maxAge = n), parseAge, "an age such as 14d");
+  size("max-files", (n) => (out.maxFiles = n), parseCount, "a whole number of files, at least 1");
+
+  return out;
+}
+
 const PERF_KEYS = ["idle-days", "live-export", "usage-interval-seconds"];
 
 /** The `@perf` tab's settings from the root `config.yml`. */
@@ -1776,6 +1834,10 @@ export interface RootLayers {
   /** USD per million tokens by model (`prices`); empty means no cost is shown. Never built in: prices go stale. */
   prices: PriceTable;
   perf: PerfConfig;
+  /** The root `timeouts`: limits on periodic children and `gh`/`git` calls (seconds). */
+  timeouts: TimeoutSeconds;
+  /** The root `logs` block: level, file size, file count, total size and age of the engine logs. */
+  logs: LogConfig;
   watch: WatchConfig;
   reviewEnv: ReviewEnvConfig;
   reclaim: ReclaimConfig;
@@ -2006,7 +2068,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS }, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -2074,11 +2136,13 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
 
   layers.bundledMods = raw["bundled-mods"] !== false;
   layers.prices = parsePrices(p, raw.prices);
+  layers.timeouts = parseTimeouts(p, raw.timeouts);
   layers.watch = parseWatch(p, raw.watch);
   layers.reviewEnv = parseReviewEnv(p, raw["review-env"]);
   layers.reclaim = parseReclaim(p, raw.reclaim);
   layers.ghBulk = parseGhBulk(p, raw["gh-bulk"]);
   layers.request = parseRequest(p, raw.request);
+  layers.logs = parseLogs(p, raw.logs);
 
   if (raw.perf !== undefined && raw.perf !== null) {
     if (!isRecord(raw.perf)) p.add("perf", `expected a mapping with ${PERF_KEYS.join(", ")}`);

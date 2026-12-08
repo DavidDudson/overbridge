@@ -74,6 +74,9 @@ export interface Reply {
   body: string;
 }
 
+/** How long past its timeout a call may run: the socket timeout is idle time, this is the total. */
+const HARD_DEADLINE_SLACK_MS = 200;
+
 export type CallOptions = { timeoutMs: number; sock?: string; version?: string; startedAtMs?: number; buildTime?: number; /** A JSON request body. */ body?: string };
 
 /**
@@ -85,17 +88,24 @@ export function call(method: string, path: string, o: CallOptions): Promise<Repl
 
   return new Promise((resolve) => {
     let settled = false;
+    let req: ReturnType<typeof request> | undefined;
+
+    // the socket timeout is an idle one: a server that trickles a reply would hold the hook past it, so the whole call has a deadline too
+    const hard = setTimeout(() => done(undefined), o.timeoutMs + HARD_DEADLINE_SLACK_MS);
 
     const done = (r: Reply | undefined) => {
       if (settled) return;
+      clearTimeout(hard);
       settled = true;
+      // a reply still arriving after the deadline must not keep the socket (and a long-lived caller's memory) open
+      req?.destroy();
       resolve(r);
     };
 
     try {
       const headers = Object.assign({ ...clientHeaders(o), connection: "close" }, o.body === undefined ? undefined : { "content-type": "application/json", "content-length": String(Buffer.byteLength(o.body)) });
 
-      const req = request(
+      const sent = request(
         { socketPath: o.sock ?? socketPath(), method, path, agent: false, headers, timeout: o.timeoutMs },
         (res) => {
           const chunks: Buffer[] = [];
@@ -105,12 +115,10 @@ export function call(method: string, path: string, o: CallOptions): Promise<Repl
         },
       );
 
-      req.on("timeout", () => {
-        req.destroy();
-        done(undefined);
-      });
-      req.on("error", () => done(undefined));
-      req.end(o.body);
+      req = sent;
+      sent.on("timeout", () => done(undefined));
+      sent.on("error", () => done(undefined));
+      sent.end(o.body);
     } catch {
       done(undefined);
     }

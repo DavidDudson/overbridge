@@ -1,4 +1,9 @@
+import { bounded, TIMED_OUT_CODE } from "./bounded";
+import { timeoutMs } from "./timeouts";
+import { reportError } from "./engine-error";
 import { metaDir, selfCommand } from "./paths";
+import { guardPane } from "./pane-paint";
+import { onResize } from "./frame-budget";
 import { type PrListCache, type PrListKind, readPrList } from "./prlist-data";
 import { spawnCwd } from "./util";
 import { age, CHROME, type PrRow, type ViewState } from "./pr-rows";
@@ -48,11 +53,11 @@ export function actInChild(action: PrAction, row: PrRow): Promise<{ ok: boolean;
 
 /** Runs `overbridge <args>` in a child, so the pane keeps drawing. Its message is the first line out, or of its errors. */
 async function selfInChild(args: readonly string[]): Promise<{ ok: boolean; message: string }> {
-  const child = Bun.spawn({ cmd: [...selfCommand(), ...args], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-  const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const child = Bun.spawn({ cmd: [...selfCommand(), ...args], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: true });
+  const [code, out, err] = await Promise.all([bounded(child, timeoutMs("refresh")), new Response(child.stdout).text(), new Response(child.stderr).text()]);
   const first = (code === 0 ? out : err || out).split("\n").find((l) => l.trim())?.trim();
 
-  return { ok: code === 0, message: first ?? `${args.join(" ")} exited with code ${code}` };
+  return { ok: code === 0, message: code === TIMED_OUT_CODE ? `timed out after ${timeoutMs("refresh") / 1000}s: check the PR before retrying` : (first ?? `${args.join(" ")} exited with code ${code}`) };
 }
 
 /** What a watch key does to `row`: the `overbridge watch` arguments to run and the progress to show meanwhile, or a message. */
@@ -206,11 +211,11 @@ export function rowsFromSearch(json: string): PrRow[] {
 
 /** Runs `overbridge <kind> refresh` in a child, so the pane keeps drawing while `gh` runs. */
 export async function refreshPrListInChild(kind: PrListKind, o: { force?: boolean } = {}): Promise<{ ok: boolean; error: string }> {
-  const child = Bun.spawn({ cmd: [...selfCommand(), kind, "refresh", ...(o.force ? ["--force"] : [])], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe" });
-  const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+  const child = Bun.spawn({ cmd: [...selfCommand(), kind, "refresh", ...(o.force ? ["--force"] : [])], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe", detached: true });
+  const [code, stderr] = await Promise.all([bounded(child, timeoutMs("refresh")), new Response(child.stderr).text()]);
   const first = stderr.split("\n").find((l) => l.trim())?.trim();
 
-  return code === 0 ? { ok: true, error: "" } : { ok: false, error: first ?? `${kind} refresh exited with code ${code}` };
+  return code === 0 ? { ok: true, error: "" } : { ok: false, error: code === TIMED_OUT_CODE ? `${kind} refresh timed out after ${timeoutMs("refresh") / 1000}s` : (first ?? `${kind} refresh exited with code ${code}`) };
 }
 
 /** Refresh through the server when one answers, so the rate-limit pause applies; else in a child. */
@@ -292,6 +297,8 @@ interface ListState {
 
 /** `overbridge prs`: the Pull Requests tab, my PRs above the reviews asked of me. `first` is the table the cursor starts in. */
 export async function prPanel(first: PrListKind = "prs") {
+  guardPane("prs");
+
   const listOf = (kind: PrListKind): ListState => {
     const cache = readPrList(kind);
 
@@ -327,8 +334,9 @@ export async function prPanel(first: PrListKind = "prs") {
 
     try {
       wsFacts = workspacesOf(state, lists.prs.cache.rows);
-    } catch {
+    } catch (e) {
       // a workspace column that cannot be read is left empty, never a dead pane
+      reportError("panes", e, { what: "workspace column" });
       wsFacts = new Map();
     }
   };
@@ -407,7 +415,11 @@ export async function prPanel(first: PrListKind = "prs") {
     list.message = `${progress} ${row.repo}#${row.number}…`;
     draw();
     void run()
-      .catch((e: Error) => ({ ok: false, message: e.message }))
+      .catch((e: Error) => {
+        reportError("panes", e, { what: "pr action" });
+
+        return { ok: false, message: e.message };
+      })
       .then((result) => {
         list.busy = false;
         list.note = result.ok ? result.message : `error: ${result.message}`;
@@ -483,6 +495,7 @@ export async function prPanel(first: PrListKind = "prs") {
       try {
         list.message = postHeld(ws, { event: effect.event, withComments: effect.withComments, dryRun: false, force: false, confirmed }, realGh).message;
       } catch (e) {
+        reportError("panes", e, { what: "post held review" });
         list.message = `error: ${errorMessage(e)}`;
       }
 
@@ -642,7 +655,7 @@ export async function prPanel(first: PrListKind = "prs") {
 
     draw();
   });
-  process.stdout.on("resize", draw);
+  onResize(process.stdout, draw);
   setInterval(() => {
     for (const kind of KINDS) {
       if (Date.now() - Math.max(lists[kind].cache.at, lists[kind].startedAt) >= PRLIST_REFRESH_MS) refresh(kind);

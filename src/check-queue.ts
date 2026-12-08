@@ -8,6 +8,7 @@ import { tryReview } from "./guard";
 import { metaDir } from "./paths";
 import { CheckResult, checkKey, recordCheckOutcome } from "./progress-facts";
 import { createNxScan, daemonOf, isNxCommand, type NxCache, type NxScan } from "./nx-output";
+import type { TailBuffer } from "./check-pass";
 import { groupAlive, groupCpuSeconds, pidsAlive } from "./proc";
 import type { CheckQueue } from "./project-config";
 import type { ShellInvocation } from "./shell";
@@ -711,7 +712,7 @@ export function checkEnv(settings: Pick<CheckQueue, "threads" | "heavyThreads" |
 }
 
 /** Pass a run's stdout through to ours unchanged while `scan` reads it. Never throws: the scan is best effort. */
-export async function teeStdout(stream: ReadableStream<Uint8Array>, scan: NxScan, write: (chunk: Uint8Array) => void = (chunk) => void process.stdout.write(chunk)): Promise<void> {
+export async function teeStdout(stream: ReadableStream<Uint8Array>, scan: Pick<NxScan, "feed" | "drop">, write: (chunk: Uint8Array) => void = (chunk) => void process.stdout.write(chunk)): Promise<void> {
   const decoder = new TextDecoder();
 
   try {
@@ -736,7 +737,7 @@ const settleTee = async (tee: Promise<void> | undefined): Promise<void> => {
 };
 
 /** Run the command in its own process group and watch it until it exits, times out or stalls. */
-async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings: CheckQueue, caps: CheckEnv, onStart: (pid: number) => void, scan?: NxScan): Promise<number> {
+async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings: CheckQueue, caps: CheckEnv, onStart: (pid: number) => void, scan?: NxScan, tail?: TailBuffer): Promise<number> {
   const env = { ...process.env, ...caps, ...inv.env, [HELD_ENV]: "1" };
 
   const child = Bun.spawn({
@@ -744,8 +745,8 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
     cwd: inv.cwd,
     env,
     stdin: "inherit",
-    stdout: inv.stdout ? Bun.file(inv.stdout) : scan ? "pipe" : "inherit",
-    stderr: "inherit",
+    stdout: inv.stdout ? Bun.file(inv.stdout) : scan || tail ? "pipe" : "inherit",
+    stderr: tail ? "pipe" : "inherit",
     detached: true,
   });
 
@@ -775,10 +776,14 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
     }
   }, Math.min(1_000, sampleMs));
 
-  const piped = scan && child.stdout instanceof ReadableStream ? teeStdout(child.stdout, scan) : undefined;
+  // both streams pass through unchanged; the tail keeps what the run said last, for a failure to replay
+  const feed = (s: string) => tail?.push(s);
+  const out = child.stdout instanceof ReadableStream ? teeStdout(child.stdout, { feed: (s) => (scan?.feed(s), feed(s)), drop: () => scan?.drop() }) : undefined;
+  const err = tail && child.stderr instanceof ReadableStream ? teeStdout(child.stderr, { feed, drop: () => {} }, (chunk) => void process.stderr.write(chunk)) : undefined;
   const code = await child.exited;
   clearInterval(timer);
-  await settleTee(piped);
+  await settleTee(out);
+  await settleTee(err);
 
   if (watch.stopped) {
     return exitFor(watch.stopped);
@@ -791,7 +796,7 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
  * Run `inv` when the queue and the load allow, and return its exit code: the command's own, or
  * `CheckExit.GaveUp`, `TimedOut` or `Stalled`. Inside a held run (`HELD_ENV` set) it runs at once.
  */
-export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "repo" | "command" | "priority" | "rank" | "icon" | "heavy">, settings: CheckQueue): Promise<number> {
+export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "repo" | "command" | "priority" | "rank" | "icon" | "heavy">, settings: CheckQueue, tail?: TailBuffer): Promise<number> {
   if (process.env[HELD_ENV]) {
     return exec(inv.cmd, { cwd: inv.cwd, env: inv.env });
   }
@@ -858,7 +863,7 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
     const code = await runHeld(inv, me, file, settings, caps, (pid) => {
       held.runPid = pid;
       held.startedMs = startedMs;
-    }, scan);
+    }, scan, tail);
 
     // the run ended because a stop signal killed it; that handler records it and exits
     if (held.stopping) {

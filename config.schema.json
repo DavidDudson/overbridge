@@ -98,6 +98,31 @@
         "live-export": { "description": "Whether overbridge serve keeps the stats export (<meta>/export/overbridge-stats.jsonl) current. false leaves it to overbridge stats export. Default: true.", "type": "boolean" }
       }
     },
+    "timeouts": {
+      "description": "The longest a periodic child of the server or a sidebar (reap, priority, usage, reclaim, sweep, watch tick, mention scan), a pane's refresh child, a gh call or a git call may run before its process group is killed (TERM, then KILL after 5 s). Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pass-seconds": { "description": "A short periodic pass child (reap, priority apply, usage sample). Default: 120.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "job-seconds": { "description": "A long job child (watch tick, top sweep, reclaim apply, mention scan). Default: 600.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "refresh-seconds": { "description": "A pane's refresh child (top, PR lists, worklist) and a CI log download. Default: 180.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "gh-seconds": { "description": "A short gh read (the rate-limit probe). Default: 60.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "git-seconds": { "description": "A local git query the server makes (a worktree's HEAD, a bare clone's refs). Default: 30.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "query-seconds": { "description": "A quick local query. Default: 15.", "type": "integer", "minimum": 1, "maximum": 3600 }
+      }
+    },
+    "logs": {
+      "description": "Engine logs under <meta>/logs (0600): one file per component per process, one JSON line per event. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": { "description": "Lowest level written: error, warn, info or debug. OVERBRIDGE_LOG_LEVEL overrides it for one process. Default: info.", "enum": ["error", "warn", "info", "debug"] },
+        "max-size": { "description": "Size a file may reach before a new one starts, such as 5MB. Default: 5MB.", "type": ["string", "integer"] },
+        "max-files": { "description": "Files kept per component, newest first. Default: 5.", "type": "integer", "minimum": 1 },
+        "max-total": { "description": "Size all logs together may hold; the oldest files are deleted first, such as 200MB. Default: 200MB.", "type": ["string", "integer"] },
+        "max-age": { "description": "How long a file is kept after its last write, such as 14d, 12h or a number of days. Default: 14d.", "type": ["string", "number"] }
+      }
+    },
     "watch": {
       "description": "How overbridge watches the open PR of a finished workspace. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",

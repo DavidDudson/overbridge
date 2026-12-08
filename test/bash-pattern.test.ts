@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { recordHistory } from "../src/agent-hook";
 import { bashPattern, enrichCall, failureClass, outputSize, scriptProfile } from "../src/bash-pattern";
+import { failureMarker } from "../src/check-pass";
 import { type ClaudeRecord, fileStore } from "../src/history";
 
 describe("bashPattern", () => {
@@ -107,6 +108,16 @@ describe("failureClass", () => {
     ["PreToolUse:Bash hook error: [overbridge guard]: blocked", "error: refused"],
     ["Exit code 1\nsomething odd", "exit 1: other"],
   ])("%s", (error, cls) => expect(failureClass(error)).toBe(cls));
+
+  test.each<[string, string]>([
+    ["Exit code 1\nFAIL x not found\noverbridge check failed [test]", "exit 1: check test"],
+    ["Exit code 2\n...\noverbridge check failed [lint unchanged]", "exit 2: check lint unchanged"],
+  ])("a failed overbridge check names what failed: %s", (error, cls) => expect(failureClass(error)).toBe(cls));
+
+  test("the hook reads what failureMarker prints", () => {
+    expect(failureClass(`Exit code 124\n${failureMarker("timeout", false)}`)).toBe("exit 124: check timeout");
+    expect(failureClass(`Exit code 1\n${failureMarker("test", true)}`)).toBe("exit 1: check test unchanged");
+  });
 
   test("an interruption", () => expect(failureClass("whatever", true)).toBe("interrupted"));
 

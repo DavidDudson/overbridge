@@ -3,6 +3,8 @@ import { cpus } from "node:os";
 import { join } from "node:path";
 import { cpuBusyPercent, cpuTimes, effectiveCpuPercent } from "./check-queue";
 import { metaDir } from "./paths";
+import { hookWorkspace, recordHookTiming, startHookTimer } from "./hook-timing";
+import type { HookOutcome } from "./history";
 import { isRecord, isString } from "./util";
 import { type AgentGate, loadRootLayers } from "./project-config";
 
@@ -215,28 +217,45 @@ export function waitArg(args: readonly string[]): number | undefined {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 }
 
+/** A wait this long gets a message when it ends. */
+export const WAIT_NOTICE_MS = 3_000;
+
+/** What Claude shows the user when the gate held a subagent back and then let it start. */
+export const waitNotice = (waitedMs: number): string => `overbridge agent gate: this subagent waited ${Math.round(waitedMs / 1000)}s for a free slot (every workspace's subagents share one limit), then started.`;
+
 /** The hook: exit 2 with the reason refuses the `Agent` call; exit 0 lets it start. */
 export async function agentGateMain(args: readonly string[] = []): Promise<number> {
+  const timer = startHookTimer("agent-gate");
+  let outcome: HookOutcome = "ok";
+  let code = 0;
+
   try {
-    if (fromSubagent(await Bun.stdin.text())) {
-      return 0;
+    timer.payload("PreToolUse", "Agent");
+
+    // a subagent's own Agent call is not gated, but it is still a run worth timing
+    if (!fromSubagent(await timer.run("stdin", () => Bun.stdin.text()))) {
+      const settings = timer.run("config", () => loadRootLayers().agentGate);
+      const allowed = waitArg(args);
+      const waitStart = Date.now();
+      const refusal = await timer.run("wait", () => waitForGate({ ...settings, waitSeconds: Math.min(settings.waitSeconds, allowed ?? settings.waitSeconds) }));
+      const waited = Date.now() - waitStart;
+
+      if (refusal) {
+        console.error(refusal);
+        outcome = "block";
+        code = 2;
+      } else if (waited >= WAIT_NOTICE_MS) {
+        // a wait that ended in a start still held the tool call: say so, so a deliberate wait does not look like a hang
+        console.log(JSON.stringify({ systemMessage: waitNotice(waited) }));
+      }
     }
-
-    const settings = loadRootLayers().agentGate;
-    const allowed = waitArg(args);
-    const refusal = await waitForGate({ ...settings, waitSeconds: Math.min(settings.waitSeconds, allowed ?? settings.waitSeconds) });
-
-    if (refusal) {
-      console.error(refusal);
-
-      return 2;
-    }
-
-    return 0;
   } catch (e) {
     // the gate only paces agents: a gate that cannot run must not stop work
+    outcome = "error";
     console.error(`overbridge agent gate: skipped (${e instanceof Error ? e.message : String(e)})`);
-
-    return 0;
   }
+
+  recordHookTiming(hookWorkspace(), timer.finish(outcome));
+
+  return code;
 }

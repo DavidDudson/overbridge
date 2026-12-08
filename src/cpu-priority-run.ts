@@ -1,3 +1,6 @@
+import { LOCAL_CALL_TIMEOUT_MS } from "./bounded";
+import { bounded } from "./bounded";
+import { timeoutMs } from "./timeouts";
 import { classTarget, classTargets, type PriorityClass } from "./check-priority";
 import { backgroundPolicy, BackgroundPolicy, emptyReport, planPriority, type PriorityReport, protectedPids, readPriorityReport, WORKSPACE_ENV, workspaceOf, writePriorityReport } from "./cpu-priority";
 import { selfCommand } from "./paths";
@@ -122,7 +125,7 @@ export const defaultApplyDeps = (): ApplyDeps => ({
   threads: threadIds,
   previous: () => readPriorityReport(),
   run: (cmd) => {
-    Bun.spawnSync({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore" });
+    Bun.spawnSync({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", timeout: LOCAL_CALL_TIMEOUT_MS });
   },
   write: (report) => writePriorityReport(report),
   policy: backgroundPolicy(),
@@ -173,5 +176,5 @@ export function priorityCommand(args: readonly string[]): void {
 export async function startPriorityPass(): Promise<number> {
   const proc = Bun.spawn({ cmd: [...selfCommand(), "priority", "apply"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
 
-  return proc.exited;
+  return bounded(proc, timeoutMs("pass"));
 }

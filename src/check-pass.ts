@@ -1,3 +1,4 @@
+import { DEFAULT_TIMEOUT_SECONDS } from "./bounded";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -11,6 +12,8 @@ import { isRecord, isString } from "./util";
  *
  * A command with `check-inputs` globs is stamped by the content of just the files they match (`inputsStamp`), so an edit
  * elsewhere in the tree does not rerun it. The stamp is stored where the tree would be, under an `inputs:` prefix.
+ *
+ * Failures are cached the same way, so an unchanged failing check is not rerun either.
  */
 
 export interface Pass {
@@ -77,10 +80,13 @@ export function inputsStamp(globs: readonly string[], deps: InputsDeps, salt = "
 /** The largest `git ls-files` listing read; a bigger one gives no stamp, so no reuse. */
 const LS_FILES_MAX_BYTES = 256 * 1024 * 1024;
 
+/** The longest a local `git` query here may take before it is killed. */
+const GIT_QUERY_TIMEOUT_MS = DEFAULT_TIMEOUT_SECONDS.git * 1000;
+
 /** `inputsStamp` over a real worktree. A failed `git ls-files` gives undefined (no reuse). */
 export function worktreeInputsStamp(dir: string, globs: readonly string[]): string | undefined {
   try {
-    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: dir, encoding: "utf8", maxBuffer: LS_FILES_MAX_BYTES });
+    const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: dir, encoding: "utf8", maxBuffer: LS_FILES_MAX_BYTES, timeout: GIT_QUERY_TIMEOUT_MS });
 
     return inputsStamp(
       globs,
@@ -152,7 +158,7 @@ export function refStamp(tree: string, command: string, resolve: (ref: string) =
 /** The commit `ref` names in `dir`; undefined when it does not resolve. */
 export function resolveRef(dir: string, ref: string): string | undefined {
   try {
-    return execFileSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim() || undefined;
+    return execFileSync("git", ["-C", dir, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: GIT_QUERY_TIMEOUT_MS }).trim() || undefined;
   } catch {
     return undefined;
   }
@@ -184,3 +190,124 @@ export function recordPass(meta: string, repo: string, command: string, tree: st
     // best effort
   }
 }
+
+/**
+ * The failing counterpart of the pass store, in `<meta>/check-failures.json` (0600: the tail is the command's own output). A check that
+ * failed on exactly this stamp fails again, so a rerun on an unchanged stamp prints the cached failure instead of queueing it. The stamp
+ * and key are the pass store's, so `check-inputs` globs apply. `--fresh` and `--force` skip it; a pass clears it.
+ */
+export interface Failure {
+  tree: string;
+  atMs: number;
+  exit: number;
+  /** The last lines the run printed (`TailBuffer`). */
+  tail: string;
+}
+
+export type FailureStore = Readonly<Record<string, Failure>>;
+
+export const failuresFile = (meta: string) => join(meta, "check-failures.json");
+
+const isFailure = (v: unknown): v is Failure => isRecord(v) && isString(v.tree) && isString(v.tail) && Number.isFinite(v.atMs) && Number.isFinite(v.exit);
+
+/** The failure store in `meta`; empty when missing or unreadable, since a lost failure only costs a rerun. */
+export function readFailures(meta: string): FailureStore {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(failuresFile(meta), "utf8"));
+
+    return isRecord(parsed) ? Object.fromEntries(Object.entries(parsed).flatMap(([k, v]): [string, Failure][] => (isFailure(v) ? [[k, v]] : []))) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The failure to replay for exactly `command` in `repo`, run from repo-relative `dir`, on `tree`, if it is younger than its kind's limit. A passing rerun on the same stamp is a pass, which is answered before this is read. */
+export function failedOn(store: FailureStore, repo: string, command: string, tree: string, dir = "", nowMs = Date.now()): Failure | undefined {
+  const f = store[passKey(repo, dir, command)];
+  const limit = checkKind(command) === "test" ? TEST_FAILURE_MAX_AGE_MS : FAILURE_MAX_AGE_MS;
+
+  return f?.tree === tree && nowMs - f.atMs < limit ? f : undefined;
+}
+
+/** Exits that say nothing about the inputs: no turn in the queue (75), the time limit (124), a stall or kill (137) and any signal (128+). */
+export const cacheableExit = (code: number): boolean => code > 0 && code < 124 && code !== 75;
+
+/** How long a failure is replayed: what it depended on besides the tree (an install, a service) may have changed since. */
+export const FAILURE_MAX_AGE_MS = 10 * 60_000;
+
+/** The same for a test command, the one kind that flakes on an unchanged tree. */
+export const TEST_FAILURE_MAX_AGE_MS = 2 * 60_000;
+
+/** `store` with the failure recorded, or, with `failure` undefined, the command's entry dropped. */
+export function withFailure(store: FailureStore, repo: string, command: string, failure: Failure | undefined, dir = ""): FailureStore {
+  const key = passKey(repo, dir, command);
+  const rest = Object.entries(store).filter(([k]) => k !== key);
+
+  return Object.fromEntries((failure ? [...rest, [key, failure] as const] : rest).slice(-KEPT_PASSES));
+}
+
+/** Record a failure (`failure`) or clear the command's entry (a pass). Never throws. */
+export function recordFailure(meta: string, repo: string, command: string, failure: Failure | undefined, dir = "") {
+  try {
+    const store = readFailures(meta);
+
+    if (!failure && !(passKey(repo, dir, command) in store)) return;
+
+    const tmp = `${failuresFile(meta)}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(withFailure(store, repo, command, failure, dir)) + "\n", { mode: 0o600 });
+    renameSync(tmp, failuresFile(meta));
+  } catch {
+    // best effort
+  }
+}
+
+/** The lines and characters of output kept per failure. */
+export const TAIL_LINES = 40;
+export const TAIL_CHARS = 4_000;
+
+/** What the buffer holds before it trims, so a long line still leaves whole lines to cut from. */
+const BUFFER_CHARS = TAIL_CHARS * 4;
+
+/** The last `TAIL_LINES` lines (at most `TAIL_CHARS`) of what a run printed, fed in chunks. */
+export class TailBuffer {
+  private text = "";
+
+  push(chunk: string): void {
+    this.text += chunk;
+
+    if (this.text.length > BUFFER_CHARS) this.text = this.text.slice(-BUFFER_CHARS);
+  }
+
+  tail(): string {
+    const lines = this.text.replace(/\r\n?/g, "\n").trimEnd().split("\n").slice(-TAIL_LINES).join("\n");
+
+    return lines.length > TAIL_CHARS ? lines.slice(-TAIL_CHARS) : lines;
+  }
+}
+
+/** What a failed check was, from its command by a rough word match: the class `history --by failures` shows (`check <kind>`). */
+export function checkKind(command: string): string {
+  const c = command.toLowerCase();
+
+  if (/\b(?:tsc|typecheck|type-check|mypy|pyright|cargo check)\b/.test(c)) return "typecheck";
+
+  if (/\b(?:lint|eslint|oxlint|biome|ruff|clippy|prettier|format|fmt)\b/.test(c)) return "lint";
+
+  if (/\b(?:test|tests|vitest|jest|pytest|spec)\b/.test(c)) return "test";
+
+  if (/\b(?:build|compile|bundle)\b/.test(c)) return "build";
+
+  return "other";
+}
+
+/** The kind of a failed run: what stopped it when it did not fail by itself (queue give-up, time limit, stall or signal), else the command's. */
+export function failureKind(code: number, command: string): string {
+  if (code === 75) return "queue";
+
+  if (code === 124) return "timeout";
+
+  return code >= 128 ? "killed" : checkKind(command);
+}
+
+/** The last line a failed check prints, for the hook's failure class (`failureClass` in `bash-pattern.ts` parses this exact shape). */
+export const failureMarker = (kind: string, replayed: boolean): string => `overbridge check failed [${kind}${replayed ? " unchanged" : ""}]`;

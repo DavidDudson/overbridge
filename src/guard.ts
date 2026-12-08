@@ -19,17 +19,19 @@ import { runnerRefusal } from "./runner-ban";
 import { checkOrchestrator } from "./guard-orchestrator";
 import { PROPOSE_CALL, rootConfigOf, WORKSPACE_PROPOSE_HINT } from "./propose-hint";
 import { isJsonString, type JsonObject, stringField } from "./json";
-import { currentWorkspace, envVar, isInside, metaDir, ORCHESTRATION_ENV, realPath, root } from "./paths";
+import { currentWorkspace, isInside, metaDir, ORCHESTRATION_ENV, realPath, root, silenceLegacyWarnings } from "./paths";
 import { type GuardConfig, loadRootLayers, type NativeToolsConfig } from "./project-config";
 import { cdTarget, pathView, shellView } from "./shell-view";
 import { readState } from "./state";
+import { hookWorkspace, NO_TIMER, recordHookTiming, startHookTimer, type HookTimer } from "./hook-timing";
+import type { HookOutcome } from "./history";
 import { fileStore, ghNudge } from "./gh-nudge";
 import { mcpLoaded, nativeVerdictFor } from "./native-guard";
 import { allowOutput, rmTargetOfCommand, rmTargetOfTool, rmVerdict } from "./rm-allow";
 import type { NativePolicy } from "./native-tools";
 
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
-export type HookInput = { cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
+export type HookInput = { hook_event_name?: string; cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
 
 /** `extra` is the root config's `guard` block: more paths to read and more commands to block. */
 export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; /** The repos the workspace holds, for the check command the guard suggests. */ repos?: readonly string[]; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean; /** The per-item `gh` read nudge: given the command with its data dropped and as typed, a reason to refuse it with the bulk command, or undefined. Unset: no nudge. */ ghNudge?: (view: string, raw: string) => string | undefined; /** `overbridge` through Bash: refused (ban) or advised (nudge) in favour of the native tools. Unset: left alone. */ native?: { policy: NativePolicy; advise: (text: string) => void } };
@@ -329,19 +331,82 @@ export function uncheckedTool(cmd: string, programs: readonly string[], scripts:
   return calls.find((inv) => inv.isPackageScript && scripts.includes(inv.program.split(":")[0]!))?.program;
 }
 
-export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<number> {
+/** The guard gives up on its own at this: a call is decided by then or the guard answers for it (see `guardMain`). Under the hook's timeout, so Claude never kills it first. */
+export const GUARD_DEADLINE_MS = 20_000;
+
+/** The recorder's share when the guard also records the call (`--record`): the decision is made, so a slow record is abandoned, not waited for. */
+export const RECORD_BUDGET_MS = 3_000;
+
+export interface GuardOptions {
+  /** Record the call too, as `overbridge hook` would: one process for PreToolUse. */
+  record?: boolean;
+  deadlineMs?: number;
+  readStdin?: () => Promise<string>;
+}
+
+export interface GuardArgs {
+  agent: AgentKind;
+  record: boolean;
+}
+
+/** `overbridge guard [--agy] [--record]`. */
+export function guardArgs(args: readonly string[]): GuardArgs {
+  return { agent: args.includes("--agy") ? AgentKind.Agy : AgentKind.Claude, record: args.includes("--record") };
+}
+
+/** The entry for `overbridge guard`: the flags, then the guard. */
+export function guardCommand(args: readonly string[]): Promise<number> {
+  silenceLegacyWarnings();
+  const { agent, record } = guardArgs(args);
+
+  return guardMain(agent, { record });
+}
+
+/** Tools that only read or search: the ones the guard lets through when it runs out of time. A write, an edit, a Bash command and any other tool are blocked. */
+const READ_ONLY_TOOLS: ReadonlySet<string> = new Set(["Read", "Glob", "Grep", "WebFetch", "WebSearch", "TodoWrite"]);
+
+/** Resolves when `promise` does, or after `ms`, and never leaves its timer behind. */
+async function within(promise: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
   try {
-    const raw = JSON.parse(await Bun.stdin.text());
+    await Promise.race([promise, new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function guardMain(agent: AgentKind = AgentKind.Claude, opts: GuardOptions = {}): Promise<number> {
+  const timer = startHookTimer("guard");
+  let outcome: HookOutcome = "ok";
+  let ws = hookWorkspace();
+  let tool: string | undefined;
+  let code: number;
+  // the verdict, once made: a deadline that fires after it answers with it, never with a fail-open
+  let verdict: { message: string | undefined } | undefined;
+  let expired = false;
+
+  const decide = async (): Promise<number> => {
+    const raw = await timer.run("stdin", async () => JSON.parse(await (opts.readStdin ?? (() => Bun.stdin.text()))()));
     const input: HookInput = agent === AgentKind.Agy ? fromAgy(raw) : raw;
+    tool = input.tool_name;
+    timer.payload(input.hook_event_name, input.tool_name);
     const advice: string[] = [];
-    const reason = guardReason(input, process.env, agent, (text) => advice.push(text));
+    const reason = guardReason(input, process.env, agent, (text) => advice.push(text), timer);
     const message = reason && `overbridge guard: ${reason}`;
+    verdict = { message };
+    ws ||= currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd()) || undefined;
 
     // history keeps each denial for the Stats tab; an agent outside any workspace has no history to write to
-    if (reason) recordDenial(envVar("NAME") || process.env[ORCHESTRATION_ENV] || currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd()) || "", guardDenial(input, reason));
+    if (reason) timer.run("denial", () => recordDenial(ws ?? "", guardDenial(input, reason)));
 
     // agy takes one decision per hook entry, so its PreToolUse runs only the guard, which records the call too
-    if (agent === AgentKind.Agy) await recordHook(input, AgentKind.Agy);
+    if (agent === AgentKind.Agy) await recordHook(input, AgentKind.Agy, timer);
+    // one process for PreToolUse: the decision is made, so the record is bounded and never costs the call more than its budget
+    else if (opts.record) await within(recordHook(input, AgentKind.Claude, timer), RECORD_BUDGET_MS);
+
+    // the deadline already answered for this call: a second answer would reach Claude too
+    if (expired) return 0;
 
     // the orchestrator's own removal of a workspace that is marked ready for cleanup with nothing unsaved needs no prompt
     const allowed = !reason && agent === AgentKind.Claude ? await safeRmAllow(input, process.env) : undefined;
@@ -351,10 +416,41 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<nu
     if (!reason && allowed) console.log(allowOutput(allowed, context));
     else if (!reason && context) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: context } }));
 
+    if (reason) outcome = "block";
+
     return answer(agent, message);
+  };
+
+  let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+
+  try {
+    const deadline = new Promise<undefined>((resolve) => {
+      deadlineTimer = setTimeout(() => resolve(undefined), opts.deadlineMs ?? GUARD_DEADLINE_MS);
+    });
+
+    const result = await Promise.race([decide(), deadline]);
+
+    if (result !== undefined) code = result;
+    else if (verdict) {
+      // decided, then slow to record: the decision stands
+      expired = true;
+      outcome = verdict.message ? "block" : "ok";
+      code = answer(agent, verdict.message);
+    } else {
+      // undecided: a tool that only reads goes ahead; anything else, a Bash command above all, does not
+      expired = true;
+      outcome = "timeout";
+      code = timedOut(agent, tool);
+    }
   } catch (e) {
-    return answer(agent, `overbridge guard: internal error, blocking to be safe: ${e}`);
+    outcome = "error";
+    code = answer(agent, `overbridge guard: internal error, blocking to be safe: ${e}`);
   }
+
+  clearTimeout(deadlineTimer);
+  recordHookTiming(ws, timer.finish(outcome));
+
+  return code;
 }
 
 /** The workspace whose removal may skip Claude's permission prompt and its auto-mode classifier: the orchestrator's `overbridge rm <ws>` when `rmVerdict` says it is safe. An optional shortcut, so a failed read means no shortcut, never a block. */
@@ -372,6 +468,20 @@ export async function safeRmAllow(input: HookInput, env: Record<string, string |
   } catch {
     return undefined;
   }
+}
+
+
+/** The answer when the guard ran out of time before deciding: a read-only tool is let through with a note, anything else (Bash, a write, an unread call) is blocked. */
+export function timedOut(agent: AgentKind, tool: string | undefined): number {
+  const note = "overbridge guard: timed out before it could check this call";
+
+  if (agent === AgentKind.Claude && tool !== undefined && READ_ONLY_TOOLS.has(tool)) {
+    console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: `${note}; it ran unchecked because ${tool} only reads.` } }));
+
+    return 0;
+  }
+
+  return answer(agent, `${note}; blocking to be safe. Retry the call.`);
 }
 
 /** Block with `message`, or allow when there is none: exit 2 and stderr for Claude; for agy, exit 0 with its JSON deny on stdout, or nothing on stdout to allow. */
@@ -438,9 +548,9 @@ export function tryReview(ws: string): boolean {
  * `OVERBRIDGE_TAB` set and no workspace name, wherever its cwd is; else the workspace guard, if the call is
  * inside a workspace.
  */
-export function guardReason(input: HookInput, env: Record<string, string | undefined>, agent: AgentKind = AgentKind.Claude, advise: (text: string) => void = () => {}): string | undefined {
+export function guardReason(input: HookInput, env: Record<string, string | undefined>, agent: AgentKind = AgentKind.Claude, advise: (text: string) => void = () => {}, timer: HookTimer = NO_TIMER): string | undefined {
   if (env[ORCHESTRATION_ENV] && !env.OVERBRIDGE_NAME) {
-    return checkOrchestrator(input, nativeFor("orchestrator", env[ORCHESTRATION_ENV]!, advise));
+    return timer.run("rules", () => checkOrchestrator(input, nativeFor("orchestrator", env[ORCHESTRATION_ENV]!, advise)));
   }
 
   const ws = currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd());
@@ -450,12 +560,12 @@ export function guardReason(input: HookInput, env: Record<string, string | undef
   }
 
   // a config.yml that can't be read throws, and guardMain's catch blocks: the guard fails closed
-  const layers = loadRootLayers();
+  const layers = timer.run("config", () => loadRootLayers());
   const nudge = layers.ghBulk.nudge ? ghNudgeFor(ws, layers.ghBulk.windowSeconds * 1000) : undefined;
 
-  const ctx: GuardCtx = { root: root(), ws, home: homedir(), extra: layers.guard, agent, review: tryReview(ws), repos: reposOf(ws), native: nativeFor("workspace", ws, advise, layers.nativeTools) };
+  const ctx: GuardCtx = timer.run("state", () => ({ root: root(), ws, home: homedir(), extra: layers.guard, agent, review: tryReview(ws), repos: reposOf(ws), native: nativeFor("workspace", ws, advise, layers.nativeTools) }));
 
   if (nudge) ctx.ghNudge = nudge;
 
-  return check(input, ctx);
+  return timer.run("rules", () => check(input, ctx));
 }

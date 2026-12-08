@@ -730,7 +730,7 @@ Where it applies:
 
 ### Check queue
 
-`overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>` runs a heavy command, such as lint, typecheck,
+`overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] [--fresh] -- <cmd>` runs a heavy command, such as lint, typecheck,
 test or build, in queue order across every workspace. Several run at once while the machine's CPU and load leave room. The skills send the repo's `commands.lint`,
 `typecheck`, `test`, and `build` through it. The repo defaults to the one the current directory is in, then to the
 workspace's only repo.
@@ -738,6 +738,18 @@ workspace's only repo.
 **Repeat runs.** A command that passed on exactly this content (HEAD plus every change, untracked files included) is not
 run again: `overbridge check` prints that and exits 0, with no queue wait. Any change to the tree, or `--force`, runs it. Passes live
 in `.overbridge/check-passes.json`, keyed by repo and exact command. A command that names a git ref (`--changed origin/main`, `--base=origin/main`, which the scope rules require) is stamped with the tree and the commit each named ref resolves to, so a git hook that reruns it after a passing check is skipped, and a fetch that moves the ref reruns it (`check-queue.reuse-ref-checks: false` turns this off). A ref that does not resolve, or a flag with no ref, gives no reuse. A command that reads something else outside the tree (the network) can pass on one run and fail on the next with the same tree, so pass `--force` for that one.
+
+**Repeat failures.** A command that failed on exactly this content fails again, so it is not rerun either: `overbridge check` prints
+`unchanged since last run`, how long ago it failed, the last 40 lines that run printed, and exits with the same code, with no queue wait.
+Any change to the tree (or, with `check-inputs`, to the files its globs match) reruns it, and so does `--fresh` (`--force` skips both
+caches), as does a failure older than 10 minutes (2 for a test command, which can flake on an unchanged tree): ignored files and the environment are not in the stamp, so an install or a service coming
+back is not seen. `--fresh` only applies to a plain `check -- <cmd>`. A pass clears the entry. Only a failure of the command itself is kept: not a queue give-up (75), a time limit (124), a stall or
+kill (137), nor a signal. The output is read, and passed through unchanged, only when it is not a terminal and not a file, so a run in a
+terminal replays no tail (the failure is still cached). Failures live in `.overbridge/check-failures.json` (0600, as the tail is the
+command's own output), keyed like passes, so a command that names a git ref replays only while the ref is unchanged (and `check-queue.reuse-ref-checks: false` turns that reuse off).
+Every failed check ends with `overbridge check failed [<kind>]`, which `history --by failures` shows as `check <kind>` instead of `other`:
+`test`, `lint`, `typecheck`, `build` or `other` from the command's words, `queue` (75), `timeout` (124) or `killed` (137, a signal); a replay adds
+` unchanged` to the kind.
 
 **Inputs.** A command that reads only a few paths (`bun install`, a content import) can list them under `check-inputs` in
 `overbridge.yml`, keyed by the command as given to `overbridge check`:
@@ -748,7 +760,7 @@ check-inputs:
 ```
 
 Its pass is then keyed on the content of the files those globs match (repo-relative; tracked and untracked, not ignored) instead of
-the whole tree, so an edit elsewhere does not rerun it. A change to a matched file, to the globs, `--force`, or a failed run reruns
+the whole tree, so an edit elsewhere does not rerun it. A change to a matched file, to the globs, `--force`, or a failed run on changed inputs reruns
 it; globs that match nothing turn the reuse off, with a note. A pass is kept per worktree. The globs must cover everything the command
 reads: a command whose result lives in ignored files (`node_modules`) is reused while its inputs are unchanged even if those were
 deleted, so `--force` it then. Prefer Nx caching where the repo uses Nx.
@@ -1366,7 +1378,7 @@ then cut to the newest half). Two things write it:
 
 Four more events are recorded: `PreCompact` (with its trigger), `SessionStart` with source `compact`, and `SubagentStart`/`SubagentStop`; on a subagent's stop the hook reads the subagent's own transcript for a `subagent` record of its token counts. The transcript's compaction boundary lines give the context size before and after each compaction.
 
-`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|calls`, `--tool`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`) folds that into time totals: turn time split into model,
+`overbridge history` (flags: `--ws`, `--hours`, `--by repo|prs|skills|queue|denials|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|calls`, `--tool`, `--slower-than`, `--larger-than`, `--failed`, `--retried`, `--idle`, `--json`) folds that into time totals: turn time split into model,
 tool time, time **blocked on the user** and **idle** time, and the checks by group. Blocked is the agent unable to go on: a
 permission or elicitation prompt (`permission`, from the prompt to the tool running) or an `AskUserQuestion`/`ExitPlanMode` call
 (`question`, the whole call). Idle is the turn having ended with nothing running until someone sends more (Stop to the next prompt);
@@ -1376,11 +1388,13 @@ a gap over 30 minutes is `away`, not idle. `--json` keeps `userMs` (= `idleMs`) 
 `tokens` and a `context` line, and the Stats (`@perf`) dashboard a Tokens section; its sessions table shows `block` and `idle`. Shares are exact, to one decimal (`12.4%`). `--by repo` totals the check runs of every workspace per repo. `--by calls` lists the calls themselves (`--tool bash|repl|all`, newest first, at most 200 in text), and the filters keep the problem ones, combined: `--slower-than 1m`, `--larger-than 50k` (output characters), `--failed`, `--retried`; `--by commands` takes `--slower-than` and `--failed`. They are the same rows the Stats tab filters.
 Cost in USD comes from the root `config.yml`'s `prices` (`prices: {<model or model prefix>: {input, output, cache-write-5m, cache-write-1h, cache-read}}`, USD per million tokens; only `input` and `output` are required). A turn is priced only when every kind of token it used has a price: with no price the cost is absent (`n/a`), never $0. History and `@perf` show cost per workspace, turn and session, and per PR. Other stats: compactions (count, auto/manual, context before and after, turns between), subagents (count, time, tokens, cost by type: the fan-out cost), tokens and cost per skill (a turn's tokens are split between the skills it ran; `--by skills` lists the top), and per PR the time to green CI (open, first green, merge; read from the PR batch the server already fetches, so no extra `gh` load), review wait (ready, first review, approval), rework (turns, check reruns after a failure, commits after the PR opened) and cost, plus the cycle time per work item (workspace created, first commit, PR opened, merged). `--by prs` lists the PRs. `--by queue` shows check-queue pressure by hour of day: runs, queue depth, waits, and how much of the wait was the `check-queue.max-parallel` cap against the CPU/load gate. `--idle` lists claims with no turn in `perf.idle-days` days (root `config.yml`, `perf: {idle-days: 7}`, default 7): icebox candidates (`z` in the sidebar, `overbridge icebox`). The `@perf` dashboard shows each of these as a section.
 
+**Time limits.** Every periodic child and server-side `gh`/`git` read has a limit, in one place (`src/bounded.ts`: `watchdog` and `bounded` send TERM to the child's process group, then KILL after 5 s; a killed child reports exit 124). The root `config.yml`'s `timeouts` block sets them in seconds (`src/timeouts.ts`): `pass-seconds` (reap, priority, usage; default 120), `job-seconds` (watch tick, sweep, reclaim, mention scan; 600), `refresh-seconds` (a pane's refresh child, a CI log download; 180), `gh-seconds` (60), `git-seconds` (30), `query-seconds` (15). `run` in `src/util.ts` stops a command after 15 minutes (a hang backstop; exit 124) unless it passes `timeoutMs`. Children are spawned `detached` where the limit must reach their descendants (the refresh children and passes); `gh`/`git` leaves are signalled directly. `test/bounded-spawns.test.ts` fails when a file gains a spawn with no limit; its allowance lists what stays unbounded on purpose (interactive children, detached launchers) and may only shrink.
+
 **Resource usage series.** The server's usage pass (every 10 s, one process scan) also records, once per `perf.usage-interval-seconds` (root `config.yml`, default 60), one `usage-sample` per workspace (resident memory, CPU share, process count) and one `machine-sample` for the whole machine (CPU, load, memory, swap, PSI where the kernel has it). They live in `<meta>/usage-history/<workspace>.jsonl` and `@machine.jsonl` (each cut to its newest half past 3 MB, so the workspace history is never crowded out). `src/usage-series.ts` folds them: time-weighted average, p95 and maximum, and time under pressure, never filling in a gap where the server was down. Memory is the sum of each process's resident set, so pages shared between processes count more than once; CPU is the share over the 10 s before the sample. The Stats tab shows them as the `usage` view (a `top`-style table: memory and CPU now, average, p95 and maximum per workspace, sortable) and the `machine` view (CPU, memory, load and memory-stall sparklines with the time under pressure). `overbridge history --by usage|machine [--hours n] [--json]` prints the same, and `overbridge stats export` adds a `usage` line per workspace and a `machine` line ([docs/stats-export.md](docs/stats-export.md)).
 **Tool denials.** Every refused tool call is a `denial` record in the workspace's history: when overbridge's guard blocks a call (written by the guard itself), and when Claude's `PostToolUseFailure` hook reports one the permission classifier, a permission rule or you refused (`source` is `guard`, `classifier`, `permission` or `user`; Claude's wording is matched best effort, so a refusal it words differently is counted as an ordinary failure). A record has the time, the tool, a stable `rule` id (`guard:<first words of the reason>`, or `<source>:<tool>` for the others), the reason with its paths, hashes and numbers collapsed, and for Bash the command class. It never keeps the prompt or the command, and for the three sources that are not the guard the reason is fixed wording rather than Claude's text. The Stats tab's **denials** view lists one row per case (source and rule) with its count, workspaces hit and last seen; `s` orders by count, last seen or workspaces hit, `w` cycles the window, and the selected row's reason, tools and workspaces show below it. The dashboard lists the top cases, `overbridge history --by denials` prints the table (a workspace's own summary has `denied` lines too), and `overbridge stats export` writes a `denial` line per case (see [docs/stats-export.md](docs/stats-export.md)). Compare a window before and after a guard change to see whether it cut denials.
 
 Claude's Bash calls keep their command label (the program and, for task runners and tools with subcommands, the task such as `bun test`; every other word is dropped) and Skill calls their skill name, so history can say which commands were slow and which skills ran. `--by commands` lists every Bash and check command (kind, runs, total, mean, worst, failures) and `--by total` adds every workspace together.
-The **Stats** orchestration tab (`overbridge perf`; it was called Performance, and its id stays `@perf`, so a running session, `p`, `overbridge go perf` and the tab's reopen logic are unchanged) has these views, switched with `v`: the **dashboard** (home: sessions, turns, where Claude's time went, time in each tool, Bash by kind, checks, skills and the slowest commands across every workspace; `j`/`k` scroll, `g`/`G` jump), **sessions** (below), **usage** and **machine** (see Resource usage series above) and **commands** (every Bash and check command with its kind, runs, total, mean and worst time; `f` filters Bash or check, `s` orders by total, runs, worst or mean) **tool denials** (below) and **procs** (below). The dashboard also has a Time per stage section: for each stage of the sidebar's progress bar, how often it was entered, its wall time and share, turns, tokens, cost, checks, and the time spent waiting on CI, reviewers or you. The sidebar records each move between stages in the workspace's history, and the export has a `stage` line per stretch (see [docs/stats-export.md](docs/stats-export.md)). Sessions shows the same per workspace, busiest first: turns, time in
+The **Stats** orchestration tab (`overbridge perf`; it was called Performance, and its id stays `@perf`, so a running session, `p`, `overbridge go perf` and the tab's reopen logic are unchanged) has these views, switched with `v`: the **dashboard** (home: sessions, turns, where Claude's time went, time in each tool, Bash by kind, checks, skills and the slowest commands across every workspace; `j`/`k` scroll, `g`/`G` jump), **sessions** (below), **usage** and **machine** (see Resource usage series above) and **commands** (every Bash and check command with its kind, runs, total, mean and worst time; `f` filters Bash or check, `s` orders by total, runs, worst or mean) **tool denials** (below), **errors** (see Engine logs and internal errors) and **procs** (below). The dashboard also has a Time per stage section: for each stage of the sidebar's progress bar, how often it was entered, its wall time and share, turns, tokens, cost, checks, and the time spent waiting on CI, reviewers or you. The sidebar records each move between stages in the workspace's history, and the export has a `stage` line per stretch (see [docs/stats-export.md](docs/stats-export.md)). Sessions shows the same per workspace, busiest first: turns, time in
 turns, the model, tool, permission and user shares, and the check count and time, with the selected workspace's
 slowest tools and check groups below, then its waits (blocked on the user by prompts and questions, idle, away, tool calls per turn) and its tokens (input, output, cache write and read, hit rate, mean and peak context), then its stages, longest first. `b` switches to one row per repo (check runs, run time, queue wait, failures, and
 for the selected repo each group's share of its check time and the full command of the slowest). `j`/`k` move, `w`
@@ -1390,6 +1404,14 @@ reads that file while it is under 30 seconds old and computes the views itself o
 The `perf-recommend` skill reads this history and recommends where to get time back.
 
 The call views read what the hook records about each Bash call, never its text: `--by patterns` groups calls by a normalised pattern (programs, subcommands and flag names; every other word becomes a placeholder), `output` ranks what came back to context, `retries` shows whether the call after a failure repeated, tweaked or changed course, `repl` shows how many Bash calls ran inside a REPL call, `chains` lists runs of 3+ same-pattern calls in a turn, `failures` counts failures by program and fixed class, and `scripts` groups interpreter calls (`python3`, `node`, …) by interpreter from the script profile: calls, workspaces, how many handle JSON, how many of those also write files (rewrites) and how many only read, calls with no readable body, failures, run times and the imports seen most. Records from before these fields group by label. `--by blocked` lists the Bash calls that waited rather than worked, by what they waited on: the check queue (a `check` call's queue wait, from its check record), CI (`ci wait`, `--watch`) or you (a permission prompt or question raised during the call). `--by cache` lists Nx check runs per command: tasks restored from the cache (hit), cache hits whose outputs were already in place (replay) and tasks that ran (miss), the start-up before the first task and whether the Nx daemon was on. It reads the `nx` field of check records, which `overbridge check` fills by reading an Nx run's output as it streams past; that happens only when the output is not a terminal, so a run you start by hand in a terminal records none. `OVERBRIDGE_NO_NX_SCAN=1` turns the reading off.
+
+`--by hooks` is where the hook processes' time goes. Every `overbridge guard`, `hook` and `agent-gate` run writes one record (the hook, Claude's event, the tool name, the time from process start to exit, the boot before its own code ran, and its time in each stage: `stdin`, `config`, `state`, `rules`, `history`, `server`, `refresh`, `wait`) to `<meta>/hook-timing/<ws>.jsonl`, a file of its own capped at 1 MB so the volume never shortens the Claude history; never the payload. The view gives p50, p95 and max per hook and event with the stage that dominated the slowest run, the ten slowest runs and the tool calls whose `PreToolUse` never recorded: a hook killed at its timeout, or one that never started, leaves no record, and the `PostToolUse` that follows shows it. `OVERBRIDGE_NO_HOOK_TIMING=1` turns the records off. The Stats tab's hooks view (`v`, after denials) shows the same rows, sortable by every column, with the selected row's dominant stage, the slowest run and the calls with no recorded start below; it reads the timing files directly, so `perf.json` is unchanged.
+
+**Hook timeouts.** Every tool call runs hooks, and Claude kills one that outlasts its timeout and carries on without it (a killed guard lets the call through, and its `PreToolUse` goes unrecorded: the `--by hooks` view counts those). So the work is kept small and bounded:
+- PreToolUse is one process, `overbridge guard --record`: it decides the call, then records it as `overbridge hook` would, so a call starts one runtime, not two. `overbridge guard` loads only `src/guard.ts`, not the whole CLI. A workspace whose Claude started before this change still runs the old pair (`guard` and `hook`) and records once, since only `--record` records.
+- The guard entry has a 30 s timeout, the recorder after a tool call 15 s and the turn and session state hooks 60 s, instead of Claude's long default. The guard answers by itself after 20 s (`GUARD_DEADLINE_MS`). A call it had already decided keeps that decision. An undecided one goes ahead only when the tool just reads (`Read`, `Glob`, `Grep`, `WebFetch`, `WebSearch`, `TodoWrite`), with a note; Bash, a write and any other tool are blocked. The check itself is synchronous and cannot be cut short, so the deadline covers a payload that never arrives; the record is bounded separately (3 s) and abandoned when slow, since the decision is already made.
+- Every server call from a hook has a total deadline, not only an idle timeout (`call` in `src/server-net.ts`, which also closes the socket), and the agent hook's calls are 500 to 800 ms. Lock waits were reviewed: the hook and guard read state without its lock, the agent gate's lock is a non-blocking `mkdir` with a stale break, and `withState`'s wait is already capped (15 s), under the timeouts above.
+- A subagent held by the agent gate for 3 s or more gets a message when it starts (`waited 12s for a free slot`), so a deliberate wait does not look like a hang. The gate's own timeout stays `wait-seconds` + 30 s.
 
 #### Stats export
 
@@ -1542,7 +1564,7 @@ and its footer legend is built from the same table.
 | `v` | cycle view | `a` | sidebar: next tab that needs you |
 | `f` | cycle source filter (sidebar: focus, hiding working, tooling, checking and watched workspaces) | `n` | new (sidebar: workspace; `@work`: start item) |
 
-**Sorting Stats tables.** The dashboard's tables sort too: `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the same keys then sort it. Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls. `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` still steps through the few columns the view had presets for. The sorted column's header shows ▲ or ▼, the choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order. In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way. Columns are declared with a typed comparator (`src/table-sort.ts`), so a new column is one row in its view's list.
+**Sorting Stats tables.** The dashboard's tables sort too: `tab` / `shift-tab` focus a table (its title shows ▸ and the sort), and the same keys then sort it. Every list in the Stats tab sorts by any column: sessions and repos, commands, denials, hooks, Mob review (reviewers and panels), procs, the check queue, check runs and the Bash, REPL and tool calls. `<`/`>` (or `[`/`]`) move the sort column, `S` flips the direction, and `s` still steps through the few columns the view had presets for. The sorted column's header shows ▲ or ▼, the choice is kept per view while the pane lives, the cursor stays on its row, and equal rows keep the view's default order. In the check queue the first column (`#`) is queue order; `K`/`J`/`T`/`B` move a check only while it is sorted that way. Columns are declared with a typed comparator (`src/table-sort.ts`), so a new column is one row in its view's list.
 
 **Pressing a top panel button while Claude has the keyboard.** The multiplexer takes one chord, the leader
 (`Ctrl+Space`; set `[keys] leader = "alt-x"` in `repos.toml` for another), before Claude sees it; the next key is a
@@ -1714,6 +1736,26 @@ An agent that stops right after an *automatic* compaction (`PreCompact` with tri
 tool call or prompt between) is restarted: the `Stop` hook blocks the stop once with a "continue where you left off"
 reason. Manual `/compact` is left alone.
 
+### Rendering cost
+
+Every pane paints through one writer (`src/painter.ts`): a frame is sent as the rows that changed since the last one,
+wrapped in synchronized output (DEC 2026, ignored by terminals without it) when more than one row changed, and a resize
+or `invalidate` sends the next frame in full, and a full frame goes out every 30 s regardless, so a cell something else wrote
+over heals. A write that throws (a dead terminal) never ends the pane; a gone terminal (EPIPE, EIO) exits it, an uncaught
+exception is logged to `<meta>/logs/panes.log` and ends the pane with the screen restored, and a rejected promise is
+logged and survived unless 20 land within 10 s.
+Redraws that events trigger (the sidebar's cache and state changes) run at most 10 times a second, and a burst of resize
+events is one redraw once it is quiet for 40 ms. The shared tab view (`mux-view.json`) is one `tmux list-windows` per
+second for the whole session, whichever panes poll.
+
+Measure it: set `OVERBRIDGE_RENDER_STATS=<file>` before starting a pane and every tmux spawn (subcommand and time, never
+the arguments) and every written frame (bytes, rows changed) appends one JSON line tagged with the pane's command;
+`jq -s 'group_by(.who, .kind) | map({who: .[0].who, kind: .[0].kind, n: length})' <file>` counts them per component.
+`OVERBRIDGE_NO_SYNC_OUTPUT=1` turns the synchronized-output markers off and `OVERBRIDGE_NO_ROW_DIFF=1` sends whole frames again. `bun test/bench/render-bench.ts` replays four
+scenarios on a fake tmux and fake clock (21 sidebars polling the view for a minute, a one-row-a-second frame stream, a
+resize storm, an event burst) and prints tmux spawns, bytes and redraws as JSON, so a change can be compared before and
+after.
+
 ### Pane frames
 
 The Claude and diff panes sit in the same rounded, titled frame as the Workspaces pane. Neither program can draw
@@ -1812,6 +1854,31 @@ native-tools:
 `overbridge native-tools coverage [--hours n]` reads the Bash history: the tools cover 93.9% of the 2,586 `overbridge` calls that could move over
 30 days (`check` and `shell` were 4,558 more), which is why `ban` is the default. Not covered yet: `ci` (wait and logs), `relaunch`, `app`,
 `sync`, `repo unlock|under`.
+
+### Engine logs and internal errors (`overbridge logs`)
+
+Every long-lived process (server, sidebar, panes, watch, sweep, reclaim, priority, usage, reap) writes leveled logs to `<meta>/logs/` (0600):
+one file per component per process, `<component>.<session>.<n>.log`, one JSON line per event with `ts`, `level`, `component`, `ws`, `pid`,
+`session`, `build` and `msg`; an error adds `err` (message, stack) and `op` (the program, the argv's shape with flag names only, exit code,
+duration, timeout). Messages and stacks go through the same secret redaction as history and request output; prompts and Bash text are never logged.
+Writes are buffered (200 ms) and asynchronous, and a log never throws.
+
+```yaml
+# <root>/config.yml (root-only)
+logs:
+  level: info      # error | warn | info | debug (OVERBRIDGE_LOG_LEVEL overrides it for one process)
+  max-size: 5MB    # a file past this starts the next one
+  max-files: 5     # files kept per component
+  max-total: 200MB # all logs together; the oldest files are deleted first
+  max-age: 14d     # a file not written for this long is deleted
+```
+
+Every caught-and-swallowed error and every crash goes through `reportError(component, err, ctx)` (`src/engine-error.ts`): it writes the log line and an
+`engine-error` record to `<meta>/engine-errors`, deduplicated by a fingerprint of the component, the message with paths and numbers collapsed, and the top
+stack frame (a loop writes one record a minute with its count). `overbridge logs ls`, `logs tail [component] [--lines n] [--level l]` and
+`logs path [component]` read the logs and change nothing.
+
+The Stats tab's **errors** view (`v`) lists one row per fingerprint (component, count, workspaces, first and last seen, newest message; `s` orders by count, last seen, first seen or component, `w` cycles the window), with the selected row's stack and failed operation below it. Opening it marks the errors seen: until then a sidebar footer row says how many new ones appeared. `overbridge history --by errors [--json]` prints the same table, and `overbridge stats export` writes an `error` line per fingerprint (see [docs/stats-export.md](docs/stats-export.md)).
 
 ### Bulk GitHub reads (`overbridge gh`)
 
@@ -1922,6 +1989,8 @@ A failure is `{ok:false, step, error, done, next}` with the exact command to run
 ### Read advice
 
 After a Bash command that only reads part of a file (`cat`, `head`, `tail` or `sed -n '10,20p'` on a named file), the agent hook adds a line of context pointing to the Read tool with an `offset` and `limit`. A `sed -n` on a file that `rg` or `grep` just searched (the same command, or within five minutes) points to `rg -n -C <n>` instead. It is advice only: the command has already run and nothing is blocked. Pipelines that transform data, redirects, `sed` edits (`-i`, `s///`), `tail -f` and commands with no file are left alone. State is `<meta>/read-nudge/<ws>.json`. Set `OVERBRIDGE_NO_READ_NUDGE` in the environment to turn it off.
+
+When a `Read` fails because the file is missing, the hook adds a hint as context: the same tail under one of the workspace's repos, a relative path resolved under the repo folders, the closest file name in the nearest folder that exists, and a note when the path is outside the workspace. History records the failure as `error: not found (<cause>)` with the cause `relative`, `outside workspace`, `no directory`, `near name` or `gone` (never the path), so `overbridge history --by failures` shows which cause dominates. Set `OVERBRIDGE_NO_MISSING_HINT` in the environment to turn the hint off (the history class stays).
 
 A REPL script that makes `CHAIN_AT` (30) Bash calls, failed ones included, gets one line of context from the same hook, after the last of them: a loop of Bash calls pays a process and a hook round trip each, and `gh_issues`, `item_brief`, `pr_status` or `status` (`all: true`) answer the same question in one call. It names them with an example call, is advice only and fires once per REPL call. A new prompt, a Stop or the end of the REPL call closes the count; state is `<meta>/repl-chain/<ws>.chain` (one byte per call) and `.advised`. Set `OVERBRIDGE_NO_REPL_CHAIN_NUDGE` in the environment to turn it off.
 

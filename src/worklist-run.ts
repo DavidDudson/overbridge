@@ -1,4 +1,7 @@
+import { bounded } from "./bounded";
+import { timeoutMs } from "./timeouts";
 import { subscribeEvents } from "./events-client";
+import { onResize } from "./frame-budget";
 import { selfCommand } from "./paths";
 import { detailLines, filterRanked } from "./pm/worklist-filter";
 import { noClass, rank, type Ranked, type RowClass, rowRepos, type WorkRow } from "./pm/worklist";
@@ -76,8 +79,8 @@ export interface RefreshResult {
 export type RefreshSpawner = (cmd: string[]) => Promise<{ code: number; stderr: string }>;
 
 const spawnRefresh: RefreshSpawner = async (cmd) => {
-  const child = Bun.spawn({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe" });
-  const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+  const child = Bun.spawn({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe", detached: true });
+  const [code, stderr] = await Promise.all([bounded(child, timeoutMs("refresh")), new Response(child.stderr).text()]);
 
   return { code, stderr };
 };
@@ -336,7 +339,7 @@ export async function worklistPane() {
 
     draw();
   });
-  process.stdout.on("resize", draw);
+  onResize(process.stdout, draw);
   setInterval(() => {
     if (Date.now() - Math.max(cache.at, refreshStartedAtMs) >= WORKLIST_REFRESH_MS) refresh();
   }, 1000);

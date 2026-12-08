@@ -196,6 +196,21 @@ describe("overbridge hook", () => {
     expect(origin().taint).toEqual([]);
   });
 
+  test("a failed Read of a missing file gets a hint with the nearest file; other failures and a switch-off get none", () => {
+    mkdirSync(join(tmp, "w1", "repo", "src"), { recursive: true });
+    writeFileSync(join(tmp, "w1", "repo", ".git"), "gitdir: x");
+    writeFileSync(join(tmp, "w1", "repo", "src", "guard.ts"), "");
+    const fail = (tool: string, error: string, file_path: string) => JSON.stringify({ hook_event_name: "PostToolUseFailure", tool_name: tool, tool_input: { file_path }, error, cwd: join(tmp, "w1") });
+    const missing = join(tmp, "w1", "repo", "src", "gaurd.ts");
+    const r = hook(fail("Read", "File does not exist.", missing), "w1");
+
+    expect(JSON.parse(r.out).hookSpecificOutput).toMatchObject({ hookEventName: "PostToolUseFailure" });
+    expect(JSON.parse(r.out).hookSpecificOutput.additionalContext).toContain(join(tmp, "w1", "repo", "src", "guard.ts"));
+    expect(hook(fail("Bash", "File does not exist.", missing), "w1").out).toBe("");
+    expect(hook(fail("Read", "permission denied", missing), "w1").out).toBe("");
+    expect(hook(fail("Read", "File does not exist.", missing), "w1", { OVERBRIDGE_NO_MISSING_HINT: "1" }).out).toBe("");
+  });
+
   const agyHook = (payload: JsonObject) => {
     const p = Bun.spawnSync({
       cmd: [process.execPath, CLI, "hook", "--agy"],

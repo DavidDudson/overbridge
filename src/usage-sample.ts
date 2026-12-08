@@ -1,3 +1,5 @@
+import { bounded } from "./bounded";
+import { timeoutMs } from "./timeouts";
 import { listSubagents } from "./agent-state";
 import { metaDir, root, selfCommand } from "./paths";
 import { readUsage, USAGE_MAX_AGE_MS, writeUsage } from "./usage-file";
@@ -103,5 +105,5 @@ export function usageCommand(args: readonly string[]): number {
 export async function startUsagePass(): Promise<number> {
   const proc = Bun.spawn({ cmd: [...selfCommand(), "usage", "sample"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
 
-  return proc.exited;
+  return bounded(proc, timeoutMs("pass"));
 }

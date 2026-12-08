@@ -61,7 +61,7 @@ overbridge relaunch <name> [--no-code-mode] [--chrome] [--env NAME=VALUE]... [--
 overbridge model <name> [<model>|default] [--fresh] [--force]
                                                   # relaunch the agent on <model>, keeping its other launch settings; sticks for up, tab and thaw; default drops it
                                                   # no model: print the one it starts on. Agents may run it (the orchestrator for any workspace, an agent for its own)
-overbridge perf                                   # the Stats tab's (@perf) pane; v reaches the tool denials view, the check queue (K/J move a waiting check, T/B to top/bottom, d kills), the check runs, and the recent bash, repl and tool calls
+overbridge perf                                   # the Stats tab's (@perf) pane; v reaches the tool denials view, the hook latency view (p50/p95/max per hook), the check queue (K/J move a waiting check, T/B to top/bottom, d kills), the check runs, and the recent bash, repl and tool calls
 overbridge worklist                               # the @work tab's pane (Tickets); v shows the frozen workspaces, z thaws one (z in a sidebar iceboxes its workspace)
 overbridge explore [sync <repo>|shell <repo>]     # the @explore tab's pane: pick a repo, run its apps and editor on a default-branch checkout; sync fast-forwards it when clean
 overbridge status --all

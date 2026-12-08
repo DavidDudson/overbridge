@@ -1,4 +1,6 @@
 import { blockedCalls, blockedLines, blockedTallies } from "./blocked-stats";
+import { hookLines, hookRecords, hookRows, missingPre, sumMissing, worstOffenders } from "./hook-stats";
+import { hookTimingStore } from "./hook-timing";
 import { cacheLines, cacheTallies } from "./cache-stats";
 import { callLines, callRows, callView, isCallView } from "./call-stats";
 import { type Criteria, filterCalls, isEmptyCriteria } from "./call-filter";
@@ -9,6 +11,7 @@ import { type HistoryStore, historyStore, mergeSummaries, summarize } from "./hi
 import { reviewRecords } from "./review-run";
 import { statsReport } from "./review-metrics";
 import { denialRows } from "./denial";
+import { errorRows, errorTableLines } from "./engine-error-stats";
 import { cycleLines, denialTableLines, pressureLines, prLines, topSkillTokens } from "./history-report";
 import { formatTokens } from "./history-report";
 import { formatUsd } from "./prices";
@@ -29,6 +32,9 @@ export interface HistoryReportOptions {
   /** `--by calls`: what to keep. */
   criteria?: Criteria | undefined;
 }
+
+/** Slowest hook runs `--by hooks` lists. */
+const HOOKS_OFFENDERS = 10;
 
 /** Newest calls the text of `--by calls` lists; `--json` lists every one that matched. */
 const CALLS_TEXT_LIMIT = 200;
@@ -65,6 +71,16 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     const records = all.flatMap(({ records }) => records);
 
     return o.json ? JSON.stringify(cacheTallies(records), null, 2) : cacheLines(records).join("\n");
+  }
+
+  if (o.by === "hooks") {
+    const timing = hookTimingStore();
+    const hooks = (o.ws ? [o.ws] : timing.workspaces()).flatMap((ws) => hookRecords(ws, timing.read(ws, since)));
+    const rows = hookRows(hooks);
+    const offenders = worstOffenders(hooks, HOOKS_OFFENDERS);
+    const missing = sumMissing(all.map(({ records }) => missingPre(records, since)));
+
+    return o.json ? JSON.stringify({ rows, offenders, missingPre: missing }, null, 2) : hookLines(rows, offenders, missing).join("\n");
   }
 
   if (o.by === "blocked") {
@@ -119,6 +135,14 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     if (o.json) return JSON.stringify(rows, null, 2);
 
     return rows.length ? [`${"workspace".padEnd(26)} ${"mem".padStart(6)} ${"avg".padStart(6)} ${"p95".padStart(6)} ${"max".padStart(6)}  ${"cpu".padStart(5)} ${"avg".padStart(5)} ${"max".padStart(5)}  ${"procs".padStart(5)}`, ...rows.map(usageLine)].join("\n") : "no usage samples yet";
+  }
+
+  if (o.by === "errors") {
+    const rows = errorRows(deps.errors?.() ?? [], since);
+
+    if (o.json) return JSON.stringify(rows, null, 2);
+
+    return rows.length ? errorTableLines(rows, now).join("\n") : "no internal errors recorded";
   }
 
   if (o.by === "denials") {

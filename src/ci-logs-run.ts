@@ -1,3 +1,5 @@
+import { bounded, TIMED_OUT_CODE } from "./bounded";
+import { timeoutMs } from "./timeouts";
 import { join } from "node:path";
 import { CheckBucket, type CheckRow, type PrChecksTarget } from "./pr-checks";
 import { runIds } from "./ci-checks";
@@ -15,10 +17,9 @@ export const logsDir = (meta: string) => join(meta, "ci-logs");
 export async function ghAsync(args: string[]): Promise<GhResult> {
   try {
     const p = Bun.spawn(["gh", ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
-    const [stdout, stderr] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
-    const code = await p.exited;
+    const [stdout, stderr, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), bounded(p, timeoutMs("refresh"))]);
 
-    return { ok: code === 0, stdout, stderr };
+    return { ok: code === 0, stdout, stderr: code === TIMED_OUT_CODE ? "gh timed out" : stderr };
   } catch (e) {
     return { ok: false, stdout: "", stderr: e instanceof Error ? e.message : String(e) };
   }

@@ -22,7 +22,7 @@ import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
-import { passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
+import { cacheableExit, failedOn, failureKind, failureMarker, readFailures, recordFailure, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
 import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
@@ -983,7 +983,7 @@ function checkRepo(ws: string, repoArg: string | undefined): string {
  * `overbridge check [repo] -- <cmd>`: run `cmd` in the repo's dev shell through the shared check queue. The repo
  * defaults to the one the cwd is in, then to the workspace's only repo.
  */
-export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string): Promise<number> {
+export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string, fresh = false): Promise<number> {
   const ws = requireWs(wsOpt);
   const repo = checkRepo(ws, repoArg);
 
@@ -1068,11 +1068,38 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     return 0;
   }
 
-  // an agent's Bash call ends at a fixed limit: give up in time to say why, rather than die mid-wait
-  const code = await runCheck(inv, who, process.env.CLAUDECODE ? { ...settings, waitSeconds: agentWaitSeconds(settings) } : settings);
+  // a check that failed on exactly this content fails again: replay it, unless --fresh or --force
+  const cached = stamp !== undefined && !fresh ? failedOn(readFailures(meta), repo, command, stamp, passDir) : undefined;
 
-  // the stamp is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing
-  if (stamp !== undefined && shouldRecord(code, stamp, currentStamp())) recordPass(meta, repo, command, stamp, Date.now(), passDir);
+  if (cached) {
+    const mins = Math.max(0, Math.round((Date.now() - cached.atMs) / 60_000));
+    log(`overbridge check: unchanged since last run: it failed (exit ${cached.exit}) ${mins} min ago on ${inputs ? "these exact inputs" : "this exact tree"}, so it is not run again; ignored files and the environment are not compared (--fresh runs it anyway): ${command}`);
+
+    if (cached.tail) log(`--- last output of that run ---\n${cached.tail}\n---`);
+
+    log(failureMarker(failureKind(cached.exit, command), true));
+    recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Failed);
+
+    return cached.exit;
+  }
+
+  // the output is read for the tail a failure replays, but only when neither stream is a terminal (a tee would take its colours) and stdout is not a file
+  const tail = stamp !== undefined && !inv.stdout && !process.stdout.isTTY && !process.stderr.isTTY ? new TailBuffer() : undefined;
+
+  // an agent's Bash call ends at a fixed limit: give up in time to say why, rather than die mid-wait
+  const code = await runCheck(inv, who, process.env.CLAUDECODE ? { ...settings, waitSeconds: agentWaitSeconds(settings) } : settings, tail);
+
+  // the stamp is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing (no pass, no failure)
+  const after = stamp === undefined ? undefined : currentStamp();
+
+  if (stamp !== undefined && shouldRecord(code, stamp, after)) {
+    recordPass(meta, repo, command, stamp, Date.now(), passDir);
+    recordFailure(meta, repo, command, undefined, passDir);
+  } else if (stamp !== undefined && after === stamp && cacheableExit(code)) {
+    recordFailure(meta, repo, command, { tree: stamp, atMs: Date.now(), exit: code, tail: tail?.tail() ?? "" }, passDir);
+  }
+
+  if (code !== 0) log(failureMarker(failureKind(code, command), false));
 
   return code;
 }

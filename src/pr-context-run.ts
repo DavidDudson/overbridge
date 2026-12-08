@@ -1,3 +1,4 @@
+import { timeoutMs } from "./timeouts";
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadRepos } from "./config";
@@ -54,7 +55,7 @@ export function bareGit(slug: string): GitRunner | undefined {
   if (dir === undefined || !existsSync(dir)) return undefined;
 
   return (args) => {
-    const r = Bun.spawnSync(["git", "--git-dir", dir, ...args], { stdout: "pipe", stderr: "pipe", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+    const r = Bun.spawnSync(["git", "--git-dir", dir, ...args], { stdout: "pipe", stderr: "pipe", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" }, timeout: timeoutMs("git"), killSignal: "SIGKILL" });
 
     return { ok: r.exitCode === 0, stdout: r.stdout.toString() };
   };
