@@ -179,7 +179,12 @@ describe("start gate", () => {
 
     test("a light run still waits for a light one ahead of it, and for a heavy one that is running", () => {
       expect(gateFor(me, [ticket(3, 3), waitingHeavy, me], wide, idle, NOW_MS)).toBe(Gate.Queue);
-      expect(blockersOf(me, [runningHeavy, waitingHeavy, ticket(3, 3), me], byQueueOrder).map((t) => t.pid)).toEqual([1, 3]);
+      expect(blockersOf(me, [runningHeavy, waitingHeavy, ticket(3, 3), me], byQueueOrder, true).map((t) => t.pid)).toEqual([1, 3]);
+    });
+
+    test("a light run keeps behind a waiting heavy one while the heavy slot is free, so lights cannot starve it", () => {
+      expect(gateFor(me, [waitingHeavy, me], wide, idle, NOW_MS)).toBe(Gate.Queue);
+      expect(gateFor(me, [waitingHeavy, me], { ...wide, heavyMaxParallel: 0 }, idle, NOW_MS)).toBe(Gate.Queue);
     });
 
     test("a heavy run waits for every ticket ahead, light or heavy", () => {

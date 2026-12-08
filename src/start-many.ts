@@ -112,8 +112,8 @@ export async function startMany(ids: readonly string[], deps: ManyDeps, o: ManyO
   const poll = o.pollMs ?? 1000;
   let next = 0;
   let waitedFrom: number | undefined;
-  let lastLaunch: number | undefined;
-  const stagger = o.staggerMs ?? 0;
+  let lastLaunchMs: number | undefined;
+  const staggerMs = o.staggerMs ?? 0;
 
   const launch = (i: number) => {
     const id = ids[i]!;
@@ -139,15 +139,15 @@ export async function startMany(ids: readonly string[], deps: ManyDeps, o: ManyO
 
     if (running.size < cap) {
       waitedFrom = undefined;
-      const early = lastLaunch === undefined ? 0 : lastLaunch + stagger - deps.now();
+      const gapLeftMs = lastLaunchMs === undefined ? 0 : lastLaunchMs + staggerMs - deps.now();
 
       // the gap only spaces launches out: it is not a pressure wait, and the first start never pays it
-      if (early > 0) {
-        await deps.sleep(Math.min(early, poll));
+      if (gapLeftMs > 0) {
+        await deps.sleep(Math.min(gapLeftMs, poll));
         continue;
       }
 
-      lastLaunch = deps.now();
+      lastLaunchMs = deps.now();
       launch(next++);
       continue;
     }

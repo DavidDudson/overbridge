@@ -127,13 +127,9 @@ export const comparatorFor = (tickets: readonly Ticket[], overrides: QueueOverri
 /** The live tickets that sort ahead of `me`. */
 export const aheadOf = (me: Ticket, live: readonly Ticket[], cmp: TicketComparator): Ticket[] => live.filter((t) => cmp(t, me) < 0);
 
-/**
- * The tickets ahead of `me` that `me` must wait for to start. Two lanes: a light ticket does not wait behind a heavy one
- * that has not started (that one waits for the heavy slot, which no light run uses), so a lint or typecheck is never held
- * at the head of the queue by a compile. A heavy ticket waits for everything ahead of it.
- */
-export const blockersOf = (me: Ticket, live: readonly Ticket[], cmp: TicketComparator): Ticket[] =>
-  aheadOf(me, live, cmp).filter((t) => me.heavy || !t.heavy || isRunning(t));
+/** The tickets ahead that `me` waits for: a light ticket skips heavy ones that wait on a full heavy slot, never one that could start, so lights cannot starve it. */
+export const blockersOf = (me: Ticket, live: readonly Ticket[], cmp: TicketComparator, slotFull: boolean): Ticket[] =>
+  aheadOf(me, live, cmp).filter((t) => me.heavy || !t.heavy || isRunning(t) || !slotFull);
 
 const isRank = (v: Json | undefined) => v === undefined || (Number.isInteger(v) && isNumber(v) && v >= 0);
 
@@ -289,7 +285,7 @@ export interface Machine {
 
 /** Whether `me` may start now, given the live queue, or what holds it back. */
 export function gateFor(me: Ticket, live: Ticket[], settings: CheckQueue, machine: Machine, nowMs: number, overrides: QueueOverrides = {}): Gate {
-  if (!blockersOf(me, live, comparatorFor(live, overrides)).every(isRunning)) {
+  if (!blockersOf(me, live, comparatorFor(live, overrides), heavySlotFull(live, settings)).every(isRunning)) {
     return Gate.Queue;
   }
 
@@ -567,7 +563,7 @@ export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue
     const { live, dead } = splitLive(readTickets(dir, overrides));
     dead.forEach((t) => reap(t, dir));
     const now = clock.now();
-    const ahead = blockersOf(me, live, comparatorFor(live, overrides));
+    const ahead = blockersOf(me, live, comparatorFor(live, overrides), heavySlotFull(live, settings));
     const load1 = loadavg()[0] ?? 0;
     const cpuPercent = readCpu();
     const gate = gateFor(me, live, settings, { load1, cores, cpuPercent }, now, overrides);

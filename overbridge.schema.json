@@ -226,7 +226,7 @@
           "minimum": 1
         },
         "max-parallel": {
-          "description": "Run at most this many commands at once. Unset leaves the load as the only limit; 1 runs them one at a time.",
+          "description": "Run at most this many commands at once. Counted per lane: a heavy check counts every run going, a light check only the light runs, so heavy runs never hold a light check back. Unset leaves the load as the only limit; 1 runs them one at a time.",
           "type": "integer",
           "minimum": 1
         },

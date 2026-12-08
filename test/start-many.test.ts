@@ -131,11 +131,20 @@ describe("startMany", () => {
 
   test("the stagger is not a pressure wait: a long gap never skips the rest", async () => {
     const h = harness();
+    const stamps: number[] = [];
+    const startOne = h.deps.startOne;
+    h.deps.startOne = (id) => {
+      stamps.push(h.deps.now());
+
+      return startOne(id);
+    };
+
     const done = startMany(["1", "2"], h.deps, { max: 2, waitMs: 1000, pollMs: 1000, staggerMs: 30_000 });
 
     for (let i = 0; i < 40; i++) await settle();
     await h.release("1", "2");
     expect((await done).map((r) => r.status)).toEqual([OutcomeStatus.Started, OutcomeStatus.Started]);
+    expect(stamps[1]! - stamps[0]!).toBeGreaterThanOrEqual(30_000);
   });
 
   test("a stagger of 0 launches back to back", async () => {
