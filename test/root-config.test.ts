@@ -172,7 +172,13 @@ describe("loadRootLayers", () => {
   test("request defaults, overrides, and an allow entry that can never be requested", () => {
     expect(loadRootLayers().request).toEqual(defaultRequestConfig());
     writeRoot("request:\n  allow:\n    - [nh, os, test, .]\n  env: [SSH_AUTH_SOCK]\n  max-pending: 5\n  expiry-seconds: 300\n  timeout-seconds: 60\n  max-per-hour: 10\n  output-bytes: 1000\n  grant-hours: 1\n");
-    expect(loadRootLayers().request).toEqual({ enabled: true, allow: [["nh", "os", "test", "."]], env: ["SSH_AUTH_SOCK"], maxPending: 5, expirySeconds: 300, timeoutSeconds: 60, maxPerHour: 10, outputBytes: 1000, grantHours: 1 });
+    expect(loadRootLayers().request).toEqual({ enabled: true, allow: [["nh", "os", "test", "."]], env: ["SSH_AUTH_SOCK"], maxPending: 5, expirySeconds: 300, timeoutSeconds: 60, maxPerHour: 10, outputBytes: 1000, grantHours: 1, prompts: false, promptTimeoutSeconds: 300 });
+    writeRoot("request:\n  prompts: true\n  prompt-timeout-seconds: 45\n");
+    expect(loadRootLayers().request).toMatchObject({ prompts: true, promptTimeoutSeconds: 45 });
+    writeRoot("request:\n  prompts: yes please\n");
+    expect(thrown(() => loadRootLayers())).toContain("request.prompts");
+    writeRoot("request:\n  prompt-timeout-seconds: 0\n");
+    expect(thrown(() => loadRootLayers())).toContain("request.prompt-timeout-seconds");
     writeRoot("request:\n  enabled: false\n");
     expect(loadRootLayers().request.enabled).toBe(false);
     writeRoot("request:\n  enabled: maybe\n");

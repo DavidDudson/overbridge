@@ -25,6 +25,7 @@ import { cdTarget, pathView, shellView } from "./shell-view";
 import { readState } from "./state";
 import { fileStore, ghNudge } from "./gh-nudge";
 import { mcpLoaded, nativeVerdictFor } from "./native-guard";
+import { allowOutput, rmTargetOfCommand, rmTargetOfTool, rmVerdict } from "./rm-allow";
 import type { NativePolicy } from "./native-tools";
 
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
@@ -345,10 +346,25 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<nu
     // an allowed call that should have been a native tool still runs, with the advice beside it
     if (!reason && advice.length) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: "overbridge guard: " + advice.join(" ") } }));
 
+    // the orchestrator's own removal of a workspace that is marked ready for cleanup with nothing unsaved needs no prompt
+    if (!reason && agent === AgentKind.Claude) await allowSafeRm(input, process.env);
+
     return answer(agent, message);
   } catch (e) {
     return answer(agent, `overbridge guard: internal error, blocking to be safe: ${e}`);
   }
+}
+
+/** Print an allow decision, which skips Claude's permission prompt and its auto-mode classifier, for the orchestrator's `overbridge rm <ws>` when `rmVerdict` says it is safe. */
+async function allowSafeRm(input: HookInput, env: Record<string, string | undefined>): Promise<void> {
+  if (!env[ORCHESTRATION_ENV] || env.OVERBRIDGE_NAME) return;
+  const tool = input.tool_name ?? "";
+  const ws = tool === "Bash" ? rmTargetOfCommand(String(input.tool_input?.command ?? "")) : rmTargetOfTool(tool, input.tool_input);
+
+  if (!ws) return;
+  const { gatherRmFacts } = await import("./rm-allow-run");
+
+  if (rmVerdict(ws, gatherRmFacts(ws)).ok) console.log(allowOutput(ws));
 }
 
 /** Block with `message`, or allow when there is none: exit 2 and stderr for Claude; for agy, exit 0 with its JSON deny on stdout, or nothing on stdout to allow. */

@@ -1218,6 +1218,20 @@ hook sees, so read the argv, which is shown one element a line with every non-AS
 workspace. Finished requests are removed after a day. `approve --workspace` grants the same argv in the same folder to that
 workspace for 12 hours (`request.grant-hours`) while no outside text is in play. Every step is a line in `<meta>/requests/audit.jsonl`.
 
+**Permission prompts (overnight runs).** With `request.prompts: true` (root `config.yml`, default `false`), a workspace agent's
+permission prompt is routed to this inbox instead of waiting at its terminal: `overbridge permission-gate` is added to Claude's
+`PermissionRequest` hook (a session started before the key was set keeps the old hooks) and stores a `permission` request that
+shows the tool and its input, marked `PERM`. `A` (then `y`) allows that one tool call; `d` declines it. It has no workspace grant, and the
+pending and hourly caps and the one-hour block on a denied argv do not apply to it. A prompt nobody answers within
+`request.prompt-timeout-seconds` (default 300, at most 3600) is declined with a message telling the agent to carry on with other work
+and mention what it skipped, so an unattended run stalls for at most that long per prompt. If the key is off, `request.enabled` is
+false, or the prompt cannot be stored, the hook prints nothing and Claude shows its own prompt. Orchestration tabs are not routed.
+
+**Removal without a prompt.** The orchestrator's guard allows `overbridge rm <workspace>` (the Bash command or the `rm` tool, never with
+`--force`) outright, so Claude's auto-mode classifier never asks, only when the workspace has a live `overbridge cleanup mark` (no commit,
+push or PR since), nothing uncommitted or unpushed, and is not an admin workspace, a review environment or already being removed
+(`src/rm-allow.ts`). Every other `rm` is judged as before.
+
 **Trust model.** The agent cannot approve, deny, list or edit requests: `overbridge request approve` and the rest refuse under
 Claude or agy (an environment variable and an ancestor process the agent cannot clear, the same test as `mods` and `review post`),
 the guard blocks the commands, and the store is under the root, outside every workspace. Like the rest of the guard this is a

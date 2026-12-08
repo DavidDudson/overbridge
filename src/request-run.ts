@@ -8,7 +8,7 @@ import { NAME_RE } from "./paths";
 import { classify, type PolicyCtx, within } from "./request-policy";
 import { type HistoryWriter, requestEvent, writeHistory } from "./request-history";
 import { redactOutput } from "./request-redact";
-import { addGrant, audit, argvKeyOf, Decision, effectiveStatus, type Limits, readRequest, type RequestRecord, type RequestResult, Status, transition } from "./request-store";
+import { addGrant, audit, argvKeyOf, Decision, effectiveStatus, type Limits, PERMISSION_KIND, readRequest, type RequestRecord, type RequestResult, Status, transition } from "./request-store";
 
 export interface RunDeps {
   root: string;
@@ -292,6 +292,8 @@ export async function approve(id: string, scope: Decision.Once | Decision.Worksp
   if (effectiveStatus(rec, deps.now()) !== Status.Pending) return { ok: false, reason: `the request is ${effectiveStatus(rec, deps.now())}` };
 
   if (scope === Decision.Workspace && rec.tainted) return { ok: false, reason: "a tainted request can only be approved once" };
+
+  if (rec.kind === PERMISSION_KIND) return allowPrompt(rec, scope, deps);
   const out = await runNow(rec, scope, deps);
 
   if (out.ok && scope === Decision.Workspace) {
@@ -304,6 +306,19 @@ export async function approve(id: string, scope: Decision.Once | Decision.Worksp
   }
 
   return out;
+}
+
+/** A routed permission prompt is allowed once: nothing runs here, the waiting hook reads the decision and tells the agent's Claude. No standing grant. */
+function allowPrompt(rec: RequestRecord, scope: Decision.Once | Decision.Workspace, deps: RunDeps): Outcome {
+  if (scope === Decision.Workspace) return { ok: false, reason: "a permission prompt can only be allowed once" };
+  const now = deps.now();
+  const done = transition(deps.meta, rec.id, [Status.Pending], { status: Status.Done, decision: Decision.Once, decidedAt: now }, now);
+
+  if (!done) return { ok: false, reason: "the prompt is no longer pending (decided, expired or removed)" };
+  audit(deps.meta, "allowed", done, now);
+  (deps.history ?? writeHistory)(rec.ws, requestEvent({ ...done, decision: Decision.Once }, "approved", now));
+
+  return { ok: true, record: done };
 }
 
 export function deny(id: string, digest: string, deps: Pick<RunDeps, "meta" | "now" | "history">): Outcome {

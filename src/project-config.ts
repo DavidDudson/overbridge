@@ -923,7 +923,7 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       const approve = loop.approve;
 
       if (approve === undefined || approve === null) config.loop.approve = "ask";
-      else if (typeof approve !== "string" || !LOOP_APPROVE.some((a) => a === approve)) p.add("loop.approve", `expected ${LOOP_APPROVE.join(" or ")}`);
+      else if (!isString(approve) || !LOOP_APPROVE.some((a) => a === approve)) p.add("loop.approve", `expected ${LOOP_APPROVE.join(" or ")}`);
       else config.loop.approve = LOOP_APPROVE.find((a) => a === approve) ?? "ask";
       const pr = loop.pr;
 
@@ -1431,7 +1431,7 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   };
 }
 
-const REQUEST_KEYS = ["enabled", "allow", "env", "max-pending", "expiry-seconds", "timeout-seconds", "max-per-hour", "output-bytes", "grant-hours"];
+const REQUEST_KEYS = ["enabled", "allow", "env", "max-pending", "expiry-seconds", "timeout-seconds", "max-per-hour", "output-bytes", "grant-hours", "prompts", "prompt-timeout-seconds"];
 
 /** The request channel (`request`, root-only): what an agent may ask the user to run, and the limits on asking. */
 export interface RequestConfig {
@@ -1453,9 +1453,13 @@ export interface RequestConfig {
   outputBytes: number;
   /** Hours a workspace grant lasts. */
   grantHours: number;
+  /** Route a workspace agent's permission prompts to the @requests inbox (default off); a prompt nobody answers is declined. */
+  prompts: boolean;
+  /** Seconds a routed permission prompt waits for an answer before it is declined and the agent carries on with other work. */
+  promptTimeoutSeconds: number;
 }
 
-export const defaultRequestConfig = (): RequestConfig => ({ enabled: true, allow: [], env: [], maxPending: 3, expirySeconds: 600, timeoutSeconds: 120, maxPerHour: 20, outputBytes: 65_536, grantHours: 12 });
+export const defaultRequestConfig = (): RequestConfig => ({ enabled: true, allow: [], env: [], maxPending: 3, expirySeconds: 600, timeoutSeconds: 120, maxPerHour: 20, outputBytes: 65_536, grantHours: 12, prompts: false, promptTimeoutSeconds: 300 });
 
 function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
   const config = defaultRequestConfig();
@@ -1474,6 +1478,13 @@ function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
   if (raw.enabled !== undefined && raw.enabled !== null) {
     if (isBoolean(raw.enabled)) enabled = raw.enabled;
     else p.add("request.enabled", "expected true or false");
+  }
+
+  let prompts = config.prompts;
+
+  if (raw.prompts !== undefined && raw.prompts !== null) {
+    if (isBoolean(raw.prompts)) prompts = raw.prompts;
+    else p.add("request.prompts", "expected true or false");
   }
 
   const allow: string[][] = [];
@@ -1501,6 +1512,8 @@ function parseRequest(p: Problems, raw: Json | undefined): RequestConfig {
     maxPerHour: p.positiveInt(raw, "max-per-hour", "request", 200) ?? config.maxPerHour,
     outputBytes: p.positiveInt(raw, "output-bytes", "request", 1_048_576) ?? config.outputBytes,
     grantHours: p.positiveInt(raw, "grant-hours", "request", 168) ?? config.grantHours,
+    prompts,
+    promptTimeoutSeconds: p.positiveInt(raw, "prompt-timeout-seconds", "request", 3600) ?? config.promptTimeoutSeconds,
   };
 }
 
