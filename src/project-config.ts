@@ -1360,7 +1360,34 @@ export const DEFAULT_IDLE_DAYS = 7;
 /** Seconds between usage samples. */
 export const DEFAULT_USAGE_INTERVAL_SECONDS = 60;
 
-const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red", "conditional-poll", "reconcile-minutes"];
+const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red", "conditional-poll", "reconcile-minutes", "webhooks"];
+
+/** The GitHub webhook events the receiver acts on. */
+export const WEBHOOK_EVENTS = ["pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "check_suite", "check_run", "push"] as const;
+
+const WEBHOOK_EVENT_SET = new Set<string>(WEBHOOK_EVENTS);
+
+export const DEFAULT_WEBHOOK_PORT = 47821;
+export const DEFAULT_WEBHOOK_SECRET_ENV = "OVERBRIDGE_WEBHOOK_SECRET";
+export const DEFAULT_WEBHOOK_MAX_BODY_KB = 256;
+
+/** The opt-in webhook receiver (`watch.webhooks`, root-only). The secret is never in the config: an environment variable or a command that prints it. */
+export interface WebhookConfig {
+  /** Whether the server listens (on 127.0.0.1 only) for GitHub deliveries. Default false. */
+  enabled: boolean;
+  /** The loopback port. */
+  port: number;
+  /** The environment variable holding the shared secret. */
+  secretEnv: string;
+  /** An argv (no shell) that prints the secret, such as `op read ...`; used when the variable is unset. */
+  secretCommand: string[];
+  /** A body past this many KiB is refused (413); the reconcile poll covers what it carried. */
+  maxBodyKb: number;
+  /** Event names acted on; others are acknowledged and ignored. */
+  events: string[];
+}
+
+export const defaultWebhookConfig = (): WebhookConfig => ({ enabled: false, port: DEFAULT_WEBHOOK_PORT, secretEnv: DEFAULT_WEBHOOK_SECRET_ENV, secretCommand: [], maxBodyKb: DEFAULT_WEBHOOK_MAX_BODY_KB, events: [...WEBHOOK_EVENTS] });
 
 /** How overbridge watches a finished workspace's open PR (`watch`, root-only). */
 export interface WatchConfig {
@@ -1386,6 +1413,8 @@ export interface WatchConfig {
   conditionalPoll: boolean;
   /** Minutes a quiet notification feed may stand in for the GraphQL probe before one real probe runs anyway (CI state does not always notify). */
   reconcileMinutes: number;
+  /** Opt-in webhook receiver: deliveries become targeted invalidations and an immediate watch tick. */
+  webhooks: WebhookConfig;
 }
 
 export const DEFAULT_WATCH_IDLE_MINUTES = 10;
@@ -1407,6 +1436,7 @@ export const defaultWatchConfig = (): WatchConfig => ({
   skipMainRed: true,
   conditionalPoll: true,
   reconcileMinutes: DEFAULT_RECONCILE_MINUTES,
+  webhooks: defaultWebhookConfig(),
 });
 
 /** The root `gh-bulk` block: the server's cache policy for `overbridge gh` and the guard's nudge off per-item `gh` loops. Durations are seconds. */
@@ -1522,6 +1552,49 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
     skipMainRed: raw["skip-main-red"] !== false,
     conditionalPoll: raw["conditional-poll"] !== false,
     reconcileMinutes: p.positiveInt(raw, "reconcile-minutes", "watch", 1440) ?? DEFAULT_RECONCILE_MINUTES,
+    webhooks: parseWebhooks(p, raw.webhooks),
+  };
+}
+
+const WEBHOOK_KEYS = ["enabled", "port", "secret-env", "secret-command", "max-body-kb", "events"];
+
+function parseWebhooks(p: Problems, raw: Json | undefined): WebhookConfig {
+  const config = defaultWebhookConfig();
+
+  if (raw === undefined || raw === null) return config;
+
+  if (!isRecord(raw)) {
+    p.add("watch.webhooks", `expected a mapping with ${WEBHOOK_KEYS.join(", ")}`);
+
+    return config;
+  }
+
+  p.unknownKeys(raw, WEBHOOK_KEYS, "watch.webhooks");
+
+  if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("watch.webhooks.enabled", "expected true or false");
+
+  const port = p.positiveInt(raw, "port", "watch.webhooks", 65535);
+
+  if (port !== undefined && port < 1024) p.add("watch.webhooks.port", "expected a port from 1024 to 65535");
+
+  const env = raw["secret-env"];
+
+  if (env !== undefined && !(isString(env) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(env))) p.add("watch.webhooks.secret-env", "expected the NAME of an environment variable, never the secret itself");
+
+  const command = p.stringList(raw, "secret-command", "watch.webhooks");
+  const events = p.stringList(raw, "events", "watch.webhooks");
+
+  for (const e of events ?? []) {
+    if (!WEBHOOK_EVENT_SET.has(e)) p.add("watch.webhooks.events", `unknown event ${e}; expected ${WEBHOOK_EVENTS.join(", ")}`);
+  }
+
+  return {
+    enabled: raw.enabled === true,
+    port: port !== undefined && port >= 1024 ? port : config.port,
+    secretEnv: isString(env) ? env : config.secretEnv,
+    secretCommand: command ?? [],
+    maxBodyKb: p.positiveInt(raw, "max-body-kb", "watch.webhooks", 1024) ?? config.maxBodyKb,
+    events: events ?? config.events,
   };
 }
 

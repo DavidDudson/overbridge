@@ -12,6 +12,7 @@ import { isQuiet, type NotifAnswer, type NotifState, probeNotifs, watchedKeys } 
 import { readNotifState, writeNotifState } from "./notif-state";
 import { reportError } from "./engine-error";
 import { call, serverDisabled } from "./server-net";
+import { dropHints, takeHints } from "./watch-hints";
 
 /** Reading the two PR lists into their caches, with no pane code, so the server's worker can run it. */
 
@@ -117,8 +118,10 @@ export async function refreshPrList(kind: PrListKind, now = Date.now(), runner: 
   try {
     const login = kind === "reviews" ? githubLogin(runner) : undefined;
     const fullAt = old.fullAt;
+    // webhook deliveries the server received since the last read: each is a change, whatever the feed says
+    const hinted = kind === "prs" && loadRootLayers().watch.webhooks.enabled ? takeHints(now).length > 0 : false;
 
-    if (kind === "prs" && !o.force && old.error === undefined && fullAt !== undefined) {
+    if (kind === "prs" && !o.force && !hinted && old.error === undefined && fullAt !== undefined) {
       notif = notifVerdict(old.rows, state, now, runner);
     }
 
@@ -137,7 +140,7 @@ export async function refreshPrList(kind: PrListKind, now = Date.now(), runner: 
     const probes = probeList(kind, orgs, runner, login);
     const signature = combinedSignature(probes);
 
-    if (!o.force && notif?.kind !== "changed" && keepRows(old, signature, now)) {
+    if (!o.force && !hinted && notif?.kind !== "changed" && keepRows(old, signature, now)) {
       cache = { ...old, at: now };
     } else {
       const pageSizes = probes.map((p) => Math.min(kind === "reviews" ? REVIEW_PAGE_SIZE : MAX_PAGE_SIZE, pageSizeFor(p.count)));
@@ -154,6 +157,7 @@ export async function refreshPrList(kind: PrListKind, now = Date.now(), runner: 
   // after the read, so a failed or killed one leaves the notification unhandled and the next refresh sees it again
   if (kind === "prs" && cache.error === undefined) {
     writeNotifState({ ...(notif?.state ?? readNotifState()), realAt: now });
+    dropHints();
   }
 
   return cache;
