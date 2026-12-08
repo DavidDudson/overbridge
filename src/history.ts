@@ -545,7 +545,38 @@ export interface RequestHistoryRecord {
   ms?: number;
 }
 
-export type HistoryRecord = UsageSampleRecord | MachineSampleRecord | ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | ReviewOutcomeRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord | RequestHistoryRecord;
+/** The hooks whose runs are timed (`src/hook-timing.ts`). */
+export const HOOK_NAMES = ["guard", "hook", "agent-gate"] as const;
+
+export type HookName = (typeof HOOK_NAMES)[number];
+
+/** How a hook run ended: allowed or recorded, blocked a call, or failed inside the hook. */
+export const HOOK_OUTCOMES = ["ok", "block", "error"] as const;
+
+export type HookOutcome = (typeof HOOK_OUTCOMES)[number];
+
+/**
+ * One run of an overbridge hook process, from the process start to its exit, written by the hook itself into its own store
+ * (`<meta>/hook-timing`, so the volume never shortens the Claude history). Never the payload: the event, the tool name and times.
+ */
+export interface HookRecord {
+  kind: "hook";
+  /** Epoch ms when the process finished. */
+  at: number;
+  hook: HookName;
+  /** Claude's event name (`PreToolUse`); empty when the payload could not be read. */
+  event: string;
+  tool?: string;
+  /** Process start to exit. */
+  ms: number;
+  /** Process start to the hook's main: the runtime boot and the imports. */
+  boot: number;
+  /** Time in each named stage after boot, in ms; stages do not overlap. */
+  stages: Record<string, number>;
+  outcome: HookOutcome;
+}
+
+export type HistoryRecord = UsageSampleRecord | MachineSampleRecord | ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | ReviewOutcomeRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord | RequestHistoryRecord | HookRecord;
 
 export interface HistoryStore {
   append(ws: string, record: HistoryRecord): void;
@@ -562,7 +593,7 @@ const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
 const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "usage-sample" || raw.kind === "machine-sample" || raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request");
+  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "usage-sample" || raw.kind === "machine-sample" || raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request" || raw.kind === "hook");
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -1231,7 +1262,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
       continue;
     }
 
-    if (r.kind === "usage-sample" || r.kind === "machine-sample" || r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request") {
+    if (r.kind === "usage-sample" || r.kind === "machine-sample" || r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request" || r.kind === "hook") {
       continue;
     }
 

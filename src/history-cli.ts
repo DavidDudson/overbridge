@@ -1,4 +1,6 @@
 import { blockedCalls, blockedLines, blockedTallies } from "./blocked-stats";
+import { hookLines, hookRecords, hookRows, missingPre, sumMissing, worstOffenders } from "./hook-stats";
+import { hookTimingStore } from "./hook-timing";
 import { cacheLines, cacheTallies } from "./cache-stats";
 import { callLines, callRows, callView, isCallView } from "./call-stats";
 import { type Criteria, filterCalls, isEmptyCriteria } from "./call-filter";
@@ -29,6 +31,9 @@ export interface HistoryReportOptions {
   /** `--by calls`: what to keep. */
   criteria?: Criteria | undefined;
 }
+
+/** Slowest hook runs `--by hooks` lists. */
+const HOOKS_OFFENDERS = 10;
 
 /** Newest calls the text of `--by calls` lists; `--json` lists every one that matched. */
 const CALLS_TEXT_LIMIT = 200;
@@ -65,6 +70,16 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     const records = all.flatMap(({ records }) => records);
 
     return o.json ? JSON.stringify(cacheTallies(records), null, 2) : cacheLines(records).join("\n");
+  }
+
+  if (o.by === "hooks") {
+    const timing = hookTimingStore();
+    const hooks = (o.ws ? [o.ws] : timing.workspaces()).flatMap((ws) => hookRecords(ws, timing.read(ws, since)));
+    const rows = hookRows(hooks);
+    const offenders = worstOffenders(hooks, HOOKS_OFFENDERS);
+    const missing = sumMissing(all.map(({ records }) => missingPre(records, since)));
+
+    return o.json ? JSON.stringify({ rows, offenders, missingPre: missing }, null, 2) : hookLines(rows, offenders, missing).join("\n");
   }
 
   if (o.by === "blocked") {
