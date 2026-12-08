@@ -15,6 +15,8 @@ import { formatUsd } from "./prices";
 import { cycleRow, prRows } from "./pr-stats";
 import { defaultViewDeps, idleFromState, rootPerf } from "./perf-deps";
 import type { ViewDeps } from "./history-report";
+import { machineLines, NO_MACHINE_SAMPLES, usageLine } from "./perf-usage";
+import { emptySeries, gapMsFor, machineView, usageRows } from "./usage-stats";
 
 export interface HistoryReportOptions {
   by?: "prs" | "skills" | "queue" | string | undefined;
@@ -100,6 +102,23 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     const days = o.windowMs === undefined ? 30 : Math.round(o.windowMs / 86_400_000);
 
     return statsReport(records, days, { since }, o.json);
+  }
+
+  if (o.by === "usage" || o.by === "machine") {
+    const series = deps.usage?.series() ?? emptySeries();
+    const gapMs = deps.usage?.gapMs ?? gapMsFor(60);
+
+    if (o.by === "machine") {
+      const view = machineView(series, since, now, gapMs);
+
+      return o.json ? JSON.stringify(view ?? null, null, 2) : view ? machineLines(view, 40, now).join("\n") : NO_MACHINE_SAMPLES;
+    }
+
+    const rows = usageRows(series, since, now, gapMs).filter((r) => o.ws === undefined || r.ws === o.ws);
+
+    if (o.json) return JSON.stringify(rows, null, 2);
+
+    return rows.length ? [`${"workspace".padEnd(26)} ${"mem".padStart(6)} ${"avg".padStart(6)} ${"p95".padStart(6)} ${"max".padStart(6)}  ${"cpu".padStart(5)} ${"avg".padStart(5)} ${"max".padStart(5)}  ${"procs".padStart(5)}`, ...rows.map(usageLine)].join("\n") : "no usage samples yet";
   }
 
   if (o.by === "denials") {

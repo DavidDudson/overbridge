@@ -14,6 +14,8 @@ import { filterChoices, filterOf, nextFilter, stateOf, renderMobReview, REVIEW_D
 import type { ReviewerMetrics, WsReview } from "./review-metrics";
 import { COMMAND_COLUMNS, COMMAND_DEFAULT, COMMAND_PRESETS, COMMAND_SOURCES, type CommandSource, DENIAL_COLUMNS, DENIAL_DEFAULT, DENIAL_PRESETS, dashboardMaxOffset, dashboardView, listCommands, listDenials, nextOf, nextView, renderCommands, renderDashboard, renderDenials, SESSIONS_CHROME, type View, VIEW_CHROME } from "./perf-views";
 import { createPainter, readView, shouldPoll } from "./mux-view";
+import { listUsage, renderMachine, renderUsage, USAGE_COLUMNS, USAGE_DEFAULT, USAGE_PRESETS } from "./perf-usage";
+import type { UsageRow } from "./usage-stats";
 import { PROC_COLUMNS, PROC_DEFAULT, PROC_PRESETS, procRows, type ProcRow, renderProcs } from "./perf-procs";
 import { type Column, ColumnKind, cyclePreset, flipDirection, keepSelected, markCell, type SortState, sortRows, sortTitle, stepColumn } from "./table-sort";
 import type { UsageSnapshot } from "./proc-usage";
@@ -184,6 +186,8 @@ export type PerfList =
   | { kind: "reviewers"; rows: readonly ReviewerMetrics[] }
   | { kind: "review runs"; rows: readonly WsReview[] }
   | { kind: "procs"; rows: readonly ProcRow[] }
+  | { kind: "usage"; rows: readonly UsageRow[] }
+  | { kind: "machine"; rows: readonly never[] }
   | { kind: "dashboard"; rows: readonly never[] }
   | { kind: "checks"; rows: readonly never[] };
 
@@ -199,10 +203,13 @@ const CHECKS_MODES: Partial<Record<View, ChecksMode>> = {
 /** The actions the dashboard's tables take: focus moves and the sort keys. */
 const DASH_KEYS: ReadonlySet<Action> = new Set([Action.NextTable, Action.PrevTable, Action.SortNext, Action.SortPrev, Action.SortDir]);
 
-const sortColumns = (kind: Exclude<PerfList["kind"], "dashboard" | "checks">): readonly Column<never>[] => ({ workspace: WORKSPACE_COLUMNS, repo: REPO_COLUMNS, commands: COMMAND_COLUMNS, denials: DENIAL_COLUMNS, reviewers: REVIEWER_COLUMNS, "review runs": RUN_COLUMNS, procs: PROC_COLUMNS })[kind];
+/** The list views that have columns to sort by. */
+type Sortable = Exclude<PerfList["kind"], "dashboard" | "checks" | "machine">;
+
+const sortColumns = (kind: Sortable): readonly Column<never>[] => ({ usage: USAGE_COLUMNS, workspace: WORKSPACE_COLUMNS, repo: REPO_COLUMNS, commands: COMMAND_COLUMNS, denials: DENIAL_COLUMNS, reviewers: REVIEWER_COLUMNS, "review runs": RUN_COLUMNS, procs: PROC_COLUMNS })[kind];
 
 /** The columns `s` steps through in a list view; none for a view that has no presets. */
-function sortPresets(kind: Exclude<PerfList["kind"], "dashboard" | "checks">, mode: "reviewers" | "runs"): readonly string[] | undefined {
+function sortPresets(kind: Sortable, mode: "reviewers" | "runs"): readonly string[] | undefined {
   switch (kind) {
     case "commands":
       return COMMAND_PRESETS;
@@ -210,6 +217,8 @@ function sortPresets(kind: Exclude<PerfList["kind"], "dashboard" | "checks">, mo
       return DENIAL_PRESETS;
     case "procs":
       return PROC_PRESETS;
+    case "usage":
+      return USAGE_PRESETS;
     case "reviewers":
     case "review runs":
       return REVIEW_PRESETS[mode];
@@ -235,6 +244,8 @@ function rowKeys(list: PerfList): string[] {
       return list.rows.map((r) => `${r.ws}@${r.record.at}`);
     case "procs":
       return list.rows.map((r) => r.key);
+    case "usage":
+      return list.rows.map((r) => r.ws);
     default:
       return [];
   }
@@ -260,6 +271,7 @@ export async function perfPane() {
   const sorts = new Map<string, SortState | undefined>([
     ["commands", COMMAND_DEFAULT],
     ["denials", DENIAL_DEFAULT],
+    ["usage", USAGE_DEFAULT],
     ["procs", PROC_DEFAULT],
     ["mob:reviewers", REVIEW_DEFAULTS.reviewers],
     ["mob:runs", REVIEW_DEFAULTS.runs],
@@ -277,7 +289,7 @@ export async function perfPane() {
   let expanded = new Set<string>();
   const checks = createChecksController();
 
-  const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure(), stages: [], reclaims: [], denials: [], reviews: [] };
+  const window = () => views.windows[WINDOWS[windowAt]!.label] ?? { workspaces: [], repos: [], dashboard: emptySummary(), commands: [], prs: [], cycles: [], pressure: emptyPressure(), stages: [], reclaims: [], denials: [], reviews: [], usage: [] };
 
   const reviewFilter = () => filterOf(reviewRepo, reviewWs);
 
@@ -287,6 +299,10 @@ export async function perfPane() {
     if (checksModeOf(view) !== undefined) return { kind: "checks", rows: [] };
 
     if (view === "procs") return { kind: "procs", rows: procRows(usage, { tree, expanded, sort: sorts.get("procs") }) };
+
+    if (view === "usage") return { kind: "usage", rows: listUsage(window().usage ?? [], sorts.get("usage")) };
+
+    if (view === "machine") return { kind: "machine", rows: [] };
 
     if (view === "denials") return { kind: "denials", rows: listDenials(window().denials, sorts.get("denials")) };
 
@@ -351,13 +367,13 @@ export async function perfPane() {
   };
 
   /** The key of the sort in force for the list on screen, or undefined for a list that has none. */
-  const sortKey = (): string | undefined => (list.kind === "reviewers" ? "mob:reviewers" : list.kind === "review runs" ? "mob:runs" : list.kind === "dashboard" || list.kind === "checks" ? undefined : list.kind);
+  const sortKey = (): string | undefined => (list.kind === "reviewers" ? "mob:reviewers" : list.kind === "review runs" ? "mob:runs" : list.kind === "dashboard" || list.kind === "checks" || list.kind === "machine" ? undefined : list.kind);
 
   /** Move the sort of the list on screen by a sort key, keeping the cursor on its row. */
   const resort = (action: Action) => {
     const key = sortKey();
 
-    if (key === undefined || list.kind === "dashboard" || list.kind === "checks") return;
+    if (key === undefined || list.kind === "dashboard" || list.kind === "checks" || list.kind === "machine") return;
     const columns = sortColumns(list.kind);
     const presets = sortPresets(list.kind, reviewMode);
     const current = sorts.get(key);
@@ -396,6 +412,12 @@ export async function perfPane() {
       return;
     }
 
+    if (list.kind === "machine") {
+      painter.paint(frame(renderMachine(window().machine, height, width, label, notice), height, width));
+
+      return;
+    }
+
     const body = Math.max(1, height - (list.kind === "workspace" ? SESSIONS_CHROME : VIEW_CHROME));
 
     if (selected < offset) offset = selected;
@@ -410,6 +432,12 @@ export async function perfPane() {
 
     if (list.kind === "reviewers" || list.kind === "review runs") {
       painter.paint(frame(renderMobReview(list, selected, offset, height, width, label, stateOf(reviewMode, sorts.get(reviewMode === "runs" ? "mob:runs" : "mob:reviewers"), reviewRepo, reviewWs), notice), height, width));
+
+      return;
+    }
+
+    if (list.kind === "usage") {
+      painter.paint(frame(renderUsage(list.rows, selected, offset, height, width, label, WINDOWS[windowAt]!.ms, sorts.get("usage"), notice), height, width));
 
       return;
     }
@@ -469,7 +497,7 @@ export async function perfPane() {
     for (const input of decodeInput(data)) {
       if (input.kind !== "key") continue;
 
-      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "denials" ? Keyset.perfDenials : view === "mob review" ? Keyset.perfReviews : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
+      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "denials" ? Keyset.perfDenials : view === "usage" ? Keyset.perfUsage : view === "machine" ? Keyset.perfMachine : view === "mob review" ? Keyset.perfReviews : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
       const action = resolve(keyset, input.key);
 
       if (action === Action.Quit) quit();

@@ -1,12 +1,13 @@
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { join } from "node:path";
-import { type HistoryStore, fileStore } from "./history";
+import type { HistoryStore } from "./history";
 import { type MachineRaw, readMachine, sampleOf } from "./machine-load";
 import { metaDir } from "./paths";
 import { rootPerf } from "./perf-deps";
 import type { UsageSnapshot } from "./proc-usage";
 import { USAGE_PASS_MS } from "./usage-file";
+import { usageStore } from "./usage-stats";
 import { isNumber, isRecord, type Json } from "./util";
 import { baselineFor, MACHINE_KEY, machineRecord, recordDue, workspaceRecords } from "./usage-series";
 
@@ -14,14 +15,6 @@ import { baselineFor, MACHINE_KEY, machineRecord, recordDue, workspaceRecords } 
  * Records the usage series (`src/usage-series.ts`) from a usage pass. The pass already scanned the processes, so this reads the
  * machine files once and appends one line per workspace; the server's one usage timer drives it, and the agent hook never loads this.
  */
-
-/** Each series file is cut to its newest half past this size: about a month of one workspace's minutes. */
-export const USAGE_MAX_BYTES = 3 * 1024 * 1024;
-
-export const usageHistoryDir = () => join(metaDir(), "usage-history");
-
-/** The usage series store: workspace names and `@machine` as keys, in a folder of their own so they never crowd out the workspace history. */
-export const usageStore = (dir = usageHistoryDir()): HistoryStore => fileStore(dir, USAGE_MAX_BYTES);
 
 /** What the last record left behind: when it was written, and the machine read it took, the CPU baseline for the next. */
 interface RecordState {

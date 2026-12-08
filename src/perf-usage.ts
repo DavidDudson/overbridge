@@ -1,0 +1,121 @@
+import { Action, Keyset, legendOf } from "./keys";
+import { ago, duration, pct } from "./history-report";
+import { formatCpu, formatKb } from "./proc-usage";
+import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
+import { bold, boxBottom, boxRow, boxTop, dim, fit, inverse } from "./term";
+import type { MachineView, UsageRow } from "./usage-stats";
+import type { Stat } from "./usage-series";
+
+/**
+ * The Stats tab's usage view (a top-style table: every workspace's memory and CPU now, on average and at the most over the
+ * window) and machine view (the whole machine's CPU, memory, load and stalls as sparklines and numbers).
+ */
+
+/** Rows a view's frame uses besides its body (borders, header, three detail rows and the legend). */
+const CHROME = 7;
+
+/** The usage view's columns: what the header cells are and how each sorts. */
+export const USAGE_COLUMNS: readonly Column<UsageRow>[] = [
+  { id: "ws", label: "workspace", kind: ColumnKind.String, value: (r) => r.ws },
+  { id: "mem", label: "mem", kind: ColumnKind.Number, value: (r) => r.lastMemKb },
+  { id: "memavg", label: "avg", kind: ColumnKind.Number, value: (r) => r.memKb.avg },
+  { id: "memp95", label: "p95", kind: ColumnKind.Number, value: (r) => r.memKb.p95 },
+  { id: "memmax", label: "max", kind: ColumnKind.Number, value: (r) => r.memKb.max },
+  { id: "cpu", label: "cpu", kind: ColumnKind.Number, value: (r) => r.lastCpu },
+  { id: "cpuavg", label: "avg", kind: ColumnKind.Number, value: (r) => r.cpu.avg },
+  { id: "cpumax", label: "max", kind: ColumnKind.Number, value: (r) => r.cpu.max },
+  { id: "procs", label: "procs", kind: ColumnKind.Count, value: (r) => r.lastProcs },
+];
+
+/** The columns `s` steps through, in order. */
+export const USAGE_PRESETS: readonly string[] = ["mem", "cpu", "memavg", "memmax", "cpuavg", "ws"];
+
+/** The sort the view starts in: most memory now first, as `top` does. */
+export const USAGE_DEFAULT: SortState = { column: "mem", desc: true };
+
+/** The rows ordered by `sort`; equal rows keep the order they come in (most memory now, then name). */
+export const listUsage = (rows: readonly UsageRow[], sort: SortState | undefined = USAGE_DEFAULT): UsageRow[] => sortRows(rows, USAGE_COLUMNS, sort);
+
+const mem = (kb: number) => formatKb(kb).padStart(6);
+const cpuCell = (p: number) => formatCpu(p).padStart(5);
+
+/** One table row: the workspace, then memory now / avg / p95 / max, CPU now / avg / max, and processes now. */
+export function usageLine(r: UsageRow): string {
+  return `${r.ws.slice(0, 26).padEnd(26)} ${mem(r.lastMemKb)} ${mem(r.memKb.avg)} ${mem(r.memKb.p95)} ${mem(r.memKb.max)}  ${cpuCell(r.lastCpu)} ${cpuCell(r.cpu.avg)} ${cpuCell(r.cpu.max)}  ${String(r.lastProcs).padStart(5)}`;
+}
+
+/** The usage view as screen rows; the selected row's coverage and p95 show below. */
+export function renderUsage(list: readonly UsageRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, windowMs: number | undefined, sort: SortState | undefined, message = "", now = Date.now()): string[] {
+  const inner = width - 4;
+  const body = Math.max(1, height - CHROME);
+  const mark = (label: string, padded: string, id: string, right = false) => markCell(padded, label, sort, id, right);
+  const header = `${mark("workspace", "workspace".padEnd(26), "ws")} ${mark("mem", "mem".padStart(6), "mem", true)} ${mark("avg", "avg".padStart(6), "memavg", true)} ${mark("p95", "p95".padStart(6), "memp95", true)} ${mark("max", "max".padStart(6), "memmax", true)}  ${mark("cpu", "cpu".padStart(5), "cpu", true)} ${mark("avg", "avg".padStart(5), "cpuavg", true)} ${mark("max", "max".padStart(5), "cpumax", true)}  ${mark("procs", "procs".padStart(5), "procs", true)}`;
+  const rows: string[] = [boxTop(`Usage · ${windowLabel} · ${sortTitle(sort, USAGE_COLUMNS) || "default order"}`, width), boxRow(dim(fit(header, inner)))];
+  const visible = list.slice(offset, offset + body);
+
+  for (const [i, r] of visible.entries()) {
+    const text = fit(usageLine(r), inner);
+    rows.push(boxRow(offset + i === selected ? inverse(text) : text));
+  }
+
+  for (let i = visible.length; i < body; i++) rows.push(boxRow(list.length === 0 && i === 0 ? dim(fit("no samples yet: the server records one per minute (perf.usage-interval-seconds)", inner)) : fit("", inner)));
+  const r = list[selected];
+
+  rows.push(boxRow(fit(r ? `memory  p95 ${formatKb(r.memKb.p95)}, max ${formatKb(r.memKb.max)}; CPU p95 ${formatCpu(r.cpu.p95)}, max ${formatCpu(r.cpu.max)}; up to ${r.procsMax} processes` : "", inner)));
+  rows.push(boxRow(fit(r ? `seen    ${r.samples} samples covering ${duration(r.coveredMs)} ${windowMs === undefined ? "" : `(${pct(r.coveredMs, windowMs)} of the window) `}, last ${ago(now - r.lastAt)} ago` : "", inner)));
+  rows.push(boxRow(fit("", inner)));
+  rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfUsage, { [Action.Sort]: "order", [Action.Refresh]: "reload" })}   w window`, inner))));
+  rows.push(boxBottom(width, `${list.length} workspace${list.length === 1 ? "" : "s"}`));
+
+  return rows;
+}
+
+const BLOCKS = "▁▂▃▄▅▆▇█";
+
+/** A cell per value, scaled 0..`max`; a space where there was no sample. Shows the newest `cells` values. */
+export function sparkline(values: readonly (number | null)[], max: number, cells: number): string {
+  return values
+    .slice(-cells)
+    .map((v) => (v === null ? " " : BLOCKS[Math.min(BLOCKS.length - 1, Math.max(0, Math.round((v / (max || 1)) * (BLOCKS.length - 1))))]!))
+    .join("");
+}
+
+const statText = (s: Stat | undefined, f: (n: number) => string) => (s ? `avg ${f(s.avg).padStart(5)}  p95 ${f(s.p95).padStart(5)}  max ${f(s.max).padStart(5)}` : "no data".padEnd(28));
+const percent = (n: number) => `${Math.round(n)}%`;
+const load = (n: number) => n.toFixed(1);
+const scaleOf = (values: readonly (number | null)[]) => Math.max(1, ...values.map((v) => v ?? 0));
+
+/** What the machine views say with no sample. */
+export const NO_MACHINE_SAMPLES = "no machine samples yet: the server records one per minute (perf.usage-interval-seconds)";
+
+/** The machine summary as plain lines: one per measure with its numbers and a sparkline `cells` wide, then the time under pressure and coverage. */
+export function machineLines(view: MachineView, cells: number, now = Date.now()): string[] {
+  const s = view.stats;
+  const line = (name: string, text: string, series: readonly (number | null)[], max: number) => `${name.padEnd(7)} ${text}  ${sparkline(series, max, cells)}`;
+
+  return [
+    line("cpu", statText(s.cpu, percent), view.cpu, 100),
+    line("memory", statText(s.memUsedPercent, percent), view.mem, 100),
+    line("load", statText(s.load1, load), view.load, scaleOf(view.load)),
+    line("stall", `mem PSI max ${percent(Math.max(0, ...view.stall.map((v) => v ?? 0)))}`.padEnd(30), view.stall, scaleOf(view.stall)),
+    "",
+    `pressure ${duration(s.pressureMs)} under pressure (${pct(s.pressureMs, s.coveredMs)} of covered time)`,
+    `swap     avg ${percent(s.swapUsedPercent.avg)}, max ${percent(s.swapUsedPercent.max)} used`,
+    `memory   lowest available ${formatKb(s.memAvailMinKb)} of ${formatKb(s.last.memTotalKb)}`,
+    `covered  ${duration(s.coveredMs)} (${s.samples} samples), last ${ago(now - s.last.at)} ago`,
+  ];
+}
+
+/** The machine view as screen rows. */
+export function renderMachine(view: MachineView | undefined, height: number, width: number, windowLabel: string, message = "", now = Date.now()): string[] {
+  const inner = width - 4;
+  const body = Math.max(1, height - 4);
+  const lines = view ? machineLines(view, Math.max(10, Math.min(60, inner - 46)), now) : [dim(NO_MACHINE_SAMPLES)];
+  const rows = [boxTop(`Machine · ${windowLabel}`, width)];
+
+  for (let i = 0; i < body; i++) rows.push(boxRow(fit(lines[i] ?? "", inner)));
+  rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfMachine, { [Action.Refresh]: "reload" })}   w window`, inner))));
+  rows.push(boxBottom(width, "whole machine"));
+
+  return rows;
+}
