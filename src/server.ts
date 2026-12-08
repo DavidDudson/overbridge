@@ -38,7 +38,10 @@ import { fetchLogs, type LogsReply, type LogsRequest, parseLogsRequest } from ".
 import { serverLogsDeps } from "./ci-logs-run";
 import { type ContextReply, PrContextStore } from "./pr-context-store";
 import { contextDeps } from "./pr-context-run";
-import { log } from "./util";
+import { reportError } from "./engine-error";
+import type { Thrown } from "./log";
+import { startLogging } from "./log-run";
+import { log as consoleLog } from "./util";
 import { overbridgeBuildTime, overbridgeVersion, parseBuildTime, shouldReplace } from "./version";
 
 /**
@@ -162,13 +165,26 @@ const servedBody = (served: Served, error: string | undefined, ws?: string): Ser
 
 const json = <Body extends object>(status: number, body: Body) => Response.json(body, { status });
 
+/** A 502 for a route whose work threw: reported as an engine error, then the client gets the text. */
+const failed = (route: string, e: Thrown) => {
+  reportError("server.http", e, { what: route });
+
+  return json(502, { error: errorText(e) });
+};
+
 /** The routes, apart from the socket, so tests call them directly. */
 export function createHandler(deps: HandlerDeps) {
   const now = deps.now ?? Date.now;
   const report = deps.log ?? (() => undefined);
-  const cache = new Cache<TopCache>({ maxInFlight: MAX_REFRESHES, now, onError: (key, e) => report(`${key}: ${e.message}`) });
-  const perf = new Cache<number>({ maxInFlight: 1, now, onError: (key, e) => report(`${key}: ${e.message}`) });
-  const lists = new Cache<number>({ maxInFlight: 2, now, onError: (key, e) => report(`${key}: ${e.message}`) });
+
+  const onCacheError = (key: string, e: Error) => {
+    report(`${key}: ${e.message}`);
+    reportError("server.cache", e, { what: key.replace(/[^:]*$/, "").slice(0, -1) || key.split(":")[0] });
+  };
+
+  const cache = new Cache<TopCache>({ maxInFlight: MAX_REFRESHES, now, onError: onCacheError });
+  const perf = new Cache<number>({ maxInFlight: 1, now, onError: onCacheError });
+  const lists = new Cache<number>({ maxInFlight: 2, now, onError: onCacheError });
   const events = createEvents();
   /** Ends each open event stream; a stream the client drops removes itself. */
   const streams = new Set<() => void>();
@@ -321,7 +337,7 @@ export function createHandler(deps: HandlerDeps) {
 
         return json(200, servedBody(served, error));
       } catch (e) {
-        return json(502, { error: errorText(e) });
+        return failed(url.pathname, e);
       }
     }
 
@@ -337,7 +353,7 @@ export function createHandler(deps: HandlerDeps) {
 
         return json(200, { served: at });
       } catch (e) {
-        return json(502, { error: errorText(e) });
+        return failed(url.pathname, e);
       }
     }
 
@@ -357,7 +373,7 @@ export function createHandler(deps: HandlerDeps) {
 
         return json(200, error ? { ...body, error } : body);
       } catch (e) {
-        return json(502, { error: errorText(e) });
+        return failed(url.pathname, e);
       }
     }
 
@@ -370,7 +386,7 @@ export function createHandler(deps: HandlerDeps) {
       try {
         return json(200, await deps.prContext(repo, pr, url.searchParams.get("fresh") === "1"));
       } catch (e) {
-        return json(502, { error: errorText(e) });
+        return failed(url.pathname, e);
       }
     }
 
@@ -391,7 +407,7 @@ export function createHandler(deps: HandlerDeps) {
       try {
         return json(200, await deps.ghRead(request));
       } catch (e) {
-        return json(502, { error: errorText(e) });
+        return failed(url.pathname, e);
       }
     }
 
@@ -403,7 +419,7 @@ export function createHandler(deps: HandlerDeps) {
       try {
         return json(200, await deps.ciLogs(parsed.request));
       } catch (e) {
-        return json(502, { error: errorText(e) });
+        return failed(url.pathname, e);
       }
     }
 
@@ -444,7 +460,7 @@ export function createHandler(deps: HandlerDeps) {
 
         return json(200, servedBody(served, error));
       } catch (e) {
-        return json(502, { error: errorText(e) });
+        return failed(url.pathname, e);
       }
     }
 
@@ -474,7 +490,7 @@ export function createHandler(deps: HandlerDeps) {
 
         return json(200, servedBody(served, error, ws));
       } catch (e) {
-        return json(502, { error: errorText(e) });
+        return failed(url.pathname, e);
       }
     }
 
@@ -522,9 +538,16 @@ function workerJob<T, Message extends object>(file: string, message: Message, o:
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL(file, import.meta.url).href);
 
+    const startedAt = Date.now();
+
+    const fail = (error: Error, timeout = false) => {
+      reportError("server.worker", error, { what: o.label, op: { cmd: o.label, ms: Date.now() - startedAt, timeout } });
+      reject(error);
+    };
+
     const timer = setTimeout(() => {
       worker.terminate();
-      reject(new Error(`${o.label} timed out`));
+      fail(new Error(`${o.label} timed out`), true);
     }, o.timeoutMs);
 
     const finish = () => {
@@ -537,12 +560,12 @@ function workerJob<T, Message extends object>(file: string, message: Message, o:
       const picked = e.data.ok ? o.pick(e.data) : undefined;
 
       if (picked !== undefined) resolve(picked);
-      else reject(new Error(e.data.error ?? o.fallback));
+      else fail(new Error(e.data.error ?? o.fallback));
     };
 
     worker.onerror = (e) => {
       finish();
-      reject(new Error(e.message));
+      fail(new Error(e.message));
     };
 
     worker.postMessage(message);
@@ -675,6 +698,13 @@ export const workerCall = <T, Message extends object>(file: string, message: Mes
 /** `overbridge serve`: runs until idle, killed, its code is removed, or a client of a newer version calls. */
 export async function serve(): Promise<void> {
   mkdirSync(metaDir(), { recursive: true });
+  const logger = startLogging("server");
+
+  const log = (line: string) => {
+    consoleLog(line);
+    logger.info(line);
+  };
+
   const pid = pidFile();
 
   if (!takePidFile(pid, pidAlive)) {
@@ -743,6 +773,7 @@ export async function serve(): Promise<void> {
     onError: (key, e) => {
       gate.observe(e.message, RateBudget.GraphQl);
       log(`${key}: ${e.message}`);
+      reportError("server.pr-batch", e, { what: key });
     },
     // the batch already reads every claimed PR's checks: note when one first went green, with no call of its own
     onViews: (repo, prs) => {
@@ -959,9 +990,13 @@ export async function serve(): Promise<void> {
       .then((code) => {
         if (code !== undefined && code !== 0) {
           log(`priority pass exited ${code}; run \`overbridge priority apply\` to see why`);
+          reportError("server.priority", new Error(`priority pass exited ${code}`), { op: { cmd: "overbridge", argv: "overbridge priority apply", exit: code } });
         }
       })
-      .catch((e: Error) => log(`priority pass failed to start: ${e.message}`));
+      .catch((e: Error) => {
+        log(`priority pass failed to start: ${e.message}`);
+        reportError("server.priority", e, { what: "pass failed to start", op: { cmd: "overbridge", argv: "overbridge priority apply" } });
+      });
   }, PRIORITY_PASS_MS);
 
   // a workspace that holds most of the machine for a minute loses its build and test processes; one pass at a time, like the priority pass
@@ -972,9 +1007,13 @@ export async function serve(): Promise<void> {
       .then((code) => {
         if (code !== undefined && code !== 0) {
           log(`reclaim pass exited ${code}; run \`overbridge reclaim apply --dry-run\` to see why`);
+          reportError("server.reclaim", new Error(`reclaim pass exited ${code}`), { op: { cmd: "overbridge", argv: "overbridge reclaim apply", exit: code } });
         }
       })
-      .catch((e: Error) => log(`reclaim pass failed to start: ${e.message}`));
+      .catch((e: Error) => {
+        log(`reclaim pass failed to start: ${e.message}`);
+        reportError("server.reclaim", e, { what: "pass failed to start", op: { cmd: "overbridge", argv: "overbridge reclaim apply" } });
+      });
   }, RECLAIM_PASS_MS);
 
   // stray sessions and the daemons of removed workspaces keep running unseen; one pass at a time, like the priority pass
@@ -985,9 +1024,13 @@ export async function serve(): Promise<void> {
       .then((code) => {
         if (code !== undefined && code !== 0) {
           log(`reap pass exited ${code}; run \`overbridge reap --dry-run\` to see why`);
+          reportError("server.reap", new Error(`reap pass exited ${code}`), { op: { cmd: "overbridge", argv: "overbridge reap", exit: code } });
         }
       })
-      .catch((e: Error) => log(`reap pass failed to start: ${e.message}`));
+      .catch((e: Error) => {
+        log(`reap pass failed to start: ${e.message}`);
+        reportError("server.reap", e, { what: "pass failed to start", op: { cmd: "overbridge", argv: "overbridge reap" } });
+      });
   }, REAP_PASS_MS);
 
   // the pane titles and the @perf process view read usage.json; a pass still running is skipped over
@@ -995,7 +1038,10 @@ export async function serve(): Promise<void> {
   setInterval(() => {
     if (exiting) return;
     void usagePass()
-      .catch((e: Error) => log(`usage pass failed to start: ${e.message}`));
+      .catch((e: Error) => {
+        log(`usage pass failed to start: ${e.message}`);
+        reportError("server.usage", e, { what: "pass failed to start", op: { cmd: "overbridge", argv: "overbridge usage" } });
+      });
   }, USAGE_PASS_MS);
 
   if (liveExport) {

@@ -288,4 +288,4 @@ export function githubProvider(config: ProjectManagement, cwd: string, runner: R
   return provider;
 }
 
-export const githubFactory: ProviderFactory = (config, cwd) => githubProvider(config, cwd);
+export const githubFactory: ProviderFactory = (config, cwd, runner) => githubProvider(config, cwd, runner);

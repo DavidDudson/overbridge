@@ -6,6 +6,7 @@ import { type State, readState } from "./state";
 import { defaultLinkSources, readLinks, readSnapshot } from "./stats-links";
 import { worktreePath } from "./paths";
 import { USAGE_PASS_MS } from "./usage-file";
+import { ENGINE_KEY, engineErrorStore } from "./engine-error";
 import { gapMsFor, readSeries, usageStore } from "./usage-stats";
 import { existsSync } from "node:fs";
 
@@ -57,6 +58,7 @@ export function defaultViewDeps(): ViewDeps {
 
   return {
     prices: root.prices,
+    errors: () => engineErrorStore().read(ENGINE_KEY),
     usage: { series: () => readSeries(usageStore()), gapMs: gapMsFor(Math.max(root.usageIntervalSeconds, USAGE_PASS_MS / 1000)) },
     maxParallel: state ? maxParallelOf(state) : undefined,
     links: (ws) => {

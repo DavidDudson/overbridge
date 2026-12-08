@@ -165,6 +165,7 @@ const OVERBRIDGE_ALLOWED = new Map<string, readonly string[]>(
     sync: [],
     diff: [],
     history: [],
+    logs: ["ls", "tail", "path"],
     help: [],
     "--help": [],
     "-h": [],

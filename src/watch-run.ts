@@ -1,5 +1,6 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { isAdmin } from "./admin";
+import { reportError } from "./engine-error";
 import { join } from "node:path";
 import { metaDir } from "./paths";
 import { Conversation, ensureAgentPane } from "./agent-keep";
@@ -428,6 +429,7 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
       settle((current) => markFired(current, triggers, nowIso));
     } catch (e) {
       const failure = errorMessage(e);
+      reportError("watch", e, { what: "deliver task", ws: entry.ws });
       settle((current) => markFailed(current, failure, nowIso));
       outcome = `failed: ${failure}; retrying after ${WATCH_RETRY_MS / 60_000}m`;
     }
@@ -723,6 +725,7 @@ async function runReviewTick(): Promise<void> {
     log(`review: opened ${r.opened.length}, refreshed ${r.refreshed.length}, removed ${r.removed.length}, failed ${r.failed.length}`);
   } catch (e) {
     log(`review: tick failed: ${errorMessage(e)}`);
+    reportError("watch", e, { what: "review tick" });
   }
 }
 
@@ -756,6 +759,7 @@ function writeStatus(deps: WatchDeps, report: WatchReport) {
     }
   } catch (e) {
     deps.log(`watch: could not write status: ${errorMessage(e)}`);
+    reportError("watch", e, { what: "write status" });
   }
 }
 
@@ -768,6 +772,7 @@ async function refreshAndTick(deps: WatchDeps): Promise<WatchReport> {
     }
   } catch (e) {
     log(`watch: @prs refresh failed: ${errorMessage(e)}`);
+    reportError("watch", e, { what: "@prs refresh" });
   }
 
   const report = watchTick(deps);

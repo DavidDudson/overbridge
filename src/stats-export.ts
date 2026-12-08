@@ -8,6 +8,7 @@ import { cycleRow, type PrRow, prRows } from "./pr-stats";
 import { GROUP_OF, Stage, STAGES } from "./progress";
 import { spanStats } from "./stage-stats";
 import { denialRows } from "./denial";
+import { errorRows } from "./engine-error-stats";
 import { usageExportLines } from "./usage-export";
 import type { Series } from "./usage-stats";
 import { latestPanels, reviewerMetrics } from "./review-metrics";
@@ -416,6 +417,8 @@ export interface ExportInput {
   fullCommands?: boolean | undefined;
   /** The usage series and the longest gap a sample covers; none leaves the `usage` and `machine` lines out. */
   usage?: { series: Series; gapMs: number } | undefined;
+  /** The engine's `engine-error` records; none leaves the `error` lines out. */
+  errors?: readonly HistoryRecord[] | undefined;
 }
 
 export interface ReviewLine {
@@ -568,6 +571,38 @@ export function denialExportLines(workspaces: readonly { ws: string; records: re
   }));
 }
 
+export interface ErrorLine {
+  error: {
+    component: string;
+    message: string;
+    fingerprint: string;
+    count: number;
+    first_seen: string;
+    last_seen: string;
+    workspaces: number;
+    workspace_names: string[];
+    build?: string;
+    frame?: string;
+    stack?: string;
+    fatal: boolean;
+  };
+}
+
+/** One export line per internal-error fingerprint in the window (`src/engine-error-stats.ts`), most frequent first. */
+export function errorExportLines(records: readonly HistoryRecord[], since = 0): ErrorLine[] {
+  return errorRows(records, since).map((r) => {
+    const line: ErrorLine["error"] = { component: r.component, message: r.message, fingerprint: r.fp, count: r.count, first_seen: new Date(r.firstAt).toISOString(), last_seen: new Date(r.lastAt).toISOString(), workspaces: r.workspaces.length, workspace_names: r.workspaces, fatal: r.fatal };
+
+    if (r.build) line.build = r.build;
+
+    if (r.frame) line.frame = r.frame;
+
+    if (r.stack) line.stack = r.stack;
+
+    return { error: line };
+  });
+}
+
 export interface ReviewerLine {
   reviewer: {
     name: string;
@@ -641,5 +676,5 @@ export function buildExport(input: ExportInput): object[] {
     ...stageExportLines(w.ws, w.all ?? w.records, now, input.since, input.prices),
   ]);
 
-  return [manifest, ...lines, ...denialExportLines(workspaces, input.since), ...reviewerExportLines(workspaces, input.since, input.prices), ...(input.usage ? usageExportLines(input.usage.series, now, input.since, input.usage.gapMs) : [])];
+  return [manifest, ...lines, ...denialExportLines(workspaces, input.since), ...errorExportLines(input.errors ?? [], input.since), ...reviewerExportLines(workspaces, input.since, input.prices), ...(input.usage ? usageExportLines(input.usage.series, now, input.since, input.usage.gapMs) : [])];
 }

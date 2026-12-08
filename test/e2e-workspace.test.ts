@@ -35,7 +35,11 @@ describe("workflow", () => {
     expect(existsSync(join(root, "ws1", "app", ".git"))).toBe(true);
     const settings = JSON.parse(readFileSync(join(root, "ws1", ".claude", "settings.json"), "utf8"));
     expect(settings.env.OVERBRIDGE_NAME).toBe("ws1");
-    expect(settings.hooks.PreToolUse[0].hooks[0].command).toContain("guard");
+    // one process decides and records the call; every hook has a timeout, so a stuck one never stalls a call for Claude's long default
+    expect(settings.hooks.PreToolUse[0].hooks).toHaveLength(1);
+    expect(settings.hooks.PreToolUse[0].hooks[0].command).toMatch(/ guard --record$/);
+    expect(settings.hooks.PreToolUse[0].hooks[0].timeout).toBe(30);
+    expect(settings.hooks.PostToolUse[0].hooks[0].timeout).toBe(15);
     expect(settings.plansDirectory).toBe(".overbridge-plans");
     // the copy a Claude started in a repo folder loads with --settings
     const copy = JSON.parse(readFileSync(join(root, ".overbridge", "workspaces", "ws1.settings.json"), "utf8"));

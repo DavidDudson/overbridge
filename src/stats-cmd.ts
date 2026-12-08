@@ -1,7 +1,7 @@
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
-import { type HistoryStore, historyStore } from "./history";
+import { type HistoryRecord, type HistoryStore, historyStore } from "./history";
 import { buildExport } from "./stats-export";
 import { lastTurnAt } from "./idle-workspaces";
 import { rootPerf } from "./perf-deps";
@@ -26,6 +26,8 @@ export interface StatsDeps {
   maxParallel?: number | undefined;
   /** The usage series source (`src/usage-stats.ts`); none leaves the `usage` and `machine` lines out. */
   usage?: { series: () => Series; gapMs: number } | undefined;
+  /** The engine's error records (`<meta>/engine-errors`); none leaves the `error` lines out. */
+  errors?: (() => HistoryRecord[]) | undefined;
   idleDays?: number;
   /** Whether `ws` still holds a claim: only a live workspace can be an icebox candidate. */
   claimed?: (ws: string) => boolean;
@@ -51,7 +53,7 @@ export function defaultStatsDeps(): StatsDeps {
       const root = rootPerf();
       const view = defaultViewDeps();
 
-      return { prices: root.prices, idleDays: root.idleDays, maxParallel: view.maxParallel, usage: view.usage };
+      return { prices: root.prices, idleDays: root.idleDays, maxParallel: view.maxParallel, usage: view.usage, errors: view.errors };
     })(),
     claimed: (ws) => {
       try {
@@ -111,7 +113,7 @@ export function statsExport(args: string[], deps: StatsDeps = defaultStatsDeps()
     return { ws, records: all.filter((r) => r.at >= (since ?? 0)), all, links, idle: days === undefined ? undefined : { days, candidate: days >= idleDays && (deps.claimed?.(ws) ?? false) } };
   });
 
-  const lines = buildExport({ workspaces, now, since, generator: deps.generator, fullCommands: values["full-commands"] === true, prices: deps.prices, maxParallel: deps.maxParallel, usage: deps.usage && { series: deps.usage.series(), gapMs: deps.usage.gapMs } });
+  const lines = buildExport({ workspaces, now, since, generator: deps.generator, fullCommands: values["full-commands"] === true, prices: deps.prices, maxParallel: deps.maxParallel, usage: deps.usage && { series: deps.usage.series(), gapMs: deps.usage.gapMs }, errors: deps.errors?.() });
   const path = values.out === "-" ? undefined : (values.out ?? outDefault);
   deps.emit(path, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
 

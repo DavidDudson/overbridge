@@ -13,6 +13,7 @@ import { type HistoryStore, historyStore, mergeSummaries, summarize } from "./hi
 import { reviewRecords } from "./review-run";
 import { statsReport } from "./review-metrics";
 import { denialRows } from "./denial";
+import { errorRows, errorTableLines } from "./engine-error-stats";
 import { cycleLines, denialTableLines, pressureLines, prLines, topSkillTokens } from "./history-report";
 import { formatTokens } from "./history-report";
 import { formatUsd } from "./prices";
@@ -143,6 +144,14 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     if (o.json) return JSON.stringify(rows, null, 2);
 
     return rows.length ? [`${"workspace".padEnd(26)} ${"mem".padStart(6)} ${"avg".padStart(6)} ${"p95".padStart(6)} ${"max".padStart(6)}  ${"cpu".padStart(5)} ${"avg".padStart(5)} ${"max".padStart(5)}  ${"procs".padStart(5)}`, ...rows.map(usageLine)].join("\n") : "no usage samples yet";
+  }
+
+  if (o.by === "errors") {
+    const rows = errorRows(deps.errors?.() ?? [], since);
+
+    if (o.json) return JSON.stringify(rows, null, 2);
+
+    return rows.length ? errorTableLines(rows, now).join("\n") : "no internal errors recorded";
   }
 
   if (o.by === "denials") {

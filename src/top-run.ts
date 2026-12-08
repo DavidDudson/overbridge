@@ -3,6 +3,7 @@ import { timeoutMs } from "./timeouts";
 import { readFileSync } from "node:fs";
 import { createPanePainter, guardPane } from "./pane-paint";
 import { onResize } from "./frame-budget";
+import { reportError } from "./engine-error";
 import { AppStatus, logPath, openBrowser, startApp, stopApp, waitReady } from "./apps";
 import { requireWs } from "./commands";
 import { selfCommand } from "./paths";
@@ -98,6 +99,7 @@ export async function topPanel(wsOpt?: string, panel?: PanelOptions): Promise<Pa
       try {
         Bun.spawn({ cmd: ["sh", "-c", command], cwd: dir, env: { ...process.env, ...env }, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
       } catch (e) {
+        reportError("panes", e, { what: "run button command" });
         note = errorMessage(e);
       }
     },

@@ -1,3 +1,4 @@
+import { reportError } from "./engine-error";
 import type { Verdict } from "./merge-sweep";
 
 /** What the server's sweep timer does, apart from the server, so tests fake every read. */
@@ -46,6 +47,7 @@ export function createSweeper(deps: SweeperDeps) {
       // an unreadable state file must not become an unhandled rejection that takes the server down
       stats.lastError = e instanceof Error ? e.message : String(e);
       deps.log(`sweep claim failed: ${stats.lastError}`);
+      reportError("sweep", e, { what: "claim" });
 
       return false;
     }
@@ -61,6 +63,7 @@ export function createSweeper(deps: SweeperDeps) {
             await deps.refresh(ws);
           } catch (e) {
             failed.set(ws, e instanceof Error ? e : new Error(String(e)));
+            reportError("sweep", e, { what: "refresh", ws });
           }
         }),
       );
@@ -69,6 +72,7 @@ export function createSweeper(deps: SweeperDeps) {
     } catch (e) {
       stats.lastError = e instanceof Error ? e.message : String(e);
       deps.log(`sweep failed: ${stats.lastError}`);
+      reportError("sweep", e, { what: "sweep" });
     } finally {
       stats.runs += 1;
       stats.lastAt = started;
