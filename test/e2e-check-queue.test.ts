@@ -123,6 +123,8 @@ describe("check queue", () => {
 
   test("with max-parallel 1, two runs take turns instead of overlapping", async () => {
     config("  max-parallel: 1\n");
+    // a long $TMPDIR (macOS) redacts every script path in this file to one estimate key, so earlier tests' runs would count
+    rmSync(estimatesFile(join(root, ".overbridge")), { force: true });
     const log = join(tmp, "turns.log");
     const step = (name: string) => script(`turns-${name}`, `echo start ${name} >> ${log}; sleep 1; echo end ${name} >> ${log}`);
     const first = spawnCheck(step("a"));
