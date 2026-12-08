@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { JsonObject } from "../src/json";
@@ -15,7 +15,8 @@ const savedRoot = process.env.OVERBRIDGE_ROOT;
 const stateOf = (ws: string) => JSON.parse(readFileSync(agentStatePath(meta, ws), "utf8"));
 
 beforeEach(() => {
-  tmp = mkdtempSync(join(tmpdir(), "overbridge-hook-"));
+  // the hook resolves real paths, and macOS's tmpdir() is a symlink (/var -> /private/var)
+  tmp = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-hook-")));
   meta = join(tmp, ".overbridge");
   process.env.OVERBRIDGE_ROOT = tmp;
 });

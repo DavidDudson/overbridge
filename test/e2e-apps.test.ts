@@ -42,15 +42,27 @@ function sh(cmd: string[], cwd: string) {
   if (p.exitCode !== 0) throw new Error(`${cmd.join(" ")}: ${p.stderr}`);
 }
 
-/** Two TCP ports that are free right now. */
+/**
+ * Two distinct TCP ports that are free right now. Port 0 would hand out ephemeral ports, which the OS reuses at once for any
+ * outgoing connection (the suite's own CLIs and servers make them), so the app could find its port taken by the time it starts.
+ * A random port below both Linux's (32768) and macOS's (49152) ephemeral range is not reused that way.
+ */
 function freePorts(): [number, number] {
-  const a = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const b = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
-  const found: [number, number] = [a.port, b.port];
-  a.stop(true);
-  b.stop(true);
+  const found: number[] = [];
 
-  return found;
+  while (found.length < 2) {
+    const port = 20_000 + Math.floor(Math.random() * 10_000);
+
+    try {
+      Bun.listen({ hostname: "127.0.0.1", port, socket: { data() {} } }).stop(true);
+
+      if (!found.includes(port)) found.push(port);
+    } catch {
+      // taken: draw another
+    }
+  }
+
+  return [found[0]!, found[1]!];
 }
 
 const pidOf = (ws: string, id: string): number => JSON.parse(readFileSync(join(root, ws, ".overbridge", "apps", "app", `${id}.json`), "utf8")).pid;

@@ -112,7 +112,7 @@ describe("check passes", () => {
 
 describe("failure cache", () => {
   const meta = () => mkdtempSync(join(tmpdir(), "failures-"));
-  const stamped = Date.now();
+  const stamped = Math.trunc(Date.now());
   const failure = (tree: string, exit = 1) => ({ tree, atMs: stamped, exit, tail: "boom" });
 
   test("a failure replays only on the stamp it failed on, per command and directory", () => {
