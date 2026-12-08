@@ -1,6 +1,6 @@
 import type { AgentState } from "./agent-state";
 import { type DigestWants } from "./watch-digest";
-import { DraftHold, failsOnlyWithMain } from "./nudge";
+import { DraftHold, failsOnlyWithMain } from "./ci-hold";
 import type { PrRow } from "./pr-rows";
 import { WATCH_MARKER } from "./watch-turn";
 import type { State, WatchEntry, WatchFired, WorkspaceState } from "./state";
@@ -82,13 +82,12 @@ export interface Trigger {
 }
 
 /** The row fields a trigger reads. */
-export type WatchRow = Pick<PrRow, "url" | "mergeable" | "ci" | "head" | "updatedAt" | "activity" | "botThreads" | "failing">;
+export type WatchRow = Pick<PrRow, "url" | "mergeable" | "ci" | "head" | "updatedAt" | "activity" | "botThreads" | "failing" | "checksCut">;
 
-/** What holds a PR's head-keyed triggers back on one tick. */
+/** What holds a PR's conflict and CI triggers back on one tick (`draftHoldOf`, `failsOnlyWithMain`). */
 export interface TriggerGate {
-  /** A held draft (`draftHoldOf`) fires no conflict or CI trigger: fixing them would only start CI on work nobody is moving. */
   draft: DraftHold;
-  /** Checks red on the default branch: a CI failure made only of these fires nothing, since no push to the PR fixes it. */
+  /** Checks red on the default branch. */
   mainFailing: readonly string[];
 }
 
@@ -109,7 +108,7 @@ export function newBotActivity(row: Pick<PrRow, "activity">, bots: readonly RegE
  */
 export function triggersFor(entry: Pick<WatchEntry, "noticedAt" | "fired">, row: WatchRow, bots: readonly RegExp[], gate: TriggerGate = OPEN_GATE): Trigger[] {
   const head = row.head ?? "";
-  const open = gate.draft === DraftHold.Open;
+  const unheld = gate.draft === DraftHold.Open;
   const activity = newBotActivity(row, bots, entry.noticedAt);
   const threads = row.botThreads ?? 0;
   const newThreads = threads > 0 && entry.fired?.threads !== String(threads);
@@ -118,8 +117,8 @@ export function triggersFor(entry: Pick<WatchEntry, "noticedAt" | "fired">, row:
 
   if (threads > 0) feedbackTrigger.threads = threads;
   const feedback: Trigger[] = activity || newThreads ? [feedbackTrigger] : [];
-  const conflict: Trigger[] = open && row.mergeable === "CONFLICTING" && entry.fired?.conflict !== head ? [{ kind: TriggerKind.Conflict, key: head, why: "merge conflict" }] : [];
-  const ci: Trigger[] = open && row.ci === "failure" && !failsOnlyWithMain(row.failing, gate.mainFailing) && entry.fired?.ci !== head ? [{ kind: TriggerKind.Ci, key: head, why: "CI failed" }] : [];
+  const conflict: Trigger[] = unheld && row.mergeable === "CONFLICTING" && entry.fired?.conflict !== head ? [{ kind: TriggerKind.Conflict, key: head, why: "merge conflict" }] : [];
+  const ci: Trigger[] = unheld && row.ci === "failure" && !failsOnlyWithMain(row, gate.mainFailing) && entry.fired?.ci !== head ? [{ kind: TriggerKind.Ci, key: head, why: "CI failed" }] : [];
 
   return [...feedback, ...conflict, ...ci];
 }

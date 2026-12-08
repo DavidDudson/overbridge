@@ -150,10 +150,12 @@ iceboxed workspace; with `watch.nudge-thaw: true` it thaws the iceboxed one and 
 `watch.nudge: false` turns nudges off.
 
 **Saving CI.** Every fix the watch asks for ends in a push, and every push runs CI, so the watch leaves two cases alone.
-A draft whose head commit is older than `watch.draft-hold-hours` (24; 0 turns it off) gets no conflict or CI trigger and
-no conflict, CI or behind nudge. Bot feedback still fires. A push or marking the PR ready ends the hold, and a wake from
-@prs (`W`) or a request you type ignores it. A CI failure whose failing checks are all red on the default branch fires no
-trigger either, since no push to the PR fixes it; the nudge still sends one workspace per repo to fix the default branch.
+A draft last pushed more than `watch.draft-hold-hours` ago (24; 0 turns it off) gets no conflict or CI trigger and no
+conflict, CI or behind nudge. The push time is the head commit's, or the first check run on it when that is later. Bot
+feedback still fires. A push or marking the PR ready ends the hold, and a wake from @prs (`W`) or a request you type
+ignores it. With `watch.skip-main-red` (on by default), a CI failure whose failing checks are all red on the default
+branch fires no trigger, since no push to the PR fixes it; the nudge still sends one workspace per repo to fix the
+default branch, and the trigger fires once the default branch is green if the PR still fails. Checks match by name.
 
 Main-wide breaks: when a PR has failing checks, one GraphQL call per repo (not per PR) reads the failing checks of the default
 branch's latest run. A PR whose only failures are red there is not nudged (nothing in it can fix them). Of the workspaces
@@ -979,7 +981,8 @@ watch:                # watching finished workspaces' PRs (see How a workspace f
   nudge-cooldown-minutes: 30   # the same need-set is not sent again before this
   nudge-max: 3                 # sends of one need-set before the PR is flagged in @prs instead
   nudge-thaw: false            # thaw an iceboxed workspace whose PR has needs
-  draft-hold-hours: 24         # leave a draft's conflicts, red CI and behind-base alone once its head commit is this old (0: never)
+  draft-hold-hours: 24         # leave a draft's conflicts, red CI and behind-base alone once it was last pushed this long ago (0: never)
+  skip-main-red: true          # no CI trigger when every failing check is also red on the default branch
 request:              # what an agent may ask you to run (see Requests)
   enabled: true                # false refuses every `overbridge request` command
   allow:                       # exact argv lists that run with no click, on a turn with no outside text

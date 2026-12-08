@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentState } from "../src/agent-state";
 import { defaultWatchConfig, type WatchConfig } from "../src/project-config";
-import { DraftHold } from "../src/nudge";
+import { DraftHold } from "../src/ci-hold";
 import type { PrRow } from "../src/pr-rows";
 import type { ReviewEnv, State, WatchEntry, WorkspaceState } from "../src/state";
 import {
@@ -116,6 +116,7 @@ describe("triggers", () => {
     expect(triggersFor(entry, rowFor(entry, { ci: "failure", failing: ["e2e"] }), BOTS, gate)).toEqual([]);
     expect(triggersFor(entry, rowFor(entry, { ci: "failure", failing: ["e2e", "lint"] }), BOTS, gate).map((t) => t.kind)).toEqual([TriggerKind.Ci]);
     expect(triggersFor(entry, rowFor(entry, { ci: "failure" }), BOTS, gate).map((t) => t.kind)).toEqual([TriggerKind.Ci]);
+    expect(triggersFor(entry, rowFor(entry, { ci: "failure", failing: ["e2e"], checksCut: true }), BOTS, gate).map((t) => t.kind)).toEqual([TriggerKind.Ci]);
   });
 
   test("feedback moves the notice on and keeps the heads already fired", () => {
@@ -396,9 +397,9 @@ describe("watchTick", () => {
   test("a draft untouched past draft-hold-hours is left alone until its hold lifts", () => {
     const state: State = { version: 1, workspaces: {}, watching: { [key]: entry } };
     const dayOld = new Date(T0_MS - 24 * 60 * 60_000).toISOString();
-    const stale = rowFor(entry, { draft: true, ci: "failure", mergeable: "CONFLICTING", headAt: dayOld });
+    const stale = rowFor(entry, { draft: true, ci: "failure", mergeable: "CONFLICTING", headPushedAt: dayOld });
     expect(watchTick(world({ state, rows: [stale] }).deps).fired).toEqual([]);
-    expect(watchTick(world({ state, rows: [{ ...stale, headAt: T0 }] }).deps).fired).toHaveLength(1);
+    expect(watchTick(world({ state, rows: [{ ...stale, headPushedAt: T0 }] }).deps).fired).toHaveLength(1);
     expect(watchTick(world({ state, rows: [{ ...stale, draft: false }] }).deps).fired).toHaveLength(1);
     expect(watchTick(world({ state, rows: [stale], config: { draftHoldHours: 0 } }).deps).fired).toHaveLength(1);
   });
@@ -408,6 +409,7 @@ describe("watchTick", () => {
     const rows = [rowFor(entry, { ci: "failure", failing: ["e2e"] })];
     expect(watchTick(world({ state, rows, mainFailing: ["e2e"] }).deps).fired).toEqual([]);
     expect(watchTick(world({ state, rows, mainFailing: ["lint"] }).deps).fired).toHaveLength(1);
+    expect(watchTick(world({ state, rows, mainFailing: ["e2e"], config: { skipMainRed: false } }).deps).fired).toHaveLength(1);
   });
 
   test("a running or asking agent finishes first; the trigger fires on a later tick", () => {

@@ -1,5 +1,5 @@
 import { isJsonObject, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
-import { mapPr, PR_FRAGMENT } from "./pr-batch";
+import { checksCut, mapPr, PR_FRAGMENT } from "./pr-batch";
 import { MAX_PAGE_SIZE } from "./prlist-probe";
 import { ciFromRollup } from "./pr-look";
 import { failingChecks } from "./nudge";
@@ -127,7 +127,14 @@ function rowOf(node: JsonObject): PrRow[] {
 
   if (view.headRefOid) row.head = view.headRefOid;
 
-  if (view.headCommittedAt) row.headAt = view.headCommittedAt;
+  if (view.headPushedAt) {
+    row.headPushedAt = view.headPushedAt;
+  }
+
+  if (checksCut(node)) {
+    row.checksCut = true;
+  }
+
   const activity = activityOf(view);
 
   if (Object.keys(activity).length) row.activity = activity;

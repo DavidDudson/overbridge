@@ -71,6 +71,16 @@ describe("my PRs read", () => {
     expect(searchQuery([])).not.toContain("user:");
     expect(graphqlCommand([]).join(" ")).toContain("q=is:pr is:open author:@me");
   });
+  test("a row carries the head's push time, and marks a check list cut at the page", () => {
+    const pushedAt = "2026-11-10T00:00:00Z";
+    const commit = (hasNextPage: boolean) => ({ committedDate: pushedAt, statusCheckRollup: { state: "FAILURE", contexts: { pageInfo: { hasNextPage }, nodes: [{ __typename: "CheckRun", name: "ci", status: "COMPLETED", conclusion: "FAILURE" }] } } });
+    const [whole] = rowsFromDetails(reply({ ...node(), commits: { nodes: [{ commit: commit(false) }] } }));
+    const [cut] = rowsFromDetails(reply({ ...node(), commits: { nodes: [{ commit: commit(true) }] } }));
+    expect(whole).toMatchObject({ headPushedAt: pushedAt });
+    expect(whole!.checksCut).toBeUndefined();
+    expect(cut!.checksCut).toBe(true);
+    expect(rowsFromDetails(reply(node()))[0]!.headPushedAt).toBeUndefined();
+  });
   test("a row carries merge state, checks, decision and bots", () => {
     const [row] = rowsFromDetails(reply(node()));
     expect(row).toMatchObject({ repo: "o/r", number: 7, mergeable: "MERGEABLE", ci: "success", decision: "APPROVED", draft: false });

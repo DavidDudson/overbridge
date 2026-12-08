@@ -26,7 +26,8 @@ import { localStacks, stackBranches, stackOf } from "./stack";
 import { typeInto } from "./send";
 import { emptyNudgeReport, type NudgeDeps, type NudgeReport, nudgeTick } from "./nudge-run";
 import { readMainRed } from "./main-red";
-import { draftHoldOf, type MainBreak } from "./nudge";
+import { draftHoldOf, mainBreakOf } from "./ci-hold";
+import type { MainBreak } from "./nudge";
 import { thaw } from "./icebox";
 import { digestOf } from "./watch-digest";
 import { contextDir, readStored } from "./pr-context-run";
@@ -305,15 +306,12 @@ interface TickGates {
   mainRed: Map<string, MainBreak>;
 }
 
-/**
- * The default branch's red checks for every repo with a failing PR on `read` (one read for the tick, shared with the nudges),
- * and the gate each row gets: held when a stale draft, and blind to checks that are also red on its default branch.
- */
+/** The default branches' red checks for this tick's failing PRs (read once, shared with the nudges), and each row's trigger gate. */
 function tickGates(deps: WatchDeps, read: WatchRows | undefined, config: WatchConfig): TickGates {
   const slugs = [...new Set((read?.rows ?? []).filter((r) => r.ci === "failure" && r.failing?.length).map((r) => r.repo))];
   const mainRed = slugs.length ? (deps.mainRed?.(slugs) ?? new Map<string, MainBreak>()) : new Map<string, MainBreak>();
   const now = deps.now();
-  const mainFailingOf = (slug: string) => [...mainRed].find(([s]) => s.toLowerCase() === slug.toLowerCase())?.[1].failing ?? [];
+  const mainFailingOf = (slug: string) => (config.skipMainRed ? (mainBreakOf(mainRed, slug)?.failing ?? []) : []);
 
   return { mainRed, gateOf: (row) => ({ draft: draftHoldOf(row, now, config.draftHoldHours), mainFailing: mainFailingOf(row.repo) }) };
 }
@@ -478,7 +476,9 @@ export function watchTick(deps: WatchDeps): WatchReport {
   reap(deps, deps.state(), config, report, read, gateOf);
   const messaged = fire(deps, deps.state(), config, report, read, gateOf);
 
-  if (read) nudgeTick({ ...deps, nudge: deps.nudge, thaw: deps.thaw, mainRed: () => mainRed }, read, config, report, messaged);
+  if (read) {
+    nudgeTick({ ...deps, nudge: deps.nudge, thaw: deps.thaw }, read, config, report, messaged, mainRed);
+  }
 
   return report;
 }

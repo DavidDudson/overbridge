@@ -2,7 +2,8 @@ import { isIceboxed, isRemoving, type State, type WorkspaceState } from "./state
 import { isOrchestrationTab } from "./orchestration";
 import type { AgentState } from "./agent-state";
 import type { MainBreak, MainRole, NudgeLayer, NudgeRecord } from "./nudge";
-import { decideNudge, draftHoldOf, duplicatesOf, type Holder, needHash, needsOf, nudgeMessage, recordSent, routeMainFix, withoutMainOnly } from "./nudge";
+import { draftHoldOf, mainBreakOf } from "./ci-hold";
+import { decideNudge, duplicatesOf, type Holder, needHash, needsOf, nudgeMessage, recordSent, routeMainFix, withoutMainOnly } from "./nudge";
 import type { PrRow } from "./pr-rows";
 import type { WatchConfig } from "./project-config";
 import type { StackLayer } from "./stack";
@@ -123,7 +124,7 @@ interface Planned {
  * to top. A busy, iceboxed, departing or just-woken workspace, a paused or opted-out PR and a need-set sent lately are left alone.
  * `sent` are the workspaces a trigger already messaged this tick.
  */
-export function nudgeTick(deps: NudgeDeps, read: { rows: readonly PrRow[] }, config: WatchConfig, report: NudgeReport, sent: ReadonlySet<string>): void {
+export function nudgeTick(deps: NudgeDeps, read: { rows: readonly PrRow[] }, config: WatchConfig, report: NudgeReport, sent: ReadonlySet<string>, tickRed?: Map<string, MainBreak>): void {
   if (!config.nudge || !deps.nudge) return;
 
   const state = deps.state();
@@ -133,8 +134,8 @@ export function nudgeTick(deps: NudgeDeps, read: { rows: readonly PrRow[] }, con
 
   const layersOf = (u: Unit) => u.prs.flatMap((pr) => (nudgeable(state, u.slug, pr) ? [{ pr, row: rowOf(read.rows, u.slug, pr) }] : [])).flatMap((l) => (l.row ? [{ pr: l.pr, row: l.row }] : []));
   const failingSlugs = [...new Set(units.filter((u) => layersOf(u).some((l) => l.row.ci === "failure" && l.row.failing?.length)).map((u) => u.slug))];
-  const red = failingSlugs.length ? (deps.mainRed?.(failingSlugs) ?? new Map<string, MainBreak>()) : new Map<string, MainBreak>();
-  const mainOf = (slug: string) => [...red].find(([s]) => sameSlug(s, slug))?.[1];
+  const red = tickRed ?? (failingSlugs.length ? (deps.mainRed?.(failingSlugs) ?? new Map<string, MainBreak>()) : new Map<string, MainBreak>());
+  const mainOf = (slug: string) => mainBreakOf(red, slug);
 
   const planned: Planned[] = units.map((unit) => {
     const main = mainOf(unit.slug);
