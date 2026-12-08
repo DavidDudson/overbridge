@@ -14,6 +14,17 @@ prompt and no status line entry.
   tool row, or a read whose range or content differs, ends the run. Like the update fold, the first row shows the count when it next renders.
 - The mod adds a prompt instruction asking Claude for one line of why before each call or batch; the indented row under it is the what. It is a
   request, not enforcement: a call made with no text before it still shows its row.
+- The same instruction covers polling (Code Mode's `Poll`, `sleep`, re-reading an output file, any wait loop): each poll gets its line of
+  why, naming what Claude waits for, and polling that may last more than 1 minute in total waits on the user's permission, asked with
+  `AskUserQuestion`. Since `Poll` rows are hidden, that line is often the only trace of the wait.
+- The mod enforces that limit for `Poll` and sleeps only (re-reads of a file are left to the instruction). It counts the main loop's
+  polling since the last prompt: a `Poll`'s whole wait, a loop that sleeps (`while …; do sleep 5; done`, `for (…) await sleep(ms)`) for its
+  whole run, and for any other command only the sleeps it names (`sleep 2 && just test` counts 2 s). Calls that overlap count their shared
+  time once, and a `sleep` inside quotes (a commit message, an `rg` pattern) is data, not a wait. Once the total passes 60 seconds, or a
+  call names more sleep than is left, the next polling call is refused with a message telling Claude to ask. The check runs before a call,
+  so one `Poll` that starts inside the budget can still wait past it. An answered `AskUserQuestion` lifts the limit until the next prompt
+  when it followed a refusal or its question mentions waiting or polling. Subagents are not limited, since they cannot ask the user. Turn
+  it off with the `limitPolling` option in `/config`.
 - Tool rows are indented under the message they belong to. A run of calls that is not just reads and searches (shell commands, say)
   lists each call as its own row, with the command's description, instead of `Ran 6 shell commands`.
 - An edit or write row names the file by folder and file name (`deep/a.ts`) and has ✎ (open in the editor, `zed://`) and ↗ (open at HEAD on
