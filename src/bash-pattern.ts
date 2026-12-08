@@ -332,7 +332,9 @@ export function failureClass(error: string, interrupted = false): string {
   if (interrupted) return "interrupted";
 
   const code = /Exit code (\d+)/i.exec(error)?.[1];
-  const cls = FAIL_CLASSES.find(([re]) => re.test(error))?.[1] ?? "other";
+  // a failed `overbridge check` ends with `overbridge check failed [<kind>]` (kind: test, lint, typecheck, build, queue, timeout, killed, other; ` unchanged` after it for a replay), so it is not "other"
+  const check = /overbridge check failed \[([a-z ]+)\]/.exec(error)?.[1];
+  const cls = check === undefined ? (FAIL_CLASSES.find(([re]) => re.test(error))?.[1] ?? "other") : `check ${check}`;
 
   return `${code === undefined ? "error" : `exit ${code}`}: ${cls}`;
 }

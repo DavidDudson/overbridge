@@ -730,7 +730,7 @@ Where it applies:
 
 ### Check queue
 
-`overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>` runs a heavy command, such as lint, typecheck,
+`overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] [--fresh] -- <cmd>` runs a heavy command, such as lint, typecheck,
 test or build, in queue order across every workspace. Several run at once while the machine's CPU and load leave room. The skills send the repo's `commands.lint`,
 `typecheck`, `test`, and `build` through it. The repo defaults to the one the current directory is in, then to the
 workspace's only repo.
@@ -738,6 +738,18 @@ workspace's only repo.
 **Repeat runs.** A command that passed on exactly this content (HEAD plus every change, untracked files included) is not
 run again: `overbridge check` prints that and exits 0, with no queue wait. Any change to the tree, or `--force`, runs it. Passes live
 in `.overbridge/check-passes.json`, keyed by repo and exact command. A command that names a git ref (`--changed origin/main`, `--base=origin/main`, which the scope rules require) is stamped with the tree and the commit each named ref resolves to, so a git hook that reruns it after a passing check is skipped, and a fetch that moves the ref reruns it (`check-queue.reuse-ref-checks: false` turns this off). A ref that does not resolve, or a flag with no ref, gives no reuse. A command that reads something else outside the tree (the network) can pass on one run and fail on the next with the same tree, so pass `--force` for that one.
+
+**Repeat failures.** A command that failed on exactly this content fails again, so it is not rerun either: `overbridge check` prints
+`unchanged since last run`, how long ago it failed, the last 40 lines that run printed, and exits with the same code, with no queue wait.
+Any change to the tree (or, with `check-inputs`, to the files its globs match) reruns it, and so does `--fresh` (`--force` skips both
+caches), as does a failure older than 10 minutes (2 for a test command, which can flake on an unchanged tree): ignored files and the environment are not in the stamp, so an install or a service coming
+back is not seen. `--fresh` only applies to a plain `check -- <cmd>`. A pass clears the entry. Only a failure of the command itself is kept: not a queue give-up (75), a time limit (124), a stall or
+kill (137), nor a signal. The output is read, and passed through unchanged, only when it is not a terminal and not a file, so a run in a
+terminal replays no tail (the failure is still cached). Failures live in `.overbridge/check-failures.json` (0600, as the tail is the
+command's own output), keyed like passes, so a command that names a git ref replays only while the ref is unchanged (and `check-queue.reuse-ref-checks: false` turns that reuse off).
+Every failed check ends with `overbridge check failed [<kind>]`, which `history --by failures` shows as `check <kind>` instead of `other`:
+`test`, `lint`, `typecheck`, `build` or `other` from the command's words, `queue` (75), `timeout` (124) or `killed` (137, a signal); a replay adds
+` unchanged` to the kind.
 
 **Inputs.** A command that reads only a few paths (`bun install`, a content import) can list them under `check-inputs` in
 `overbridge.yml`, keyed by the command as given to `overbridge check`:
@@ -748,7 +760,7 @@ check-inputs:
 ```
 
 Its pass is then keyed on the content of the files those globs match (repo-relative; tracked and untracked, not ignored) instead of
-the whole tree, so an edit elsewhere does not rerun it. A change to a matched file, to the globs, `--force`, or a failed run reruns
+the whole tree, so an edit elsewhere does not rerun it. A change to a matched file, to the globs, `--force`, or a failed run on changed inputs reruns
 it; globs that match nothing turn the reuse off, with a note. A pass is kept per worktree. The globs must cover everything the command
 reads: a command whose result lives in ignored files (`node_modules`) is reused while its inputs are unchanged even if those were
 deleted, so `--force` it then. Prefer Nx caching where the repo uses Nx.

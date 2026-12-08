@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { KEPT_PASSES, inputsStamp, passedOn, passesFile, readPasses, recordPass, refStamp, refsIn, resolveRef, shouldRecord, withPass } from "../src/check-pass";
+import { FAILURE_MAX_AGE_MS, KEPT_PASSES, TAIL_CHARS, TAIL_LINES, TEST_FAILURE_MAX_AGE_MS, TailBuffer, cacheableExit, checkKind, failedOn, failureKind, failureMarker, failuresFile, inputsStamp, passedOn, passesFile, readFailures, readPasses, recordFailure, recordPass, refStamp, refsIn, resolveRef, shouldRecord, withFailure, withPass } from "../src/check-pass";
 
 describe("check inputs", () => {
   const files = (m: Record<string, string>) => ({ list: () => Object.keys(m), read: (p: string) => (p in m ? Buffer.from(m[p] ?? "") : undefined) });
@@ -107,6 +107,95 @@ describe("check passes", () => {
     expect(shouldRecord(0, "t1", "t2")).toBe(false);
     expect(shouldRecord(0, "t1", undefined)).toBe(false);
     expect(shouldRecord(0, undefined, undefined)).toBe(false);
+  });
+});
+
+describe("failure cache", () => {
+  const meta = () => mkdtempSync(join(tmpdir(), "failures-"));
+  const failure = (tree: string, exit = 1) => ({ tree, atMs: Date.now(), exit, tail: "boom" });
+
+  test("a failure replays only on the stamp it failed on, per command and directory", () => {
+    const m = meta();
+    recordFailure(m, "app", "vitest run a.ts", failure("t1", 2));
+    const store = readFailures(m);
+    expect(failedOn(store, "app", "vitest run a.ts", "t1")).toEqual(failure("t1", 2));
+    expect(failedOn(store, "app", "vitest run a.ts", "t2")).toBeUndefined();
+    expect(failedOn(store, "app", "vitest run b.ts", "t1")).toBeUndefined();
+    expect(failedOn(store, "app", "vitest run a.ts", "t1", "sub")).toBeUndefined();
+  });
+
+  test("a failure older than FAILURE_MAX_AGE_MS is not replayed", () => {
+    const store = withFailure({}, "app", "x", { ...failure("t1"), atMs: 1_000 });
+    expect(failedOn(store, "app", "x", "t1", "", 1_000 + FAILURE_MAX_AGE_MS - 1)).toBeDefined();
+    expect(failedOn(store, "app", "x", "t1", "", 1_000 + FAILURE_MAX_AGE_MS)).toBeUndefined();
+  });
+
+  test("a test command is replayed for a shorter time than other checks", () => {
+    const at = (c: string) => withFailure({}, "app", c, { ...failure("t1"), atMs: 1_000 });
+    expect(failedOn(at("vitest run a.ts"), "app", "vitest run a.ts", "t1", "", 1_000 + TEST_FAILURE_MAX_AGE_MS - 1)).toBeDefined();
+    expect(failedOn(at("vitest run a.ts"), "app", "vitest run a.ts", "t1", "", 1_000 + TEST_FAILURE_MAX_AGE_MS)).toBeUndefined();
+    expect(failedOn(at("tsc --noEmit"), "app", "tsc --noEmit", "t1", "", 1_000 + TEST_FAILURE_MAX_AGE_MS)).toBeDefined();
+  });
+
+  test("a pass (no failure) clears the entry, and a new failure replaces it", () => {
+    const m = meta();
+    recordFailure(m, "app", "x", failure("t1"));
+    recordFailure(m, "app", "x", failure("t2", 3));
+    expect(failedOn(readFailures(m), "app", "x", "t2")?.exit).toBe(3);
+    expect(failedOn(readFailures(m), "app", "x", "t1")).toBeUndefined();
+    recordFailure(m, "app", "x", undefined);
+    expect(readFailures(m)).toEqual({});
+  });
+
+  test("the file is private, and a missing or corrupt one reads as empty", () => {
+    const m = meta();
+    expect(readFailures(m)).toEqual({});
+    recordFailure(m, "app", "x", failure("t1"));
+    expect(statSync(failuresFile(m)).mode & 0o777).toBe(0o600);
+    writeFileSync(failuresFile(m), '{"k":{"tree":1},"j":[');
+    expect(readFailures(m)).toEqual({});
+    writeFileSync(failuresFile(m), '{"k":{"tree":1}}');
+    expect(readFailures(m)).toEqual({});
+  });
+
+  test("keeps at most KEPT_PASSES entries, dropping the oldest", () => {
+    let store = {};
+
+    for (let i = 0; i < KEPT_PASSES + 3; i++) store = withFailure(store, "app", `c${i}`, failure("t"));
+    expect(Object.keys(store)).toHaveLength(KEPT_PASSES);
+    expect(failedOn(store, "app", "c0", "t")).toBeUndefined();
+    expect(failedOn(store, "app", `c${KEPT_PASSES + 2}`, "t")).toBeDefined();
+  });
+
+  test.each<[number, boolean]>([[0, false], [1, true], [2, true], [75, false], [124, false], [137, false], [143, false]])("exit %d cacheable: %p", (code, ok) => expect(cacheableExit(code)).toBe(ok));
+
+  test("the tail keeps the last lines and bounds the bytes", () => {
+    const t = new TailBuffer();
+    t.push(Array.from({ length: 200 }, (_, i) => `line ${i}`).join("\n") + "\n");
+    const lines = t.tail().split("\n");
+    expect(lines).toHaveLength(TAIL_LINES);
+    expect(lines.at(-1)).toBe("line 199");
+    const long = new TailBuffer();
+    long.push("x".repeat(100_000));
+    expect(long.tail().length).toBeLessThanOrEqual(TAIL_CHARS);
+    expect(new TailBuffer().tail()).toBe("");
+  });
+
+  test("the kind of a failed check comes from its command", () => {
+    expect(checkKind("tsc --noEmit")).toBe("typecheck");
+    expect(checkKind("nx run web:typecheck")).toBe("typecheck");
+    expect(checkKind("oxlint src")).toBe("lint");
+    expect(checkKind("vitest run src/a.test.ts")).toBe("test");
+    expect(checkKind("bun test x")).toBe("test");
+    expect(checkKind("pnpm build")).toBe("build");
+    expect(checkKind("bun install")).toBe("other");
+    expect(failureKind(1, "vitest run a.ts")).toBe("test");
+    expect(failureKind(75, "vitest run a.ts")).toBe("queue");
+    expect(failureKind(124, "vitest run a.ts")).toBe("timeout");
+    expect(failureKind(137, "vitest run a.ts")).toBe("killed");
+    expect(failureKind(143, "tsc")).toBe("killed");
+    expect(failureMarker("lint", false)).toBe("overbridge check failed [lint]");
+    expect(failureMarker("test", true)).toBe("overbridge check failed [test unchanged]");
   });
 });
 

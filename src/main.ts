@@ -176,7 +176,7 @@ Workspaces
   overbridge add <repo> [--ws name]             add a repo worktree to a workspace
   overbridge shell <repo> [--ws name] -- <cmd>  run a command in the repo's dev shell (its shell key in
                                         overbridge.yml); as it is when the repo has none
-  overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>
+  overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] [--fresh] -- <cmd>
   overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]
                                         one nx run <project>:<target> per project as its own check, in project-graph
                                         order (dependencies first), stopping at the first failure
@@ -1303,12 +1303,13 @@ async function main(argv: string[]): Promise<number> {
     case "check": {
       // everything after `--` belongs to the child: never parse its flags
       const cut = rest.indexOf("--");
-      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
+      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] [--fresh] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
 
       const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), {
         ...ws,
         "timeout-seconds": { type: "string" },
         force: { type: "boolean" },
+        fresh: { type: "boolean" },
         "graph-build": { type: "string" },
         projects: { type: "string", short: "p" },
         only: { type: "boolean" },
@@ -1319,6 +1320,8 @@ async function main(argv: string[]): Promise<number> {
         "pre-commit": { type: "boolean" },
         targets: { type: "string" },
       });
+
+      if (values.fresh && (values.changed || values.assertions || values["pre-commit"] || values["graph-build"] !== undefined)) throw new OverbridgeError(`--fresh applies to a plain check -- <cmd>; --changed, --assertions, --pre-commit and --graph-build take --force where they cache\n${usage}`);
 
       const graphTarget = values["graph-build"];
       const changed = !!values.changed;
@@ -1354,7 +1357,7 @@ async function main(argv: string[]): Promise<number> {
         return cmd.checkGraphBuild(positionals[0], { target: graphTarget, projects, only: values.only, affected: values.affected, base: values.base }, values.ws, timeoutSeconds, !!values.force);
       }
 
-      return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force);
+      return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force, undefined, !!values.fresh);
     }
 
     case "native-tools": {
