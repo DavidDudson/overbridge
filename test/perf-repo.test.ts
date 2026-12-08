@@ -146,8 +146,8 @@ describe("windows and the cache", () => {
   test("a perf.json from before the dashboard, commands or stages views is not a cache", () => {
     const file = join(dir, "perf.json");
     const window = { workspaces: [], repos: [] };
-    const fresh = { ...window, dashboard: summarize([]), commands: [], prs: [], cycles: [], pressure: { runs: 0, hours: [] }, stages: [], reclaims: [], denials: [], reviews: [], usage: [], errors: [] };
-    const bad = [{ "1h": window }, { "1h": { ...window, dashboard: null, commands: [] } }, { "1h": { ...window, dashboard: summarize([]) } }, { "1h": fresh, "24h": window }, { "1h": { ...fresh, dashboard: Object.fromEntries(Object.entries(fresh.dashboard).filter(([k]) => k !== "blockedMs")) } }, { "1h": { ...fresh, stages: undefined } }, { "1h": { ...fresh, reclaims: undefined } }, { "1h": { ...fresh, denials: undefined } }, { "1h": { ...fresh, reviews: undefined } }, { "1h": { ...fresh, usage: undefined } }, { "1h": { ...fresh, errors: undefined } }];
+    const fresh = { ...window, dashboard: summarize([]), commands: [], prs: [], cycles: [], pressure: { runs: 0, hours: [] }, stages: [], reclaims: [], denials: [], reviews: [], usage: [], limits: { from: 0, to: 0, fiveHourSeries: [], weeklySeries: [] }, errors: [] };
+    const bad = [{ "1h": window }, { "1h": { ...window, dashboard: null, commands: [] } }, { "1h": { ...window, dashboard: summarize([]) } }, { "1h": fresh, "24h": window }, { "1h": { ...fresh, dashboard: Object.fromEntries(Object.entries(fresh.dashboard).filter(([k]) => k !== "blockedMs")) } }, { "1h": { ...fresh, stages: undefined } }, { "1h": { ...fresh, reclaims: undefined } }, { "1h": { ...fresh, denials: undefined } }, { "1h": { ...fresh, reviews: undefined } }, { "1h": { ...fresh, usage: undefined } }, { "1h": { ...fresh, errors: undefined } }, { "1h": { ...fresh, limits: undefined } }];
 
     for (const windows of bad) {
       writeFileSync(file, JSON.stringify({ at: 1, windows, idle: [] }));

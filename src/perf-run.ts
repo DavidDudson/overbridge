@@ -455,7 +455,7 @@ export async function perfPane() {
     }
 
     if (list.kind === "machine") {
-      painter.paint(frame(renderMachine(window().machine, height, width, label, notice), height, width));
+      painter.paint(frame(renderMachine(window().machine, height, width, label, notice, Date.now(), window().limits), height, width));
 
       return;
     }
@@ -479,7 +479,7 @@ export async function perfPane() {
     }
 
     if (list.kind === "usage") {
-      painter.paint(frame(renderUsage(list.rows, selected, offset, height, width, label, WINDOWS[windowAt]!.ms, sorts.get("usage"), notice), height, width));
+      painter.paint(frame(renderUsage(list.rows, selected, offset, height, width, label, WINDOWS[windowAt]!.ms, sorts.get("usage"), notice, Date.now(), window().limits), height, width));
 
       return;
     }

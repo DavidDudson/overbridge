@@ -60,6 +60,7 @@ Each line is one JSON object. Tell them apart by their top-level key:
 | `denial` | one rule that refused tool calls, across the workspaces it hit |
 | `usage` | one workspace's memory and CPU over the window: average, 95th percentile and maximum |
 | `machine` | the whole machine's CPU, load, memory, swap and time under pressure over the window |
+| `limit` | one Claude usage-limit window (session or weekly) over the window: percent used, burn rate and projection |
 
 ### Manifest
 
@@ -224,7 +225,7 @@ One line per internal-error fingerprint in the window, after the denial lines, m
 
 ### Resource usage
 
-After the reviewer lines, when the server has recorded usage samples (`perf.usage-interval-seconds`, default 60; see "Resource usage series" in the README): one `usage` line per workspace with samples in the window, by name, then one `machine` line (added within version 1). Samples are folded time-weighted: each covers the time until the next, at most two and a half intervals, so a stretch where the server was down counts for nothing, and `covered_ms` is the time actually covered. Key a `usage` line on `workspace`; its numbers change between exports.
+After the reviewer lines, when the server has recorded usage samples (`perf.usage-interval-seconds`, default 60; see "Resource usage series" in the README): one `usage` line per workspace with samples in the window, by name, then one `machine` line, then one `limit` line per Claude usage-limit window with samples (all added within version 1). Samples are folded time-weighted: each covers the time until the next, at most two and a half intervals, so a stretch where the server was down counts for nothing, and `covered_ms` is the time actually covered. Key a `usage` line on `workspace`; its numbers change between exports.
 
 `usage` holds:
 
@@ -234,6 +235,15 @@ After the reviewer lines, when the server has recorded usage samples (`perf.usag
 - **`processes_max`**: the most processes at once. **`last_seen`**: ISO 8601 time of the newest sample.
 
 `machine` holds `samples`, `covered_ms`, `pressure_ms` (covered time under pressure: a memory, CPU or IO stall at or over 10, 50 or 50 percent where the kernel reports PSI, else memory at 90 percent or more), `cpu_percent` and `load1` (`{avg, p95, max}`; absent when no sample had one), `memory_used_percent` and `swap_used_percent` (`{avg, p95, max}`), `memory_available_min_kb`, `memory_total_kb` and `last_seen`.
+
+`limit` holds one window of Claude's usage limits, read from the statusline's `limits.json` and recorded only while a session writes it:
+
+- **`window`**: `session` (the five-hour window) or `weekly`. **`samples`**, **`covered_ms`**: as for `usage`.
+- **`percent_used`**: `{avg, p95, max}` of the percent of the limit used over the samples; `max` is the peak.
+- **`current_percent`**, **`resets_at`** (ISO 8601): the newest sample's reading and when its window resets. **`windows`**: distinct windows (resets) the samples span.
+- **`burn_percent_per_hour`**: percent used per hour averaged over the elapsed part of the newest window; absent in the first tenth of a window, where it is noise.
+- **`hours_to_limit`**: hours from the newest sample until 100 percent at that burn (0 when already there); absent with no burn. **`projected_percent_at_reset`**: percent used at the reset if the burn holds.
+- **`hits_limit`**: the limit would be reached before the reset. **`last_seen`**: ISO 8601 time of the newest sample.
 
 ### Added to version 1 (all optional)
 
