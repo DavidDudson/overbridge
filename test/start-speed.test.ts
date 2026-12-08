@@ -100,11 +100,13 @@ describe("cleanup fact cache", () => {
 
   test("saved facts survive a new process; expired open ones and a damaged file do not", () => {
     const file = join(tmp, "facts.json");
+
     const store = new Map<string, PrFactEntry>([
       ["fresh", { at: 1000, stdout: "{}" }],
       ["old", { at: 0, stdout: "{}" }],
       ["merged", { at: 0, stdout: "{}", immutable: true }],
     ]);
+
     saveFacts(store, CLEANUP_FACT_TTL_MS + 1, file);
     const back = loadFacts(file);
     expect([...back.keys()].sort()).toEqual(["fresh", "merged"]);
