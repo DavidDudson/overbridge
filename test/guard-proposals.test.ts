@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { adminName, ADMIN_ASK, adminPrompt, isAdmin } from "../src/admin";
 import { startAdmin } from "../src/admin-cmd";
-import { guardCommand, type GuardDeps, realPatchDeps } from "../src/proposal-cmd";
+import { guardCommand, type GuardDeps, proposerOf, realPatchDeps } from "../src/proposal-cmd";
 import { createProposal, isGuardSubcommand, listProposals, OPEN_LIMIT, patchProblem, plainText, ProposalStatus, readProposal, writeProposal } from "../src/proposal";
 import { createReaper } from "../src/auto-remove";
 import { targets } from "../src/cleanup-gather";
@@ -129,6 +129,38 @@ describe("proposals", () => {
     expect(listProposals(meta)[0]!.status).toBe(ProposalStatus.Drafted);
     expect((await guardCommand(["propose", "--why", "y", "--patch", patchFile("junk")], deps())).code).toBe(1);
     expect(listProposals(meta)).toHaveLength(2);
+  });
+
+  test("propose takes the diff inline, with line counts git can recount", async () => {
+    const miscounted = "--- a/config.yml\n+++ b/config.yml\n@@ -1 +1,9 @@\n version: 1\n+request:\n+  max-pending: 5\n";
+
+    expect((await guardCommand(["propose", "--why", "x", "--diff", miscounted], deps())).code).toBe(0);
+    expect(listProposals(meta)[0]!.status).toBe(ProposalStatus.Drafted);
+    expect(listProposals(meta)[0]!.patch).toBe(miscounted);
+  });
+
+  test("propose refuses a patch given twice, before saving anything", async () => {
+    const out = await guardCommand(["propose", "--why", "x", "--diff", PATCH, "--patch", patchFile(PATCH)], deps());
+
+    expect(out.code).toBe(1);
+    expect(out.text).toContain("not both");
+    expect(listProposals(meta)).toHaveLength(0);
+  });
+
+  test("a bad inline diff keeps the reason and says how to attach a fixed one", async () => {
+    const out = await guardCommand(["propose", "--why", "y", "--diff", "junk"], deps());
+
+    expect(out.code).toBe(1);
+    expect(out.text).toContain("--diff");
+    expect(listProposals(meta)).toHaveLength(1);
+  });
+
+  test("an admin workspace drafts from an inline diff", async () => {
+    await guardCommand(["propose", "--why", "raise the cap"], deps());
+    const out = await guardCommand(["draft", idOf().slice(0, 8), "--diff", PATCH], deps({ admin: true, underAgent: true }));
+
+    expect(out.code).toBe(0);
+    expect(readProposal(meta, idOf())!.patch).toBe(PATCH);
   });
 
   test("show escapes the agent's words and draws the diff", async () => {
@@ -312,5 +344,23 @@ describe("admin workspace", () => {
     reap([{ tab: "adm", admin: true }, { tab: "plain" }]);
 
     expect(removed).toEqual(["plain"]);
+  });
+});
+
+describe("proposerOf", () => {
+  const none = () => undefined;
+
+  test("the bound workspace wins", () => {
+    expect(proposerOf("/r/ws1", { OVERBRIDGE_TAB: "@root" }, () => "ws1")).toBe("ws1");
+  });
+
+  test("the orchestrator tab proposes under its own name", () => {
+    expect(proposerOf("/r", { OVERBRIDGE_TAB: "@root" }, none)).toBe("@root");
+  });
+
+  test("a workspace name or an unknown tab does not make an orchestrator", () => {
+    expect(proposerOf("/r", { OVERBRIDGE_TAB: "@root", OVERBRIDGE_NAME: "ws9" }, none)).toBeUndefined();
+    expect(proposerOf("/r", { OVERBRIDGE_TAB: "@nope" }, none)).toBeUndefined();
+    expect(proposerOf("/r", {}, none)).toBeUndefined();
   });
 });

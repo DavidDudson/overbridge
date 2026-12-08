@@ -1216,12 +1216,14 @@ The guard and the other root-only blocks of `config.yml` stay the user's. An age
 instead of working around it:
 
 ```
-overbridge guard propose --why <reason> [--patch <file>]   # any workspace; the reason is shown to you as the agent's words
-overbridge guard draft <id> --patch <file>                  # attach a unified diff of config.yml (an admin workspace drafts these)
+overbridge guard propose --why <reason> [--diff <text> | --patch <file>]   # any workspace or the orchestrator; the reason is shown to you as the agent's words
+overbridge guard draft <id> (--diff <text> | --patch <file>)               # attach a unified diff of config.yml (an admin workspace drafts these)
 overbridge guard ls | show <id>
 overbridge guard apply <id> | reject <id>                   # user only: from a terminal outside Claude, in no admin workspace
 ```
 
+Agents call these through the `guard_propose`, `guard_ls` and `guard_show` tools, and the orchestrator may propose too, so a
+config change the user asks it for needs no workspace. The guard's refusal of an edit to the root `config.yml` points at `guard_propose`.
 A patch may change `config.yml` only (no rename, mode, new, deleted or binary change, at most 64 KiB). It is applied to a scratch copy,
 parsed as a root config, and shown as the diff it makes. `apply` prints the reason (escaped, labelled as the agent's) and that diff, asks
 `y/N`, refuses when the file changed while you read, and keeps the old file in `<meta>/proposals/<id>.before.yml`. Proposals live in

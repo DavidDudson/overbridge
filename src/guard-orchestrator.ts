@@ -17,6 +17,11 @@ export const START_HINT =
 
 const blocked = (what: string) => `the orchestrator only coordinates, so ${what} is not allowed here. ${START_HINT}`;
 
+export const PROPOSE_HINT =
+  "To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: " +
+  'propose it with the `guard_propose` tool (`mcp__overbridge__guard_propose {"why":..,"diff":"<unified diff of config.yml>"}`), ' +
+  "and the user applies it with `overbridge guard apply <id>`.";
+
 /**
  * Tools that cannot change anything, whose own tool calls come back through this hook (Agent, Skill, REPL), or
  * that only talk to other Claude sessions (ListAgents, SendMessage), which run their own guards.
@@ -168,6 +173,7 @@ const OVERBRIDGE_ALLOWED = new Map<string, readonly string[]>(
     ext: [],
     worklist: ["show"],
     prs: ["triage"],
+    guard: ["propose", "ls", "show"],
   }),
 );
 
@@ -484,6 +490,10 @@ export function checkOrchestrator(input: HookInput, native?: NonNullable<GuardCt
 
     const refused = split.segments.map(segmentReason).find((r) => r !== undefined);
 
+    if (refused && command.includes("config.yml")) {
+      return `${refused} ${PROPOSE_HINT}`;
+    }
+
     if (refused || !native) return refused;
     const verdict = nativeVerdictFor(command, native.policy);
 
@@ -494,6 +504,10 @@ export function checkOrchestrator(input: HookInput, native?: NonNullable<GuardCt
 
   if (FILE_WRITE_TOOLS.has(tool) && writesPlan(input)) {
     return undefined;
+  }
+
+  if (FILE_WRITE_TOOLS.has(tool)) {
+    return `${blocked(`the ${tool} tool`)} ${PROPOSE_HINT}`;
   }
 
   if (ALLOWED_TOOLS.has(tool) || MCP_READ.test(tool) || ownTool(tool)) {

@@ -336,6 +336,12 @@ You may read anything, and run \`overbridge status --all\`, \`overbridge repo ls
 workspace Claudes with \`ListAgents\` and \`SendMessage\`, and agy workspaces with \`overbridge send\`, for example to tell every tab to resume its work; the
 \`whip\` skill does that for every workspace whose work is still outstanding. The \`cleanup\` skill finds finished
 and orphaned workspaces with \`overbridge cleanup --json\` and removes the safe ones once the user confirms. A workspace whose agent ended with no PR marks itself ready for cleanup (\`agent-recommended\`, shown as \`ready for cleanup: <reason>\` in \`overbridge status --all\` and on its sidebar card): that scan reads it as \`remove\` once the workspace holds nothing unsaved, so offer it with the agent's reason.
+When the user asks to change the root config.yml (a guard rule, a default such as \`defaults.agent.zero-comments\`, any
+root-only block), do not tell them to edit it by hand and do not start a workspace for it: read config.yml, then call
+\`mcp__overbridge__guard_propose {"why":..,"diff":..}\` with the reason and the change as a unified diff of config.yml
+(\`--- a/config.yml\`, \`+++ b/config.yml\`). Tell the user the proposal id and that \`overbridge guard apply <id>\` shows them the
+diff and applies it; \`guard_ls\` and \`guard_show\` read proposals back. Proposals change config.yml only. The \`@requests\` tab is
+something else: commands a workspace agent asked the user to run (\`overbridge request\`).
 In Code Mode your only tools are \`REPL\` and \`Poll\`: call these from a REPL script (\`tools.ListAgents({})\`,
 \`tools.SendMessage({...})\`, \`tools.mcp__overbridge__status({all: true})\`: overbridge's tools are there too, several per script, with no shell and
 no parsing); the guard checks each call the script makes, and \`$\` is for what has no tool.
@@ -396,6 +402,9 @@ access to other workspaces and direct branch switching. Do not try to work aroun
 - Audited helpers for what the guard blocks: \`overbridge repo unlock\` clears a stale \`index.lock\` of this workspace's worktree;
   \`overbridge pr reply|resolve <thread-id>\` answers or resolves a bot's review thread; \`overbridge scratch-tree <repo> <rev>\`
   makes a throwaway detached worktree (never \`git worktree add\`).
+- A change to the root \`config.yml\` (a guard rule that keeps blocking you, a default the user asks for) is a proposal, never a
+  hand edit or a workaround. Read the root \`config.yml\` with the Read tool, then run \`overbridge guard propose --why <reason> --diff <unified diff of config.yml>\` (tool \`guard_propose\`).
+  The user applies it. A blocked command is \`overbridge request\` instead; the \`@requests\` tab lists those, not proposals.
 - \`overbridge icebox <workspace>\` pauses a workspace you will not touch for a while (no process, no tab; claims stay);
   commit and push first. \`overbridge thaw <workspace>\` brings it back.
 - One workspace per work item. To start a different item, run \`overbridge start <repo> <id>\` (it opens the
