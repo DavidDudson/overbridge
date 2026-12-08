@@ -1,4 +1,6 @@
 import { Action, Keyset, moveSelection, resolve as resolveKey } from "./keys";
+import { createPanePainter, guardPane } from "./pane-paint";
+import { onResize } from "./frame-budget";
 import { existsSync } from "node:fs";
 import { killApp, recordIds, stopApp } from "./apps";
 import { spawnAsync } from "./child";
@@ -13,7 +15,7 @@ import { shellInvocation } from "./shell";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
 import { type PanelOptions, topPanel } from "./top-run";
 import { errorMessage, exec } from "./util";
-import { createPainter, isFocused, readView } from "./mux-view";
+import { isFocused, readView } from "./mux-view";
 
 /** `overbridge explore shell <repo>`: the user's shell in the explore checkout, inside the repo's dev shell when it has one. */
 export function exploreShell(repo: string) {
@@ -104,6 +106,8 @@ function messageSink() {
 
 /** The repo list on the left of the @explore tab: Enter or a click opens that repo's panel beside it. */
 export async function exploreList() {
+  guardPane("explore");
+
   if (!process.stdin.isTTY) throw new Error("overbridge explore needs a terminal");
   const deps: TerminalDeps = { mux: defaultMux(), self: selfCommand() };
   const repos = exploreRepos();
@@ -114,7 +118,7 @@ export async function exploreList() {
   let choosing = false;
   /** The newest repo asked for while a checkout ran; opened once it ends. */
   let queued: string | undefined;
-  const painter = createPainter((text) => process.stdout.write(text));
+  const painter = createPanePainter();
   const height = () => process.stdout.rows ?? 24;
 
   const draw = () => {
@@ -196,10 +200,7 @@ export async function exploreList() {
 
     draw();
   });
-  process.stdout.on("resize", () => {
-    painter.invalidate();
-    draw();
-  });
+  onResize(process.stdout, draw, () => painter.invalidate());
 
   // the open marker follows a panel closed with q
   setInterval(() => {

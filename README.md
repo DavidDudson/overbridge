@@ -1732,6 +1732,26 @@ An agent that stops right after an *automatic* compaction (`PreCompact` with tri
 tool call or prompt between) is restarted: the `Stop` hook blocks the stop once with a "continue where you left off"
 reason. Manual `/compact` is left alone.
 
+### Rendering cost
+
+Every pane paints through one writer (`src/painter.ts`): a frame is sent as the rows that changed since the last one,
+wrapped in synchronized output (DEC 2026, ignored by terminals without it) when more than one row changed, and a resize
+or `invalidate` sends the next frame in full, and a full frame goes out every 30 s regardless, so a cell something else wrote
+over heals. A write that throws (a dead terminal) never ends the pane; a gone terminal (EPIPE, EIO) exits it, an uncaught
+exception is logged to `<meta>/logs/panes.log` and ends the pane with the screen restored, and a rejected promise is
+logged and survived unless 20 land within 10 s.
+Redraws that events trigger (the sidebar's cache and state changes) run at most 10 times a second, and a burst of resize
+events is one redraw once it is quiet for 40 ms. The shared tab view (`mux-view.json`) is one `tmux list-windows` per
+second for the whole session, whichever panes poll.
+
+Measure it: set `OVERBRIDGE_RENDER_STATS=<file>` before starting a pane and every tmux spawn (subcommand and time, never
+the arguments) and every written frame (bytes, rows changed) appends one JSON line tagged with the pane's command;
+`jq -s 'group_by(.who, .kind) | map({who: .[0].who, kind: .[0].kind, n: length})' <file>` counts them per component.
+`OVERBRIDGE_NO_SYNC_OUTPUT=1` turns the synchronized-output markers off and `OVERBRIDGE_NO_ROW_DIFF=1` sends whole frames again. `bun test/bench/render-bench.ts` replays four
+scenarios on a fake tmux and fake clock (21 sidebars polling the view for a minute, a one-row-a-second frame stream, a
+resize storm, an event burst) and prints tmux spawns, bytes and redraws as JSON, so a change can be compared before and
+after.
+
 ### Pane frames
 
 The Claude and diff panes sit in the same rounded, titled frame as the Workspaces pane. Neither program can draw

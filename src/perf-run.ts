@@ -1,4 +1,6 @@
 import { Action, Keyset, legendOf, moveSelection, resolve } from "./keys";
+import { createPanePainter, guardPane } from "./pane-paint";
+import { onResize } from "./frame-budget";
 import type { RepoSummary, Summary } from "./history";
 import type { DenialRow } from "./denial";
 import type { HookRow } from "./hook-stats";
@@ -15,7 +17,7 @@ import { subscribeEvents } from "./events-client";
 import { filterChoices, filterOf, nextFilter, stateOf, renderMobReview, REVIEW_DEFAULTS, REVIEW_PRESETS, REVIEWER_COLUMNS, reviewerList, RUN_COLUMNS, runList } from "./perf-review";
 import type { ReviewerMetrics, WsReview } from "./review-metrics";
 import { COMMAND_COLUMNS, COMMAND_DEFAULT, COMMAND_PRESETS, COMMAND_SOURCES, type CommandSource, DENIAL_COLUMNS, DENIAL_DEFAULT, DENIAL_PRESETS, dashboardMaxOffset, dashboardView, listCommands, listDenials, nextOf, nextView, renderCommands, renderDashboard, renderDenials, SESSIONS_CHROME, type View, VIEW_CHROME } from "./perf-views";
-import { createPainter, readView, shouldPoll } from "./mux-view";
+import { readView, shouldPoll } from "./mux-view";
 import { listUsage, renderMachine, renderUsage, USAGE_COLUMNS, USAGE_DEFAULT, USAGE_PRESETS } from "./perf-usage";
 import type { UsageRow } from "./usage-stats";
 import { PROC_COLUMNS, PROC_DEFAULT, PROC_PRESETS, procRows, type ProcRow, renderProcs } from "./perf-procs";
@@ -266,6 +268,8 @@ export const checksModeOf = (view: View): ChecksMode | undefined => CHECKS_MODES
 
 /** `overbridge perf`: the @perf tab's pane (shown as Stats). */
 export async function perfPane() {
+  guardPane("perf");
+
   let windowAt = 1;
   /** Until `w` is pressed in a check or call view, each of them keeps its own window (an hour for calls, a day for check runs). */
   let windowPicked = false;
@@ -343,7 +347,7 @@ export async function perfPane() {
   let reloading = false;
   let forceNext = false;
   let notice = "";
-  const painter = createPainter((text) => process.stdout.write(text));
+  const painter = createPanePainter();
 
   /** The dashboard as lines, with its tables sorted and the focused one marked. */
   const dashboard = () => {
@@ -600,10 +604,7 @@ export async function perfPane() {
 
     draw();
   });
-  process.stdout.on("resize", () => {
-    painter.invalidate();
-    draw();
-  });
+  onResize(process.stdout, draw, () => painter.invalidate());
 
   // a hidden tab reloads only now and then (shouldPoll), and an unchanged frame is not written
   // a `perf` event means the server wrote perf.json: read it at once (no new rebuild), and a hidden tab stops polling

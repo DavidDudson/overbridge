@@ -3,6 +3,7 @@ import type { TabSpec } from "./layout";
 import { activeIsStale, type PaneBox, planWidths } from "./pane-widths";
 import { metaDir, sessionName as configuredSession } from "./paths";
 import { tabFill, tabOpen } from "./tmux-layout";
+import { recordRender, STATS_ENV } from "./render-stats";
 import { run, shellQuote } from "./util";
 
 /** Runs one multiplexer command; tests pass a fake to see the calls without a session. */
@@ -65,6 +66,8 @@ export interface Mux {
   tabs(): string[];
   /** The focused tab; undefined when it cannot say. */
   currentTab(): string | undefined;
+  /** Tab order and focused tab from one multiplexer call, for the shared view every pane polls. */
+  view(): { tabs: string[]; focused?: string };
   /** Focus the tab `name`, and `pane` in it when given, in one step so the screen repaints once. */
   goToTab(name: string, pane?: string): MuxResult;
   /** Open `spec` as a new tab. Foreground leaves it focused; background returns focus to the tab you were on. */
@@ -142,11 +145,13 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
   const session = opts.session ?? configuredSession();
   const tmux = (...args: string[]) => exec(["tmux", ...args]);
 
-  const windows = () => {
-    const r = tmux("list-windows", "-t", `=${session}`, "-F", `#{window_id}${SEP}#{window_name}`);
+  const windowRows = () => {
+    const r = tmux("list-windows", "-t", `=${session}`, "-F", `#{window_id}${SEP}#{window_name}${SEP}#{window_active}`);
 
-    return r.ok ? lines(r.stdout).map((l) => ({ id: l.split(SEP)[0]!, name: l.split(SEP)[1] ?? "" })) : [];
+    return r.ok ? lines(r.stdout).map((l) => ({ id: l.split(SEP)[0]!, name: l.split(SEP)[1] ?? "", active: l.split(SEP)[2] === "1" })) : undefined;
   };
+
+  const windows = () => windowRows() ?? [];
 
   // windows are addressed by id: a name starting with `@` (an orchestration tab) reads as a window id even after `=`
   const windowId = (name: string) => windows().find((w) => w.name === name)?.id;
@@ -156,6 +161,14 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
     sessionName: () => session,
     ownPaneId: () => env.TMUX_PANE,
     tabs: () => windows().map((w) => w.name),
+    view() {
+      const all = windowRows();
+
+      if (!all) return { tabs: [] };
+      const focused = all.find((w) => w.active)?.name;
+
+      return focused === undefined ? { tabs: all.map((w) => w.name) } : { tabs: all.map((w) => w.name), focused };
+    },
     currentTab() {
       const r = tmux("display-message", "-p", "-t", `=${session}:`, "#{window_name}");
 
@@ -273,6 +286,17 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
   };
 }
 
+/** `exec` that records each tmux spawn (subcommand and time, never arguments) when render stats are on. */
+export function metered(exec: MuxExec, env: Record<string, string | undefined> = process.env, clock: () => number = () => performance.now()): MuxExec {
+  return (cmd) => {
+    const start = clock();
+    const r = exec(cmd);
+    recordRender({ kind: "tmux", sub: (cmd[1] === "-f" ? cmd[3] : cmd[1]) ?? "?", ms: Math.round((clock() - start) * 10) / 10, ok: r.ok }, env);
+
+    return r;
+  };
+}
+
 /** Where `up` writes the tmux config for the server it starts. */
 export const tmuxConfPath = () => join(metaDir(), "tmux.conf");
 
@@ -284,5 +308,5 @@ export const layoutPath = () => join(metaDir(), "layout.tmux");
  * so `overbridge go` works from anywhere.
  */
 export function defaultMux(env: Record<string, string | undefined> = process.env, exec: MuxExec = safeExec): Mux {
-  return tmuxMux(exec, { env, conf: tmuxConfPath });
+  return tmuxMux(env[STATS_ENV] ? metered(exec, env) : exec, { env, conf: tmuxConfPath });
 }
