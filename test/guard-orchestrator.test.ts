@@ -7,6 +7,7 @@ import { fromAgy } from "../src/agy-hook";
 import { guardReason, type HookInput } from "../src/guard";
 import type { JsonObject } from "../src/json";
 import { checkOrchestrator, splitCommand, START_HINT } from "../src/guard-orchestrator";
+import { ORCHESTRATOR_PROPOSE_HINT } from "../src/propose-hint";
 
 const bash = (command: string): HookInput => ({ cwd: "/w", tool_name: "Bash", tool_input: { command } });
 const tool = (tool_name: string, tool_input: JsonObject = {}): HookInput => ({ cwd: "/w", tool_name, tool_input });
@@ -16,6 +17,25 @@ describe("orchestrator: file and other tools", () => {
     const reason = checkOrchestrator(tool(name, { file_path: "/w/ws1/app/x.ts" }));
     expect(reason).toContain("overbridge start");
     expect(reason).toContain(START_HINT);
+  });
+
+  test.each(["Write", "Edit", "MultiEdit"])("a refused %s of the root config.yml points at guard_propose; of a repo file it does not", (name) => {
+    expect(checkOrchestrator(tool(name, { file_path: join(root(), "config.yml") }))).toContain(ORCHESTRATOR_PROPOSE_HINT);
+    expect(checkOrchestrator(tool(name, { file_path: join(root(), "ws1/app/config.yml") }))).not.toContain(ORCHESTRATOR_PROPOSE_HINT);
+  });
+
+  test("proposals: the tools and the Bash forms that propose and read, never the user's decisions", () => {
+    for (const t of ["guard_propose", "guard_draft", "guard_ls", "guard_show"]) expect(checkOrchestrator(tool("mcp__overbridge__" + t))).toBeUndefined();
+
+    expect(checkOrchestrator(bash("overbridge guard propose --why x --diff y"))).toBeUndefined();
+    expect(checkOrchestrator(bash("overbridge guard ls"))).toBeUndefined();
+
+    for (const sub of ["apply 1234", "reject 1234"]) expect(checkOrchestrator(bash("overbridge guard " + sub))).toBeDefined();
+  });
+
+  test("a refused command naming the root config.yml points at guard_propose; a repo's config.yml does not", () => {
+    expect(checkOrchestrator(bash("sd foo bar " + join(root(), "config.yml")))).toContain(ORCHESTRATOR_PROPOSE_HINT);
+    expect(checkOrchestrator(bash("sd foo bar " + join(root(), "ws1/config.yml")))).not.toContain(ORCHESTRATOR_PROPOSE_HINT);
   });
 
   test.each(["Read", "Glob", "Grep", "LS", "WebFetch", "Agent", "Skill", "AskUserQuestion", "ListAgents", "SendMessage", "REPL", "Poll"])("allows %s", (name) => {

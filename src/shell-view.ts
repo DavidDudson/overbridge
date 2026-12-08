@@ -16,7 +16,7 @@ const CODE_RECEIVERS = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish", "csh
 const CODE_PIPE = new RegExp(String.raw`\|(?!\|)\s*(?:\S*\/)?(?:${[...CODE_RECEIVERS].filter((w) => w !== ".").join("|")}|xargs|env|sudo|doas|ssh|exec)\b`);
 
 /** Flags whose quoted value is text for a person (a commit message, a PR body), never a command. */
-const DATA_FLAGS = String.raw`(?<![\w-])(?:-m|--message|--body|--title|--comment|--notes|--description|--subject)`;
+const DATA_FLAGS = String.raw`(?<![\w-])(?:-m|--message|--body|--title|--comment|--notes|--description|--subject|--why|--diff)`;
 
 const QUOTED = String.raw`"(?:[^"\\]|\\[\s\S])*"|'[^']*'`;
 
