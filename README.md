@@ -741,7 +741,7 @@ in `.overbridge/check-passes.json`, keyed by repo and exact command. A command t
 **Repeat failures.** A command that failed on exactly this content fails again, so it is not rerun either: `overbridge check` prints
 `unchanged since last run`, how long ago it failed, the last 40 lines that run printed, and exits with the same code, with no queue wait.
 Any change to the tree (or, with `check-inputs`, to the files its globs match) reruns it, and so does `--fresh` (`--force` skips both
-caches), as does a failure older than 10 minutes: ignored files and the environment are not in the stamp, so an install or a service coming
+caches), as does a failure older than 10 minutes (2 for a test command, which can flake on an unchanged tree): ignored files and the environment are not in the stamp, so an install or a service coming
 back is not seen. `--fresh` only applies to a plain `check -- <cmd>`. A pass clears the entry. Only a failure of the command itself is kept: not a queue give-up (75), a time limit (124), a stall or
 kill (137), nor a signal. The output is read, and passed through unchanged, only when it is not a terminal and not a file, so a run in a
 terminal replays no tail (the failure is still cached). Failures live in `.overbridge/check-failures.json` (0600, as the tail is the

@@ -3,7 +3,7 @@ import { mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { FAILURE_MAX_AGE_MS, KEPT_PASSES, TAIL_CHARS, TAIL_LINES, TailBuffer, cacheableExit, checkKind, failedOn, failureKind, failureMarker, failuresFile, inputsStamp, passedOn, passesFile, readFailures, readPasses, recordFailure, recordPass, refStamp, refsIn, resolveRef, shouldRecord, withFailure, withPass } from "../src/check-pass";
+import { FAILURE_MAX_AGE_MS, KEPT_PASSES, TAIL_CHARS, TAIL_LINES, TEST_FAILURE_MAX_AGE_MS, TailBuffer, cacheableExit, checkKind, failedOn, failureKind, failureMarker, failuresFile, inputsStamp, passedOn, passesFile, readFailures, readPasses, recordFailure, recordPass, refStamp, refsIn, resolveRef, shouldRecord, withFailure, withPass } from "../src/check-pass";
 
 describe("check inputs", () => {
   const files = (m: Record<string, string>) => ({ list: () => Object.keys(m), read: (p: string) => (p in m ? Buffer.from(m[p] ?? "") : undefined) });
@@ -128,6 +128,13 @@ describe("failure cache", () => {
     const store = withFailure({}, "app", "x", { ...failure("t1"), atMs: 1_000 });
     expect(failedOn(store, "app", "x", "t1", "", 1_000 + FAILURE_MAX_AGE_MS - 1)).toBeDefined();
     expect(failedOn(store, "app", "x", "t1", "", 1_000 + FAILURE_MAX_AGE_MS)).toBeUndefined();
+  });
+
+  test("a test command is replayed for a shorter time than other checks", () => {
+    const at = (c: string) => withFailure({}, "app", c, { ...failure("t1"), atMs: 1_000 });
+    expect(failedOn(at("vitest run a.ts"), "app", "vitest run a.ts", "t1", "", 1_000 + TEST_FAILURE_MAX_AGE_MS - 1)).toBeDefined();
+    expect(failedOn(at("vitest run a.ts"), "app", "vitest run a.ts", "t1", "", 1_000 + TEST_FAILURE_MAX_AGE_MS)).toBeUndefined();
+    expect(failedOn(at("tsc --noEmit"), "app", "tsc --noEmit", "t1", "", 1_000 + TEST_FAILURE_MAX_AGE_MS)).toBeDefined();
   });
 
   test("a pass (no failure) clears the entry, and a new failure replaces it", () => {

@@ -217,18 +217,22 @@ export function readFailures(meta: string): FailureStore {
   }
 }
 
-/** The cached failure of exactly `command` in `repo`, run from repo-relative `dir`, on `tree`; undefined when it last ran on another stamp or more than `FAILURE_MAX_AGE_MS` ago. */
+/** The failure to replay for exactly `command` in `repo`, run from repo-relative `dir`, on `tree`, if it is younger than its kind's limit. A passing rerun on the same stamp is a pass, which is answered before this is read. */
 export function failedOn(store: FailureStore, repo: string, command: string, tree: string, dir = "", nowMs = Date.now()): Failure | undefined {
   const f = store[passKey(repo, dir, command)];
+  const limit = checkKind(command) === "test" ? TEST_FAILURE_MAX_AGE_MS : FAILURE_MAX_AGE_MS;
 
-  return f?.tree === tree && nowMs - f.atMs < FAILURE_MAX_AGE_MS ? f : undefined;
+  return f?.tree === tree && nowMs - f.atMs < limit ? f : undefined;
 }
 
 /** Exits that say nothing about the inputs: no turn in the queue (75), the time limit (124), a stall or kill (137) and any signal (128+). */
 export const cacheableExit = (code: number): boolean => code > 0 && code < 124 && code !== 75;
 
-/** How long a failure is replayed: what it depended on besides the tree (an install, a service, a flaky test) may have changed since. */
+/** How long a failure is replayed: what it depended on besides the tree (an install, a service) may have changed since. */
 export const FAILURE_MAX_AGE_MS = 10 * 60_000;
+
+/** The same for a test command, the one kind that flakes on an unchanged tree. */
+export const TEST_FAILURE_MAX_AGE_MS = 2 * 60_000;
 
 /** `store` with the failure recorded, or, with `failure` undefined, the command's entry dropped. */
 export function withFailure(store: FailureStore, repo: string, command: string, failure: Failure | undefined, dir = ""): FailureStore {

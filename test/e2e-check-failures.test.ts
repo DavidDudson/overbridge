@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { failuresFile, readFailures } from "../src/check-pass";
 import { join } from "node:path";
 import { root, tmp, ws, useE2e } from "./helpers/e2e";
@@ -106,5 +106,18 @@ describe("check failure cache", () => {
     const refused = check(["--fresh", "--changed"]);
     expect(refused.code).not.toBe(0);
     expect(refused.err).toContain("--fresh applies to a plain check");
+  }, 120_000);
+
+  test("a flake that passes on a --fresh rerun is then answered as a pass, never replayed as a failure", () => {
+    const cmd = setUp("flake");
+    expect(check(cmd).code).toBe(3);
+    writeFileSync(flag(), "");
+    expect(check(["--fresh", ...cmd]).code).toBe(0);
+    rmSync(flag());
+    const again = check(cmd);
+    expect(again.code).toBe(0);
+    expect(again.err).toContain("already passed");
+    expect(again.err).not.toContain("unchanged since last run");
+    expect(runs()).toBe(2);
   }, 120_000);
 });
