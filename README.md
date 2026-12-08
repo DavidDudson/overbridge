@@ -375,6 +375,7 @@ persona-dirs:
 Each persona says when it has work in its own frontmatter (`guard-paths`, `guard-files`, `guard-lines`, `guard-tests`,
 `guard-exclude`, `guard-min-lines`, `guard-item`, `judge-hunks`, `panel-model`, `extends`; values are JSON; see `src/persona-guard.ts`).
 A local persona may use the same keys; with none it always runs and judges for itself.
+To keep the panel cheap, the built-in `tests` persona runs only when a test file changed (`guard-tests: "only"`) and `readability` only when a changed source line is a comment or doc line (`guard-lines`). A persona the guards leave out is not spawned and shows in the coverage table as `skipped (<reason>)`. Compare `overbridge history --by reviews` (useful findings per minute) before and after to check a guard.
 
 The deterministic parts of the panel are commands, so a skill calls them and keeps only the judgement:
 

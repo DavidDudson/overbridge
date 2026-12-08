@@ -179,9 +179,27 @@ describe("the built-in personas", () => {
 
   test("a TypeScript source diff with a catch runs the code personas, not the infra ones", () => {
     const got = runs([file("src/app.ts", "try { x() } catch (e) {}")]);
-    expect(got).toEqual(expect.arrayContaining(["structure", "failure-paths", "readability", "security", "production-protector"]));
+    expect(got).toEqual(expect.arrayContaining(["structure", "failure-paths", "security", "production-protector"]));
     expect(got).not.toContain("github-actions");
     expect(got).not.toContain("database");
+  });
+
+  test("tests runs only when a test file changed", () => {
+    expect(runs([file("src/app.ts", "const x = 1")])).not.toContain("tests");
+    expect(runs([file("src/app.test.ts", "expect(x).toBe(1)")])).toContain("tests");
+    expect(runs([file("src/app.ts", "const x = 1"), file("src/FooTest.kt", "assertEquals(1, x)")])).toContain("tests");
+  });
+
+  test.each(["// why", "  /* note */", " * @param x", "# note", "<!-- note -->", 'x = 1 // why', 'x = 1  # why', '"""doc"""'])("readability runs on the changed line %j", (line) => {
+    expect(runs([file("src/app.ts", line)])).toContain("readability");
+  });
+
+  test.each(["const x = 1", "const url = \"http://a\"", "const n = a.#priv", "echo $#"])("readability skips the code-only line %j", (line) => {
+    expect(runs([file("src/app.ts", line)])).not.toContain("readability");
+  });
+
+  test("readability skips a diff of non-source files with comment lines", () => {
+    expect(runs([file("notes.txt", "// why")])).not.toContain("readability");
   });
 
   test("a skill diff runs the skills persona", () => {
