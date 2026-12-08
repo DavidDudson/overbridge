@@ -364,7 +364,7 @@ export function isFresh(bundle: PrContext, probe: ContextProbe | undefined, dirt
 
   if (bundle.state !== "OPEN" && (probe?.immutable ?? true)) return true;
 
-  if (now - bundle.builtAt <= UNPROBED_TTL_MS) return true;
+  if (now - bundle.builtAt <= UNPROBED_TTL_MS && bundle.builtAt - now <= UNPROBED_TTL_MS) return true;
 
   if (!probe || probe.at === undefined || probe.at <= bundle.builtAt || probe.headSha === undefined || probe.updatedAt === undefined) return false;
 

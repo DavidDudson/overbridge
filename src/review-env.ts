@@ -1,3 +1,4 @@
+import { isOlder } from "./stamp";
 import { CleanupCause } from "./cleanup-log";
 import { checkout, createWorkspace, removeWorkspace } from "./commands";
 import { repoBySlug } from "./config";
@@ -186,7 +187,7 @@ export function reviewTick(deps: ReviewDeps): ReviewReport {
 export function freshReviewRows(now: number): { rows: PrRow[]; complete: boolean } | undefined {
   const cache = readPrList("reviews");
 
-  if (cache.error || !cache.at || now - cache.at > REVIEW_ROWS_MAX_AGE_MS) {
+  if (cache.error || !cache.at || isOlder(cache.at, now, REVIEW_ROWS_MAX_AGE_MS)) {
     return undefined;
   }
 

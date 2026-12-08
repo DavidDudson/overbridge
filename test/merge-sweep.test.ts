@@ -277,6 +277,39 @@ describe("sweepMerged", () => {
   });
 });
 
+describe("sweepMerged with a cleanup mark", () => {
+  /** A task workspace with no PR whose agent marked it ready for cleanup at its current HEAD. */
+  function markedWorkspace(ws: string) {
+    ob(["new", ws, "-r", "app"]);
+    const wt = join(root, ws, "app");
+    sh(["git", "switch", "-q", "-c", `task/${ws}`], wt);
+    withState((s) => {
+      s.workspaces[ws]!.repos.app = { branch: `task/${ws}` };
+      s.workspaces[ws]!.cleanup = { reason: "tickets filed", at: new Date().toISOString(), heads: { app: sh(["git", "rev-parse", "HEAD"], wt) } };
+    });
+
+    return wt;
+  }
+
+  test("removes a clean marked workspace with no PR", () => {
+    markedWorkspace("k1");
+    const { deps, removed } = recordingDeps();
+    expect(sweepMerged(deps).k1).toBe(Verdict.Remove);
+    expect(removed).toContain("k1");
+  });
+
+  test("keeps one with unsaved work, and one whose mark a later commit made stale", () => {
+    writeFileSync(join(markedWorkspace("k2"), "scratch.txt"), "x");
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "later"], markedWorkspace("k3"));
+    const { deps, removed } = recordingDeps();
+    const verdicts = sweepMerged(deps);
+    expect(verdicts.k2).toBe(Verdict.Keep);
+    expect(verdicts.k3).toBe(Verdict.Keep);
+    expect(removed).not.toContain("k2");
+    expect(removed).not.toContain("k3");
+  });
+});
+
 describe("sweepMerged while GraphQL is rate limited", () => {
   const isRest = (cmd: string[]) => cmd[1] === "api" && cmd[2]?.startsWith("repos/") === true;
 
@@ -330,5 +363,15 @@ describe("claimSweep", () => {
     expect(claimSweep(start + 1)).toBe(false);
     expect(claimSweep(start + MERGE_SWEEP_MS - 1)).toBe(false);
     expect(claimSweep(start + MERGE_SWEEP_MS)).toBe(true);
+  });
+
+  test("a stamp from a clock that ran ahead expires, so the sweep still runs", () => {
+    const now = 1_800_000_000_000;
+    withState((s) => {
+      s.mergeSweepAt = now + 9 * 3_600_000;
+    });
+    expect(claimSweep(now)).toBe(true);
+    expect(readState().mergeSweepAt).toBe(now);
+    expect(claimSweep(now + 1)).toBe(false);
   });
 });

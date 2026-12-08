@@ -1,3 +1,4 @@
+import { isYoung } from "./stamp";
 import { loadRootLayers } from "./project-config";
 import { type PrListCache, type PrListKind, readPrList, writePrList } from "./prlist-data";
 import { combinedSignature, MAX_PAGE_SIZE, pageSizeFor, type Probe, readProbe } from "./prlist-probe";
@@ -53,7 +54,7 @@ function probeList(kind: PrListKind, orgs: readonly string[], runner: Runner, lo
 
 /** Whether a refresh may keep the cached rows: the probe matches what they were read after, and they are young and whole. */
 export const keepRows = (old: PrListCache, signature: string, now: number): boolean =>
-  old.error === undefined && old.signature === signature && old.fullAt !== undefined && now - old.fullAt < FULL_MAX_AGE_MS;
+  old.error === undefined && old.signature === signature && isYoung(old.fullAt, now, FULL_MAX_AGE_MS);
 
 /**
  * `overbridge prs refresh` / `reviews refresh`: probe the list and read it in full only when the probe changed, the rows

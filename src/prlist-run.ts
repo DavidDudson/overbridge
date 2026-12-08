@@ -1,3 +1,4 @@
+import { isDue } from "./stamp";
 import { bounded, TIMED_OUT_CODE } from "./bounded";
 import { timeoutMs } from "./timeouts";
 import { reportError } from "./engine-error";
@@ -658,7 +659,7 @@ export async function prPanel(first: PrListKind = "prs") {
   onResize(process.stdout, draw);
   setInterval(() => {
     for (const kind of KINDS) {
-      if (Date.now() - Math.max(lists[kind].cache.at, lists[kind].startedAt) >= PRLIST_REFRESH_MS) refresh(kind);
+      if (isDue(Math.max(lists[kind].cache.at, lists[kind].startedAt), Date.now(), PRLIST_REFRESH_MS)) refresh(kind);
     }
   }, 1000);
   setInterval(() => {
