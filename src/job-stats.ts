@@ -6,9 +6,9 @@ import { percentile } from "./review-metrics";
 export interface JobRow {
   job: string;
   runs: number;
-  p50: number;
-  p95: number;
-  max: number;
+  p50Ms: number;
+  p95Ms: number;
+  maxMs: number;
   totalMs: number;
   /** Share of the window the job was running (0-1), when the window is known. */
   busy?: number;
@@ -38,9 +38,9 @@ export function jobRows(records: readonly JobRecord[], windowMs?: number): JobRo
       const row: JobRow = {
         job,
         runs: ran.length,
-        p50: percentile(times, 50) ?? 0,
-        p95: percentile(times, 95) ?? 0,
-        max: times.length ? Math.max(...times) : 0,
+        p50Ms: percentile(times, 50) ?? 0,
+        p95Ms: percentile(times, 95) ?? 0,
+        maxMs: times.length ? Math.max(...times) : 0,
         totalMs,
         timeouts: ran.filter((r) => r.outcome === "timeout").length,
         errors: ran.filter((r) => r.outcome === "error").length,
@@ -65,7 +65,7 @@ export function jobLines(rows: readonly JobRow[]): string[] {
   for (const r of rows) {
     const busy = r.busy === undefined ? "-" : `${(r.busy * 100).toFixed(1)}%`;
 
-    lines.push(`${r.job.padEnd(10)} ${String(r.runs).padStart(6)} ${msText(r.p50).padStart(7)} ${msText(r.p95).padStart(7)} ${msText(r.max).padStart(7)} ${msText(r.totalMs).padStart(8)} ${busy.padStart(6)} ${String(r.timeouts).padStart(8)} ${String(r.errors).padStart(6)} ${String(r.skipped).padStart(8)}`);
+    lines.push(`${r.job.padEnd(10)} ${String(r.runs).padStart(6)} ${msText(r.p50Ms).padStart(7)} ${msText(r.p95Ms).padStart(7)} ${msText(r.maxMs).padStart(7)} ${msText(r.totalMs).padStart(8)} ${busy.padStart(6)} ${String(r.timeouts).padStart(8)} ${String(r.errors).padStart(6)} ${String(r.skipped).padStart(8)}`);
   }
 
   return lines;

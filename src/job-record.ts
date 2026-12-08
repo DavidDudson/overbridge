@@ -55,6 +55,27 @@ export async function timedPass(job: string, run: () => Promise<number>, deps: J
   }
 }
 
+/** One pass at a time: a tick that finds the last pass of `job` still running is recorded as skipped and returns undefined, else the pass runs timed and its exit code is returned. */
+export function singleFlight(job: string, start: () => Promise<number>, deps: JobDeps = realJobDeps()): () => Promise<number | undefined> {
+  let running = false;
+
+  return async () => {
+    if (running) {
+      skippedPass(job, deps);
+
+      return undefined;
+    }
+
+    running = true;
+
+    try {
+      return await timedPass(job, start, deps);
+    } finally {
+      running = false;
+    }
+  };
+}
+
 /** Record a tick that was skipped because the last pass of `job` was still running. */
 export function skippedPass(job: string, deps: JobDeps = realJobDeps()): void {
   put(deps, { kind: "job", at: deps.now(), job, ms: 0, outcome: "skipped" });

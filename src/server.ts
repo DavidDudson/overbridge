@@ -22,7 +22,7 @@ import { RECLAIM_PASS_MS, startReclaimPass } from "./reclaim-run";
 import { resumeAll } from "./pressure-state";
 import { startUsagePass } from "./usage-sample";
 import { USAGE_PASS_MS } from "./usage-file";
-import { skippedPass, timedPass } from "./job-record";
+import { singleFlight } from "./job-record";
 import { type PrefetchedPrs, type PrView, readTopCache, type TopCache } from "./top";
 import { PrBatcher } from "./pr-batch";
 import { recordGreens } from "./pr-green";
@@ -952,70 +952,50 @@ export async function serve(): Promise<void> {
     SWEEP_TICK_MS,
   );
   // one pass at a time: a slow `ps` is skipped over, never stacked
-  let priorityPassRunning = false;
+  const priorityPass = singleFlight("priority", startPriorityPass);
   setInterval(() => {
     if (exiting) return;
-    if (priorityPassRunning) return skippedPass("priority");
-    priorityPassRunning = true;
-    timedPass("priority", startPriorityPass)
+    void priorityPass()
       .then((code) => {
-        if (code !== 0) {
+        if (code !== undefined && code !== 0) {
           log(`priority pass exited ${code}; run \`overbridge priority apply\` to see why`);
         }
       })
-      .catch((e: Error) => log(`priority pass failed to start: ${e.message}`))
-      .finally(() => {
-        priorityPassRunning = false;
-      });
+      .catch((e: Error) => log(`priority pass failed to start: ${e.message}`));
   }, PRIORITY_PASS_MS);
 
   // a workspace that holds most of the machine for a minute loses its build and test processes; one pass at a time, like the priority pass
-  let reclaimPassRunning = false;
+  const reclaimPass = singleFlight("reclaim", startReclaimPass);
   setInterval(() => {
     if (exiting) return;
-    if (reclaimPassRunning) return skippedPass("reclaim");
-    reclaimPassRunning = true;
-    timedPass("reclaim", startReclaimPass)
+    void reclaimPass()
       .then((code) => {
-        if (code !== 0) {
+        if (code !== undefined && code !== 0) {
           log(`reclaim pass exited ${code}; run \`overbridge reclaim apply --dry-run\` to see why`);
         }
       })
-      .catch((e: Error) => log(`reclaim pass failed to start: ${e.message}`))
-      .finally(() => {
-        reclaimPassRunning = false;
-      });
+      .catch((e: Error) => log(`reclaim pass failed to start: ${e.message}`));
   }, RECLAIM_PASS_MS);
 
   // stray sessions and the daemons of removed workspaces keep running unseen; one pass at a time, like the priority pass
-  let reapPassRunning = false;
+  const reapPass = singleFlight("reap", startReapPass);
   setInterval(() => {
     if (exiting) return;
-    if (reapPassRunning) return skippedPass("reap");
-    reapPassRunning = true;
-    timedPass("reap", startReapPass)
+    void reapPass()
       .then((code) => {
-        if (code !== 0) {
+        if (code !== undefined && code !== 0) {
           log(`reap pass exited ${code}; run \`overbridge reap --dry-run\` to see why`);
         }
       })
-      .catch((e: Error) => log(`reap pass failed to start: ${e.message}`))
-      .finally(() => {
-        reapPassRunning = false;
-      });
+      .catch((e: Error) => log(`reap pass failed to start: ${e.message}`));
   }, REAP_PASS_MS);
 
   // the pane titles and the @perf process view read usage.json; a pass still running is skipped over
-  let usagePassRunning = false;
+  const usagePass = singleFlight("usage", startUsagePass);
   setInterval(() => {
     if (exiting) return;
-    if (usagePassRunning) return skippedPass("usage");
-    usagePassRunning = true;
-    timedPass("usage", startUsagePass)
-      .catch((e: Error) => log(`usage pass failed to start: ${e.message}`))
-      .finally(() => {
-        usagePassRunning = false;
-      });
+    void usagePass()
+      .catch((e: Error) => log(`usage pass failed to start: ${e.message}`));
   }, USAGE_PASS_MS);
 
   if (liveExport) {
