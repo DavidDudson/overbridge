@@ -127,6 +127,14 @@ export const comparatorFor = (tickets: readonly Ticket[], overrides: QueueOverri
 /** The live tickets that sort ahead of `me`. */
 export const aheadOf = (me: Ticket, live: readonly Ticket[], cmp: TicketComparator): Ticket[] => live.filter((t) => cmp(t, me) < 0);
 
+/**
+ * The tickets ahead of `me` that `me` must wait for to start. Two lanes: a light ticket does not wait behind a heavy one
+ * that has not started (that one waits for the heavy slot, which no light run uses), so a lint or typecheck is never held
+ * at the head of the queue by a compile. A heavy ticket waits for everything ahead of it.
+ */
+export const blockersOf = (me: Ticket, live: readonly Ticket[], cmp: TicketComparator): Ticket[] =>
+  aheadOf(me, live, cmp).filter((t) => me.heavy || !t.heavy || isRunning(t));
+
 const isRank = (v: Json | undefined) => v === undefined || (Number.isInteger(v) && isNumber(v) && v >= 0);
 
 const isTicket = (v: unknown): v is Ticket => isRecord(v) && Number.isInteger(v.pid) && Number.isFinite(v.queuedAtMs) && isRank(v.rank);
@@ -281,14 +289,16 @@ export interface Machine {
 
 /** Whether `me` may start now, given the live queue, or what holds it back. */
 export function gateFor(me: Ticket, live: Ticket[], settings: CheckQueue, machine: Machine, nowMs: number, overrides: QueueOverrides = {}): Gate {
-  if (!aheadOf(me, live, comparatorFor(live, overrides)).every(isRunning)) {
+  if (!blockersOf(me, live, comparatorFor(live, overrides)).every(isRunning)) {
     return Gate.Queue;
   }
 
   // a higher class or a moved ticket can sort ahead of runs already going, so the caps count every run
   const running = live.filter(isRunning);
+  // `max-parallel` is per lane: heavy runs do not use up a light run's slots, and light runs do not hold a heavy one back
+  const inLane = me.heavy ? running : running.filter((t) => !t.heavy);
 
-  if (settings.maxParallel !== undefined && running.length >= settings.maxParallel) {
+  if (settings.maxParallel !== undefined && inLane.length >= settings.maxParallel) {
     return Gate.Parallel;
   }
 
@@ -557,7 +567,7 @@ export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue
     const { live, dead } = splitLive(readTickets(dir, overrides));
     dead.forEach((t) => reap(t, dir));
     const now = clock.now();
-    const ahead = aheadOf(me, live, comparatorFor(live, overrides));
+    const ahead = blockersOf(me, live, comparatorFor(live, overrides));
     const load1 = loadavg()[0] ?? 0;
     const cpuPercent = readCpu();
     const gate = gateFor(me, live, settings, { load1, cores, cpuPercent }, now, overrides);

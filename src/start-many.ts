@@ -79,6 +79,8 @@ export interface ManyOptions {
   /** How long to wait for the pressure to clear before the rest are skipped. */
   waitMs: number;
   pollMs?: number;
+  /** Least time between two launches, so a batch does not queue every new agent's first checks at once; 0 launches back to back. */
+  staggerMs?: number;
 }
 
 /** The line that names the claim a refusal came from, else the last line of the output. */
@@ -110,6 +112,8 @@ export async function startMany(ids: readonly string[], deps: ManyDeps, o: ManyO
   const poll = o.pollMs ?? 1000;
   let next = 0;
   let waitedFrom: number | undefined;
+  let lastLaunch: number | undefined;
+  const stagger = o.staggerMs ?? 0;
 
   const launch = (i: number) => {
     const id = ids[i]!;
@@ -135,6 +139,15 @@ export async function startMany(ids: readonly string[], deps: ManyDeps, o: ManyO
 
     if (running.size < cap) {
       waitedFrom = undefined;
+      const early = lastLaunch === undefined ? 0 : lastLaunch + stagger - deps.now();
+
+      // the gap only spaces launches out: it is not a pressure wait, and the first start never pays it
+      if (early > 0) {
+        await deps.sleep(Math.min(early, poll));
+        continue;
+      }
+
+      lastLaunch = deps.now();
       launch(next++);
       continue;
     }
@@ -210,6 +223,9 @@ export function pressureFromState(): PressureView {
 }
 
 const START_TIMEOUT_MS = 10 * 60_000;
+
+/** Seconds between two launches of `start --many` unless `--stagger-seconds` says otherwise. */
+export const DEFAULT_STAGGER_SECONDS = 10;
 
 /** Parallel starts: the CPUs left over for `overbridge start`, at most 4. */
 export const defaultMax = () => Math.max(1, Math.min(4, Math.floor(availableParallelism() / 2)));
