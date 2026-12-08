@@ -212,7 +212,7 @@ describe("the list is one batch read the watch can trigger from", () => {
     expect(cmd.filter((a) => a.startsWith("query="))).toHaveLength(1);
     const q = cmd.find((a) => a.startsWith("query="))!;
 
-    for (const field of ["reviewThreads", "mergeable", "mergeStateStatus", "statusCheckRollup", "headRefName"]) {
+    for (const field of ["reviewThreads", "mergeable", "mergeStateStatus", "statusCheckRollup", "headRefName", "baseRefName", "isCrossRepository"]) {
       expect(q).toContain(field);
     }
   });
@@ -228,6 +228,8 @@ describe("the list is one batch read the watch can trigger from", () => {
               url: "https://github.com/o/r/pull/7",
               title: "Fix",
               headRefName: "feat/7-x",
+              baseRefName: "feat/6-base",
+              isCrossRepository: true,
               mergeable: "CONFLICTING",
               repository: { nameWithOwner: "o/r" },
               reviewThreads: { nodes: [thread("copilot-pull-request-reviewer", "Bot"), thread("some-scanner", "Bot"), thread("coderabbitai", "Bot", true), thread("alice", "User")] },
@@ -236,6 +238,6 @@ describe("the list is one batch read the watch can trigger from", () => {
       },
     });
 
-    expect(rowsFromDetails(out)[0]).toMatchObject({ botThreads: 2, humanThreads: 1, branch: "feat/7-x", mergeable: "CONFLICTING" });
+    expect(rowsFromDetails(out)[0]).toMatchObject({ botThreads: 2, humanThreads: 1, branch: "feat/7-x", base: "feat/6-base", crossRepo: true, mergeable: "CONFLICTING" });
   });
 });

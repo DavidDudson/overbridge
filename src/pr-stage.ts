@@ -78,13 +78,16 @@ export const ACTION_KEY: Record<PrAction, { key: string; word: string }> = {
 /** The @prs pane's watch keys: `w` pauses or resumes a watched PR, `W` wakes its workspace now. Pane-only, like `ACTION_KEY`. */
 export const WATCH_KEY = { toggle: "w", wake: "W" } as const;
 
+/** Whether the PR conflicts with its base. */
+export const isConflicted = (p: StageInput): boolean => p.mergeable === "CONFLICTING" || p.mergeState === "DIRTY";
+
 /** The first stage that applies. Merged and queued are checked first because they override every other state; auto-merge does not, since it cannot finish while the PR is red, conflicting or blocked. */
 export function stageOf(p: StageInput): Stage {
   if (p.merged) return Stage.Merged;
 
   if (p.queued) return Stage.Queued;
 
-  if (p.mergeable === "CONFLICTING" || p.mergeState === "DIRTY") return Stage.Conflict;
+  if (isConflicted(p)) return Stage.Conflict;
 
   if (p.ci === "failure") return Stage.Failing;
 
@@ -112,7 +115,7 @@ export function mergeability(p: StageInput): Mergeability {
 
   if (p.queued) return { ok: false, label: "queued" };
 
-  if (p.mergeable === "CONFLICTING" || p.mergeState === "DIRTY") return { ok: false, label: "conflict" };
+  if (isConflicted(p)) return { ok: false, label: "conflict" };
 
   if (p.draft || p.mergeState === "DRAFT") return { ok: false, label: "draft" };
 

@@ -8,6 +8,7 @@ import { SORT_LABEL, type SortMode } from "./sort-mode";
 import { REVIEWER_LOOK, type ReviewerStatus } from "./reviewers";
 import { bold, boxBottom, boxRow, boxTop, type Color, colorize, dim, fit, inverse } from "./term";
 import { ICON } from "./icons";
+import { prsIn, stackPrefix, withLayers, withoutLayers } from "./pr-stacks";
 
 /** How the reviews are ordered until the user cycles it: what needs doing first. */
 export const DEFAULT_REVIEWS_SORT: SortMode = "status";
@@ -21,8 +22,12 @@ const GROUPS: Record<Group, { title: string; unit: string }> = {
 
 const groupOf = (r: PrRow): Group => r.group ?? "direct";
 
-/** The rows split into the two tables, each keeping the order of `rows`. */
-export const split = (rows: readonly PrRow[]): Record<Group, PrRow[]> => ({ direct: rows.filter((r) => groupOf(r) === "direct"), team: rows.filter((r) => groupOf(r) === "team") });
+/** The rows split into the two tables, each keeping the order of `rows`; an expanded stack's layers stay under its bottom PR's group. */
+export const split = (rows: readonly PrRow[]): Record<Group, PrRow[]> => {
+  const leads = withoutLayers(rows);
+
+  return { direct: withLayers(leads.filter((r) => groupOf(r) === "direct"), rows), team: withLayers(leads.filter((r) => groupOf(r) === "team"), rows) };
+};
 
 /** Cursor order: the direct table, then the team table. */
 const order = (rows: readonly PrRow[]): readonly PrRow[] => {
@@ -150,7 +155,7 @@ interface Part {
 export function rowText(r: PrRow, cols: readonly Column[], inner: number, selected: boolean, now: number, animated: boolean, silenced = false): string {
   const cells = cellsFor(r, now, animated);
   const titleWidth = Math.max(1, inner - cols.reduce((n, c) => n + c.width + 1, 0));
-  const parts: Part[] = [...cols.map((c) => ({ text: fit(cells[c.key].text, c.width), color: cells[c.key].color })), { text: fit(silencedTitle(r.title, silenced), titleWidth) }];
+  const parts: Part[] = [...cols.map((c) => ({ text: fit(cells[c.key].text, c.width), color: cells[c.key].color })), { text: fit(silencedTitle(`${stackPrefix(r)}${r.title}`, silenced), titleWidth) }];
 
   if (selected) return inverse(parts.map((p) => p.text).join(" "));
   const style = (p: Part) => (r.draft || silenced ? dim(p.color ? colorize(p.text, p.color) : p.text) : p.color ? colorize(p.text, p.color) : p.text);
@@ -177,15 +182,15 @@ export function linesOf(rows: readonly PrRow[]): Line[] {
     const list = groups[g];
     const first = g === "direct" ? 0 : direct;
 
-    return list.length ? [{ header: g, count: list.length }, ...list.map((_, i) => ({ row: first + i }))] : [];
+    return list.length ? [{ header: g, count: prsIn(list) }, ...list.map((_, i) => ({ row: first + i }))] : [];
   });
 }
 
 const scroll = (rows: readonly PrRow[], selected: number, offset: number, body: number): number => scrollLines(linesOf(rows), selected, offset, body);
 
-const legend = (sort: SortMode) => legendOf(Keyset.reviews, { [Action.Enter]: "", [Action.Sort]: `sort: ${SORT_LABEL[sort]}`, [Action.View]: "diff" });
+const legend = (sort: SortMode) => legendOf(Keyset.reviews, { [Action.Enter]: "", [Action.Sort]: `sort: ${SORT_LABEL[sort]}`, [Action.View]: "diff", [Action.Expand]: "stack", [Action.NextTable]: "", [Action.Open]: "web" });
 
-/** The Pull Request Reviews panel as screen rows: one table, the requests asked of you above those asked of your teams, each under its own header. Pure, so it is snapshot-tested. */
+/** The reviews table of the Pull Requests tab as screen rows: the requests asked of you above those asked of your teams, each under its own header. Pure, so it is snapshot-tested. */
 function render(rows: readonly PrRow[], { selected, offset, height, width, message, now, sort = DEFAULT_REVIEWS_SORT, silenced = new Set() }: ViewState): string[] {
   const inner = width - 4;
   const cols = columnsFor(inner);
@@ -208,9 +213,9 @@ function render(rows: readonly PrRow[], { selected, offset, height, width, messa
   const padding = Array.from({ length: body - visible.length }, (_, i) => boxRow(rows.length === 0 && i === 0 ? dim(fit(EMPTY, inner)) : fit("", inner)));
   const footer = message.startsWith("error: ") ? colorize(fit(message, inner), "red") : message ? bold(fit(message, inner)) : dim(fit(legend(sort), inner));
   const { direct, team } = split(rows);
-  const parts = [`${direct.length} ${GROUPS.direct.unit}`, `${team.length} ${GROUPS.team.unit}`];
+  const parts = [`${prsIn(direct)} ${GROUPS.direct.unit}`, `${prsIn(team)} ${GROUPS.team.unit}`];
 
   return [boxTop(title, width), boxRow(headerText(cols, inner)), ...drawn, ...padding, boxRow(footer), boxBottom(width, parts.join(" · "), direct.length ? "cyan" : "yellow")];
 }
 
-export const reviewsView: PrView = { order, scroll, render, animated: (rows) => rows.some(hasMotion) };
+export const reviewsView: PrView = { order, scroll, render, lineCount: (rows) => linesOf(rows).length, animated: (rows) => rows.some(hasMotion) };

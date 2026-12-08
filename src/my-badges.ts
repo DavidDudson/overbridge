@@ -110,6 +110,15 @@ export function prListBadge(kind: PrListKind): TabBadge | undefined {
   return raw === undefined ? undefined : prBadgeFromCache(raw, silencedNow(), kind);
 }
 
+/** The Pull Requests tab's badge: my PRs by stage, then the reviews asked of me as one count (`${ICON.Comments}3`). */
+export function prPanelBadge(prs: TabBadge | undefined, reviews: TabBadge | undefined): TabBadge | undefined {
+  if (!prs || !reviews) return prs ?? reviews;
+  const badge = badgeFromIcons([...prs.icons, ...reviews.icons]);
+  const summary = [prs.summary, reviews.count ? `${ICON.Comments}${reviews.count}` : undefined].filter(Boolean).join(" ");
+
+  return summary ? { ...badge, summary } : badge;
+}
+
 /** The work list cache as its badge: open items that are not silenced, since a done item needs nothing. */
 export function workBadgeFromCache(raw: Json, silenced: SilencedTest = noneSilenced): TabBadge | undefined {
   return isRecord(raw) && Array.isArray(raw.rows) ? badgeOf(rank(raw.rows.filter(isWorkRow)).flatMap((r) => (r.status === "done" || silenced(r) ? [] : [workInput(r)]))) : undefined;

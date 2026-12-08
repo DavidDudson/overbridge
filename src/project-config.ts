@@ -1691,7 +1691,7 @@ export interface RootLayers {
   /** Directories of reviewer personas (`persona-*` folders), as written: absolute, `~/` or root-relative. Read before the repo's `review.local-dir`. */
   personaDirs: string[];
   guard: GuardConfig;
-  /** GitHub owners the `@prs` and `@reviews` tabs search. Empty means every owner. */
+  /** GitHub owners the `@prs` tab's two lists search. Empty means every owner. */
   githubOrgs: string[];
   /** The check queue classes, highest first. */
   checkClasses: readonly PriorityClass[];

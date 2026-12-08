@@ -25,14 +25,13 @@ export const ORCHESTRATION_TABS: readonly OrchestrationTab[] = [
   { tab: ROOT_TAB, label: "Orchestrator", dir: root },
   { tab: "@work", label: "Tickets", dir: root, pane: "worklist" },
   { tab: "@prs", label: "Pull Requests", dir: root, pane: "prs" },
-  { tab: "@reviews", label: "Pull Request Reviews", dir: root, pane: "reviews" },
   { tab: "@requests", label: "Requests", dir: root, pane: "requests" },
   { tab: "@perf", label: "Stats", dir: root, pane: "perf" },
   { tab: EXPLORE_TAB, label: "Explore", dir: root, pane: "explore" },
 ];
 
-/** Orchestration tabs that older builds opened and this one closes: the check queue lives in @perf, frozen workspaces in @work. */
-export const RETIRED_TABS: readonly string[] = ["@checks", "@frozen"];
+/** Orchestration tabs that older builds opened and this one closes: the check queue lives in @perf, frozen workspaces in @work, reviews in @prs. */
+export const RETIRED_TABS: readonly string[] = ["@checks", "@frozen", "@reviews"];
 
 export const orchestrationTab = (tab: string): OrchestrationTab | undefined => ORCHESTRATION_TABS.find((t) => t.tab === tab);
 

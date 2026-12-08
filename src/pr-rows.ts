@@ -4,6 +4,7 @@ import type { SortMode } from "./sort-mode";
 import type { WatchMark } from "./watch";
 import type { WsCell } from "./pr-workspace";
 import type { WatchEntry } from "./state";
+import type { StackMark } from "./pr-stacks";
 
 /** Rows the frame uses besides the PR rows: top border, header, legend, bottom border. */
 export const CHROME = 4;
@@ -28,6 +29,10 @@ export interface PrRow {
   botThreads?: number;
   /** The PR's head branch, so the watch can recreate a workspace on it. */
   branch?: string;
+  /** The branch the PR merges into: another PR's head branch when the two are stacked. */
+  base?: string;
+  /** The head branch is in a fork, so no PR of the base repo can sit on it. */
+  crossRepo?: boolean;
   /** A reviewer is asked and has not answered yet. */
   reviewRequested?: boolean;
   /** In GitHub's merge queue. */
@@ -45,14 +50,16 @@ export interface PrRow {
   decision?: string;
   /** Copilot and CodeRabbit, from `reviewerStatuses`. */
   bots?: ReviewerStatus[];
-  /** Reviews tab: whether the review was asked of me directly or of a team of mine. */
+  /** Reviews list: whether the review was asked of me directly or of a team of mine. */
   group?: "direct" | "team";
-  /** Reviews tab: the team (`org/slug`) the request named, for a team row. */
+  /** Reviews list: the team (`org/slug`) the request named, for a team row. */
   via?: string;
-  /** Reviews tab: the review environment opened for this PR, with its held findings. Attached when drawn, never cached. */
+  /** Reviews list: the review environment opened for this PR, with its held findings. Attached when drawn, never cached. */
   review?: { status: string; kept: number; total: number };
   /** ISO time the row first appeared in its list: when a team review's silence starts. */
   seenAt?: string;
+  /** Where the row sits in a stack of PRs, set by `foldStacks` when drawn, never cached. */
+  stack?: StackMark;
 }
 
 /** Age as `5m`, `3h`, `2d`; empty for an unreadable date. */
