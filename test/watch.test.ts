@@ -632,6 +632,15 @@ describe("tick turns", () => {
     expect(readState().watchAt).toBe(T0_MS + WATCH_TICK_MS);
   });
 
+  test("a stamp from a clock that ran ahead expires, so the tick still runs", () => {
+    withState((s) => {
+      s.watchAt = T0_MS + 9 * 3_600_000;
+    });
+    expect(claimWatch(T0_MS)).toBe(true);
+    expect(readState().watchAt).toBe(T0_MS);
+    expect(claimWatch(T0_MS + 1)).toBe(false);
+  });
+
   test("a tick lock held by a live process refuses another; a dead holder's lock is taken", () => {
     withState((s) => {
       s.watchPid = 111;

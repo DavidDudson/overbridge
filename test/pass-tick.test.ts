@@ -116,3 +116,13 @@ describe("passTickCommand", () => {
     expect(await passTickCommand(["usage"], deps)).toBe(1);
   });
 });
+
+describe("job records", () => {
+  test("each pass is timed and a failed one is recorded as an error", async () => {
+    const jobs: [string, boolean][] = [];
+    const { deps } = fake({ job: (name, _ms, ok) => jobs.push([name, ok]), reap: () => { throw new Error("boom"); }, error: () => undefined });
+
+    expect(await runPasses(["usage", "reap", "priority"], deps)).toBe(1);
+    expect(jobs).toEqual([["usage", true], ["reap", false], ["priority", true]]);
+  });
+});

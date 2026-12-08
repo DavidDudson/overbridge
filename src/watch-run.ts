@@ -1,3 +1,4 @@
+import { isOlder } from "./stamp";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { isAdmin } from "./admin";
 import { reportError } from "./engine-error";
@@ -540,7 +541,7 @@ function refuseWake(entry: WatchEntry, w: WorkspaceState, state: State, agent: A
 export function freshRows(now: number, orgs: readonly string[]): WatchRows | undefined {
   const cache = readPrList("prs");
 
-  if (cache.error || !cache.at || now - cache.at > WATCH_ROWS_MAX_AGE_MS) {
+  if (cache.error || !cache.at || isOlder(cache.at, now, WATCH_ROWS_MAX_AGE_MS)) {
     return undefined;
   }
 

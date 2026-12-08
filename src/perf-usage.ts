@@ -3,8 +3,9 @@ import { ago, duration, pct } from "./history-report";
 import { formatCpu, formatKb } from "./proc-usage";
 import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { bold, boxBottom, boxRow, boxTop, dim, fit, inverse } from "./term";
-import type { MachineView, UsageRow } from "./usage-stats";
-import type { Stat } from "./usage-series";
+import { hasLimits, type LimitsView, type MachineView, type UsageRow } from "./usage-stats";
+import { LIMIT_WINDOWS, type LimitStats, type LimitWindow, type Stat } from "./usage-series";
+import { timeLeft } from "./limits";
 
 /**
  * The Stats tab's usage view (a top-style table: every workspace's memory and CPU now, on average and at the most over the
@@ -45,7 +46,7 @@ export function usageLine(r: UsageRow): string {
 }
 
 /** The usage view as screen rows; the selected row's coverage and p95 show below. */
-export function renderUsage(list: readonly UsageRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, windowMs: number | undefined, sort: SortState | undefined, message = "", now = Date.now()): string[] {
+export function renderUsage(list: readonly UsageRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, windowMs: number | undefined, sort: SortState | undefined, message = "", now = Date.now(), limits?: LimitsView): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - CHROME);
   const mark = (label: string, padded: string, id: string, right = false) => markCell(padded, label, sort, id, right);
@@ -63,7 +64,7 @@ export function renderUsage(list: readonly UsageRow[], selected: number, offset:
 
   rows.push(boxRow(fit(r ? `memory  p95 ${formatKb(r.memKb.p95)}, max ${formatKb(r.memKb.max)}; CPU p95 ${formatCpu(r.cpu.p95)}, max ${formatCpu(r.cpu.max)}; up to ${r.procsMax} processes` : "", inner)));
   rows.push(boxRow(fit(r ? `seen    ${r.samples} samples covering ${duration(r.coveredMs)} ${windowMs === undefined ? "" : `(${pct(r.coveredMs, windowMs)} of the window) `}, last ${ago(now - r.lastAt)} ago` : "", inner)));
-  rows.push(boxRow(fit("", inner)));
+  rows.push(boxRow(fit(limitSummary(limits), inner)));
   rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfUsage, { [Action.Sort]: "order", [Action.Refresh]: "reload" })}   w window`, inner))));
   rows.push(boxBottom(width, `${list.length} workspace${list.length === 1 ? "" : "s"}`));
 
@@ -99,7 +100,7 @@ const scaleOf = (values: readonly (number | null)[]) => Math.max(1, ...values.ma
 export const NO_MACHINE_SAMPLES = "no machine samples yet: the server records every perf.usage-interval-seconds";
 
 /** The machine summary as plain lines: one per measure with its numbers and a sparkline `cells` wide, then the time under pressure and coverage. */
-export function machineLines(view: MachineView, cells: number, now = Date.now()): string[] {
+export function machineLines(view: MachineView, cells: number, now = Date.now(), limits?: LimitsView): string[] {
   const s = view.stats;
   const line = (name: string, text: string, series: readonly (number | null)[], max: number) => `${name.padEnd(7)} ${text}  ${sparkline(series, max, cells)}`;
 
@@ -113,14 +114,59 @@ export function machineLines(view: MachineView, cells: number, now = Date.now())
     `swap     avg ${percent(s.swapUsedPercent.avg)}, max ${percent(s.swapUsedPercent.max)} used`,
     `memory   lowest available ${formatKb(s.memAvailMinKb)} of ${formatKb(s.last.memTotalKb)}`,
     `covered  ${duration(s.coveredMs)} (${s.samples} samples), last ${ago(now - s.last.at)} ago`,
+    ...(hasLimits(limits) ? ["", ...limitLines(limits, cells, now)] : []),
   ];
 }
 
+const LIMIT_NAMES: Record<LimitWindow, string> = { fiveHour: "session", weekly: "weekly" };
+
+/** "12%/h, 100% in 4h30m, before the reset": how one window is being used up. */
+function burnText(s: LimitStats): string {
+  if (s.burnPerHour === undefined) return s.hitsLimit ? "limit reached" : "burn unknown this early in the window";
+
+  const reach = s.hoursToLimit === undefined ? "" : s.hoursToLimit === 0 ? ", limit reached" : `, limit in ${timeLeft(s.hoursToLimit * 3600)}${s.hitsLimit ? " (before the reset)" : ""}`;
+
+  return `burn ${s.burnPerHour.toFixed(1)}%/h, ${percent(s.projectedPct ?? s.last.pct)} at the reset${reach}`;
+}
+
+/** Claude's usage limits as plain lines: per window the percent used (average, p95, peak) with a sparkline, then where it stands, resets and burns. */
+export function limitLines(view: LimitsView, cells: number, now = Date.now()): string[] {
+  const out: string[] = [];
+
+  for (const w of LIMIT_WINDOWS) {
+    const s = view[w];
+
+    if (!s) continue;
+
+    const reset = s.last.resetsAt * 1000 > now ? `resets in ${timeLeft(s.last.resetsAt - now / 1000)}` : "reset since";
+
+    out.push(`${LIMIT_NAMES[w].padEnd(7)} ${statText(s.pct, percent)}  ${sparkline(w === "fiveHour" ? view.fiveHourSeries : view.weeklySeries, 100, cells)}`);
+    out.push(`        now ${percent(s.last.pct)} (${ago(now - s.last.at)} ago), ${reset}, ${burnText(s)}; ${s.windows} window${s.windows === 1 ? "" : "s"}, ${s.samples} samples`);
+  }
+
+  return out;
+}
+
+/** One line for the usage view's detail row: each window's percent now, peak and burn. */
+export function limitSummary(view: LimitsView | undefined): string {
+  if (!hasLimits(view)) return "";
+
+  const part = (w: LimitWindow) => {
+    const s = view[w];
+    const name = LIMIT_NAMES[w];
+
+    return s ? `${name} ${percent(s.last.pct)} (peak ${percent(s.pct.max)}${s.burnPerHour === undefined ? "" : `, ${s.burnPerHour.toFixed(1)}%/h`})` : `${name} –`;
+  };
+
+  return `limits  ${LIMIT_WINDOWS.map(part).join("; ")}`;
+}
+
 /** The machine view as screen rows. */
-export function renderMachine(view: MachineView | undefined, height: number, width: number, windowLabel: string, message = "", now = Date.now()): string[] {
+export function renderMachine(view: MachineView | undefined, height: number, width: number, windowLabel: string, message = "", now = Date.now(), limits?: LimitsView): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - 4);
-  const lines = view ? machineLines(view, Math.max(10, Math.min(60, inner - 46)), now) : [dim(NO_MACHINE_SAMPLES)];
+  const cells = Math.max(10, Math.min(60, inner - 46));
+  const lines = view ? machineLines(view, cells, now, limits) : [dim(NO_MACHINE_SAMPLES), ...(hasLimits(limits) ? ["", ...limitLines(limits, cells, now)] : [])];
   const rows = [boxTop(`Machine · ${windowLabel}`, width)];
 
   for (let i = 0; i < body; i++) rows.push(boxRow(fit(lines[i] ?? "", inner)));
