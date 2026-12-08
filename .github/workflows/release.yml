@@ -7,6 +7,8 @@ name: release
 on:
   push:
     branches: [main]
+  # Rerun a release by hand from main after a failed run.
+  workflow_dispatch:
 
 concurrency:
   group: release
@@ -15,9 +17,14 @@ concurrency:
 jobs:
   ci:
     uses: ./.github/workflows/ci.yml
+    with:
+      # PRs keep the macOS leg. A macOS runner shortage must not block a release.
+      macos: false
 
   release:
     needs: ci
+    # A manual dispatch can pick any ref; only main publishes.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

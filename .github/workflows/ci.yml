@@ -4,6 +4,11 @@ name: ci
 on:
   pull_request:
   workflow_call:
+    inputs:
+      macos:
+        description: Run the macOS leg too. Callers set false to skip it.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -13,8 +18,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # A pull_request run has no inputs, and null == false is true in expressions, so test the event first.
+        os: ${{ fromJSON((github.event_name == 'pull_request' || inputs.macos) && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
