@@ -36,8 +36,8 @@ export function fetch(spec: RepoSpec) {
   must(["git", "-C", ensureBare(spec), "fetch", "origin", "--prune", "--quiet"]);
 }
 
-/** A fetch this process made stays fresh this long, so one `start` (fetch, add the worktree, check out) fetches once. */
-export const FETCH_REUSE_MS = 30_000;
+/** A fetch this process made stays fresh this long (short, so a long-lived process never trusts old refs), so one `start` (fetch, add the worktree, check out) fetches once. */
+export const FETCH_REUSE_MS = 10_000;
 
 const fetchedAt = new Map<string, number>();
 

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CLEANUP_FACT_TTL_MS, cachedExec, loadFacts, type PrFactEntry, saveFacts } from "../src/cleanup-gather";
+import { CLEANUP_FACT_TTL_MS, cachedExec, IMMUTABLE_MAX_AGE_MS, loadFacts, type PrFactEntry, saveFacts } from "../src/cleanup-gather";
 import { FETCH_REUSE_MS, fetchOnce } from "../src/git";
 import type { RunResult } from "../src/util";
 
@@ -70,17 +70,45 @@ describe("cleanup fact cache", () => {
     expect(calls).toBe(1);
   });
 
+  test.each([
+    ["a list mixing an open and a merged PR still counts as merged for the commit read", '[{"merged_at":null},{"merged_at":"x"}]', 1],
+    ["an empty list is read again", "[]", 2],
+    ["unparseable output is read again", "oops", 2],
+  ])("commit PR read: %s", (_name, stdout, calls) => {
+    let n = 0;
+    const exec = cachedExec(() => (n++, ok(stdout)), () => 0, new Map(), 0);
+    const cmd = ["gh", "api", "repos/{owner}/{repo}/commits/" + "b".repeat(40) + "/pulls"];
+    exec(cmd, "/a");
+    exec(cmd, "/a");
+    expect(n).toBe(calls);
+  });
+
+  test("a read that is not of one PR is never immutable", () => {
+    let n = 0;
+    const exec = cachedExec(() => (n++, ok('{"merged_at":"x"}')), () => 0, new Map(), 0);
+    const cmd = ["gh", "api", "repos/{owner}/{repo}/pulls/7/files"];
+    exec(cmd, "/a");
+    exec(cmd, "/a");
+    expect(n).toBe(2);
+  });
+
+  test("an immutable fact is dropped from the saved file after IMMUTABLE_MAX_AGE_MS", () => {
+    const file = join(tmp, "old.json");
+    saveFacts(new Map([["m", { at: 0, stdout: "{}", immutable: true }]]), IMMUTABLE_MAX_AGE_MS + 1, file);
+    expect(loadFacts(file).size).toBe(0);
+  });
+
   test("saved facts survive a new process; expired open ones and a damaged file do not", () => {
     const file = join(tmp, "facts.json");
     const store = new Map<string, PrFactEntry>([
       ["fresh", { at: 1000, stdout: "{}" }],
       ["old", { at: 0, stdout: "{}" }],
-      ["merged", { at: 0, stdout: "{}", keep: true }],
+      ["merged", { at: 0, stdout: "{}", immutable: true }],
     ]);
     saveFacts(store, CLEANUP_FACT_TTL_MS + 1, file);
     const back = loadFacts(file);
     expect([...back.keys()].sort()).toEqual(["fresh", "merged"]);
-    expect(back.get("merged")?.keep).toBe(true);
+    expect(back.get("merged")?.immutable).toBe(true);
     expect(loadFacts(join(tmp, "missing.json")).size).toBe(0);
     writeFileSync(file, "not json");
     expect(loadFacts(file).size).toBe(0);
