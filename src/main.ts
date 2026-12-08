@@ -1307,6 +1307,8 @@ async function main(argv: string[]): Promise<number> {
         targets: { type: "string" },
       });
 
+      if (values.fresh && (values.changed || values.assertions || values["pre-commit"] || values["graph-build"] !== undefined)) throw new OverbridgeError(`--fresh applies to a plain check -- <cmd>; --changed, --assertions, --pre-commit and --graph-build take --force where they cache\n${usage}`);
+
       const graphTarget = values["graph-build"];
       const changed = !!values.changed;
       const assertions = !!values.assertions;

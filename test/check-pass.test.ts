@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { KEPT_PASSES, TAIL_LINES, TailBuffer, cacheableExit, checkKind, failedOn, failureMarker, failuresFile, inputsStamp, passedOn, passesFile, readFailures, readPasses, recordFailure, recordPass, shouldRecord, withFailure, withPass } from "../src/check-pass";
+import { FAILURE_MAX_AGE_MS, KEPT_PASSES, TAIL_CHARS, TAIL_LINES, TailBuffer, cacheableExit, checkKind, failedOn, failureKind, failureMarker, failuresFile, inputsStamp, passedOn, passesFile, readFailures, readPasses, recordFailure, recordPass, shouldRecord, withFailure, withPass } from "../src/check-pass";
 
 describe("check inputs", () => {
   const files = (m: Record<string, string>) => ({ list: () => Object.keys(m), read: (p: string) => (p in m ? Buffer.from(m[p] ?? "") : undefined) });
@@ -111,7 +111,7 @@ describe("check passes", () => {
 
 describe("failure cache", () => {
   const meta = () => mkdtempSync(join(tmpdir(), "failures-"));
-  const failure = (tree: string, exit = 1) => ({ tree, atMs: 5, exit, tail: "boom" });
+  const failure = (tree: string, exit = 1) => ({ tree, atMs: Date.now(), exit, tail: "boom" });
 
   test("a failure replays only on the stamp it failed on, per command and directory", () => {
     const m = meta();
@@ -121,6 +121,12 @@ describe("failure cache", () => {
     expect(failedOn(store, "app", "vitest run a.ts", "t2")).toBeUndefined();
     expect(failedOn(store, "app", "vitest run b.ts", "t1")).toBeUndefined();
     expect(failedOn(store, "app", "vitest run a.ts", "t1", "sub")).toBeUndefined();
+  });
+
+  test("a failure older than FAILURE_MAX_AGE_MS is not replayed", () => {
+    const store = withFailure({}, "app", "x", { ...failure("t1"), atMs: 1_000 });
+    expect(failedOn(store, "app", "x", "t1", "", 1_000 + FAILURE_MAX_AGE_MS - 1)).toBeDefined();
+    expect(failedOn(store, "app", "x", "t1", "", 1_000 + FAILURE_MAX_AGE_MS)).toBeUndefined();
   });
 
   test("a pass (no failure) clears the entry, and a new failure replaces it", () => {
@@ -163,7 +169,7 @@ describe("failure cache", () => {
     expect(lines.at(-1)).toBe("line 199");
     const long = new TailBuffer();
     long.push("x".repeat(100_000));
-    expect(long.tail().length).toBeLessThanOrEqual(4_000);
+    expect(long.tail().length).toBeLessThanOrEqual(TAIL_CHARS);
     expect(new TailBuffer().tail()).toBe("");
   });
 
@@ -175,6 +181,11 @@ describe("failure cache", () => {
     expect(checkKind("bun test x")).toBe("test");
     expect(checkKind("pnpm build")).toBe("build");
     expect(checkKind("bun install")).toBe("other");
+    expect(failureKind(1, "vitest run a.ts")).toBe("test");
+    expect(failureKind(75, "vitest run a.ts")).toBe("queue");
+    expect(failureKind(124, "vitest run a.ts")).toBe("timeout");
+    expect(failureKind(137, "vitest run a.ts")).toBe("killed");
+    expect(failureKind(143, "tsc")).toBe("killed");
     expect(failureMarker("lint", false)).toBe("overbridge check failed [lint]");
     expect(failureMarker("test", true)).toBe("overbridge check failed [test unchanged]");
   });

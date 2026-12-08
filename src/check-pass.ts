@@ -12,7 +12,7 @@ import { isRecord, isString } from "./util";
  * A command with `check-inputs` globs is stamped by the content of just the files they match (`inputsStamp`), so an edit
  * elsewhere in the tree does not rerun it. The stamp is stored where the tree would be, under an `inputs:` prefix.
  *
- * Failures are cached the same way (`Failure`, below), so an unchanged failing check is not rerun either.
+ * Failures are cached the same way, so an unchanged failing check is not rerun either.
  */
 
 export interface Pass {
@@ -160,15 +160,18 @@ export function readFailures(meta: string): FailureStore {
   }
 }
 
-/** The cached failure of exactly `command` in `repo`, run from repo-relative `dir`, on `tree`; undefined when it last ran on another stamp. */
-export function failedOn(store: FailureStore, repo: string, command: string, tree: string, dir = ""): Failure | undefined {
+/** The cached failure of exactly `command` in `repo`, run from repo-relative `dir`, on `tree`; undefined when it last ran on another stamp or more than `FAILURE_MAX_AGE_MS` ago. */
+export function failedOn(store: FailureStore, repo: string, command: string, tree: string, dir = "", nowMs = Date.now()): Failure | undefined {
   const f = store[passKey(repo, dir, command)];
 
-  return f?.tree === tree ? f : undefined;
+  return f?.tree === tree && nowMs - f.atMs < FAILURE_MAX_AGE_MS ? f : undefined;
 }
 
 /** Exits that say nothing about the inputs: no turn in the queue (75), the time limit (124), a stall or kill (137) and any signal (128+). */
 export const cacheableExit = (code: number): boolean => code > 0 && code < 124 && code !== 75;
+
+/** How long a failure is replayed: what it depended on besides the tree (an install, a service, a flaky test) may have changed since. */
+export const FAILURE_MAX_AGE_MS = 10 * 60_000;
 
 /** `store` with the failure recorded, or, with `failure` undefined, the command's entry dropped. */
 export function withFailure(store: FailureStore, repo: string, command: string, failure: Failure | undefined, dir = ""): FailureStore {
@@ -193,28 +196,31 @@ export function recordFailure(meta: string, repo: string, command: string, failu
   }
 }
 
-/** The lines and bytes of output kept per failure. */
+/** The lines and characters of output kept per failure. */
 export const TAIL_LINES = 40;
-export const TAIL_BYTES = 4_000;
+export const TAIL_CHARS = 4_000;
 
-/** The last `TAIL_LINES` lines (at most `TAIL_BYTES`) of what a run printed, fed in chunks. */
+/** What the buffer holds before it trims, so a long line still leaves whole lines to cut from. */
+const BUFFER_CHARS = TAIL_CHARS * 4;
+
+/** The last `TAIL_LINES` lines (at most `TAIL_CHARS`) of what a run printed, fed in chunks. */
 export class TailBuffer {
   private text = "";
 
   push(chunk: string): void {
     this.text += chunk;
 
-    if (this.text.length > TAIL_BYTES * 4) this.text = this.text.slice(-TAIL_BYTES * 4);
+    if (this.text.length > BUFFER_CHARS) this.text = this.text.slice(-BUFFER_CHARS);
   }
 
   tail(): string {
     const lines = this.text.replace(/\r\n?/g, "\n").trimEnd().split("\n").slice(-TAIL_LINES).join("\n");
 
-    return lines.length > TAIL_BYTES ? lines.slice(-TAIL_BYTES) : lines;
+    return lines.length > TAIL_CHARS ? lines.slice(-TAIL_CHARS) : lines;
   }
 }
 
-/** What a failed check was, from its command: the class `history --by failures` shows (`check <kind>`). */
+/** What a failed check was, from its command by a rough word match: the class `history --by failures` shows (`check <kind>`). */
 export function checkKind(command: string): string {
   const c = command.toLowerCase();
 
@@ -229,5 +235,14 @@ export function checkKind(command: string): string {
   return "other";
 }
 
-/** The line a failed check prints for the hook's failure class (`failureClass` in `bash-pattern.ts` reads it). */
-export const failureMarker = (kind: string, unchanged: boolean): string => `overbridge check failed [${kind}${unchanged ? " unchanged" : ""}]`;
+/** The kind of a failed run: what stopped it when it did not fail by itself (queue give-up, time limit, stall or signal), else the command's. */
+export function failureKind(code: number, command: string): string {
+  if (code === 75) return "queue";
+
+  if (code === 124) return "timeout";
+
+  return code >= 128 ? "killed" : checkKind(command);
+}
+
+/** The last line a failed check prints, for the hook's failure class (`failureClass` in `bash-pattern.ts` parses this exact shape). */
+export const failureMarker = (kind: string, replayed: boolean): string => `overbridge check failed [${kind}${replayed ? " unchanged" : ""}]`;

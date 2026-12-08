@@ -22,7 +22,7 @@ import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
-import { cacheableExit, checkKind, failedOn, failureMarker, readFailures, recordFailure, TailBuffer, passedOn, readPasses, recordPass, shouldRecord, worktreeInputsStamp } from "./check-pass";
+import { cacheableExit, failedOn, failureKind, failureMarker, readFailures, recordFailure, TailBuffer, passedOn, readPasses, recordPass, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
 import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
@@ -1061,33 +1061,33 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
 
   if (cached) {
     const mins = Math.max(0, Math.round((Date.now() - cached.atMs) / 60_000));
-    log(`overbridge check: unchanged since last run: it failed (exit ${cached.exit}) ${mins} min ago on ${inputs ? "these exact inputs" : "this exact tree"}, so it is not run again (--fresh runs it anyway): ${command}`);
+    log(`overbridge check: unchanged since last run: it failed (exit ${cached.exit}) ${mins} min ago on ${inputs ? "these exact inputs" : "this exact tree"}, so it is not run again; ignored files and the environment are not compared (--fresh runs it anyway): ${command}`);
 
     if (cached.tail) log(`--- last output of that run ---\n${cached.tail}\n---`);
 
-    log(failureMarker(checkKind(command), true));
+    log(failureMarker(failureKind(cached.exit, command), true));
     recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Failed);
 
     return cached.exit;
   }
 
-  // the output is read for the tail a failure replays, but only when it is not a terminal (a tee would take its colours), nor a file
-  const tail = stamp !== undefined && !inv.stdout && !process.stdout.isTTY ? new TailBuffer() : undefined;
+  // the output is read for the tail a failure replays, but only when neither stream is a terminal (a tee would take its colours) and stdout is not a file
+  const tail = stamp !== undefined && !inv.stdout && !process.stdout.isTTY && !process.stderr.isTTY ? new TailBuffer() : undefined;
 
   // an agent's Bash call ends at a fixed limit: give up in time to say why, rather than die mid-wait
   const code = await runCheck(inv, who, process.env.CLAUDECODE ? { ...settings, waitSeconds: agentWaitSeconds(settings) } : settings, tail);
 
-  // the stamp is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing
-  const unchanged = stamp !== undefined && currentStamp() === stamp;
+  // the stamp is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing (no pass, no failure)
+  const after = stamp === undefined ? undefined : currentStamp();
 
-  if (stamp !== undefined && shouldRecord(code, stamp, currentStamp())) {
+  if (stamp !== undefined && shouldRecord(code, stamp, after)) {
     recordPass(meta, repo, command, stamp, Date.now(), passDir);
     recordFailure(meta, repo, command, undefined, passDir);
-  } else if (stamp !== undefined && unchanged && cacheableExit(code)) {
+  } else if (stamp !== undefined && after === stamp && cacheableExit(code)) {
     recordFailure(meta, repo, command, { tree: stamp, atMs: Date.now(), exit: code, tail: tail?.tail() ?? "" }, passDir);
   }
 
-  if (code !== 0) log(failureMarker(checkKind(command), false));
+  if (code !== 0) log(failureMarker(failureKind(code, command), false));
 
   return code;
 }

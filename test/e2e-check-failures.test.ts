@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { failuresFile, readFailures } from "../src/check-pass";
 import { join } from "node:path";
 import { root, tmp, ws, useE2e } from "./helpers/e2e";
 
@@ -73,5 +74,37 @@ describe("check failure cache", () => {
     writeFileSync(join(cq(), "app", "watched.txt"), "b");
     expect(check(cmd).code).toBe(3);
     expect(runs()).toBe(2);
+  }, 120_000);
+
+  test("a failed run that changed the tree, or ended on a signal or the time limit, is not cached", () => {
+    setUp("uncached");
+    const edit = join(tmp, "edit.sh");
+    writeFileSync(edit, `echo run >> ${counter()}\necho x >> ${join(cq(), "app", "touched.txt")}\nexit 3\n`);
+    const touching = ["--", "sh", edit];
+    expect(check(touching).code).toBe(3);
+    expect(check(touching).code).toBe(3);
+    expect(runs()).toBe(2);
+
+    const kill = join(tmp, "kill.sh");
+    writeFileSync(kill, `echo run >> ${counter()}\nkill -9 $$\n`);
+    const killed = ["--", "sh", kill];
+    expect(check(killed).code).toBe(137);
+    expect(check(killed).err).not.toContain("unchanged since last run");
+    expect(runs()).toBe(4);
+  }, 120_000);
+
+  test("a pass drops the stored failure, and --fresh is refused beside --changed", () => {
+    const cmd = setUp("cleared");
+    expect(check(cmd).code).toBe(3);
+    const stored = () => Object.values(readFailures(join(root, ".overbridge"))).filter((f) => f.tail.includes("boom-output")).length;
+    expect(stored()).toBeGreaterThan(0);
+    const before = stored();
+    writeFileSync(flag(), "");
+    expect(check(["--fresh", ...cmd]).code).toBe(0);
+    expect(existsSync(failuresFile(join(root, ".overbridge")))).toBe(true);
+    expect(stored()).toBe(before - 1);
+    const refused = check(["--fresh", "--changed"]);
+    expect(refused.code).not.toBe(0);
+    expect(refused.err).toContain("--fresh applies to a plain check");
   }, 120_000);
 });
