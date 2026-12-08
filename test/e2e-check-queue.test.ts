@@ -291,7 +291,8 @@ describe("check queue", () => {
     const log = join(tmp, "tree-fail.log");
     const failing = script("tree-fail", `echo ran >> ${log}; exit 1`);
     const first = check(["app", ...failing]);
-    const second = check(["app", ...failing]);
+    // --fresh: an unchanged failure is otherwise replayed (test/e2e-check-failures.test.ts)
+    const second = check(["--fresh", "app", ...failing]);
 
     expect(first.code).not.toBe(0);
     expect(second.code).not.toBe(0);

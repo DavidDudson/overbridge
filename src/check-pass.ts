@@ -11,6 +11,8 @@ import { isRecord, isString } from "./util";
  *
  * A command with `check-inputs` globs is stamped by the content of just the files they match (`inputsStamp`), so an edit
  * elsewhere in the tree does not rerun it. The stamp is stored where the tree would be, under an `inputs:` prefix.
+ *
+ * Failures are cached the same way (`Failure`, below), so an unchanged failing check is not rerun either.
  */
 
 export interface Pass {
@@ -127,3 +129,105 @@ export function recordPass(meta: string, repo: string, command: string, tree: st
     // best effort
   }
 }
+
+/**
+ * The failing counterpart of the pass store, in `<meta>/check-failures.json` (0600: the tail is the command's own output). A check that
+ * failed on exactly this stamp fails again, so a rerun on an unchanged stamp prints the cached failure instead of queueing it. The stamp
+ * and key are the pass store's, so `check-inputs` globs apply. `--fresh` and `--force` skip it; a pass clears it.
+ */
+export interface Failure {
+  tree: string;
+  atMs: number;
+  exit: number;
+  /** The last lines the run printed (`TailBuffer`). */
+  tail: string;
+}
+
+export type FailureStore = Readonly<Record<string, Failure>>;
+
+export const failuresFile = (meta: string) => join(meta, "check-failures.json");
+
+const isFailure = (v: unknown): v is Failure => isRecord(v) && isString(v.tree) && isString(v.tail) && Number.isFinite(v.atMs) && Number.isFinite(v.exit);
+
+/** The failure store in `meta`; empty when missing or unreadable, since a lost failure only costs a rerun. */
+export function readFailures(meta: string): FailureStore {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(failuresFile(meta), "utf8"));
+
+    return isRecord(parsed) ? Object.fromEntries(Object.entries(parsed).flatMap(([k, v]): [string, Failure][] => (isFailure(v) ? [[k, v]] : []))) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The cached failure of exactly `command` in `repo`, run from repo-relative `dir`, on `tree`; undefined when it last ran on another stamp. */
+export function failedOn(store: FailureStore, repo: string, command: string, tree: string, dir = ""): Failure | undefined {
+  const f = store[passKey(repo, dir, command)];
+
+  return f?.tree === tree ? f : undefined;
+}
+
+/** Exits that say nothing about the inputs: no turn in the queue (75), the time limit (124), a stall or kill (137) and any signal (128+). */
+export const cacheableExit = (code: number): boolean => code > 0 && code < 124 && code !== 75;
+
+/** `store` with the failure recorded, or, with `failure` undefined, the command's entry dropped. */
+export function withFailure(store: FailureStore, repo: string, command: string, failure: Failure | undefined, dir = ""): FailureStore {
+  const key = passKey(repo, dir, command);
+  const rest = Object.entries(store).filter(([k]) => k !== key);
+
+  return Object.fromEntries((failure ? [...rest, [key, failure] as const] : rest).slice(-KEPT_PASSES));
+}
+
+/** Record a failure (`failure`) or clear the command's entry (a pass). Never throws. */
+export function recordFailure(meta: string, repo: string, command: string, failure: Failure | undefined, dir = "") {
+  try {
+    const store = readFailures(meta);
+
+    if (!failure && !(passKey(repo, dir, command) in store)) return;
+
+    const tmp = `${failuresFile(meta)}.${process.pid}.tmp`;
+    writeFileSync(tmp, JSON.stringify(withFailure(store, repo, command, failure, dir)) + "\n", { mode: 0o600 });
+    renameSync(tmp, failuresFile(meta));
+  } catch {
+    // best effort
+  }
+}
+
+/** The lines and bytes of output kept per failure. */
+export const TAIL_LINES = 40;
+export const TAIL_BYTES = 4_000;
+
+/** The last `TAIL_LINES` lines (at most `TAIL_BYTES`) of what a run printed, fed in chunks. */
+export class TailBuffer {
+  private text = "";
+
+  push(chunk: string): void {
+    this.text += chunk;
+
+    if (this.text.length > TAIL_BYTES * 4) this.text = this.text.slice(-TAIL_BYTES * 4);
+  }
+
+  tail(): string {
+    const lines = this.text.replace(/\r\n?/g, "\n").trimEnd().split("\n").slice(-TAIL_LINES).join("\n");
+
+    return lines.length > TAIL_BYTES ? lines.slice(-TAIL_BYTES) : lines;
+  }
+}
+
+/** What a failed check was, from its command: the class `history --by failures` shows (`check <kind>`). */
+export function checkKind(command: string): string {
+  const c = command.toLowerCase();
+
+  if (/\b(?:tsc|typecheck|type-check|mypy|pyright|cargo check)\b/.test(c)) return "typecheck";
+
+  if (/\b(?:lint|eslint|oxlint|biome|ruff|clippy|prettier|format|fmt)\b/.test(c)) return "lint";
+
+  if (/\b(?:test|tests|vitest|jest|pytest|spec)\b/.test(c)) return "test";
+
+  if (/\b(?:build|compile|bundle)\b/.test(c)) return "build";
+
+  return "other";
+}
+
+/** The line a failed check prints for the hook's failure class (`failureClass` in `bash-pattern.ts` reads it). */
+export const failureMarker = (kind: string, unchanged: boolean): string => `overbridge check failed [${kind}${unchanged ? " unchanged" : ""}]`;

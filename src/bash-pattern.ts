@@ -332,7 +332,9 @@ export function failureClass(error: string, interrupted = false): string {
   if (interrupted) return "interrupted";
 
   const code = /Exit code (\d+)/i.exec(error)?.[1];
-  const cls = FAIL_CLASSES.find(([re]) => re.test(error))?.[1] ?? "other";
+  // `overbridge check` names what failed on its last line (`failureMarker` in check-pass.ts), so a failing test is not "other"
+  const check = /overbridge check failed \[([a-z ]+)\]/.exec(error)?.[1];
+  const cls = check === undefined ? (FAIL_CLASSES.find(([re]) => re.test(error))?.[1] ?? "other") : `check ${check}`;
 
   return `${code === undefined ? "error" : `exit ${code}`}: ${cls}`;
 }

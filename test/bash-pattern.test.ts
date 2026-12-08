@@ -108,6 +108,11 @@ describe("failureClass", () => {
     ["Exit code 1\nsomething odd", "exit 1: other"],
   ])("%s", (error, cls) => expect(failureClass(error)).toBe(cls));
 
+  test.each<[string, string]>([
+    ["Exit code 1\nFAIL x not found\noverbridge check failed [test]", "exit 1: check test"],
+    ["Exit code 2\n...\noverbridge check failed [lint unchanged]", "exit 2: check lint unchanged"],
+  ])("a failed overbridge check names what failed: %s", (error, cls) => expect(failureClass(error)).toBe(cls));
+
   test("an interruption", () => expect(failureClass("whatever", true)).toBe("interrupted"));
 
   test("never carries the message", () => expect(failureClass("Exit code 1\npassword hunter2 not found")).toBe("exit 1: not found"));
