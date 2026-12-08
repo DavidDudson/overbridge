@@ -490,7 +490,7 @@ export async function cleanup(format: Format, fetch: Fetch) {
   const facts = loadFacts();
   const state = readState();
 
-  const { result: findings, rounds, fetched } = await scanInRounds({
+  const { result: findings, rounds, fetched, unanswered } = await scanInRounds({
     scan: (exec) => scan(defaultDeps(exec), state),
     cache: (inner) => cachedExec(inner, Date.now, facts, CLEANUP_FACT_TTL_MS),
     sync: (cmd, cwd) => run(cmd, { cwd }),
@@ -499,6 +499,8 @@ export async function cleanup(format: Format, fetch: Fetch) {
 
   saveFacts(facts);
   log(`cleanup: ${findings.length} findings, ${fetched} reads over ${rounds} passes`);
+
+  if (unanswered > 0) log(`cleanup: stopped after ${rounds} passes with ${unanswered} reads unanswered; their workspaces are kept`);
 
   if (format === Format.Json) {
     console.log(JSON.stringify(findings, null, 2));

@@ -1,11 +1,8 @@
 /**
- * Run a synchronous scan with its network reads overlapped. The scan reads everything through one `exec`; a `gh` read
- * that is not answered yet is recorded and answered as a failure, the scan finishes, the recorded reads run together in a
- * bounded pool, and the scan runs again with their answers. It stops on a pass that missed nothing, so the result
- * comes from a pass that saw every answer and the classification code is the same code as the serial scan's.
- * Imports types only, so it stays pure and tests run it with a fake exec.
+ * The scan is synchronous, so a `gh` read it lacks is recorded and answered as a failure, the recorded reads run in a
+ * pool, and the scan repeats until a pass lacks none. Imports types only: tests run it with a fake exec.
  */
-import type { RunResult } from "./util";
+import { errorMessage, type RunResult } from "./util";
 
 export type Exec = (cmd: string[], cwd: string) => RunResult;
 
@@ -14,12 +11,12 @@ export type ExecAsync = (cmd: string[], cwd: string) => Promise<RunResult>;
 /** How many `gh` reads run at once: well under GitHub's secondary limit, enough to hide the round trip of 25+ workspaces. */
 export const READ_CONCURRENCY = 24;
 
-/** A scan reaches a PR, then the PRs searched for its item, then each hit: a pass more than that means something is wrong, and the scan keeps what it has. */
+/** A scan reads a PR, then the PRs searched for its item, then each hit; more passes than that stop the scan. */
 export const MAX_ROUNDS = 6;
 
 const PENDING: RunResult = { ok: false, code: 1, stdout: "", stderr: "read pending" };
 
-/** The reads the scan skips for a merged PR: only issued once the PR read has answered. */
+/** A search of PRs for an item, issued only for a workspace whose PR is not merged. */
 const isSearch = (cmd: string[]) => cmd[1] === "api" && (cmd[2] ?? "").startsWith("search/");
 
 const isPrLookup = (cmd: string[]) => cmd[1] === "api" && /\/pulls(\/\d+|\?head=.*)$/.test(cmd[2] ?? "");
@@ -42,7 +39,12 @@ export interface RoundsResult<T> {
   rounds: number;
   /** `gh` reads that went to the network. */
   fetched: number;
+  /** Reads the last pass still lacked: above 0 only at the pass limit, where their workspaces read as failures. */
+  unanswered: number;
 }
+
+/** The answer of `read`, or a failed answer carrying the message when it throws. */
+const failedOnThrow = (read: Promise<RunResult>): Promise<RunResult> => read.catch((e) => ({ ok: false, code: 1, stdout: "", stderr: errorMessage(e) }));
 
 /** Run `items` through `work`, at most `limit` at a time. */
 async function pool<I>(items: readonly I[], limit: number, work: (item: I) => Promise<void>) {
@@ -97,11 +99,12 @@ export async function scanInRounds<T>(o: RoundsOptions<T>): Promise<RoundsResult
     lookingUp = new Set();
     const result = o.scan(exec);
 
-    if (missed.size === 0 || round >= max) return { result, rounds: round, fetched };
+    if (missed.size === 0 || round >= max) return { result, rounds: round, fetched, unanswered: missed.size };
 
     fetched += missed.size;
     await pool([...missed], o.concurrency ?? READ_CONCURRENCY, async ([key, { cmd, cwd }]) => {
-      answered.set(key, await o.async(cmd, cwd));
+      // a spawn that throws (no gh, a vanished cwd) is a failed read, which the scan classifies as keep
+      answered.set(key, await failedOnThrow(o.async(cmd, cwd)));
     });
   }
 }

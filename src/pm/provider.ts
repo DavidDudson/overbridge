@@ -112,10 +112,10 @@ export function hasCommentLine(listing: string, text: string): boolean {
   return !wanted.includes("\n") && listing.split(/\r?\n/).some((line) => line.trim() === wanted);
 }
 
-/** Builds a provider for a repo's `project-management` block; `cwd` is a worktree of that repo. */
 /** A runner a provider may send its `gh` reads through (a scan that overlaps or caches them); undefined means `run`. */
 export type ProviderRunner = (cmd: string[], opts?: { cwd?: string }) => RunResult;
 
+/** Builds a provider for a repo's `project-management` block; `cwd` is a worktree of that repo. */
 export type ProviderFactory = (config: ProjectManagement, cwd: string, runner?: ProviderRunner) => Provider;
 
 /** Lowercase, hyphen-separated slug of `text`, at most `max` characters, never ending in a hyphen. */
