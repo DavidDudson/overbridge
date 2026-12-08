@@ -771,6 +771,12 @@ async function main(argv: string[]): Promise<number> {
       return agentGateMain(rest);
     }
 
+    case "pass-tick": {
+      const { passTickCommand } = await import("./pass-tick");
+
+      return passTickCommand(rest);
+    }
+
     case "usage": {
       const { usageCommand } = await import("./usage-sample");
 
