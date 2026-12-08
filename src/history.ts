@@ -625,6 +625,8 @@ export interface HookPayload {
   tool_name?: string;
   tool_use_id?: string;
   tool_input?: JsonObject;
+  /** The folder Claude ran the call from. */
+  cwd?: string;
   session_id?: string;
   transcript_path?: string;
   notification_type?: string;
