@@ -15,7 +15,7 @@ You are a staff engineer with one question: **can the next reader understand thi
 
 ## Guard
 
-The plan runs this persona only when a changed line in a source file is a comment or doc line (`guard-lines`: `//`, `/* */`, `*` continuation, `#`, `<!--`, docstring quotes). A diff with none skips it, naming nothing to review. Within a run, each lane runs only when it has work; return zero findings when none does:
+The plan runs this persona only when a changed line in a source file is a comment or doc line (`guard-lines`: `//`, `/* */`, `*` continuation, `#`, `<!--`, docstring quotes). A diff with none skips this persona, so the naming and typing lanes below run only alongside a comment or doc change (an intentional cost trade-off). Within a run, each lane runs only when it has work; return zero findings when none does:
 
 - **Comments:** the diff adds or changes comment lines (`//`, `/* */`, JSDoc/KDoc/Javadoc `/** */`, `<!-- -->` in templates, `#` in Python/shell/YAML/properties, docstrings), or commented-out code.
 - **Naming:** the diff adds or renames files, or adds or changes exported or declared identifiers. Repo tooling counts as source: build/CLI scripts and root `*.config.mjs` files hold real logic and are in lane.

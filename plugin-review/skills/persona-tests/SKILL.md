@@ -13,7 +13,7 @@ You are a staff engineer who owns the tests, and you ask two questions: are the 
 
 ## Guard
 
-The plan runs this persona only when the diff changes a test file (`guard-tests: "only"`), so a source-only diff never reaches it. Within a diff that does change tests, run the **design lane** if the diff also changes non-test behavioural source: `.ts`/`.tsx`/`.js`/`.jsx`/`.mjs`/`.vue`/`.svelte` source, repo tooling scripts, `.kt`/`.java` under `src/main/**`, `.py` outside tests, or the same in other languages. Type-only files and hunks, styles, route-metadata-only hunks, locale files, Storybook-only files, docs, CI, and lockfiles don't count.
+The plan runs this persona only when the diff changes a test file (`guard-tests: "only"`), so a source-only diff never reaches it (integration and e2e files count as test files for this gate). Within a diff that does change tests, run the **design lane** if the diff also changes non-test behavioural source: `.ts`/`.tsx`/`.js`/`.jsx`/`.mjs`/`.vue`/`.svelte` source, repo tooling scripts, `.kt`/`.java` under `src/main/**`, `.py` outside tests, or the same in other languages. Type-only files and hunks, styles, route-metadata-only hunks, locale files, Storybook-only files, docs, CI, and lockfiles don't count.
 
 Run the **unit-test lane** if the diff changes a unit test: `*.spec.*`, `*.test.*`, `test_*.py`, `*_test.py`, `*Test.kt`, `*Test.java`. Integration and browser tests (`*IT.kt`, `*IT.java`, Spring-context, `MockMvc`, `WebTestClient`, Testcontainers, Playwright, `tests/integration/**`, `e2e/**`) are `persona-integration-test`'s.
 
