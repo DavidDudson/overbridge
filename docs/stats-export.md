@@ -210,6 +210,18 @@ One line per case (a `source` and a `rule`) that refused tool calls in the windo
 - **`tools`**: the Claude tools refused. **`command_classes`**: the classes of the Bash calls refused (`test`, `lint`, `build`, `typecheck`, `format`, `git`, `other`); empty when none was Bash.
 - **`first_seen`**, **`last_seen`**: ISO 8601 times of the first and last refusal in the window.
 
+### Internal errors
+
+One line per internal-error fingerprint in the window, after the denial lines, most frequent first (added within version 1; absent when the engine recorded none). The engine's long-lived processes record an `engine-error` for each failure they swallow, crash on or time out on (`<meta>/engine-errors`; see "Engine logs" in the README). Repeats of one failure are counted, not repeated.
+
+`error` holds:
+
+- **`component`**: the process or job (`server`, `sidebar`, `watch`, `sweep`, ...). **`message`**: the newest message, redacted.
+- **`fingerprint`**: a stable id for component, normalised message and top stack frame. Key a case on it, since counts and times change between exports.
+- **`count`**: occurrences in the window. **`first_seen`**, **`last_seen`**: ISO 8601 times.
+- **`workspaces`**, **`workspace_names`**: the workspaces it was reported for, when it had one.
+- **`build`**, **`frame`**, **`stack`**: the newest record's build, top frame and stack, when known. **`fatal`**: an occurrence took the process down.
+
 ### Resource usage
 
 After the reviewer lines, when the server has recorded usage samples (`perf.usage-interval-seconds`, default 60; see "Resource usage series" in the README): one `usage` line per workspace with samples in the window, by name, then one `machine` line (added within version 1). Samples are folded time-weighted: each covers the time until the next, at most two and a half intervals, so a stretch where the server was down counts for nothing, and `covered_ms` is the time actually covered. Key a `usage` line on `workspace`; its numbers change between exports.

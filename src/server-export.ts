@@ -1,3 +1,4 @@
+import { reportError } from "./engine-error";
 import { errorMessage } from "./util";
 import { ExportMode, type ExportStatus, statusAfterFailure, statusAfterSuccess } from "./export-status";
 
@@ -95,6 +96,7 @@ export function createExporter(deps: ExporterDeps, intervals?: ExportIntervals) 
     } catch (e) {
       counters.lastError = errorMessage(e);
       deps.log(`stats export (${mode}) failed: ${counters.lastError}`);
+      reportError("server.export", e, { what: `stats export (${mode})` });
 
       return statusAfterFailure(deps.readStatus(), { path: deps.path, mode, at: startedAt, error: counters.lastError });
     }
@@ -136,6 +138,7 @@ export function createExporter(deps: ExporterDeps, intervals?: ExportIntervals) 
       deps.writeStatus(status);
     } catch (e) {
       deps.log(`stats export status not written: ${errorMessage(e)}`);
+      reportError("server.export", e, { what: "status not written" });
     }
 
     return true;

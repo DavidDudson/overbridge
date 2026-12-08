@@ -1394,7 +1394,7 @@ Cost in USD comes from the root `config.yml`'s `prices` (`prices: {<model or mod
 **Tool denials.** Every refused tool call is a `denial` record in the workspace's history: when overbridge's guard blocks a call (written by the guard itself), and when Claude's `PostToolUseFailure` hook reports one the permission classifier, a permission rule or you refused (`source` is `guard`, `classifier`, `permission` or `user`; Claude's wording is matched best effort, so a refusal it words differently is counted as an ordinary failure). A record has the time, the tool, a stable `rule` id (`guard:<first words of the reason>`, or `<source>:<tool>` for the others), the reason with its paths, hashes and numbers collapsed, and for Bash the command class. It never keeps the prompt or the command, and for the three sources that are not the guard the reason is fixed wording rather than Claude's text. The Stats tab's **denials** view lists one row per case (source and rule) with its count, workspaces hit and last seen; `s` orders by count, last seen or workspaces hit, `w` cycles the window, and the selected row's reason, tools and workspaces show below it. The dashboard lists the top cases, `overbridge history --by denials` prints the table (a workspace's own summary has `denied` lines too), and `overbridge stats export` writes a `denial` line per case (see [docs/stats-export.md](docs/stats-export.md)). Compare a window before and after a guard change to see whether it cut denials.
 
 Claude's Bash calls keep their command label (the program and, for task runners and tools with subcommands, the task such as `bun test`; every other word is dropped) and Skill calls their skill name, so history can say which commands were slow and which skills ran. `--by commands` lists every Bash and check command (kind, runs, total, mean, worst, failures) and `--by total` adds every workspace together.
-The **Stats** orchestration tab (`overbridge perf`; it was called Performance, and its id stays `@perf`, so a running session, `p`, `overbridge go perf` and the tab's reopen logic are unchanged) has these views, switched with `v`: the **dashboard** (home: sessions, turns, where Claude's time went, time in each tool, Bash by kind, checks, skills and the slowest commands across every workspace; `j`/`k` scroll, `g`/`G` jump), **sessions** (below), **usage** and **machine** (see Resource usage series above) and **commands** (every Bash and check command with its kind, runs, total, mean and worst time; `f` filters Bash or check, `s` orders by total, runs, worst or mean) **tool denials** (below) and **procs** (below). The dashboard also has a Time per stage section: for each stage of the sidebar's progress bar, how often it was entered, its wall time and share, turns, tokens, cost, checks, and the time spent waiting on CI, reviewers or you. The sidebar records each move between stages in the workspace's history, and the export has a `stage` line per stretch (see [docs/stats-export.md](docs/stats-export.md)). Sessions shows the same per workspace, busiest first: turns, time in
+The **Stats** orchestration tab (`overbridge perf`; it was called Performance, and its id stays `@perf`, so a running session, `p`, `overbridge go perf` and the tab's reopen logic are unchanged) has these views, switched with `v`: the **dashboard** (home: sessions, turns, where Claude's time went, time in each tool, Bash by kind, checks, skills and the slowest commands across every workspace; `j`/`k` scroll, `g`/`G` jump), **sessions** (below), **usage** and **machine** (see Resource usage series above) and **commands** (every Bash and check command with its kind, runs, total, mean and worst time; `f` filters Bash or check, `s` orders by total, runs, worst or mean) **tool denials** (below), **errors** (see Engine logs and internal errors) and **procs** (below). The dashboard also has a Time per stage section: for each stage of the sidebar's progress bar, how often it was entered, its wall time and share, turns, tokens, cost, checks, and the time spent waiting on CI, reviewers or you. The sidebar records each move between stages in the workspace's history, and the export has a `stage` line per stretch (see [docs/stats-export.md](docs/stats-export.md)). Sessions shows the same per workspace, busiest first: turns, time in
 turns, the model, tool, permission and user shares, and the check count and time, with the selected workspace's
 slowest tools and check groups below, then its waits (blocked on the user by prompts and questions, idle, away, tool calls per turn) and its tokens (input, output, cache write and read, hit rate, mean and peak context), then its stages, longest first. `b` switches to one row per repo (check runs, run time, queue wait, failures, and
 for the selected repo each group's share of its check time and the full command of the slowest). `j`/`k` move, `w`
@@ -1848,6 +1848,31 @@ native-tools:
 `overbridge native-tools coverage [--hours n]` reads the Bash history: the tools cover 93.9% of the 2,586 `overbridge` calls that could move over
 30 days (`check` and `shell` were 4,558 more), which is why `ban` is the default. Not covered yet: `ci` (wait and logs), `relaunch`, `app`,
 `sync`, `repo unlock|under`.
+
+### Engine logs and internal errors (`overbridge logs`)
+
+Every long-lived process (server, sidebar, panes, watch, sweep, reclaim, priority, usage, reap) writes leveled logs to `<meta>/logs/` (0600):
+one file per component per process, `<component>.<session>.<n>.log`, one JSON line per event with `ts`, `level`, `component`, `ws`, `pid`,
+`session`, `build` and `msg`; an error adds `err` (message, stack) and `op` (the program, the argv's shape with flag names only, exit code,
+duration, timeout). Messages and stacks go through the same secret redaction as history and request output; prompts and Bash text are never logged.
+Writes are buffered (200 ms) and asynchronous, and a log never throws.
+
+```yaml
+# <root>/config.yml (root-only)
+logs:
+  level: info      # error | warn | info | debug (OVERBRIDGE_LOG_LEVEL overrides it for one process)
+  max-size: 5MB    # a file past this starts the next one
+  max-files: 5     # files kept per component
+  max-total: 200MB # all logs together; the oldest files are deleted first
+  max-age: 14d     # a file not written for this long is deleted
+```
+
+Every caught-and-swallowed error and every crash goes through `reportError(component, err, ctx)` (`src/engine-error.ts`): it writes the log line and an
+`engine-error` record to `<meta>/engine-errors`, deduplicated by a fingerprint of the component, the message with paths and numbers collapsed, and the top
+stack frame (a loop writes one record a minute with its count). `overbridge logs ls`, `logs tail [component] [--lines n] [--level l]` and
+`logs path [component]` read the logs and change nothing.
+
+The Stats tab's **errors** view (`v`) lists one row per fingerprint (component, count, workspaces, first and last seen, newest message; `s` orders by count, last seen, first seen or component, `w` cycles the window), with the selected row's stack and failed operation below it. Opening it marks the errors seen: until then a sidebar footer row says how many new ones appeared. `overbridge history --by errors [--json]` prints the same table, and `overbridge stats export` writes an `error` line per fingerprint (see [docs/stats-export.md](docs/stats-export.md)).
 
 ### Bulk GitHub reads (`overbridge gh`)
 

@@ -7,6 +7,7 @@ import { type CycleRow, cycleRow, type PrRow, prRows } from "./pr-stats";
 import type { WorkspaceLinks } from "./stats-links";
 import { type ReclaimRow, reclaimRows } from "./reclaim-stats";
 import { type DenialRow, denialRows } from "./denial";
+import { type ErrorRow, errorRows } from "./engine-error-stats";
 import { emptySeries, gapMsFor, machineView, type MachineView, type Series, type UsageRow, usageRows } from "./usage-stats";
 import { panelsOf } from "./review-enrich";
 import { latestPanels, REVIEW_CACHE_PANELS, type WsReview } from "./review-metrics";
@@ -131,6 +132,8 @@ export interface WindowView {
   denials: DenialRow[];
   /** The newest mob-review panels of the window, for the Mob review view's filters and drill-down. */
   reviews: WsReview[];
+  /** Internal errors the engine reported over the window, one row per fingerprint (`src/engine-error-stats.ts`). */
+  errors: ErrorRow[];
   /** Every workspace's memory and CPU over the window (`src/usage-series.ts`), the usage view's rows. */
   usage?: UsageRow[];
   /** The whole machine over the window, the machine view's summary and series; none before the first sample. */
@@ -148,6 +151,8 @@ export interface ViewDeps {
   hourOf?: ((ms: number) => number) | undefined;
   /** The usage series, read once for every window, and the longest gap a sample covers. */
   usage?: { series: () => Series; gapMs: number } | undefined;
+  /** The engine's error records (`<meta>/engine-errors`), read once for every window; none when unset. */
+  errors?: (() => HistoryRecord[]) | undefined;
 }
 
 /** One workspace's stage tallies over the window from `since`. */
@@ -182,6 +187,7 @@ export function computeViews(store: HistoryStore = historyStore(), now = Date.no
   const all = store.workspaces().map((ws) => ({ ws, records: store.read(ws) }));
   const series = deps.usage?.series() ?? emptySeries();
   const gapMs = deps.usage?.gapMs ?? gapMsFor(60);
+  const engineErrors = deps.errors?.() ?? [];
 
   return Object.fromEntries(
     WINDOWS.map(({ label, ms }) => {
@@ -208,7 +214,7 @@ export function computeViews(store: HistoryStore = historyStore(), now = Date.no
         .toSorted((a, b) => b.record.at - a.record.at)
         .slice(0, REVIEW_CACHE_PANELS);
 
-      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages, reclaims, denials, reviews, usage: usageRows(series, since, now, gapMs), machine: machineView(series, since, now, gapMs) }];
+      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages, reclaims, denials, errors: errorRows(engineErrors, since), reviews, usage: usageRows(series, since, now, gapMs), machine: machineView(series, since, now, gapMs) }];
     }),
   );
 }
