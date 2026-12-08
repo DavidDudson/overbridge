@@ -83,7 +83,13 @@ export function usageCommand(args: readonly string[]): number {
 
   if (args.includes("sample")) {
     writeUsage(snapshot);
-    recordUsage(snapshot);
+
+    try {
+      recordUsage(snapshot);
+    } catch (e) {
+      // the series is a view: a failing append never fails the pass that writes usage.json
+      process.stderr.write(`overbridge usage: could not record samples: ${e instanceof Error ? e.message : String(e)}\n`);
+    }
 
     return 0;
   }

@@ -58,6 +58,8 @@ Each line is one JSON object. Tell them apart by their top-level key:
 | `reviewer` | one mob-review reviewer (a persona, or `code-review`) over the window: runs, time, findings, rates, cost |
 | `stage` | one stretch of a workspace in one lifecycle stage, with what it cost |
 | `denial` | one rule that refused tool calls, across the workspaces it hit |
+| `usage` | one workspace's memory and CPU over the window: average, 95th percentile and maximum |
+| `machine` | the whole machine's CPU, load, memory, swap and time under pressure over the window |
 
 ### Manifest
 
@@ -207,6 +209,19 @@ One line per case (a `source` and a `rule`) that refused tool calls in the windo
 - **`count`**: refusals in the window. **`workspaces`**: how many workspaces it hit; **`workspace_names`**: which.
 - **`tools`**: the Claude tools refused. **`command_classes`**: the classes of the Bash calls refused (`test`, `lint`, `build`, `typecheck`, `format`, `git`, `other`); empty when none was Bash.
 - **`first_seen`**, **`last_seen`**: ISO 8601 times of the first and last refusal in the window.
+
+### Resource usage
+
+After the reviewer lines, when the server has recorded usage samples (`perf.usage-interval-seconds`, default 60; see "Resource usage series" in the README): one `usage` line per workspace with samples in the window, by name, then one `machine` line (added within version 1). Samples are folded time-weighted: each covers the time until the next, at most two and a half intervals, so a stretch where the server was down counts for nothing, and `covered_ms` is the time actually covered. Key a `usage` line on `workspace`; its numbers change between exports.
+
+`usage` holds:
+
+- **`workspace`**, **`samples`** (taken in the window), **`covered_ms`**.
+- **`memory_kb`**: `{avg, p95, max}` of the workspace's resident memory, summed over its processes (pages shared between processes count more than once).
+- **`cpu_percent`**: `{avg, p95, max}` of its CPU share, in percent of one core, over the seconds before each sample.
+- **`processes_max`**: the most processes at once. **`last_seen`**: ISO 8601 time of the newest sample.
+
+`machine` holds `samples`, `covered_ms`, `pressure_ms` (covered time under pressure: a memory, CPU or IO stall at or over 10, 50 or 50 percent where the kernel reports PSI, else memory at 90 percent or more), `cpu_percent` and `load1` (`{avg, p95, max}`; absent when no sample had one), `memory_used_percent` and `swap_used_percent` (`{avg, p95, max}`), `memory_available_min_kb`, `memory_total_kb` and `last_seen`.
 
 ### Added to version 1 (all optional)
 

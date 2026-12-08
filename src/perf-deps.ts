@@ -5,6 +5,8 @@ import { DEFAULT_USAGE_INTERVAL_SECONDS, loadRepoConfig, loadRootLayers } from "
 import { type State, readState } from "./state";
 import { defaultLinkSources, readLinks, readSnapshot } from "./stats-links";
 import { worktreePath } from "./paths";
+import { USAGE_PASS_MS } from "./usage-file";
+import { gapMsFor, readSeries, usageStore } from "./usage-stats";
 import { existsSync } from "node:fs";
 
 /** The root settings the perf views read, safe to call with a broken config (no prices, default idle days). */
@@ -55,6 +57,7 @@ export function defaultViewDeps(): ViewDeps {
 
   return {
     prices: root.prices,
+    usage: { series: () => readSeries(usageStore()), gapMs: gapMsFor(Math.max(root.usageIntervalSeconds, USAGE_PASS_MS / 1000)) },
     maxParallel: state ? maxParallelOf(state) : undefined,
     links: (ws) => {
       try {

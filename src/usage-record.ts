@@ -1,12 +1,14 @@
-import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { loadavg } from "node:os";
 import { join } from "node:path";
-import { type HistoryStore, fileStore } from "./history";
+import type { HistoryStore } from "./history";
 import { type MachineRaw, readMachine, sampleOf } from "./machine-load";
 import { metaDir } from "./paths";
 import { rootPerf } from "./perf-deps";
+import { writeJsonAtomic } from "./progress-facts";
 import type { UsageSnapshot } from "./proc-usage";
 import { USAGE_PASS_MS } from "./usage-file";
+import { usageStore } from "./usage-stats";
 import { isNumber, isRecord, type Json } from "./util";
 import { baselineFor, MACHINE_KEY, machineRecord, recordDue, workspaceRecords } from "./usage-series";
 
@@ -14,14 +16,6 @@ import { baselineFor, MACHINE_KEY, machineRecord, recordDue, workspaceRecords } 
  * Records the usage series (`src/usage-series.ts`) from a usage pass. The pass already scanned the processes, so this reads the
  * machine files once and appends one line per workspace; the server's one usage timer drives it, and the agent hook never loads this.
  */
-
-/** Each series file is cut to its newest half past this size: about a month of one workspace's minutes. */
-export const USAGE_MAX_BYTES = 3 * 1024 * 1024;
-
-export const usageHistoryDir = () => join(metaDir(), "usage-history");
-
-/** The usage series store: workspace names and `@machine` as keys, in a folder of their own so they never crowd out the workspace history. */
-export const usageStore = (dir = usageHistoryDir()): HistoryStore => fileStore(dir, USAGE_MAX_BYTES);
 
 /** What the last record left behind: when it was written, and the machine read it took, the CPU baseline for the next. */
 interface RecordState {
@@ -54,12 +48,6 @@ function readRecordState(file: string): RecordState | undefined {
   }
 }
 
-function writeRecordState(file: string, state: RecordState) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(state) + "\n", { mode: 0o600 });
-  renameSync(tmp, file);
-}
-
 /** Everything a record needs from outside, injectable for tests. */
 export interface RecordDeps {
   store: HistoryStore;
@@ -84,12 +72,12 @@ export function recordUsage(snapshot: UsageSnapshot, deps: RecordDeps = defaultR
   if (!recordDue(last?.at, snapshot.at, deps.intervalMs, USAGE_PASS_MS)) return false;
 
   const raw = deps.readMachine(snapshot.at);
+  // state first: a failing append then loses a sample instead of repeating it every pass
+  writeJsonAtomic<RecordState>(deps.stateFile, { at: snapshot.at, raw });
   const sample = sampleOf(raw, baselineFor(last?.raw, snapshot.at, deps.intervalMs));
   deps.store.append(MACHINE_KEY, machineRecord(sample, deps.load1()));
 
   for (const [ws, rec] of workspaceRecords(snapshot)) deps.store.append(ws, rec);
-
-  writeRecordState(deps.stateFile, { at: snapshot.at, raw });
 
   return true;
 }

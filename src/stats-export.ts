@@ -8,6 +8,8 @@ import { cycleRow, type PrRow, prRows } from "./pr-stats";
 import { GROUP_OF, Stage, STAGES } from "./progress";
 import { spanStats } from "./stage-stats";
 import { denialRows } from "./denial";
+import { usageExportLines } from "./usage-export";
+import type { Series } from "./usage-stats";
 import { latestPanels, reviewerMetrics } from "./review-metrics";
 import { enrichReview, panelsOf } from "./review-enrich";
 
@@ -412,6 +414,8 @@ export interface ExportInput {
   generator?: string;
   /** Put each check's whole (redacted) command line in the report, not the short label. */
   fullCommands?: boolean | undefined;
+  /** The usage series and the longest gap a sample covers; none leaves the `usage` and `machine` lines out. */
+  usage?: { series: Series; gapMs: number } | undefined;
 }
 
 export interface ReviewLine {
@@ -637,5 +641,5 @@ export function buildExport(input: ExportInput): object[] {
     ...stageExportLines(w.ws, w.all ?? w.records, now, input.since, input.prices),
   ]);
 
-  return [manifest, ...lines, ...denialExportLines(workspaces, input.since), ...reviewerExportLines(workspaces, input.since, input.prices)];
+  return [manifest, ...lines, ...denialExportLines(workspaces, input.since), ...reviewerExportLines(workspaces, input.since, input.prices), ...(input.usage ? usageExportLines(input.usage.series, now, input.since, input.usage.gapMs) : [])];
 }
