@@ -1,7 +1,6 @@
 import { blockedCalls, blockedLines, blockedTallies } from "./blocked-stats";
 import { hookLines, hookRecords, hookRows, missingPre, sumMissing, worstOffenders } from "./hook-stats";
-import { fileStore } from "./history";
-import { HOOK_TIMING_MAX_BYTES, hookTimingDir } from "./hook-timing";
+import { hookTimingStore } from "./hook-timing";
 import { cacheLines, cacheTallies } from "./cache-stats";
 import { callLines, callRows, callView, isCallView } from "./call-stats";
 import { type Criteria, filterCalls, isEmptyCriteria } from "./call-filter";
@@ -74,7 +73,7 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
   }
 
   if (o.by === "hooks") {
-    const timing = fileStore(hookTimingDir(), HOOK_TIMING_MAX_BYTES);
+    const timing = hookTimingStore();
     const hooks = (o.ws ? [o.ws] : timing.workspaces()).flatMap((ws) => hookRecords(ws, timing.read(ws, since)));
     const rows = hookRows(hooks);
     const offenders = worstOffenders(hooks, HOOKS_OFFENDERS);

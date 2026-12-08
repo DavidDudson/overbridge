@@ -226,18 +226,17 @@ export async function agentGateMain(args: readonly string[] = []): Promise<numbe
   try {
     timer.payload("PreToolUse", "Agent");
 
-    if (fromSubagent(await timer.run("stdin", () => Bun.stdin.text()))) {
-      return 0;
-    }
+    // a subagent's own Agent call is not gated, but it is still a run worth timing
+    if (!fromSubagent(await timer.run("stdin", () => Bun.stdin.text()))) {
+      const settings = timer.run("config", () => loadRootLayers().agentGate);
+      const allowed = waitArg(args);
+      const refusal = await timer.run("wait", () => waitForGate({ ...settings, waitSeconds: Math.min(settings.waitSeconds, allowed ?? settings.waitSeconds) }));
 
-    const settings = timer.run("config", () => loadRootLayers().agentGate);
-    const allowed = waitArg(args);
-    const refusal = await timer.run("wait", () => waitForGate({ ...settings, waitSeconds: Math.min(settings.waitSeconds, allowed ?? settings.waitSeconds) }));
-
-    if (refusal) {
-      console.error(refusal);
-      outcome = "block";
-      code = 2;
+      if (refusal) {
+        console.error(refusal);
+        outcome = "block";
+        code = 2;
+      }
     }
   } catch (e) {
     // the gate only paces agents: a gate that cannot run must not stop work

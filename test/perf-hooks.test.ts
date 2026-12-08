@@ -38,7 +38,7 @@ describe("renderHooks", () => {
     const lines = renderHooks(view, view.rows, 0, 0, 20, 100, "24h", HOOK_DEFAULT, 7).map(strip);
 
     expect(lines.some((l) => l.includes("PreToolUse") && l.includes("80ms"))).toBe(true);
-    expect(lines.some((l) => l.includes("1 of 4") || l.includes("1 of 4 tool calls"))).toBe(true);
+    expect(lines.some((l) => l.includes("1 of 4 tool calls"))).toBe(true);
     expect(renderHooks({ rows: [], offenders: [], missing: { calls: 0, missing: 0 } }, [], 0, 0, 12, 100, "1h", undefined, 7).map(strip).some((l) => l.includes("no hook runs yet"))).toBe(true);
   });
 });

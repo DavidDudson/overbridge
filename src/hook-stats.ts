@@ -58,15 +58,18 @@ export function dominantStage(r: Pick<HookRecord, "ms" | "boot" | "stages">): Do
   return { stage: best[0], ms: best[1] };
 }
 
-const sortKey = (hook: string, event: string) => `${hook}\0${event}`;
+const groupKey = (hook: string, event: string) => `${hook}\0${event}`;
 
 /** One row per hook and event, slowest p95 first. */
 export function hookRows(all: readonly WsHookRecord[]): HookRow[] {
   const groups = new Map<string, HookRecord[]>();
 
   for (const { record } of all) {
-    const key = sortKey(record.hook, record.event);
-    groups.set(key, [...(groups.get(key) ?? []), record]);
+    const key = groupKey(record.hook, record.event);
+    const group = groups.get(key);
+
+    if (group) group.push(record);
+    else groups.set(key, [record]);
   }
 
   return [...groups.values()]
@@ -130,7 +133,7 @@ export function missingPre(records: readonly HistoryRecord[], sinceMs = 0): Miss
 
 export const sumMissing = (parts: readonly MissingPre[]): MissingPre => ({ calls: parts.reduce((a, p) => a + p.calls, 0), missing: parts.reduce((a, p) => a + p.missing, 0) });
 
-const ms = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${Math.round(n)}ms`);
+export const msText = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${Math.round(n)}ms`);
 
 /** The `--by hooks` text. */
 export function hookLines(rows: readonly HookRow[], offenders: readonly Offender[], missing: MissingPre): string[] {
@@ -139,12 +142,12 @@ export function hookLines(rows: readonly HookRow[], offenders: readonly Offender
   const lines = [`${"hook".padEnd(11)} ${"event".padEnd(18)} ${"runs".padStart(6)} ${"p50".padStart(7)} ${"p95".padStart(7)} ${"max".padStart(7)} ${"boot p95".padStart(9)} ${"block".padStart(6)} ${"error".padStart(6)}  worst stage`];
 
   for (const r of rows) {
-    lines.push(`${r.hook.padEnd(11)} ${(r.event || "?").padEnd(18)} ${String(r.runs).padStart(6)} ${ms(r.p50).padStart(7)} ${ms(r.p95).padStart(7)} ${ms(r.max).padStart(7)} ${ms(r.bootP95).padStart(9)} ${String(r.blocked).padStart(6)} ${String(r.errors).padStart(6)}  ${r.worstStage}`);
+    lines.push(`${r.hook.padEnd(11)} ${(r.event || "?").padEnd(18)} ${String(r.runs).padStart(6)} ${msText(r.p50).padStart(7)} ${msText(r.p95).padStart(7)} ${msText(r.max).padStart(7)} ${msText(r.bootP95).padStart(9)} ${String(r.blocked).padStart(6)} ${String(r.errors).padStart(6)}  ${r.worstStage}`);
   }
 
   lines.push("", "slowest runs:");
 
-  for (const o of offenders) lines.push(`  ${ms(o.ms).padStart(7)}  ${o.ws.slice(0, 24).padEnd(24)} ${o.hook.padEnd(10)} ${(o.event || "?").padEnd(16)} ${(o.tool ?? "").padEnd(10)} ${o.stage} ${ms(o.stageMs)}`);
+  for (const o of offenders) lines.push(`  ${msText(o.ms).padStart(7)}  ${o.ws.slice(0, 24).padEnd(24)} ${o.hook.padEnd(10)} ${(o.event || "?").padEnd(16)} ${(o.tool ?? "").padEnd(10)} ${o.stage} ${msText(o.stageMs)}`);
 
   lines.push("", `tool calls with no recorded PreToolUse: ${missing.missing} of ${missing.calls}${missing.missing ? " (a hook killed at its timeout, or one that never started)" : ""}`);
 

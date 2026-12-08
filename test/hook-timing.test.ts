@@ -35,6 +35,13 @@ describe("startHookTimer", () => {
     expect(timer.finish("ok").stages.server).toBe(80);
   });
 
+  test("a promise that rejects is timed once and the rejection reaches the caller", async () => {
+    const timer = startHookTimer("hook", clockAt([0, 10, 70, 100]));
+
+    await expect(timer.run("stdin", async () => { throw new Error("bad"); })).rejects.toThrow("bad");
+    expect(timer.finish("error").stages.stdin).toBe(60);
+  });
+
   test("the payload names the event and the tool", () => {
     const timer = startHookTimer("guard", clockAt([0, 5]));
     timer.payload("PreToolUse", "Bash");

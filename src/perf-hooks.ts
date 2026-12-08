@@ -1,6 +1,6 @@
-import { type HookRow, type MissingPre, type Offender, hookRecords, hookRows, missingPre, sumMissing, worstOffenders } from "./hook-stats";
-import { fileStore, historyStore, type HistoryStore } from "./history";
-import { HOOK_TIMING_MAX_BYTES, hookTimingDir } from "./hook-timing";
+import { type HookRow, type MissingPre, type Offender, hookRecords, hookRows, missingPre, msText, sumMissing, worstOffenders } from "./hook-stats";
+import { historyStore, type HistoryStore } from "./history";
+import { hookTimingStore } from "./hook-timing";
 import { Action, Keyset, legendOf } from "./keys";
 import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { bold, boxBottom, boxRow, boxTop, dim, fit, inverse } from "./term";
@@ -11,7 +11,6 @@ import { bold, boxBottom, boxRow, boxTop, dim, fit, inverse } from "./term";
  * window, so it needs no field in `perf.json`.
  */
 
-const msText = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${Math.round(n)}ms`);
 
 /** The hooks view's columns: what the header cells are and how each sorts. */
 export const HOOK_COLUMNS: readonly Column<HookRow>[] = [
@@ -47,7 +46,7 @@ export const EMPTY_HOOKS: HookView = { rows: [], offenders: [], missing: { calls
 const OFFENDERS = 5;
 
 /** The view for the window that starts at `sinceMs` (0 for all). */
-export function hookView(sinceMs: number, timing: HistoryStore = fileStore(hookTimingDir(), HOOK_TIMING_MAX_BYTES), history: HistoryStore = historyStore()): HookView {
+export function hookView(sinceMs: number, timing: HistoryStore = hookTimingStore(), history: HistoryStore = historyStore()): HookView {
   const records = timing.workspaces().flatMap((ws) => hookRecords(ws, timing.read(ws, sinceMs)));
 
   return {
