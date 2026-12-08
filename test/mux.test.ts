@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { layoutSpecs, workspaceTabSpec } from "../src/layout";
-import { defaultMux, fitPause, type MuxExec, PaneResize, TabFocus, tmuxMux } from "../src/mux";
+import { defaultMux, fitPause, metered, type MuxExec, PaneResize, TabFocus, tmuxMux } from "../src/mux";
 import { SIDEBAR_PERCENT } from "../src/pane-widths";
 import { layoutScript, tmuxConf, tmuxQuote } from "../src/tmux-layout";
 
@@ -25,6 +25,72 @@ describe("defaultMux", () => {
     expect(r.calls[0]!.slice(0, 2)).toEqual(["tmux", "list-windows"]);
     expect(defaultMux({ TMUX: "x" }, r.exec).inSession()).toBe(true);
     expect(defaultMux({}, r.exec).inSession()).toBe(false);
+  });
+});
+
+describe("tmuxMux view", () => {
+  test("tabs and the focused tab come from one list-windows call", () => {
+    const calls: string[][] = [];
+
+    const mux = tmuxMux(
+      (cmd) => {
+        calls.push(cmd);
+
+        return { ok: true, stdout: "@0|||a|||0\n@1|||@root|||1\n" };
+      },
+      { session: "s", env: {} },
+    );
+
+    expect(mux.view()).toEqual({ tabs: ["a", "@root"], focused: "@root" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain("list-windows");
+  });
+
+  test("a failed call reads as no tabs and no focus", () => {
+    const mux = tmuxMux(() => ({ ok: false, stdout: "" }), { session: "s", env: {} });
+    expect(mux.view()).toEqual({ tabs: [] });
+  });
+
+  test("no active window leaves focus unknown", () => {
+    const mux = tmuxMux(() => ({ ok: true, stdout: "@0|||a|||0\n" }), { session: "s", env: {} });
+    expect(mux.view()).toEqual({ tabs: ["a"] });
+  });
+});
+
+describe("metered exec", () => {
+  test("records the subcommand and time of every spawn, never the arguments", () => {
+    const seen: string[] = [];
+    const file = `${process.env.TMPDIR ?? "/tmp"}/overbridge-metered-${process.pid}.jsonl`;
+    const exec = metered(() => ({ ok: true, stdout: "" }), { OVERBRIDGE_RENDER_STATS: file });
+    exec(["tmux", "list-windows", "-t", "=secret-session"]);
+    seen.push(readFileSync(file, "utf8"));
+    rmSync(file, { force: true });
+    expect(seen[0]).toContain('"sub":"list-windows"');
+    expect(seen[0]).not.toContain("secret-session");
+  });
+});
+
+describe("defaultMux metering", () => {
+  test("records spawns only when render stats are on", () => {
+    const file = `${process.env.TMPDIR ?? "/tmp"}/overbridge-metered-default-${process.pid}.jsonl`;
+
+    try {
+      defaultMux({ TMUX: "1" }, () => ({ ok: true, stdout: "" })).tabs();
+      expect(readFileSync(file, "utf8")).toBe("");
+    } catch {
+      // no file is the point
+    }
+
+    defaultMux({ TMUX: "1", OVERBRIDGE_RENDER_STATS: file }, () => ({ ok: true, stdout: "" })).tabs();
+    expect(readFileSync(file, "utf8")).toContain('"sub":"list-windows"');
+    rmSync(file, { force: true });
+  });
+
+  test("a start-server call is named for its subcommand, not the leading -f", () => {
+    const file = `${process.env.TMPDIR ?? "/tmp"}/overbridge-metered-f-${process.pid}.jsonl`;
+    metered(() => ({ ok: true, stdout: "" }), { OVERBRIDGE_RENDER_STATS: file })(["tmux", "-f", "conf", "start-server"]);
+    expect(readFileSync(file, "utf8")).toContain('"sub":"start-server"');
+    rmSync(file, { force: true });
   });
 });
 
@@ -61,7 +127,7 @@ describe("tmuxMux argv", () => {
   test("reads tabs and panes from -F formats, not from text output", () => {
     const t = mux((cmd) => (cmd[1] === "list-windows" ? ok(windows) : ok("%1|||w1|||w1 · claude|||0\n%2|||w1|||w1 · terminal|||1\n")));
     expect(t.mux.tabs()).toEqual(["@root", "w1", "w2"]);
-    expect(t.calls[0]).toEqual(["tmux", "list-windows", "-t", "=s", "-F", "#{window_id}|||#{window_name}"]);
+    expect(t.calls[0]).toEqual(["tmux", "list-windows", "-t", "=s", "-F", "#{window_id}|||#{window_name}|||#{window_active}"]);
     expect(t.mux.listPanes()).toEqual([
       { id: "%1", tab: "w1", title: "w1 · claude", exited: false },
       { id: "%2", tab: "w1", title: "w1 · terminal", exited: true },

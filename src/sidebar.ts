@@ -1,4 +1,6 @@
 import { ADMIN_MARK, isAdmin } from "./admin";
+import { createPanePainter, guardPane } from "./pane-paint";
+import { coalesce, onResize } from "./frame-budget";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readPhase } from "./task-status";
@@ -50,7 +52,7 @@ import { cardId, cardLabel, CLEANUP_ARM_MS, pressCleanup, readTopCacheChecked, t
 import { defaultMux, type Mux } from "./mux";
 import { focusClaude, openArtifactsOverlay } from "./panes";
 import { currentTab, tabOrder } from "./tab";
-import { createPainter, isFocused, readView, shouldPoll } from "./mux-view";
+import { isFocused, readView, shouldPoll } from "./mux-view";
 import { publishDigits } from "./digits";
 import { errorMessage, isRecord, naturalSort } from "./util";
 import { overbridgeVersion } from "./version";
@@ -1581,6 +1583,8 @@ export function travelTab(self: string, way: Travel, list: Entry[], mux?: Mux): 
 
 /** `overbridge sidebar [--ws]`. `q` or Ctrl-C quits. */
 export async function sidebar(wsOpt?: string) {
+  guardPane("sidebar");
+
   const self = (wsOpt === undefined ? undefined : orchestrationTab(wsOpt)?.tab) ?? requireWs(wsOpt);
 
   if (!process.stdin.isTTY) throw new Error("overbridge sidebar needs a terminal");
@@ -1692,7 +1696,7 @@ export async function sidebar(wsOpt?: string) {
   };
 
   const size = () => ({ height: process.stdout.rows ?? 24, width: process.stdout.columns ?? 28 });
-  const painter = createPainter((text) => process.stdout.write(text));
+  const painter = createPanePainter();
 
   // a bad `[sidebar] motion` must not end the pane: run still and say why in the footer until the next key press
   const motion = (() => {
@@ -1967,19 +1971,16 @@ export async function sidebar(wsOpt?: string) {
 
       draw();
     });
-    process.stdout.on("resize", () => {
-      painter.invalidate();
-      draw();
-    });
+    onResize(process.stdout, draw, () => painter.invalidate());
 
     // a hidden tab's sidebar gathers only every HIDDEN_POLL_MS, and catches up on the first tick after its tab is focused
     // the server's event stream redraws as soon as a top cache changes. It does not let a hidden sidebar stop polling (unlike the top and perf panes): the gather also runs the reaper, reopens orchestration tabs and starts the sweep fallback, and no event wakes those
     const events = subscribeEvents({
       onChange: (key) => {
-        if (key.startsWith("top:") || key === "worklist") tick();
+        if (key.startsWith("top:") || key === "worklist") paced.request();
       },
       onConnection: (live) => {
-        if (live) tick();
+        if (live) paced.request();
       },
     });
 
@@ -1989,8 +1990,10 @@ export async function sidebar(wsOpt?: string) {
       }
     };
 
+    // a burst of changes (every top cache refreshing at once) is one gather and paint per frame budget, not one each
+    const paced = coalesce(tick);
     const timer = setInterval(tick, POLL_MS);
-    const stopWatch = watchState(tick);
+    const stopWatch = watchState(() => paced.request());
     draw();
   });
 }

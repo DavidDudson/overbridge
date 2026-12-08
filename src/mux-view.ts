@@ -100,8 +100,9 @@ export function readView(deps: ViewDeps = {}): MuxView {
     }
 
     const mux = deps.mux ?? defaultMux();
-    const focused = mux.currentTab();
-    const view: MuxView = { order: mux.tabs(), atMs: nowMs };
+    // one tmux call for both: the order and the active tab
+    const { tabs, focused } = mux.view();
+    const view: MuxView = { order: tabs, atMs: nowMs };
 
     if (focused !== undefined) view.focused = focused;
     writeView(dir, view);
@@ -123,21 +124,3 @@ export const isFocused = (tab: string, view: MuxView): boolean => view.focused =
 export const shouldPoll = (tab: string, view: MuxView, lastPollAtMs: number, nowMs: number, live = false): boolean =>
   isFocused(tab, view) || (!live && nowMs - lastPollAtMs >= HIDDEN_POLL_MS);
 
-/** A writer that skips a frame identical to the last one written. `invalidate` forces the next write. */
-export function createPainter(write: (text: string) => void) {
-  let lastPainted: string | undefined;
-
-  return {
-    paint(text: string) {
-      if (text === lastPainted) {
-        return;
-      }
-
-      lastPainted = text;
-      write(text);
-    },
-    invalidate() {
-      lastPainted = undefined;
-    },
-  };
-}
