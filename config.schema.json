@@ -98,6 +98,19 @@
         "live-export": { "description": "Whether overbridge serve keeps the stats export (<meta>/export/overbridge-stats.jsonl) current. false leaves it to overbridge stats export. Default: true.", "type": "boolean" }
       }
     },
+    "timeouts": {
+      "description": "The longest a periodic child of the server or a sidebar (reap, priority, usage, reclaim, sweep, watch tick, mention scan), a pane's refresh child, a gh call or a git call may run before its process group is killed (TERM, then KILL after 5 s). Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pass-seconds": { "description": "A short periodic pass child (reap, priority apply, usage sample). Default: 120.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "job-seconds": { "description": "A long job child (watch tick, top sweep, reclaim apply, mention scan). Default: 600.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "refresh-seconds": { "description": "A pane's refresh child (top, PR lists, worklist) and a CI log download. Default: 180.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "gh-seconds": { "description": "A short gh read (the rate-limit probe). Default: 60.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "git-seconds": { "description": "A local git query the server makes (a worktree's HEAD, a bare clone's refs). Default: 30.", "type": "integer", "minimum": 1, "maximum": 3600 },
+        "query-seconds": { "description": "A quick local query. Default: 15.", "type": "integer", "minimum": 1, "maximum": 3600 }
+      }
+    },
     "watch": {
       "description": "How overbridge watches the open PR of a finished workspace. Root-only. Builds older than the one that added it reject this key: remove it before downgrading.",
       "type": "object",

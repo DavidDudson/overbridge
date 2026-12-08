@@ -1,3 +1,5 @@
+import { bounded } from "./bounded";
+import { timeoutMs } from "./timeouts";
 import { subscribeEvents } from "./events-client";
 import { selfCommand } from "./paths";
 import { detailLines, filterRanked } from "./pm/worklist-filter";
@@ -76,8 +78,8 @@ export interface RefreshResult {
 export type RefreshSpawner = (cmd: string[]) => Promise<{ code: number; stderr: string }>;
 
 const spawnRefresh: RefreshSpawner = async (cmd) => {
-  const child = Bun.spawn({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe" });
-  const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+  const child = Bun.spawn({ cmd, cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe", detached: true });
+  const [code, stderr] = await Promise.all([bounded(child, timeoutMs("refresh")), new Response(child.stderr).text()]);
 
   return { code, stderr };
 };

@@ -45,6 +45,7 @@ Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
   `jira issue list --raw` gives a parent's key only, so `ancestorsOf` in `src/pm/board-jira.ts` reads the tickets above the listed
   ones, one `jira issue list` per level, and each work row can name its epic.
   Providers and apps take injectable runners so tests never need `gh`, `jira` or real processes.
+- Time limits: `src/bounded.ts` (pure, no imports: `watchdog`, `bounded`, `DEFAULT_TIMEOUT_SECONDS`, `TIMED_OUT_CODE`; TERM to the child's process group, KILL after `KILL_GRACE_MS`, over injectable `BoundDeps`) and `src/timeouts.ts` (`timeoutMs(kind)`: the root-only `timeouts` block of `config.yml`, cached 30 s, defaults when the config is broken). Every periodic child, `gh` and `git` read the server or a pane makes goes through them; `test/bounded-spawns.test.ts` fails when a file gains a spawn with no `timeout`/`bounded`/`watchdog` nearby, and its `ALLOWED` map (interactive and detached launchers only) may only shrink. Keep `config.schema.json` and the README's Time limits paragraph in step with `TIMEOUT_KEYS`.
 - Apps: `src/apps.ts` (launch, teardown, port pool, status) and `src/app-command.ts` (`overbridge app`).
 - Panes: `src/top.ts` (pure model, layout, cache) + `src/top-run.ts` (tty loop); `src/sidebar.ts`; shared terminal
   helpers in `src/term.ts`; both panes read the multiplexer's tab order and focused tab through `src/mux-view.ts`

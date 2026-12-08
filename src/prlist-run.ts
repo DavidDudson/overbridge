@@ -1,3 +1,5 @@
+import { bounded, TIMED_OUT_CODE } from "./bounded";
+import { timeoutMs } from "./timeouts";
 import { metaDir, selfCommand } from "./paths";
 import { type PrListCache, type PrListKind, readPrList } from "./prlist-data";
 import { spawnCwd } from "./util";
@@ -48,11 +50,11 @@ export function actInChild(action: PrAction, row: PrRow): Promise<{ ok: boolean;
 
 /** Runs `overbridge <args>` in a child, so the pane keeps drawing. Its message is the first line out, or of its errors. */
 async function selfInChild(args: readonly string[]): Promise<{ ok: boolean; message: string }> {
-  const child = Bun.spawn({ cmd: [...selfCommand(), ...args], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
-  const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]);
+  const child = Bun.spawn({ cmd: [...selfCommand(), ...args], cwd: spawnCwd(), stdin: "ignore", stdout: "pipe", stderr: "pipe", detached: true });
+  const [code, out, err] = await Promise.all([bounded(child, timeoutMs("refresh")), new Response(child.stdout).text(), new Response(child.stderr).text()]);
   const first = (code === 0 ? out : err || out).split("\n").find((l) => l.trim())?.trim();
 
-  return { ok: code === 0, message: first ?? `${args.join(" ")} exited with code ${code}` };
+  return { ok: code === 0, message: code === TIMED_OUT_CODE ? `timed out after ${timeoutMs("refresh") / 1000}s: check the PR before retrying` : (first ?? `${args.join(" ")} exited with code ${code}`) };
 }
 
 /** What a watch key does to `row`: the `overbridge watch` arguments to run and the progress to show meanwhile, or a message. */
@@ -206,11 +208,11 @@ export function rowsFromSearch(json: string): PrRow[] {
 
 /** Runs `overbridge <kind> refresh` in a child, so the pane keeps drawing while `gh` runs. */
 export async function refreshPrListInChild(kind: PrListKind, o: { force?: boolean } = {}): Promise<{ ok: boolean; error: string }> {
-  const child = Bun.spawn({ cmd: [...selfCommand(), kind, "refresh", ...(o.force ? ["--force"] : [])], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe" });
-  const [code, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()]);
+  const child = Bun.spawn({ cmd: [...selfCommand(), kind, "refresh", ...(o.force ? ["--force"] : [])], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "pipe", detached: true });
+  const [code, stderr] = await Promise.all([bounded(child, timeoutMs("refresh")), new Response(child.stderr).text()]);
   const first = stderr.split("\n").find((l) => l.trim())?.trim();
 
-  return code === 0 ? { ok: true, error: "" } : { ok: false, error: first ?? `${kind} refresh exited with code ${code}` };
+  return code === 0 ? { ok: true, error: "" } : { ok: false, error: code === TIMED_OUT_CODE ? `${kind} refresh timed out after ${timeoutMs("refresh") / 1000}s` : (first ?? `${kind} refresh exited with code ${code}`) };
 }
 
 /** Refresh through the server when one answers, so the rate-limit pause applies; else in a child. */

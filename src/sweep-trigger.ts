@@ -1,3 +1,5 @@
+import { bounded } from "./bounded";
+import { timeoutMs } from "./timeouts";
 import { selfCommand } from "./paths";
 import { readState, withState } from "./state";
 import { spawnCwd } from "./util";
@@ -30,6 +32,7 @@ export function claimSweep(now: number = Date.now(), intervalMs: number = MERGE_
 /** Run `overbridge top sweep` detached, so slow `gh` calls never hold up the sidebar that started it. */
 export function startSweep(): void {
   const proc = Bun.spawn({ cmd: [...selfCommand(), "top", "sweep"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
+  void bounded(proc, timeoutMs("job"));
   proc.unref();
 }
 
