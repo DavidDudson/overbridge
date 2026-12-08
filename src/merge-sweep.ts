@@ -1,3 +1,6 @@
+import { isDue } from "./stamp";
+import { gatherRmFacts } from "./rm-allow-run";
+import { rmVerdict } from "./rm-allow";
 import { resolveBlocked } from "./block";
 import { isOrchestrationTab } from "./orchestration";
 import { isAdmin } from "./admin";
@@ -77,13 +80,22 @@ export const sweepCandidates = (): string[] =>
     .filter(([ws, w]) => !isOrchestrationTab(ws) && !w.review && !isAdmin(w) && !isRemoving(w) && singleClaim(w) && everyClaimHasPr(w))
     .map(([ws]) => ws);
 
+/**
+ * Workspaces with no PR to read whose agent marked them ready for cleanup (`overbridge cleanup mark`): a task that filed tickets, a spike that
+ * came to nothing. They have no merge to wait for, so the mark is what finishes them. A workspace whose claims all have PRs is the PR check's.
+ */
+export const markedCandidates = (): string[] =>
+  Object.entries(readState().workspaces)
+    .filter(([ws, w]) => w.cleanup !== undefined && !isOrchestrationTab(ws) && !w.review && !isAdmin(w) && !isRemoving(w) && !everyClaimHasPr(w))
+    .map(([ws]) => ws);
+
 /** Candidates whose cache is old enough for the sweep to refresh. */
-export const staleCandidates = (now: number = Date.now()): string[] => sweepCandidates().filter((ws) => now - readTopCache(ws).at >= MERGE_SWEEP_MS);
+export const staleCandidates = (now: number = Date.now()): string[] => sweepCandidates().filter((ws) => isDue(readTopCache(ws).at, now, MERGE_SWEEP_MS));
 
 export interface SweepDeps {
   refresh: (ws: string) => void;
   /** Start removing `ws`; returns a refusal message, or undefined once under way. */
-  remove: (ws: string) => string | undefined;
+  remove: (ws: string, cause?: CleanupCause) => string | undefined;
   now: number;
 }
 
@@ -91,7 +103,7 @@ export const defaultSweepDeps = (): SweepDeps => ({
   refresh: (ws) => {
     refreshTop(ws);
   },
-  remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, cause: CleanupCause.Merged }),
+  remove: (ws, cause = CleanupCause.Merged) => beginRemoval(ws, { landing: Landing.IfFocused, cause }),
   now: Date.now(),
 });
 
@@ -115,21 +127,43 @@ export async function sweepWithServer(): Promise<Record<string, Verdict>> {
 export function sweepMerged(deps: SweepDeps = defaultSweepDeps()): Record<string, Verdict> {
   const candidates = sweepCandidates();
   const verdicts = Object.fromEntries(candidates.map((ws) => [ws, checkOne(ws, deps)] as const));
+  const marked = Object.fromEntries(markedCandidates().map((ws) => [ws, checkMarked(ws, deps)] as const));
   recordBlocks(verdicts);
   resolveBlocked();
+  removeAll(marked, deps, CleanupCause.Cleanup, "marked ready for cleanup");
+  removeAll(verdicts, deps, CleanupCause.Merged, "every PR has merged");
+
+  return { ...verdicts, ...marked };
+}
+
+/** Start removing each workspace whose verdict is `Remove`, logging the refusal or `why`. */
+function removeAll(verdicts: Record<string, Verdict>, deps: SweepDeps, cause: CleanupCause, why: string) {
   Object.entries(verdicts)
     .filter(([, v]) => v === Verdict.Remove)
     .forEach(([ws]) => {
-      const refusal = deps.remove(ws);
-      log(refusal ?? `removing ${ws}: every PR has merged`);
+      const refusal = deps.remove(ws, cause);
+      log(refusal ?? `removing ${ws}: ${why}`);
     });
+}
 
-  return verdicts;
+/** A marked workspace goes once the mark is live (no commit, push or PR since) and git holds nothing unsaved; a failed removal's backoff applies. */
+function checkMarked(ws: string, deps: SweepDeps): Verdict {
+  try {
+    const workspace = readState().workspaces[ws];
+
+    if (!workspace || errorHolds(workspace, deps.now)) return Verdict.Keep;
+
+    return rmVerdict(ws, gatherRmFacts(ws)).ok ? Verdict.Remove : Verdict.Keep;
+  } catch (e) {
+    log(`${ws}: cleanup-mark check failed: ${errorMessage(e)}`);
+
+    return Verdict.Keep;
+  }
 }
 
 function checkOne(ws: string, deps: SweepDeps): Verdict {
   try {
-    if (deps.now - readTopCache(ws).at >= MERGE_SWEEP_MS) {
+    if (isDue(readTopCache(ws).at, deps.now, MERGE_SWEEP_MS)) {
       deps.refresh(ws);
     }
 

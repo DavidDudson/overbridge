@@ -1,3 +1,4 @@
+import { isYoung } from "./stamp";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { historyStore, type HistoryStore } from "./history";
@@ -100,7 +101,7 @@ export function loadPerf(o: { read?: () => PerfViews | undefined; compute?: () =
   const now = o.now ?? Date.now();
   const cached = (o.read ?? readPerfCache)();
 
-  if (cached && now - cached.at < PERF_CACHE_MAX_AGE_MS) return cached;
+  if (cached && isYoung(cached.at, now, PERF_CACHE_MAX_AGE_MS)) return cached;
 
   return (o.compute ?? computePerf)();
 }

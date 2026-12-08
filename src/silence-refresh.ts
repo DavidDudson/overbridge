@@ -1,3 +1,4 @@
+import { isYoung } from "./stamp";
 import { bounded } from "./bounded";
 import { timeoutMs } from "./timeouts";
 import { readPrList } from "./prlist-data";
@@ -51,7 +52,7 @@ export function refreshMentions(now = Date.now(), runner: Runner = run): Mention
   // an item no tab lists (a silenced PR that left the list) has no update time to watch, so its set is scanned every time
   const unseen = urls.some((u) => !rows.some((r) => r.url === u && r.updatedAt));
 
-  if (!unseen && old.error === undefined && old.signature === signature && now - old.at < MENTION_MAX_AGE_MS) {
+  if (!unseen && old.error === undefined && old.signature === signature && isYoung(old.at, now, MENTION_MAX_AGE_MS)) {
     return old;
   }
 
