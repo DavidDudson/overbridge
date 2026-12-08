@@ -19,17 +19,19 @@ import { runnerRefusal } from "./runner-ban";
 import { checkOrchestrator } from "./guard-orchestrator";
 import { PROPOSE_CALL, rootConfigOf, WORKSPACE_PROPOSE_HINT } from "./propose-hint";
 import { isJsonString, type JsonObject, stringField } from "./json";
-import { currentWorkspace, envVar, isInside, metaDir, ORCHESTRATION_ENV, realPath, root } from "./paths";
+import { currentWorkspace, isInside, metaDir, ORCHESTRATION_ENV, realPath, root } from "./paths";
 import { type GuardConfig, loadRootLayers, type NativeToolsConfig } from "./project-config";
 import { cdTarget, pathView, shellView } from "./shell-view";
 import { readState } from "./state";
+import { hookWorkspace, NO_TIMER, recordHookTiming, startHookTimer, type HookTimer } from "./hook-timing";
+import type { HookOutcome } from "./history";
 import { fileStore, ghNudge } from "./gh-nudge";
 import { mcpLoaded, nativeVerdictFor } from "./native-guard";
 import { allowOutput, rmTargetOfCommand, rmTargetOfTool, rmVerdict } from "./rm-allow";
 import type { NativePolicy } from "./native-tools";
 
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
-export type HookInput = { cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
+export type HookInput = { hook_event_name?: string; cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
 
 /** `extra` is the root config's `guard` block: more paths to read and more commands to block. */
 export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; /** The repos the workspace holds, for the check command the guard suggests. */ repos?: readonly string[]; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean; /** The per-item `gh` read nudge: given the command with its data dropped and as typed, a reason to refuse it with the bulk command, or undefined. Unset: no nudge. */ ghNudge?: (view: string, raw: string) => string | undefined; /** `overbridge` through Bash: refused (ban) or advised (nudge) in favour of the native tools. Unset: left alone. */ native?: { policy: NativePolicy; advise: (text: string) => void } };
@@ -330,18 +332,25 @@ export function uncheckedTool(cmd: string, programs: readonly string[], scripts:
 }
 
 export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<number> {
+  const timer = startHookTimer("guard");
+  let outcome: HookOutcome = "ok";
+  let ws = hookWorkspace();
+  let code: number;
+
   try {
-    const raw = JSON.parse(await Bun.stdin.text());
+    const raw = await timer.run("stdin", async () => JSON.parse(await Bun.stdin.text()));
     const input: HookInput = agent === AgentKind.Agy ? fromAgy(raw) : raw;
+    timer.payload(input.hook_event_name, input.tool_name);
     const advice: string[] = [];
-    const reason = guardReason(input, process.env, agent, (text) => advice.push(text));
+    const reason = guardReason(input, process.env, agent, (text) => advice.push(text), timer);
     const message = reason && `overbridge guard: ${reason}`;
+    ws ||= currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd()) || undefined;
 
     // history keeps each denial for the Stats tab; an agent outside any workspace has no history to write to
-    if (reason) recordDenial(envVar("NAME") || process.env[ORCHESTRATION_ENV] || currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd()) || "", guardDenial(input, reason));
+    if (reason) timer.run("denial", () => recordDenial(ws ?? "", guardDenial(input, reason)));
 
     // agy takes one decision per hook entry, so its PreToolUse runs only the guard, which records the call too
-    if (agent === AgentKind.Agy) await recordHook(input, AgentKind.Agy);
+    if (agent === AgentKind.Agy) await recordHook(input, AgentKind.Agy, timer);
 
     // the orchestrator's own removal of a workspace that is marked ready for cleanup with nothing unsaved needs no prompt
     const allowed = !reason && agent === AgentKind.Claude ? await safeRmAllow(input, process.env) : undefined;
@@ -351,10 +360,16 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude): Promise<nu
     if (!reason && allowed) console.log(allowOutput(allowed, context));
     else if (!reason && context) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: context } }));
 
-    return answer(agent, message);
+    if (reason) outcome = "block";
+    code = answer(agent, message);
   } catch (e) {
-    return answer(agent, `overbridge guard: internal error, blocking to be safe: ${e}`);
+    outcome = "error";
+    code = answer(agent, `overbridge guard: internal error, blocking to be safe: ${e}`);
   }
+
+  recordHookTiming(ws, timer.finish(outcome));
+
+  return code;
 }
 
 /** The workspace whose removal may skip Claude's permission prompt and its auto-mode classifier: the orchestrator's `overbridge rm <ws>` when `rmVerdict` says it is safe. An optional shortcut, so a failed read means no shortcut, never a block. */
@@ -438,9 +453,9 @@ export function tryReview(ws: string): boolean {
  * `OVERBRIDGE_TAB` set and no workspace name, wherever its cwd is; else the workspace guard, if the call is
  * inside a workspace.
  */
-export function guardReason(input: HookInput, env: Record<string, string | undefined>, agent: AgentKind = AgentKind.Claude, advise: (text: string) => void = () => {}): string | undefined {
+export function guardReason(input: HookInput, env: Record<string, string | undefined>, agent: AgentKind = AgentKind.Claude, advise: (text: string) => void = () => {}, timer: HookTimer = NO_TIMER): string | undefined {
   if (env[ORCHESTRATION_ENV] && !env.OVERBRIDGE_NAME) {
-    return checkOrchestrator(input, nativeFor("orchestrator", env[ORCHESTRATION_ENV]!, advise));
+    return timer.run("rules", () => checkOrchestrator(input, nativeFor("orchestrator", env[ORCHESTRATION_ENV]!, advise)));
   }
 
   const ws = currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd());
@@ -450,12 +465,12 @@ export function guardReason(input: HookInput, env: Record<string, string | undef
   }
 
   // a config.yml that can't be read throws, and guardMain's catch blocks: the guard fails closed
-  const layers = loadRootLayers();
+  const layers = timer.run("config", () => loadRootLayers());
   const nudge = layers.ghBulk.nudge ? ghNudgeFor(ws, layers.ghBulk.windowSeconds * 1000) : undefined;
 
-  const ctx: GuardCtx = { root: root(), ws, home: homedir(), extra: layers.guard, agent, review: tryReview(ws), repos: reposOf(ws), native: nativeFor("workspace", ws, advise, layers.nativeTools) };
+  const ctx: GuardCtx = timer.run("state", () => ({ root: root(), ws, home: homedir(), extra: layers.guard, agent, review: tryReview(ws), repos: reposOf(ws), native: nativeFor("workspace", ws, advise, layers.nativeTools) }));
 
   if (nudge) ctx.ghNudge = nudge;
 
-  return check(input, ctx);
+  return timer.run("rules", () => check(input, ctx));
 }

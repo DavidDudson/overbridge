@@ -15,6 +15,8 @@ import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type S
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
 import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
 import { call, notifyRefresh } from "./server-net";
+import { hookWorkspace, NO_TIMER, recordHookTiming, startHookTimer, type HookTimer } from "./hook-timing";
+import type { HookOutcome } from "./history";
 import { recordOrigin } from "./request-origin";
 import { recordWatchTurn } from "./watch-turn";
 import { isNotFoundError, missingRead, scopeFor } from "./missing-path";
@@ -353,18 +355,27 @@ export function recordHistory(ws: string, input: HookPayload, store: HistoryStor
 
 /** Entry point for `overbridge hook`: the hook payload is JSON on stdin. Always exits 0. agy reads a JSON answer from every hook, so it always gets one. */
 export async function hookMain(source: AgentKind = AgentKind.Claude): Promise<number> {
+  const timer = startHookTimer("hook");
   let reply: HookReply | HookContext | undefined;
+  let outcome: HookOutcome = "ok";
 
   try {
-    const raw = parseJson(await Bun.stdin.text());
+    const raw = await timer.run("stdin", async () => parseJson(await Bun.stdin.text()));
     // SAFETY: Claude's payload is read field by field with optional types, and every reader tolerates a missing or odd field
     const claude = raw as HookInput;
-    reply = await recordHook(source === AgentKind.Agy ? fromAgy(raw) : claude, source);
+    const input = source === AgentKind.Agy ? fromAgy(raw) : claude;
+    timer.payload(input.hook_event_name, input.tool_name);
+    reply = await recordHook(input, source, timer);
+
+    if (reply && "decision" in reply) outcome = "block";
   } catch {
     // a status hook must never get in the way of the agent
+    outcome = "error";
   }
 
   if (reply || source === AgentKind.Agy) console.log(JSON.stringify(reply ?? {}));
+
+  recordHookTiming(hookWorkspace(), timer.finish(outcome));
 
   return 0;
 }
@@ -374,7 +385,7 @@ export async function hookMain(source: AgentKind = AgentKind.Claude): Promise<nu
  * receipt and history. Returns the answer to print, if any: a Stop it blocks, in `source`'s format. The agy guard
  * calls this for PreToolUse too, since one agy hook entry must give the single decision.
  */
-export async function recordHook(input: HookInput, source: AgentKind): Promise<HookReply | HookContext | undefined> {
+export async function recordHook(input: HookInput, source: AgentKind, timer: HookTimer = NO_TIMER): Promise<HookReply | HookContext | undefined> {
   let advice: HookContext | undefined;
 
   try {
@@ -404,7 +415,7 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
     }
 
     // after the compact restart above: a Stop the hook blocks does not end the turn
-    recordHistory(ws, input);
+    timer.run("history", () => recordHistory(ws, input));
 
     // a call the classifier, a permission rule or the user refused arrives as a failure
     if (event === "PostToolUseFailure") {
@@ -463,7 +474,7 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       const command = event === "PostToolUse" && input.tool_name === "Bash" ? stringField(input.tool_input ?? {}, "command") : undefined;
       const wrote = command === undefined ? undefined : ghWrites(command);
 
-      if (wrote && workspace) await call("POST", `/gh/invalidate?ws=${encodeURIComponent(workspace)}${wrote.numbers.length ? `&numbers=${wrote.numbers.join(",")}` : ""}`, { timeoutMs: 800 });
+      if (wrote && workspace) await timer.run("server", () => call("POST", `/gh/invalidate?ws=${encodeURIComponent(workspace)}${wrote.numbers.length ? `&numbers=${wrote.numbers.join(",")}` : ""}`, { timeoutMs: 800 }));
     } catch {
       // best effort: the entry ages out
     }
@@ -537,10 +548,10 @@ export async function recordHook(input: HookInput, source: AgentKind): Promise<H
       message: input.message,
     });
 
-    if (state) recordState(meta, ws, state, Date.now(), state === "done" ? backgroundShells() : [], state === "end" ? input.reason : undefined, state === "waiting" ? waitingTool(input) : undefined, activityFor(event, input));
+    if (state) timer.run("state", () => recordState(meta, ws, state, Date.now(), state === "done" ? backgroundShells() : [], state === "end" ? input.reason : undefined, state === "waiting" ? waitingTool(input) : undefined, activityFor(event, input)));
 
     // the server decides whether a refresh is due; with none answering the hook refreshes on its own
-    if (workspace && cacheStale(meta, workspace) && !(await notifyRefresh(workspace)) && claimRefresh(meta, workspace)) startRefresh(workspace);
+    if (workspace && cacheStale(meta, workspace) && !(await timer.run("refresh", () => notifyRefresh(workspace))) && claimRefresh(meta, workspace)) startRefresh(workspace);
   } catch {
     // a status hook must never get in the way of the agent
   }
