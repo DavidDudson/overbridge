@@ -10,7 +10,7 @@ import { getRepo, loadRepos } from "./config";
 import * as git from "./git";
 import { isOrchestrationTab } from "./orchestration";
 import { orphanNames, strayFiles, worktreesIn } from "./orphan";
-import { barePath, worktreePath, wsDir } from "./paths";
+import { barePath, metaDir, worktreePath, wsDir } from "./paths";
 import { providerFor } from "./pm";
 import type { Provider } from "./pm/provider";
 import { loadRepoConfig } from "./project-config";
@@ -18,8 +18,9 @@ import { localStacks, stackOf } from "./stack";
 import { type Claim, type CleanupMark, isRemoving, readState, type State, TASK_BRANCH_PREFIX } from "./state";
 import { isJsonObject, type JsonObject, type JsonValue, numberField, parseJson, stringField } from "./json";
 import { errorMessage, log, naturalSort, type RunResult, run } from "./util";
-import { existsSync } from "node:fs";
-import { basename } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { writeJsonAtomic } from "./progress-facts";
 
 /** Every outside read the scan makes, so tests need no git, `gh` or provider. */
 export interface GatherDeps {
@@ -45,26 +46,79 @@ const isPrRead = (cmd: string[]) => cmd[0] === "gh" && ((cmd[1] === "pr" && (cmd
  * Memory, not `values.json`: these are full PR payloads per working directory and command, which would grow that shared
  * file and have every process rewrite it. The server runs both the sweep and the scans, so they still share one read.
  */
-export function cachedExec(exec: (cmd: string[], cwd: string) => RunResult, now: () => number = Date.now, store: Map<string, { at: number; stdout: string }> = PR_FACTS): (cmd: string[], cwd: string) => RunResult {
+export function cachedExec(exec: (cmd: string[], cwd: string) => RunResult, now: () => number = Date.now, store: Map<string, PrFactEntry> = PR_FACTS, ttl: number = PR_FACT_TTL_MS): (cmd: string[], cwd: string) => RunResult {
   return (cmd, cwd) => {
     if (!isPrRead(cmd)) return exec(cmd, cwd);
     const key = `${cwd}\0${cmd.join(" ")}`;
     const t = now();
     const hit = store.get(key);
 
-    if (hit && t - hit.at < PR_FACT_TTL_MS) return { ok: true, code: 0, stdout: hit.stdout, stderr: "" };
+    if (hit && (hit.keep || t - hit.at < ttl)) return { ok: true, code: 0, stdout: hit.stdout, stderr: "" };
     const r = exec(cmd, cwd);
 
     if (r.ok) {
-      for (const [k, v] of store) if (t - v.at >= PR_FACT_TTL_MS) store.delete(k);
-      store.set(key, { at: t, stdout: r.stdout });
+      for (const [k, v] of store) if (!v.keep && t - v.at >= ttl) store.delete(k);
+      store.set(key, { at: t, stdout: r.stdout, keep: isMergedRead(cmd, r.stdout) });
     }
 
     return r;
   };
 }
 
-const PR_FACTS = new Map<string, { at: number; stdout: string }>();
+/** One cached PR read. `keep` marks one that can never change, so it never expires. */
+export interface PrFactEntry {
+  at: number;
+  stdout: string;
+  keep?: boolean;
+}
+
+/** A read of one PR that is merged, or of the PRs holding a commit when one is merged: a merged PR never changes. */
+function isMergedRead(cmd: string[], stdout: string): boolean {
+  const api = cmd[2] ?? "";
+
+  if (!/\/pulls\/\d+$/.test(api) && !/\/commits\/[0-9a-f]+\/pulls$/.test(api)) return false;
+  const value = parse(stdout);
+
+  return Array.isArray(value) ? value.some((pr) => isJsonObject(pr) && !!pr.merged_at) : isJsonObject(value) && !!value.merged_at;
+}
+
+const PR_FACTS = new Map<string, PrFactEntry>();
+
+/** How long `overbridge cleanup` trusts a PR read an earlier run saved. The sweep's in-memory reads stay at `PR_FACT_TTL_MS`. */
+export const CLEANUP_FACT_TTL_MS = 300_000;
+
+const factsFile = () => join(metaDir(), "cleanup-facts.json");
+
+/** The PR reads a previous `overbridge cleanup` saved; a missing or unreadable file is an empty cache. */
+export function loadFacts(file: string = factsFile()): Map<string, PrFactEntry> {
+  const store = new Map<string, PrFactEntry>();
+
+  try {
+    const saved = parseJson(readFileSync(file, "utf8"));
+
+    for (const [key, v] of isJsonObject(saved) ? Object.entries(saved) : []) {
+      const at = isJsonObject(v) ? numberField(v, "at") : undefined;
+      const stdout = isJsonObject(v) ? stringField(v, "stdout") : undefined;
+
+      if (at !== undefined && stdout !== undefined) store.set(key, { at, stdout, keep: isJsonObject(v) && v.keep === true });
+    }
+  } catch {
+    // no cache yet, or a damaged one: read everything again
+  }
+
+  return store;
+}
+
+/** Save the reads that can still be reused (merged ones forever, the rest until their TTL runs out). */
+export function saveFacts(store: Map<string, PrFactEntry>, now: number = Date.now(), file: string = factsFile()) {
+  const live = Object.fromEntries([...store].filter(([, v]) => v.keep || now - v.at < CLEANUP_FACT_TTL_MS));
+
+  try {
+    writeJsonAtomic(file, live);
+  } catch (e) {
+    log(`could not save ${file}: ${errorMessage(e)}`);
+  }
+}
 
 const defaultDeps = (): GatherDeps => ({
   exec: cachedExec((cmd, cwd) => run(cmd, { cwd })),
@@ -427,7 +481,9 @@ export function cleanup(format: Format, fetch: Fetch) {
       });
   }
 
-  const findings = scan();
+  const facts = loadFacts();
+  const findings = scan({ ...defaultDeps(), exec: cachedExec((cmd, cwd) => run(cmd, { cwd }), Date.now, facts, CLEANUP_FACT_TTL_MS) });
+  saveFacts(facts);
 
   if (format === Format.Json) {
     console.log(JSON.stringify(findings, null, 2));

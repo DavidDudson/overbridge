@@ -48,6 +48,9 @@ export function runHooksReport(name: HookName, ctx: HookContext): HookReport {
 
   const commands = config.hooks?.[name] ?? [];
 
+  // nothing to run: skip building the env, which reads the work item's id from the provider
+  if (!commands.length) return { ok: true, detail: "" };
+
   const env = {
     ...process.env,
     OVERBRIDGE_HOOK: name,

@@ -36,9 +36,23 @@ export function fetch(spec: RepoSpec) {
   must(["git", "-C", ensureBare(spec), "fetch", "origin", "--prune", "--quiet"]);
 }
 
+/** A fetch this process made stays fresh this long, so one `start` (fetch, add the worktree, check out) fetches once. */
+export const FETCH_REUSE_MS = 30_000;
+
+const fetchedAt = new Map<string, number>();
+
+/** `fetch`, unless this process fetched `spec` within `FETCH_REUSE_MS`. Each fetch is a network round trip of seconds. */
+export function fetchOnce(spec: RepoSpec, now: () => number = Date.now, doFetch: (spec: RepoSpec) => void = fetch) {
+  const last = fetchedAt.get(spec.name);
+
+  if (last !== undefined && now() - last < FETCH_REUSE_MS) return;
+  doFetch(spec);
+  fetchedAt.set(spec.name, now());
+}
+
 export function addWorktree(spec: RepoSpec, path: string) {
   const bare = ensureBare(spec);
-  fetch(spec);
+  fetchOnce(spec);
   must(["git", "-C", bare, "worktree", "add", "--quiet", "--detach", path, `origin/${defaultBranch(spec)}`]);
 }
 
