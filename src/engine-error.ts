@@ -69,7 +69,6 @@ export function createReporter(deps: ReporterDeps): Reporter {
         const fp = fingerprint(component, described);
         const at = deps.now();
 
-        deps.log(component, message, described, ctx);
         const prior = held.get(fp);
 
         if (prior) {
@@ -78,10 +77,15 @@ export function createReporter(deps: ReporterDeps): Reporter {
 
           if (ctx.ws) prior.record.ws = ctx.ws;
 
-          if (at - prior.lastWrite >= ERROR_WINDOW_MS || ctx.fatal) write(prior, at);
+          // a loop logs and records once a window, with the count since the last line
+          if (at - prior.lastWrite >= ERROR_WINDOW_MS || ctx.fatal) {
+            deps.log(component, `${message} (x${prior.unwritten} since the last line)`, described, ctx);
+            write(prior, at);
+          }
 
           return;
         }
+        deps.log(component, message, described, ctx);
         const frame = topFrame(described.stack);
         const record: EngineErrorRecord = {
           kind: "engine-error",

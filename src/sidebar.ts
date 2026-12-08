@@ -1,6 +1,7 @@
 import { ADMIN_MARK, isAdmin } from "./admin";
 import { createPanePainter, guardPane } from "./pane-paint";
 import { coalesce, onResize } from "./frame-budget";
+import { reportError } from "./engine-error";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readPhase } from "./task-status";
@@ -1123,6 +1124,7 @@ export function gather(readers: SidebarReaders, last: Model): Model {
       return fn();
     } catch (e) {
       faults.push(`${what}: ${errorMessage(e)}`);
+      reportError("sidebar", e, { what });
 
       return fallback;
     }
@@ -1626,7 +1628,7 @@ export async function sidebar(wsOpt?: string) {
     sweep: createSweepTrigger({ serverOwns: () => serverOwnsSweep(), claim: claimSweep, start: () => {
         startSweep();
         // a pass that fails to start is tried again on the next sweep; a pane has nowhere to log it
-        startPriorityPass().catch(() => undefined);
+        startPriorityPass().catch((e: unknown) => reportError("sidebar", e, { what: "priority pass failed to start" }));
       },
       now: Date.now,
     }),

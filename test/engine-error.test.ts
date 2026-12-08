@@ -13,7 +13,7 @@ function setup() {
 }
 
 describe("reportError", () => {
-  test("logs every time, records the first occurrence at once", () => {
+  test("logs and records the first occurrence at once", () => {
     const s = setup();
     s.reporter.report("server.reclaim", new Error("boom 1"), { ws: "w1", op: { cmd: "overbridge", argv: "overbridge reclaim apply", exit: 1, ms: 5 } });
     expect(s.records).toHaveLength(1);
@@ -26,11 +26,12 @@ describe("reportError", () => {
       s.advance(100);
       s.reporter.report("server", new Error(`boom ${i}`));
     }
-    expect(s.lines).toHaveLength(50);
+    expect(s.lines).toHaveLength(1);
     expect(s.records).toHaveLength(1);
     s.advance(ERROR_WINDOW_MS);
     s.reporter.report("server", new Error("boom 99"));
     expect(s.records).toHaveLength(2);
+    expect(s.lines[1]).toContain("x50 since the last line");
     expect(s.records[1]?.count).toBe(50);
   });
 

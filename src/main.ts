@@ -329,9 +329,17 @@ function opts<T extends Record<string, { type: "string" | "boolean"; short?: str
   return parseArgs({ args, options, allowPositionals: true, strict: true });
 }
 
+/** The log component of each long-lived command (`src/log-run.ts`); a command not listed runs and ends, so it logs nothing. */
+const LOG_COMPONENTS: Record<string, string> = { serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff-viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" };
+
+const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : rest.length === 0 || rest[0]?.startsWith("-") ? "panes" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS[sub]);
+
 async function main(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv;
   const ws = { ws: { type: "string" as const } };
+  const logComponent = logComponentOf(sub, rest);
+
+  if (logComponent) (await import("./log-run")).startLogging(logComponent);
 
   switch (sub) {
     case "init":

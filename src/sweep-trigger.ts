@@ -1,5 +1,6 @@
 import { bounded } from "./bounded";
 import { timeoutMs } from "./timeouts";
+import { reportError } from "./engine-error";
 import { selfCommand } from "./paths";
 import { readState, withState } from "./state";
 import { spawnCwd } from "./util";
@@ -69,8 +70,9 @@ export function createSweepTrigger(deps: SweepTriggerDeps): () => void {
         .then((v) => {
           owned = v;
         })
-        .catch(() => {
+        .catch((e: unknown) => {
           owned = false;
+          reportError("sweep", e, { what: "server sweep ownership check" });
         })
         .finally(() => {
           checking = false;

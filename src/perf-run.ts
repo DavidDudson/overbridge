@@ -1,3 +1,4 @@
+import { reportError } from "./engine-error";
 import { Action, Keyset, legendOf, moveSelection, resolve } from "./keys";
 import { createPanePainter, guardPane } from "./pane-paint";
 import { onResize } from "./frame-budget";
@@ -506,6 +507,7 @@ export async function perfPane() {
       notice = "";
     } catch (e) {
       // keep the last views on screen
+      reportError("panes", e, { what: "stats reload" });
       notice = `reload failed: ${e instanceof Error ? e.message : String(e)}`;
     } finally {
       reloading = false;
