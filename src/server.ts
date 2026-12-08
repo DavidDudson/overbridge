@@ -38,6 +38,7 @@ import { serverLogsDeps } from "./ci-logs-run";
 import { type ContextReply, PrContextStore } from "./pr-context-store";
 import { contextDeps } from "./pr-context-run";
 import { reportError } from "./engine-error";
+import type { Thrown } from "./log";
 import { startLogging } from "./log-run";
 import { log as consoleLog } from "./util";
 import { overbridgeBuildTime, overbridgeVersion, parseBuildTime, shouldReplace } from "./version";
@@ -164,7 +165,7 @@ const servedBody = (served: Served, error: string | undefined, ws?: string): Ser
 const json = <Body extends object>(status: number, body: Body) => Response.json(body, { status });
 
 /** A 502 for a route whose work threw: reported as an engine error, then the client gets the text. */
-const failed = (route: string, e: unknown) => {
+const failed = (route: string, e: Thrown) => {
   reportError("server.http", e, { what: route });
 
   return json(502, { error: errorText(e) });
@@ -174,10 +175,12 @@ const failed = (route: string, e: unknown) => {
 export function createHandler(deps: HandlerDeps) {
   const now = deps.now ?? Date.now;
   const report = deps.log ?? (() => undefined);
+
   const onCacheError = (key: string, e: Error) => {
     report(`${key}: ${e.message}`);
     reportError("server.cache", e, { what: key.replace(/[^:]*$/, "").slice(0, -1) || key.split(":")[0] });
   };
+
   const cache = new Cache<TopCache>({ maxInFlight: MAX_REFRESHES, now, onError: onCacheError });
   const perf = new Cache<number>({ maxInFlight: 1, now, onError: onCacheError });
   const lists = new Cache<number>({ maxInFlight: 2, now, onError: onCacheError });
@@ -535,6 +538,7 @@ function workerJob<T, Message extends object>(file: string, message: Message, o:
     const worker = new Worker(new URL(file, import.meta.url).href);
 
     const startedAt = Date.now();
+
     const fail = (error: Error, timeout = false) => {
       reportError("server.worker", error, { what: o.label, op: { cmd: o.label, ms: Date.now() - startedAt, timeout } });
       reject(error);
@@ -694,10 +698,12 @@ export const workerCall = <T, Message extends object>(file: string, message: Mes
 export async function serve(): Promise<void> {
   mkdirSync(metaDir(), { recursive: true });
   const logger = startLogging("server");
+
   const log = (line: string) => {
     consoleLog(line);
     logger.info(line);
   };
+
   const pid = pidFile();
 
   if (!takePidFile(pid, pidAlive)) {

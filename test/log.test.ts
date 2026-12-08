@@ -23,6 +23,7 @@ function harness(config: Partial<LogConfig> = {}) {
   let now = Date.parse("2026-01-01T00:00:00Z");
   const cfg = { ...defaultLogConfig(), ...config };
   const logger = createLogger({ fs, now: () => now, later: (fn) => void timers.push(fn), dir: "/logs", config: () => cfg, component: "server", ws: "ws1", pid: 7, session: "s1", build: "v1", });
+
   const run = async () => {
     while (timers.length) timers.shift()?.();
     await Promise.resolve();
@@ -65,11 +66,13 @@ describe("logger", () => {
 
   test("starts a new file past the size cap", async () => {
     const h = harness({ maxSize: 300 });
+
     for (let i = 0; i < 6; i++) h.logger.info("x".repeat(100));
     await h.run();
     await h.run();
     await h.run();
     expect(h.fs.files.size).toBeGreaterThan(1);
+
     for (const data of h.fs.files.values()) expect(data.length).toBeLessThanOrEqual(600);
     expect([...h.fs.files.keys()][0]).toBe("/logs/server.s1.1.log");
   });

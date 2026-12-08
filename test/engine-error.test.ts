@@ -9,6 +9,7 @@ function setup() {
   const store: HistoryStore = { append: (ws, r) => void (ws === ENGINE_KEY && records.push(r)), read: () => records, workspaces: () => [ENGINE_KEY] };
   const reporter = createReporter({ store, now: () => now, build: () => "v1", log: (c, m) => void lines.push(`${c}: ${m}`) });
 
+  // SAFETY: the store above appends only the reporter's records, which are all `engine-error` records
   return { records: records as EngineErrorRecord[], lines, reporter, advance: (ms: number) => (now += ms) };
 }
 
@@ -22,10 +23,12 @@ describe("reportError", () => {
 
   test("a loop of one failure writes one record a window with the count", () => {
     const s = setup();
+
     for (let i = 0; i < 50; i++) {
       s.advance(100);
       s.reporter.report("server", new Error(`boom ${i}`));
     }
+
     expect(s.lines).toHaveLength(1);
     expect(s.records).toHaveLength(1);
     s.advance(ERROR_WINDOW_MS);
@@ -61,7 +64,7 @@ describe("reportError", () => {
     expect(records).toHaveLength(1);
     expect(timers).toHaveLength(1);
     timers[0]!();
-    expect(records.map((x) => (x as EngineErrorRecord).count)).toEqual([1, 4]);
+    expect(records.map((x) => x.kind === "engine-error" && x.count)).toEqual([1, 4]);
   });
 
   test("never throws", () => {

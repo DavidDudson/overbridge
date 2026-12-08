@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { JsonValue } from "./json";
 import { redactOutput } from "./request-redact";
 
 // Engine logs: leveled, one JSON line per event, buffered append, size-capped rotation and retention. Pure but for the injected
@@ -32,10 +33,8 @@ export const DAY_MS = 24 * 60 * 60 * 1000;
 export const defaultLogConfig = (): LogConfig => ({ level: "info", maxSize: 5 * MB, maxFiles: 5, maxTotal: 200 * MB, maxAge: 14 * DAY_MS });
 
 /** `5MB`, `512k`, `1g` or a bare byte count, as bytes; undefined when it is none of those. */
-export function parseBytes(value: unknown): number | undefined {
-  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? Math.floor(value) : undefined;
-
-  const m = typeof value === "string" ? /^(\d+(?:\.\d+)?)\s*(b|k|kb|m|mb|g|gb)?$/i.exec(value.trim()) : null;
+export function parseBytes(value: JsonValue | undefined): number | undefined {
+  const m = /^(\d+(?:\.\d+)?)\s*(b|k|kb|m|mb|g|gb)?$/i.exec(String(value).trim());
 
   if (!m?.[1]) return undefined;
   const unit = (m[2] ?? "b").toLowerCase();
@@ -46,10 +45,8 @@ export function parseBytes(value: unknown): number | undefined {
 }
 
 /** `14d`, `12h`, `90m` or a bare number of days, as ms; undefined when it is none of those. */
-export function parseAge(value: unknown): number | undefined {
-  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value * DAY_MS : undefined;
-
-  const m = typeof value === "string" ? /^(\d+(?:\.\d+)?)\s*(d|h|m)?$/i.exec(value.trim()) : null;
+export function parseAge(value: JsonValue | undefined): number | undefined {
+  const m = /^(\d+(?:\.\d+)?)\s*(d|h|m)?$/i.exec(String(value).trim());
 
   if (!m?.[1]) return undefined;
   const unit = (m[2] ?? "d").toLowerCase();
@@ -57,6 +54,16 @@ export function parseAge(value: unknown): number | undefined {
 
   return ms > 0 ? ms : undefined;
 }
+
+/** A whole number of at least 1 (`max-files`); undefined when the value is anything else. */
+export function parseCount(value: JsonValue | undefined): number | undefined {
+  const n = /^\d+$/.test(String(value).trim()) ? Number(value) : 0;
+
+  return n >= 1 ? n : undefined;
+}
+
+/** Whatever a `catch` or a rejected promise hands over: any value, `null` and `undefined` included. */
+export type Thrown = NonNullable<unknown> | null | undefined;
 
 /** The operation that failed: never a command's text, only its program and the shape of its arguments. */
 export interface LogOp {
@@ -85,7 +92,6 @@ export interface LogEntry {
   msg: string;
   err?: LogError;
   op?: LogOp;
-  [extra: string]: unknown;
 }
 
 const MAX_MSG = 2000;
@@ -109,10 +115,24 @@ export function argvClass(argv: readonly string[]): string {
 }
 
 /** An Error, or anything thrown, as a redacted message and stack. */
-export function describeError(err: unknown): LogError {
-  if (err instanceof Error) return { message: clean(err.message, MAX_MSG), ...(err.stack ? { stack: clean(err.stack, MAX_STACK) } : {}) };
+export function describeError(err: Thrown): LogError {
+  if (err instanceof Error) {
+    const described: LogError = { message: clean(err.message, MAX_MSG) };
 
-  return { message: clean(typeof err === "string" ? err : JSON.stringify(err) ?? String(err), MAX_MSG) };
+    if (err.stack) described.stack = clean(err.stack, MAX_STACK);
+
+    return described;
+  }
+
+  let text = String(err);
+
+  try {
+    if (err instanceof Object) text = JSON.stringify(err) ?? text;
+  } catch {
+    // a circular object keeps its String() form
+  }
+
+  return { message: clean(text, MAX_MSG) };
 }
 
 /** One line of the log file. */
@@ -246,7 +266,7 @@ export interface Logger {
 }
 
 export interface LogExtra {
-  err?: unknown;
+  err?: Thrown;
   op?: LogOp;
   ws?: string;
 }
@@ -286,11 +306,13 @@ export function createLogger(deps: LoggerDeps): Logger {
         if (used > 0) break;
         open();
       }
+
       data += line;
       used += line.length;
       pending.shift();
       pendingBytes -= line.length;
     }
+
     size += used;
 
     return { path, data };
@@ -314,6 +336,7 @@ export function createLogger(deps: LoggerDeps): Logger {
       deps.fs.append(next.path, next.data).then(
         () => {
           writing = false;
+
           if (pending.length) pump();
         },
         () => {
@@ -335,18 +358,15 @@ export function createLogger(deps: LoggerDeps): Logger {
     try {
       if (RANK[level] > RANK[deps.config().level]) return;
       const ws = extra?.ws ?? deps.ws;
-      const entry: LogEntry = {
-        ts: new Date(deps.now()).toISOString(),
-        level,
-        component: deps.component,
-        ...(ws ? { ws } : {}),
-        pid: deps.pid,
-        session: deps.session,
-        build: deps.build,
-        msg: clean(msg, MAX_MSG),
-        ...(extra?.err === undefined ? {} : { err: describeError(extra.err) }),
-        ...(extra?.op ? { op: extra.op } : {}),
-      };
+
+      const entry: LogEntry = { ts: new Date(deps.now()).toISOString(), level, component: deps.component, pid: deps.pid, session: deps.session, build: deps.build, msg: clean(msg, MAX_MSG) };
+
+      if (ws) entry.ws = ws;
+
+      if (extra?.err !== undefined) entry.err = describeError(extra.err);
+
+      if (extra?.op) entry.op = extra.op;
+
       const line = formatLine(entry);
 
       pending.push(line);

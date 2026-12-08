@@ -330,9 +330,9 @@ function opts<T extends Record<string, { type: "string" | "boolean"; short?: str
 }
 
 /** The log component of each long-lived command (`src/log-run.ts`); a command not listed runs and ends, so it logs nothing. */
-const LOG_COMPONENTS: Record<string, string> = { serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff-viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" };
+const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff-viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
 
-const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : rest.length === 0 || rest[0]?.startsWith("-") ? "panes" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS[sub]);
+const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : rest.length === 0 || rest[0]?.startsWith("-") ? "panes" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS.get(sub));
 
 async function main(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv;

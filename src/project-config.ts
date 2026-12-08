@@ -6,7 +6,7 @@ import { DEFAULT_TIMEOUT_SECONDS, type TimeoutKind, type TimeoutSeconds } from "
 import { GateMode } from "./assertion-gate";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
-import { defaultLogConfig, isLogLevel, LOG_LEVELS, type LogConfig, parseAge, parseBytes } from "./log";
+import { defaultLogConfig, isLogLevel, LOG_LEVELS, type LogConfig, parseAge, parseBytes, parseCount } from "./log";
 import { NATIVE_MODES, type NativeMode } from "./native-tools";
 import { repoOf, root, worktreePath } from "./paths";
 import { defaultPreCommit, type PreCommitConfig } from "./pre-commit";
@@ -1319,13 +1319,15 @@ function parseLogs(p: Problems, raw: Json | undefined): LogConfig {
 
     return out;
   }
+
   p.unknownKeys(raw, LOGS_KEYS, "logs");
 
   if (raw.level !== undefined) {
     if (isLogLevel(raw.level)) out.level = raw.level;
     else p.add("logs.level", `expected one of ${LOG_LEVELS.join(", ")}`);
   }
-  const size = (key: string, set: (n: number) => void, parse: (v: unknown) => number | undefined, hint: string) => {
+
+  const size = (key: string, set: (n: number) => void, parse: (v: Json | undefined) => number | undefined, hint: string) => {
     if (raw[key] === undefined) return;
     const n = parse(raw[key]);
 
@@ -1336,7 +1338,7 @@ function parseLogs(p: Problems, raw: Json | undefined): LogConfig {
   size("max-size", (n) => (out.maxSize = n), parseBytes, "a size such as 5MB");
   size("max-total", (n) => (out.maxTotal = n), parseBytes, "a size such as 200MB");
   size("max-age", (n) => (out.maxAge = n), parseAge, "an age such as 14d");
-  size("max-files", (n) => (out.maxFiles = Math.floor(n)), (v) => (typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : undefined), "a whole number of files, at least 1");
+  size("max-files", (n) => (out.maxFiles = n), parseCount, "a whole number of files, at least 1");
 
   return out;
 }

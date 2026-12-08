@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { errorRows, newErrorCount } from "../src/engine-error-stats";
+import { emptyTokens } from "../src/usage";
 import { errorHint, hintText } from "../src/error-hint";
 import { fileStore, type EngineErrorRecord, type HistoryRecord } from "../src/history";
 import { historyReport } from "../src/history-cli";
@@ -22,7 +23,7 @@ describe("errorRows", () => {
   });
 
   test("ignores other record kinds", () => {
-    expect(errorRows([{ kind: "usage" } as unknown as HistoryRecord])).toEqual([]);
+    expect(errorRows([{ kind: "usage", at: 1, ...emptyTokens(), input: 0, output: 0, cacheCreate: 0, cacheRead: 0, calls: 0, models: {}, lastContext: 0, peakContext: 0, sidechainCalls: 0 }])).toEqual([]);
   });
 });
 

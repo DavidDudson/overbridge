@@ -1,5 +1,5 @@
 import { type EngineErrorRecord, fileStore, type HistoryStore } from "./history";
-import { describeError, fingerprint, type LogError, type LogOp, topFrame } from "./log";
+import { describeError, fingerprint, type LogError, type LogExtra, type LogOp, type Thrown, topFrame } from "./log";
 import { engineLog, flushLogs, registerErrorSink } from "./log-run";
 import { metaDir } from "./paths";
 import { join } from "node:path";
@@ -47,7 +47,7 @@ export interface ReporterDeps {
 }
 
 export interface Reporter {
-  report(component: string, err: unknown, ctx?: ErrorContext): void;
+  report(component: string, err: Thrown, ctx?: ErrorContext): void;
   /** Writes counts still held back. */
   flush(): void;
 }
@@ -96,22 +96,22 @@ export function createReporter(deps: ReporterDeps): Reporter {
 
           return;
         }
+
         deps.log(component, message, described, ctx);
         const frame = topFrame(described.stack);
-        const record: EngineErrorRecord = {
-          kind: "engine-error",
-          at,
-          fp,
-          component,
-          message: message.slice(0, 300),
-          ...(frame ? { frame } : {}),
-          ...(described.stack ? { stack: described.stack } : {}),
-          count: 1,
-          ...(ctx.ws ? { ws: ctx.ws } : {}),
-          ...(ctx.op ? { op: ctx.op } : {}),
-          build: deps.build(),
-          ...(ctx.fatal ? { fatal: true } : {}),
-        };
+
+        const record: EngineErrorRecord = { kind: "engine-error", at, fp, component, message: message.slice(0, 300), count: 1, build: deps.build() };
+
+        if (frame) record.frame = frame;
+
+        if (described.stack) record.stack = described.stack;
+
+        if (ctx.ws) record.ws = ctx.ws;
+
+        if (ctx.op) record.op = ctx.op;
+
+        if (ctx.fatal) record.fatal = true;
+
         const entry: Held = { record, unwritten: 1, lastWrite: 0 };
 
         held.set(fp, entry);
@@ -134,20 +134,31 @@ export function createReporter(deps: ReporterDeps): Reporter {
 
 let shared: Reporter | undefined;
 
+/** What the logger is told about a failure: the described error rebuilt as an `Error` (the logger redacts it once more, harmlessly), the operation and the workspace. */
+function logExtra(err: LogError, ctx: ErrorContext): LogExtra {
+  const extra: LogExtra = { err: err.stack ? Object.assign(new Error(err.message), { stack: err.stack }) : err.message };
+
+  if (ctx.op) extra.op = ctx.op;
+
+  if (ctx.ws) extra.ws = ctx.ws;
+
+  return extra;
+}
+
 const sharedReporter = (): Reporter =>
   (shared ??= createReporter({
     store: engineErrorStore(),
     now: Date.now,
     build: () => engineLog("engine").build,
     later: (fn, ms) => void setTimeout(fn, ms).unref(),
-    log: (component, message, err, ctx) => engineLog(component).logger.error(component.includes(".") ? `[${component}] ${message}` : message, { err: err.stack ? Object.assign(new Error(err.message), { stack: err.stack }) : err.message, ...(ctx.op ? { op: ctx.op } : {}), ...(ctx.ws ? { ws: ctx.ws } : {}) }),
+    log: (component, message, err, ctx) => engineLog(component).logger.error(component.includes(".") ? `[${component}] ${message}` : message, logExtra(err, ctx)),
   }));
 
 /**
  * Report an error the engine caught (a `best effort` catch) or crashed on: a leveled log line plus a deduplicated record. `component` is the
  * part of the engine (`server.reclaim`, `sidebar`, `watch`); `ctx` names the workspace and the operation that failed. Never throws.
  */
-export function reportError(component: string, err: unknown, ctx?: ErrorContext): void {
+export function reportError(component: string, err: Thrown, ctx?: ErrorContext): void {
   sharedReporter().report(component, err, ctx);
 }
 

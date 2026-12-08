@@ -1,7 +1,7 @@
 import { appendFile } from "node:fs/promises";
 import { appendFileSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
-import { defaultLogConfig, componentOfFile, createLogger, isLogLevel, type LogConfig, type LogFile, type LogFs, type Logger } from "./log";
+import { defaultLogConfig, componentOfFile, createLogger, isLogLevel, type LogConfig, type LogFile, type LogFs, type Logger, type LoggerDeps, type Thrown } from "./log";
 import { envVar, metaDir } from "./paths";
 import { overbridgeBuildTime, overbridgeVersion } from "./version";
 
@@ -73,11 +73,16 @@ const buildId = (): string => {
 const PRUNE_EVERY_MS = 10 * 60 * 1000;
 
 /** One logger per file component: `server.reclaim` writes through the `server` logger, since both name the same file. */
-const loggers = new Map<string, { logger: Logger; build: string }>();
+export interface EngineLog {
+  logger: Logger;
+  build: string;
+}
+
+const loggers = new Map<string, EngineLog>();
 
 /** What `src/engine-error.ts` registers when it loads, so the exit and crash handlers need no async import. */
 export interface ErrorSink {
-  report: (component: string, err: unknown, ctx: { what: string; fatal?: boolean }) => void;
+  report: (component: string, err: Thrown, ctx: { what: string; fatal?: boolean }) => void;
   flush: () => void;
 }
 
@@ -88,25 +93,30 @@ export const registerErrorSink = (sink: ErrorSink): void => {
 };
 
 /** The logger of `component` in this process, made on first use. */
-export function engineLog(component: string): { logger: Logger; build: string } {
+export function engineLog(component: string): EngineLog {
   const base = component.split(".")[0] ?? component;
   const have = loggers.get(base);
 
   if (have) return have;
   const build = buildId();
-  const logger = createLogger({
+
+  const deps: LoggerDeps = {
     fs: realLogFs,
     now: Date.now,
     later: (fn, ms) => void setTimeout(fn, ms).unref(),
     dir: logsDir(),
     config: logConfig,
     component: base,
-    ...(envVar("NAME") ? { ws: envVar("NAME") } : {}),
     pid: process.pid,
     session: logSession(),
     build,
-  });
-  const made = { logger, build };
+  };
+
+  const ws = envVar("NAME");
+
+  if (ws) deps.ws = ws;
+  const logger = createLogger(deps);
+  const made: EngineLog = { logger, build };
 
   loggers.set(base, made);
 
@@ -124,7 +134,7 @@ const CRASH_GRACE_MS = 2000;
  * An uncaught exception or rejected promise: report it, then exit 1 as the runtime would without a handler, and print the trace to stderr
  * as it would. The process never survives a crash, even when reporting fails (an upgrade can delete the module under a running server).
  */
-function crash(component: string, err: unknown, what: string): void {
+function crash(component: string, err: Thrown, what: string): void {
   const die = () => {
     flushLogs();
     process.exit(1);

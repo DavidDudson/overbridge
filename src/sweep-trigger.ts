@@ -70,7 +70,7 @@ export function createSweepTrigger(deps: SweepTriggerDeps): () => void {
         .then((v) => {
           owned = v;
         })
-        .catch((e: unknown) => {
+        .catch((e) => {
           owned = false;
           reportError("sweep", e, { what: "server sweep ownership check" });
         })

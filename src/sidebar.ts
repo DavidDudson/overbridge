@@ -872,7 +872,7 @@ function paintStatus(line: string, status: StatusLine): string {
   const startOf = (part: string | undefined): number => {
     const at = part ? line.indexOf(part) : -1;
 
-    return at < 0 ? -1 : [...line.slice(0, at)].length;
+    return at < 0 ? -1 : line.slice(0, at).length;
   };
 
   const tintFrom = startOf(tint?.text);
@@ -1636,7 +1636,7 @@ export async function sidebar(wsOpt?: string) {
     sweep: createSweepTrigger({ serverOwns: () => serverOwnsSweep(), claim: claimSweep, start: () => {
         startSweep();
         // a pass that fails to start is tried again on the next sweep; a pane has nowhere to log it
-        startPriorityPass().catch((e: unknown) => reportError("sidebar", e, { what: "priority pass failed to start" }));
+        startPriorityPass().catch((e) => reportError("sidebar", e, { what: "priority pass failed to start" }));
       },
       now: Date.now,
     }),

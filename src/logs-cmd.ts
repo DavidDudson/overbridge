@@ -34,17 +34,15 @@ export function lsLines(files: readonly LogFile[], now: number): string[] {
 
 /** The last `n` log lines at or above `level`, oldest first. Files are read newest first until enough lines are found. */
 export function tailLines(files: readonly LogFile[], read: (path: string) => string, n: number, level: LogLevel = "debug"): string[] {
-  const rank = (l: string) => LOG_LEVELS.indexOf(l as LogLevel);
-  const keep = (line: string): boolean => {
-    try {
-      const parsed: unknown = JSON.parse(line);
-      const lv = typeof parsed === "object" && parsed !== null && "level" in parsed ? String(parsed.level) : "";
+  const rank = (l: string) => LOG_LEVELS.findIndex((x) => x === l);
 
-      return lv === "" || rank(lv) <= rank(level);
-    } catch {
-      return true;
-    }
+  const keep = (line: string): boolean => {
+    // every line is written by `formatLine`, so its level is the first `"level"` field; a line that has none is kept
+    const lv = /"level":"(\w+)"/.exec(line)?.[1] ?? "";
+
+    return lv === "" || rank(lv) <= rank(level);
   };
+
   const out: string[] = [];
 
   for (const f of files) {
