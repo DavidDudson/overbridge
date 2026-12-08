@@ -56,20 +56,22 @@ function setAgent(ws: string, state: AgentState) {
 function recordingDeps(now = Date.now()) {
   const refreshed: string[] = [];
   const removed: string[] = [];
+  const causes: Record<string, string | undefined> = {};
 
   const deps: SweepDeps = {
     refresh: (ws) => {
       refreshed.push(ws);
     },
-    remove: (ws) => {
+    remove: (ws, cause) => {
       removed.push(ws);
+      causes[ws] = cause;
 
       return undefined;
     },
     now,
   };
 
-  return { deps, refreshed, removed };
+  return { deps, refreshed, removed, causes };
 }
 
 beforeAll(() => {
@@ -293,9 +295,24 @@ describe("sweepMerged with a cleanup mark", () => {
 
   test("removes a clean marked workspace with no PR", () => {
     markedWorkspace("k1");
-    const { deps, removed } = recordingDeps();
+    const { deps, removed, causes } = recordingDeps();
     expect(sweepMerged(deps).k1).toBe(Verdict.Remove);
     expect(removed).toContain("k1");
+    expect(causes.k1).toBe("cleanup");
+  });
+
+  test("keeps a marked workspace that is admin, a review environment, in a removal backoff or holds a PR", () => {
+    for (const ws of ["k4", "k5", "k6", "k7"]) markedWorkspace(ws);
+    withState((s) => {
+      s.workspaces.k4!.admin = { since: new Date().toISOString() };
+      s.workspaces.k5!.review = { repo: "app", pr: 1 } as never;
+      s.workspaces.k6!.removeError = "boom";
+      s.workspaces.k6!.removeErrorAt = new Date().toISOString();
+      s.workspaces.k7!.repos.app!.pr = 9;
+    });
+    const { deps, removed } = recordingDeps();
+    sweepMerged(deps);
+    for (const ws of ["k4", "k5", "k6", "k7"]) expect(removed).not.toContain(ws);
   });
 
   test("keeps one with unsaved work, and one whose mark a later commit made stale", () => {

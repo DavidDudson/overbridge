@@ -166,6 +166,11 @@ describe("isFresh", () => {
     expect(isFresh(b, undefined, false, now)).toBe(false);
   });
 
+  test("a bundle built in the future is not served past the window", () => {
+    const ahead = { ...b, builtAt: b.builtAt + 9 * 3600_000 };
+    expect(isFresh(ahead, undefined, false, b.builtAt)).toBe(false);
+  });
+
   test("a finished PR never expires", () => {
     const done = bundle({ state: "MERGED" });
     expect(isFresh(done, undefined, false, done.builtAt + 10 * 24 * 3600_000)).toBe(true);

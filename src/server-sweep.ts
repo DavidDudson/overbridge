@@ -62,9 +62,10 @@ export function createSweeper(deps: SweeperDeps) {
           try {
             await deps.refresh(ws);
           } catch (e) {
-            failed.set(ws, e instanceof Error ? e : new Error(String(e)));
+            const err = e instanceof Error ? e : new Error(String(e));
+            failed.set(ws, err);
             reportError("sweep", e, { what: "refresh", ws });
-            deps.log(`sweep: refresh of ${ws} failed, keeping it: ${failed.get(ws)?.message}`);
+            deps.log(`sweep: refresh of ${ws} failed, keeping it: ${err.message}`);
           }
         }),
       );

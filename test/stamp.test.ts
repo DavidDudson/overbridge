@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isDue, isYoung } from "../src/stamp";
+import { isDue, isOlder, isYoung } from "../src/stamp";
 
 const NOW = 1_000_000_000_000;
 const HOUR = 3_600_000;
@@ -19,8 +19,17 @@ describe("isDue", () => {
   });
 });
 
+describe("isOlder", () => {
+  test("past the age either side of now, not at it", () => {
+    expect(isOlder(NOW - 60_000, NOW, 60_000)).toBe(false);
+    expect(isOlder(NOW - 60_001, NOW, 60_000)).toBe(true);
+    expect(isOlder(NOW + 60_000, NOW, 60_000)).toBe(false);
+    expect(isOlder(NOW + 60_001, NOW, 60_000)).toBe(true);
+  });
+});
+
 describe("isYoung", () => {
-  test("a future stamp is not young", () => {
+  test("young only while within the age; future and unstamped are not", () => {
     expect(isYoung(NOW - 10, NOW, 60_000)).toBe(true);
     expect(isYoung(NOW - 60_000, NOW, 60_000)).toBe(false);
     expect(isYoung(NOW + 9 * HOUR, NOW, 60_000)).toBe(false);

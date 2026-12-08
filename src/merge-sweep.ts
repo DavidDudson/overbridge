@@ -130,20 +130,20 @@ export function sweepMerged(deps: SweepDeps = defaultSweepDeps()): Record<string
   const marked = Object.fromEntries(markedCandidates().map((ws) => [ws, checkMarked(ws, deps)] as const));
   recordBlocks(verdicts);
   resolveBlocked();
-  Object.entries(marked)
-    .filter(([, v]) => v === Verdict.Remove)
-    .forEach(([ws]) => {
-      const refusal = deps.remove(ws, CleanupCause.Cleanup);
-      log(refusal ?? `removing ${ws}: marked ready for cleanup`);
-    });
+  removeAll(marked, deps, CleanupCause.Cleanup, "marked ready for cleanup");
+  removeAll(verdicts, deps, CleanupCause.Merged, "every PR has merged");
+
+  return { ...verdicts, ...marked };
+}
+
+/** Start removing each workspace whose verdict is `Remove`, logging the refusal or `why`. */
+function removeAll(verdicts: Record<string, Verdict>, deps: SweepDeps, cause: CleanupCause, why: string) {
   Object.entries(verdicts)
     .filter(([, v]) => v === Verdict.Remove)
     .forEach(([ws]) => {
-      const refusal = deps.remove(ws);
-      log(refusal ?? `removing ${ws}: every PR has merged`);
+      const refusal = deps.remove(ws, cause);
+      log(refusal ?? `removing ${ws}: ${why}`);
     });
-
-  return { ...verdicts, ...marked };
 }
 
 /** A marked workspace goes once the mark is live (no commit, push or PR since) and git holds nothing unsaved; a failed removal's backoff applies. */
