@@ -74,9 +74,9 @@ Read `items.md` before starting a different item, re-binding a task workspace, o
 
 Read `restart.md` when the user asks to restart with other settings or to switch model.
 
-## A command the guard blocks
+## A command the guard blocks, or a root config change
 
-Read `requests.md` when a command is blocked and you cannot do the work another way, before asking the user to run it for you.
+Read `requests.md` when a command is blocked and you cannot do the work another way, before asking the user to run it for you, and when a guard rule keeps blocking you or the user asks for a change to the root `config.yml`.
 
 ## Branch naming
 

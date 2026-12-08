@@ -452,6 +452,29 @@ describe("agy calls", () => {
     expect(check(fromAgy({ hookEventName: "PreToolUse", cwd: "/w/ws1/app", toolCall: { name: "run_workflow", args: { Script: "run()", Cwd: ".." } } }), ctx)).toBeUndefined();
   });
 
+  test("an edit of the root config.yml points at guard_propose; another outside write does not", () => {
+    expect(check({ cwd: "/w/ws1", tool_name: "Edit", tool_input: { file_path: "/w/config.yml" } }, ctx)).toContain("guard_propose");
+    expect(check({ cwd: "/w/ws1", tool_name: "Edit", tool_input: { file_path: "/w/ws2/config.yml" } }, ctx)).not.toContain("guard_propose");
+  });
+
+  test("the root config.yml is readable with Read, never through Bash, and another workspace's stays foreign", () => {
+    expect(check({ cwd: "/w/ws1", tool_name: "Read", tool_input: { file_path: "/w/config.yml" } }, ctx)).toBeUndefined();
+    expect(check({ cwd: "/w/ws1", tool_name: "Grep", tool_input: { pattern: "x", path: "/w/config.yml" } }, ctx)).toBeUndefined();
+    expect(check({ cwd: "/w/ws1", tool_name: "Read", tool_input: { file_path: "/w/ws2/config.yml" } }, ctx)).toContain("outside workspace ws1");
+    expect(check({ cwd: "/w/ws1", tool_name: "Bash", tool_input: { command: "sd a b /w/config.yml" } }, ctx)).toContain("Read tool");
+  });
+
+  test("guard.read-root-config: false and a review environment keep the root config.yml closed", () => {
+    const read = { cwd: "/w/ws1", tool_name: "Read", tool_input: { file_path: "/w/config.yml" } };
+
+    expect(check(read, { ...ctx, extra: { readPaths: [], deny: [], readRootConfig: false } })).toContain("outside workspace ws1");
+    expect(check(read, { ...ctx, review: true })).toContain("outside workspace ws1");
+  });
+
+  test("a quoted --diff or --why is data, so a proposal naming a path or a blocked command is not refused", () => {
+    expect(check({ cwd: "/w/ws1", tool_name: "Bash", tool_input: { command: "overbridge guard propose --why 'block /w/ws2' --diff '+  - git worktree add'" } }, ctx)).toBeUndefined();
+  });
+
   test("agy CLI 1.5.16: foreign reads, outside writes, .agents edits and a foreign subagent are blocked", () => {
     expect(check(agy("read_file", { Path: "/w/ws2/HANDOFF.md" }), ctx)).toContain("outside workspace ws1");
     expect(check(agy("write_file", { Path: "/home/u/.gemini/x", Content: "x" }), ctx)).toContain("is outside workspace ws1");
