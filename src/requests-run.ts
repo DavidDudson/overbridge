@@ -106,7 +106,7 @@ export async function requestsPane(): Promise<void> {
     draw();
   });
 
-  onResize(process.stdout, () => painter.invalidate(), draw);
+  onResize(process.stdout, draw, () => painter.invalidate());
   setInterval(refresh, REQUESTS_REFRESH_MS);
   refresh();
   await new Promise(() => {});

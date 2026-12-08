@@ -11,7 +11,7 @@ export const STATS_ENV = "OVERBRIDGE_RENDER_STATS";
 /** The component a line belongs to: the CLI command the process runs (`sidebar`, `top`, `prs`), else `other`. */
 export const whoAmI = (argv: string[] = process.argv): string => argv[2] ?? "other";
 
-export type RenderRecord = { kind: "tmux"; sub: string; ms: number; ok: boolean } | { kind: "frame"; bytes: number; rows: number; total: number; ok: boolean };
+export type RenderRecord = { kind: "tmux"; sub: string; ms: number; ok: boolean } | { kind: "frame"; bytes: number; rows: number; totalRows: number; ok: boolean };
 
 /** Append `record` when stats are on; never throws. */
 export function recordRender(record: RenderRecord, env: Record<string, string | undefined> = process.env, now: () => number = Date.now): void {

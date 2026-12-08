@@ -337,7 +337,7 @@ export async function worklistPane() {
 
     draw();
   });
-  onResize(process.stdout, () => {}, draw);
+  onResize(process.stdout, draw);
   setInterval(() => {
     if (Date.now() - Math.max(cache.at, refreshStartedAtMs) >= WORKLIST_REFRESH_MS) refresh();
   }, 1000);

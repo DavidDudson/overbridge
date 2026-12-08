@@ -124,4 +124,3 @@ export const isFocused = (tab: string, view: MuxView): boolean => view.focused =
 export const shouldPoll = (tab: string, view: MuxView, lastPollAtMs: number, nowMs: number, live = false): boolean =>
   isFocused(tab, view) || (!live && nowMs - lastPollAtMs >= HIDDEN_POLL_MS);
 
-export { createPainter } from "./painter";

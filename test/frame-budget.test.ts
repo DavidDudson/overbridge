@@ -131,7 +131,7 @@ describe("onResize", () => {
     const out = fakeOut();
     let invalidated = 0;
     let drawn = 0;
-    onResize(out, () => invalidated++, () => drawn++, clock);
+    onResize(out, () => drawn++, () => invalidated++, clock);
 
     for (let i = 0; i < 100; i++) {
       out.emit();
@@ -148,7 +148,7 @@ describe("onResize", () => {
     const clock = fakeClock();
     const out = fakeOut();
     let drawn = 0;
-    const stop = onResize(out, () => {}, () => drawn++, clock);
+    const stop = onResize(out, () => drawn++, undefined, clock);
     out.emit();
     stop();
     clock.advance(1_000);

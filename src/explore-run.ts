@@ -1,6 +1,5 @@
 import { Action, Keyset, moveSelection, resolve as resolveKey } from "./keys";
-import { guardPane } from "./pane-paint";
-import { createPanePainter } from "./pane-paint";
+import { createPanePainter, guardPane } from "./pane-paint";
 import { onResize } from "./frame-budget";
 import { existsSync } from "node:fs";
 import { killApp, recordIds, stopApp } from "./apps";
@@ -201,7 +200,7 @@ export async function exploreList() {
 
     draw();
   });
-  onResize(process.stdout, () => painter.invalidate(), draw);
+  onResize(process.stdout, draw, () => painter.invalidate());
 
   // the open marker follows a panel closed with q
   setInterval(() => {

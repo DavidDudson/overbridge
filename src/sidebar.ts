@@ -1,6 +1,5 @@
 import { ADMIN_MARK, isAdmin } from "./admin";
-import { guardPane } from "./pane-paint";
-import { createPanePainter } from "./pane-paint";
+import { createPanePainter, guardPane } from "./pane-paint";
 import { coalesce, onResize } from "./frame-budget";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -1972,7 +1971,7 @@ export async function sidebar(wsOpt?: string) {
 
       draw();
     });
-    onResize(process.stdout, () => painter.invalidate(), draw);
+    onResize(process.stdout, draw, () => painter.invalidate());
 
     // a hidden tab's sidebar gathers only every HIDDEN_POLL_MS, and catches up on the first tick after its tab is focused
     // the server's event stream redraws as soon as a top cache changes. It does not let a hidden sidebar stop polling (unlike the top and perf panes): the gather also runs the reaper, reopens orchestration tabs and starts the sweep fallback, and no event wakes those

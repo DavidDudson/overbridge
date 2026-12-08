@@ -1,6 +1,5 @@
 import { Action, Keyset, legendOf, moveSelection, resolve } from "./keys";
-import { guardPane } from "./pane-paint";
-import { createPanePainter } from "./pane-paint";
+import { createPanePainter, guardPane } from "./pane-paint";
 import { onResize } from "./frame-budget";
 import type { RepoSummary, Summary } from "./history";
 import type { DenialRow } from "./denial";
@@ -571,7 +570,7 @@ export async function perfPane() {
 
     draw();
   });
-  onResize(process.stdout, () => painter.invalidate(), draw);
+  onResize(process.stdout, draw, () => painter.invalidate());
 
   // a hidden tab reloads only now and then (shouldPoll), and an unchanged frame is not written
   // a `perf` event means the server wrote perf.json: read it at once (no new rebuild), and a hidden tab stops polling

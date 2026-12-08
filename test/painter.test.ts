@@ -93,6 +93,32 @@ describe("row-level diff", () => {
   });
 });
 
+describe("healing and the switch", () => {
+  test("a full frame goes out once healMs has passed, so a row something else overwrote is restored", () => {
+    let nowMs = 1_000_000;
+    const written: string[] = [];
+    const painter = createPainter((t) => void written.push(t), { sync: false, healMs: 30_000, now: () => nowMs });
+    painter.paint(frame(rows(3), 3, 10));
+    nowMs += 29_000;
+    painter.paint(frame(rows(3, { 1: "x         " }), 3, 10));
+    expect(written[1]).toBe("\x1b[2;1Hx         ");
+    nowMs += 2_000;
+    painter.paint(frame(rows(3, { 1: "y         " }), 3, 10));
+    expect(written[2]).toContain("\x1b[1;1H");
+    expect(written[2]).toContain("\x1b[3;1H");
+  });
+
+  test("rowDiff false writes whole frames, as before", () => {
+    const written: string[] = [];
+    const painter = createPainter((t) => void written.push(t), { rowDiff: false });
+    const a = frame(rows(3), 3, 10);
+    const b = frame(rows(3, { 1: "x         " }), 3, 10);
+    painter.paint(a);
+    painter.paint(b);
+    expect(written).toEqual([a, b]);
+  });
+});
+
 describe("a write that throws", () => {
   test("never escapes paint, reports to onError, and the next frame is written in full", () => {
     const errors: unknown[] = [];
@@ -135,11 +161,11 @@ describe("a write that throws", () => {
   });
 
   test("onFrame reports bytes and rows", () => {
-    const seen: { bytes: number; rows: number; total: number; ok: boolean }[] = [];
+    const seen: { bytes: number; rows: number; totalRows: number; ok: boolean }[] = [];
     const painter = createPainter(() => {}, { sync: false, onFrame: (f) => seen.push(f) });
     painter.paint(frame(rows(3), 3, 10));
     painter.paint(frame(rows(3, { 0: "x         " }), 3, 10));
-    expect(seen.map((s) => [s.rows, s.total, s.ok])).toEqual([
+    expect(seen.map((s) => [s.rows, s.totalRows, s.ok])).toEqual([
       [3, 3, true],
       [1, 3, true],
     ]);

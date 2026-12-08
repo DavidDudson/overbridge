@@ -7,7 +7,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type MuxExec, tmuxMux } from "../../src/mux";
-import { createPainter, readView, shouldPoll } from "../../src/mux-view";
+import { readView, shouldPoll } from "../../src/mux-view";
+import { createPainter } from "../../src/painter";
 import { type Clock, coalesce, onResize } from "../../src/frame-budget";
 import { frame } from "../../src/term";
 
@@ -115,13 +116,13 @@ function fakeClock() {
   return { clock, advance };
 }
 
-/** 100 SIGWINCH events 5ms apart: a pane that redraws per event (before) against the paced handler (after). */
+/** 100 SIGWINCH events 5ms apart: the draws the paced handler makes, against one draw per event when a pane redraws on each. */
 function resizeStorm() {
   const { clock, advance } = fakeClock();
   const handlers = new Set<() => void>();
   const out = { on: (_: "resize", fn: () => void) => void handlers.add(fn), off: (_: "resize", fn: () => void) => void handlers.delete(fn) };
   let draws = 0;
-  onResize(out, () => {}, () => draws++, clock);
+  onResize(out, () => draws++, undefined, clock);
 
   for (let i = 0; i < 100; i++) {
     handlers.forEach((h) => h());
@@ -130,7 +131,7 @@ function resizeStorm() {
 
   advance(1_000);
 
-  return { events: 100, drawsPerEvent: 100, drawsPaced: draws };
+  return { events: 100, drawsUnpaced: 100, drawsPaced: draws };
 }
 
 /** 20 sidebars' worth of cache-change events landing in 100ms, each asking the sidebar to gather and paint. */
@@ -146,7 +147,7 @@ function eventBurst() {
 
   advance(1_000);
 
-  return { events: 20, gathersPerEvent: 20, gathersPaced: gathers };
+  return { events: 20, gathersUnpaced: 20, gathersPaced: gathers };
 }
 
 console.log(JSON.stringify({ viewPolling: viewPolling(60), paintBytes: paintBytes(60), resizeStorm: resizeStorm(), eventBurst: eventBurst() }, null, 2));

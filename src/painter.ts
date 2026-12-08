@@ -15,6 +15,9 @@ export const SYNC_END = `${ESC}[?2026l`;
 const ROW_START = /(?=\x1b\[\d+;1H)/;
 const ROW_HEAD = /^\x1b\[(\d+);1H/;
 
+/** A frame goes out in full at least this often, so a row another writer scribbled over (a child process, a stray escape) heals within it. */
+export const HEAL_MS = 30_000;
+
 /** What a painter has done, for the render stats and the benchmark. */
 export interface PaintStats {
   /** `paint` calls. */
@@ -33,8 +36,14 @@ export interface PaintStats {
 export interface PainterOptions {
   /** Wrap multi-row writes in synchronized output. Default true. */
   sync?: boolean;
-  /** Told after every write attempt, for stats; never allowed to throw into the paint path. */
-  onFrame?: (written: { bytes: number; rows: number; total: number; ok: boolean }) => void;
+  /** Row-level diff. False compares and writes whole frames, as before. Default true. */
+  rowDiff?: boolean;
+  /** Send a full frame at least this often, so a cell something else wrote over heals itself. Default `HEAL_MS`; 0 never. */
+  healMs?: number;
+  /** The clock `healMs` reads. */
+  now?: () => number;
+  /** Told after every write attempt, for stats; never allowed to throw into the paint path. `totalRows` is the frame's row count. */
+  onFrame?: (written: { bytes: number; rows: number; totalRows: number; ok: boolean }) => void;
   /** Told when `write` throws; the frame is dropped and the next paint writes in full. */
   onError?: (error: Error) => void;
 }
@@ -58,12 +67,16 @@ function rowsOf(text: string): Map<number, string> | undefined {
 /** A writer that sends only what changed since the last frame. `invalidate` makes the next frame go out in full. */
 export function createPainter(write: (text: string) => void, opts: PainterOptions = {}) {
   const sync = opts.sync ?? true;
+  const rowDiff = opts.rowDiff ?? true;
+  const healMs = opts.healMs ?? HEAL_MS;
+  const now = opts.now ?? Date.now;
+  let lastFullAt = 0;
   let lastText: string | undefined;
   let lastRows: Map<number, string> | undefined;
 
   const stats: PaintStats = { frames: 0, skipped: 0, writes: 0, bytes: 0, rows: 0, errors: 0 };
 
-  const send = (out: string, rows: number, total: number) => {
+  const send = (out: string, rows: number, totalRows: number) => {
     stats.writes++;
     stats.bytes += out.length;
     stats.rows += rows;
@@ -85,7 +98,7 @@ export function createPainter(write: (text: string) => void, opts: PainterOption
     }
 
     try {
-      opts.onFrame?.({ bytes: out.length, rows, total, ok });
+      opts.onFrame?.({ bytes: out.length, rows, totalRows, ok });
     } catch {
       // stats are best effort
     }
@@ -101,8 +114,8 @@ export function createPainter(write: (text: string) => void, opts: PainterOption
         return;
       }
 
-      const rows = rowsOf(text);
-      const before = lastRows;
+      const rows = rowDiff ? rowsOf(text) : undefined;
+      const before = healMs > 0 && now() - lastFullAt >= healMs ? undefined : lastRows;
       lastText = text;
       lastRows = rows;
 
@@ -121,6 +134,7 @@ export function createPainter(write: (text: string) => void, opts: PainterOption
         return;
       }
 
+      lastFullAt = now();
       send(sync && rows ? `${SYNC_BEGIN}${text}${SYNC_END}` : text, rows?.size ?? 1, rows?.size ?? 1);
     },
     invalidate() {

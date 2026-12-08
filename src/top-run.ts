@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
-import { guardPane } from "./pane-paint";
-import { createPanePainter } from "./pane-paint";
+import { createPanePainter, guardPane } from "./pane-paint";
 import { onResize } from "./frame-budget";
 import { AppStatus, logPath, openBrowser, startApp, stopApp, waitReady } from "./apps";
 import { requireWs } from "./commands";
@@ -350,7 +349,7 @@ export async function topPanel(wsOpt?: string, panel?: PanelOptions): Promise<Pa
 
       onKey(key);
     });
-    onResize(process.stdout, () => painter.invalidate(), draw);
+    onResize(process.stdout, draw, () => painter.invalidate());
   });
 
   draw();

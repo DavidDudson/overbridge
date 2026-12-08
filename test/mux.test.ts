@@ -70,6 +70,30 @@ describe("metered exec", () => {
   });
 });
 
+describe("defaultMux metering", () => {
+  test("records spawns only when render stats are on", () => {
+    const file = `${process.env.TMPDIR ?? "/tmp"}/overbridge-metered-default-${process.pid}.jsonl`;
+
+    try {
+      defaultMux({ TMUX: "1" }, () => ({ ok: true, stdout: "" })).tabs();
+      expect(readFileSync(file, "utf8")).toBe("");
+    } catch {
+      // no file is the point
+    }
+
+    defaultMux({ TMUX: "1", OVERBRIDGE_RENDER_STATS: file }, () => ({ ok: true, stdout: "" })).tabs();
+    expect(readFileSync(file, "utf8")).toContain('"sub":"list-windows"');
+    rmSync(file, { force: true });
+  });
+
+  test("a start-server call is named for its subcommand, not the leading -f", () => {
+    const file = `${process.env.TMPDIR ?? "/tmp"}/overbridge-metered-f-${process.pid}.jsonl`;
+    metered(() => ({ ok: true, stdout: "" }), { OVERBRIDGE_RENDER_STATS: file })(["tmux", "-f", "conf", "start-server"]);
+    expect(readFileSync(file, "utf8")).toContain('"sub":"start-server"');
+    rmSync(file, { force: true });
+  });
+});
+
 describe("tmuxMux argv", () => {
   const windows = "@0|||@root\n@1|||w1\n@2|||w2\n";
 

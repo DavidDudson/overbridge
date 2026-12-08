@@ -53,7 +53,7 @@ export interface Paced {
 /** `fn` at most once per `minIntervalMs`: the first request runs at once, later ones in a burst run once at the end of the budget. */
 export function coalesce(fn: () => void, minIntervalMs: number = FRAME_MS, clock: Clock = realClock): Paced {
   let lastRunAt = -Infinity;
-  let waiting: TimerId = 0;
+  let timerId: TimerId = 0;
   let isWaiting = false;
 
   const run = () => {
@@ -69,10 +69,10 @@ export function coalesce(fn: () => void, minIntervalMs: number = FRAME_MS, clock
 
       if (wait <= 0) return run();
       isWaiting = true;
-      waiting = clock.setTimer(run, wait);
+      timerId = clock.setTimer(run, wait);
     },
     cancel() {
-      if (isWaiting) clock.clearTimer(waiting);
+      if (isWaiting) clock.clearTimer(timerId);
       isWaiting = false;
     },
   };
@@ -80,34 +80,34 @@ export function coalesce(fn: () => void, minIntervalMs: number = FRAME_MS, clock
 
 /** `fn` once `quietMs` after the last request. */
 export function debounce(fn: () => void, quietMs: number = RESIZE_QUIET_MS, clock: Clock = realClock): Paced {
-  let waiting: TimerId = 0;
+  let timerId: TimerId = 0;
   let isWaiting = false;
 
   return {
     request() {
-      if (isWaiting) clock.clearTimer(waiting);
+      if (isWaiting) clock.clearTimer(timerId);
       isWaiting = true;
-      waiting = clock.setTimer(() => {
+      timerId = clock.setTimer(() => {
         isWaiting = false;
         fn();
       }, quietMs);
     },
     cancel() {
-      if (isWaiting) clock.clearTimer(waiting);
+      if (isWaiting) clock.clearTimer(timerId);
       isWaiting = false;
     },
   };
 }
 
 /**
- * Wire a pane's resize handling: `now` runs at once on every event (invalidate the painter: it is cheap), `redraw` once the
- * burst is quiet. Returns the stop function.
+ * Wire a pane's resize handling: `onEvent` (when given) runs at once on every event, for work that is cheap (invalidate the
+ * painter), and `redraw` once the burst is quiet. Returns the stop function.
  */
-export function onResize(out: { on(event: "resize", fn: () => void): void; off(event: "resize", fn: () => void): void }, now: () => void, redraw: () => void, clock: Clock = realClock): () => void {
+export function onResize(out: { on(event: "resize", fn: () => void): void; off(event: "resize", fn: () => void): void }, redraw: () => void, onEvent?: () => void, clock: Clock = realClock): () => void {
   const quiet = debounce(redraw, RESIZE_QUIET_MS, clock);
 
   const handler = () => {
-    now();
+    onEvent?.();
     quiet.request();
   };
 

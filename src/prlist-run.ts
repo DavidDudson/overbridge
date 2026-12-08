@@ -646,7 +646,7 @@ export async function prPanel(first: PrListKind = "prs") {
 
     draw();
   });
-  onResize(process.stdout, () => {}, draw);
+  onResize(process.stdout, draw);
   setInterval(() => {
     for (const kind of KINDS) {
       if (Date.now() - Math.max(lists[kind].cache.at, lists[kind].startedAt) >= PRLIST_REFRESH_MS) refresh(kind);

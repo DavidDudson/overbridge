@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type MuxExec, tmuxMux } from "../src/mux";
-import { createPainter, HIDDEN_POLL_MS, isFocused, readView, shouldPoll, VIEW_MAX_AGE_MS, viewPath, type MuxView } from "../src/mux-view";
+import { createPainter } from "../src/painter";
+import { HIDDEN_POLL_MS, isFocused, readView, shouldPoll, VIEW_MAX_AGE_MS, viewPath, type MuxView } from "../src/mux-view";
 
 let dir: string;
 

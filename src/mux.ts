@@ -291,7 +291,7 @@ export function metered(exec: MuxExec, env: Record<string, string | undefined> =
   return (cmd) => {
     const start = clock();
     const r = exec(cmd);
-    recordRender({ kind: "tmux", sub: cmd[1] ?? "?", ms: Math.round((clock() - start) * 10) / 10, ok: r.ok }, env);
+    recordRender({ kind: "tmux", sub: (cmd[1] === "-f" ? cmd[3] : cmd[1]) ?? "?", ms: Math.round((clock() - start) * 10) / 10, ok: r.ok }, env);
 
     return r;
   };
