@@ -6,7 +6,7 @@ on:
   workflow_call:
     inputs:
       macos:
-        description: Also run on macOS. release.yml turns it off so a macOS runner shortage cannot block a release.
+        description: Run the macOS leg too. Callers set false to skip it.
         type: boolean
         default: true
 
