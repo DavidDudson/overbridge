@@ -9,6 +9,7 @@ import { table } from "./commands";
 import { getRepo, loadRepos } from "./config";
 import * as git from "./git";
 import { isOrchestrationTab } from "./orchestration";
+import { type Exec, scanInRounds } from "./cleanup-rounds";
 import { orphanNames, strayFiles, worktreesIn } from "./orphan";
 import { barePath, metaDir, worktreePath, wsDir } from "./paths";
 import { providerFor } from "./pm";
@@ -18,7 +19,7 @@ import { writeJsonAtomic } from "./progress-facts";
 import { localStacks, stackOf } from "./stack";
 import { type Claim, type CleanupMark, isRemoving, readState, type State, TASK_BRANCH_PREFIX } from "./state";
 import { isJsonObject, type JsonObject, type JsonValue, numberField, parseJson, stringField } from "./json";
-import { errorMessage, log, naturalSort, type RunResult, run } from "./util";
+import { errorMessage, log, naturalSort, type RunResult, run, runAsync } from "./util";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
@@ -39,7 +40,7 @@ export interface GatherDeps {
 export const PR_FACT_TTL_MS = 60_000;
 
 /** The `gh` reads that name a PR's state; nothing else is cached (git facts always come straight from git). */
-const isPrRead = (cmd: string[]) => cmd[0] === "gh" && ((cmd[1] === "pr" && (cmd[2] === "view" || cmd[2] === "list")) || (cmd[1] === "api" && /\/pulls(\/\d+|\?head=.*)?$|^search\/issues\?/.test(cmd[2] ?? "")));
+const isPrRead = (cmd: string[]) => cmd[0] === "gh" && ((cmd[1] === "pr" && (cmd[2] === "view" || cmd[2] === "list")) || (cmd[1] === "issue" && cmd[2] === "view") || (cmd[1] === "api" && /\/pulls(\/\d+|\?head=.*)?$|^search\/issues\?/.test(cmd[2] ?? "")));
 
 /**
  * `run`, with a PR read answered from `store` while it is under `ttl`; an `immutable` entry (a merged PR) never expires.
@@ -54,12 +55,15 @@ export function cachedExec(exec: (cmd: string[], cwd: string) => RunResult, now:
     const t = now();
     const hit = store.get(key);
 
-    if (hit && (hit.immutable || t - hit.at < ttl)) return { ok: true, code: 0, stdout: hit.stdout, stderr: "" };
+    if (hit && (hit.immutable || t - hit.at < ttl)) return hit.failed ? { ok: false, code: 1, stdout: "", stderr: "an earlier read of this failed" } : { ok: true, code: 0, stdout: hit.stdout, stderr: "" };
     const r = exec(cmd, cwd);
 
     if (r.ok) {
       for (const [k, v] of store) if (!v.immutable && t - v.at >= ttl) store.delete(k);
       store.set(key, { at: t, stdout: r.stdout, immutable: isMergedRead(cmd, r.stdout) });
+    } else if (isCommitPulls(cmd)) {
+      // a commit GitHub does not know (never pushed) answers 422 every time; the scan reads that as unpushed work, so remembering it for the TTL only saves the call
+      store.set(key, { at: t, stdout: "", failed: true });
     }
 
     return r;
@@ -71,7 +75,11 @@ export interface PrFactEntry {
   at: number;
   stdout: string;
   immutable?: boolean;
+  /** A failed read of a commit's PRs, kept for the TTL (see `cachedExec`). */
+  failed?: boolean;
 }
+
+const isCommitPulls = (cmd: string[]) => cmd[0] === "gh" && cmd[1] === "api" && /\/commits\/[0-9a-f]+\/pulls$/.test(cmd[2] ?? "");
 
 /** A read of one PR that is merged, or of the PRs holding a commit when one is merged: a merged PR never changes. */
 function isMergedRead(cmd: string[], stdout: string): boolean {
@@ -104,7 +112,11 @@ export function loadFacts(file: string = factsFile()): Map<string, PrFactEntry> 
       const at = isJsonObject(v) ? numberField(v, "at") : undefined;
       const stdout = isJsonObject(v) ? stringField(v, "stdout") : undefined;
 
-      if (at !== undefined && stdout !== undefined) store.set(key, { at, stdout, immutable: isJsonObject(v) && v.immutable === true });
+      if (at === undefined || stdout === undefined) continue;
+      const entry: PrFactEntry = { at, stdout, immutable: isJsonObject(v) && v.immutable === true };
+
+      if (isJsonObject(v) && v.failed === true) entry.failed = true;
+      store.set(key, entry);
     }
   } catch {
     // no cache yet, or a damaged one: read everything again
@@ -124,13 +136,14 @@ export function saveFacts(store: Map<string, PrFactEntry>, now: number = Date.no
   }
 }
 
-const defaultDeps = (): GatherDeps => ({
-  exec: cachedExec((cmd, cwd) => run(cmd, { cwd })),
+export const defaultDeps = (exec: Exec = cachedExec((cmd, cwd) => run(cmd, { cwd }))): GatherDeps => ({
+  exec,
   provider: (repo, wt) => {
     try {
       const pm = loadRepoConfig(wt, repo).projectManagement;
 
-      return pm ? providerFor(pm, wt) : undefined;
+      // the provider's own `gh` reads (an item's status) go through `exec`, so they are cached and can be overlapped
+      return pm ? providerFor(pm, wt, (cmd, o) => exec(cmd, o?.cwd ?? wt)) : undefined;
     } catch {
       return undefined;
     }
@@ -472,7 +485,7 @@ export const Format = { Table: "table", Json: "json" } as const;
 export type Format = (typeof Format)[keyof typeof Format];
 
 /** `overbridge cleanup [--json] [--no-fetch]`: print every finding. Nothing is removed. */
-export function cleanup(format: Format, fetch: Fetch) {
+export async function cleanup(format: Format, fetch: Fetch) {
   if (fetch === Fetch.Yes) {
     Object.values(loadRepos())
       .filter((spec) => existsSync(barePath(spec.name)))
@@ -486,8 +499,19 @@ export function cleanup(format: Format, fetch: Fetch) {
   }
 
   const facts = loadFacts();
-  const findings = scan({ ...defaultDeps(), exec: cachedExec((cmd, cwd) => run(cmd, { cwd }), Date.now, facts, CLEANUP_FACT_TTL_MS) });
+  const state = readState();
+
+  const { result: findings, rounds, fetched, unanswered } = await scanInRounds({
+    scan: (exec) => scan(defaultDeps(exec), state),
+    cache: (inner) => cachedExec(inner, Date.now, facts, CLEANUP_FACT_TTL_MS),
+    sync: (cmd, cwd) => run(cmd, { cwd }),
+    async: (cmd, cwd) => runAsync(cmd, { cwd }),
+  });
+
   saveFacts(facts);
+  log(`cleanup: ${findings.length} findings, ${fetched} reads over ${rounds} passes`);
+
+  if (unanswered > 0) log(`cleanup: stopped after ${rounds} passes with ${unanswered} reads unanswered; their workspaces are kept`);
 
   if (format === Format.Json) {
     console.log(JSON.stringify(findings, null, 2));

@@ -1,6 +1,6 @@
 import { PM_NAMES, type PmName, type ProjectManagement } from "../project-config";
 import { fail } from "../util";
-import type { Provider, ProviderFactory } from "./provider";
+import type { Provider, ProviderFactory, ProviderRunner } from "./provider";
 
 const factories = new Map<PmName, ProviderFactory>();
 
@@ -10,7 +10,7 @@ export function registerProvider(name: PmName, factory: ProviderFactory) {
 }
 
 /** The provider for a repo's config. `cwd` is a worktree of the repo. */
-export function providerFor(config: ProjectManagement, cwd: string): Provider {
+export function providerFor(config: ProjectManagement, cwd: string, runner?: ProviderRunner): Provider {
   const factory = factories.get(config.name);
 
   if (!factory) {
@@ -18,7 +18,7 @@ export function providerFor(config: ProjectManagement, cwd: string): Provider {
     fail(`project-management provider '${config.name}' is not available${known.length ? ` (available: ${known.join(", ")})` : ""}`);
   }
 
-  return factory(config, cwd);
+  return factory(config, cwd, runner);
 }
 
 /** Test hook: drop every registration. */
