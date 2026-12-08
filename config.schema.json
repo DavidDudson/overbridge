@@ -94,6 +94,7 @@
       "additionalProperties": false,
       "properties": {
         "idle-days": { "description": "A workspace claim with no turn in this many days is listed in the Stats (@perf) dashboard as an icebox candidate. Default: 7.", "type": "integer", "minimum": 1 },
+        "usage-interval-seconds": { "description": "Seconds between the per-workspace and machine usage samples the Stats (@perf) usage and machine views are built from. The server samples every 10 s, so less than 10 behaves as 10. Default: 60.", "type": "integer", "minimum": 1 },
         "live-export": { "description": "Whether overbridge serve keeps the stats export (<meta>/export/overbridge-stats.jsonl) current. false leaves it to overbridge stats export. Default: true.", "type": "boolean" }
       }
     },

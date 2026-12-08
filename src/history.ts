@@ -4,6 +4,7 @@ import { isJsonObject, isJsonString, numberField, parseJson, type JsonObject, ty
 import { metaDir } from "./paths";
 import { addCost, type CostTotals, emptyCost, usageCost, type PriceTable } from "./prices";
 import { addTokens, contextOf, emptyTokens, type TokenTotals, type TurnUsage } from "./usage";
+import type { MachineSampleRecord, UsageSampleRecord } from "./usage-series";
 import type { WaitsMs } from "./wait-cause";
 
 /**
@@ -544,7 +545,7 @@ export interface RequestHistoryRecord {
   ms?: number;
 }
 
-export type HistoryRecord = ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | ReviewOutcomeRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord | RequestHistoryRecord;
+export type HistoryRecord = UsageSampleRecord | MachineSampleRecord | ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | ReviewOutcomeRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord | RequestHistoryRecord;
 
 export interface HistoryStore {
   append(ws: string, record: HistoryRecord): void;
@@ -561,7 +562,7 @@ const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
 const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request");
+  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "usage-sample" || raw.kind === "machine-sample" || raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request");
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -1228,7 +1229,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
       continue;
     }
 
-    if (r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request") {
+    if (r.kind === "usage-sample" || r.kind === "machine-sample" || r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request") {
       continue;
     }
 
