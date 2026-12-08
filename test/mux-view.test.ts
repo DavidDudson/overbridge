@@ -25,11 +25,7 @@ function fakeTmux(tabs: string[], focused: string) {
     calls.push(cmd);
 
     if (cmd.includes("list-windows")) {
-      return { ok: true, stdout: tabs.map((n, i) => `@${i}|||${n}`).join("\n") };
-    }
-
-    if (cmd.includes("display-message")) {
-      return { ok: true, stdout: `${focused}\n` };
+      return { ok: true, stdout: tabs.map((n, i) => `@${i}|||${n}|||${n === focused ? 1 : 0}`).join("\n") };
     }
 
     return { ok: false, stdout: "" };
@@ -51,7 +47,7 @@ describe("readView", () => {
     const tmux = fakeTmux(["a", "b"], "b");
     const view = readView({ dir, nowMs: NOW_MS, mux: tmuxMux(tmux.exec, { session: "s", env: {} }) });
     expect(view).toEqual({ order: ["a", "b"], focused: "b", atMs: NOW_MS });
-    expect(tmux.calls).toHaveLength(2);
+    expect(tmux.calls).toHaveLength(1);
     expect(JSON.parse(readFileSync(viewPath(dir), "utf8"))).toEqual(view);
   });
 
@@ -75,7 +71,7 @@ describe("readView", () => {
     touchLock(NOW_MS - 5_000);
     const tmux = fakeTmux(["a", "b"], "b");
     expect(readView({ dir, nowMs: NOW_MS, mux: tmuxMux(tmux.exec, { session: "s", env: {} }) }).focused).toBe("b");
-    expect(tmux.calls).toHaveLength(2);
+    expect(tmux.calls).toHaveLength(1);
   });
 
   test("a failed tmux call gives an empty order and no focused tab, without throwing", () => {
