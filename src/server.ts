@@ -16,11 +16,12 @@ import { historyDir } from "./history";
 import { linksDir } from "./stats-links";
 import { readState } from "./state";
 import { claimSweep } from "./sweep-trigger";
-import { PRIORITY_PASS_MS, startPriorityPass } from "./cpu-priority-run";
-import { REAP_PASS_MS, startReapPass } from "./reap";
-import { RECLAIM_PASS_MS, startReclaimPass } from "./reclaim-run";
+import { PRIORITY_PASS_MS } from "./cpu-priority-run";
+import { REAP_PASS_MS } from "./reap";
+import { RECLAIM_PASS_MS } from "./reclaim-run";
+import { duePasses, type PassEvery, type PassName } from "./pass-schedule";
+import { startPassTick } from "./pass-tick";
 import { resumeAll } from "./pressure-state";
-import { startUsagePass } from "./usage-sample";
 import { USAGE_PASS_MS } from "./usage-file";
 import { type PrefetchedPrs, type PrView, readTopCache, type TopCache } from "./top";
 import { PrBatcher } from "./pr-batch";
@@ -39,6 +40,11 @@ import { type ContextReply, PrContextStore } from "./pr-context-store";
 import { contextDeps } from "./pr-context-run";
 import { log } from "./util";
 import { overbridgeBuildTime, overbridgeVersion, parseBuildTime, shouldReplace } from "./version";
+
+const PASS_EVERY_MS: PassEvery = { usage: USAGE_PASS_MS, reclaim: RECLAIM_PASS_MS, reap: REAP_PASS_MS, priority: PRIORITY_PASS_MS };
+
+/** The beat of the shortest pass; the others are multiples of it. */
+const PASS_TICK_MS = USAGE_PASS_MS;
 
 /**
  * `overbridge serve`: one process per workspaces root that owns the network refreshes and serves one cache over HTTP on
@@ -950,68 +956,30 @@ export async function serve(): Promise<void> {
       }),
     SWEEP_TICK_MS,
   );
-  // one pass at a time: a slow `ps` is skipped over, never stacked
-  let priorityPassRunning = false;
+  // usage, reclaim, reap and priority share one beat: each tick starts one child that runs the passes now due,
+  // so they read one process list. A child still running is skipped over, never stacked.
+  const lastPass: Partial<Record<PassName, number>> = {};
+  let passTickRunning = false;
   setInterval(() => {
-    if (exiting || priorityPassRunning) return;
-    priorityPassRunning = true;
-    startPriorityPass()
+    if (exiting || passTickRunning) return;
+    const now = Date.now();
+    const due = duePasses(PASS_EVERY_MS, lastPass, now);
+
+    if (!due.length) return;
+
+    due.forEach((p) => (lastPass[p] = now));
+    passTickRunning = true;
+    startPassTick(due)
       .then((code) => {
         if (code !== 0) {
-          log(`priority pass exited ${code}; run \`overbridge priority apply\` to see why`);
+          log(`pass tick (${due.join(", ")}) exited ${code}; run \`overbridge pass-tick ${due.join(" ")}\` to see why`);
         }
       })
-      .catch((e: Error) => log(`priority pass failed to start: ${e.message}`))
+      .catch((e: Error) => log(`pass tick failed to start: ${e.message}`))
       .finally(() => {
-        priorityPassRunning = false;
+        passTickRunning = false;
       });
-  }, PRIORITY_PASS_MS);
-
-  // a workspace that holds most of the machine for a minute loses its build and test processes; one pass at a time, like the priority pass
-  let reclaimPassRunning = false;
-  setInterval(() => {
-    if (exiting || reclaimPassRunning) return;
-    reclaimPassRunning = true;
-    startReclaimPass()
-      .then((code) => {
-        if (code !== 0) {
-          log(`reclaim pass exited ${code}; run \`overbridge reclaim apply --dry-run\` to see why`);
-        }
-      })
-      .catch((e: Error) => log(`reclaim pass failed to start: ${e.message}`))
-      .finally(() => {
-        reclaimPassRunning = false;
-      });
-  }, RECLAIM_PASS_MS);
-
-  // stray sessions and the daemons of removed workspaces keep running unseen; one pass at a time, like the priority pass
-  let reapPassRunning = false;
-  setInterval(() => {
-    if (exiting || reapPassRunning) return;
-    reapPassRunning = true;
-    startReapPass()
-      .then((code) => {
-        if (code !== 0) {
-          log(`reap pass exited ${code}; run \`overbridge reap --dry-run\` to see why`);
-        }
-      })
-      .catch((e: Error) => log(`reap pass failed to start: ${e.message}`))
-      .finally(() => {
-        reapPassRunning = false;
-      });
-  }, REAP_PASS_MS);
-
-  // the pane titles and the @perf process view read usage.json; a pass still running is skipped over
-  let usagePassRunning = false;
-  setInterval(() => {
-    if (exiting || usagePassRunning) return;
-    usagePassRunning = true;
-    startUsagePass()
-      .catch((e: Error) => log(`usage pass failed to start: ${e.message}`))
-      .finally(() => {
-        usagePassRunning = false;
-      });
-  }, USAGE_PASS_MS);
+  }, PASS_TICK_MS);
 
   if (liveExport) {
     setInterval(() => {

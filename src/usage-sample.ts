@@ -1,20 +1,16 @@
-import { bounded } from "./bounded";
-import { timeoutMs } from "./timeouts";
 import { listSubagents } from "./agent-state";
-import { metaDir, root, selfCommand } from "./paths";
+import { metaDir, root } from "./paths";
 import { readUsage, USAGE_MAX_AGE_MS, writeUsage } from "./usage-file";
-import { listProcInfo } from "./proc";
+import { listProcInfo, type ProcInfo } from "./proc";
 import { liveHostOf } from "./proc-tree";
 import { formatCpu, formatKb, type UsageGroup, type UsageInput, type UsageSnapshot, usageSnapshot } from "./proc-usage";
 import { liveFromLog } from "./live-session";
 import { readServerPid } from "./server-net";
 import { recordUsage } from "./usage-record";
 import { tryReadState } from "./state";
-import { spawnCwd } from "./util";
 
-/** Sample every process now; `previous` turns CPU seconds into shares. Undefined when the process list cannot be read. */
-export function sampleUsage(previous: UsageSnapshot | undefined): UsageSnapshot | undefined {
-  const procs = listProcInfo();
+/** Sample every process now (or `procs`, a list the caller already read); `previous` turns CPU seconds into shares. Undefined when the process list cannot be read. */
+export function sampleUsage(previous: UsageSnapshot | undefined, procs: ProcInfo[] | undefined = listProcInfo()): UsageSnapshot | undefined {
 
   if (!procs) {
     return undefined;
@@ -75,6 +71,18 @@ export function formatUsage(snapshot: UsageSnapshot): string {
   return [line(header), ...body.map(line)].join("\n");
 }
 
+/** Write `usage.json` and append the series. */
+export function storeSample(snapshot: UsageSnapshot): void {
+  writeUsage(snapshot);
+
+  try {
+    recordUsage(snapshot);
+  } catch (e) {
+    // the series is a view: a failing append never fails the pass that writes usage.json
+    process.stderr.write(`overbridge usage: could not record samples: ${e instanceof Error ? e.message : String(e)}\n`);
+  }
+}
+
 /** `overbridge usage [sample] [--json]`: sample now (`sample` also writes `usage.json`) and print each group. */
 export function usageCommand(args: readonly string[]): number {
   const snapshot = args.includes("sample") ? sampleUsage(readUsage()) : sampleWithBaseline();
@@ -84,14 +92,7 @@ export function usageCommand(args: readonly string[]): number {
   }
 
   if (args.includes("sample")) {
-    writeUsage(snapshot);
-
-    try {
-      recordUsage(snapshot);
-    } catch (e) {
-      // the series is a view: a failing append never fails the pass that writes usage.json
-      process.stderr.write(`overbridge usage: could not record samples: ${e instanceof Error ? e.message : String(e)}\n`);
-    }
+    storeSample(snapshot);
 
     return 0;
   }
@@ -101,9 +102,3 @@ export function usageCommand(args: readonly string[]): number {
   return 0;
 }
 
-/** Sample in a detached child, so its `ps` never holds up the server. Resolves to its exit code. */
-export async function startUsagePass(): Promise<number> {
-  const proc = Bun.spawn({ cmd: [...selfCommand(), "usage", "sample"], cwd: spawnCwd(), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true });
-
-  return bounded(proc, timeoutMs("pass"));
-}
