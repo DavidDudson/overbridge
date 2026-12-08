@@ -35,7 +35,7 @@ import { type PrListCache, type PrListKind, readPrList } from "./prlist-data";
 import { cachedClaimedPrs, prefetchFor, slugsOfWorkspace } from "./server-prs";
 import { GhBulk, type GhBulkPolicy } from "./gh-bulk";
 import { type GhReply, type GhRequest, requestProblem, runGhRequest } from "./gh-bulk-api";
-import { defaultGhBulkConfig, defaultWebhookConfig, loadRootLayers } from "./project-config";
+import { defaultGhBulkConfig, loadRootLayers } from "./project-config";
 import { ghRun } from "./pr-batch";
 import { fetchLogs, type LogsReply, type LogsRequest, parseLogsRequest } from "./ci-logs";
 import { serverLogsDeps } from "./ci-logs-run";
@@ -947,13 +947,16 @@ export async function serve(): Promise<void> {
     // the socket is already 0600 from the umask set before Bun.serve
   }
 
-  const webhooks = startWebhooks(loadRootLayers().watch.enabled ? loadRootLayers().watch.webhooks : { ...defaultWebhookConfig(), enabled: false }, {
+  const watchCfg = loadRootLayers().watch;
+
+  // webhooks follow the watch: with it off there is nothing to wake
+  const webhooks = startWebhooks(watchCfg.enabled ? watchCfg.webhooks : { ...watchCfg.webhooks, enabled: false }, {
     invalidate: (repo, numbers) => {
       ghBulk.invalidate(repo, numbers.length ? numbers : undefined);
       contextStore.invalidate(repo, numbers.length ? numbers : undefined);
     },
     expireList: () => handler.expireList("prs"),
-    relevant: (repo) => isRelevant(repo, new Set(readPrList("prs").rows.map((r) => r.repo.toLowerCase())), loadRootLayers().githubOrgs),
+    relevant: (repo) => isRelevant(repo, new Set(readPrList("prs").rows.map((r) => r.repo.toLowerCase())), watchCfg.enabled ? loadRootLayers().githubOrgs : []),
     wake: () => {
       try {
         withState((s) => {

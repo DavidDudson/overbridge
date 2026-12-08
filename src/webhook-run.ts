@@ -15,6 +15,9 @@ export const SECRET_TTL_MS = 5 * 60_000;
 /** The longest the secret command may run. */
 export const SECRET_COMMAND_MS = 10_000;
 
+/** How long a failed secret command is not run again, so unauthenticated requests cannot spawn it over and over. */
+export const SECRET_RETRY_MS = 30_000;
+
 export const deliveriesPath = () => join(metaDir(), "webhook-deliveries.json");
 
 /** Whether a delivery for `repo` concerns anything watched: a repo with a listed PR, or an owner named in `github-orgs`. */
@@ -64,6 +67,8 @@ function saveRing(ring: DeliveryRing): void {
 /** The secret: the named variable, else the command's first output line (kept `SECRET_TTL_MS`). Undefined when neither gives one. */
 export function secretSource(cfg: Pick<WebhookConfig, "secretEnv" | "secretCommand">, env: Record<string, string | undefined>, now: () => number, runner = runAsync): () => Promise<string | undefined> {
   let held: { value: string; at: number } | undefined;
+  let failedAt: number | undefined;
+  let inflight: Promise<string | undefined> | undefined;
 
   return async () => {
     const fromEnv = env[cfg.secretEnv];
@@ -72,16 +77,21 @@ export function secretSource(cfg: Pick<WebhookConfig, "secretEnv" | "secretComma
 
     if (held && now() - held.at < SECRET_TTL_MS) return held.value;
 
-    if (cfg.secretCommand.length === 0) return undefined;
+    if (cfg.secretCommand.length === 0 || (failedAt !== undefined && now() - failedAt < SECRET_RETRY_MS)) return undefined;
 
-    const r = await runner(cfg.secretCommand, { timeoutMs: SECRET_COMMAND_MS });
-    const value = r.ok ? r.stdout.trim().split("\n")[0] : undefined;
+    inflight ??= runner(cfg.secretCommand, { timeoutMs: SECRET_COMMAND_MS })
+      .then((r) => (r.ok ? r.stdout.trim().split("\n")[0] : undefined))
+      .catch(() => undefined)
+      .then((value) => {
+        inflight = undefined;
+        failedAt = value ? undefined : now();
 
-    if (!value) return undefined;
+        if (value) held = { value, at: now() };
 
-    held = { value, at: now() };
+        return value;
+      });
 
-    return value;
+    return inflight;
   };
 }
 
@@ -101,19 +111,27 @@ export function startWebhooks(cfg: WebhookConfig, w: WebhookWiring): Webhooks | 
   };
 
   const batcher = new WakeBatcher({ now, schedule, fire: w.wake });
-  const counts = { accepted: 0, dropped: 0 };
+  const dropLogged = new Set<string>();
+
+  if (!(w.env ?? process.env)[cfg.secretEnv] && cfg.secretCommand.length === 0) {
+    w.log(`webhooks: no secret, set ${cfg.secretEnv} in the server's environment or watch.webhooks.secret-command; every delivery gets 503`);
+  }
 
   const onHint = (h: WebhookHint) => {
     if (!w.relevant(h.repo)) {
-      counts.dropped++;
+      // once per repo, so a repo missing from the cached @prs list is diagnosable
+      if (!dropLogged.has(h.repo)) {
+        dropLogged.add(h.repo);
+        w.log(`webhooks: ignoring ${h.event} for ${h.repo}: no listed PR and not under github-orgs`);
+      }
 
       return;
     }
 
-    counts.accepted++;
+    // the hint first: a refresh that runs between the two steps then still reads in full
+    appendHint(h);
     w.invalidate(h.repo, h.numbers);
     w.expireList();
-    appendHint(h);
     batcher.poke();
   };
 
@@ -144,7 +162,12 @@ export function startWebhooks(cfg: WebhookConfig, w: WebhookWiring): Webhooks | 
 
     w.log(`webhooks: listening on 127.0.0.1:${server.port}`);
 
-    return { port: server.port ?? 0, stop: () => server.stop(true) };
+    return { port: server.port ?? 0, stop: () => {
+        batcher.dispose();
+
+        return server.stop(true);
+      },
+    };
   } catch (e) {
     w.log(`webhooks: could not listen on 127.0.0.1:${w.port ?? cfg.port}: ${e instanceof Error ? e.message : String(e)}`);
 

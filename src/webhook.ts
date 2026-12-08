@@ -82,8 +82,12 @@ export function hintFrom(event: string, payload: JsonValue, delivery: string, at
   const pr = numberField(own(payload, "pull_request") ?? {}, "number");
 
   switch (event) {
-    case "pull_request":
-      return make([numberField(payload, "number") ?? pr].flatMap((n) => (n === undefined ? [] : [n])));
+    case "pull_request": {
+      const n = numberField(payload, "number") ?? pr;
+
+      return make(n === undefined ? [] : [n]);
+    }
+
     case "pull_request_review":
     case "pull_request_review_comment":
       return pr === undefined ? undefined : make([pr]);
@@ -160,12 +164,22 @@ export async function handleDelivery(req: DeliveryRequest, deps: DeliveryDeps): 
 
   if (deps.ring.has(delivery)) return reply(200, "duplicate");
 
-  deps.ring.add(delivery);
-  deps.persist?.(deps.ring);
+  // marked only once handled, so GitHub's redelivery of one that failed is not taken for a duplicate
+  const handled = (r: DeliveryReply): DeliveryReply => {
+    deps.ring.add(delivery);
 
-  if (event === "ping") return reply(200, "pong");
+    try {
+      deps.persist?.(deps.ring);
+    } catch {
+      // the ring then lives in memory only
+    }
 
-  if (!deps.events.has(event)) return reply(202, "ignored");
+    return r;
+  };
+
+  if (event === "ping") return handled(reply(200, "pong"));
+
+  if (!deps.events.has(event)) return handled(reply(202, "ignored"));
 
   let payload: JsonValue;
 
@@ -177,11 +191,15 @@ export async function handleDelivery(req: DeliveryRequest, deps: DeliveryDeps): 
 
   const hint = hintFrom(event, payload, delivery, deps.now());
 
-  if (!hint) return reply(202, "ignored");
+  if (!hint) return handled(reply(202, "ignored"));
 
-  deps.onHint(hint);
+  try {
+    deps.onHint(hint);
+  } catch {
+    return reply(500, "handler failed");
+  }
 
-  return reply(202, "accepted");
+  return handled(reply(202, "accepted"));
 }
 
 export interface WakeDeps {
@@ -194,6 +212,7 @@ export interface WakeDeps {
 /** Collapses a burst of events into one watch wake: after `delayMs`, and never closer than `minGapMs` to the last. */
 export class WakeBatcher {
   private pending = false;
+  private cancel: (() => void) | undefined;
   private last = Number.NEGATIVE_INFINITY;
 
   constructor(private readonly deps: WakeDeps, private readonly delayMs = 2_000, private readonly minGapMs = 15_000) {}
@@ -204,10 +223,18 @@ export class WakeBatcher {
     this.pending = true;
     const wait = Math.max(this.delayMs, this.last + this.minGapMs - this.deps.now());
 
-    this.deps.schedule(() => {
+    this.cancel = this.deps.schedule(() => {
       this.pending = false;
+      this.cancel = undefined;
       this.last = this.deps.now();
       this.deps.fire();
     }, wait);
+  }
+
+  /** Cancel a wake still waiting, so none fires after shutdown. */
+  dispose(): void {
+    this.cancel?.();
+    this.cancel = undefined;
+    this.pending = false;
   }
 }

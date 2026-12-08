@@ -24,18 +24,28 @@ export function hintsPending(): boolean {
   }
 }
 
-/** Take every young hint. The file is renamed first, so one appended meanwhile lands in a fresh file and none is lost or read twice. */
+const takenPath = () => `${hintsPath()}.taken`;
+
+/** Delete the hints `takeHints` returned. Call it once the read they asked for is written; until then a crash leaves them for the next take. */
+export function dropHints(): void {
+  rmSync(takenPath(), { force: true });
+}
+
+/** Take every young hint, left over from an earlier take included. The live file is renamed first, so one appended meanwhile lands in a fresh file and none is lost or read twice; the taken file stays until `dropHints`. */
 export function takeHints(now: number): WebhookHint[] {
-  const taken = `${hintsPath()}.${process.pid}.taken`;
+  const fresh = `${hintsPath()}.${process.pid}.new`;
 
   try {
-    renameSync(hintsPath(), taken);
+    renameSync(hintsPath(), fresh);
+    appendFileSync(takenPath(), readFileSync(fresh, "utf8"), { mode: 0o600 });
   } catch {
-    return [];
+    // no new hints, or the file was already taken
   }
 
+  rmSync(fresh, { force: true });
+
   try {
-    return readFileSync(taken, "utf8").split("\n").flatMap((line) => {
+    return readFileSync(takenPath(), "utf8").split("\n").flatMap((line) => {
       try {
         const o = parseJson(line);
         const repo = isJsonObject(o) ? stringField(o, "repo") : undefined;
@@ -48,7 +58,7 @@ export function takeHints(now: number): WebhookHint[] {
         return [];
       }
     });
-  } finally {
-    rmSync(taken, { force: true });
+  } catch {
+    return [];
   }
 }

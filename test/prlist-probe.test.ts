@@ -328,7 +328,21 @@ describe("refreshPrList", () => {
   });
 
 
+  test("a failed read keeps the hints for the next one", async () => {
+    writeFileSync(join(tmp, "config.yml"), "watch: { webhooks: { enabled: true } }\n");
+    const { runner } = github(() => [fullNode]);
+    await refreshPrList("prs", 1_000, runner);
+    appendHint({ repo: "o/r", numbers: [1], event: "check_run", delivery: "d", at: 2_000 });
+    const offline = (cmd: string[]): RunResult => (cmd.includes("--include") ? feed(cmd) : { ok: false, code: 1, stdout: "", stderr: "offline" });
+    expect((await refreshPrList("prs", 3_000, offline)).error).toBeDefined();
+
+    const again = github(() => [fullNode]);
+    await refreshPrList("prs", 4_000, again.runner);
+    expect(again.calls.filter((c) => c.startsWith("full"))).toHaveLength(1);
+  });
+
   test("a webhook hint forces the full read past a quiet feed and is taken once", async () => {
+    writeFileSync(join(tmp, "config.yml"), "watch: { webhooks: { enabled: true } }\n");
     const { runner, calls } = github(() => [fullNode]);
     await refreshPrList("prs", 1_000, runner);
     feed = () => http(304, {});

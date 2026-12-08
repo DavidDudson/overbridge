@@ -4,9 +4,9 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DeliveryRing, handleDelivery, hintFrom, RING_MAX, RING_TTL_MS, verifySignature, WakeBatcher, type WebhookHint } from "../src/webhook";
-import { isRelevant, secretSource, SECRET_TTL_MS, startWebhooks } from "../src/webhook-run";
+import { isRelevant, SECRET_RETRY_MS, secretSource, SECRET_TTL_MS, startWebhooks } from "../src/webhook-run";
 import type { JsonObject } from "../src/json";
-import { appendHint, HINT_MAX_AGE_MS, hintsPending, takeHints } from "../src/watch-hints";
+import { appendHint, dropHints, HINT_MAX_AGE_MS, hintsPending, takeHints } from "../src/watch-hints";
 import { defaultWebhookConfig } from "../src/project-config";
 
 const SECRET = "s3cret";
@@ -15,7 +15,7 @@ const bytes = (s: string) => new TextEncoder().encode(s);
 
 const prBody = (extra: JsonObject = {}) => JSON.stringify({ number: 7, repository: { full_name: "o/r" }, pull_request: { number: 7 }, ...extra });
 
-function harness(o: { secret?: string | undefined; events?: string[]; maxBytes?: number } = {}) {
+function harness(o: { secret?: string | undefined; events?: string[]; maxBytes?: number; failing?: boolean; persistFails?: boolean } = {}) {
   let t = 1_000_000;
   const hints: WebhookHint[] = [];
   const ring = new DeliveryRing(() => t);
@@ -26,7 +26,16 @@ function harness(o: { secret?: string | undefined; events?: string[]; maxBytes?:
     now: () => t,
     events: new Set(o.events ?? ["pull_request", "issue_comment", "check_suite", "check_run", "push", "pull_request_review"]),
     maxBytes: o.maxBytes ?? 1024,
-    onHint: (h: WebhookHint) => void hints.push(h),
+    onHint: (h: WebhookHint) => {
+      if (o.failing) throw new Error("disk full");
+
+      hints.push(h);
+    },
+    persist: o.persistFails
+      ? () => {
+          throw new Error("read-only");
+        }
+      : undefined,
   };
 
   const send = (body: string, h: Record<string, string> = {}, over: { method?: string; path?: string } = {}) => {
@@ -81,6 +90,17 @@ describe("delivery", () => {
     // after the ring forgets it, the id is new again
     h.advance(RING_TTL_MS + 1);
     expect((await h.send(prBody())).status).toBe(202);
+  });
+
+  test("a handler that throws answers 500 and leaves the id unseen, so the redelivery is handled", async () => {
+    const bad = harness({ failing: true });
+    expect((await bad.send(prBody())).status).toBe(500);
+    expect(bad.ring.has("11111111-aaaa")).toBe(false);
+    expect((await bad.send(prBody())).status).toBe(500);
+
+    const ok = harness({ persistFails: true });
+    expect((await ok.send(prBody())).status).toBe(202);
+    expect(ok.ring.has("11111111-aaaa")).toBe(true);
   });
 
   test("the ring is bounded", () => {
@@ -157,9 +177,10 @@ describe("WakeBatcher", () => {
     const timers: { at: number; fn: () => void }[] = [];
 
     const schedule = (fn: () => void, ms: number) => {
-      timers.push({ at: t + ms, fn });
+      const timer = { at: t + ms, fn };
+      timers.push(timer);
 
-      return () => undefined;
+      return () => void timers.splice(timers.indexOf(timer), 1);
     };
 
     const batcher = new WakeBatcher({ now: () => t, schedule, fire: () => void fires.push(t) }, 2_000, 15_000);
@@ -186,6 +207,17 @@ describe("WakeBatcher", () => {
     expect(r.fires).toEqual([]);
     r.advance(1);
     expect(r.fires).toEqual([2_000]);
+  });
+
+  test("dispose cancels a wake still waiting", () => {
+    const r = rig();
+    r.batcher.poke();
+    r.batcher.dispose();
+    r.advance(60_000);
+    expect(r.fires).toEqual([]);
+    r.batcher.poke();
+    r.advance(2_000);
+    expect(r.fires).toHaveLength(1);
   });
 
   test("wakes are at least the gap apart", () => {
@@ -220,6 +252,18 @@ describe("secret and relevance", () => {
     expect(runs).toBe(2);
 
     expect(await secretSource({ secretEnv: "S", secretCommand: [] }, {}, () => t)()).toBeUndefined();
+
+    // a failing command is not re-run on every request, and concurrent requests share one run
+    let failRuns = 0;
+    const failing = async () => ({ ok: false, code: 1, stdout: "", stderr: (failRuns++, "locked") });
+    const get2 = secretSource(cfg, {}, () => t, failing);
+    await Promise.all([get2(), get2(), get2()]);
+    expect(failRuns).toBe(1);
+    await get2();
+    expect(failRuns).toBe(1);
+    t += SECRET_RETRY_MS + 1;
+    await get2();
+    expect(failRuns).toBe(2);
     expect(await secretSource(cfg, {}, () => t, async () => ({ ok: false, code: 1, stdout: "", stderr: "no" }))()).toBeUndefined();
   });
 
@@ -256,8 +300,14 @@ describe("hint file", () => {
     appendHint(hint(1_000 + HINT_MAX_AGE_MS + 5, 2));
     expect(hintsPending()).toBe(true);
     expect(takeHints(1_000 + HINT_MAX_AGE_MS + 10).map((h) => h.numbers)).toEqual([[2]]);
-    expect(takeHints(1_000 + HINT_MAX_AGE_MS + 10)).toEqual([]);
     expect(hintsPending()).toBe(false);
+
+    // taken hints stay until dropped, so a refresh that dies after taking them does not lose them
+    expect(takeHints(1_000 + HINT_MAX_AGE_MS + 10).map((h) => h.numbers)).toEqual([[2]]);
+    appendHint(hint(1_000 + HINT_MAX_AGE_MS + 6, 3));
+    expect(takeHints(1_000 + HINT_MAX_AGE_MS + 10).map((h) => h.numbers)).toEqual([[2], [3]]);
+    dropHints();
+    expect(takeHints(1_000 + HINT_MAX_AGE_MS + 10)).toEqual([]);
   });
 
   test("a corrupt line is skipped", () => {
