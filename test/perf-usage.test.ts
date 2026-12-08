@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileStore } from "../src/history";
 import { computeViews } from "../src/history-report";
-import { listUsage, renderMachine, renderUsage, sparkline, USAGE_DEFAULT } from "../src/perf-usage";
-import { MACHINE_KEY } from "../src/usage-series";
-import { gapMsFor, machineView, readSeries, SERIES_BUCKETS, usageRows } from "../src/usage-stats";
+import { limitLines, limitSummary, listUsage, renderMachine, renderUsage, sparkline, USAGE_DEFAULT } from "../src/perf-usage";
+import { LIMITS_KEY, MACHINE_KEY } from "../src/usage-series";
+import { gapMsFor, limitsView, machineView, readSeries, SERIES_BUCKETS, usageRows } from "../src/usage-stats";
 
 const MIN = 60_000;
 const GAP = gapMsFor(60);
@@ -32,6 +32,7 @@ const series = withStore((store) => {
     store.append("big", sample(i * MIN, 2_000_000 + i, 50));
     store.append("small", sample(i * MIN, 100_000, 2));
     store.append(MACHINE_KEY, machine(i * MIN, 10 * i, { load1: i / 2, psiMemory: i > 7 ? 20 : 0 }));
+    store.append(LIMITS_KEY, { kind: "limit-sample" as const, at: i * MIN, fiveHour: { pct: 10 + i, resetsAt: 5 * 3600 }, weekly: { pct: 2, resetsAt: 7 * 86400 } });
   }
 });
 
@@ -118,6 +119,32 @@ describe("machine view", () => {
     expect(sparkline([0, 100, 0, 100], 100, 2)).toBe("▅▅");
     expect(sparkline([0, 0, 100, 100], 100, 2)).toBe("▁█");
     expect(sparkline([null, null, 100, 100], 100, 2)).toBe(" █");
+  });
+});
+
+describe("limits", () => {
+  const view = limitsView(series, 0, 10 * MIN, GAP);
+
+  test("readSeries keeps the limits apart from the workspaces", () => {
+    expect(series.limits).toHaveLength(10);
+    expect([...series.workspaces.keys()]).not.toContain(LIMITS_KEY);
+  });
+
+  test("lines per window and the one-line summary", () => {
+    const text = limitLines(view, 20, 10 * MIN).map(strip).join("\n");
+
+    expect(text).toContain("hourly");
+    expect(text).toContain("max   19%");
+    expect(text).toContain("now 19%");
+    expect(text).toContain("weekly");
+    expect(limitSummary(view)).toContain("hourly 19% (peak 19%");
+    expect(limitSummary(limitsView({ ...series, limits: [] }, 0, MIN, GAP))).toBe("");
+  });
+
+  test("the machine and usage views show them", () => {
+    expect(renderMachine(machineView(series, 0, 10 * MIN, GAP), 30, 110, "1d", "", 10 * MIN, view).map(strip).join("\n")).toContain("hourly");
+    expect(renderMachine(undefined, 20, 100, "1d", "", 10 * MIN, view).map(strip).join("\n")).toContain("no machine samples yet");
+    expect(renderUsage(usageRows(series, 0, 10 * MIN, GAP), 0, 0, 20, 110, "1d", undefined, undefined, "", 10 * MIN, view).map(strip).join("\n")).toContain("limits  hourly 19%");
   });
 });
 

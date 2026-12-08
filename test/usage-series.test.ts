@@ -9,8 +9,12 @@ import { type RecordDeps, recordUsage } from "../src/usage-record";
 import {
   baselineFor,
   bucketSeries,
+  foldLimit,
   foldMachine,
   foldUsage,
+  LIMITS_KEY,
+  type LimitSampleRecord,
+  limitRecord,
   MACHINE_KEY,
   type MachineSampleRecord,
   machineRecord,
@@ -206,7 +210,7 @@ describe("recordUsage", () => {
 
   test("writes one line per workspace and the machine each interval, and no more between", () => {
     const store = fileStore(join(dir, "series"));
-    const deps: RecordDeps = { store, stateFile: join(dir, "state.json"), intervalMs: MIN, readMachine: (at) => rawAt(at, at / 1000), load1: () => 0.5 };
+    const deps: RecordDeps = { store, stateFile: join(dir, "state.json"), intervalMs: MIN, readMachine: (at) => rawAt(at, at / 1000), load1: () => 0.5, limits: () => undefined };
 
     expect(recordUsage(snap(1_000), deps)).toBe(true);
     expect(recordUsage(snap(11_000), deps)).toBe(false);
@@ -219,6 +223,104 @@ describe("recordUsage", () => {
     expect(machine[0]!.cpu).toBeUndefined();
     expect(machine[1]!.cpu).toBeCloseTo(50);
     expect(machine[1]!.load1).toBe(0.5);
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+const HOUR = 3_600_000;
+const lim = (at: number, pct: number, resetsAt: number, weekly?: { pct: number; resetsAt: number }): LimitSampleRecord => ({ kind: "limit-sample", at, fiveHour: { pct, resetsAt }, ...(weekly && { weekly }) });
+
+describe("limitRecord", () => {
+  const now = 10 * HOUR;
+  const open = { pct: 41.26, resetsAt: 12 * 3600 };
+
+  test("keeps open windows stamped with the statusline's time", () => {
+    expect(limitRecord({ at: now - MIN, fiveHour: open, weekly: { pct: 5, resetsAt: 9 * 3600 } }, now, 5 * MIN)).toEqual({ kind: "limit-sample", at: now - MIN, fiveHour: { pct: 41.3, resetsAt: 12 * 3600 } });
+  });
+
+  test("none when missing, stale, from the future or with every window over", () => {
+    expect(limitRecord(undefined, now, 5 * MIN)).toBeUndefined();
+    expect(limitRecord({ at: now - 6 * MIN, fiveHour: open }, now, 5 * MIN)).toBeUndefined();
+    expect(limitRecord({ at: now + MIN, fiveHour: open }, now, 5 * MIN)).toBeUndefined();
+    expect(limitRecord({ at: 0, fiveHour: open }, now, 5 * MIN)).toBeUndefined();
+    expect(limitRecord({ at: now - MIN, fiveHour: { pct: 90, resetsAt: 9 * 3600 } }, now, 5 * MIN)).toBeUndefined();
+  });
+});
+
+describe("foldLimit", () => {
+  // a window that resets at 5h, so 2.5h in at the newest sample
+  const reset = 5 * 3600;
+  const rows = [lim(0, 10, reset), lim(HOUR, 20, reset), lim(2.5 * HOUR, 50, reset)];
+
+  test("time-weighted average, peak and the burn over the elapsed window", () => {
+    const s = foldLimit(rows, "fiveHour", 0, 2.5 * HOUR, 2 * HOUR)!;
+
+    expect(s.samples).toBe(3);
+    expect(s.pct.max).toBe(50);
+    expect(s.pct.avg).toBeCloseTo((10 * 1 + 20 * 1.5) / 2.5);
+    expect(s.last).toEqual({ at: 2.5 * HOUR, pct: 50, resetsAt: reset });
+    expect(s.burnPerHour).toBe(20);
+    expect(s.hoursToLimit).toBe(2.5);
+    expect(s.projectedPct).toBe(100);
+    expect(s.hitsLimit).toBe(false);
+    expect(s.windows).toBe(1);
+  });
+
+  test("a burn that reaches the limit before the reset is flagged", () => {
+    const s = foldLimit([lim(0, 10, reset), lim(2 * HOUR, 70, reset)], "fiveHour", 0, 2 * HOUR, 3 * HOUR)!;
+
+    expect(s.burnPerHour).toBe(35);
+    expect(s.hoursToLimit).toBe(0.86);
+    expect(s.projectedPct).toBe(175);
+    expect(s.hitsLimit).toBe(true);
+  });
+
+  test("no burn in the first tenth of a window, none at 100 percent is still the limit", () => {
+    const early = foldLimit([lim(0, 5, reset)], "fiveHour", 0, MIN, GAP)!;
+
+    expect(early.burnPerHour).toBeUndefined();
+    expect(early.hoursToLimit).toBeUndefined();
+    expect(early.hitsLimit).toBe(false);
+
+    const full = foldLimit([lim(0, 100, reset)], "fiveHour", 0, MIN, GAP)!;
+
+    expect(full.hoursToLimit).toBe(0);
+    expect(full.hitsLimit).toBe(true);
+  });
+
+  test("counts the windows seen and ignores a window the sample lacks", () => {
+    const two = [lim(0, 90, 3600), lim(2 * HOUR, 5, 3600 * 7)];
+
+    expect(foldLimit(two, "fiveHour", 0, 3 * HOUR, 5 * HOUR)!.windows).toBe(2);
+    expect(foldLimit(two, "weekly", 0, 3 * HOUR, 5 * HOUR)).toBeUndefined();
+    expect(foldLimit(rows, "fiveHour", 4 * HOUR, 5 * HOUR, HOUR)).toBeUndefined();
+  });
+});
+
+describe("recordUsage limits", () => {
+  test("records the limits once per statusline write, never stale ones, and keeps the series apart", () => {
+    const dir = mkdtempSync(join(tmpdir(), "usage-limits-"));
+    const store = fileStore(join(dir, "series"));
+    let limits: Parameters<typeof limitRecord>[0];
+    const deps: RecordDeps = { store, stateFile: join(dir, "state.json"), intervalMs: MIN, readMachine: (at) => rawAt(at, at / 1000), load1: () => undefined, limits: () => limits };
+    const snap = (at: number): UsageSnapshot => ({ at, cpuSeconds: {}, groups: [] });
+    const reset = 1_000_000;
+
+    recordUsage(snap(61_000), deps);
+    expect(store.read(LIMITS_KEY)).toHaveLength(0);
+
+    limits = { at: 60_000, fiveHour: { pct: 10, resetsAt: reset } };
+    recordUsage(snap(121_000), deps);
+    recordUsage(snap(181_000), deps);
+    expect(store.read(LIMITS_KEY)).toEqual([{ kind: "limit-sample", at: 60_000, fiveHour: { pct: 10, resetsAt: reset } }]);
+
+    limits = { at: 170_000, fiveHour: { pct: 12, resetsAt: reset } };
+    recordUsage(snap(241_000), deps);
+    expect(store.read(LIMITS_KEY)).toHaveLength(2);
+
+    limits = { at: 250_000, fiveHour: { pct: 13, resetsAt: reset } };
+    recordUsage(snap(1_000_000), deps);
+    expect(store.read(LIMITS_KEY)).toHaveLength(2);
     rmSync(dir, { recursive: true, force: true });
   });
 });

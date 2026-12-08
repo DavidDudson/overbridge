@@ -10,7 +10,8 @@ import type { UsageSnapshot } from "./proc-usage";
 import { USAGE_PASS_MS } from "./usage-file";
 import { usageStore } from "./usage-stats";
 import { isNumber, isRecord, type Json } from "./util";
-import { baselineFor, MACHINE_KEY, machineRecord, recordDue, workspaceRecords } from "./usage-series";
+import { readLimits, type Limits } from "./limits";
+import { baselineFor, GAP_INTERVALS, LIMITS_KEY, limitRecord, MACHINE_KEY, machineRecord, recordDue, workspaceRecords } from "./usage-series";
 
 /**
  * Records the usage series (`src/usage-series.ts`) from a usage pass. The pass already scanned the processes, so this reads the
@@ -21,6 +22,8 @@ import { baselineFor, MACHINE_KEY, machineRecord, recordDue, workspaceRecords } 
 interface RecordState {
   at: number;
   raw?: MachineRaw | undefined;
+  /** The `at` of the limits last recorded: the statusline writes the file only while a session runs, so an unchanged one is not recorded again. */
+  limitsAt?: number | undefined;
 }
 
 const statePath = () => join(metaDir(), "usage-record.json");
@@ -42,7 +45,7 @@ function readRecordState(file: string): RecordState | undefined {
   try {
     const v: Json = JSON.parse(readFileSync(file, "utf8"));
 
-    return isRecord(v) && isNumber(v.at) ? { at: v.at, raw: parseRaw(v.raw) } : undefined;
+    return isRecord(v) && isNumber(v.at) ? { at: v.at, raw: parseRaw(v.raw), limitsAt: isNumber(v.limitsAt) ? v.limitsAt : undefined } : undefined;
   } catch {
     return undefined;
   }
@@ -55,6 +58,7 @@ export interface RecordDeps {
   intervalMs: number;
   readMachine: (now: number) => MachineRaw;
   load1: () => number | undefined;
+  limits: () => Limits | undefined;
 }
 
 export const defaultRecordDeps = (): RecordDeps => ({
@@ -63,6 +67,7 @@ export const defaultRecordDeps = (): RecordDeps => ({
   intervalMs: Math.max(rootPerf().usageIntervalSeconds, USAGE_PASS_MS / 1000) * 1000,
   readMachine,
   load1: () => loadavg()[0],
+  limits: () => readLimits(),
 });
 
 /** Append this snapshot's samples when an interval has passed since the last. Returns whether it did. */
@@ -73,9 +78,13 @@ export function recordUsage(snapshot: UsageSnapshot, deps: RecordDeps = defaultR
 
   const raw = deps.readMachine(snapshot.at);
   // state first: a failing append then loses a sample instead of repeating it every pass
-  writeJsonAtomic<RecordState>(deps.stateFile, { at: snapshot.at, raw });
+  const limit = limitRecord(deps.limits(), snapshot.at, deps.intervalMs * GAP_INTERVALS);
+  const fresh = limit !== undefined && limit.at !== last?.limitsAt;
+  writeJsonAtomic<RecordState>(deps.stateFile, { at: snapshot.at, raw, limitsAt: fresh ? limit.at : last?.limitsAt });
   const sample = sampleOf(raw, baselineFor(last?.raw, snapshot.at, deps.intervalMs));
   deps.store.append(MACHINE_KEY, machineRecord(sample, deps.load1()));
+
+  if (fresh) deps.store.append(LIMITS_KEY, limit);
 
   for (const [ws, rec] of workspaceRecords(snapshot)) deps.store.append(ws, rec);
 

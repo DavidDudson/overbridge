@@ -8,7 +8,7 @@ import type { WorkspaceLinks } from "./stats-links";
 import { type ReclaimRow, reclaimRows } from "./reclaim-stats";
 import { type DenialRow, denialRows } from "./denial";
 import { type ErrorRow, errorRows } from "./engine-error-stats";
-import { emptySeries, gapMsFor, machineView, type MachineView, type Series, type UsageRow, usageRows } from "./usage-stats";
+import { emptySeries, gapMsFor, limitsView, type LimitsView, machineView, type MachineView, type Series, type UsageRow, usageRows } from "./usage-stats";
 import { panelsOf } from "./review-enrich";
 import { latestPanels, REVIEW_CACHE_PANELS, type WsReview } from "./review-metrics";
 import { type CommandClass, type HistoryRecord, historyStore, mergeSummaries, type HistoryStore, type RepoSummary, type Summary, summarize, summarizeRepos } from "./history";
@@ -138,6 +138,8 @@ export interface WindowView {
   usage?: UsageRow[];
   /** The whole machine over the window, the machine view's summary and series; none before the first sample. */
   machine?: MachineView | undefined;
+  /** Claude's usage limits over the window (session and weekly), folded; empty with no sample. */
+  limits?: LimitsView | undefined;
 }
 
 /** What the views read besides history; each is injectable so tests need no state, config or `gh`. */
@@ -214,7 +216,7 @@ export function computeViews(store: HistoryStore = historyStore(), now = Date.no
         .toSorted((a, b) => b.record.at - a.record.at)
         .slice(0, REVIEW_CACHE_PANELS);
 
-      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages, reclaims, denials, errors: errorRows(engineErrors, since), reviews, usage: usageRows(series, since, now, gapMs), machine: machineView(series, since, now, gapMs) }];
+      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages, reclaims, denials, errors: errorRows(engineErrors, since), reviews, usage: usageRows(series, since, now, gapMs), machine: machineView(series, since, now, gapMs), limits: limitsView(series, since, now, gapMs) }];
     }),
   );
 }
