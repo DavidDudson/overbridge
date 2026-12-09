@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { leaderKey, SIDEBAR_WIDTH, sidebarWidth } from "./config";
 import { ORCHESTRATION_TABS, type OrchestrationTab } from "./orchestration";
 import { sessionName, worktreePath, wsDir } from "./paths";
+import { turnsTitle } from "./pane-title";
 import { agentOf, readState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { DEFAULT_LEADER } from "./leader";
@@ -44,6 +45,8 @@ export interface PaneSpec {
   size?: number;
   /** Show the pane's title in a rounded border above it, as the Workspaces pane has. */
   frame?: boolean;
+  /** The pane's share of the pane it is split from, in percent; `size` is used when unset. */
+  percent?: number;
 }
 
 /**
@@ -58,6 +61,8 @@ export interface TabSpec {
   main: PaneSpec;
   /** A pane open to the main pane's right from the start: a workspace tab's diff. */
   side?: PaneSpec;
+  /** A pane above the main pane from the start: a workspace tab's turns panel. */
+  turns?: PaneSpec;
 }
 
 /**
@@ -77,8 +82,21 @@ export function workspaceTabSpec(ws: string, self: string[], opts: TabOptions = 
     top: { name: "top", cwd: wsDir(ws), command: [...self, "top", "--ws", ws], size: TOP_ROWS },
     main: { name: `${ws} · claude`, cwd: opts.agentCwd ?? wsDir(ws), command: [...self, "claude", ws, ...extra], frame: true },
     side: diffSideSpec(ws, self),
+    turns: turnsSpec(ws, self),
   };
 }
+
+/** Share of the agent column the turns panel takes; Claude keeps the rest. */
+export const TURNS_PERCENT = 35;
+
+/** A workspace tab's turns panel, above Claude; the title is `turnsTitle`'s. */
+export const turnsSpec = (ws: string, self: string[]): PaneSpec => ({
+  name: turnsTitle(ws),
+  cwd: wsDir(ws),
+  command: [...self, "turns", "--ws", ws],
+  percent: TURNS_PERCENT,
+  frame: true,
+});
 
 /** A workspace tab's diff column; the title is the one `paneTitle(ws, "diff")` gives, so the diff button finds it. */
 export const diffSideSpec = (ws: string, self: string[]): PaneSpec => ({

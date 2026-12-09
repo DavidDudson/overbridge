@@ -6,7 +6,7 @@
  * A button can open the targeted panel (`diff-panel.ts`) over all of that: one edit's hunk or one turn's change set, which
  * takes the screen until Esc, a second click or `PANEL_IDLE_MS` with no key. The diff it covers is kept as it was.
  */
-import { DEFAULT_VIEW, headerLine, readDiffView, toggled, writeDiffView, type DiffView } from "./diff-view";
+import { DEFAULT_VIEW, headerLine, readDiffView, sameView, toggled, writeDiffView, type DiffView } from "./diff-view";
 import { buildDoc, focusedSummary, loadFiles, type Doc, type LoadedFile } from "./diff-viewer-data";
 import { readFocus } from "./diff-focus";
 import { CLOSED, panelStep, readPanel, updatePanel, type PanelState } from "./diff-panel";
@@ -105,7 +105,7 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
       last = "";
     };
 
-    /** The panel closed: the covered diff comes back as it was; in the column's branch scope the pager takes the screen again. True when the viewer quit. */
+    /** The panel closed: the covered diff comes back as it was. True when the viewer quit. */
     const leavePanel = (): boolean => {
       const covered = saved;
 
@@ -113,12 +113,6 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
       panelDoc = undefined;
       panel = readPanel(metaDir(), ws);
       last = "";
-
-      if (pane && view.scope === "branch") {
-        quit();
-
-        return true;
-      }
 
       reload();
 
@@ -203,6 +197,19 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
       draw();
     };
 
+    /** The view file changed under the viewer (the turns panel picked a turn): show that view. Cached turn diffs make this instant. */
+    const followView = () => {
+      const now = readDiffView(metaDir(), ws) ?? DEFAULT_VIEW;
+
+      if (saved || sameView(now, view)) return;
+
+      view = now;
+      last = "";
+      state = { ...state, summary: false };
+      reload();
+      draw();
+    };
+
     const draw = () => {
       const { cols, rows } = size();
       const { list, right } = widths(cols, layout);
@@ -279,9 +286,6 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
           view = toggled(view, next.action);
           writeDiffView(metaDir(), ws, view);
 
-          // in the tab's column the branch scope is read in less: hand the screen back to diff-pane
-          if (pane && view.scope === "branch") return quit();
-
           last = "";
           reload();
         }
@@ -321,6 +325,8 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
 
     timer = setInterval(() => {
       if (!followPanel()) followFocus();
+
+      followView();
     }, FOCUS_POLL_MS);
     process.stdin.on("data", onData);
     process.stdout.on("resize", onResize);

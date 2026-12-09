@@ -16,6 +16,7 @@ import { AgentKind } from "./agent-kind";
 import { commandInvocations } from "./check-scope";
 import { suggestCheck } from "./check-suggest";
 import { runnerRefusal } from "./runner-ban";
+import { titleRefusal } from "./title-limit";
 import { checkOrchestrator } from "./guard-orchestrator";
 import { PROPOSE_CALL, rootConfigOf, WORKSPACE_PROPOSE_HINT } from "./propose-hint";
 import { isJsonString, type JsonObject, stringField } from "./json";
@@ -248,6 +249,10 @@ function shellReason(cmd: string, { ctx, wsPath, expandIn, foreign, cwd }: Shell
   if (runner) return runner;
 
   if (waitsOnCi(cmd)) return CI_WAIT_REASON;
+
+  const title = isShell ? titleRefusal(cmd) : undefined;
+
+  if (title) return title;
 
   const native = isShell && ctx.agent !== AgentKind.Agy && ctx.native ? nativeVerdictFor(cmd, ctx.native.policy) : {};
 

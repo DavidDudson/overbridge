@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { headerLine, parseNumstat, parseView, toggled } from "../src/diff-view";
-import { diffLesskey, emptyMessage, renderDiff } from "../src/panes";
+import { emptyMessage, renderDiff } from "../src/panes";
 import { withState } from "../src/state";
 import { tmuxConf } from "../src/tmux-layout";
 import { NO_SNAPSHOT_ENV, readTurnSnapshot, snapshotTurn } from "../src/turn-snapshot";
@@ -33,15 +33,6 @@ describe("diff view", () => {
     expect(line).toContain("\x1b[32m+68");
     expect(line).toContain("\x1b[31m−14");
     expect(strip(headerLine({ scope: "branch", mode: "full", relaxed: false }, { files: 1, added: 1, deleted: 0 }, "r"))).toContain("r · branch · full · 1 file +1 −0");
-  });
-});
-
-describe("diffLesskey toggles", () => {
-  test("t and m run their commands then quit, so the loop renders again", () => {
-    const keys = diffLesskey(false, true);
-    expect(keys).toContain('t noaction !eval "$OVERBRIDGE_DIFF_SCOPE"\\n\\nq\n');
-    expect(keys).toContain('m noaction !eval "$OVERBRIDGE_DIFF_MODE"\\n\\nq\n');
-    expect(diffLesskey(false)).not.toContain("noaction !eval");
   });
 });
 
