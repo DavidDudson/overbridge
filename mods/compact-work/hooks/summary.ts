@@ -435,16 +435,14 @@ export const groupOutcome = (calls: readonly Call[]): Outcome => {
   return [Outcome.Running, Outcome.Failed, Outcome.Warn].find(o => all.includes(o)) ?? Outcome.Ok
 }
 
-const SKILL_ONLY_RE = /^\s*(?:await\s+)?tools\.Skill\(\s*\{[^{}]*\}\s*\)\s*;?\s*$/
-
-/** A REPL call that only starts a skill: the Skill row that follows already says so. */
-export const isSkillRun = (call: Call): boolean =>
-  call.tool === ToolName.Repl && SKILL_ONLY_RE.test(String(inputOf(call.input).code ?? ''))
-
 const INNER_CALL_RE = /\btools\.(?:mcp__\w+|[A-Z]\w*)\s*\(/
-const QUOTED_TEXT_RE = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g
+/** One-line quoted strings and comments, found in a single pass so a stray quote inside a comment pairs with nothing. */
+const STRING_OR_COMMENT_RE = /'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g
 /** Work a script does itself, with no tool row to show for it: a shell via `$`, or the file helpers. */
 const OWN_WORK_RE = /\$\s*[`(.]|\b(?:file|write|edit)\s*\(/
+
+/** The code with strings and comments emptied, so a word inside data or a comment is not read as a call. */
+const codeOnly = (code: string): string => code.replace(STRING_OR_COMMENT_RE, m => (m.startsWith('/') ? ' ' : "''"))
 
 /**
  * A REPL call whose work is the tool calls it makes (`tools.AskUserQuestion`, `tools.mcp__x__y`, `tools.Skill`): each
@@ -452,13 +450,13 @@ const OWN_WORK_RE = /\$\s*[`(.]|\b(?:file|write|edit)\s*\(/
  */
 export const isToolWrapper = (call: Call): boolean => {
   if (call.tool !== ToolName.Repl) return false
-  const code = String(inputOf(call.input).code ?? '')
-  return INNER_CALL_RE.test(code) && !OWN_WORK_RE.test(code.replace(QUOTED_TEXT_RE, "''"))
+  const code = codeOnly(String(inputOf(call.input).code ?? ''))
+  return INNER_CALL_RE.test(code) && !OWN_WORK_RE.test(code)
 }
 
 /** A row worth no line of its own when it went well: Code Mode's `Poll`, and a REPL call that only calls tools, which draw their own rows. */
 export const isQuiet = (call: Call): boolean =>
-  (call.tool === ToolName.Poll || isSkillRun(call) || isToolWrapper(call)) && outcomeOf(call) === Outcome.Ok
+  (call.tool === ToolName.Poll || isToolWrapper(call)) && outcomeOf(call) === Outcome.Ok
 
 /** The calls of a group that draw: not quiet, and not of a past turn. Judged one by one, since a group can run on past a turn boundary. */
 export const visibleCalls = <T>(calls: readonly T[], isPast: readonly boolean[], isQuietCall: (call: T) => boolean): T[] =>

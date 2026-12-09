@@ -42,6 +42,25 @@ describe("isToolWrapper", () => {
     expect(isQuiet(repl("await tools.AskUserQuestion({questions:[{question:'run $`ls` and file(x)?'}]})"))).toBe(true);
   });
 
+  test("a tool name only in a string or comment is not a call", () => {
+    expect(isQuiet(repl('self.log("tried tools.Read( earlier"); 1 + 1'))).toBe(false);
+    expect(isQuiet(repl("// tools.Read({})\nconst x = 1"))).toBe(false);
+  });
+
+  test("a stray apostrophe in a comment does not hide a shell call", () => {
+    expect(isQuiet(repl("// don't\nawait tools.Skill({skill:'a'}); await $`rm -rf x`; // it's"))).toBe(false);
+  });
+
+  test.each([
+    "await edit('a.ts', 'x', 'y'); await tools.Skill({skill: 'a'})",
+    "await $('ls'); await tools.Skill({skill: 'a'})",
+    "const r = await $.process.run(['ls']); await tools.Skill({skill: 'a'})",
+    "await file('a.ts').text(); await tools.Skill({skill: 'a'})",
+    "await write('a.ts', 'x'); await tools.Skill({skill: 'a'})",
+  ])("keeps the Run row for own work: %s", code => {
+    expect(isQuiet(repl(code))).toBe(false);
+  });
+
   test("never hides a non-REPL tool", () => {
     expect(isToolWrapper({ ...repl("tools.Read({})"), tool: ToolName.Bash })).toBe(false);
   });
