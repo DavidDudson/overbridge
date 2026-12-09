@@ -269,7 +269,7 @@ describe("upgrade on pnpm 11+, one install folder per global package", () => {
     expect(commands(w.calls, "bun")[0]).toBe(`bun ${join(w.store, "overbridge@2.0.0")}/src/cli.ts mods ls`);
   });
 
-  test("on a downgrade, repoints at the copy pnpm just wrote, not a newer leftover, and warns about the leftover", () => {
+  test("on a downgrade, picks the copy at the requested version over a newer one and warns about the newer one", () => {
     const w = world("2.0.0", "2.0.0", PnpmLayout.Isolated);
     const run = w.deps.run;
     const fresh = join(w.globalRoot, "d4e5f6", "node_modules", PACKAGE_NAME);
@@ -291,6 +291,61 @@ describe("upgrade on pnpm 11+, one install folder per global package", () => {
     expect(upgrade("1.0.0", deps)).toBe(0);
     expect(commands(w.calls, "bun")[0]).toBe(`bun ${join(w.store, "overbridge@1.0.0")}/src/cli.ts mods ls`);
     expect(w.lines).toContain(`warning: another ${PACKAGE_NAME}@2.0.0 is installed at ${w.link}; using ${fresh}`);
+  });
+
+  test("picks the copy pnpm just wrote over a leftover at the same version that sorts first", () => {
+    const w = world("1.0.0", "2.0.0", PnpmLayout.Isolated);
+    const run = w.deps.run;
+    const leftover = join(w.globalRoot, "000", "node_modules", PACKAGE_NAME);
+    const leftoverRelease = makeRelease(join(w.store, "leftover"), "2.0.0");
+    mkdirSync(join(leftover, ".."), { recursive: true });
+    symlinkSync(leftoverRelease, leftover);
+    const fresh = join(w.globalRoot, "fff", "node_modules", PACKAGE_NAME);
+    const freshRelease = join(w.store, "fresh", "overbridge@2.0.0");
+
+    const deps = {
+      ...w.deps,
+      run: (cmd: string[]) => {
+        if (cmd.slice(0, 3).join(" ") !== "pnpm add -g") {
+          return run(cmd);
+        }
+
+        mkdirSync(join(fresh, ".."), { recursive: true });
+        symlinkSync(makeRelease(join(w.store, "fresh"), "2.0.0"), fresh);
+
+        return ok("done");
+      },
+    };
+
+    expect(upgrade(undefined, deps)).toBe(0);
+    expect(commands(w.calls, "bun")[0]).toBe(`bun ${freshRelease}/src/cli.ts mods ls`);
+    expect(w.lines).toContain(`warning: another ${PACKAGE_NAME}@2.0.0 is installed at ${leftover}; using ${fresh}`);
+  });
+
+  test("picks a link pnpm retargeted to a new folder at the same version", () => {
+    const w = world("2.0.0", "2.0.0", PnpmLayout.Isolated);
+    const run = w.deps.run;
+    const leftover = join(w.globalRoot, "000", "node_modules", PACKAGE_NAME);
+    mkdirSync(join(leftover, ".."), { recursive: true });
+    symlinkSync(makeRelease(join(w.store, "leftover"), "2.0.0"), leftover);
+    const rewritten = join(w.store, "rewritten", "overbridge@2.0.0");
+
+    const deps = {
+      ...w.deps,
+      run: (cmd: string[]) => {
+        if (cmd.slice(0, 3).join(" ") !== "pnpm add -g") {
+          return run(cmd);
+        }
+
+        rmSync(w.link, { force: true });
+        symlinkSync(makeRelease(join(w.store, "rewritten"), "2.0.0"), w.link);
+
+        return ok("done");
+      },
+    };
+
+    expect(upgrade(undefined, deps)).toBe(0);
+    expect(commands(w.calls, "bun")[0]).toBe(`bun ${rewritten}/src/cli.ts mods ls`);
   });
 
   test("runs pnpm add when the target is installed but another copy sits beside it", () => {
@@ -331,8 +386,8 @@ describe("findInstalls", () => {
     symlinkSync(l.newRelease, l.isolated);
 
     expect(findInstalls(l.root)).toEqual([
-      { link: l.isolated, version: "1.10.0", target: l.newRelease },
-      { link: l.flat, version: "1.9.0", target: l.oldRelease },
+      { link: l.isolated, version: "1.10.0", realPath: l.newRelease },
+      { link: l.flat, version: "1.9.0", realPath: l.oldRelease },
     ]);
   });
 

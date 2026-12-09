@@ -120,7 +120,7 @@ function isolatedInstalls(globalRoot: string): string[] {
 export interface Install {
   link: string;
   version: string;
-  target: string;
+  realPath: string;
 }
 
 export function findInstalls(globalRoot: string): Install[] {
@@ -128,7 +128,7 @@ export function findInstalls(globalRoot: string): Install[] {
     .flatMap((link) => {
       const version = installedVersion(link);
 
-      return version === undefined ? [] : [{ link, version, target: realpathSync(link) }];
+      return version === undefined ? [] : [{ link, version, realPath: realpathSync(link) }];
     })
     .toSorted((a, b) => Bun.semver.order(b.version, a.version));
 }
@@ -223,7 +223,7 @@ export function upgrade(requested: string | undefined, deps: UpgradeDeps): numbe
 
   const installs = findInstalls(globalRoot);
   const atTarget = installs.filter((i) => i.version === target);
-  const isNew = (i: Install) => !previous.some((p) => p.link === i.link && p.target === i.target);
+  const isNew = (i: Install) => !previous.some((p) => p.link === i.link && p.realPath === i.realPath);
   const installed = atTarget.find(isNew) ?? atTarget[0];
 
   if (installed === undefined) {
@@ -233,10 +233,10 @@ export function upgrade(requested: string | undefined, deps: UpgradeDeps): numbe
   }
 
   installs
-    .filter((i) => i.link !== installed.link)
+    .filter((i) => i.realPath !== installed.realPath)
     .forEach((i) => deps.out(`warning: another ${PACKAGE_NAME}@${i.version} is installed at ${i.link}; using ${installed.link}`));
 
-  const pkg = installed.target;
+  const pkg = installed.realPath;
   repointPlugins(pkg, deps);
   clearShadowingMods(pkg, deps);
 
