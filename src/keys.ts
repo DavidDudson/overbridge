@@ -196,6 +196,7 @@ export const Keyset = {
   perfSessions: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   perfCommands: [A.Down, A.Up, A.Top, A.Bottom, A.Filter, A.View, A.Source, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   perfHooks: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
+  perfTimeouts: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   perfDenials: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   perfErrors: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   perfUsage: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],

@@ -113,7 +113,7 @@ describe("checkChanged", () => {
   const run = (results: Record<string, StepResult>, plan: Partial<Parameters<typeof checkChanged>[0]> = {}) => {
     const calls: string[][] = [];
     const logs: string[] = [];
-    const base = { repo: "app", base: "origin/main", targets: ["lint", "test"], nx: true, commands: {} };
+    const base = { repo: "app", base: "origin/main", targets: ["lint", "test"], nx: true, commands: {}, split: false };
 
     return {
       calls,

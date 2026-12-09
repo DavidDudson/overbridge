@@ -250,7 +250,7 @@ export const timeoutRefusal = (requestedSeconds: number | undefined, limitSecond
 
 /** Why a run was stopped at its time limit, and what the agent does next: the limit is fixed, so the work has to shrink. */
 export const timedOutMessage = (limitSeconds: number): string =>
-  `stopped after ${limitSeconds}s (timeout-seconds). This task is too big for one check: split it into smaller ones (one spec file, one project, or an affected-only mode such as \`--changed origin/<base>\`) and run each as its own check. Don't rerun it unchanged`;
+  `stopped after ${limitSeconds}s (the time limit; exit 124, NOT a pass and NOT a failure of the code: nothing was verified). This task is too big for one check: split it into smaller ones (one spec file, one project, or an affected-only mode such as \`--changed origin/<base>\`) and run each as its own check. Don't rerun it unchanged. If the command is necessary and slow, the user can give it a longer limit with a check-queue.timeout-rules entry (or heavy-timeout-seconds) in the root config.yml`;
 
 const isRunning = (t: Ticket) => t.runPid !== undefined;
 
@@ -455,10 +455,17 @@ export interface RecordOptions {
   nx?: NxCache;
   /** What held the run back while it queued. */
   waitsMs?: WaitsMs;
+  /** The time limit the run had, in seconds. */
+  limitSeconds?: number;
 }
 
-export function recordCheck(me: Ticket, startedMs: number, endedMs: number | undefined, exit: number, { store = historyStore(), nx, waitsMs = {} }: RecordOptions = {}) {
-  appendCheck(me, startedMs, endedMs, nx ? { exit, nx } : { exit }, store, waitsMs);
+export function recordCheck(me: Ticket, startedMs: number, endedMs: number | undefined, exit: number, { store = historyStore(), nx, waitsMs = {}, limitSeconds }: RecordOptions = {}) {
+  const end: Pick<CheckRecord, "exit" | "nx" | "limitS"> = { exit };
+
+  if (nx) end.nx = nx;
+
+  if (limitSeconds !== undefined) end.limitS = limitSeconds;
+  appendCheck(me, startedMs, endedMs, end, store, waitsMs);
 
   // a check that never ran, or that the queue stopped for its time limit or a CPU stall, says nothing about the code
   if (endedMs !== undefined && !NO_VERDICT.has(exit)) {
@@ -471,7 +478,7 @@ export function recordKilled(me: Ticket, startedMs: number, endedMs: number | un
   appendCheck(me, startedMs, endedMs, { exit, killed: true }, store, waitsMs);
 }
 
-function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined, end: Pick<CheckRecord, "exit" | "killed" | "nx">, store: HistoryStore, waitsMs: WaitsMs) {
+function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined, end: Pick<CheckRecord, "exit" | "killed" | "nx" | "limitS">, store: HistoryStore, waitsMs: WaitsMs) {
   try {
     const record: CheckRecord = {
       kind: "check",
@@ -871,7 +878,7 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
     }
 
     const endedMs = Date.now();
-    recordCheck(me, startedMs, endedMs, code, { nx: scan?.result(), waitsMs: held.waitsMs });
+    recordCheck(me, startedMs, endedMs, code, { nx: scan?.result(), waitsMs: held.waitsMs, limitSeconds: settings.timeoutSeconds });
 
     // a run that fails fast (a config error, a missing dependency) says nothing about how long a real run takes
     if (code === 0) {

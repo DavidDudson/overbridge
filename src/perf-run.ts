@@ -5,6 +5,7 @@ import { onResize } from "./frame-budget";
 import type { RepoSummary, Summary } from "./history";
 import type { DenialRow } from "./denial";
 import type { HookRow } from "./hook-stats";
+import { listTimeouts, renderTimeouts, TIMEOUT_COLUMNS, TIMEOUT_DEFAULT, TIMEOUT_PRESETS, type TimeoutRow, timeoutView } from "./perf-timeouts";
 import { HOOK_COLUMNS, HOOK_DEFAULT, HOOK_PRESETS, hookView, type HookView, listHooks, renderHooks } from "./perf-hooks";
 import type { ErrorRow } from "./engine-error-stats";
 import { markErrorsSeen } from "./error-hint";
@@ -195,6 +196,7 @@ export type PerfList =
   | { kind: "commands"; rows: readonly CommandRow[] }
   | { kind: "denials"; rows: readonly DenialRow[] }
   | { kind: "hooks"; rows: readonly HookRow[] }
+  | { kind: "timeouts"; rows: readonly TimeoutRow[] }
   | { kind: "errors"; rows: readonly ErrorRow[] }
   | { kind: "reviewers"; rows: readonly ReviewerMetrics[] }
   | { kind: "review runs"; rows: readonly WsReview[] }
@@ -219,7 +221,7 @@ const DASH_KEYS: ReadonlySet<Action> = new Set([Action.NextTable, Action.PrevTab
 /** The list views that have columns to sort by. */
 type Sortable = Exclude<PerfList["kind"], "dashboard" | "checks" | "machine">;
 
-const sortColumns = (kind: Sortable): readonly Column<never>[] => ({ usage: USAGE_COLUMNS, workspace: WORKSPACE_COLUMNS, repo: REPO_COLUMNS, commands: COMMAND_COLUMNS, denials: DENIAL_COLUMNS, errors: ERROR_COLUMNS, hooks: HOOK_COLUMNS, reviewers: REVIEWER_COLUMNS, "review runs": RUN_COLUMNS, procs: PROC_COLUMNS })[kind];
+const sortColumns = (kind: Sortable): readonly Column<never>[] => ({ usage: USAGE_COLUMNS, workspace: WORKSPACE_COLUMNS, repo: REPO_COLUMNS, commands: COMMAND_COLUMNS, denials: DENIAL_COLUMNS, errors: ERROR_COLUMNS, hooks: HOOK_COLUMNS, timeouts: TIMEOUT_COLUMNS, reviewers: REVIEWER_COLUMNS, "review runs": RUN_COLUMNS, procs: PROC_COLUMNS })[kind];
 
 /** The columns `s` steps through in a list view; none for a view that has no presets. */
 function sortPresets(kind: Sortable, mode: "reviewers" | "runs"): readonly string[] | undefined {
@@ -230,6 +232,8 @@ function sortPresets(kind: Sortable, mode: "reviewers" | "runs"): readonly strin
       return DENIAL_PRESETS;
     case "hooks":
       return HOOK_PRESETS;
+    case "timeouts":
+      return TIMEOUT_PRESETS;
     case "errors":
       return ERROR_PRESETS;
     case "procs":
@@ -257,6 +261,8 @@ function rowKeys(list: PerfList): string[] {
       return list.rows.map((r) => `${r.source}:${r.rule}`);
     case "hooks":
       return list.rows.map((r) => `${r.hook}:${r.event}`);
+    case "timeouts":
+      return list.rows.map((r) => `${r.repo}:${r.command}`);
     case "errors":
       return list.rows.map((r) => r.fp);
     case "reviewers":
@@ -297,6 +303,7 @@ export async function perfPane() {
     ["errors", ERROR_DEFAULT],
     ["usage", USAGE_DEFAULT],
     ["hooks", HOOK_DEFAULT],
+    ["timeouts", TIMEOUT_DEFAULT],
     ["procs", PROC_DEFAULT],
     ["mob:reviewers", REVIEW_DEFAULTS.reviewers],
     ["mob:runs", REVIEW_DEFAULTS.runs],
@@ -327,6 +334,16 @@ export async function perfPane() {
     return hookCache.view;
   };
 
+  let timeoutCache: { label: string; at: number; rows: TimeoutRow[] } | undefined;
+
+  const timeouts = (): TimeoutRow[] => {
+    const w = WINDOWS[windowAt]!;
+
+    if (!timeoutCache || timeoutCache.label !== w.label || Date.now() - timeoutCache.at > HOOKS_MAX_AGE_MS) timeoutCache = { label: w.label, at: Date.now(), rows: timeoutView(w.ms === undefined ? 0 : Date.now() - w.ms) };
+
+    return timeoutCache.rows;
+  };
+
   const reviewFilter = () => filterOf(reviewRepo, reviewWs);
 
   const rows = (): PerfList => {
@@ -343,6 +360,8 @@ export async function perfPane() {
     if (view === "denials") return { kind: "denials", rows: listDenials(window().denials, sorts.get("denials")) };
 
     if (view === "hooks") return { kind: "hooks", rows: listHooks(hooks().rows, sorts.get("hooks")) };
+
+    if (view === "timeouts") return { kind: "timeouts", rows: listTimeouts(timeouts(), sorts.get("timeouts")) };
 
     if (view === "errors") return { kind: "errors", rows: listErrors(window().errors, sorts.get("errors")) };
 
@@ -491,6 +510,12 @@ export async function perfPane() {
       return;
     }
 
+    if (list.kind === "timeouts") {
+      painter.paint(frame(renderTimeouts(list.rows, selected, offset, height, width, label, sorts.get("timeouts"), VIEW_CHROME, notice), height, width));
+
+      return;
+    }
+
     if (list.kind === "errors") {
       // once per row set, not per paint: a redraw would rewrite the seen file and wake every sidebar
       if (seenFor !== list) {
@@ -559,7 +584,7 @@ export async function perfPane() {
     for (const input of decodeInput(data)) {
       if (input.kind !== "key") continue;
 
-      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "denials" ? Keyset.perfDenials : view === "errors" ? Keyset.perfErrors : view === "hooks" ? Keyset.perfHooks : view === "usage" ? Keyset.perfUsage : view === "machine" ? Keyset.perfMachine : view === "mob review" ? Keyset.perfReviews : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
+      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "denials" ? Keyset.perfDenials : view === "errors" ? Keyset.perfErrors : view === "hooks" ? Keyset.perfHooks : view === "timeouts" ? Keyset.perfTimeouts : view === "usage" ? Keyset.perfUsage : view === "machine" ? Keyset.perfMachine : view === "mob review" ? Keyset.perfReviews : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
       const action = resolve(keyset, input.key);
 
       if (action === Action.Quit) quit();

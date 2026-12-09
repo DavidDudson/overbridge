@@ -309,6 +309,8 @@ export interface CheckRecord {
   exit: number;
   /** Someone stopped the run (the @perf check queue view, Ctrl-C): not a failure of the command. */
   killed?: true;
+  /** The time limit the run had, in seconds (`check-queue` limits). Absent on older records and runs that never started. */
+  limitS?: number;
   /** Nx task cache results of the run, read from its output as it streamed (`nx-output.ts`). Only on an Nx task run whose output was not a terminal. */
   nx?: {
     /** Tasks restored from the cache. */
