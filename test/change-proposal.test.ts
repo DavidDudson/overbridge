@@ -96,3 +96,14 @@ describe("resultOf", () => {
     expect(r.pending).toEqual([1, 3]);
   });
 });
+
+describe("add to a decided batch", () => {
+  test("keeps the open review pane and the waiting call", () => {
+    const item = { dir: "/r", file: "a.md", kind: Kind.Rules, why: "w", diff: "d", applied: false };
+    const decided = decide({ ...add(emptyBatch(), [item]).batch, ui: 11, waiter: 12 }, 1, { status: Status.Denied });
+    const next = add(decided, [item]);
+
+    expect(next.ids).toEqual([1]);
+    expect(next.batch).toMatchObject({ ui: 11, waiter: 12 });
+  });
+});

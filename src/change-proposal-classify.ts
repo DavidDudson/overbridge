@@ -11,6 +11,9 @@ export type Kind = (typeof Kind)[keyof typeof Kind];
 /** Agent instructions: CLAUDE.md and its kin, the agent folders, skills, and the other tools' rule files. */
 const RULES = /(^|\/)(CLAUDE|AGENTS|GEMINI)\.md$|(^|\/)\.(claude|agents|cursor|windsurf)\/|(^|\/)\.cursorrules$|(^|\/)\.github\/(copilot-instructions\.md|instructions\/)|(^|\/)skills\/[^/]+\/.+\.md$/i;
 
+/** The header lines before the first hunk that a proposal may carry: a rename, a symlink or a mode change is not a text edit. */
+const PLAIN_HEADER = /^(index |(new|deleted) file mode 100644$)/;
+
 const PROSE = /\.(rst|adoc)$/i;
 
 const MARKDOWN = /\.(md|mdx|markdown)$/i;
@@ -72,6 +75,7 @@ export function parsePatch(diff: string): Fallible<ParsedPatch> {
       if (raw.startsWith("diff --git ")) files++;
       else if (raw.startsWith("--- ")) from = strip(raw.slice(4));
       else if (raw.startsWith("+++ ")) to = strip(raw.slice(4));
+      else if (raw !== "" && !PLAIN_HEADER.test(raw)) return bad(`unsupported line before the first hunk: ${raw.slice(0, 40)}`);
 
       continue;
     }
@@ -102,10 +106,10 @@ export function parsePatch(diff: string): Fallible<ParsedPatch> {
 
   if (!changed.length) return bad("the diff changes nothing");
 
-  const firstChange = lines.find((l) => l.sign !== " ");
-  const newSide = lines.find((l) => l.sign === "+") ?? lines.find((l) => l.sign === " ");
+  const firstChanged = lines.find((l) => l.sign !== " ");
+  const firstNewSide = lines.find((l) => l.sign === "+") ?? lines.find((l) => l.sign === " ");
 
-  return { ok: true, value: { file, created, lines, firstChange: Math.max(1, firstChange?.sign === "+" ? firstChange.line : newSide?.line ?? 1) } };
+  return { ok: true, value: { file, created, lines, firstChange: Math.max(1, firstChanged?.sign === "+" ? firstChanged.line : firstNewSide?.line ?? 1) } };
 }
 
 /** The diff with each change undone: + and - swapped and the hunk headers' sides swapped. Only the body matters to `addedComments`. */

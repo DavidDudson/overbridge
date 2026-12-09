@@ -58,14 +58,26 @@ export const isOpen = (p: ChangeProposal): boolean => p.status === Status.Pendin
 /** Whether nothing is left for the user or the agent to do. */
 export const isDone = (b: Batch): boolean => !b.proposals.some(isOpen);
 
-/** A batch whose proposals are all decided starts over when the next one is added, so the numbers restart and an old result never mixes in. */
+/** An empty batch that still knows the open review pane and the waiting call. */
+function restarted(batch: Batch): Batch {
+  const fresh = emptyBatch();
+
+  if (batch.ui !== undefined) fresh.ui = batch.ui;
+
+  if (batch.waiter !== undefined) fresh.waiter = batch.waiter;
+
+  return fresh;
+}
+
+/** The new batch and the ids given to the proposals just added. */
 export interface Added {
   batch: Batch;
   ids: number[];
 }
 
+/** A batch whose proposals are all decided starts over when the next one is added, so the numbers restart and an old result never mixes in. The open review pane and waiting call stay known. */
 export function add(batch: Batch, items: readonly NewProposal[]): Added {
-  const base = batch.proposals.length && isDone(batch) ? emptyBatch() : batch;
+  const base = batch.proposals.length && isDone(batch) ? restarted(batch) : batch;
   let next = base.nextId;
   const added = items.map((i): ChangeProposal => ({ ...i, id: next++, status: Status.Pending, rev: 0 }));
 

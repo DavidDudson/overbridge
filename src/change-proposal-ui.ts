@@ -100,11 +100,15 @@ export function stepUi(state: UiState, input: ViewerInput, ctx: { body: number; 
   }
 }
 
+/** `text` with every control character but tab shown as a dot: text from the agent must not move the cursor, hide itself or recolour the screen. */
+export const safe = (text: string): string => [...text].map((c) => ((c.charCodeAt(0) < 32 && c !== "\t") || (c.charCodeAt(0) >= 127 && c.charCodeAt(0) < 160) ? "·" : c)).join("");
+
 /** The diff as the pane draws it: headers dim, hunk heads cyan, additions green, removals red. */
 export function diffLines(p: ChangeProposal): string[] {
   return p.diff
     .replace(/\r?\n$/, "")
     .split("\n")
+    .map(safe)
     .map((l) => {
       if (l.startsWith("@@")) return colorize(l, "cyan");
 
@@ -118,9 +122,9 @@ export function diffLines(p: ChangeProposal): string[] {
 export function headerRows(batch: Batch, p: ChangeProposal): string[] {
   const { n, m } = progressOf(batch, p);
   const done = batch.proposals.filter((q) => q.status !== Status.Pending && q.status !== Status.Changed).length;
-  const rows = [`${bold(`propose ${n} of ${m}`)}${dim(` · ${done} decided · ${p.kind} · ${p.file}${p.rev ? ` · revision ${p.rev}` : ""}${p.applied ? " · already in the tree" : ""}`)}`, dim(`why: ${p.why}`)];
+  const rows = [`${bold(`propose ${n} of ${m}`)}${dim(` · ${done} decided · ${p.kind} · ${safe(p.file)}${p.rev ? ` · revision ${p.rev}` : ""}${p.applied ? " · already in the tree" : ""}`)}`, dim(`why: ${safe(p.why)}`)];
 
-  if (p.error) rows.push(colorize(`could not apply: ${p.error}`, "red"));
+  if (p.error) rows.push(colorize(`could not apply: ${safe(p.error)}`, "red"));
 
   return rows;
 }
@@ -132,14 +136,14 @@ export function restLines(batch: Batch): string[] {
   if (isDone(batch)) {
     const rows = [bold("all proposals decided"), "", r.summary, ""];
 
-    for (const p of batch.proposals) rows.push(`  ${p.id}. ${p.status.padEnd(8)} ${p.kind.padEnd(8)} ${p.file}${p.note ? ` — ${p.note}` : ""}`);
+    for (const p of batch.proposals) rows.push(`  ${p.id}. ${p.status.padEnd(8)} ${p.kind.padEnd(8)} ${safe(p.file)}${p.note ? ` — ${safe(p.note)}` : ""}`);
 
     return [...rows, "", dim("the agent has the result; press any key to close")];
   }
 
   const waiting = batch.proposals.filter((p) => p.status === Status.Changed);
 
-  return [bold("waiting for the agent to revise"), "", ...waiting.map((p) => `  ${p.id}. ${p.file} — ${p.note ?? ""}${unreported(batch).includes(p) ? "" : dim("  (sent)")}`), "", dim("the revised proposal appears here when the agent submits it")];
+  return [bold("waiting for the agent to revise"), "", ...waiting.map((p) => `  ${p.id}. ${safe(p.file)} — ${safe(p.note ?? "")}${unreported(batch).includes(p) ? "" : dim("  (sent)")}`), "", dim("the revised proposal appears here when the agent submits it")];
 }
 
 /** The body: the diff of the current proposal, or the resting screen. */

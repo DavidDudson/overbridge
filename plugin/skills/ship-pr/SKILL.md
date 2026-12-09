@@ -79,6 +79,7 @@ Rules, docs, markdown and comment changes reach the branch only through the user
 - When `zeroComments` is `true` (step 1's `overbridge ship prepare`), run the `comment-recommend` skill first: it submits the comments worth keeping with `propose_add_comments`.
 - Submit with `propose_add` any other rules, docs, markdown or comment change this PR still needs (a README line, a `CLAUDE.md` rule, a skill edit). Code is not proposed.
 - With open proposals (`propose_status`), call `propose_review` and carry on as `propose-changes` says until `done`. With none, skip the step with no change.
+- When `propose_review` comes back `closed` or `timedOut` (no one at the pane: a watch-started or unattended run), do not wait again and do not apply the changes: leave them proposed, push the rest, and say in the summary which proposals are still open.
 
 Approved changes are an uncommitted edit, so the panel (which reviews committed work) sees the diff without them. Commit the files `propose_review` listed in `commit` as their own commit once the panel is done, and before the push (step 6), then `propose_clear`. When every proposal was denied there is nothing to commit.
 

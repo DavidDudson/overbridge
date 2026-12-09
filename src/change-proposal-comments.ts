@@ -29,5 +29,5 @@ export function commentPatch(source: string, file: string, row: Row): string {
 
   if (lastIncluded) body.push("\\ No newline at end of file");
 
-  return [`--- a/${file}`, `+++ b/${file}`, `@@ -${start},${count} +${start},${count + 1} @@`, ...body, ""].join("\n");
+  return [`--- a/${file}`, `+++ b/${file}`, `@@ -${count === 0 ? 0 : start},${count} +${start},${count + 1} @@`, ...body, ""].join("\n");
 }

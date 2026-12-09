@@ -72,3 +72,18 @@ describe("parsePatch", () => {
 test("reversed swaps the sides of every change", () => {
   expect(reversed("@@ -1,2 +3,4 @@ f\n-a\n+b\n c")).toBe("@@ -3,4 +1,2 @@ f\n+a\n-b\n c");
 });
+
+describe("extended headers", () => {
+  const withHeader = (header: string) => `diff --git a/src/x.ts b/CLAUDE.md\n${header}\n${patch("CLAUDE.md", "@@ -1 +1 @@", "-a", "+b")}`;
+
+  test("a rename, a symlink or a mode change is refused", () => {
+    expect(parsePatch(withHeader("rename from src/x.ts\nrename to CLAUDE.md")).ok).toBe(false);
+    expect(parsePatch(withHeader("new file mode 120000")).ok).toBe(false);
+    expect(parsePatch(withHeader("old mode 100644\nnew mode 100755")).ok).toBe(false);
+  });
+
+  test("a plain index line and a regular new file are kept", () => {
+    expect(parsePatch(withHeader("index 1111111..2222222 100644")).ok).toBe(true);
+    expect(parsePatch(withHeader("new file mode 100644")).ok).toBe(true);
+  });
+});

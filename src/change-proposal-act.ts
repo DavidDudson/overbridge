@@ -3,7 +3,7 @@
  * run it with a fake git, editor and agent pane.
  */
 import { join } from "node:path";
-import { type Batch, decide, Status } from "./change-proposal";
+import { type Batch, decide, type Decision, Status } from "./change-proposal";
 import { ApplyMode } from "./change-proposal-apply";
 import { parsePatch } from "./change-proposal-classify";
 import { readBatch, updateBatch } from "./change-proposal-store";
@@ -34,19 +34,32 @@ export function act(deps: ActDeps, id: number, rev: number, action: UiAction): B
 
   if (!p) return undefined;
 
-  const set = (d: Parameters<typeof decide>[2]) => updateBatch(meta, ws, (b) => (current(b) ? decide(b, id, d) : b));
+  const set = (d: Decision, undo?: ApplyMode) => {
+    let stale = false;
+
+    const next = updateBatch(meta, ws, (b) => {
+      stale = !current(b);
+
+      return stale ? b : decide(b, id, d);
+    });
+
+    // the agent revised the proposal while its diff was being applied: take that diff back out so the tree matches the batch
+    if (stale && undo !== undefined) deps.apply(p.dir, p.diff, undo);
+
+    return next;
+  };
 
   switch (action.kind) {
     case "approve": {
       const error = p.applied ? undefined : deps.apply(p.dir, p.diff, ApplyMode.Apply);
 
-      return set(error ? { status: Status.Pending, error } : { status: Status.Approved, applied: true });
+      return set(error ? { status: Status.Pending, error } : { status: Status.Approved, applied: true }, p.applied || error ? undefined : ApplyMode.Revert);
     }
 
     case "deny": {
       const error = p.applied ? deps.apply(p.dir, p.diff, ApplyMode.Revert) : undefined;
 
-      return set(error ? { status: Status.Pending, error } : { status: Status.Denied, applied: false });
+      return set(error ? { status: Status.Pending, error } : { status: Status.Denied, applied: false }, p.applied && !error ? ApplyMode.Apply : undefined);
     }
 
     case "edit": {
@@ -60,7 +73,7 @@ export function act(deps: ActDeps, id: number, rev: number, action: UiAction): B
 
       const error = deps.edit(join(p.dir, p.file), parsed.value.firstChange);
 
-      return set(error ? { status: Status.Pending, error, applied: true } : { status: Status.Edited, applied: true });
+      return set(error ? { status: Status.Pending, error, applied: true } : { status: Status.Edited, applied: true }, p.applied ? undefined : ApplyMode.Revert);
     }
 
     case "change": {

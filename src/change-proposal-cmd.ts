@@ -5,7 +5,7 @@
  */
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { add, isDone, markReported, readyToReturn, resultOf, revise, type Result } from "./change-proposal";
+import { add, isDone, markReported, readyToReturn, resultOf, revise, type Result, Status } from "./change-proposal";
 import { ApplyMode } from "./change-proposal-apply";
 import { classify, CODE_REFUSAL, type Fallible, Kind, parsePatch } from "./change-proposal-classify";
 import { commentPatch } from "./change-proposal-comments";
@@ -23,15 +23,13 @@ const USAGE = [
 ].join("\n");
 
 /** The flags whose value may start with dashes: a unified diff begins `---`. */
-const VALUE_FLAGS = new Set(["--why", "--diff", "--patch"]);
-
-const parse = <T extends Record<string, { type: "string" | "boolean" }>>(args: string[], options: T, allowPositionals = false) => parseArgs({ args: inlineFlagValues(args, VALUE_FLAGS), options, allowPositionals, strict: true });
+const parse = <T extends Record<string, { type: "string" | "boolean" }>>(args: string[], options: T, allowPositionals = false) => parseArgs({ args: inlineFlagValues(args), options, allowPositionals, strict: true });
 
 /** How long a `review` call waits for the user before it returns `timedOut`; it can simply be called again. */
 export const DEFAULT_TIMEOUT_SECONDS = 1800;
 
 /** How often `review` looks at the batch. */
-export const POLL_MS = 500;
+export const REVIEW_POLL_MS = 500;
 
 /** How long a freshly opened pane has to register itself before `review` calls it closed. */
 export const UI_GRACE_MS = 15_000;
@@ -127,7 +125,7 @@ function addOne(deps: ProposeDeps, args: string[]): number {
 
   const next = updateBatch(deps.meta, deps.ws, (b) => add(b, [{ ...checked.value, why: values.why!.trim(), diff, applied: values.applied === true }]).batch);
 
-  console.log(JSON.stringify({ ok: true, id: next.nextId - 1, kind: checked.value.kind, pending: next.proposals.filter((p) => p.status === "pending").length }));
+  console.log(JSON.stringify({ ok: true, id: next.nextId - 1, kind: checked.value.kind, pending: next.proposals.filter((p) => p.status === Status.Pending).length }));
 
   return 0;
 }
@@ -159,9 +157,23 @@ function addComments(deps: ProposeDeps, args: string[]): number {
     return { ...checked.value, why: r.why, diff, applied: false };
   });
 
-  const next = updateBatch(deps.meta, deps.ws, (b) => add(b, items).batch);
+  if (!items.length) {
+    console.log(JSON.stringify({ ok: true, ids: [], dropped }));
 
-  console.log(JSON.stringify({ ok: true, ids: next.proposals.slice(-items.length).map((p) => p.id), dropped }));
+    return 0;
+  }
+
+  let ids: number[] = [];
+
+  updateBatch(deps.meta, deps.ws, (b) => {
+    const added = add(b, items);
+
+    ids = added.ids;
+
+    return added.batch;
+  });
+
+  console.log(JSON.stringify({ ok: true, ids, dropped }));
 
   return 0;
 }
@@ -230,7 +242,7 @@ export async function review(deps: ProposeDeps, timeoutSeconds: number): Promise
 
       if (deps.now() >= deadline) return { ok: true, value: finish(deps, { closed: false, timedOut: true }) };
 
-      await deps.sleep(POLL_MS);
+      await deps.sleep(REVIEW_POLL_MS);
     }
   } finally {
     updateBatch(deps.meta, deps.ws, (b) => {

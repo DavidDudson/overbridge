@@ -1,6 +1,6 @@
 ---
 name: comment-recommend
-description: Zero-comments mode's last step before shipping. List the few comments that would earn their place in this branch's diff as a capped table, and send them through the propose-changes review, where the user approves, denies, changes or edits each one. Runs only while the workspace is in zero-comments mode. Use when ship-pr, loop-item, update-library, resolve-feedback or merge-main calls it, or when the user says "recommend comments", "which comments are worth adding" or "comment-recommend".
+description: Zero-comments mode's last step before shipping. List the few comments that would earn their place in this branch's diff as a capped list, and send them through the propose-changes review, where the user approves, denies, changes or edits each one. Runs only while the workspace is in zero-comments mode. Use when ship-pr, loop-item, update-library, resolve-feedback or merge-main calls it, or when the user says "recommend comments", "which comments are worth adding" or "comment-recommend".
 ---
 
 # Recommend comments
@@ -30,7 +30,7 @@ Write the proposals as a JSON file in your scratch folder (`$TMPDIR`), an array 
 ```
 
 The proposals file path is relative to the repo directory or absolute. In it, `file` is relative to the repo directory and `line` is the 1-based line of the code the comment goes above. The text has no comment marker.
-Put the most useful proposals first: the table keeps three per file and drops the rest.
+Put the most useful proposals first: `propose_add_comments` keeps three per file and drops the rest.
 
 ## 3. Submit them for review
 

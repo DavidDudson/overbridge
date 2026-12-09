@@ -22,7 +22,7 @@ import { ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
 import { run } from "./util";
 
 /** How often the pane looks at the batch for a revision the agent sent. */
-export const POLL_MS = 400;
+export const PANE_POLL_MS = 400;
 
 export const reviewTitle = (ws: string): string => `${paneTitle(ws, "diff")} (propose)`;
 
@@ -185,7 +185,7 @@ export async function reviewPane(ws: string, pane: boolean): Promise<void> {
   const timer = setInterval(() => {
     state = settle(state, readBatch(meta, ws));
     draw();
-  }, POLL_MS);
+  }, PANE_POLL_MS);
 
   draw();
   await closed;

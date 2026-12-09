@@ -125,3 +125,15 @@ describe("screen", () => {
     expect(plain(screen(settle({ ...initialUi(), cur: 3 }, b), b, size))).toContain("waiting for the agent to revise");
   });
 });
+
+describe("terminal control text", () => {
+  test("control characters from the agent are shown as dots, never drawn", () => {
+    const b = add(emptyBatch(), [{ dir: "/r", file: "f\x1b[2J.md", kind: Kind.Rules, why: "why\rspoof", diff: "--- a/f.md\n+++ b/f.md\n@@ -1 +1 @@\n-a\n+harmless\r+evil\x1b[8m\n", applied: false }]).batch;
+    const text = screen(settle(initialUi(), b), b, { rows: 12, cols: 80 }).join("\n");
+
+    expect(text).not.toContain("\r");
+    expect(text).not.toContain("\x1b[2J");
+    expect(text).not.toContain("\x1b[8m");
+    expect(text).toContain("harmless·+evil");
+  });
+});
