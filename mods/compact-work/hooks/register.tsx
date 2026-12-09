@@ -73,6 +73,7 @@ const MAX_TURNS = 200
 const tracker = createTurnTracker()
 
 type State$ = Parameters<typeof read>[0]
+type Render$ = State$ & { ui: { resolve(e: unknown): any }; session: { cwd(): Promise<string> } }
 
 /** True when the row or call `id` belongs to a past turn. Reads `current`, so the row redraws as the turn moves on. */
 const isPastRow = async ($: State$, id: string | undefined): Promise<boolean> => {
@@ -320,6 +321,76 @@ const rowView = ($: any, e: any, row: Row, state: Outcome, key: string, callId: 
   )
 }
 
+// A folded run of reads and searches names what it touched, not only how many. Any other run (shell
+// commands, REPL scripts, edits) lists each call as a row, so each is explained. Quiet calls such as Poll are left out.
+// claude plugin validate accepts a hook passed by name only when it is declared at module scope
+const drawGroup = async ($: Render$, e: any, next: (e: any) => Promise<any>): Promise<any> => {
+  if (e.props.isExpanded || e.props.calls.length === 0) return next(e)
+  const { Box, Text } = $.ui.resolve(e)
+  const calls: readonly Call[] = e.props.calls
+
+  // A question is drawn by the engine in full; the rest of its group keeps its rows.
+  const exposed = calls.filter(c => isExposedTool(c.tool))
+  if (exposed.length === calls.length) return next(e)
+  if (exposed.length > 0) {
+    const rest = calls.filter(c => !isExposedTool(c.tool))
+    return (
+      <Box flexDirection="column">
+        {await next({ ...e, props: { ...e.props, calls: exposed } })}
+        {await drawGroup($, { ...e, props: { ...e.props, calls: rest } }, next)}
+      </Box>
+    )
+  }
+
+  // Past-turn rows go one by one: a group can run on past a turn boundary (a Poll that started a new turn), and the calls after it still draw.
+  const past = await Promise.all(calls.map(c => isPastRow($, idOf(c))))
+  const visible = visibleCalls(calls, past, isQuiet)
+  if (visible.length === 0) return <Box />
+  const times = await Promise.all(visible.map(c => timeOf($, idOf(c))))
+
+  if (e.props.isCallsOnly !== true || !visible.every(c => toneOf(c.tool) === Tone.Look)) {
+    const cwd = await cwdOf($)
+    const startedAt = (await read($, turn)).startedAt
+    return (
+      <Box flexDirection="column">
+        {visible.map((c, i) => {
+          const id = String((c as Input).tool_use_id ?? i)
+          const row = rowOf(c, cwd)
+          const isUpdate = isEditTool(c.tool) && row.verb === 'Update' && outcomeOf(c) === Outcome.Ok && row.focus !== undefined
+          if (isUpdate && isRepeatUpdate((c as Input).tool_use_id, row.focus!)) return null
+          const shown = foldReadRow(readFold, (c as Input).tool_use_id as string | undefined, c, row)
+          if (!shown) {
+            return null
+          }
+          return rowView($, e, shown, outcomeOf(c), `group:${id}`, id, startedAt, times[i])
+        })}
+      </Box>
+    )
+  }
+
+  readFold.breakRun()
+  const state = groupOutcome(visible)
+  const groupMs = times.reduce<number>((n, ms) => n + (ms ?? 0), 0)
+  const groupClock = state === Outcome.Running ? '' : shownClock(groupMs)
+
+  return (
+    <Box>
+      <Text>
+        <Text>{INDENT}</Text>
+        <Text color={GLYPH_COLOR[state]}>{GLYPH[state]}</Text>
+        {groupParts(visible).map((p, i) => (
+          <Text key={String(i)}>
+            {i > 0 ? <Text dimColor> ·</Text> : null}
+            <Text color={TONE_COLOR[p.tone]} bold> {p.verb}</Text>
+            {p.targets ? <Text> {p.targets}</Text> : null}
+          </Text>
+        ))}
+        {groupClock ? <Text color={GREY}> - {groupClock}</Text> : null}
+      </Text>
+    </Box>
+  )
+}
+
 export const register: Register = (on, options) => {
   on('prompt.compose', async ($, e, next) => {
     const out = await next(e)
@@ -524,74 +595,6 @@ export const register: Register = (on, options) => {
     return next({ ...e, props: { ...e.props, text: describeTurn(e.props.text) } })
   })
 
-  // A folded run of reads and searches names what it touched, not only how many. Any other run (shell
-  // commands, REPL scripts, edits) lists each call as a row, so each is explained. Quiet calls such as Poll are left out.
-  const drawGroup = async ($: State$, e: any, next: (e: any) => Promise<any>): Promise<any> => {
-    if (e.props.isExpanded || e.props.calls.length === 0) return next(e)
-    const { Box, Text } = $.ui.resolve(e)
-    const calls: readonly Call[] = e.props.calls
-
-    // A question is drawn by the engine in full; the rest of its group keeps its rows.
-    const exposed = calls.filter(c => isExposedTool(c.tool))
-    if (exposed.length === calls.length) return next(e)
-    if (exposed.length > 0) {
-      const rest = calls.filter(c => !isExposedTool(c.tool))
-      return (
-        <Box flexDirection="column">
-          {await next({ ...e, props: { ...e.props, calls: exposed } })}
-          {await drawGroup($, { ...e, props: { ...e.props, calls: rest } }, next)}
-        </Box>
-      )
-    }
-
-    // Past-turn rows go one by one: a group can run on past a turn boundary (a Poll that started a new turn), and the calls after it still draw.
-    const past = await Promise.all(calls.map(c => isPastRow($, idOf(c))))
-    const visible = visibleCalls(calls, past, isQuiet)
-    if (visible.length === 0) return <Box />
-    const times = await Promise.all(visible.map(c => timeOf($, idOf(c))))
-
-    if (e.props.isCallsOnly !== true || !visible.every(c => toneOf(c.tool) === Tone.Look)) {
-      const cwd = await cwdOf($)
-      const startedAt = (await read($, turn)).startedAt
-      return (
-        <Box flexDirection="column">
-          {visible.map((c, i) => {
-            const id = String((c as Input).tool_use_id ?? i)
-            const row = rowOf(c, cwd)
-            const isUpdate = isEditTool(c.tool) && row.verb === 'Update' && outcomeOf(c) === Outcome.Ok && row.focus !== undefined
-            if (isUpdate && isRepeatUpdate((c as Input).tool_use_id, row.focus!)) return null
-            const shown = foldReadRow(readFold, (c as Input).tool_use_id as string | undefined, c, row)
-            if (!shown) {
-              return null
-            }
-            return rowView($, e, shown, outcomeOf(c), `group:${id}`, id, startedAt, times[i])
-          })}
-        </Box>
-      )
-    }
-
-    readFold.breakRun()
-    const state = groupOutcome(visible)
-    const groupMs = times.reduce<number>((n, ms) => n + (ms ?? 0), 0)
-    const groupClock = state === Outcome.Running ? '' : shownClock(groupMs)
-
-    return (
-      <Box>
-        <Text>
-          <Text>{INDENT}</Text>
-          <Text color={GLYPH_COLOR[state]}>{GLYPH[state]}</Text>
-          {groupParts(visible).map((p, i) => (
-            <Text key={String(i)}>
-              {i > 0 ? <Text dimColor> ·</Text> : null}
-              <Text color={TONE_COLOR[p.tone]} bold> {p.verb}</Text>
-              {p.targets ? <Text> {p.targets}</Text> : null}
-            </Text>
-          ))}
-          {groupClock ? <Text color={GREY}> - {groupClock}</Text> : null}
-        </Text>
-      </Box>
-    )
-  }
   on('ui.render', { component: 'ToolGroup' }, drawGroup)
 
   // The closing line says what the turn did, not only how long it took.
