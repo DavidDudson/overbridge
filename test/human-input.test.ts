@@ -140,6 +140,21 @@ describe("text store", () => {
     }
   });
 
+  test("secrets are blanked before the text is stored; the length stays the real one", () => {
+    const token = "ghp_" + "a".repeat(30);
+    const prompt = `use ${token} and API_KEY=hunter2xyz and postgres://bob:pw123@db/x\nsecond line`;
+
+    recordHumanInput(meta, "ws", prompt);
+    const [row] = readHumanInputs(meta);
+
+    expect(row?.text).not.toContain("ghp_");
+    expect(row?.text).not.toContain("hunter2xyz");
+    expect(row?.text).not.toContain("pw123");
+    expect(row?.text).toContain("second line");
+    expect(row?.chars).toBe(prompt.length);
+    expect(readFileSync(humanInputFile(meta, "ws"), "utf8")).not.toContain("hunter2xyz");
+  });
+
   test("a long prompt is cut but keeps its real length", () => {
     recordHumanInput(meta, "ws", "x".repeat(MAX_TEXT_CHARS + 50));
     const [row] = readHumanInputs(meta);

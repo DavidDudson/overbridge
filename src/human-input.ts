@@ -1,12 +1,13 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, isJsonString, numberField, parseJson } from "./json";
+import { redactOutput } from "./request-redact";
 import { isWatchPrompt } from "./watch-turn";
 
 /**
  * The wording of every message a person sent an agent, kept locally for the Stats tab's human view. One JSON line per
  * prompt in `<meta>/human-input/<ws>.jsonl` (0600). The agent hook writes it on `UserPromptSubmit`, so this imports node
- * builtins, `json.ts` and `watch-turn.ts` only. Text never leaves the machine: it is not in history, `perf.json` or the stats export.
+ * builtins, `json.ts`, `request-redact.ts` (no imports) and `watch-turn.ts` only. Secrets are blanked before storing (`redactOutput`: private keys, known token shapes, URL credentials, bearer values, `*_TOKEN=...`). Text never leaves the machine: it is not in history, `perf.json` or the stats export.
  * Retention: each text is cut to `MAX_TEXT_CHARS`, and a workspace's file keeps its newest `KEEP_BYTES` once it passes `MAX_BYTES`.
  * `OVERBRIDGE_NO_HUMAN_TEXT` stores nothing.
  */
@@ -63,7 +64,7 @@ export function trimHumanInput(path: string, max = MAX_BYTES, keep = KEEP_BYTES)
 export function recordHumanInput(meta: string, ws: string, prompt: string | undefined, sessionId?: string, at = Date.now()): boolean {
   if (!prompt || process.env.OVERBRIDGE_NO_HUMAN_TEXT || isWatchPrompt(prompt)) return false;
   const path = humanInputFile(meta, ws);
-  const row: HumanInput = { at, ws, chars: prompt.length, text: prompt.slice(0, MAX_TEXT_CHARS) };
+  const row: HumanInput = { at, ws, chars: prompt.length, text: redactOutput(prompt).slice(0, MAX_TEXT_CHARS) };
 
   if (sessionId) row.session = sessionId.slice(0, 80);
   mkdirSync(humanInputDir(meta), { recursive: true, mode: 0o700 });
