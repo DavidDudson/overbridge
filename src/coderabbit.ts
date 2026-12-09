@@ -29,11 +29,11 @@ export interface CodeRabbitConfig {
 }
 
 /** A review takes 7 to 30+ minutes by the CLI's own docs. */
-export const DEFAULT_TIMEOUT_SECONDS = 1200;
+export const DEFAULT_CODERABBIT_TIMEOUT_SECONDS = 1200;
 
-export const MAX_TIMEOUT_SECONDS = 7200;
+export const MAX_CODERABBIT_TIMEOUT_SECONDS = 7200;
 
-export const DEFAULT_CODERABBIT: CodeRabbitConfig = { enabled: "auto", flags: [], timeoutSeconds: DEFAULT_TIMEOUT_SECONDS };
+export const DEFAULT_CODERABBIT: CodeRabbitConfig = { enabled: "auto", flags: [], timeoutSeconds: DEFAULT_CODERABBIT_TIMEOUT_SECONDS };
 
 /** Flags the config may not set: overbridge sets the scope and the output mode, and a key never belongs in a repo file. */
 const OWNED_FLAGS = ["--agent", "--api-key", "--remote", "--source-branch", "--show-prompts", "--usage", "--committed", "--uncommitted", "--include-untracked", "--base", "--base-commit", "--dir"];
@@ -87,11 +87,11 @@ export interface Stream {
 }
 
 /** The events in `text`, one JSON object per line. */
-export function parseStream(text: string): Stream {
+export function parseStream(output: string): Stream {
   const events: StreamEvent[] = [];
   let stray = 0;
 
-  for (const line of text.split("\n")) {
+  for (const line of output.split("\n")) {
     if (line.trim() === "") continue;
 
     try {
@@ -199,7 +199,7 @@ export function outcomeOf(o: Outcome): CodeRabbitResult {
 
   const message = text(error?.raw.message) || text(error?.raw.error) || text(complete?.raw.message) || snippet(o.stderr);
 
-  if (error?.raw.phase === "auth" || /not (logged in|authenticated)|unauthori[sz]ed|auth login/i.test(message)) {
+  if (error?.raw.phase === "auth" || (!complete && /not (logged in|authenticated)|unauthori[sz]ed|auth login/i.test(message))) {
     return { ...base, inScope: false, status: "skipped", reason: `not authenticated: ${message || "run `coderabbit auth login`"}`, findings: [] };
   }
 

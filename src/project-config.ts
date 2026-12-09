@@ -6,7 +6,7 @@ import type { TimeoutRule } from "./check-timeout";
 import { DEFAULT_TIMEOUT_SECONDS, type TimeoutKind, type TimeoutSeconds } from "./bounded";
 import { GateMode } from "./assertion-gate";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
-import { type CodeRabbitConfig, DEFAULT_CODERABBIT, flagProblem, MAX_TIMEOUT_SECONDS } from "./coderabbit";
+import { type CodeRabbitConfig, DEFAULT_CODERABBIT, flagProblem, MAX_CODERABBIT_TIMEOUT_SECONDS } from "./coderabbit";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { defaultLogConfig, isLogLevel, LOG_LEVELS, type LogConfig, parseAge, parseBytes, parseCount } from "./log";
 import { NATIVE_MODES, type NativeMode } from "./native-tools";
@@ -541,7 +541,7 @@ function parseCodeRabbit(p: Problems, raw: Json | undefined): CodeRabbitConfig {
     if (problem) p.add(`review.coderabbit.flags[${i}]`, problem);
   });
 
-  config.timeoutSeconds = p.positiveInt(raw, "timeout-seconds", "review.coderabbit", MAX_TIMEOUT_SECONDS) ?? DEFAULT_CODERABBIT.timeoutSeconds;
+  config.timeoutSeconds = p.positiveInt(raw, "timeout-seconds", "review.coderabbit", MAX_CODERABBIT_TIMEOUT_SECONDS) ?? DEFAULT_CODERABBIT.timeoutSeconds;
 
   return config;
 }

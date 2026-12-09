@@ -116,6 +116,13 @@ describe("outcomeOf", () => {
     expect(r.reason).toContain("not authenticated: no stored credentials");
   });
 
+  test("a completed review whose message mentions auth words is not read as an auth failure", () => {
+    const r = outcomeOf({ ...OUT, stdout: stream(finding(), complete({ message: "found unauthorized access in 1 file" })) });
+
+    expect(r.status).toBe("ok");
+    expect(r.findings).toHaveLength(1);
+  });
+
   test("a rate limit is skipped and names the wait", () => {
     const r = outcomeOf({ ...OUT, exit: 1, stdout: stream({ type: "error", message: "Rate limit exceeded. Try again in 12 minutes." }) });
     expect(r.status).toBe("skipped");

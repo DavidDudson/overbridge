@@ -83,7 +83,7 @@ export async function reviewCoderabbit(dir: string, deps: RunDeps): Promise<Code
 
   if (!deps.which(CODERABBIT_BIN)) return finish(unavailable(`the coderabbit CLI is not on PATH: ${INSTALL_HINT}`, required));
 
-  const auth = await deps.exec([CODERABBIT_BIN, "auth", "status", "--agent"], AUTH_TIMEOUT_MS);
+  const auth = await deps.exec([CODERABBIT_BIN, "auth", "status", "--agent"], AUTH_TIMEOUT_MS).catch((): ExecResult => ({ exit: 0, timedOut: true, stdout: "", stderr: "" }));
   const problem = auth.timedOut ? undefined : authProblem(auth.exit, auth.stdout);
 
   if (problem) return finish(unavailable(`CodeRabbit is not usable: ${problem}`, required));
@@ -94,7 +94,14 @@ export async function reviewCoderabbit(dir: string, deps: RunDeps): Promise<Code
 
   const started = deps.now();
   const timeoutMs = config.timeoutSeconds * 1000;
-  const ran = await deps.exec([CODERABBIT_BIN, ...reviewArgs({ mode: plan.mode, baseCommit }, config.flags)], timeoutMs);
+  let ran: ExecResult;
+
+  try {
+    ran = await deps.exec([CODERABBIT_BIN, ...reviewArgs({ mode: plan.mode, baseCommit }, config.flags)], timeoutMs);
+  } catch (error) {
+    return finish({ persona: CODERABBIT, inScope: true, status: "failed", reason: `could not start ${CODERABBIT_BIN}: ${error instanceof Error ? error.message : String(error)}`, findings: [] });
+  }
+
   const seconds = (deps.now() - started) / 1000;
 
   const result = outcomeOf({ ...ran, seconds, root: deps.root, timeoutSeconds: config.timeoutSeconds });

@@ -69,6 +69,35 @@ describe("reviewCoderabbit", () => {
     expect(w.result().status).toBe("timed-out");
   });
 
+  test("a program that cannot start is a failed result, not a thrown error and a missing file", async () => {
+    const w = fake({
+      exec: (a) => {
+        if (a[1] === "auth") return done({ type: "auth", authenticated: true });
+
+        throw new Error("spawn EACCES");
+      },
+    });
+
+    await reviewCoderabbit("/d", w.deps);
+
+    expect(w.result()).toMatchObject({ status: "failed", inScope: true });
+    expect(w.result().reason).toContain("spawn EACCES");
+  });
+
+  test("an auth status that cannot run is not read as signed in or out: the review decides", async () => {
+    const w = fake({
+      exec: (a) => {
+        if (a[1] === "auth") throw new Error("boom");
+
+        return done(FINDING, COMPLETE);
+      },
+    });
+
+    await reviewCoderabbit("/d", w.deps);
+
+    expect(w.result().status).toBe("ok");
+  });
+
   test("a dirty tree with no commits reviews the working tree", async () => {
     const w = fake({ plan: JSON.stringify({ scope: { base: "origin/main", mode: "working-tree" } }) });
     await reviewCoderabbit("/d", w.deps);

@@ -47,6 +47,13 @@ describe("aggregate with coderabbit-cli", () => {
     expect(r.tally.find((t) => t.name === "coderabbit-cli")?.findings?.map((f) => f.outcome)).toEqual(["duplicate", "duplicate", "open"]);
   });
 
+  test("two nearby findings from one external reviewer are both kept", () => {
+    const r = aggregate({ own: true, plan: PLAN, copilot: "", outputs: [out("security"), out("code-review", [finding({ line: 40 }), finding({ line: 42 })]), out("coderabbit-cli")] });
+
+    expect(r.findings.filter((f) => f.persona === "code-review")).toHaveLength(2);
+    expect(r.dropped.codeReview).toBe(0);
+  });
+
   test("a skipped, timed-out or failed run shows its reason in the table and the tally, never as ran", () => {
     for (const [status, label] of [["skipped", "skipped (CLI not installed)"], ["timed-out", "timed out (CLI not installed)"], ["failed", "failed (CLI not installed)"]] as const) {
       const r = aggregate({ own: true, plan: PLAN, copilot: "", outputs: [out("security"), out("code-review"), out("coderabbit-cli", [], { inScope: status !== "skipped", status, reason: "CLI not installed" })] });

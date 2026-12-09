@@ -253,6 +253,8 @@ export function aggregate(input: AggregateInput): Aggregate {
   // code-review, then CodeRabbit: each is deduped against the personas' survivors and those of the external reviewer before it
   for (const name of EXTERNAL) {
     for (const r of results.filter((x) => x.name === name)) {
+      const own: Finding[] = [];
+
       for (const f of r.findings) {
         // a nearby finding of the same or higher severity already says it; a nit never hides a defect
         if (survivors.some((p) => p.file === f.file && near(p.line, f.line) && sev(p.severity) <= sev(f.severity))) {
@@ -268,11 +270,13 @@ export function aggregate(input: AggregateInput): Aggregate {
           bump(dropped[why], r.name);
           record(r.name, f, why === "copilot" ? "copilot-duplicate" : "style-dropped");
         } else {
-          survivors.push(f);
+          own.push(f);
           kept.push({ ...f, persona: r.name, id: findingId(r.name, f.severity, f.file, f.line) });
           record(r.name, f, "open");
         }
       }
+
+      survivors.push(...own);
     }
   }
 
