@@ -50,6 +50,7 @@ export function workingSeconds(hours: WorkingHours, fromMs: number, toMs: number
   }
 
   const first = new Date(fromMs);
+  // two extra days cover the partial first and last day and a 23- or 25-hour daylight-saving day
   const dayCount = Math.ceil((toMs - fromMs) / DAY_MS) + 2;
   const spans = daySpans(hours);
 

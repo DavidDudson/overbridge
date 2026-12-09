@@ -27,6 +27,7 @@ export interface Limits {
 export const FIVE_HOUR_SECS = 5 * 3600;
 export const WEEK_SECS = 7 * 86400;
 
+// the five-hour window opens at the first message, so it always falls inside use and keeps wall time
 export const hoursFor = (which: "fiveHour" | "weekly", hours: WorkingHours | undefined): WorkingHours | undefined => (which === "weekly" ? hours : undefined);
 
 /** Limits last written longer ago than this are shown as unknown. */
