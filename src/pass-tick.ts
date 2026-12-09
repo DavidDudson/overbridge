@@ -61,6 +61,17 @@ export async function runPasses(names: readonly PassName[], deps: TickDeps): Pro
   return failed;
 }
 
+export const tickError =
+  (report: typeof reportError = reportError, print: (message: string) => void = console.error): TickDeps["error"] =>
+  (message, failure) => {
+    print(message);
+
+    if (failure) {
+      // the server starts this child with stderr ignored, so the engine errors are the only place the cause survives
+      report(`pass-tick.${failure.pass}`, failure.err instanceof Error ? failure.err : new Error(String(failure.err)), { what: `${failure.pass} pass` });
+    }
+  };
+
 const defaultTickDeps = (): TickDeps => ({
   listProcs: () => listProcInfo(),
   usage: (procs) => {
@@ -82,13 +93,7 @@ const defaultTickDeps = (): TickDeps => ({
     const { priorityCommand } = await import("./cpu-priority-run");
     priorityCommand(["apply"]);
   },
-  error: (message, failure) => {
-    console.error(message);
-
-    if (failure) {
-      reportError(`pass-tick.${failure.pass}`, failure.err instanceof Error ? failure.err : new Error(String(failure.err)), { what: `${failure.pass} pass` });
-    }
-  },
+  error: tickError(),
   job: (name, ms, ok) => recordRun(name, ms, ok),
 });
 

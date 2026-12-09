@@ -24,7 +24,7 @@ import { loadRootLayers, type WatchConfig } from "./project-config";
 import { beginRemoval, Landing } from "./remove";
 import { ownerRepo } from "./repo-slug";
 import { scaffold } from "./scaffold";
-import { cover, localStacks, stackBranches, stackOf } from "./stack";
+import { type Cover, cover, localStacks, type Stack, stackBranches, stackOf } from "./stack";
 import { typeInto } from "./send";
 import { emptyNudgeReport, type NudgeDeps, type NudgeReport, nudgeTick } from "./nudge-run";
 import { readMainRed } from "./main-red";
@@ -36,7 +36,7 @@ import { contextDir, readStored } from "./pr-context-run";
 import { bundleFile, type PrContext } from "./pr-context";
 import { run } from "./util";
 import { serverRefreshPrList } from "./server-client";
-import { isIceboxed, isRemoving, readState, type State, type WatchEntry, withState, type WorkspaceState } from "./state";
+import { type Claim, isIceboxed, isRemoving, readState, type State, type WatchEntry, withState, type WorkspaceState } from "./state";
 import { openTab, TabFocus } from "./tab";
 import { claimedCache, gitClean, type TopCache } from "./top";
 import { errorMessage, log } from "./util";
@@ -241,6 +241,9 @@ function claimOf(deps: WatchDeps, state: State, slug: string, pr: number, branch
   return undefined;
 }
 
+const holdsEntry = (deps: WatchDeps, state: State, entry: WatchEntry): boolean =>
+  holdsWatchedBranch(state, entry, deps.layers) || deps.holder?.(entry.repo, entry.branch, entry.pr) === entry.ws;
+
 /** Watch every open PR on the @prs list that no entry holds, whatever its workspace does or its silence; a PR it cannot hold goes in the report with why. */
 function enrollListed(deps: WatchDeps, state: State, read: WatchRows, report: WatchReport) {
   const nowIso = iso(deps.now());
@@ -273,9 +276,11 @@ function enrollListed(deps: WatchDeps, state: State, read: WatchRows, report: Wa
 
         if (!row.branch) return skip("its head branch is not on the list yet; the next refresh reads it");
         const owner = deps.holder?.(repo, row.branch, row.number);
+        const held = owner === undefined ? undefined : state.workspaces[owner];
 
-        if (owner) return skip(`workspace ${owner} holds it through its worktree head or stack, not its claim`);
-        entry = { ...base, repo, branch: row.branch, ws: watchWorkspaceName(repo, row.number) };
+        entry = held && owner ? { ...base, repo, branch: row.branch, ws: owner, agent: agentOf(held) } : { ...base, repo, branch: row.branch, ws: watchWorkspaceName(repo, row.number) };
+
+        if (held?.launch) entry.launch = held.launch;
       }
 
       deps.update((s) => {
@@ -327,7 +332,7 @@ function tickGates(deps: WatchDeps, read: WatchRows | undefined, config: WatchCo
  * its PRs (a stack's layers, several claims) is paused, listed or has a trigger waiting. Each workspace is removed once.
  */
 function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport, read: WatchRows | undefined, gateOf: GateOf) {
-  const held = Object.values(state.watching ?? {}).filter((e) => holdsWatchedBranch(state, e, deps.layers));
+  const held = Object.values(state.watching ?? {}).filter((e) => holdsEntry(deps, state, e));
   const byWorkspace = Map.groupBy(held, (e) => e.ws);
 
   byWorkspace.forEach((entries, ws) => {
@@ -359,7 +364,7 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
   Object.entries(state.watching ?? {}).forEach(([key, entry]) => {
     const w = state.workspaces[entry.ws];
 
-    if (w && !holdsWatchedBranch(state, entry, deps.layers)) {
+    if (w && !holdsEntry(deps, state, entry)) {
       return drop(deps, key, report);
     }
 
@@ -410,11 +415,23 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
       return;
     }
 
-    // creating a workspace is costly: the rest wait for the next tick
-    if (!w && deps.holder?.(entry.repo, entry.branch, entry.pr)) {
-      return drop(deps, key, report);
+    const owner = w ? undefined : deps.holder?.(entry.repo, entry.branch, entry.pr);
+
+    // checkout refuses a PR another workspace holds, so recreating this one would fail on every retry
+    if (owner) {
+      const moved = state.workspaces[owner];
+
+      return deps.update((s) => {
+        const current = s.watching?.[key];
+
+        if (current) {
+          const { failure: _failure, failedAt: _failedAt, ...rest } = current;
+          s.watching = { ...s.watching, [key]: { ...rest, ws: owner, agent: agentOf(moved) } };
+        }
+      });
     }
 
+    // creating a workspace is costly: the rest wait for the next tick
     if (!w && respawns >= MAX_RESPAWNS_PER_TICK) {
       return;
     }
@@ -639,6 +656,9 @@ const slugOf = (repo: string): string | undefined => {
   }
 };
 
+export const holderOf = (state: State, repo: string, branch: string, pr: number, stacks: Stack[], coverOf: (ws: string, c: Claim) => Cover): string | undefined =>
+  claimOwner(state, repo, cover(stacks, [branch], [pr]), coverOf, "");
+
 export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   config: () => loadRootLayers().watch,
   state: readState,
@@ -661,7 +681,7 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   holder: (repo, branch, pr) => {
     const stacks = localStacks(repo);
 
-    return claimOwner(readState(), repo, cover(stacks, [branch], [pr]), holdings(repo, stacks), "");
+    return holderOf(readState(), repo, branch, pr, stacks, holdings(repo, stacks));
   },
   stackLayers: (repo, branch) => {
     const s = stackOf(localStacks(repo), branch);
