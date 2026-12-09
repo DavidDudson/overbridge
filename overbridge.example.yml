@@ -69,6 +69,9 @@ shell: direnv exec .
 # A check that reads only a few paths (an install, a content import) need not rerun on every unrelated edit: list the
 # globs it reads and a pass is reused while those files are unchanged. Key is the command as given to `overbridge check`.
 # Repos with Nx should prefer Nx caching; this is for commands outside it.
+# check-changed:             # how `overbridge check --changed` runs an Nx repo
+#   split: true               # one check per changed project and target (false: one nx run-many)
+#   test-args: [--changed, "{base}"]   # added to a test target so it runs only what the branch changed
 # check-inputs:
 #   "bun install": [package.json, bun.lock]
 #   "just content-import": ["content/**", justfile]
@@ -81,6 +84,10 @@ check-queue:
   max-cpu-percent: 75        # ...and only while the CPU, measured over the last second, is less busy than this
   # max-parallel: 4          # at most this many runs at once (a light check counts light runs only); unset leaves the load as the only limit
   # timeout-seconds: 120     # kill the run after this long; root config.yml only, `--timeout-seconds n` can only lower it
+  # heavy-timeout-seconds: 360   # limit for a compile / whole-suite check when longer than timeout-seconds; root config.yml only
+  # timeout-headroom: 2     # a command that has passed before may run this many times its usual run time (0 = off); root config.yml only
+  # max-timeout-seconds: 480  # cap for heavy-timeout-seconds and timeout-headroom; root config.yml only
+  # timeout-rules: [{ match: "nx run portal:build", seconds: 420 }]   # per-command limit, first match wins, not capped; root config.yml only
   stall-seconds: 60          # kill the run once its processes have used no CPU for this long
   wait-seconds: 900          # give up (exit 75) when there is still no turn after this long (cut to fit an agent's 600 s Bash call)
   skip-queue-seconds: 10     # a check whose last passing runs took under this long starts at once, skipping the queue; 0 queues every check

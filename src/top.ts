@@ -1122,7 +1122,7 @@ export const appUrlOf = (app: TopApp): string | undefined => appUrl(app.spec, ap
 const isIde = (name: string): name is EditorIde => Object.hasOwn(IDE_COMMANDS, name);
 
 /** Split an editor env value like `code -w` (or an ide name like `zed`) into a command and a label. */
-function editorFromEnv(editor: string | undefined): { label: string; cmd: string[] } | undefined {
+export function editorFromEnv(editor: string | undefined): { label: string; cmd: string[] } | undefined {
   const cmd = editor?.split(/\s+/).filter(Boolean);
 
   if (!cmd?.length) return undefined;

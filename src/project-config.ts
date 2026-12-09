@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AgentLaunch, envNameFault } from "./agent-launch";
 import { AGENT_KINDS, AgentKind } from "./agent-kind";
+import type { TimeoutRule } from "./check-timeout";
 import { DEFAULT_TIMEOUT_SECONDS, type TimeoutKind, type TimeoutSeconds } from "./bounded";
 import { GateMode } from "./assertion-gate";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
@@ -135,6 +136,14 @@ export interface CheckQueue {
   maxParallel?: number;
   /** Kill the run after this long, busy or not. Read only from the root config, and `--timeout-seconds` may only lower it, so an agent cannot give itself longer. */
   timeoutSeconds: number;
+  /** Limit for a heavy run (compile, whole suite) when longer than `timeoutSeconds`. Root config only. */
+  heavyTimeoutSeconds: number;
+  /** A command that contains `match` gets `seconds` as its limit (first match wins). Root config only. */
+  timeoutRules: readonly TimeoutRule[];
+  /** A command that has passed before may run at least this many times its usual run time (0 = off). Root config only. */
+  timeoutHeadroom: number;
+  /** The most the heavy and headroom limits reach, in seconds. Root config only. */
+  maxTimeoutSeconds: number;
   /** Kill the run once its process group has used no CPU for this long. */
   stallSeconds: number;
   /** Give up waiting for a turn after this long. */
@@ -160,6 +169,16 @@ export interface CheckQueue {
   /** From the root `priority-classes`, highest first; shared by every repo because they share one queue. */
   classes: readonly PriorityClass[];
 }
+
+/** `check-changed` in `overbridge.yml`. */
+export interface CheckChangedConfig {
+  /** Run each changed project and target as its own check (default true); false is one `nx run-many` over all of them. */
+  split: boolean;
+  /** Words added to a `test` target so it runs only what the branch changed; `{base}` is the base ref. Default `["--changed", "{base}"]`. */
+  testArgs: string[];
+}
+
+export const defaultCheckChanged = (): CheckChangedConfig => ({ split: true, testArgs: ["--changed", "{base}"] });
 
 /** What `overbridge check` does with a command that runs more than the branch changed. */
 export const CheckScopeMode = { Enforce: "enforce", Warn: "warn", Off: "off" } as const;
@@ -193,6 +212,10 @@ export const defaultCheckQueue = (): CheckQueue => ({
   maxLoadPercent: 300,
   maxCpuPercent: 75,
   timeoutSeconds: 120,
+  heavyTimeoutSeconds: 360,
+  timeoutRules: [],
+  timeoutHeadroom: 2,
+  maxTimeoutSeconds: 480,
   stallSeconds: 60,
   waitSeconds: 900,
   skipQueueSeconds: 10,
@@ -289,6 +312,8 @@ export interface ProjectConfig {
   checkInputs: Record<string, string[]>;
   /** `agent`: settings for the agent that works in this repo. */
   agent: AgentSettings;
+  /** `check-changed`: how `overbridge check --changed` splits and scopes an Nx repo's checks. */
+  checkChanged: CheckChangedConfig;
   /** How `overbridge check` treats an unscoped command, from the root `config.yml` only. */
   checkScope: CheckScope;
   /** The assertion-density gate of `overbridge check --assertions`, from the root `config.yml` only. */
@@ -318,6 +343,7 @@ export const defaultConfig = (): ProjectConfig => ({
   checkQueue: defaultCheckQueue(),
   checkInputs: {},
   agent: { zeroComments: false },
+  checkChanged: defaultCheckChanged(),
   checkScope: defaultCheckScope(),
   checkAssertions: defaultCheckAssertions(),
   icebox: { prune: [] },
@@ -327,12 +353,13 @@ export const defaultConfig = (): ProjectConfig => ({
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "icebox", "pre-commit", "loop", "diff", "hooks", "buttons", "mcp-servers", "agent"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "check-changed", "icebox", "pre-commit", "loop", "diff", "hooks", "buttons", "mcp-servers", "agent"];
 const AGENT_SETTING_KEYS = ["zero-comments"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const CHECK_ASSERTIONS_KEYS = ["mode", "helpers"];
+const CHECK_CHANGED_KEYS = ["split", "test-args"];
 const SHELL_KEYS = ["enter", "env", "key"];
-const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "reuse-ref-checks", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
+const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "heavy-timeout-seconds", "timeout-rules", "timeout-headroom", "max-timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "reuse-ref-checks", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
 const ICEBOX_KEYS = ["prune", "idle-days"];
 const PRE_COMMIT_KEYS = ["skip", "run"];
@@ -756,6 +783,20 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
     }
   }
 
+  const checkChanged = raw["check-changed"];
+
+  if (checkChanged !== undefined && checkChanged !== null) {
+    if (!isRecord(checkChanged)) {
+      p.add("check-changed", `expected a mapping with ${CHECK_CHANGED_KEYS.join(", ")}`);
+    } else {
+      p.unknownKeys(checkChanged, CHECK_CHANGED_KEYS, "check-changed");
+      const split = p.bool(checkChanged, "split", "check-changed");
+      const testArgs = p.stringList(checkChanged, "test-args", "check-changed");
+
+      config.checkChanged = { split: split ?? config.checkChanged.split, testArgs: testArgs ?? config.checkChanged.testArgs };
+    }
+  }
+
   const checkAssertions = raw["check-assertions"];
 
   // root-only like check-scope: a branch must not switch off the gate that judges its own tests
@@ -1050,6 +1091,12 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
         set(p.wholeInt(checkQueue, "heavy-max-parallel", "check-queue"), "heavyMaxParallel");
         set(p.wholeInt(checkQueue, "heavy-threads", "check-queue"), "heavyThreads");
         set(p.wholeInt(checkQueue, "heavy-memory-mb", "check-queue"), "heavyMemoryMb");
+        set(p.positiveInt(checkQueue, "heavy-timeout-seconds", "check-queue", 3600), "heavyTimeoutSeconds");
+        set(p.wholeInt(checkQueue, "timeout-headroom", "check-queue"), "timeoutHeadroom");
+        set(p.positiveInt(checkQueue, "max-timeout-seconds", "check-queue", 3600), "maxTimeoutSeconds");
+        const timeoutRules = parseTimeoutRules(p, checkQueue);
+
+        if (timeoutRules) config.checkQueue = { ...config.checkQueue, timeoutRules };
       }
 
       set(p.positiveInt(checkQueue, "stall-seconds", "check-queue"), "stallSeconds");
@@ -1132,6 +1179,39 @@ const pattern = (p: Problems, obj: JsonObject, key: string, at: string): string 
     return undefined;
   }
 };
+
+const TIMEOUT_RULE_KEYS = ["match", "seconds"];
+
+/** `check-queue.timeout-rules`, or undefined when unset. */
+function parseTimeoutRules(p: Problems, checkQueue: JsonObject): TimeoutRule[] | undefined {
+  const rules = checkQueue["timeout-rules"];
+
+  if (rules === undefined || rules === null) return undefined;
+
+  if (!Array.isArray(rules)) {
+    p.add("check-queue.timeout-rules", "expected a list of { match, seconds }");
+
+    return undefined;
+  }
+
+  return rules.flatMap((rule, i): TimeoutRule[] => {
+    const at = `check-queue.timeout-rules[${i}]`;
+
+    if (!isRecord(rule)) {
+      p.add(at, "expected a mapping with match and seconds");
+
+      return [];
+    }
+
+    p.unknownKeys(rule, TIMEOUT_RULE_KEYS, at);
+    const match = p.string(rule, "match", at, true);
+    const seconds = p.positiveInt(rule, "seconds", at, 3600);
+
+    if (seconds === undefined) p.add(at, "needs seconds");
+
+    return match && seconds !== undefined ? [{ match, seconds }] : [];
+  });
+}
 
 /** `check-queue.priority-rules`, or undefined when unset. Class names are checked against the classes in `checkClassNames`. */
 function parsePriorityRules(p: Problems, checkQueue: JsonObject): PriorityRule[] | undefined {
@@ -2485,7 +2565,7 @@ export function resolveConfig(
 export const setsRootOnlyTimeout = (raw: Json | undefined): boolean => isRecord(raw) && isRecord(raw["check-queue"]) && raw["check-queue"]["timeout-seconds"] !== undefined;
 
 /** The check-queue keys only the root config sets: a repo file can never raise the root's limits. */
-const ROOT_ONLY_QUEUE_KEYS = new Set(["timeout-seconds", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb"]);
+const ROOT_ONLY_QUEUE_KEYS = new Set(["timeout-seconds", "heavy-timeout-seconds", "timeout-rules", "timeout-headroom", "max-timeout-seconds", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb"]);
 
 /** `raw` without the root-only `check-queue` keys. A `check-queue: null` goes too, since the overlay would drop the root's limits with it. */
 function withoutRootOnlyTimeout(raw: Json | undefined): Json | undefined {

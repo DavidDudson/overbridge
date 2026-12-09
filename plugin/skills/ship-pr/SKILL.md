@@ -67,7 +67,7 @@ Read `check.md` now. Every run.
 If there are uncommitted changes:
 
 - Stage explicit file names, not `git add -A`. Never stage secrets (`.env`, credentials, tokens), build output or screenshots.
-- Draft the message in the repo's convention (its `CLAUDE.md`, or Conventional Commits by default): subject ≤ 50 chars, body explains why, `Refs <id>` when there is an item. End it with the attribution lines the session's instructions specify, and add none if none are specified.
+- Draft the message in the repo's convention (its `CLAUDE.md`, or Conventional Commits by default): subject ≤ 50 chars (the guard refuses over 72), body explains why, `Refs <id>` when there is an item. End it with the attribution lines the session's instructions specify, and add none if none are specified.
 - Commit without asking (on a repo you do not own, show the message, PR title and one-line body summary in one question first). Use a HEREDOC. If a pre-commit hook fails, fix the cause and make a **new** commit; never amend. When `preCommit` is set, your commits skip that hook, step 5a runs its tools, and the push runs them again only if the commit changed.
 
 All changes already committed: skip.
@@ -90,6 +90,10 @@ Read `review.md` now. Every run unless `review.ship-pr` is `false`.
 ## 5a. Pre-commit tools
 
 Only when `preCommit` is set (step 1). After the panel's fixes and step 4a's comments are committed, right before the push, run `overbridge check <repo> --pre-commit`. It runs the repo's pre-commit tools over every file the branch changed. If it fails, fix the cause, commit, and run it again. If it changed files, commit them as their own commit (`style: apply pre-commit fixes`, or the repo's convention) and run it again. Do not push while it fails: the agent's `pre-push` hook runs the same check and stops the push. On a stack, run it on each layer with new commits, bottom first, from that layer, and run `gh stack rebase --upstack` after a layer's fixes.
+
+## 5b. Changed-checks gate
+
+After 5a's commits. When the repo defines `lint`, `typecheck` or `test` (an Nx repo, or `commands` in `overbridge.yml`), right before the push, run `overbridge check <repo> --changed --base <the PR's base ref>`. It runs each changed project and target as its own small check, so none hits the time limit; it never runs CI-only jobs. Fix every failure, commit, rerun only what failed (the summary prints the command). Exit 124 or 137 means a step was stopped, not that it passed: rerun that step alone or split it further. Skip it only when the user says so.
 
 ## 6. Push
 

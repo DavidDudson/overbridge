@@ -10,6 +10,7 @@ import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
 import { backgroundShells } from "./bg-tasks";
 import { isJsonObject, type JsonObject, numberField, parseJson, stringField } from "./json";
 import { enrichCall } from "./bash-pattern";
+import { recordHumanInput } from "./human-input";
 import { failureDenial, recordDenial } from "./denial";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
@@ -461,7 +462,7 @@ export async function recordHook(input: HookInput, source: AgentKind, timer: Hoo
 
     try {
       // where the last-turn diff starts from; every prompt restarts it, since an interrupted turn fires no Stop to tell a new one apart
-      if (event === "UserPromptSubmit") snapshotTurn(meta, ws);
+      if (event === "UserPromptSubmit") snapshotTurn(meta, ws, Date.now(), undefined, input.prompt);
       // where the turn ended, so its panel diffs start to end even after a later turn
       else if (event === "Stop" && !input.stop_hook_active) closeTurn(meta, ws);
     } catch {
@@ -527,6 +528,13 @@ export async function recordHook(input: HookInput, source: AgentKind, timer: Hoo
       if (event === "UserPromptSubmit" && workspace) recordWatchTurn(meta, ws, input.prompt);
     } catch {
       // best effort: without it the panel reads the turn as the user's
+    }
+
+    try {
+      // what the person typed, kept locally for the Stats tab's human view
+      if (event === "UserPromptSubmit" && workspace && source === AgentKind.Claude) timer.run("human", () => recordHumanInput(meta, ws, input.prompt, input.session_id));
+    } catch {
+      // best effort: the view lacks one wording
     }
 
     try {

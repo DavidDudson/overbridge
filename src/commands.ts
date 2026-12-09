@@ -31,6 +31,8 @@ import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
 import { adminPrompt, isAdmin } from "./admin";
 import { agentWaitSeconds, runCheck, timeoutRefusal } from "./check-queue";
+import { estimateFor, readEstimates } from "./check-estimate";
+import { timeoutFor, TimeoutSource } from "./check-timeout";
 import { graphBuild, readGraphFile, removeGraphFile } from "./graph-build";
 import { isHeavy } from "./heavy";
 import { refusalMessage, scopeRefusal } from "./check-scope";
@@ -1015,17 +1017,24 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     log(refusalMessage(`overbridge check: unscoped, running it anyway (check-scope.mode: warn): ${command}`, refusal));
   }
 
-  const tooLong = timeoutRefusal(timeoutSeconds, config.checkQueue.timeoutSeconds);
+  const heavyRun = isHeavy(cmd);
+  const limit = timeoutFor(config.checkQueue, command, heavyRun, estimateFor(readEstimates(metaDir()), repo, command));
+  const tooLong = timeoutRefusal(timeoutSeconds, limit.seconds);
 
   if (tooLong) {
     fail(tooLong);
   }
 
-  const settings = timeoutSeconds === undefined ? config.checkQueue : { ...config.checkQueue, timeoutSeconds };
+  const settings = { ...config.checkQueue, timeoutSeconds: timeoutSeconds ?? limit.seconds };
+
+  if (timeoutSeconds === undefined && limit.source !== TimeoutSource.Default) {
+    log(`overbridge check: time limit ${limit.seconds}s (${limit.source}): ${command}`);
+  }
+
   const cls = workspaceClass(claimContexts(ws, repo, config), worklistFacts);
   const who: Parameters<typeof runCheck>[1] = { ws, repo, command };
 
-  if (isHeavy(cmd)) who.heavy = true;
+  if (heavyRun) who.heavy = true;
 
   if (cls) {
     who.priority = cls.name;
@@ -1237,7 +1246,7 @@ export async function checkChangedCmd(repoArg: string | undefined, o: { base?: s
   const assertionsCode = checkAssertionsCmd(repoArg, { base: o.base }, wsOpt);
 
   const code = await checkChanged(
-    { repo, base: o.base ?? `origin/${git.defaultBranch(getRepo(repo))}`, targets: o.targets ?? DEFAULT_TARGETS, nx: existsSync(join(worktree, "nx.json")), commands: config.commands },
+    { repo, base: o.base ?? `origin/${git.defaultBranch(getRepo(repo))}`, targets: o.targets ?? DEFAULT_TARGETS, nx: existsSync(join(worktree, "nx.json")), commands: config.commands, split: config.checkChanged.split, testArgs: config.checkChanged.testArgs },
     { step, log },
   );
 

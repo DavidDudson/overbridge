@@ -7,6 +7,7 @@ import { type CycleRow, cycleRow, type PrRow, prRows } from "./pr-stats";
 import type { WorkspaceLinks } from "./stats-links";
 import { type ReclaimRow, reclaimRows } from "./reclaim-stats";
 import { type DenialRow, denialRows } from "./denial";
+import { humanLines } from "./human-stats";
 import { type ErrorRow, errorRows } from "./engine-error-stats";
 import type { WorkingHours } from "./working-hours";
 import { emptySeries, gapMsFor, limitsView, type LimitsView, machineView, type MachineView, type Series, type UsageRow, usageRows } from "./usage-stats";
@@ -260,6 +261,8 @@ export function summaryLines({ ws, summary: s, stages, denials }: WorkspaceSumma
       (s.awayMs > 0 ? `  away ${duration(s.awayMs)}` : ""),
     `  turns    ${s.toolCalls} tool call${s.toolCalls === 1 ? "" : "s"}, ${s.turns ? (s.toolCalls / s.turns).toFixed(1) : "0"} per turn, most ${s.maxCallsPerTurn}${s.toolFailures ? `, ${s.toolFailures} failed` : ""}${s.interrupted ? `, ${s.interrupted} interrupted turn${s.interrupted === 1 ? "" : "s"}` : ""}`,
   ];
+
+  for (const l of humanLines(s.human)) lines.push(`  ${l}`);
 
   if (s.tokens.calls) lines.push(...tokenLines(s));
   lines.push(...extraLines(s));

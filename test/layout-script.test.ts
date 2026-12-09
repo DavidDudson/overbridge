@@ -15,7 +15,7 @@ const script = (workspaces: string[], self: string[], opts = {}) => layoutScript
 const ROOT_TAB = 5;
 const LIST_TAB = 4;
 const LIST_TABS = 5;
-const WORKSPACE_TAB = 11;
+const WORKSPACE_TAB = 15;
 const FIRST_WORKSPACE = ROOT_TAB + LIST_TABS * LIST_TAB;
 const LIST_NAMES = ["@work", "@prs", "@requests", "@perf", "@explore"];
 
@@ -64,6 +64,10 @@ describe("generated layout", () => {
       '"select-pane" "-t" "s:6" "-T" "ws1 · diff"',
       '"set-option" "-p" "-t" "s:6" "pane-border-status" "top"',
       '"select-pane" "-t" "s:6" "-L"',
+      '"split-window" "-b" "-v" "-l" "35%" "-t" "s:6" "-c" "/ws-root/ws1" "overbridge turns --ws ws1"',
+      '"select-pane" "-t" "s:6" "-T" "ws1 · turns"',
+      '"set-option" "-p" "-t" "s:6" "pane-border-status" "top"',
+      '"select-pane" "-t" "s:6" "-D"',
       '"split-window" "-f" "-b" "-v" "-l" "5" "-t" "s:6" "-c" "/ws-root/ws1" "overbridge top --ws ws1"',
       '"select-pane" "-t" "s:6" "-T" "top"',
       '"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:6" "-c" "/ws-root/ws1" "overbridge sidebar --ws ws1"',
@@ -80,6 +84,10 @@ describe("generated layout", () => {
       '"select-pane" "-t" "s:7" "-T" "ws2 · diff"',
       '"set-option" "-p" "-t" "s:7" "pane-border-status" "top"',
       '"select-pane" "-t" "s:7" "-L"',
+      '"split-window" "-b" "-v" "-l" "35%" "-t" "s:7" "-c" "/ws-root/ws2" "overbridge turns --ws ws2"',
+      '"select-pane" "-t" "s:7" "-T" "ws2 · turns"',
+      '"set-option" "-p" "-t" "s:7" "pane-border-status" "top"',
+      '"select-pane" "-t" "s:7" "-D"',
       '"split-window" "-f" "-b" "-v" "-l" "5" "-t" "s:7" "-c" "/ws-root/ws2" "overbridge top --ws ws2"',
       '"select-pane" "-t" "s:7" "-T" "top"',
       '"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:7" "-c" "/ws-root/ws2" "overbridge sidebar --ws ws2"',
@@ -99,6 +107,10 @@ describe("generated layout", () => {
       '"select-pane" "-t" "s:6" "-T" "ws1 · diff"',
       '"set-option" "-p" "-t" "s:6" "pane-border-status" "top"',
       '"select-pane" "-t" "s:6" "-L"',
+      '"split-window" "-b" "-v" "-l" "35%" "-t" "s:6" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts turns --ws ws1"',
+      '"select-pane" "-t" "s:6" "-T" "ws1 · turns"',
+      '"set-option" "-p" "-t" "s:6" "pane-border-status" "top"',
+      '"select-pane" "-t" "s:6" "-D"',
       '"split-window" "-f" "-b" "-v" "-l" "5" "-t" "s:6" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts top --ws ws1"',
       '"select-pane" "-t" "s:6" "-T" "top"',
       '"split-window" "-f" "-b" "-h" "-l" "25%" "-t" "s:6" "-c" "/ws-root/ws1" "/usr/bin/bun /opt/overbridge/src/cli.ts sidebar --ws ws1"',
