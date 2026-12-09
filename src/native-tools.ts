@@ -349,7 +349,7 @@ function wordsOf(v: JsonValue): string[] | undefined {
 /** The CLI argv a tool call runs, from `args`; the reverse of `toArgs`. A message naming the value, the shape and a working call if an argument is wrong. */
 export function toArgv(s: ToolSpec, args: JsonObject): { argv: string[] } | { why: string } {
   const known = [...s.positionals.map((p) => p.name), ...s.flags.map((f) => f.name)];
-  const extra = Object.keys(args).find((k) => !known.includes(k));
+  const extra = Object.keys(args).find((k) => !known.includes(k) && !(k === "json" && s.json));
   const eg = " Example: " + exampleText(s);
   const bad = (name: string, expected: string, v: JsonValue | undefined) => ({ why: name + " must be " + expected + ", got " + show(v) + "." + eg });
 
