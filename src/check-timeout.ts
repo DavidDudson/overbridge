@@ -1,6 +1,6 @@
 import type { Estimate } from "./check-estimate";
 
-/** Where a run's time limit came from, for the "stopped after" message and the record. */
+/** Where a run's time limit came from, shown in the "time limit" line `overbridge check` prints. */
 export const TimeoutSource = { Default: "default", Heavy: "heavy", Rule: "rule", Adaptive: "adaptive" } as const;
 
 export type TimeoutSource = (typeof TimeoutSource)[keyof typeof TimeoutSource];
@@ -59,5 +59,5 @@ export function timeoutFor(s: TimeoutSettings, command: string, heavy: boolean, 
 export const suggestedRule = (match: string, slowestSeconds: number): string => {
   const seconds = Math.max(30, Math.ceil((slowestSeconds * 1.5) / 30) * 30);
 
-  return `check-queue: { timeout-rules: [{ match: "${match}", seconds: ${seconds} }] }`;
+  return `check-queue: { timeout-rules: [{ match: ${JSON.stringify(match)}, seconds: ${seconds} }] }`;
 };

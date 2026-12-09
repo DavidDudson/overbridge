@@ -175,6 +175,12 @@ describe("check-queue", () => {
     expect(resolveConfig(repo, "app", "f.yml", root).checkQueue.maxParallel).toBe(3);
   });
 
+  test("a repo file's timeout-rules, heavy-timeout-seconds, headroom and max keys are ignored", () => {
+    const root = rootLayersFrom({ defaults: {} }, "config.yml");
+    const repo = { "check-queue": { "heavy-timeout-seconds": 3000, "timeout-headroom": 50, "max-timeout-seconds": 9000, "timeout-rules": [{ match: "x", seconds: 3600 }] } };
+    expect(resolveConfig(repo, "app", "f.yml", root).checkQueue).toMatchObject({ heavyTimeoutSeconds: 360, timeoutHeadroom: 2, maxTimeoutSeconds: 480, timeoutRules: [] });
+  });
+
   test("timeout-rules, heavy and headroom keys are root-only and validated", () => {
     const q = validateConfig({ "check-queue": { "heavy-timeout-seconds": 600, "timeout-headroom": 3, "max-timeout-seconds": 900, "timeout-rules": [{ match: "nx run portal:build", seconds: 420 }] } }, "f.yml", { root: true }).checkQueue;
 
