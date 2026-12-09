@@ -125,6 +125,7 @@ describe("toArgv", () => {
 
   test("builds the CLI argv, asking for JSON where the CLI has it", () => {
     expect(toArgv(spec("status"), { all: true })).toEqual({ argv: ["status", "--all", "--json"] });
+    expect(toArgv(spec("pr_status"), { repo: "app", pr: "12" })).toEqual({ argv: ["pr", "status", "--pr", "12", "app"] });
     expect(toArgv(spec("start"), { repo: "app", ids: ["1", "2"], stack: true })).toEqual({ argv: ["start", "--stack", "app", "1", "2"] });
   });
 
