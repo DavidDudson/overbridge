@@ -1,0 +1,162 @@
+/**
+ * The review pane of `overbridge propose`, pure: the keys and the screen. It shows one proposal at a time with its diff; the tty loop
+ * (`change-proposal-run.ts`) feeds it input and does what its actions say.
+ */
+import { type Batch, type ChangeProposal, nextPending, progressOf, resultOf, Status, isDone, unreported } from "./change-proposal";
+import { clipAnsi, type ViewerInput } from "./diff-viewer";
+import { bold, colorize, dim } from "./term";
+
+export type UiMode = "review" | "note";
+
+export interface UiState {
+  /** The proposal on screen: the id, or undefined when none is pending. */
+  cur?: number;
+  top: number;
+  mode: UiMode;
+  /** The text typed so far in `note` mode. */
+  input: string;
+}
+
+export type UiAction = { kind: "none" } | { kind: "approve" } | { kind: "deny" } | { kind: "edit" } | { kind: "change"; note: string } | { kind: "quit" };
+
+export interface UiStep {
+  state: UiState;
+  action: UiAction;
+}
+
+export const FOOTER = "y approve  n deny  c change  e edit  j/k scroll  q close";
+
+export const initialUi = (): UiState => ({ top: 0, mode: "review", input: "" });
+
+const NONE: UiAction = { kind: "none" };
+
+/** The proposal the state points at, if it is still pending. */
+export const currentOf = (state: UiState, batch: Batch): ChangeProposal | undefined => batch.proposals.find((p) => p.id === state.cur && p.status === Status.Pending);
+
+/** Moves to the next pending proposal when the current one is gone (decided, or revised away), resetting the scroll. */
+export function settle(state: UiState, batch: Batch): UiState {
+  if (currentOf(state, batch)) return state;
+
+  const next = nextPending(batch, state.cur ?? 0);
+
+  return { ...state, cur: next?.id, top: 0, mode: "review", input: "" };
+}
+
+const printable = (key: string): boolean => [...key].length === 1 && key >= " " && key !== "\x7f";
+
+/** One input applied to the state: the new state and what to do about it. `body` is the diff's line count, `height` the rows it has. */
+export function stepUi(state: UiState, input: ViewerInput, ctx: { body: number; height: number }): UiStep {
+  const scroll = (to: number): UiState => ({ ...state, top: Math.max(0, Math.min(to, ctx.body - ctx.height)) });
+
+  if (input.kind === "wheel") return { state: scroll(state.top + input.lines), action: NONE };
+
+  if (input.kind === "click") return { state, action: NONE };
+
+  const key = input.key;
+
+  if (state.mode === "note") {
+    if (key === "escape" || key === "ctrl-c") return { state: { ...state, mode: "review", input: "" }, action: NONE };
+
+    if (key === "enter") return state.input.trim() ? { state: { ...state, mode: "review", input: "" }, action: { kind: "change", note: state.input.trim() } } : { state, action: NONE };
+
+    if (key === "\x7f" || key === "\b") return { state: { ...state, input: [...state.input].slice(0, -1).join("") }, action: NONE };
+
+    return { state: printable(key) ? { ...state, input: state.input + key } : state, action: NONE };
+  }
+
+  switch (key) {
+    case "y":
+      return { state, action: { kind: "approve" } };
+    case "n":
+      return { state, action: { kind: "deny" } };
+    case "e":
+      return { state, action: { kind: "edit" } };
+    case "c":
+      return { state: { ...state, mode: "note", input: "" }, action: NONE };
+    case "q":
+    case "ctrl-c":
+    case "escape":
+      return { state, action: { kind: "quit" } };
+    case "j":
+    case "down":
+      return { state: scroll(state.top + 1), action: NONE };
+    case "k":
+    case "up":
+      return { state: scroll(state.top - 1), action: NONE };
+    case "pgdn":
+      return { state: scroll(state.top + ctx.height - 1), action: NONE };
+    case "pgup":
+      return { state: scroll(state.top - ctx.height + 1), action: NONE };
+    case "halfdown":
+      return { state: scroll(state.top + Math.floor(ctx.height / 2)), action: NONE };
+    case "halfup":
+      return { state: scroll(state.top - Math.floor(ctx.height / 2)), action: NONE };
+    case "home":
+      return { state: scroll(0), action: NONE };
+    case "end":
+      return { state: scroll(ctx.body), action: NONE };
+    default:
+      return { state, action: NONE };
+  }
+}
+
+/** The diff as the pane draws it: headers dim, hunk heads cyan, additions green, removals red. */
+export function diffLines(p: ChangeProposal): string[] {
+  return p.diff
+    .replace(/\r?\n$/, "")
+    .split("\n")
+    .map((l) => {
+      if (l.startsWith("@@")) return colorize(l, "cyan");
+
+      if (/^(diff --git|index |--- |\+\+\+ |new file|deleted file)/.test(l)) return dim(l);
+
+      return l.startsWith("+") ? colorize(l, "green") : l.startsWith("-") ? colorize(l, "red") : l;
+    });
+}
+
+/** The header rows: the place, the kind and file, and the agent's reason. */
+export function headerRows(batch: Batch, p: ChangeProposal): string[] {
+  const { n, m } = progressOf(batch, p);
+  const done = batch.proposals.filter((q) => q.status !== Status.Pending && q.status !== Status.Changed).length;
+  const rows = [`${bold(`propose ${n} of ${m}`)}${dim(` · ${done} decided · ${p.kind} · ${p.file}${p.rev ? ` · revision ${p.rev}` : ""}${p.applied ? " · already in the tree" : ""}`)}`, dim(`why: ${p.why}`)];
+
+  if (p.error) rows.push(colorize(`could not apply: ${p.error}`, "red"));
+
+  return rows;
+}
+
+/** What the user sees when nothing is pending: a proposal waiting for the agent's revision, or the summary. */
+export function restLines(batch: Batch): string[] {
+  const r = resultOf(batch);
+
+  if (isDone(batch)) {
+    const rows = [bold("all proposals decided"), "", r.summary, ""];
+
+    for (const p of batch.proposals) rows.push(`  ${p.id}. ${p.status.padEnd(8)} ${p.kind.padEnd(8)} ${p.file}${p.note ? ` — ${p.note}` : ""}`);
+
+    return [...rows, "", dim("the agent has the result; press any key to close")];
+  }
+
+  const waiting = batch.proposals.filter((p) => p.status === Status.Changed);
+
+  return [bold("waiting for the agent to revise"), "", ...waiting.map((p) => `  ${p.id}. ${p.file} — ${p.note ?? ""}${unreported(batch).includes(p) ? "" : dim("  (sent)")}`), "", dim("the revised proposal appears here when the agent submits it")];
+}
+
+/** The body: the diff of the current proposal, or the resting screen. */
+export const bodyOf = (batch: Batch, p: ChangeProposal | undefined): string[] => (p ? diffLines(p) : restLines(batch));
+
+/** The whole screen as `rows` lines of at most `cols` columns. */
+export function screen(state: UiState, batch: Batch, size: { rows: number; cols: number }): string[] {
+  const p = currentOf(state, batch);
+  const head = p ? headerRows(batch, p) : [bold("propose")];
+  const height = Math.max(1, size.rows - head.length - 1);
+  const body = bodyOf(batch, p);
+  const foot = state.mode === "note" ? `change> ${state.input}█   Enter sends it to the agent, Esc cancels` : p ? FOOTER : "";
+
+  const out = [...head, ...Array.from({ length: height }, (_, i) => body[state.top + i] ?? ""), dim(foot)];
+
+  return out.map((l) => clipAnsi(l, size.cols));
+}
+
+/** Rows the diff has room for under the header on a screen of `rows` lines. */
+export const bodyHeight = (rows: number, p: ChangeProposal | undefined, batch: Batch): number => Math.max(1, rows - (p ? headerRows(batch, p).length : 1) - 1);

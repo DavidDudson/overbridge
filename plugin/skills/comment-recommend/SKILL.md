@@ -1,6 +1,6 @@
 ---
 name: comment-recommend
-description: Zero-comments mode's last step before shipping. List the few comments that would earn their place in this branch's diff as a capped table, ask which to keep (accept all, pick, or none) and apply only those. Runs only while the workspace is in zero-comments mode. Use when ship-pr, loop-item, update-library, resolve-feedback or merge-main calls it, or when the user says "recommend comments", "which comments are worth adding" or "comment-recommend".
+description: Zero-comments mode's last step before shipping. List the few comments that would earn their place in this branch's diff as a capped table, and send them through the propose-changes review, where the user approves, denies, changes or edits each one. Runs only while the workspace is in zero-comments mode. Use when ship-pr, loop-item, update-library, resolve-feedback or merge-main calls it, or when the user says "recommend comments", "which comments are worth adding" or "comment-recommend".
 ---
 
 # Recommend comments
@@ -12,7 +12,7 @@ place a comment can still get in: you propose the few that earn their place, the
 
 ## 1. Gate
 
-Run `overbridge ship prepare`. When `zeroComments` is not `true`, stop: say the step does not apply and change nothing. (`comment_recommend_table` and `comment_recommend_apply` refuse as well when the mode is off.)
+Run `overbridge ship prepare`. When `zeroComments` is not `true`, stop: say the step does not apply and change nothing. (`propose_add_comments` itself does not check the mode: the gate is yours.)
 
 Run it only after the checks pass, and never on a branch whose diff is empty.
 
@@ -32,32 +32,24 @@ Write the proposals as a JSON file in your scratch folder (`$TMPDIR`), an array 
 The proposals file path is relative to the repo directory or absolute. In it, `file` is relative to the repo directory and `line` is the 1-based line of the code the comment goes above. The text has no comment marker.
 Put the most useful proposals first: the table keeps three per file and drops the rest.
 
-## 3. Show the table
+## 3. Submit them for review
 
-Call `comment_recommend_table` with the file. It returns `rows` (numbered), `dropped` and a `table` of file:line, comment text and reason. Show
-the table. With no rows, say so and stop.
+Call `propose_add_comments` with the file. It caps the proposals at three per file, turns each into a proposal (the one-hunk diff that inserts the comment above its line, indented like it) and returns the `ids` and how many it `dropped`. With none left, say so and stop.
 
-## 4. Ask
+## 4. Review
 
-Ask once with `AskUserQuestion`: **accept all**, **pick** (the user names row numbers; ask a second question listing the rows) or **none**.
+Run the [propose-changes](../propose-changes/SKILL.md) review: `propose_review`, then `propose_update` for each change the user asks for, until `done`. The user approves, denies, changes or edits each comment in the diff pane; there is no separate table or question.
 
-## 5. Apply
+## 5. Leave the edit uncommitted
 
-- Accept all: `comment_recommend_apply` with the same `file` and `all: true`.
-- Pick: `comment_recommend_apply` with the same `file` and `pick` set to the chosen row numbers.
-- None: apply nothing.
-
-Apply writes exactly the chosen comments, each above its line and indented like it, and changes nothing else. Leave the edit uncommitted: the
-caller commits it as its own commit (`docs(comments): ...`, or `chore(comments)` if the repo's convention has no `docs`) after the review
-panel, so the panel reviews the diff without the comments. Then run the narrowest check that covers the touched files through
-`overbridge check`, since a comment can still break a file (a `//` before a line in a JSON-with-comments file, say).
+Approving writes exactly the comment above its line and nothing else. Leave it uncommitted: the caller commits `commit`'s files as their own commit (`docs(comments): ...`, or `chore(comments)` if the repo's convention has no `docs`) after the review panel, so the panel reviews the diff without the comments. Then call `propose_clear` once they are committed, and run the narrowest check that covers the touched files through `overbridge check`, since a comment can still break a file (a `//` before a line in a JSON-with-comments file, say).
 
 ## Report
 
-One line: how many comments were proposed, dropped by the cap, and applied, with the files.
+One line: how many comments were proposed, dropped by the cap, approved, denied and edited, with the files.
 
 ## Rules
 
-- Never apply a comment the user did not choose, and never edit a line beyond inserting the comment above it.
+- Never write a comment yourself: only an approved proposal lands, and it inserts the comment above its line and changes nothing else.
 - Never add a README or docs edit here.
 - Never push. Committing is the caller's step.

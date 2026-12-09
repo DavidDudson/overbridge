@@ -287,6 +287,8 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge review stats [--days n]            each reviewer's runs, hit rate and findings over every workspace's panels (default 30 days)
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
+  overbridge propose add|add-comments|update|status|review|clear   the human approval gate for rules, docs, markdown and comment changes: submit each as a diff, the user steps through them (y approve, n deny, c change, e edit) in the diff pane, and review returns what to commit
+  overbridge propose-ui [--ws name] [--pane]    the review pane itself (opened by propose review; not for typing)
   overbridge comment-recommend table|apply <file> zero-comments mode's end-of-work step: cap proposed comments per file, then apply the chosen ones (--all | --pick 1,3)
   overbridge stack verify [--fix] [--below a,b] line lower stack branches up with origin and check a push drops nothing; exit 1 if not
   overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
@@ -1021,6 +1023,22 @@ async function main(argv: string[]): Promise<number> {
       const { shipCommand } = await import("./ship-cmd");
 
       return shipCommand(rest);
+    }
+
+    case "propose": {
+      const { proposeCommand } = await import("./change-proposal-cmd");
+      const { realDeps } = await import("./change-proposal-run");
+
+      return proposeCommand(rest, realDeps(cmd.requireWs()));
+    }
+
+    case "propose-ui": {
+      const { values } = opts(rest, { ...ws, pane: { type: "boolean" as const } });
+      const { reviewPane } = await import("./change-proposal-run");
+
+      await reviewPane(cmd.requireWs(values.ws), values.pane ?? false);
+
+      break;
     }
 
     case "comment-recommend": {

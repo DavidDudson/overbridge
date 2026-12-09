@@ -72,9 +72,15 @@ If there are uncommitted changes:
 
 All changes already committed: skip.
 
-## 4a. Comment recommendation
+## 4a. Propose changes
 
-Only when `zeroComments` is `true` (step 1's `overbridge ship prepare`); otherwise skip it, with no change. Run the `comment-recommend` skill now, after the checks and the commit and **before** the review panel. It leaves the comments the user chose as an uncommitted edit, so the panel (which reviews committed work) sees the diff without them. Commit them as their own commit once the panel is done, and before the push (step 6). With none chosen there is nothing to commit.
+Rules, docs, markdown and comment changes reach the branch only through the user's approval: the `propose-changes` skill, with `propose_review` showing each in the workspace's diff pane (`y` approve, `n` deny, `c` change, `e` edit). Run it now, after the checks and the commit and **before** the review panel.
+
+- When `zeroComments` is `true` (step 1's `overbridge ship prepare`), run the `comment-recommend` skill first: it submits the comments worth keeping with `propose_add_comments`.
+- Submit with `propose_add` any other rules, docs, markdown or comment change this PR still needs (a README line, a `CLAUDE.md` rule, a skill edit). Code is not proposed.
+- With open proposals (`propose_status`), call `propose_review` and carry on as `propose-changes` says until `done`. With none, skip the step with no change.
+
+Approved changes are an uncommitted edit, so the panel (which reviews committed work) sees the diff without them. Commit the files `propose_review` listed in `commit` as their own commit once the panel is done, and before the push (step 6), then `propose_clear`. When every proposal was denied there is nothing to commit.
 
 ## 5. Review panel
 

@@ -596,7 +596,21 @@ A workspace holding several repos is in the mode when its own setting says so, e
 on, the generated `CLAUDE.md` (and agy's `AGENTS.md`) has a "Zero-comments mode" section, `overbridge ship prepare` prints
 `"zeroComments": true`, and the `ship-pr`, `loop-item`, `update-library` and `resolve-feedback` skills follow it.
 
-The last step before shipping is the `comment-recommend` skill: it lists the few comments that would earn their place as a table of file:line, text and reason (three per file at most), asks accept all / pick / none, and `overbridge comment-recommend apply` writes exactly the chosen ones above their lines, as an uncommitted edit. `ship-pr` runs it before the review panel (its step 4a), so the panel sees the diff without the comments, then commits them as their own commit. `loop-item` (stop-before-PR mode), `resolve-feedback` and `merge-main` run it too, which is how watch tasks reach it. `overbridge comment-recommend table|apply <proposals.json>` refuses while the mode is off.
+The last step before shipping is the `comment-recommend` skill: it lists the few comments that would earn their place (three per file at most) and submits them with `overbridge propose add-comments`, so the user approves, denies, changes or edits each one in the review pane (see Propose changes below). Approved comments are an uncommitted edit. `ship-pr` runs it before the review panel (its step 4a), so the panel sees the diff without the comments, then commits them as their own commit. `loop-item` (stop-before-PR mode), `resolve-feedback` and `merge-main` run it too, which is how watch tasks reach it. `overbridge comment-recommend table|apply <proposals.json>` stays for the older flow and refuses while the mode is off.
+
+### Propose changes
+
+`overbridge propose` is the approval gate for changes that are the user's to accept: agent rules (`CLAUDE.md`, `AGENTS.md`, skills, `.claude/`), README and docs, any markdown file, and comment-only changes. Code is not proposed: `propose add` classifies the diff (`src/change-proposal-classify.ts`: `rules`, `docs`, `markdown`, `comments`, else `code`) and refuses code. A diff that mixes a comment into a code change is code.
+
+| Command (tool) | Does |
+| -------------- | ---- |
+| `propose add --why <reason> --diff <unified diff> [--applied]` (`propose_add`) | submit one file's change; `--applied` says it is already in the tree (approve keeps it, deny reverts it) |
+| `propose add-comments <proposals.json>` (`propose_add_comments`) | comment-recommend's proposals file, one proposal per comment |
+| `propose update <id> --diff <diff>` (`propose_update`) | send the revision the user asked for |
+| `propose review [--timeout-seconds n]` (`propose_review`) | open the review and wait; returns `{done, approved, denied, changed, edited, pending, commit}` |
+| `propose status` / `propose clear` | the same result without waiting; forget decided proposals |
+
+`review` replaces the tab's diff column with the review pane (a floating pane when the tab has no diff column), which steps through the proposals one at a time with its place ("2 of 5"), the agent's reason and the diff: `y` approves (the diff is applied with `git apply`), `n` denies, `c` takes free text and returns it to the agent as the recommendation to revise (typed into the agent's pane when no `review` call is waiting), `e` applies the change and opens `$OVERBRIDGE_IDE`, `$VISUAL` or `$EDITOR` at it, taking the saved file as the accepted version. The call returns when everything is decided or the user asks for a change; `propose update` then re-presents the revised proposal. When the review closes, the column goes back to the diff pane. `commit` lists the files to commit per repo. State is `<meta>/propose/<ws>.json` (`src/change-proposal-store.ts`). `ship-pr`'s step 4a and the `comment-recommend` skill run it (`propose-changes` skill).
 
 A nudge backs the rule up (`src/comment-detect.ts`, `src/zero-comments-nudge.ts`). While the mode is on, an `Edit`, `Write` or
 `MultiEdit` that adds comment lines (`//`, `/* */`, `#`, `<!-- -->`, `--`, doc comments) or changes a README or docs file gets an
