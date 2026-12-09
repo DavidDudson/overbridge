@@ -31,6 +31,7 @@ import { readBadge } from "./tab-badge-read";
 import { metaDir, selfCommand } from "./paths";
 import { type Gauge, gaugeText, readGauge, readReceipt, type Receipt, receiptText } from "./gauge";
 import { type Limits, limitRows, readLimits } from "./limits";
+import { configuredWorkingHours } from "./working-hours-config";
 import { next } from "./next";
 import { ORCHESTRATION_TABS, type OrchestrationTab, orchestrationTab } from "./orchestration";
 import { ensureOrchestrationTabs } from "./orchestration-keep";
@@ -1649,7 +1650,12 @@ export async function sidebar(wsOpt?: string) {
       watchStarted = true;
     },
     finish: createFinisher(),
-    limits: readLimits,
+    limits: () => {
+      const limits = readLimits();
+      const workingHours = configuredWorkingHours();
+
+      return limits && workingHours ? { ...limits, workingHours } : limits;
+    },
     errors: createErrorHintReader(),
   };
 

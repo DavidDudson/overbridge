@@ -10,6 +10,7 @@ import { defaultViewDeps } from "./perf-deps";
 import { defaultLinkSources, readSnapshot, snapshotLinks, type WorkspaceLinks } from "./stats-links";
 import { readState } from "./state";
 import type { Series } from "./usage-stats";
+import type { WorkingHours } from "./working-hours";
 import { overbridgeVersion } from "./version";
 import { OverbridgeError } from "./util";
 import { defaultExportPath, ExportMode, readExportStatus, statusAfterSuccess, writeExportStatus } from "./export-status";
@@ -25,7 +26,7 @@ export interface StatsDeps {
   prices?: PriceTable | undefined;
   maxParallel?: number | undefined;
   /** The usage series source (`src/usage-stats.ts`); none leaves the `usage` and `machine` lines out. */
-  usage?: { series: () => Series; gapMs: number } | undefined;
+  usage?: { series: () => Series; gapMs: number; workingHours?: WorkingHours | undefined } | undefined;
   /** The engine's error records (`<meta>/engine-errors`); none leaves the `error` lines out. */
   errors?: (() => HistoryRecord[]) | undefined;
   idleDays?: number;
@@ -113,7 +114,7 @@ export function statsExport(args: string[], deps: StatsDeps = defaultStatsDeps()
     return { ws, records: all.filter((r) => r.at >= (since ?? 0)), all, links, idle: days === undefined ? undefined : { days, candidate: days >= idleDays && (deps.claimed?.(ws) ?? false) } };
   });
 
-  const lines = buildExport({ workspaces, now, since, generator: deps.generator, fullCommands: values["full-commands"] === true, prices: deps.prices, maxParallel: deps.maxParallel, usage: deps.usage && { series: deps.usage.series(), gapMs: deps.usage.gapMs }, errors: deps.errors?.() });
+  const lines = buildExport({ workspaces, now, since, generator: deps.generator, fullCommands: values["full-commands"] === true, prices: deps.prices, maxParallel: deps.maxParallel, usage: deps.usage && { series: deps.usage.series(), gapMs: deps.usage.gapMs, workingHours: deps.usage.workingHours }, errors: deps.errors?.() });
   const path = values.out === "-" ? undefined : (values.out ?? outDefault);
   deps.emit(path, lines.map((l) => JSON.stringify(l)).join("\n") + "\n");
 

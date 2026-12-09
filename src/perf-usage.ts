@@ -4,8 +4,11 @@ import { formatCpu, formatKb } from "./proc-usage";
 import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { bold, boxBottom, boxRow, boxTop, dim, fit, inverse } from "./term";
 import { hasLimits, type LimitsView, type MachineView, type UsageRow } from "./usage-stats";
-import { LIMIT_WINDOWS, type LimitStats, type LimitWindow, type Stat } from "./usage-series";
+import { hoursFor, LIMIT_WINDOW_SECS, LIMIT_WINDOWS, type LimitStats, type LimitWindow, type Stat } from "./usage-series";
 import { timeLeft } from "./limits";
+import { windowProgress, type WorkingHours, workingTimeText } from "./working-hours";
+
+const spanText = (secs: number, hours: WorkingHours | undefined): string => (hours ? `${workingTimeText(secs)} working` : timeLeft(secs));
 
 /**
  * The Stats tab's usage view (a top-style table: every workspace's memory and CPU now, on average and at the most over the
@@ -121,10 +124,10 @@ export function machineLines(view: MachineView, cells: number, now = Date.now(),
 const LIMIT_NAMES: Record<LimitWindow, string> = { fiveHour: "session", weekly: "weekly" };
 
 /** "12%/h, 100% in 4h30m, before the reset": how one window is being used up. */
-function burnText(s: LimitStats): string {
+function burnText(s: LimitStats, hours: WorkingHours | undefined): string {
   if (s.burnPerHour === undefined) return s.hitsLimit ? "limit reached" : "burn unknown this early in the window";
 
-  const reach = s.hoursToLimit === undefined ? "" : s.hoursToLimit === 0 ? ", limit reached" : `, limit in ${timeLeft(s.hoursToLimit * 3600)}${s.hitsLimit ? " (before the reset)" : ""}`;
+  const reach = s.hoursToLimit === undefined ? "" : s.hoursToLimit === 0 ? ", limit reached" : `, limit in ${spanText(s.hoursToLimit * 3600, hours)}${s.hitsLimit ? " (before the reset)" : ""}`;
 
   return `burn ${s.burnPerHour.toFixed(1)}%/h, ${percent(s.projectedPct ?? s.last.pct)} at the reset${reach}`;
 }
@@ -138,10 +141,12 @@ export function limitLines(view: LimitsView, cells: number, now = Date.now()): s
 
     if (!s) continue;
 
-    const reset = s.last.resetsAt * 1000 > now ? `resets in ${timeLeft(s.last.resetsAt - now / 1000)}` : "reset since";
+    const hours = hoursFor(w, view.workingHours);
+    const left = windowProgress(s.last.resetsAt, LIMIT_WINDOW_SECS[w], now / 1000, hours).leftSecs;
+    const reset = s.last.resetsAt * 1000 > now ? `resets in ${spanText(hours ? left : s.last.resetsAt - now / 1000, hours)}` : "reset since";
 
     out.push(`${LIMIT_NAMES[w].padEnd(7)} ${statText(s.pct, percent)}  ${sparkline(w === "fiveHour" ? view.fiveHourSeries : view.weeklySeries, 100, cells)}`);
-    out.push(`        now ${percent(s.last.pct)} (${ago(now - s.last.at)} ago), ${reset}, ${burnText(s)}; ${s.windows} window${s.windows === 1 ? "" : "s"}, ${s.samples} samples`);
+    out.push(`        now ${percent(s.last.pct)} (${ago(now - s.last.at)} ago), ${reset}, ${burnText(s, hours)}; ${s.windows} window${s.windows === 1 ? "" : "s"}, ${s.samples} samples`);
   }
 
   return out;

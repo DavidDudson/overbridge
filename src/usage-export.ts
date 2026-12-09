@@ -1,6 +1,7 @@
 import type { Stat } from "./usage-series";
 import { foldLimit, foldMachine, foldUsage, LIMIT_WINDOWS, type LimitWindow } from "./usage-series";
 import type { Series } from "./usage-stats";
+import type { WorkingHours } from "./working-hours";
 
 /** The usage series as stats-export lines (`usage`, one per workspace; `machine`, one; `limit`, one per Claude usage-limit window). Pure. */
 
@@ -66,9 +67,9 @@ export interface LimitExportLine {
 const WINDOW_NAME: Record<LimitWindow, "session" | "weekly"> = { fiveHour: "session", weekly: "weekly" };
 
 /** One `limit` line per limit window with samples in [since, now]. */
-export function limitExportLines(series: Series, now: number, since: number | undefined, gapMs: number): LimitExportLine[] {
+export function limitExportLines(series: Series, now: number, since: number | undefined, gapMs: number, workingHours?: WorkingHours): LimitExportLine[] {
   return LIMIT_WINDOWS.flatMap((w): LimitExportLine[] => {
-    const s = foldLimit(series.limits, w, since ?? 0, now, gapMs);
+    const s = foldLimit(series.limits, w, since ?? 0, now, gapMs, workingHours);
 
     if (!s) return [];
 
@@ -94,7 +95,7 @@ export function limitExportLines(series: Series, now: number, since: number | un
 }
 
 /** One `usage` line per workspace with samples in [since, now], by name, then the `machine` line when there are machine samples, then a `limit` line per Claude usage-limit window. */
-export function usageExportLines(series: Series, now: number, since: number | undefined, gapMs: number): (UsageExportLine | MachineExportLine | LimitExportLine)[] {
+export function usageExportLines(series: Series, now: number, since: number | undefined, gapMs: number, workingHours?: WorkingHours): (UsageExportLine | MachineExportLine | LimitExportLine)[] {
   const from = since ?? 0;
 
   const usage = [...series.workspaces]
@@ -107,7 +108,7 @@ export function usageExportLines(series: Series, now: number, since: number | un
 
   const m = foldMachine(series.machine, from, now, gapMs);
 
-  const limits = limitExportLines(series, now, since, gapMs);
+  const limits = limitExportLines(series, now, since, gapMs, workingHours);
 
   if (!m) return [...usage, ...limits];
 
