@@ -1,6 +1,7 @@
 name: ci
 
 # Pushes to main run this through release.yml, which releases only after it passes.
+# Branch protection requires only `ci-ok`; add or rename shards freely behind it.
 on:
   pull_request:
   workflow_call:
@@ -13,18 +14,145 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded PR runs; a release run (workflow_call) is never cancelled.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
-    strategy:
-      fail-fast: false
-      matrix:
-        # A pull_request run has no inputs, and null == false is true in expressions, so test the event first.
-        os: ${{ fromJSON((github.event_name == 'pull_request' || inputs.macos) && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+  lint-oxlint:
+    name: lint / oxlint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
-      - uses: extractions/setup-just@v2
-      - run: bun install --frozen-lockfile
-      - run: just check
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - run: just lint
+
+  lint-skills:
+    name: lint / skills
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - run: just lint-skills
+
+  lint-config:
+    name: lint / config-schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - run: just lint-config
+
+  typecheck:
+    name: typecheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - run: just typecheck
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - run: just build
+
+  test-unit-1:
+    name: test / unit-1
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - run: just test-unit 1
+
+  test-unit-2:
+    name: test / unit-2
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - run: just test-unit 2
+
+  test-e2e-check:
+    name: test / e2e-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - run: just test-e2e-check
+
+  test-e2e-workspace:
+    name: test / e2e-workspace
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - run: just test-e2e-workspace
+
+  test-e2e-misc:
+    name: test / e2e-misc
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - run: just test-e2e-misc
+
+  # Only what must be proven on macOS: `ps` lookups (src/proc.ts), taskpolicy/nice
+  # (src/cpu-priority*.ts), process-group kills (src/bounded.ts), path/temp-dir semantics and
+  # the real check queue. Lint, typecheck and pure logic are platform-independent.
+  test-macos:
+    name: test / macos
+    # A pull_request run has no inputs, and null == false is true in expressions, so test the event first.
+    if: ${{ github.event_name == 'pull_request' || inputs.macos }}
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - run: just test-macos
+
+  ci-ok:
+    name: ci-ok
+    if: ${{ always() }}
+    needs: [lint-oxlint, lint-skills, lint-config, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo '${{ toJSON(needs) }}'
+          # test-macos may be skipped on purpose (release); anything else failing or cancelled fails the gate.
+          test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "false"
