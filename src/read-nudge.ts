@@ -188,6 +188,48 @@ export function pathsInOutput(stdout: string): string[] {
 }
 
 
+const SHELLS = new Set(["bash", "sh", "zsh"]);
+
+/** The script a `bash -c '...'` (or `sh`, `zsh`, `-lc`) segment runs, or undefined when the segment is no such wrapper. */
+export function wrappedScript(segment: string): string | undefined {
+  const [cmd, flag, script] = tokens(segment);
+  const name = cmd?.slice(cmd.lastIndexOf("/") + 1);
+
+  return name !== undefined && SHELLS.has(name) && flag !== undefined && /^-[a-z]*c$/.test(flag) && script ? script : undefined;
+}
+
+const WRAPPER_WHY = "a `bash -c` wrapper adds nothing: Bash and the REPL's `$` run pipes, `&&` and `cd` themselves, and `$`'s `.cwd(dir)` sets the folder";
+
+const SLEEP_WHY = "a sleep holds the call open and polls blind";
+
+/** A `python3 -c` or `python3 -` (script on stdin) segment. */
+const PYTHON_INLINE = /^python3?\s+(?:-c\b|-(?:\s|$))/;
+
+/** Advice for a segment that is a habit with a native answer, not a file read: a sleep poll, an inline python script, `gh run view` logs. */
+export function habitAdvice(segment: string): string | undefined {
+  const seg = segment.replace(/^(?:do|then|else)\s+/, "");
+  const sleep = /^sleep\s+(\d+(?:\.\d+)?)[smh]?(?:\s|$)/.exec(seg);
+
+  if (sleep && Number(sleep[1]) >= 1)
+    return "`sleep` in a Bash call: " + SLEEP_WHY + ". Wait for a result with `Monitor` (a bounded loop over `overbridge pr-checks`), run the work in the background, or in a REPL use `await sleep(ms)`. Advice only; the command ran";
+
+  if (PYTHON_INLINE.test(seg))
+    return "inline `python3`: to change a file use the Edit tool (several exact-string edits in one call) or `edit(path, [[old, new], ...])` in a REPL, which fail on zero or several matches; to read JSON use `jq`. Advice only; the command ran";
+
+  if (/^gh\s+api\b/.test(seg) && /reviewThreads|pulls\/[^\s/]+\/(?:reviews|comments)/.test(seg))
+    return "reading a PR's review threads or reviews with `gh api`: `overbridge pr context [--pr n]` returns unresolved threads (id, author, bot, text, path, line), reviews, failing checks and conflict facts from the server's cache in one call (`fresh` re-reads GitHub). Advice only; the command ran";
+
+  if (/^git\s+status\b/.test(seg) && /\s(?:-[a-z]*s[a-z]*|--short|--porcelain)(?:\s|$)/.test(seg))
+    return "`git status --short`: the `status` tool (`mcp__overbridge__status {}`) lists `dirty` and, for a dirty worktree, `changed` (porcelain lines) with the claim, head and PR. Advice only; the command ran";
+
+  const run = /^gh\s+run\s+view\b(.*)$/.exec(seg);
+
+  if (run && /--log(?:-failed)?\b/.test(run[1]!))
+    return "`gh run view --log` prints every line of every job: `overbridge ci logs [--pr n | --run id] --failed --tail 80` returns the failing step's end. Advice only; the command ran";
+
+  return run && /--json\b/.test(run[1]!) ? "polling `gh run view --json` per run: `overbridge pr-checks` reads every check of a PR from the server's batch (no per-run `gh` call). Advice only; the command ran" : undefined;
+}
+
 /** The Read call that replaces `r`. */
 function readAdvice(r: FileRead): string {
   const target = r.files.length > 1 ? "each file" : "`" + r.files[0]! + "`";
@@ -263,7 +305,19 @@ export function scan(view: string, prior: readonly string[], output: readonly st
   let ran = false;
   let dir = "";
 
-  for (const segment of segments(view)) {
+  const queue = segments(view);
+  let wrapped = false;
+
+  for (let segment = queue.shift(); segment !== undefined; segment = queue.shift()) {
+    const inner = wrappedScript(segment);
+
+    if (inner !== undefined) {
+      queue.unshift(...segments(inner));
+      wrapped = true;
+
+      continue;
+    }
+
     const cd = cdTarget(segment);
 
     if (cd !== undefined) {
@@ -282,6 +336,14 @@ export function scan(view: string, prior: readonly string[], output: readonly st
       continue;
     }
 
+    const habit = habitAdvice(segment);
+
+    if (habit) {
+      advice.push(habit);
+
+      continue;
+    }
+
     const read = fileRead(segment);
 
     if (!read) continue;
@@ -294,7 +356,7 @@ export function scan(view: string, prior: readonly string[], output: readonly st
 
   const result: Scan = { searched, ran };
 
-  if (advice.length) result.advice = advice.join(". ");
+  if (advice.length) result.advice = advice.join(". ") + (wrapped ? ". Also drop the wrapper: " + WRAPPER_WHY : "");
 
   return result;
 }

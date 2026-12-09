@@ -116,6 +116,15 @@ export function bashClass(command: string): CommandClass {
  * labelled: a leading `cd <dir> &&` is skipped and a pipeline or chain stops at its first command. Empty when unreadable.
  */
 export function bashLabel(command: string): string {
+  // `bash -c '<script>'` (after an optional `cd dir &&`): label what the script runs, so the wrapper does not hide the program
+  const wrapped = /^(?:cd\s+\S+\s*&&\s*)?(bash|sh|zsh)\s+-[a-z]*c\s+(["'])([\s\S]*)\2\s*$/.exec(command.trim());
+
+  if (wrapped) {
+    const inner = bashLabel(wrapped[3]!);
+
+    return inner ? `${wrapped[1]} -c ${inner}` : wrapped[1]!;
+  }
+
   const running = runningSegment(command);
   const words = running.split(/\s+/).filter((w) => !/^\w+=/.test(w));
   const program = programOf(running);

@@ -564,6 +564,8 @@ type StatusRow = {
   pr: number | undefined;
   head: string;
   dirty: boolean;
+  /** `git status --porcelain` lines of a dirty worktree (at most `git.CHANGED_MAX`), so no second `git status` is needed; unset when clean. */
+  changed?: string[];
   iceboxed: boolean;
   /** Why it is iceboxed (`frozen`, `blocked on …`, `paused`); unset when it is not. */
   reason: string | undefined;
@@ -600,7 +602,13 @@ export function status(all: boolean, json: boolean) {
       const stacks = displayStacks(repo);
       const stack = stackOf(stacks, head) ?? stackOf(stacks, c.branch);
 
-      return { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: git.isDirty(wt), iceboxed, reason, stack, reboundFrom: c.reboundFrom, cleanup, removing };
+      const changed = git.changedFiles(wt);
+
+      const row: StatusRow = { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: changed.length > 0, iceboxed, reason, stack, reboundFrom: c.reboundFrom, cleanup, removing };
+
+      if (changed.length) row.changed = changed;
+
+      return row;
     });
   });
 

@@ -195,3 +195,67 @@ describe("the store file", () => {
     rmSync(meta, { recursive: true, force: true });
   });
 });
+
+describe("shell wrappers", () => {
+  test.each([
+    ["bash -c 'sed -n 10,20p src/a.ts'", "offset 10, limit 11"],
+    ["sh -c \"cat src/a.ts\"", "Read `src/a.ts`"],
+    ["bash -c 'cd x && head -n 5 a.ts'", "limit 5"],
+    ["cd x && bash -lc 'tail -n 30 a.ts'", "limit 30"],
+  ])("%s", (cmd, text) => {
+    const out = advise(cmd);
+
+    expect(out).toContain(text);
+    expect(out).toContain("drop the wrapper");
+    expect(out).toContain(".cwd(dir)");
+  });
+
+  test("a wrapper around nothing to advise is silent", () => {
+    expect(advise("bash -c 'rg -n foo src'")).toBeUndefined();
+    expect(advise("bash -c 'ls -la'")).toBeUndefined();
+  });
+
+  test("a wrapper is no read of a file by itself", () => {
+    expect(fileRead("bash -c 'cat a.ts'")).toBeUndefined();
+  });
+
+  test("rg then sed -n inside a wrapper", () => {
+    expect(advise("bash -c 'rg -n foo src/a.ts && sed -n 40,60p src/a.ts'")).toContain("rg -n -C 10");
+  });
+});
+
+describe("habits with a native answer", () => {
+  test.each([
+    ["sleep 30", "Monitor"],
+    ["for i in 1 2 3; do gh pr checks; sleep 20; done", "Monitor"],
+    ["sleep 1.5; echo waiting", "await sleep(ms)"],
+    ["python3 -c 'import json; print(1)'", "Edit tool"],
+    ["python3 - <<'EOF'\np = 1\nEOF", "Edit tool"],
+    ["git status --short", "mcp__overbridge__status"],
+    ["git status -sb", "mcp__overbridge__status"],
+    ["git status --porcelain", "mcp__overbridge__status"],
+    ["gh run view 123 --log-failed", "overbridge ci logs"],
+    ["gh run view 123 --log", "overbridge ci logs"],
+    ["gh run view 123 --json status,jobs", "overbridge pr-checks"],
+    ["gh api graphql -f query='{repository{pullRequest(number:1){reviewThreads(first:50){nodes{id}}}}}'", "overbridge pr context"],
+    ["gh api repos/o/r/pulls/304/reviews --jq '.[]'", "overbridge pr context"],
+    ["gh api repos/o/r/pulls/304/comments", "overbridge pr context"],
+  ])("%s", (cmd, text) => {
+    const out = advise(cmd);
+
+    expect(out).toContain(text);
+    expect(out).toContain("Advice only");
+  });
+
+  test.each([
+    ["sleep 0", "sleep 0"],
+    ["a python script file", "python3 tools/build.py"],
+    ["gh run view with no logs or json", "gh run view 123"],
+    ["a plain git status", "git status"],
+    ["gh api for an unrelated endpoint", "gh api repos/o/r/issues/3"],
+    ["a commit message about sleep", "git commit -m 'sleep 30 before retry'"],
+    ["echo of python", "echo 'python3 -c x'"],
+  ])("%s stays silent", (_name, cmd) => {
+    expect(advise(cmd)).toBeUndefined();
+  });
+});
