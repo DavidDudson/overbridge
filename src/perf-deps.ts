@@ -9,6 +9,7 @@ import { USAGE_PASS_MS } from "./usage-file";
 import { ENGINE_KEY, engineErrorStore } from "./engine-error";
 import { gapMsFor, readSeries, usageStore } from "./usage-stats";
 import { existsSync } from "node:fs";
+import type { WorkingHours } from "./working-hours";
 
 /** The root settings the perf views read, safe to call with a broken config (no prices, default idle days). */
 export interface RootPerf {
@@ -16,13 +17,14 @@ export interface RootPerf {
   idleDays: number;
   liveExport: boolean;
   usageIntervalSeconds: number;
+  workingHours?: WorkingHours | undefined;
 }
 
 export function rootPerf(): RootPerf {
   try {
     const l = loadRootLayers();
 
-    return { prices: Object.keys(l.prices).length ? l.prices : undefined, idleDays: l.perf.idleDays, liveExport: l.perf.liveExport, usageIntervalSeconds: l.perf.usageIntervalSeconds };
+    return { prices: Object.keys(l.prices).length ? l.prices : undefined, idleDays: l.perf.idleDays, liveExport: l.perf.liveExport, usageIntervalSeconds: l.perf.usageIntervalSeconds, workingHours: l.workingHours };
   } catch {
     return { prices: undefined, idleDays: 7, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS };
   }
@@ -59,7 +61,7 @@ export function defaultViewDeps(): ViewDeps {
   return {
     prices: root.prices,
     errors: () => engineErrorStore().read(ENGINE_KEY),
-    usage: { series: () => readSeries(usageStore()), gapMs: gapMsFor(Math.max(root.usageIntervalSeconds, USAGE_PASS_MS / 1000)) },
+    usage: { series: () => readSeries(usageStore()), gapMs: gapMsFor(Math.max(root.usageIntervalSeconds, USAGE_PASS_MS / 1000)), workingHours: root.workingHours },
     maxParallel: state ? maxParallelOf(state) : undefined,
     links: (ws) => {
       try {

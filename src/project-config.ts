@@ -17,6 +17,7 @@ import { slugFromUrl, WORKLIST_SCOPES, type WorklistScope } from "./pm/board-git
 import type { WorkStatus } from "./pm/worklist";
 import { defaultIde, linkTemplateProblems } from "./file-links";
 import { IDES, type IdeConfig } from "./ide";
+import { type ClockSpan, parseClock, type Weekday, WEEKDAYS, type WorkingHours } from "./working-hours";
 import { errorMessage, fail, isBoolean, isNumber, isRecord, isString, type Json, type JsonObject } from "./util";
 
 /** Per-repo rules live in `overbridge.yml` at the repo (worktree) root. */
@@ -1269,7 +1270,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1927,6 +1928,101 @@ export interface RootLayers {
   /** The root `native-tools`: whether `overbridge` through Bash is refused in favour of the tool server's tools. */
   nativeTools: NativeToolsConfig;
   request: RequestConfig;
+  workingHours?: WorkingHours;
+}
+
+const WORKING_HOURS_KEYS = ["days", "start", "end", "breaks"];
+const BREAK_KEYS = ["start", "end"];
+
+function clockField(p: Problems, obj: JsonObject, key: string, path: string): number | undefined {
+  const v = obj[key];
+
+  if (v === undefined || v === null) {
+    p.add(`${path}.${key}`, 'required, a quoted local time such as "09:00"');
+
+    return undefined;
+  }
+
+  const minutes = isString(v) ? parseClock(v) : undefined;
+
+  if (minutes === undefined) {
+    p.add(`${path}.${key}`, `expected a quoted local time from "00:00" to "24:00", such as "09:00" (got ${JSON.stringify(v)})`);
+  }
+
+  return minutes;
+}
+
+function parseWorkingHours(p: Problems, raw: Json | undefined): WorkingHours | undefined {
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
+
+  if (!isRecord(raw)) {
+    p.add("working-hours", `expected a mapping with ${WORKING_HOURS_KEYS.join(", ")}`);
+
+    return undefined;
+  }
+
+  p.unknownKeys(raw, WORKING_HOURS_KEYS, "working-hours");
+  const names = p.stringList(raw, "days", "working-hours") ?? [];
+  const days = names.filter((d): d is Weekday => WEEKDAYS.some((w) => w === d));
+
+  names.filter((d) => !WEEKDAYS.some((w) => w === d)).forEach((d) => p.add("working-hours.days", `expected days from ${WEEKDAYS.join(", ")} (got "${d}")`));
+
+  if (raw.days === undefined || raw.days === null || names.length === 0) {
+    p.add("working-hours.days", `required, a non-empty list such as [mon, tue, wed, thu, fri]`);
+  }
+
+  const startMin = clockField(p, raw, "start", "working-hours");
+  const endMin = clockField(p, raw, "end", "working-hours");
+
+  if (startMin !== undefined && endMin !== undefined && startMin >= endMin) {
+    p.add("working-hours.end", "expected a time after start");
+  }
+
+  const rawBreaks = raw.breaks ?? [];
+
+  if (!Array.isArray(rawBreaks)) {
+    p.add("working-hours.breaks", 'expected a list of { start, end }, such as [{ start: "12:00", end: "13:00" }]');
+
+    return undefined;
+  }
+
+  const breaks = rawBreaks.flatMap((b, i): ClockSpan[] => {
+    const at = `working-hours.breaks[${i}]`;
+
+    if (!isRecord(b)) {
+      p.add(at, 'expected { start, end }, such as { start: "12:00", end: "13:00" }');
+
+      return [];
+    }
+
+    p.unknownKeys(b, BREAK_KEYS, at);
+    const s = clockField(p, b, "start", at);
+    const e = clockField(p, b, "end", at);
+
+    if (s === undefined || e === undefined) {
+      return [];
+    }
+
+    if (s >= e) {
+      p.add(`${at}.end`, "expected a time after start");
+
+      return [];
+    }
+
+    if (startMin !== undefined && endMin !== undefined && (s < startMin || e > endMin)) {
+      p.add(at, "expected a break inside start and end");
+    }
+
+    return [{ startMin: s, endMin: e }];
+  });
+
+  if (startMin === undefined || endMin === undefined || days.length === 0 || startMin >= endMin) {
+    return undefined;
+  }
+
+  return { days: [...new Set(days)], startMin, endMin, breaks };
 }
 
 const NATIVE_TOOLS_KEYS = ["mode", "allow"];
@@ -2225,6 +2321,11 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   layers.ghBulk = parseGhBulk(p, raw["gh-bulk"]);
   layers.request = parseRequest(p, raw.request);
   layers.logs = parseLogs(p, raw.logs);
+  const workingHours = parseWorkingHours(p, raw["working-hours"]);
+
+  if (workingHours) {
+    layers.workingHours = workingHours;
+  }
 
   if (raw.perf !== undefined && raw.perf !== null) {
     if (!isRecord(raw.perf)) p.add("perf", `expected a mapping with ${PERF_KEYS.join(", ")}`);

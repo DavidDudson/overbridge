@@ -114,6 +114,31 @@ describe("loadRootLayers", () => {
     });
   });
 
+  test("working-hours reads days, times and breaks, and rejects bad values", () => {
+    writeRoot('working-hours:\n  days: [mon, tue, wed, thu, fri]\n  start: "09:00"\n  end: "17:00"\n  breaks:\n    - { start: "12:00", end: "13:00" }\n');
+    expect(loadRootLayers().workingHours).toEqual({ days: ["mon", "tue", "wed", "thu", "fri"], startMin: 540, endMin: 1020, breaks: [{ startMin: 720, endMin: 780 }] });
+    writeRoot("");
+    expect(loadRootLayers().workingHours).toBeUndefined();
+    writeRoot('working-hours:\n  days: [mon, funday]\n  start: "17:00"\n  end: "09:00"\n  breaks:\n    - { start: "08:00", end: "08:30" }\n');
+    const message = thrown(() => loadRootLayers());
+    expect(message).toContain('working-hours.days: expected days from sun, mon, tue, wed, thu, fri, sat (got "funday")');
+    expect(message).toContain("working-hours.end: expected a time after start");
+    writeRoot("working-hours:\n  days: [mon]\n  start: 9am\n  end: \"17:00\"\n");
+    expect(thrown(() => loadRootLayers())).toContain('working-hours.start: expected a quoted local time');
+  });
+
+  test.each([
+    ['working-hours:\n  days: [mon]\n  start: "09:00"\n  end: "17:00"\n  breaks:\n    - { start: "08:00", end: "08:30" }\n', "working-hours.breaks[0]: expected a break inside start and end"],
+    ['working-hours:\n  days: [mon]\n  start: "09:00"\n  end: "17:00"\n  breaks:\n    - { start: "13:00", end: "12:00" }\n', "working-hours.breaks[0].end: expected a time after start"],
+    ['working-hours:\n  days: [mon]\n  start: "09:00"\n  end: "17:00"\n  breaks: "12:00"\n', "working-hours.breaks: expected a list of { start, end }"],
+    ['working-hours:\n  days: []\n  start: "09:00"\n  end: "17:00"\n', "working-hours.days: required, a non-empty list"],
+    ['working-hours:\n  days: [Mon]\n  start: "09:00"\n  end: "17:00"\n', 'working-hours.days: expected days from sun, mon, tue, wed, thu, fri, sat (got "Mon")'],
+    ['working-hours:\n  days: [mon]\n  start: "09:00"\n  end: "17:00"\n  lunch: 1\n', "working-hours.lunch: unknown key"],
+  ])("working-hours rejects %#", (yaml, message) => {
+    writeRoot(yaml);
+    expect(thrown(() => loadRootLayers())).toContain(message);
+  });
+
   test("agent sets the default agent, and an unknown one is rejected", () => {
     writeRoot("agent: agy\n");
     expect(loadRootLayers().agent).toBe("agy");
