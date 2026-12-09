@@ -16,6 +16,7 @@ import { sortRows, sortTitle, type Column, type SortState } from "../src/table-s
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const busy = summarize([{ kind: "claude", at: 0, event: "SessionStart" }, { kind: "claude", at: 1, event: "UserPromptSubmit" }, { kind: "claude", at: 9000, event: "Stop" }]);
+
 // SAFETY: only ids are read, and no row is passed to a column of another row type.
 const erase = <T>(columns: readonly Column<T>[]) => columns as readonly Column<never>[];
 const has = (columns: readonly Column<never>[], s: SortState) => columns.some((c) => c.id === s.column);
@@ -50,6 +51,7 @@ describe("stats default sorts", () => {
   });
 
   test("every dashboard table has a default that its columns know", () => {
+    // SAFETY: the fixture fills only the fields the dashboard tables read; the rest of a Summary is unused here.
     const view = dashboardView(
       { ...emptySummary(), toolMs: { Bash: { count: 1, ms: 5 }, Read: { count: 9, ms: 1 } } } as never,
       1,

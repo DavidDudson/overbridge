@@ -1,11 +1,13 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, isJsonString, numberField, parseJson, type JsonObject, type JsonValue } from "./json";
+import { addHuman, addPrompt, emptyHuman, type HumanStats } from "./human-stats";
 import { metaDir } from "./paths";
 import { addCost, type CostTotals, emptyCost, usageCost, type PriceTable } from "./prices";
 import { addTokens, contextOf, emptyTokens, type TokenTotals, type TurnUsage } from "./usage";
 import type { LimitSampleRecord, MachineSampleRecord, UsageSampleRecord } from "./usage-series";
 import type { WaitsMs } from "./wait-cause";
+import { isWatchPrompt } from "./watch-turn";
 
 /**
  * What each workspace's agent and checks spent their time on. Events are appended by the agent hook and by
@@ -256,6 +258,10 @@ export interface ClaudeRecord {
   source?: string;
   /** A compaction event's trigger: `auto` or `manual`. */
   trigger?: string;
+  /** A `UserPromptSubmit`'s length in characters, never its text (`human-input.ts` keeps that, locally). */
+  chars?: number;
+  /** A `UserPromptSubmit` the watch typed: automation, not a person. */
+  auto?: boolean;
   /** A subagent's id, on `SubagentStart` and `SubagentStop`. */
   agent?: string;
   /** The subagent's type (its agent name), on `SubagentStart` and `SubagentStop`. */
@@ -721,6 +727,8 @@ export interface HookPayload {
   agent_transcript_path?: string;
   /** `PostToolUse`: what the tool returned. A Bash call's holds `stdout` and `stderr`. */
   tool_response?: JsonValue;
+  /** `UserPromptSubmit`: what was typed. History keeps only its length. */
+  prompt?: string;
   /** `PostToolUseFailure`: Claude's failure text. History keeps only its class. */
   error?: string;
   is_interrupt?: boolean;
@@ -748,6 +756,12 @@ export function claudeRecord(input: HookPayload, at = Date.now()): ClaudeRecord 
   if (label) record.label = label;
 
   if ((event === "SessionStart" || event === "UserPromptSubmit" || event === "Stop") && input.session_id) record.session = input.session_id;
+
+  if (event === "UserPromptSubmit" && input.prompt) {
+    record.chars = input.prompt.length;
+
+    if (isWatchPrompt(input.prompt)) record.auto = true;
+  }
 
   if (event === "Notification" && input.notification_type) record.ntype = input.notification_type;
 
@@ -940,6 +954,8 @@ export interface Summary {
   questionMs: number;
   /** Questions asked through `QUESTION_TOOLS`. */
   questions: number;
+  /** How often a person got involved: prompts and their lengths, questions and prompts put to them, and how those went. */
+  human: HumanStats;
   /** Blocked on the user, either kind: `permissionMs + questionMs`. The agent could not go on. */
   blockedMs: number;
   /** Idle: the turn ended and nothing is running until someone sends more. Stop to the next prompt, when the gap is at most `awayAfterMs`. */
@@ -977,7 +993,7 @@ export interface Summary {
 
 /** A summary with nothing in it. */
 export const emptySummary = (): Summary => ({
-  sessions: 0, turns: 0, turnMs: 0, modelMs: 0, toolMs: 0, permissionMs: 0, permissions: 0, questionMs: 0, questions: 0, blockedMs: 0, idleMs: 0, userMs: 0, awayMs: 0,
+  sessions: 0, turns: 0, turnMs: 0, modelMs: 0, toolMs: 0, permissionMs: 0, permissions: 0, questionMs: 0, questions: 0, human: emptyHuman(), blockedMs: 0, idleMs: 0, userMs: 0, awayMs: 0,
   toolCalls: 0, maxCallsPerTurn: 0, toolFailures: 0, interrupted: 0, tools: {}, bash: {}, commands: {}, skills: {}, checks: {}, groups: {}, tokens: emptySummaryTokens(),
   cost: emptyCost(), compaction: emptyCompaction(), subagents: emptySubagents(), skillTokens: {},
 });
@@ -1046,6 +1062,7 @@ export function mergeSummaries(list: readonly Summary[]): Summary {
     out.permissions += s.permissions ?? 0;
     out.questionMs += s.questionMs ?? 0;
     out.questions += s.questions ?? 0;
+    addHuman(out.human, s.human);
     out.blockedMs += s.blockedMs ?? 0;
     out.idleMs += s.idleMs ?? s.userMs;
     out.userMs += s.userMs;
@@ -1398,6 +1415,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
           before = { kind: gap <= awayAfterMs ? WaitKind.Idle : WaitKind.Away, start: lastStop, end: r.at };
         }
 
+        addPrompt(s.human, r.chars, r.auto === true);
         turnStart = r.at;
         session = r.session ?? session;
         lastStop = notifiedAt = undefined;
@@ -1409,10 +1427,15 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
 
       case "PreToolUse":
         if (turnStart !== undefined && r.id) open.set(r.id, openCall(r));
+
+        if (turnStart !== undefined && r.tool !== undefined && QUESTION_TOOLS.includes(r.tool)) s.human.questionsAsked++;
         break;
       case "Notification":
         // only a prompt for the user is a wait (an idle or auth notice is not), and none after the turn ended
-        if (turnStart !== undefined && notifiedAt === undefined && (r.ntype === undefined || BLOCKING_NOTICES.includes(r.ntype))) notifiedAt = r.at;
+        if (turnStart !== undefined && notifiedAt === undefined && (r.ntype === undefined || BLOCKING_NOTICES.includes(r.ntype))) {
+          notifiedAt = r.at;
+          s.human.permissionsAsked++;
+        }
 
         break;
       case "PostToolUse":
@@ -1448,11 +1471,16 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
         cur.calls.push(call);
 
         if (QUESTION_TOOLS.includes(started.tool)) {
-          // the whole call is the user answering; a prompt raised inside it is the same wait
+          // the whole call is the user answering; a prompt raised inside it is the same wait, and not a permission asked
           const ms = Math.max(0, r.at - started.at);
+
+          if (notifiedAt !== undefined && notifiedAt >= started.at) s.human.permissionsAsked--;
           notifiedAt = undefined;
           s.questionMs += ms;
           s.questions++;
+
+          if (failed) s.human.questionsDeclined++;
+          else s.human.questionsAnswered++;
           cur.questionMs += ms;
           cur.waits.push({ kind: WaitKind.Question, start: started.at, end: r.at, tool: started.tool });
           s.tools[started.tool] = bump(s.tools[started.tool], 0);
@@ -1465,6 +1493,9 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
 
         if (raised) {
           s.permissions++;
+
+          if (failed) s.human.permissionsDeclined++;
+          else s.human.permissionsAnswered++;
           s.permissionMs += wait;
           cur.permissionMs += wait;
           cur.waits.push({ kind: WaitKind.Permission, start: notifiedAt!, end: r.at, tool: started.tool });
