@@ -11,7 +11,6 @@ import { denialRows } from "./denial";
 import { errorRows } from "./engine-error-stats";
 import { usageExportLines } from "./usage-export";
 import type { Series } from "./usage-stats";
-import type { WorkingHours } from "./working-hours";
 import { latestPanels, reviewerMetrics } from "./review-metrics";
 import { enrichReview, panelsOf } from "./review-enrich";
 
@@ -417,7 +416,7 @@ export interface ExportInput {
   /** Put each check's whole (redacted) command line in the report, not the short label. */
   fullCommands?: boolean | undefined;
   /** The usage series and the longest gap a sample covers; none leaves the `usage` and `machine` lines out. */
-  usage?: { series: Series; gapMs: number; workingHours?: WorkingHours | undefined } | undefined;
+  usage?: { series: Series; gapMs: number } | undefined;
   /** The engine's `engine-error` records; none leaves the `error` lines out. */
   errors?: readonly HistoryRecord[] | undefined;
 }
@@ -677,5 +676,5 @@ export function buildExport(input: ExportInput): object[] {
     ...stageExportLines(w.ws, w.all ?? w.records, now, input.since, input.prices),
   ]);
 
-  return [manifest, ...lines, ...denialExportLines(workspaces, input.since), ...errorExportLines(input.errors ?? [], input.since), ...reviewerExportLines(workspaces, input.since, input.prices), ...(input.usage ? usageExportLines(input.usage.series, now, input.since, input.usage.gapMs, input.usage.workingHours) : [])];
+  return [manifest, ...lines, ...denialExportLines(workspaces, input.since), ...errorExportLines(input.errors ?? [], input.since), ...reviewerExportLines(workspaces, input.since, input.prices), ...(input.usage ? usageExportLines(input.usage.series, now, input.since, input.usage.gapMs) : [])];
 }

@@ -1965,9 +1965,9 @@ function parseWorkingHours(p: Problems, raw: Json | undefined): WorkingHours | u
 
   p.unknownKeys(raw, WORKING_HOURS_KEYS, "working-hours");
   const names = p.stringList(raw, "days", "working-hours") ?? [];
-  const days = names.map((d) => d.toLowerCase()).filter((d): d is Weekday => WEEKDAYS.some((w) => w === d));
+  const days = names.filter((d): d is Weekday => WEEKDAYS.some((w) => w === d));
 
-  names.filter((d) => !WEEKDAYS.some((w) => w === d.toLowerCase())).forEach((d) => p.add("working-hours.days", `expected days from ${WEEKDAYS.join(", ")} (got "${d}")`));
+  names.filter((d) => !WEEKDAYS.some((w) => w === d)).forEach((d) => p.add("working-hours.days", `expected days from ${WEEKDAYS.join(", ")} (got "${d}")`));
 
   if (raw.days === undefined || raw.days === null || names.length === 0) {
     p.add("working-hours.days", `required, a non-empty list such as [mon, tue, wed, thu, fri]`);

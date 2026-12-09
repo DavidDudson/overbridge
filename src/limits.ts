@@ -22,11 +22,12 @@ export interface Limits {
   at: number;
   fiveHour?: Limit;
   weekly?: Limit;
-  workingHours?: WorkingHours;
 }
 
 export const FIVE_HOUR_SECS = 5 * 3600;
 export const WEEK_SECS = 7 * 86400;
+
+export const hoursFor = (which: "fiveHour" | "weekly", hours: WorkingHours | undefined): WorkingHours | undefined => (which === "weekly" ? hours : undefined);
 
 /** Limits last written longer ago than this are shown as unknown. */
 export const LIMITS_STALE_MS = 6 * 3600_000;
@@ -72,6 +73,10 @@ export function timeLeft(secs: number): string {
  * Green below 75% projected usage at reset, yellow below 100%, red at or above (or 90% used).
  * Early in a window (under 10% elapsed) the projection is noise, so raw usage stands in.
  */
+export function leftText(resetsAtSecs: number, windowSecs: number, nowSecs: number, hours?: WorkingHours): string {
+  return hours ? workingTimeText(windowProgress(resetsAtSecs, windowSecs, nowSecs, hours).leftSecs) : timeLeft(resetsAtSecs - nowSecs);
+}
+
 export function limitColor(l: Limit, windowSecs: number, nowSecs: number, hours?: WorkingHours): Color {
   const { elapsedSecs, leftSecs } = windowProgress(l.resetsAt, windowSecs, nowSecs, hours);
   const totalSecs = elapsedSecs + leftSecs;
@@ -84,16 +89,15 @@ export function limitColor(l: Limit, windowSecs: number, nowSecs: number, hours?
 
 function row(icon: string, name: string, l: Limit | undefined, windowSecs: number, nowSecs: number, width: number, hours?: WorkingHours): string {
   if (!l || l.resetsAt <= nowSecs) return dim(fit(`${icon} ${name} –`, width));
-  const left = hours ? workingTimeText(windowProgress(l.resetsAt, windowSecs, nowSecs, hours).leftSecs) : timeLeft(l.resetsAt - nowSecs);
-  const text = fit(`${icon} ${name} ${l.pct}% ${left}`, width);
+  const text = fit(`${icon} ${name} ${l.pct}% ${leftText(l.resetsAt, windowSecs, nowSecs, hours)}`, width);
 
   return colorize(text, limitColor(l, windowSecs, nowSecs, hours));
 }
 
 /** The two limit rows, each fitted to `width`. */
-export function limitRows(limits: Limits | undefined, width: number, now = Date.now()): string[] {
+export function limitRows(limits: Limits | undefined, width: number, now = Date.now(), hours?: WorkingHours): string[] {
   const fresh = limits && now - limits.at < LIMITS_STALE_MS ? limits : undefined;
   const secs = now / 1000;
 
-  return [row(ICON.Hourglass, "Hourly", fresh?.fiveHour, FIVE_HOUR_SECS, secs, width), row(ICON.Calendar, "Weekly", fresh?.weekly, WEEK_SECS, secs, width, limits?.workingHours)];
+  return [row(ICON.Hourglass, "Hourly", fresh?.fiveHour, FIVE_HOUR_SECS, secs, width, hoursFor("fiveHour", hours)), row(ICON.Calendar, "Weekly", fresh?.weekly, WEEK_SECS, secs, width, hoursFor("weekly", hours))];
 }

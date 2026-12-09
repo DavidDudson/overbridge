@@ -32,6 +32,7 @@ import { metaDir, selfCommand } from "./paths";
 import { type Gauge, gaugeText, readGauge, readReceipt, type Receipt, receiptText } from "./gauge";
 import { type Limits, limitRows, readLimits } from "./limits";
 import { configuredWorkingHours } from "./working-hours-config";
+import type { WorkingHours } from "./working-hours";
 import { next } from "./next";
 import { ORCHESTRATION_TABS, type OrchestrationTab, orchestrationTab } from "./orchestration";
 import { ensureOrchestrationTabs } from "./orchestration-keep";
@@ -1097,6 +1098,7 @@ export interface SidebarReaders {
   entries: (order: string[], state: State, queue: QueueView | undefined) => Entry[];
   reap: (list: Entry[]) => ReapResult;
   limits: () => Limits | undefined;
+  workingHours?: () => WorkingHours | undefined;
   /** A hint that new internal errors appeared (`src/error-hint.ts`); shown in the footer when nothing is faulted. */
   errors?: () => string | undefined;
 }
@@ -1105,6 +1107,7 @@ export interface SidebarReaders {
 export interface Model {
   list: Entry[];
   limits: Limits | undefined;
+  workingHours?: WorkingHours | undefined;
   /** The last state that parsed. */
   state: State;
   /** The first thing that failed this poll, shown in the footer until a poll succeeds. */
@@ -1173,8 +1176,9 @@ export function gather(readers: SidebarReaders, last: Model): Model {
   });
 
   const limits = attempt("limits", readers.limits, undefined);
+  const workingHours = attempt("working hours", () => readers.workingHours?.(), undefined);
 
-  const model: Model = { list: withCounts(list), limits, state };
+  const model: Model = { list: withCounts(list), limits, workingHours, state };
 
   if (faults[0]) model.fault = faults[0];
   const errorHint = readers.errors ? attempt("errors", readers.errors, undefined) : undefined;
@@ -1191,7 +1195,7 @@ export function gather(readers: SidebarReaders, last: Model): Model {
  * with the `? keys` hint and `version` set into the bottom border. `current` indexes the whole list. `help` is the open help panel's rows, which sit above it. `view` picks compact cards and the one
  * expanded card.
  */
-export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}, help: string[] = []): string[] {
+export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}, help: string[] = [], workingHours?: WorkingHours): string[] {
   const inner = Math.max(0, width - 4);
   const footerLines = footerRows(footer, inner);
   const pinned = pinnedCount(list);
@@ -1209,7 +1213,7 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
     boxTop(workspacesTitle(list, view.sort, view.hidden), width),
     ...body.slice(0, bodyRows).map(boxRow),
     boxDivider(width),
-    ...limitRows(limits, inner, now).map(boxRow),
+    ...limitRows(limits, inner, now, workingHours).map(boxRow),
     ...footerLines.map(boxRow),
     ...help,
     boxBottom(width, borderLabel(version), "grey"),
@@ -1650,12 +1654,8 @@ export async function sidebar(wsOpt?: string) {
       watchStarted = true;
     },
     finish: createFinisher(),
-    limits: () => {
-      const limits = readLimits();
-      const workingHours = configuredWorkingHours();
-
-      return limits && workingHours ? { ...limits, workingHours } : limits;
-    },
+    limits: readLimits,
+    workingHours: () => configuredWorkingHours(),
     errors: createErrorHintReader(),
   };
 
@@ -1765,7 +1765,7 @@ export async function sidebar(wsOpt?: string) {
       const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount, helpRowCount);
       const scrolled = current >= pinned ? scrollFor(current - pinned, offset, workspaceHeights, rows) : offset;
       offset = clampScroll(scrolled, workspaceHeights, rows);
-      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view, renderHelp(helpText, helpOffset, helpRowCount, width)), height, width));
+      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view, renderHelp(helpText, helpOffset, helpRowCount, width), last.workingHours), height, width));
     } catch (e) {
       painter.paint(frame([colorize(fit(`sidebar: ${errorMessage(e)}`, width), FAULT_COLOR)], height, width));
     }

@@ -2,7 +2,7 @@ export const Weekday = { Sun: "sun", Mon: "mon", Tue: "tue", Wed: "wed", Thu: "t
 
 export type Weekday = (typeof Weekday)[keyof typeof Weekday];
 
-export const WEEKDAYS: readonly Weekday[] = Object.values(Weekday);
+export const WEEKDAYS: readonly Weekday[] = [Weekday.Sun, Weekday.Mon, Weekday.Tue, Weekday.Wed, Weekday.Thu, Weekday.Fri, Weekday.Sat];
 
 export interface ClockSpan {
   startMin: number;

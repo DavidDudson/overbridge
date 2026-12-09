@@ -1,7 +1,7 @@
 import type { MachineRaw, MachineSample } from "./machine-load";
 import type { UsageSnapshot } from "./proc-usage";
 import { GroupKind } from "./proc-usage";
-import { FIVE_HOUR_SECS, WEEK_SECS } from "./limits";
+import { FIVE_HOUR_SECS, hoursFor, WEEK_SECS } from "./limits";
 import { windowProgress, type WorkingHours } from "./working-hours";
 
 /**
@@ -66,8 +66,6 @@ export type LimitWindow = "fiveHour" | "weekly";
 export const LIMIT_WINDOWS: readonly LimitWindow[] = ["fiveHour", "weekly"];
 
 export const LIMIT_WINDOW_SECS: Record<LimitWindow, number> = { fiveHour: FIVE_HOUR_SECS, weekly: WEEK_SECS };
-
-export const hoursFor = (which: LimitWindow, hours: WorkingHours | undefined): WorkingHours | undefined => (which === "weekly" ? hours : undefined);
 
 /** The store key of the machine's series. */
 export const MACHINE_KEY = "@machine";

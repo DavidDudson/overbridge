@@ -4,9 +4,9 @@ import { formatCpu, formatKb } from "./proc-usage";
 import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { bold, boxBottom, boxRow, boxTop, dim, fit, inverse } from "./term";
 import { hasLimits, type LimitsView, type MachineView, type UsageRow } from "./usage-stats";
-import { hoursFor, LIMIT_WINDOW_SECS, LIMIT_WINDOWS, type LimitStats, type LimitWindow, type Stat } from "./usage-series";
-import { timeLeft } from "./limits";
-import { windowProgress, type WorkingHours, workingTimeText } from "./working-hours";
+import { LIMIT_WINDOW_SECS, LIMIT_WINDOWS, type LimitStats, type LimitWindow, type Stat } from "./usage-series";
+import { hoursFor, leftText, timeLeft } from "./limits";
+import { type WorkingHours, workingTimeText } from "./working-hours";
 
 const spanText = (secs: number, hours: WorkingHours | undefined): string => (hours ? `${workingTimeText(secs)} working` : timeLeft(secs));
 
@@ -142,8 +142,7 @@ export function limitLines(view: LimitsView, cells: number, now = Date.now()): s
     if (!s) continue;
 
     const hours = hoursFor(w, view.workingHours);
-    const left = windowProgress(s.last.resetsAt, LIMIT_WINDOW_SECS[w], now / 1000, hours).leftSecs;
-    const reset = s.last.resetsAt * 1000 > now ? `resets in ${spanText(hours ? left : s.last.resetsAt - now / 1000, hours)}` : "reset since";
+    const reset = s.last.resetsAt * 1000 > now ? `resets in ${leftText(s.last.resetsAt, LIMIT_WINDOW_SECS[w], now / 1000, hours)}${hours ? " working" : ""}` : "reset since";
 
     out.push(`${LIMIT_NAMES[w].padEnd(7)} ${statText(s.pct, percent)}  ${sparkline(w === "fiveHour" ? view.fiveHourSeries : view.weeklySeries, 100, cells)}`);
     out.push(`        now ${percent(s.last.pct)} (${ago(now - s.last.at)} ago), ${reset}, ${burnText(s, hours)}; ${s.windows} window${s.windows === 1 ? "" : "s"}, ${s.samples} samples`);
