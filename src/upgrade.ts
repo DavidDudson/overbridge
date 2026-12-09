@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, isJsonString } from "./json";
 import { bundledModsDir, combinedOutput, removeShadowingMods, type Runner } from "./mods";
@@ -102,6 +102,35 @@ function addMarketplace(pkg: string, previous: KnownMarketplace | undefined, dep
   throw new OverbridgeError(`${commandFailure(cmd, added).message}${after}`);
 }
 
+export function installCandidates(globalRoot: string): string[] {
+  const nested = (() => {
+    try {
+      return readdirSync(globalRoot)
+        .filter((name) => !name.startsWith("@") && !name.startsWith("."))
+        .map((name) => join(globalRoot, name, "node_modules", PACKAGE_NAME));
+    } catch {
+      return [];
+    }
+  })();
+
+  return [join(globalRoot, PACKAGE_NAME), ...nested.toSorted()];
+}
+
+export interface Install {
+  link: string;
+  version: string;
+}
+
+export function findInstalls(globalRoot: string): Install[] {
+  return installCandidates(globalRoot)
+    .flatMap((link) => {
+      const version = installedVersion(link);
+
+      return version === undefined ? [] : [{ link, version }];
+    })
+    .toSorted((a, b) => Bun.semver.order(b.version, a.version));
+}
+
 /** Point the plugin marketplace at the install in `pkg` (pnpm's versioned folder), then install and update every plugin in it. */
 function repointPlugins(pkg: string, deps: UpgradeDeps) {
   const marketplace = readMarketplace(pkg);
@@ -178,8 +207,8 @@ function clearShadowingMods(pkg: string, deps: UpgradeDeps) {
  * new CLI list the mods and check the root config. Returns the exit code.
  */
 export function upgrade(requested: string | undefined, deps: UpgradeDeps): number {
-  const link = join(lastLine(stdoutOf(deps, ["pnpm", "root", "-g"])), PACKAGE_NAME);
-  const before = installedVersion(link);
+  const globalRoot = lastLine(stdoutOf(deps, ["pnpm", "root", "-g"]));
+  const before = findInstalls(globalRoot)[0]?.version;
   const target = targetVersion(requested, deps);
 
   if (before === target) {
@@ -189,11 +218,15 @@ export function upgrade(requested: string | undefined, deps: UpgradeDeps): numbe
     stdoutOf(deps, ["pnpm", "add", "-g", `${PACKAGE_NAME}@${target}`]);
   }
 
-  if (!existsSync(link)) {
-    throw new OverbridgeError(`pnpm reported success, but ${link} does not exist; check 'pnpm root -g'`);
+  const installed = findInstalls(globalRoot).find((i) => i.version === target);
+
+  if (installed === undefined) {
+    throw new OverbridgeError(
+      `pnpm reported success, but no ${PACKAGE_NAME}@${target} is under ${globalRoot} (looked in ${installCandidates(globalRoot).join(", ")}); check 'pnpm root -g' and 'pnpm ls -g'`,
+    );
   }
 
-  const pkg = realpathSync(link);
+  const pkg = realpathSync(installed.link);
   repointPlugins(pkg, deps);
   clearShadowingMods(pkg, deps);
 

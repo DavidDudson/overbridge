@@ -3,7 +3,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SHADOWED_DIR, ShadowState, shadowingMods, writeModsMarketplace } from "../src/mods";
-import { commandFailure, installedVersion, MarketplaceStep, marketplaceStep, PACKAGE_NAME, upgrade, type UpgradeDeps } from "../src/upgrade";
+import { commandFailure, findInstalls, installCandidates, installedVersion, MarketplaceStep, marketplaceStep, PACKAGE_NAME, upgrade, type UpgradeDeps } from "../src/upgrade";
 import type { KnownMarketplace } from "../src/plugins";
 import type { RunResult } from "../src/util";
 
@@ -63,13 +63,18 @@ interface World {
   store: string;
   known: KnownList;
   responses: Map<string, RunResult>;
+  globalRoot: string;
 }
 
-function world(installed?: string, latest = "2.0.0"): World {
+const PnpmLayout = { Flat: "flat", Isolated: "isolated" } as const;
+
+type PnpmLayout = (typeof PnpmLayout)[keyof typeof PnpmLayout];
+
+function world(installed?: string, latest = "2.0.0", layout: PnpmLayout = PnpmLayout.Flat): World {
   const base = join(tmp, `w-${++folderCount}`);
-  const globalRoot = join(base, "global", "node_modules");
+  const globalRoot = layout === PnpmLayout.Flat ? join(base, "global", "node_modules") : join(base, "global", "v11");
   const store = join(base, "store");
-  const link = join(globalRoot, PACKAGE_NAME);
+  const link = layout === PnpmLayout.Flat ? join(globalRoot, PACKAGE_NAME) : join(globalRoot, "a1b2c3", "node_modules", PACKAGE_NAME);
   mkdirSync(join(link, ".."), { recursive: true });
 
   if (installed !== undefined) {
@@ -130,7 +135,7 @@ function world(installed?: string, latest = "2.0.0"): World {
     running: join(store, "running"),
   };
 
-  return { deps, lines, calls, link, store, known, responses };
+  return { deps, lines, calls, link, store, known, responses, globalRoot };
 }
 
 const commands = (calls: string[][], program: string) => calls.flatMap((c) => (c[0] === program ? [c.join(" ")] : []));
@@ -221,6 +226,75 @@ describe("upgrade", () => {
     const same = world("2.0.0");
     upgrade(undefined, { ...same.deps, running: join(same.store, "overbridge@2.0.0") });
     expect(same.lines.some((l) => l.startsWith("warning: this overbridge runs from"))).toBe(false);
+  });
+});
+
+describe("upgrade on pnpm 11+, one install folder per global package", () => {
+  test("finds the install under <root>/<install>/node_modules and upgrades it", () => {
+    const w = world("1.0.0", "2.0.0", PnpmLayout.Isolated);
+
+    expect(upgrade(undefined, w.deps)).toBe(0);
+    expect(w.lines).toContain(`installing ${PACKAGE_NAME}@2.0.0 (installed: 1.0.0)`);
+    expect(commands(w.calls, "bun")[0]).toBe(`bun ${join(w.store, "overbridge@2.0.0")}/src/cli.ts mods ls`);
+  });
+
+  test("skips the install when the isolated install is current", () => {
+    const w = world("2.0.0", "2.0.0", PnpmLayout.Isolated);
+
+    expect(upgrade(undefined, w.deps)).toBe(0);
+    expect(commands(w.calls, "pnpm").some((c) => c.startsWith("pnpm add"))).toBe(false);
+  });
+
+  test("picks the copy at the target version when pnpm leaves an older install folder behind", () => {
+    const w = world("1.0.0", "2.0.0", PnpmLayout.Isolated);
+    const run = w.deps.run;
+    const fresh = join(w.globalRoot, "d4e5f6", "node_modules", PACKAGE_NAME);
+
+    const deps = {
+      ...w.deps,
+      run: (cmd: string[]) => {
+        if (cmd.slice(0, 3).join(" ") !== "pnpm add -g") {
+          return run(cmd);
+        }
+
+        mkdirSync(join(fresh, ".."), { recursive: true });
+        symlinkSync(makeRelease(w.store, "2.0.0"), fresh);
+
+        return ok("done");
+      },
+    };
+
+    expect(upgrade(undefined, deps)).toBe(0);
+    expect(installedVersion(w.link)).toBe("1.0.0");
+    expect(commands(w.calls, "bun")[0]).toBe(`bun ${join(w.store, "overbridge@2.0.0")}/src/cli.ts mods ls`);
+  });
+
+  test("fails naming the folders it looked in when pnpm installed nothing", () => {
+    const w = world("1.0.0", "2.0.0", PnpmLayout.Isolated);
+    w.responses.set("pnpm add -g", ok("done"));
+
+    expect(() => upgrade(undefined, w.deps)).toThrow(`pnpm reported success, but no ${PACKAGE_NAME}@2.0.0 is under ${w.globalRoot}`);
+  });
+});
+
+describe("findInstalls", () => {
+  test("reads both layouts, newest version first, and an empty or missing root as none", () => {
+    const base = join(tmp, `find-${++folderCount}`);
+    const store = join(base, "store");
+    const flat = join(base, "root", PACKAGE_NAME);
+    const isolated = join(base, "root", "abc", "node_modules", PACKAGE_NAME);
+    mkdirSync(join(flat, ".."), { recursive: true });
+    mkdirSync(join(isolated, ".."), { recursive: true });
+    symlinkSync(makeRelease(store, "1.9.0"), flat);
+    symlinkSync(makeRelease(store, "1.10.0"), isolated);
+    mkdirSync(join(base, "root", "other", "node_modules"), { recursive: true });
+
+    expect(findInstalls(join(base, "root"))).toEqual([
+      { link: isolated, version: "1.10.0" },
+      { link: flat, version: "1.9.0" },
+    ]);
+    expect(findInstalls(join(base, "missing"))).toEqual([]);
+    expect(installCandidates(join(base, "missing"))).toEqual([join(base, "missing", PACKAGE_NAME)]);
   });
 });
 
