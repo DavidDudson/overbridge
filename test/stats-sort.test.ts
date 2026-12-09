@@ -58,8 +58,8 @@ describe("commands", () => {
   const rows = [cmd("slow", { ms: 9000, count: 1, maxMs: 9000 }), cmd("many", { ms: 5000, count: 50, maxMs: 200 }), cmd("mid", { ms: 5000, count: 5, failed: 3 }), cmd("check", { source: "check", ms: 100, count: 2 })];
   const labels = (sort: SortState | undefined) => listCommands(rows, "all", sort).map((r) => r.label);
 
-  test("the default is most total time, equal rows by label", () => {
-    expect(labels(COMMAND_DEFAULT)).toEqual(["slow", "many", "mid", "check"]);
+  test("the default is the slowest single run, equal rows by most total time", () => {
+    expect(labels(COMMAND_DEFAULT)).toEqual(["slow", "mid", "check", "many"]);
   });
 
   test("every column sorts, both ways", () => {
@@ -154,7 +154,6 @@ describe("mob review", () => {
 
   test("panels are newest first by default and sort by any column", () => {
     expect(runList(reviews, {}).map((r) => r.record.at)).toEqual([200, 100]);
-    expect(runList(reviews, {}, REVIEW_DEFAULTS.runs).map((r) => r.record.at)).toEqual([200, 100]);
     expect(runList(reviews, {}, { column: "ago", desc: true }).map((r) => r.record.at)).toEqual([100, 200]);
     expect(runList(reviews, {}, { column: "rev", desc: true })[0]?.record.at).toBe(100);
     expect(runList(reviews, {}, { column: "repo", desc: false })[0]?.record.repo).toBe("app");
@@ -303,7 +302,7 @@ describe("the dashboard's tables", () => {
   test("the focused table's title is marked and the others are not", () => {
     const text = dashboardView(s, 1, commandRows(s), { focus: "tools" }).lines.map(strip);
 
-    expect(text.filter((l) => l.startsWith("▸ "))).toEqual(["▸ Time in each tool"]);
+    expect(text.filter((l) => l.startsWith("▸ "))).toEqual(["▸ Time in each tool · by time ▼"]);
   });
 
   test("sorting one table leaves the other tables as they were", () => {

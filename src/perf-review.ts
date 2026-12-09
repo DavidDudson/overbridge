@@ -2,6 +2,7 @@ import { Action, Keyset, legendOf } from "./keys";
 import { ago, duration } from "./history-report";
 import { dropCandidates, latestPanels, type ReviewerMetrics, reviewerMetrics, type ReviewFilter, type WsReview } from "./review-metrics";
 import { VIEW_CHROME } from "./perf-views";
+import { REVIEW_RUNS_DEFAULT, REVIEWERS_DEFAULT } from "./stats-defaults";
 import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { bold, boxBottom, boxRow, boxTop, colorize, dim, fit, inverse } from "./term";
 
@@ -65,8 +66,8 @@ export const RUN_COLUMNS: readonly Column<WsReview>[] = [
 /** The columns `s` steps through, per mode. */
 export const REVIEW_PRESETS: Record<ReviewMode, readonly string[]> = { reviewers: ["use/min", "runs", "found", "p95", "cost"], runs: ["ago", "found", "kept", "fixed", "wall"] };
 
-/** The sort each mode starts in: the most useful findings per minute, the newest panel. */
-export const REVIEW_DEFAULTS: Record<ReviewMode, SortState> = { reviewers: { column: "use/min", desc: true }, runs: { column: "ago", desc: false } };
+/** The sort each mode starts in: the slowest reviewer (p95), the slowest panel (wall). */
+export const REVIEW_DEFAULTS: Record<ReviewMode, SortState> = { reviewers: REVIEWERS_DEFAULT, runs: REVIEW_RUNS_DEFAULT };
 
 /** The reviewers for the filter, ordered by `sort`; equal rows go by name. */
 export function reviewerList(reviews: readonly WsReview[], f: ReviewFilter, sort: SortState | undefined = REVIEW_DEFAULTS.reviewers): ReviewerMetrics[] {
