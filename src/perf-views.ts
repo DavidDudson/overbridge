@@ -23,7 +23,7 @@ export const SESSIONS_CHROME = VIEW_CHROME + 3;
 const DASHBOARD_CHROME = 3;
 
 /** The Stats tab's views, in the order `v` cycles them. */
-export const VIEWS = ["dashboard", "sessions", "usage", "machine", "commands", "denials", "human", "errors", "hooks", "timeouts", "mob review", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"] as const;
+export const VIEWS = ["dashboard", "sessions", "usage", "machine", "commands", "denials", "human", "errors", "hooks", "timeouts", "mob review", "findings", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"] as const;
 
 export type View = (typeof VIEWS)[number];
 

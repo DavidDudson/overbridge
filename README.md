@@ -2107,6 +2107,16 @@ still read `top/<ws>.json`, so the server is a faster writer, not a dependency f
   polling while it is open; down, the polls and file watches run as before. Idle exit waits while a stream is open.
 - `curl --unix-socket <meta>/server.sock http://x/status` is the same data over HTTP.
 
+## Review findings
+
+Every review finding is kept with its source, reviewer, file and line, severity and the reviewer's **full recommendation text**, in `<meta>/findings/<ws>.jsonl` (0600). It is a store of its own, apart from `history`, because history never keeps a reviewer's text. Sources: `panel` (each persona and the built-in `code-review`), `coderabbit-cli` (CodeRabbit's CLI as a panel reviewer), `coderabbit` and `copilot` (their PR bots) and `other-bot`.
+
+- **Capture.** `review aggregate` stores every finding of the panel, the ones its own filters dropped too (those get a `not-actioned` / `duplicate` or `nitpick-style` decision by `aggregate`). `findings ingest` stores a PR's bot-opened review threads; `resolve-feedback` runs it before it replies or resolves. `findings add` takes a finding the threads do not hold.
+- **Decisions.** `findings dispose --items '[{"id":..,"outcome":"actioned"|"not-actioned","reason":..,"note":..}]'` records what became of findings (the id is the finding's or its thread's). A not-actioned finding needs a `reason` and a one-line `note`; the call refuses the whole batch otherwise. `findings taxonomy` lists the reasons: `incorrect-claim`, `misread-context`, `spec-conflict`, `repo-convention`, `already-handled`, `out-of-scope`, `stale-knowledge`, `tooling-false-positive`, `outdated`, `nitpick-style`, `subjective-preference`, `low-value`, `duplicate`, `deferred-followup`, `needs-human` and, as a last resort, `ignored` (its note must say why nothing else fits). `deferred-followup` and `needs-human` do not count as noise; `needs-human` stays undecided. `mob-review`'s apply step and `resolve-feedback` call it.
+- **Overlap.** Findings of different reviewers in one workspace are one issue when they are on the same file and spot (within 3 lines, then 10, then anywhere in the file) and share enough wording (Jaccard over the summary and the start of the text: 0.1, 0.25, 0.4; 0.5 with no file), or when an agent links them (`findings link`) or gives them a `dedupeKey`.
+- **Stats.** `findings stats` (also appended to `review stats`, and the Stats tab's `findings` view: `Enter` cycles source, reviewer and category) shows per row the findings, the actioned and noise share of decided findings, the open count, overlap and unique share, the top reasons, the source-by-source overlap matrix and the issues several sources raised. `findings ls --full` lists each with its text and decision.
+- **Skill.** `audit-reviews` reads these and recommends which personas and bots to trim or retune, which rules to change, the repeated false positives and the coverage two sources duplicate.
+
 ## Extending
 
 overbridge can be extended without a fork. A team or a person can add commands, keep their own settings, and
