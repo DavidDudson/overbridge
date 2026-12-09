@@ -135,7 +135,7 @@ export function readFindings(o: ReadOptions, now = Date.now()): ResolvedStore {
   return { findings: findings.filter((f) => (o.repo === undefined || f.repo === o.repo) && (o.source === undefined || f.source === o.source)), links };
 }
 
-const line = (f: Resolved, full: boolean) => {
+const renderFinding = (f: Resolved, full: boolean) => {
   const d = f.disposition;
   const state = d ? (d.outcome === "actioned" ? "actioned" : `not-actioned:${d.reason ?? "?"}`) : "open";
   const head = `${f.id}  ${f.source}/${f.reviewer}  ${f.file}${f.line ? ":" + f.line : ""}  ${f.severity}  [${state}]  ${f.summary}`;
@@ -209,7 +209,7 @@ export async function findingsCommand(args: string[]): Promise<number> {
     }
 
     const shown = findings.filter((f) => !values.open || !f.disposition || f.disposition.reason === "needs-human").toSorted((a, b) => b.at - a.at);
-    console.log(values.json ? JSON.stringify(shown) : shown.length ? shown.map((f) => line(f, values.full === true)).join("\n") : "no findings");
+    console.log(values.json ? JSON.stringify(shown) : shown.length ? shown.map((f) => renderFinding(f, values.full === true)).join("\n") : "no findings");
 
     return 0;
   }

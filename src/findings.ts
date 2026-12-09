@@ -134,18 +134,33 @@ export interface ResolvedStore {
   links: FindingLink[];
 }
 
-/** The newest finding per workspace and id, with the newest disposition made at or after it, and the links. */
+/** The newest copy of each finding per workspace and id, dated by its first sighting, with the newest disposition made since, and the links. */
 export function resolve(records: readonly FindingsRecord[], since = 0): ResolvedStore {
   const byId = new Map<string, StoredFinding>();
   const sorted = records.toSorted((a, b) => a.at - b.at);
 
-  for (const r of sorted) if (r.kind === "finding") byId.set(`${r.ws}\0${r.id}`, r);
+  // the first sighting dates a finding, so a copy recorded again later never moves it past a decision already made
+  for (const r of sorted) {
+    if (r.kind !== "finding") continue;
+    const key = `${r.ws}\0${r.id}`;
 
-  const dispositions = sorted.filter((r): r is Disposition => r.kind === "disposition");
+    byId.set(key, { ...r, at: byId.get(key)?.at ?? r.at });
+  }
+
+  const decided = new Map<string, Disposition[]>();
+
+  for (const r of sorted) {
+    if (r.kind !== "disposition") continue;
+    const key = `${r.ws}\0${r.id}`;
+
+    decided.set(key, [...(decided.get(key) ?? []), r]);
+  }
 
   const findings = [...byId.values()].flatMap((f): Resolved[] => {
     if (f.at < since) return [];
-    const last = dispositions.filter((d) => d.ws === f.ws && (d.id === f.id || (f.thread !== undefined && d.id === f.thread)) && d.at >= f.at).at(-1);
+
+    const mine = [...(decided.get(`${f.ws}\0${f.id}`) ?? []), ...(f.thread === undefined ? [] : (decided.get(`${f.ws}\0${f.thread}`) ?? []))].filter((d) => d.at >= f.at);
+    const last = mine.toSorted((a, b) => a.at - b.at).at(-1);
 
     return [last ? { ...f, disposition: last } : f];
   });
@@ -419,16 +434,16 @@ export function clusters(findings: readonly Resolved[], links: readonly FindingL
     }
   }
 
-  const at = new Map<string, number>();
+  const indexOf = new Map<string, number>();
 
   for (const [i, f] of findings.entries()) {
-    at.set(`${f.ws}\0${f.id}`, i);
+    indexOf.set(`${f.ws}\0${f.id}`, i);
 
-    if (f.thread) at.set(`${f.ws}\0${f.thread}`, i);
+    if (f.thread) indexOf.set(`${f.ws}\0${f.thread}`, i);
   }
 
   for (const l of links) {
-    const hit = l.ids.flatMap((id) => at.get(`${l.ws}\0${id}`) ?? []);
+    const hit = l.ids.flatMap((id) => indexOf.get(`${l.ws}\0${id}`) ?? []);
 
     for (const h of hit.slice(1)) union(hit[0]!, h);
   }

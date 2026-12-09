@@ -264,9 +264,9 @@ export function reviewOutcome(dir: string, sets: OutcomeSets): string {
   // a finding the apply step fixed is an actioned finding; a skipped one needs a reason, which `findings dispose` takes
   try {
     const now = Date.now();
-    findingsStore().append(ws, (sets.fixed ?? []).map((id): Disposition => ({ kind: "disposition", at: now, ws, id, outcome: "actioned", note: "fixed in the mob-review apply step", by: "review-outcome" })));
-  } catch {
-    // the outcome is already recorded in history
+    findingsStore().append(ws, (sets.fixed ?? []).filter((id) => known.has(id)).map((id): Disposition => ({ kind: "disposition", at: now, ws, id, outcome: "actioned", note: "fixed in the mob-review apply step", by: "review-outcome" })));
+  } catch (e) {
+    console.error(`overbridge review: could not record the fixed findings (${e instanceof Error ? e.message : String(e)})`);
   }
 
   const fixed = new Set(sets.fixed ?? []).size;

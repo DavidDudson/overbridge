@@ -109,6 +109,12 @@ describe("resolve", () => {
     expect(findings.find((x) => x.id === "c")?.disposition?.reason).toBe("low-value");
   });
 
+  test("a finding recorded again later keeps its first date, so an earlier decision still applies", () => {
+    const { findings } = resolve([f({ id: "a", at: 1 }), dis("a", { at: 2, outcome: "not-actioned", reason: "low-value" }), f({ id: "a", at: 9, summary: "reread" })]);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({ summary: "reread", at: 1, disposition: { reason: "low-value" } });
+  });
+
   test("decisions are per workspace and the window drops old findings", () => {
     const { findings } = resolve([f({ id: "a", ws: "x", at: 10 }), f({ id: "a", ws: "y", at: 10 }), dis("a", { ws: "x", at: 11 }), f({ id: "old", at: 1 })], 5);
     expect(findings.map((x) => [x.ws, !!x.disposition])).toEqual([["x", true], ["y", false]]);
@@ -197,6 +203,15 @@ describe("store", () => {
     appendFileSync(join(dir, "ws_1.jsonl"), "not json\n");
     expect(store.read("ws/1")).toHaveLength(2);
     expect(readFileSync(join(dir, "ws_1.jsonl"), "utf8")).toContain('"recommendation":"r"');
+  });
+
+  test("a finding already stored is not appended again, so a re-ingest neither grows the file nor reopens it", () => {
+    const store = fileFindingsStore(join(mkdtempSync(join(tmpdir(), "findings-")), "findings"));
+    store.append("w", [f({ id: "a" }), f({ id: "b" })]);
+    store.append("w", [dis("a"), f({ id: "a", at: 9 }), f({ id: "c" })]);
+    store.append("w", [f({ id: "a", at: 10 }), f({ id: "c" })]);
+    expect(store.read("w").map((r) => (r.kind === "finding" ? r.id : `d:${r.kind === "disposition" ? r.id : ""}`))).toEqual(["a", "b", "d:a", "c"]);
+    expect(resolve(store.read("w")).findings.find((x) => x.id === "a")?.disposition?.outcome).toBe("actioned");
   });
 });
 

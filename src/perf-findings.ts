@@ -51,9 +51,8 @@ const pc = (n: number | undefined) => (n === undefined ? "-" : `${n}%`);
 const NAME = 30;
 
 const line = (r: StatsRow, inner: number) => {
-  const w = Math.max(NAME, 12);
 
-  return [r.key.slice(0, w).padEnd(w), String(r.findings).padStart(5), pc(actionedRate(r)).padStart(8), pc(noiseRate(r)).padStart(5), String(r.pending).padStart(5), pc(overlapRate(r)).padStart(7), pc(uniqueRate(r)).padStart(6), String(r.ignored).padStart(7), topReasons(r, 2)].join(" ").slice(0, Math.max(inner, 0));
+  return [r.key.slice(0, NAME).padEnd(NAME), String(r.findings).padStart(5), pc(actionedRate(r)).padStart(8), pc(noiseRate(r)).padStart(5), String(r.pending).padStart(5), pc(overlapRate(r)).padStart(7), pc(uniqueRate(r)).padStart(6), String(r.ignored).padStart(7), topReasons(r, 2)].join(" ").slice(0, Math.max(inner, 0));
 };
 
 /** The findings view as screen rows: the selected row's reasons, then the overlap of the sources. */

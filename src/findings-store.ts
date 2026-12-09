@@ -48,8 +48,15 @@ export function fileFindingsStore(dir = findingsDir()): FindingsStore {
   };
 
   return {
-    append(ws, records) {
-      if (records.length === 0) return;
+    append(ws, incoming) {
+      let records = incoming;
+
+      // a finding already stored is not stored again: re-ingesting a thread or re-aggregating a panel must not grow the file or move the finding past its disposition
+      const have = new Set(read(ws).flatMap((r) => (r.kind === "finding" ? [r.id] : [])));
+      const fresh = records.filter((r) => r.kind !== "finding" || !have.has(r.id));
+
+      if (fresh.length === 0) return;
+      records = fresh;
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       appendFileSync(file(ws), records.map((r) => JSON.stringify(r) + "\n").join(""), { mode: 0o600 });
     },
