@@ -73,6 +73,7 @@ const MAX_TURNS = 200
 const tracker = createTurnTracker()
 
 type State$ = Parameters<typeof read>[0]
+type Render$ = State$ & { ui: { resolve(e: unknown): any }; session: { cwd(): Promise<string> } }
 
 /** True when the row or call `id` belongs to a past turn. Reads `current`, so the row redraws as the turn moves on. */
 const isPastRow = async ($: State$, id: string | undefined): Promise<boolean> => {
@@ -322,7 +323,7 @@ const rowView = ($: any, e: any, row: Row, state: Outcome, key: string, callId: 
 
 // A folded run of reads and searches names what it touched, not only how many. Any other run (shell
 // commands, REPL scripts, edits) lists each call as a row, so each is explained. Quiet calls such as Poll are left out.
-const drawGroup = async ($: any, e: any, next: (e: any) => Promise<any>): Promise<any> => {
+const drawGroup = async ($: Render$, e: any, next: (e: any) => Promise<any>): Promise<any> => {
   if (e.props.isExpanded || e.props.calls.length === 0) return next(e)
   const { Box, Text } = $.ui.resolve(e)
   const calls: readonly Call[] = e.props.calls
