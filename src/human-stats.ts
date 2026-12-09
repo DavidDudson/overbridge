@@ -90,6 +90,7 @@ export function humanLines(h: HumanStats | undefined): string[] {
   if (!h || (h.prompts === 0 && h.questionsAsked === 0 && h.permissionsAsked === 0)) return [];
 
   const s = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
   const lines = [
     `human    ${s(h.prompts, "prompt")}${h.auto ? ` (+${h.auto} automated)` : ""}` +
       (h.measured ? `, ${h.chars} chars, mean ${Math.round(meanChars(h))}, longest ${h.maxChars}` : ""),
