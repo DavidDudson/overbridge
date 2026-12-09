@@ -4,6 +4,9 @@ import { createPanePainter, guardPane } from "./pane-paint";
 import { onResize } from "./frame-budget";
 import type { RepoSummary, Summary } from "./history";
 import type { DenialRow } from "./denial";
+import type { HumanInput } from "./human-input";
+import { HUMAN_CHROME, HUMAN_COLUMNS, HUMAN_DEFAULT, HUMAN_PRESETS, listHuman, readHumanRows, renderHuman } from "./perf-human";
+import { metaDir } from "./paths";
 import type { HookRow } from "./hook-stats";
 import { HOOK_COLUMNS, HOOK_DEFAULT, HOOK_PRESETS, hookView, type HookView, listHooks, renderHooks } from "./perf-hooks";
 import type { ErrorRow } from "./engine-error-stats";
@@ -194,6 +197,7 @@ export type PerfList =
   | { kind: "workspace"; rows: readonly WorkspaceSummary[] }
   | { kind: "commands"; rows: readonly CommandRow[] }
   | { kind: "denials"; rows: readonly DenialRow[] }
+  | { kind: "human"; rows: readonly HumanInput[] }
   | { kind: "hooks"; rows: readonly HookRow[] }
   | { kind: "errors"; rows: readonly ErrorRow[] }
   | { kind: "reviewers"; rows: readonly ReviewerMetrics[] }
@@ -219,7 +223,7 @@ const DASH_KEYS: ReadonlySet<Action> = new Set([Action.NextTable, Action.PrevTab
 /** The list views that have columns to sort by. */
 type Sortable = Exclude<PerfList["kind"], "dashboard" | "checks" | "machine">;
 
-const sortColumns = (kind: Sortable): readonly Column<never>[] => ({ usage: USAGE_COLUMNS, workspace: WORKSPACE_COLUMNS, repo: REPO_COLUMNS, commands: COMMAND_COLUMNS, denials: DENIAL_COLUMNS, errors: ERROR_COLUMNS, hooks: HOOK_COLUMNS, reviewers: REVIEWER_COLUMNS, "review runs": RUN_COLUMNS, procs: PROC_COLUMNS })[kind];
+const sortColumns = (kind: Sortable): readonly Column<never>[] => ({ usage: USAGE_COLUMNS, workspace: WORKSPACE_COLUMNS, repo: REPO_COLUMNS, commands: COMMAND_COLUMNS, denials: DENIAL_COLUMNS, human: HUMAN_COLUMNS, errors: ERROR_COLUMNS, hooks: HOOK_COLUMNS, reviewers: REVIEWER_COLUMNS, "review runs": RUN_COLUMNS, procs: PROC_COLUMNS })[kind];
 
 /** The columns `s` steps through in a list view; none for a view that has no presets. */
 function sortPresets(kind: Sortable, mode: "reviewers" | "runs"): readonly string[] | undefined {
@@ -228,6 +232,8 @@ function sortPresets(kind: Sortable, mode: "reviewers" | "runs"): readonly strin
       return COMMAND_PRESETS;
     case "denials":
       return DENIAL_PRESETS;
+    case "human":
+      return HUMAN_PRESETS;
     case "hooks":
       return HOOK_PRESETS;
     case "errors":
@@ -255,6 +261,8 @@ function rowKeys(list: PerfList): string[] {
       return list.rows.map((r) => `${r.source}:${r.label}`);
     case "denials":
       return list.rows.map((r) => `${r.source}:${r.rule}`);
+    case "human":
+      return list.rows.map((r) => `${r.ws}@${r.at}`);
     case "hooks":
       return list.rows.map((r) => `${r.hook}:${r.event}`);
     case "errors":
@@ -294,6 +302,7 @@ export async function perfPane() {
   const sorts = new Map<string, SortState | undefined>([
     ["commands", COMMAND_DEFAULT],
     ["denials", DENIAL_DEFAULT],
+    ["human", HUMAN_DEFAULT],
     ["errors", ERROR_DEFAULT],
     ["usage", USAGE_DEFAULT],
     ["hooks", HOOK_DEFAULT],
@@ -327,6 +336,19 @@ export async function perfPane() {
     return hookCache.view;
   };
 
+  /** The human view reads the local prompt store, not perf.json: kept briefly so a redraw does not reread it. */
+  let humanCache: { label: string; at: number; rows: HumanInput[] } | undefined;
+  let humanQuery = "";
+  let searching = false;
+
+  const humanRows = (): HumanInput[] => {
+    const w = WINDOWS[windowAt]!;
+
+    if (!humanCache || humanCache.label !== w.label || Date.now() - humanCache.at > HOOKS_MAX_AGE_MS) humanCache = { label: w.label, at: Date.now(), rows: readHumanRows(metaDir(), w.ms) };
+
+    return humanCache.rows;
+  };
+
   const reviewFilter = () => filterOf(reviewRepo, reviewWs);
 
   const rows = (): PerfList => {
@@ -341,6 +363,8 @@ export async function perfPane() {
     if (view === "machine") return { kind: "machine", rows: [] };
 
     if (view === "denials") return { kind: "denials", rows: listDenials(window().denials, sorts.get("denials")) };
+
+    if (view === "human") return { kind: "human", rows: listHuman(humanRows(), humanQuery, sorts.get("human")) };
 
     if (view === "hooks") return { kind: "hooks", rows: listHooks(hooks().rows, sorts.get("hooks")) };
 
@@ -460,7 +484,7 @@ export async function perfPane() {
       return;
     }
 
-    const body = Math.max(1, height - (list.kind === "workspace" ? SESSIONS_CHROME : VIEW_CHROME));
+    const body = Math.max(1, height - (list.kind === "workspace" ? SESSIONS_CHROME : list.kind === "human" ? HUMAN_CHROME : VIEW_CHROME));
 
     if (selected < offset) offset = selected;
 
@@ -499,6 +523,12 @@ export async function perfPane() {
       }
 
       painter.paint(frame(renderErrors(list.rows, selected, offset, height, width, label, sorts.get("errors"), notice), height, width));
+
+      return;
+    }
+
+    if (list.kind === "human") {
+      painter.paint(frame(renderHuman(list.rows, selected, offset, height, width, label, sorts.get("human"), humanQuery, searching, window().dashboard.human, notice), height, width));
 
       return;
     }
@@ -559,7 +589,20 @@ export async function perfPane() {
     for (const input of decodeInput(data)) {
       if (input.kind !== "key") continue;
 
-      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "denials" ? Keyset.perfDenials : view === "errors" ? Keyset.perfErrors : view === "hooks" ? Keyset.perfHooks : view === "usage" ? Keyset.perfUsage : view === "machine" ? Keyset.perfMachine : view === "mob review" ? Keyset.perfReviews : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
+      if (searching && view === "human") {
+        // typing a search: every key is text until enter keeps it or escape clears it
+        if (input.key === "enter") searching = false;
+        else if (input.key === "escape" || input.key === "ctrl-c") {
+          searching = false;
+          humanQuery = "";
+        } else if (input.key === "\x7f" || input.key === "\b") humanQuery = humanQuery.slice(0, -1);
+        else if ([...input.key].length === 1 && input.key >= " ") humanQuery += input.key;
+
+        reset();
+        continue;
+      }
+
+      const keyset = view === "dashboard" ? Keyset.perfDashboard : view === "commands" ? Keyset.perfCommands : view === "denials" ? Keyset.perfDenials : view === "human" ? Keyset.perfHuman : view === "errors" ? Keyset.perfErrors : view === "hooks" ? Keyset.perfHooks : view === "usage" ? Keyset.perfUsage : view === "machine" ? Keyset.perfMachine : view === "mob review" ? Keyset.perfReviews : view === "procs" ? Keyset.perfProcs : Keyset.perfSessions;
       const action = resolve(keyset, input.key);
 
       if (action === Action.Quit) quit();
@@ -587,6 +630,8 @@ export async function perfPane() {
       else if (action === Action.Source && view === "commands") {
         source = nextOf(COMMAND_SOURCES, source);
         reset();
+      } else if (view === "human" && action === Action.Filter) {
+        searching = true;
       } else if (view === "commands" && (action === Action.Filter || input.key === "t")) {
         const next = action === Action.Filter ? nextKind(commandFilter, COMMAND_KINDS) : nextThreshold(commandFilter);
 
@@ -625,6 +670,7 @@ export async function perfPane() {
         keepSelection();
       } else if (action === Action.Refresh) {
         hookCache = undefined;
+        humanCache = undefined;
         void reload(true);
       }
     }

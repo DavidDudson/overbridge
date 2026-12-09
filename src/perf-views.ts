@@ -3,6 +3,7 @@ import type { GroupTally, Summary, Tally } from "./history";
 import { stageLabel, type StageTally } from "./stage-stats";
 import { type ReclaimRow, reclaimLines } from "./reclaim-stats";
 import { byCount, type DenialRow } from "./denial";
+import { humanLines } from "./human-stats";
 import { activeMs, ago, checkTotals, type CommandRow, cycleLines, denialTableLines, stageTableLines, duration, extraLines, formatTokens, pct, percent, pressureLines, prLines, tokenLines, topGroups, topSkillTokens } from "./history-report";
 import type { CheckPressure } from "./check-pressure";
 import type { IdleWorkspace } from "./idle-workspaces";
@@ -21,7 +22,7 @@ export const SESSIONS_CHROME = VIEW_CHROME + 3;
 const DASHBOARD_CHROME = 3;
 
 /** The Stats tab's views, in the order `v` cycles them. */
-export const VIEWS = ["dashboard", "sessions", "usage", "machine", "commands", "denials", "errors", "hooks", "mob review", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"] as const;
+export const VIEWS = ["dashboard", "sessions", "usage", "machine", "commands", "denials", "human", "errors", "hooks", "mob review", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"] as const;
 
 export type View = (typeof VIEWS)[number];
 
@@ -196,6 +197,7 @@ export function dashboardView(s: Summary, workspaces: number, commands: readonly
     lines.push(`  ${name.padEnd(11)} ${bar(ms, active)} ${pct(ms, active).padStart(6)} ${duration(ms).padStart(8)}`);
   }
 
+  for (const l of humanLines(s.human)) lines.push(dim(`  ${l}`));
   lines.push(dim(`  blocked on the user: permission + question = ${duration(s.blockedMs)} (${s.permissions} prompt${s.permissions === 1 ? "" : "s"}, ${s.questions} question${s.questions === 1 ? "" : "s"}); idle: turn over, waiting for more work`));
 
   if (s.awayMs > 0) lines.push(dim(`  away ${duration(s.awayMs)} (gaps over 30m, not counted)`));
