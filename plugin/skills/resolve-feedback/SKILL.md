@@ -69,6 +69,12 @@ line means more exist: say so and rerun with `--fresh` after you resolve this ba
 No unresolved threads and no review body asking for something: say so and stop. The bundle holds review threads and review summaries, not plain PR
 conversation comments: if the task or the user points at one, take its text from them rather than concluding there is no feedback.
 
+## 1b. Record the findings
+
+Right after reading the bundle, before any reply or resolve, run `overbridge findings ingest` (the `findings_ingest` tool; `--pr <n>` when you gave one). It stores each bot-opened thread
+as a finding with the reviewer's full text and prints each finding's `id` and `thread`. This is what the review-noise stats and the `audit-reviews` skill read. It records nothing a human wrote, and it is safe to
+run again (the same comment gives the same id). Add a bot finding the threads do not hold (a review-body comment, an outside-diff nitpick) with `findings add`.
+
 ## 2. Categorise each comment
 
 Read the file at the referenced line and the code around it first, then put it in one bucket:
@@ -79,6 +85,10 @@ Read the file at the referenced line and the code around it first, then put it i
 | Ask | Has merit but is a judgement call: trade-off, scope, or the reviewer may be wrong | Put it to the user with your analysis and a recommendation |
 | Dismiss | False positive, or misreads the wider design | Say briefly why. Do not change code |
 
+Every bot finding ends with a recorded decision (step 3b): actioned, or not actioned with a reason from `overbridge findings taxonomy` and a one-line note. Pick the most specific reason while you categorise:
+`incorrect-claim` (the reviewer is wrong about what the code or library does), `misread-context`, `spec-conflict`, `repo-convention`, `already-handled`, `out-of-scope`, `stale-knowledge`, `tooling-false-positive`,
+`outdated`, `nitpick-style`, `subjective-preference`, `low-value`, `duplicate` (with `duplicateOf`), `deferred-followup`, `needs-human` (an Ask item). `ignored` is the last resort: use it only when no other fits,
+and the note must say why. When two bots (or a bot and the panel) raised the same issue, link them with `findings link <id> <id>`.
 Weigh the source: bots produce more false positives than people. Check any `suggestion` block against
 the surrounding code before applying it.
 
@@ -119,6 +129,16 @@ Both take the thread's node id (`threadId` above), not the comment id. They refu
 workspace does not claim; the refusal is the answer, so do not retry through `gh api`. Do neither for Dismiss items, declined Ask items or any
 human thread. A bot thread you fixed gets the same reply and resolution whichever bot opened it.
 
+### 3b. Record what you decided
+
+One call covers every bot finding of this round (the `findings_dispose` tool; `items` is a JSON array; `id` is the finding id or the thread id from the ingest):
+
+```sh
+overbridge findings dispose --items '[{"id":"b-1a2b3c4d5e6f","outcome":"actioned","fix":"as-suggested","note":"added the null guard"},{"id":"b-9f8e7d6c5b4a","outcome":"not-actioned","reason":"incorrect-claim","note":"the caller validates it at src/a.ts:40"}]'
+```
+
+A missing reason or note refuses the whole call and names the problem; fix it and send again. Do this before the push so the decision is kept even if the turn ends there.
+
 ## 4. Sync again, push, and stop
 
 Re-fetch and read `overbridge pr context` again (your push dropped the held bundle, and `pr reply|resolve` re-read it, so this read is current), since the
@@ -149,10 +169,10 @@ Pushing fixes can raise new bot comments:
 Print one table covering every comment:
 
 ```
-| # | File | Feedback | Category | Action |
-|---|------|----------|----------|--------|
-| 1 | src/menu.ts:100 | Always emit on controlled open | Fix | Removed the guard; emit always fires |
-| 2 | src/hooks.ts:33 | Missing accordion fields | Dismiss | False positive: rendered by the child |
+| # | File | Feedback | Category | Reason | Action |
+|---|------|----------|----------|--------|--------|
+| 1 | src/menu.ts:100 | Always emit on controlled open | Fix | actioned | Removed the guard; emit always fires |
+| 2 | src/hooks.ts:33 | Missing accordion fields | Dismiss | misread-context | Rendered by the child |
 ```
 
 

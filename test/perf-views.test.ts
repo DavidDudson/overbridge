@@ -127,7 +127,7 @@ describe("dashboard and commands", () => {
   });
 
   test("v cycles dashboard, sessions, usage, machine, commands, denials, procs, then the check queue, its recent runs and the recent Bash and REPL calls", () => {
-    expect(VIEWS).toEqual(["dashboard", "sessions", "usage", "machine", "commands", "denials", "errors", "hooks", "timeouts", "mob review", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"]);
+    expect(VIEWS).toEqual(["dashboard", "sessions", "usage", "machine", "commands", "denials", "errors", "hooks", "timeouts", "mob review", "findings", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"]);
     expect(nextView("sessions")).toBe("usage");
     expect(nextView("usage")).toBe("machine");
     expect(nextView("machine")).toBe("commands");
@@ -136,7 +136,8 @@ describe("dashboard and commands", () => {
     expect(nextView("errors")).toBe("hooks");
     expect(nextView("hooks")).toBe("timeouts");
     expect(nextView("timeouts")).toBe("mob review");
-    expect(nextView("mob review")).toBe("procs");
+    expect(nextView("mob review")).toBe("findings");
+    expect(nextView("findings")).toBe("procs");
     expect(nextView("procs")).toBe("checks");
     expect(nextView("check runs")).toBe("bash calls");
     expect(nextView("bash calls")).toBe("repl calls");

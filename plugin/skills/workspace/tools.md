@@ -52,6 +52,13 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__review_aggregate` | `overbridge review aggregate` | `dir`, `?own`, `?theirs` | workspace |
 | `mcp__overbridge__review_stats` | `overbridge review stats` | `?days`, `?repo`, `?ws` | workspace |
 | `mcp__overbridge__review_outcome` | `overbridge review outcome` | `dir`, `?fixed`, `?skipped`, `?confirmed`, `?contradicted` | workspace |
+| `mcp__overbridge__findings_ingest` | `overbridge findings ingest` | `?repo`, `?pr`, `?fresh` | workspace |
+| `mcp__overbridge__findings_dispose` | `overbridge findings dispose` | `?items` | workspace |
+| `mcp__overbridge__findings_add` | `overbridge findings add` | `?items` | workspace |
+| `mcp__overbridge__findings_link` | `overbridge findings link` | `ids`, `?key` | workspace |
+| `mcp__overbridge__findings_ls` | `overbridge findings ls` | `?days`, `?source`, `?open`, `?full`, `?ws`, `?repo` | workspace |
+| `mcp__overbridge__findings_stats` | `overbridge findings stats` | `?days`, `?ws`, `?repo` | workspace |
+| `mcp__overbridge__findings_taxonomy` | `overbridge findings taxonomy` | none | workspace |
 | `mcp__overbridge__review_mark` | `overbridge review mark` | none | workspace |
 | `mcp__overbridge__ship_prepare` | `overbridge ship prepare` | none | workspace |
 | `mcp__overbridge__comment_recommend_table` | `overbridge comment-recommend table` | `file` | workspace |
