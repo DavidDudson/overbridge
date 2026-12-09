@@ -6,7 +6,7 @@ import { redactOutput } from "../src/request-redact";
 import { claudeRecord, type ClaudeEvent, type ClaudeRecord, mergeSummaries, summarize } from "../src/history";
 import { addHuman, bucketOf, emptyHuman, humanLines } from "../src/human-stats";
 import { humanInputFile, KEEP_BYTES, MAX_BYTES, MAX_TEXT_CHARS, newestLines, parseHumanInput, readHumanInputs, recordHumanInput, searchHumanInputs, trimHumanInput } from "../src/human-input";
-import { HUMAN_DEFAULT, humanFooter, listHuman, lengthBuckets, oneLine, renderHuman, wrap } from "../src/perf-human";
+import { HUMAN_DEFAULT, humanFooter, listHuman, lengthBuckets, mergedAt, oneLine, renderHuman, wrap } from "../src/perf-human";
 import { Action, Keyset, resolve } from "../src/keys";
 import { VIEWS } from "../src/perf-views";
 import { WATCH_MARKER } from "../src/watch-turn";
@@ -279,6 +279,21 @@ describe("the human view", () => {
 
   test("a frame is exactly the height asked for", () => {
     expect(renderHuman(listHuman(rows, ""), 0, 0, 20, 100, "day", HUMAN_DEFAULT, "", false, emptyHuman())).toHaveLength(20);
+  });
+
+  test("the merged column sorts by when the workspace's work merged, never-merged last", () => {
+    const read = (ws: string) => (ws === "a" ? [{ kind: "stage", at: 50, stage: "merged" }, { kind: "stage", at: 90, stage: "merged" }] : ws === "b" ? [{ kind: "stage", at: 70, stage: "merged" }, { kind: "stage", at: 99, stage: "pr" }] : []);
+
+    expect([...mergedAt(read, ["a", "b", "c"])]).toEqual([["a", 90], ["b", 70]]);
+
+    const withMerged = [
+      { at: 1, ws: "c", chars: 1, text: "x" },
+      { at: 2, ws: "a", chars: 1, text: "y", merged: 90 },
+      { at: 3, ws: "b", chars: 1, text: "z", merged: 70 },
+    ];
+
+    expect(listHuman(withMerged, "", { column: "merged", desc: true }).map((r) => r.ws)).toEqual(["a", "b", "c"]);
+    expect(listHuman(withMerged, "", { column: "merged", desc: false }).map((r) => r.ws)).toEqual(["b", "a", "c"]);
   });
 
   test("wrap cuts to the given lines with an ellipsis, and the footer and buckets read", () => {

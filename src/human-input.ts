@@ -14,6 +14,8 @@ export interface HumanInput {
   chars: number;
   text: string;
   session?: string;
+  /** Epoch ms the workspace's work merged (its history's `merged` stage); set by the view, never stored. */
+  merged?: number;
 }
 
 export const MAX_TEXT_CHARS = 8000;

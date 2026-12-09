@@ -4,6 +4,8 @@ import { bucketOf, type HumanStats, HUMAN_BUCKET_LABELS, meanChars, unanswered }
 import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { boxBottom, boxRow, boxTop, bold, dim, fit, inverse } from "./term";
 import { VIEW_CHROME } from "./perf-views";
+import { historyStore } from "./history";
+import { Stage } from "./progress";
 
 /** Rows the human view's frame uses besides its body: a denials-style frame plus the distribution line. */
 export const HUMAN_CHROME = VIEW_CHROME + 1;
@@ -12,12 +14,13 @@ export const HUMAN_CHROME = VIEW_CHROME + 1;
 export const HUMAN_COLUMNS: readonly Column<HumanInput>[] = [
   { id: "when", label: "when", kind: ColumnKind.Number, value: (r) => r.at },
   { id: "ws", label: "ws", kind: ColumnKind.String, value: (r) => r.ws },
+  { id: "merged", label: "merged", kind: ColumnKind.Number, value: (r) => r.merged },
   { id: "chars", label: "chars", kind: ColumnKind.Count, value: (r) => r.chars },
   { id: "text", label: "text", kind: ColumnKind.String, value: (r) => r.text },
 ];
 
 /** The columns `s` steps through, in order. */
-export const HUMAN_PRESETS: readonly string[] = ["when", "chars", "ws"];
+export const HUMAN_PRESETS: readonly string[] = ["when", "merged", "chars", "ws"];
 
 /** The sort the view starts in: newest first. */
 export const HUMAN_DEFAULT: SortState = { column: "when", desc: true };
@@ -27,8 +30,24 @@ export function listHuman(rows: readonly HumanInput[], query: string, sort: Sort
   return sortRows(searchHumanInputs(rows, query), HUMAN_COLUMNS, sort);
 }
 
-/** The stored prompts of the last `ms` (all of them when undefined), read from the local store. */
-export const readHumanRows = (meta: string, ms: number | undefined, now = Date.now()): HumanInput[] => readHumanInputs(meta, ms === undefined ? 0 : now - ms);
+/** When each workspace's work merged: its newest `merged` stage record. */
+export function mergedAt(read: (ws: string) => readonly { kind: string; at: number; stage?: string }[], workspaces: Iterable<string>): Map<string, number> {
+  const out = new Map<string, number>();
+
+  for (const ws of workspaces) {
+    for (const r of read(ws)) if (r.kind === "stage" && r.stage === Stage.Merged && r.at > (out.get(ws) ?? 0)) out.set(ws, r.at);
+  }
+
+  return out;
+}
+
+/** The stored prompts of the last `ms` (all of them when undefined), read from the local store, each with the time its workspace merged when it did. */
+export function readHumanRows(meta: string, ms: number | undefined, now = Date.now(), read: (ws: string) => readonly { kind: string; at: number; stage?: string }[] = (ws) => historyStore().read(ws)): HumanInput[] {
+  const rows = readHumanInputs(meta, ms === undefined ? 0 : now - ms);
+  const merged = mergedAt(read, new Set(rows.map((r) => r.ws)));
+
+  return rows.map((r) => (merged.has(r.ws) ? { ...r, merged: merged.get(r.ws) } : r));
+}
 
 /** `MM-DD HH:MM` in local time. */
 export function stamp(at: number): string {
@@ -76,14 +95,14 @@ export function renderHuman(list: readonly HumanInput[], selected: number, offse
   const inner = width - 4;
   const body = Math.max(1, height - HUMAN_CHROME);
   const mark = (label: string, padded: string, id: string) => markCell(padded, label, sort, id);
-  const textWidth = Math.max(10, inner - 36);
-  const header = `${mark("when", "when".padEnd(11), "when")} ${mark("ws", "ws".padEnd(18), "ws")} ${mark("chars", "chars".padStart(6), "chars")}  ${mark("text", "text", "text")}`;
+  const textWidth = Math.max(10, inner - 48);
+  const header = `${mark("when", "when".padEnd(11), "when")} ${mark("ws", "ws".padEnd(18), "ws")} ${mark("merged", "merged".padEnd(11), "merged")} ${mark("chars", "chars".padStart(6), "chars")}  ${mark("text", "text", "text")}`;
   const find = searching ? ` · search: ${query}▏` : query ? ` · search: ${query}` : "";
   const rows: string[] = [boxTop(`Human input · ${windowLabel} · ${sortTitle(sort, HUMAN_COLUMNS) || "default order"}${find}`, width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, r] of visible.entries()) {
-    const text = fit(`${stamp(r.at).padEnd(11)} ${[...r.ws].slice(0, 18).join("").padEnd(18)} ${String(r.chars).padStart(6)}  ${[...oneLine(r.text)].slice(0, textWidth).join("")}`, inner);
+    const text = fit(`${stamp(r.at).padEnd(11)} ${[...r.ws].slice(0, 18).join("").padEnd(18)} ${(r.merged === undefined ? "-" : stamp(r.merged)).padEnd(11)} ${String(r.chars).padStart(6)}  ${[...oneLine(r.text)].slice(0, textWidth).join("")}`, inner);
     rows.push(boxRow(offset + i === selected ? inverse(text) : text));
   }
 
