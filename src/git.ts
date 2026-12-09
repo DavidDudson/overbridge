@@ -141,6 +141,36 @@ export function isDirty(wt: string): boolean {
   return existsSync(wt) && run(["git", "-C", wt, "status", "--porcelain"]).stdout !== "";
 }
 
+/** The most paths `changedFiles` lists: a worktree with thousands of changes names the first of them. */
+export const CHANGED_MAX = 50;
+
+/**
+ * `git status --porcelain` lines (`XY path`) cut to `max`, so a caller sees what changed without a second `git status`.
+ * `run` trims its output, which would eat the leading space of an unstaged first entry (` M a`), so `--branch` puts a header line first and is dropped.
+ * A failed git reads as no changes, as `isDirty` does.
+ */
+export function changedFiles(wt: string, max = CHANGED_MAX): string[] {
+  if (!existsSync(wt)) return [];
+  // -z: NUL-terminated, unquoted names, so `run`'s trim cannot eat a trailing space or no-break space of the last name
+  const out = run(["git", "-C", wt, "status", "--porcelain", "--branch", "-z"]);
+
+  if (!out.ok) return [];
+  const records = out.stdout.split("\0").slice(1);
+  const changed: string[] = [];
+
+  for (let i = 0; i < records.length && changed.length < max; i++) {
+    const rec = records[i]!;
+
+    if (!rec) continue;
+    changed.push(rec);
+
+    // a rename or copy is followed by its source path as a record of its own
+    if (/^[RC]|^.[RC]/.test(rec)) i++;
+  }
+
+  return changed;
+}
+
 /**
  * True when every commit on HEAD is already in `prHead` (a merged PR's head commit): HEAD is `prHead` or an ancestor of it. A commit past the PR head, even an empty one, is unsaved work.
  * A squash merge leaves no remote branch holding the commits, but the PR head may have moved past a local HEAD (a bot push, "update branch").

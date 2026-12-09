@@ -74,6 +74,13 @@ describe("history labels", () => {
     ["for pr in 1 2; do gh pr view $pr; done", "gh pr"],
     ["for pr in 1 2\ndo\n  sleep 30\ndone", "sleep"],
     ["export A=1 && just check", "just check"],
+    ["bash -c 'set -o pipefail; overbridge check app -- just lint | tail -5'", "bash -c overbridge check"],
+    ["cd /r && sh -c \"sed -n 1,5p a.ts\"", "sh -c sed"],
+    ["bash -c 'echo hi'", "bash -c echo"],
+    ["bash script.sh", "bash"],
+    ["bash -c 'a' ; bash -c 'b'", "bash"],
+    ["bash -c \"bash -c 'git status'\"", "bash -c bash -c git status"],
+    ["bash -c 'unterminated", "bash"],
     ["", ""],
   ])("bashLabel(%s) is %s", (command, label) => expect(bashLabel(command)).toBe(label));
 
