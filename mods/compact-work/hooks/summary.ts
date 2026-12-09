@@ -441,9 +441,24 @@ const SKILL_ONLY_RE = /^\s*(?:await\s+)?tools\.Skill\(\s*\{[^{}]*\}\s*\)\s*;?\s*
 export const isSkillRun = (call: Call): boolean =>
   call.tool === ToolName.Repl && SKILL_ONLY_RE.test(String(inputOf(call.input).code ?? ''))
 
-/** A row worth no line of its own when it went well: Code Mode's `Poll`, and a REPL call that only starts a skill. */
+const INNER_CALL_RE = /\btools\.(?:mcp__\w+|[A-Z]\w*)\s*\(/
+const QUOTED_TEXT_RE = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g
+/** Work a script does itself, with no tool row to show for it: a shell via `$`, or the file helpers. */
+const OWN_WORK_RE = /\$\s*[`(.]|\b(?:file|write|edit)\s*\(/
+
+/**
+ * A REPL call whose work is the tool calls it makes (`tools.AskUserQuestion`, `tools.mcp__x__y`, `tools.Skill`): each
+ * draws its own row, so the Run row above them says nothing more. Scripts that also run a shell or touch files keep it.
+ */
+export const isToolWrapper = (call: Call): boolean => {
+  if (call.tool !== ToolName.Repl) return false
+  const code = String(inputOf(call.input).code ?? '')
+  return INNER_CALL_RE.test(code) && !OWN_WORK_RE.test(code.replace(QUOTED_TEXT_RE, "''"))
+}
+
+/** A row worth no line of its own when it went well: Code Mode's `Poll`, and a REPL call that only calls tools, which draw their own rows. */
 export const isQuiet = (call: Call): boolean =>
-  (call.tool === ToolName.Poll || isSkillRun(call)) && outcomeOf(call) === Outcome.Ok
+  (call.tool === ToolName.Poll || isSkillRun(call) || isToolWrapper(call)) && outcomeOf(call) === Outcome.Ok
 
 /** The calls of a group that draw: not quiet, and not of a past turn. Judged one by one, since a group can run on past a turn boundary. */
 export const visibleCalls = <T>(calls: readonly T[], isPast: readonly boolean[], isQuietCall: (call: T) => boolean): T[] =>
