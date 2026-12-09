@@ -39,7 +39,7 @@ prompt and no status line entry.
   line counts, failures, git work and its time (`Read ×15, Bash ×10 +10/-20 · committed 1a2b3c4 👁 2:31`). 👁 opens that turn's
   diff, as on the closing line below. Its tool rows and results draw nothing; ctrl+o still shows prompts and tool rows in
   full. Replies are never collapsed, so text meant for the user stays readable, and an `AskUserQuestion` row and its answer always draw in full
-  (the engine's own view, never the one-line row), in any turn. A run of tool calls hides only the calls of past turns, so calls after a `Poll` that began a new turn still draw. A turn starts at each prompt, and at each turn the engine starts with no
+  (the engine's own view, never the one-line row), in any turn; the other calls of a group holding a question keep their rows. A run of tool calls hides only the calls of past turns, so calls after a `Poll` that began a new turn still draw. A turn starts at each prompt, and at each turn the engine starts with no
   prompt (a background task's notice, say); a prompt typed while a turn runs waits for that turn to end. Turn it off with the
   `collapsePastTurns` option in `/config`. Rows are tagged with their turn as they are added, so
   rows drawn before the mod loaded (a resume, a reload) stay in full, and outside fullscreen a row that has scrolled away keeps
