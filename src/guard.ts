@@ -27,7 +27,8 @@ import { readState } from "./state";
 import { hookWorkspace, NO_TIMER, recordHookTiming, startHookTimer, type HookTimer } from "./hook-timing";
 import type { HookOutcome } from "./history";
 import { fileStore, ghNudge } from "./gh-nudge";
-import { mcpLoaded, nativeVerdictFor } from "./native-guard";
+import { mcpLoaded, nativeVerdictFor, overbridgeCalls } from "./native-guard";
+import { wrapperRefusal } from "./wrapper-refusal";
 import { allowOutput, rmTargetOfCommand, rmTargetOfTool, rmVerdict } from "./rm-allow";
 import type { NativePolicy } from "./native-tools";
 
@@ -249,6 +250,10 @@ function shellReason(cmd: string, { ctx, wsPath, expandIn, foreign, cwd }: Shell
   if (runner) return runner;
 
   if (waitsOnCi(cmd)) return CI_WAIT_REASON;
+
+  const wrapper = isShell ? wrapperRefusal(view, overbridgeCalls(cmd).length > 0) : undefined;
+
+  if (wrapper) return wrapper;
 
   const title = isShell ? titleRefusal(cmd) : undefined;
 

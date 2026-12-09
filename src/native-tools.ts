@@ -170,8 +170,7 @@ export const TOOLS: readonly ToolSpec[] = [
 /**
  * Forms that stay shell, with why. They are never banned: the guard never refuses them and the MCP server has no tool for them.
  * `check` runs the user's heavy command and streams for up to the queue's time limit (an MCP call has no stream, no
- * partial output on a kill and no process group to stop), and its output is piped through `tail` under `pipefail` by
- * the agent; `shell` runs an arbitrary command line, which only the Bash tool's quoting and redirections express.
+ * partial output on a kill and no process group to stop); it shapes its own output (`--quiet`, `--tail`, `--grep`, exit code kept), so no pipe or wrapper is ever needed; `shell` runs an arbitrary command line, which only the Bash tool's quoting and redirections express.
  */
 export const STAYS_SHELL: readonly { cli: string; why: string }[] = [
   { cli: "check", why: "it runs the repo's heavy command in its dev shell, streams output and is killed by process group on a timeout: that is a Bash call, not a request/response tool" },

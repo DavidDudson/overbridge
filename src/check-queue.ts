@@ -785,8 +785,8 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
 
   // both streams pass through unchanged; the tail keeps what the run said last, for a failure to replay
   const feed = (s: string) => tail?.push(s);
-  const out = child.stdout instanceof ReadableStream ? teeStdout(child.stdout, { feed: (s) => (scan?.feed(s), feed(s)), drop: () => scan?.drop() }) : undefined;
-  const err = tail && child.stderr instanceof ReadableStream ? teeStdout(child.stderr, { feed, drop: () => {} }, (chunk) => void process.stderr.write(chunk)) : undefined;
+  const out = child.stdout instanceof ReadableStream ? teeStdout(child.stdout, { feed: (s) => (scan?.feed(s), feed(s)), drop: () => scan?.drop() }, tail?.silent ? () => {} : undefined) : undefined;
+  const err = tail && child.stderr instanceof ReadableStream ? teeStdout(child.stderr, { feed, drop: () => {} }, (chunk) => void (tail.silent || process.stderr.write(chunk))) : undefined;
   const code = await child.exited;
   clearInterval(timer);
   await settleTee(out);

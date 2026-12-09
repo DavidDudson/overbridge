@@ -445,7 +445,7 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   across all workspaces and runs several at once, in the repo's dev shell, while the machine's CPU and load allow. overbridge kills a run that
   goes over its time limit (exit 124: split it into smaller checks, the limit can't be raised) or stops using CPU (exit 137). If it cannot start in time, it gives up with exit 75.
 - One check is one command: never chain commands inside it (\`sh -c 'a; b'\`, \`a && b\`). Queue each as its own
-  \`overbridge check\`, \`cd\` before the call, and pipe the check's output with \`pipefail\` on, so a failed check still fails (\`set -o pipefail; overbridge check <repo> -- vitest run a.ts | tail\`).
+  \`overbridge check\`, and \`cd\` before the call. Never pipe or wrap a check (no \`set -o pipefail\`, no \`bash -c\`, no \`| tail\`; the guard refuses it): shape the output with \`--quiet\` (one line on a pass, the last 40 lines of a failure), \`--tail <n>\` or \`--grep <regex>\`, which keep the exit code (\`overbridge check <repo> --quiet -- vitest run a.ts\`).
   Run package bins by name (\`nx\`, \`vitest\`, \`eslint\`, \`tsc\`): they run from \`node_modules/.bin\` with no \`npx\` or \`sh -c\`.
   Never run \`npx\`, \`bunx\`, \`pnpx\` or \`pnpm dlx\`: the guard blocks them. Use an installed tool, or stop and ask the user.
 - Scope each check to what the branch changed: one file, one project, or an affected-only mode (\`nx affected -t <target> --base=origin/<base>\`,

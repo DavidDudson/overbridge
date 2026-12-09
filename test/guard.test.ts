@@ -256,7 +256,6 @@ describe("ci wait", () => {
     "overbridge ci wait app --pr 7",
     "ws ci wait app --pr 7",
     "cd app && overbridge ci wait app --pr 7 | tail",
-    "set -o pipefail; overbridge ci wait app --pr 7 | tail",
     "gh pr checks 7 --watch",
     "gh pr checks --watch 7",
     "gh run watch 123",
@@ -353,7 +352,7 @@ describe("uncheckedTool", () => {
 
   test("lets the same program through overbridge check, and words that only mention it", () => {
     expect(uncheckedTool("overbridge check app -- vitest run a.test.ts", tools)).toBeUndefined();
-    expect(uncheckedTool("set -o pipefail; overbridge check app -- tsc --noEmit | tail", tools)).toBeUndefined();
+    expect(uncheckedTool("overbridge check app -- tsc --noEmit", tools)).toBeUndefined();
     expect(uncheckedTool('git commit -m "run tsc and vitest"', tools)).toBeUndefined();
     expect(uncheckedTool("cat tsconfig.json", tools)).toBeUndefined();
   });

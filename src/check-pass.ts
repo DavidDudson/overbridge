@@ -272,6 +272,9 @@ const BUFFER_CHARS = TAIL_CHARS * 4;
 export class TailBuffer {
   private text = "";
 
+  /** A buffer that sets this keeps the output off the terminal (`check --quiet|--tail|--grep` print a filtered view at the end). */
+  readonly silent: boolean = false;
+
   push(chunk: string): void {
     this.text += chunk;
 
