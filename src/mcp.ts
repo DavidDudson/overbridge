@@ -67,6 +67,8 @@ export function definition(s: ToolSpec) {
 
   for (const f of s.flags) properties[f.name] = property(f);
 
+  if (s.json) properties.json = { type: "boolean", description: "Accepted and ignored: this tool always answers in JSON" };
+
   return {
     name: s.tool,
     description: s.description,

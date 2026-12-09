@@ -273,8 +273,14 @@ export function recordState(metaDir: string, ws: string, state: AgentState, now 
   if (bg.length) record.bg = bg;
 
   if (endReason !== undefined) record.reason = endReason;
-  writeFileSync(tmp, JSON.stringify(record));
-  renameSync(tmp, file);
+
+  try {
+    writeFileSync(tmp, JSON.stringify(record));
+    renameSync(tmp, file);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 /** Whether the turn in the transcript at `path` ended on a plain-text question; an unreadable transcript never blocks a Stop. */

@@ -99,6 +99,20 @@ describe("runPasses", () => {
     expect(calls).toEqual(["list", "usage", "reclaim:usage"]);
     expect(errors).toEqual(["overbridge pass-tick: reap pass failed: boom"]);
   });
+
+  test("a failed pass hands on its name and what it threw, so the cause is not lost with the child's stderr", async () => {
+    const failures: { pass: string; message: string }[] = [];
+
+    const { deps } = fake({
+      reap: () => {
+        throw new Error("boom");
+      },
+      error: (_m, failure) => void (failure && failures.push({ pass: failure.pass, message: failure.err instanceof Error ? failure.err.message : String(failure.err) })),
+    });
+
+    await runPasses(["usage", "reap"], deps);
+    expect(failures).toEqual([{ pass: "reap", message: "boom" }]);
+  });
 });
 
 describe("passTickCommand", () => {

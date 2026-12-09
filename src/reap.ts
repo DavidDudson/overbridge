@@ -279,6 +279,7 @@ export function reapCommand(args: readonly string[], procs?: () => ProcInfo[] | 
 
   if (!dryRun) {
     record(report);
+    sweepDeadTmp(join(metaDir(), "agent"));
   }
 
   console.log(formatReap(report, dryRun));
@@ -286,6 +287,26 @@ export function reapCommand(args: readonly string[], procs?: () => ProcInfo[] | 
   return 0;
 }
 
+
+const TMP_PID_RE = /\.(\d+)\.tmp$/;
+
+export const deadTmpFiles = (names: readonly string[], alive: (pid: number) => boolean): string[] =>
+  names.filter((name) => {
+    const m = TMP_PID_RE.exec(name);
+
+    return m !== null && !alive(Number(m[1]));
+  });
+
+export function sweepDeadTmp(dir: string, alive: (pid: number) => boolean = pidAlive): string[] {
+  try {
+    const dead = deadTmpFiles(readdirSync(dir), alive);
+    dead.forEach((name) => rmSync(join(dir, name), { force: true }));
+
+    return dead;
+  } catch {
+    return [];
+  }
+}
 
 /** Kill the processes of gone workspaces before `overbridge up` starts or attaches. */
 export function reapForUp() {

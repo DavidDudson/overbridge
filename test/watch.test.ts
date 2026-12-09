@@ -231,7 +231,7 @@ describe("rules", () => {
 });
 
 /** A fake world for one tick: the state lives in memory and every action is recorded. */
-function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacks?: Record<string, string[]>; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; hasAgentPane?: (ws: string) => boolean; mainFailing?: string[] }) {
+function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacks?: Record<string, string[]>; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; hasAgentPane?: (ws: string) => boolean; mainFailing?: string[]; holder?: string }) {
   let state = structuredClone(opts.state);
   const removed: string[] = [];
   const delivered: { ws: string; prompt: string }[] = [];
@@ -270,6 +270,7 @@ function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: bool
     },
     now: () => T0_MS + 60 * 60_000,
     log: () => undefined,
+    holder: () => opts.holder,
     mainRed: (slugs) => new Map(opts.mainFailing ? slugs.map((s) => [s, { branch: "main", failing: opts.mainFailing! }]) : []),
   };
 
@@ -713,6 +714,26 @@ describe("watching every PR on the list", () => {
     const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(e) }, watching: { [watchKey(e.slug, e.pr)]: fired } }, rows: [rowFor(e)], agents: { ws1: { state: "done", atMs: T0_MS } } });
     watchTick(w.deps);
     expect(w.state().watching?.[watchKey(e.slug, e.pr)]?.fired?.threads).toBeUndefined();
+  });
+
+  test("a PR another workspace holds through its worktree head or stack is not given a watch workspace", () => {
+    const rows = [rowFor(entry, { mergeable: "CONFLICTING", branch: "feat/1-x" })];
+    const report = watchTick(world({ state: empty, rows, holder: "ENG-2" }).deps);
+
+    expect(report.enrolled).toEqual([]);
+    expect(report.fired).toEqual([]);
+    expect(report.notWatched).toEqual([{ key, reason: expect.stringContaining("ENG-2") }]);
+  });
+
+  test("an entry whose watch workspace is gone and whose PR another workspace now holds is dropped, not recreated over and over", () => {
+    const listed = { ...entryFor({ ws: "watch-app-7" }), listed: true as const };
+    const w = world({ state: { ...empty, watching: { [key]: listed } }, rows: [rowFor(listed, { mergeable: "CONFLICTING", branch: "feat/1-x" })], holder: "ENG-2", failDelivery: "claimed by workspace ENG-2" });
+    const report = watchTick(w.deps);
+
+    expect(report.fired).toEqual([]);
+    expect(report.dropped).toEqual([key]);
+    expect(w.state().watching?.[key]).toBeUndefined();
+    expect(watchTick(w.deps).enrolled).toEqual([]);
   });
 
   test("a tick recreates at most two workspaces", () => {

@@ -65,6 +65,11 @@ describe("definitions", () => {
     }
   });
 
+  test("a tool that always answers in JSON takes a json argument, as its CLI form does; others do not", () => {
+    expect(definition(TOOLS.find((t) => t.tool === "status")!).inputSchema.properties.json).toMatchObject({ type: "boolean" });
+    expect(definition(TOOLS.find((t) => t.tool === "pr_status")!).inputSchema.properties.json).toBeUndefined();
+  });
+
   test("a rest positional is an array, a flag keeps its type", () => {
     const start = definition(TOOLS.find((t) => t.tool === "start")!);
 

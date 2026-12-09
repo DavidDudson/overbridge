@@ -136,6 +136,9 @@ describe("toArgv", () => {
   });
 
   test("refuses unknown, missing and mistyped arguments", () => {
+    expect(toArgv(spec("status"), { all: true, json: true })).toEqual({ argv: ["status", "--all", "--json"] });
+    expect(toArgv(spec("status"), { json: false })).toEqual({ argv: ["status", "--json"] });
+    expect(toArgv(spec("pr_status"), { repo: "app", json: true })).toMatchObject({ why: expect.stringContaining("unknown argument 'json'") });
     expect(toArgv(spec("status"), { nope: 1 })).toEqual({ why: "unknown argument 'nope': status takes all. Example: mcp__overbridge__status {}" });
     expect(toArgv(spec("item_view"), {})).toEqual({ why: 'missing id (Item id: a number or key). Example: mcp__overbridge__item_view {"id":"123"}' });
     expect(toArgv(spec("status"), { all: "yes" })).toEqual({ why: 'all must be true or false, got "yes" (string). Example: mcp__overbridge__status {}' });

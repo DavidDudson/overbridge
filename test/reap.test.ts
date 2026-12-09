@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatReap, holdsWorkspace, moveAside, pruneReaped, REAPED_KEEP_MS, reap, reapCommand, type ReapDeps, stopWorkspaceProcs, terminate } from "../src/reap";
+import { deadTmpFiles, formatReap, holdsWorkspace, moveAside, pruneReaped, REAPED_KEEP_MS, reap, reapCommand, type ReapDeps, stopWorkspaceProcs, sweepDeadTmp, terminate } from "../src/reap";
 import { metaDir, wsDir } from "../src/paths";
 import { lastLaunch } from "../src/live-session";
 import { pidAlive } from "../src/proc";
@@ -177,6 +177,23 @@ describe("lastLaunch", () => {
     expect(lastLaunch("")).toBeUndefined();
     expect(lastLaunch("t screen s create")).toBeUndefined();
     expect(lastLaunch("t zellij s create")).toBeUndefined();
+  });
+});
+
+describe("dead temp files", () => {
+  test("only a temp file whose writer pid is gone is picked", () => {
+    const alive = (pid: number) => pid === 7;
+
+    expect(deadTmpFiles(["ENG-1.json", "ENG-1.json.48479.tmp", "ENG-2.json.7.tmp", "ENG-3.json.tmp", "x.12.tmpl"], alive)).toEqual(["ENG-1.json.48479.tmp"]);
+  });
+
+  test("sweepDeadTmp deletes those files and keeps the rest; a missing folder is no error", () => {
+    const dir = mkdtempSync(join(tmpdir(), "reap-tmp-"));
+    ["ENG-1.json", "ENG-1.json.48479.tmp", "ENG-2.json.7.tmp"].forEach((f) => writeFileSync(join(dir, f), "{}"));
+
+    expect(sweepDeadTmp(dir, (pid) => pid === 7)).toEqual(["ENG-1.json.48479.tmp"]);
+    expect(readdirSync(dir).toSorted()).toEqual(["ENG-1.json", "ENG-2.json.7.tmp"]);
+    expect(sweepDeadTmp(join(dir, "gone"))).toEqual([]);
   });
 });
 

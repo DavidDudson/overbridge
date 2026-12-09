@@ -5,10 +5,10 @@ import { reportError } from "./engine-error";
 import { join } from "node:path";
 import { metaDir } from "./paths";
 import { Conversation, ensureAgentPane } from "./agent-keep";
-import { agentOf } from "./state";
+import { agentOf, claimOwner } from "./state";
 import { readAgentDetail, readAgentAt, type AgentState } from "./agent-state";
 import { CleanupCause } from "./cleanup-log";
-import { checkout, createWorkspace, removeWorkspace } from "./commands";
+import { checkout, createWorkspace, holdings, removeWorkspace } from "./commands";
 import { getRepo, repoBySlug } from "./config";
 import { pidAlive } from "./proc";
 import { defaultMux, type Mux } from "./mux";
@@ -24,7 +24,7 @@ import { loadRootLayers, type WatchConfig } from "./project-config";
 import { beginRemoval, Landing } from "./remove";
 import { ownerRepo } from "./repo-slug";
 import { scaffold } from "./scaffold";
-import { localStacks, stackBranches, stackOf } from "./stack";
+import { cover, localStacks, stackBranches, stackOf } from "./stack";
 import { typeInto } from "./send";
 import { emptyNudgeReport, type NudgeDeps, type NudgeReport, nudgeTick } from "./nudge-run";
 import { readMainRed } from "./main-red";
@@ -105,6 +105,7 @@ export interface WatchDeps extends Partial<Pick<NudgeDeps, "stackLayers" | "main
   context?: (slug: string, pr: number) => { bundle: PrContext; file: string } | undefined;
   /** Hand `prompt` to `entry`'s workspace: type it, reopen its agent, or recreate the workspace. Returns what it did. */
   deliver: (entry: WatchEntry, prompt: string) => string;
+  holder?: (repo: string, branch: string, pr: number) => string | undefined;
   update: (fn: (s: State) => void) => void;
   now: () => number;
   log: (line: string) => void;
@@ -271,6 +272,9 @@ function enrollListed(deps: WatchDeps, state: State, read: WatchRows, report: Wa
         if (!repo) return skip(`${row.repo} is not registered (overbridge repo add), so no workspace can be made for it`);
 
         if (!row.branch) return skip("its head branch is not on the list yet; the next refresh reads it");
+        const owner = deps.holder?.(repo, row.branch, row.number);
+
+        if (owner) return skip(`workspace ${owner} holds it through its worktree head or stack, not its claim`);
         entry = { ...base, repo, branch: row.branch, ws: watchWorkspaceName(repo, row.number) };
       }
 
@@ -407,6 +411,10 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
     }
 
     // creating a workspace is costly: the rest wait for the next tick
+    if (!w && deps.holder?.(entry.repo, entry.branch, entry.pr)) {
+      return drop(deps, key, report);
+    }
+
     if (!w && respawns >= MAX_RESPAWNS_PER_TICK) {
       return;
     }
@@ -650,6 +658,11 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
     return bundle ? { bundle, file: join(contextDir(metaDir()), bundleFile(slug, pr)) } : undefined;
   },
   deliver: (entry, prompt) => sendWatchTask(entry, prompt, mux),
+  holder: (repo, branch, pr) => {
+    const stacks = localStacks(repo);
+
+    return claimOwner(readState(), repo, cover(stacks, [branch], [pr]), holdings(repo, stacks), "");
+  },
   stackLayers: (repo, branch) => {
     const s = stackOf(localStacks(repo), branch);
 
