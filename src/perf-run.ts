@@ -26,6 +26,7 @@ import { readView, shouldPoll } from "./mux-view";
 import { listUsage, renderMachine, renderUsage, USAGE_COLUMNS, USAGE_DEFAULT, USAGE_PRESETS } from "./perf-usage";
 import type { UsageRow } from "./usage-stats";
 import { PROC_COLUMNS, PROC_DEFAULT, PROC_PRESETS, procRows, type ProcRow, renderProcs } from "./perf-procs";
+import { DASH_DEFAULTS, REPO_DEFAULT, WORKSPACE_DEFAULT } from "./stats-defaults";
 import { type Column, ColumnKind, cyclePreset, flipDirection, keepSelected, markCell, type SortState, sortRows, sortTitle, stepColumn } from "./table-sort";
 import type { UsageSnapshot } from "./proc-usage";
 import { sampleUsage } from "./usage-sample";
@@ -305,12 +306,14 @@ export async function perfPane() {
     ["hooks", HOOK_DEFAULT],
     ["timeouts", TIMEOUT_DEFAULT],
     ["procs", PROC_DEFAULT],
+    ["workspace", WORKSPACE_DEFAULT],
+    ["repo", REPO_DEFAULT],
     ["mob:reviewers", REVIEW_DEFAULTS.reviewers],
     ["mob:runs", REVIEW_DEFAULTS.runs],
   ]);
 
   /** The dashboard's sortable tables: the sort of each by `DashTable.id`, and the one the sort keys act on. */
-  const dashSorts = new Map<string, SortState>();
+  const dashSorts = new Map<string, SortState>(DASH_DEFAULTS);
   let dashFocus: string | undefined;
   let reviewMode: "reviewers" | "runs" = "reviewers";
   let reviewRepo: string | undefined;
