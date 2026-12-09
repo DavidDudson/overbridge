@@ -757,7 +757,7 @@ export function claudeRecord(input: HookPayload, at = Date.now()): ClaudeRecord 
 
   if ((event === "SessionStart" || event === "UserPromptSubmit" || event === "Stop") && input.session_id) record.session = input.session_id;
 
-  if (event === "UserPromptSubmit" && typeof input.prompt === "string") {
+  if (event === "UserPromptSubmit" && input.prompt) {
     record.chars = input.prompt.length;
 
     if (isWatchPrompt(input.prompt)) record.auto = true;

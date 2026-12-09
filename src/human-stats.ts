@@ -88,6 +88,7 @@ export const unanswered = (asked: number, answered: number, declined: number): n
 /** The involvement lines of a summary, or none when there was none. */
 export function humanLines(h: HumanStats | undefined): string[] {
   if (!h || (h.prompts === 0 && h.questionsAsked === 0 && h.permissionsAsked === 0)) return [];
+
   const s = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const lines = [
     `human    ${s(h.prompts, "prompt")}${h.auto ? ` (+${h.auto} automated)` : ""}` +

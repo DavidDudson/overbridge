@@ -91,7 +91,7 @@ describe("fold", () => {
   test("merging adds counts and keeps the longest; an older summary without human is fine", () => {
     const a = summarize([ev(0, "UserPromptSubmit", { chars: 5 })]);
     const b = summarize([ev(0, "UserPromptSubmit", { chars: 500 })]);
-    const old = { ...summarize([]), human: undefined } as unknown as ReturnType<typeof summarize>;
+    const old = Object.assign(summarize([]), { human: undefined });
     const m = mergeSummaries([a, b, old]);
 
     expect(m.human.prompts).toBe(2);
