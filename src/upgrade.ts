@@ -103,22 +103,23 @@ function addMarketplace(pkg: string, previous: KnownMarketplace | undefined, dep
 }
 
 export function installCandidates(globalRoot: string): string[] {
-  const nested = (() => {
-    try {
-      return readdirSync(globalRoot)
-        .filter((name) => !name.startsWith("@") && !name.startsWith("."))
-        .map((name) => join(globalRoot, name, "node_modules", PACKAGE_NAME));
-    } catch {
-      return [];
-    }
-  })();
+  return [join(globalRoot, PACKAGE_NAME), ...isolatedInstalls(globalRoot).toSorted()];
+}
 
-  return [join(globalRoot, PACKAGE_NAME), ...nested.toSorted()];
+function isolatedInstalls(globalRoot: string): string[] {
+  try {
+    return readdirSync(globalRoot)
+      .filter((name) => !name.startsWith("@") && !name.startsWith("."))
+      .map((name) => join(globalRoot, name, "node_modules", PACKAGE_NAME));
+  } catch {
+    return [];
+  }
 }
 
 export interface Install {
   link: string;
   version: string;
+  target: string;
 }
 
 export function findInstalls(globalRoot: string): Install[] {
@@ -126,7 +127,7 @@ export function findInstalls(globalRoot: string): Install[] {
     .flatMap((link) => {
       const version = installedVersion(link);
 
-      return version === undefined ? [] : [{ link, version }];
+      return version === undefined ? [] : [{ link, version, target: realpathSync(link) }];
     })
     .toSorted((a, b) => Bun.semver.order(b.version, a.version));
 }
@@ -208,17 +209,21 @@ function clearShadowingMods(pkg: string, deps: UpgradeDeps) {
  */
 export function upgrade(requested: string | undefined, deps: UpgradeDeps): number {
   const globalRoot = lastLine(stdoutOf(deps, ["pnpm", "root", "-g"]));
-  const before = findInstalls(globalRoot)[0]?.version;
+  const previous = findInstalls(globalRoot);
+  const before = previous[0]?.version;
   const target = targetVersion(requested, deps);
 
-  if (before === target) {
+  if (previous.length === 1 && before === target) {
     deps.out(`${PACKAGE_NAME}@${target} is already installed`);
   } else {
     deps.out(`installing ${PACKAGE_NAME}@${target} (installed: ${before ?? "none"})`);
     stdoutOf(deps, ["pnpm", "add", "-g", `${PACKAGE_NAME}@${target}`]);
   }
 
-  const installed = findInstalls(globalRoot).find((i) => i.version === target);
+  const installs = findInstalls(globalRoot);
+  const atTarget = installs.filter((i) => i.version === target);
+  const isNew = (i: Install) => !previous.some((p) => p.link === i.link && p.target === i.target);
+  const installed = atTarget.find(isNew) ?? atTarget[0];
 
   if (installed === undefined) {
     throw new OverbridgeError(
@@ -226,7 +231,11 @@ export function upgrade(requested: string | undefined, deps: UpgradeDeps): numbe
     );
   }
 
-  const pkg = realpathSync(installed.link);
+  installs
+    .filter((i) => i.link !== installed.link)
+    .forEach((i) => deps.out(`warning: another ${PACKAGE_NAME}@${i.version} is installed at ${i.link}; using ${installed.link}`));
+
+  const pkg = installed.target;
   repointPlugins(pkg, deps);
   clearShadowingMods(pkg, deps);
 

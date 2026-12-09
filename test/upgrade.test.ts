@@ -269,6 +269,40 @@ describe("upgrade on pnpm 11+, one install folder per global package", () => {
     expect(commands(w.calls, "bun")[0]).toBe(`bun ${join(w.store, "overbridge@2.0.0")}/src/cli.ts mods ls`);
   });
 
+  test("on a downgrade, repoints at the copy pnpm just wrote, not a newer leftover, and warns about the leftover", () => {
+    const w = world("2.0.0", "2.0.0", PnpmLayout.Isolated);
+    const run = w.deps.run;
+    const fresh = join(w.globalRoot, "d4e5f6", "node_modules", PACKAGE_NAME);
+
+    const deps = {
+      ...w.deps,
+      run: (cmd: string[]) => {
+        if (cmd.slice(0, 3).join(" ") !== "pnpm add -g") {
+          return run(cmd);
+        }
+
+        mkdirSync(join(fresh, ".."), { recursive: true });
+        symlinkSync(makeRelease(w.store, "1.0.0"), fresh);
+
+        return ok("done");
+      },
+    };
+
+    expect(upgrade("1.0.0", deps)).toBe(0);
+    expect(commands(w.calls, "bun")[0]).toBe(`bun ${join(w.store, "overbridge@1.0.0")}/src/cli.ts mods ls`);
+    expect(w.lines).toContain(`warning: another ${PACKAGE_NAME}@2.0.0 is installed at ${w.link}; using ${fresh}`);
+  });
+
+  test("runs pnpm add when the target is installed but another copy sits beside it", () => {
+    const w = world("2.0.0", "2.0.0", PnpmLayout.Isolated);
+    const older = join(w.globalRoot, "0ld", "node_modules", PACKAGE_NAME);
+    mkdirSync(join(older, ".."), { recursive: true });
+    symlinkSync(makeRelease(w.store, "1.0.0"), older);
+
+    expect(upgrade(undefined, w.deps)).toBe(0);
+    expect(commands(w.calls, "pnpm")).toContain(`pnpm add -g ${PACKAGE_NAME}@2.0.0`);
+  });
+
   test("fails naming the folders it looked in when pnpm installed nothing", () => {
     const w = world("1.0.0", "2.0.0", PnpmLayout.Isolated);
     w.responses.set("pnpm add -g", ok("done"));
@@ -278,23 +312,38 @@ describe("upgrade on pnpm 11+, one install folder per global package", () => {
 });
 
 describe("findInstalls", () => {
-  test("reads both layouts, newest version first, and an empty or missing root as none", () => {
+  const layouts = () => {
     const base = join(tmp, `find-${++folderCount}`);
     const store = join(base, "store");
-    const flat = join(base, "root", PACKAGE_NAME);
-    const isolated = join(base, "root", "abc", "node_modules", PACKAGE_NAME);
+    const root = join(base, "root");
+    const flat = join(root, PACKAGE_NAME);
+    const isolated = join(root, "abc", "node_modules", PACKAGE_NAME);
     mkdirSync(join(flat, ".."), { recursive: true });
     mkdirSync(join(isolated, ".."), { recursive: true });
-    symlinkSync(makeRelease(store, "1.9.0"), flat);
-    symlinkSync(makeRelease(store, "1.10.0"), isolated);
-    mkdirSync(join(base, "root", "other", "node_modules"), { recursive: true });
+    mkdirSync(join(root, "other", "node_modules"), { recursive: true });
 
-    expect(findInstalls(join(base, "root"))).toEqual([
-      { link: isolated, version: "1.10.0" },
-      { link: flat, version: "1.9.0" },
+    return { base, root, flat, isolated, oldRelease: makeRelease(store, "1.9.0"), newRelease: makeRelease(store, "1.10.0") };
+  };
+
+  test("lists both layouts newest first, comparing versions as semver (1.10.0 before 1.9.0)", () => {
+    const l = layouts();
+    symlinkSync(l.oldRelease, l.flat);
+    symlinkSync(l.newRelease, l.isolated);
+
+    expect(findInstalls(l.root)).toEqual([
+      { link: l.isolated, version: "1.10.0", target: l.newRelease },
+      { link: l.flat, version: "1.9.0", target: l.oldRelease },
     ]);
-    expect(findInstalls(join(base, "missing"))).toEqual([]);
-    expect(installCandidates(join(base, "missing"))).toEqual([join(base, "missing", PACKAGE_NAME)]);
+  });
+
+  test("returns none for a missing root", () => {
+    expect(findInstalls(join(layouts().base, "missing"))).toEqual([]);
+  });
+
+  test("installCandidates falls back to the flat path when the root is missing", () => {
+    const missing = join(layouts().base, "missing");
+
+    expect(installCandidates(missing)).toEqual([join(missing, PACKAGE_NAME)]);
   });
 });
 
