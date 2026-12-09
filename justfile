@@ -1,10 +1,22 @@
 default: check
 
-check: lint lint-skills typecheck test
+# Every CI job is one recipe below, so `just check` runs exactly what CI runs
+# (CI additionally runs `test-macos`, a subset of `test`, on macOS). `test` includes lint-config.
+check: lint lint-skills typecheck build test
 
+# Config and schema contract tests (overbridge.schema.json, config.schema.json, example, dogfooded overbridge.yml).
+config_tests := "test/config-errors.test.ts test/root-config.test.ts test/project-config.test.ts"
+
+# Files that exercise platform-specific code (ps/taskpolicy/nice, process groups, paths).
+macos_tests := "test/proc.test.ts test/proc-tree.test.ts test/proc-usage.test.ts test/cpu-priority.test.ts test/check-priority.test.ts test/pressure.test.ts test/bounded.test.ts test/paths.test.ts test/util.test.ts test/usage-series.test.ts test/apps.test.ts test/isolation.test.ts test/repo-unlock.test.ts test/e2e-check-queue.test.ts"
+
+# No args: the whole suite (every CI test job). With args: those files only.
 [positional-arguments]
 test *args:
-    bun test/run.ts "$@"
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ "$#" -gt 0 ]; then exec bun test/run.ts "$@"; fi
+    just lint-config test-unit-all test-e2e-check test-e2e-workspace test-e2e-misc
 
 lint:
     bun run lint
@@ -12,8 +24,39 @@ lint:
 lint-skills:
     bun src/cli.ts skills lint plugin plugin-review
 
+lint-config:
+    bun test/run.ts {{config_tests}}
+
 typecheck:
     bun run typecheck
+
+# The CLI is run from source; build proves it bundles and starts.
+build:
+    rm -rf .build-check
+    bun build src/cli.ts --target=bun --outdir .build-check
+    bun .build-check/cli.js help > /dev/null
+    rm -rf .build-check
+
+# Unit tests: every non-e2e file outside config_tests, split in two by alternate files (n = 1 or 2).
+test-unit n:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    files=$(ls test/*.test.ts | grep -v '/e2e-' | grep -vxF -f <(printf '%s\n' {{config_tests}}) | awk -v n={{n}} 'NR % 2 == n % 2')
+    bun test/run.ts $files
+
+test-unit-all: (test-unit "1") (test-unit "2")
+
+test-e2e-check:
+    bun test/run.ts test/e2e-check-queue.test.ts test/e2e-check-failures.test.ts test/e2e-check-pre-commit.test.ts
+
+test-e2e-workspace:
+    bun test/run.ts test/e2e-workspace.test.ts test/e2e-relaunch.test.ts
+
+test-e2e-misc:
+    bun test/run.ts test/e2e-apps.test.ts test/e2e-git-hook.test.ts test/e2e-shell.test.ts
+
+test-macos:
+    bun test/run.ts {{macos_tests}}
 
 # Run the CLI from source
 overbridge *args:

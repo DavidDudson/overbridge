@@ -1,6 +1,6 @@
 # overbridge
 
-Bun + TypeScript CLI, no runtime deps. `just check` = typecheck + tests.
+Bun + TypeScript CLI, no runtime deps. `just check` = lint + skills lint + typecheck + build smoke + tests (CI runs each as its own job from `.github/workflows/ci.yml`, one `just` recipe each; required check is `ci-ok`; macOS runs only `just test-macos`, so a test that covers platform-specific code goes in its `macos_tests` list).
 
 - `src/cli.ts` is a thin entry with no static imports; `src/main.ts` holds arg dispatch → `src/commands.ts`.
   `overbridge hook` (`src/agent-hook.ts`) runs on every tool call, so it is dispatched before `main.ts`
