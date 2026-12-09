@@ -323,6 +323,7 @@ const rowView = ($: any, e: any, row: Row, state: Outcome, key: string, callId: 
 
 // A folded run of reads and searches names what it touched, not only how many. Any other run (shell
 // commands, REPL scripts, edits) lists each call as a row, so each is explained. Quiet calls such as Poll are left out.
+// claude plugin validate accepts a hook passed by name only when it is declared at module scope
 const drawGroup = async ($: Render$, e: any, next: (e: any) => Promise<any>): Promise<any> => {
   if (e.props.isExpanded || e.props.calls.length === 0) return next(e)
   const { Box, Text } = $.ui.resolve(e)
