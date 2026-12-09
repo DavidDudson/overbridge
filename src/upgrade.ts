@@ -102,6 +102,7 @@ function addMarketplace(pkg: string, previous: KnownMarketplace | undefined, dep
   throw new OverbridgeError(`${commandFailure(cmd, added).message}${after}`);
 }
 
+// pnpm 10 links the package at <root>/<name>; pnpm 11+ gives each global package its own <root>/<install>/node_modules/<name>
 export function installCandidates(globalRoot: string): string[] {
   return [join(globalRoot, PACKAGE_NAME), ...isolatedInstalls(globalRoot).toSorted()];
 }
