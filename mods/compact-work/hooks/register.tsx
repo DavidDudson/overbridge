@@ -28,6 +28,7 @@ import {
   isEditTool,
   isPastTurn,
   isQuiet,
+  visibleCalls,
   linesOf,
   Outcome,
   outcomeOf,
@@ -129,6 +130,15 @@ const readFold = createReadFold()
 
 /** The main loop's polling since the last prompt. A reload starts it over, which only gives more slack. */
 const pollGate = createPollGate()
+
+/** Calls whose rows and results must always draw in full: the user has to read them, so no collapse applies. */
+const exposedCalls = new Set<string>()
+
+const isExposedTool = (tool: string | undefined): boolean => tool === ToolName.AskUserQuestion
+
+/** A result draws in full when its call was a question, or when the mod never saw the call (a reload or resume): rows with no known turn draw in full. */
+const isExposedResult = (id: string | undefined): boolean =>
+  id !== undefined && (exposedCalls.has(id) || tracker.turnOf(id) === undefined)
 
 const EYE = '👁'
 
@@ -409,6 +419,9 @@ export const register: Register = (on, options) => {
     if (isMain && callId !== undefined) {
       tracker.tag(callId)
     }
+    if (callId !== undefined && e.tool === ToolName.AskUserQuestion) {
+      exposedCalls.add(callId)
+    }
     const isGated = isMain && limitsPolling
     const plan = pollPlanOf(e.tool, input)
     const denial = isGated ? pollGate.denialFor(plan) : undefined
@@ -469,6 +482,7 @@ export const register: Register = (on, options) => {
     if (e.props.isExpanded) return next(e)
     const { Box } = $.ui.resolve(e)
     const call: Call = e.props
+    if (isExposedTool(call.tool)) return next(e)
     if (isQuiet(call) || (await isPastRow($, e.props.tool_use_id))) return <Box />
     const cwd = await cwdOf($)
     const row = rowOf(call, cwd)
@@ -495,9 +509,9 @@ export const register: Register = (on, options) => {
     return rowView($, e, shown, state, callId, callId, (await read($, turn)).startedAt, await timeOf($, e.props.tool_use_id))
   })
 
-  // The row already names the error, so the result block stays hidden too.
+  // The row already names the error, so the result block stays hidden too. A question's answer is never hidden.
   on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
-    if (e.props.isExpanded) return next(e)
+    if (e.props.isExpanded || isExposedResult(e.props.tool_use_id)) return next(e)
     const { Box } = $.ui.resolve(e)
     return <Box />
   })
@@ -510,24 +524,30 @@ export const register: Register = (on, options) => {
     return next({ ...e, props: { ...e.props, text: describeTurn(e.props.text) } })
   })
 
-  // A past turn's replies are hidden; its closing line says what it used.
-  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
-    if (!(await isPastRow($, e.requestId))) {
-      return next(e)
-    }
-    const { Box } = $.ui.resolve(e)
-    return <Box />
-  })
-
   // A folded run of reads and searches names what it touched, not only how many. Any other run (shell
   // commands, REPL scripts, edits) lists each call as a row, so each is explained. Quiet calls such as Poll are left out.
-  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
+  const drawGroup = async ($: State$, e: any, next: (e: any) => Promise<any>): Promise<any> => {
     if (e.props.isExpanded || e.props.calls.length === 0) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     const calls: readonly Call[] = e.props.calls
 
-    const visible = calls.filter(c => !isQuiet(c))
-    if (visible.length === 0 || (await isPastRow($, idOf(calls[0])))) return <Box />
+    // A question is drawn by the engine in full; the rest of its group keeps its rows.
+    const exposed = calls.filter(c => isExposedTool(c.tool))
+    if (exposed.length === calls.length) return next(e)
+    if (exposed.length > 0) {
+      const rest = calls.filter(c => !isExposedTool(c.tool))
+      return (
+        <Box flexDirection="column">
+          {await next({ ...e, props: { ...e.props, calls: exposed } })}
+          {await drawGroup($, { ...e, props: { ...e.props, calls: rest } }, next)}
+        </Box>
+      )
+    }
+
+    // Past-turn rows go one by one: a group can run on past a turn boundary (a Poll that started a new turn), and the calls after it still draw.
+    const past = await Promise.all(calls.map(c => isPastRow($, idOf(c))))
+    const visible = visibleCalls(calls, past, isQuiet)
+    if (visible.length === 0) return <Box />
     const times = await Promise.all(visible.map(c => timeOf($, idOf(c))))
 
     if (e.props.isCallsOnly !== true || !visible.every(c => toneOf(c.tool) === Tone.Look)) {
@@ -571,7 +591,8 @@ export const register: Register = (on, options) => {
         </Text>
       </Box>
     )
-  })
+  }
+  on('ui.render', { component: 'ToolGroup' }, drawGroup)
 
   // The closing line says what the turn did, not only how long it took.
   on('ui.render', { component: 'TurnDuration' }, async ($, e, next) => {

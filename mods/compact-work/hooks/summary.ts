@@ -445,6 +445,10 @@ export const isSkillRun = (call: Call): boolean =>
 export const isQuiet = (call: Call): boolean =>
   (call.tool === ToolName.Poll || isSkillRun(call)) && outcomeOf(call) === Outcome.Ok
 
+/** The calls of a group that draw: not quiet, and not of a past turn. Judged one by one, since a group can run on past a turn boundary. */
+export const visibleCalls = <T>(calls: readonly T[], isPast: readonly boolean[], isQuietCall: (call: T) => boolean): T[] =>
+  calls.filter((c, i) => !isPast[i] && !isQuietCall(c))
+
 /** What makes two Read rows the same, or undefined for a row that never folds: anything but a finished, successful Read. The content counts, so a polled file whose text changed starts a new run. */
 export const readFoldKey = (call: Call, row: Row): string | undefined => {
   if (call.tool !== ToolName.Read || outcomeOf(call) !== Outcome.Ok) {
