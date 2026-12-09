@@ -313,7 +313,7 @@ export async function perfPane() {
   ]);
 
   /** The dashboard's sortable tables: the sort of each by `DashTable.id`, and the one the sort keys act on. */
-  const dashSorts = new Map<string, SortState>(Object.entries(DASH_DEFAULTS));
+  const dashSorts = new Map<string, SortState>(DASH_DEFAULTS);
   let dashFocus: string | undefined;
   let reviewMode: "reviewers" | "runs" = "reviewers";
   let reviewRepo: string | undefined;

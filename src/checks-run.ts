@@ -93,6 +93,7 @@ export function createChecksController(): ChecksController {
   let window: { label: string; ms: number | undefined } | undefined;
   let recentReadMs = 0;
   let mode: ChecksMode = ChecksMode.Queue;
+
   /** The sort of each view while the pane lives; the queue keeps queue order, the rest start slowest first (`stats-defaults.ts`). */
   const sorts = new Map<ChecksMode, SortState | undefined>([
     [ChecksMode.Recent, RECENT_CHECKS_DEFAULT],
@@ -100,6 +101,7 @@ export function createChecksController(): ChecksController {
     [ChecksMode.ReplCalls, RECENT_CALLS_DEFAULT],
     [ChecksMode.ToolCalls, RECENT_CALLS_DEFAULT],
   ]);
+
   /** The ticket `d` asked to kill, until `y` confirms or another key cancels. */
   let killing: string | undefined;
   let selected = 0;

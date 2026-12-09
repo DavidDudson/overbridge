@@ -16,18 +16,20 @@ import { sortRows, sortTitle, type Column, type SortState } from "../src/table-s
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const busy = summarize([{ kind: "claude", at: 0, event: "SessionStart" }, { kind: "claude", at: 1, event: "UserPromptSubmit" }, { kind: "claude", at: 9000, event: "Stop" }]);
+// SAFETY: only ids are read, and no row is passed to a column of another row type.
+const erase = <T>(columns: readonly Column<T>[]) => columns as readonly Column<never>[];
 const has = (columns: readonly Column<never>[], s: SortState) => columns.some((c) => c.id === s.column);
 
 describe("stats default sorts", () => {
   test("every default names a real column and runs descending", () => {
     const pairs: [readonly Column<never>[], SortState][] = [
-      [WORKSPACE_COLUMNS as readonly Column<never>[], WORKSPACE_DEFAULT],
-      [REPO_COLUMNS as readonly Column<never>[], REPO_DEFAULT],
-      [REVIEWER_COLUMNS as readonly Column<never>[], REVIEW_DEFAULTS.reviewers],
-      [RUN_COLUMNS as readonly Column<never>[], REVIEW_DEFAULTS.runs],
-      [RECENT_COLUMNS as readonly Column<never>[], RECENT_CHECKS_DEFAULT],
-      [callColumns(true) as readonly Column<never>[], RECENT_CALLS_DEFAULT],
-      [callColumns(false) as readonly Column<never>[], RECENT_CALLS_DEFAULT],
+      [erase(WORKSPACE_COLUMNS), WORKSPACE_DEFAULT],
+      [erase(REPO_COLUMNS), REPO_DEFAULT],
+      [erase(REVIEWER_COLUMNS), REVIEW_DEFAULTS.reviewers],
+      [erase(RUN_COLUMNS), REVIEW_DEFAULTS.runs],
+      [erase(RECENT_COLUMNS), RECENT_CHECKS_DEFAULT],
+      [erase(callColumns(true)), RECENT_CALLS_DEFAULT],
+      [erase(callColumns(false)), RECENT_CALLS_DEFAULT],
     ];
 
     for (const [columns, sort] of pairs) {
@@ -35,7 +37,7 @@ describe("stats default sorts", () => {
       expect(sort.desc).toBe(true);
     }
 
-    for (const s of [COMMAND_DEFAULT, DENIAL_DEFAULT, ERROR_DEFAULT, HOOK_DEFAULT, PROC_DEFAULT, TIMEOUT_DEFAULT, USAGE_DEFAULT, ...Object.values(DASH_DEFAULTS)]) expect(s.desc).toBe(true);
+    for (const s of [COMMAND_DEFAULT, DENIAL_DEFAULT, ERROR_DEFAULT, HOOK_DEFAULT, PROC_DEFAULT, TIMEOUT_DEFAULT, USAGE_DEFAULT, ...DASH_DEFAULTS.values()]) expect(s.desc).toBe(true);
   });
 
   test("the chosen metrics", () => {
@@ -56,7 +58,7 @@ describe("stats default sorts", () => {
     );
 
     for (const table of view.tables) {
-      const sort = DASH_DEFAULTS[table.id];
+      const sort = DASH_DEFAULTS.get(table.id);
 
       expect(sort).toBeDefined();
       expect(table.columns.some((c) => c.id === sort!.column)).toBe(true);

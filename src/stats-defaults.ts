@@ -32,7 +32,8 @@ export const RECENT_CHECKS_DEFAULT = desc("run");
 export const RECENT_CALLS_DEFAULT = desc("took");
 
 /** The dashboard's tables by `DashTable.id`: time sinks by time, the rest by their problem column. */
-export const DASH_DEFAULTS: Readonly<Record<string, SortState>> = {
+export const DASH_DEFAULTS = new Map(
+  Object.entries({
   tools: desc("time"),
   bash: desc("time"),
   checks: desc("time"),
@@ -45,4 +46,5 @@ export const DASH_DEFAULTS: Readonly<Record<string, SortState>> = {
   cycles: desc("total"),
   idle: desc("idle"),
   commands: desc("worst"),
-};
+  } satisfies Record<string, SortState>),
+);

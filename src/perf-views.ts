@@ -171,7 +171,7 @@ export function dashboardView(s: Summary, workspaces: number, commands: readonly
    * extremes and not a reordering of the default top. An empty table is not focusable.
    */
   const open = <T>(id: string, title: string, columns: readonly Column<T>[], rows: readonly T[], limit = rows.length) => {
-    const state = extra.sorts?.get(id) ?? DASH_DEFAULTS[id];
+    const state = extra.sorts?.get(id) ?? DASH_DEFAULTS.get(id);
     const by = sortTitle(state, columns);
 
     if (rows.length) tables.push({ id, line: lines.length, columns });
