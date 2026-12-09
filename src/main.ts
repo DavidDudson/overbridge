@@ -1385,9 +1385,9 @@ async function main(argv: string[]): Promise<number> {
 
       const grep = values.grep === undefined ? undefined : parseGrep(values.grep);
 
-      if (typeof grep === "string") throw new OverbridgeError(`${grep}\n${usage}`);
+      if (grep?.error) throw new OverbridgeError(`${grep.error}\n${usage}`);
 
-      const view = { quiet: !!values.quiet, tail: tailN, grep };
+      const view = { quiet: !!values.quiet, tail: tailN, grep: grep?.regex };
 
       if (hasView(view) && (values.changed || values.assertions || values["pre-commit"] || values["graph-build"] !== undefined)) throw new OverbridgeError(`--quiet, --tail and --grep apply to a plain check -- <cmd>; --changed, --pre-commit and --graph-build print their own summary\n${usage}`);
 

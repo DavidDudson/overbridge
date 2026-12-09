@@ -37,11 +37,11 @@ export class CaptureBuffer extends TailBuffer {
 }
 
 /** The pattern of `--grep`, or an error message when it is not a regular expression. */
-export function parseGrep(source: string): RegExp | string {
+export function parseGrep(source: string): { regex: RegExp; error?: undefined } | { regex?: undefined; error: string } {
   try {
-    return new RegExp(source);
+    return { regex: new RegExp(source) };
   } catch {
-    return `--grep expects a regular expression (got '${source}')`;
+    return { error: `--grep expects a regular expression (got '${source}')` };
   }
 }
 

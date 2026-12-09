@@ -21,9 +21,9 @@ describe("renderOutput", () => {
   });
 
   test("grep keeps matching lines, then tail cuts them", () => {
-    const grep = parseGrep("error|FAIL");
+    const { regex: grep, error } = parseGrep("error|FAIL");
 
-    if (typeof grep === "string") throw new Error(grep);
+    expect(error).toBeUndefined();
 
     expect(renderOutput("ok\nerror a\nok\nFAIL b\nerror c", 1, { grep })).toBe("error a\nFAIL b\nerror c");
     expect(renderOutput("error a\nFAIL b\nerror c", 1, { grep, tail: 1 })).toBe("... 2 earlier lines not shown (--tail 1)\nerror c");
@@ -36,7 +36,7 @@ describe("renderOutput", () => {
 
 describe("parseGrep and hasView", () => {
   test("a bad pattern is an error message", () => {
-    expect(parseGrep("(")).toContain("--grep expects a regular expression");
+    expect(parseGrep("(").error).toContain("--grep expects a regular expression");
   });
 
   test("hasView is false for an empty view", () => {
