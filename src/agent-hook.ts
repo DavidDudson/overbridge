@@ -461,7 +461,7 @@ export async function recordHook(input: HookInput, source: AgentKind, timer: Hoo
 
     try {
       // where the last-turn diff starts from; every prompt restarts it, since an interrupted turn fires no Stop to tell a new one apart
-      if (event === "UserPromptSubmit") snapshotTurn(meta, ws);
+      if (event === "UserPromptSubmit") snapshotTurn(meta, ws, Date.now(), undefined, input.prompt);
       // where the turn ended, so its panel diffs start to end even after a later turn
       else if (event === "Stop" && !input.stop_hook_active) closeTurn(meta, ws);
     } catch {

@@ -9,7 +9,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { isJsonObject, isJsonString, numberField, objectField, parseJson, type JsonValue } from "./json";
+import { isJsonObject, isJsonString, numberField, objectField, parseJson, stringField, type JsonValue } from "./json";
+import { focusedDiffArgs, MIN_CONTEXT, pruneDiffCache, writeCachedDiff } from "./turn-diff-cache";
 import { wsDir } from "./paths";
 
 const GIT_TIMEOUT_MS = 10_000;
@@ -22,8 +23,10 @@ export const NO_SNAPSHOT_ENV = "OVERBRIDGE_NO_TURN_SNAPSHOT";
 
 export const turnSnapshotPath = (meta: string, ws: string) => join(meta, "turn", `${ws}.json`);
 
-const git = (dir: string, args: string[], env: NodeJS.ProcessEnv = process.env) =>
-  execFileSync("git", ["-C", dir, ...args], { env, encoding: "utf8", timeout: GIT_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 }).trim();
+const gitRaw = (dir: string, args: string[], env: NodeJS.ProcessEnv = process.env) =>
+  execFileSync("git", ["-C", dir, ...args], { env, encoding: "utf8", timeout: GIT_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"], maxBuffer: 64 * 1024 * 1024 });
+
+const git = (dir: string, args: string[], env: NodeJS.ProcessEnv = process.env) => gitRaw(dir, args, env).trim();
 
 /** The tree object of `dir`'s worktree as it is now (HEAD plus every change, untracked files included); undefined when git fails. */
 export function worktreeTree(dir: string): string | undefined {
@@ -83,7 +86,7 @@ function treesNow(ws: string, repos: readonly string[], budgetMs: number) {
 }
 
 /** Record every repo's tree as the start of a turn; repos where git fails are left out, so a turn diff never guesses. */
-export function snapshotTurn(meta: string, ws: string, now = Date.now(), budgetMs = SNAPSHOT_BUDGET_MS) {
+export function snapshotTurn(meta: string, ws: string, now = Date.now(), budgetMs = SNAPSHOT_BUDGET_MS, prompt?: string) {
   if (process.env[NO_SNAPSHOT_ENV]) return rmSync(turnSnapshotPath(meta, ws), { force: true });
 
   const trees = treesNow(ws, workspaceRepos(ws), budgetMs);
@@ -106,7 +109,16 @@ export function snapshotTurn(meta: string, ws: string, now = Date.now(), budgetM
   }
 
   // a turn that was interrupted fired no Stop: it ended where this one begins
-  writeTurnRing(meta, ws, startTurn(endTurn(readTurnRing(meta, ws), trees), now, trees));
+  writeTurnRing(meta, ws, startTurn(endTurn(readTurnRing(meta, ws), trees), now, trees, promptTitle(prompt)));
+}
+
+/** How much of a prompt the turns panel keeps: its first line, squeezed and cut. */
+export const PROMPT_TITLE_CHARS = 200;
+
+export function promptTitle(prompt: string | undefined): string | undefined {
+  const line = prompt?.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).find(Boolean);
+
+  return line ? line.slice(0, PROMPT_TITLE_CHARS) : undefined;
 }
 
 /** One turn's trees: where each repo stood when the prompt began, and when the turn stopped (unset while it runs). */
@@ -114,7 +126,23 @@ export interface RingTurn {
   at: number;
   start: Record<string, string>;
   end?: Record<string, string>;
+  /** The first line of the prompt that began the turn (`promptTitle`), kept in this file only, never in the history. */
+  prompt?: string;
+  /** When the turn stopped; set with `end`. */
+  endedAt?: number;
+  /** What the turn changed, start tree to end tree: one entry per file, biggest change first, cut at `MAX_TURN_FILES`. */
+  files?: TurnFile[];
 }
+
+export interface TurnFile {
+  repo: string;
+  path: string;
+  added: number;
+  deleted: number;
+}
+
+/** Files a turn's record names; a bigger turn keeps its largest changes. */
+export const MAX_TURN_FILES = 100;
 
 /** How many turns the ring keeps; an older turn's panel then says it is gone. */
 export const TURN_RING_MAX = 20;
@@ -149,8 +177,28 @@ export function readTurnRing(meta: string, ws: string): RingTurn[] {
       if (at === undefined || !start) return [];
 
       const end = treeMap(item.end);
+      const turn: RingTurn = { at, start };
 
-      return [end ? { at, start, end } : { at, start }];
+      if (end) turn.end = end;
+      const prompt = stringField(item, "prompt");
+      const endedAt = numberField(item, "endedAt");
+
+      if (prompt) turn.prompt = prompt;
+
+      if (endedAt !== undefined) turn.endedAt = endedAt;
+
+      if (Array.isArray(item.files)) {
+        const files = item.files.flatMap((f): TurnFile[] => {
+          if (!isJsonObject(f)) return [];
+          const [repo, path, added, deleted] = [stringField(f, "repo"), stringField(f, "path"), numberField(f, "added"), numberField(f, "deleted")];
+
+          return repo !== undefined && path !== undefined && added !== undefined && deleted !== undefined ? [{ repo, path, added, deleted }] : [];
+        });
+
+        turn.files = files;
+      }
+
+      return [turn];
     });
   } catch {
     return [];
@@ -158,12 +206,12 @@ export function readTurnRing(meta: string, ws: string): RingTurn[] {
 }
 
 /** The ring after a turn began at `at`; a turn that started at the same time replaces the one before (a repeat of the same prompt), and the oldest fall off. */
-export const startTurn = (ring: readonly RingTurn[], at: number, start: Record<string, string>): RingTurn[] =>
-  [...ring.filter((t) => t.at !== at), { at, start }].slice(-TURN_RING_MAX);
+export const startTurn = (ring: readonly RingTurn[], at: number, start: Record<string, string>, prompt?: string): RingTurn[] =>
+  [...ring.filter((t) => t.at !== at), prompt ? { at, start, prompt } : { at, start }].slice(-TURN_RING_MAX);
 
 /** The ring with the newest turn closed at `end`; a turn already closed stays as it is. */
-export const endTurn = (ring: readonly RingTurn[], end: Record<string, string>): RingTurn[] =>
-  ring.map((t, i) => (i === ring.length - 1 && !t.end ? { ...t, end } : t));
+export const endTurn = (ring: readonly RingTurn[], end: Record<string, string>, extra: { endedAt?: number; files?: TurnFile[] } = {}): RingTurn[] =>
+  ring.map((t, i) => (i === ring.length - 1 && !t.end ? { ...t, end, ...extra } : t));
 
 /** The mod stamps a turn's start on its own clock, a little either side of the hook's. */
 export const TURN_CLOCK_SKEW_MS = 2_000;
@@ -197,7 +245,51 @@ export function closeTurn(meta: string, ws: string, budgetMs = SNAPSHOT_BUDGET_M
 
   const end = treesNow(ws, Object.keys(last.start), budgetMs);
 
-  if (Object.keys(end).length) writeTurnRing(meta, ws, endTurn(ring, end));
+  if (!Object.keys(end).length) return;
+
+  const files = turnFiles(ws, last.start, end);
+
+  writeTurnRing(meta, ws, endTurn(ring, end, { endedAt: Date.now(), files }));
+  precomputeDiffs(meta, ws, last.start, end);
+  pruneDiffCache(meta);
+}
+
+/** Each changed file between the two trees of every repo, largest change first; a repo where git fails adds none. */
+export function turnFiles(ws: string, start: Record<string, string>, end: Record<string, string>): TurnFile[] {
+  const out: TurnFile[] = [];
+
+  for (const [repo, base] of Object.entries(start)) {
+    const target = end[repo];
+
+    if (!target || target === base) continue;
+
+    try {
+      for (const line of git(join(wsDir(ws), repo), ["-c", "core.quotepath=off", "diff", "--numstat", "--no-renames", "--no-ext-diff", base, target, "--"]).split("\n")) {
+        const m = /^(\d+|-)\t(\d+|-)\t(.+)$/.exec(line);
+
+        if (m) out.push({ repo, path: m[3]!, added: m[1] === "-" ? 0 : Number(m[1]), deleted: m[2] === "-" ? 0 : Number(m[2]) });
+      }
+    } catch {
+      // no files for this repo: the panel then shows the turn without a size
+    }
+  }
+
+  return out.sort((a, b) => b.added + b.deleted - (a.added + a.deleted)).slice(0, MAX_TURN_FILES);
+}
+
+/** The turn's raw diff, kept for the viewer (`turn-diff-cache.ts`): the turn panel then moves between turns without running git. */
+function precomputeDiffs(meta: string, ws: string, start: Record<string, string>, end: Record<string, string>) {
+  for (const [repo, base] of Object.entries(start)) {
+    const target = end[repo];
+
+    if (!target || target === base) continue;
+
+    try {
+      writeCachedDiff(meta, base, target, MIN_CONTEXT, gitRaw(join(wsDir(ws), repo), focusedDiffArgs(MIN_CONTEXT, base, target)));
+    } catch {
+      // the viewer runs git itself
+    }
+  }
 }
 
 export interface TurnSnapshot {

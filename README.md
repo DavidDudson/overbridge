@@ -30,8 +30,8 @@ Multi-repo workspaces for parallel Claude Code sessions, laid out in tmux.
 - **tmux tabs.** `overbridge up` opens a session whose first tab is the orchestration tab. It runs
   Claude in the overbridge root without the workspace guard, for work that spans workspaces, such as
   filing issues or starting workspaces. After it comes one tab per workspace: a sidebar down the left,
-  the top panel across the top, and then the agent. Terminal and diff panes open to the agent's right
-  when you press their top panel buttons. Each agent resumes with `--continue` when Claude has a
+  the top panel across the top, and then the agent, with the turns panel above it. The diff opens to the agent's right and a terminal
+  when you press its top panel button. Each agent resumes with `--continue` when Claude has a
   transcript for its folder.
   `overbridge layout` prints the generated tmux command script.
 - **Hotkey help.** The sidebar's bottom border reads `? keys`. Press `?` or click it to open a panel above the border
@@ -1809,7 +1809,7 @@ second press within five seconds, and merges a stack atomically with `gh stack m
 (󰝥 stopped, 󰦖 starting, 󰗠 running, 󰀨 exited) and port, an editor button (`ide`), and the 󰆍 terminal / 󰢪 diff
 buttons. PR buttons are coloured by status: 󰘭 merged, 󰗠 mergeable (GitHub `CLEAN` or `HAS_HOOKS`: could be squash-merged now), 󰦖 pending (no conflict, but checks running or not `CLEAN`: review missing, behind, unstable), 󰀨 failing build or conflicts,
 󰍶 draft, 󰝥 closed. Every workspace tab opens with the diff already
-beside the agent (`overbridge diff-pane`: the branch scope in `less`, where `q` refreshes it, and the turn scope in the live diff viewer, inline with no file list, which follows the changes; `t` flips between them); terminal opens a shell in
+beside the agent (`overbridge diff-pane`: always the live diff viewer, inline with no file list, which follows the changes; `t` flips between the branch and a turn, `q` reads git again, and no key opens a prompt to dismiss); terminal opens a shell in
 the first repo, in a column to the agent's right, and a second press closes it. The diff button (`D`) always opens the diff viewer as an
 overlay (`overbridge diff-viewer`; a second press closes it, and so do `q` and Esc): a file list in the left quarter and, beside it, one
 side-by-side diff of every file that scrolls as a whole (`j`/`k`, the wheel, Space/`b`, `g`/`G`). The list only jumps: arrows or a click
@@ -1820,8 +1820,18 @@ recent ones. `v` flips the focused and full views, `s` shows a summary (totals, 
 counts, why the focused view hides a file, and the files and lines before and after), `c` relaxes the context, and `t` flips between
 the whole branch and the last turn.
 
+**Turns panel.** Every workspace tab opens with `overbridge turns` above the agent (the top 35% of its column): a table with a row per turn, newest first, giving the
+first line of the prompt, the time it took, the tool calls, the checks (and how many failed), the diff size and the files changed. The cursor (`j`/`k`, arrows, `g`/`G`
+or a click) points the tab's diff column at that turn: the panel writes the diff view with the turn's start time, and the viewer follows it from
+the diff the hook cached when the turn stopped (`<meta>/turn-diff`, kept three days; a turn that is still running diffs against the worktree), so
+moving between turns runs no git. The newest turn follows the live one. Space (or `l`/`h`) expands a turn into its start and stop times, tools used, checks, repos and
+files, and Enter or a click on a file row jumps the diff to it. `e` opens the turn in your editor (`ide` in `overbridge.yml`, else `$OVERBRIDGE_IDE` or `$EDITOR`): in the
+repo that holds most of the change, or in the folder of all the repos when no one holds over half, on a file the turn edited (the selected file row's, else the biggest change), and, for
+VS Code, Zed and WebStorm, with that file's diff against how the turn found it, which is the nearest their command lines come to opening the diff panel. `d` opens the diff overlay, `f` focuses the diff column and `m`/`c` flip its mode and context.
+The prompt's first line is kept in `<meta>/turn/<ws>.ring.json` beside the turn's trees, never in the history. A tab opened before this layout keeps its old panes until it is reopened.
+
 **Targeted panel.** A mod's diff button (`overbridge diff-panel toggle --edit <id> --path <file> [--turn-at <ms>]` for one edit, `--turn-at <ms>` for one
-turn's change set) opens a panel in the tab's diff column in place of whatever it shows, even the branch scope's `less` (the column is respawned into
+turn's change set) opens a panel in the tab's diff column in place of whatever it shows, even the branch scope (the column is respawned into
 `diff-pane`, which runs the viewer while a panel is open). An edit's panel shows only that call's hunk: the hook keeps each Edit, Write or MultiEdit's
 patch in `<meta>/diff-panel/<ws>.edits.jsonl` (the newest ~1 MB), and a file a shell command wrote, which has no patch, shows its change in the turn the
 button was on. A turn's panel diffs the tree recorded when its prompt was submitted against the tree recorded when it stopped
@@ -1835,7 +1845,7 @@ still need a read (`12 of 47 files`). `--full` renders everything inline with [d
 else `delta` from your git config, else plain git), and `--side-by-side` the same side by side. `--turn` shows only what the agent's last
 turn changed: the hook records the tree of each repo when a prompt is submitted (`<meta>/turn/<ws>.json`, built in a throwaway index, so
 the repo's own index is untouched), and the diff is that tree against the tree now, so edits made before the prompt stay out and a file
-changed and changed back shows nothing. In the tab's diff column `t` flips turn and branch (and so `less` and the viewer), `m` (`v` in the viewer) focused and full, and `c` relaxed context. Every
+changed and changed back shows nothing. In the tab's diff column `t` flips turn and branch, `v` focused and full, and `c` relaxed context. Every
 diff starts with a header: the view, the files changed and `+added −deleted` counts, coloured.
 Focused diffs are aggressive about context: `diff.context` (default 1) unchanged lines either side of a change, and `diff.relaxed-context`
 (default 3) once relaxed (`c`, or `--relaxed`). Both are set in the root `config.yml`. Noise is

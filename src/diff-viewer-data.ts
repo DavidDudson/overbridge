@@ -29,8 +29,33 @@ export interface Loaded {
 /** Every changed file of every claimed repo for `view`'s scope. */
 export const loadFiles = (ws: string, view: DiffView): Loaded => loadTargets(diffTargets(ws, view), view.scope === "turn", ws);
 
+/** Loads of closed turns, kept: both sides are trees, so the result cannot change and moving back to a turn is free. */
+const closedLoads = new Map<string, Loaded>();
+
+const CLOSED_LOADS_MAX = 40;
+
 /** Every changed file of `targets`; `turn` words a failed read as a turn start that may have been pruned. */
 export function loadTargets(targets: readonly DiffTarget[], turn: boolean, ws?: string): Loaded {
+  const closed = targets.length > 0 && targets.every((t) => t.target !== undefined);
+  const key = closed ? JSON.stringify([turn, ws, targets.map((t) => [t.repo, t.base, t.target])]) : undefined;
+  const hit = key ? closedLoads.get(key) : undefined;
+
+  if (hit) return hit;
+
+  const loaded = readTargets(targets, turn, ws);
+
+  // a failed read may be fixed by the next try, so only a clean load is kept
+  if (key && !loaded.failed.length) {
+    closedLoads.delete(key);
+    closedLoads.set(key, loaded);
+
+    if (closedLoads.size > CLOSED_LOADS_MAX) closedLoads.delete(closedLoads.keys().next().value!);
+  }
+
+  return loaded;
+}
+
+function readTargets(targets: readonly DiffTarget[], turn: boolean, ws?: string): Loaded {
   const findings = ws ? (readHeld(ws)?.findings ?? []) : [];
   const files: LoadedFile[] = [];
   const failed: string[] = [];
