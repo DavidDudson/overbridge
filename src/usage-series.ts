@@ -1,7 +1,8 @@
 import type { MachineRaw, MachineSample } from "./machine-load";
 import type { UsageSnapshot } from "./proc-usage";
 import { GroupKind } from "./proc-usage";
-import { FIVE_HOUR_SECS, WEEK_SECS } from "./limits";
+import { FIVE_HOUR_SECS, hoursFor, WEEK_SECS } from "./limits";
+import { windowProgress, type WorkingHours } from "./working-hours";
 
 /**
  * The resource-usage series: one sample per workspace and one for the machine every `perf.usage-interval-seconds`, kept in
@@ -307,7 +308,7 @@ export interface LimitStats {
 }
 
 /** Fold one window of the limits samples in [from, to]; undefined when none carries it. */
-export function foldLimit(records: readonly LimitSampleRecord[], which: LimitWindow, from: number, to: number, maxGapMs: number): LimitStats | undefined {
+export function foldLimit(records: readonly LimitSampleRecord[], which: LimitWindow, from: number, to: number, maxGapMs: number, workingHours?: WorkingHours): LimitStats | undefined {
   const rows = inWindow(records.filter((r) => r[which] !== undefined), from, to);
   const lastRow = rows[rows.length - 1];
 
@@ -316,8 +317,9 @@ export function foldLimit(records: readonly LimitSampleRecord[], which: LimitWin
   const p = lastRow[which]!;
   const pts = weigh(rows, (r) => r[which]!.pct, to, maxGapMs);
   const windowSecs = LIMIT_WINDOW_SECS[which];
-  const leftSecs = p.resetsAt - lastRow.at / 1000;
-  const elapsedSecs = windowSecs - leftSecs;
+  const { elapsedSecs, leftSecs } = windowProgress(p.resetsAt, windowSecs, lastRow.at / 1000, hoursFor(which, workingHours));
+  const totalSecs = elapsedSecs + leftSecs;
+
   const stats: LimitStats = {
     samples: rows.length,
     coveredMs: pts.reduce((t, x) => t + x.w, 0),
@@ -332,7 +334,7 @@ export function foldLimit(records: readonly LimitSampleRecord[], which: LimitWin
 
   if (p.pct >= 100 && open) stats.hoursToLimit = 0;
 
-  if (open && leftSecs > 0 && elapsedSecs > 0 && elapsedSecs * 10 >= windowSecs) {
+  if (open && leftSecs > 0 && elapsedSecs > 0 && elapsedSecs * 10 >= totalSecs) {
     const burn = p.pct / (elapsedSecs / 3600);
 
     stats.burnPerHour = round(burn, 2);

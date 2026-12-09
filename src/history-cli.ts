@@ -135,7 +135,7 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
 
     if (o.by === "machine") {
       const view = machineView(series, since, now, gapMs);
-      const limits = limitsView(series, since, now, gapMs);
+      const limits = limitsView(series, since, now, gapMs, deps.usage?.workingHours);
 
       if (o.json) return JSON.stringify(view || hasLimits(limits) ? { ...view, limits: hasLimits(limits) ? limits : undefined } : null, null, 2);
 
@@ -145,7 +145,7 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     }
 
     const rows = usageRows(series, since, now, gapMs).filter((r) => o.ws === undefined || r.ws === o.ws);
-    const limits = limitsView(series, since, now, gapMs);
+    const limits = limitsView(series, since, now, gapMs, deps.usage?.workingHours);
 
     if (o.json) return JSON.stringify(rows, null, 2);
 

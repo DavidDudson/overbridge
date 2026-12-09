@@ -14,7 +14,9 @@ import { rootPerf } from "./perf-deps";
 import { defaultExportPath, type ExportMode, exportStatusFile, newestMtime, readExportStatus, writeExportStatus } from "./export-status";
 import { historyDir } from "./history";
 import { linksDir } from "./stats-links";
-import { readState } from "./state";
+import { readState, withState } from "./state";
+import { isRelevant, startWebhooks } from "./webhook-run";
+import { WATCH_TICK_MS } from "./watch-trigger";
 import { claimSweep } from "./sweep-trigger";
 import { PRIORITY_PASS_MS } from "./cpu-priority-run";
 import { REAP_PASS_MS } from "./reap";
@@ -29,7 +31,7 @@ import { PrBatcher } from "./pr-batch";
 import { recordGreens } from "./pr-green";
 import { createWorklistRefresher } from "./server-worklist";
 import { finishWorklist } from "./worklist-data";
-import type { PrListCache, PrListKind } from "./prlist-data";
+import { type PrListCache, type PrListKind, readPrList } from "./prlist-data";
 import { cachedClaimedPrs, prefetchFor, slugsOfWorkspace } from "./server-prs";
 import { GhBulk, type GhBulkPolicy } from "./gh-bulk";
 import { type GhReply, type GhRequest, requestProblem, runGhRequest } from "./gh-bulk-api";
@@ -520,6 +522,8 @@ export function createHandler(deps: HandlerDeps) {
     },
     /** End every event stream, so a client reconnects to whichever server runs next. */
     closeStreams: () => [...streams].forEach((close) => close()),
+    /** Count the cached @prs or reviews refresh as old: a webhook said it changed. */
+    expireList: (kind: PrListKind) => lists.expire(`prlist:${kind}`),
     busy: () => cache.busy || perf.busy || lists.busy || (deps.prBusy?.() ?? false) || (deps.worklistBusy?.() ?? false) || (deps.sweepBusy?.() ?? false),
   };
 }
@@ -943,6 +947,28 @@ export async function serve(): Promise<void> {
     // the socket is already 0600 from the umask set before Bun.serve
   }
 
+  const watchCfg = loadRootLayers().watch;
+
+  // webhooks follow the watch: with it off there is nothing to wake
+  const webhooks = startWebhooks(watchCfg.enabled ? watchCfg.webhooks : { ...watchCfg.webhooks, enabled: false }, {
+    invalidate: (repo, numbers) => {
+      ghBulk.invalidate(repo, numbers.length ? numbers : undefined);
+      contextStore.invalidate(repo, numbers.length ? numbers : undefined);
+    },
+    expireList: () => handler.expireList("prs"),
+    relevant: (repo) => isRelevant(repo, new Set(readPrList("prs").rows.map((r) => r.repo.toLowerCase())), watchCfg.enabled ? loadRootLayers().githubOrgs : []),
+    wake: () => {
+      try {
+        withState((s) => {
+          s.watchAt = Math.min(s.watchAt ?? 0, Date.now() - WATCH_TICK_MS);
+        });
+      } catch (e) {
+        reportError("server.webhooks", e, { what: "wake the watch" });
+      }
+    },
+    log,
+  });
+
   const boundInode = inodeOf(sock);
   const hold = holdTracker(() => serverHold({ pidInFile: readServerPid(), pid: process.pid, socketInode: inodeOf(sock), boundInode }));
   log(`serving on ${sock}`);
@@ -966,6 +992,7 @@ export async function serve(): Promise<void> {
     }
 
     handler.closeStreams();
+    await webhooks?.stop();
     await server.stop();
 
     releaseServerFiles({ sock, pidFile: pid, boundInode, pid: process.pid });

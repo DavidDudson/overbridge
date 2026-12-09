@@ -279,6 +279,8 @@ export function reapCommand(args: readonly string[], procs?: () => ProcInfo[] | 
 
   if (!dryRun) {
     record(report);
+    // a hook killed at its timeout between write and rename leaves its temp file behind
+    sweepDeadTmp(join(metaDir(), "agent"));
   }
 
   console.log(formatReap(report, dryRun));
@@ -286,6 +288,44 @@ export function reapCommand(args: readonly string[], procs?: () => ProcInfo[] | 
   return 0;
 }
 
+
+const TMP_PID_RE = /\.(\d+)\.tmp$/;
+
+export const TMP_GRACE_MS = 60_000;
+
+export interface TmpFile {
+  name: string;
+  mtimeMs: number;
+}
+
+export const deadTmpFiles = (files: readonly TmpFile[], alive: (pid: number) => boolean, nowMs: number): string[] =>
+  files.flatMap((f) => {
+    const m = TMP_PID_RE.exec(f.name);
+
+    return m !== null && nowMs - f.mtimeMs >= TMP_GRACE_MS && !alive(Number(m[1])) ? [f.name] : [];
+  });
+
+const tmpFilesIn = (dir: string): TmpFile[] =>
+  readdirSync(dir)
+    .filter((name) => TMP_PID_RE.test(name))
+    .flatMap((name) => {
+      try {
+        return [{ name, mtimeMs: statSync(join(dir, name)).mtimeMs }];
+      } catch {
+        return [];
+      }
+    });
+
+export function sweepDeadTmp(dir: string, alive: (pid: number) => boolean = pidAlive, nowMs = Date.now()): string[] {
+  try {
+    const dead = deadTmpFiles(tmpFilesIn(dir), alive, nowMs);
+    dead.forEach((name) => rmSync(join(dir, name), { force: true }));
+
+    return dead;
+  } catch {
+    return [];
+  }
+}
 
 /** Kill the processes of gone workspaces before `overbridge up` starts or attaches. */
 export function reapForUp() {

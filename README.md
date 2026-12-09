@@ -157,6 +157,31 @@ ignores it. With `watch.skip-main-red` (on by default), a CI failure whose faili
 branch fires no trigger, since no push to the PR fixes it; the nudge still sends one workspace per repo to fix the
 default branch, and the trigger fires once the default branch is green if the PR still fails. Checks match by name.
 
+**Cheaper polling.** The @prs refresh first asks GitHub's notification feed (`GET /notifications` with `If-None-Match` and
+`If-Modified-Since`, REST budget; a 304 costs no points) instead of the one-point GraphQL probe. While the feed is quiet (it honours
+`X-Poll-Interval`) and a real probe ran within `watch.reconcile-minutes` (5), the cached rows stand and nothing is probed. A notification
+newer than the last one seen for a listed PR drops the server's bulk and PR-context caches for it and makes the next refresh read in full.
+An unreadable feed, a failed call or a rate-limit pause runs the old probe, and `r` in @prs always reads in full. The feed misses
+some CI changes, so the periodic real probe and the 10 minute full read stay. `watch.conditional-poll: false` turns it off.
+
+**Webhooks.** With `watch.webhooks.enabled` the server also listens on `127.0.0.1:<port>/webhook` (loopback only; it never
+binds another address). Each delivery must carry a valid `X-Hub-Signature-256` (HMAC-SHA256 of the raw body under the secret) before
+anything is parsed, and its `X-GitHub-Delivery` id is kept for an hour (1,000 ids, in `<meta>/webhook-deliveries.json`) so a replay or a
+retry does nothing twice. GitHub signs no timestamp, so the id ring is the replay defence; a body over `max-body-kb` gets 413 and
+`ping` gets 200. The secret comes from the variable named by `secret-env` or the output of `secret-command` (no shell, 10 s limit,
+kept five minutes), never from the config; with neither the receiver answers 503. A `pull_request`, `pull_request_review`,
+`pull_request_review_comment`, `issue_comment` (on a PR), `check_suite`, `check_run` or `push` delivery for a repo with a listed PR (or
+an owner in `github-orgs`) drops the server's `overbridge gh` and `pr context` entries for the PRs it names (the repo's when it
+names none), marks the cached @prs list old, appends a hint for the next refresh to read in full, and asks for a watch tick within two
+seconds (bursts share one, at least 15 s apart). That tick goes through `triggersFor` as usual, so a draft hold and `skip-main-red`
+still apply; a webhook never wakes a workspace by itself. Webhooks add speed, not coverage: events are lost while the machine is
+off or the tunnel is down, so the periodic probe, the notification feed and the 10 minute full read all stay.
+
+Delivery, pick one:
+- Development: `gh webhook forward --repo=OWNER/REPO --events=pull_request,pull_request_review,pull_request_review_comment,issue_comment,check_suite,check_run,push --url=http://127.0.0.1:47821/webhook` (needs the `gh-webhook` extension; its secret is passed with `--secret`, so export the same value in `OVERBRIDGE_WEBHOOK_SECRET`).
+- Always on: a tunnel to the loopback port (cloudflared, or smee.io with its client pointed at `http://127.0.0.1:47821/webhook`), with a repository or organisation webhook of content type `application/json` and the same secret. smee.io relays the raw body and headers, so the signature still verifies; anyone who learns the channel URL can send a delivery, which only a valid signature lets through.
+- A relay you run: any forwarder that keeps the body and the `X-Hub-Signature-256`, `X-GitHub-Delivery` and `X-GitHub-Event` headers works.
+
 Main-wide breaks: when a PR has failing checks, one GraphQL call per repo (not per PR) reads the failing checks of the default
 branch's latest run. A PR whose only failures are red there is not nudged (nothing in it can fix them). Of the workspaces
 whose PRs share such a failure, one is routed to fix it (the one already routed, else the lowest PR number; `State.mainFix`),
@@ -1005,6 +1030,15 @@ watch:                # watching finished workspaces' PRs (see How a workspace f
   nudge-thaw: false            # thaw an iceboxed workspace whose PR has needs
   draft-hold-hours: 24         # leave a draft's conflicts, red CI and behind-base alone once it was last pushed this long ago (0: never)
   skip-main-red: true          # no CI trigger when every failing check is also red on the default branch
+  conditional-poll: true       # ask GitHub's notification feed (a 304 is free) before the @prs probe; skip the probe while it is quiet
+  reconcile-minutes: 5         # a quiet feed stands in for the probe at most this long before one real probe runs
+  webhooks:                    # opt-in receiver, 127.0.0.1 only (see Webhooks under Watching)
+    enabled: false
+    port: 47821                # deliveries go to http://127.0.0.1:47821/webhook
+    secret-env: OVERBRIDGE_WEBHOOK_SECRET   # NAME of the variable holding the secret, never the secret
+    # secret-command: [op, read, "op://vault/overbridge-webhook/secret"]   # or a command that prints it
+    max-body-kb: 256
+    events: [pull_request, pull_request_review, pull_request_review_comment, issue_comment, check_suite, check_run, push]
 request:              # what an agent may ask you to run (see Requests)
   enabled: true                # false refuses every `overbridge request` command
   allow:                       # exact argv lists that run with no click, on a turn with no outside text

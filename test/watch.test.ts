@@ -25,8 +25,9 @@ import {
   watchMarks,
   WatchMark,
 } from "../src/watch";
-import { freshRows, openPrRow, takeWatchLock, wakeWatched, WATCH_ROWS_MAX_AGE_MS, type WatchDeps, watchTick } from "../src/watch-run";
+import { freshRows, holderOf, openPrRow, takeWatchLock, wakeWatched, WATCH_ROWS_MAX_AGE_MS, type WatchDeps, watchTick } from "../src/watch-run";
 import { writePrList } from "../src/prlist-data";
+import { cover } from "../src/stack";
 import { MAX_PAGE_SIZE } from "../src/prlist-probe";
 import { readState, withState } from "../src/state";
 import { CONTEXT_VERSION, type PrContext } from "../src/pr-context";
@@ -231,7 +232,7 @@ describe("rules", () => {
 });
 
 /** A fake world for one tick: the state lives in memory and every action is recorded. */
-function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacks?: Record<string, string[]>; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; hasAgentPane?: (ws: string) => boolean; mainFailing?: string[] }) {
+function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacks?: Record<string, string[]>; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; hasAgentPane?: (ws: string) => boolean; mainFailing?: string[]; holder?: string }) {
   let state = structuredClone(opts.state);
   const removed: string[] = [];
   const delivered: { ws: string; prompt: string }[] = [];
@@ -270,6 +271,7 @@ function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: bool
     },
     now: () => T0_MS + 60 * 60_000,
     log: () => undefined,
+    holder: () => opts.holder,
     mainRed: (slugs) => new Map(opts.mainFailing ? slugs.map((s) => [s, { branch: "main", failing: opts.mainFailing! }]) : []),
   };
 
@@ -713,6 +715,39 @@ describe("watching every PR on the list", () => {
     const w = world({ state: { version: 1, workspaces: { ws1: workspaceFor(e) }, watching: { [watchKey(e.slug, e.pr)]: fired } }, rows: [rowFor(e)], agents: { ws1: { state: "done", atMs: T0_MS } } });
     watchTick(w.deps);
     expect(w.state().watching?.[watchKey(e.slug, e.pr)]?.fired?.threads).toBeUndefined();
+  });
+
+  test("a PR another workspace holds through its worktree head or stack is watched under that workspace, not a new one", () => {
+    const holder: State = { version: 1, workspaces: { "ENG-2": { created: T0, repos: { app: { branch: "chore/2-older-claim" } } } } };
+    const w = world({ state: holder, rows: [rowFor(entry, { mergeable: "CONFLICTING", branch: "feat/1-x" })], holder: "ENG-2", agents: { "ENG-2": { state: "idle", atMs: T0_MS } } });
+    const report = watchTick(w.deps);
+
+    expect(report.enrolled).toEqual([key]);
+    expect(w.state().watching?.[key]).toMatchObject({ ws: "ENG-2", branch: "feat/1-x" });
+    expect(w.delivered.map((d) => d.ws)).toEqual(["ENG-2"]);
+    expect(report.dropped).toEqual([]);
+  });
+
+  test("an entry whose watch workspace is gone moves to the workspace that now holds its PR, so it is not recreated over and over", () => {
+    const failed = { ...entryFor({ ws: "watch-app-7" }), listed: true as const, failure: "claimed by workspace ENG-2", failedAt: T0 };
+    const state: State = { version: 1, workspaces: { "ENG-2": { created: T0, repos: { app: { branch: "chore/2-older-claim" } } } }, watching: { [key]: failed } };
+    const w = world({ state, rows: [rowFor(failed, { mergeable: "CONFLICTING", branch: "feat/1-x" })], holder: "ENG-2", agents: { "ENG-2": { state: "idle", atMs: T0_MS } } });
+
+    expect(watchTick(w.deps).fired).toEqual([]);
+    expect(w.state().watching?.[key]).toMatchObject({ ws: "ENG-2" });
+    expect(w.state().watching?.[key]?.failure).toBeUndefined();
+    expect(watchTick(w.deps).fired.map((f) => f.key)).toEqual([key]);
+    expect(w.delivered.map((d) => d.ws)).toEqual(["ENG-2"]);
+  });
+
+  test("holderOf names the workspace whose claim, head or stack covers the branch or PR, and nobody otherwise", () => {
+    const state: State = { version: 1, workspaces: { "ENG-2": { created: T0, repos: { app: { branch: "chore/2-older-claim", pr: 3 } } }, other: { created: T0, repos: { lib: { branch: "feat/1-x" } } } } };
+    const stacks = [{ trunk: "main", layers: [{ branch: "feat/0-base", pr: 6 }, { branch: "feat/1-x", pr: 7 }] }];
+    const head = (heads: Record<string, string>) => (ws: string, c: { branch?: string; pr?: number }) => cover(stacks, [c.branch, heads[ws]], [c.pr]);
+
+    expect(holderOf(state, "app", "feat/1-x", 7, stacks, head({ "ENG-2": "feat/1-x" }))).toBe("ENG-2");
+    expect(holderOf(state, "app", "feat/1-x", 7, stacks, head({ "ENG-2": "feat/0-base" }))).toBe("ENG-2");
+    expect(holderOf(state, "app", "feat/1-x", 7, stacks, head({}))).toBeUndefined();
   });
 
   test("a tick recreates at most two workspaces", () => {

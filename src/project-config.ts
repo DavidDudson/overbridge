@@ -17,6 +17,7 @@ import { slugFromUrl, WORKLIST_SCOPES, type WorklistScope } from "./pm/board-git
 import type { WorkStatus } from "./pm/worklist";
 import { defaultIde, linkTemplateProblems } from "./file-links";
 import { IDES, type IdeConfig } from "./ide";
+import { type ClockSpan, parseClock, type Weekday, WEEKDAYS, type WorkingHours } from "./working-hours";
 import { errorMessage, fail, isBoolean, isNumber, isRecord, isString, type Json, type JsonObject } from "./util";
 
 /** Per-repo rules live in `overbridge.yml` at the repo (worktree) root. */
@@ -1269,7 +1270,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1360,7 +1361,34 @@ export const DEFAULT_IDLE_DAYS = 7;
 /** Seconds between usage samples. */
 export const DEFAULT_USAGE_INTERVAL_SECONDS = 60;
 
-const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red"];
+const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red", "conditional-poll", "reconcile-minutes", "webhooks"];
+
+/** The GitHub webhook events the receiver acts on. */
+export const WEBHOOK_EVENTS = ["pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "check_suite", "check_run", "push"] as const;
+
+const WEBHOOK_EVENT_SET = new Set<string>(WEBHOOK_EVENTS);
+
+export const DEFAULT_WEBHOOK_PORT = 47821;
+export const DEFAULT_WEBHOOK_SECRET_ENV = "OVERBRIDGE_WEBHOOK_SECRET";
+export const DEFAULT_WEBHOOK_MAX_BODY_KB = 256;
+
+/** The opt-in webhook receiver (`watch.webhooks`, root-only). The secret is never in the config: an environment variable or a command that prints it. */
+export interface WebhookConfig {
+  /** Whether the server listens (on 127.0.0.1 only) for GitHub deliveries. Default false. */
+  enabled: boolean;
+  /** The loopback port. */
+  port: number;
+  /** The environment variable holding the shared secret. */
+  secretEnv: string;
+  /** An argv (no shell) that prints the secret, such as `op read ...`; used when the variable is unset. */
+  secretCommand: string[];
+  /** A body past this many KiB is refused (413); the reconcile poll covers what it carried. */
+  maxBodyKb: number;
+  /** Event names acted on; others are acknowledged and ignored. */
+  events: string[];
+}
+
+export const defaultWebhookConfig = (): WebhookConfig => ({ enabled: false, port: DEFAULT_WEBHOOK_PORT, secretEnv: DEFAULT_WEBHOOK_SECRET_ENV, secretCommand: [], maxBodyKb: DEFAULT_WEBHOOK_MAX_BODY_KB, events: [...WEBHOOK_EVENTS] });
 
 /** How overbridge watches a finished workspace's open PR (`watch`, root-only). */
 export interface WatchConfig {
@@ -1382,12 +1410,19 @@ export interface WatchConfig {
   draftHoldHours: number;
   /** Whether a CI failure whose failing checks are all red on the default branch fires no watch trigger. */
   skipMainRed: boolean;
+  /** Whether the @prs refresh asks `GET /notifications` (free on a 304) before the one-point GraphQL probe, and skips the probe while it is quiet. */
+  conditionalPoll: boolean;
+  /** Minutes a quiet notification feed may stand in for the GraphQL probe before one real probe runs anyway (CI state does not always notify). */
+  reconcileMinutes: number;
+  /** Opt-in webhook receiver: deliveries become targeted invalidations and an immediate watch tick. */
+  webhooks: WebhookConfig;
 }
 
 export const DEFAULT_WATCH_IDLE_MINUTES = 10;
 export const DEFAULT_DRAFT_HOLD_HOURS = 24;
 export const DEFAULT_NUDGE_COOLDOWN_MINUTES = 30;
 export const DEFAULT_NUDGE_MAX = 3;
+export const DEFAULT_RECONCILE_MINUTES = 5;
 export const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilot-pull-request-reviewer$", "^claude$"];
 
 export const defaultWatchConfig = (): WatchConfig => ({
@@ -1400,6 +1435,9 @@ export const defaultWatchConfig = (): WatchConfig => ({
   nudgeThaw: false,
   draftHoldHours: DEFAULT_DRAFT_HOLD_HOURS,
   skipMainRed: true,
+  conditionalPoll: true,
+  reconcileMinutes: DEFAULT_RECONCILE_MINUTES,
+  webhooks: defaultWebhookConfig(),
 });
 
 /** The root `gh-bulk` block: the server's cache policy for `overbridge gh` and the guard's nudge off per-item `gh` loops. Durations are seconds. */
@@ -1487,7 +1525,7 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
 
   if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("watch.enabled", "expected true or false");
 
-  for (const key of ["nudge", "nudge-thaw"]) {
+  for (const key of ["nudge", "nudge-thaw", "conditional-poll"]) {
     if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`watch.${key}`, "expected true or false");
   }
 
@@ -1513,6 +1551,51 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
     nudgeThaw: raw["nudge-thaw"] === true,
     draftHoldHours: p.wholeInt(raw, "draft-hold-hours", "watch") ?? DEFAULT_DRAFT_HOLD_HOURS,
     skipMainRed: raw["skip-main-red"] !== false,
+    conditionalPoll: raw["conditional-poll"] !== false,
+    reconcileMinutes: p.positiveInt(raw, "reconcile-minutes", "watch", 1440) ?? DEFAULT_RECONCILE_MINUTES,
+    webhooks: parseWebhooks(p, raw.webhooks),
+  };
+}
+
+const WEBHOOK_KEYS = ["enabled", "port", "secret-env", "secret-command", "max-body-kb", "events"];
+
+function parseWebhooks(p: Problems, raw: Json | undefined): WebhookConfig {
+  const config = defaultWebhookConfig();
+
+  if (raw === undefined || raw === null) return config;
+
+  if (!isRecord(raw)) {
+    p.add("watch.webhooks", `expected a mapping with ${WEBHOOK_KEYS.join(", ")}`);
+
+    return config;
+  }
+
+  p.unknownKeys(raw, WEBHOOK_KEYS, "watch.webhooks");
+
+  if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("watch.webhooks.enabled", "expected true or false");
+
+  const port = p.positiveInt(raw, "port", "watch.webhooks", 65535);
+
+  if (port !== undefined && port < 1024) p.add("watch.webhooks.port", "expected a port from 1024 to 65535");
+
+  const env = raw["secret-env"];
+
+  if (env !== undefined && !(isString(env) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(env))) p.add("watch.webhooks.secret-env", "expected the NAME of an environment variable, never the secret itself");
+
+  const command = p.stringList(raw, "secret-command", "watch.webhooks");
+  const events = p.stringList(raw, "events", "watch.webhooks");
+
+  for (const e of events ?? []) {
+    if (!WEBHOOK_EVENT_SET.has(e)) p.add("watch.webhooks.events", `unknown event ${e}; expected ${WEBHOOK_EVENTS.join(", ")}`);
+  }
+
+  return {
+    enabled: raw.enabled === true,
+    port: port !== undefined && port >= 1024 ? port : config.port,
+    secretEnv: isString(env) ? env : config.secretEnv,
+    secretCommand: command ?? [],
+    maxBodyKb: p.positiveInt(raw, "max-body-kb", "watch.webhooks", 1024) ?? config.maxBodyKb,
+    events: events ?? config.events,
   };
 }
 
@@ -1845,6 +1928,101 @@ export interface RootLayers {
   /** The root `native-tools`: whether `overbridge` through Bash is refused in favour of the tool server's tools. */
   nativeTools: NativeToolsConfig;
   request: RequestConfig;
+  workingHours?: WorkingHours;
+}
+
+const WORKING_HOURS_KEYS = ["days", "start", "end", "breaks"];
+const BREAK_KEYS = ["start", "end"];
+
+function clockField(p: Problems, obj: JsonObject, key: string, path: string): number | undefined {
+  const v = obj[key];
+
+  if (v === undefined || v === null) {
+    p.add(`${path}.${key}`, 'required, a quoted local time such as "09:00"');
+
+    return undefined;
+  }
+
+  const minutes = isString(v) ? parseClock(v) : undefined;
+
+  if (minutes === undefined) {
+    p.add(`${path}.${key}`, `expected a quoted local time from "00:00" to "24:00", such as "09:00" (got ${JSON.stringify(v)})`);
+  }
+
+  return minutes;
+}
+
+function parseWorkingHours(p: Problems, raw: Json | undefined): WorkingHours | undefined {
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
+
+  if (!isRecord(raw)) {
+    p.add("working-hours", `expected a mapping with ${WORKING_HOURS_KEYS.join(", ")}`);
+
+    return undefined;
+  }
+
+  p.unknownKeys(raw, WORKING_HOURS_KEYS, "working-hours");
+  const names = p.stringList(raw, "days", "working-hours") ?? [];
+  const days = names.filter((d): d is Weekday => WEEKDAYS.some((w) => w === d));
+
+  names.filter((d) => !WEEKDAYS.some((w) => w === d)).forEach((d) => p.add("working-hours.days", `expected days from ${WEEKDAYS.join(", ")} (got "${d}")`));
+
+  if (raw.days === undefined || raw.days === null || names.length === 0) {
+    p.add("working-hours.days", `required, a non-empty list such as [mon, tue, wed, thu, fri]`);
+  }
+
+  const startMin = clockField(p, raw, "start", "working-hours");
+  const endMin = clockField(p, raw, "end", "working-hours");
+
+  if (startMin !== undefined && endMin !== undefined && startMin >= endMin) {
+    p.add("working-hours.end", "expected a time after start");
+  }
+
+  const rawBreaks = raw.breaks ?? [];
+
+  if (!Array.isArray(rawBreaks)) {
+    p.add("working-hours.breaks", 'expected a list of { start, end }, such as [{ start: "12:00", end: "13:00" }]');
+
+    return undefined;
+  }
+
+  const breaks = rawBreaks.flatMap((b, i): ClockSpan[] => {
+    const at = `working-hours.breaks[${i}]`;
+
+    if (!isRecord(b)) {
+      p.add(at, 'expected { start, end }, such as { start: "12:00", end: "13:00" }');
+
+      return [];
+    }
+
+    p.unknownKeys(b, BREAK_KEYS, at);
+    const s = clockField(p, b, "start", at);
+    const e = clockField(p, b, "end", at);
+
+    if (s === undefined || e === undefined) {
+      return [];
+    }
+
+    if (s >= e) {
+      p.add(`${at}.end`, "expected a time after start");
+
+      return [];
+    }
+
+    if (startMin !== undefined && endMin !== undefined && (s < startMin || e > endMin)) {
+      p.add(at, "expected a break inside start and end");
+    }
+
+    return [{ startMin: s, endMin: e }];
+  });
+
+  if (startMin === undefined || endMin === undefined || days.length === 0 || startMin >= endMin) {
+    return undefined;
+  }
+
+  return { days: [...new Set(days)], startMin, endMin, breaks };
 }
 
 const NATIVE_TOOLS_KEYS = ["mode", "allow"];
@@ -2143,6 +2321,11 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   layers.ghBulk = parseGhBulk(p, raw["gh-bulk"]);
   layers.request = parseRequest(p, raw.request);
   layers.logs = parseLogs(p, raw.logs);
+  const workingHours = parseWorkingHours(p, raw["working-hours"]);
+
+  if (workingHours) {
+    layers.workingHours = workingHours;
+  }
 
   if (raw.perf !== undefined && raw.perf !== null) {
     if (!isRecord(raw.perf)) p.add("perf", `expected a mapping with ${PERF_KEYS.join(", ")}`);

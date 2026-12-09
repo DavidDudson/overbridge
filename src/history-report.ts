@@ -8,6 +8,7 @@ import type { WorkspaceLinks } from "./stats-links";
 import { type ReclaimRow, reclaimRows } from "./reclaim-stats";
 import { type DenialRow, denialRows } from "./denial";
 import { type ErrorRow, errorRows } from "./engine-error-stats";
+import type { WorkingHours } from "./working-hours";
 import { emptySeries, gapMsFor, limitsView, type LimitsView, machineView, type MachineView, type Series, type UsageRow, usageRows } from "./usage-stats";
 import { panelsOf } from "./review-enrich";
 import { latestPanels, REVIEW_CACHE_PANELS, type WsReview } from "./review-metrics";
@@ -152,7 +153,7 @@ export interface ViewDeps {
   maxParallel?: number | undefined;
   hourOf?: ((ms: number) => number) | undefined;
   /** The usage series, read once for every window, and the longest gap a sample covers. */
-  usage?: { series: () => Series; gapMs: number } | undefined;
+  usage?: { series: () => Series; gapMs: number; workingHours?: WorkingHours | undefined } | undefined;
   /** The engine's error records (`<meta>/engine-errors`), read once for every window; none when unset. */
   errors?: (() => HistoryRecord[]) | undefined;
 }
@@ -216,7 +217,7 @@ export function computeViews(store: HistoryStore = historyStore(), now = Date.no
         .toSorted((a, b) => b.record.at - a.record.at)
         .slice(0, REVIEW_CACHE_PANELS);
 
-      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages, reclaims, denials, errors: errorRows(engineErrors, since), reviews, usage: usageRows(series, since, now, gapMs), machine: machineView(series, since, now, gapMs), limits: limitsView(series, since, now, gapMs) }];
+      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages, reclaims, denials, errors: errorRows(engineErrors, since), reviews, usage: usageRows(series, since, now, gapMs), machine: machineView(series, since, now, gapMs), limits: limitsView(series, since, now, gapMs, deps.usage?.workingHours) }];
     }),
   );
 }

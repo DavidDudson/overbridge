@@ -5,6 +5,11 @@ name: ci
 on:
   pull_request:
   workflow_call:
+    inputs:
+      macos:
+        description: Run the macOS leg too. Callers set false to skip it.
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -130,6 +135,8 @@ jobs:
   # the real check queue. Lint, typecheck and pure logic are platform-independent.
   test-macos:
     name: test / macos
+    # A pull_request run has no inputs, and null == false is true in expressions, so test the event first.
+    if: ${{ github.event_name == 'pull_request' || inputs.macos }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -147,4 +154,5 @@ jobs:
     steps:
       - run: |
           echo '${{ toJSON(needs) }}'
-          test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false"
+          # test-macos may be skipped on purpose (release); anything else failing or cancelled fails the gate.
+          test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "false"
