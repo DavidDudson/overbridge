@@ -10,6 +10,7 @@ import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
 import { backgroundShells } from "./bg-tasks";
 import { isJsonObject, type JsonObject, numberField, parseJson, stringField } from "./json";
 import { enrichCall } from "./bash-pattern";
+import { recordHumanInput } from "./human-input";
 import { failureDenial, recordDenial } from "./denial";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
@@ -527,6 +528,13 @@ export async function recordHook(input: HookInput, source: AgentKind, timer: Hoo
       if (event === "UserPromptSubmit" && workspace) recordWatchTurn(meta, ws, input.prompt);
     } catch {
       // best effort: without it the panel reads the turn as the user's
+    }
+
+    try {
+      // what the person typed, kept locally for the Stats tab's human view
+      if (event === "UserPromptSubmit" && workspace && source === AgentKind.Claude) timer.run("human", () => recordHumanInput(meta, ws, input.prompt, input.session_id));
+    } catch {
+      // best effort: the view lacks one wording
     }
 
     try {
