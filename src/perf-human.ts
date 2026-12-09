@@ -39,7 +39,7 @@ export function stamp(at: number): string {
 }
 
 /** One line of a prompt: line breaks and runs of spaces become single spaces. */
-export const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+export const oneLine = (text: string): string => text.replace(/[\x00-\x20\x7f-\x9f]+/g, " ").trim();
 
 /** `text` cut into lines of at most `width` characters, at most `max` of them (the last ends in an ellipsis when cut). */
 export function wrap(text: string, width: number, max: number): string[] {
@@ -55,11 +55,11 @@ export function wrap(text: string, width: number, max: number): string[] {
 
 /** The involvement summary line shown under the list. */
 export function humanFooter(h: HumanStats): string {
-  const q = h.questionsAsked + h.permissionsAsked;
+  const asked = h.questionsAsked + h.permissionsAsked;
   const answered = h.questionsAnswered + h.permissionsAnswered;
-  const lost = unanswered(h.questionsAsked, h.questionsAnswered, h.questionsDeclined) + unanswered(h.permissionsAsked, h.permissionsAnswered, h.permissionsDeclined);
+  const open = unanswered(h.questionsAsked, h.questionsAnswered, h.questionsDeclined) + unanswered(h.permissionsAsked, h.permissionsAnswered, h.permissionsDeclined);
 
-  return `prompts ${h.prompts}${h.measured ? ` · mean ${Math.round(meanChars(h))} max ${h.maxChars} chars` : ""} · asked ${q}, answered ${answered}, unanswered ${lost}`;
+  return `prompts ${h.prompts}${h.measured ? ` · mean ${Math.round(meanChars(h))} max ${h.maxChars} chars` : ""} · asked ${asked}, answered ${answered}, unanswered ${open}`;
 }
 
 /** The lengths of the listed prompts as bucket counts, for the distribution line. */
@@ -83,7 +83,7 @@ export function renderHuman(list: readonly HumanInput[], selected: number, offse
   const visible = list.slice(offset, offset + body);
 
   for (const [i, r] of visible.entries()) {
-    const text = fit(`${stamp(r.at).padEnd(11)} ${r.ws.slice(0, 18).padEnd(18)} ${String(r.chars).padStart(6)}  ${oneLine(r.text).slice(0, textWidth)}`, inner);
+    const text = fit(`${stamp(r.at).padEnd(11)} ${[...r.ws].slice(0, 18).join("").padEnd(18)} ${String(r.chars).padStart(6)}  ${[...oneLine(r.text)].slice(0, textWidth).join("")}`, inner);
     rows.push(boxRow(offset + i === selected ? inverse(text) : text));
   }
 

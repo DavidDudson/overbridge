@@ -4,13 +4,7 @@ import { isJsonObject, isJsonString, numberField, parseJson } from "./json";
 import { redactOutput } from "./request-redact";
 import { isWatchPrompt } from "./watch-turn";
 
-/**
- * The wording of every message a person sent an agent, kept locally for the Stats tab's human view. One JSON line per
- * prompt in `<meta>/human-input/<ws>.jsonl` (0600). The agent hook writes it on `UserPromptSubmit`, so this imports node
- * builtins, `json.ts`, `request-redact.ts` (no imports) and `watch-turn.ts` only. Secrets are blanked before storing (`redactOutput`: private keys, known token shapes, URL credentials, bearer values, `*_TOKEN=...`). Text never leaves the machine: it is not in history, `perf.json` or the stats export.
- * Retention: each text is cut to `MAX_TEXT_CHARS`, and a workspace's file keeps its newest `KEEP_BYTES` once it passes `MAX_BYTES`.
- * `OVERBRIDGE_NO_HUMAN_TEXT` stores nothing.
- */
+/** Prompt wording kept locally per workspace (`<meta>/human-input/<ws>.jsonl`, 0600), secrets blanked, never in history, `perf.json` or the export. Hook-light: node builtins and a few import-free modules. */
 
 export interface HumanInput {
   /** Epoch ms. */
@@ -28,9 +22,9 @@ export const KEEP_BYTES = 500_000;
 
 export const humanInputDir = (meta: string): string => join(meta, "human-input");
 
-const safe = (ws: string): string => ws.replace(/[^A-Za-z0-9._@-]/g, "_");
+const fileStem = (ws: string): string => ws.replace(/[^A-Za-z0-9._@-]/g, "_");
 
-export const humanInputFile = (meta: string, ws: string): string => join(humanInputDir(meta), `${safe(ws)}.jsonl`);
+export const humanInputFile = (meta: string, ws: string): string => join(humanInputDir(meta), `${fileStem(ws)}.jsonl`);
 
 /** The newest lines of `text` that fit in `bytes`, starting on a line boundary. */
 export function newestLines(text: string, bytes: number): string {
@@ -64,7 +58,7 @@ export function trimHumanInput(path: string, max = MAX_BYTES, keep = KEEP_BYTES)
 export function recordHumanInput(meta: string, ws: string, prompt: string | undefined, sessionId?: string, at = Date.now()): boolean {
   if (!prompt || process.env.OVERBRIDGE_NO_HUMAN_TEXT || isWatchPrompt(prompt)) return false;
   const path = humanInputFile(meta, ws);
-  const row: HumanInput = { at, ws, chars: prompt.length, text: redactOutput(prompt).slice(0, MAX_TEXT_CHARS) };
+  const row: HumanInput = { at, ws, chars: prompt.length, text: redactOutput(prompt.slice(0, MAX_TEXT_CHARS + 200)).slice(0, MAX_TEXT_CHARS) };
 
   if (sessionId) row.session = sessionId.slice(0, 80);
   mkdirSync(humanInputDir(meta), { recursive: true, mode: 0o700 });

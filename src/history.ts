@@ -1469,8 +1469,10 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
         cur.calls.push(call);
 
         if (QUESTION_TOOLS.includes(started.tool)) {
-          // the whole call is the user answering; a prompt raised inside it is the same wait
+          // the whole call is the user answering; a prompt raised inside it is the same wait, and not a permission asked
           const ms = Math.max(0, r.at - started.at);
+
+          if (notifiedAt !== undefined && notifiedAt >= started.at) s.human.permissionsAsked--;
           notifiedAt = undefined;
           s.questionMs += ms;
           s.questions++;

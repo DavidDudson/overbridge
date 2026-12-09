@@ -2,10 +2,11 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { redactOutput } from "../src/request-redact";
 import { claudeRecord, type ClaudeEvent, type ClaudeRecord, mergeSummaries, summarize } from "../src/history";
 import { addHuman, bucketOf, emptyHuman, humanLines } from "../src/human-stats";
 import { humanInputFile, KEEP_BYTES, MAX_BYTES, MAX_TEXT_CHARS, newestLines, parseHumanInput, readHumanInputs, recordHumanInput, searchHumanInputs, trimHumanInput } from "../src/human-input";
-import { HUMAN_DEFAULT, humanFooter, listHuman, lengthBuckets, renderHuman, wrap } from "../src/perf-human";
+import { HUMAN_DEFAULT, humanFooter, listHuman, lengthBuckets, oneLine, renderHuman, wrap } from "../src/perf-human";
 import { Action, Keyset, resolve } from "../src/keys";
 import { VIEWS } from "../src/perf-views";
 import { WATCH_MARKER } from "../src/watch-turn";
@@ -155,6 +156,15 @@ describe("text store", () => {
     expect(readFileSync(humanInputFile(meta, "ws"), "utf8")).not.toContain("hunter2xyz");
   });
 
+  test("redaction catches names that start with the keyword and stays fast on long dotted text", () => {
+    expect(redactOutput("password=abc12345 TOKEN: xyz98765 .auth-token=abc12345")).not.toMatch(/abc12345|xyz98765/);
+    const start = Date.now();
+
+    redactOutput("a.".repeat(60_000));
+    recordHumanInput(meta, "ws", "ab-".repeat(40_000));
+    expect(Date.now() - start).toBeLessThan(1000);
+  });
+
   test("a long prompt is cut but keeps its real length", () => {
     recordHumanInput(meta, "ws", "x".repeat(MAX_TEXT_CHARS + 50));
     const [row] = readHumanInputs(meta);
@@ -190,6 +200,22 @@ describe("text store", () => {
   test("newestLines drops from the front on a line boundary", () => {
     expect(newestLines("aaaa\nbbbb\ncccc\n", 11)).toBe("bbbb\ncccc\n");
     expect(newestLines("a\n", 10)).toBe("a\n");
+  });
+
+  test("terminal escapes in a stored prompt never reach the screen", () => {
+    expect(oneLine("a\x1b]0;title\x07b\x9bc")).not.toMatch(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/);
+  });
+
+  test("a question raised inside AskUserQuestion is not also a permission asked", () => {
+    const s = summarize([
+      ev(0, "UserPromptSubmit", { chars: 1 }),
+      ev(10, "PreToolUse", { tool: "AskUserQuestion", id: "q" }),
+      ev(15, "Notification", { ntype: "elicitation_dialog" }),
+      ev(20, "PostToolUse", { tool: "AskUserQuestion", id: "q" }),
+      ev(30, "Stop"),
+    ]);
+
+    expect(s.human).toMatchObject({ questionsAsked: 1, questionsAnswered: 1, permissionsAsked: 0 });
   });
 
   test("a bad line is skipped", () => {

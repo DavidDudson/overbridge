@@ -18,7 +18,7 @@ const SECRETS: readonly [RegExp, string][] = [
   [/(authorization:?\s*)(?:(?:bearer|basic|token)\s+)?[^\s'"]+/gi, "$1***"],
   [/\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, "$1 ***"],
   // NAME=value or NAME: value where the name says secret
-  [new RegExp(String.raw`\b([\w.-]*?(?:token|secret|passw(?:or)?d|api[_-]?key|private[_-]?key|credential|auth)[\w.-]*)(\s*[=:]\s*)(?:${VALUE})`, "gi"), "$1$2***"],
+  [new RegExp(String.raw`\b([\w.-]{0,64}?(?:token|secret|passw(?:or)?d|api[_-]?key|private[_-]?key|credential|auth)[\w.-]*)(\s*[=:]\s*)(?:${VALUE})`, "gi"), "$1$2***"],
 ];
 
 /**

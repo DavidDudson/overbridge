@@ -41,6 +41,7 @@ export { rankedRepos, WINDOWS };
 
 /** How long the hooks view keeps what it read from the hook timing files. */
 const HOOKS_MAX_AGE_MS = 10_000;
+const HUMAN_MAX_AGE_MS = 10_000;
 
 /** What a row is: one workspace, or one repo (its check runs from every workspace). */
 export type Grouping = "workspace" | "repo";
@@ -262,7 +263,7 @@ function rowKeys(list: PerfList): string[] {
     case "denials":
       return list.rows.map((r) => `${r.source}:${r.rule}`);
     case "human":
-      return list.rows.map((r) => `${r.ws}@${r.at}`);
+      return list.rows.map((r) => `${r.ws}@${r.at}:${r.chars}`);
     case "hooks":
       return list.rows.map((r) => `${r.hook}:${r.event}`);
     case "errors":
@@ -344,7 +345,7 @@ export async function perfPane() {
   const humanRows = (): HumanInput[] => {
     const w = WINDOWS[windowAt]!;
 
-    if (!humanCache || humanCache.label !== w.label || Date.now() - humanCache.at > HOOKS_MAX_AGE_MS) humanCache = { label: w.label, at: Date.now(), rows: readHumanRows(metaDir(), w.ms) };
+    if (!humanCache || humanCache.label !== w.label || Date.now() - humanCache.at > HUMAN_MAX_AGE_MS) humanCache = { label: w.label, at: Date.now(), rows: readHumanRows(metaDir(), w.ms) };
 
     return humanCache.rows;
   };
@@ -595,7 +596,7 @@ export async function perfPane() {
         else if (input.key === "escape" || input.key === "ctrl-c") {
           searching = false;
           humanQuery = "";
-        } else if (input.key === "\x7f" || input.key === "\b") humanQuery = humanQuery.slice(0, -1);
+        } else if (input.key === "\x7f" || input.key === "\b") humanQuery = [...humanQuery].slice(0, -1).join("");
         else if ([...input.key].length === 1 && input.key >= " ") humanQuery += input.key;
 
         reset();
