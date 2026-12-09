@@ -65,7 +65,7 @@ describe("workspace guard: ban", () => {
   });
 
   test("check and shell stay allowed, with or without a repo", () => {
-    for (const c of ["overbridge check app -- vitest run a.ts", "overbridge shell app -- ls", "set -o pipefail; overbridge check app -- tsc | tail", "ws check -- bun test"]) expect(guard(c).reason).toBeUndefined();
+    for (const c of ["overbridge check app -- vitest run a.ts", "overbridge shell app -- ls", "overbridge check app --quiet -- tsc", "ws check -- bun test"]) expect(guard(c).reason).toBeUndefined();
   });
 
   test("a command with no tool yet stays allowed", () => {

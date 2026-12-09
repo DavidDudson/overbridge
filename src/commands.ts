@@ -22,6 +22,7 @@ import { isOrphan, strayFiles, worktreesIn } from "./orphan";
 import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
+import { CaptureBuffer, hasView, renderOutput, type OutputView } from "./check-output";
 import { cacheableExit, failedOn, failureKind, failureMarker, readFailures, recordFailure, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
 import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
@@ -985,7 +986,7 @@ function checkRepo(ws: string, repoArg: string | undefined): string {
  * `overbridge check [repo] -- <cmd>`: run `cmd` in the repo's dev shell through the shared check queue. The repo
  * defaults to the one the cwd is in, then to the workspace's only repo.
  */
-export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string, fresh = false): Promise<number> {
+export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string, fresh = false, view: OutputView = {}): Promise<number> {
   const ws = requireWs(wsOpt);
   const repo = checkRepo(ws, repoArg);
 
@@ -1093,7 +1094,10 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   }
 
   // the output is read for the tail a failure replays, but only when neither stream is a terminal (a tee would take its colours) and stdout is not a file
-  const tail = stamp !== undefined && !inv.stdout && !process.stdout.isTTY && !process.stderr.isTTY ? new TailBuffer() : undefined;
+  // under --quiet/--tail/--grep the output is captured whatever the terminal and printed filtered at the end
+  const captured = hasView(view) && !inv.stdout ? new CaptureBuffer() : undefined;
+  const tail = captured ?? (stamp !== undefined && !inv.stdout && !process.stdout.isTTY && !process.stderr.isTTY ? new TailBuffer() : undefined);
+  const startedMs = Date.now();
 
   // an agent's Bash call ends at a fixed limit: give up in time to say why, rather than die mid-wait
   const code = await runCheck(inv, who, process.env.CLAUDECODE ? { ...settings, waitSeconds: agentWaitSeconds(settings) } : settings, tail);
@@ -1106,6 +1110,14 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     recordFailure(meta, repo, command, undefined, passDir);
   } else if (stamp !== undefined && after === stamp && cacheableExit(code)) {
     recordFailure(meta, repo, command, { tree: stamp, atMs: Date.now(), exit: code, tail: tail?.tail() ?? "" }, passDir);
+  }
+
+  if (captured) {
+    const shown = renderOutput(captured.output(), code, view);
+
+    if (shown) log(shown);
+
+    if (code === 0 && view.quiet) log(`overbridge check passed in ${Math.round((Date.now() - startedMs) / 1000)}s: ${command}`);
   }
 
   if (code !== 0) log(failureMarker(failureKind(code, command), false));

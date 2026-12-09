@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as cmd from "./commands";
+import { hasView, parseGrep } from "./check-output";
 import { REQUIRED_SKILLS, requiredSkillProblems } from "./plugins";
 import { appCommand } from "./app-command";
 import { guardCommand } from "./guard";
@@ -177,7 +178,9 @@ Workspaces
   overbridge add <repo> [--ws name]             add a repo worktree to a workspace
   overbridge shell <repo> [--ws name] -- <cmd>  run a command in the repo's dev shell (its shell key in
                                         overbridge.yml); as it is when the repo has none
-  overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] [--fresh] -- <cmd>
+  overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>
+                                        --quiet: one line on a pass, the last 40 lines on a failure; --tail n: only the last n lines;
+                                        --grep re: only matching lines. The exit code is always the command's: never pipe a check
   overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]
                                         one nx run <project>:<target> per project as its own check, in project-graph
                                         order (dependencies first), stopping at the first failure
@@ -1353,7 +1356,7 @@ async function main(argv: string[]): Promise<number> {
     case "check": {
       // everything after `--` belongs to the child: never parse its flags
       const cut = rest.indexOf("--");
-      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] [--fresh] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
+      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
 
       const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), {
         ...ws,
@@ -1369,9 +1372,24 @@ async function main(argv: string[]): Promise<number> {
         assertions: { type: "boolean" },
         "pre-commit": { type: "boolean" },
         targets: { type: "string" },
+        quiet: { type: "boolean" },
+        tail: { type: "string" },
+        grep: { type: "string" },
       });
 
       if (values.fresh && (values.changed || values.assertions || values["pre-commit"] || values["graph-build"] !== undefined)) throw new OverbridgeError(`--fresh applies to a plain check -- <cmd>; --changed, --assertions, --pre-commit and --graph-build take --force where they cache\n${usage}`);
+
+      const tailN = values.tail === undefined ? undefined : Number(values.tail);
+
+      if (tailN !== undefined && (!Number.isInteger(tailN) || tailN < 1)) throw new OverbridgeError(`--tail expects a whole number of lines above 0 (got '${values.tail}')\n${usage}`);
+
+      const grep = values.grep === undefined ? undefined : parseGrep(values.grep);
+
+      if (typeof grep === "string") throw new OverbridgeError(`${grep}\n${usage}`);
+
+      const view = { quiet: !!values.quiet, tail: tailN, grep };
+
+      if (hasView(view) && (values.changed || values.assertions || values["pre-commit"] || values["graph-build"] !== undefined)) throw new OverbridgeError(`--quiet, --tail and --grep apply to a plain check -- <cmd>; --changed, --pre-commit and --graph-build print their own summary\n${usage}`);
 
       const graphTarget = values["graph-build"];
       const changed = !!values.changed;
@@ -1407,7 +1425,7 @@ async function main(argv: string[]): Promise<number> {
         return cmd.checkGraphBuild(positionals[0], { target: graphTarget, projects, only: values.only, affected: values.affected, base: values.base }, values.ws, timeoutSeconds, !!values.force);
       }
 
-      return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force, undefined, !!values.fresh);
+      return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force, undefined, !!values.fresh, view);
     }
 
     case "native-tools": {
