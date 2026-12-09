@@ -283,6 +283,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
         [--cwd d] [--timeout s] [--no-wait]     exit: the command's own, 75 pending, 76 expired, 77 refused or denied; request wait <id> resumes
   overbridge review plan [--base ref] [--out d] mob-review's scope as JSON: writes diff.patch and files.txt, says whose code it is
                                         and whether the branch is behind, saves Copilot's comments, picks the panel
+  overbridge review coderabbit <dir>            run the CodeRabbit CLI over the planned diff, write <dir>/coderabbit-cli.json for aggregate
   overbridge review aggregate <dir>             merge the persona outputs in <dir>: drops duplicates and Copilot's, ranks, coverage table
         [--own | --theirs]                      and records each reviewer's findings in the workspace history
   overbridge review stats [--days n]            each reviewer's runs, hit rate and findings over every workspace's panels (default 30 days)

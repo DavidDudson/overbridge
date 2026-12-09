@@ -114,7 +114,17 @@
         "local-dir": { "type": "string", "minLength": 1 },
         "ship-pr": { "type": "boolean", "description": "Run mob-review inside ship-pr, on the committed branch before it is pushed and the PR is opened. Default true." },
         "max-parallel": { "type": "integer", "minimum": 1, "maximum": 20, "description": "Most reviewers a panel starts at once. Unset follows the root agent-gate max-running." },
-        "record": { "type": "boolean", "description": "Record each panel and its findings in the workspace history (review stats, the Stats tab). Default true." }
+        "record": { "type": "boolean", "description": "Record each panel and its findings in the workspace history (review stats, the Stats tab). Default true." },
+        "coderabbit": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The CodeRabbit CLI as a reviewer of the mob-review panel (reviewer name coderabbit-cli). It runs locally over the diff before the push, beside the personas and code-review.",
+          "properties": {
+            "enabled": { "enum": [true, false, "auto"], "description": "auto (default): run it when the coderabbit CLI is installed and signed in, otherwise show a skip with the reason. true: the same, but a missing or signed-out CLI fails the reviewer. false: leave it out." },
+            "flags": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Extra arguments for coderabbit review, such as --deep. overbridge sets the scope and output flags itself; --api-key is refused." },
+            "timeout-seconds": { "type": "integer", "minimum": 1, "maximum": 7200, "description": "Longest the review may run before it is killed and shown as timed out. Default 1200; CodeRabbit reviews take 7 to 30+ minutes." }
+          }
+        }
       }
     },
     "ide": {

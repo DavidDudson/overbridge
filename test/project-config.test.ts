@@ -94,7 +94,7 @@ review:
 `);
 
     expect(c.commands).toEqual({ test: "pnpm test", format: "pnpm format" });
-    expect(c.review).toEqual({ personas: ["security", "naming"], exclude: ["pr-size"], localDir: ".review", shipPr: true, maxParallel: 0, record: true });
+    expect(c.review).toEqual({ personas: ["security", "naming"], exclude: ["pr-size"], localDir: ".review", shipPr: true, maxParallel: 0, record: true, coderabbit: { enabled: "auto", flags: [], timeoutSeconds: 1200 } });
   });
 
   test("review.ship-pr defaults on, can be turned off, and must be a boolean", () => {
@@ -132,7 +132,23 @@ review:
   });
 
   test("review defaults: auto-select personas, no excludes, standard local dir", () => {
-    expect(parseConfig("review: {}").review).toEqual({ exclude: [], localDir: ".overbridge/personas", shipPr: true, maxParallel: 0, record: true });
+    expect(parseConfig("review: {}").review).toEqual({ exclude: [], localDir: ".overbridge/personas", shipPr: true, maxParallel: 0, record: true, coderabbit: { enabled: "auto", flags: [], timeoutSeconds: 1200 } });
+  });
+
+  test("review.coderabbit defaults to auto, and parses enabled, flags and timeout-seconds", () => {
+    expect(parseConfig("review: {}").review.coderabbit).toEqual({ enabled: "auto", flags: [], timeoutSeconds: 1200 });
+    const c = parseConfig("review:\n  coderabbit:\n    enabled: true\n    flags: [--deep, --fresh]\n    timeout-seconds: 1800\n").review.coderabbit;
+    expect(c).toEqual({ enabled: true, flags: ["--deep", "--fresh"], timeoutSeconds: 1800 });
+    expect(parseConfig("review:\n  coderabbit: { enabled: false }\n").review.coderabbit.enabled).toBe(false);
+  });
+
+  test("review.coderabbit rejects a bad value, an unknown key, a key in flags and the flags overbridge sets", () => {
+    expect(() => parseConfig("review:\n  coderabbit: { enabled: sometimes }\n")).toThrow("review.coderabbit.enabled: expected true, false or auto");
+    expect(() => parseConfig("review:\n  coderabbit: { timeout-seconds: 0 }\n")).toThrow("review.coderabbit.timeout-seconds");
+    expect(() => parseConfig("review:\n  coderabbit: { timeout: 5 }\n")).toThrow("review.coderabbit.timeout: unknown key");
+    expect(() => parseConfig("review:\n  coderabbit: { flags: ['--api-key=abc'] }\n")).toThrow("never put an API key");
+    expect(() => parseConfig("review:\n  coderabbit: { flags: ['--base', main] }\n")).toThrow("overbridge sets --base");
+    expect(() => parseConfig("review:\n  coderabbit: yes\n")).toThrow("review.coderabbit: expected a mapping");
   });
 
   test("review.max-parallel and review.record parse and validate", () => {

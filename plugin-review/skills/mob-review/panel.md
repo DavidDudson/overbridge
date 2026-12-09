@@ -22,6 +22,7 @@ Built-in personas are sibling skills (`persona-<name>`). Repo-local personas liv
 | `persona-integration-test` | integration/e2e flakiness, speed, isolation, real-dependency tests, browser e2e retries and clocks | an integration or e2e test changed (Playwright specs, `*IT.*`, tests using `@SpringBootTest`/`MockMvc`/Testcontainers/WireMock), or a network-mock handler changed |
 | `persona-<local>` | whatever the repo's own persona, or one from `persona-dirs`, says | per its own guard |
 | addendum (`extends: <name>`) | house rules for `<name>`'s lane, read by `<name>`'s reviewer | rides with `<name>`; its own guard keys widen when `<name>` runs. Never spawned alone |
+| `coderabbit-cli` (the CodeRabbit CLI, not a persona or a subagent) | whatever CodeRabbit's own review finds, run locally over the same diff: `overbridge review coderabbit <SCRATCH>` (Step 3) | `review.coderabbit.enabled` is not `false` and `review.exclude` does not list it. `auto` skips with a reason when the CLI is missing or signed out; `true` fails instead. An explicit `review.personas` list leaves it out unless it names `coderabbit-cli` |
 | `code-review` (built-in skill, not a persona) | general correctness bugs: logic errors, broken edge cases, wrong conditions, crashes | always (any non-empty diff), at `medium` effort. See Step 3 |
 
 Whether the PR should be split is not a persona: `overbridge review plan` reports `size` (Step 1).
