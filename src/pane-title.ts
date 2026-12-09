@@ -9,3 +9,6 @@ export const paneTitle = (ws: string, kind: PaneKind) => `${ws} · ${kind}`;
 export function findPane(panes: MuxPane[], ws: string, kind: PaneKind): MuxPane | undefined {
   return panes.find((p) => !p.exited && p.tab === ws && p.title === paneTitle(ws, kind));
 }
+
+/** Title of a workspace tab's turns panel, the pane above Claude. */
+export const turnsTitle = (ws: string) => `${ws} · turns`;

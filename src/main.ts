@@ -95,6 +95,7 @@ Setup
                                                 (--focused is accepted and does nothing: it is the default)
   overbridge open-file <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
   overbridge diff-pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff-viewer; t flips between them
+  overbridge turns [--ws name]               the turns panel above Claude (a row per turn; the cursor points the diff column at that turn; space expands, e opens the editor)
   overbridge diff-panel toggle|close ...     open the targeted diff panel (one edit, or one turn) in the diff column, or close it; Esc closes it too
   overbridge diff-focus <file> [--open] [--ws name] tell a running diff-viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
                                                 through the recent ones
@@ -568,6 +569,15 @@ async function main(argv: string[]): Promise<number> {
       const err = openFile(path, values.web ? "web" : "editor");
 
       if (err) throw new OverbridgeError(err);
+
+      break;
+    }
+
+    case "turns": {
+      const { values } = opts(rest, { ...ws });
+      const { turnsPane } = await import("./turns-run");
+
+      await turnsPane(cmd.requireWs(values.ws));
 
       break;
     }

@@ -8,6 +8,7 @@ import { editFile, turnTargets } from "../src/diff-panel-data";
 import { loadTargets } from "../src/diff-viewer-data";
 import { buildDoc } from "../src/diff-viewer-data";
 import { DEFAULT_VIEW } from "../src/diff-view";
+import { readCachedDiff } from "../src/turn-diff-cache";
 import { endTurn, startTurn, turnAt, TURN_RING_MAX, TURN_CLOCK_SKEW_MS, readTurnRing, snapshotTurn, closeTurn, worktreeTree, type RingTurn } from "../src/turn-snapshot";
 
 // eslint-disable-next-line no-control-regex -- stripping colour codes is the point
@@ -299,6 +300,11 @@ describe("hook records the ring", () => {
       // closing again changes nothing
       closeTurn(meta, ws);
       expect(readTurnRing(meta, ws)).toEqual([first!]);
+
+      // the stop recorded when the turn ended and what it changed, and kept the diff for the viewer
+      expect(first?.endedAt).toBeGreaterThan(0);
+      expect(first?.files).toEqual([{ repo: "r", path: "a.txt", added: 1, deleted: 1 }]);
+      expect(readCachedDiff(meta, first!.start.r!, first!.end!.r!, 3)).toContain("+turn one");
 
       // an interrupted turn: no stop, then the next prompt
       snapshotTurn(meta, ws, 200);

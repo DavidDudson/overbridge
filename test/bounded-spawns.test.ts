@@ -21,7 +21,7 @@ const ALLOWED = new Map(Object.entries({
   "src/hooks.ts": 1,
   "src/main.ts": 1,
   "src/mcp.ts": 1,
-  "src/panes.ts": 8,
+  "src/panes.ts": 5,
   "src/pressure-run.ts": 1,
   "src/prlist-run.ts": 1,
   "src/proposal-cmd.ts": 2,

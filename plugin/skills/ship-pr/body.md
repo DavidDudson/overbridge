@@ -12,7 +12,7 @@ The body summarises in `**Label:** value` lines with no `##` headings and never 
 
 # 9. Create the PR
 
-1. Title in the repo's convention, under 80 characters.
+1. Title in the repo's convention, 72 characters or fewer (aim for 50; the guard refuses a longer one).
 2. Create it as a **draft** unless the user says it is ready (without asking when you own the repo):
    ```sh
    gh pr create --draft --title "<title>" --body "$(cat <<'EOF'

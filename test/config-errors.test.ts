@@ -175,12 +175,29 @@ describe("check-queue", () => {
     expect(resolveConfig(repo, "app", "f.yml", root).checkQueue.maxParallel).toBe(3);
   });
 
+  test("a repo file's timeout-rules, heavy-timeout-seconds, headroom and max keys are ignored", () => {
+    const root = rootLayersFrom({ defaults: {} }, "config.yml");
+    const repo = { "check-queue": { "heavy-timeout-seconds": 3000, "timeout-headroom": 50, "max-timeout-seconds": 9000, "timeout-rules": [{ match: "x", seconds: 3600 }] } };
+    expect(resolveConfig(repo, "app", "f.yml", root).checkQueue).toMatchObject({ heavyTimeoutSeconds: 360, timeoutHeadroom: 2, maxTimeoutSeconds: 480, timeoutRules: [] });
+  });
+
+  test("timeout-rules, heavy and headroom keys are root-only and validated", () => {
+    const q = validateConfig({ "check-queue": { "heavy-timeout-seconds": 600, "timeout-headroom": 3, "max-timeout-seconds": 900, "timeout-rules": [{ match: "nx run portal:build", seconds: 420 }] } }, "f.yml", { root: true }).checkQueue;
+
+    expect(q).toMatchObject({ heavyTimeoutSeconds: 600, timeoutHeadroom: 3, maxTimeoutSeconds: 900, timeoutRules: [{ match: "nx run portal:build", seconds: 420 }] });
+    expect(() => validateConfig({ "check-queue": { "timeout-rules": [{ match: "x" }] } }, "f.yml", { root: true })).toThrow(/timeout-rules\[0\]/);
+  });
+
   test("defaults apply and each key overrides its own value", () => {
-    expect(parseConfig("", "f.yml").checkQueue).toEqual({ maxLoadPercent: 300, maxCpuPercent: 75, timeoutSeconds: 120, stallSeconds: 60, waitSeconds: 900, skipQueueSeconds: 10, reuseRefChecks: true, binDirs: ["node_modules/.bin"], threads: 2, heavyMaxParallel: 1, heavyThreads: 1, heavyMemoryMb: 4096, priorityRules: [], classes: DEFAULT_CLASSES });
+    expect(parseConfig("", "f.yml").checkQueue).toEqual({ maxLoadPercent: 300, maxCpuPercent: 75, timeoutSeconds: 120, heavyTimeoutSeconds: 360, timeoutRules: [], timeoutHeadroom: 2, maxTimeoutSeconds: 480, stallSeconds: 60, waitSeconds: 900, skipQueueSeconds: 10, reuseRefChecks: true, binDirs: ["node_modules/.bin"], threads: 2, heavyMaxParallel: 1, heavyThreads: 1, heavyMemoryMb: 4096, priorityRules: [], classes: DEFAULT_CLASSES });
     expect(validateConfig({ "check-queue": { "timeout-seconds": 360, "max-load-percent": 50 } }, "f.yml", { root: true }).checkQueue).toEqual({
       maxLoadPercent: 50,
       maxCpuPercent: 75,
       timeoutSeconds: 360,
+      heavyTimeoutSeconds: 360,
+      timeoutRules: [],
+      timeoutHeadroom: 2,
+      maxTimeoutSeconds: 480,
       stallSeconds: 60,
       waitSeconds: 900,
       skipQueueSeconds: 10,
@@ -244,7 +261,7 @@ describe("check-queue", () => {
 
   test("bad values name their key", () => {
     expect(problems("check-queue: 5\n")).toEqual([
-      "check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, priority, priority-rules",
+      "check-queue: expected a mapping with max-load-percent, max-cpu-percent, max-parallel, timeout-seconds, heavy-timeout-seconds, timeout-rules, timeout-headroom, max-timeout-seconds, stall-seconds, wait-seconds, skip-queue-seconds, reuse-ref-checks, bin-dirs, threads, heavy-max-parallel, heavy-threads, heavy-memory-mb, priority, priority-rules",
     ]);
     expect(problems("check-queue:\n  max-load-percent: 1.5\n")).toEqual(["check-queue.max-load-percent: expected a whole number from 1 up (got 1.5)"]);
     expect(parseConfig("check-queue:\n  max-load-percent: 400\n", "f.yml").checkQueue.maxLoadPercent).toBe(400);
