@@ -50,8 +50,8 @@ export function writeCachedDiff(meta: string, base: string, target: string, cont
   const tmp = `${file}.${process.pid}.tmp`;
 
   try {
-    mkdirSync(turnDiffDir(meta), { recursive: true });
-    writeFileSync(tmp, text);
+    mkdirSync(turnDiffDir(meta), { recursive: true, mode: 0o700 });
+    writeFileSync(tmp, text, { mode: 0o600 });
     renameSync(tmp, file);
   } catch {
     rmSync(tmp, { force: true });

@@ -141,7 +141,7 @@ export interface TurnsState {
   expanded: ReadonlySet<number>;
 }
 
-const keyOfRow = (r: Row): TurnsState["sel"] => (r.kind === "turn" ? { at: r.turn.at } : r.kind === "file" ? { at: r.turn.at, file: `${r.file.repo}/${r.file.path}` } : undefined);
+export const keyOfRow = (r: Row): TurnsState["sel"] => (r.kind === "turn" ? { at: r.turn.at } : r.kind === "file" ? { at: r.turn.at, file: `${r.file.repo}/${r.file.path}` } : undefined);
 
 const sameKey = (a: TurnsState["sel"], b: TurnsState["sel"]) => a?.at === b?.at && a?.file === b?.file;
 

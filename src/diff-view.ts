@@ -120,5 +120,5 @@ export const sameView = (a: DiffView, b: DiffView) => a.scope === b.scope && a.m
 export function headerLine(view: DiffView, n: Numstat, repo?: string): string {
   const what = `${view.scope === "turn" ? (view.at === undefined ? "last turn" : `turn ${clock(view.at)}`) : "branch"} · ${view.mode}${view.mode === "focused" && view.relaxed ? " · relaxed" : ""}`;
 
-  return `${BOLD}${repo ? `${repo} · ` : ""}${what}${RESET} · ${statsText(n)}${DIM}  (t: turn/branch, m: focused/full, c: relaxed)${RESET}`;
+  return `${BOLD}${repo ? `${repo} · ` : ""}${what}${RESET} · ${statsText(n)}${DIM}  (t: turn/branch, v: focused/full, c: relaxed)${RESET}`;
 }

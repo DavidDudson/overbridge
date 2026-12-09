@@ -226,7 +226,7 @@ function writeTurnRing(meta: string, ws: string, ring: readonly RingTurn[]) {
   mkdirSync(join(meta, "turn"), { recursive: true });
 
   try {
-    writeFileSync(tmp, JSON.stringify(ring));
+    writeFileSync(tmp, JSON.stringify(ring), { mode: 0o600 });
     renameSync(tmp, file);
   } catch (e) {
     rmSync(tmp, { force: true });
@@ -243,13 +243,19 @@ export function closeTurn(meta: string, ws: string, budgetMs = SNAPSHOT_BUDGET_M
 
   if (!last || last.end) return;
 
+  const began = Date.now();
   const end = treesNow(ws, Object.keys(last.start), budgetMs);
 
   if (!Object.keys(end).length) return;
 
-  const files = turnFiles(ws, last.start, end);
+  // the extra git reads stop once the snapshot budget is spent: the panel and viewer then run git themselves
+  const spent = () => Date.now() - began > budgetMs;
+  const files = spent() ? [] : turnFiles(ws, last.start, end);
 
   writeTurnRing(meta, ws, endTurn(ring, end, { endedAt: Date.now(), files }));
+
+  if (spent()) return;
+
   precomputeDiffs(meta, ws, last.start, end);
   pruneDiffCache(meta);
 }

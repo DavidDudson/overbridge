@@ -37,12 +37,14 @@ const CLOSED_LOADS_MAX = 40;
 /** Every changed file of `targets`; `turn` words a failed read as a turn start that may have been pruned. */
 export function loadTargets(targets: readonly DiffTarget[], turn: boolean, ws?: string): Loaded {
   const closed = targets.length > 0 && targets.every((t) => t.target !== undefined);
-  const key = closed ? JSON.stringify([turn, ws, targets.map((t) => [t.repo, t.base, t.target])]) : undefined;
+  const findings = ws ? (readHeld(ws)?.findings ?? []) : [];
+  // the held review findings are folded into the load, so a changed review is a new key
+  const key = closed ? JSON.stringify([turn, ws, targets.map((t) => [t.repo, t.base, t.target]), findings]) : undefined;
   const hit = key ? closedLoads.get(key) : undefined;
 
   if (hit) return hit;
 
-  const loaded = readTargets(targets, turn, ws);
+  const loaded = readTargets(targets, turn, findings);
 
   // a failed read may be fixed by the next try, so only a clean load is kept
   if (key && !loaded.failed.length) {
@@ -55,8 +57,7 @@ export function loadTargets(targets: readonly DiffTarget[], turn: boolean, ws?: 
   return loaded;
 }
 
-function readTargets(targets: readonly DiffTarget[], turn: boolean, ws?: string): Loaded {
-  const findings = ws ? (readHeld(ws)?.findings ?? []) : [];
+function readTargets(targets: readonly DiffTarget[], turn: boolean, findings: readonly HeldFinding[]): Loaded {
   const files: LoadedFile[] = [];
   const failed: string[] = [];
 

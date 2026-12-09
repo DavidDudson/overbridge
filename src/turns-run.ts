@@ -21,7 +21,7 @@ import { ENTER_SCREEN, LEAVE_SCREEN, decodeInput, frame } from "./term";
 import { ALT_COMMANDS, editorFromEnv, editorIde, IDE_COMMANDS } from "./top";
 import { folderFor, landingFor, launchesFor, type Editor, type EditorKind } from "./turn-editor";
 import { readTurnRing, turnRingPath } from "./turn-snapshot";
-import { entriesOf, renderTurns, rowsOf, selectedIndex, stepTurns, targetOf, topFor, HEADER_ROWS, type TurnEntry, type TurnsKey, type TurnsState } from "./turns";
+import { entriesOf, keyOfRow, renderTurns, rowsOf, selectedIndex, stepTurns, targetOf, topFor, HEADER_ROWS, type TurnEntry, type TurnsKey, type TurnsState } from "./turns";
 import { run, spawnCwd } from "./util";
 
 const POLL_MS = 1_000;
@@ -159,7 +159,8 @@ export async function turnsPane(ws: string): Promise<void> {
 
     entries = entriesOf(ring, historyStore().read(ws, since), Date.now());
 
-    if (followNewest && entries[0]) state = { ...state, sel: { at: entries[0].at } };
+    // a file row of the newest turn stays selected while the turn runs; a newer turn takes the cursor
+    if (followNewest && entries[0] && state.sel?.at !== entries[0].at) state = { ...state, sel: { at: entries[0].at } };
   };
 
   const draw = () => {
@@ -223,25 +224,33 @@ export async function turnsPane(ws: string): Promise<void> {
   process.stdout.write(ENTER_SCREEN);
   process.stdin.setRawMode(true);
   process.stdin.resume();
-  process.stdin.on("data", (buf: Buffer) => {
-    void (async () => {
-      for (const input of decodeInput(buf.toString())) {
-        if (input.kind === "click") {
-          const at = top + input.row - HEADER_ROWS;
-          const all = rows();
 
-          if (at >= 0 && at < all.length && all[at]!.kind !== "detail") {
-            const row = all[at]!;
+  const handle = async (inputs: ReturnType<typeof decodeInput>) => {
+    for (const input of inputs) {
+      if (input.kind === "click") {
+        const at = top + input.row - HEADER_ROWS;
+        const all = rows();
 
-            state = { ...state, sel: row.kind === "file" ? { at: row.turn.at, file: `${row.file.repo}/${row.file.path}` } : { at: row.turn.at } };
-            followNewest = targetOf(all, state.sel, entries)?.at === undefined;
-            apply();
-          }
-
-          continue;
+        if (at >= 0 && at < all.length && all[at]!.kind !== "detail") {
+          state = { ...state, sel: keyOfRow(all[at]!) };
+          followNewest = targetOf(all, state.sel, entries)?.at === undefined;
+          apply();
         }
 
-        await press(input.key);
+        continue;
+      }
+
+      await press(input.key);
+    }
+  };
+
+  // a failure shows in the footer: an unhandled rejection would skip the redraw and leave the key looking dead
+  process.stdin.on("data", (buf: Buffer) => {
+    void (async () => {
+      try {
+        await handle(decodeInput(buf.toString()));
+      } catch (e) {
+        note = `failed: ${e instanceof Error ? e.message : String(e)}`;
       }
 
       draw();
