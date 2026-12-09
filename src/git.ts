@@ -151,9 +151,24 @@ export const CHANGED_MAX = 50;
  */
 export function changedFiles(wt: string, max = CHANGED_MAX): string[] {
   if (!existsSync(wt)) return [];
-  const out = run(["git", "-C", wt, "status", "--porcelain", "--branch"]);
+  // -z: NUL-terminated, unquoted names, so `run`'s trim cannot eat a trailing space or no-break space of the last name
+  const out = run(["git", "-C", wt, "status", "--porcelain", "--branch", "-z"]);
 
-  return out.ok ? out.stdout.split("\n").slice(1).filter(Boolean).slice(0, max) : [];
+  if (!out.ok) return [];
+  const records = out.stdout.split("\0").slice(1);
+  const changed: string[] = [];
+
+  for (let i = 0; i < records.length && changed.length < max; i++) {
+    const rec = records[i]!;
+
+    if (!rec) continue;
+    changed.push(rec);
+
+    // a rename or copy is followed by its source path as a record of its own
+    if (/^[RC]|^.[RC]/.test(rec)) i++;
+  }
+
+  return changed;
 }
 
 /**

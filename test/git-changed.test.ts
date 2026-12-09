@@ -46,6 +46,27 @@ describe("changedFiles", () => {
     });
   });
 
+  test("keeps trailing whitespace of the last name", () => {
+    repo((dir) => {
+      writeFileSync(join(dir, "name\xa0"), "x");
+
+      expect(changedFiles(dir)).toEqual(["?? name\xa0"]);
+    });
+  });
+
+  test("a rename lists once", () => {
+    repo((dir) => {
+      git(dir, "config", "user.email", "t@example.com");
+      git(dir, "config", "user.name", "t");
+      writeFileSync(join(dir, "a"), "1\n2\n3\n4\n");
+      git(dir, "add", "a");
+      git(dir, "commit", "-qm", "init");
+      git(dir, "mv", "a", "b");
+
+      expect(changedFiles(dir)).toEqual(["R  b"]);
+    });
+  });
+
   test("is cut at the limit", () => {
     repo((dir) => {
       for (let i = 0; i < 5; i++) writeFileSync(join(dir, "f" + i), "x");

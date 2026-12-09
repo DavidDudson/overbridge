@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileRead, hookAdvice, pathsInOutput, readAdviceFor, readNudge, readNudgeStore, segments, type ReadDeps, type ReadState } from "../src/read-nudge";
+import { fileRead, hookAdvice, pathsInOutput, readAdviceFor, readNudge, readNudgeStore, scan, segments, type ReadDeps, type ReadState } from "../src/read-nudge";
 import { shellView } from "../src/shell-view";
 
 const advise = (cmd: string, prior: string[] = []) => readNudge(shellView(cmd), prior);
@@ -217,6 +217,25 @@ describe("shell wrappers", () => {
 
   test("a wrapper is no read of a file by itself", () => {
     expect(fileRead("bash -c 'cat a.ts'")).toBeUndefined();
+  });
+
+  test("a multiline script keeps every read", () => {
+    const out = advise("bash -c 'cat a.ts\ncat b.ts'");
+
+    expect(out).toContain("Read `a.ts`");
+    expect(out).toContain("Read `b.ts`");
+  });
+
+  test("a wrapper with outer redirects, pipes or arguments is no plain read", () => {
+    expect(advise("bash -c 'cat a.ts' > b.ts")).toBeUndefined();
+    expect(advise("bash -c 'cat a.ts' | wc -l")).toBeUndefined();
+    expect(advise("bash -c 'cat a.ts' _ extra")).toBeUndefined();
+  });
+
+  test("a cd inside a wrapper does not move the outer directory", () => {
+    const scanned = scan("bash -c 'cd x' && rg -n foo a.ts", []);
+
+    expect([...scanned.searched]).toEqual(["a.ts"]);
   });
 
   test("rg then sed -n inside a wrapper", () => {

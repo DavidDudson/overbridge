@@ -38,7 +38,7 @@ export interface Search {
 }
 
 const REDIRECT = /[<>&]/;
-const word = (w: string) => w.replace(/^(["'])(.*)\1$/, "$2");
+const word = (w: string) => w.replace(/^(["'])([\s\S]*)\1$/, "$2");
 const isFile = (w: string) => w !== "" && w !== "-" && !w.startsWith("-") && !SHELL_SYNTAX.test(w);
 
 function tokens(segment: string): string[] {
@@ -192,10 +192,11 @@ const SHELLS = new Set(["bash", "sh", "zsh"]);
 
 /** The script a `bash -c '...'` (or `sh`, `zsh`, `-lc`) segment runs, or undefined when the segment is no such wrapper. */
 export function wrappedScript(segment: string): string | undefined {
-  const [cmd, flag, script] = tokens(segment);
+  const [cmd, flag, script, ...extra] = tokens(segment);
   const name = cmd?.slice(cmd.lastIndexOf("/") + 1);
 
-  return name !== undefined && SHELLS.has(name) && flag !== undefined && /^-[a-z]*c$/.test(flag) && script ? script : undefined;
+  // anything after the script (a redirect, a pipe, `$0` and arguments) is context the unwrapped script would lose
+  return extra.length === 0 && name !== undefined && SHELLS.has(name) && flag !== undefined && /^-[a-z]*c$/.test(flag) && script ? script : undefined;
 }
 
 const WRAPPER_WHY = "a `bash -c` wrapper adds nothing: Bash and the REPL's `$` run pipes, `&&` and `cd` themselves, and `$`'s `.cwd(dir)` sets the folder";
@@ -308,56 +309,60 @@ export function scan(view: string, prior: readonly string[], output: readonly st
   const advice: string[] = [];
   const searched = new Set<string>();
   let ran = false;
-  let dir = "";
-
-  const queue = segments(view);
   let sawWrapper = false;
 
-  for (let segment = queue.shift(); segment !== undefined; segment = queue.shift()) {
-    const inner = wrappedScript(segment);
+  /** Scan `list` starting in `start`; a wrapper's script runs in its own copy of the directory, so a `cd` inside it never reaches the outer commands. */
+  const walk = (list: string[], start: string): void => {
+    let dir = start;
 
-    if (inner !== undefined) {
-      queue.unshift(...segments(inner));
-      sawWrapper = true;
+    for (const segment of list) {
+      const inner = wrappedScript(segment);
 
-      continue;
+      if (inner !== undefined) {
+        walk(segments(inner), dir);
+        sawWrapper = true;
+
+        continue;
+      }
+
+      const cd = cdTarget(segment);
+
+      if (cd !== undefined) {
+        dir = placed(dir, cd);
+
+        continue;
+      }
+
+      const search = searchOf(segment);
+
+      if (search) {
+        ran = true;
+
+        for (const f of [...search.files, ...output]) searched.add(placed(dir, f));
+
+        continue;
+      }
+
+      const habit = habitAdvice(segment);
+
+      if (habit) {
+        advice.push(habit);
+
+        continue;
+      }
+
+      const read = fileRead(segment);
+
+      if (!read) continue;
+      const hit = read.kind === ReadKind.SedPrint ? read.files.find((f) => [...prior, ...searched].includes(placed(dir, f))) : undefined;
+
+      if (hit) {
+        advice.push("`sed -n` on `" + hit + "` right after a search of it: add context to the search instead, `rg -n -C " + contextAround(read.lines) + " <pattern> " + hit + "` (or -A/-B) (" + RG_WHY + ")");
+      } else advice.push("`" + read.kind + "` only reads " + (read.files.length > 1 ? "files" : "a file") + ": " + readAdvice(read) + " (" + READ_WHY + "). " + ADVICE_ONLY);
     }
+  };
 
-    const cd = cdTarget(segment);
-
-    if (cd !== undefined) {
-      dir = placed(dir, cd);
-
-      continue;
-    }
-
-    const search = searchOf(segment);
-
-    if (search) {
-      ran = true;
-
-      for (const f of [...search.files, ...output]) searched.add(placed(dir, f));
-
-      continue;
-    }
-
-    const habit = habitAdvice(segment);
-
-    if (habit) {
-      advice.push(habit);
-
-      continue;
-    }
-
-    const read = fileRead(segment);
-
-    if (!read) continue;
-    const hit = read.kind === ReadKind.SedPrint ? read.files.find((f) => [...prior, ...searched].includes(placed(dir, f))) : undefined;
-
-    if (hit) {
-      advice.push("`sed -n` on `" + hit + "` right after a search of it: add context to the search instead, `rg -n -C " + contextAround(read.lines) + " <pattern> " + hit + "` (or -A/-B) (" + RG_WHY + ")");
-    } else advice.push("`" + read.kind + "` only reads " + (read.files.length > 1 ? "files" : "a file") + ": " + readAdvice(read) + " (" + READ_WHY + "). " + ADVICE_ONLY);
-  }
+  walk(segments(view), "");
 
   const result: Scan = { searched, ran };
 
