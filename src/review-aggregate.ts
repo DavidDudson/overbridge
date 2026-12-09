@@ -1,4 +1,5 @@
 import type { FindingOutcome, FindingRecord, ReviewerTally, ReviewRunStatus, SeverityCounts } from "./history";
+import { CODERABBIT } from "./coderabbit";
 import { findingId, findingRecord } from "./review-record";
 import type { PanelSummary } from "./review-summary";
 import { isBoolean, isNumber, isRecord, isString, type Json, type JsonObject } from "./util";
@@ -35,11 +36,22 @@ export interface Finding {
   suggestion: string;
 }
 
+/** Reviewers that are not personas: each is deduped against the findings that survive before it. */
+const EXTERNAL: readonly string[] = [CODE_REVIEW, CODERABBIT];
+
+/** What a reviewer that is not a persona may say about its own run: why it left no findings. */
+const RUN_STATUSES = ["ok", "failed", "timed-out", "skipped"] as const;
+
 export interface PersonaResult {
-  /** The persona's name without `persona-`; `code-review` for the built-in review. */
+  /** The persona's name without `persona-`; `code-review` for the built-in review, `coderabbit-cli` for the CodeRabbit CLI. */
   name: string;
   inScope: boolean;
   findings: Finding[];
+  /** The reviewer's own account of its run, when it gives one (`review coderabbit` does): a non-`ok` status is not a clean run. */
+  status?: (typeof RUN_STATUSES)[number];
+  reason?: string;
+  /** The reviewer's wall time in ms, when it measured it. */
+  ms?: number;
 }
 
 export interface RankedFinding extends Finding {
@@ -56,6 +68,8 @@ export interface PlanLike {
   personas: { name: string }[];
   skipped: { name: string; reason: string }[];
   codeReview: boolean;
+  /** `coderabbit-cli` is part of the panel. Absent in a plan from before it existed. */
+  coderabbit?: boolean;
   /** Epoch ms of the plan: the panel's start. */
   startedAt?: number;
   /** The effort `code-review` ran at; medium unless the plan says otherwise. */
@@ -82,7 +96,7 @@ export interface Aggregate {
   /** The lines to print under the table. */
   notes: string[];
   unparsed: Unparsed[];
-  dropped: { codeReview: number; copilot: Record<string, number>; style: Record<string, number> };
+  dropped: { codeReview: number; coderabbit?: number; copilot: Record<string, number>; style: Record<string, number> };
   /** Copilot review bodies, which carry no file and line: the model compares them with what is left. */
   copilotBodies: number;
   /** Each reviewer's counts before and after the filters, for the history record. */
@@ -135,6 +149,13 @@ export function parseResult(file: string, text: string): ParsedResult {
   }
 
   const result: PersonaResult = { name: nameOf(raw.persona) || nameOf(file.replace(/\.json$/, "")), inScope: isBoolean(raw.inScope) ? raw.inScope : true, findings };
+  const status = RUN_STATUSES.find((s) => s === raw.status);
+
+  if (status) result.status = status;
+
+  if (isString(raw.reason) && raw.reason) result.reason = raw.reason;
+
+  if (isNumber(raw.ms)) result.ms = raw.ms;
 
   return { result, problems };
 }
@@ -198,7 +219,7 @@ export function aggregate(input: AggregateInput): Aggregate {
   }
 
 
-  const dropped: Aggregate["dropped"] = { codeReview: 0, copilot: {}, style: {} };
+  const dropped: Aggregate["dropped"] = { codeReview: 0, coderabbit: 0, copilot: {}, style: {} };
   const { inline, bodies } = parseCopilot(input.copilot);
   const kept: IdentifiedFinding[] = [];
 
@@ -212,7 +233,7 @@ export function aggregate(input: AggregateInput): Aggregate {
   // persona findings first: code-review is deduped only against the ones that survive
   const survivors: Finding[] = [];
 
-  for (const r of results.filter((x) => x.name !== CODE_REVIEW)) {
+  for (const r of results.filter((x) => !EXTERNAL.includes(x.name))) {
     for (const f of r.findings) {
       const why = filter(r.name, f);
 
@@ -229,28 +250,37 @@ export function aggregate(input: AggregateInput): Aggregate {
 
   const sev = (s: Severity) => SEVERITIES.indexOf(s);
 
-  for (const r of results.filter((x) => x.name === CODE_REVIEW)) {
-    for (const f of r.findings) {
-      // a nearby persona finding of the same or higher severity already says it; a nit never hides a defect
-      if (survivors.some((p) => p.file === f.file && near(p.line, f.line) && sev(p.severity) <= sev(f.severity))) {
-        dropped.codeReview += 1;
-        record(r.name, f, "duplicate");
-        continue;
+  // code-review, then CodeRabbit: each is deduped against the personas' survivors and those of the external reviewer before it
+  for (const name of EXTERNAL) {
+    for (const r of results.filter((x) => x.name === name)) {
+      const own: Finding[] = [];
+
+      for (const f of r.findings) {
+        // a nearby finding of the same or higher severity already says it; a nit never hides a defect
+        if (survivors.some((p) => p.file === f.file && near(p.line, f.line) && sev(p.severity) <= sev(f.severity))) {
+          if (name === CODE_REVIEW) dropped.codeReview += 1;
+          else dropped.coderabbit = (dropped.coderabbit ?? 0) + 1;
+          record(r.name, f, "duplicate");
+          continue;
+        }
+
+        const why = filter(r.name, f);
+
+        if (why) {
+          bump(dropped[why], r.name);
+          record(r.name, f, why === "copilot" ? "copilot-duplicate" : "style-dropped");
+        } else {
+          own.push(f);
+          kept.push({ ...f, persona: r.name, id: findingId(r.name, f.severity, f.file, f.line) });
+          record(r.name, f, "open");
+        }
       }
 
-      const why = filter(r.name, f);
-
-      if (why) {
-        bump(dropped[why], r.name);
-        record(r.name, f, why === "copilot" ? "copilot-duplicate" : "style-dropped");
-      } else {
-        kept.push({ ...f, persona: r.name, id: findingId(r.name, f.severity, f.file, f.line) });
-        record(r.name, f, "open");
-      }
+      survivors.push(...own);
     }
   }
 
-  const order = [...(input.plan?.personas.map((p) => p.name) ?? []), CODE_REVIEW];
+  const order = [...(input.plan?.personas.map((p) => p.name) ?? []), ...EXTERNAL];
   const rank = (p: string) => (order.includes(p) ? order.indexOf(p) : order.length);
 
   const findings = kept.toSorted(
@@ -275,8 +305,10 @@ function tallies(plan: PlanLike | undefined, results: readonly PersonaResult[], 
       inScope: r.inScope,
       found: severityCounts(r.findings.map((f) => f.severity)),
       kept: severityCounts(kept.flatMap((f) => (f.persona === r.name ? [f.severity] : []))),
-      status: r.inScope ? "ok" : "skipped",
+      status: r.status ?? (r.inScope ? "ok" : "skipped"),
     };
+
+    if (r.ms !== undefined) t.ms = r.ms;
 
     const end = endedAt.get(r.name);
 
@@ -296,7 +328,7 @@ function tallies(plan: PlanLike | undefined, results: readonly PersonaResult[], 
   });
 
   // a reviewer the plan chose that left no usable result: it ran and failed, which a hit rate must not read as a clean run
-  const planned = [...(plan?.personas.map((p) => p.name) ?? []), ...(plan?.codeReview === false ? [] : plan ? [CODE_REVIEW] : [])];
+  const planned = [...(plan?.personas.map((p) => p.name) ?? []), ...(plan?.codeReview === false ? [] : plan ? [CODE_REVIEW] : []), ...(plan?.coderabbit ? [CODERABBIT] : [])];
   const missing = planned.filter((n) => !results.some((r) => r.name === n));
 
   const failed = (name: string): ReviewerTally => {
@@ -326,6 +358,8 @@ function notes(dropped: Aggregate["dropped"]): string[] {
 
   if (dropped.codeReview > 0) out.push(`Dropped ${dropped.codeReview} code-review findings a persona already made.`);
 
+  if ((dropped.coderabbit ?? 0) > 0) out.push(`Dropped ${dropped.coderabbit} coderabbit-cli findings another reviewer already made.`);
+
   if (style > 0) out.push(`Dropped ${style} style nits on someone else's code (${byPersona(dropped.style)}).`);
 
   return out;
@@ -335,8 +369,8 @@ const count = (findings: readonly RankedFinding[], persona: string, severity: Se
 
 /** The coverage table: one row per persona that ran or was skipped, counts after the filters. */
 function table(plan: PlanLike | undefined, results: readonly PersonaResult[], findings: readonly RankedFinding[], unparsed: readonly Unparsed[]): string {
-  const planned = plan?.personas.map((p) => p.name) ?? results.flatMap((r) => (r.name === CODE_REVIEW ? [] : [r.name]));
-  const ran = plan?.codeReview === false ? planned : [...planned, CODE_REVIEW];
+  const planned = plan?.personas.map((p) => p.name) ?? results.flatMap((r) => (EXTERNAL.includes(r.name) ? [] : [r.name]));
+  const ran = [...planned, ...(plan?.codeReview === false ? [] : [CODE_REVIEW]), ...(plan?.coderabbit || (!plan && results.some((r) => r.name === CODERABBIT)) ? [CODERABBIT] : [])];
   const strays = results.flatMap((r) => (ran.includes(r.name) ? [] : [r.name]));
   const rows: string[][] = [["Persona", "CR", "Nit", "Future", "Status"]];
 
@@ -347,13 +381,19 @@ function table(plan: PlanLike | undefined, results: readonly PersonaResult[], fi
       ? unparsed.some((u) => nameOf(u.file.replace(/\.json$/, "")) === name)
         ? "unparsed"
         : "no result"
-      : !result.inScope
-        ? "ran (inScope:false)"
-        : name === CODE_REVIEW
-          ? "ran (medium)"
-          : result.findings.length === 0
-            ? "ran (clean)"
-            : "ran";
+      : result.status === "skipped"
+        ? `skipped (${result.reason ?? "no reason given"})`
+        : result.status === "timed-out"
+          ? `timed out (${result.reason ?? "no result"})`
+          : result.status === "failed"
+            ? `failed (${result.reason ?? "no reason given"})`
+            : !result.inScope
+              ? "ran (inScope:false)"
+              : name === CODE_REVIEW
+                ? "ran (medium)"
+                : result.findings.length === 0
+                  ? "ran (clean)"
+                  : "ran";
 
     rows.push([name, ...SEVERITIES.map((s) => String(count(findings, name, s))), status]);
   }

@@ -1,6 +1,6 @@
 ---
 name: mob-review
-description: Run the full staff-engineer review panel over a PR or branch. Spawns every in-scope persona reviewer plus Claude's built-in /code-review at medium effort in parallel against the diff, aggregates one ranked report, then applies the small clear-cut fixes when the branch is your own (report-only on someone else's). The panel comes from `review.personas` / `review.exclude` in overbridge.yml; with no config each persona's diff-signal guard decides. Use when the user says "mob review", "mob-review", "review this PR", "run the panel", "full review", or wants a broad multi-lens review of the current branch or a given PR.
+description: Run the full staff-engineer review panel over a PR or branch. Spawns every in-scope persona reviewer plus Claude's built-in /code-review at medium effort, and runs the CodeRabbit CLI locally when installed, in parallel against the diff, aggregates one ranked report, then applies the small clear-cut fixes when the branch is your own (report-only on someone else's). The panel comes from `review.personas` / `review.exclude` in overbridge.yml; with no config each persona's diff-signal guard decides. Use when the user says "mob review", "mob-review", "review this PR", "run the panel", "full review", or wants a broad multi-lens review of the current branch or a given PR.
 requires: gh-stack
 ---
 
@@ -26,7 +26,7 @@ Each stage is a file beside this one (this skill's base directory, shown when it
 | 0 Clean thread | this file, below; `thread.md` | `thread.md` only when arriving from a long session that wrote the code |
 | 1 Resolve target and compute the diff scope (`overbridge review plan`) | `scope.md`; `scope-cases.md` | `scope.md` always; `scope-cases.md` on a dirty tree with no commits, a branch behind its base, or a PR |
 | 2 Select the panel (with the panel table of personas and guards) | `panel.md` | always |
-| 3 Spawn the personas and `code-review` | `spawn.md` | always |
+| 3 Spawn the personas and `code-review`, and run `overbridge review coderabbit` | `spawn.md` | always |
 | 4 Aggregate (`overbridge review aggregate`) | `aggregate.md`; `aggregate-cases.md` | `aggregate.md` always; `aggregate-cases.md` with Copilot review bodies saved or PRs stacked above |
 | 5 Report once | this file, below | always |
 | 6 Apply the simple findings | `apply.md` | only on your own code (the plan's `own`); skip on someone else's |
@@ -41,7 +41,7 @@ A panel run at the tail of an implementation session pays for that whole history
 Call `ReportFindings` a single time with the aggregated, ranked findings:
 
 - Order most-severe first (all change-requested, then nit, then future).
-- `summary`: prefix the tier and persona, e.g. `[Change Requested] (a11y) icon button has no accessible name`.
+- `summary`: prefix the tier and persona (`coderabbit-cli` for CodeRabbit), e.g. `[Change Requested] (a11y) icon button has no accessible name`.
 - `category`: the persona slug (so findings group by reviewer in the UI).
 - `file`, `line`: from the finding.
 - `failure_scenario`: the finding's `detail`, plus `suggestion`. Keep the personas' GitHub links to `main` intact. If a finding cites out-of-diff code as a bare `path:line`, convert it to a link first (resolve the line on `origin/main`).
@@ -63,4 +63,5 @@ A review environment (a workspace named `review-<repo>-<n>`, started with a prom
 - The personas are read-only: they review, never edit. Applying fixes is this orchestrator's job in Step 6, and only on your own code.
 - Personas are independently invocable too (e.g. just `persona-security`). This skill is for the full sweep.
 - `overbridge review aggregate` records each run in the workspace history; `overbridge review stats` shows each reviewer's runs, hit rate and findings, the evidence for trimming or merging a persona.
+- `coderabbit-cli` is a reviewer like the personas (`review.coderabbit` in overbridge.yml; `review.exclude: [coderabbit-cli]` or `enabled: false` leaves it out). It is the CodeRabbit CLI, not a subagent: Step 3 runs it through `overbridge review coderabbit`.
 - Skills this one calls: `code-review` (built in). Optional: `merge-main` and `resolve-feedback` from the `overbridge` plugin, when installed.

@@ -8,6 +8,7 @@ import { OverbridgeError } from "./util";
 
 const USAGE = `usage: overbridge review plan [--base <ref>] [--out <dir>] [--trigger ship-pr|review-pr|manual]
        overbridge review aggregate <dir> [--own | --theirs]
+       overbridge review coderabbit <dir>
        overbridge review mark
        overbridge review outcome <dir> [--fixed <ids>] [--skipped <ids>] [--confirmed <ids>] [--contradicted <ids>]
        overbridge review hold <dir> [--summary <text>]
@@ -51,6 +52,13 @@ export async function reviewCommand(args: string[]): Promise<number> {
   if (sub === "aggregate" && positionals.length === 1 && !(values.own && values.theirs)) {
     const own = values.own ? true : values.theirs ? false : undefined;
     console.log(JSON.stringify(run.reviewAggregate(positionals[0] ?? "", own)));
+
+    return 0;
+  }
+
+  if (sub === "coderabbit" && positionals.length === 1) {
+    const { reviewCoderabbitCommand } = await import("./coderabbit-run");
+    console.log(await reviewCoderabbitCommand(positionals[0] ?? ""));
 
     return 0;
   }

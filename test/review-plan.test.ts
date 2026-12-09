@@ -263,4 +263,16 @@ describe("selectPanel", () => {
     expect(selectPanel(none, BUILT_IN, [], files, false).codeReview).toBe(true);
     expect(selectPanel({ exclude: ["code-review"] }, BUILT_IN, [], files, false).codeReview).toBe(false);
   });
+
+  test("coderabbit-cli is on the panel unless disabled or excluded, and an explicit personas list leaves it out unless it names it or enabled is true", () => {
+    const on = (c: Parameters<typeof selectPanel>[0]) => selectPanel(c, BUILT_IN, [], files, false).coderabbit;
+    expect(on(none)).toBe(true);
+    expect(on({ exclude: [], coderabbit: { enabled: false } })).toBe(false);
+    expect(on({ exclude: ["coderabbit-cli"] })).toBe(false);
+    expect(on({ personas: ["security"], exclude: [] })).toBe(false);
+    expect(on({ personas: ["security", "coderabbit-cli"], exclude: [] })).toBe(true);
+    expect(on({ personas: ["security"], exclude: [], coderabbit: { enabled: true } })).toBe(true);
+    // naming it in personas is not an unknown persona, and it is never spawned as one
+    expect(selectPanel({ personas: ["security", "coderabbit-cli"], exclude: [] }, BUILT_IN, [], files, false).personas.map((p) => p.name)).toEqual(["security"]);
+  });
 });

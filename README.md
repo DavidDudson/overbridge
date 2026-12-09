@@ -411,8 +411,9 @@ The deterministic parts of the panel are commands, so a skill calls them and kee
   tree was `alreadyReviewed`, and the panel (`review.personas`, `review.exclude` and each guard applied; a name that matches
   no persona is an error). Personas marked `judge` still decide from the hunks whether they have work. `size` gives the changed
   lines, and its `split` is true from 400 lines, the size at which a split into a stack is worth proposing.
-- `overbridge review aggregate <dir> [--own|--theirs]` merges the persona JSON in `<dir>`: it drops a `code-review` finding a
-  persona already made and anything Copilot said within 3 lines on the same file, drops style nits on someone else's code,
+- `overbridge review coderabbit <dir>` runs `coderabbit review --agent` (CodeRabbit CLI 0.9 or later; install with `curl -fsSL https://cli.coderabbit.ai/install.sh | sh` or `brew install coderabbit`, then `coderabbit auth login`; overbridge does not install it, so a machine without it shows a skip) over the diff `review plan` scoped: the branch's commits since the merge base (`--committed --base-commit`), or the working tree when nothing is committed yet. It blocks until the review ends or `review.coderabbit.timeout-seconds`, so `mob-review` starts it in the same message as the persona reviewers, and writes `<dir>/coderabbit-cli.json` (the raw event stream goes to `coderabbit-cli.ndjson`). Findings map to the panel's schema: `critical` and `major` are `change-requested`, `minor` a `nit`, `trivial` and `info` `future`; the full comment is the finding's `detail` and its fix instructions and suggestions the `suggestion`. A run that gives no findings says why in the file's `status`: `skipped` (CLI missing, not signed in, rate limited, or CodeRabbit skipped the review), `timed-out` or `failed` (a non-zero exit or a stream that never completed; findings seen before it are kept). The coverage table and the history record show that status, never a clean pass. CodeRabbit's rate limits are per developer and hourly (3 to 12 CLI reviews an hour by plan), so a rerun on the same code while limited just skips again.
+- `overbridge review aggregate <dir> [--own|--theirs]` merges the persona JSON in `<dir>`: it drops a `code-review` or `coderabbit-cli` finding a
+  persona (or `code-review`, for CodeRabbit) already made within 3 lines on the same file, and anything Copilot said within 3 lines on the same file, drops style nits on someone else's code,
   ranks the rest and prints the coverage table. Output that is not valid JSON is listed as `unparsed`. It also appends a
   `review` record to the workspace history (see `review.record`): trigger (`review plan --trigger ship-pr|review-pr|manual`), wall time,
   status, each reviewer's timing, queue wait, effort (`code-review` is a reviewer with its effort), tokens and cost, and its
@@ -728,6 +729,7 @@ review:
   exclude: [performance]               # skipped after selection
   local-dir: .overbridge/personas      # repo-local personas (this is the default)
   ship-pr: true                        # ship-pr runs mob-review before pushing and opening the PR (this is the default)
+  coderabbit: { enabled: auto }        # the CodeRabbit CLI as a panel reviewer; see review.coderabbit.* below
 ide: vscode           # vscode | zed | webstorm | none; or { name, link, github }
 ```
 
@@ -990,6 +992,9 @@ out, so move it up if it has to run.
 | `review.local-dir` | `.overbridge/personas` | repo-local personas, relative to the repo root |
 | `review.max-parallel` | agent gate | Most reviewers a panel starts at once (1 to 20). `review plan` splits the panel into waves of this size; unset uses the root `agent-gate`'s `max-running`, or 20 with the gate off |
 | `review.record` | `true` | Records each panel (reviewers, timing, status, findings with their outcomes, no code) in the workspace history for `review stats`, `history --by reviews`, the Stats tab's Mob review view and the export. `false` records nothing |
+| `review.coderabbit.enabled` | `auto` | the CodeRabbit CLI as a panel reviewer (`coderabbit-cli`). `auto` runs it when `coderabbit` is installed and signed in, and otherwise shows `skipped (<reason>)` in the coverage table; `true` makes a missing or signed-out CLI a `failed` reviewer; `false` leaves it out. An explicit `review.personas` list leaves it out unless the list names `coderabbit-cli` or this is `true`; `review.exclude: [coderabbit-cli]` also drops it |
+| `review.coderabbit.flags` | `[]` | extra arguments for `coderabbit review` (`--deep`, `--context`, …). overbridge sets `--agent`, the scope and the base itself, and refuses `--api-key` (sign in once with `coderabbit auth login`) |
+| `review.coderabbit.timeout-seconds` | `1200` | longest the review runs (1 to 7200) before it is killed and reported as `timed out`. CodeRabbit's own docs put a review at 7 to 30+ minutes |
 | `review.ship-pr` | `true` | `ship-pr` runs `mob-review` on the committed branch and applies its fixes before it pushes and opens the PR. `false` skips that step |
 | `agent.zero-comments` | `false` | zero-comments mode: agents add no comments and make no README or docs edits; `start --zero-comments` overrides it per workspace. See [Zero-comments mode](#zero-comments-mode) |
 | `ci.gates` | `[]` | root `config.yml` only, so a branch cannot exempt its own failing checks; case-insensitive regexes of check names that wait for a person (a policy or approval bot). The `pr_status` tool reports them apart from the other checks |

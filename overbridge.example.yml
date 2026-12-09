@@ -56,6 +56,10 @@ review:
   # ship-pr: false                      # skip the mob-review step in ship-pr; default true
   # max-parallel: 6                     # most reviewers started at once; default follows the root agent-gate
   # record: false                       # keep panels out of the history (review stats, Stats tab); default true
+  # coderabbit:                         # the CodeRabbit CLI as a panel reviewer (coderabbit-cli)
+  #   enabled: auto                     # auto: run when installed and signed in, else a skip with the reason; true: fail instead; false: off
+  #   flags: [--deep]                   # extra `coderabbit review` flags; scope, --agent and --api-key are not allowed
+  #   timeout-seconds: 1200             # then it is killed and reported as timed out; default 1200
 
 # The repo's dev shell: agents, skills and terminals run commands in it (`overbridge shell <repo> -- <cmd>`).
 # A plain string is a command prefix; the command to run is appended.

@@ -6,6 +6,7 @@ import type { TimeoutRule } from "./check-timeout";
 import { DEFAULT_TIMEOUT_SECONDS, type TimeoutKind, type TimeoutSeconds } from "./bounded";
 import { GateMode } from "./assertion-gate";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
+import { type CodeRabbitConfig, DEFAULT_CODERABBIT, flagProblem, MAX_CODERABBIT_TIMEOUT_SECONDS } from "./coderabbit";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { defaultLogConfig, isLogLevel, LOG_LEVELS, type LogConfig, parseAge, parseBytes, parseCount } from "./log";
 import { NATIVE_MODES, type NativeMode } from "./native-tools";
@@ -247,6 +248,8 @@ export interface ReviewConfig {
   maxParallel: number;
   /** Whether each panel and its findings are recorded in the workspace's history (`review stats`, the Stats tab). Default true. */
   record: boolean;
+  /** The CodeRabbit CLI as a reviewer of the panel (`review coderabbit`). */
+  coderabbit: CodeRabbitConfig;
 }
 
 /** How `overbridge pr status` reads a PR's checks. */
@@ -337,7 +340,7 @@ export const defaultConfig = (): ProjectConfig => ({
   boardColumns: {},
   apps: [],
   commands: {},
-  review: { exclude: [], localDir: DEFAULT_PERSONA_DIR, shipPr: true, maxParallel: 0, record: true },
+  review: { exclude: [], localDir: DEFAULT_PERSONA_DIR, shipPr: true, maxParallel: 0, record: true, coderabbit: { ...DEFAULT_CODERABBIT } },
   ci: { gates: [] },
   diff: { generated: [], context: 1, relaxedContext: 3 },
   checkQueue: defaultCheckQueue(),
@@ -365,7 +368,9 @@ const ICEBOX_KEYS = ["prune", "idle-days"];
 const PRE_COMMIT_KEYS = ["skip", "run"];
 const DIFF_KEYS = ["generated", "context", "relaxed-context"];
 const CI_KEYS = ["gates"];
-const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr", "max-parallel", "record"];
+const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr", "max-parallel", "record", "coderabbit"];
+
+const CODERABBIT_KEYS = ["enabled", "flags", "timeout-seconds"];
 const BOARD_KEYS = ["columns"];
 const PM_KEYS = ["name", "project", "url", "tech-debt", "branch", "workspace", "branch-types", "issue-type", "worklist-jql", "worklist-scope", "worklist-project", "worklist-statuses"];
 const APP_KEYS = ["id", "label", "dir", "start", "stop", "prepare", "ports", "ready", "open", "when"];
@@ -507,6 +512,38 @@ class Problems {
     if (choice !== undefined) return choice;
     this.add(path, `expected one of ${choices.join(", ")} (got "${value}")`);
   }
+}
+
+/** `review.coderabbit`: `enabled` (true, false or auto), `flags` for `coderabbit review`, `timeout-seconds`. */
+function parseCodeRabbit(p: Problems, raw: Json | undefined): CodeRabbitConfig {
+  const config: CodeRabbitConfig = { ...DEFAULT_CODERABBIT, flags: [] };
+
+  if (raw === undefined || raw === null) return config;
+
+  if (!isRecord(raw)) {
+    p.add("review.coderabbit", `expected a mapping with ${CODERABBIT_KEYS.join(", ")}`);
+
+    return config;
+  }
+
+  p.unknownKeys(raw, CODERABBIT_KEYS, "review.coderabbit");
+  const enabled = raw.enabled;
+
+  if (enabled === undefined || enabled === null) config.enabled = DEFAULT_CODERABBIT.enabled;
+  else if (isBoolean(enabled) || enabled === "auto") config.enabled = enabled;
+  else p.add("review.coderabbit.enabled", `expected true, false or auto (got ${JSON.stringify(enabled)})`);
+
+  config.flags = p.stringList(raw, "flags", "review.coderabbit") ?? [];
+
+  config.flags.forEach((flag, i) => {
+    const problem = flagProblem(flag);
+
+    if (problem) p.add(`review.coderabbit.flags[${i}]`, problem);
+  });
+
+  config.timeoutSeconds = p.positiveInt(raw, "timeout-seconds", "review.coderabbit", MAX_CODERABBIT_TIMEOUT_SECONDS) ?? DEFAULT_CODERABBIT.timeoutSeconds;
+
+  return config;
 }
 
 const APP_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -953,6 +990,7 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       if (record === undefined || record === null) config.review.record = true;
       else if (!isBoolean(record)) p.add("review.record", "expected true or false");
       else config.review.record = record;
+      config.review.coderabbit = parseCodeRabbit(p, review.coderabbit);
     }
   }
 
