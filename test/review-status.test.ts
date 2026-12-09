@@ -49,6 +49,18 @@ describe("reviewStatus", () => {
     });
   });
 
+  test("a corrupt or non-object plan names the file and the fix", () => {
+    withDir((dir) => {
+      writeFileSync(join(dir, "plan.json"), '{"personas":');
+
+      expect(() => reviewStatus(dir)).toThrow("is not valid JSON");
+
+      writeFileSync(join(dir, "plan.json"), "null");
+
+      expect(() => reviewStatus(dir)).toThrow("is not a plan object");
+    });
+  });
+
   test("no plan names the fix", () => {
     withDir((dir) => {
       expect(() => reviewStatus(dir)).toThrow("review plan --out");

@@ -78,6 +78,9 @@ describe("history labels", () => {
     ["cd /r && sh -c \"sed -n 1,5p a.ts\"", "sh -c sed"],
     ["bash -c 'echo hi'", "bash -c echo"],
     ["bash script.sh", "bash"],
+    ["bash -c 'a' ; bash -c 'b'", "bash"],
+    ["bash -c \"bash -c 'git status'\"", "bash -c bash -c git status"],
+    ["bash -c 'unterminated", "bash"],
     ["", ""],
   ])("bashLabel(%s) is %s", (command, label) => expect(bashLabel(command)).toBe(label));
 

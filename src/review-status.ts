@@ -35,8 +35,17 @@ export function reviewStatus(dir: string): PanelStatus {
 
   if (!existsSync(planFile)) throw new Error(`no plan.json in ${dir}: run \`overbridge review plan --out ${dir}\` first`);
 
-  // SAFETY: written by `review plan`; only the optional fields of StatusPlan are read, each checked by expectedOutputs
-  const plan = JSON.parse(readFileSync(planFile, "utf8")) as StatusPlan;
+  const rerun = `rerun \`overbridge review plan --out ${dir}\``;
+  let plan: StatusPlan;
+
+  try {
+    // SAFETY: written by `review plan`; only the optional fields of StatusPlan are read, each checked by expectedOutputs
+    plan = JSON.parse(readFileSync(planFile, "utf8")) as StatusPlan;
+  } catch (e) {
+    throw new Error(`${planFile} is not valid JSON (${e instanceof Error ? e.message : String(e)}): ${rerun}`, { cause: e });
+  }
+
+  if (!plan || plan.constructor !== Object) throw new Error(`${planFile} is not a plan object: ${rerun}`);
 
   return panelStatus(plan, (name) => {
     const file = join(dir, name + ".json");

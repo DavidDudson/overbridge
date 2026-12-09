@@ -202,6 +202,11 @@ const WRAPPER_WHY = "a `bash -c` wrapper adds nothing: Bash and the REPL's `$` r
 
 const SLEEP_WHY = "a sleep holds the call open and polls blind";
 
+const ADVICE_ONLY = "Advice only; the command ran";
+
+/** A sleep shorter than this many time units is pacing, not a poll. */
+const MIN_SLEEP_UNITS = 1;
+
 /** A `python3 -c` or `python3 -` (script on stdin) segment. */
 const PYTHON_INLINE = /^python3?\s+(?:-c\b|-(?:\s|$))/;
 
@@ -210,24 +215,24 @@ export function habitAdvice(segment: string): string | undefined {
   const seg = segment.replace(/^(?:do|then|else)\s+/, "");
   const sleep = /^sleep\s+(\d+(?:\.\d+)?)[smh]?(?:\s|$)/.exec(seg);
 
-  if (sleep && Number(sleep[1]) >= 1)
-    return "`sleep` in a Bash call: " + SLEEP_WHY + ". Wait for a result with `Monitor` (a bounded loop over `overbridge pr-checks`), run the work in the background, or in a REPL use `await sleep(ms)`. Advice only; the command ran";
+  if (sleep && Number(sleep[1]) >= MIN_SLEEP_UNITS)
+    return "`sleep` in a Bash call: " + SLEEP_WHY + ". Wait for a result with `Monitor` (a bounded loop over `overbridge pr-checks`), run the work in the background, or in a REPL use `await sleep(ms)`. " + ADVICE_ONLY;
 
   if (PYTHON_INLINE.test(seg))
-    return "inline `python3`: to change a file use the Edit tool (several exact-string edits in one call) or `edit(path, [[old, new], ...])` in a REPL, which fail on zero or several matches; to read JSON use `jq`. Advice only; the command ran";
+    return "inline `python3`: to change a file use the Edit tool (several exact-string edits in one call) or `edit(path, [[old, new], ...])` in a REPL, which fail on zero or several matches; to read JSON use `jq`. " + ADVICE_ONLY;
 
   if (/^gh\s+api\b/.test(seg) && /reviewThreads|pulls\/[^\s/]+\/(?:reviews|comments)/.test(seg))
-    return "reading a PR's review threads or reviews with `gh api`: `overbridge pr context [--pr n]` returns unresolved threads (id, author, bot, text, path, line), reviews, failing checks and conflict facts from the server's cache in one call (`fresh` re-reads GitHub). Advice only; the command ran";
+    return "reading a PR's review threads or reviews with `gh api`: `overbridge pr context [--pr n]` returns unresolved threads (id, author, bot, text, path, line), reviews, failing checks and conflict facts from the server's cache in one call (`fresh` re-reads GitHub). " + ADVICE_ONLY;
 
   if (/^git\s+status\b/.test(seg) && /\s(?:-[a-z]*s[a-z]*|--short|--porcelain)(?:\s|$)/.test(seg))
-    return "`git status --short`: the `status` tool (`mcp__overbridge__status {}`) lists `dirty` and, for a dirty worktree, `changed` (porcelain lines) with the claim, head and PR. Advice only; the command ran";
+    return "`git status --short`: the `status` tool (`mcp__overbridge__status {}`) lists `dirty` and, for a dirty worktree, `changed` (porcelain lines) with the claim, head and PR. " + ADVICE_ONLY;
 
   const run = /^gh\s+run\s+view\b(.*)$/.exec(seg);
 
   if (run && /--log(?:-failed)?\b/.test(run[1]!))
-    return "`gh run view --log` prints every line of every job: `overbridge ci logs [--pr n | --run id] --failed --tail 80` returns the failing step's end. Advice only; the command ran";
+    return "`gh run view --log` prints every line of every job: `overbridge ci logs [--pr n | --run id] --failed --tail 80` returns the failing step's end. " + ADVICE_ONLY;
 
-  return run && /--json\b/.test(run[1]!) ? "polling `gh run view --json` per run: `overbridge pr-checks` reads every check of a PR from the server's batch (no per-run `gh` call). Advice only; the command ran" : undefined;
+  return run && /--json\b/.test(run[1]!) ? "polling `gh run view --json` per run: `overbridge pr-checks` reads every check of a PR from the server's batch (no per-run `gh` call). " + ADVICE_ONLY : undefined;
 }
 
 /** The Read call that replaces `r`. */
@@ -306,14 +311,14 @@ export function scan(view: string, prior: readonly string[], output: readonly st
   let dir = "";
 
   const queue = segments(view);
-  let wrapped = false;
+  let sawWrapper = false;
 
   for (let segment = queue.shift(); segment !== undefined; segment = queue.shift()) {
     const inner = wrappedScript(segment);
 
     if (inner !== undefined) {
       queue.unshift(...segments(inner));
-      wrapped = true;
+      sawWrapper = true;
 
       continue;
     }
@@ -351,12 +356,12 @@ export function scan(view: string, prior: readonly string[], output: readonly st
 
     if (hit) {
       advice.push("`sed -n` on `" + hit + "` right after a search of it: add context to the search instead, `rg -n -C " + contextAround(read.lines) + " <pattern> " + hit + "` (or -A/-B) (" + RG_WHY + ")");
-    } else advice.push("`" + read.kind + "` only reads " + (read.files.length > 1 ? "files" : "a file") + ": " + readAdvice(read) + " (" + READ_WHY + "). Advice only; the command ran");
+    } else advice.push("`" + read.kind + "` only reads " + (read.files.length > 1 ? "files" : "a file") + ": " + readAdvice(read) + " (" + READ_WHY + "). " + ADVICE_ONLY);
   }
 
   const result: Scan = { searched, ran };
 
-  if (advice.length) result.advice = advice.join(". ") + (wrapped ? ". Also drop the wrapper: " + WRAPPER_WHY : "");
+  if (advice.length) result.advice = advice.join(". ") + (sawWrapper ? ". Also drop the wrapper: " + WRAPPER_WHY : "");
 
   return result;
 }

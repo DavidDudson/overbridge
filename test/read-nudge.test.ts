@@ -231,6 +231,9 @@ describe("habits with a native answer", () => {
     ["sleep 1.5; echo waiting", "await sleep(ms)"],
     ["python3 -c 'import json; print(1)'", "Edit tool"],
     ["python3 - <<'EOF'\np = 1\nEOF", "Edit tool"],
+    ["sleep 1", "Monitor"],
+    ["sleep 2m", "Monitor"],
+    ["bash -c 'sleep 30'", "drop the wrapper"],
     ["git status --short", "mcp__overbridge__status"],
     ["git status -sb", "mcp__overbridge__status"],
     ["git status --porcelain", "mcp__overbridge__status"],
@@ -249,6 +252,7 @@ describe("habits with a native answer", () => {
 
   test.each([
     ["sleep 0", "sleep 0"],
+    ["a sub-second sleep", "sleep 0.5"],
     ["a python script file", "python3 tools/build.py"],
     ["gh run view with no logs or json", "gh run view 123"],
     ["a plain git status", "git status"],

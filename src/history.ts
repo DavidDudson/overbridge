@@ -117,12 +117,12 @@ export function bashClass(command: string): CommandClass {
  */
 export function bashLabel(command: string): string {
   // `bash -c '<script>'` (after an optional `cd dir &&`): label what the script runs, so the wrapper does not hide the program
-  const wrapped = /^(?:cd\s+\S+\s*&&\s*)?(bash|sh|zsh)\s+-[a-z]*c\s+(["'])([\s\S]*)\2\s*$/.exec(command.trim());
+  const shellCall = /^(?:cd\s+\S+\s*&&\s*)?(bash|sh|zsh)\s+-[a-z]*c\s+(?:"([^"]*)"|'([^']*)')\s*$/.exec(command.trim());
 
-  if (wrapped) {
-    const inner = bashLabel(wrapped[3]!);
+  if (shellCall) {
+    const inner = bashLabel(shellCall[2] ?? shellCall[3] ?? "");
 
-    return inner ? `${wrapped[1]} -c ${inner}` : wrapped[1]!;
+    return inner ? `${shellCall[1]} -c ${inner}` : shellCall[1]!;
   }
 
   const running = runningSegment(command);

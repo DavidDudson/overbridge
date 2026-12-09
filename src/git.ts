@@ -144,11 +144,16 @@ export function isDirty(wt: string): boolean {
 /** The most paths `changedFiles` lists: a worktree with thousands of changes names the first of them. */
 export const CHANGED_MAX = 50;
 
-/** `git status --porcelain` lines (`XY path`) cut to `max`, so a caller sees what changed without a second `git status`. */
+/**
+ * `git status --porcelain` lines (`XY path`) cut to `max`, so a caller sees what changed without a second `git status`.
+ * `run` trims its output, which would eat the leading space of an unstaged first entry (` M a`), so `--branch` puts a header line first and is dropped.
+ * A failed git reads as no changes, as `isDirty` does.
+ */
 export function changedFiles(wt: string, max = CHANGED_MAX): string[] {
   if (!existsSync(wt)) return [];
+  const out = run(["git", "-C", wt, "status", "--porcelain", "--branch"]);
 
-  return run(["git", "-C", wt, "status", "--porcelain"]).stdout.split("\n").filter(Boolean).slice(0, max);
+  return out.ok ? out.stdout.split("\n").slice(1).filter(Boolean).slice(0, max) : [];
 }
 
 /**

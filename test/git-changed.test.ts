@@ -31,6 +31,21 @@ describe("changedFiles", () => {
     });
   });
 
+  test("keeps the unstaged and staged state of every entry", () => {
+    repo((dir) => {
+      git(dir, "config", "user.email", "t@example.com");
+      git(dir, "config", "user.name", "t");
+      writeFileSync(join(dir, "a"), "1");
+      git(dir, "add", "a");
+      git(dir, "commit", "-qm", "init");
+      writeFileSync(join(dir, "a"), "2");
+      writeFileSync(join(dir, "b"), "x");
+      git(dir, "add", "b");
+
+      expect(changedFiles(dir)).toEqual([" M a", "A  b"]);
+    });
+  });
+
   test("is cut at the limit", () => {
     repo((dir) => {
       for (let i = 0; i < 5; i++) writeFileSync(join(dir, "f" + i), "x");
