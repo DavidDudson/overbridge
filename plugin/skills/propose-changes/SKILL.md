@@ -17,17 +17,18 @@ Some changes are the user's to approve, not yours to apply: agent rules (`CLAUDE
 | `docs` | `README`, `CHANGELOG`, `docs/`, `.rst`, `.adoc` |
 | `markdown` | any other `.md` or `.mdx` file |
 | `comments` | a diff whose every added and removed line is a comment |
-| code | anything else: **not** a proposal. `propose_add` refuses it; make the edit directly |
+| code | anything else inside a workspace: **not** a proposal. `propose_add` refuses it; make the edit directly |
+| other | anything else **outside** a workspace (a dotfile, another repo, a plain folder): a proposal, since the user approves each change |
 
 A diff that mixes a comment into a code change is code. Keep the comment out of that edit and propose it on its own.
 
 ## 1. Submit
 
-- A change you have not made yet: write it as a unified diff of **one file** in the current repo, read from the file as it is now (read it first, so the context lines match), and call `propose_add` with `why` (what the user gains; they read it beside the diff) and `diff`. A diff you wrote to a file in your scratch folder goes in `patch`. Do not edit the file: nothing is applied until the user approves.
+- A change you have not made yet: write it as a unified diff of **one file** in the current repo (or folder; pass `dir` for another one, such as a dotfiles repo), read from the file as it is now (read it first, so the context lines match), and call `propose_add` with `why` (what the user gains; they read it beside the diff) and `diff`. A diff you wrote to a file in your scratch folder goes in `patch`. Do not edit the file: nothing is applied until the user approves.
 - A change already in the working tree (a doc edit made earlier in the session): send `git diff -- <file>` with `applied: true`. Approving keeps it, denying reverts it.
 - Comments: write the proposals file as `comment-recommend` describes and call `propose_add_comments` with it.
 
-One proposal per file and topic; several small ones review faster than one large one. A refusal names the reason (code, a diff that does not apply, a repo outside this workspace): fix that and submit again.
+One proposal per file and topic; several small ones review faster than one large one. A refusal names the reason (code, a diff that does not apply, a diff that does not apply): fix that and submit again.
 
 ## 2. Review
 

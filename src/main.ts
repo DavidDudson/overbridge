@@ -1027,16 +1027,16 @@ async function main(argv: string[]): Promise<number> {
 
     case "propose": {
       const { proposeCommand } = await import("./change-proposal-cmd");
-      const { realDeps } = await import("./change-proposal-run");
+      const { proposeKey, realDeps } = await import("./change-proposal-run");
 
-      return proposeCommand(rest, realDeps(cmd.requireWs()));
+      return proposeCommand(rest, realDeps(proposeKey()));
     }
 
     case "propose-ui": {
       const { values } = opts(rest, { ...ws, pane: { type: "boolean" as const } });
-      const { reviewPane } = await import("./change-proposal-run");
+      const { proposeKey, reviewPane } = await import("./change-proposal-run");
 
-      await reviewPane(cmd.requireWs(values.ws), values.pane ?? false);
+      await reviewPane(values.ws ?? proposeKey(), values.pane ?? false);
 
       break;
     }

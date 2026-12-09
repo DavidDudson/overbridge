@@ -54,12 +54,12 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__review_outcome` | `overbridge review outcome` | `dir`, `?fixed`, `?skipped`, `?confirmed`, `?contradicted` | workspace |
 | `mcp__overbridge__review_mark` | `overbridge review mark` | none | workspace |
 | `mcp__overbridge__ship_prepare` | `overbridge ship prepare` | none | workspace |
-| `mcp__overbridge__propose_add` | `overbridge propose add` | `?why`, `?diff`, `?patch`, `?applied` | workspace |
-| `mcp__overbridge__propose_add_comments` | `overbridge propose add-comments` | `file` | workspace |
-| `mcp__overbridge__propose_update` | `overbridge propose update` | `id`, `?diff`, `?patch`, `?why` | workspace |
-| `mcp__overbridge__propose_review` | `overbridge propose review` | `?timeout-seconds` | workspace |
-| `mcp__overbridge__propose_status` | `overbridge propose status` | none | workspace |
-| `mcp__overbridge__propose_clear` | `overbridge propose clear` | none | workspace |
+| `mcp__overbridge__propose_add` | `overbridge propose add` | `?why`, `?diff`, `?patch`, `?applied`, `?dir` | any |
+| `mcp__overbridge__propose_add_comments` | `overbridge propose add-comments` | `file` | any |
+| `mcp__overbridge__propose_update` | `overbridge propose update` | `id`, `?diff`, `?patch`, `?why` | any |
+| `mcp__overbridge__propose_review` | `overbridge propose review` | `?timeout-seconds` | any |
+| `mcp__overbridge__propose_status` | `overbridge propose status` | none | any |
+| `mcp__overbridge__propose_clear` | `overbridge propose clear` | none | any |
 | `mcp__overbridge__comment_recommend_table` | `overbridge comment-recommend table` | `file` | workspace |
 | `mcp__overbridge__comment_recommend_apply` | `overbridge comment-recommend apply` | `file`, `?all`, `?pick` | workspace |
 | `mcp__overbridge__sync_main` | `overbridge sync-main` | `?rebase` | workspace |

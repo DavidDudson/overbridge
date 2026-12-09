@@ -3,7 +3,7 @@
  * diff column is respawned into it, and when the user is done the same process becomes the diff pane again; a tab with no diff
  * column gets a floating pane instead.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { act, type ActDeps } from "./change-proposal-act";
 import { applyDiff, openEditor } from "./change-proposal-apply";
 import type { ProposeDeps } from "./change-proposal-cmd";
@@ -15,7 +15,7 @@ import { onResize } from "./frame-budget";
 import { defaultMux, type Mux } from "./mux";
 import { createPanePainter, guardPane } from "./pane-paint";
 import { findPane, paneTitle } from "./pane-title";
-import { metaDir, selfCommand, wsDir } from "./paths";
+import { currentWorkspace, metaDir, selfCommand, wsDir } from "./paths";
 import { pidAlive } from "./proc";
 import { typeInto } from "./send";
 import { ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
@@ -47,14 +47,20 @@ export function showReview(ws: string, deps: ShowDeps = { mux: defaultMux(), sel
     anchor: deps.mux.ownPaneId() ?? findPane(panes, ws, "claude")?.id ?? "",
     direction: "right",
     title: reviewTitle(ws),
-    cwd: wsDir(ws),
+    cwd: existsSync(wsDir(ws)) ? wsDir(ws) : process.cwd(),
     command: [...deps.self, "propose-ui", "--ws", ws],
     closeOnExit: true,
     floating: true,
   });
 
-  return opened ? undefined : "could not open the review pane";
+  return opened ? undefined : `could not open the review pane: run \`overbridge propose-ui --ws ${ws}\` in a terminal`;
 }
+
+/**
+ * Whose proposals these are: the workspace, else the orchestration tab, else one shared key, so an agent anywhere (a plain session, a
+ * folder outside every workspace) can propose and the user can review it.
+ */
+export const proposeKey = (): string => currentWorkspace() ?? (process.env.OVERBRIDGE_TAB || "adhoc");
 
 const gitRoot = (cwd: string): string | undefined => {
   const r = run(["git", "-C", cwd, "rev-parse", "--show-toplevel"], { timeoutMs: 10_000 });
@@ -75,7 +81,7 @@ export const realDeps = (ws: string, cwd = process.cwd()): ProposeDeps => ({
   meta: metaDir(),
   ws,
   cwd,
-  wsDir: wsDir(ws),
+  wsDir: existsSync(wsDir(ws)) ? wsDir(ws) : undefined,
   repoRoot: gitRoot,
   apply: (dir, diff, mode) => applyDiff(dir, diff, mode),
   readFile: readText,

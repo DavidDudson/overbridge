@@ -16,7 +16,7 @@ import { inlineFlagValues } from "./proposal-cmd";
 import { OverbridgeError } from "./util";
 
 const USAGE = [
-  "usage: overbridge propose add --why <reason> (--diff <unified diff> | --patch <file>) [--applied]",
+  "usage: overbridge propose add --why <reason> (--diff <unified diff> | --patch <file>) [--applied] [--dir <folder>]",
   "       overbridge propose add-comments <proposals.json>",
   "       overbridge propose update <id> (--diff <unified diff> | --patch <file>) [--why <reason>]",
   "       overbridge propose status | review [--timeout-seconds n] | clear",
@@ -39,8 +39,8 @@ export interface ProposeDeps {
   meta: string;
   ws: string;
   cwd: string;
-  /** The workspace's folder: a proposal for a repo outside it is refused. */
-  wsDir: string;
+  /** The workspace's folder, when there is one. Inside it only rules, docs, markdown and comments are proposals; a target outside it takes any change, since the user approves each. */
+  wsDir: string | undefined;
   repoRoot: (cwd: string) => string | undefined;
   apply: (dir: string, diff: string, mode: ApplyMode) => string | undefined;
   readFile: (path: string) => string | undefined;
@@ -78,21 +78,20 @@ interface Checked {
 }
 
 /** The repo, file and kind of a diff, or why it is not a proposal. `applied` says the diff is already in the tree. */
-function check(deps: ProposeDeps, diff: string, applied: boolean): Fallible<Checked> {
+function check(deps: ProposeDeps, diff: string, applied: boolean, target?: string): Fallible<Checked> {
   const parsed = parsePatch(diff);
 
   if (!parsed.ok) return parsed;
 
   const file = parsed.value.file;
-  const dir = deps.repoRoot(deps.cwd);
+  const base = target === undefined ? deps.cwd : resolve(deps.cwd, target);
+  const dir = deps.repoRoot(base) ?? base;
+  const kinded = classify(file, diff);
+  const inWorkspace = deps.wsDir !== undefined && inside(dir, deps.wsDir);
 
-  if (!dir) return { ok: false, error: "run this inside a repo worktree of the workspace" };
+  if (kinded === Kind.Code && inWorkspace) return { ok: false, error: CODE_REFUSAL(file) };
 
-  if (!inside(dir, deps.wsDir)) return { ok: false, error: `${dir} is not inside this workspace` };
-
-  const kind = classify(file, diff);
-
-  if (kind === Kind.Code) return { ok: false, error: CODE_REFUSAL(file) };
+  const kind = kinded === Kind.Code ? Kind.Other : kinded;
 
   const problem = deps.apply(dir, diff, applied ? ApplyMode.CheckRevert : ApplyMode.CheckApply);
 
@@ -114,12 +113,12 @@ const diffOf = (deps: ProposeDeps, values: { diff?: string; patch?: string }): s
 };
 
 function addOne(deps: ProposeDeps, args: string[]): number {
-  const { values } = parse(args, { why: { type: "string" }, diff: { type: "string" }, patch: { type: "string" }, applied: { type: "boolean" } });
+  const { values } = parse(args, { why: { type: "string" }, diff: { type: "string" }, patch: { type: "string" }, applied: { type: "boolean" }, dir: { type: "string" } });
 
   if (!values.why?.trim()) throw new OverbridgeError(`--why is required: the user is shown it beside the diff\n${USAGE}`);
 
   const diff = diffOf(deps, values);
-  const checked = check(deps, diff, values.applied === true);
+  const checked = check(deps, diff, values.applied === true, values.dir);
 
   if (!checked.ok) return refuse(checked.error);
 
@@ -135,10 +134,7 @@ function addComments(deps: ProposeDeps, args: string[]): number {
 
   if (!file || more.length) throw new OverbridgeError(USAGE);
 
-  const dir = deps.repoRoot(deps.cwd);
-
-  if (!dir) return refuse("run this inside a repo worktree of the workspace");
-
+  const dir = deps.repoRoot(deps.cwd) ?? deps.cwd;
   const { rows, dropped } = rowsOf(readProposals(resolve(deps.cwd, file)));
   const problems = rows.flatMap((r) => problemWith(r) ?? []);
 
@@ -150,7 +146,7 @@ function addComments(deps: ProposeDeps, args: string[]): number {
     if (source === undefined) throw new OverbridgeError(`${r.file}: no such file`);
 
     const diff = commentPatch(source, r.file, r);
-    const checked = check(deps, diff, false);
+    const checked = check(deps, diff, false, dir);
 
     if (!checked.ok) throw new OverbridgeError(checked.error);
 
@@ -193,7 +189,7 @@ function update(deps: ProposeDeps, args: string[]): number {
 
   if (parsed.ok && parsed.value.file !== old.file) return refuse(`proposal ${id} is for ${old.file}: submit a new proposal for ${parsed.value.file}`);
 
-  const checked = check(deps, diff, old.applied);
+  const checked = check(deps, diff, old.applied, old.dir);
 
   if (!checked.ok) return refuse(checked.error);
 

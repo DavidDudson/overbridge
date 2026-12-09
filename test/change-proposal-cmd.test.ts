@@ -115,10 +115,46 @@ describe("propose add", () => {
     expect(readBatch(meta, "w").proposals).toHaveLength(0);
   });
 
-  test("refuses a diff that does not apply, a missing reason and a repo outside the workspace", async () => {
+  test("refuses a diff that does not apply and a missing reason", async () => {
     expect((await call(["add", "--why", "x", "--diff", MD.replace("# Title", "# Other")])).out.error).toContain("does not apply");
     await expect(call(["add", "--diff", MD])).rejects.toThrow("--why is required");
-    expect((await call(["add", "--why", "x", "--diff", MD], deps({ wsDir: join(tmp, "elsewhere") }))).out.error).toContain("not inside this workspace");
+  });
+
+  describe("outside a workspace", () => {
+    const CODE = "--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1,2 +1,2 @@\n-const a = 1;\n+const a = 9;\n const b = 2;\n";
+
+    test("any change to a repo outside the workspace is a proposal, since the user approves it", async () => {
+      const r = await call(["add", "--why", "x", "--diff", CODE], deps({ wsDir: join(tmp, "elsewhere") }));
+
+      expect(r).toMatchObject({ code: 0, out: { ok: true, kind: "other" } });
+      expect(read("src/a.ts")).toContain("const a = 1;");
+    });
+
+    test("with no workspace at all, a plain folder that is no repo takes a proposal", async () => {
+      const dot = join(tmp, "dots");
+
+      mkdirSync(dot);
+      writeFileSync(join(dot, ".zshrc"), "alias a=b\n");
+
+      const diff = "--- a/.zshrc\n+++ b/.zshrc\n@@ -1 +1,2 @@\n alias a=b\n+alias c=d\n";
+      const d = deps({ wsDir: undefined, cwd: dot, repoRoot: () => undefined });
+      const r = await call(["add", "--why", "x", "--diff", diff], d);
+
+      expect(r).toMatchObject({ code: 0, out: { ok: true, kind: "other" } });
+      expect(readBatch(meta, "w").proposals[0]).toMatchObject({ dir: dot, file: ".zshrc" });
+
+      const approved = act({ meta, ws: "w", apply: (x, p, m) => applyDiff(x, p, m), edit: () => undefined, alive: () => false, type: () => true }, 1, 0, { kind: "approve" });
+
+      expect(approved?.proposals[0]?.status).toBe(Status.Approved);
+      expect(readFileSync(join(dot, ".zshrc"), "utf8")).toBe("alias a=b\nalias c=d\n");
+    });
+
+    test("--dir names the folder the diff is relative to", async () => {
+      const r = await call(["add", "--why", "x", "--dir", repo, "--diff", MD], deps({ cwd: tmp, repoRoot: (c) => (c === repo ? repo : undefined) }));
+
+      expect(r).toMatchObject({ code: 0, out: { ok: true, kind: "rules" } });
+      expect(readBatch(meta, "w").proposals[0]).toMatchObject({ dir: repo });
+    });
   });
 
   test("applied=true checks the diff is already in the tree", async () => {
