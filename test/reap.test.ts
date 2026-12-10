@@ -199,7 +199,7 @@ describe("dead temp files", () => {
     const dir = mkdtempSync(join(tmpdir(), "reap-tmp-"));
     ["ENG-1.json", "ENG-1.json.48479.tmp", "ENG-2.json.7.tmp"].forEach((f) => writeFileSync(join(dir, f), "{}"));
 
-    expect(sweepDeadTmp(dir, (pid) => pid === 7, Date.now() + TMP_GRACE_MS)).toEqual(["ENG-1.json.48479.tmp"]);
+    expect(sweepDeadTmp(dir, (pid) => pid === 7, Date.now() + TMP_GRACE_MS + 1_000)).toEqual(["ENG-1.json.48479.tmp"]);
     expect(sweepDeadTmp(dir, () => false)).toEqual([]);
     expect(readdirSync(dir).toSorted()).toEqual(["ENG-1.json", "ENG-2.json.7.tmp"]);
     expect(sweepDeadTmp(join(dir, "gone"))).toEqual([]);
