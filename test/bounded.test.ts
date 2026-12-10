@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { type BoundDeps, bounded, deadline, DEFAULT_TIMEOUT_SECONDS, KILL_GRACE_MS, LATE_FIRE_SLACK_MS, TIMED_OUT_CODE, watchdog } from "../src/bounded";
+import { type BoundDeps, bounded, deadline, DEADLINE_TICK_MS, DEFAULT_TIMEOUT_SECONDS, KILL_GRACE_MS, LATE_FIRE_SLACK_MS, TIMED_OUT_CODE, watchdog } from "../src/bounded";
 import { loadRootLayers, rootConfigPath } from "../src/project-config";
 import { run } from "../src/util";
 import { resetTimeoutCache, timeoutMs } from "../src/timeouts";
@@ -60,7 +60,7 @@ describe("deadline", () => {
     f.sleep(LATE_FIRE_SLACK_MS + 60_000);
     f.advance(0);
     expect(fired).toBe(0);
-    expect(d.suspendedMs()).toBe(LATE_FIRE_SLACK_MS + 60_000 - 500);
+    expect(d.suspendedMs()).toBe(LATE_FIRE_SLACK_MS + 60_000 + 500);
     f.advance(999);
     expect(fired).toBe(0);
     f.advance(1);
@@ -75,6 +75,34 @@ describe("deadline", () => {
     f.advance(0);
     expect(fired).toBe(1);
     expect(d.suspendedMs()).toBe(0);
+  });
+
+  test("awake time before a sleep still counts, and a long limit fires after its awake total", () => {
+    const f = fake();
+    let fired = 0;
+    deadline(() => fired++, 3 * DEADLINE_TICK_MS, f.deps);
+    f.advance(DEADLINE_TICK_MS);
+    f.sleep(LATE_FIRE_SLACK_MS * 3);
+    f.advance(DEADLINE_TICK_MS);
+    expect(fired).toBe(0);
+    f.advance(DEADLINE_TICK_MS);
+    expect(fired).toBe(0);
+    f.advance(DEADLINE_TICK_MS);
+    expect(fired).toBe(1);
+  });
+
+  test("repeated sleeps pause the limit rather than restart it", () => {
+    const f = fake();
+    let fired = 0;
+    deadline(() => fired++, 2 * DEADLINE_TICK_MS, f.deps);
+    f.advance(DEADLINE_TICK_MS);
+    f.sleep(LATE_FIRE_SLACK_MS * 2);
+    f.advance(0);
+    f.sleep(LATE_FIRE_SLACK_MS * 2);
+    f.advance(DEADLINE_TICK_MS);
+    expect(fired).toBe(0);
+    f.advance(DEADLINE_TICK_MS);
+    expect(fired).toBe(1);
   });
 
   test("cancel after a sleep cancels the fresh limit", () => {

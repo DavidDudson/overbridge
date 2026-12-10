@@ -56,24 +56,32 @@ export interface Deadline {
   suspendedMs: () => number;
 }
 
+export const DEADLINE_TICK_MS = 5_000;
+
 export function deadline(fn: () => void, ms: number, deps: Pick<BoundDeps, "after" | "now"> = realBoundDeps): Deadline {
+  let awakeMs = 0;
   let suspendedMs = 0;
   let cancel = () => {};
 
-  const arm = (armedAtMs: number) => {
+  const arm = (lastMs: number) => {
+    const tickMs = Math.min(DEADLINE_TICK_MS, ms - awakeMs);
+
     cancel = deps.after(() => {
       const nowMs = deps.now();
-      const lateMs = nowMs - armedAtMs - ms;
+      const elapsedMs = nowMs - lastMs;
+      const asleep = elapsedMs > tickMs + LATE_FIRE_SLACK_MS;
 
-      if (lateMs > LATE_FIRE_SLACK_MS) {
-        suspendedMs += lateMs;
-        arm(nowMs);
+      awakeMs += asleep ? 0 : elapsedMs;
+      suspendedMs += asleep ? elapsedMs : 0;
+
+      if (awakeMs >= ms) {
+        fn();
 
         return;
       }
 
-      fn();
-    }, ms);
+      arm(nowMs);
+    }, tickMs);
   };
 
   arm(deps.now());

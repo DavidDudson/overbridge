@@ -32,7 +32,8 @@ import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
 import { adminPrompt, isAdmin } from "./admin";
 import { agentWaitSeconds, CheckExit, runCheck, timeoutRefusal } from "./check-queue";
-import { awaitHolder, detachedMessage, HOLD_ENV, joinSeconds, liveHolder, parseHold, spawnHolder } from "./check-hold";
+import { AGENT_JOIN_SECONDS, awaitHolder, detachedMessage, HOLD_ENV, parseHold } from "./check-hold";
+import { liveHolder, spawnHolder } from "./check-hold-run";
 import { estimateFor, readEstimates } from "./check-estimate";
 import { timeoutFor, TimeoutSource } from "./check-timeout";
 import { graphBuild, readGraphFile, removeGraphFile } from "./graph-build";
@@ -1081,7 +1082,7 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   // the same command in another directory of the repo is another check
   const passDir = relative(worktree, inv.cwd);
 
-  const replay = (freshRun: boolean): number | undefined => {
+  const replay = (failuresSinceMs: number): number | undefined => {
     if (stamp !== undefined && passedOn(readPasses(meta), repo, command, stamp, passDir)) {
       log(`overbridge check: already passed on ${inputs ? "these exact inputs" : "this exact tree"}, not running it again (--force runs it anyway): ${command}`);
       recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Passed);
@@ -1090,9 +1091,9 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     }
 
     // a check that failed on exactly this content fails again: replay it, unless --fresh or --force
-    const cached = stamp !== undefined && !freshRun ? failedOn(readFailures(meta), repo, command, stamp, passDir) : undefined;
+    const cached = stamp !== undefined ? failedOn(readFailures(meta), repo, command, stamp, passDir) : undefined;
 
-    if (!cached) {
+    if (!cached || cached.atMs < failuresSinceMs) {
       return undefined;
     }
 
@@ -1107,19 +1108,21 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     return cached.exit;
   };
 
-  const before = replay(fresh);
+  const before = replay(fresh ? Number.POSITIVE_INFINITY : 0);
 
   if (before !== undefined) {
     return before;
   }
 
   const agent = !!process.env.CLAUDECODE;
-  const holder = stamp === undefined || hold ? undefined : liveHolder(who, stamp, passDir);
+  const holder = stamp === undefined || hold ? undefined : liveHolder(who, { stamp, passDir });
 
-  if (holder && stamp !== undefined) {
-    const mins = Math.max(0, Math.round((Date.now() - holder.queuedAtMs) / 60_000));
+  if (holder) {
+    const joinedAtMs = Date.now();
+    const mins = Math.max(0, Math.round((joinedAtMs - holder.queuedAtMs) / 60_000));
     log(`overbridge check: joining the detached run of this check queued ${mins} min ago on this exact tree, rather than queueing it twice: ${command}`);
-    const ended = await awaitHolder(holder, Date.now() + joinSeconds(agent, settings.waitSeconds, settings.timeoutSeconds) * 1_000, pidAlive);
+    const joinSeconds = agent ? AGENT_JOIN_SECONDS : settings.waitSeconds + settings.timeoutSeconds;
+    const ended = await awaitHolder(holder, joinedAtMs + joinSeconds * 1_000, pidAlive);
 
     if (!ended) {
       log(detachedMessage(command));
@@ -1127,10 +1130,16 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
       return CheckExit.GaveUp;
     }
 
-    const after = replay(false);
+    const joined = replay(joinedAtMs);
 
-    if (after !== undefined) {
-      return after;
+    if (joined !== undefined) {
+      return joined;
+    }
+
+    if (agent) {
+      log(`overbridge check: the detached run ended with no result (it timed out, was stopped, or files changed before its turn); run the command again to queue it anew: ${command}`);
+
+      return CheckExit.GaveUp;
     }
   }
 
@@ -1145,7 +1154,10 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   const code = await runCheck(inv, who, agent && !hold ? { ...settings, waitSeconds: agentWaitSeconds(settings) } : settings, tail, runOptions);
 
   if (code === CheckExit.GaveUp && agent && !hold && stamp !== undefined && !inv.stdout) {
-    spawnHolder({ repo, ws, cmd, cwd: process.cwd(), timeoutSeconds: settings.timeoutSeconds, fresh, hold: { queuedAtMs: startedMs, stamp, passDir } });
+    if (!liveHolder(who, { stamp, passDir })) {
+      spawnHolder({ repo, ws, cmd, cwd: process.cwd(), timeoutSeconds, fresh, hold: { queuedAtMs: startedMs, stamp, passDir } });
+    }
+
     log(detachedMessage(command));
 
     return code;

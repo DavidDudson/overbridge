@@ -64,10 +64,15 @@ describe("a check an agent gives up on keeps its place", () => {
     const ran = join(tmp, "ran-once");
     rmSync(ran, { force: true });
     const blocker = await busy("busy1");
+    const queuedFrom = Date.now();
     const first = await agentCheck(script("mark1", `echo x >> ${ran}; exit 3`));
+    const gaveUpAt = Date.now();
     expect(first.code).toBe(75);
     expect(first.err).toContain("runs detached once its turn comes");
     await waitFor(() => held().length === 1);
+    const holder = JSON.parse(readFileSync(join(queue(), held()[0]!), "utf8"));
+    expect(holder.queuedAtMs).toBeGreaterThanOrEqual(queuedFrom);
+    expect(holder.queuedAtMs).toBeLessThan(gaveUpAt - 900);
     expect(existsSync(ran)).toBe(false);
 
     blocker.release();

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { awaitHolder, HOLD_ENV, holderArgv, holderEnv, holderFor, JOIN_MARGIN_SECONDS, joinSeconds, parseHold } from "../src/check-hold";
-import { BASH_TOOL_TIMEOUT_SECONDS, type Clock, type Ticket } from "../src/check-queue";
+import { awaitHolder, HOLD_ENV, holderArgv, holderEnv, holderFor, parseHold } from "../src/check-hold";
+import { type Clock, type Ticket } from "../src/check-queue";
 
 const who = { ws: "ENG-1", repo: "app", command: "vue-tsc --noEmit" };
 
@@ -49,26 +49,19 @@ describe("holderFor", () => {
   });
 });
 
-describe("joinSeconds", () => {
-  test("an agent waits for the holder until just before its Bash call ends", () => {
-    expect(joinSeconds(true, 900, 360)).toBe(BASH_TOOL_TIMEOUT_SECONDS - JOIN_MARGIN_SECONDS);
-  });
-
-  test("anyone else waits as long as a wait and a run may take", () => {
-    expect(joinSeconds(false, 900, 360)).toBe(1260);
-  });
-});
-
 describe("holder launch", () => {
   const hold = { queuedAtMs: 7, stamp: "tree-a", passDir: "" };
 
-  test("runs the same check in the same repo and workspace, under the same limit", () => {
-    const argv = holderArgv({ repo: "app", ws: "ENG-1", cmd: ["vue-tsc", "--noEmit"], cwd: "/w", timeoutSeconds: 360, fresh: false, hold });
-    expect(argv.slice(-9)).toEqual(["check", "app", "--ws", "ENG-1", "--timeout-seconds", "360", "--", "vue-tsc", "--noEmit"]);
+  test("runs the same check in the same repo and workspace, working its limit out again", () => {
+    expect(holderArgv(["ob"], { repo: "app", ws: "ENG-1", cmd: ["vue-tsc", "--noEmit"], cwd: "/w", fresh: false, hold })).toEqual(["ob", "check", "app", "--ws", "ENG-1", "--", "vue-tsc", "--noEmit"]);
+  });
+
+  test("passes on a lower limit the caller asked for", () => {
+    expect(holderArgv(["ob"], { repo: "app", ws: "ENG-1", cmd: ["true"], cwd: "/w", timeoutSeconds: 60, fresh: false, hold })).toEqual(["ob", "check", "app", "--ws", "ENG-1", "--timeout-seconds", "60", "--", "true"]);
   });
 
   test("passes --fresh on, so the holder does not replay the failure the agent asked to rerun", () => {
-    expect(holderArgv({ repo: "app", ws: "ENG-1", cmd: ["true"], cwd: "/w", timeoutSeconds: 60, fresh: true, hold })).toContain("--fresh");
+    expect(holderArgv(["ob"], { repo: "app", ws: "ENG-1", cmd: ["true"], cwd: "/w", fresh: true, hold })).toContain("--fresh");
   });
 
   test("drops CLAUDECODE, so the holder waits its full wait-seconds, and carries the hold", () => {

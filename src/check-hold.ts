@@ -1,5 +1,4 @@
-import { BASH_TOOL_TIMEOUT_SECONDS, type Clock, readTickets, realClock, splitLive, type Ticket, type TicketHold } from "./check-queue";
-import { selfCommand } from "./paths";
+import { BASH_TOOL_TIMEOUT_SECONDS, type Clock, realClock, type Ticket, type TicketHold } from "./check-queue";
 import { isNumber, isRecord, isString } from "./util";
 
 export const HOLD_ENV = "OVERBRIDGE_CHECK_HOLD";
@@ -30,11 +29,7 @@ export const holdsFor = (t: Ticket, who: Pick<Ticket, "ws" | "repo" | "command">
 export const holderFor = (live: readonly Ticket[], who: Pick<Ticket, "ws" | "repo" | "command">, stamp: string, passDir: string): Ticket | undefined =>
   live.find((t) => holdsFor(t, who, stamp, passDir));
 
-export const liveHolder = (who: Pick<Ticket, "ws" | "repo" | "command">, stamp: string, passDir: string, dir?: string): Ticket | undefined =>
-  holderFor(splitLive(readTickets(dir)).live, who, stamp, passDir);
-
-export const joinSeconds = (agent: boolean, waitSeconds: number, timeoutSeconds: number): number =>
-  agent ? BASH_TOOL_TIMEOUT_SECONDS - JOIN_MARGIN_SECONDS : waitSeconds + timeoutSeconds;
+export const AGENT_JOIN_SECONDS = BASH_TOOL_TIMEOUT_SECONDS - JOIN_MARGIN_SECONDS;
 
 export async function awaitHolder(holder: Pick<Ticket, "pid">, untilMs: number, alive: (pid: number) => boolean, clock: Clock = realClock): Promise<boolean> {
   while (alive(holder.pid)) {
@@ -53,23 +48,18 @@ export interface HolderLaunch {
   ws: string;
   cmd: readonly string[];
   cwd: string;
-  timeoutSeconds: number;
+  timeoutSeconds?: number;
   fresh: boolean;
   hold: CheckHold;
 }
 
-export function spawnHolder(l: HolderLaunch): void {
-  Bun.spawn({ cmd: holderArgv(l), cwd: l.cwd, env: holderEnv(process.env, l.hold), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
-}
-
-export const holderArgv = (l: HolderLaunch): string[] => [
-  ...selfCommand(),
+export const holderArgv = (self: readonly string[], l: HolderLaunch): string[] => [
+  ...self,
   "check",
   l.repo,
   "--ws",
   l.ws,
-  "--timeout-seconds",
-  String(l.timeoutSeconds),
+  ...(l.timeoutSeconds === undefined ? [] : ["--timeout-seconds", String(l.timeoutSeconds)]),
   ...(l.fresh ? ["--fresh"] : []),
   "--",
   ...l.cmd,
