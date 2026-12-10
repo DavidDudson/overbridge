@@ -55,6 +55,18 @@ export interface Ticket {
   /** Group leader of the running command, once it has the turn. */
   runPid?: number;
   runningSinceMs?: number;
+  hold?: TicketHold;
+}
+
+export interface TicketHold {
+  stamp: string;
+  passDir: string;
+}
+
+export interface RunOptions {
+  queuedAtMs?: number;
+  hold?: TicketHold;
+  stillCurrent?: () => boolean;
 }
 
 /** What the watchdog of a running command has seen: why it stopped it, and the last CPU sample. */
@@ -803,14 +815,19 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
  * Run `inv` when the queue and the load allow, and return its exit code: the command's own, or
  * `CheckExit.GaveUp`, `TimedOut` or `Stalled`. Inside a held run (`HELD_ENV` set) it runs at once.
  */
-export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "repo" | "command" | "priority" | "rank" | "icon" | "heavy">, settings: CheckQueue, tail?: TailBuffer): Promise<number> {
+export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "repo" | "command" | "priority" | "rank" | "icon" | "heavy">, settings: CheckQueue, tail?: TailBuffer, o: RunOptions = {}): Promise<number> {
   if (process.env[HELD_ENV]) {
     return exec(inv.cmd, { cwd: inv.cwd, env: inv.env });
   }
 
   const dir = queueDir();
   mkdirSync(dir, { recursive: true });
-  const me: Ticket = { pid: process.pid, ...who, queuedAtMs: Date.now() };
+  const me: Ticket = { pid: process.pid, ...who, queuedAtMs: o.queuedAtMs ?? Date.now() };
+
+  if (o.hold) {
+    me.hold = o.hold;
+  }
+
   const file = join(dir, ticketName(me));
   writeTicket(file, me);
 
@@ -858,6 +875,12 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
 
         return CheckExit.GaveUp;
       }
+    }
+
+    if (o.stillCurrent && !o.stillCurrent()) {
+      log(`overbridge check: files changed since this check was queued, so it is dropped without running: ${me.command}`);
+
+      return CheckExit.GaveUp;
     }
 
     const startedMs = Date.now();

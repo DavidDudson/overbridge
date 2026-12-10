@@ -8,7 +8,7 @@ check: lint lint-skills typecheck build test
 config_tests := "test/config-errors.test.ts test/root-config.test.ts test/project-config.test.ts"
 
 # Files that exercise platform-specific code (ps/taskpolicy/nice, process groups, paths).
-macos_tests := "test/proc.test.ts test/proc-tree.test.ts test/proc-usage.test.ts test/cpu-priority.test.ts test/check-priority.test.ts test/pressure.test.ts test/bounded.test.ts test/paths.test.ts test/util.test.ts test/usage-series.test.ts test/apps.test.ts test/isolation.test.ts test/repo-unlock.test.ts test/e2e-check-queue.test.ts"
+macos_tests := "test/proc.test.ts test/proc-tree.test.ts test/proc-usage.test.ts test/cpu-priority.test.ts test/check-priority.test.ts test/pressure.test.ts test/bounded.test.ts test/paths.test.ts test/util.test.ts test/usage-series.test.ts test/apps.test.ts test/isolation.test.ts test/repo-unlock.test.ts test/e2e-check-queue.test.ts test/e2e-check-hold.test.ts"
 
 # No args: the whole suite (every CI test job). With args: those files only.
 [positional-arguments]
@@ -47,7 +47,7 @@ test-unit n:
 test-unit-all: (test-unit "1") (test-unit "2")
 
 test-e2e-check:
-    bun test/run.ts test/e2e-check-queue.test.ts test/e2e-check-failures.test.ts test/e2e-check-pre-commit.test.ts
+    bun test/run.ts test/e2e-check-queue.test.ts test/e2e-check-hold.test.ts test/e2e-check-failures.test.ts test/e2e-check-pre-commit.test.ts
 
 test-e2e-workspace:
     bun test/run.ts test/e2e-workspace.test.ts test/e2e-relaunch.test.ts

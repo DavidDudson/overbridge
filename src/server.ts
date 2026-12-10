@@ -41,6 +41,7 @@ import { fetchLogs, type LogsReply, type LogsRequest, parseLogsRequest } from ".
 import { serverLogsDeps } from "./ci-logs-run";
 import { type ContextReply, PrContextStore } from "./pr-context-store";
 import { contextDeps } from "./pr-context-run";
+import { deadline } from "./bounded";
 import { reportError } from "./engine-error";
 import type { Thrown } from "./log";
 import { startLogging } from "./log-run";
@@ -551,17 +552,17 @@ function workerJob<T, Message extends object>(file: string, message: Message, o:
     const startedAt = Date.now();
 
     const fail = (error: Error, timeout = false) => {
-      reportError("server.worker", error, { what: o.label, op: { cmd: o.label, ms: Date.now() - startedAt, timeout } });
+      reportError("server.worker", error, { what: o.label, op: { cmd: o.label, ms: Date.now() - startedAt - limit.suspendedMs(), timeout } });
       reject(error);
     };
 
-    const timer = setTimeout(() => {
+    const limit = deadline(() => {
       worker.terminate();
       fail(new Error(`${o.label} timed out`), true);
     }, o.timeoutMs);
 
     const finish = () => {
-      clearTimeout(timer);
+      limit.cancel();
       worker.terminate();
     };
 
