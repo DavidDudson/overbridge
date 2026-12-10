@@ -31,7 +31,8 @@ import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaf
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
 import { adminPrompt, isAdmin } from "./admin";
-import { agentWaitSeconds, runCheck, timeoutRefusal } from "./check-queue";
+import { agentWaitSeconds, CheckExit, runCheck, timeoutRefusal } from "./check-queue";
+import { awaitHolder, detachedMessage, HOLD_ENV, joinSeconds, liveHolder, parseHold, spawnHolder } from "./check-hold";
 import { estimateFor, readEstimates } from "./check-estimate";
 import { timeoutFor, TimeoutSource } from "./check-timeout";
 import { graphBuild, readGraphFile, removeGraphFile } from "./graph-build";
@@ -1070,6 +1071,7 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     return refReuse && tree !== undefined ? refStamp(tree, command, (ref) => resolveRef(inv.cwd, ref)) : tree;
   };
 
+  const hold = parseHold(process.env[HOLD_ENV]);
   const stamp = force || (readsRef && !refReuse) ? undefined : currentStamp();
 
   if (inputs && !force && stamp === undefined && !readsRef) {
@@ -1079,17 +1081,21 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   // the same command in another directory of the repo is another check
   const passDir = relative(worktree, inv.cwd);
 
-  if (stamp !== undefined && passedOn(readPasses(meta), repo, command, stamp, passDir)) {
-    log(`overbridge check: already passed on ${inputs ? "these exact inputs" : "this exact tree"}, not running it again (--force runs it anyway): ${command}`);
-    recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Passed);
+  const replay = (freshRun: boolean): number | undefined => {
+    if (stamp !== undefined && passedOn(readPasses(meta), repo, command, stamp, passDir)) {
+      log(`overbridge check: already passed on ${inputs ? "these exact inputs" : "this exact tree"}, not running it again (--force runs it anyway): ${command}`);
+      recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Passed);
 
-    return 0;
-  }
+      return 0;
+    }
 
-  // a check that failed on exactly this content fails again: replay it, unless --fresh or --force
-  const cached = stamp !== undefined && !fresh ? failedOn(readFailures(meta), repo, command, stamp, passDir) : undefined;
+    // a check that failed on exactly this content fails again: replay it, unless --fresh or --force
+    const cached = stamp !== undefined && !freshRun ? failedOn(readFailures(meta), repo, command, stamp, passDir) : undefined;
 
-  if (cached) {
+    if (!cached) {
+      return undefined;
+    }
+
     const mins = Math.max(0, Math.round((Date.now() - cached.atMs) / 60_000));
     log(`overbridge check: unchanged since last run: it failed (exit ${cached.exit}) ${mins} min ago on ${inputs ? "these exact inputs" : "this exact tree"}, so it is not run again; ignored files and the environment are not compared (--fresh runs it anyway): ${command}`);
 
@@ -1099,6 +1105,33 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     recordCheckOutcome(ws, checkKey(repo, redactCommand(command)), CheckResult.Failed);
 
     return cached.exit;
+  };
+
+  const before = replay(fresh);
+
+  if (before !== undefined) {
+    return before;
+  }
+
+  const agent = !!process.env.CLAUDECODE;
+  const holder = stamp === undefined || hold ? undefined : liveHolder(who, stamp, passDir);
+
+  if (holder && stamp !== undefined) {
+    const mins = Math.max(0, Math.round((Date.now() - holder.queuedAtMs) / 60_000));
+    log(`overbridge check: joining the detached run of this check queued ${mins} min ago on this exact tree, rather than queueing it twice: ${command}`);
+    const ended = await awaitHolder(holder, Date.now() + joinSeconds(agent, settings.waitSeconds, settings.timeoutSeconds) * 1_000, pidAlive);
+
+    if (!ended) {
+      log(detachedMessage(command));
+
+      return CheckExit.GaveUp;
+    }
+
+    const after = replay(false);
+
+    if (after !== undefined) {
+      return after;
+    }
   }
 
   // the output is read for the tail a failure replays, but only when neither stream is a terminal (a tee would take its colours) and stdout is not a file
@@ -1108,7 +1141,15 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   const startedMs = Date.now();
 
   // an agent's Bash call ends at a fixed limit: give up in time to say why, rather than die mid-wait
-  const code = await runCheck(inv, who, process.env.CLAUDECODE ? { ...settings, waitSeconds: agentWaitSeconds(settings) } : settings, tail);
+  const runOptions = hold ? { queuedAtMs: hold.queuedAtMs, hold: { stamp: hold.stamp, passDir: hold.passDir }, stillCurrent: () => currentStamp() === hold.stamp } : {};
+  const code = await runCheck(inv, who, agent && !hold ? { ...settings, waitSeconds: agentWaitSeconds(settings) } : settings, tail, runOptions);
+
+  if (code === CheckExit.GaveUp && agent && !hold && stamp !== undefined && !inv.stdout) {
+    spawnHolder({ repo, ws, cmd, cwd: process.cwd(), timeoutSeconds: settings.timeoutSeconds, fresh, hold: { queuedAtMs: startedMs, stamp, passDir } });
+    log(detachedMessage(command));
+
+    return code;
+  }
 
   // the stamp is read again after the run: a check that edits files (a formatter), or an edit made while it queued or ran, records nothing (no pass, no failure)
   const after = stamp === undefined ? undefined : currentStamp();

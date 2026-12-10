@@ -18,10 +18,13 @@ export const TIMED_OUT_CODE = 124;
 /** Time between the TERM and the KILL sent to a child that outlived its limit. */
 export const KILL_GRACE_MS = 5_000;
 
+export const LATE_FIRE_SLACK_MS = 30_000;
+
 /** The clock and the signal, injectable. */
 export interface BoundDeps {
   /** Run `fn` after `ms`; the returned function cancels it. */
   after: (fn: () => void, ms: number) => () => void;
+  now: () => number;
   /** Signal a child's whole process group (it leads one when spawned `detached`), else the child alone. */
   signal: (pid: number, signal: "SIGTERM" | "SIGKILL") => void;
 }
@@ -34,6 +37,7 @@ export const realBoundDeps: BoundDeps = {
 
     return () => clearTimeout(t);
   },
+  now: () => Date.now(),
   signal(pid, signal) {
     for (const target of [-pid, pid]) {
       try {
@@ -47,6 +51,36 @@ export const realBoundDeps: BoundDeps = {
   },
 };
 
+export interface Deadline {
+  cancel: () => void;
+  suspendedMs: () => number;
+}
+
+export function deadline(fn: () => void, ms: number, deps: Pick<BoundDeps, "after" | "now"> = realBoundDeps): Deadline {
+  let suspendedMs = 0;
+  let cancel = () => {};
+
+  const arm = (armedAtMs: number) => {
+    cancel = deps.after(() => {
+      const nowMs = deps.now();
+      const lateMs = nowMs - armedAtMs - ms;
+
+      if (lateMs > LATE_FIRE_SLACK_MS) {
+        suspendedMs += lateMs;
+        arm(nowMs);
+
+        return;
+      }
+
+      fn();
+    }, ms);
+  };
+
+  arm(deps.now());
+
+  return { cancel: () => cancel(), suspendedMs: () => suspendedMs };
+}
+
 /** A running limit: `fired()` says whether the child was killed on it; `cancel()` ends it when the child exits first. */
 export interface Watchdog {
   fired: () => boolean;
@@ -58,16 +92,20 @@ export function watchdog(child: { pid: number }, ms: number, deps: BoundDeps = r
   let fired = false;
   let cancelKill: (() => void) | undefined;
 
-  const cancelTerm = deps.after(() => {
-    fired = true;
-    deps.signal(child.pid, "SIGTERM");
-    cancelKill = deps.after(() => deps.signal(child.pid, "SIGKILL"), KILL_GRACE_MS);
-  }, ms);
+  const term = deadline(
+    () => {
+      fired = true;
+      deps.signal(child.pid, "SIGTERM");
+      cancelKill = deps.after(() => deps.signal(child.pid, "SIGKILL"), KILL_GRACE_MS);
+    },
+    ms,
+    deps,
+  );
 
   return {
     fired: () => fired,
     cancel() {
-      cancelTerm();
+      term.cancel();
       cancelKill?.();
     },
   };
