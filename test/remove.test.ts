@@ -413,7 +413,8 @@ describe("the background worker", () => {
     writeFileSync(join(wt, "dirty.txt"), "x");
     expect(beginRemoval("k1", { deps: noTmux() })).toContain("uncommitted changes or unpushed commits");
     expect(beginRemoval("k1", { deps: noTmux(), cause: CleanupCause.Kill })).toBeUndefined();
-    expect(await until(() => !readState().workspaces.k1)).toBe(true);
+    expect(await until(() => readState().cleanups?.some((c) => c.ws === "k1") === true)).toBe(true);
+    expect(readState().workspaces.k1).toBeUndefined();
     expect(existsSync(join(root, "k1"))).toBe(false);
     expect(readState().cleanups?.filter((c) => c.ws === "k1").map((c) => [c.outcome, c.cause])).toEqual([[CleanupOutcome.Removed, CleanupCause.Kill]]);
   });
