@@ -107,8 +107,13 @@ export interface CategoryRow {
   output: number;
 }
 
+export interface CategoryTotals {
+  rows: CategoryRow[];
+  total: CategoryRow;
+}
+
 /** The rows per category, longest time first (ties by tokens, then name), with a total. Categories with no turn are left out. */
-export function categoryTotals(turns: readonly { category: Category; durationMs: number; tokens?: number; output?: number }[]): { rows: CategoryRow[]; total: CategoryRow } {
+export function categoryTotals(turns: readonly { category: Category; durationMs: number; tokens?: number; output?: number }[]): CategoryTotals {
   const by = new Map<Category, CategoryRow>();
   const total: CategoryRow = { category: Category.Other, turns: 0, ms: 0, tokens: 0, output: 0 };
 

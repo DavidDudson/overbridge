@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { promptTitle } from "../src/turn-snapshot";
-import { categoryOf, categoryTotals, type CategoryFacts } from "../src/turn-category";
+import { categoryOf, categoryTotals, type Category, type CategoryFacts } from "../src/turn-category";
 import { entriesOf, renderCategories } from "../src/turns";
 import type { UsageRecord } from "../src/history";
 import type { RingTurn } from "../src/turn-snapshot";
@@ -23,7 +23,7 @@ describe("promptTitle", () => {
 });
 
 describe("categoryOf", () => {
-  test.each<[string, Partial<CategoryFacts>, string]>([
+  test.each<[string, Partial<CategoryFacts>, Category]>([
     ["slash command goal", { prompt: "/resolve-feedback 12" }, "feedback"],
     ["merge-main goal", { prompt: "/merge-main" }, "syncing main"],
     ["watch ci task", { prompt: "overbridge watch: CI failed on x" }, "fixing CI"],
@@ -39,7 +39,7 @@ describe("categoryOf", () => {
     ["no calls", {}, "other"],
     ["odd tools", { tools: [["Bash", 2]] }, "other"],
   ])("%s", (_name, over, want) => {
-    expect(categoryOf(facts(over))).toBe(want as never);
+    expect(categoryOf(facts(over))).toBe(want);
   });
 });
 
@@ -63,6 +63,7 @@ describe("categories panel", () => {
       { at: 1_000, start: { a: "x" }, end: { a: "y" }, endedAt: 10_000, prompt: "/mob-review" },
       { at: 13_000, start: { a: "y" }, prompt: "plan it" },
     ];
+
     const entries = entriesOf(tight, [usage(15_000, 10, 5)], 20_000);
 
     expect(entries.map((e) => [e.prompt, e.tokens])).toEqual([["plan it", undefined], ["/mob-review", 115]]);

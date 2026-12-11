@@ -282,8 +282,10 @@ const percent = (part: number, whole: number) => (whole > 0 ? `${Math.round((par
 export function renderCategories(entries: readonly TurnEntry[], width: number, height: number): string[] {
   const { rows, total } = categoryTotals(entries);
   const col = (s: string, w: number) => s.padStart(w);
+
   const line = (name: string, r: { turns: number; ms: number; tokens: number; output: number }) =>
     `  ${cell(name, 14)}${col(String(r.turns), 6)}${col(duration(r.ms), 9)}${col(percent(r.ms, total.ms), 6)}${col(compact(r.tokens), 9)}${col(percent(r.tokens, total.tokens), 6)}${col(compact(r.output), 9)}`;
+
   const out = [bold(fit(`Turn categories · last ${entries.length} turn${entries.length === 1 ? "" : "s"}`, width)), bold(fit(`  ${cell("category", 14)}${col("turns", 6)}${col("time", 9)}${col("%", 6)}${col("tokens", 9)}${col("%", 6)}${col("output", 9)}`, width))];
 
   for (const r of rows) out.push(fit(line(r.category, r), width));
