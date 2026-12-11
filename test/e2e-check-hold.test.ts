@@ -79,6 +79,8 @@ describe("a check an agent gives up on keeps its place", () => {
     expect(await blocker.exited).toBe(0);
     await waitFor(() => tickets().length === 0);
     expect(readFileSync(ran, "utf8")).toBe("x\n");
+    // the holder drops its ticket just before it records the failure, and a rerun in that gap would run the check again
+    await waitFor(() => existsSync(join(root, ".overbridge", "check-failures.json")));
 
     const again = await agentCheck(script("mark1", `echo x >> ${ran}; exit 1`));
     expect(again.code).toBe(1);
