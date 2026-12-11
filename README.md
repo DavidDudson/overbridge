@@ -846,6 +846,12 @@ defaults:
    gives up with exit 75. Otherwise it exits with the command's own code. The history record of each run keeps its
    wait split by what held it back (`waitsMs`: `heavy` slot, `headOfLine` behind a waiting heavy check, `parallel`,
    `queue` order, `load`, `cpu`), which `overbridge history --by queue` and the Stats tab sum by hour.
+5. **Wake.** An agent never waits on a busy queue. Its check waits at most `check-wake.agent-wait-seconds` (30), then
+   keeps its place as a detached run and exits 75, and the agent ends its turn. `check --changed` queues its remaining
+   steps the same way and lists them as `queued`. When every check of the call has ended, the watch tick types the
+   results into the agent, with a file under the workspace's scratch folder holding each output. An agent that rests
+   `check-wake.icebox-after-minutes` (10) with only queued checks is iceboxed, keeping its unsaved work and its checks,
+   and is thawed with the results. `check-wake: false` turns this off.
 5. **Quick checks.** A check whose own passing runs took under `skip-queue-seconds` (the median of its last runs,
    default 10) starts at once, past the queue and the CPU and load gates. It needs at least 3 passing runs of the exact
    command: a failed run is not timed, and a command never borrows the time of others in its group.
