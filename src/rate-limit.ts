@@ -1,4 +1,5 @@
 import { watchdog } from "./bounded";
+import { countGh } from "./job-meter";
 import { timeoutMs } from "./timeouts";
 import { errorText } from "./server-cache";
 
@@ -159,6 +160,7 @@ export class RateGate {
 export type GhOutput = (args: string[]) => Promise<string>;
 
 const ghOutput: GhOutput = async (args) => {
+  countGh();
   const p = Bun.spawn(["gh", ...args], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
   const limitMs = timeoutMs("gh");
   const dog = watchdog(p, limitMs);

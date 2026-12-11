@@ -1,4 +1,5 @@
 import { reportError } from "./engine-error";
+import { type JobUse, startMeter } from "./job-meter";
 import type { Verdict } from "./merge-sweep";
 
 /** What the server's sweep timer does, apart from the server, so tests fake every read. */
@@ -16,6 +17,8 @@ export interface SweeperDeps {
   sweep: (failed: ReadonlyMap<string, Error>) => Record<string, Verdict>;
   now: () => number;
   log: (msg: string) => void;
+  /** Record one sweep that took the claim (`history --by jobs`). Optional: a test that does not count them passes none. */
+  job?: (ms: number, ok: boolean, use: JobUse) => void;
 }
 
 export interface SweepStats {
@@ -54,6 +57,8 @@ export function createSweeper(deps: SweeperDeps) {
 
     running = true;
     stats.running = true;
+    const stop = startMeter();
+    let ok = true;
 
     try {
       const failed = new Map<string, Error>();
@@ -73,12 +78,14 @@ export function createSweeper(deps: SweeperDeps) {
       delete stats.lastError;
     } catch (e) {
       stats.lastError = e instanceof Error ? e.message : String(e);
+      ok = false;
       deps.log(`sweep failed: ${stats.lastError}`);
       reportError("sweep", e, { what: "sweep" });
     } finally {
       stats.runs += 1;
       stats.lastAt = started;
       stats.lastMs = deps.now() - started;
+      deps.job?.(stats.lastMs, ok, stop());
       stats.running = false;
       running = false;
     }

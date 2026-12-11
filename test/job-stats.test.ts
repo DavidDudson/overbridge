@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { JobRecord } from "../src/history";
 import { bounded, TIMED_OUT_CODE } from "../src/bounded";
-import { timeoutMs } from "../src/timeouts";
 import { historyReport } from "../src/history-cli";
 import { type JobDeps, JOB_WS, jobHistoryStore, outcomeOf, recordRun, skippedPass, timedPass } from "../src/job-record";
-import { countChild, countGh, jobOfCommand, startMeter } from "../src/job-meter";
+import { countChild, countGh, countGhCmd, jobOfCommand, startMeter } from "../src/job-meter";
 import { jobLines, jobRecords, jobRows } from "../src/job-stats";
 
 const rec = (job: string, ms: number, outcome: JobRecord["outcome"] = "ok"): JobRecord => ({ kind: "job", at: 1, job, ms, outcome });
@@ -54,6 +53,10 @@ describe("job cost", () => {
     expect(jobOfCommand("watch", ["tick"])).toBe("watch-tick");
     expect(jobOfCommand("top", ["sweep"])).toBe("sweep");
     expect(jobOfCommand("top", ["refresh", "--ws", "a"])).toBe("top-refresh");
+    expect(jobOfCommand("top", ["--ws", "demo", "refresh"])).toBe("top-refresh");
+    expect(jobOfCommand("top", ["--force", "sweep"])).toBe("sweep");
+    expect(jobOfCommand("top", ["--ws", "refresh"])).toBeUndefined();
+    expect(jobOfCommand("top", ["press", "refresh"])).toBeUndefined();
     expect(jobOfCommand("silence", ["refresh"])).toBe("mention-scan");
 
     for (const [sub, job] of [["prs", "prs-refresh"], ["reviews", "reviews-refresh"], ["worklist", "worklist-refresh"]] as const) expect(jobOfCommand(sub, ["refresh"])).toBe(job);
@@ -74,13 +77,13 @@ describe("job cost", () => {
     expect(stop().cpuMs).toBeGreaterThanOrEqual(0);
   });
 
-  test("bounded counts a child and timeoutMs counts only gh limits", async () => {
+  test("bounded counts a child and a spawn counts only gh commands", async () => {
     const stop = startMeter();
 
     await bounded({ pid: 1, exited: Promise.resolve(0) }, 1000, { after: () => () => {}, now: Date.now, signal: () => {} });
-    timeoutMs("gh");
-    timeoutMs("git");
-    timeoutMs("query");
+    countGhCmd(["gh", "pr", "list"]);
+    countGhCmd(["git", "status"]);
+    countGhCmd([]);
 
     expect(stop()).toMatchObject({ children: 1, gh: 1 });
   });

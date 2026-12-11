@@ -25,13 +25,15 @@ export interface TickDeps {
 /** Run `names` in pass order in one process: one process list serves usage, reap and reclaim (with its machine loop). Resolves to the failure count. */
 export async function runPasses(names: readonly PassName[], deps: TickDeps): Promise<number> {
   const wanted = PASS_ORDER.filter((p) => names.includes(p));
+  // the shared process scan is measured with the first pass, once, so its cpu is not lost or counted twice
+  let first: { started: number; stop: () => JobUse } | undefined = { started: Date.now(), stop: startMeter() };
   const procs = wanted.some((p) => p !== "priority") ? deps.listProcs() : undefined;
   let usage: UsageSample | undefined;
   let failed = 0;
 
   for (const name of wanted) {
-    const started = Date.now();
-    const stop = startMeter();
+    const { started, stop } = first ?? { started: Date.now(), stop: startMeter() };
+    first = undefined;
     let ok = true;
 
     try {

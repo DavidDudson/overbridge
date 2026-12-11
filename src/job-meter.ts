@@ -1,6 +1,6 @@
 /**
  * What a periodic job costs besides wall time: cpu, child processes spawned and `gh` calls, counted per process. Imports nothing, so
- * `bounded.ts` and `timeouts.ts` can count without a cycle.
+ * `bounded.ts` and `util.ts` can count without a cycle.
  */
 
 /** What one job used between `startMeter` and the function it returned. */
@@ -9,7 +9,7 @@ export interface JobUse {
   cpuMs: number;
   /** Children started through `bounded()`. */
   children: number;
-  /** `gh` calls started, counted where their time limit is read. */
+  /** `gh` calls started through `run`, `runAsync` and the rate-limit probe. */
   gh: number;
 }
 
@@ -20,9 +20,14 @@ export const countChild = (): void => {
   counts.children += 1;
 };
 
-/** Count one `gh` call (`timeoutMs("gh")`, read once per call). */
+/** Count one `gh` call, where it is spawned (`run`, `runAsync`, the rate-limit probe). */
 export const countGh = (): void => {
   counts.gh += 1;
+};
+
+/** Count one spawn of `cmd` when it is `gh`. */
+export const countGhCmd = (cmd: readonly string[]): void => {
+  if (cmd[0] === "gh") countGh();
 };
 
 const cpuNowMs = (): number => {
@@ -38,9 +43,22 @@ const REFRESH_JOBS = new Map([["top", "top-refresh"], ["prs", "prs-refresh"], ["
 export function jobOfCommand(sub: string | undefined, rest: readonly string[]): string | undefined {
   if (sub === "watch" && rest[0] === "tick") return "watch-tick";
 
-  if (sub === "top" && rest[0] === "sweep") return "sweep";
+  // `top` takes flags before its action (`top --ws demo refresh`), so read the first positional, as its handler does
+  const action = sub === "top" ? firstPositional(rest) : rest[0];
 
-  return sub !== undefined && rest[0] === "refresh" ? REFRESH_JOBS.get(sub) : undefined;
+  if (sub === "top" && action === "sweep") return "sweep";
+
+  return sub !== undefined && action === "refresh" ? REFRESH_JOBS.get(sub) : undefined;
+}
+
+/** The first word of `args` that is not a flag or the value of `--ws`. */
+function firstPositional(args: readonly string[]): string | undefined {
+  for (let i = 0; i < args.length; i += 1) {
+    if (args[i] === "--ws") i += 1;
+    else if (!args[i]!.startsWith("-")) return args[i];
+  }
+
+  return undefined;
 }
 
 /** Start measuring; call the result once the job ends. */
