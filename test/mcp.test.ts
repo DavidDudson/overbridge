@@ -170,6 +170,35 @@ describe("call", () => {
     expect(out.startsWith("x".repeat(MAX_REPLY))).toBe(true);
     expect(out).toContain("[cut: 50 more characters]");
   });
+
+  test("a long successful reply is saved whole and the note names the file", async () => {
+    const body = JSON.stringify({ rows: "y".repeat(MAX_REPLY) });
+    const saved: [string, string][] = [];
+    const longExec: Exec = async () => ({ code: 0, stdout: body + "\n", stderr: "" });
+
+    const r = await call("workspace", "history", {}, longExec, (tool, text) => {
+      saved.push([tool, text]);
+
+      return "/tmp/ws/overbridge-replies/history-1.json";
+    });
+
+    expect(saved).toEqual([["history", body]]);
+    expect(r.content[0]!.text).toContain("[cut: " + (body.length - MAX_REPLY) + " more characters; the whole reply is in /tmp/ws/overbridge-replies/history-1.json]");
+  });
+
+  test("a short reply is never saved", async () => {
+    const r = await call("workspace", "history", {}, async () => ({ code: 0, stdout: "{\"a\":1}", stderr: "" }), () => {
+      throw new Error("spilled a short reply");
+    });
+
+    expect(r.content[0]!.text).toBe("{\"a\":1}");
+  });
+
+  test("a reply that cannot be saved is still cut with the plain note", async () => {
+    const r = await call("workspace", "history", {}, async () => ({ code: 0, stdout: "z".repeat(MAX_REPLY + 5), stderr: "" }), () => undefined);
+
+    expect(r.content[0]!.text.endsWith("[cut: 5 more characters]")).toBe(true);
+  });
 });
 
 describe("protocol", () => {

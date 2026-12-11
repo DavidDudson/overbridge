@@ -6,6 +6,9 @@
  * Which tools exist depends on who asks: an orchestration tab's Claude sees the `any` and `orchestrator` rows, a workspace's
  * the `any` and `workspace` rows. `handle` is pure over an injected `Exec`.
  */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { clearMcpMarker, writeMcpMarker } from "./native-guard";
 import { isJsonNumber, isJsonObject, isJsonString, type JsonObject, type JsonValue, parseJson } from "./json";
 import { allowedFor, describeParam, failureText, type Flag, kindOf, mcpName, MCP_SERVER, type Positional, softFailure, type ToolSpec, TOOLS, toArgv } from "./native-tools";
@@ -82,19 +85,48 @@ export const toolsFor = (who: Who): ToolSpec[] => TOOLS.filter((s) => allowedFor
 
 /** Compact a JSON reply; anything else is returned as it is. Cut at `MAX_REPLY`. */
 export function compact(stdout: string): string {
-  const text = stdout.trim();
-  let out = text;
+  return cut(normalize(stdout));
+}
 
-  if (/^[[{]/.test(text)) {
-    try {
-      out = JSON.stringify(JSON.parse(text));
-    } catch {
-      out = text;
-    }
+function normalize(stdout: string): string {
+  const text = stdout.trim();
+
+  if (!/^[[{]/.test(text)) {
+    return text;
   }
 
-  return out.length > MAX_REPLY ? out.slice(0, MAX_REPLY) + "\n[cut: " + (out.length - MAX_REPLY) + " more characters]" : out;
+  try {
+    return JSON.stringify(JSON.parse(text));
+  } catch {
+    return text;
+  }
 }
+
+function cut(out: string, savedAt?: string): string {
+  if (out.length <= MAX_REPLY) {
+    return out;
+  }
+
+  const where = savedAt === undefined ? "" : "; the whole reply is in " + savedAt;
+
+  return out.slice(0, MAX_REPLY) + "\n[cut: " + (out.length - MAX_REPLY) + " more characters" + where + "]";
+}
+
+export type Spill = (tool: string, text: string) => string | undefined;
+
+export const spillToTmp: Spill = (tool, text) => {
+  try {
+    const dir = join(process.env.TMPDIR || tmpdir(), "overbridge-replies");
+    const path = join(dir, tool + "-" + Date.now() + (/^[[{]/.test(text) ? ".json" : ".txt"));
+
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(path, text, { mode: 0o600 });
+
+    return path;
+  } catch {
+    return undefined;
+  }
+};
 
 interface ToolResult {
   [key: string]: JsonValue;
@@ -105,7 +137,7 @@ interface ToolResult {
 const textResult = (text: string, isError = false): ToolResult => ({ content: [{ type: "text", text }], isError });
 
 /** Run one tool call. A bad argument or a failing command comes back as a tool error the model can read, never a protocol error. */
-export async function call(who: Who, name: string, args: JsonObject, exec: Exec) {
+export async function call(who: Who, name: string, args: JsonObject, exec: Exec, spill: Spill = spillToTmp) {
   const s = toolsFor(who).find((t) => t.tool === name);
 
   if (!s) return textResult("unknown tool " + name + " for " + who + "; tools: " + toolsFor(who).map((t) => t.tool).join(", "), true);
@@ -123,7 +155,9 @@ export async function call(who: Who, name: string, args: JsonObject, exec: Exec)
     return soft === undefined ? textResult(failureText(s, text), true) : textResult(soft);
   }
 
-  return textResult(compact(ran.stdout) || "ok");
+  const out = normalize(ran.stdout);
+
+  return textResult(cut(out, out.length > MAX_REPLY ? spill(s.tool, out) : undefined) || "ok");
 }
 
 /** The reply to one request, or undefined for a notification. */
