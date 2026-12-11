@@ -3,7 +3,7 @@
  * says happened in it (tool calls, checks), a tree of rows (a turn expands into its details and files), the selection
  * and the lines that draw it. The pane (`turns-run.ts`) feeds it and acts on the selection.
  */
-import { checkFailed, type HistoryRecord } from "./history";
+import { checkFailed, type HistoryRecord, type UsageRecord } from "./history";
 import { categoryOf, categoryTotals, type Category } from "./turn-category";
 import { contextOf } from "./usage";
 import { cell, COLORS, fit, inverse, dim, bold, textWidth } from "./term";
@@ -51,14 +51,35 @@ export function dominantRepo(files: readonly TurnFile[]): string | undefined {
 
 /** Entries newest first. `now` ends a running turn's duration and window. */
 export function entriesOf(ring: readonly RingTurn[], records: readonly HistoryRecord[], now: number): TurnEntry[] {
-  return ring.map((t, i) => entryOf(t, ring[i + 1]?.at ?? now, !t.end && i === ring.length - 1, records)).reverse();
+  const usage = usageByTurn(ring, records);
+
+  return ring.map((t, i) => entryOf(t, ring[i + 1]?.at ?? now, !t.end && i === ring.length - 1, records, usage.get(i) ?? [])).reverse();
 }
 
 /** How long after a turn's stop its usage record may land. */
 const USAGE_LAG_MS = 10_000;
 
+/**
+ * Each usage record's turn, by ring index: the turn whose stop it follows (within `USAGE_LAG_MS`), since a new prompt can begin before the
+ * record lands; else the turn running when it was written. A record belongs to exactly one turn.
+ */
+function usageByTurn(ring: readonly RingTurn[], records: readonly HistoryRecord[]): Map<number, UsageRecord[]> {
+  const out = new Map<number, UsageRecord[]>();
+
+  for (const r of records) {
+    if (r.kind !== "usage") continue;
+
+    const stopped = ring.findLastIndex((t) => t.endedAt !== undefined && t.endedAt <= r.at && r.at <= t.endedAt + USAGE_LAG_MS);
+    const at = stopped >= 0 ? stopped : ring.findLastIndex((t) => t.at <= r.at);
+
+    if (at >= 0) out.set(at, [...(out.get(at) ?? []), r]);
+  }
+
+  return out;
+}
+
 /** One turn. `next` is when the following turn began (or now), which bounds a turn that never recorded its stop. */
-function entryOf(t: RingTurn, next: number, running: boolean, records: readonly HistoryRecord[]): TurnEntry {
+function entryOf(t: RingTurn, next: number, running: boolean, records: readonly HistoryRecord[], usage: readonly UsageRecord[]): TurnEntry {
   const end = t.endedAt ?? next;
   const tools = new Map<string, number>();
   const labels = new Set<string>();
@@ -68,12 +89,6 @@ function entryOf(t: RingTurn, next: number, running: boolean, records: readonly 
   let failedChecks = 0;
 
   for (const r of records) {
-    // a usage record is written right after the turn's Stop, so it may land just past the end, but never in the next turn
-    if (r.kind === "usage" && r.at >= t.at && r.at < Math.max(next, end) && r.at <= end + USAGE_LAG_MS) {
-      tokens = (tokens ?? 0) + contextOf(r) + r.output;
-      output = (output ?? 0) + r.output;
-    }
-
     if (r.at < t.at || r.at > end) continue;
 
     if (r.kind === "claude" && r.event === "PreToolUse" && r.tool) {
@@ -85,6 +100,11 @@ function entryOf(t: RingTurn, next: number, running: boolean, records: readonly 
 
       if (checkFailed(r)) failedChecks++;
     }
+  }
+
+  for (const u of usage) {
+    tokens = (tokens ?? 0) + contextOf(u) + u.output;
+    output = (output ?? 0) + u.output;
   }
 
   const files = t.files ?? [];

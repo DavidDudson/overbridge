@@ -94,7 +94,7 @@ export function categoryOf(facts: CategoryFacts): Category {
 
   if (count(facts, READ_TOOLS) > 0) return Category.Explore;
 
-  return calls === 0 ? Category.Wait : Category.Other;
+  return Category.Other;
 }
 
 /** One category's share of the panel. */

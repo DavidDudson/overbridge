@@ -36,7 +36,7 @@ describe("categoryOf", () => {
     ["subagents", { tools: [["Agent", 2], ["Read", 1]] }, "delegating"],
     ["polling", { tools: [["Poll", 3], ["Read", 1]] }, "waiting"],
     ["reading", { tools: [["Read", 4], ["Grep", 2]] }, "exploring"],
-    ["no calls", {}, "waiting"],
+    ["no calls", {}, "other"],
     ["odd tools", { tools: [["Bash", 2]] }, "other"],
   ])("%s", (_name, over, want) => {
     expect(categoryOf(facts(over))).toBe(want as never);
@@ -55,13 +55,23 @@ describe("categories panel", () => {
   test("tokens join the turn whose stop wrote them, never the next turn", () => {
     const entries = entriesOf(ring, [usage(61_500, 10, 5), usage(140_500, 20, 8)], 150_000);
 
-    expect(entries.map((e) => [e.category, e.tokens, e.output])).toEqual([["reviewing", 128, 8], ["waiting", undefined, undefined], ["reviewing", 115, 5]]);
+    expect(entries.map((e) => [e.category, e.tokens, e.output])).toEqual([["reviewing", 128, 8], ["other", undefined, undefined], ["reviewing", 115, 5]]);
+  });
+
+  test("a usage record landing after the next prompt began still belongs to the turn it followed", () => {
+    const tight: RingTurn[] = [
+      { at: 1_000, start: { a: "x" }, end: { a: "y" }, endedAt: 10_000, prompt: "/mob-review" },
+      { at: 13_000, start: { a: "y" }, prompt: "plan it" },
+    ];
+    const entries = entriesOf(tight, [usage(15_000, 10, 5)], 20_000);
+
+    expect(entries.map((e) => [e.prompt, e.tokens])).toEqual([["plan it", undefined], ["/mob-review", 115]]);
   });
 
   test("totals sum time and tokens per category, longest first", () => {
     const { rows, total } = categoryTotals(entriesOf(ring, [usage(61_500, 10, 5), usage(140_500, 20, 8)], 150_000));
 
-    expect(rows.map((r) => [r.category, r.turns, r.ms, r.tokens])).toEqual([["reviewing", 2, 90_000, 243], ["waiting", 1, 30_000, 0]]);
+    expect(rows.map((r) => [r.category, r.turns, r.ms, r.tokens])).toEqual([["reviewing", 2, 90_000, 243], ["other", 1, 30_000, 0]]);
     expect(total).toMatchObject({ turns: 3, ms: 120_000, tokens: 243, output: 13 });
     expect(strip(renderCategories(entriesOf(ring, [], 150_000), 80, 8).join("\n"))).toContain("reviewing");
   });
