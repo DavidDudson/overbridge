@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentGateFor, fromSubagent, gateMessage, type GateInput, GateVerdict, runningAgents, waitArg, waitForGate } from "../src/agent-gate";
+import { agentGateFor, fromSubagent, gateMessage, type GateInput, GateVerdict, needsCpu, runningAgents, waitArg, waitForGate } from "../src/agent-gate";
 import { metaDir } from "../src/paths";
 import { defaultAgentGate } from "../src/project-config";
 
@@ -60,6 +60,19 @@ describe("waitArg", () => {
     expect(waitArg(["--wait-seconds", "600"])).toBe(600);
     expect(waitArg(["--wait-seconds", "x"])).toBeUndefined();
     expect(waitArg([])).toBeUndefined();
+  });
+});
+
+describe("needsCpu", () => {
+  const on = { ...defaultAgentGate(), enabled: true, maxRunning: 4 };
+
+  test.each([
+    ["nothing running", { running: 0, reserved: 0, settings: on }, false],
+    ["gate off", { running: 2, reserved: 0, settings: { ...on, enabled: false } }, false],
+    ["every slot taken", { running: 3, reserved: 1, settings: on }, false],
+    ["room left with others running", { running: 1, reserved: 1, settings: on }, true],
+  ])("%s", (_name, input, expected) => {
+    expect(needsCpu(input)).toBe(expected);
   });
 });
 
