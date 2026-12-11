@@ -102,12 +102,15 @@ export interface CommandRow {
   queuedMs: number;
   /** Whole command lines, check runs only. */
   fulls: string[];
+  /** Context the runs added, summed over the `ctxN` runs whose turn's transcript was read; Bash only. */
+  ctx: number;
+  ctxN: number;
 }
 
 /** Every command in the summary, Bash and check alike, slowest total first. */
 export function commandRows(s: Summary): CommandRow[] {
-  const bash = Object.entries(s.commands).map(([label, c]): CommandRow => ({ source: "bash", label, cls: c.cls, count: c.count, ms: c.ms, maxMs: c.maxMs, failed: c.failed, queuedMs: 0, fulls: [] }));
-  const checks = Object.entries(s.groups).map(([label, g]): CommandRow => ({ source: "check", label, cls: g.cls, count: g.count, ms: g.ms, maxMs: g.maxMs ?? 0, failed: g.failed, queuedMs: g.queuedMs, fulls: g.fulls }));
+  const bash = Object.entries(s.commands).map(([label, c]): CommandRow => ({ source: "bash", label, cls: c.cls, count: c.count, ms: c.ms, maxMs: c.maxMs, failed: c.failed, queuedMs: 0, fulls: [], ctx: c.ctx ?? 0, ctxN: c.ctxN ?? 0 }));
+  const checks = Object.entries(s.groups).map(([label, g]): CommandRow => ({ source: "check", label, cls: g.cls, count: g.count, ms: g.ms, maxMs: g.maxMs ?? 0, failed: g.failed, queuedMs: g.queuedMs, fulls: g.fulls, ctx: 0, ctxN: 0 }));
 
   return [...bash, ...checks].sort((a, b) => b.ms - a.ms || a.label.localeCompare(b.label));
 }

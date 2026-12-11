@@ -345,6 +345,25 @@ describe("reviewing a workspace chunk by chunk", () => {
     }
   });
 
+  test("an approved review leaves the list at once, though its mark is still set", async () => {
+    const { controller } = setup(false);
+
+    try {
+      await press(controller, ["enter", "y"]);
+      expect(strip(controller.lines(10, 90).join("\n"))).not.toContain("adds the local review lane");
+      controller.reload();
+      expect(strip(controller.lines(10, 90).join("\n"))).toContain("nothing awaits local review");
+
+      withState((s) => {
+        s.workspaces.parked!.localReview = { ...mark, at: "2026-12-11T11:30:00Z" };
+      });
+      controller.reload();
+      expect(strip(controller.lines(10, 90).join("\n"))).toContain("adds the local review lane");
+    } finally {
+      teardown();
+    }
+  });
+
   test("approving with an unsent note ships nothing", async () => {
     const { controller, ran } = setup(true);
 

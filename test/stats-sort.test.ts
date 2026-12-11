@@ -52,7 +52,7 @@ describe("the keys", () => {
   });
 });
 
-const cmd = (label: string, o: Partial<CommandRow>): CommandRow => ({ source: "bash", label, cls: "other", count: 1, ms: 1000, maxMs: 1000, failed: 0, queuedMs: 0, fulls: [], ...o });
+const cmd = (label: string, o: Partial<CommandRow>): CommandRow => ({ source: "bash", label, cls: "other", count: 1, ms: 1000, maxMs: 1000, failed: 0, queuedMs: 0, fulls: [], ctx: 0, ctxN: 0, ...o });
 
 describe("commands", () => {
   const rows = [cmd("slow", { ms: 9000, count: 1, maxMs: 9000 }), cmd("many", { ms: 5000, count: 50, maxMs: 200 }), cmd("mid", { ms: 5000, count: 5, failed: 3 }), cmd("check", { source: "check", ms: 100, count: 2 })];
