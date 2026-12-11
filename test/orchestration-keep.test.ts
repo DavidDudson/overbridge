@@ -26,7 +26,7 @@ function fakeTmux(initial: string[], focused = initial.at(-1) ?? "") {
   let next = initial.length + 1;
   const byId = (id: string) => wins.findIndex((w) => w.id === id);
 
-  const exec = (cmd: string[]) => {
+  const one = (cmd: string[]) => {
     calls.push(cmd);
     const [, action, ...args] = cmd;
     const flag = (f: string) => args[args.indexOf(f) + 1] ?? "";
@@ -59,6 +59,15 @@ function fakeTmux(initial: string[], focused = initial.at(-1) ?? "") {
     }
 
     return { ok: true, stdout: "" };
+  };
+
+  // a chained call (`a ; b`) is run as the separate commands tmux makes of it
+  const exec = (cmd: string[]) => {
+    const parts: string[][] = [["tmux"]];
+
+    for (const w of cmd.slice(1)) w === ";" ? parts.push(["tmux"]) : parts.at(-1)!.push(w);
+
+    return parts.reduce<{ ok: boolean; stdout: string }>((_, c) => one(c), { ok: true, stdout: "" });
   };
 
   return {
