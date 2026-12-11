@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { aggregate, parseCopilot, parseResult, Severity, type PlanLike } from "../src/review-aggregate";
+import { aggregate, parseCopilot, parseResult, Severity, similarText, type PlanLike } from "../src/review-aggregate";
 
 interface Over {
   severity?: string;
@@ -187,5 +187,56 @@ describe("aggregate", () => {
   test("stores no detail or suggestion text", () => {
     const r = aggregate({ own: true, plan: PLAN, copilot: "", outputs: [out("readability", [{ ...finding(), detail: "PRIVATE-CODE", suggestion: "PRIVATE-FIX" }])] });
     expect(JSON.stringify(r.tally)).not.toMatch(/PRIVATE/);
+  });
+});
+
+describe("cross-reviewer dedupe", () => {
+  const base = { own: true, plan: PLAN, copilot: "" };
+
+  test("similarText matches summaries that share most of their words, and not ones that do not", () => {
+    expect(similarText("Unchecked fetch status swallows server errors", "fetch status is never checked, so server errors are swallowed")).toBe(true);
+    expect(similarText("Missing null check on user", "Rename the helper for clarity")).toBe(false);
+    expect(similarText("missing await on fetchOnce in start", "fetchOnce in start ignores the abort signal")).toBe(false);
+    expect(similarText("retry loop drops the abort signal on timeout", "abort signal dropped by the retry loop")).toBe(true);
+    expect(similarText("s", "s")).toBe(true);
+    expect(similarText("Validate headers", "Validate payload before forwarding headers")).toBe(false);
+  });
+
+  test("findings from different personas on one problem merge into one listing every reviewer", () => {
+    const r = aggregate({
+      ...base,
+      outputs: [
+        out("readability", [finding({ severity: "nit", line: 14, summary: "token parsing swallows malformed input" })]),
+        out("security", [finding({ severity: "change-requested", line: 10, summary: "malformed token input swallowed by parsing" })]),
+      ],
+    });
+
+    expect(r.findings).toHaveLength(1);
+    expect(r.findings[0]).toMatchObject({ persona: "security", severity: Severity.ChangeRequested, reviewers: ["security", "readability"] });
+    expect(r.tally.find((t) => t.name === "readability")?.findings?.map((f) => f.outcome)).toEqual(["duplicate"]);
+    expect(r.notes).toContain("Merged 1 findings raised by more than one reviewer (security + readability).");
+  });
+
+  test("one persona's findings, other files, far lines and other problems stay apart", () => {
+    const r = aggregate({
+      ...base,
+      outputs: [
+        out("security", [finding({ line: 10, summary: "token parsing swallows input" }), finding({ line: 12, summary: "token parsing swallows input again" })]),
+        out("readability", [finding({ line: 30, summary: "token parsing swallows input" }), finding({ file: "src/b.ts", line: 10, summary: "token parsing swallows input" }), finding({ line: 11, summary: "rename the helper" })]),
+      ],
+    });
+
+    expect(r.findings).toHaveLength(5);
+    expect(r.findings.every((f) => f.reviewers === undefined)).toBe(true);
+  });
+
+  test("code-review saying the same thing a few lines further off is a duplicate and joins the reviewers", () => {
+    const r = aggregate({
+      ...base,
+      outputs: [out("security", [finding({ severity: "change-requested", line: 10, summary: "token parsing swallows malformed input" })]), out("code-review", [finding({ severity: "nit", line: 17, summary: "malformed input swallowed in token parsing" })])],
+    });
+
+    expect(r.findings.map((f) => f.reviewers)).toEqual([["security", "code-review"]]);
+    expect(r.dropped.codeReview).toBe(1);
   });
 });

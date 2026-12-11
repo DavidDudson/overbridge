@@ -31,12 +31,16 @@ import { mcpLoaded, nativeVerdictFor, overbridgeCalls } from "./native-guard";
 import { wrapperRefusal } from "./wrapper-refusal";
 import { allowOutput, rmTargetOfCommand, rmTargetOfTool, rmVerdict } from "./rm-allow";
 import type { NativePolicy } from "./native-tools";
+import { ASK_TOOL } from "./ask-rule";
+import { isAdmin } from "./admin";
+import { awaitsLocalReview, hasPr } from "./cleanup-mark";
+import { asksToShip, SHIP_ASK_REASON } from "./ship-ask";
 
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
 export type HookInput = { hook_event_name?: string; cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
 
 /** `extra` is the root config's `guard` block: more paths to read and more commands to block. */
-export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; /** The repos the workspace holds, for the check command the guard suggests. */ repos?: readonly string[]; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean; /** The per-item `gh` read nudge: given the command with its data dropped and as typed, a reason to refuse it with the bulk command, or undefined. Unset: no nudge. */ ghNudge?: (view: string, raw: string) => string | undefined; /** `overbridge` through Bash: refused (ban) or advised (nudge) in favour of the native tools. Unset: left alone. */ native?: { policy: NativePolicy; advise: (text: string) => void } };
+export type GuardCtx = { root: string; ws: string; home: string; extra?: GuardConfig; agent?: AgentKind; /** The repos the workspace holds, for the check command the guard suggests. */ repos?: readonly string[]; /** The workspace is a review environment: someone else's PR, where nothing is posted without the user. */ review?: boolean; /** The per-item `gh` read nudge: given the command with its data dropped and as typed, a reason to refuse it with the bulk command, or undefined. Unset: no nudge. */ ghNudge?: (view: string, raw: string) => string | undefined; /** `overbridge` through Bash: refused (ban) or advised (nudge) in favour of the native tools. Unset: left alone. */ native?: { policy: NativePolicy; advise: (text: string) => void }; shipAsk?: boolean };
 
 
 const WRITE_TOOLS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
@@ -150,6 +154,10 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
     isInside(abs, rootPath) && !isInside(abs, wsPath) && !inTmp(abs) && !readable.some((dir) => isInside(abs, dir));
 
   if (tool === UNREADABLE_TOOL) return stringField(ti, "reason") ?? "overbridge cannot read this agy tool call";
+
+  if (tool === ASK_TOOL && ctx.shipAsk === true && asksToShip(ti)) {
+    return SHIP_ASK_REASON;
+  }
 
   if (WRITE_TOOLS.has(tool) || READ_TOOLS.has(tool)) {
     const listed = Array.isArray(ti.paths) ? ti.paths.filter(isJsonString) : [];
@@ -541,6 +549,16 @@ function reposOf(ws: string): string[] | undefined {
   }
 }
 
+export function shipAskFor(ws: string): boolean {
+  try {
+    const w = readState().workspaces[ws];
+
+    return w !== undefined && w.review === undefined && !isAdmin(w) && !hasPr(w) && !awaitsLocalReview(ws, w);
+  } catch {
+    return false;
+  }
+}
+
 /** Prefix of every review environment's name (`reviewWsName`). */
 const REVIEW_WS_PREFIX = "review-";
 
@@ -576,6 +594,10 @@ export function guardReason(input: HookInput, env: Record<string, string | undef
   const ctx: GuardCtx = timer.run("state", () => ({ root: root(), ws, home: homedir(), extra: layers.guard, agent, review: tryReview(ws), repos: reposOf(ws), native: nativeFor("workspace", ws, advise, layers.nativeTools) }));
 
   if (nudge) ctx.ghNudge = nudge;
+
+  if (input.tool_name === ASK_TOOL && !ctx.review && layers.watch.localReview) {
+    ctx.shipAsk = timer.run("state", () => shipAskFor(ws));
+  }
 
   return timer.run("rules", () => check(input, ctx));
 }

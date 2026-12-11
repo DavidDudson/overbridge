@@ -12,7 +12,7 @@ import type { TailBuffer } from "./check-pass";
 import { groupAlive, groupCpuSeconds, pidsAlive } from "./proc";
 import type { CheckQueue } from "./project-config";
 import type { ShellInvocation } from "./shell";
-import { addWaits, WaitCause, type WaitsMs } from "./wait-cause";
+import { addWaits, totalWaitMs, WaitCause, type WaitsMs } from "./wait-cause";
 import { exec, isNumber, isRecord, type Json, log } from "./util";
 
 /**
@@ -84,6 +84,8 @@ interface HeldRun {
   stopping?: NodeJS.Signals;
   /** What held the run back while it queued, so far. */
   waitsMs?: WaitsMs;
+  /** The gate interval running since the last poll. */
+  open?: { cause: WaitCause; atMs: number };
 }
 
 const TURN_POLL_MS = 1_000;
@@ -271,7 +273,7 @@ const isRunning = (t: Ticket) => t.runPid !== undefined;
  * one core for a run that just started, less as the average catches up, so a burst of starts cannot slip
  * under the load gate together.
  */
-export const unsettledLoad = (running: Ticket[], nowMs: number) =>
+export const unsettledLoad = (running: readonly Ticket[], nowMs: number) =>
   running.reduce((sum, t) => sum + Math.exp(-Math.max(0, nowMs - (t.runningSinceMs ?? nowMs)) / LOAD_SETTLE_MS), 0);
 
 export const Gate = {
@@ -303,7 +305,10 @@ export function gateFor(me: Ticket, live: Ticket[], settings: CheckQueue, machin
   }
 
   // a higher class or a moved ticket can sort ahead of runs already going, so the caps count every run
-  const running = live.filter(isRunning);
+  return capGate(me, live.filter(isRunning), settings, machine, nowMs);
+}
+
+function capGate(me: Ticket, running: readonly Ticket[], settings: CheckQueue, machine: Machine, nowMs: number): Gate {
   // `max-parallel` is per lane: heavy runs do not use up a light run's slots, and light runs do not hold a heavy one back
   const inLane = me.heavy ? running : running.filter((t) => !t.heavy);
 
@@ -505,8 +510,10 @@ function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined,
       ...end,
     };
 
-    if (Object.keys(waitsMs).length) {
-      record.waitsMs = waitsMs;
+    const accounted = withRemainder(waitsMs, record.queuedMs, me.hold ? WaitCause.Detached : WaitCause.Overhead);
+
+    if (Object.keys(accounted).length) {
+      record.waitsMs = accounted;
     }
 
     if (me.heavy) {
@@ -518,6 +525,8 @@ function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined,
     // history is best effort
   }
 }
+
+export const withRemainder = (waitsMs: WaitsMs, queuedMs: number, cause: WaitCause): WaitsMs => addWaits(waitsMs, { [cause]: Math.max(0, queuedMs - totalWaitMs(waitsMs)) });
 
 const label = (t: Ticket) => `${t.ws}/${t.repo}: ${t.command}`;
 
@@ -570,7 +579,7 @@ export interface WaitOutcome {
 }
 
 /** Wait until `me` may start (see `gateFor`). `onWait` gets the split so far after each poll, so a run stopped while queued can record it. */
-export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue, deadlineMs: number, clock: Clock = realClock, onWait: (waitsMs: WaitsMs) => void = () => {}): Promise<WaitOutcome> {
+export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue, deadlineMs: number, clock: Clock = realClock, onWait: (waitsMs: WaitsMs, open?: { cause: WaitCause; atMs: number }) => void = () => {}): Promise<WaitOutcome> {
   const cores = availableParallelism();
   const limit = (cores * settings.maxLoadPercent) / 100;
   let announced: string | undefined;
@@ -598,6 +607,8 @@ export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue
     }
 
     last = { cause: waitCauseOf(gate, ahead, heavySlotFull(live, settings)), atMs: now };
+    // the interval now running, so a run stopped mid-poll can still charge it to its cause
+    onWait(waitsMs, last);
 
     const running = live.filter(isRunning);
     const runningNow = running.length ? `running: ${running.map(label).join("; ")}` : "nothing running yet";
@@ -841,7 +852,9 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
     }
 
     const now = Date.now();
-    recordKilled(me, held.startedMs ?? now, held.startedMs === undefined ? undefined : now, signalExit(signal), { waitsMs: held.waitsMs });
+    // stopped while queued: the poll in progress belongs to its gate cause, not to the remainder
+    const waitsMs = held.startedMs === undefined && held.open ? addWaits(held.waitsMs ?? {}, { [held.open.cause]: now - held.open.atMs }) : held.waitsMs;
+    recordKilled(me, held.startedMs ?? now, held.startedMs === undefined ? undefined : now, signalExit(signal), { waitsMs });
     leave();
     process.exit(signalExit(signal));
   };
@@ -866,8 +879,9 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
     const quick = skipsQueue(estimateFor(readEstimates(dirname(dir)), me.repo, me.command), settings) && !(me.heavy && settings.heavyMaxParallel > 0);
 
     if (!quick) {
-      const waited = await waitForStart(me, dir, settings, deadlineMs, realClock, (w) => {
+      const waited = await waitForStart(me, dir, settings, deadlineMs, realClock, (w, open) => {
         held.waitsMs = w;
+        held.open = open;
       });
 
       if (!waited.started) {

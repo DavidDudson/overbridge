@@ -65,7 +65,7 @@ describe("a check an agent gives up on keeps its place", () => {
     rmSync(ran, { force: true });
     const blocker = await busy("busy1");
     const queuedFrom = Date.now();
-    const first = await agentCheck(script("mark1", `echo x >> ${ran}; exit 3`));
+    const first = await agentCheck(script("mark1", `echo x >> ${ran}; exit 1`));
     const gaveUpAt = Date.now();
     expect(first.code).toBe(75);
     expect(first.err).toContain("runs detached once its turn comes");
@@ -80,9 +80,9 @@ describe("a check an agent gives up on keeps its place", () => {
     await waitFor(() => tickets().length === 0);
     expect(readFileSync(ran, "utf8")).toBe("x\n");
 
-    const again = await agentCheck(script("mark1", `echo x >> ${ran}; exit 3`));
-    expect(again.code).toBe(3);
-    expect(again.err).toContain("unchanged since last run");
+    const again = await agentCheck(script("mark1", `echo x >> ${ran}; exit 1`));
+    expect(again.code).toBe(1);
+    expect(again.err).toContain("REPLAY of a failure");
     expect(readFileSync(ran, "utf8")).toBe("x\n");
   }, CHECK_TEST_MS);
 

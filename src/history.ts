@@ -450,6 +450,7 @@ export interface ReviewOutcomeRecord {
   /** The panel's `ReviewRecord.run`. */
   run: string;
   outcomes: { id: string; outcome: FindingOutcome }[];
+  inferred?: true;
 }
 
 /**

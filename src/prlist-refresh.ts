@@ -1,5 +1,8 @@
 import { isYoung } from "./stamp";
-import { loadRootLayers } from "./project-config";
+import { hasRootCiGates, loadRootLayers, type RootLayers, rootCiGates } from "./project-config";
+import { gatesRegex } from "./ci-checks";
+import { gateRows } from "./ci-gate";
+import { repoBySlug } from "./config";
 import { type PrListCache, type PrListKind, readPrList, writePrList } from "./prlist-data";
 import { combinedSignature, MAX_PAGE_SIZE, pageSizeFor, type Probe, readProbe } from "./prlist-probe";
 import type { PrRow } from "./pr-rows";
@@ -20,6 +23,33 @@ import { dropHints, takeHints } from "./watch-hints";
 export const FULL_MAX_AGE_MS = 10 * 60_000;
 
 type Runner = (cmd: string[]) => RunResult;
+
+export function gateOfSlug(layers: RootLayers, repoOf: (slug: string) => string | undefined = repoBySlug): (slug: string) => RegExp | undefined {
+  const known = new Map<string, RegExp | undefined>();
+
+  return (slug) => {
+    const key = slug.toLowerCase();
+
+    if (!known.has(key)) {
+      known.set(key, gatesRegex(rootCiGates(repoOf(slug), layers, slug.split("/")[0])));
+    }
+
+    return known.get(key);
+  };
+}
+
+function withGates(cache: PrListCache): PrListCache {
+  try {
+    const layers = loadRootLayers();
+    const gateOf = hasRootCiGates(layers) ? gateOfSlug(layers) : () => undefined;
+
+    return { ...cache, rows: gateRows(cache.rows, gateOf) };
+  } catch (e) {
+    reportError("prlist", e, { what: "ci.gates" });
+
+    return cache;
+  }
+}
 
 const firstLine = (r: RunResult) => (r.stderr || r.stdout).trim().split("\n")[0];
 
@@ -127,7 +157,7 @@ export async function refreshPrList(kind: PrListKind, now = Date.now(), runner: 
 
     if (notif && isQuiet(notif, state, now, loadRootLayers().watch.reconcileMinutes * 60_000) && fullAt !== undefined && now - fullAt < FULL_MAX_AGE_MS) {
       writeNotifState(notif.state);
-      cache = { ...old, at: now };
+      cache = withGates({ ...old, at: now });
       writePrList(kind, cache);
 
       return cache;
@@ -152,6 +182,7 @@ export async function refreshPrList(kind: PrListKind, now = Date.now(), runner: 
     cache = { ...old, at: now, error: errorMessage(e) };
   }
 
+  cache = withGates(cache);
   writePrList(kind, cache);
 
   // after the read, so a failed or killed one leaves the notification unhandled and the next refresh sees it again

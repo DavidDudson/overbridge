@@ -10,6 +10,8 @@ export const WaitCause = {
   Heavy: "heavy",
   Load: "load",
   Cpu: "cpu",
+  Overhead: "overhead",
+  Detached: "detached",
 } as const;
 
 export type WaitCause = (typeof WaitCause)[keyof typeof WaitCause];

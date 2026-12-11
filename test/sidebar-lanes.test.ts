@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { type Entry, entryLines, Lane, laneOf, Section, sortEntries, stateText, WAITING_GLYPH, withWaitingGlyph } from "../src/sidebar";
+import { Finish } from "../src/finish";
+import { type Entry, entryLines, Lane, laneOf, Section, sortEntries, stateText, WAITING_GLYPH, wantsYou, withWaitingGlyph } from "../src/sidebar";
 import { clearTooling, isCheckCommand, markTooling, readTooling } from "../src/agent-state";
 import { recordHook } from "../src/agent-hook";
 import { AgentKind } from "../src/agent-kind";
@@ -18,6 +19,22 @@ describe("lanes", () => {
     expect(laneOf(card("a", { state: "waiting", checks: { running: 1, waiting: 0 } }))).toBe(Lane.NeedsYou);
     expect(laneOf(card("a", { state: "idle" }))).toBe(Lane.Stopped);
     expect(laneOf(card("@root", { section: Section.Orchestration }))).toBeUndefined();
+  });
+
+  test("a resting card awaiting local review has its own lane, not needs you; once its agent works again it is working", () => {
+    const review = card("r", { state: "done", section: Section.LocalReview, localReview: "adds the lane" });
+    expect(laneOf(review)).toBe(Lane.LocalReview);
+    expect(wantsYou(review)).toBe(false);
+    expect(wantsYou({ ...review, finish: Finish.Stalled })).toBe(false);
+    expect(laneOf({ ...review, state: "busy" })).toBe(Lane.Working);
+    expect(laneOf({ ...review, state: "waiting" })).toBe(Lane.NeedsYou);
+    expect(laneOf({ ...review, fault: "bad record" })).toBe(Lane.NeedsYou);
+    expect(plain(entryLines(review, 0, false, 40)).join("\n")).toContain("review: adds the lane");
+  });
+
+  test("the local review lane sorts after needs you and before stopped", () => {
+    const list = [card("s", { state: "idle" }), card("r", { state: "done", section: Section.LocalReview, localReview: "x" }), card("n", { state: "waiting" })];
+    expect(sortEntries(list, "alpha").map((e) => e.tab)).toEqual(["n", "r", "s"]);
   });
 
   test("sorted in lane order: waiting, checking, watching, working, needs you, stopped", () => {

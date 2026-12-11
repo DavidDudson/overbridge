@@ -42,7 +42,7 @@ import { serverLogsDeps } from "./ci-logs-run";
 import { type ContextReply, PrContextStore } from "./pr-context-store";
 import { contextDeps } from "./pr-context-run";
 import { deadline } from "./bounded";
-import { reportError } from "./engine-error";
+import { type ErrorContext, markReported, reportError } from "./engine-error";
 import type { Thrown } from "./log";
 import { startLogging } from "./log-run";
 import { log as consoleLog } from "./util";
@@ -545,14 +545,17 @@ interface WorkerReply {
  * One job in a worker thread of `file`: resolves with `pick` of its reply, or rejects with the error text it sent, with
  * `fallback` when it sent none, or on timeout (`label` names the job). The worker is gone by the time this settles.
  */
-function workerJob<T, Message extends object>(file: string, message: Message, o: { timeoutMs: number; label: string; fallback: string; pick: (r: WorkerReply) => T | undefined }): Promise<T> {
+function workerJob<T, Message extends object>(file: string, message: Message, o: { timeoutMs: number; label: string; fallback: string; ws?: string; pick: (r: WorkerReply) => T | undefined }): Promise<T> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL(file, import.meta.url).href);
 
     const startedAt = Date.now();
 
     const fail = (error: Error, timeout = false) => {
-      reportError("server.worker", error, { what: o.label, op: { cmd: o.label, ms: Date.now() - startedAt - limit.suspendedMs(), timeout } });
+      const ctx: ErrorContext = { what: o.label, op: { cmd: o.label, ms: Date.now() - startedAt - limit.suspendedMs(), timeout } };
+
+      if (o.ws) ctx.ws = o.ws;
+      reportError("server.worker", error, ctx);
       reject(error);
     };
 
@@ -676,6 +679,7 @@ export const refreshInWorker = (ws: string, prefetched: PrefetchedPrs = {}, o: R
   workerJob(REFRESH_WORKER, refreshJob(ws, prefetched, o), {
     timeoutMs: o.timeoutMs ?? 120_000,
     label: `refresh of ${ws}`,
+    ws,
     fallback: "refresh failed",
     pick: (r) => {
       if (r.limited) o.onLimited?.(r.limited, r.budget ?? RateBudget.Unknown);
@@ -925,7 +929,7 @@ export async function serve(): Promise<void> {
     const got = await handler.refresh(ws);
 
     // a stale value served over a failed refresh is a failure here: the sweep must not judge that workspace from it
-    if (got.error) throw new Error(got.error);
+    if (got.error) throw markReported(new Error(got.error));
   };
 
   const old = process.umask(0o177);

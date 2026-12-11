@@ -32,6 +32,7 @@ import { readMainRed } from "./main-red";
 import { draftHoldOf, mainBreakOf } from "./ci-hold";
 import type { MainBreak } from "./nudge";
 import { thaw } from "./icebox";
+import { runLocalReviewTick } from "./local-review-tick";
 import { digestOf } from "./watch-digest";
 import { contextDir, readStored } from "./pr-context-run";
 import { bundleFile, type PrContext } from "./pr-context";
@@ -706,11 +707,21 @@ export async function runWatchTick(): Promise<WatchReport> {
 
   const reviewsOn = loadRootLayers().reviewEnv.enabled;
 
-  if ((!deps.config().enabled && !reviewsOn) || !takeWatchLock(process.pid)) {
+  if (!takeWatchLock(process.pid)) {
     return idle;
   }
 
   try {
+    try {
+      await runLocalReviewTick();
+    } catch (e) {
+      reportError("watch", e, { what: "local review tick" });
+    }
+
+    if (!deps.config().enabled && !reviewsOn) {
+      return idle;
+    }
+
     const report = deps.config().enabled ? await refreshAndTick(deps) : idle;
 
     if (deps.config().enabled) {

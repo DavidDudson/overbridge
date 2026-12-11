@@ -172,10 +172,10 @@ describe("workflow", () => {
     expect(r.out).toContain("nothing assigned to you");
   });
 
-  test("layout opens the orchestration tabs (Orchestrator, Tickets, Pull Requests, Requests, Stats, Explore), then one tab per workspace, each with sidebar and top panel", () => {
+  test("layout opens the orchestration tabs (Orchestrator, Tickets, Pull Requests, Requests, Local review, Stats, Explore), then one tab per workspace, each with sidebar and top panel", () => {
     for (const n of ["ws3", "ws4", "ws5"]) ws(["new", n]);
     const script = ws(["layout"]).out;
-    expect(script.match(/^"(?:new-session|new-window)"/gm)?.length).toBe(11);
+    expect(script.match(/^"(?:new-session|new-window)"/gm)?.length).toBe(12);
     expect(script.indexOf('"@root"')).toBeLessThan(script.indexOf('"ws3"'));
     expect(script).toMatch(/claude.* @root/);
     expect(script).toContain("worklist");

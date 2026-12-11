@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { agentDirOf } from "./layout";
 import { excludeInRepo } from "./git";
 import { MCP_SERVER } from "./native-tools";
-import { ensureWsTmp, ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_DIR, root, selfCommand, worktreePath, wsDir } from "./paths";
+import { ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_DIR, root, scratchEnv, selfCommand, worktreePath, wsDir } from "./paths";
 import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";
 import { type IdeConfig, ideFromEnv } from "./ide";
@@ -47,6 +47,20 @@ export const AUTO_MODE_ALLOW = [
  * (Re)write the files that bind a Claude session to workspace `ws`.
  * Idempotent; run on every launch so the hook path tracks the installed binary.
  */
+export const FINISH_LOCAL_REVIEW = `- When the work is done, committed and not yet shipped, mark it with the \`local_review_ready\` tool and a one-line
+  summary, then end the turn: the user reviews it from the sidebar. Do not ask whether to ship it.
+- When you need the user for anything else, such as a choice, a plan to approve, or how to continue, ask`;
+
+export const FINISH_ASK_ONLY = "- When you need the user, such as for a choice, a plan to approve, whether a PR can ship, or how to continue, ask";
+
+function finishAsk(): string {
+  try {
+    return loadRootLayers().watch.localReview ? FINISH_LOCAL_REVIEW : FINISH_ASK_ONLY;
+  } catch {
+    return FINISH_LOCAL_REVIEW;
+  }
+}
+
 export function scaffold(ws: string) {
   const dir = wsDir(ws);
   mkdirSync(join(dir, ".claude"), { recursive: true });
@@ -99,7 +113,7 @@ export function workspaceZeroComments(ws: string): boolean {
 export const workspaceSettingsPath = (ws: string) => join(metaDir(), "workspaces", `${ws}.settings.json`);
 
 const workspaceSettings = (ws: string, mcp: McpServerSettings) => ({
-  env: { OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws) },
+  env: { OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), ...scratchEnv(ws) },
   ...workspacePluginSettings(),
   // relative, so plans land in the folder the agent starts in, which the guard lets it write
   plansDirectory: PLANS_DIR,
@@ -456,7 +470,7 @@ access to other workspaces and direct branch switching. Do not try to work aroun
 
 ## Finishing a turn
 
-- When you need the user, such as for a choice, a plan to approve, whether a PR can ship, or how to continue, ask
+${finishAsk()}
   with the \`AskUserQuestion\` tool, never as a question in text. The tool marks this workspace as waiting. A turn
   that ends on a plain-text question, or on an offer waiting for a go-ahead ("ready to ship once you approve", "let me
   know if you want me to", "say the word"), is sent back to you to ask with the tool. Never end a turn that waits on the user

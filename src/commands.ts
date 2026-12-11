@@ -23,11 +23,11 @@ import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
 import { CaptureBuffer, hasView, renderOutput, type OutputView } from "./check-output";
-import { cacheableExit, failedOn, failureKind, failureMarker, readFailures, recordFailure, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
+import { failedOn, failureKind, failureMarker, readFailures, recordFailure, replayableFailure, replayLine, ReplayScope, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
 import { clearBatch, openProposals } from "./change-proposal-store";
 import { proposalsText } from "./change-proposal";
-import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
+import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, scratchEnv, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
@@ -46,7 +46,8 @@ import { worklistFacts } from "./worklist-class";
 import { trustFolder, untrustFolder } from "./claude-trust";
 import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
-import { agentOf, iceboxLabel, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
+import { hasPr, summaryProblem } from "./local-review";
+import { agentOf, type CleanupMark, iceboxLabel, IceboxReason, iceboxReason, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
 import { errorMessage, exec, fail, isRecord, isString, log, must, naturalSort, run, shellQuote, spawnCwd } from "./util";
@@ -403,6 +404,7 @@ export function checkout(args: string[], wsOpt?: string, opts: { base?: string; 
     if (opts.reboundFrom) claimed.reboundFrom = opts.reboundFrom;
     getWorkspace(s, ws).repos[repo] = claimed;
     delete getWorkspace(s, ws).cleanup;
+    delete getWorkspace(s, ws).localReview;
   });
   const stack = stackOf(displayStacks(repo), branch);
   log(`${ws}/${repo} → ${branch}${pr ? ` (PR #${pr})` : ""}${stack ? `\nstack: ${chain(stack)}` : ""}`);
@@ -420,13 +422,8 @@ export interface CleanupRequest {
   items?: string | undefined;
 }
 
-/** Record the agent's cleanup mark on `w`: each repo's HEAD now, so a later commit, push or PR makes it stale. */
-function setMark(w: WorkspaceState, ws: string, request: CleanupRequest) {
-  const reason = request.reason?.trim();
-
-  if (!reason) fail("a cleanup mark needs --reason \"<why this workspace can go>\"");
-
-  const heads: Record<string, string> = {};
+function headsOf(w: WorkspaceState, ws: string): CleanupMark["heads"] {
+  const heads: CleanupMark["heads"] = {};
 
   for (const r of Object.keys(w.repos)) {
     const sha = git.headSha(worktreePath(ws, r));
@@ -435,6 +432,17 @@ function setMark(w: WorkspaceState, ws: string, request: CleanupRequest) {
   }
 
   if (!Object.keys(heads).length) fail(`${ws} has no readable worktree to mark`);
+
+  return heads;
+}
+
+/** Record the agent's cleanup mark on `w`: each repo's HEAD now, so a later commit, push or PR makes it stale. */
+function setMark(w: WorkspaceState, ws: string, request: CleanupRequest) {
+  const reason = request.reason?.trim();
+
+  if (!reason) fail("a cleanup mark needs --reason \"<why this workspace can go>\"");
+
+  const heads = headsOf(w, ws);
   const items = parseItems(request.items);
   w.cleanup = { reason, at: new Date().toISOString(), heads };
 
@@ -446,6 +454,39 @@ export function cleanupMark(request: CleanupRequest, wsOpt?: string) {
   const ws = requireWs(wsOpt);
   withState((s) => setMark(getWorkspace(s, ws), ws, request));
   log(`${ws} marked ready for cleanup; it goes once it holds nothing unsaved (a commit, push or PR clears the mark)`);
+}
+
+export function localReviewReady(summary: string | undefined, wsOpt?: string) {
+  const problem = summaryProblem(summary);
+
+  if (problem) fail(problem);
+
+  const ws = requireWs(wsOpt);
+  const current = getWorkspace(readState(), ws);
+  const dirty = Object.keys(current.repos).filter((r) => git.isDirty(worktreePath(ws, r)));
+
+  if (dirty.length) fail(`${ws} has uncommitted changes in ${dirty.join(", ")}; commit them, then mark the work for local review`);
+
+  if (hasPr(current)) fail(`${ws} already has a PR: local review is for work not yet shipped; push to the PR instead`);
+
+  withState((s) => {
+    const w = getWorkspace(s, ws);
+    w.localReview = { summary: summary!.trim(), at: new Date().toISOString(), heads: headsOf(w, ws) };
+  });
+  log(`${ws} is awaiting local review; end your turn. The user reviews it from the sidebar, a commit or PR clears the mark`);
+}
+
+export function localReviewClear(wsOpt?: string) {
+  const ws = requireWs(wsOpt);
+  withState((s) => {
+    const w = getWorkspace(s, ws);
+    delete w.localReview;
+
+    if (w.iceboxed && iceboxReason(w.iceboxed) === IceboxReason.LocalReview) {
+      w.iceboxed = { ...w.iceboxed, reason: IceboxReason.Frozen };
+    }
+  });
+  log(`${ws} is no longer awaiting local review`);
 }
 
 /** `overbridge cleanup unmark`: take the mark back. */
@@ -554,6 +595,7 @@ export function recordPr(repo: string | undefined, wsOpt?: string) {
       if (c.pr) {
         found.push({ repo: r, branch: c.branch, pr: c.pr });
         delete w.cleanup;
+        delete w.localReview;
       }
     }
   });
@@ -898,7 +940,7 @@ function agentInvocation(ws: string, extra: string[]) {
   const env = { ...agentEnv, ...inv.env, ...launch.env };
   const gitEnv = agentGitEnv(ws, { ...process.env, ...env }, repos.flatMap((r) => preCommitOf(worktreePath(ws, r), r)));
 
-  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...env, ...gitEnv, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws) } };
+  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...env, ...gitEnv, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), ...scratchEnv(ws) } };
 }
 
 /**
@@ -1102,8 +1144,7 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
       return undefined;
     }
 
-    const mins = Math.max(0, Math.round((Date.now() - cached.atMs) / 60_000));
-    log(`overbridge check: unchanged since last run: it failed (exit ${cached.exit}) ${mins} min ago on ${inputs ? "these exact inputs" : "this exact tree"}, so it is not run again; ignored files and the environment are not compared (--fresh runs it anyway): ${command}`);
+    log(replayLine(cached.exit, Date.now() - cached.atMs, inputs ? ReplayScope.Inputs : ReplayScope.Tree, command));
 
     if (cached.tail) log(`--- last output of that run ---\n${cached.tail}\n---`);
 
@@ -1174,8 +1215,11 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   if (stamp !== undefined && shouldRecord(code, stamp, after)) {
     recordPass(meta, repo, command, stamp, Date.now(), passDir);
     recordFailure(meta, repo, command, undefined, passDir);
-  } else if (stamp !== undefined && after === stamp && cacheableExit(code)) {
+  } else if (stamp !== undefined && after === stamp && replayableFailure(code, tail?.tail() ?? "")) {
     recordFailure(meta, repo, command, { tree: stamp, atMs: Date.now(), exit: code, tail: tail?.tail() ?? "" }, passDir);
+  } else if (stamp !== undefined && after === stamp && code > 0 && code < 75) {
+    // the command ran to an end that cannot be replayed (another exit, or a network failure): an older failure on this tree no longer stands
+    recordFailure(meta, repo, command, undefined, passDir);
   }
 
   if (captured) {

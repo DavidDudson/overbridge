@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ADMIN_ASK } from "../src/admin";
@@ -56,6 +56,14 @@ describe("admin workspace settings", () => {
     });
     scaffold("plain");
     expect(existsSync(marker)).toBe(false);
+  });
+
+  test("points Claude's scratchpad at the workspace scratch folder the guard lets it write", () => {
+    scaffold("plain");
+    const env = JSON.parse(readFileSync(workspaceSettingsPath("plain"), "utf8")).env;
+
+    expect(env.CLAUDE_CODE_TMPDIR).toBe(join(realpathSync(process.env.OVERBRIDGE_ROOT!), ".overbridge", "tmp", "plain"));
+    expect(env.CLAUDE_CODE_TMPDIR).toBe(env.TMPDIR);
   });
 
   test("state marks only the admin workspace, and an unreadable state counts as admin", () => {

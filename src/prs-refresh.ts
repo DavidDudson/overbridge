@@ -3,6 +3,7 @@ import { checksCut, mapPr, PR_FRAGMENT } from "./pr-batch";
 import { MAX_PAGE_SIZE } from "./prlist-probe";
 import { ciFromRollup } from "./pr-look";
 import { failingChecks } from "./nudge";
+import { pendingChecks } from "./ci-gate";
 import type { PrRow } from "./pr-rows";
 import type { PrView } from "./top";
 import { reviewerStatuses } from "./reviewers";
@@ -106,6 +107,10 @@ function rowOf(node: JsonObject): PrRow[] {
   const failing = failingChecks(view.statusCheckRollup ?? []);
 
   if (failing.length) row.failing = failing;
+
+  if (rollupState(node) === "PENDING") {
+    row.pending = pendingChecks(view.statusCheckRollup ?? []);
+  }
 
   if (view.humanUnresolved) row.humanThreads = view.humanUnresolved;
 

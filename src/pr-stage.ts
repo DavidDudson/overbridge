@@ -17,6 +17,7 @@ export interface StageInput {
   queued?: boolean | undefined;
   autoMerge?: boolean | undefined;
   merged?: boolean | undefined;
+  gated?: boolean | undefined;
 }
 
 /** Stages, in the order the list shows them: what needs me first. */
@@ -99,7 +100,7 @@ export function stageOf(p: StageInput): Stage {
 
   if (p.ci === "pending") return Stage.Running;
 
-  if (p.decision === "REVIEW_REQUIRED" || p.mergeState === "BLOCKED") return Stage.Review;
+  if (p.decision === "REVIEW_REQUIRED" || p.mergeState === "BLOCKED" || p.gated) return Stage.Review;
 
   return Stage.Ready;
 }
