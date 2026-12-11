@@ -340,7 +340,7 @@ describe("a session closed on purpose", () => {
     };
 
     const deps: RemovalDeps = { mux: tmuxMux(() => ok(), { session: "s", env: {} }), spawnWorker: realSpawn };
-    const reap = createReaper({ endedForGood: sessionEndedForGood, gitClean, remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, deps }), now: Date.now });
+    const reap = createReaper({ endedForGood: sessionEndedForGood, gitClean, remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, deps }), now: Date.now, openProposals: () => 0 });
 
     const { unsaved, faults } = reap(entries().filter((e) => e.tab === "i1" || e.tab === "i2"));
 

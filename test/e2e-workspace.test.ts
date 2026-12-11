@@ -113,14 +113,16 @@ describe("workflow", () => {
     mkdirSync(join(batch, ".."), { recursive: true });
     writeFileSync(batch, JSON.stringify({ v: 1, nextId: 3, proposals: [proposal(1, "pending"), proposal(2, "approved")] }));
 
-    const rows = JSON.parse(ws(["status", "--all", "--json"]).out);
+    try {
+      const rows = JSON.parse(ws(["status", "--all", "--json"]).out);
     expect(rows.map((r: any) => [r.ws, r.proposals])).toEqual([
       ["ws1", 1],
       ["ws2", 0],
     ]);
-    expect(ws(["status", "--all"]).out).toContain("1 proposal waiting");
-
-    rmSync(batch);
+      expect(ws(["status", "--all"]).out).toContain("1 proposal waiting");
+    } finally {
+      rmSync(batch, { force: true });
+    }
   });
 
   test("release frees the branch", () => {

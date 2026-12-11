@@ -35,7 +35,7 @@ export interface GatherDeps {
   /** Whether `branch` is a layer of a gh stack with more than one layer. */
   stacked: (repo: string, branch: string | undefined) => boolean;
   strayFiles: (ws: string, repos: readonly string[]) => string[];
-  openProposals?: (ws: string) => number;
+  openProposals: (ws: string) => number;
 }
 
 /** A PR fact read by the scan stays valid this long, so a scan right after the sweep reuses what it read. */
@@ -424,7 +424,7 @@ export function gatherFacts(target: Target, deps: GatherDeps): WorkspaceFacts {
     problems: repos.flatMap((r) => r.problems),
   };
 
-  const proposals = orphan ? 0 : (deps.openProposals?.(ws) ?? 0);
+  const proposals = orphan ? 0 : deps.openProposals(ws);
 
   if (proposals) facts.openProposals = proposals;
 

@@ -96,4 +96,6 @@ export function updateBatch(meta: string, ws: string, f: (b: Batch) => Batch): B
 
 export const openProposals = (meta: string, ws: string): number => readBatch(meta, ws).proposals.filter(isOpen).length;
 
+export const pendingProposals = (meta: string, ws: string): number => readBatch(meta, ws).proposals.filter((p) => p.status === Status.Pending).length;
+
 export const clearBatch = (meta: string, ws: string): void => rmSync(batchPath(meta, ws), { force: true });

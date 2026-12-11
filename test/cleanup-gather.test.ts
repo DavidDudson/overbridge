@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { gatherFacts, type GatherDeps, namedItem, type Target } from "../src/cleanup-gather";
-import { classify, CleanupReason, CleanupVerdict, PrState } from "../src/cleanup-scan";
+import { classify, CleanupBlocker, CleanupReason, CleanupVerdict, PrState } from "../src/cleanup-scan";
 import { ItemStatus } from "../src/pm/provider";
 import type { Claim } from "../src/state";
 import type { RunResult } from "../src/util";
@@ -30,6 +30,7 @@ function fakeDeps(replies: Replies, over: Partial<GatherDeps> = {}) {
     agent: () => "idle",
     stacked: () => false,
     strayFiles: () => [],
+    openProposals: () => 0,
     ...over,
   };
 
@@ -103,6 +104,18 @@ describe("gatherFacts", () => {
     expect(facts.item).toEqual({ id: "ENG-1", status: ItemStatus.Open });
     expect(calls.some((c) => c.startsWith("gh api search"))).toBe(false);
     expect(classify(facts).reason).toBe(CleanupReason.Merged);
+  });
+
+  test("open proposals block the removal of a merged workspace; an orphan is never asked", () => {
+    const { deps } = fakeDeps({ ...cleanGit("feat/ENG-1-x", 2), ...pull(7, PrState.Merged, "feat/ENG-1-x") }, { openProposals: () => 2 });
+    const found = classify(gatherFacts(target("ENG-1", "feat/ENG-1-x", 7), deps));
+    expect(found.verdict).toBe(CleanupVerdict.Review);
+    expect(found.blockers.map((b) => b.kind)).toEqual([CleanupBlocker.OpenProposals]);
+
+    const asked: string[] = [];
+    const orphan = fakeDeps(cleanGit("", 0), { openProposals: (ws) => (asked.push(ws), 2) });
+    expect(gatherFacts({ ...target("ENG-1"), orphan: true }, orphan.deps).openProposals).toBeUndefined();
+    expect(asked).toEqual([]);
   });
 
   test("carries the agent's cleanup mark and reads HEAD, so a released clean workspace is remove", () => {

@@ -110,7 +110,7 @@ export interface WatchDeps extends Partial<Pick<NudgeDeps, "stackLayers" | "main
   update: (fn: (s: State) => void) => void;
   now: () => number;
   log: (line: string) => void;
-  openProposals?: (ws: string) => number;
+  openProposals: (ws: string) => number;
 }
 
 /** What a tick did, for `overbridge watch tick` to print and tests to read. */
@@ -347,7 +347,7 @@ function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
 
     const agent = deps.agent(ws);
 
-    if (!idleExpired(agent.state, agent.atMs, deps.now(), config.idleMinutes) || (deps.openProposals?.(ws) ?? 0) > 0 || !deps.clean(ws)) {
+    if (!idleExpired(agent.state, agent.atMs, deps.now(), config.idleMinutes) || deps.openProposals(ws) > 0 || !deps.clean(ws)) {
       return;
     }
 

@@ -87,6 +87,8 @@ is outstanding if any layer is.
 Go through every workspace in the status. Decide **outstanding** or **done**, and record one short reason.
 The first match wins, checked in this order:
 
+A workspace whose `proposals` is above 0 is never skipped, except for "no session": send it the proposals line plus any other lines that apply.
+
 **Skip (done or nothing to send):**
 
 | condition | reason |

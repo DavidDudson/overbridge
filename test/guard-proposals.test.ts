@@ -358,7 +358,7 @@ describe("admin workspace", () => {
     expect(targets(state).map((t) => t.ws)).toEqual(["b"]);
 
     const removed: string[] = [];
-    const reap = createReaper({ now: () => 0, endedForGood: () => true, gitClean: () => true, remove: (t) => void removed.push(t) });
+    const reap = createReaper({ now: () => 0, endedForGood: () => true, gitClean: () => true, remove: (t) => void removed.push(t), openProposals: () => 0 });
     reap([{ tab: "adm", admin: true }, { tab: "plain" }]);
 
     expect(removed).toEqual(["plain"]);

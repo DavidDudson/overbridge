@@ -16,7 +16,7 @@ export interface ReapDeps {
   /** Start removing `ws`; returns why it refused, or undefined once under way. */
   remove: (ws: string) => string | undefined;
   now: () => number;
-  openProposals?: (ws: string) => number;
+  openProposals: (ws: string) => number;
 }
 
 /** A sidebar entry the reaper looks at. */
@@ -85,7 +85,7 @@ export function createReaper(deps: ReapDeps = defaultDeps()): (candidates: reado
       }
 
       try {
-        if (!deps.endedForGood(c.tab) || (deps.openProposals?.(c.tab) ?? 0) > 0) continue;
+        if (!deps.endedForGood(c.tab) || deps.openProposals(c.tab) > 0) continue;
         seen.add(c.tab);
 
         if (!isClean(c.tab)) {
