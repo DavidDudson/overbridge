@@ -42,7 +42,7 @@ import { serverLogsDeps } from "./ci-logs-run";
 import { type ContextReply, PrContextStore } from "./pr-context-store";
 import { contextDeps } from "./pr-context-run";
 import { deadline } from "./bounded";
-import { markReported, reportError } from "./engine-error";
+import { type ErrorContext, markReported, reportError } from "./engine-error";
 import type { Thrown } from "./log";
 import { startLogging } from "./log-run";
 import { log as consoleLog } from "./util";
@@ -552,7 +552,10 @@ function workerJob<T, Message extends object>(file: string, message: Message, o:
     const startedAt = Date.now();
 
     const fail = (error: Error, timeout = false) => {
-      reportError("server.worker", error, { what: o.label, ...(o.ws ? { ws: o.ws } : {}), op: { cmd: o.label, ms: Date.now() - startedAt - limit.suspendedMs(), timeout } });
+      const ctx: ErrorContext = { what: o.label, op: { cmd: o.label, ms: Date.now() - startedAt - limit.suspendedMs(), timeout } };
+
+      if (o.ws) ctx.ws = o.ws;
+      reportError("server.worker", error, ctx);
       reject(error);
     };
 
