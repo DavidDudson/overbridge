@@ -15,9 +15,15 @@ export interface JobRow {
   timeouts: number;
   errors: number;
   skipped: number;
+  /** Cpu, child processes and `gh` calls over the runs that recorded them (`src/job-meter.ts`). */
+  cpuMs: number;
+  children: number;
+  gh: number;
 }
 
 export const jobRecords = (records: readonly HistoryRecord[]): JobRecord[] => records.flatMap((r) => (r.kind === "job" ? [r] : []));
+
+const sum = (runs: readonly JobRecord[], pick: (r: JobRecord) => number | undefined): number => runs.reduce((a, r) => a + (pick(r) ?? 0), 0);
 
 /** One row per job, most time first. `windowMs` turns the total into a busy share. */
 export function jobRows(records: readonly JobRecord[], windowMs?: number): JobRow[] {
@@ -46,6 +52,9 @@ export function jobRows(records: readonly JobRecord[], windowMs?: number): JobRo
         timeouts: ran.filter((r) => r.outcome === "timeout").length,
         errors: ran.filter((r) => r.outcome === "error").length,
         skipped: all.length - ran.length,
+        cpuMs: sum(ran, (r) => r.cpuMs),
+        children: sum(ran, (r) => r.children),
+        gh: sum(ran, (r) => r.gh),
       };
 
       if (windowMs !== undefined && windowMs > 0) row.busy = Math.min(1, totalMs / windowMs);
@@ -61,12 +70,12 @@ const msText = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${Math
 export function jobLines(rows: readonly JobRow[]): string[] {
   if (rows.length === 0) return ["no job runs recorded yet: the server records each periodic pass"];
 
-  const lines = [`${"job".padEnd(10)} ${"runs".padStart(6)} ${"p50".padStart(7)} ${"p95".padStart(7)} ${"max".padStart(7)} ${"total".padStart(8)} ${"busy".padStart(6)} ${"timeout".padStart(8)} ${"error".padStart(6)} ${"skipped".padStart(8)}`];
+  const lines = [`${"job".padEnd(10)} ${"runs".padStart(6)} ${"p50".padStart(7)} ${"p95".padStart(7)} ${"max".padStart(7)} ${"total".padStart(8)} ${"busy".padStart(6)} ${"timeout".padStart(8)} ${"error".padStart(6)} ${"skipped".padStart(8)} ${"cpu".padStart(7)} ${"kids".padStart(6)} ${"gh".padStart(6)}`];
 
   for (const r of rows) {
     const busy = r.busy === undefined ? "-" : `${(r.busy * 100).toFixed(1)}%`;
 
-    lines.push(`${r.job.padEnd(10)} ${String(r.runs).padStart(6)} ${msText(r.p50Ms).padStart(7)} ${msText(r.p95Ms).padStart(7)} ${msText(r.maxMs).padStart(7)} ${msText(r.totalMs).padStart(8)} ${busy.padStart(6)} ${String(r.timeouts).padStart(8)} ${String(r.errors).padStart(6)} ${String(r.skipped).padStart(8)}`);
+    lines.push(`${r.job.padEnd(10)} ${String(r.runs).padStart(6)} ${msText(r.p50Ms).padStart(7)} ${msText(r.p95Ms).padStart(7)} ${msText(r.maxMs).padStart(7)} ${msText(r.totalMs).padStart(8)} ${busy.padStart(6)} ${String(r.timeouts).padStart(8)} ${String(r.errors).padStart(6)} ${String(r.skipped).padStart(8)} ${msText(r.cpuMs).padStart(7)} ${String(r.children).padStart(6)} ${String(r.gh).padStart(6)}`);
   }
 
   return lines;

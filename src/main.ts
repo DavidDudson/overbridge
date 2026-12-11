@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as cmd from "./commands";
+import { jobOfCommand } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { REQUIRED_SKILLS, requiredSkillProblems } from "./plugins";
 import { appCommand } from "./app-command";
@@ -354,7 +355,18 @@ const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sideb
 
 const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : rest.length === 0 || rest[0]?.startsWith("-") ? "panes" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS.get(sub));
 
+/** Run a command; a periodic child (`watch tick`, `top sweep`, a list refresh, the mention scan) records its time, cpu, children and gh calls under its job name. Loaded only for those, so the hook and every other command never import the history store. */
 async function main(argv: string[]): Promise<number> {
+  const job = jobOfCommand(argv[0], argv.slice(1));
+
+  if (!job) return runCommand(argv);
+
+  const { timedPass } = await import("./job-record");
+
+  return timedPass(job, () => runCommand(argv));
+}
+
+async function runCommand(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv;
   const ws = { ws: { type: "string" as const } };
   const logComponent = logComponentOf(sub, rest);

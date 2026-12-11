@@ -3,6 +3,7 @@ import type { JobRecord } from "../src/history";
 import { TIMED_OUT_CODE } from "../src/bounded";
 import { historyReport } from "../src/history-cli";
 import { type JobDeps, JOB_WS, jobHistoryStore, outcomeOf, recordRun, skippedPass, timedPass } from "../src/job-record";
+import { countChild, countGh, jobOfCommand, startMeter } from "../src/job-meter";
 import { jobLines, jobRecords, jobRows } from "../src/job-stats";
 
 const rec = (job: string, ms: number, outcome: JobRecord["outcome"] = "ok"): JobRecord => ({ kind: "job", at: 1, job, ms, outcome });
@@ -36,6 +37,48 @@ describe("jobRows", () => {
 
   test("jobRecords keeps job records only", () => {
     expect(jobRecords([rec("reap", 1), { kind: "hook", at: 1, hook: "guard", event: "", ms: 1, boot: 0, stages: {}, outcome: "ok" }])).toHaveLength(1);
+  });
+});
+
+describe("job cost", () => {
+  test("rows sum cpu, children and gh calls; old records count as zero", () => {
+    const row = jobRows([{ ...rec("watch", 10), cpuMs: 40, children: 2, gh: 3 }, { ...rec("watch", 10), cpuMs: 10, gh: 1 }, rec("watch", 10)])[0]!;
+
+    expect(row).toMatchObject({ cpuMs: 50, children: 2, gh: 4 });
+    expect(jobLines([row]).join("\n")).toContain("kids");
+  });
+
+  test("periodic child commands map to a job name, other commands to none", () => {
+    expect(jobOfCommand("watch", ["tick"])).toBe("watch-tick");
+    expect(jobOfCommand("top", ["sweep"])).toBe("sweep");
+    expect(jobOfCommand("top", ["refresh", "--ws", "a"])).toBe("top-refresh");
+    expect(jobOfCommand("silence", ["refresh"])).toBe("mention-scan");
+    expect(jobOfCommand("prs", ["refresh"])).toBe("prs-refresh");
+    expect(jobOfCommand("watch", ["status"])).toBeUndefined();
+    expect(jobOfCommand("prs", ["act"])).toBeUndefined();
+    expect(jobOfCommand(undefined, [])).toBeUndefined();
+  });
+
+  test("the meter counts what happened between start and stop", () => {
+    const stop = startMeter();
+
+    countChild();
+    countGh();
+    countGh();
+
+    expect(stop()).toMatchObject({ children: 1, gh: 2 });
+    expect(stop().cpuMs).toBeGreaterThanOrEqual(0);
+  });
+
+  test("recordRun and timedPass carry the cost", async () => {
+    const out: JobRecord[] = [];
+    const deps: JobDeps = { now: Date.now, append: (r) => out.push(r) };
+
+    recordRun("usage", 5, true, deps, { cpuMs: 7, children: 1, gh: 0 });
+    await timedPass("reap", async () => (countGh(), 0), deps);
+
+    expect(out[0]).toMatchObject({ cpuMs: 7, children: 1, gh: 0 });
+    expect(out[1]).toMatchObject({ job: "reap", gh: 1 });
   });
 });
 

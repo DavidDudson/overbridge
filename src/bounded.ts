@@ -1,4 +1,5 @@
-/** Shared run-with-timeout helper: TERM then KILL on a child's process group (limits: `src/timeouts.ts`). Imports nothing. */
+/** Shared run-with-timeout helper: TERM then KILL on a child's process group (limits: `src/timeouts.ts`). Imports `job-meter.ts` only. */
+import { countChild } from "./job-meter";
 
 /** What a limit bounds: a short periodic pass, a long job (watch tick, sweep, reclaim, mention scan), a pane refresh child, a `gh` call, a `git` call, a quick local query. */
 export type TimeoutKind = "pass" | "job" | "refresh" | "gh" | "git" | "query";
@@ -121,6 +122,8 @@ export function watchdog(child: { pid: number }, ms: number, deps: BoundDeps = r
 
 /** The exit code of `child`, or `TIMED_OUT_CODE` once it has been killed on its limit. */
 export async function bounded(child: { pid: number; exited: Promise<number> }, ms: number, deps: BoundDeps = realBoundDeps): Promise<number> {
+  countChild();
+
   const dog = watchdog(child, ms, deps);
 
   try {

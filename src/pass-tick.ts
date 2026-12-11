@@ -5,6 +5,7 @@ import { selfCommand } from "./paths";
 import { spawnCwd } from "./util";
 import { bounded } from "./bounded";
 import { recordRun } from "./job-record";
+import { type JobUse, startMeter } from "./job-meter";
 import { timeoutMs } from "./timeouts";
 import { reportError } from "./engine-error";
 
@@ -18,7 +19,7 @@ export interface TickDeps {
   priority: () => void | Promise<void>;
   error: (message: string, failure?: { pass: PassName; err: unknown }) => void;
   /** Record how long a pass took and whether it ran clean (`history --by jobs`). Optional: a test that does not count them passes none. */
-  job?: (name: PassName, ms: number, ok: boolean) => void;
+  job?: (name: PassName, ms: number, ok: boolean, use: JobUse) => void;
 }
 
 /** Run `names` in pass order in one process: one process list serves usage, reap and reclaim (with its machine loop). Resolves to the failure count. */
@@ -30,6 +31,7 @@ export async function runPasses(names: readonly PassName[], deps: TickDeps): Pro
 
   for (const name of wanted) {
     const started = Date.now();
+    const stop = startMeter();
     let ok = true;
 
     try {
@@ -55,7 +57,7 @@ export async function runPasses(names: readonly PassName[], deps: TickDeps): Pro
       deps.error(`overbridge pass-tick: ${name} pass failed: ${e instanceof Error ? e.message : String(e)}`, { pass: name, err: e });
     }
 
-    deps.job?.(name, Date.now() - started, ok);
+    deps.job?.(name, Date.now() - started, ok, stop());
   }
 
   return failed;
@@ -94,7 +96,7 @@ const defaultTickDeps = (): TickDeps => ({
     priorityCommand(["apply"]);
   },
   error: tickError(),
-  job: (name, ms, ok) => recordRun(name, ms, ok),
+  job: (name, ms, ok, use) => recordRun(name, ms, ok, undefined, use),
 });
 
 /** `overbridge pass-tick [usage|reap|reclaim|priority]...`: the passes the server found due, in one process. */
