@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cdAdvice, fileRead, hookAdvice, pathsInOutput, readAdviceFor, readNudge, readNudgeStore, scan, segments, type ReadDeps, type ReadState } from "../src/read-nudge";
+import { cdAdvice, cdHookAdvice, fileRead, hookAdvice, pathsInOutput, readAdviceFor, readNudge, readNudgeStore, scan, segments, type ReadDeps, type ReadState } from "../src/read-nudge";
 import { shellView } from "../src/shell-view";
 
 const advise = (cmd: string, prior: string[] = []) => readNudge(shellView(cmd), prior);
@@ -292,7 +292,7 @@ describe("a cd to the folder the command already runs in", () => {
     ["cd . && git status"],
     ["cd /w/ws/repo; overbridge check repo -- tsc"],
   ])("%s gets advice", (cmd) => {
-    expect(cdAdvice(shellView(cmd), ws)).toContain("changes nothing");
+    expect(cdAdvice(shellView(cmd), ws)).toContain("start folder");
   });
 
   test.each([
@@ -305,6 +305,14 @@ describe("a cd to the folder the command already runs in", () => {
     expect(cdAdvice(shellView(cmd), ws)).toBeUndefined();
   });
 
+  test("OVERBRIDGE_NO_CD_NUDGE turns it off on its own", () => {
+    const view = shellView("cd /w/ws/repo && git status");
+
+    expect(cdHookAdvice(view, { CLAUDE_PROJECT_DIR: ws })).toContain("start folder");
+    expect(cdHookAdvice(view, { CLAUDE_PROJECT_DIR: ws, OVERBRIDGE_NO_CD_NUDGE: "1" })).toBeUndefined();
+    expect(cdHookAdvice(view, { CLAUDE_PROJECT_DIR: ws, OVERBRIDGE_NO_READ_NUDGE: "1" })).toContain("start folder");
+  });
+
   test("an unknown cwd gives none", () => {
     expect(cdAdvice(shellView("cd /w/ws/repo && ls"), "")).toBeUndefined();
   });
@@ -313,9 +321,9 @@ describe("a cd to the folder the command already runs in", () => {
     const meta = mkdtempSync(join(tmpdir(), "cd-nudge-"));
 
     try {
-      const text = hookAdvice(shellView("cd /w/ws/repo && cat a.ts"), "", meta, "w", {}, ws);
+      const text = hookAdvice(shellView("cd /w/ws/repo && cat a.ts"), "", meta, "w", { CLAUDE_PROJECT_DIR: ws });
 
-      expect(text).toContain("changes nothing");
+      expect(text).toContain("start folder");
       expect(text).toContain("only reads");
     } finally {
       rmSync(meta, { recursive: true, force: true });

@@ -218,6 +218,22 @@ describe("check queue", () => {
     expect(tickets()).toEqual([]);
   }, CHECK_TEST_MS);
 
+  test("--dir runs the check in a folder of the repo and refuses one outside it", () => {
+    config();
+    const app = join(cq(), "app");
+    mkdirSync(join(app, "sub"), { recursive: true });
+
+    try {
+      expect(ws(["check", "app", "--dir", "sub", "--force", "--", "pwd"], cq()).out.trim()).toBe(join(app, "sub"));
+      expect(ws(["check", "--dir", "sub", "--force", "--", "pwd"], app).out.trim()).toBe(join(app, "sub"));
+      expect(ws(["check", "app", "--dir", "nope", "--", "pwd"], app).err).toContain("--dir nope: no folder at");
+      expect(ws(["check", "app", "--dir", "..", "--", "pwd"], app).err).toContain("outside app");
+      expect(ws(["check", "lib", "--dir", "sub", "--", "pwd"], app).err).toContain("lib is not in cq");
+    } finally {
+      rmSync(join(app, "sub"), { recursive: true, force: true });
+    }
+  }, CHECK_TEST_MS);
+
   test("a bare program runs from the nearest bin-dirs folder, and history keeps its name", () => {
     config();
     const app = join(cq(), "app");
@@ -232,10 +248,6 @@ describe("check queue", () => {
       bin(join(app, "sub"), "sub");
       expect(ws(["check", "app", "--", "hello"], join(app, "sub")).out.trim()).toBe("sub");
       expect(ws(["check", "app", "--force", "--", "hello"], app).out.trim()).toBe("root");
-      expect(ws(["check", "app", "--dir", "sub", "--force", "--", "hello"], cq()).out.trim()).toBe("sub");
-      expect(ws(["check", "--dir", "sub", "--force", "--", "hello"], app).out.trim()).toBe("sub");
-      expect(ws(["check", "app", "--dir", "nope", "--", "hello"], app).err).toContain("--dir nope: no folder at");
-      expect(ws(["check", "app", "--dir", "..", "--", "hello"], app).err).toContain("outside app");
       const history = readFileSync(join(root, ".overbridge", "history", "cq.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
       expect(history.at(-1)).toMatchObject({ kind: "check", command: "hello" });
     } finally {

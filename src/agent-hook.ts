@@ -21,7 +21,7 @@ import type { HookOutcome } from "./history";
 import { recordOrigin } from "./request-origin";
 import { recordWatchTurn } from "./watch-turn";
 import { isNotFoundError, missingRead, scopeFor } from "./missing-path";
-import { cdAdvice, hookAdvice } from "./read-nudge";
+import { cdHookAdvice, hookAdvice } from "./read-nudge";
 import { hookChainAdvice } from "./repl-chain-nudge";
 import { shellView } from "./shell-view";
 import { ghWrites } from "./gh-writes";
@@ -492,7 +492,7 @@ export async function recordHook(input: HookInput, source: AgentKind, timer: Hoo
 
       if (command !== undefined) {
         const view = shellView(command);
-        const text = isCheckCommand(command) ? (process.env.OVERBRIDGE_NO_READ_NUDGE ? undefined : cdAdvice(view, input.cwd ?? "")) : hookAdvice(view, input.tool_response?.stdout ?? "", meta, ws, process.env, input.cwd ?? "");
+        const text = isCheckCommand(command) ? cdHookAdvice(view) : hookAdvice(view, input.tool_response?.stdout ?? "", meta, ws);
 
         if (text) advice = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } };
       }

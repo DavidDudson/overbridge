@@ -1024,6 +1024,11 @@ export function shell(repo: string, cmd: string[], wsOpt?: string) {
 export function enterDir(wsOpt: string | undefined, repoArg: string | undefined, dir: string): void {
   const ws = requireWs(wsOpt);
   const repos = Object.keys(getWorkspace(readState(), ws).repos);
+
+  if (repoArg !== undefined && !repos.includes(repoArg)) {
+    fail(`${repoArg} is not in ${ws}`);
+  }
+
   const target = resolve(repoArg ? worktreePath(ws, repoArg) : process.cwd(), dir);
   const owner = repos.find((r) => isInside(target, worktreePath(ws, r)));
 

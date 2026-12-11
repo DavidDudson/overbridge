@@ -177,7 +177,8 @@ Workspaces
   overbridge send <name> <text>                 type <text> into a workspace's agent pane and submit it
                                         (how the orchestrator messages an agy workspace)
   overbridge add <repo> [--ws name]             add a repo worktree to a workspace
-  overbridge shell <repo> [--ws name] [--dir path] -- <cmd>  run a command in the repo's dev shell (its shell key in
+  overbridge shell <repo> [--ws name] [--dir path] -- <cmd>
+                                        run a command in the repo's dev shell (its shell key in
                                         overbridge.yml); as it is when the repo has none
   overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>
                                         --dir path: run in this folder of the repo (relative to its worktree), no cd needed;

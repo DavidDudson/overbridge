@@ -389,7 +389,7 @@ export function cdAdvice(view: string, cwd: string): string | undefined {
   }
 
   return (
-    "`cd " + target + "` changes nothing: Bash and the REPL's `$` already run in " + here + ", this session's working folder. " +
+    "`cd " + target + "` is this session's start folder, where Bash and the REPL's `$` already run. " +
     "Drop the `cd`, and in a REPL drop `.cwd(...)` for this folder too, since `$` turns it into this `cd` prefix. " +
     "For another folder, give the tool the path instead: `git -C <dir>`, `overbridge check <repo> --dir <path>`, `rg <pattern> <path>`. " +
     ADVICE_ONLY
@@ -437,12 +437,15 @@ const WINDOW_MS = 5 * 60_000;
  * What the agent hook calls for a finished Bash command (`view` as `shellView` reads it): the advice text, or undefined. Off when
  * `OVERBRIDGE_NO_READ_NUDGE` is set, so a noisy rule can be silenced without a new build.
  */
-export function hookAdvice(view: string, stdout: string, metaDir: string, ws: string, env: NodeJS.ProcessEnv = process.env, cwd = ""): string | undefined {
-  if (env.OVERBRIDGE_NO_READ_NUDGE) return undefined;
-
-  const advice = [cdAdvice(view, cwd), readAdviceFor(view, stdout, { ...readNudgeStore(join(metaDir, "read-nudge"), ws), now: Date.now, windowMs: WINDOW_MS })].filter((a) => a !== undefined);
+export function hookAdvice(view: string, stdout: string, metaDir: string, ws: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const read = env.OVERBRIDGE_NO_READ_NUDGE ? undefined : readAdviceFor(view, stdout, { ...readNudgeStore(join(metaDir, "read-nudge"), ws), now: Date.now, windowMs: WINDOW_MS });
+  const advice = [cdHookAdvice(view, env), read].filter((a) => a !== undefined);
 
   return advice.length ? advice.join("\n") : undefined;
+}
+
+export function cdHookAdvice(view: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.OVERBRIDGE_NO_CD_NUDGE ? undefined : cdAdvice(view, env.CLAUDE_PROJECT_DIR ?? "");
 }
 
 /** One small file per workspace under `dir`. A file that cannot be read or written means no advice, never an error. */

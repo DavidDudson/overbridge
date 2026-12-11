@@ -276,6 +276,18 @@ describe("overbridge hook", () => {
     expect(JSON.parse(post("sed -n '1,9p' src/b.ts").out).hookSpecificOutput.additionalContext).toContain("rg -n -C");
   });
 
+  test("a command that opens with a cd to the start folder gets advice, a check command too", () => {
+    const start = join(tmp, "w6", "repo");
+
+    const post = (command: string, extra: Record<string, string> = {}) =>
+      hook(JSON.stringify({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command }, tool_response: { stdout: "" } }), "w6", { CLAUDE_PROJECT_DIR: start, ...extra });
+
+    expect(JSON.parse(post(`cd '${start}/' && git status`).out).hookSpecificOutput.additionalContext).toContain("start folder");
+    expect(JSON.parse(post(`cd ${start} && overbridge check repo -- tsc`).out).hookSpecificOutput.additionalContext).toContain("start folder");
+    expect(post(`cd ${join(tmp, "w6", "lib")} && git status`).out).toBe("");
+    expect(post(`cd ${start} && git status`, { OVERBRIDGE_NO_CD_NUDGE: "1" }).out).toBe("");
+  });
+
   test("records an orchestration tab's state under its tab name, without a top panel refresh", () => {
     const r = hook(JSON.stringify({ hook_event_name: "Stop" }), undefined, { OVERBRIDGE_TAB: "@root" });
     expect(r).toEqual({ code: 0, out: "", err: "" });
