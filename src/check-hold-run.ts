@@ -11,6 +11,6 @@ export function spawnHolder(l: HolderLaunch): void {
   try {
     Bun.spawn({ cmd, cwd: l.cwd, env: holderEnv(process.env, l.hold), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
   } catch (e) {
-    throw new Error(`could not start the detached check (${JSON.stringify(cmd.slice(0, 3))} in ${l.cwd}; execPath ${String(process.execPath)}, argv ${JSON.stringify(process.argv.slice(0, 2))}, SELF ${String(process.env.OVERBRIDGE_SELF)}/${String(process.env.WS_SELF)}): ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+    throw new Error(`could not start the detached check (${JSON.stringify(cmd.slice(0, 3))} in ${l.cwd}): ${e instanceof Error ? e.message : String(e)}`, { cause: e });
   }
 }

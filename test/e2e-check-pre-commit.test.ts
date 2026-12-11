@@ -33,8 +33,11 @@ function agentEnv() {
   try {
     return { ...env(), ...hooksPathEnv({}, ensureGitHooks("pc")), OVERBRIDGE_NAME: "pc", OVERBRIDGE_SELF: `${process.execPath} ${CLI}` };
   } finally {
-    process.env.OVERBRIDGE_ROOT = saved.root;
-    process.env.OVERBRIDGE_SELF = saved.self;
+    // assigning undefined would leave the string "undefined" for every later file in this process
+    for (const [key, value] of [["OVERBRIDGE_ROOT", saved.root], ["OVERBRIDGE_SELF", saved.self]] as const) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
 }
 
