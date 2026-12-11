@@ -253,6 +253,8 @@ export function selectedCols(sel: Selection | undefined, row: number): [number, 
 function walkCells(s: string, each: (piece: string, isChar: boolean, col: number, width: number) => void): void {
   const colour = new RegExp(SGR, "uy");
   let col = 0;
+  /** Where the last printable character began: a zero-width one (a joiner, a variation selector) belongs to it. */
+  let last = 0;
   let i = 0;
 
   while (i < s.length) {
@@ -268,9 +270,11 @@ function walkCells(s: string, each: (piece: string, isChar: boolean, col: number
     }
 
     const ch = String.fromCodePoint(s.codePointAt(i)!);
-    const w = UNSAFE.test(ch) ? 0 : textWidth(ch);
+    const w = textWidth(ch);
 
-    if (w > 0) each(ch, true, col, w);
+    if (!UNSAFE.test(ch)) each(ch, true, w > 0 ? col : last, w);
+
+    if (w > 0) last = col;
 
     col += w;
     i += ch.length;

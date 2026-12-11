@@ -281,5 +281,6 @@ describe("selection", () => {
     expect(plainCols("\x1b[32mabcd\x1b[0m", 1, 3)).toBe("bc");
     expect(plainCols("a🙂b  ", 1, Infinity)).toBe("🙂b");
     expect(plainCols("a🙂b", 2, 3)).toBe("");
+    expect(plainCols("a✈\u{fe0f}b", 1, 2)).toBe("✈\u{fe0f}");
   });
 });

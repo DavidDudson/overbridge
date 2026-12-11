@@ -287,7 +287,9 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
 
             if (text) {
               process.stdout.write(copySequence(text));
-              note = ` copied ${text.length} character${text.length === 1 ? "" : "s"}`;
+              const count = [...text].length;
+
+              note = ` copied ${count} character${count === 1 ? "" : "s"}`;
             } else selection = undefined;
           }
 
