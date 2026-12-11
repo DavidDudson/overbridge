@@ -115,7 +115,34 @@ export function snapshotTurn(meta: string, ws: string, now = Date.now(), budgetM
 /** How much of a prompt the turns panel keeps: its first line, squeezed and cut. */
 export const PROMPT_TITLE_CHARS = 200;
 
+const NOTIFICATION_TAG = /<task-notification[\s>]/g;
+
+const tagText = (block: string, tag: string) => new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(block)?.[1]?.replace(/\s+/g, " ").trim();
+
+/**
+ * A prompt that is a `<task-notification>` (a background task, agent or check finished) is named by what it says: `task: <summary>`,
+ * else its status and id, and `(+N more)` when several arrived together. Undefined for any other prompt.
+ */
+function notificationTitle(prompt: string): string | undefined {
+  const count = prompt.match(NOTIFICATION_TAG)?.length ?? 0;
+
+  if (!count || !prompt.trimStart().startsWith("<task-notification")) return undefined;
+
+  const summary = tagText(prompt, "summary");
+  const id = tagText(prompt, "task-id");
+  const status = tagText(prompt, "status");
+  const named = summary ?? ([status, id && `#${id}`].filter(Boolean).join(" ") || "finished");
+
+  return `task: ${named}${count > 1 ? ` (+${count - 1} more)` : ""}`.slice(0, PROMPT_TITLE_CHARS);
+}
+
 export function promptTitle(prompt: string | undefined): string | undefined {
+  if (prompt) {
+    const named = notificationTitle(prompt);
+
+    if (named) return named;
+  }
+
   const line = prompt?.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).find(Boolean);
 
   return line ? line.slice(0, PROMPT_TITLE_CHARS) : undefined;
