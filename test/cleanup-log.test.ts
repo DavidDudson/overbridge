@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { appendCleanup, CleanupCause, CLEANUP_LOG_LIMIT, CleanupOutcome, type CleanupRecord, FinishedAs, finishedAs, finishedText, RECENTLY_FINISHED_MAX, recentlyFinished } from "../src/cleanup-log";
+import { appendCleanup, CleanupCause, CLEANUP_LOG_LIMIT, CleanupOutcome, type CleanupRecord, FinishedAs, finishedAs, PrFate, prFateOf, RECENTLY_FINISHED_MAX, recentlyFinished, withFacts } from "../src/cleanup-log";
 import { Stage } from "../src/progress";
 
 const MINUTE_MS = 60_000;
@@ -24,15 +24,7 @@ describe("appendCleanup", () => {
 });
 
 describe("finishedAs", () => {
-  const removed = (cause: CleanupCause, stage?: Stage): CleanupRecord => {
-    const r = record("w", MINUTE_MS, CleanupOutcome.Removed, cause);
-
-    return stage === undefined ? r : { ...r, stage };
-  };
-
-  test("a failed removal is failed whatever the stage", () => {
-    expect(finishedAs({ ...removed(CleanupCause.Merged, Stage.Merged), outcome: CleanupOutcome.Failed })).toBe(FinishedAs.Failed);
-  });
+  const removed = (cause: CleanupCause, stage?: Stage, pr?: PrFate): CleanupRecord => withFacts(record("w", MINUTE_MS, CleanupOutcome.Removed, cause), { stage, pr });
 
   test.each(Object.values(CleanupCause))("cause %s with a merged stage is merged", (cause) => {
     expect(finishedAs(removed(cause, Stage.Merged))).toBe(FinishedAs.Merged);
@@ -42,34 +34,52 @@ describe("finishedAs", () => {
     expect(finishedAs(removed(CleanupCause.Merged))).toBe(FinishedAs.Merged);
   });
 
+  test("a merged PR in the top cache is merged even when the stage lagged behind", () => {
+    expect(finishedAs(removed(CleanupCause.Watching, Stage.Ci, PrFate.Merged))).toBe(FinishedAs.Merged);
+  });
+
+  test("an open PR in the top cache is open even when the stage is a local one", () => {
+    expect(finishedAs(removed(CleanupCause.Cleanup, Stage.Check, PrFate.Open))).toBe(FinishedAs.PrOpen);
+  });
+
   test.each([Stage.Plan, Stage.Implement, Stage.Check, Stage.CheckFix, Stage.Review, Stage.ReviewFix])("local stage %s is abandoned", (stage) => {
     expect(finishedAs(removed(CleanupCause.Kill, stage))).toBe(FinishedAs.Abandoned);
   });
 
   test.each([Stage.Pr, Stage.Ci, Stage.CiFix, Stage.AiReview, Stage.AiFix, Stage.HumanReview, Stage.HumanFix, Stage.SyncMain, Stage.Mergeable])("stage %s left a PR open", (stage) => {
-    expect(finishedAs(removed(CleanupCause.Cleanup, stage))).toBe(FinishedAs.PrOpen);
+    expect(finishedAs(removed(CleanupCause.Kill, stage))).toBe(FinishedAs.PrOpen);
   });
 
   test("no recorded stage is unknown", () => {
     expect(finishedAs(removed(CleanupCause.SessionEnded))).toBe(FinishedAs.Unknown);
   });
+
+  test("a stage this build does not know counts as none", () => {
+    const foreign: CleanupRecord = JSON.parse(JSON.stringify({ ...removed(CleanupCause.Kill), stage: "future-stage" }));
+    expect(finishedAs(foreign)).toBe(FinishedAs.Unknown);
+  });
 });
 
-describe("finishedText", () => {
-  test("names the stage for an open PR or abandoned work, the cause when no stage was recorded", () => {
-    expect(finishedText({ outcome: CleanupOutcome.Removed, cause: CleanupCause.Cleanup, stage: Stage.Ci })).toBe("PR open · CI");
-    expect(finishedText({ outcome: CleanupOutcome.Removed, cause: CleanupCause.Kill, stage: Stage.Implement })).toBe("abandoned · implement");
-    expect(finishedText({ outcome: CleanupOutcome.Removed, cause: CleanupCause.Merged })).toBe("merged");
-    expect(finishedText({ outcome: CleanupOutcome.Failed, cause: CleanupCause.Kill })).toBe("removal failed");
-    expect(finishedText({ outcome: CleanupOutcome.Removed, cause: CleanupCause.SessionEnded })).toBe(CleanupCause.SessionEnded);
+describe("prFateOf", () => {
+  test.each([
+    [{ merged: { app: "abc" }, prsOpen: true }, PrFate.Merged],
+    [{ prsOpen: true }, PrFate.Open],
+    [{ prsOpen: false }, undefined],
+    [{}, undefined],
+  ] as const)("%o is %s", (cache, fate) => {
+    expect(prFateOf(cache)).toBe(fate);
   });
 });
 
 describe("recentlyFinished", () => {
-  test("lists newest first, one row per workspace, its latest record", () => {
-    const log = [record("a", 3 * MINUTE_MS, CleanupOutcome.Failed), record("b", 2 * MINUTE_MS), record("a", MINUTE_MS)];
+  test("lists newest first, one row per workspace, its latest removal", () => {
+    const log = [record("a", 3 * MINUTE_MS), record("b", 2 * MINUTE_MS), record("a", MINUTE_MS)];
     const out = recentlyFinished(log, new Set());
-    expect(out.map((r) => [r.ws, r.outcome])).toEqual([["a", CleanupOutcome.Removed], ["b", CleanupOutcome.Removed]]);
+    expect(out.map((r) => [r.ws, r.atMs])).toEqual([["a", NOW_MS - MINUTE_MS], ["b", NOW_MS - 2 * MINUTE_MS]]);
+  });
+
+  test("leaves out failed removals", () => {
+    expect(recentlyFinished([record("a", 2 * MINUTE_MS), record("a", MINUTE_MS, CleanupOutcome.Failed), record("b", MINUTE_MS, CleanupOutcome.Failed)], new Set()).map((r) => [r.ws, r.outcome])).toEqual([["a", CleanupOutcome.Removed]]);
   });
 
   test("skips a workspace that is live again", () => {

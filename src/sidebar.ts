@@ -6,7 +6,7 @@ import { createErrorHintReader } from "./error-hint";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readPhase } from "./task-status";
-import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, sectionStep, StageGroup, workspaceProgress } from "./progress";
+import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, sectionStep, STAGE_LABEL, StageGroup, workspaceProgress } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { createStageTracker } from "./stage-track";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, readTooling, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
@@ -21,7 +21,7 @@ import { createReaper, type ReapResult } from "./auto-remove";
 import { requireWs } from "./commands";
 import { awaitsLocalReview, liveMark, markText } from "./cleanup-mark";
 import { type QueueView, readQueue } from "./check-queue";
-import { CleanupCause, type CleanupRecord, finishedText, recentlyFinished } from "./cleanup-log";
+import { CleanupCause, type CleanupRecord, finishedAs, FinishedAs, lastStage, recentlyFinished } from "./cleanup-log";
 import { Motion, sidebarMotion } from "./config";
 import { animate } from "./sidebar-motion";
 import { nextSort, SORT_LABEL, type SortMode, sortBy } from "./sort-mode";
@@ -851,11 +851,25 @@ export const FINISHED_TITLE = "recently finished";
 
 const FINISHED_GLYPH = "✓";
 
-export function finishedRow(r: CleanupRecord, inner: number, now: number): string {
-  const tail = ` ${finishedText(r)} · ${durationText(Math.max(0, now - r.atMs), { seconds: false })}`;
-  const label = fit(stripControl(r.label || r.ws), Math.max(0, inner - textWidth(tail)));
+const FINISHED_LABEL_MIN = 10;
 
-  return dim(fit(label + tail, inner));
+export function finishedText(r: Pick<CleanupRecord, "cause" | "stage" | "pr">): string {
+  const as = finishedAs(r);
+  const stage = lastStage(r);
+
+  if (as === FinishedAs.Unknown) {
+    return `removed · ${r.cause}`;
+  }
+
+  return as === FinishedAs.Merged || stage === undefined ? as : `${as} · ${STAGE_LABEL[stage]}`;
+}
+
+export function finishedRow(r: CleanupRecord, inner: number, now: number): string {
+  const name = stripControl(r.label || r.ws);
+  const tail = ` ${finishedText(r)} · ${durationText(Math.max(0, now - r.atMs), { seconds: false })}`;
+  const room = Math.max(Math.min(FINISHED_LABEL_MIN, textWidth(name)), inner - textWidth(tail));
+
+  return dim(fit(fit(name, room) + tail, inner));
 }
 
 export function finishedRows(finished: readonly CleanupRecord[], inner: number, now: number, spare: number): string[] {

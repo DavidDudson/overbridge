@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { historyStore, type HistoryStore, type StageRecord } from "./history";
-import { isJsonObject, parseJson, stringField } from "./json";
+import { isJsonObject, numberField, parseJson, stringField } from "./json";
 import { metaDir } from "./paths";
 import { type Cell, type Progress, Stage, STAGES } from "./progress";
 import { withLock, writeJsonAtomic } from "./progress-facts";
@@ -34,7 +34,22 @@ function readRecorded(file: string): Stage | undefined {
   }
 }
 
-export const recordedStage = (ws: string, meta = metaDir()): Stage | undefined => readRecorded(stageFile(ws, meta));
+export function recordedStage(ws: string, sinceMs: number, meta = metaDir()): Stage | undefined {
+  try {
+    const raw = parseJson(readFileSync(stageFile(ws, meta), "utf8"));
+
+    const mark = isJsonObject(raw) ? raw : {};
+    const atMs = numberField(mark, "at");
+
+    if (atMs === undefined || atMs < sinceMs) {
+      return undefined;
+    }
+
+    return STAGES.find((s) => s === stringField(mark, "stage"));
+  } catch {
+    return undefined;
+  }
+}
 
 export interface StageTracker {
   /** Record `p`'s stage for `ws` when it differs from the last one recorded. Never throws. */

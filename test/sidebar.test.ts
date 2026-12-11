@@ -8,9 +8,9 @@ import { Motion, sidebarMotion, sidebarWidth } from "../src/config";
 import { animate, BUSY_FRAMES, busyFrame, FRAME_MS } from "../src/sidebar-motion";
 import { SIDEBAR_WIDTH } from "../src/layout";
 import { metaDir, reposFile } from "../src/paths";
-import { BusyVerb, bodyRowsFor, KILL_KEY, killStep, KillStepKind, clampScroll, commitDigit, EMPTY_PROMPT, type Entry, entryAt, entryHeight, entryHeights, entryLines, type Footer, FooterKind, footerRow, footerToDraw, footerRows, IDLE_FOOTER, parseStart, pinnedCount, pinnedRowsFor, promptInput, PromptStepKind, renderSidebar, runFreeze, runStart, scrollFor, Section, sidebarLabel, StartPlanKind, clickTab, stepFor, stripConventional, switchTab, targetFor, travelTab, visitTab, withCounts, wrapText } from "../src/sidebar";
+import { BusyVerb, bodyRowsFor, KILL_KEY, killStep, KillStepKind, clampScroll, commitDigit, EMPTY_PROMPT, type Entry, entryAt, entryHeight, entryHeights, entryLines, type Footer, FooterKind, footerRow, footerToDraw, footerRows, IDLE_FOOTER, parseStart, pinnedCount, pinnedRowsFor, promptInput, PromptStepKind, renderSidebar, finishedRow, finishedRows, finishedText, runFreeze, runStart, scrollFor, Section, sidebarLabel, StartPlanKind, clickTab, stepFor, stripConventional, switchTab, targetFor, travelTab, visitTab, withCounts, wrapText } from "../src/sidebar";
 import { readHistory, Travel, writeHistory } from "../src/sidebar-history";
-import { CleanupCause, CleanupOutcome, type CleanupRecord } from "../src/cleanup-log";
+import { CleanupCause, CleanupOutcome, type CleanupRecord, PrFate } from "../src/cleanup-log";
 import { Stage } from "../src/progress";
 import type { Finished } from "../src/child";
 import { type Input, textWidth } from "../src/term";
@@ -792,6 +792,35 @@ describe("recently finished", () => {
   test("a full list leaves no room, so the section does not show", () => {
     const rows = renderSidebar(list, 0, 0, 12, 40, undefined, 0, "", IDLE_FOOTER, {}, [], undefined, records).map(plain);
     expect(rows.some((r) => r.includes("Recently finished"))).toBe(false);
+  });
+
+  test.each([
+    [0, 0],
+    [1, 0],
+    [2, 2],
+    [records.length + 1, records.length + 1],
+    [records.length + 5, records.length + 1],
+  ])("with %i spare rows it draws %i", (spare, drawn) => {
+    const rows = finishedRows(records, 40, 0, spare).map(plain);
+    expect(rows).toHaveLength(drawn);
+
+    if (drawn > 0) {
+      expect(rows[0]).toContain("Recently finished");
+    }
+  });
+
+  test("a narrow row keeps part of the workspace name", () => {
+    expect(plain(finishedRow({ ...finished("removed-workspace-name", Stage.Implement), label: "removed-workspace-name" }, 24, 2 * HOUR_MS))).toStartWith("removed-w");
+  });
+
+  test.each([
+    [finished("a", Stage.Ci), "PR open · CI"],
+    [finished("a", Stage.Implement, CleanupCause.Kill), "abandoned · implement"],
+    [finished("a", undefined, CleanupCause.Merged), "merged"],
+    [{ ...finished("a", Stage.Check), pr: PrFate.Open }, "PR open · local check"],
+    [finished("a", undefined, CleanupCause.SessionEnded), `removed · ${CleanupCause.SessionEnded}`],
+  ])("%o reads %s", (r, text) => {
+    expect(finishedText(r)).toBe(text);
   });
 
   test("no cleanups, no section", () => {

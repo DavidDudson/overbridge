@@ -371,7 +371,7 @@ describe("the background worker", () => {
     ob(["new", "e1", "-r", "app"]);
     markEmpty("e1");
     mkdirSync(dirname(stageFile("e1")), { recursive: true });
-    writeFileSync(stageFile("e1"), JSON.stringify({ stage: Stage.Ci, at: 1 }));
+    writeFileSync(stageFile("e1"), JSON.stringify({ stage: Stage.Ci, at: Date.now() }));
     expect(beginRemoval("e1", { deps: noTmux() })).toBeUndefined();
     expect(existsSync(join(root, "e1"))).toBe(true);
     expect(await until(() => !readState().workspaces.e1)).toBe(true);
