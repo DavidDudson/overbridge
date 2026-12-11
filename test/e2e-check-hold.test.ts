@@ -57,7 +57,7 @@ describe("a check an agent gives up on keeps its place", () => {
   beforeAll(() => {
     expect(ws(["new", "hq", "-r", "app"]).code).toBe(0);
     writeFileSync(join(cq(), "app", "overbridge.yml"), "check-queue:\n  max-load-percent: 100000\n  max-cpu-percent: 100000\n  skip-queue-seconds: 0\n  max-parallel: 1\n  wait-seconds: 60\n");
-    writeFileSync(rootConfig(), "defaults:\n  check-queue:\n    timeout-seconds: 569\n");
+    writeFileSync(rootConfig(), "check-wake: false\ndefaults:\n  check-queue:\n    timeout-seconds: 569\n");
   });
 
   test("the give-up leaves a detached run that holds the place, and a rerun replays its result", async () => {
@@ -79,6 +79,8 @@ describe("a check an agent gives up on keeps its place", () => {
     expect(await blocker.exited).toBe(0);
     await waitFor(() => tickets().length === 0);
     expect(readFileSync(ran, "utf8")).toBe("x\n");
+    // the holder drops its ticket just before it records the failure, and a rerun in that gap would run the check again
+    await waitFor(() => existsSync(join(root, ".overbridge", "check-failures.json")));
 
     const again = await agentCheck(script("mark1", `echo x >> ${ran}; exit 1`));
     expect(again.code).toBe(1);

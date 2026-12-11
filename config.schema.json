@@ -272,6 +272,20 @@
         }
       ]
     },
+    "check-wake": {
+      "description": "An agent never waits on a busy check queue: its check waits at most agent-wait-seconds, then keeps its place as a detached run and the agent ends its turn. When every check it queued has ended, the watch tick types the results into the agent (reopening its tab, or thawing it). A workspace whose agent has rested icebox-after-minutes with only queued checks left is iceboxed until then. false keeps the old behaviour: the agent's check waits in the call and gives up. Root-only.",
+      "oneOf": [
+        { "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "agent-wait-seconds": { "description": "How long an agent's check waits for its turn before it detaches. Default: 30.", "type": "integer", "minimum": 1 },
+            "icebox-after-minutes": { "description": "How long an agent rests with only queued checks before its workspace is iceboxed; false never iceboxes it. Default: 10.", "oneOf": [{ "type": "integer", "minimum": 1 }, { "const": false }] }
+          }
+        }
+      ]
+    },
     "native-tools": {
       "description": "Whether an agent's Bash tool may run the overbridge CLI. overbridge's own tools (the MCP server, tools named mcp__overbridge__*) return the same results as structured data with nothing to quote, so a Bash call that has one is refused (ban) or let through with advice (nudge). A command with no tool yet, and overbridge check and overbridge shell (which run the user's own command and stay shell), are always allowed. A session whose tool server is not running (it started before the tools existed) is only advised, never stranded. false is mode off. Hooks, the statusline, the sidebars and the user's terminal never pass through this guard. Root-only.",
       "oneOf": [

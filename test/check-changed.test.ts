@@ -35,6 +35,38 @@ describe("nxStep", () => {
   });
 });
 
+describe("checkChanged, queued steps", () => {
+  const queued: StepResult = { code: 75, output: "queued", wallMs: 1, queued: true };
+
+  test("a queued target is listed as queued, gets no rerun line, and the run exits 75", async () => {
+    const r = runner({ "nx show projects": list("a", "b"), "nx run a:lint": queued });
+    const code = await checkChanged({ ...plan, targets: ["lint"] }, r.deps);
+    const text = r.logs.join("\n");
+
+    expect(code).toBe(75);
+    expect(text).toContain("a:lint");
+    expect(text).toContain("1 queued");
+    expect(text).not.toContain("rerun only what failed");
+  });
+
+  test("a failure beside a queued target exits 1 and reruns only the failure", async () => {
+    const r = runner({ "nx show projects": list("a", "b"), "nx run a:lint": queued, "nx run b:lint": { code: 2, output: "bad", wallMs: 1 } });
+    const code = await checkChanged({ ...plan, targets: ["lint"] }, r.deps);
+    const text = r.logs.join("\n");
+
+    expect(code).toBe(1);
+    expect(text).toContain("nx run b:lint");
+    expect(text).not.toContain("-- nx run a:lint");
+  });
+
+  test("a queued run-many is reported as queued, not as a failure", async () => {
+    const r = runner({ "nx show projects --affected": list("a"), "nx run-many": queued });
+
+    expect(await checkChanged({ ...plan, split: false }, r.deps)).toBe(75);
+    expect(r.logs.join("\n")).not.toContain("rerun only what failed");
+  });
+});
+
 describe("checkChanged, Nx split", () => {
   test("runs one check per changed project and target, only where the project has the target", async () => {
     const r = runner({

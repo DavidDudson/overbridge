@@ -1388,7 +1388,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1404,6 +1404,16 @@ export interface AgentGate {
 }
 
 export const defaultAgentGate = (): AgentGate => ({ enabled: true, maxRunning: 6, maxCpuPercent: 85, waitSeconds: 600 });
+
+const CHECK_WAKE_KEYS = ["agent-wait-seconds", "icebox-after-minutes"];
+
+export interface CheckWakeConfig {
+  enabled: boolean;
+  agentWaitSeconds: number;
+  iceboxAfterMinutes: number;
+}
+
+export const defaultCheckWake = (): CheckWakeConfig => ({ enabled: true, agentWaitSeconds: 30, iceboxAfterMinutes: 10 });
 
 const PRICE_KEYS = ["input", "output", "cache-write-5m", "cache-write-1h", "cache-read"];
 const TIMEOUT_KEYS = ["pass-seconds", "job-seconds", "refresh-seconds", "gh-seconds", "git-seconds", "query-seconds"];
@@ -2033,6 +2043,7 @@ export interface RootLayers {
   reap: boolean;
   /** The root `agent-gate`: how many subagents may run at once, and the CPU they may start into. */
   agentGate: AgentGate;
+  checkWake: CheckWakeConfig;
   /** Env and args each kind of agent starts with (`agent-launch.<kind>`); root-only, so a branch cannot change how agents start. */
   agentLaunch: Partial<Record<AgentKind, AgentLaunch>>;
   /** The Claude Code mods folder (`mods-dir`), as written: absolute, `~/` or root-relative; unset means the default. */
@@ -2206,6 +2217,33 @@ function parseAgentGate(p: Problems, raw: Json | undefined): AgentGate {
   };
 }
 
+function parseCheckWake(p: Problems, raw: Json | undefined): CheckWakeConfig {
+  const d = defaultCheckWake();
+
+  if (raw === false) {
+    return { ...d, enabled: false };
+  }
+
+  if (raw === undefined || raw === null) {
+    return d;
+  }
+
+  if (!isRecord(raw)) {
+    p.add("check-wake", `expected false or a mapping with ${CHECK_WAKE_KEYS.join(", ")}`);
+
+    return d;
+  }
+
+  p.unknownKeys(raw, CHECK_WAKE_KEYS, "check-wake");
+  const icebox = raw["icebox-after-minutes"];
+
+  return {
+    enabled: true,
+    agentWaitSeconds: p.positiveInt(raw, "agent-wait-seconds", "check-wake") ?? d.agentWaitSeconds,
+    iceboxAfterMinutes: icebox === false ? 0 : (p.positiveInt(raw, "icebox-after-minutes", "check-wake") ?? d.iceboxAfterMinutes),
+  };
+}
+
 /** `prices`: a mapping of model name (or a prefix of it) to `{ input, output, cache-write-5m?, cache-write-1h?, cache-read? }` in USD per million tokens. */
 function parsePrices(p: Problems, raw: Json | undefined): PriceTable {
   const out: PriceTable = {};
@@ -2371,7 +2409,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), checkWake: defaultCheckWake(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -2426,6 +2464,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
 
   layers.reap = raw.reap !== false;
   layers.agentGate = parseAgentGate(p, raw["agent-gate"]);
+  layers.checkWake = parseCheckWake(p, raw["check-wake"]);
   layers.nativeTools = parseNativeTools(p, raw["native-tools"]);
 
   layers.agentLaunch = parseAgentLaunch(p, raw["agent-launch"]);

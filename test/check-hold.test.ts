@@ -53,15 +53,19 @@ describe("holder launch", () => {
   const hold = { queuedAtMs: 7, stamp: "tree-a", passDir: "" };
 
   test("runs the same check in the same repo and workspace, working its limit out again", () => {
-    expect(holderArgv(["ob"], { repo: "app", ws: "ENG-1", cmd: ["vue-tsc", "--noEmit"], cwd: "/w", fresh: false, hold })).toEqual(["ob", "check", "app", "--ws", "ENG-1", "--", "vue-tsc", "--noEmit"]);
+    expect(holderArgv(["ob"], { repo: "app", ws: "ENG-1", cmd: ["vue-tsc", "--noEmit"], cwd: "/w", fresh: false, force: false, hold })).toEqual(["ob", "check", "app", "--ws", "ENG-1", "--", "vue-tsc", "--noEmit"]);
   });
 
   test("passes on a lower limit the caller asked for", () => {
-    expect(holderArgv(["ob"], { repo: "app", ws: "ENG-1", cmd: ["true"], cwd: "/w", timeoutSeconds: 60, fresh: false, hold })).toEqual(["ob", "check", "app", "--ws", "ENG-1", "--timeout-seconds", "60", "--", "true"]);
+    expect(holderArgv(["ob"], { repo: "app", ws: "ENG-1", cmd: ["true"], cwd: "/w", timeoutSeconds: 60, fresh: false, force: false, hold })).toEqual(["ob", "check", "app", "--ws", "ENG-1", "--timeout-seconds", "60", "--", "true"]);
   });
 
   test("passes --fresh on, so the holder does not replay the failure the agent asked to rerun", () => {
-    expect(holderArgv(["ob"], { repo: "app", ws: "ENG-1", cmd: ["true"], cwd: "/w", fresh: true, hold })).toContain("--fresh");
+    expect(holderArgv(["ob"], { repo: "app", ws: "ENG-1", cmd: ["true"], cwd: "/w", fresh: true, force: false, hold })).toContain("--fresh");
+  });
+
+  test("passes --force on, so a forced check is run again rather than replayed", () => {
+    expect(holderArgv(["ob"], { repo: "app", ws: "ENG-1", cmd: ["true"], cwd: "/w", fresh: false, force: true, hold })).toContain("--force");
   });
 
   test("drops CLAUDECODE, so the holder waits its full wait-seconds, and carries the hold", () => {

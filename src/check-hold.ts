@@ -50,6 +50,7 @@ export interface HolderLaunch {
   cwd: string;
   timeoutSeconds?: number;
   fresh: boolean;
+  force: boolean;
   hold: CheckHold;
 }
 
@@ -61,6 +62,7 @@ export const holderArgv = (self: readonly string[], l: HolderLaunch): string[] =
   l.ws,
   ...(l.timeoutSeconds === undefined ? [] : ["--timeout-seconds", String(l.timeoutSeconds)]),
   ...(l.fresh ? ["--fresh"] : []),
+  ...(l.force ? ["--force"] : []),
   "--",
   ...l.cmd,
 ];

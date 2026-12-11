@@ -14,7 +14,7 @@ import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
 import { historyStore, redactCommand } from "./history";
 import { runAssertions } from "./assertion-run";
-import { checkChanged, DEFAULT_TARGETS, type StepResult } from "./check-changed";
+import { checkChanged, DEFAULT_TARGETS, StepKind, type StepResult } from "./check-changed";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
 import { agentDirOf, canResume, chooseLayout } from "./layout";
 import { isOrchestrationTab, orchestrationRemoveMessage, ROOT_TAB, type OrchestrationTab } from "./orchestration";
@@ -35,6 +35,8 @@ import { requireTab, TabFocus } from "./tab";
 import { adminPrompt, isAdmin } from "./admin";
 import { agentWaitSeconds, CheckExit, runCheck, timeoutRefusal } from "./check-queue";
 import { AGENT_JOIN_SECONDS, awaitHolder, detachedMessage, HOLD_ENV, parseHold } from "./check-hold";
+import { newBatchId, recordWakeResult, registerWake } from "./check-wake-store";
+import { WAKE_TAIL_LINES, wakeMessage, wakeOutcomeOf } from "./check-wake";
 import { liveHolder, spawnHolder } from "./check-hold-run";
 import { estimateFor, readEstimates } from "./check-estimate";
 import { timeoutFor, TimeoutSource } from "./check-timeout";
@@ -1039,11 +1041,47 @@ function checkRepo(ws: string, repoArg: string | undefined): string {
   );
 }
 
+export interface WakeRun {
+  batch?: string | undefined;
+  detachNow?: boolean | undefined;
+  onQueued?: (() => void) | undefined;
+  onTail?: ((tail: string) => void) | undefined;
+}
+
 /**
  * `overbridge check [repo] -- <cmd>`: run `cmd` in the repo's dev shell through the shared check queue. The repo
  * defaults to the one the cwd is in, then to the workspace's only repo.
  */
-export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string, fresh = false, view: OutputView = {}): Promise<number> {
+
+export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string, fresh = false, view: OutputView = {}, wake: WakeRun = {}): Promise<number> {
+  const hold = parseHold(process.env[HOLD_ENV]);
+
+  if (!hold) {
+    return checkOnce(repoArg, cmd, wsOpt, timeoutSeconds, force, stdoutFile, fresh, view, wake);
+  }
+
+  const ws = requireWs(wsOpt);
+  const repo = checkRepo(ws, repoArg);
+  const command = cmd.map(shellQuote).join(" ");
+  const held = { repo, command, stamp: hold.stamp, passDir: hold.passDir };
+
+  const settle = (exit: number, tail: string) => recordWakeResult(ws, held, { exit, outcome: wakeOutcomeOf(exit), tail, endedAtMs: Date.now() });
+
+  const output = { tail: "" };
+
+  try {
+    const code = await checkOnce(repoArg, cmd, wsOpt, timeoutSeconds, force, stdoutFile, fresh, view, { ...wake, onTail: (tail) => (output.tail = tail) });
+    const failure = code === 0 || output.tail ? undefined : failedOn(readFailures(metaDir()), repo, command, hold.stamp, hold.passDir);
+    settle(code, code === 0 ? "" : (output.tail || failure?.tail || "").split("\n").slice(-WAKE_TAIL_LINES).join("\n"));
+
+    return code;
+  } catch (e) {
+    settle(1, errorMessage(e));
+    throw e;
+  }
+}
+
+async function checkOnce(repoArg: string | undefined, cmd: string[], wsOpt: string | undefined, timeoutSeconds: number | undefined, force: boolean, stdoutFile: string | undefined, fresh: boolean, view: OutputView, wake: WakeRun): Promise<number> {
   const ws = requireWs(wsOpt);
   const repo = checkRepo(ws, repoArg);
 
@@ -1161,7 +1199,27 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   }
 
   const agent = !!process.env.CLAUDECODE;
-  const holder = stamp === undefined || hold ? undefined : liveHolder(who, { stamp, passDir });
+  const wakes = agent && !hold ? loadRootLayers().checkWake : undefined;
+  const wakeConfig = wakes?.enabled && (!inv.stdout || wake.batch !== undefined) ? wakes : undefined;
+  const batch = wake.batch ?? newBatchId();
+  const holdStamp = stamp ?? (wakeConfig ? currentStamp() : undefined);
+  const holder = holdStamp === undefined || hold ? undefined : liveHolder(who, { stamp: holdStamp, passDir });
+
+  // false when the wake could not be recorded (its lock is held): the agent is then not told to end its turn
+  const awaitWake = (wakeStamp: string): boolean => {
+    if (!registerWake(ws, batch, { repo, command, stamp: wakeStamp, passDir })) {
+      return false;
+    }
+
+    wake.onQueued?.();
+    log(wakeMessage(command));
+
+    return true;
+  };
+
+  if (holder && wakeConfig && holdStamp !== undefined && awaitWake(holdStamp)) {
+    return CheckExit.GaveUp;
+  }
 
   if (holder) {
     const joinedAtMs = Date.now();
@@ -1192,19 +1250,24 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   // the output is read for the tail a failure replays, but only when neither stream is a terminal (a tee would take its colours) and stdout is not a file
   // under --quiet/--tail/--grep the output is captured whatever the terminal and printed filtered at the end
   const captured = hasView(view) && !inv.stdout ? new CaptureBuffer() : undefined;
-  const tail = captured ?? (stamp !== undefined && !inv.stdout && !process.stdout.isTTY && !process.stderr.isTTY ? new TailBuffer() : undefined);
+  const tail = captured ?? ((stamp !== undefined || hold) && !inv.stdout && !process.stdout.isTTY && !process.stderr.isTTY ? new TailBuffer() : undefined);
   const startedMs = Date.now();
 
   // an agent's Bash call ends at a fixed limit: give up in time to say why, rather than die mid-wait
   const runOptions = hold ? { queuedAtMs: hold.queuedAtMs, hold: { stamp: hold.stamp, passDir: hold.passDir }, stillCurrent: () => currentStamp() === hold.stamp } : {};
-  const code = await runCheck(inv, who, agent && !hold ? { ...settings, waitSeconds: agentWaitSeconds(settings) } : settings, tail, runOptions);
+  const agentWait = !wakeConfig || holdStamp === undefined ? agentWaitSeconds(settings) : wake.detachNow ? 0 : Math.min(agentWaitSeconds(settings), wakeConfig.agentWaitSeconds);
+  const code = await runCheck(inv, who, agent && !hold ? { ...settings, waitSeconds: agentWait } : settings, tail, runOptions);
 
-  if (code === CheckExit.GaveUp && agent && !hold && stamp !== undefined && !inv.stdout) {
-    if (!liveHolder(who, { stamp, passDir })) {
-      spawnHolder({ repo, ws, cmd, cwd: process.cwd(), timeoutSeconds, fresh, hold: { queuedAtMs: startedMs, stamp, passDir } });
+  const woken = code === CheckExit.GaveUp && agent && !hold && holdStamp !== undefined && !!wakeConfig && awaitWake(holdStamp);
+
+  if (code === CheckExit.GaveUp && agent && !hold && holdStamp !== undefined && (!inv.stdout || woken)) {
+    if (!liveHolder(who, { stamp: holdStamp, passDir })) {
+      spawnHolder({ repo, ws, cmd, cwd: process.cwd(), timeoutSeconds, fresh, force, hold: { queuedAtMs: startedMs, stamp: holdStamp, passDir } });
     }
 
-    log(detachedMessage(command));
+    if (!woken) {
+      log(detachedMessage(command));
+    }
 
     return code;
   }
@@ -1221,6 +1284,8 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     // the command ran to an end that cannot be replayed (another exit, or a network failure): an older failure on this tree no longer stands
     recordFailure(meta, repo, command, undefined, passDir);
   }
+
+  wake.onTail?.(tail?.tail() ?? "");
 
   if (captured) {
     const shown = renderOutput(captured.output(), code, view);
@@ -1339,14 +1404,19 @@ export async function checkChangedCmd(repoArg: string | undefined, o: { base?: s
   const config = loadRepoConfig(worktree, repo);
   const dir = ensureWsTmp(ws);
   let n = 0;
+  const batch = newBatchId();
+  const wakes = !!process.env.CLAUDECODE && loadRootLayers().checkWake.enabled;
+  let detached = false;
 
-  const step = async (cmd: string[]): Promise<StepResult> => {
+  const step = async (cmd: string[], kind: StepKind): Promise<StepResult> => {
     const file = join(dir, `check-changed-${process.pid}-${n++}.out`);
     const started = Date.now();
     let refusal = "";
+    const marks = { queued: false };
+    const wake = wakes && kind === StepKind.Target ? { batch, detachNow: detached, onQueued: () => (marks.queued = true) } : {};
 
     // a refusal (scope, chain, time limit) throws; it is this step's failure, not the end of the run
-    const code = await check(repoArg ?? repo, cmd, wsOpt, timeoutSeconds, true, file).catch((e: Error) => {
+    const code = await check(repoArg ?? repo, cmd, wsOpt, timeoutSeconds, true, file, false, {}, wake).catch((e: Error) => {
       refusal = errorMessage(e);
 
       return 1;
@@ -1361,7 +1431,13 @@ export async function checkChangedCmd(repoArg: string | undefined, o: { base?: s
       .flatMap((r) => (r.kind === "check" ? [r] : []))
       .at(-1);
 
-    return { code, output, wallMs, queuedMs: lastCheck?.queuedMs };
+    const queued = marks.queued && code === CheckExit.GaveUp;
+
+    if (queued) {
+      detached = true;
+    }
+
+    return { code, output, wallMs, queuedMs: lastCheck?.queuedMs, queued };
   };
 
   // the gate is a text scan of the diff: run it first and fold its exit code into the run's

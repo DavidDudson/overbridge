@@ -34,6 +34,8 @@ import type { MainBreak } from "./nudge";
 import { thaw } from "./icebox";
 import { runLocalReviewTick } from "./local-review-tick";
 import { digestOf } from "./watch-digest";
+import { pendingCount } from "./check-wake";
+import { readWake } from "./check-wake-store";
 import { contextDir, readStored } from "./pr-context-run";
 import { bundleFile, type PrContext } from "./pr-context";
 import { run } from "./util";
@@ -85,6 +87,7 @@ export interface WatchRows {
 /** What one tick reads and does; tests fake every part. */
 export interface WatchDeps extends Partial<Pick<NudgeDeps, "stackLayers" | "mainRed" | "nudge" | "thaw">> {
   config: () => WatchConfig;
+  waitsOnChecks?: (ws: string) => boolean;
   state: () => State;
   /** The @prs list, or undefined when it is too old or failed: no trigger fires and no entry is dropped then. */
   rows: () => WatchRows | undefined;
@@ -342,7 +345,7 @@ function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
     const w = state.workspaces[ws];
 
     // a trigger waiting on this tick goes to the workspace as it is, so removing it first would only make fire recreate it
-    if (!actionable(w) || deps.focused() === ws || entries.some((e) => isPaused(e) || e.listed || hasPending(e, read, config, gateOf))) {
+    if (!actionable(w) || deps.focused() === ws || deps.waitsOnChecks?.(ws) || entries.some((e) => isPaused(e) || e.listed || hasPending(e, read, config, gateOf))) {
       return;
     }
 
@@ -591,32 +594,44 @@ export function sendWatchTask(entry: WatchEntry, prompt: string, mux: Mux = defa
     throw new Error(`no tmux session to open ${entry.ws} in`);
   }
 
-  const w = readState().workspaces[entry.ws];
-
-  if (!w) {
+  if (!readState().workspaces[entry.ws]) {
     respawn(entry);
     openOrThrow(entry.ws, prompt, mux);
 
     return `recreated ${entry.ws} on ${entry.branch}`;
   }
 
-  if (!mux.tabs().includes(entry.ws)) {
-    openOrThrow(entry.ws, prompt, mux);
+  return deliverTo(entry.ws, prompt, mux);
+}
 
-    return `reopened ${entry.ws}'s tab`;
+export function deliverTo(ws: string, prompt: string, mux: Mux = defaultMux()): string {
+  if (!mux.inSession()) {
+    throw new Error(`no tmux session to open ${ws} in`);
   }
 
-  if (findPane(mux.listPanes(), entry.ws, "claude")) {
-    typeInto(entry.ws, prompt, mux);
+  const w = readState().workspaces[ws];
 
-    return `sent the task to ${agentOf(w)} in ${entry.ws}`;
+  if (!w) {
+    throw new Error(`${ws} is not a workspace`);
   }
 
-  if (!ensureAgentPane(entry.ws, { mux }, prompt, Conversation.Continue)) {
-    throw new Error(`${entry.ws} has a tab but its agent pane did not open`);
+  if (!mux.tabs().includes(ws)) {
+    openOrThrow(ws, prompt, mux);
+
+    return `reopened ${ws}'s tab`;
   }
 
-  return `reopened ${entry.ws}'s agent`;
+  if (findPane(mux.listPanes(), ws, "claude")) {
+    typeInto(ws, prompt, mux);
+
+    return `sent the task to ${agentOf(w)} in ${ws}`;
+  }
+
+  if (!ensureAgentPane(ws, { mux }, prompt, Conversation.Continue)) {
+    throw new Error(`${ws} has a tab but its agent pane did not open`);
+  }
+
+  return `reopened ${ws}'s agent`;
 }
 
 /** Open `ws`'s tab in the background on its last conversation with `prompt`; throws when the multiplexer refuses, so the trigger stays unfired. */
@@ -695,6 +710,8 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   mainRed: (slugs) => readMainRed(slugs, run),
   nudge: (ws, prompt) => typeInto(ws, prompt, mux),
   thaw: (ws) => thaw(ws),
+  // with the wake off nothing settles a stale entry, so it must not keep the workspace from being reaped
+  waitsOnChecks: (ws) => loadRootLayers().checkWake.enabled && pendingCount(readWake(ws)) > 0,
   update: (fn) => withState(fn),
   now: Date.now,
   log,
@@ -706,6 +723,7 @@ export async function runWatchTick(): Promise<WatchReport> {
   const idle = emptyReport();
 
   const reviewsOn = loadRootLayers().reviewEnv.enabled;
+  const wakesOn = loadRootLayers().checkWake.enabled;
 
   if (!takeWatchLock(process.pid)) {
     return idle;
@@ -718,11 +736,24 @@ export async function runWatchTick(): Promise<WatchReport> {
       reportError("watch", e, { what: "local review tick" });
     }
 
+    // workspaces whose results were just typed in: their agent has not started its turn, so its idle record is still the old one
+    const woken = new Set<string>();
+
+    if (wakesOn) {
+      try {
+        const wake = await (await import("./check-wake-run")).runWakeTick();
+        [...wake.delivered, ...wake.thawed].forEach((ws) => woken.add(ws));
+      } catch (e) {
+        reportError("watch", e, { what: "check wake tick" });
+      }
+    }
+
     if (!deps.config().enabled && !reviewsOn) {
       return idle;
     }
 
-    const report = deps.config().enabled ? await refreshAndTick(deps) : idle;
+    const waits = deps.waitsOnChecks;
+    const report = deps.config().enabled ? await refreshAndTick({ ...deps, waitsOnChecks: (ws) => woken.has(ws) || waits?.(ws) === true }) : idle;
 
     if (deps.config().enabled) {
       await (await import("./block-pr-run")).runPrBlockers();
