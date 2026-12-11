@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_VIEW } from "../src/diff-view";
-import { clampTop, clipAnsi, decodeViewerInput, fileAt, inlineRows, listRow, listTopFor, pairRows, paintSelection, plainCols, selectedCols, sgrOnly, step, summaryLines, ViewerLayout, widths, type ViewerContext, type ViewerFile, type ViewerState } from "../src/diff-viewer";
+import { copySequence } from "../src/term";
+import { clampTop, clipAnsi, decodeViewerInput, fileAt, inlineRows, listRow, listTopFor, pairRows, paintSelection, plainCols, selectedCols, selectedText, sgrOnly, step, summaryLines, ViewerLayout, widths, type ViewerContext, type ViewerFile, type ViewerState } from "../src/diff-viewer";
 import { buildDoc } from "../src/diff-viewer-data";
 import { analyze, focusedDiff, parseDiff, sideRows } from "../src/focused-diff";
 import { validateConfig } from "../src/project-config";
@@ -253,6 +254,25 @@ describe("selection", () => {
     ["upward drag", sel([2, 3], [4, 1]), 1, [4, Infinity]],
   ])("covers %s", (_n, s, row, want) => {
     expect(selectedCols(s, row)).toEqual(want);
+  });
+
+  test("copies the covered cells of each row past the list column, keeping indentation", () => {
+    const rows = ["", "  \x1b[32mfoo bar\x1b[0m", "baz   "];
+
+    expect(selectedText(rows, sel([2, 1], [4, 2]), 2)).toBe("  foo bar\nbaz");
+    expect(selectedText(rows, sel([4, 1], [4, 1]), 2)).toBe("f");
+    expect(selectedText(rows, sel([4, 0], [4, 0]), 2)).toBe("");
+  });
+
+  test("the clipboard sequence is OSC 52 over the UTF-8 base64", () => {
+    expect(copySequence("héllo")).toBe("\x1b]52;c;aMOpbGxv\x07");
+  });
+
+  test("a drag or release moves nothing", () => {
+    const s = { sel: 1, top: 4, listTop: 0, summary: false };
+
+    expect(step(s, { kind: "drag", col: 5, row: 3 }, ctx()).state).toEqual(s);
+    expect(step(s, { kind: "release", col: 5, row: 3 }, ctx()).state).toEqual(s);
   });
 
   test("inverts and copies the same cells, colours aside, wide characters whole", () => {

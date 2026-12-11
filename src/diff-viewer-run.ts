@@ -11,7 +11,7 @@ import { buildDoc, focusedSummary, loadFiles, type Doc, type LoadedFile } from "
 import { readFocus } from "./diff-focus";
 import { CLOSED, panelStep, readPanel, updatePanel, type PanelState } from "./diff-panel";
 import { loadPanel, type PanelDoc } from "./diff-panel-data";
-import { clipAnsi, decodeViewerInput, footer, jump, listRow, listTopFor, paintSelection, plainCols, selectedCols, step, summaryLines, ViewerLayout, widths, type Selection, type ViewerState } from "./diff-viewer";
+import { clipAnsi, decodeViewerInput, footer, jump, listRow, listTopFor, paintSelection, selectedCols, selectedText, shiftCols, step, summaryLines, ViewerLayout, widths, type Selection, type ViewerState } from "./diff-viewer";
 import { emptyMessage } from "./panes";
 import { metaDir } from "./paths";
 import { join } from "node:path";
@@ -247,10 +247,10 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
       const row = (y: number, rightText: string) => {
         const cols = selectedCols(selection, y);
         const clipped = clipAnsi(rightText, right);
-        const shown = cols ? paintSelection(clipped, cols[0] - offset, cols[1] === Infinity ? Infinity : cols[1] - offset) : clipped;
+        const cell = cols ? paintSelection(clipped, ...shiftCols(cols, offset)) : clipped;
 
         drawn[y] = clipped;
-        out.push(`${ESC}[${y + 1};1H${listCell(y)}${shown}${ESC}[K`);
+        out.push(`${ESC}[${y + 1};1H${listCell(y)}${cell}${ESC}[K`);
       };
 
       row(0, head);
@@ -270,19 +270,6 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
       process.stdout.write(frame);
     };
 
-    /** The plain text under `sel`: each row's covered cells of the right column, rows joined by newlines. */
-    const selectedText = (sel: Selection, offset: number): string => {
-      const lines: string[] = [];
-
-      for (let y = Math.min(sel.from.row, sel.to.row); y <= Math.max(sel.from.row, sel.to.row); y++) {
-        const cols = selectedCols(sel, y);
-
-        if (cols) lines.push(plainCols(drawn[y] ?? "", Math.max(0, cols[0] - offset), cols[1] === Infinity ? Infinity : cols[1] - offset));
-      }
-
-      return lines.join("\n").trim();
-    };
-
     const onData = (buf: Buffer) => {
       for (const input of decodeViewerInput(buf.toString())) {
         const offset = layout === ViewerLayout.Split ? widths(size().cols, layout).list + 1 : 0;
@@ -295,7 +282,8 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
           if (input.kind === "release") {
             dragging = false;
 
-            const text = selectedText(selection, offset);
+            const { from, to } = selection;
+            const text = from.col === to.col && from.row === to.row ? "" : selectedText(drawn, selection, offset);
 
             if (text) {
               process.stdout.write(copySequence(text));

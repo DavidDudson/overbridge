@@ -249,8 +249,8 @@ export function selectedCols(sel: Selection | undefined, row: number): [number, 
   return [row === a.row ? a.col : 0, row === b.row ? b.col + 1 : Infinity];
 }
 
-/** Walks `s` cell by cell, calling `each` for a colour sequence (`ch` undefined) or a character with its first column and width. */
-function walkCells(s: string, each: (piece: string, ch: boolean, col: number, width: number) => void): void {
+/** Walks `s` cell by cell, calling `each(piece, isChar, col, width)` for every colour sequence (`isChar` false, width 0) and every printable character (its first column and width). */
+function walkCells(s: string, each: (piece: string, isChar: boolean, col: number, width: number) => void): void {
   const colour = new RegExp(SGR, "uy");
   let col = 0;
   let i = 0;
@@ -281,8 +281,8 @@ function walkCells(s: string, each: (piece: string, ch: boolean, col: number, wi
 export function paintSelection(s: string, from: number, to: number): string {
   let out = "";
 
-  walkCells(s, (piece, ch, col) => {
-    out += ch && col >= from && col < to ? `${ESC}[7m${piece}${ESC}[27m` : piece;
+  walkCells(s, (piece, isChar, col) => {
+    out += isChar && col >= from && col < to ? `${ESC}[7m${piece}${ESC}[27m` : piece;
   });
 
   return out;
@@ -292,11 +292,29 @@ export function paintSelection(s: string, from: number, to: number): string {
 export function plainCols(s: string, from: number, to: number): string {
   let out = "";
 
-  walkCells(s, (piece, ch, col) => {
-    if (ch && col >= from && col < to) out += piece;
+  walkCells(s, (piece, isChar, col) => {
+    if (isChar && col >= from && col < to) out += piece;
   });
 
   return out.trimEnd();
+}
+
+/** `cols` moved left by `offset` screen columns (the list column), so it indexes the right column's own text. */
+export function shiftCols(cols: readonly [number, number], offset: number): [number, number] {
+  return [Math.max(0, cols[0] - offset), cols[1] - offset];
+}
+
+/** The plain text under `sel`: each row's covered cells of the right column (`rows`, by screen row), rows joined by newlines. */
+export function selectedText(rows: readonly string[], sel: Selection, offset: number): string {
+  const lines: string[] = [];
+
+  for (let y = Math.min(sel.from.row, sel.to.row); y <= Math.max(sel.from.row, sel.to.row); y++) {
+    const cols = selectedCols(sel, y);
+
+    if (cols) lines.push(plainCols(rows[y] ?? "", ...shiftCols(cols, offset)));
+  }
+
+  return lines.join("\n").trimEnd();
 }
 
 const KEYS = new Map<string, string>([
