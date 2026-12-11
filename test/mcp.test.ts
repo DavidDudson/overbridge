@@ -207,7 +207,8 @@ describe("call", () => {
       expect(statSync(first!).mode & 0o777).toBe(0o600);
       expect(statSync(join(tmp, "overbridge-replies")).mode & 0o777).toBe(0o700);
     } finally {
-      process.env.TMPDIR = before;
+      if (before === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = before;
       rmSync(tmp, { recursive: true, force: true });
     }
   });
@@ -223,7 +224,8 @@ describe("call", () => {
     try {
       expect(spillToTmp("history", "text")).toBeUndefined();
     } finally {
-      process.env.TMPDIR = before;
+      if (before === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = before;
       rmSync(tmp, { recursive: true, force: true });
     }
   });
