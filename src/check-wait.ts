@@ -21,7 +21,7 @@ const LOOP = /(?:^|[;&|(\n`])\s*(?:for\s+\S+\s+in|while|until)\b(?=[\s\S]*\bdo\b
 
 const TASK_OUTPUT = /\/tasks\/[\w.-]+\.output\b/;
 
-const CHECK_QUEUE_PATH = /\bcheck-queue\b|\bcheck-wake\b/;
+const CHECK_QUEUE_PATH = /\.overbridge\/(?:check-queue|check-wake)\b/;
 
 const sleepSeconds = (args: string): number =>
   args

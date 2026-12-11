@@ -50,6 +50,7 @@ export interface HolderLaunch {
   cwd: string;
   timeoutSeconds?: number;
   fresh: boolean;
+  force: boolean;
   hold: CheckHold;
 }
 
@@ -61,6 +62,7 @@ export const holderArgv = (self: readonly string[], l: HolderLaunch): string[] =
   l.ws,
   ...(l.timeoutSeconds === undefined ? [] : ["--timeout-seconds", String(l.timeoutSeconds)]),
   ...(l.fresh ? ["--fresh"] : []),
+  ...(l.force ? ["--force"] : []),
   "--",
   ...l.cmd,
 ];
@@ -70,9 +72,6 @@ export function holderEnv<Env extends Readonly<Record<string, string | undefined
 
   return { ...rest, [HOLD_ENV]: JSON.stringify(hold) };
 }
-
-export const wakeMessage = (command: string): string =>
-  `overbridge check: queued behind other checks, so it keeps its place and runs detached once its turn comes. Its result is typed into this session when it ends, together with any other check queued now. End your turn now: do not rerun it, sleep, or read its output while it waits: ${command}`;
 
 export const detachedMessage = (command: string): string =>
   `overbridge check: this check keeps its place in the queue and runs detached once its turn comes; run the same command again, with no file changed, to get its result (it waits for the run, or replays it once done): ${command}`;

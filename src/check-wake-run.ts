@@ -1,7 +1,7 @@
 import { isAdmin } from "./admin";
 import { readAgentAt, readAgentDetail, type AgentState } from "./agent-state";
 import { liveHolder } from "./check-hold-run";
-import { pendingCount, readyBatches, sweepLost, type WakeBatch, type WakeCheck, type WakeFile, wakePrompt, WakeStep, wakeStep, withoutBatches } from "./check-wake";
+import { pendingCount, pendingEntries, readyBatches, sweepLost, type WakeBatch, type WakeCheck, type WakeFile, wakePrompt, WakeStep, wakeStep, withoutBatches } from "./check-wake";
 import { dropWake, readWake, updateWake, wakeWorkspaces, writeWakeReport } from "./check-wake-store";
 import { icebox, thaw } from "./icebox";
 import { defaultMux, type Mux } from "./mux";
@@ -39,7 +39,7 @@ export interface WakeReport {
   iceboxed: string[];
 }
 
-const pendingCommands = (file: WakeFile): string[] => file.batches.flatMap((b) => b.entries.filter((e) => !e.result).map((e) => `${e.repo}: ${e.command}`));
+const pendingCommands = (file: WakeFile): string[] => pendingEntries(file).map((e) => `${e.repo}: ${e.command}`);
 
 async function wakeOne(deps: WakeDeps, ws: string, report: WakeReport): Promise<void> {
   const w = deps.state().workspaces[ws];
@@ -66,7 +66,7 @@ async function wakeOne(deps: WakeDeps, ws: string, report: WakeReport): Promise<
     iceboxedOtherwise: w.iceboxed !== undefined && !forChecks,
     ordinary: !w.review && !isAdmin(w) && !isOrchestrationTab(ws),
     focused: deps.focused() === ws,
-    agentBusy: paneOpen && !resting,
+    agentBusy: paneOpen && agent.state !== undefined && !resting,
     restingMs: resting && agent.atMs !== undefined ? now - agent.atMs : undefined,
     iceboxAfterMinutes: deps.config().iceboxAfterMinutes,
   });

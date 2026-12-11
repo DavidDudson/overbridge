@@ -49,7 +49,10 @@ export const WAKE_TAIL_LINES = 40;
 
 export const sameCheck = (a: WakeCheck, b: WakeCheck): boolean => a.repo === b.repo && a.command === b.command && a.stamp === b.stamp && a.passDir === b.passDir;
 
-const pendingEntries = (file: WakeFile): WakeEntry[] => file.batches.flatMap((b) => b.entries.filter((e) => !e.result));
+export const wakeMessage = (command: string): string =>
+  `overbridge check: queued behind other checks, so it keeps its place and runs detached once its turn comes. Its result is typed into this session when it ends, together with any other check queued now. End your turn now: do not rerun it, sleep, or read its output while it waits: ${command}`;
+
+export const pendingEntries = (file: WakeFile): WakeEntry[] => file.batches.flatMap((b) => b.entries.filter((e) => !e.result));
 
 export const pendingCount = (file: WakeFile): number => pendingEntries(file).length;
 

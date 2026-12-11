@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { addWake, EMPTY_WAKE, sameCheck, settleWake, WakeOutcome, type WakeBatch, type WakeCheck, type WakeEntry, type WakeFile, type WakeResult, wakeReport } from "./check-wake";
 import { metaDir, wsTmpPath } from "./paths";
@@ -98,8 +98,21 @@ export const newBatchId = (nowMs: number = Date.now(), pid: number = process.pid
 export function writeWakeReport(ws: string, batches: readonly WakeBatch[]): string {
   const dir = join(wsTmpPath(ws), "check-wake");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const st = lstatSync(dir);
+
+  if (st.isSymbolicLink() || !st.isDirectory()) {
+    throw new Error(`${dir} is not a plain folder, so the check results are not written there; remove it and the next tick writes them`);
+  }
+
   const file = join(dir, `${batches.map((b) => b.id).join("_")}.txt`);
-  writeFileSync(file, `${wakeReport(batches)}\n`, { mode: 0o600 });
+  rmSync(file, { force: true });
+  const fd = openSync(file, "wx", 0o600);
+
+  try {
+    writeFileSync(fd, `${wakeReport(batches)}\n`);
+  } finally {
+    closeSync(fd);
+  }
 
   return file;
 }

@@ -158,6 +158,10 @@ async function nxChanged(plan: ChangedPlan, deps: ChangedDeps): Promise<Summary>
   let rows: Row[] = parsed.rows.map((r) => ({ ...r, queueWaitMs: run.queuedMs }));
   let failures: Failure[] = failuresByFile(parsed);
 
+  if (outcome === Outcome.Queued) {
+    return buildSummary({ repo: plan.repo, rows: [{ project: "(run)", target: plan.targets.join("+"), outcome, durationMs: run.wallMs, queueWaitMs: run.queuedMs }], failures: [], rerun: [], totalMs: run.wallMs });
+  }
+
   if (outcome !== Outcome.Pass && !rows.some((r) => r.outcome !== Outcome.Pass)) {
     // killed, timed out, or nx failed before naming a task: say so instead of reporting a pass
     rows = [...rows, { project: "(run)", target: plan.targets.join("+"), outcome, durationMs: run.wallMs, queueWaitMs: run.queuedMs }];

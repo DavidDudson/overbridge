@@ -92,6 +92,23 @@ describe("wakeTick", () => {
     expect(f.files.has("ws1")).toBe(false);
   });
 
+  test("a delivery that fails keeps the batch for the next tick", async () => {
+    const f = fake({ file: done });
+    f.deps.deliver = () => {
+      throw new Error("tmux refused");
+    };
+
+    expect((await wakeTick(f.deps)).delivered).toEqual([]);
+    expect(f.files.get("ws1")?.batches).toHaveLength(1);
+  });
+
+  test("an agent with no readable state still gets its results", async () => {
+    const f = fake({ file: done });
+    f.deps.agent = () => ({ state: undefined, atMs: undefined });
+
+    expect((await wakeTick(f.deps)).delivered).toEqual(["ws1"]);
+  });
+
   test("does nothing when check-wake is off", async () => {
     const f = fake({ file: done });
     f.deps.config = () => ({ ...defaultCheckWake(), enabled: false });

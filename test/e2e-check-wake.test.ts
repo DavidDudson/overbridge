@@ -35,7 +35,7 @@ describe("an agent's queued check wakes it instead of waiting", () => {
 
   const wake = () => (existsSync(wakeFile()) ? JSON.parse(readFileSync(wakeFile(), "utf8")) : { batches: [] });
 
-  const entries = () => wake().batches.flatMap((b: { entries: { command: string; result?: { outcome: string } }[] }) => b.entries);
+  const entries = () => wake().batches.flatMap((b: { entries: { command: string; result?: { outcome: string; exit: number; tail: string } }[] }) => b.entries);
 
   const waitFor = async (done: () => boolean) => {
     const deadline = Date.now() + 15_000;
@@ -76,5 +76,21 @@ describe("an agent's queued check wakes it instead of waiting", () => {
     expect(await blocker.exited).toBe(0);
     await waitFor(() => entries()[0]?.result !== undefined);
     expect(entries()[0]?.result?.outcome).toBe("passed");
+  }, CHECK_TEST_MS);
+
+  test("a held check that fails records its exit and the end of its output", async () => {
+    const release = join(tmp, "wake-fail.release");
+    const blocker = spawnCheck(script("blocker2", waitIn(`[ -e ${release} ]`)));
+    await waitFor(() => tickets().length === 1);
+
+    expect((await agentCheck(script("failing", "echo marker-line; exit 3"))).code).toBe(75);
+    const failing = () => entries().find((e: { command: string }) => e.command.includes("failing"));
+    await waitFor(() => failing() !== undefined);
+
+    writeFileSync(release, "");
+    expect(await blocker.exited).toBe(0);
+    await waitFor(() => failing()?.result !== undefined);
+    expect(failing()?.result).toMatchObject({ outcome: "failed", exit: 3 });
+    expect(failing()?.result?.tail).toContain("marker-line");
   }, CHECK_TEST_MS);
 });
