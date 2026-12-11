@@ -177,9 +177,10 @@ Workspaces
   overbridge send <name> <text>                 type <text> into a workspace's agent pane and submit it
                                         (how the orchestrator messages an agy workspace)
   overbridge add <repo> [--ws name]             add a repo worktree to a workspace
-  overbridge shell <repo> [--ws name] -- <cmd>  run a command in the repo's dev shell (its shell key in
+  overbridge shell <repo> [--ws name] [--dir path] -- <cmd>  run a command in the repo's dev shell (its shell key in
                                         overbridge.yml); as it is when the repo has none
-  overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>
+  overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>
+                                        --dir path: run in this folder of the repo (relative to its worktree), no cd needed;
                                         --quiet: one line on a pass, the last 40 lines on a failure; --tail n: only the last n lines;
                                         --grep re: only matching lines. The exit code is always the command's: never pipe a check
   overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]
@@ -1377,10 +1378,15 @@ async function main(argv: string[]): Promise<number> {
       // everything after `--` belongs to the child: never parse its flags
       const cut = rest.indexOf("--");
       const mine = cut < 0 ? rest : rest.slice(0, cut);
-      const { values, positionals } = opts(mine, ws);
+      const { values, positionals } = opts(mine, { ...ws, dir: { type: "string" } });
 
       if (positionals.length !== 1 || cut < 0 || cut === rest.length - 1)
-        throw new OverbridgeError("usage: overbridge shell <repo> [--ws name] -- <cmd>...");
+        throw new OverbridgeError("usage: overbridge shell <repo> [--ws name] [--dir path] -- <cmd>...");
+
+      if (values.dir !== undefined) {
+        cmd.enterDir(values.ws, positionals[0], values.dir);
+      }
+
       cmd.shell(positionals[0]!, rest.slice(cut + 1), values.ws);
       break;
     }
@@ -1388,7 +1394,7 @@ async function main(argv: string[]): Promise<number> {
     case "check": {
       // everything after `--` belongs to the child: never parse its flags
       const cut = rest.indexOf("--");
-      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
+      const usage = "usage: overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
 
       const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), {
         ...ws,
@@ -1407,6 +1413,7 @@ async function main(argv: string[]): Promise<number> {
         quiet: { type: "boolean" },
         tail: { type: "string" },
         grep: { type: "string" },
+        dir: { type: "string" },
       });
 
       if (values.fresh && (values.changed || values.assertions || values["pre-commit"] || values["graph-build"] !== undefined)) throw new OverbridgeError(`--fresh applies to a plain check -- <cmd>; --changed, --assertions, --pre-commit and --graph-build take --force where they cache\n${usage}`);
@@ -1440,6 +1447,10 @@ async function main(argv: string[]): Promise<number> {
 
       if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1))
         throw new OverbridgeError(`--timeout-seconds expects a whole number of seconds above 0 (got '${timeout}')\n${usage}`);
+
+      if (values.dir !== undefined) {
+        cmd.enterDir(values.ws, positionals[0], values.dir);
+      }
 
       if (preCommit) return cmd.checkPreCommitCmd(positionals[0], { base: values.base }, values.ws, timeoutSeconds, !!values.force);
 

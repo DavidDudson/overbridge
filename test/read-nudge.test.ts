@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileRead, hookAdvice, pathsInOutput, readAdviceFor, readNudge, readNudgeStore, scan, segments, type ReadDeps, type ReadState } from "../src/read-nudge";
+import { cdAdvice, fileRead, hookAdvice, pathsInOutput, readAdviceFor, readNudge, readNudgeStore, scan, segments, type ReadDeps, type ReadState } from "../src/read-nudge";
 import { shellView } from "../src/shell-view";
 
 const advise = (cmd: string, prior: string[] = []) => readNudge(shellView(cmd), prior);
@@ -280,5 +280,45 @@ describe("habits with a native answer", () => {
     ["echo of python", "echo 'python3 -c x'"],
   ])("%s stays silent", (_name, cmd) => {
     expect(advise(cmd)).toBeUndefined();
+  });
+});
+
+describe("a cd to the folder the command already runs in", () => {
+  const ws = "/w/ws/repo";
+
+  test.each([
+    ["cd '/w/ws/repo/' && gh stack top"],
+    ["cd /w/ws/repo && git add -A"],
+    ["cd . && git status"],
+    ["cd /w/ws/repo; overbridge check repo -- tsc"],
+  ])("%s gets advice", (cmd) => {
+    expect(cdAdvice(shellView(cmd), ws)).toContain("changes nothing");
+  });
+
+  test.each([
+    ["cd /w/ws/other && git status"],
+    ["cd libs/ui && vitest run a.ts"],
+    ["cd /w/ws/repo"],
+    ["git status"],
+    ["cd $HOME && ls"],
+  ])("%s gets none", (cmd) => {
+    expect(cdAdvice(shellView(cmd), ws)).toBeUndefined();
+  });
+
+  test("an unknown cwd gives none", () => {
+    expect(cdAdvice(shellView("cd /w/ws/repo && ls"), "")).toBeUndefined();
+  });
+
+  test("the hook joins it with a read's advice", () => {
+    const meta = mkdtempSync(join(tmpdir(), "cd-nudge-"));
+
+    try {
+      const text = hookAdvice(shellView("cd /w/ws/repo && cat a.ts"), "", meta, "w", {}, ws);
+
+      expect(text).toContain("changes nothing");
+      expect(text).toContain("only reads");
+    } finally {
+      rmSync(meta, { recursive: true, force: true });
+    }
   });
 });

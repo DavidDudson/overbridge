@@ -371,6 +371,31 @@ export function scan(view: string, prior: readonly string[], output: readonly st
   return result;
 }
 
+const trimSlash = (dir: string): string => (dir.length > 1 ? dir.replace(/\/+$/, "") : dir);
+
+export function cdAdvice(view: string, cwd: string): string | undefined {
+  const [first, ...rest] = segments(view);
+  const target = first === undefined ? undefined : cdTarget(first);
+
+  if (target === undefined || rest.length === 0 || !cwd.startsWith("/")) {
+    return undefined;
+  }
+
+  const here = trimSlash(posix.normalize(cwd));
+  const dir = trimSlash(posix.normalize(target.startsWith("/") ? target : posix.join(here, target)));
+
+  if (dir !== here) {
+    return undefined;
+  }
+
+  return (
+    "`cd " + target + "` changes nothing: Bash and the REPL's `$` already run in " + here + ", this session's working folder. " +
+    "Drop the `cd`, and in a REPL drop `.cwd(...)` for this folder too, since `$` turns it into this `cd` prefix. " +
+    "For another folder, give the tool the path instead: `git -C <dir>`, `overbridge check <repo> --dir <path>`, `rg <pattern> <path>`. " +
+    ADVICE_ONLY
+  );
+}
+
 /** Advice for one Bash command, or undefined. */
 export function readNudge(view: string, prior: readonly string[], output: readonly string[] = []): string | undefined {
   return scan(view, prior, output).advice;
@@ -412,10 +437,12 @@ const WINDOW_MS = 5 * 60_000;
  * What the agent hook calls for a finished Bash command (`view` as `shellView` reads it): the advice text, or undefined. Off when
  * `OVERBRIDGE_NO_READ_NUDGE` is set, so a noisy rule can be silenced without a new build.
  */
-export function hookAdvice(view: string, stdout: string, metaDir: string, ws: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function hookAdvice(view: string, stdout: string, metaDir: string, ws: string, env: NodeJS.ProcessEnv = process.env, cwd = ""): string | undefined {
   if (env.OVERBRIDGE_NO_READ_NUDGE) return undefined;
 
-  return readAdviceFor(view, stdout, { ...readNudgeStore(join(metaDir, "read-nudge"), ws), now: Date.now, windowMs: WINDOW_MS });
+  const advice = [cdAdvice(view, cwd), readAdviceFor(view, stdout, { ...readNudgeStore(join(metaDir, "read-nudge"), ws), now: Date.now, windowMs: WINDOW_MS })].filter((a) => a !== undefined);
+
+  return advice.length ? advice.join("\n") : undefined;
 }
 
 /** One small file per workspace under `dir`. A file that cannot be read or written means no advice, never an error. */

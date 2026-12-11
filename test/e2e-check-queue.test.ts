@@ -232,6 +232,10 @@ describe("check queue", () => {
       bin(join(app, "sub"), "sub");
       expect(ws(["check", "app", "--", "hello"], join(app, "sub")).out.trim()).toBe("sub");
       expect(ws(["check", "app", "--force", "--", "hello"], app).out.trim()).toBe("root");
+      expect(ws(["check", "app", "--dir", "sub", "--force", "--", "hello"], cq()).out.trim()).toBe("sub");
+      expect(ws(["check", "--dir", "sub", "--force", "--", "hello"], app).out.trim()).toBe("sub");
+      expect(ws(["check", "app", "--dir", "nope", "--", "hello"], app).err).toContain("--dir nope: no folder at");
+      expect(ws(["check", "app", "--dir", "..", "--", "hello"], app).err).toContain("outside app");
       const history = readFileSync(join(root, ".overbridge", "history", "cq.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
       expect(history.at(-1)).toMatchObject({ kind: "check", command: "hello" });
     } finally {
