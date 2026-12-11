@@ -3,7 +3,7 @@ import type { JobRecord } from "../src/history";
 import { bounded, TIMED_OUT_CODE } from "../src/bounded";
 import { historyReport } from "../src/history-cli";
 import { type JobDeps, JOB_WS, jobHistoryStore, outcomeOf, recordRun, skippedPass, timedPass } from "../src/job-record";
-import { countChild, countGh, countGhCmd, jobOfCommand, startMeter } from "../src/job-meter";
+import { countChild, countGh, countGhCmd, jobOfCommand, markJobFailed, startMeter } from "../src/job-meter";
 import { jobLines, jobRecords, jobRows } from "../src/job-stats";
 
 const rec = (job: string, ms: number, outcome: JobRecord["outcome"] = "ok"): JobRecord => ({ kind: "job", at: 1, job, ms, outcome });
@@ -116,6 +116,15 @@ describe("timedPass", () => {
 
     return { out, deps };
   };
+
+  test("a pass that marks itself failed records an error on exit 0, and the next one is ok", async () => {
+    const { out, deps } = fake();
+
+    await timedPass("prs-refresh", async () => (markJobFailed(), 0), deps);
+    await timedPass("prs-refresh", async () => 0, deps);
+
+    expect(out.map((r) => [r.outcome, r.exit])).toEqual([["error", 0], ["ok", 0]]);
+  });
 
   test("records the outcome from the exit code", async () => {
     const { out, deps } = fake();

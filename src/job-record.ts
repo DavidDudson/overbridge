@@ -1,5 +1,5 @@
 import { TIMED_OUT_CODE } from "./bounded";
-import { startMeter, type JobUse } from "./job-meter";
+import { startMeter, watchFailure, type JobUse } from "./job-meter";
 import { fileStore, type HistoryStore, type JobOutcome, type JobRecord } from "./history";
 import { metaDir } from "./paths";
 import { join } from "node:path";
@@ -48,11 +48,13 @@ function put(deps: JobDeps, record: JobRecord) {
 export async function timedPass(job: string, run: () => Promise<number>, deps: JobDeps = realJobDeps()): Promise<number> {
   const start = deps.now();
   const stop = startMeter();
+  const flagged = watchFailure();
 
   try {
     const code = await run();
+    const outcome = code === 0 && flagged() ? "error" : outcomeOf(code);
 
-    put(deps, { kind: "job", at: deps.now(), job, ms: deps.now() - start, outcome: outcomeOf(code), exit: code, ...stop() });
+    put(deps, { kind: "job", at: deps.now(), job, ms: deps.now() - start, outcome, exit: code, ...stop() });
 
     return code;
   } catch (e) {

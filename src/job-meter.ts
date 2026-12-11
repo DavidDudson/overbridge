@@ -25,6 +25,20 @@ export const countGh = (): void => {
   counts.gh += 1;
 };
 
+let failedRuns = 0;
+
+/** Mark the running job failed although it exits 0 (a refresh that kept its cached rows); `timedPass` then records an error. */
+export const markJobFailed = (): void => {
+  failedRuns += 1;
+};
+
+/** Start watching for `markJobFailed`; the result says whether it was called since. */
+export const watchFailure = (): (() => boolean) => {
+  const seen = failedRuns;
+
+  return () => failedRuns !== seen;
+};
+
 /** Count one spawn of `cmd` when it is `gh`. */
 export const countGhCmd = (cmd: readonly string[]): void => {
   if (cmd[0] === "gh") countGh();
