@@ -99,7 +99,7 @@ export function workspaceZeroComments(ws: string): boolean {
 export const workspaceSettingsPath = (ws: string) => join(metaDir(), "workspaces", `${ws}.settings.json`);
 
 const workspaceSettings = (ws: string, mcp: McpServerSettings) => ({
-  env: { OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws) },
+  env: { OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws), CLAUDE_CODE_TMPDIR: ensureWsTmp(ws) },
   ...workspacePluginSettings(),
   // relative, so plans land in the folder the agent starts in, which the guard lets it write
   plansDirectory: PLANS_DIR,

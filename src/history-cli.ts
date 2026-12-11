@@ -155,7 +155,7 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
   if (o.by === "errors") {
     const rows = errorRows(deps.errors?.() ?? [], since);
 
-    if (o.json) return JSON.stringify(rows, null, 2);
+    if (o.json) return JSON.stringify(rows.map(({ stack: _stack, ...row }) => row), null, 2);
 
     return rows.length ? errorTableLines(rows, now).join("\n") : "no internal errors recorded";
   }

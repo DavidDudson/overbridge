@@ -75,4 +75,12 @@ describe("export and history --by errors", () => {
     expect(JSON.parse(historyReport({ by: "errors", idle: false, json: true }, store, deps, 100)).map((r: { fp: string }) => r.fp)).toEqual(["a", "b", "old"]);
     expect(historyReport({ by: "errors", idle: false, json: false }, store, {}, 100)).toBe("no internal errors recorded");
   });
+
+  test("json rows keep the top frame and leave the stack out, so a week of errors fits one tool reply", () => {
+    const store = fileStore(mkdtempSync(join(tmpdir(), "err-report-")));
+    const [first] = JSON.parse(historyReport({ by: "errors", idle: false, json: true }, store, { errors: () => records }, 100));
+
+    expect(first.fp).toBe("a");
+    expect(first.stack).toBeUndefined();
+  });
 });

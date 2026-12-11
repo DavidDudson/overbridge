@@ -2,8 +2,10 @@
 name: persona-production-protector
 description: "Reviews a diff's production blast radius, frontend and backend: flaggable work sits behind a complete, fail-closed, known flag, and live behaviour changes only for users the work needs to touch. Use for \"is this behind a flag\", \"production risk review\", \"production protector\", or invoke via mob-review."
 disable-model-invocation: true
+guard-paths: ["**/migrations/**","**/changelog/**","**/db/changelog/**","**/*.sql","**/Dockerfile*","**/docker-compose*.{yml,yaml}","**/*.tf","**/helm/**","**/charts/**","**/k8s/**","**/kustomization.{yml,yaml}","**/deploy/**","**/*deploy*.{yml,yaml}",".github/workflows/*deploy*",".github/workflows/*release*","**/application*.{properties,yml,yaml}","**/.env*","**/package.json","**/build.gradle*","**/gradle.properties","**/pom.xml","**/Cargo.toml","**/pyproject.toml"]
 guard-files: ["**/*"]
 guard-exclude: ["**/*.md", "docs/**", "**/docs/**", ".github/**", "**/__mocks__/**", "**/*.stories.*"]
+guard-lines: "[Ff]lag|[Ff]eature|[Tt]oggle|[Ee]nabled?\\b|[Dd]efault|[Ff]allback|process\\.env|System\\.getenv|import\\.meta\\.env|@Value|@ConfigurationProperties|@Bean|[Mm]igrat|[Dd]elete|\\bdrop|DROP |TRUNCATE|ALTER |rmSync|unlink|[Pp]ermission|[Rr]ole[sS]?\\b|[Aa]uth|[Gg]uard|[Dd]eploy|[Vv]ersion|[Rr]etry|[Tt]imeout|[Ss]chedul|cron|globalThis|window\\.|localStorage|sessionStorage|[Cc]ookie|[Ss]chema|[Cc]ontract|@Deprecated|@deprecated|[Bb]reaking"
 judge-hunks: true
 ---
 
@@ -30,7 +32,7 @@ Ask: *it's 2am, this change is breaking prod: what's the fix?*
 
 ## Guard
 
-Run only if the diff changes **shipped source**: any non-test, non-docs, non-CI source file, plus the app config, environment defaults, or bootstrap/entry-point code that ships with it. Also run for a hand edit of the project's own version line in a build manifest (`package.json`, `build.gradle*`, `gradle.properties`, `pom.xml`, `Cargo.toml`, `pyproject.toml`; rule 24), or a change to a code-generator template or generator version (rule 25).
+Run only if the diff changes **shipped source** (any non-test, non-docs, non-CI source file, plus the app config, environment defaults, or bootstrap/entry-point code that ships with it) **and** a changed line touches exposure or rollback: a flag, toggle or default, env or config, a migration, delete or drop, a permission, role, auth or guard, a version, retry, timeout or schedule, global scope, web storage, a schema or a deprecation (`guard-lines` lists them). Migrations, deploy and infra files (Docker, Terraform, Helm, Kubernetes, deploy workflows), app config and env files, and build manifests run it on their own. Also run for a hand edit of the project's own version line in a build manifest (`package.json`, `build.gradle*`, `gradle.properties`, `pom.xml`, `Cargo.toml`, `pyproject.toml`; rule 24), or a change to a code-generator template or generator version (rule 25).
 
 Not shipped: tests (`*.test.*`, `*.spec.*`, `*_test.*`, `test/`, `tests/`, `__tests__/`, `src/test/**`), docs (`*.md`, `docs/**`), mocks, fixtures, stories, and CI (`.github/**` and other pipeline config → `persona-github-actions`). For diffs of only those, return zero findings and stop.
 

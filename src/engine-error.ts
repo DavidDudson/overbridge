@@ -27,8 +27,13 @@ export interface ErrorContext {
   fatal?: boolean;
 }
 
+const UNREACHABLE = /error connecting to|network is unreachable|connection refused|i\/o timeout|could not resolve host|no such host|ECONNREFUSED|ENOTFOUND|ENETUNREACH|EHOSTUNREACH/i;
+
+export const isUnreachable = (message: string): boolean => UNREACHABLE.test(message);
+
 interface Held {
   record: EngineErrorRecord;
+  unreachable: boolean;
   /** Occurrences not yet written. */
   unwritten: number;
   lastWrite: number;
@@ -52,19 +57,33 @@ export interface Reporter {
   flush(): void;
 }
 
+const reported = new WeakSet<object>();
+
+export function markReported<T>(err: T): T {
+  if (err instanceof Object) {
+    reported.add(err);
+  }
+
+  return err;
+}
+
 export function createReporter(deps: ReporterDeps): Reporter {
   const held = new Map<string, Held>();
   let busy = false;
 
   const write = (h: Held, at: number) => {
-    deps.store.append(ENGINE_KEY, { ...h.record, at, count: h.unwritten });
+    if (!h.unreachable) {
+      deps.store.append(ENGINE_KEY, { ...h.record, at, count: h.unwritten });
+    }
+
     h.unwritten = 0;
     h.lastWrite = at;
   };
 
   return {
     report(component, err, ctx = {}) {
-      if (busy) return;
+      if (busy || (err instanceof Object && reported.has(err))) return;
+      markReported(err);
       busy = true;
 
       try {
@@ -112,7 +131,7 @@ export function createReporter(deps: ReporterDeps): Reporter {
 
         if (ctx.fatal) record.fatal = true;
 
-        const entry: Held = { record, unwritten: 1, lastWrite: 0 };
+        const entry: Held = { record, unreachable: isUnreachable(message), unwritten: 1, lastWrite: 0 };
 
         held.set(fp, entry);
         write(entry, at);

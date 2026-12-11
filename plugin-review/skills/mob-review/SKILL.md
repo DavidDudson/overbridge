@@ -29,7 +29,7 @@ Each stage is a file beside this one (this skill's base directory, shown when it
 | 3 Spawn the personas and `code-review`, and run `overbridge review coderabbit` | `spawn.md` | always |
 | 4 Aggregate (`overbridge review aggregate`) | `aggregate.md`; `aggregate-cases.md` | `aggregate.md` always; `aggregate-cases.md` with Copilot review bodies saved or PRs stacked above |
 | 5 Report once | this file, below | always |
-| 6 Apply the simple findings | `apply.md` | only on your own code (the plan's `own`); skip on someone else's |
+| 6 Apply the simple findings, then record outcomes (`overbridge review outcome`) | `apply.md` | only on your own code (the plan's `own`); skip on someone else's |
 | 7 Persona calibration | `calibrate.md` | after Step 5, only when the run showed a persona signal: a finding contradicting a documented convention, one dropped as off-lane, a persona that returned `inScope:false` or was wrongly skipped, or the same low-value nit again. With none of these, skip it and say "no persona changes." |
 
 ## Step 0: Run the panel in a clean thread
@@ -40,7 +40,8 @@ A panel run at the tail of an implementation session pays for that whole history
 
 Call `ReportFindings` a single time with the aggregated, ranked findings:
 
-- Order most-severe first (all change-requested, then nit, then future).
+- Report the change-requested and future findings of `findings` (`summary.top` holds the first of them), most-severe first. Nits get no entry of their own: after the table below, print one line per reviewer from `summary.nits`, `<reviewer>: <count> nits (<ids>)`. The full list stays in `findings` and `aggregate.json`.
+- A finding several reviewers raised (`reviewers`) is one row naming them all.
 - `summary`: prefix the tier and persona (`coderabbit-cli` for CodeRabbit), e.g. `[Change Requested] (a11y) icon button has no accessible name`.
 - `category`: the persona slug (so findings group by reviewer in the UI).
 - `file`, `line`: from the finding.

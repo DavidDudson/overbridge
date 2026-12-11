@@ -26,6 +26,7 @@ import { type Disposition, findingsStats, renderFindingsStats, resolve } from ".
 import { findingsStore } from "./findings-store";
 import { type PanelMeta, panelRecords } from "./findings-panel";
 import { findingsToFix, outcomeRecord, type PlanFacts, reviewRecord, runId } from "./review-stats";
+import { changedRanges, type CurrentPanel, INFER_MAX_AGE_MS, inferOutcomes, pendingFindings, previousPanel } from "./review-infer";
 
 /** The real git, `gh`, disk and persona folders for `overbridge review`. */
 
@@ -225,12 +226,55 @@ export function reviewAggregate(dir: string, own: boolean | undefined): Aggregat
 
     // the report is already written
     if (!top || loadRepoConfig(top).review.record) {
+      inferPreviousOutcomes(ws, record, top);
       appendHistory(ws, record);
       recordFindings(ws, result, outputs, plan, record.repo);
     }
   }
 
   return result;
+}
+
+const INFERRED_NOTE = "inferred: its lines changed before the next panel on this branch";
+
+function inferPreviousOutcomes(ws: string, current: ReviewRecord, top: string): void {
+  if (!top || current.run === undefined || current.tree === undefined) {
+    return;
+  }
+
+  try {
+    const now = Date.now();
+    const records = historyStore().read(ws, now - INFER_MAX_AGE_MS);
+    const panel: CurrentPanel = { run: current.run, tree: current.tree };
+
+    if (current.repo !== undefined) {
+      panel.repo = current.repo;
+    }
+
+    if (current.branch !== undefined) {
+      panel.branch = current.branch;
+    }
+
+    const previous = previousPanel(records, panel, now);
+    const pending = previous ? pendingFindings(previous, records) : [];
+
+    if (!previous?.run || !previous.tree || pending.length === 0) {
+      return;
+    }
+
+    const diff = run(["git", "diff", "--no-color", "--no-renames", "-U0", previous.tree, current.tree], { cwd: top });
+
+    if (!diff.ok) {
+      return;
+    }
+
+    const sets = inferOutcomes(pending, changedRanges(diff.stdout));
+    const outcomes = outcomeRecord(previous.run, new Set(pending.map((p) => p.id)), sets, now);
+    historyStore().append(ws, { ...outcomes, inferred: true });
+    findingsStore().append(ws, sets.fixed.map((id): Disposition => ({ kind: "disposition", at: now, ws, id, outcome: "actioned", note: INFERRED_NOTE, by: "review-inferred" })));
+  } catch (e) {
+    console.error(`overbridge review: could not infer the previous panel's outcomes (${e instanceof Error ? e.message : String(e)})`);
+  }
 }
 
 /** `review outcome <dir>`: record what became of the panel's findings, named by the ids in `dir/aggregate.json`. */

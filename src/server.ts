@@ -42,7 +42,7 @@ import { serverLogsDeps } from "./ci-logs-run";
 import { type ContextReply, PrContextStore } from "./pr-context-store";
 import { contextDeps } from "./pr-context-run";
 import { deadline } from "./bounded";
-import { reportError } from "./engine-error";
+import { markReported, reportError } from "./engine-error";
 import type { Thrown } from "./log";
 import { startLogging } from "./log-run";
 import { log as consoleLog } from "./util";
@@ -925,7 +925,7 @@ export async function serve(): Promise<void> {
     const got = await handler.refresh(ws);
 
     // a stale value served over a failed refresh is a failure here: the sweep must not judge that workspace from it
-    if (got.error) throw new Error(got.error);
+    if (got.error) throw markReported(new Error(got.error));
   };
 
   const old = process.umask(0o177);
