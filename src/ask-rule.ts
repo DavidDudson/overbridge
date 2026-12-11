@@ -11,7 +11,7 @@ export const ASK_TOOL = "AskUserQuestion";
 
 /** Told to an agent whose turn ended on a question in plain text. */
 export const ASK_TOOL_REASON =
-  `Your last message asks the user a question, or waits for their go-ahead ("ready to ship once you approve", "let me know if you want me to"), in plain text. Ask it with the ${ASK_TOOL} tool instead, so the workspace shows it is waiting on the user: give the question and 2 to 4 options (put your recommendation first). Do not repeat the question in text. If you are not waiting on the user, end the turn again.`;
+  `Your last message asks the user a question, or waits for their go-ahead ("ready to ship once you approve", "let me know if you want me to"), in plain text. Ask it with the ${ASK_TOOL} tool instead, so the workspace shows it is waiting on the user: give the question and 2 to 4 options (put your recommendation first). Do not repeat the question in text. When the work is done and you would ask whether to ship it, mark it for the user's local review with the \`local_review_ready\` tool instead and end the turn. If you are not waiting on the user, end the turn again.`;
 
 /** The content blocks of one transcript line when it is an assistant message, else undefined. */
 function assistantBlocks(line: string): JsonValue[] | undefined {

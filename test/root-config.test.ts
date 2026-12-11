@@ -779,7 +779,8 @@ describe("root watch", () => {
 
   test("defaults to on, 10 idle minutes and the CodeRabbit, Copilot and Claude bots", () => {
     const watch = rootLayersFrom(undefined, "config.yml").watch;
-    expect([watch.enabled, watch.idleMinutes]).toEqual([true, 10]);
+    expect([watch.enabled, watch.idleMinutes, watch.localReview, watch.localReviewIdleMinutes]).toEqual([true, 10, true, 30]);
+    expect(watchOf("watch: { local-review: false, local-review-idle-minutes: 45 }\n")).toMatchObject({ localReview: false, localReviewIdleMinutes: 45 });
     expect(["coderabbitai", "copilot-pull-request-reviewer", "claude"].every((login) => watch.bots.some((b) => b.test(login)))).toBe(true);
   });
 
@@ -803,6 +804,8 @@ describe("root watch", () => {
     expect(() => watchOf("watch: { nap: 1 }\n")).toThrow("watch");
     expect(() => watchOf("watch: { bots: ['('] }\n")).toThrow("watch.bots[0]");
     expect(() => watchOf("watch: { idle-minutes: 0 }\n")).toThrow("watch.idle-minutes");
+    expect(() => watchOf("watch: { local-review-idle-minutes: 0 }\n")).toThrow("watch.local-review-idle-minutes");
+    expect(() => watchOf("watch: { local-review: maybe }\n")).toThrow("watch.local-review");
     expect(() => watchOf("watch: { enabled: maybe }\n")).toThrow("watch.enabled");
   });
 });

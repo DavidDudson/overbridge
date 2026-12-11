@@ -154,6 +154,8 @@
       "properties": {
         "enabled": { "description": "Watch finished workspaces with an open PR: list them under Watching, remove them once idle, and bring them back when a bot reviews or comments, a conflict appears or CI fails. Default: true.", "type": "boolean" },
         "idle-minutes": { "description": "A watched workspace whose agent has been at rest this long is removed (worktree and claim); its PR stays watched. Default: 10.", "type": "integer", "minimum": 1 },
+        "local-review": { "description": "Local review: a workspace agent marks finished work with local-review ready instead of asking whether to ship, the guard refuses an AskUserQuestion about shipping until it has, and an idle marked workspace is iceboxed into the Local review tab. False turns the refusal and the icebox off. Default: true.", "type": "boolean" },
+        "local-review-idle-minutes": { "description": "A workspace awaiting local review whose agent has been at rest this long is iceboxed (worktree, claims and commits kept) and listed in the Local review tab, where Enter thaws it. Default: 30.", "type": "integer", "minimum": 1 },
         "bots": { "description": "Bot logins, as case-insensitive regular expressions, whose new review or comment brings a watched workspace back. Only GitHub app (Bot) accounts count, whatever the pattern. Default: ^coderabbitai$, ^copilot-pull-request-reviewer$, ^claude$.", "type": "array", "items": { "type": "string", "minLength": 1 } },
         "nudge": { "description": "Send an idle workspace a message listing what its PR needs (merge conflict, failing checks, unresolved bot threads, behind the base), with a hash of the need-set so the same needs are not sent twice within the cooldown. Default: true.", "type": "boolean" },
         "nudge-cooldown-minutes": { "description": "Minutes before the same need-set is sent to a workspace again. Default: 30.", "type": "integer", "minimum": 1 },
@@ -420,7 +422,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "gates": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Case-insensitive regexes of check names that wait for a person (a policy or approval bot). overbridge ci wait does not wait on them." }
+        "gates": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Case-insensitive regexes of check names that wait for a person (a policy or approval bot). pr status reports them apart, and the PR lists do not show a PR as running CI when these are its only pending checks." }
       }
     },
     "diff": {

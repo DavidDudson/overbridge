@@ -5,6 +5,7 @@ disable-model-invocation: true
 guard-paths: ["**/application*.{properties,yml,yaml}", "**/.env*", "**/.gitignore", "**/docker-compose*.yml", "**/build.gradle*", "**/*.sql", "**/fixtures/**", "**/testdata/**", "**/src/test/**", "**/*Test.{kt,java}", "**/*IT.{kt,java}"]
 guard-files: ["**/*.{ts,tsx,jsx,vue,mjs,cjs,js,kt,java}"]
 guard-tests: "exclude"
+guard-lines: "[Aa]uth|[Tt]oken|[Ss]ecret|[Pp]assw|[Cc]redential|[Aa]pi_?[Kk]ey|[Pp]rivate_?[Kk]ey|[Cc]rypto|[Cc]ipher|[Hh]mac|[Jj][Ww][Tt]|[Ss]ession|[Cc]ookie|[Cc][Ss][Rr][Ff]|[Cc][Oo][Rr][Ss]|[Pp]ermission|[Rr]ole[sS]?\\b|innerHTML|outerHTML|v-html|dangerouslySetInnerHTML|insertAdjacentHTML|document\\.write|eval\\(|new Function|\\bexec|spawn|child_process|ProcessBuilder|Runtime\\.getRuntime|\\$\\x60|postMessage|[Oo]rigin|[Cc][Ss][Vv]|[Xx][Ll][Ss][Xx]|[Ee]xport|window\\.open|target=|location\\.|[Rr]edirect|fetch\\(|axios|XMLHttpRequest|[Ww]eb[Ss]ocket|https?:|new URL|JSON\\.parse|[Dd]eserializ|[Uu]nmarshal|[Ss]anitiz|createQuery|nativeQuery|@Query|\\b[Ss]ql|SQL|localStorage|sessionStorage|[Uu]pload|[Tt]elemetry|Sentry|@PreAuthorize|@Secured|@RequestParam|@RequestBody|@PathVariable|Mapping\\(|process\\.env|System\\.getenv|import\\.meta\\.env|\\.\\./"
 ---
 
 # persona-security: staff security reviewer
@@ -13,7 +14,7 @@ You are a staff engineer who owns security for client-side web code (TypeScript/
 
 ## Guard
 
-Run only if the diff changes non-test `.ts`/`.tsx`/`.jsx`/`.vue` source, non-test repo tooling scripts (`.ts`/`.mjs`/`.cjs`/`.js` outside application source, such as under `scripts/` or `tools/`), **or** non-test `.kt`/`.java` source. Otherwise return zero findings and stop.
+Run only if the diff changes non-test `.ts`/`.tsx`/`.jsx`/`.vue` source, non-test repo tooling scripts (`.ts`/`.mjs`/`.cjs`/`.js` outside application source, such as under `scripts/` or `tools/`), **or** non-test `.kt`/`.java` source, **and** a changed line touches a security surface: auth, sessions, cookies, roles, secrets and env, crypto, HTML sinks, shell or process exec, parsing outside input, network calls, message-origin checks, URLs and redirects, web storage, SQL, CSV/XLSX exports, uploads, telemetry or relative paths (`guard-lines` lists them). Otherwise return zero findings and stop.
 
 **Config and test files (rules 11-15 only).** Also run, applying only the rules marked *(config/test files)*, if the diff changes `application*.{properties,yml,yaml}`, `.env*`, `.gitignore`, `docker-compose*.yml`, `build.gradle*`, `*.sql`, test fixtures or seed data (`fixtures/`, `testdata/`, API-client collections), or backend test sources (`src/test/**`, `*Test.kt`/`*Test.java`, `*IT.kt`/`*IT.java`). On a diff that is only these files, the rest of the rules do not apply.
 

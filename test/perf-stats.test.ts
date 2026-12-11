@@ -240,15 +240,23 @@ describe("check queue pressure", () => {
     expect(p.maxParallel).toBeUndefined();
   });
 
-  test("recorded causes sum into totals and hours without a cap; a run with no split is unattributed", () => {
+  test("recorded causes sum into totals and hours without a cap; a run recorded before causes is untracked", () => {
     const withCauses = [run("w1", 0, 0, 20), { ...run("w2", 5, 10, 30), waitsMs: { [WaitCause.Heavy]: 3 * S, [WaitCause.HeadOfLine]: 2 * S } }, run("w3", 12, 20, 25)];
     const p = checkPressure(withCauses, { hourOf: () => 9 });
 
     expect(p.waitsMs).toEqual({ heavy: 3 * S, headOfLine: 2 * S });
-    expect(p.unattributedMs).toBe(8 * S);
-    expect(p.hours[0]).toMatchObject({ waitsMs: { heavy: 3 * S, headOfLine: 2 * S }, unattributedMs: 8 * S });
-    expect(pressureLines(p)).toContain("wait by cause: heavy slot (heavy-max-parallel) 3.0s, behind a waiting heavy check 2.0s, unattributed 8.0s");
+    expect(p.unattributedMs).toBe(0);
+    expect(p.untrackedMs).toBe(8 * S);
+    expect(p.hours[0]).toMatchObject({ waitsMs: { heavy: 3 * S, headOfLine: 2 * S }, unattributedMs: 0, untrackedMs: 8 * S });
+    expect(pressureLines(p)).toContain("wait by cause: heavy slot (heavy-max-parallel) 3.0s, behind a waiting heavy check 2.0s, recorded before causes 8.0s");
     expect(pressureLines(p).at(-1)).toEndWith(" heavy-held 5.0s");
+  });
+
+  test("the part of a recorded run's wait its causes miss is unattributed", () => {
+    const p = checkPressure([{ ...run("w1", 0, 10, 20), waitsMs: { [WaitCause.Load]: 4 * S } }], { hourOf: () => 9 });
+
+    expect(p).toMatchObject({ unattributedMs: 6 * S, untrackedMs: 0 });
+    expect(pressureLines(p)).toContain("wait by cause: load 4.0s, unattributed 6.0s");
   });
 
   test("a record's wait split reaches its span", () => {

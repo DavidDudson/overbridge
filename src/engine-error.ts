@@ -27,8 +27,13 @@ export interface ErrorContext {
   fatal?: boolean;
 }
 
+const UNREACHABLE = /error connecting to|dial tcp [^\s]+: (?:connect: )?(?:network is unreachable|connection refused|i\/o timeout)|could not resolve host|no such host|ENOTFOUND|ENETUNREACH|EHOSTUNREACH/i;
+
+export const isUnreachable = (message: string): boolean => UNREACHABLE.test(message);
+
 interface Held {
   record: EngineErrorRecord;
+  unreachable: boolean;
   /** Occurrences not yet written. */
   unwritten: number;
   lastWrite: number;
@@ -52,19 +57,37 @@ export interface Reporter {
   flush(): void;
 }
 
+const reported = new WeakSet<object>();
+
+export function markReported<T>(err: T): T {
+  if (err instanceof Object) {
+    reported.add(err);
+  }
+
+  return err;
+}
+
 export function createReporter(deps: ReporterDeps): Reporter {
   const held = new Map<string, Held>();
   let busy = false;
 
   const write = (h: Held, at: number) => {
-    deps.store.append(ENGINE_KEY, { ...h.record, at, count: h.unwritten });
+    if (!h.unreachable) {
+      deps.store.append(ENGINE_KEY, { ...h.record, at, count: h.unwritten });
+    }
+
     h.unwritten = 0;
     h.lastWrite = at;
   };
 
   return {
     report(component, err, ctx = {}) {
-      if (busy) return;
+      // a fatal report is never a duplicate: the crash handler must record an error that was first reported as nonfatal
+      if (busy || (!ctx.fatal && err instanceof Object && reported.has(err))) {
+        return;
+      }
+
+      markReported(err);
       busy = true;
 
       try {
@@ -80,6 +103,10 @@ export function createReporter(deps: ReporterDeps): Reporter {
           prior.record.at = at;
 
           if (ctx.ws) prior.record.ws = ctx.ws;
+
+          if (ctx.fatal) {
+            prior.unreachable = false;
+          }
 
           // a loop logs and records once a window, with the count since the last line
           if (at - prior.lastWrite >= ERROR_WINDOW_MS || ctx.fatal) {
@@ -112,7 +139,7 @@ export function createReporter(deps: ReporterDeps): Reporter {
 
         if (ctx.fatal) record.fatal = true;
 
-        const entry: Held = { record, unwritten: 1, lastWrite: 0 };
+        const entry: Held = { record, unreachable: isUnreachable(message) && ctx.fatal !== true, unwritten: 1, lastWrite: 0 };
 
         held.set(fp, entry);
         write(entry, at);

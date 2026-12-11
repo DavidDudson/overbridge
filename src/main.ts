@@ -122,6 +122,7 @@ Setup
   overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
+  overbridge local-review-pane                  Local review pane (the @local-review tab): workspaces iceboxed while awaiting review (enter thaws, d drops)
   overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, usage, machine, commands, tool denials, internal errors, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
   overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
                                                 the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
@@ -207,6 +208,11 @@ Workspaces
                                         agent: this workspace ended with no PR to ship (split, tickets filed,
                                         spike done, duplicate, blocked); a clean one then reads as "remove"
                                         with the reason. A commit, push or PR clears it. cleanup unmark takes it back
+  overbridge local-review ready --summary "<one line>"
+                                        agent: the work is done and committed, and waits for the user's local
+                                        review in the sidebar instead of a "should I ship?" question. Idle past
+                                        watch.local-review-idle-minutes, it is iceboxed into the Local review tab.
+                                        A commit or PR clears it; local-review clear takes it back
   overbridge icebox <name> [--prune] [--drop-worktree]
                                         pause a workspace: stop its apps and checks, write a handoff, close
                                         its tab; keeps claims; refuses with unsaved work. --prune deletes the
@@ -339,7 +345,7 @@ function opts<T extends Record<string, { type: "string" | "boolean"; short?: str
 }
 
 /** The log component of each long-lived command (`src/log-run.ts`); a command not listed runs and ends, so it logs nothing. */
-const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff-viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
+const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", "local-review-pane": "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff-viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
 
 const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : rest.length === 0 || rest[0]?.startsWith("-") ? "panes" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS.get(sub));
 
@@ -910,6 +916,23 @@ async function main(argv: string[]): Promise<number> {
         cmd.removeWorkspace(positionals[0]!, !!values.force);
       }
 
+      break;
+    }
+
+    case "local-review": {
+      const { values, positionals } = opts(rest.slice(1), { ...ws, summary: { type: "string" } });
+
+      if (positionals.length || (rest[0] !== "ready" && rest[0] !== "clear")) throw new OverbridgeError('usage: overbridge local-review ready --summary "<one line>" | local-review clear');
+
+      if (rest[0] === "ready") cmd.localReviewReady(values.summary, values.ws);
+      else cmd.localReviewClear(values.ws);
+      break;
+    }
+
+    case "local-review-pane": {
+      const { localReviewPane } = await import("./local-review-pane");
+
+      await localReviewPane();
       break;
     }
 

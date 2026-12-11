@@ -342,12 +342,15 @@ const WAIT_CAUSE_LABEL: Record<WaitCause, string> = {
   [WaitCause.Queue]: "queue order",
   [WaitCause.Load]: "load",
   [WaitCause.Cpu]: "CPU",
+  [WaitCause.Overhead]: "queue bookkeeping",
+  [WaitCause.Detached]: "detached run's inherited wait",
 };
 
 /** The recorded wait by cause, largest first, then the unattributed rest; empty when nothing waited. */
-export function waitCauseText(waitsMs: WaitsMs, unattributedMs: number): string {
+export function waitCauseText(waitsMs: WaitsMs, unattributedMs: number, untrackedMs = 0): string {
   const causes = WAIT_CAUSES.flatMap((c): [string, number][] => ((waitsMs[c] ?? 0) > 0 ? [[WAIT_CAUSE_LABEL[c], waitsMs[c] ?? 0]] : [])).toSorted((a, b) => b[1] - a[1]);
-  const parts: [string, number][] = unattributedMs > 0 ? [...causes, ["unattributed", unattributedMs]] : causes;
+  const rest: [string, number][] = [["unattributed", unattributedMs], ["recorded before causes", untrackedMs]];
+  const parts: [string, number][] = [...causes, ...rest.filter(([, ms]) => ms > 0)];
 
   return parts.map(([label, ms]) => `${label} ${duration(ms)}`).join(", ");
 }
@@ -358,7 +361,7 @@ export function pressureLines(p: CheckPressure): string[] {
   const lines = [`queue: ${p.runs} runs, ${p.waited} waited ${duration(p.queuedMs)}, deepest queue ${p.maxDepth}${p.maxParallel !== undefined ? `; cap (max-parallel ${p.maxParallel}) ${duration(p.capMs)}, gate (load/CPU/order) ${duration(p.gateMs)}` : "; set check-queue.max-parallel for the cap/gate split"}`];
 
   // a perf.json written before the split has neither field
-  const causes = waitCauseText(p.waitsMs ?? {}, p.unattributedMs ?? 0);
+  const causes = waitCauseText(p.waitsMs ?? {}, p.unattributedMs ?? 0, p.untrackedMs ?? 0);
 
   if (causes) {
     lines.push(`wait by cause: ${causes}`);
