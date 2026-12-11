@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { check, type HookInput } from "../src/guard";
-import { cdTarget, pathView, shellView, stripHeredocs } from "../src/shell-view";
+import { backtickedData, cdTarget, pathView, shellView, stripHeredocs } from "../src/shell-view";
 
 const ctx = { root: "/w", ws: "ws1", home: "/home/u" };
 const bash = (command: string, cwd = "/w/ws1/app"): HookInput => ({ cwd, tool_name: "Bash", tool_input: { command } });
@@ -154,5 +154,28 @@ describe("guard: what still blocks", () => {
     blocked("overbridge rm ws2");
     blocked("overbridge checkout app x --ws ws2");
     blocked('echo hi; cat ../../ws2/x');
+  });
+});
+
+describe("backticks in a message flag", () => {
+  test.each([
+    ['gh pr create --title t --body "Bump `overbridge` now"', "--body"],
+    ['git commit -m "fix `foo`"', "-m"],
+    ['gh pr edit 5 --body="a `b` c"', "--body"],
+  ])("refuses %s", (cmd, flag) => {
+    expect(backtickedData(cmd)).toBe(flag);
+    expect(check(bash(cmd), ctx)).toContain("backticks");
+  });
+
+  test.each([
+    "gh pr create --body 'Bump `overbridge` now'",
+    'gh pr create --body "Bump \\`overbridge\\` now"',
+    'git commit -m "$(cat <<\'EOF\'\nfix `foo`\nEOF\n)"',
+    'gh pr create --body "$(cat f.md)"',
+    "gh pr create --body-file body.md",
+    'echo "a `b`"',
+  ])("allows %s", (cmd) => {
+    expect(backtickedData(cmd)).toBeUndefined();
+    allowed(cmd);
   });
 });

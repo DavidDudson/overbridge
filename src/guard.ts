@@ -24,7 +24,7 @@ import { isJsonString, type JsonObject, stringField } from "./json";
 import { currentWorkspace, isInside, metaDir, ORCHESTRATION_ENV, realPath, root, silenceLegacyWarnings } from "./paths";
 import type { GuardConfig, NativeToolsConfig } from "./project-config";
 import { guardLayersOf, type LayersOf } from "./guard-config";
-import { cdTarget, pathView, shellView } from "./shell-view";
+import { backtickedData, cdTarget, pathView, shellView } from "./shell-view";
 import { readState } from "./state";
 import { hookWorkspace, NO_TIMER, recordHookTiming, startHookTimer, type HookTimer } from "./hook-timing";
 import type { HookOutcome } from "./history";
@@ -276,6 +276,10 @@ function shellReason(cmd: string, { ctx, wsPath, expandIn, foreign, cwd }: Shell
   const title = isShell ? titleRefusal(cmd) : undefined;
 
   if (title) return title;
+
+  const ticks = isShell ? backtickedData(cmd) : undefined;
+
+  if (ticks) return `${ticks} is double-quoted with backticks, which the shell runs as commands and pastes their output into the text: write the text to a file and pass it (\`--body-file\`, \`git commit -F\`), single-quote it, or use \`$(cat <<'EOF' ... EOF)\``;
 
   const native = isShell && ctx.agent !== AgentKind.Agy && ctx.native ? nativeVerdictFor(cmd, ctx.native.policy) : {};
 

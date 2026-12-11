@@ -106,6 +106,19 @@ function blank(span: string): string {
   return `"${(span.match(SUBSTITUTION) ?? []).join(" ")}"`;
 }
 
+/**
+ * The first message flag (`-m`, `--body`, `--title`...) whose double-quoted value holds a backtick pair, or undefined. The shell runs
+ * what is between backticks, so Markdown code spans in `--body "uses \`foo\`"` execute `foo` and paste its output into the text. An
+ * escaped backtick, a single-quoted value, a `$(...)` (the `$(cat <<'EOF'` form) and a heredoc body are fine.
+ */
+export function backtickedData(cmd: string): string | undefined {
+  const quoted = new RegExp(String.raw`(${DATA_FLAGS})(?:=|\s+)"((?:[^"\\]|\\[\s\S])*)"`, "g");
+
+  for (const m of stripHeredocs(cmd).matchAll(quoted)) if (/\x60[^\x60]*\x60/.test(m[2]!.replace(/\\[\s\S]/g, ""))) return m[1];
+
+  return undefined;
+}
+
 /** `cmd` read as the guard's text rules should: heredoc data bodies, message flags' values and `echo`/`printf` strings removed. */
 export function shellView(cmd: string): string {
   const flagged = new RegExp(String.raw`(${DATA_FLAGS}(?:=|\s+))(${QUOTED})`, "g");
