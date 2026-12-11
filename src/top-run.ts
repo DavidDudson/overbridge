@@ -12,9 +12,8 @@ import { beginRemoval } from "./remove";
 import { togglePane } from "./panes";
 import { mergePr, setReady } from "./pr-actions";
 import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
-import { afterStep, type FitState, maxTopRows, planFit, settle } from "./top-fit";
 import { TOP_ROWS } from "./layout";
-import { defaultMux, PaneResize } from "./mux";
+import { defaultMux } from "./mux";
 import { watchPresses } from "./top-press";
 import { ENTER_SCREEN, LEAVE_SCREEN } from "./term";
 import { errorMessage, log, spawnCwd } from "./util";
@@ -24,9 +23,6 @@ import { isFocused, readView, shouldPoll } from "./mux-view";
 const POLL_MS = 2_000;
 const REFRESH_MS = 60_000;
 const READY_TIMEOUT_MS = 60_000;
-
-/** How long the pane waits after a resize step before it reads its new height. */
-const FIT_SETTLE_MS = 300;
 
 const ESC = "\x1b";
 
@@ -173,47 +169,17 @@ export async function topPanel(wsOpt?: string, panel?: PanelOptions): Promise<Pa
   const mux = defaultMux();
   // a workspace's top pane grows to show every level of its work item; the @explore panel keeps its layout's height
   const ownPaneId = panel ? undefined : mux.ownPaneId();
-  let fit: FitState = {};
-  let isFitStepping = false;
+  let wantedRows: number | undefined;
 
-  /** Take one resize step towards the height `shown` needs, then look again once the multiplexer has applied it. */
+  /** Tell the multiplexer how many rows the panel needs; `fitWidths` sets the height, and the agent pane below keeps the rest. */
   const fitHeight = (shown: TopSnapshot) => {
-    const rows = process.stdout.rows ?? 0;
-
-    // a hidden tab's pane may not resize, which would read as no room left
-    if (!ownPaneId || isFitStepping || !rows || !isFocused(ws, readView())) {
-      return;
-    }
-
+    if (!ownPaneId) return;
     const needed = Math.max(TOP_ROWS, topRowsNeeded(shown, process.stdout.columns ?? 80));
-    const step = planFit(rows, needed, fit);
-    // never grow past a third of the window (a stale or tiny window would otherwise squeeze the agent pane a row at a time)
-    const room = step === PaneResize.Grow ? mux.windowRows(ownPaneId) : undefined;
-    const capped = room !== undefined && rows >= maxTopRows(room);
 
-    if (!step || capped) {
-      fit = settle(fit, needed);
+    if (needed === wantedRows) return;
+    wantedRows = needed;
 
-      return;
-    }
-
-    // with focus unknown (outside tmux) a step that changes nothing may be a hidden tab, not a full one
-    const record = (after: number) => {
-      fit = after === rows && readView().focused !== ws ? fit : afterStep(fit, rows, after, needed);
-    };
-
-    if (!mux.resizePane(ownPaneId, step)) {
-      record(rows);
-
-      return;
-    }
-
-    isFitStepping = true;
-    setTimeout(() => {
-      isFitStepping = false;
-      record(process.stdout.rows ?? rows);
-      draw();
-    }, FIT_SETTLE_MS);
+    if (mux.setPaneRows(ownPaneId, needed)) mux.fitWidths();
   };
 
   const painter = createPanePainter();

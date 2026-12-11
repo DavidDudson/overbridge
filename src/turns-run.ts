@@ -13,6 +13,7 @@ import { historyFile, historyStore } from "./history";
 import { defaultMux } from "./mux";
 import { isFocused, readView } from "./mux-view";
 import { createPanePainter, guardPane } from "./pane-paint";
+import { TURNS_MAX_ROWS } from "./pane-widths";
 import { findPane, openDiffOverlay } from "./panes";
 import { ensureWsTmp, metaDir, worktreePath, wsDir } from "./paths";
 import { loadRepoConfig } from "./project-config";
@@ -21,7 +22,7 @@ import { ENTER_SCREEN, LEAVE_SCREEN, decodeInput, frame } from "./term";
 import { ALT_COMMANDS, editorFromEnv, editorIde, IDE_COMMANDS } from "./top";
 import { folderFor, landingFor, launchesFor, type Editor, type EditorKind } from "./turn-editor";
 import { readTurnRing, turnRingPath } from "./turn-snapshot";
-import { entriesOf, keyOfRow, renderCategories, renderTurns, rowsOf, selectedIndex, stepTurns, targetOf, topFor, HEADER_ROWS, type TurnEntry, type TurnsKey, type TurnsState } from "./turns";
+import { entriesOf, keyOfRow, renderCategories, renderTurns, rowsOf, selectedIndex, stepTurns, targetOf, topFor, HEADER_ROWS, wantedRows as wantedRowsFor, type TurnEntry, type TurnsKey, type TurnsState } from "./turns";
 import { run, spawnCwd } from "./util";
 
 const POLL_MS = 1_000;
@@ -165,16 +166,32 @@ export async function turnsPane(ws: string): Promise<void> {
     if (followNewest && entries[0] && state.sel?.at !== entries[0].at) state = { ...state, sel: { at: entries[0].at } };
   };
 
+  const ownPane = mux.ownPaneId();
+  let wantedRows: number | undefined;
+  /** The pane was resized: the next frame wipes the screen first, since tmux keeps the old cells where the pane grew and a row the frame no longer reaches would stay. */
+  let wipe = false;
+
+  /** Ask for the rows the list needs; `fitWidths` sets the height and Claude below keeps the rest. */
+  const wantRows = (want: number) => {
+    if (!ownPane || want === wantedRows) return;
+    wantedRows = want;
+
+    if (mux.setPaneRows(ownPane, want)) mux.fitWidths();
+  };
+
   const draw = () => {
     const { cols, rows: height } = size();
     const all = rows();
+
+    wantRows(categories ? TURNS_MAX_ROWS : entries.length ? wantedRowsFor(all.length) : wantedRowsFor(1));
     const body = Math.max(1, height - HEADER_ROWS - 1);
 
     top = topFor(selectedIndex(all, state.sel), top, body, all.length);
 
     const lines = categories && entries.length ? renderCategories(entries, cols, height) : entries.length ? renderTurns(all, state, cols, height, top, note) : ["", `  no turns yet: they appear once the agent has been prompted`];
 
-    painter.paint(frame(lines, height, cols));
+    painter.paint((wipe ? "\x1b[2J" : "") + frame(lines, height, cols));
+    wipe = false;
   };
 
   const poll = () => {
@@ -268,7 +285,10 @@ export async function turnsPane(ws: string): Promise<void> {
       draw();
     })();
   });
-  onResize(process.stdout, draw, () => painter.invalidate());
+  onResize(process.stdout, draw, () => {
+    painter.invalidate();
+    wipe = true;
+  });
 
   load();
   apply();

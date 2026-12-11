@@ -206,11 +206,11 @@ describe("the diff pane a workspace tab opens with", () => {
     expect(cmds[4]).toEqual(cmds[1]);
   });
 
-  test("the turns panel is split above the agent, which keeps the lower share and the focus", () => {
+  test("the turns panel is split above the agent, small, and the agent keeps the focus", () => {
     const cmds = tabFill("@3", workspaceTabSpec("w1", self));
     const split = cmds[6]!;
 
-    expect(split.slice(0, 7)).toEqual(["split-window", "-b", "-v", "-l", "35%", "-t", "@3"]);
+    expect(split.slice(0, 7)).toEqual(["split-window", "-b", "-v", "-l", "6", "-t", "@3"]);
     expect(split.at(-1)).toContain("turns --ws w1");
     expect(cmds[7]).toEqual(["select-pane", "-t", "@3", "-T", "w1 · turns"]);
     expect(cmds[9]).toEqual(["select-pane", "-t", "@3", "-D"]);

@@ -3,6 +3,7 @@
  * says happened in it (tool calls, checks), a tree of rows (a turn expands into its details and files), the selection
  * and the lines that draw it. The pane (`turns-run.ts`) feeds it and acts on the selection.
  */
+import { TURNS_MAX_ROWS } from "./pane-widths";
 import { checkFailed, type HistoryRecord, type UsageRecord } from "./history";
 import { categoryOf, categoryTotals, type Category } from "./turn-category";
 import { contextOf } from "./usage";
@@ -268,6 +269,9 @@ const sizeText = (t: TurnEntry) => (t.files.length ? `+${t.added} −${t.deleted
 const FIXED = { time: 5, cat: 12, took: 7, calls: 5, checks: 6, size: 12, files: 4 };
 
 export const HEADER_ROWS = 1;
+
+/** The rows the turns panel asks for to show `rowCount` list rows: the header, the rows and the footer, capped at `TURNS_MAX_ROWS` (the list scrolls past it). */
+export const wantedRows = (rowCount: number): number => Math.min(TURNS_MAX_ROWS, HEADER_ROWS + Math.max(1, rowCount) + 1);
 
 /** `1.2M`, `34k`, `870`. */
 export function compact(n: number): string {
