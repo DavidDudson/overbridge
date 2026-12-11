@@ -109,7 +109,7 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 
 /**
  * The resizes that give the top panel and the turns panel the rows they asked for (`wantRows`), in the order to apply
- * them (top first). The agent pane takes whatever is left, so it fills the height. The top panel never takes more than a third
+ * them (top first). The agent pane takes whatever is left, so it fills the height. A panel with no `wantRows` yet is left as it opened. The top panel never takes more than a third
  * of the window, the turns panel no more than `TURNS_MAX_ROWS`, and the agent keeps `CLAUDE_MIN_ROWS`. A window not as
  * wide as the client is left alone, as in `planWidths`; a step is left out when the pane already has that height.
  */
@@ -130,14 +130,15 @@ export function planHeights(panes: PaneBox[], clientWidth?: number): HeightStep[
     if (clientWidth !== undefined && sidebar.windowWidth !== clientWidth) continue;
 
     const rows = top.windowHeight;
-    const topWant = clamp(top.wantRows ?? TOP_ROWS, 1, Math.max(1, Math.floor(rows / 3)));
+    // a panel that has not said what it needs keeps the size it opened with
+    const topWant = clamp(top.wantRows ?? top.height ?? TOP_ROWS, 1, Math.max(1, Math.floor(rows / 3)));
 
-    if (top.height !== topWant) steps.push({ id: top.id, height: topWant });
+    if (top.wantRows !== undefined && top.height !== topWant) steps.push({ id: top.id, height: topWant });
 
-    if (!turns) continue;
+    if (!turns || turns.wantRows === undefined) continue;
     // the turns panel's border row and the agent's each take one row of what is left
     const room = rows - topWant - CLAUDE_MIN_ROWS - 2;
-    const turnsWant = clamp(turns.wantRows ?? TURNS_ROWS, 1, Math.max(1, Math.min(TURNS_MAX_ROWS, room)));
+    const turnsWant = clamp(turns.wantRows, 1, Math.max(1, Math.min(TURNS_MAX_ROWS, room)));
 
     if (turns.height !== turnsWant) steps.push({ id: turns.id, height: turnsWant });
   }

@@ -12,7 +12,7 @@ import { beginRemoval } from "./remove";
 import { togglePane } from "./panes";
 import { mergePr, setReady } from "./pr-actions";
 import { ALT_COMMANDS, type ActDeps, activate, applyOptimistic, type PaneKind, type PrChange, type Button, CLEANUP_ARM_MS, hit, layoutTop, openTarget, paintTop, pressCleanup, refreshTop, snapshotTop, type TopApp, type TopScope, type TopSnapshot, topRowsNeeded } from "./top";
-import { TOP_ROWS } from "./layout";
+import { TOP_ROWS } from "./pane-widths";
 import { defaultMux } from "./mux";
 import { watchPresses } from "./top-press";
 import { ENTER_SCREEN, LEAVE_SCREEN } from "./term";
@@ -171,15 +171,15 @@ export async function topPanel(wsOpt?: string, panel?: PanelOptions): Promise<Pa
   const ownPaneId = panel ? undefined : mux.ownPaneId();
   let wantedRows: number | undefined;
 
-  /** Tell the multiplexer how many rows the panel needs; `fitWidths` sets the height, and the agent pane below keeps the rest. */
+  /** Tell the multiplexer how many rows the panel needs; `fitHeights` sets the height, and the agent pane below keeps the rest. */
   const fitHeight = (shown: TopSnapshot) => {
     if (!ownPaneId) return;
     const needed = Math.max(TOP_ROWS, topRowsNeeded(shown, process.stdout.columns ?? 80));
 
     if (needed === wantedRows) return;
-    wantedRows = needed;
 
-    if (mux.setPaneRows(ownPaneId, needed)) mux.fitWidths();
+    // remembered only once it took, so a call that could not (no client attached yet) is made again by the next draw
+    if (mux.setPaneRows(ownPaneId, needed) && mux.fitHeights()) wantedRows = needed;
   };
 
   const painter = createPanePainter();

@@ -168,22 +168,22 @@ export async function turnsPane(ws: string): Promise<void> {
 
   const ownPane = mux.ownPaneId();
   let wantedRows: number | undefined;
-  /** The pane was resized: the next frame wipes the screen first, since tmux keeps the old cells where the pane grew and a row the frame no longer reaches would stay. */
+  /** Wipe the screen on the next frame: tmux keeps old cells where a pane grows. */
   let wipe = false;
 
-  /** Ask for the rows the list needs; `fitWidths` sets the height and Claude below keeps the rest. */
+  /** Ask for the rows the list needs; `fitHeights` sets the height and Claude below keeps the rest. */
   const wantRows = (want: number) => {
     if (!ownPane || want === wantedRows) return;
-    wantedRows = want;
 
-    if (mux.setPaneRows(ownPane, want)) mux.fitWidths();
+    // remembered only once it took, so a call that could not (no client attached yet) is made again by the next draw
+    if (mux.setPaneRows(ownPane, want) && mux.fitHeights()) wantedRows = want;
   };
 
   const draw = () => {
     const { cols, rows: height } = size();
     const all = rows();
 
-    wantRows(categories ? TURNS_MAX_ROWS : entries.length ? wantedRowsFor(all.length) : wantedRowsFor(1));
+    wantRows(categories ? TURNS_MAX_ROWS : wantedRowsFor(entries.length ? all.length : 1));
     const body = Math.max(1, height - HEADER_ROWS - 1);
 
     top = topFor(selectedIndex(all, state.sel), top, body, all.length);

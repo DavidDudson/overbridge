@@ -96,11 +96,13 @@ describe("planHeights", () => {
     expect(planHeights(panes(3, 5, 3, 5))).toEqual([]);
   });
 
-  test("before a panel says what it needs, the top keeps its floor and the turns panel a small start", () => {
-    expect(planHeights(panes(16, 21))).toEqual([
-      { id: "%2", height: 3 },
-      { id: "%3", height: 6 },
-    ]);
+  test("before a panel says what it needs it is left as it opened", () => {
+    expect(planHeights(panes(16, 21))).toEqual([]);
+    expect(planHeights(panes(16, 21, undefined, 5))).toEqual([{ id: "%3", height: 5 }]);
+  });
+
+  test("a window with a top panel and no turns panel only sets the top", () => {
+    expect(planHeights(panes(15, 20, 3, 5).filter((p) => p.title !== "w · turns"))).toEqual([{ id: "%2", height: 3 }]);
   });
 
   test("a panel is capped: top at a third of the window, turns at its maximum, and Claude keeps its rows", () => {

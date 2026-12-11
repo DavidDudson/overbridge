@@ -14,8 +14,6 @@ import { errorMessage } from "./util";
 
 export { SIDEBAR_WIDTH };
 
-export { TOP_ROWS, TURNS_ROWS };
-
 export interface LayoutOptions {
   /** Workspaces whose agent should resume its last conversation (`claude --continue`). */
   resume?: ReadonlySet<string>;

@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { ORCHESTRATION_TABS } from "../src/orchestration";
 import { root, worktreePath, wsDir } from "../src/paths";
 import { withState } from "../src/state";
-import { agentDir, canResume, chooseLayout, layoutSpecs, orchestrationTabSpec, resumable, SIDEBAR_WIDTH, TOP_ROWS, transcriptDir, workspaceTabSpec } from "../src/layout";
+import { agentDir, canResume, chooseLayout, layoutSpecs, orchestrationTabSpec, resumable, SIDEBAR_WIDTH, transcriptDir, workspaceTabSpec } from "../src/layout";
+import { TOP_ROWS } from "../src/pane-widths";
 import { layoutScript, tabFill } from "../src/tmux-layout";
 
 const self = ["overbridge"];

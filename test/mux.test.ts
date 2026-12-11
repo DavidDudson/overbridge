@@ -274,6 +274,22 @@ describe("tmuxMux argv", () => {
       expect(r.calls.filter((c) => c[1] === "resize-pane")).toEqual([["tmux", "resize-pane", "-t", "%2", "-y", "3", ";", "resize-pane", "-t", "%5", "-y", "5"]]);
     });
 
+    test("fitHeights sets only heights in one pass and reports no client as false", () => {
+      const panes = () => [row("%1", "@1", 200, "sidebar", 0, 10, 1, 60, 60, ""), row("%2", "@1", 200, "top", 51, 149, 1, 60, 16, 3), row("%3", "@1", 200, "w · claude", 51, 74, 1, 60, 20, "")].join("\n");
+      const r = fake("200", panes);
+      expect(tmuxMux(r.exec, { session: "s" }).fitHeights()).toBe(true);
+      expect(r.calls.filter((c) => c[1] === "resize-pane")).toEqual([["tmux", "resize-pane", "-t", "%2", "-y", "3"]]);
+      expect(tmuxMux(fake("", panes).exec, { session: "s" }).fitHeights()).toBe(false);
+    });
+
+    test("stops looking again when tmux cannot give a pane the size it was asked for", () => {
+      const restore = noPause();
+      const r = fake("200", () => [row("%1", "@1", 200, "sidebar", 0, 50, 1, 60, 60, ""), row("%2", "@1", 200, "top", 51, 149, 1, 60, 16, 3), row("%3", "@1", 200, "w · claude", 51, 149, 1, 60, 20, "")].join("\n"));
+      tmuxMux(r.exec, { session: "s" }).fitWidths();
+      restore();
+      expect(r.calls.filter((c) => c[1] === "list-panes")).toHaveLength(2);
+    });
+
     test("does nothing with no client attached, so a detached window's 80 columns never set the layout", () => {
       const r = fake("", () => row("%1", "@1", 80, "sidebar", 0, 5, 1));
       tmuxMux(r.exec, { session: "s" }).fitWidths();

@@ -159,6 +159,8 @@ describe("wantedRows", () => {
     expect(wantedRows(0)).toBe(3);
     expect(wantedRows(1)).toBe(3);
     expect(wantedRows(5)).toBe(7);
+    expect(wantedRows(10)).toBe(12);
+    expect(wantedRows(11)).toBe(12);
     expect(wantedRows(40)).toBe(12);
   });
 });
