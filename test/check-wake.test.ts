@@ -23,9 +23,16 @@ describe("the wake file", () => {
     expect(withoutBatches(done, ["b1"]).batches).toEqual([]);
   });
 
-  test("a check already pending is not added again by a later call", () => {
-    const file = addWake(addWake(EMPTY_WAKE, "b1", lint, 1), "b2", lint, 2);
-    expect(file.batches.map((b) => b.id)).toEqual(["b1"]);
+  test("a check is added once per batch, and a later call that also queues it waits for it too", () => {
+    const twice = addWake(addWake(EMPTY_WAKE, "b1", lint, 1), "b1", lint, 2);
+    expect(twice.batches[0]?.entries).toHaveLength(1);
+
+    const later = addWake(addWake(twice, "b2", lint, 3), "b2", testCheck, 3);
+    const half = settleWake(later, testCheck, passed());
+    expect(readyBatches(half)).toEqual([]);
+
+    const done = settleWake(half, lint, passed());
+    expect(readyBatches(done).map((b) => b.id)).toEqual(["b1", "b2"]);
   });
 
   test("delivery keeps a check registered after the batch was read", () => {

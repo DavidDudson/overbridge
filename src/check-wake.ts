@@ -57,15 +57,15 @@ export const pendingEntries = (file: WakeFile): WakeEntry[] => file.batches.flat
 export const pendingCount = (file: WakeFile): number => pendingEntries(file).length;
 
 export function addWake(file: WakeFile, id: string, check: WakeCheck, nowMs: number): WakeFile {
-  if (pendingEntries(file).some((e) => sameCheck(e, check))) {
+  const batch = file.batches.find((b) => b.id === id);
+
+  if (batch?.entries.some((e) => !e.result && sameCheck(e, check))) {
     return file;
   }
 
   const entry: WakeEntry = { repo: check.repo, command: check.command, stamp: check.stamp, passDir: check.passDir };
-  const found = file.batches.some((b) => b.id === id);
-
   return {
-    batches: found ? file.batches.map((b) => (b.id === id ? { ...b, entries: [...b.entries, entry] } : b)) : [...file.batches, { id, createdAtMs: nowMs, entries: [entry] }],
+    batches: batch ? file.batches.map((b) => (b.id === id ? { ...b, entries: [...b.entries, entry] } : b)) : [...file.batches, { id, createdAtMs: nowMs, entries: [entry] }],
   };
 }
 
