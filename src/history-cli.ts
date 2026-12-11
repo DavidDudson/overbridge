@@ -5,6 +5,7 @@ import { jobHistoryStore } from "./job-record";
 import { jobLines, jobRecords, jobRows } from "./job-stats";
 import { cacheLines, cacheTallies } from "./cache-stats";
 import { callLines, callRows, callView, isCallView } from "./call-stats";
+import { addedText, contextLines, contextView } from "./context-stats";
 import { type Criteria, filterCalls, isEmptyCriteria } from "./call-filter";
 import { formatDuration } from "./check-estimate";
 import { CallTool, recentCalls } from "./recent-calls";
@@ -66,7 +67,13 @@ export function historyReport(o: HistoryReportOptions, store: HistoryStore = his
     const shown = kept.slice(0, CALLS_TEXT_LIMIT);
     const head = `${kept.length} of ${read.length} ${tool === CallTool.All ? "tool" : tool} calls${isEmptyCriteria(criteria) ? "" : " match"}${kept.length > shown.length ? `, newest ${shown.length}` : ""}`;
 
-    return [head, ...shown.map((c) => `  ${formatDuration(now - c.start).padStart(5)} ago  ${c.ws.slice(0, 24).padEnd(24)} ${c.tool.padEnd(8)} ${callResult(c).padEnd(7)} ${(c.end === undefined ? "-" : formatDuration(c.end - c.start)).padStart(6)} ${c.out === undefined ? "".padStart(7) : `${c.out + (c.err ?? 0)}ch`.padStart(7)}  ${c.label ?? c.tool}`)].join("\n");
+    return [head, ...shown.map((c) => `  ${formatDuration(now - c.start).padStart(5)} ago  ${c.ws.slice(0, 24).padEnd(24)} ${c.tool.padEnd(8)} ${callResult(c).padEnd(7)} ${(c.end === undefined ? "-" : formatDuration(c.end - c.start)).padStart(6)} ${c.out === undefined ? "".padStart(7) : `${c.out + (c.err ?? 0)}ch`.padStart(7)} ${addedText(c.ctx).padStart(7)}  ${c.label ?? c.tool}`)].join("\n");
+  }
+
+  if (o.by === "context") {
+    const view = contextView(all);
+
+    return o.json ? JSON.stringify(view, null, 2) : contextLines(view).join("\n");
   }
 
   if (o.by === "cache") {

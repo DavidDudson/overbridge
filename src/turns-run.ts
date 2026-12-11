@@ -21,7 +21,7 @@ import { ENTER_SCREEN, LEAVE_SCREEN, decodeInput, frame } from "./term";
 import { ALT_COMMANDS, editorFromEnv, editorIde, IDE_COMMANDS } from "./top";
 import { folderFor, landingFor, launchesFor, type Editor, type EditorKind } from "./turn-editor";
 import { readTurnRing, turnRingPath } from "./turn-snapshot";
-import { entriesOf, keyOfRow, renderTurns, rowsOf, selectedIndex, stepTurns, targetOf, topFor, HEADER_ROWS, type TurnEntry, type TurnsKey, type TurnsState } from "./turns";
+import { entriesOf, keyOfRow, renderCategories, renderTurns, rowsOf, selectedIndex, stepTurns, targetOf, topFor, HEADER_ROWS, type TurnEntry, type TurnsKey, type TurnsState } from "./turns";
 import { run, spawnCwd } from "./util";
 
 const POLL_MS = 1_000;
@@ -128,6 +128,8 @@ export async function turnsPane(ws: string): Promise<void> {
   /** The cursor is on the newest turn: a new turn takes it, so the panel keeps following the agent. */
   let followNewest = true;
   let appliedFile: string | undefined;
+  /** The "Turn categories" panel is showing in place of the turn list. */
+  let categories = false;
 
   const size = () => ({ cols: process.stdout.columns ?? 80, rows: process.stdout.rows ?? 12 });
   const rows = () => rowsOf(entries, state.expanded);
@@ -170,7 +172,7 @@ export async function turnsPane(ws: string): Promise<void> {
 
     top = topFor(selectedIndex(all, state.sel), top, body, all.length);
 
-    const lines = entries.length ? renderTurns(all, state, cols, height, top, note) : ["", `  no turns yet: they appear once the agent has been prompted`];
+    const lines = categories && entries.length ? renderCategories(entries, cols, height) : entries.length ? renderTurns(all, state, cols, height, top, note) : ["", `  no turns yet: they appear once the agent has been prompted`];
 
     painter.paint(frame(lines, height, cols));
   };
@@ -194,6 +196,14 @@ export async function turnsPane(ws: string): Promise<void> {
   };
 
   const press = async (key: string) => {
+    if (key === "t") {
+      categories = !categories;
+
+      return;
+    }
+
+    if (categories) return;
+
     const action = KEYS.get(key) ?? (key === "enter" ? "toggle" : undefined);
 
     if (action) {
@@ -227,6 +237,8 @@ export async function turnsPane(ws: string): Promise<void> {
 
   const handle = async (inputs: ReturnType<typeof decodeInput>) => {
     for (const input of inputs) {
+      if (input.kind === "click" && categories) continue;
+
       if (input.kind === "click") {
         const at = top + input.row - HEADER_ROWS;
         const all = rows();

@@ -113,7 +113,7 @@ describe("filterChecks", () => {
 });
 
 describe("filterCommands", () => {
-  const row = (label: string, maxMs: number, failed: number): CommandRow => ({ label, source: "bash", cls: "other", count: 3, ms: maxMs * 2, maxMs, failed, queuedMs: 0, fulls: [] });
+  const row = (label: string, maxMs: number, failed: number): CommandRow => ({ label, source: "bash", cls: "other", count: 3, ms: maxMs * 2, maxMs, failed, queuedMs: 0, fulls: [], ctx: 0, ctxN: 0 });
 
   test("slow is the worst run, failed any failure; retried and large keep nothing", () => {
     const rows = [row("a", 90_000, 0), row("b", 1_000, 2)];

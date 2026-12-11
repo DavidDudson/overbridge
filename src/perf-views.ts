@@ -1,3 +1,4 @@
+import { tokenText } from "./context-stats";
 import { Action, Keyset, legendOf } from "./keys";
 import type { GroupTally, Summary, Tally } from "./history";
 import { stageLabel, type StageTally } from "./stage-stats";
@@ -365,6 +366,11 @@ export function listDenials(rows: readonly DenialRow[], sort: SortState | undefi
 
 const meanMs = (r: CommandRow) => (r.count ? r.ms / r.count : 0);
 
+/** Mean context a run added; undefined when no run was measured (a check run, or no `context` record for its turn). */
+const meanCtx = (r: CommandRow) => (r.ctxN ? Math.round(r.ctx / r.ctxN) : undefined);
+
+const ctxCell = (r: CommandRow) => (r.ctxN ? `+${tokenText(meanCtx(r))}` : "-");
+
 /** The commands view's columns: what the header cells are and how each sorts. */
 export const COMMAND_COLUMNS: readonly Column<CommandRow>[] = [
   { id: "command", label: "command", kind: ColumnKind.String, value: (r) => r.label },
@@ -374,11 +380,12 @@ export const COMMAND_COLUMNS: readonly Column<CommandRow>[] = [
   { id: "total", label: "total", kind: ColumnKind.Duration, value: (r) => r.ms },
   { id: "mean", label: "mean", kind: ColumnKind.Duration, value: meanMs },
   { id: "worst", label: "worst", kind: ColumnKind.Duration, value: (r) => r.maxMs },
+  { id: "context", label: "context", kind: ColumnKind.Number, value: meanCtx },
   { id: "fail", label: "fail", kind: ColumnKind.Count, value: (r) => r.failed },
 ];
 
 /** The columns `s` steps through, in order. */
-export const COMMAND_PRESETS: readonly string[] = ["total", "runs", "worst", "mean"];
+export const COMMAND_PRESETS: readonly string[] = ["total", "runs", "worst", "mean", "context"];
 
 /** The sort the view starts in: the slowest single run first (see `stats-defaults.ts`). */
 export const COMMAND_DEFAULT: SortState = { column: "worst", desc: true };
@@ -424,12 +431,12 @@ export function renderCommands(list: readonly CommandRow[], selected: number, of
   const inner = width - 4;
   const body = Math.max(1, height - VIEW_CHROME);
   const mark = (label: string, padded: string, id: string) => markCell(padded, label, sort, id);
-  const header = `${mark("command", "command".padEnd(28), "command")} ${mark("from", "from".padEnd(5), "from")} ${mark("kind", "kind".padEnd(9), "kind")} ${mark("runs", "runs".padStart(5), "runs")} ${mark("total", "total".padStart(8), "total")} ${mark("mean", "mean".padStart(8), "mean")} ${mark("worst", "worst".padStart(8), "worst")} ${mark("fail", "fail".padStart(4), "fail")}`;
+  const header = `${mark("command", "command".padEnd(28), "command")} ${mark("from", "from".padEnd(5), "from")} ${mark("kind", "kind".padEnd(9), "kind")} ${mark("runs", "runs".padStart(5), "runs")} ${mark("total", "total".padStart(8), "total")} ${mark("mean", "mean".padStart(8), "mean")} ${mark("worst", "worst".padStart(8), "worst")} ${mark("context", "context".padStart(8), "context")} ${mark("fail", "fail".padStart(4), "fail")}`;
   const rows: string[] = [boxTop(`Commands · ${windowLabel} · ${source} · ${sortTitle(sort, COMMAND_COLUMNS) || "default order"}${filter.note ? ` · ${filter.note} · ${list.length} of ${filter.total}` : ""}`, width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
   for (const [i, c] of visible.entries()) {
-    const line = `${c.label.slice(0, 28).padEnd(28)} ${c.source.padEnd(5)} ${c.cls.padEnd(9)} ${String(c.count).padStart(5)} ${duration(c.ms).padStart(8)} ${duration(c.count ? c.ms / c.count : 0).padStart(8)} ${duration(c.maxMs).padStart(8)} ${String(c.failed).padStart(4)}`;
+    const line = `${c.label.slice(0, 28).padEnd(28)} ${c.source.padEnd(5)} ${c.cls.padEnd(9)} ${String(c.count).padStart(5)} ${duration(c.ms).padStart(8)} ${duration(c.count ? c.ms / c.count : 0).padStart(8)} ${duration(c.maxMs).padStart(8)} ${ctxCell(c).padStart(8)} ${String(c.failed).padStart(4)}`;
     const text = fit(line, inner);
     rows.push(boxRow(offset + i === selected ? inverse(text) : text));
   }
