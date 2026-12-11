@@ -61,7 +61,7 @@ describe("an agent's queued check wakes it instead of waiting", () => {
     await waitFor(() => tickets().length === 1);
 
     const first = await agentCheck(script("woken", "echo hello"));
-    expect(first.code).toBe(75);
+    expect(first.code, first.err).toBe(75);
     expect(first.err).toContain("typed into this session when it ends");
     expect(first.tookMs).toBeLessThan(10_000);
     await waitFor(() => entries().length === 1);
@@ -83,7 +83,8 @@ describe("an agent's queued check wakes it instead of waiting", () => {
     const blocker = spawnCheck(script("blocker2", waitIn(`[ -e ${release} ]`)));
     await waitFor(() => tickets().length === 1);
 
-    expect((await agentCheck(script("failing", "echo marker-line; exit 3"))).code).toBe(75);
+    const failed = await agentCheck(script("failing", "echo marker-line; exit 3"));
+    expect(failed.code, failed.err).toBe(75);
     const failing = () => entries().find((e: { command: string }) => e.command.includes("failing"));
     await waitFor(() => failing() !== undefined);
 
