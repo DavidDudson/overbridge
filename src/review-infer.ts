@@ -1,5 +1,5 @@
 import type { HistoryRecord, ReviewRecord } from "./history";
-import { LINE_WINDOW } from "./review-aggregate";
+import { LINE_WINDOW, Severity } from "./review-aggregate";
 import type { OutcomeSets } from "./review-summary";
 import { ranPanel } from "./review-stats";
 
@@ -35,7 +35,7 @@ export function previousPanel(records: readonly HistoryRecord[], current: Curren
 export function pendingFindings(panel: ReviewRecord, records: readonly HistoryRecord[]): PendingFinding[] {
   const decided = new Set(records.flatMap((r) => (r.kind === "review-outcome" && r.run === panel.run ? r.outcomes.map((o) => o.id) : [])));
 
-  return panel.reviewers.flatMap((t) => (t.findings ?? []).filter((f) => f.outcome === "open" && !decided.has(f.id)).map((f) => ({ id: f.id, file: f.file, line: f.line })));
+  return panel.reviewers.flatMap((t) => (t.findings ?? []).filter((f) => f.outcome === "open" && f.severity === Severity.ChangeRequested && !decided.has(f.id)).map((f) => ({ id: f.id, file: f.file, line: f.line })));
 }
 
 const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/;

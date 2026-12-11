@@ -196,6 +196,8 @@ describe("cross-reviewer dedupe", () => {
   test("similarText matches summaries that share most of their words, and not ones that do not", () => {
     expect(similarText("Unchecked fetch status swallows server errors", "fetch status is never checked, so server errors are swallowed")).toBe(true);
     expect(similarText("Missing null check on user", "Rename the helper for clarity")).toBe(false);
+    expect(similarText("missing await on fetchOnce in start", "fetchOnce in start ignores the abort signal")).toBe(false);
+    expect(similarText("retry loop drops the abort signal on timeout", "abort signal dropped by the retry loop")).toBe(true);
     expect(similarText("s", "s")).toBe(true);
   });
 

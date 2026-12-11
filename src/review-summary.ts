@@ -102,7 +102,6 @@ export function panelSummary(agg: SummaryAggregate, input: SummaryInput): PanelS
 
   const ranked = agg.findings.filter((f) => f.severity !== Severity.Nit);
   const apply = applicable(agg.findings);
-  const fixable = agg.findings.filter((f) => f.severity !== "future");
   const next: string[] = [];
 
   if (failed.length) next.push(`rerun the reviewers that returned nothing usable (${failed.join(", ")}) once, then aggregate again`);
@@ -112,11 +111,13 @@ export function panelSummary(agg: SummaryAggregate, input: SummaryInput): PanelS
   if (agg.copilotBodies > 0) next.push("compare the Copilot review bodies with what is left (aggregate-cases.md)");
   next.push("triage for merge, not polish, then report once with ReportFindings");
 
-  if (input.own && fixable.length) {
+  if (input.own && apply.length) {
     next.push(`apply the small clear-cut fixes among \`apply\` only (apply.md; a nit with no change request at its spot is never applied), then: review outcome ${input.dir} --fixed <ids of the findings you fixed> --skipped <ids you left>`);
     next.push("run review mark once the fixes are committed");
   } else if (!input.own) next.push("report only: this is someone else's branch, edit and push nothing");
-  else next.push("nothing to fix: run review mark");
+  else {
+    next.push(`nothing to apply: review outcome ${input.dir} --skipped <every id>, then run review mark`);
+  }
 
   return { counts, top: ranked.slice(0, SUMMARY_TOP).map(summaryFinding), more: Math.max(0, ranked.length - SUMMARY_TOP), nits: nitLines(agg.findings), apply, coverage, failed, next };
 }

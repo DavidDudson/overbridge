@@ -27,7 +27,7 @@ export interface ErrorContext {
   fatal?: boolean;
 }
 
-const UNREACHABLE = /error connecting to|network is unreachable|connection refused|i\/o timeout|could not resolve host|no such host|ECONNREFUSED|ENOTFOUND|ENETUNREACH|EHOSTUNREACH/i;
+const UNREACHABLE = /error connecting to|dial tcp [^\s]+: (?:connect: )?(?:network is unreachable|connection refused|i\/o timeout)|could not resolve host|no such host|ENOTFOUND|ENETUNREACH|EHOSTUNREACH/i;
 
 export const isUnreachable = (message: string): boolean => UNREACHABLE.test(message);
 
@@ -82,7 +82,10 @@ export function createReporter(deps: ReporterDeps): Reporter {
 
   return {
     report(component, err, ctx = {}) {
-      if (busy || (err instanceof Object && reported.has(err))) return;
+      if (busy || (err instanceof Object && reported.has(err))) {
+        return;
+      }
+
       markReported(err);
       busy = true;
 
@@ -99,6 +102,10 @@ export function createReporter(deps: ReporterDeps): Reporter {
           prior.record.at = at;
 
           if (ctx.ws) prior.record.ws = ctx.ws;
+
+          if (ctx.fatal) {
+            prior.unreachable = false;
+          }
 
           // a loop logs and records once a window, with the count since the last line
           if (at - prior.lastWrite >= ERROR_WINDOW_MS || ctx.fatal) {
@@ -131,7 +138,7 @@ export function createReporter(deps: ReporterDeps): Reporter {
 
         if (ctx.fatal) record.fatal = true;
 
-        const entry: Held = { record, unreachable: isUnreachable(message), unwritten: 1, lastWrite: 0 };
+        const entry: Held = { record, unreachable: isUnreachable(message) && ctx.fatal !== true, unwritten: 1, lastWrite: 0 };
 
         held.set(fp, entry);
         write(entry, at);

@@ -83,24 +83,24 @@ describe("queue order by class", () => {
   });
 
   test("a higher class queued later starts ahead of a waiting lower one, unless an override moves it", () => {
-    const settings = { ...defaultCheckQueue(), maxParallel: 1 };
+    const settings = defaultCheckQueue();
     const machine = { load1: 0, cores: 8, cpuPercent: 0 };
     const debt = ranked(1, 1, 2);
     const feature = ranked(2, 2, 0);
     expect(gateFor(feature, [debt, feature], settings, machine, 10)).toBe(Gate.Start);
-    expect(gateFor(debt, [debt, feature], settings, machine, 10)).toBe(Gate.Parallel);
+    expect(gateFor(debt, [debt, feature], settings, machine, 10)).toBe(Gate.Queue);
     expect(gateFor(debt, [debt, feature], settings, machine, 10, { [ticketName(debt)]: 0 })).toBe(Gate.Start);
   });
 
   test("while a ticket from an older build is live, the gate uses time order and ignores overrides", () => {
-    const settings = { ...defaultCheckQueue(), maxParallel: 1 };
+    const settings = defaultCheckQueue();
     const machine = { load1: 0, cores: 8, cpuPercent: 0 };
     const legacy = ticket(1, 1);
     const debt = ranked(2, 2, 2);
     const feature = ranked(3, 3, 0);
-    expect(gateFor(feature, [legacy, feature], settings, machine, 10)).toBe(Gate.Parallel);
+    expect(gateFor(feature, [legacy, feature], settings, machine, 10)).toBe(Gate.Queue);
     expect(gateFor(feature, [feature], settings, machine, 10)).toBe(Gate.Start);
-    expect(gateFor(debt, [legacy, debt, feature], settings, machine, 10, { [ticketName(debt)]: 0 })).toBe(Gate.Parallel);
+    expect(gateFor(debt, [legacy, debt, feature], settings, machine, 10, { [ticketName(debt)]: 0 })).toBe(Gate.Queue);
     expect(gateFor(debt, [debt, feature], settings, machine, 10, { [ticketName(debt)]: 0 })).toBe(Gate.Start);
   });
 

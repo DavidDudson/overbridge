@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   agentWaitSeconds,
-  assumeStarts,
   blockersOf,
   byQueueOrder,
   CheckExit,
@@ -178,23 +177,20 @@ describe("start gate", () => {
       expect(gateFor(me, [runningHeavy, waitingHeavy, me], wide, idle, NOW_MS)).toBe(Gate.Start);
     });
 
-    test("a light run starts beside the ones ahead that start at this poll too, counting them against the caps", () => {
-      expect(gateFor(me, [ticket(3, 3), waitingHeavy, me], wide, idle, NOW_MS)).toBe(Gate.Start);
-      expect(gateFor(me, [ticket(3, 3), me], { ...wide, maxParallel: 1 }, idle, NOW_MS)).toBe(Gate.Parallel);
+    test("a light run still waits for a light one ahead of it, and for a heavy one that is running", () => {
+      expect(gateFor(me, [ticket(3, 3), waitingHeavy, me], wide, idle, NOW_MS)).toBe(Gate.Queue);
       expect(blockersOf(me, [runningHeavy, waitingHeavy, ticket(3, 3), me], byQueueOrder, true).map((t) => t.pid)).toEqual([1, 3]);
     });
 
-    test("a light run starts beside a waiting heavy one only when the heavy one still starts with it, so lights cannot starve it", () => {
-      expect(gateFor(me, [waitingHeavy, me], wide, idle, NOW_MS)).toBe(Gate.Start);
-      expect(gateFor(me, [waitingHeavy, me], { ...wide, heavyMaxParallel: 0 }, idle, NOW_MS)).toBe(Gate.Start);
-      expect(gateFor(me, [waitingHeavy, me], { ...wide, maxParallel: 1 }, idle, NOW_MS)).toBe(Gate.Queue);
+    test("a light run keeps behind a waiting heavy one while the heavy slot is free, so lights cannot starve it", () => {
+      expect(gateFor(me, [waitingHeavy, me], wide, idle, NOW_MS)).toBe(Gate.Queue);
+      expect(gateFor(me, [waitingHeavy, me], { ...wide, heavyMaxParallel: 0 }, idle, NOW_MS)).toBe(Gate.Queue);
     });
 
     test("a heavy run waits for every ticket ahead, light or heavy", () => {
       const mine = ticket(5, 5, { heavy: true });
       expect(gateFor(mine, [runningHeavy, waitingHeavy, mine], wide, idle, NOW_MS)).toBe(Gate.Queue);
-      expect(gateFor(mine, [ticket(3, 3), mine], wide, idle, NOW_MS)).toBe(Gate.Start);
-      expect(gateFor(mine, [ticket(3, 3), mine], { ...wide, maxParallel: 1 }, idle, NOW_MS)).toBe(Gate.Parallel);
+      expect(gateFor(mine, [ticket(3, 3), mine], wide, idle, NOW_MS)).toBe(Gate.Queue);
     });
 
     test("max-parallel counts per lane for a light run", () => {
@@ -217,8 +213,8 @@ describe("start gate", () => {
     expect(gateFor(me, [me], settings, { load1: 50, cores: 8 }, NOW_MS)).toBe(Gate.Start);
   });
 
-  test("with nothing running, the one ahead takes the idle start and the load holds the next", () => {
-    expect(gateFor(me, [ticket(2, 2), me], settings, { load1: 50, cores: 8 }, NOW_MS)).toBe(Gate.Load);
+  test("with nothing running, a ticket still waits for the one ahead of it", () => {
+    expect(gateFor(me, [ticket(2, 2), me], settings, { load1: 50, cores: 8 }, NOW_MS)).toBe(Gate.Queue);
   });
 
   test("beside a running check, the load gates the next one", () => {
@@ -253,21 +249,8 @@ describe("start gate", () => {
     expect(gateFor(me, [settled(1), settled(2), me, ticket(6, 6)], settings, idle, NOW_MS)).toBe(Gate.Start);
   });
 
-  test("starts beside a ticket ahead that starts at this poll too, rather than waiting a poll for it", () => {
-    expect(gateFor(me, [settled(1), ticket(2, 2), me], settings, idle, NOW_MS)).toBe(Gate.Start);
-    expect(assumeStarts(me, [settled(1), ticket(2, 2), me], settings, idle, NOW_MS, byQueueOrder).started.map((t) => t.pid)).toEqual([2]);
-  });
-
-  test("behind a ticket the load or CPU holds, the wait is the load or CPU, not the queue", () => {
-    expect(gateFor(me, [settled(1), ticket(2, 2), me], settings, { load1: 5.6, cores: 8, cpuPercent: 0 }, NOW_MS)).toBe(Gate.Load);
-    expect(gateFor(me, [settled(1), ticket(2, 2), me], settings, { load1: 0, cores: 8, cpuPercent: 80 }, NOW_MS)).toBe(Gate.Cpu);
-    expect(assumeStarts(me, [settled(1), ticket(2, 2), me], settings, { load1: 5.6, cores: 8, cpuPercent: 0 }, NOW_MS, byQueueOrder).started).toEqual([]);
-  });
-
-  test("keeps queue order behind a ticket held by its own queue", () => {
-    const heavyRun = ticket(1, 1, { runPid: 10, runningSinceMs: 0, heavy: true });
-    const mine = ticket(5, 5, { heavy: true });
-    expect(gateFor(mine, [heavyRun, ticket(2, 2, { heavy: true }), mine], { ...settings, maxLoadPercent: 1000, maxCpuPercent: 1000 }, idle, NOW_MS)).toBe(Gate.Queue);
+  test("keeps queue order: waits while a ticket ahead has not started", () => {
+    expect(gateFor(me, [settled(1), ticket(2, 2), me], settings, idle, NOW_MS)).toBe(Gate.Queue);
   });
 
   test("max-parallel caps the runs; 1 is one at a time", () => {

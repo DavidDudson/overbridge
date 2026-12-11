@@ -6,7 +6,7 @@ const NOW_MS = 1_000_000_000;
 
 const tally = (findings: NonNullable<ReviewerTally["findings"]>): ReviewerTally => ({ name: "security", inScope: true, found: { changeRequested: 0, nit: 0, future: 0 }, kept: { changeRequested: 0, nit: 0, future: 0 }, status: "ok", findings });
 
-const finding = (id: string, file: string, line: number, outcome: "open" | "duplicate" = "open") => ({ id, severity: "nit", category: "c", file, line, summary: "s", outcome });
+const finding = (id: string, file: string, line: number, outcome: "open" | "duplicate" = "open", severity = "change-requested") => ({ id, severity, category: "c", file, line, summary: "s", outcome });
 
 const panel = (over: Partial<ReviewRecord> = {}): ReviewRecord => ({ kind: "review", at: NOW_MS - 1000, own: true, run: "r1", tree: "t1", repo: "repo", branch: "b", status: "ok", skipped: [], reviewers: [tally([finding("f1", "a.ts", 10), finding("f2", "a.ts", 80), finding("f3", "b.ts", 5, "duplicate")])], ...over });
 
@@ -32,6 +32,11 @@ describe("pendingFindings", () => {
   test("open findings with no outcome recorded for their run", () => {
     const records: HistoryRecord[] = [panel(), { kind: "review-outcome", at: NOW_MS, run: "r1", outcomes: [{ id: "f1", outcome: "skipped" }] }, { kind: "review-outcome", at: NOW_MS, run: "other", outcomes: [{ id: "f2", outcome: "fixed" }] }];
     expect(pendingFindings(panel(), records).map((f) => f.id)).toEqual(["f2"]);
+  });
+
+  test("leaves nits and future findings undecided, since apply never fixes them on their own", () => {
+    const mixed = panel({ reviewers: [tally([finding("n1", "a.ts", 10, "open", "nit"), finding("u1", "a.ts", 20, "open", "future"), finding("c1", "a.ts", 30)])] });
+    expect(pendingFindings(mixed, [mixed]).map((f) => f.id)).toEqual(["c1"]);
   });
 });
 

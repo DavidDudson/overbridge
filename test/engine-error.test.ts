@@ -90,9 +90,16 @@ describe("reportError", () => {
     expect(s.records).toHaveLength(0);
   });
 
+  test("a fatal unreachable error is still recorded", () => {
+    const s = setup();
+    s.reporter.report("server", new Error("error connecting to api.github.com"), { fatal: true });
+    expect(s.records).toHaveLength(1);
+  });
+
   test("isUnreachable keeps real failures", () => {
     expect(isUnreachable("dial tcp 1.2.3.4:443: i/o timeout")).toBe(true);
-    expect(isUnreachable("connect: connection refused")).toBe(true);
+    expect(isUnreachable('Post "https://api.github.com/graphql": dial tcp 4.237.22.34:443: connect: connection refused')).toBe(true);
+    expect(isUnreachable("connect ECONNREFUSED /tmp/meta/server.sock")).toBe(false);
     expect(isUnreachable("gh api graphql timed out after 30s")).toBe(false);
     expect(isUnreachable("GitHub reply was not JSON: gh: HTTP 502")).toBe(false);
   });

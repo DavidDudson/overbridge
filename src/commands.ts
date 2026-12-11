@@ -25,7 +25,7 @@ import { afterAgentExit, launchArgs } from "./agent-restart";
 import { CaptureBuffer, hasView, renderOutput, type OutputView } from "./check-output";
 import { failedOn, failureKind, failureMarker, readFailures, recordFailure, replayableFailure, replayLine, ReplayScope, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
-import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
+import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, scratchEnv, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
@@ -893,7 +893,7 @@ function agentInvocation(ws: string, extra: string[]) {
   const env = { ...agentEnv, ...inv.env, ...launch.env };
   const gitEnv = agentGitEnv(ws, { ...process.env, ...env }, repos.flatMap((r) => preCommitOf(worktreePath(ws, r), r)));
 
-  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...env, ...gitEnv, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws), CLAUDE_CODE_TMPDIR: ensureWsTmp(ws) } };
+  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...env, ...gitEnv, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), ...scratchEnv(ws) } };
 }
 
 /**

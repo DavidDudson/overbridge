@@ -21,7 +21,7 @@ Judge each finding on **size and certainty**, not severity tier. A `change-reque
 
 Then, in order:
 
-1. **Record the outcomes now**, before anything else: `overbridge review outcome <SCRATCH> --fixed <ids you fixed> --skipped <ids you left>`, the ids from the aggregate `summary` (`top`, `nits`, `apply`), every finding named once. Call it even when you fixed nothing (all `--skipped`). A fix you later back out is recorded again with `--skipped`; the newest outcome wins. An outcome you never record is inferred at the next aggregate on this branch (fixed where its lines changed, skipped elsewhere), which is coarser than yours.
+1. **Record the outcomes now**, before anything else: `overbridge review outcome <SCRATCH> --fixed <ids you fixed> --skipped <ids you left>`, the ids from `findings` in `<SCRATCH>/aggregate.json` (the summary caps `top`), every finding named once. Call it even when you fixed nothing (all `--skipped`). A fix you later back out is recorded again with `--skipped`; the newest outcome wins. An outcome you never record is inferred at the next aggregate on this branch for change-requested findings only (fixed where its lines changed, skipped elsewhere), which is coarser than yours; nits and future findings stay undecided.
 2. **Prove each fix.** For an added test, mutate the source it targets, confirm the new test goes red, and restore. A test that passes either way covers nothing. For a refactor, the existing tests must stay green.
 3. Run the repo's own checks on the touched code, smallest scope that proves the change:
    ```sh

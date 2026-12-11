@@ -298,50 +298,12 @@ export interface Machine {
 
 /** Whether `me` may start now, given the live queue, or what holds it back. */
 export function gateFor(me: Ticket, live: Ticket[], settings: CheckQueue, machine: Machine, nowMs: number, overrides: QueueOverrides = {}): Gate {
-  const cmp = comparatorFor(live, overrides);
-  const { state, started } = assumeStarts(me, live, settings, machine, nowMs, cmp);
+  if (!blockersOf(me, live, comparatorFor(live, overrides), heavySlotFull(live, settings)).every(isRunning)) {
+    return Gate.Queue;
+  }
+
   // a higher class or a moved ticket can sort ahead of runs already going, so the caps count every run
-  const running = state.filter(isRunning);
-  const own = capGate(me, running, settings, machine, nowMs);
-
-  if (!queueClear(me, state, cmp, settings)) {
-    return own === Gate.Load || own === Gate.Cpu ? own : Gate.Queue;
-  }
-
-  if (own !== Gate.Start) {
-    return own;
-  }
-
-  const withMe = [...running.filter((t) => ticketName(t) !== ticketName(me)), assumeStarted(me, nowMs)];
-
-  return started.every((t) => capGate(t, withMe.filter((o) => ticketName(o) !== ticketName(t)), settings, machine, nowMs) === Gate.Start) ? Gate.Start : Gate.Queue;
-}
-
-const assumeStarted = (t: Ticket, nowMs: number): Ticket => ({ ...t, runPid: t.pid, runningSinceMs: nowMs });
-
-const queueClear = (t: Ticket, state: readonly Ticket[], cmp: TicketComparator, settings: Pick<CheckQueue, "heavyMaxParallel">) => blockersOf(t, state, cmp, heavySlotFull(state, settings)).every(isRunning);
-
-export interface AssumedStarts {
-  state: Ticket[];
-  started: Ticket[];
-}
-
-export function assumeStarts(me: Ticket, live: readonly Ticket[], settings: CheckQueue, machine: Machine, nowMs: number, cmp: TicketComparator): AssumedStarts {
-  return aheadOf(me, live, cmp)
-    .filter((t) => !isRunning(t))
-    .toSorted(cmp)
-    .reduce<AssumedStarts>(
-      (acc, t) => {
-        if (!queueClear(t, acc.state, cmp, settings) || capGate(t, acc.state.filter(isRunning), settings, machine, nowMs) !== Gate.Start) {
-          return acc;
-        }
-
-        const now = assumeStarted(t, nowMs);
-
-        return { state: acc.state.map((s) => (s === t ? now : s)), started: [...acc.started, now] };
-      },
-      { state: [...live], started: [] },
-    );
+  return capGate(me, live.filter(isRunning), settings, machine, nowMs);
 }
 
 function capGate(me: Ticket, running: readonly Ticket[], settings: CheckQueue, machine: Machine, nowMs: number): Gate {

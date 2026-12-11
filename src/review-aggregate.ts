@@ -196,7 +196,9 @@ const near = (a: number, b: number) => Math.abs(a - b) <= LINE_WINDOW;
 
 export const SIMILAR_LINE_WINDOW = 8;
 
-export const SIMILAR_SHARE = 0.5;
+export const SIMILAR_SHARE = 0.6;
+
+export const SIMILAR_MIN_SHARED = 3;
 
 const STOP_WORDS: ReadonlySet<string> = new Set(["the", "and", "for", "this", "that", "with", "from", "into", "when", "not", "are", "but", "can", "has", "have", "its", "than", "then", "there", "which", "will", "would", "should", "could", "may", "might", "only", "also", "here", "one", "any", "all", "use", "uses", "used", "using", "via", "per", "out"]);
 
@@ -221,7 +223,7 @@ export function similarText(a: string, b: string): boolean {
   const shorter = Math.min(wa.size, wb.size);
   const shared = [...wa].filter((w) => wb.has(w)).length;
 
-  return shared >= Math.min(2, shorter) && shared / shorter >= SIMILAR_SHARE;
+  return shared >= Math.min(SIMILAR_MIN_SHARED, shorter) && shared / shorter >= SIMILAR_SHARE;
 }
 
 export const sameProblem = (a: Finding, b: Finding): boolean => a.file === b.file && Math.abs(a.line - b.line) <= SIMILAR_LINE_WINDOW && similarText(a.summary, b.summary);
