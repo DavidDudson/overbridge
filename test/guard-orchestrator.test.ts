@@ -321,6 +321,26 @@ describe("guardReason", () => {
     }
   });
 
+  test("a loader that throws, or none, blocks a call inside a workspace", () => {
+    const saved = process.env.OVERBRIDGE_NAME;
+    process.env.OVERBRIDGE_NAME = "";
+    mkdirSync(join(root(), "ws1"), { recursive: true });
+
+    try {
+      const call = { ...tool("Write", { file_path: join(root(), "ws1", "x.ts") }), cwd: join(root(), "ws1") };
+
+      const broken = () => {
+        throw new Error("bad config");
+      };
+
+
+      expect(() => guardReason(call, {}, undefined, undefined, undefined, broken)).toThrow("bad config");
+      expect(() => guardReason(call, {})).toThrow("needs the root config");
+    } finally {
+      process.env.OVERBRIDGE_NAME = saved;
+    }
+  });
+
   test("outside any workspace and tab there is no guard", () => {
     const saved = process.env.OVERBRIDGE_NAME;
     process.env.OVERBRIDGE_NAME = "";

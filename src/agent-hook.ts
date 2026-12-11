@@ -26,6 +26,9 @@ import { shellView } from "./shell-view";
 import { ghWrites } from "./gh-writes";
 import { recordEdit } from "./edit-patches";
 import { clearSeen, zeroCommentsAdvice } from "./zero-comments-nudge";
+
+/** `server-net.ts` loads node:http and node:crypto (about 15 ms), and most hook calls never reach the server: import it only where it is called. */
+const serverNet = () => import("./server-net");
 /**
  * Claude Code hook that records what a workspace's agent is doing, for the sidebar glyphs.
  * Registered in every workspace's .claude/settings.json for several events and run on every
@@ -480,7 +483,7 @@ export async function recordHook(input: HookInput, source: AgentKind, timer: Hoo
       const command = event === "PostToolUse" && input.tool_name === "Bash" ? stringField(input.tool_input ?? {}, "command") : undefined;
       const wrote = command === undefined ? undefined : ghWrites(command);
 
-      if (wrote && workspace) await timer.run("server", async () => (await import("./server-net")).call("POST", `/gh/invalidate?ws=${encodeURIComponent(workspace)}${wrote.numbers.length ? `&numbers=${wrote.numbers.join(",")}` : ""}`, { timeoutMs: 800 }));
+      if (wrote && workspace) await timer.run("server", async () => (await serverNet()).call("POST", `/gh/invalidate?ws=${encodeURIComponent(workspace)}${wrote.numbers.length ? `&numbers=${wrote.numbers.join(",")}` : ""}`, { timeoutMs: 800 }));
     } catch {
       // best effort: the entry ages out
     }
@@ -565,7 +568,7 @@ export async function recordHook(input: HookInput, source: AgentKind, timer: Hoo
     if (state) timer.run("state", () => recordState(meta, ws, state, Date.now(), state === "done" ? backgroundShells() : [], state === "end" ? input.reason : undefined, state === "waiting" ? waitingTool(input) : undefined, activityFor(event, input)));
 
     // the server decides whether a refresh is due; with none answering the hook refreshes on its own
-    if (workspace && cacheStale(meta, workspace) && !(await timer.run("refresh", async () => (await import("./server-net")).notifyRefresh(workspace))) && claimRefresh(meta, workspace)) startRefresh(workspace);
+    if (workspace && cacheStale(meta, workspace) && !(await timer.run("refresh", async () => (await serverNet()).notifyRefresh(workspace))) && claimRefresh(meta, workspace)) startRefresh(workspace);
   } catch {
     // a status hook must never get in the way of the agent
   }

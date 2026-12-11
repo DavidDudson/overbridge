@@ -532,7 +532,7 @@ function answer(agent: AgentKind, message: string | undefined): number {
   return 2;
 }
 
-/** The `native-tools` policy for session `key`. A config that cannot be read turns the ban off rather than blocking: it is a convenience, and `loadRootLayers` reports the error wherever the config is needed. */
+/** The `native-tools` policy for session `key`. A config that cannot be read turns the ban off rather than blocking: it is a convenience, and the loader throws the error wherever the config is needed. */
 function nativeFor(who: NativePolicy["who"], key: string, advise: (text: string) => void, layersOf: LayersOf, config?: NativeToolsConfig): NonNullable<GuardCtx["native"]> {
   let cfg = config;
 

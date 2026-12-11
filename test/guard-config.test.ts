@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cacheKey, guardConfigFile, guardLayersOf, readCache, writeCache, type GuardLayers } from "../src/guard-config";
@@ -43,6 +43,33 @@ describe("guard config cache", () => {
     expect(readCache(cache, cacheKey(file, "v1.2.3"))).toBeUndefined();
     expect(readCache(cache, cacheKey(file, "v1.2.4"))).toBeUndefined();
     expect(readCache(join(dir, "none.json"), key)).toBeUndefined();
+  });
+
+  test("an edit of the same size and a restored mtime is a miss", () => {
+    writeFileSync(file, "guard:\n  deny: [a]\n");
+    utimesSync(file, 1_000_000, 1_000_000);
+    const key = cacheKey(file, "v1.2.3");
+    writeCache(cache, key, layers);
+    writeFileSync(file, "guard:\n  deny: [b]\n");
+    utimesSync(file, 1_000_000, 1_000_000);
+
+    expect(readCache(cache, cacheKey(file, "v1.2.3"))).toBeUndefined();
+  });
+
+  test.each([
+    ["an invalid regex", (l: any) => (l.guard.deny[0].pattern.regex = "(")],
+    ["an unknown native mode", (l: any) => (l.nativeTools.mode = "bogus")],
+    ["a number in readPaths", (l: any) => (l.guard.readPaths = [1])],
+    ["no watch block", (l: any) => delete l.watch],
+    ["a string window", (l: any) => (l.ghBulk.windowSeconds = "30")],
+  ])("a cache with %s is a miss", (_name, damage) => {
+    const key = cacheKey(file, "v1.2.3");
+    writeCache(cache, key, layers);
+    const body = JSON.parse(readFileSync(cache, "utf8"));
+    damage(body.layers);
+    writeFileSync(cache, JSON.stringify(body));
+
+    expect(readCache(cache, key)).toBeUndefined();
   });
 
   test("a dev checkout is never cached", () => {

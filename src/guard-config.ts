@@ -2,7 +2,7 @@
 // tool call, so the few fields the guard uses are kept in a cache file keyed by config.yml's mtime and size and by the
 // version, and `project-config` is imported only when the cache misses. Imports node builtins, `json.ts`, `paths.ts`,
 // `version.ts`, `native-tools.ts` (the guard loads it anyway) and types, so the hook and guard may import it.
-import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonBoolean, isJsonNumber, isJsonObject, isJsonString, type JsonValue } from "./json";
 import { metaDir, root } from "./paths";
@@ -75,13 +75,14 @@ function decode(raw: JsonValue | undefined): GuardLayers | undefined {
 
 /** The key a cached copy must carry: the version and config.yml's mtime and size. Undefined when nothing may be cached: a dev checkout's code changes without a version. */
 export function cacheKey(file: string, version = overbridgeVersion()): string | undefined {
-  if (version === "dev") return undefined;
+  if (version === "dev" || process.env.OVERBRIDGE_NO_GUARD_CACHE) return undefined;
 
   if (!existsSync(file)) return `${version}|absent`;
 
   const s = statSync(file);
 
-  return `${version}|${s.mtimeMs}|${s.size}`;
+  // ctime cannot be set by `cp -p` or `touch -d`, so a same-size edit with a restored mtime still misses
+  return `${version}|${s.mtimeMs}|${s.ctimeMs}|${s.size}`;
 }
 
 /** The cached layers for `key`, or undefined on a miss or a file that cannot be read. */
@@ -104,10 +105,11 @@ export function writeCache(cache: string, key: string | undefined, layers: Guard
   try {
     const tmp = `${cache}.${process.pid}.tmp`;
 
-    writeFileSync(tmp, JSON.stringify({ key, layers }, (_k: string, v: JsonValue | RegExp) => (v instanceof RegExp ? { regex: v.source, flags: v.flags } : v)));
+    writeFileSync(tmp, JSON.stringify({ key, layers }, (_k: string, v: JsonValue | RegExp) => (v instanceof RegExp ? { regex: v.source, flags: v.flags } : v)), { mode: 0o600 });
     renameSync(tmp, cache);
   } catch {
     // the next call parses config.yml again
+    rmSync(`${cache}.${process.pid}.tmp`, { force: true });
   }
 }
 
