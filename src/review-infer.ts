@@ -32,6 +32,9 @@ export function previousPanel(records: readonly HistoryRecord[], current: Curren
     .at(-1);
 }
 
+/** The ids of the findings a panel reports as still open. */
+export const openIds = (panel: Pick<ReviewRecord, "reviewers">): ReadonlySet<string> => new Set(panel.reviewers.flatMap((t) => (t.findings ?? []).filter((f) => f.outcome === "open").map((f) => f.id)));
+
 export function pendingFindings(panel: ReviewRecord, records: readonly HistoryRecord[]): PendingFinding[] {
   const decided = new Set(records.flatMap((r) => (r.kind === "review-outcome" && r.run === panel.run ? r.outcomes.map((o) => o.id) : [])));
 
@@ -40,8 +43,34 @@ export function pendingFindings(panel: ReviewRecord, records: readonly HistoryRe
 
 const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/;
 
+/** Git quotes a path with special characters in C style: \" \\ \n \t and octal bytes for non-ASCII. */
+function unquotePath(quoted: string): string {
+  const bytes: number[] = [];
+  const body = quoted.slice(1, quoted.endsWith('"') ? -1 : undefined);
+  const simple: Record<string, number> = { n: 10, t: 9, r: 13, a: 7, b: 8, f: 12, v: 11, '"': 34, "\\": 92 };
+
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i] as string;
+    const octal = /^[0-7]{3}/.exec(body.slice(i + 1));
+
+    if (c !== "\\") {
+      bytes.push(...Buffer.from(c));
+    } else if (octal) {
+      bytes.push(Number.parseInt(octal[0], 8));
+      i += 3;
+    } else {
+      bytes.push(simple[body[i + 1] ?? ""] ?? 92);
+      i += 1;
+    }
+  }
+
+  return Buffer.from(bytes).toString("utf8");
+}
+
 const oldPath = (line: string): string | undefined => {
-  const path = line.slice("--- ".length).trim();
+  const raw = line.slice("--- ".length).replace(/\r?$/, "");
+  // git ends the name of a path with a space in it with a tab; that tab, and nothing else, is not part of the name
+  const path = raw.startsWith('"') ? unquotePath(raw) : raw.replace(/\t$/, "");
 
   if (path === "/dev/null") {
     return undefined;

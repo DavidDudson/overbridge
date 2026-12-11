@@ -199,6 +199,7 @@ describe("cross-reviewer dedupe", () => {
     expect(similarText("missing await on fetchOnce in start", "fetchOnce in start ignores the abort signal")).toBe(false);
     expect(similarText("retry loop drops the abort signal on timeout", "abort signal dropped by the retry loop")).toBe(true);
     expect(similarText("s", "s")).toBe(true);
+    expect(similarText("Validate headers", "Validate payload before forwarding headers")).toBe(false);
   });
 
   test("findings from different personas on one problem merge into one listing every reviewer", () => {

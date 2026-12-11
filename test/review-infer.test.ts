@@ -59,6 +59,15 @@ describe("changedRanges", () => {
   });
 });
 
+describe("changedRanges paths", () => {
+  test("decodes a git-quoted path and keeps a trailing space", () => {
+    const quoted = changedRanges(["diff --git \"a/caf\\303\\251.ts\" \"b/caf\\303\\251.ts\"", '--- "a/caf\\303\\251.ts"', '+++ "b/caf\\303\\251.ts"', "@@ -3 +3 @@"].join("\n"));
+    expect([...quoted.keys()]).toEqual(["café.ts"]);
+    const spaced = changedRanges(["diff --git a/x.ts  b/x.ts ", "--- a/x.ts \t", "+++ b/x.ts \t", "@@ -1 +1 @@"].join("\n"));
+    expect([...spaced.keys()]).toEqual(["x.ts "]);
+  });
+});
+
 describe("inferOutcomes", () => {
   test("fixed where the lines changed within the window, skipped elsewhere", () => {
     const ranges = changedRanges(["diff --git a/a.ts b/a.ts", "--- a/a.ts", "+++ b/a.ts", "@@ -12 +12 @@"].join("\n"));

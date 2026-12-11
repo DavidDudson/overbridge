@@ -1170,6 +1170,9 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     recordFailure(meta, repo, command, undefined, passDir);
   } else if (stamp !== undefined && after === stamp && replayableFailure(code, tail?.tail() ?? "")) {
     recordFailure(meta, repo, command, { tree: stamp, atMs: Date.now(), exit: code, tail: tail?.tail() ?? "" }, passDir);
+  } else if (stamp !== undefined && after === stamp && code > 0 && code < 75) {
+    // the command ran to an end that cannot be replayed (another exit, or a network failure): an older failure on this tree no longer stands
+    recordFailure(meta, repo, command, undefined, passDir);
   }
 
   if (captured) {

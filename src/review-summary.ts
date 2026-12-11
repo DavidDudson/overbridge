@@ -60,10 +60,11 @@ type SummarySource = SummaryAggregate["findings"][number];
 
 export function nitLines(findings: readonly SummarySource[]): NitLine[] {
   const nits = findings.filter((f) => f.severity === Severity.Nit);
-  const reviewers = [...new Set(nits.map((f) => f.persona))];
+  const namesOf = (f: SummarySource) => f.reviewers ?? [f.persona];
+  const reviewers = [...new Set(nits.flatMap(namesOf))];
 
   return reviewers.map((reviewer) => {
-    const ids = nits.flatMap((f) => (f.persona === reviewer ? [f.id] : []));
+    const ids = nits.flatMap((f) => (namesOf(f).includes(reviewer) ? [f.id] : []));
 
     return { reviewer, count: ids.length, ids };
   });
@@ -115,7 +116,9 @@ export function panelSummary(agg: SummaryAggregate, input: SummaryInput): PanelS
     next.push(`apply the small clear-cut fixes among \`apply\` only (apply.md; a nit with no change request at its spot is never applied), then: review outcome ${input.dir} --fixed <ids of the findings you fixed> --skipped <ids you left>`);
     next.push("run review mark once the fixes are committed");
   } else if (!input.own) next.push("report only: this is someone else's branch, edit and push nothing");
-  else {
+  else if (agg.findings.length === 0) {
+    next.push("no findings: run review mark");
+  } else {
     next.push(`nothing to apply: review outcome ${input.dir} --skipped <every id>, then run review mark`);
   }
 

@@ -96,6 +96,16 @@ describe("reportError", () => {
     expect(s.records).toHaveLength(1);
   });
 
+  test("a fatal report of an error first reported as nonfatal is still recorded", () => {
+    const s = setup();
+    const err = new Error("error connecting to api.github.com");
+    s.reporter.report("server", err);
+    expect(s.records).toHaveLength(0);
+    s.reporter.report("crash", err, { fatal: true });
+    s.reporter.report("server", err);
+    expect(s.records.length).toBeGreaterThan(0);
+  });
+
   test("isUnreachable keeps real failures", () => {
     expect(isUnreachable("dial tcp 1.2.3.4:443: i/o timeout")).toBe(true);
     expect(isUnreachable('Post "https://api.github.com/graphql": dial tcp 4.237.22.34:443: connect: connection refused')).toBe(true);

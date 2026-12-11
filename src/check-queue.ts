@@ -84,6 +84,8 @@ interface HeldRun {
   stopping?: NodeJS.Signals;
   /** What held the run back while it queued, so far. */
   waitsMs?: WaitsMs;
+  /** The gate interval running since the last poll. */
+  open?: { cause: WaitCause; atMs: number };
 }
 
 const TURN_POLL_MS = 1_000;
@@ -577,7 +579,7 @@ export interface WaitOutcome {
 }
 
 /** Wait until `me` may start (see `gateFor`). `onWait` gets the split so far after each poll, so a run stopped while queued can record it. */
-export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue, deadlineMs: number, clock: Clock = realClock, onWait: (waitsMs: WaitsMs) => void = () => {}): Promise<WaitOutcome> {
+export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue, deadlineMs: number, clock: Clock = realClock, onWait: (waitsMs: WaitsMs, open?: { cause: WaitCause; atMs: number }) => void = () => {}): Promise<WaitOutcome> {
   const cores = availableParallelism();
   const limit = (cores * settings.maxLoadPercent) / 100;
   let announced: string | undefined;
@@ -605,6 +607,8 @@ export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue
     }
 
     last = { cause: waitCauseOf(gate, ahead, heavySlotFull(live, settings)), atMs: now };
+    // the interval now running, so a run stopped mid-poll can still charge it to its cause
+    onWait(waitsMs, last);
 
     const running = live.filter(isRunning);
     const runningNow = running.length ? `running: ${running.map(label).join("; ")}` : "nothing running yet";
@@ -848,7 +852,9 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
     }
 
     const now = Date.now();
-    recordKilled(me, held.startedMs ?? now, held.startedMs === undefined ? undefined : now, signalExit(signal), { waitsMs: held.waitsMs });
+    // stopped while queued: the poll in progress belongs to its gate cause, not to the remainder
+    const waitsMs = held.startedMs === undefined && held.open ? addWaits(held.waitsMs ?? {}, { [held.open.cause]: now - held.open.atMs }) : held.waitsMs;
+    recordKilled(me, held.startedMs ?? now, held.startedMs === undefined ? undefined : now, signalExit(signal), { waitsMs });
     leave();
     process.exit(signalExit(signal));
   };
@@ -873,8 +879,9 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
     const quick = skipsQueue(estimateFor(readEstimates(dirname(dir)), me.repo, me.command), settings) && !(me.heavy && settings.heavyMaxParallel > 0);
 
     if (!quick) {
-      const waited = await waitForStart(me, dir, settings, deadlineMs, realClock, (w) => {
+      const waited = await waitForStart(me, dir, settings, deadlineMs, realClock, (w, open) => {
         held.waitsMs = w;
+        held.open = open;
       });
 
       if (!waited.started) {

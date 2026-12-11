@@ -63,6 +63,7 @@ describe("panelSummary", () => {
     expect(s.nits).toEqual([{ reviewer: "readability", count: 2, ids: ["n1", "n2"] }, { reviewer: "tests", count: 1, ids: ["n3"] }]);
     expect(s.counts.nit).toBe(3);
     expect(nitLines([])).toEqual([]);
+    expect(nitLines([{ id: "m", persona: "tests", severity: "nit", file: "a.ts", line: 1, summary: "x", reviewers: ["tests", "readability"] }])).toEqual([{ reviewer: "tests", count: 1, ids: ["m"] }, { reviewer: "readability", count: 1, ids: ["m"] }]);
   });
 
   test("a nit is applicable only beside a change request on the same file", () => {

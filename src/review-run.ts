@@ -26,7 +26,7 @@ import { type Disposition, findingsStats, renderFindingsStats, resolve } from ".
 import { findingsStore } from "./findings-store";
 import { type PanelMeta, panelRecords } from "./findings-panel";
 import { findingsToFix, outcomeRecord, type PlanFacts, reviewRecord, runId } from "./review-stats";
-import { changedRanges, type CurrentPanel, INFER_MAX_AGE_MS, inferOutcomes, pendingFindings, previousPanel } from "./review-infer";
+import { changedRanges, type CurrentPanel, INFER_MAX_AGE_MS, inferOutcomes, openIds, pendingFindings, previousPanel } from "./review-infer";
 
 /** The real git, `gh`, disk and persona folders for `overbridge review`. */
 
@@ -256,7 +256,9 @@ function inferPreviousOutcomes(ws: string, current: ReviewRecord, top: string): 
     }
 
     const previous = previousPanel(records, panel, now);
-    const pending = previous ? pendingFindings(previous, records) : [];
+    // a finding this panel still reports open is not resolved, whatever changed around it
+    const stillOpen = openIds(current);
+    const pending = previous ? pendingFindings(previous, records).filter((p) => !stillOpen.has(p.id)) : [];
 
     if (!previous?.run || !previous.tree || pending.length === 0) {
       return;
@@ -270,8 +272,9 @@ function inferPreviousOutcomes(ws: string, current: ReviewRecord, top: string): 
 
     const sets = inferOutcomes(pending, changedRanges(diff.stdout));
     const outcomes = outcomeRecord(previous.run, new Set(pending.map((p) => p.id)), sets, now);
-    historyStore().append(ws, { ...outcomes, inferred: true });
+    // dispositions first: the history outcome is what marks a finding decided, so a failed write here leaves it pending for the next panel
     findingsStore().append(ws, sets.fixed.map((id): Disposition => ({ kind: "disposition", at: now, ws, id, outcome: "actioned", note: INFERRED_NOTE, by: "review-inferred" })));
+    historyStore().append(ws, { ...outcomes, inferred: true });
   } catch (e) {
     console.error(`overbridge review: could not infer the previous panel's outcomes (${e instanceof Error ? e.message : String(e)})`);
   }

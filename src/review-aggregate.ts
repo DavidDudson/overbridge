@@ -216,14 +216,18 @@ export function similarText(a: string, b: string): boolean {
   const wa = summaryWords(a);
   const wb = summaryWords(b);
 
+  if (squash(a) === squash(b)) {
+    return true;
+  }
+
   if (wa.size === 0 || wb.size === 0) {
-    return squash(a) === squash(b);
+    return false;
   }
 
   const shorter = Math.min(wa.size, wb.size);
   const shared = [...wa].filter((w) => wb.has(w)).length;
 
-  return shared >= Math.min(SIMILAR_MIN_SHARED, shorter) && shared / shorter >= SIMILAR_SHARE;
+  return shared >= SIMILAR_MIN_SHARED && shared / shorter >= SIMILAR_SHARE;
 }
 
 export const sameProblem = (a: Finding, b: Finding): boolean => a.file === b.file && Math.abs(a.line - b.line) <= SIMILAR_LINE_WINDOW && similarText(a.summary, b.summary);
@@ -242,13 +246,18 @@ interface Group {
   members: Candidate[];
 }
 
+/** A tests finding and a behaviour finding on the same code stay side by side (aggregate.md, triage). */
+const BEHAVIOUR_PERSONAS: ReadonlySet<string> = new Set(["failure-paths", "ui-input"]);
+
+const testsVersusBehaviour = (a: string, b: string) => (a === "tests" && BEHAVIOUR_PERSONAS.has(b)) || (b === "tests" && BEHAVIOUR_PERSONAS.has(a));
+
 function groupProblems(candidates: readonly Candidate[], rank: (persona: string) => number): Group[] {
   const sorted = candidates.toSorted(
     (a, b) => SEVERITIES.indexOf(a.finding.severity) - SEVERITIES.indexOf(b.finding.severity) || rank(a.persona) - rank(b.persona) || a.persona.localeCompare(b.persona) || a.finding.file.localeCompare(b.finding.file) || a.finding.line - b.finding.line,
   );
 
   return sorted.reduce<Group[]>((groups, c) => {
-    const hit = groups.find((g) => !g.members.some((m) => m.persona === c.persona) && sameProblem(g.lead.finding, c.finding));
+    const hit = groups.find((g) => !g.members.some((m) => m.persona === c.persona) && !testsVersusBehaviour(g.lead.persona, c.persona) && sameProblem(g.lead.finding, c.finding));
 
     if (hit) {
       hit.members.push(c);

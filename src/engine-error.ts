@@ -82,7 +82,8 @@ export function createReporter(deps: ReporterDeps): Reporter {
 
   return {
     report(component, err, ctx = {}) {
-      if (busy || (err instanceof Object && reported.has(err))) {
+      // a fatal report is never a duplicate: the crash handler must record an error that was first reported as nonfatal
+      if (busy || (!ctx.fatal && err instanceof Object && reported.has(err))) {
         return;
       }
 
