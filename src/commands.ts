@@ -44,7 +44,7 @@ import { worklistFacts } from "./worklist-class";
 import { trustFolder, untrustFolder } from "./claude-trust";
 import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
-import { summaryProblem } from "./local-review";
+import { hasPr, summaryProblem } from "./local-review";
 import { agentOf, type CleanupMark, iceboxLabel, IceboxReason, iceboxReason, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
@@ -459,6 +459,13 @@ export function localReviewReady(summary: string | undefined, wsOpt?: string) {
   if (problem) fail(problem);
 
   const ws = requireWs(wsOpt);
+  const current = getWorkspace(readState(), ws);
+  const dirty = Object.keys(current.repos).filter((r) => git.isDirty(worktreePath(ws, r)));
+
+  if (dirty.length) fail(`${ws} has uncommitted changes in ${dirty.join(", ")}; commit them, then mark the work for local review`);
+
+  if (hasPr(current)) fail(`${ws} already has a PR: local review is for work not yet shipped; push to the PR instead`);
+
   withState((s) => {
     const w = getWorkspace(s, ws);
     w.localReview = { summary: summary!.trim(), at: new Date().toISOString(), heads: headsOf(w, ws) };

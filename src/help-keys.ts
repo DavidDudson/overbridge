@@ -1,5 +1,6 @@
 import { Keyset, legendEntries, type LegendEntry } from "./keys";
 import { ORCHESTRATION_TABS, orchestrationTab } from "./orchestration";
+import { LOCAL_REVIEW_LABELS } from "./local-review-view";
 import { ACTION_KEY, WATCH_KEY } from "./pr-stage";
 import { ARTIFACTS_KEY, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, SORT_KEY } from "./sidebar-keys";
 
@@ -37,7 +38,7 @@ const PANES: readonly PaneHelp[] = [
   { pane: "worklist", title: "Tickets", entries: legendEntries(Keyset.worklist) },
   { pane: "prs", title: "Pull Requests", entries: [...legendEntries(Keyset.prs), ...prExtras] },
   { pane: "requests", title: "Requests", entries: [...legendEntries(Keyset.requests, { approve: "approve once", delete: "deny" }), entry("w", "approve for workspace")] },
-  { pane: "local-review-pane", title: "Local review", entries: legendEntries(Keyset.localReview, { enter: "thaw and review", delete: "drop from this list" }) },
+  { pane: "local-review-pane", title: "Local review", entries: legendEntries(Keyset.localReview, LOCAL_REVIEW_LABELS) },
   { pane: "perf", title: "Stats", entries: [...legendEntries(Keyset.perfCommands), entry("t", "filter threshold (commands) / tree (procs)"), entry("w", "window"), entry("b", "group by")] },
   { pane: "explore", title: "Explore", entries: legendEntries(Keyset.explore, { enter: "open" }) },
 ];

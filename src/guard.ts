@@ -32,7 +32,8 @@ import { wrapperRefusal } from "./wrapper-refusal";
 import { allowOutput, rmTargetOfCommand, rmTargetOfTool, rmVerdict } from "./rm-allow";
 import type { NativePolicy } from "./native-tools";
 import { ASK_TOOL } from "./ask-rule";
-import { liveMark } from "./cleanup-mark";
+import { isAdmin } from "./admin";
+import { awaitsLocalReview, hasPr } from "./cleanup-mark";
 import { asksToShip, SHIP_ASK_REASON } from "./ship-ask";
 
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
@@ -548,11 +549,11 @@ function reposOf(ws: string): string[] | undefined {
   }
 }
 
-function awaitsLocalReview(ws: string): boolean {
+export function shipAskFor(ws: string): boolean {
   try {
     const w = readState().workspaces[ws];
 
-    return w !== undefined && liveMark(ws, w, w.localReview);
+    return w !== undefined && w.review === undefined && !isAdmin(w) && !hasPr(w) && !awaitsLocalReview(ws, w);
   } catch {
     return false;
   }
@@ -594,8 +595,8 @@ export function guardReason(input: HookInput, env: Record<string, string | undef
 
   if (nudge) ctx.ghNudge = nudge;
 
-  if (input.tool_name === ASK_TOOL && !ctx.review) {
-    ctx.shipAsk = timer.run("state", () => !awaitsLocalReview(ws));
+  if (input.tool_name === ASK_TOOL && !ctx.review && layers.watch.localReview) {
+    ctx.shipAsk = timer.run("state", () => shipAskFor(ws));
   }
 
   return timer.run("rules", () => check(input, ctx));

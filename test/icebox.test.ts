@@ -10,8 +10,11 @@ import { icebox, type IceboxDeps, prunable, thaw } from "../src/icebox";
 import { THAW_PROMPT, thawFirstMessage } from "../src/handoff";
 import { entries } from "../src/sidebar";
 import { isJsonObject, parseJson } from "../src/json";
-import { IceboxReason, isIceboxed, readState, withState } from "../src/state";
+import { IceboxReason, isIceboxed, readState, ReviewStatus, withState } from "../src/state";
 import { localReviewRows } from "../src/local-review";
+import { shipAskFor } from "../src/guard";
+import { rootConfigPath } from "../src/project-config";
+import { FINISH_ASK_ONLY, FINISH_LOCAL_REVIEW, scaffold } from "../src/scaffold";
 import { workspaceTabSpec } from "../src/layout";
 import { showTab } from "../src/start";
 import type { RunResult } from "../src/util";
@@ -259,6 +262,69 @@ describe("opt-in reclaim", () => {
     rmSync(join(wt, "wip.txt"));
     await icebox("review", { reason: IceboxReason.LocalReview }, fakeDeps("").deps);
     expect(localReviewRows(readState()).map((r) => [r.ws, r.summary])).toEqual([["review", "adds the thing"]]);
+  });
+
+  test("the guard asks about shipping only until the work is marked, and again after a new commit", () => {
+    const wt = seeded("asker", "feat/asker");
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
+    expect(shipAskFor("asker")).toBe(true);
+    writeFileSync(join(wt, "wip.txt"), "x");
+    expect(() => ob(["local-review", "ready", "--summary", "s", "--ws", "asker"])).toThrow("uncommitted changes in app");
+    rmSync(join(wt, "wip.txt"));
+    ob(["local-review", "ready", "--summary", "s", "--ws", "asker"]);
+    expect(shipAskFor("asker")).toBe(false);
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "more"], wt);
+    expect(shipAskFor("asker")).toBe(true);
+  });
+
+  test("checking out another branch clears the mark", () => {
+    const wt = seeded("switcher", "feat/switcher");
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
+    ob(["local-review", "ready", "--summary", "s", "--ws", "switcher"]);
+    expect(readState().workspaces.switcher?.localReview).toBeDefined();
+    ob(["checkout", "app", "feat/switcher-2", "--ws", "switcher"]);
+    expect(readState().workspaces.switcher?.localReview).toBeUndefined();
+  });
+
+  test("a workspace with a PR, an admin workspace or a review environment is never asked to mark local review", () => {
+    const wt = seeded("withpr", "feat/withpr");
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
+    expect(shipAskFor("withpr")).toBe(true);
+    withState((s) => {
+      s.workspaces.withpr!.repos.app!.pr = 7;
+    });
+    expect(shipAskFor("withpr")).toBe(false);
+    expect(() => ob(["local-review", "ready", "--summary", "s", "--ws", "withpr"])).toThrow("already has a PR");
+    expect(readState().workspaces.withpr?.localReview).toBeUndefined();
+    withState((s) => {
+      delete s.workspaces.withpr!.repos.app!.pr;
+      s.workspaces.withpr!.admin = { since: "2026-12-01T00:00:00Z" };
+    });
+    expect(shipAskFor("withpr")).toBe(false);
+    withState((s) => {
+      delete s.workspaces.withpr!.admin;
+      s.workspaces.withpr!.review = { slug: "o/r", pr: 1, status: ReviewStatus.Ready, since: "2026-12-01T00:00:00Z" };
+    });
+    expect(shipAskFor("withpr")).toBe(false);
+  });
+
+  test("the workspace brief tells the agent to mark finished work, or to ask as before when local review is off", () => {
+    const brief = () => readFileSync(join(root, "switcher", "CLAUDE.md"), "utf8");
+    scaffold("switcher");
+    expect(brief()).toContain(FINISH_LOCAL_REVIEW);
+    const config = rootConfigPath();
+    const saved = existsSync(config) ? readFileSync(config, "utf8") : undefined;
+    writeFileSync(config, `${saved ?? "version: 1\n"}watch:\n  local-review: false\n`);
+
+    try {
+      scaffold("switcher");
+      expect(brief()).toContain(FINISH_ASK_ONLY);
+      expect(brief()).not.toContain("local_review_ready");
+    } finally {
+      if (saved === undefined) rmSync(config);
+      else writeFileSync(config, saved);
+      scaffold("switcher");
+    }
   });
 
   test("local-review clear drops the mark and turns a local review icebox into a plain one", () => {

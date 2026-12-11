@@ -1,4 +1,6 @@
 import { isAdmin } from "./admin";
+import type { Thrown } from "./log";
+import { stripControl } from "./term";
 import type { AgentState } from "./agent-state";
 import { iceboxReason, IceboxReason, isIceboxed, isRemoving, type State, type WorkspaceState } from "./state";
 import { naturalSort } from "./util";
@@ -13,6 +15,10 @@ export function summaryProblem(summary: string | undefined): string | undefined 
 
   if (!text) {
     return 'local-review ready needs --summary "<what the work does, in one line>"';
+  }
+
+  if (stripControl(text.replaceAll("\n", "")) !== text.replaceAll("\n", "")) {
+    return "--summary must be plain text: it has control characters";
   }
 
   if (text.includes("\n")) {
@@ -48,7 +54,7 @@ export interface LocalReviewRow {
   claims: string[];
 }
 
-export function localReviewRows(state: State): LocalReviewRow[] {
+export function localReviewRows(state: State, report: (ws: string, e: Thrown) => void = () => {}): LocalReviewRow[] {
   return Object.entries(state.workspaces)
     .flatMap(([ws, w]): LocalReviewRow[] => {
       try {
@@ -59,9 +65,13 @@ export function localReviewRows(state: State): LocalReviewRow[] {
         const claims = Object.entries(w.repos ?? {}).map(([repo, c]) => `${repo}:${c.branch ?? "?"}`);
 
         return [{ ws, summary: w.localReview?.summary ?? "", since: String(w.iceboxed.since ?? ""), claims }];
-      } catch {
+      } catch (e) {
+        report(ws, e);
+
         return [];
       }
     })
     .toSorted((a, b) => b.since.localeCompare(a.since) || naturalSort(a.ws, b.ws));
 }
+
+export { awaitsLocalReview, hasPr } from "./cleanup-mark";

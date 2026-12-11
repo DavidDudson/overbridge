@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { Finish } from "../src/finish";
 import { type Entry, entryLines, Lane, laneOf, Section, sortEntries, stateText, WAITING_GLYPH, wantsYou, withWaitingGlyph } from "../src/sidebar";
 import { clearTooling, isCheckCommand, markTooling, readTooling } from "../src/agent-state";
 import { recordHook } from "../src/agent-hook";
@@ -20,10 +21,11 @@ describe("lanes", () => {
     expect(laneOf(card("@root", { section: Section.Orchestration }))).toBeUndefined();
   });
 
-  test("a resting card awaiting local review has its own lane and wants you; once its agent works again it is working", () => {
+  test("a resting card awaiting local review has its own lane, not needs you; once its agent works again it is working", () => {
     const review = card("r", { state: "done", section: Section.LocalReview, localReview: "adds the lane" });
     expect(laneOf(review)).toBe(Lane.LocalReview);
-    expect(wantsYou(review)).toBe(true);
+    expect(wantsYou(review)).toBe(false);
+    expect(wantsYou({ ...review, finish: Finish.Stalled })).toBe(false);
     expect(laneOf({ ...review, state: "busy" })).toBe(Lane.Working);
     expect(laneOf({ ...review, state: "waiting" })).toBe(Lane.NeedsYou);
     expect(laneOf({ ...review, fault: "bad record" })).toBe(Lane.NeedsYou);

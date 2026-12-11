@@ -1,9 +1,10 @@
 import { childError, type Finished, type Spawner, spawnAsync } from "./child";
+import { reportError } from "./engine-error";
 import { onResize } from "./frame-budget";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
 import { localReviewRows, type LocalReviewRow } from "./local-review";
 import { LOCAL_REVIEW_CHROME, renderLocalReview } from "./local-review-view";
-import { createPanePainter } from "./pane-paint";
+import { createPanePainter, guardPane } from "./pane-paint";
 import { selfCommand } from "./paths";
 import { tryReadState } from "./state";
 import { decodeInput, ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
@@ -41,7 +42,7 @@ export function createLocalReviewController(run: (args: readonly string[]) => Pr
     }
 
     const ws = rows[selected]?.ws;
-    rows = localReviewRows(state);
+    rows = localReviewRows(state, (ws, e) => reportError("local-review", e, { what: "read a local review row", ws }));
     const moved = rows.findIndex((r) => r.ws === ws);
 
     if (moved >= 0) {
@@ -105,6 +106,7 @@ export function createLocalReviewController(run: (args: readonly string[]) => Pr
 }
 
 export async function localReviewPane(): Promise<void> {
+  guardPane("local-review-pane");
   const controller = createLocalReviewController();
   const painter = createPanePainter();
 

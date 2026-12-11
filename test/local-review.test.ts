@@ -7,7 +7,7 @@ import { localReviewTick, type LocalReviewDeps } from "../src/local-review-tick"
 import { renderLocalReview } from "../src/local-review-view";
 import { localReviewBadgeOf } from "../src/my-badges";
 import { asksToShip, SHIP_ASK_REASON } from "../src/ship-ask";
-import { IceboxReason, type State, withState, type WorkspaceState, workspaceFault } from "../src/state";
+import { IceboxReason, ReviewStatus, type State, withState, type WorkspaceState, workspaceFault } from "../src/state";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 const NOW = Date.parse("2026-12-11T12:00:00Z");
@@ -31,6 +31,7 @@ describe("summaryProblem", () => {
     [undefined, "--summary"],
     ["   ", "--summary"],
     ["one\ntwo", "one line"],
+    ["ok\x1b]0;title\x07", "control characters"],
     ["x".repeat(SUMMARY_MAX_CHARS + 1), `keep it to ${SUMMARY_MAX_CHARS}`],
   ])("refuses %p", (summary, message) => {
     expect(summaryProblem(summary)).toContain(message);
@@ -53,6 +54,8 @@ describe("expiryDue", () => {
     ["a waiting agent", { agent: { state: "waiting" as const, atMs: NOW - IDLE * MINUTE } }],
     ["an admin workspace", { w: workspace({ admin: { since: "2026-12-01T00:00:00Z" } }) }],
     ["an iceboxed workspace", { w: workspace({ iceboxed: { since: "2026-12-01T00:00:00Z" } }) }],
+    ["a review environment", { w: workspace({ review: { slug: "o/r", pr: 1, status: ReviewStatus.Ready, since: "2026-12-01T00:00:00Z" } }) }],
+    ["a workspace being removed", { w: workspace({ removing: { since: new Date(NOW).toISOString() } }) }],
   ])("%s stays", (_, over) => {
     expect(expiryDue({ w: workspace(), live: true, agent: resting, focused: false, ...over }, NOW, IDLE)).toBe(false);
   });
@@ -84,6 +87,7 @@ describe("localReviewRows", () => {
 function tickDeps(state: State, over: Partial<LocalReviewDeps> = {}) {
   const frozen: string[] = [];
   const logged: string[] = [];
+  const reported: string[] = [];
 
   const deps: LocalReviewDeps = {
     state: () => state,
@@ -94,10 +98,11 @@ function tickDeps(state: State, over: Partial<LocalReviewDeps> = {}) {
     freeze: async (ws) => void frozen.push(ws),
     now: () => NOW,
     log: (line) => void logged.push(line),
+    report: (ws) => void reported.push(ws),
     ...over,
   };
 
-  return { deps, frozen, logged };
+  return { deps, frozen, logged, reported };
 }
 
 describe("localReviewTick", () => {
@@ -112,7 +117,7 @@ describe("localReviewTick", () => {
   test("a workspace that cannot be iceboxed is logged and the tick goes on", async () => {
     const state = stateOf({ dirty: workspace(), clean: workspace() });
 
-    const { deps, logged } = tickDeps(state, {
+    const { deps, logged, reported } = tickDeps(state, {
       freeze: async (ws) => {
         if (ws === "dirty") {
           throw new Error("dirty has uncommitted changes in app; commit first");
@@ -122,18 +127,24 @@ describe("localReviewTick", () => {
 
     expect(await localReviewTick(deps)).toEqual(["clean"]);
     expect(logged.join("\n")).toContain("dirty could not be iceboxed for local review: dirty has uncommitted changes");
+    expect(reported).toEqual(["dirty"]);
   });
 });
 
 describe("the Local review pane", () => {
   const rows = [{ ws: "w1", summary: "adds the lane", since: "2026-12-11T11:00:00Z", claims: ["app:feat/1-x"] }];
 
-  test("draws each row with its summary and a count", () => {
-    const text = strip(renderLocalReview(rows, { selected: 0, offset: 0, height: 8, width: 70, message: "", now: NOW }).join("\n"));
-    expect(text).toContain("Local review");
-    expect(text).toContain("w1");
-    expect(text).toContain("adds the lane");
-    expect(text).toContain("1 awaiting");
+  test("draws each row with its summary and the count in the bottom border", () => {
+    const two = [...rows, { ws: "w2", summary: "second", since: "2026-12-11T10:00:00Z", claims: [] }];
+    const lines = renderLocalReview(two, { selected: 0, offset: 0, height: 8, width: 70, message: "", now: NOW }).map(strip);
+    expect(lines.join("\n")).toContain("Local review");
+    expect(lines.join("\n")).toContain("adds the lane");
+    expect(lines.at(-1)).toMatch(/[^0-9]2 awaiting/);
+  });
+
+  test("a summary with control characters is drawn without them", () => {
+    const text = renderLocalReview([{ ...rows[0]!, summary: "ok\x1b]0;x\x07" }], { selected: 0, offset: 0, height: 8, width: 70, message: "", now: NOW }).join("\n");
+    expect(text).not.toContain("\x1b]0");
   });
 
   test("an empty list says how a workspace gets there", () => {
@@ -144,21 +155,49 @@ describe("the Local review pane", () => {
     withState((s) => {
       s.workspaces.parked = workspace({ iceboxed: { since: "2026-12-11T11:00:00Z", reason: IceboxReason.LocalReview } });
     });
-    const ran: string[][] = [];
-    const controller = createLocalReviewController(async (args) => (ran.push([...args]), ""));
-    controller.reload();
-    controller.key("enter", () => {});
-    await Bun.sleep(0);
-    controller.key("d", () => {});
-    await Bun.sleep(0);
 
-    expect(ran).toEqual([
-      ["thaw", "parked"],
-      ["local-review", "clear", "--ws", "parked"],
-    ]);
+    try {
+      const ran: string[][] = [];
+      const controller = createLocalReviewController(async (args) => (ran.push([...args]), ""));
+      controller.reload();
+      controller.key("enter", () => {});
+      await Bun.sleep(0);
+      controller.key("d", () => {});
+      await Bun.sleep(0);
+
+      expect(ran).toEqual([
+        ["thaw", "parked"],
+        ["local-review", "clear", "--ws", "parked"],
+      ]);
+    } finally {
+      withState((s) => {
+        delete s.workspaces.parked;
+      });
+    }
+  });
+
+  test("a second key while a child runs is ignored", async () => {
     withState((s) => {
-      delete s.workspaces.parked;
+      s.workspaces.parked = workspace({ iceboxed: { since: "2026-12-11T11:00:00Z", reason: IceboxReason.LocalReview } });
     });
+
+    try {
+      const ran: string[][] = [];
+      const finish: (() => void)[] = [];
+      const controller = createLocalReviewController((args) => new Promise((resolve) => void (ran.push([...args]), finish.push(() => resolve("")))));
+      controller.reload();
+      controller.key("enter", () => {});
+      controller.key("enter", () => {});
+      expect(ran).toHaveLength(1);
+      expect(strip(controller.lines(8, 70).join("\n"))).toContain("thawing parked");
+      finish.forEach((f) => f());
+      await Bun.sleep(0);
+      expect(strip(controller.lines(8, 70).join("\n"))).not.toContain("thawing parked");
+    } finally {
+      withState((s) => {
+        delete s.workspaces.parked;
+      });
+    }
   });
 });
 
@@ -173,11 +212,11 @@ const ask = (question: string, header = "Next"): HookInput => ({ cwd: "/w/ws1/ap
 const ctx = { root: "/w", ws: "ws1", home: "/home/u", agent: AgentKind.Claude };
 
 describe("ship questions", () => {
-  test.each(["The work is done. Ship it?", "Should I open a PR now?", "Ready to push this branch? Push it?", "Raise the draft PR?", "Create a pull request for review?"])("%s asks to ship", (q) => {
+  test.each(["Ready to ship?", "Shall I ship now?", "The work is done. Ship it?", "Should I open a PR now?", "Ready to push this branch? Push it?", "Raise the draft PR?", "Create a pull request for review?"])("%s asks to ship", (q) => {
     expect(asksToShip(ask(q).tool_input!)).toBe(true);
   });
 
-  test.each(["Which test framework should I use?", "Approve the plan?", "Split this item into slices?", "Which ship date fits the release?"])("%s does not", (q) => {
+  test.each(["Which test framework should I use?", "Approve the plan?", "Split this item into slices?", "Which ship date fits the release?", "Which shipping provider should checkout default to?", "Should we ship the flag on for all regions?"])("%s does not", (q) => {
     expect(asksToShip(ask(q).tool_input!)).toBe(false);
   });
 

@@ -1479,7 +1479,7 @@ export const DEFAULT_IDLE_DAYS = 7;
 /** Seconds between usage samples. */
 export const DEFAULT_USAGE_INTERVAL_SECONDS = 60;
 
-const WATCH_KEYS = ["enabled", "idle-minutes", "local-review-idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red", "conditional-poll", "reconcile-minutes", "webhooks"];
+const WATCH_KEYS = ["enabled", "idle-minutes", "local-review", "local-review-idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red", "conditional-poll", "reconcile-minutes", "webhooks"];
 
 /** The GitHub webhook events the receiver acts on. */
 export const WEBHOOK_EVENTS = ["pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "check_suite", "check_run", "push"] as const;
@@ -1514,6 +1514,7 @@ export interface WatchConfig {
   enabled: boolean;
   /** A watched workspace whose agent has been at rest this long is removed; its PR stays watched. */
   idleMinutes: number;
+  localReview: boolean;
   localReviewIdleMinutes: number;
   /** Bot logins (case-insensitive patterns) whose new review or comment brings the workspace back; a person's account never does. */
   bots: RegExp[];
@@ -1548,6 +1549,7 @@ export const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilo
 export const defaultWatchConfig = (): WatchConfig => ({
   enabled: true,
   idleMinutes: DEFAULT_WATCH_IDLE_MINUTES,
+  localReview: true,
   localReviewIdleMinutes: DEFAULT_LOCAL_REVIEW_IDLE_MINUTES,
   bots: DEFAULT_WATCH_BOTS.map((b) => new RegExp(b, "i")),
   nudge: true,
@@ -1646,7 +1648,7 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
 
   if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("watch.enabled", "expected true or false");
 
-  for (const key of ["nudge", "nudge-thaw", "conditional-poll"]) {
+  for (const key of ["nudge", "nudge-thaw", "conditional-poll", "local-review"]) {
     if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`watch.${key}`, "expected true or false");
   }
 
@@ -1665,6 +1667,7 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   return {
     enabled: raw.enabled !== false,
     idleMinutes: p.positiveInt(raw, "idle-minutes", "watch") ?? DEFAULT_WATCH_IDLE_MINUTES,
+    localReview: raw["local-review"] !== false,
     localReviewIdleMinutes: p.positiveInt(raw, "local-review-idle-minutes", "watch") ?? DEFAULT_LOCAL_REVIEW_IDLE_MINUTES,
     bots: bots === undefined ? config.bots : compiled,
     nudge: raw.nudge !== false,

@@ -19,7 +19,7 @@ import { layoutOf, readLayoutChoice, toggleLayoutChoice } from "./sidebar-layout
 import { recentToolCalls } from "./history-tail";
 import { createReaper, type ReapResult } from "./auto-remove";
 import { requireWs } from "./commands";
-import { liveMark, markText } from "./cleanup-mark";
+import { awaitsLocalReview, liveMark, markText } from "./cleanup-mark";
 import { type QueueView, readQueue } from "./check-queue";
 import { CleanupCause } from "./cleanup-log";
 import { Motion, sidebarMotion } from "./config";
@@ -258,7 +258,9 @@ function cleanupText(ws: string, w: WorkspaceState): string | undefined {
   return mark && liveMark(ws, w, mark) ? markText(mark) : undefined;
 }
 
-const localReviewText = (ws: string, w: WorkspaceState): string | undefined => (w.localReview && liveMark(ws, w, w.localReview) ? w.localReview.summary : undefined);
+const localReviewText = (ws: string, w: WorkspaceState): string | undefined => (awaitsLocalReview(ws, w) ? w.localReview?.summary : undefined);
+
+const restsInLocalReview = (e: Pick<Entry, "section" | "state">): boolean => e.section === Section.LocalReview && isResting(e.state);
 
 function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Section.Workspaces): Entry {
   const recordFault = workspaceFault(w);
@@ -463,13 +465,13 @@ const watchedOf = (state: State): Set<string> => {
 
 /** Whether `e`'s agent wants you: waiting, background work done, or stopped with work left. A finished or watched one does not. */
 export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section">): boolean => {
-  if (e.section === Section.LocalReview && isResting(e.state)) {
-    return true;
-  }
-
   if (!e.state || !ATTENTION.includes(e.state)) return false;
 
   // a stop with no verdict yet still wants you: only a finished verdict clears it
+  if (restsInLocalReview(e)) {
+    return false;
+  }
+
   return e.state !== "done" || (e.section !== Section.Watching && e.finish !== Finish.Finished);
 };
 
@@ -482,7 +484,7 @@ export function laneOf(e: LaneFacts): Lane | undefined {
 
   if (e.fault || e.error || e.blocked || e.unsaved) return Lane.NeedsYou;
 
-  if (e.section === Section.LocalReview && isResting(e.state)) {
+  if (restsInLocalReview(e)) {
     return Lane.LocalReview;
   }
 
@@ -651,8 +653,8 @@ function statusFor(e: Entry): StatusLine | undefined {
 
   if (e.unsaved) return UNSAVED_TEXT;
 
-  if (e.localReview && e.section === Section.LocalReview && isResting(e.state)) {
-    return { text: `review: ${e.localReview}`, color: "purple" };
+  if (e.localReview && restsInLocalReview(e)) {
+    return { text: `review: ${stripControl(e.localReview)}`, color: "purple" };
   }
 
   if (e.cleanup && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return { text: `ready for cleanup: ${e.cleanup}`, color: "cyan" };

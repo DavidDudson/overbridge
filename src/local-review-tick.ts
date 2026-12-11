@@ -1,7 +1,8 @@
 import { readAgentAt, readAgentDetail, type AgentState } from "./agent-state";
-import { liveMark } from "./cleanup-mark";
 import { icebox } from "./icebox";
-import { expiryDue, LOCAL_REVIEW_NEXT } from "./local-review";
+import { reportError } from "./engine-error";
+import type { Thrown } from "./log";
+import { awaitsLocalReview, expiryDue, LOCAL_REVIEW_NEXT } from "./local-review";
 import { defaultMux, type Mux } from "./mux";
 import { isOrchestrationTab } from "./orchestration";
 import { loadRootLayers } from "./project-config";
@@ -17,6 +18,7 @@ export interface LocalReviewDeps {
   freeze: (ws: string) => Promise<void>;
   now: () => number;
   log: (line: string) => void;
+  report: (ws: string, e: Thrown) => void;
 }
 
 export async function localReviewTick(deps: LocalReviewDeps): Promise<string[]> {
@@ -38,6 +40,7 @@ export async function localReviewTick(deps: LocalReviewDeps): Promise<string[]> 
       deps.log(`${ws} waited ${idleMinutes}m for local review: iceboxed, listed in the Local review tab`);
     } catch (e) {
       deps.log(`${ws} could not be iceboxed for local review: ${errorMessage(e)}`);
+      deps.report(ws, e);
     }
   }
 
@@ -46,7 +49,7 @@ export async function localReviewTick(deps: LocalReviewDeps): Promise<string[]> 
 
 export const defaultLocalReviewDeps = (mux: Mux = defaultMux()): LocalReviewDeps => ({
   state: readState,
-  live: (ws, w) => liveMark(ws, w, w.localReview),
+  live: awaitsLocalReview,
   agent: (ws) => ({ state: readAgentDetail(ws)?.state, atMs: readAgentAt(ws) }),
   focused: () => (mux.inSession() ? mux.currentTab() : undefined),
   idleMinutes: () => loadRootLayers().watch.localReviewIdleMinutes,
@@ -55,6 +58,7 @@ export const defaultLocalReviewDeps = (mux: Mux = defaultMux()): LocalReviewDeps
   },
   now: Date.now,
   log,
+  report: (ws, e) => reportError("watch", e, { what: "local review icebox", ws }),
 });
 
-export const runLocalReviewTick = (): Promise<string[]> => localReviewTick(defaultLocalReviewDeps());
+export const runLocalReviewTick = async (): Promise<string[]> => (loadRootLayers().watch.localReview ? localReviewTick(defaultLocalReviewDeps()) : []);
