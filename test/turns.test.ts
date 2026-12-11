@@ -52,7 +52,7 @@ describe("the tree", () => {
 
     const open = rowsOf(entries, new Set([1_000]));
 
-    expect(open.map((r) => r.kind)).toEqual(["turn", "turn", "detail", "detail", "detail", "detail", "file", "file"]);
+    expect(open.map((r) => r.kind)).toEqual(["turn", "turn", "detail", "detail", "detail", "detail", "detail", "file", "file"]);
   });
 
   test("a turn with more files than fit says how many more", () => {

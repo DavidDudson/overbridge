@@ -4,6 +4,8 @@
  * and the lines that draw it. The pane (`turns-run.ts`) feeds it and acts on the selection.
  */
 import { checkFailed, type HistoryRecord } from "./history";
+import { categoryOf, categoryTotals, type Category } from "./turn-category";
+import { contextOf } from "./usage";
 import { cell, COLORS, fit, inverse, dim, bold, textWidth } from "./term";
 import type { RingTurn, TurnFile } from "./turn-snapshot";
 
@@ -19,6 +21,13 @@ export interface TurnEntry {
   tools: [string, number][];
   checks: number;
   failedChecks: number;
+  /** What the turn was accomplishing (`categoryOf`). */
+  category: Category;
+  /** Skill names and Bash labels the turn ran. */
+  labels: string[];
+  /** Context plus output tokens of the turn's usage record, and its output alone; unset when it has none (running, or older history). */
+  tokens?: number;
+  output?: number;
   files: TurnFile[];
   added: number;
   deleted: number;
@@ -45,18 +54,33 @@ export function entriesOf(ring: readonly RingTurn[], records: readonly HistoryRe
   return ring.map((t, i) => entryOf(t, ring[i + 1]?.at ?? now, !t.end && i === ring.length - 1, records)).reverse();
 }
 
+/** How long after a turn's stop its usage record may land. */
+const USAGE_LAG_MS = 10_000;
+
 /** One turn. `next` is when the following turn began (or now), which bounds a turn that never recorded its stop. */
 function entryOf(t: RingTurn, next: number, running: boolean, records: readonly HistoryRecord[]): TurnEntry {
   const end = t.endedAt ?? next;
   const tools = new Map<string, number>();
+  const labels = new Set<string>();
+  let tokens: number | undefined;
+  let output: number | undefined;
   let checks = 0;
   let failedChecks = 0;
 
   for (const r of records) {
+    // a usage record is written right after the turn's Stop, so it may land just past the end, but never in the next turn
+    if (r.kind === "usage" && r.at >= t.at && r.at < Math.max(next, end) && r.at <= end + USAGE_LAG_MS) {
+      tokens = (tokens ?? 0) + contextOf(r) + r.output;
+      output = (output ?? 0) + r.output;
+    }
+
     if (r.at < t.at || r.at > end) continue;
 
-    if (r.kind === "claude" && r.event === "PreToolUse" && r.tool) tools.set(r.tool, (tools.get(r.tool) ?? 0) + 1);
-    else if (r.kind === "check") {
+    if (r.kind === "claude" && r.event === "PreToolUse" && r.tool) {
+      tools.set(r.tool, (tools.get(r.tool) ?? 0) + 1);
+
+      if (r.label) labels.add(r.label);
+    } else if (r.kind === "check") {
       checks++;
 
       if (checkFailed(r)) failedChecks++;
@@ -64,14 +88,18 @@ function entryOf(t: RingTurn, next: number, running: boolean, records: readonly 
   }
 
   const files = t.files ?? [];
+  const prompt = t.prompt ?? "(no prompt recorded)";
+  const toolList = [...tools.entries()].sort((a, b) => b[1] - a[1]);
 
   const entry: TurnEntry = {
     at: t.at,
     running,
-    prompt: t.prompt ?? "(no prompt recorded)",
+    prompt,
+    category: categoryOf({ prompt, tools: toolList, labels: [...labels], checks, files: files.length }),
+    labels: [...labels],
     durationMs: Math.max(0, end - t.at),
     calls: [...tools.values()].reduce((n, c) => n + c, 0),
-    tools: [...tools.entries()].sort((a, b) => b[1] - a[1]),
+    tools: toolList,
     checks,
     failedChecks,
     files,
@@ -83,6 +111,10 @@ function entryOf(t: RingTurn, next: number, running: boolean, records: readonly 
   const repo = dominantRepo(files);
 
   if (t.endedAt !== undefined) entry.endedAt = t.endedAt;
+
+  if (tokens !== undefined) entry.tokens = tokens;
+
+  if (output !== undefined) entry.output = output;
 
   if (repo) entry.repo = repo;
 
@@ -121,6 +153,7 @@ export function rowsOf(entries: readonly TurnEntry[], expanded: ReadonlySet<numb
     if (!open) continue;
 
     rows.push({ kind: "detail", turn, text: `started ${clock(turn.at)}${turn.endedAt ? ` · stopped ${clock(turn.endedAt)}` : " · running"} · ${duration(turn.durationMs)}` });
+    rows.push({ kind: "detail", turn, text: `category: ${turn.category}${turn.tokens === undefined ? "" : ` · ${compact(turn.tokens)} tokens (${compact(turn.output ?? 0)} out)`}` });
     rows.push({ kind: "detail", turn, text: turn.tools.length ? `tools: ${turn.tools.map(([t, n]) => `${t} ${n}`).join(" · ")}` : "no tool calls" });
 
     if (turn.checks) rows.push({ kind: "detail", turn, text: `checks: ${turn.checks}${turn.failedChecks ? ` (${turn.failedChecks} failed)` : ""}` });
@@ -212,18 +245,46 @@ export function targetOf(rows: readonly Row[], sel: TurnsState["sel"], entries: 
 const sizeText = (t: TurnEntry) => (t.files.length ? `+${t.added} −${t.deleted}` : "—");
 
 /** Column widths for `width` columns: everything but the description is fixed. */
-const FIXED = { time: 5, took: 7, calls: 5, checks: 6, size: 12, files: 4 };
+const FIXED = { time: 5, cat: 12, took: 7, calls: 5, checks: 6, size: 12, files: 4 };
 
 export const HEADER_ROWS = 1;
 
-export const FOOTER = "j/k move  space expand  e editor  d diff  f focus diff  m mode  c context";
+/** `1.2M`, `34k`, `870`. */
+export function compact(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+
+  return n >= 1_000 ? `${Math.round(n / 1_000)}k` : String(n);
+}
+
+const percent = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : "");
+
+/** The "Turn categories" panel: turns, time and tokens per category over the `entries`, with a total. */
+export function renderCategories(entries: readonly TurnEntry[], width: number, height: number): string[] {
+  const { rows, total } = categoryTotals(entries);
+  const col = (s: string, w: number) => s.padStart(w);
+  const line = (name: string, r: { turns: number; ms: number; tokens: number; output: number }) =>
+    `  ${cell(name, 14)}${col(String(r.turns), 6)}${col(duration(r.ms), 9)}${col(percent(r.ms, total.ms), 6)}${col(compact(r.tokens), 9)}${col(percent(r.tokens, total.tokens), 6)}${col(compact(r.output), 9)}`;
+  const out = [bold(fit(`Turn categories · last ${entries.length} turn${entries.length === 1 ? "" : "s"}`, width)), bold(fit(`  ${cell("category", 14)}${col("turns", 6)}${col("time", 9)}${col("%", 6)}${col("tokens", 9)}${col("%", 6)}${col("output", 9)}`, width))];
+
+  for (const r of rows) out.push(fit(line(r.category, r), width));
+
+  out.push(bold(fit(line("total", total), width)));
+
+  while (out.length < height - 1) out.push("");
+
+  out.push(dim(fit("t back to turns · tokens are context plus output; running turns have none yet", width)));
+
+  return out.slice(0, height);
+}
+
+export const FOOTER = "j/k move  space expand  e editor  d diff  f focus diff  m mode  c context  t categories";
 
 /** The panel's lines: a header, the rows from `top`, a footer. Row `i` of `rows` is drawn at line `i - top + 1`. */
 export function renderTurns(rows: readonly Row[], state: TurnsState, width: number, height: number, top: number, note?: string): string[] {
   const gap = 2;
   const fixed = Object.values(FIXED).reduce((n, w) => n + w + gap, 0) + 2;
   const desc = Math.max(8, width - fixed);
-  const head = `  ${cell("time", FIXED.time)}${" ".repeat(gap)}${cell("turn", desc)}${" ".repeat(gap)}${cell("took", FIXED.took)}${" ".repeat(gap)}${cell("tools", FIXED.calls)}${" ".repeat(gap)}${cell("chk", FIXED.checks)}${" ".repeat(gap)}${cell("diff", FIXED.size)}${" ".repeat(gap)}${cell("files", FIXED.files)}`;
+  const head = `  ${cell("time", FIXED.time)}${" ".repeat(gap)}${cell("turn", desc)}${" ".repeat(gap)}${cell("category", FIXED.cat)}${" ".repeat(gap)}${cell("took", FIXED.took)}${" ".repeat(gap)}${cell("tools", FIXED.calls)}${" ".repeat(gap)}${cell("chk", FIXED.checks)}${" ".repeat(gap)}${cell("diff", FIXED.size)}${" ".repeat(gap)}${cell("files", FIXED.files)}`;
   const out = [bold(fit(head, width))];
   const sel = selectedIndex(rows, state.sel);
   const body = Math.max(1, height - HEADER_ROWS - 1);
@@ -241,6 +302,7 @@ export function renderTurns(rows: readonly Row[], state: TurnsState, width: numb
       line = [
         `${mark} ${cell(hm, FIXED.time)}`,
         cell(fit(t.running ? `● ${t.prompt}` : t.prompt, desc), desc),
+        cell(t.category, FIXED.cat),
         cell(duration(t.durationMs), FIXED.took),
         cell(String(t.calls), FIXED.calls),
         cell(checks, FIXED.checks),
