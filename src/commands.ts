@@ -1055,6 +1055,29 @@ export function shell(repo: string, cmd: string[], wsOpt?: string) {
   process.exit(exec(inv.cmd, { cwd: inv.cwd, env: inv.env }));
 }
 
+export function enterDir(wsOpt: string | undefined, repoArg: string | undefined, dir: string): void {
+  const ws = requireWs(wsOpt);
+  const repos = Object.keys(getWorkspace(readState(), ws).repos);
+
+  if (repoArg !== undefined && !repos.includes(repoArg)) {
+    fail(`${repoArg} is not in ${ws}`);
+  }
+
+  const repo = repoArg ?? repos.find((r) => isInside(process.cwd(), worktreePath(ws, r))) ?? (repos.length === 1 ? repos[0] : undefined);
+  const target = resolve(repo ? worktreePath(ws, repo) : process.cwd(), dir);
+  const owner = repos.find((r) => isInside(target, worktreePath(ws, r)));
+
+  if (!owner || (repo !== undefined && owner !== repo)) {
+    fail(`--dir ${dir} resolves to ${target}, outside ${repo ?? "every repo of " + ws}: give a folder inside the repo, relative to its worktree (--dir libs/ui)`);
+  }
+
+  if (!existsSync(target) || !statSync(target).isDirectory()) {
+    fail(`--dir ${dir}: no folder at ${target}; give a folder relative to the repo's worktree (--dir libs/ui)`);
+  }
+
+  process.chdir(target);
+}
+
 /** The repo a check runs in: the one named, else the one the cwd is in, else the workspace's only repo. */
 function checkRepo(ws: string, repoArg: string | undefined): string {
   const repos = Object.keys(getWorkspace(readState(), ws).repos);

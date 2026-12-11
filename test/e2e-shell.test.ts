@@ -54,6 +54,9 @@ describe("dev shells", () => {
     expect(shell(["--", "sh", "-c", "echo $0 $1", "--flag", "x"], dsa).out.trim()).toBe("--flag x");
     expect(ws(["shell", "app"], dsa).code).toBe(1);
     expect(ws(["shell", "nope", "--", "true"], dsa).err).toContain("nope is not in dsa");
+    mkdirSync(join(app, "pkg"), { recursive: true });
+    expect(shell(["--dir", "pkg", "--", "pwd"], dsa).out.trim()).toBe(join(app, "pkg"));
+    expect(shell(["--dir", "../..", "--", "pwd"], dsa).err).toContain("outside app");
   });
 
   test("with one repo the agent starts inside its shell, cwd the repo folder", () => {

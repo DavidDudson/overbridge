@@ -371,6 +371,31 @@ export function scan(view: string, prior: readonly string[], output: readonly st
   return result;
 }
 
+const trimSlash = (dir: string): string => (dir.length > 1 ? dir.replace(/\/+$/, "") : dir);
+
+export function cdAdvice(view: string, cwd: string): string | undefined {
+  const [first, ...rest] = segments(view);
+  const target = first === undefined ? undefined : cdTarget(first);
+
+  if (target === undefined || rest.length === 0 || !cwd.startsWith("/")) {
+    return undefined;
+  }
+
+  const here = trimSlash(posix.normalize(cwd));
+  const dir = trimSlash(posix.normalize(target.startsWith("/") ? target : posix.join(here, target)));
+
+  if (dir !== here) {
+    return undefined;
+  }
+
+  return (
+    "`cd " + target + "` is this session's start folder, where Bash and the REPL's `$` already run. " +
+    "Drop the `cd`, and in a REPL drop `.cwd(...)` for this folder too, since `$` turns it into this `cd` prefix. " +
+    "For another folder, give the tool the path instead: `git -C <dir>`, `overbridge check <repo> --dir <path>`, `rg <pattern> <path>`. " +
+    ADVICE_ONLY
+  );
+}
+
 /** Advice for one Bash command, or undefined. */
 export function readNudge(view: string, prior: readonly string[], output: readonly string[] = []): string | undefined {
   return scan(view, prior, output).advice;
@@ -413,9 +438,14 @@ const WINDOW_MS = 5 * 60_000;
  * `OVERBRIDGE_NO_READ_NUDGE` is set, so a noisy rule can be silenced without a new build.
  */
 export function hookAdvice(view: string, stdout: string, metaDir: string, ws: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  if (env.OVERBRIDGE_NO_READ_NUDGE) return undefined;
+  const read = env.OVERBRIDGE_NO_READ_NUDGE ? undefined : readAdviceFor(view, stdout, { ...readNudgeStore(join(metaDir, "read-nudge"), ws), now: Date.now, windowMs: WINDOW_MS });
+  const advice = [cdHookAdvice(view, env), read].filter((a) => a !== undefined);
 
-  return readAdviceFor(view, stdout, { ...readNudgeStore(join(metaDir, "read-nudge"), ws), now: Date.now, windowMs: WINDOW_MS });
+  return advice.length ? advice.join("\n") : undefined;
+}
+
+export function cdHookAdvice(view: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.OVERBRIDGE_NO_CD_NUDGE ? undefined : cdAdvice(view, env.CLAUDE_PROJECT_DIR ?? "");
 }
 
 /** One small file per workspace under `dir`. A file that cannot be read or written means no advice, never an error. */

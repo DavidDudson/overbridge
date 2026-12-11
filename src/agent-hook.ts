@@ -21,7 +21,7 @@ import type { HookOutcome } from "./history";
 import { recordOrigin } from "./request-origin";
 import { recordWatchTurn } from "./watch-turn";
 import { isNotFoundError, missingRead, scopeFor } from "./missing-path";
-import { hookAdvice } from "./read-nudge";
+import { cdHookAdvice, hookAdvice } from "./read-nudge";
 import { hookChainAdvice } from "./repl-chain-nudge";
 import { shellView } from "./shell-view";
 import { ghWrites } from "./gh-writes";
@@ -490,8 +490,9 @@ export async function recordHook(input: HookInput, source: AgentKind, timer: Hoo
       // a Bash command that only read part of a file: point to Read (or `rg -C`), after the call. Claude only: agy has no such channel
       const command = event === "PostToolUse" && source === AgentKind.Claude && input.tool_name === "Bash" ? stringField(input.tool_input ?? {}, "command") : undefined;
 
-      if (command !== undefined && !isCheckCommand(command)) {
-        const text = hookAdvice(shellView(command), input.tool_response?.stdout ?? "", meta, ws);
+      if (command !== undefined) {
+        const view = shellView(command);
+        const text = isCheckCommand(command) ? cdHookAdvice(view) : hookAdvice(view, input.tool_response?.stdout ?? "", meta, ws);
 
         if (text) advice = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } };
       }

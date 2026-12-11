@@ -744,6 +744,14 @@ describe("start --zero-comments", () => {
     expect(claudeMd("zc-unset")).not.toContain(SECTION);
   });
 
+  test("the brief names the folder the session starts in and asks for paths, not cd", () => {
+    startTask("app", "cwd-brief", "x", { plugins: noProblems });
+    const md = claudeMd("cwd-brief");
+    expect(md).toContain(`Your session starts in \`${join(tmp, "workspaces", "cwd-brief", "app")}\``);
+    expect(md).toContain("overbridge check <repo> --dir <path>");
+    expect(md).not.toContain("`cd` before the call");
+  });
+
   test("the root defaults turn it on, and --no-zero-comments turns it off for one workspace", () => {
     writeFileSync(rootConfig(), "version: 1\ndefaults:\n  agent:\n    zero-comments: true\n");
     startTask("app", "zc-default", "x", { plugins: noProblems });

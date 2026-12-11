@@ -14,7 +14,7 @@ export const WRAPPER_REASON = [
   "  overbridge check <repo> --quiet -- <cmd>           one line on a pass, the last 40 lines on a failure",
   "  overbridge check <repo> --tail 30 -- <cmd>         only the last 30 lines",
   "  overbridge check <repo> --grep 'error|FAIL' -- <cmd>  only matching lines",
-  "Other commands have native tools that return compact results (`pr_checks`, `pr_status`, `pr_context`, `status`, `history`); call `cd <dir>` as its own step first.",
+  "Other commands have native tools that return compact results (`pr_checks`, `pr_status`, `pr_context`, `status`, `history`); for another folder give the path (`overbridge check <repo> --dir <path>`, `git -C <dir>`), not a `cd`.",
 ].join("\n");
 
 /** The reason `view` is refused, or undefined when it is not a wrapper around overbridge. */

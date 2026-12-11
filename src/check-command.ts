@@ -176,7 +176,7 @@ export function chainRefusal(argv: readonly string[], repo: string): string | un
 
   return [
     `overbridge check runs one command, but this script chains ${parts.length}: ${parts.map((p) => `\`${p}\``).join(", ")}.`,
-    "Queue each command as its own check, run `cd <dir>` before overbridge check rather than inside it, and never wrap or pipe",
+    "Queue each command as its own check, pass `--dir <path>` to run it in a folder of the repo rather than a `cd` inside it, and never wrap or pipe",
     "the check (no set -o pipefail, no | tail): shape its output with --quiet, --tail <n> or --grep <re>, which keep the exit code.",
     "Run a package bin such as nx, vitest, eslint or tsc by name; no sh -c or npx needed:",
     `  overbridge check ${repo} --quiet -- vitest run <file>`,
