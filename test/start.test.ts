@@ -192,10 +192,19 @@ describe("start --stack", () => {
  * A fake tmux: `display-message` names `current` (or fails when undefined), `new-window` succeeds when `opens`,
  * and `list-windows` lists `tabs`.
  */
+/** A chained tmux call (`a ; b`) as the separate commands tmux runs, each with the `tmux` word back in front. */
+const unchain = (cmd: string[]): string[][] => {
+  const out: string[][] = [["tmux"]];
+
+  for (const w of cmd.slice(1)) w === ";" ? out.push(["tmux"]) : out.at(-1)!.push(w);
+
+  return out;
+};
+
 const fakeTmux = (current: string | undefined, opens = true, tabs: string[] = []) => {
   const calls: string[][] = [];
 
-  const exec = (cmd: string[]): RunResult => {
+  const one = (cmd: string[]): RunResult => {
     calls.push(cmd);
     const action = cmd[1];
 
@@ -213,6 +222,8 @@ const fakeTmux = (current: string | undefined, opens = true, tabs: string[] = []
 
     return { ok: true, code: 0, stdout: "", stderr: "" };
   };
+
+  const exec = (cmd: string[]): RunResult => unchain(cmd).reduce<RunResult>((_, c) => one(c), { ok: true, code: 0, stdout: "", stderr: "" });
 
   return {
     calls,

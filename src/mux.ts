@@ -127,6 +127,10 @@ const settle = () => {
 };
 
 const lines = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean);
+
+/** Joins tmux commands into one argv with `;` between them, so one process runs them all and stops at the first failure. */
+const chain = (cmds: string[][]): string[] => cmds.flatMap((c, i) => (i ? [";", ...c] : c));
+
 const result = (r: { ok: boolean; stdout: string; stderr?: string }): MuxResult => (r.ok ? { ok: true } : { ok: false, error: r.stderr || r.stdout });
 
 /** Between the fields of one `-F` row; pane titles contain spaces and dots, so a space would not do. */
@@ -193,13 +197,10 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
       if (!opened.ok) return result(opened);
       const id = opened.stdout.trim();
 
-      for (const cmd of tabFill(id, spec)) {
-        const r = tmux(...cmd);
+      // the whole fill (and the focus) is one tmux call: a process per split, title and border cost a spawn each
+      const fill = tabFill(id, spec);
 
-        if (!r.ok) return result(r);
-      }
-
-      return focus === TabFocus.Foreground ? result(tmux("select-window", "-t", id)) : { ok: true };
+      return result(tmux(...chain(focus === TabFocus.Foreground ? [...fill, ["select-window", "-t", id]] : fill)));
     },
     closeTab(name) {
       const id = windowId(name);
@@ -212,9 +213,18 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
 
       if (id === undefined) return;
 
-      for (let at = order.indexOf(id); at > index; at--) {
-        tmux("swap-window", "-d", "-s", id, "-t", order[at - 1]!);
-        [order[at - 1], order[at]] = [order[at]!, order[at - 1]!];
+      const swaps: string[][] = [];
+
+      for (let at = order.indexOf(id); at > index; at--) swaps.push(["swap-window", "-d", "-s", id, "-t", order[at - 1]!]);
+
+      if (!swaps.length || tmux(...chain(swaps)).ok) return;
+
+      // a window closed mid-batch and tmux skipped the rest: read the order as it is now and finish from there, one swap at a time
+      const live = windows().map((w) => w.id);
+
+      for (let at = live.indexOf(id); at > index; at--) {
+        tmux("swap-window", "-d", "-s", id, "-t", live[at - 1]!);
+        [live[at - 1], live[at]] = [live[at]!, live[at - 1]!];
       }
     },
     listPanes() {
@@ -251,7 +261,10 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
 
         const steps = planWidths(boxes, clientWidth);
 
-        for (const step of steps) tmux("resize-pane", "-t", step.id, "-x", String(step.width));
+        const resizes = steps.map((step) => ["resize-pane", "-t", step.id, "-x", String(step.width)]);
+
+        // one call for the pass; a step that fails (a pane that just closed) ends the chain, so the rest run one by one
+        if (resizes.length && !tmux(...chain(resizes)).ok) for (const r of resizes) tmux(...r);
 
         // done once nothing was set and the shown window is as wide as the client; else look again after tmux applies it
         if (!steps.length && !activeIsStale(boxes, clientWidth)) return;
