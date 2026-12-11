@@ -2533,6 +2533,12 @@ function ownerLayerOf(layers: RootLayers, repo: string | undefined, owner: strin
   return known === undefined || layer === undefined ? undefined : { owner: known, layer };
 }
 
+export function hasRootCiGates(layers: RootLayers): boolean {
+  const all = [layers.defaults, ...Object.values(layers.owners), ...Object.values(layers.repos)];
+
+  return all.some((layer) => isRecord(layer) && isRecord(layer.ci) && Array.isArray(layer.ci.gates) && layer.ci.gates.length > 0);
+}
+
 export function rootCiGates(repo: string | undefined, layers = loadRootLayers(), owner?: string): string[] {
   const merged = overlay(overlay(layers.defaults, ownerLayerOf(layers, repo, owner)?.layer), repo === undefined ? undefined : layers.repos[repo]) ?? {};
 

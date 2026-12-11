@@ -10,6 +10,13 @@ describe("stageOf", () => {
     expect(actionsOf(pr())).toEqual([PrAction.Merge, PrAction.Auto]);
   });
 
+  test("a PR waiting only on a gate is in review, never offered a merge", () => {
+    const gated = pr({ gated: true });
+
+    expect(stageOf(gated)).toBe(Stage.Review);
+    expect(actionsOf(gated)).not.toContain(PrAction.Merge);
+  });
+
   test("an older cache row with no merge state still reads", () => {
     expect(stageOf({ draft: false })).toBe(Stage.Ready);
   });

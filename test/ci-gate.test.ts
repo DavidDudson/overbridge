@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { gateRow, gateRows, pendingChecks } from "../src/ci-gate";
 import { gateOfSlug } from "../src/prlist-refresh";
-import { rootLayersFrom } from "../src/project-config";
+import { hasRootCiGates, rootLayersFrom } from "../src/project-config";
 import type { PrRow } from "../src/pr-rows";
 
 const row = (over: Partial<PrRow> = {}): PrRow => ({
@@ -59,10 +59,10 @@ describe("gateRow", () => {
     expect(gateRow(unknown, GATE)).toBe(unknown);
   });
 
-  test("a failing or passing PR is never changed", () => {
-    const failing = row({ ci: "failure" });
+  test.each<PrRow["ci"]>(["failure", "success"])("a %s PR is never changed", (ci) => {
+    const settled = row({ ci });
 
-    expect(gateRow(failing, GATE)).toBe(failing);
+    expect(gateRow(settled, GATE)).toBe(settled);
   });
 
   test("a gated row goes back to pending once the gate no longer covers it", () => {
@@ -86,6 +86,20 @@ describe("gateOfSlug", () => {
     const rows = gateRows([row(), row({ repo: "o/other", number: 2 })], gateOf);
 
     expect(rows.map((r) => r.ci)).toEqual(["success", "pending"]);
+  });
+
+  test("a repo layer replaces its owner's gates, which replace the defaults", () => {
+    const layered = rootLayersFrom({ defaults: { ci: { gates: ["base"] } }, owners: { o: { ci: { gates: ["owner"] } } }, repos: { web: { ci: { gates: ["repo"] } } } }, "config.yml");
+    const gateOf = gateOfSlug(layered, (slug) => (slug === "o/web" ? "web" : undefined));
+
+    expect(["repo", "owner", "base"].map((name) => gateOf("o/web")?.test(name))).toEqual([true, false, false]);
+    expect(["repo", "owner", "base"].map((name) => gateOf("o/other")?.test(name))).toEqual([false, true, false]);
+    expect(["repo", "owner", "base"].map((name) => gateOf("x/y")?.test(name))).toEqual([false, false, true]);
+  });
+
+  test("hasRootCiGates is false until some layer lists a gate", () => {
+    expect(hasRootCiGates(rootLayersFrom({ repos: { web: { ci: { gates: [] } } } }, "config.yml"))).toBe(false);
+    expect(hasRootCiGates(layers)).toBe(true);
   });
 
   test("an unregistered repo still gets its owner's gates", () => {

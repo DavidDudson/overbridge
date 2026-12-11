@@ -1,5 +1,6 @@
 import { isJsonObject, type JsonObject, type JsonValue, numberField, objectField, parseJson, stringField } from "./json";
 import type { PrView } from "./top";
+import { isRunning } from "./ci-gate";
 
 /**
  * `overbridge gh`: bulk, cached GitHub reads for agents. Any number of issues and PRs (mixed) come back from ONE GraphQL
@@ -784,7 +785,7 @@ function rollupState(v: PrView): string {
   const failed = cs.some((c) => ["FAILURE", "ERROR", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"].includes(c.conclusion ?? c.state ?? ""));
 
   if (failed) return "FAILURE";
-  const pending = cs.some((c) => (c.status !== undefined ? c.status !== "COMPLETED" : c.state === "PENDING" || c.state === "EXPECTED"));
+  const pending = cs.some(isRunning);
 
   return pending ? "PENDING" : "SUCCESS";
 }

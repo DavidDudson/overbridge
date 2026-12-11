@@ -1,5 +1,5 @@
 import { isYoung } from "./stamp";
-import { loadRootLayers, type RootLayers, rootCiGates } from "./project-config";
+import { hasRootCiGates, loadRootLayers, type RootLayers, rootCiGates } from "./project-config";
 import { gatesRegex } from "./ci-checks";
 import { gateRows } from "./ci-gate";
 import { repoBySlug } from "./config";
@@ -38,7 +38,18 @@ export function gateOfSlug(layers: RootLayers, repoOf: (slug: string) => string 
   };
 }
 
-const withGates = (cache: PrListCache): PrListCache => ({ ...cache, rows: gateRows(cache.rows, gateOfSlug(loadRootLayers())) });
+function withGates(cache: PrListCache): PrListCache {
+  try {
+    const layers = loadRootLayers();
+    const gateOf = hasRootCiGates(layers) ? gateOfSlug(layers) : () => undefined;
+
+    return { ...cache, rows: gateRows(cache.rows, gateOf) };
+  } catch (e) {
+    reportError("prlist", e, { what: "ci.gates" });
+
+    return cache;
+  }
+}
 
 const firstLine = (r: RunResult) => (r.stderr || r.stdout).trim().split("\n")[0];
 

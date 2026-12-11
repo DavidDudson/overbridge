@@ -1,12 +1,10 @@
 import type { CheckContext } from "./nudge";
 import type { PrRow } from "./pr-rows";
 
-export function pendingChecks(contexts: readonly CheckContext[]): string[] {
-  const names = contexts.flatMap((c) => {
-    const running = c.status !== undefined ? c.status !== "COMPLETED" : c.state === "PENDING" || c.state === "EXPECTED";
+export const isRunning = (c: Pick<CheckContext, "status" | "state">): boolean => (c.status !== undefined ? c.status !== "COMPLETED" : c.state === "PENDING" || c.state === "EXPECTED");
 
-    return running ? [c.name ?? c.context ?? ""] : [];
-  });
+export function pendingChecks(contexts: readonly CheckContext[]): string[] {
+  const names = contexts.flatMap((c) => (isRunning(c) ? [c.name ?? c.context ?? ""] : []));
 
   return [...new Set(names)].toSorted();
 }
