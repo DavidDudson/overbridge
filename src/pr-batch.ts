@@ -3,6 +3,7 @@ import { isJsonObject, type JsonObject, type JsonValue, numberField, objectField
 import { Decision, decisionOf } from "./pr-look";
 import { countBotUnresolved, reviewerStatuses, type ReviewerView, threadCounts } from "./reviewers";
 import type { PrView } from "./top";
+import { isRunning } from "./ci-gate";
 
 /**
  * One GraphQL call per repo for every claimed PR: view, checks, reviewers' reviews and comments, and review threads.
@@ -203,10 +204,6 @@ const truncated = (node: JsonObject): boolean =>
   cutShort(node.reviewRequests, "hasNextPage") ||
   cutShort(node.labels, "hasNextPage");
 
-/** A check still running: a check run not yet completed, or a commit status still pending or expected. */
-const pendingCheck = (c: NonNullable<ReviewerView["statusCheckRollup"]>[number]): boolean =>
-  c.status !== undefined ? c.status !== "COMPLETED" : c.state === "PENDING" || c.state === "EXPECTED";
-
 /**
  * Whether a PR is waiting on nothing the panel shows changing soon: closed or merged, or open with checks that are all done, its
  * mergeability known and no bot review running. A PR GitHub no longer returns is settled; one the reply cut short is not.
@@ -221,7 +218,7 @@ export function isSettled(view: PrView | null | undefined): boolean {
   // no checks yet is how a fresh push looks before CI registers its runs
   const checks = view.statusCheckRollup ?? [];
 
-  if (view.mergeable === "UNKNOWN" || checks.length === 0 || checks.some(pendingCheck)) return false;
+  if (view.mergeable === "UNKNOWN" || checks.length === 0 || checks.some(isRunning)) return false;
 
   return !reviewerStatuses(view, view.url ?? "").some((r) => r.state === "reviewing");
 }

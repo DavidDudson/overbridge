@@ -406,7 +406,7 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "gates": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Case-insensitive regexes of check names that wait for a person (a policy or approval bot). overbridge ci wait does not wait on them." }
+        "gates": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "Case-insensitive regexes of check names that wait for a person (a policy or approval bot). pr status reports them apart, and the PR lists do not show a PR as running CI when these are its only pending checks." }
       }
     },
     "diff": {

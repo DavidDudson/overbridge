@@ -59,6 +59,16 @@ describe("reviews data", () => {
     expect(rowFromNode(node({ headRefName: "feat/b", baseRefName: "feat/a", isCrossRepository: true }), "me")).toMatchObject({ branch: "feat/b", base: "feat/a", crossRepo: true });
     expect(rowFromNode(node(), "me").crossRepo).toBeUndefined();
   });
+  test("a pending rollup lists its running checks, and a cut check list is marked", () => {
+    const rollup = (hasNextPage: boolean) => ({ commits: { nodes: [{ commit: { statusCheckRollup: { state: "PENDING", contexts: { pageInfo: { hasNextPage }, nodes: [{ __typename: "StatusContext", context: "UI Review", state: "PENDING" }] } } } }] } });
+    const whole = rowFromNode(node(rollup(false)), "me");
+    const cut = rowFromNode(node(rollup(true)), "me");
+
+    expect(whole).toMatchObject({ ci: "pending", pending: ["UI Review"] });
+    expect(whole.checksCut).toBeUndefined();
+    expect(cut.checksCut).toBe(true);
+    expect(rowFromNode(node(), "me").pending).toBeUndefined();
+  });
   test("rows from a response, deduped and filtered to the org", () => {
     const json = JSON.stringify({ data: { search: { nodes: [node(), {}, node({ number: 10, url: "https://github.com/other/x/pull/10", repository: { nameWithOwner: "other/x" } })] } } });
     const rows = rowsFromReviews(json, "me");
