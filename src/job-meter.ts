@@ -1,6 +1,6 @@
 /**
  * What a periodic job costs besides wall time: cpu, child processes spawned and `gh` calls, counted per process. Imports nothing, so
- * `bounded.ts` and `timeouts.ts` can count without a cycle. The counters are plain integers: measuring costs one addition per call.
+ * `bounded.ts` and `timeouts.ts` can count without a cycle.
  */
 
 /** What one job used between `startMeter` and the function it returned. */

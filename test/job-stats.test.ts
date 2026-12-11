@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { JobRecord } from "../src/history";
-import { TIMED_OUT_CODE } from "../src/bounded";
+import { bounded, TIMED_OUT_CODE } from "../src/bounded";
+import { timeoutMs } from "../src/timeouts";
 import { historyReport } from "../src/history-cli";
 import { type JobDeps, JOB_WS, jobHistoryStore, outcomeOf, recordRun, skippedPass, timedPass } from "../src/job-record";
 import { countChild, countGh, jobOfCommand, startMeter } from "../src/job-meter";
@@ -45,7 +46,8 @@ describe("job cost", () => {
     const row = jobRows([{ ...rec("watch", 10), cpuMs: 40, children: 2, gh: 3 }, { ...rec("watch", 10), cpuMs: 10, gh: 1 }, rec("watch", 10)])[0]!;
 
     expect(row).toMatchObject({ cpuMs: 50, children: 2, gh: 4 });
-    expect(jobLines([row]).join("\n")).toContain("kids");
+    expect(jobLines([row]).join("\n")).toMatch(/watch\s+3\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+0\s+0\s+0\s+50ms\s+2\s+4/);
+    expect(jobLines([row])[0]).toContain("children");
   });
 
   test("periodic child commands map to a job name, other commands to none", () => {
@@ -53,7 +55,9 @@ describe("job cost", () => {
     expect(jobOfCommand("top", ["sweep"])).toBe("sweep");
     expect(jobOfCommand("top", ["refresh", "--ws", "a"])).toBe("top-refresh");
     expect(jobOfCommand("silence", ["refresh"])).toBe("mention-scan");
-    expect(jobOfCommand("prs", ["refresh"])).toBe("prs-refresh");
+
+    for (const [sub, job] of [["prs", "prs-refresh"], ["reviews", "reviews-refresh"], ["worklist", "worklist-refresh"]] as const) expect(jobOfCommand(sub, ["refresh"])).toBe(job);
+
     expect(jobOfCommand("watch", ["status"])).toBeUndefined();
     expect(jobOfCommand("prs", ["act"])).toBeUndefined();
     expect(jobOfCommand(undefined, [])).toBeUndefined();
@@ -68,6 +72,25 @@ describe("job cost", () => {
 
     expect(stop()).toMatchObject({ children: 1, gh: 2 });
     expect(stop().cpuMs).toBeGreaterThanOrEqual(0);
+  });
+
+  test("bounded counts a child and timeoutMs counts only gh limits", async () => {
+    const stop = startMeter();
+
+    await bounded({ pid: 1, exited: Promise.resolve(0) }, 1000, { after: () => () => {}, now: Date.now, signal: () => {} });
+    timeoutMs("gh");
+    timeoutMs("git");
+    timeoutMs("query");
+
+    expect(stop()).toMatchObject({ children: 1, gh: 1 });
+  });
+
+  test("a throwing pass still records its cost", async () => {
+    const out: JobRecord[] = [];
+    const deps: JobDeps = { now: Date.now, append: (r) => out.push(r) };
+
+    await expect(timedPass("reap", async () => (countGh(), Promise.reject(new Error("x"))), deps)).rejects.toThrow("x");
+    expect(out[0]).toMatchObject({ outcome: "error", gh: 1 });
   });
 
   test("recordRun and timedPass carry the cost", async () => {

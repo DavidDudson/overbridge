@@ -160,13 +160,14 @@ export type GhOutput = (args: string[]) => Promise<string>;
 
 const ghOutput: GhOutput = async (args) => {
   const p = Bun.spawn(["gh", ...args], { stdout: "pipe", stderr: "ignore", stdin: "ignore" });
-  const dog = watchdog(p, timeoutMs("gh"));
+  const limitMs = timeoutMs("gh");
+  const dog = watchdog(p, limitMs);
 
   try {
     const out = (await new Response(p.stdout).text()).trim();
     await p.exited;
 
-    if (dog.fired()) throw new Error(`gh ${args[0] ?? ""} timed out after ${timeoutMs("gh") / 1000}s`);
+    if (dog.fired()) throw new Error(`gh ${args[0] ?? ""} timed out after ${limitMs / 1000}s`);
 
     return out;
   } finally {

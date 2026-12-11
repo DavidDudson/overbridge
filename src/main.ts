@@ -355,12 +355,12 @@ const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sideb
 
 const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : rest.length === 0 || rest[0]?.startsWith("-") ? "panes" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS.get(sub));
 
-/** Run a command; a periodic child (`watch tick`, `top sweep`, a list refresh, the mention scan) records its time, cpu, children and gh calls under its job name. Loaded only for those, so the hook and every other command never import the history store. */
 async function main(argv: string[]): Promise<number> {
   const job = jobOfCommand(argv[0], argv.slice(1));
 
   if (!job) return runCommand(argv);
 
+  // lazy, so the hook and every other command never load the history store
   const { timedPass } = await import("./job-record");
 
   return timedPass(job, () => runCommand(argv));

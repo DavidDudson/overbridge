@@ -70,12 +70,13 @@ const msText = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${Math
 export function jobLines(rows: readonly JobRow[]): string[] {
   if (rows.length === 0) return ["no job runs recorded yet: the server records each periodic pass"];
 
-  const lines = [`${"job".padEnd(10)} ${"runs".padStart(6)} ${"p50".padStart(7)} ${"p95".padStart(7)} ${"max".padStart(7)} ${"total".padStart(8)} ${"busy".padStart(6)} ${"timeout".padStart(8)} ${"error".padStart(6)} ${"skipped".padStart(8)} ${"cpu".padStart(7)} ${"kids".padStart(6)} ${"gh".padStart(6)}`];
+  const width = Math.max(10, ...rows.map((r) => r.job.length));
+  const lines = [`${"job".padEnd(width)} ${"runs".padStart(6)} ${"p50".padStart(7)} ${"p95".padStart(7)} ${"max".padStart(7)} ${"total".padStart(8)} ${"busy".padStart(6)} ${"timeout".padStart(8)} ${"error".padStart(6)} ${"skipped".padStart(8)} ${"cpu".padStart(7)} ${"children".padStart(9)} ${"gh".padStart(6)}`];
 
   for (const r of rows) {
     const busy = r.busy === undefined ? "-" : `${(r.busy * 100).toFixed(1)}%`;
 
-    lines.push(`${r.job.padEnd(10)} ${String(r.runs).padStart(6)} ${msText(r.p50Ms).padStart(7)} ${msText(r.p95Ms).padStart(7)} ${msText(r.maxMs).padStart(7)} ${msText(r.totalMs).padStart(8)} ${busy.padStart(6)} ${String(r.timeouts).padStart(8)} ${String(r.errors).padStart(6)} ${String(r.skipped).padStart(8)} ${msText(r.cpuMs).padStart(7)} ${String(r.children).padStart(6)} ${String(r.gh).padStart(6)}`);
+    lines.push(`${r.job.padEnd(width)} ${String(r.runs).padStart(6)} ${msText(r.p50Ms).padStart(7)} ${msText(r.p95Ms).padStart(7)} ${msText(r.maxMs).padStart(7)} ${msText(r.totalMs).padStart(8)} ${busy.padStart(6)} ${String(r.timeouts).padStart(8)} ${String(r.errors).padStart(6)} ${String(r.skipped).padStart(8)} ${msText(r.cpuMs).padStart(7)} ${String(r.children).padStart(9)} ${String(r.gh).padStart(6)}`);
   }
 
   return lines;
