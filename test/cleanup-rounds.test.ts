@@ -76,6 +76,7 @@ const baseDeps = (exec: Exec): GatherDeps => ({
   agent: () => "idle",
   stacked: () => false,
   strayFiles: () => [],
+  openProposals: () => 0,
 });
 
 const scanOf = (targets: Target[]) => (exec: Exec) => targets.map((t) => classify(gatherFacts(t, baseDeps(exec))));

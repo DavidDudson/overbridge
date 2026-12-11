@@ -121,6 +121,19 @@ describe("icebox and thaw", () => {
     expect(stopped.apps).toEqual([]);
   });
 
+  test("a check wait keeps unsaved work and queued checks, and refuses to prune", async () => {
+    ob(["new", "waiting", "-r", "app"]);
+    writeFileSync(join(root, "waiting", "app", "scratch.txt"), "wip");
+    const { deps, stopped } = fakeDeps("");
+    await expect(icebox("waiting", { reason: IceboxReason.CheckWait, prune: true }, deps)).rejects.toThrow("keeps its worktrees");
+    await icebox("waiting", { reason: IceboxReason.CheckWait }, deps);
+    const w = readState().workspaces.waiting;
+    expect(w?.iceboxed?.reason).toBe(IceboxReason.CheckWait);
+    expect(stopped.apps).toEqual(["waiting"]);
+    expect(stopped.checks).toEqual([]);
+    expect(readFileSync(join(root, "waiting", "app", "scratch.txt"), "utf8")).toBe("wip");
+  });
+
   test("refuses an orchestration tab", async () => {
     await expect(icebox("@work", {}, fakeDeps("").deps)).rejects.toThrow("orchestration");
     await expect(icebox("@root", {}, fakeDeps("").deps)).rejects.toThrow("orchestration");

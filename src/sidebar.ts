@@ -6,7 +6,7 @@ import { createErrorHintReader } from "./error-hint";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readPhase } from "./task-status";
-import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, sectionStep, StageGroup, workspaceProgress } from "./progress";
+import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, sectionStep, STAGE_LABEL, StageGroup, workspaceProgress } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { createStageTracker } from "./stage-track";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, readTooling, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
@@ -21,7 +21,7 @@ import { createReaper, type ReapResult } from "./auto-remove";
 import { requireWs } from "./commands";
 import { awaitsLocalReview, liveMark, markText } from "./cleanup-mark";
 import { type QueueView, readQueue } from "./check-queue";
-import { CleanupCause } from "./cleanup-log";
+import { CleanupCause, type CleanupRecord, finishedAs, FinishedAs, lastStage, recentlyFinished } from "./cleanup-log";
 import { Motion, sidebarMotion } from "./config";
 import { animate } from "./sidebar-motion";
 import { nextSort, SORT_LABEL, type SortMode, sortBy } from "./sort-mode";
@@ -63,10 +63,12 @@ import { ICON } from "./icons";
 import { helpGroups } from "./help-keys";
 import { borderLabel, helpKeyStep, helpLines, panelRows, renderHelp, scrollHelp } from "./help-panel";
 
-import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
+import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
+import { pendingProposals } from "./change-proposal-store";
+import { proposalsText } from "./change-proposal";
 
 // the keys keep their old public path
-export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
+export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
 
 /**
  * The vertical tab sidebar. Every tab runs its own copy, which marks its own tab as current.
@@ -160,6 +162,7 @@ export interface Entry {
   /** The tool call running now, and when it began. */
   action?: string;
   actionSince?: number;
+  proposals?: number;
 }
 
 export { cardLabel, sidebarLabel, stripConventional } from "./top";
@@ -168,7 +171,8 @@ export { currentTab, tabOrder };
 
 const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge): Entry => {
   const detail = readAgentDetail(tab);
-  const state = detail?.state;
+  const proposals = pendingProposals(metaDir(), tab);
+  const state: AgentState | undefined = proposals > 0 ? "waiting" : detail?.state;
 
   const entry: Entry = { tab, section, glyph: glyphFor(state), state, label: badge ? badgeLabel(label, badge) : label };
 
@@ -176,7 +180,9 @@ const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge
 
   if (detail?.since !== undefined) entry.since = detail.since;
 
-  if (detail?.tool) entry.tool = detail.tool;
+  if (proposals > 0) entry.proposals = proposals;
+
+  if (detail?.tool && proposals === 0) entry.tool = detail.tool;
 
   if (detail?.agents) entry.agents = detail.agents;
 
@@ -736,7 +742,7 @@ export function stateText(e: Entry, now = Date.now()): StatusLine {
   const from = state === "busy" && e.actionSince !== undefined ? e.actionSince : e.since;
   const ms = from === undefined ? undefined : now - from;
   const time = ms !== undefined && TIMED.has(state) && (state === "busy" || ms >= 60_000) ? durationText(ms, { seconds: state === "busy" }) : "";
-  const tool = state === "waiting" && e.tool ? ` · ${e.tool}` : "";
+  const tool = state === "waiting" && e.proposals ? ` · ${proposalsText(e.proposals)} · ${REVIEW_KEY} to review` : state === "waiting" && e.tool ? ` · ${e.tool}` : "";
   const agents = state === "busy" && e.agents ? ` · ${plural(e.agents, "agent")}` : "";
 
   const tint = ms === undefined ? undefined : timeTint(state, ms);
@@ -839,11 +845,46 @@ export const startsLane = (list: readonly LaneFacts[], i: number): boolean => {
 };
 
 /** The header row above the first workspace of `lane`. */
-export const laneHeader = (lane: Lane, inner: number): string => {
-  const head = `── ${LANE_GLYPH[lane]} ${lane[0]!.toUpperCase()}${lane.slice(1)} `;
+const groupHeader = (glyph: string, name: string, inner: number): string => {
+  const head = `── ${glyph} ${name[0]!.toUpperCase()}${name.slice(1)} `;
 
   return dim(fit(head + "─".repeat(Math.max(0, inner - textWidth(head))), inner));
 };
+
+export const laneHeader = (lane: Lane, inner: number): string => groupHeader(LANE_GLYPH[lane], lane, inner);
+
+export const FINISHED_TITLE = "recently finished";
+
+const FINISHED_GLYPH = "✓";
+
+const FINISHED_LABEL_MIN = 10;
+
+export function finishedText(r: Pick<CleanupRecord, "cause" | "stage" | "pr">): string {
+  const as = finishedAs(r);
+  const stage = lastStage(r);
+
+  if (as === FinishedAs.Unknown) {
+    return `removed · ${r.cause}`;
+  }
+
+  return as === FinishedAs.Merged || stage === undefined ? as : `${as} · ${STAGE_LABEL[stage]}`;
+}
+
+export function finishedRow(r: CleanupRecord, inner: number, now: number): string {
+  const name = stripControl(r.label || r.ws);
+  const tail = ` ${finishedText(r)} · ${durationText(Math.max(0, now - r.atMs), { seconds: false })}`;
+  const room = Math.max(Math.min(FINISHED_LABEL_MIN, textWidth(name)), inner - textWidth(tail));
+
+  return dim(fit(fit(name, room) + tail, inner));
+}
+
+export function finishedRows(finished: readonly CleanupRecord[], inner: number, now: number, spare: number): string[] {
+  if (finished.length === 0 || spare < 2) {
+    return [];
+  }
+
+  return [groupHeader(FINISHED_GLYPH, FINISHED_TITLE, inner), ...finished.map((r) => finishedRow(r, inner, now))].slice(0, spare);
+}
 
 /** Row heights for the whole list in a pane `width` columns wide; the first entry of each lane carries its header. */
 export const entryHeights = (list: Entry[], width: number, view: CardView = {}) => {
@@ -1140,6 +1181,7 @@ export interface Model {
   workingHours?: WorkingHours | undefined;
   /** The last state that parsed. */
   state: State;
+  finished?: readonly CleanupRecord[];
   /** The first thing that failed this poll, shown in the footer until a poll succeeds. */
   fault?: string;
   /** New internal errors since the Stats errors view was last shown; the footer's last resort. */
@@ -1208,7 +1250,8 @@ export function gather(readers: SidebarReaders, last: Model): Model {
   const limits = attempt("limits", readers.limits, undefined);
   const workingHours = attempt("working hours", () => readers.workingHours?.(), undefined);
 
-  const model: Model = { list: withCounts(list), limits, workingHours, state };
+  const finishedRecords = attempt("recently finished", () => recentlyFinished(state.cleanups ?? [], new Set(Object.keys(state.workspaces))), last.finished ?? []);
+  const model: Model = { list: withCounts(list), limits, workingHours, state, finished: finishedRecords };
 
   if (faults[0]) model.fault = faults[0];
   const errorHint = readers.errors ? attempt("errors", readers.errors, undefined) : undefined;
@@ -1225,7 +1268,7 @@ export function gather(readers: SidebarReaders, last: Model): Model {
  * with the `? keys` hint and `version` set into the bottom border. `current` indexes the whole list. `help` is the open help panel's rows, which sit above it. `view` picks compact cards and the one
  * expanded card.
  */
-export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}, help: string[] = [], workingHours?: WorkingHours): string[] {
+export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}, help: string[] = [], workingHours?: WorkingHours, finished: readonly CleanupRecord[] = []): string[] {
   const inner = Math.max(0, width - 4);
   const footerLines = footerRows(footer, inner);
   const pinned = pinnedCount(list);
@@ -1236,7 +1279,8 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
   const pinnedFrame = pinned ? [boxTop("Orchestration", width), ...cards(0, pinned).map(boxRow), boxBottom(width)] : [];
   const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - footerLines.length - help.length);
   const visible = cards(pinned + offset, list.length).slice(0, bodyRows);
-  const body = [...visible, ...Array<string>(bodyRows - visible.length).fill(" ".repeat(inner))];
+  const tail = finishedRows(finished, inner, now, bodyRows - visible.length);
+  const body = [...visible, ...tail, ...Array<string>(Math.max(0, bodyRows - visible.length - tail.length)).fill(" ".repeat(inner))];
 
   return [
     ...pinnedFrame,
@@ -1795,7 +1839,7 @@ export async function sidebar(wsOpt?: string) {
       const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount, helpRowCount);
       const scrolled = current >= pinned ? scrollFor(current - pinned, offset, workspaceHeights, rows) : offset;
       offset = clampScroll(scrolled, workspaceHeights, rows);
-      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view, renderHelp(helpText, helpOffset, helpRowCount, width), last.workingHours), height, width));
+      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view, renderHelp(helpText, helpOffset, helpRowCount, width), last.workingHours, last.finished), height, width));
     } catch (e) {
       painter.paint(frame([colorize(fit(`sidebar: ${errorMessage(e)}`, width), FAULT_COLOR)], height, width));
     }
@@ -1929,6 +1973,20 @@ export async function sidebar(wsOpt?: string) {
             if (err) show({ kind: FooterKind.Error, message: err });
 
             return;
+          }
+
+          if (input.kind === "key" && input.key === REVIEW_KEY) {
+            hold("");
+
+            if (pendingProposals(metaDir(), self) === 0) {
+              return show({ kind: FooterKind.Error, message: `${self} has no proposals waiting` });
+            }
+
+            return void import("./change-proposal-run").then(({ showReview }) => {
+              const err = showReview(self);
+
+              if (err) show({ kind: FooterKind.Error, message: err });
+            }).catch((e) => show({ kind: FooterKind.Error, message: errorMessage(e) }));
           }
 
           if (input.kind === "key" && input.key === FREEZE_KEY) {

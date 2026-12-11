@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, utimesSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CheckRecord, type ClaudeRecord, fileStore, type HistoryRecord, type HistoryStore, type StageRecord, type UsageRecord } from "../src/history";
@@ -8,7 +8,7 @@ import { dashboardLines } from "../src/perf-views";
 import { stagesSummaryLine } from "../src/perf-run";
 import { Cell, Stage } from "../src/progress";
 import { mergeTallies, spanStats, STAGE_ORDER, stageLabel, stageSpans, stageTallies, UNKNOWN_STAGE } from "../src/stage-stats";
-import { createStageTracker, stageFile, trackedStage } from "../src/stage-track";
+import { createStageTracker, recordedStage, stageFile, trackedStage } from "../src/stage-track";
 import { stageExportLines } from "../src/stats-export";
 
 const S = 1000;
@@ -177,6 +177,22 @@ describe("stage tracker", () => {
     ]);
     expect(JSON.parse(readFileSync(stageFile("w", meta), "utf8"))).toEqual({ stage: Stage.Implement, at: 3 });
   });
+  test.each([
+    [{ stage: Stage.Ci, at: 999 }, undefined],
+    [{ stage: Stage.Ci, at: 1000 }, Stage.Ci],
+    [{ stage: Stage.Ci, at: 1001 }, Stage.Ci],
+    [{ stage: Stage.Ci }, undefined],
+    [{ stage: "future-stage", at: 1000 }, undefined],
+  ])("recordedStage since 1000 reads %o as %s", (mark, stage) => {
+    mkdirSync(join(meta, "progress"), { recursive: true });
+    writeFileSync(stageFile("w", meta), JSON.stringify(mark));
+    expect(recordedStage("w", 1000, meta)).toBe(stage);
+  });
+
+  test("recordedStage reads no file as no stage", () => {
+    expect(recordedStage("w", 0, meta)).toBeUndefined();
+  });
+
   test("a second sidebar seeing the same move records nothing", () => {
     createStageTracker(() => store, () => meta).note("w", bar(Stage.Ci), 1);
     createStageTracker(() => store, () => meta).note("w", bar(Stage.Ci), 2);

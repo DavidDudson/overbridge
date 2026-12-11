@@ -122,7 +122,7 @@ Setup
   overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
-  overbridge local-review-pane                  Local review pane (the @local-review tab): workspaces iceboxed while awaiting review (enter thaws, d drops)
+  overbridge local-review-pane                  Local review pane (the @local-review tab): workspaces awaiting review (enter reviews chunk by chunk, z thaws, d drops)
   overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, usage, machine, commands, tool denials, internal errors, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
   overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
                                                 the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
@@ -215,6 +215,9 @@ Workspaces
                                         review in the sidebar instead of a "should I ship?" question. Idle past
                                         watch.local-review-idle-minutes, it is iceboxed into the Local review tab.
                                         A commit or PR clears it; local-review clear takes it back
+  overbridge local-review risk --file <path> [--lines a-b] --why "<one line>" [--repo r]
+                                        agent: after ready, mark a chunk with the most risk; the Local review
+                                        tab shows the mark and jumps between marked chunks
   overbridge icebox <name> [--prune] [--drop-worktree]
                                         pause a workspace: stop its apps and checks, write a handoff, close
                                         its tab; keeps claims; refuses with unsaved work. --prune deletes the
@@ -922,11 +925,14 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "local-review": {
-      const { values, positionals } = opts(rest.slice(1), { ...ws, summary: { type: "string" } });
+      const { values, positionals } = opts(rest.slice(1), { ...ws, summary: { type: "string" }, file: { type: "string" }, lines: { type: "string" }, why: { type: "string" }, repo: { type: "string" } });
 
-      if (positionals.length || (rest[0] !== "ready" && rest[0] !== "clear")) throw new OverbridgeError('usage: overbridge local-review ready --summary "<one line>" | local-review clear');
+      if (positionals.length || (rest[0] !== "ready" && rest[0] !== "clear" && rest[0] !== "risk")) {
+        throw new OverbridgeError('usage: overbridge local-review ready --summary "<one line>" | local-review risk --file <path> [--lines a-b] --why "<one line>" [--repo r] | local-review clear');
+      }
 
       if (rest[0] === "ready") cmd.localReviewReady(values.summary, values.ws);
+      else if (rest[0] === "risk") cmd.localReviewRisk({ file: values.file, lines: values.lines, why: values.why, repo: values.repo }, values.ws);
       else cmd.localReviewClear(values.ws);
       break;
     }

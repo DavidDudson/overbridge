@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createReaper, GIT_RECHECK_MS, type ReapDeps } from "../src/auto-remove";
 
 /** Reaper deps over fixed answers, recording git checks and removals. */
-function fake(opts: { ended: string[]; dirty?: string[] }) {
+function fake(opts: { ended: string[]; dirty?: string[]; proposals?: Record<string, number> }) {
   const gitChecks: string[] = [];
   const removed: string[] = [];
   const clock = { nowMs: 1_000_000 };
@@ -21,12 +21,20 @@ function fake(opts: { ended: string[]; dirty?: string[] }) {
       return undefined;
     },
     now: () => clock.nowMs,
+    openProposals: (ws) => opts.proposals?.[ws] ?? 0,
   };
 
   return { deps, gitChecks, removed, clock, dirty };
 }
 
 describe("createReaper", () => {
+  test("keeps an ended workspace whose proposals still wait on the user", () => {
+    const f = fake({ ended: ["a", "b"], proposals: { a: 1 } });
+    const { unsaved } = createReaper(f.deps)([{ tab: "a" }, { tab: "b" }]);
+    expect(f.removed).toEqual(["b"]);
+    expect([...unsaved]).toEqual([]);
+  });
+
   test("removes clean ended workspaces and reports dirty ones as unsaved", () => {
     const f = fake({ ended: ["a", "b"], dirty: ["b"] });
     const { unsaved } = createReaper(f.deps)([{ tab: "a" }, { tab: "b" }, { tab: "c" }]);

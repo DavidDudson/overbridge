@@ -37,8 +37,8 @@ Each finding has:
 - **`verdict`**: `remove`, `review`, `rebind`, `ask`, or `keep`.
 - **`reason`**: why (see the table in step 2).
 - **`summary`**: one line for the report.
-- **`blockers`**: what removing it would lose or cut off: `uncommitted`, `unpushed`, `stash`, `stray-files`, or
-  `session-active`, each with its `repo`.
+- **`blockers`**: what removing it would lose or cut off: `uncommitted`, `unpushed`, `stash`, `stray-files`,
+  `session-active`, or `open-proposals` (proposals the user has not approved or denied yet), each with its `repo`.
 - **`repos`**: for each repo, `claim`, `head`, `ahead` (commits the default branch lacks), `pr` (the claim's PR), and
   `itemPrs` (other PRs that name the item).
 - **`item`, `named`**: the item the claimed branch names, and the item the workspace is named for, each with `status`

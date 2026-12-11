@@ -39,10 +39,15 @@ export interface StepResult {
   wallMs: number;
   /** Time spent waiting in the check queue, when the history says. */
   queuedMs?: number | undefined;
+  queued?: boolean | undefined;
 }
 
+export const StepKind = { List: "list", Target: "target" } as const;
+
+export type StepKind = (typeof StepKind)[keyof typeof StepKind];
+
 export interface ChangedDeps {
-  step: (cmd: string[]) => Promise<StepResult>;
+  step: (cmd: string[], kind: StepKind) => Promise<StepResult>;
   log: (line: string) => void;
 }
 
@@ -85,7 +90,7 @@ async function nxSplit(plan: ChangedPlan, deps: ChangedDeps): Promise<Summary> {
   let listCode = 0;
 
   for (const target of plan.targets) {
-    const listed = await deps.step(["nx", "show", "projects", "--affected", `--base=${plan.base}`, `--withTarget=${target}`, "--json"]);
+    const listed = await deps.step(["nx", "show", "projects", "--affected", `--base=${plan.base}`, `--withTarget=${target}`, "--json"], StepKind.List);
     const projects = listed.code === 0 ? parseProjectList(listed.output) : undefined;
 
     if (!projects) {
@@ -113,12 +118,12 @@ async function nxSplit(plan: ChangedPlan, deps: ChangedDeps): Promise<Summary> {
 
   for (const { project, target } of planned) {
     const cmd = nxStep(plan, project, target);
-    const res = await deps.step(cmd);
-    const outcome = outcomeOfExit(res.code);
+    const res = await deps.step(cmd, StepKind.Target);
+    const outcome = res.queued ? Outcome.Queued : outcomeOfExit(res.code);
     total += res.wallMs;
     rows.push({ project, target, outcome, durationMs: res.wallMs, queueWaitMs: res.queuedMs });
 
-    if (outcome !== Outcome.Pass) {
+    if (outcome !== Outcome.Pass && outcome !== Outcome.Queued) {
       rerun.push(cmd.join(" "));
       failures.push(...failuresByFile({ rows: [{ project, target, outcome }], blocks: new Map([[`${project}:${target}`, res.output.split("\n")]]) }));
     }
@@ -130,7 +135,7 @@ async function nxSplit(plan: ChangedPlan, deps: ChangedDeps): Promise<Summary> {
 async function nxChanged(plan: ChangedPlan, deps: ChangedDeps): Promise<Summary> {
   if (plan.split !== false) return nxSplit(plan, deps);
 
-  const listed = await deps.step(["nx", "show", "projects", "--affected", `--base=${plan.base}`, "--json"]);
+  const listed = await deps.step(["nx", "show", "projects", "--affected", `--base=${plan.base}`, "--json"], StepKind.List);
   const projects = listed.code === 0 ? parseProjectList(listed.output) : undefined;
 
   if (!projects) {
@@ -147,11 +152,15 @@ async function nxChanged(plan: ChangedPlan, deps: ChangedDeps): Promise<Summary>
 
   deps.log(`overbridge check --changed: ${projects.length} changed projects, running ${plan.targets.join(", ")} to the end: ${projects.join(", ")}`);
 
-  const run = await deps.step(["nx", "run-many", "-t", ...plan.targets, "-p", projects.join(","), "--output-style=static"]);
+  const run = await deps.step(["nx", "run-many", "-t", ...plan.targets, "-p", projects.join(","), "--output-style=static"], StepKind.Target);
   const parsed: NxRun = parseNxRun(run.output);
-  const outcome = outcomeOfExit(run.code);
+  const outcome = run.queued ? Outcome.Queued : outcomeOfExit(run.code);
   let rows: Row[] = parsed.rows.map((r) => ({ ...r, queueWaitMs: run.queuedMs }));
   let failures: Failure[] = failuresByFile(parsed);
+
+  if (outcome === Outcome.Queued) {
+    return buildSummary({ repo: plan.repo, rows: [{ project: "(run)", target: plan.targets.join("+"), outcome, durationMs: run.wallMs, queueWaitMs: run.queuedMs }], failures: [], rerun: [], totalMs: run.wallMs });
+  }
 
   if (outcome !== Outcome.Pass && !rows.some((r) => r.outcome !== Outcome.Pass)) {
     // killed, timed out, or nx failed before naming a task: say so instead of reporting a pass
@@ -187,12 +196,12 @@ async function commandsChanged(plan: ChangedPlan, deps: ChangedDeps): Promise<Su
       continue;
     }
 
-    const res = await deps.step(words);
-    const outcome = outcomeOfExit(res.code);
+    const res = await deps.step(words, StepKind.Target);
+    const outcome = res.queued ? Outcome.Queued : outcomeOfExit(res.code);
     total += res.wallMs;
     rows.push({ project: plan.repo, target, outcome, durationMs: res.wallMs, queueWaitMs: res.queuedMs });
 
-    if (outcome !== Outcome.Pass) {
+    if (outcome !== Outcome.Pass && outcome !== Outcome.Queued) {
       rerun.push(command);
       failures.push(...failuresByFile({ rows: [{ project: plan.repo, target, outcome }], blocks: new Map([[`${plan.repo}:${target}`, res.output.split("\n")]]) }));
     }

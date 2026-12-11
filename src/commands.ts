@@ -14,7 +14,7 @@ import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
 import { historyStore, redactCommand } from "./history";
 import { runAssertions } from "./assertion-run";
-import { checkChanged, DEFAULT_TARGETS, type StepResult } from "./check-changed";
+import { checkChanged, DEFAULT_TARGETS, StepKind, type StepResult } from "./check-changed";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
 import { agentDirOf, canResume, chooseLayout } from "./layout";
 import { isOrchestrationTab, orchestrationRemoveMessage, ROOT_TAB, type OrchestrationTab } from "./orchestration";
@@ -25,6 +25,8 @@ import { afterAgentExit, launchArgs } from "./agent-restart";
 import { CaptureBuffer, hasView, renderOutput, type OutputView } from "./check-output";
 import { failedOn, failureKind, failureMarker, readFailures, recordFailure, replayableFailure, replayLine, ReplayScope, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
+import { clearBatch, openProposals } from "./change-proposal-store";
+import { proposalsText } from "./change-proposal";
 import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, scratchEnv, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
@@ -33,6 +35,8 @@ import { requireTab, TabFocus } from "./tab";
 import { adminPrompt, isAdmin } from "./admin";
 import { agentWaitSeconds, CheckExit, runCheck, timeoutRefusal } from "./check-queue";
 import { AGENT_JOIN_SECONDS, awaitHolder, detachedMessage, HOLD_ENV, parseHold } from "./check-hold";
+import { newBatchId, recordWakeResult, registerWake } from "./check-wake-store";
+import { WAKE_TAIL_LINES, wakeMessage, wakeOutcomeOf } from "./check-wake";
 import { liveHolder, spawnHolder } from "./check-hold-run";
 import { estimateFor, readEstimates } from "./check-estimate";
 import { timeoutFor, TimeoutSource } from "./check-timeout";
@@ -44,7 +48,8 @@ import { worklistFacts } from "./worklist-class";
 import { trustFolder, untrustFolder } from "./claude-trust";
 import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
-import { hasPr, summaryProblem } from "./local-review";
+import { sameHeads } from "./cleanup-mark";
+import { awaitsLocalReview, hasPr, parseRisk, type RiskRequest, summaryProblem } from "./local-review";
 import { agentOf, type CleanupMark, iceboxLabel, IceboxReason, iceboxReason, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
@@ -121,6 +126,7 @@ export function createWorkspace(name: string, repos: string[], agent: AgentKind 
   if (state.workspaces[name] || existsSync(wsDir(name))) fail(`workspace '${name}' already exists`);
 
   for (const r of repos) getRepo(r);
+  clearBatch(metaDir(), name);
   mkdirSync(wsDir(name), { recursive: true });
   trustFolder(wsDir(name));
 
@@ -295,7 +301,7 @@ function removeFolder(ws: string) {
   }
 
   clearSubagents(metaDir(), ws);
-  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.zero-comments`), join("agent", `${ws}.zero-comments.seen.json`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("progress", `${ws}.json`), join("progress", `${ws}.stage.json`), join("sidebars", ws), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws), join("artifacts", ws)].forEach((f) =>
+  [join("top", `${ws}.json`), join("agent", `${ws}.json`), join("agent", `${ws}.launcher.json`), join("agent", `${ws}.relaunch.json`), join("agent", `${ws}.shell`), join("agent", `${ws}.zero-comments`), join("agent", `${ws}.zero-comments.seen.json`), join("agent", `${ws}.turn.json`), join("context", `${ws}.json`), join("phase", `${ws}.json`), join("progress", `${ws}.json`), join("progress", `${ws}.stage.json`), join("sidebars", ws), join("workspaces", `${ws}.settings.json`), join("pr-view", ws), join("tmp", ws), join("artifacts", ws), join("propose", `${ws}.json`)].forEach((f) =>
     rmSync(join(metaDir(), f), { recursive: true, force: true }),
   );
 }
@@ -468,9 +474,35 @@ export function localReviewReady(summary: string | undefined, wsOpt?: string) {
 
   withState((s) => {
     const w = getWorkspace(s, ws);
-    w.localReview = { summary: summary!.trim(), at: new Date().toISOString(), heads: headsOf(w, ws) };
+    const heads = headsOf(w, ws);
+    const kept = w.localReview?.risks?.length && sameHeads(w.localReview.heads, heads) ? { risks: w.localReview.risks } : {};
+    w.localReview = { summary: summary!.trim(), at: new Date().toISOString(), heads, ...kept };
   });
-  log(`${ws} is awaiting local review; end your turn. The user reviews it from the sidebar, a commit or PR clears the mark`);
+  log(`${ws} is awaiting local review; mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar, a commit or PR clears the mark`);
+}
+
+export function localReviewRisk(request: RiskRequest, wsOpt?: string, live: (ws: string, w: WorkspaceState) => boolean = awaitsLocalReview) {
+  const ws = requireWs(wsOpt);
+
+  const added = withState((s) => {
+    const w = getWorkspace(s, ws);
+
+    if (!w.localReview || !live(ws, w)) {
+      fail(`${ws} is not awaiting local review (no mark, or a commit or PR cleared it): mark the work with local-review ready first, then mark its risky chunks`);
+    }
+
+    const parsed = parseRisk(request, Object.keys(w.repos), w.localReview.risks?.length ?? 0);
+
+    if (!parsed.ok) {
+      fail(parsed.error);
+    }
+
+    w.localReview = { ...w.localReview, risks: [...(w.localReview.risks ?? []), parsed.risk] };
+
+    return parsed.risk;
+  });
+
+  log(`${ws}: marked ${added.repo}/${added.file}${added.lines ? `:${added.lines.join("-")}` : ""} as risky for the local review`);
 }
 
 export function localReviewClear(wsOpt?: string) {
@@ -619,6 +651,7 @@ type StatusRow = {
   cleanup: string | undefined;
   /** Being removed: it has no tab, and its claims go once the removal ends. */
   removing: boolean;
+  proposals: number;
 };
 
 export function status(all: boolean, json: boolean) {
@@ -636,9 +669,10 @@ export function status(all: boolean, json: boolean) {
     const live = markLive(mark, Object.fromEntries(repos.map(([repo, c]) => [repo, { sha: readHeadSha(worktreePath(ws, repo)), pr: c.pr !== undefined }])));
     const cleanup = live && mark ? markText(mark) : undefined;
     const removing = isRemoving(getWorkspace(s, ws));
+    const proposals = openProposals(metaDir(), ws);
 
     if (!repos.length)
-      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, reason, stack: undefined, reboundFrom: undefined, cleanup, removing }];
+      return [{ ws, agent, repo: "", branch: "", pr: undefined, head: "", dirty: false, iceboxed, reason, stack: undefined, reboundFrom: undefined, cleanup, removing, proposals }];
 
     return repos.map(([repo, c]) => {
       const wt = worktreePath(ws, repo);
@@ -648,7 +682,7 @@ export function status(all: boolean, json: boolean) {
 
       const changed = git.changedFiles(wt);
 
-      const row: StatusRow = { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: changed.length > 0, iceboxed, reason, stack, reboundFrom: c.reboundFrom, cleanup, removing };
+      const row: StatusRow = { ws, agent, repo, branch: c.branch ?? "", pr: c.pr, head, dirty: changed.length > 0, iceboxed, reason, stack, reboundFrom: c.reboundFrom, cleanup, removing, proposals };
 
       if (changed.length) row.changed = changed;
 
@@ -675,7 +709,7 @@ export function status(all: boolean, json: boolean) {
       r.pr ? `#${r.pr}` : "",
       r.head === r.branch ? "" : r.head,
       stackCell(r),
-      [r.agent === AgentKind.Claude ? "" : r.agent, r.removing ? "removing" : "", r.reason ?? "", r.cleanup ? `ready for cleanup: ${r.cleanup}` : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
+      [r.agent === AgentKind.Claude ? "" : r.agent, r.removing ? "removing" : "", r.reason ?? "", r.cleanup ? `ready for cleanup: ${r.cleanup}` : "", r.proposals ? `${proposalsText(r.proposals)} waiting` : "", r.dirty ? "dirty" : "", r.reboundFrom ? `from ${r.reboundFrom.branch}${r.reboundFrom.pr ? ` #${r.reboundFrom.pr}` : ""}` : ""].filter(Boolean).join(" "),
     ]),
   );
 }
@@ -1057,11 +1091,47 @@ function checkRepo(ws: string, repoArg: string | undefined): string {
   );
 }
 
+export interface WakeRun {
+  batch?: string | undefined;
+  detachNow?: boolean | undefined;
+  onQueued?: (() => void) | undefined;
+  onTail?: ((tail: string) => void) | undefined;
+}
+
 /**
  * `overbridge check [repo] -- <cmd>`: run `cmd` in the repo's dev shell through the shared check queue. The repo
  * defaults to the one the cwd is in, then to the workspace's only repo.
  */
-export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string, fresh = false, view: OutputView = {}): Promise<number> {
+
+export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string, fresh = false, view: OutputView = {}, wake: WakeRun = {}): Promise<number> {
+  const hold = parseHold(process.env[HOLD_ENV]);
+
+  if (!hold) {
+    return checkOnce(repoArg, cmd, wsOpt, timeoutSeconds, force, stdoutFile, fresh, view, wake);
+  }
+
+  const ws = requireWs(wsOpt);
+  const repo = checkRepo(ws, repoArg);
+  const command = cmd.map(shellQuote).join(" ");
+  const held = { repo, command, stamp: hold.stamp, passDir: hold.passDir };
+
+  const settle = (exit: number, tail: string) => recordWakeResult(ws, held, { exit, outcome: wakeOutcomeOf(exit), tail, endedAtMs: Date.now() });
+
+  const output = { tail: "" };
+
+  try {
+    const code = await checkOnce(repoArg, cmd, wsOpt, timeoutSeconds, force, stdoutFile, fresh, view, { ...wake, onTail: (tail) => (output.tail = tail) });
+    const failure = code === 0 || output.tail ? undefined : failedOn(readFailures(metaDir()), repo, command, hold.stamp, hold.passDir);
+    settle(code, code === 0 ? "" : (output.tail || failure?.tail || "").split("\n").slice(-WAKE_TAIL_LINES).join("\n"));
+
+    return code;
+  } catch (e) {
+    settle(1, errorMessage(e));
+    throw e;
+  }
+}
+
+async function checkOnce(repoArg: string | undefined, cmd: string[], wsOpt: string | undefined, timeoutSeconds: number | undefined, force: boolean, stdoutFile: string | undefined, fresh: boolean, view: OutputView, wake: WakeRun): Promise<number> {
   const ws = requireWs(wsOpt);
   const repo = checkRepo(ws, repoArg);
 
@@ -1179,7 +1249,27 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   }
 
   const agent = !!process.env.CLAUDECODE;
-  const holder = stamp === undefined || hold ? undefined : liveHolder(who, { stamp, passDir });
+  const wakes = agent && !hold ? loadRootLayers().checkWake : undefined;
+  const wakeConfig = wakes?.enabled && (!inv.stdout || wake.batch !== undefined) ? wakes : undefined;
+  const batch = wake.batch ?? newBatchId();
+  const holdStamp = stamp ?? (wakeConfig ? currentStamp() : undefined);
+  const holder = holdStamp === undefined || hold ? undefined : liveHolder(who, { stamp: holdStamp, passDir });
+
+  // false when the wake could not be recorded (its lock is held): the agent is then not told to end its turn
+  const awaitWake = (wakeStamp: string): boolean => {
+    if (!registerWake(ws, batch, { repo, command, stamp: wakeStamp, passDir })) {
+      return false;
+    }
+
+    wake.onQueued?.();
+    log(wakeMessage(command));
+
+    return true;
+  };
+
+  if (holder && wakeConfig && holdStamp !== undefined && awaitWake(holdStamp)) {
+    return CheckExit.GaveUp;
+  }
 
   if (holder) {
     const joinedAtMs = Date.now();
@@ -1210,19 +1300,24 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   // the output is read for the tail a failure replays, but only when neither stream is a terminal (a tee would take its colours) and stdout is not a file
   // under --quiet/--tail/--grep the output is captured whatever the terminal and printed filtered at the end
   const captured = hasView(view) && !inv.stdout ? new CaptureBuffer() : undefined;
-  const tail = captured ?? (stamp !== undefined && !inv.stdout && !process.stdout.isTTY && !process.stderr.isTTY ? new TailBuffer() : undefined);
+  const tail = captured ?? ((stamp !== undefined || hold) && !inv.stdout && !process.stdout.isTTY && !process.stderr.isTTY ? new TailBuffer() : undefined);
   const startedMs = Date.now();
 
   // an agent's Bash call ends at a fixed limit: give up in time to say why, rather than die mid-wait
   const runOptions = hold ? { queuedAtMs: hold.queuedAtMs, hold: { stamp: hold.stamp, passDir: hold.passDir }, stillCurrent: () => currentStamp() === hold.stamp } : {};
-  const code = await runCheck(inv, who, agent && !hold ? { ...settings, waitSeconds: agentWaitSeconds(settings) } : settings, tail, runOptions);
+  const agentWait = !wakeConfig || holdStamp === undefined ? agentWaitSeconds(settings) : wake.detachNow ? 0 : Math.min(agentWaitSeconds(settings), wakeConfig.agentWaitSeconds);
+  const code = await runCheck(inv, who, agent && !hold ? { ...settings, waitSeconds: agentWait } : settings, tail, runOptions);
 
-  if (code === CheckExit.GaveUp && agent && !hold && stamp !== undefined && !inv.stdout) {
-    if (!liveHolder(who, { stamp, passDir })) {
-      spawnHolder({ repo, ws, cmd, cwd: process.cwd(), timeoutSeconds, fresh, hold: { queuedAtMs: startedMs, stamp, passDir } });
+  const woken = code === CheckExit.GaveUp && agent && !hold && holdStamp !== undefined && !!wakeConfig && awaitWake(holdStamp);
+
+  if (code === CheckExit.GaveUp && agent && !hold && holdStamp !== undefined && (!inv.stdout || woken)) {
+    if (!liveHolder(who, { stamp: holdStamp, passDir })) {
+      spawnHolder({ repo, ws, cmd, cwd: process.cwd(), timeoutSeconds, fresh, force, hold: { queuedAtMs: startedMs, stamp: holdStamp, passDir } });
     }
 
-    log(detachedMessage(command));
+    if (!woken) {
+      log(detachedMessage(command));
+    }
 
     return code;
   }
@@ -1239,6 +1334,8 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
     // the command ran to an end that cannot be replayed (another exit, or a network failure): an older failure on this tree no longer stands
     recordFailure(meta, repo, command, undefined, passDir);
   }
+
+  wake.onTail?.(tail?.tail() ?? "");
 
   if (captured) {
     const shown = renderOutput(captured.output(), code, view);
@@ -1357,14 +1454,19 @@ export async function checkChangedCmd(repoArg: string | undefined, o: { base?: s
   const config = loadRepoConfig(worktree, repo);
   const dir = ensureWsTmp(ws);
   let n = 0;
+  const batch = newBatchId();
+  const wakes = !!process.env.CLAUDECODE && loadRootLayers().checkWake.enabled;
+  let detached = false;
 
-  const step = async (cmd: string[]): Promise<StepResult> => {
+  const step = async (cmd: string[], kind: StepKind): Promise<StepResult> => {
     const file = join(dir, `check-changed-${process.pid}-${n++}.out`);
     const started = Date.now();
     let refusal = "";
+    const marks = { queued: false };
+    const wake = wakes && kind === StepKind.Target ? { batch, detachNow: detached, onQueued: () => (marks.queued = true) } : {};
 
     // a refusal (scope, chain, time limit) throws; it is this step's failure, not the end of the run
-    const code = await check(repoArg ?? repo, cmd, wsOpt, timeoutSeconds, true, file).catch((e: Error) => {
+    const code = await check(repoArg ?? repo, cmd, wsOpt, timeoutSeconds, true, file, false, {}, wake).catch((e: Error) => {
       refusal = errorMessage(e);
 
       return 1;
@@ -1379,7 +1481,13 @@ export async function checkChangedCmd(repoArg: string | undefined, o: { base?: s
       .flatMap((r) => (r.kind === "check" ? [r] : []))
       .at(-1);
 
-    return { code, output, wallMs, queuedMs: lastCheck?.queuedMs };
+    const queued = marks.queued && code === CheckExit.GaveUp;
+
+    if (queued) {
+      detached = true;
+    }
+
+    return { code, output, wallMs, queuedMs: lastCheck?.queuedMs, queued };
   };
 
   // the gate is a text scan of the diff: run it first and fold its exit code into the run's

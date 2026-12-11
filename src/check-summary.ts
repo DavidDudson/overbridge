@@ -9,6 +9,7 @@ export const Outcome = {
   Fail: "fail",
   Killed: "killed",
   Timeout: "timeout",
+  Queued: "queued",
 } as const;
 
 export type Outcome = (typeof Outcome)[keyof typeof Outcome];
@@ -49,6 +50,8 @@ export interface Summary {
   exitCode: number;
 }
 
+const QUEUED_EXIT = 75;
+
 /** Lines of a file's failure the summary keeps. */
 export const FAILURE_LINES = 3;
 
@@ -74,12 +77,15 @@ function table(head: string[], body: string[][]): string[] {
   return [head, ...body].map((r) => r.map((c, i) => pad(c, widths[i] ?? 0)).join("  ").trimEnd());
 }
 
-const failed = (r: Row) => r.outcome !== Outcome.Pass;
+const failed = (r: Row) => r.outcome !== Outcome.Pass && r.outcome !== Outcome.Queued;
+
+const queued = (r: Row) => r.outcome === Outcome.Queued;
 
 /** The summary text and exit code. Every row is listed, failed ones first, so the output reads the same however the run ended. */
 export function buildSummary(input: SummaryInput): Summary {
   const rows = [...input.rows].sort((a, b) => Number(failed(b)) - Number(failed(a)) || a.project.localeCompare(b.project) || a.target.localeCompare(b.target));
   const bad = rows.filter(failed);
+  const waiting = rows.filter(queued);
   const hits = rows.filter((r) => r.cache === Cache.Hit).length;
   const out: string[] = [];
 
@@ -89,7 +95,8 @@ export function buildSummary(input: SummaryInput): Summary {
   const cache = rows.some((r) => r.cache !== undefined) ? `, ${hits} from cache` : "";
   const total = input.totalMs === undefined ? "" : ` in ${formatMs(input.totalMs)}`;
 
-  out.push(`${rows.length - bad.length}/${rows.length} passed${cache}${total}${bad.length ? `, ${bad.length} did not` : ""}`);
+  const later = waiting.length ? `, ${waiting.length} queued: their results are typed into this session when they end, so end your turn now` : "";
+  out.push(`${rows.length - bad.length - waiting.length}/${rows.length} passed${cache}${total}${bad.length ? `, ${bad.length} did not` : ""}${later}`);
 
   if (input.failures.length) {
     out.push("", "failures by file:");
@@ -105,7 +112,7 @@ export function buildSummary(input: SummaryInput): Summary {
     out.push("", "rerun only what failed:", ...input.rerun.map((c) => `  overbridge check ${input.repo} -- ${c}`));
   }
 
-  const exitCode = bad.length === 0 ? 0 : bad.some((r) => r.outcome === Outcome.Timeout) ? 124 : bad.some((r) => r.outcome === Outcome.Killed) ? 137 : 1;
+  const exitCode = bad.length === 0 ? (waiting.length ? QUEUED_EXIT : 0) : bad.some((r) => r.outcome === Outcome.Timeout) ? 124 : bad.some((r) => r.outcome === Outcome.Killed) ? 137 : 1;
 
   return { text: out.join("\n"), exitCode };
 }

@@ -286,6 +286,7 @@ describe("rm of a workspace the orchestrator may run without a prompt", () => {
     ["a commit since the mark", { repos: { app: { sha: "b".repeat(40), pr: false } } }, "not marked ready"],
     ["a PR since the mark", { repos: { app: { sha: SHA, pr: true } } }, "not marked ready"],
     ["unsaved work", { unsaved: ["app"] }, "unsaved work in app"],
+    ["proposals the user has not decided", { openProposals: 2 }, "2 proposals still wait on the user"],
     ["an admin workspace", { workspace: marked({ admin: { since: "t" } }) }, "admin"],
     ["a review environment", { workspace: marked({ review: { slug: "o/r", pr: 1, status: ReviewStatus.Ready, since: "t" } }) }, "review environment"],
     ["a workspace already being removed", { workspace: marked({ removing: { since: "t" } }) }, "already being removed"],

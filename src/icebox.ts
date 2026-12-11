@@ -162,8 +162,14 @@ export async function icebox(ws: string, opts: IceboxOptions = {}, deps: IceboxD
     fail(`${ws} is already iceboxed`);
   }
 
+  const forChecks = opts.reason === IceboxReason.CheckWait;
+
+  if (forChecks && (opts.prune || opts.dropWorktree)) {
+    fail(`${ws}: a workspace iceboxed while its checks wait keeps its worktrees, so --prune and --drop-worktree do not apply`);
+  }
+
   const keepsCommits = opts.reason === IceboxReason.LocalReview && !opts.dropWorktree;
-  const unsaved = keepsCommits ? dirtyRepos(ws) : unsavedRepos(ws);
+  const unsaved = forChecks ? [] : keepsCommits ? dirtyRepos(ws) : unsavedRepos(ws);
 
   if (unsaved.length) {
     fail(keepsCommits ? `${ws} has uncommitted changes in ${unsaved.join(", ")}; commit first` : `${ws} has uncommitted changes or unpushed commits in ${unsaved.join(", ")}; commit and push first`);
@@ -184,7 +190,10 @@ export async function icebox(ws: string, opts: IceboxOptions = {}, deps: IceboxD
   }
 
   await deps.stopApps(ws);
-  await deps.stopChecks(ws);
+
+  if (!forChecks) {
+    await deps.stopChecks(ws);
+  }
 
   const handoff = writeHandoff({ ws, reason: HandoffReason.Icebox, next: opts.next ?? `\`overbridge thaw ${ws}\` was run${opts.dropWorktree ? " and recreated the worktrees" : ""}; check each PR and branch, then carry on`, rows: handoffRows(ws) });
   withState((s) => {

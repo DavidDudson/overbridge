@@ -6,5 +6,11 @@ export const liveHolder = (who: Pick<Ticket, "ws" | "repo" | "command">, hold: P
   holderFor(splitLive(readTickets(dir)).live, who, hold.stamp, hold.passDir);
 
 export function spawnHolder(l: HolderLaunch): void {
-  Bun.spawn({ cmd: holderArgv(selfCommand(), l), cwd: l.cwd, env: holderEnv(process.env, l.hold), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
+  const cmd = holderArgv(selfCommand(), l);
+
+  try {
+    Bun.spawn({ cmd, cwd: l.cwd, env: holderEnv(process.env, l.hold), stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
+  } catch (e) {
+    throw new Error(`could not start the detached check (${JSON.stringify(cmd.slice(0, 3))} in ${l.cwd}): ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+  }
 }
