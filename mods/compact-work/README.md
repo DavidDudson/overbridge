@@ -37,8 +37,9 @@ prompt and no status line entry.
 - A folded run of reads and searches names what it touched (`✓ Read top.ts, sidebar.ts +3 · Grep TODO`), not only how many.
 - Only the current turn is drawn in full. Each earlier turn collapses to two lines: its prompt's first line, then what it used, its
   line counts, failures, git work and its time (`Read ×15, Bash ×10 +10/-20 · committed 1a2b3c4 👁 2:31`). 👁 opens that turn's
-  diff, as on the closing line below. Its replies, tool rows and results draw nothing; ctrl+o still shows prompts and tool rows in
-  full, but not replies, which carry no expanded flag. A turn starts at each prompt, and at each turn the engine starts with no
+  diff, as on the closing line below. Its tool rows and results draw nothing; ctrl+o still shows prompts and tool rows in
+  full. Replies are never collapsed, so text meant for the user stays readable, and an `AskUserQuestion` row and its answer always draw in full
+  (the engine's own view, never the one-line row), in any turn; the other calls of a group holding a question keep their rows. A run of tool calls hides only the calls of past turns, so calls after a `Poll` that began a new turn still draw. A turn starts at each prompt, and at each turn the engine starts with no
   prompt (a background task's notice, say); a prompt typed while a turn runs waits for that turn to end. Turn it off with the
   `collapsePastTurns` option in `/config`. Rows are tagged with their turn as they are added, so
   rows drawn before the mod loaded (a resume, a reload) stay in full, and outside fullscreen a row that has scrolled away keeps
@@ -51,7 +52,8 @@ prompt and no status line entry.
 - A diff pasted in a reply folds to one line with its files and counts, in every view (ctrl+o does not unfold it). When it names a file
   changed in this request, 👁 opens the panel on the turn that is running (or ran last), filtered to that file; otherwise `/copy` still has the text.
 - While a TodoWrite plan runs, the spinner names the step in progress in place of its random word. Code Mode's `Poll` rows, and a REPL call whose
-  only job is `tools.Skill({...})` (the Skill row already says so), are hidden unless one fails.
+  work is only the tools it calls (`tools.Skill`, `tools.AskUserQuestion`, `tools.mcp__…`: each draws its own row), are hidden unless one fails.
+  A script that also runs a shell (`$`) or the file helpers, or plain JS with no tool call, keeps its `Run` row.
 - Each file change runs `overbridge diff-focus <file>`: an open `overbridge diff-viewer` re-reads git and jumps to that file (held while a
   targeted panel is open, applied when it closes). In the viewer, `[` and `]` step back and forward through the recent files.
 

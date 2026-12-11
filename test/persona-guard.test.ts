@@ -179,9 +179,33 @@ describe("the built-in personas", () => {
 
   test("a TypeScript source diff with a catch runs the code personas, not the infra ones", () => {
     const got = runs([file("src/app.ts", "try { x() } catch (e) {}")]);
-    expect(got).toEqual(expect.arrayContaining(["structure", "failure-paths", "security", "production-protector"]));
+    expect(got).toEqual(expect.arrayContaining(["structure", "failure-paths"]));
+    expect(got).not.toContain("security");
+    expect(got).not.toContain("production-protector");
     expect(got).not.toContain("github-actions");
     expect(got).not.toContain("database");
+  });
+
+  test.each(["el.innerHTML = html", "const token = req.headers.authorization", "spawnSync(cmd)", "const data = JSON.parse(body)", "await fetch(url)", "localStorage.setItem(k, v)"])("security runs on the changed line %j", (line) => {
+    expect(runs([file("src/app.ts", line)])).toContain("security");
+  });
+
+  test("security skips plain logic and test files, and still runs on config", () => {
+    expect(runs([file("src/app.ts", "const total = items.reduce((a, b) => a + b, 0)")])).not.toContain("security");
+    expect(runs([file("src/app.test.ts", "el.innerHTML = html")])).not.toContain("security");
+    expect(runs([file(".env.local", "X=1")])).toContain("security");
+  });
+
+  test.each(["if (flags.newCheckout) {", "const timeoutMs = 5000", "await db.delete(rows)", "process.env.API_URL"])("production-protector runs on the changed line %j", (line) => {
+    expect(runs([file("src/app.ts", line)])).toContain("production-protector");
+  });
+
+  test("production-protector skips plain logic and docs, and runs on deploy, migration and manifest files", () => {
+    expect(runs([file("src/app.ts", "const total = items.reduce((a, b) => a + b, 0)")])).not.toContain("production-protector");
+    expect(runs([file("docs/flags.md", "flag default")])).not.toContain("production-protector");
+    expect(runs([file("db/migrations/V2__x.sql", "select 1")])).toContain("production-protector");
+    expect(runs([file("infra/main.tf", "x = 1")])).toContain("production-protector");
+    expect(runs([file("package.json", '"name": "x"')])).toContain("production-protector");
   });
 
   test("tests runs only when a test file changed", () => {

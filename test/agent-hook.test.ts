@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { JsonObject } from "../src/json";
@@ -15,7 +15,8 @@ const savedRoot = process.env.OVERBRIDGE_ROOT;
 const stateOf = (ws: string) => JSON.parse(readFileSync(agentStatePath(meta, ws), "utf8"));
 
 beforeEach(() => {
-  tmp = mkdtempSync(join(tmpdir(), "overbridge-hook-"));
+  // the hook resolves real paths, and macOS's tmpdir() is a symlink (/var -> /private/var)
+  tmp = realpathSync(mkdtempSync(join(tmpdir(), "overbridge-hook-")));
   meta = join(tmp, ".overbridge");
   process.env.OVERBRIDGE_ROOT = tmp;
 });
@@ -273,6 +274,18 @@ describe("overbridge hook", () => {
     expect(post("sed -i 's/a/b/' src/a.ts").out).toBe("");
     post("rg -n foo src/b.ts", "src/b.ts:4:foo");
     expect(JSON.parse(post("sed -n '1,9p' src/b.ts").out).hookSpecificOutput.additionalContext).toContain("rg -n -C");
+  });
+
+  test("a command that opens with a cd to the start folder gets advice, a check command too", () => {
+    const start = join(tmp, "w6", "repo");
+
+    const post = (command: string, extra: Record<string, string> = {}) =>
+      hook(JSON.stringify({ hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command }, tool_response: { stdout: "" } }), "w6", { CLAUDE_PROJECT_DIR: start, ...extra });
+
+    expect(JSON.parse(post(`cd '${start}/' && git status`).out).hookSpecificOutput.additionalContext).toContain("start folder");
+    expect(JSON.parse(post(`cd ${start} && overbridge check repo -- tsc`).out).hookSpecificOutput.additionalContext).toContain("start folder");
+    expect(post(`cd ${join(tmp, "w6", "lib")} && git status`).out).toBe("");
+    expect(post(`cd ${start} && git status`, { OVERBRIDGE_NO_CD_NUDGE: "1" }).out).toBe("");
   });
 
   test("records an orchestration tab's state under its tab name, without a top panel refresh", () => {

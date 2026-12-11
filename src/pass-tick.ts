@@ -6,6 +6,7 @@ import { spawnCwd } from "./util";
 import { bounded } from "./bounded";
 import { recordRun } from "./job-record";
 import { timeoutMs } from "./timeouts";
+import { reportError } from "./engine-error";
 
 /** What a tick runs; real ones are in `defaultTickDeps`, so a test can count the process scans. */
 export interface TickDeps {
@@ -15,7 +16,7 @@ export interface TickDeps {
   reap: (procs: () => ProcInfo[] | undefined) => void | Promise<void>;
   reclaim: (sample: () => UsageSample | undefined) => void | Promise<void>;
   priority: () => void | Promise<void>;
-  error: (message: string) => void;
+  error: (message: string, failure?: { pass: PassName; err: unknown }) => void;
   /** Record how long a pass took and whether it ran clean (`history --by jobs`). Optional: a test that does not count them passes none. */
   job?: (name: PassName, ms: number, ok: boolean) => void;
 }
@@ -51,7 +52,7 @@ export async function runPasses(names: readonly PassName[], deps: TickDeps): Pro
     } catch (e) {
       failed += 1;
       ok = false;
-      deps.error(`overbridge pass-tick: ${name} pass failed: ${e instanceof Error ? e.message : String(e)}`);
+      deps.error(`overbridge pass-tick: ${name} pass failed: ${e instanceof Error ? e.message : String(e)}`, { pass: name, err: e });
     }
 
     deps.job?.(name, Date.now() - started, ok);
@@ -59,6 +60,17 @@ export async function runPasses(names: readonly PassName[], deps: TickDeps): Pro
 
   return failed;
 }
+
+export const tickError =
+  (report: typeof reportError = reportError, print: (message: string) => void = console.error): TickDeps["error"] =>
+  (message, failure) => {
+    print(message);
+
+    if (failure) {
+      // the server starts this child with stderr ignored, so the engine errors are the only place the cause survives
+      report(`pass-tick.${failure.pass}`, failure.err instanceof Error ? failure.err : new Error(String(failure.err)), { what: `${failure.pass} pass` });
+    }
+  };
 
 const defaultTickDeps = (): TickDeps => ({
   listProcs: () => listProcInfo(),
@@ -81,7 +93,7 @@ const defaultTickDeps = (): TickDeps => ({
     const { priorityCommand } = await import("./cpu-priority-run");
     priorityCommand(["apply"]);
   },
-  error: (message) => console.error(message),
+  error: tickError(),
   job: (name, ms, ok) => recordRun(name, ms, ok),
 });
 

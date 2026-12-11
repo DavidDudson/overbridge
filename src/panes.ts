@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { getRepo } from "./config";
 import { difftFacts } from "./difft-facts";
 import { focusedDiff, focusedStats, type Noise } from "./focused-diff";
@@ -13,7 +10,8 @@ import { getWorkspace, readState } from "./state";
 import { defaultMux, type Mux, type MuxPane } from "./mux";
 import { findPane, paneTitle } from "./pane-title";
 import type { PaneKind } from "./top";
-import { readTurnSnapshot, worktreeTree } from "./turn-snapshot";
+import { MIN_CONTEXT, readCachedDiff, writeCachedDiff, focusedDiffArgs } from "./turn-diff-cache";
+import { readTurnRing, readTurnSnapshot, worktreeTree } from "./turn-snapshot";
 import { run, spawnCwd } from "./util";
 
 /**
@@ -218,14 +216,17 @@ export function renderRepo(dir: string, base: string, columns: number, tool: Dif
 
 /** The unified diff the focused views are built from: git asked for enough context to show the larger of the two settings. */
 export function rawFocusedDiff(dir: string, base: string, settings: DiffConfig, target?: string) {
-  const context = Math.max(3, settings.context, settings.relaxedContext);
+  const context = Math.max(MIN_CONTEXT, settings.context, settings.relaxedContext);
+  // two trees never change, so their diff is read from the cache the hook filled when the turn stopped
+  const cached = target ? readCachedDiff(metaDir(), base, target, context) : undefined;
 
-  return Bun.spawnSync({
-    cmd: ["git", "-C", dir, "-c", "core.quotepath=off", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", "--submodule=short", "--ignore-submodules=none", "-M", `-U${context}`, base, ...(target ? [target] : []), "--"],
-    cwd: spawnCwd(),
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  if (cached !== undefined) return { exitCode: 0, stdout: Buffer.from(cached), stderr: Buffer.alloc(0) };
+
+  const out = Bun.spawnSync({ cmd: ["git", "-C", dir, ...focusedDiffArgs(context, base, target)], cwd: spawnCwd(), stdout: "pipe", stderr: "pipe" });
+
+  if (target && out.exitCode === 0) writeCachedDiff(metaDir(), base, target, context, out.stdout.toString());
+
+  return out;
 }
 
 /** One repo's focused diff (noise collapsed); the plain renderer's output if git fails, so a failure never reads as no changes. */
@@ -256,89 +257,8 @@ export const contextLines = (settings: DiffConfig, relaxed = false) => (relaxed 
 /** How long a following diff waits before it looks for changes again. */
 export const FOLLOW_POLL_MS = 5_000;
 
-/** A pager that exits sooner than this was not shown (no `less` on PATH): wait before looking again instead of spinning. */
+/** A viewer that exits sooner than this was not shown (no terminal): wait before looking again instead of spinning. */
 export const PAGER_MIN_MS = 200;
-
-/** The shell less runs its `!` commands in, whatever the user's login shell is. */
-const POSIX_SHELL = "/bin/sh";
-
-/** Environment variable carrying the shell command `d` runs in the inline pager. */
-const OVERLAY_ENV = "OVERBRIDGE_DIFF_OVERLAY";
-
-/** Environment variables carrying the commands `t` (turn/branch) and `m` (focused/full) run in the following pager. */
-const TOGGLE_ENV = { scope: "OVERBRIDGE_DIFF_SCOPE", mode: "OVERBRIDGE_DIFF_MODE", context: "OVERBRIDGE_DIFF_CONTEXT" } as const;
-
-/** `--lesskey-src` arrived in less 582; an older less rejects it and exits without paging. */
-const LESSKEY_SRC_MIN_VERSION = 582;
-
-/** Whether the installed `less` takes `--lesskey-src`; without it the pager runs plain and `d` does nothing. */
-function lessTakesLesskey(): boolean {
-  try {
-    const version = /^less (\d+)/.exec(Bun.spawnSync({ cmd: ["less", "--version"], stdout: "pipe", stderr: "pipe" }).stdout.toString());
-
-    return version !== null && Number(version[1]) >= LESSKEY_SRC_MIN_VERSION;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * The less key file for the diff pager: in the inline pane `d` runs the shell command in `OVERLAY_ENV` (`!` runs it
- * from inside less, and the second newline answers its "press RETURN"); in the overlay itself `d` quits, so the same
- * key toggles it away. With `toggles`, `t`, `m` and `c` (relaxed context) run the commands in `TOGGLE_ENV` the same way and then quit, so the
- * following loop renders again with the flipped view.
- */
-export const diffLesskey = (opensOverlay: boolean, toggles = false) =>
-  `#command\n${opensOverlay ? `d noaction !eval "$${OVERLAY_ENV}"\\n\\n` : "d quit"}\n${toggles ? `t noaction !eval "$${TOGGLE_ENV.scope}"\\n\\nq\nm noaction !eval "$${TOGGLE_ENV.mode}"\\n\\nq\nc noaction !eval "$${TOGGLE_ENV.context}"\\n\\nq\n` : ""}`;
-
-/** What the pager's keys run: the overlay command, and the toggle commands of a following diff. */
-export interface PagerKeys {
-  overlay?: string;
-  toggles?: { scope: string; mode: string; context: string };
-}
-
-/** The pager's environment: the commands travel in it so less cannot rewrite them, and `SHELL` is pinned to sh because they need POSIX `eval`. */
-export function pagerEnv(keys: PagerKeys, base: NodeJS.ProcessEnv) {
-  const env: NodeJS.ProcessEnv = { ...base, SHELL: POSIX_SHELL };
-
-  if (keys.overlay !== undefined) env[OVERLAY_ENV] = keys.overlay;
-
-  if (keys.toggles) {
-    env[TOGGLE_ENV.scope] = keys.toggles.scope;
-    env[TOGGLE_ENV.mode] = keys.toggles.mode;
-    env[TOGGLE_ENV.context] = keys.toggles.context;
-  }
-
-  return env;
-}
-
-/** Page `out`, with the `d`, `t` and `m` keys when `keys` has them and less supports it. */
-export function diffPager(out: string, keys: PagerKeys) {
-  if (!lessTakesLesskey()) {
-    Bun.spawnSync({ cmd: ["less", "-R"], cwd: spawnCwd(), stdin: Buffer.from(out), stdout: "inherit", stderr: "inherit" });
-
-    return;
-  }
-
-  const dir = mkdtempSync(join(tmpdir(), "overbridge-less-"));
-  const keyFile = join(dir, "keys");
-
-  const env = pagerEnv(keys, process.env);
-
-  try {
-    writeFileSync(keyFile, diffLesskey(keys.overlay !== undefined, keys.toggles !== undefined));
-    Bun.spawnSync({
-      cmd: ["less", "-R", `--lesskey-src=${keyFile}`],
-      cwd: spawnCwd(),
-      env,
-      stdin: Buffer.from(out),
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
 
 /** Open the diff viewer (`overbridge diff-viewer`: a file list beside the scrolling side-by-side diff) as an overlay on the current tab. */
 export function openDiffOverlay(ws: string, deps: PaneDeps = defaultDeps()): string | undefined {
@@ -386,6 +306,8 @@ export interface DiffOptions {
 /** What an empty diff says, by view: a turn view with no recorded turn is told apart from a turn that changed nothing. */
 export function emptyMessage(ws: string, view: DiffView): string {
   if (view.scope === "branch") return "no changes";
+
+  if (view.at !== undefined) return readTurnRing(metaDir(), ws).some((t) => t.at === view.at) ? "no changes in this turn" : "this turn is no longer kept";
 
   return readTurnSnapshot(metaDir(), ws) ? "no changes in the last turn" : "no turn recorded yet: send a prompt first";
 }
@@ -435,15 +357,17 @@ export interface DiffTarget {
  * scope the tree recorded when the last prompt began and the tree now. A repo with no recorded turn start is left out.
  */
 export function diffTargets(ws: string, view?: DiffView): DiffTarget[] {
-  const snapshot = view?.scope === "turn" ? readTurnSnapshot(metaDir(), ws) : undefined;
+  const snapshot = view?.scope === "turn" && view.at === undefined ? readTurnSnapshot(metaDir(), ws) : undefined;
+  const pinned = view?.scope === "turn" && view.at !== undefined ? readTurnRing(metaDir(), ws).find((t) => t.at === view.at) : undefined;
   const out: DiffTarget[] = [];
 
   for (const repo of Object.keys(getWorkspace(readState(), ws).repos)) {
     const dir = worktreePath(ws, repo);
 
     if (view?.scope === "turn") {
-      const base = snapshot?.trees[repo];
-      const target = base ? worktreeTree(dir) : undefined;
+      const base = pinned ? pinned.start[repo] : snapshot?.trees[repo];
+      // a closed turn ends at its recorded tree (so cached diffs apply); a running one at the worktree now
+      const target = !base ? undefined : pinned?.end ? pinned.end[repo] : worktreeTree(dir);
 
       if (base && target) out.push({ repo, dir, base, target });
 

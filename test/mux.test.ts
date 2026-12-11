@@ -333,14 +333,16 @@ describe("tmux layout script", () => {
 
   test("each tab gets the sidebar full-height at the left, the top panel above the agent, and titled panes", () => {
     const w1 = lines.filter((l) => l.includes(`workspaces:${w1Index}`));
-    expect(w1.map((l) => l.split(" ")[0])).toEqual(['"select-pane"', '"set-option"', '"split-window"', '"select-pane"', '"set-option"', '"select-pane"', '"split-window"', '"select-pane"', '"split-window"', '"select-pane"']);
+    expect(w1.map((l) => l.split(" ")[0])).toEqual(['"select-pane"', '"set-option"', '"split-window"', '"select-pane"', '"set-option"', '"select-pane"', '"split-window"', '"select-pane"', '"set-option"', '"select-pane"', '"split-window"', '"select-pane"', '"split-window"', '"select-pane"']);
     // the agent and the diff each get a border row of their own, the diff splits off the agent first, then the top panel spans both
     expect(w1.filter((l) => l.startsWith('"set-option"')).every((l) => l.includes('"-p" "-t"') && l.includes('"pane-border-status" "top"'))).toBe(true);
     expect(w1[2]).toContain('"-h" "-l" "50%"');
     expect(w1[5]).toContain('"-L"');
-    expect(w1[6]).toContain('"-f" "-b" "-v" "-l" "5"');
-    expect(w1[8]).toContain(`"-f" "-b" "-h" "-l" "${SIDEBAR_PERCENT}%"`);
-    expect(w1.filter((l) => l.startsWith('"select-pane"') && !l.includes('"-L"')).map((l) => l.split('"').at(-2))).toEqual(["w1 · claude", "w1 · diff", "top", "sidebar"]);
+    expect(w1[6]).toContain('"-b" "-v" "-l" "35%"');
+    expect(w1[9]).toContain('"-D"');
+    expect(w1[10]).toContain('"-f" "-b" "-v" "-l" "5"');
+    expect(w1[12]).toContain(`"-f" "-b" "-h" "-l" "${SIDEBAR_PERCENT}%"`);
+    expect(w1.filter((l) => l.startsWith('"select-pane"') && !l.includes('"-L"') && !l.includes('"-D"')).map((l) => l.split('"').at(-2))).toEqual(["w1 · claude", "w1 · diff", "w1 · turns", "top", "sidebar"]);
   });
 
   test("quotes what the shell and tmux would otherwise expand", () => {
@@ -435,7 +437,7 @@ describe.skipIf(!Bun.which("tmux"))("tmuxMux against a real tmux", () => {
     expect(mux.currentTab()).toBe(work);
 
     const titles = mux.listPanes().filter((p) => p.tab === "c").map((p) => p.title).sort();
-    expect(titles).toEqual(["c · claude", "c · diff", "sidebar", "top"]);
+    expect(titles).toEqual(["c · claude", "c · diff", "c · turns", "sidebar", "top"]);
 
     mux.moveTab("c", 1);
     expect(mux.tabs()).toEqual([root, "c", work, ...rest]);

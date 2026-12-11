@@ -226,11 +226,24 @@ export function failedOn(store: FailureStore, repo: string, command: string, tre
   const f = store[passKey(repo, dir, command)];
   const limit = checkKind(command) === "test" ? TEST_FAILURE_MAX_AGE_MS : FAILURE_MAX_AGE_MS;
 
-  return f?.tree === tree && nowMs - f.atMs < limit ? f : undefined;
+  return f?.tree === tree && nowMs - f.atMs < limit && replayableFailure(f.exit, f.tail) ? f : undefined;
 }
 
 /** Exits that say nothing about the inputs: no turn in the queue (75), the time limit (124), a stall or kill (137) and any signal (128+). */
-export const cacheableExit = (code: number): boolean => code > 0 && code < 124 && code !== 75;
+export const cacheableExit = (code: number): boolean => code === 1 || code === 2;
+
+const NETWORK_FAILURE = /ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH|ERR_SOCKET_TIMEOUT|socket hang up|FetchError|getaddrinfo|could not resolve host|network is unreachable|connection (?:refused|reset|timed out)|TLS handshake timeout/i;
+
+export const networkFailure = (tail: string): boolean => NETWORK_FAILURE.test(tail);
+
+export const replayableFailure = (code: number, tail: string): boolean => cacheableExit(code) && !networkFailure(tail);
+
+export const ReplayScope = { Tree: "this exact tree", Inputs: "these exact inputs" } as const;
+
+export type ReplayScope = (typeof ReplayScope)[keyof typeof ReplayScope];
+
+export const replayLine = (exit: number, ageMs: number, scope: ReplayScope, command: string): string =>
+  `overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit ${exit} ${Math.max(0, Math.round(ageMs / 60_000))} min ago on ${scope}; ignored files and the environment are not compared: ${command}`;
 
 /** How long a failure is replayed: what it depended on besides the tree (an install, a service) may have changed since. */
 export const FAILURE_MAX_AGE_MS = 10 * 60_000;
@@ -271,6 +284,9 @@ const BUFFER_CHARS = TAIL_CHARS * 4;
 /** The last `TAIL_LINES` lines (at most `TAIL_CHARS`) of what a run printed, fed in chunks. */
 export class TailBuffer {
   private text = "";
+
+  /** A buffer that sets this keeps the output off the terminal (`check --quiet|--tail|--grep` print a filtered view at the end). */
+  readonly silent: boolean = false;
 
   push(chunk: string): void {
     this.text += chunk;

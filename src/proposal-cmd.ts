@@ -84,7 +84,7 @@ function draftFrom(d: GuardDeps, p: Proposal, src: PatchSource): string | undefi
 const VALUE_FLAGS = new Set(["--why", "--patch", "--diff"]);
 
 /** `--diff <text>` as `--diff=<text>`: a unified diff starts with `---`, which `parseArgs` would otherwise read as a flag. */
-function inlineFlagValues(args: readonly string[]): string[] {
+export function inlineFlagValues(args: readonly string[]): string[] {
   const joined = args.reduce<{ out: readonly string[]; flag?: string }>((acc, a) => {
     if (acc.flag !== undefined) {
       return { out: [...acc.out, `${acc.flag}=${a}`] };

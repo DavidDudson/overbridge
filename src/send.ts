@@ -2,6 +2,7 @@ import { AgentKind } from "./agent-kind";
 import { defaultMux, type Mux } from "./mux";
 import { findPane } from "./panes";
 import { agentOf, getWorkspace, isIceboxed, readState } from "./state";
+import { flatLine } from "./term";
 import { fail } from "./util";
 
 /**
@@ -25,8 +26,6 @@ export function send(ws: string, text: string, mux: Mux = defaultMux()): string 
   return `sent to ${ws} (${agentOf(w)})`;
 }
 
-/** `text` as one line: a control character (newline, carriage return, escape) would submit early or drive the TUI, so each run becomes a space. */
-export const flatLine = (text: string): string => text.replace(/[\x00-\x1f\x7f]+/g, " ").trim();
 
 /** Type `text`, flattened to one line, into `ws`'s agent pane and submit it. Throws when there is no pane or the multiplexer refuses. */
 export function typeInto(ws: string, text: string, mux: Mux = defaultMux()) {

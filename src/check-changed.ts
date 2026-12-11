@@ -21,7 +21,16 @@ export interface ChangedPlan {
   nx: boolean;
   /** For a repo without Nx: the repo's `commands` by name. */
   commands: Readonly<Record<string, string | undefined>>;
+  /** Nx: run each changed project and target as its own check (default), not one `nx run-many` over all of them. */
+  split?: boolean;
+  /** Nx, split: words added to a `test` target so it runs only what the branch changed; `{base}` is the plan's base ref. */
+  testArgs?: readonly string[];
 }
+
+/** What a test target gets to narrow it to the branch's changes: vitest's own `--changed`, which `check-scope` accepts. */
+export const DEFAULT_TEST_ARGS: readonly string[] = ["--changed", "{base}"];
+
+const TEST_TARGETS = new Set(["test", "test:unit"]);
 
 /** One queued check with its output captured. */
 export interface StepResult {
@@ -30,10 +39,15 @@ export interface StepResult {
   wallMs: number;
   /** Time spent waiting in the check queue, when the history says. */
   queuedMs?: number | undefined;
+  queued?: boolean | undefined;
 }
 
+export const StepKind = { List: "list", Target: "target" } as const;
+
+export type StepKind = (typeof StepKind)[keyof typeof StepKind];
+
 export interface ChangedDeps {
-  step: (cmd: string[]) => Promise<StepResult>;
+  step: (cmd: string[], kind: StepKind) => Promise<StepResult>;
   log: (line: string) => void;
 }
 
@@ -55,8 +69,73 @@ export function parseProjectList(output: string): string[] | undefined {
 
 const tail = (output: string, n = 3) => output.split("\n").filter((l) => l.trim()).slice(-n);
 
+/** The command of one project's target as its own check: a test target is narrowed to the branch's changes. */
+export function nxStep(plan: Pick<ChangedPlan, "base" | "testArgs">, project: string, target: string): string[] {
+  const narrow = TEST_TARGETS.has(target) ? (plan.testArgs ?? DEFAULT_TEST_ARGS).map((w) => w.replaceAll("{base}", plan.base)) : [];
+
+  return ["nx", "run", `${project}:${target}`, "--output-style=static", ...narrow];
+}
+
+/**
+ * One check per changed project and target (`nx run p:t`), run to the end: each has its own queue turn, time limit, pass cache
+ * and history record, so a big monorepo never needs one run longer than its slowest project, and a timeout names the project.
+ * Only projects that have the target run (`nx show projects --withTarget`).
+ */
+async function nxSplit(plan: ChangedPlan, deps: ChangedDeps): Promise<Summary> {
+  const rows: Row[] = [];
+  const failures: Failure[] = [];
+  const rerun: string[] = [];
+  let total = 0;
+  const planned: { project: string; target: string }[] = [];
+  let listCode = 0;
+
+  for (const target of plan.targets) {
+    const listed = await deps.step(["nx", "show", "projects", "--affected", `--base=${plan.base}`, `--withTarget=${target}`, "--json"], StepKind.List);
+    const projects = listed.code === 0 ? parseProjectList(listed.output) : undefined;
+
+    if (!projects) {
+      deps.log(`overbridge check --changed: could not list the projects with \`${target}\` changed since ${plan.base} (exit ${listed.code})\n${tail(listed.output).join("\n")}`);
+      listCode = listed.code === 0 ? 1 : listed.code;
+      rows.push({ project: "(list)", target, outcome: outcomeOfExit(listCode) });
+      failures.push({ file: "(list)", lines: tail(listed.output) });
+      continue;
+    }
+
+    planned.push(...projects.map((project) => ({ project, target })));
+  }
+
+  if (!planned.length && listCode !== 0) {
+    return { exitCode: listCode, text: "" };
+  }
+
+  if (!planned.length && !rows.length) {
+    deps.log(`overbridge check --changed: no project changed since ${plan.base} has ${plan.targets.join(", ")}; nothing to run`);
+
+    return { exitCode: 0, text: "" };
+  }
+
+  deps.log(`overbridge check --changed: ${planned.length} checks, one per project and target, each run to the end: ${planned.map((p) => `${p.project}:${p.target}`).join(", ")}`);
+
+  for (const { project, target } of planned) {
+    const cmd = nxStep(plan, project, target);
+    const res = await deps.step(cmd, StepKind.Target);
+    const outcome = res.queued ? Outcome.Queued : outcomeOfExit(res.code);
+    total += res.wallMs;
+    rows.push({ project, target, outcome, durationMs: res.wallMs, queueWaitMs: res.queuedMs });
+
+    if (outcome !== Outcome.Pass && outcome !== Outcome.Queued) {
+      rerun.push(cmd.join(" "));
+      failures.push(...failuresByFile({ rows: [{ project, target, outcome }], blocks: new Map([[`${project}:${target}`, res.output.split("\n")]]) }));
+    }
+  }
+
+  return buildSummary({ repo: plan.repo, rows, failures, rerun, totalMs: total });
+}
+
 async function nxChanged(plan: ChangedPlan, deps: ChangedDeps): Promise<Summary> {
-  const listed = await deps.step(["nx", "show", "projects", "--affected", `--base=${plan.base}`, "--json"]);
+  if (plan.split !== false) return nxSplit(plan, deps);
+
+  const listed = await deps.step(["nx", "show", "projects", "--affected", `--base=${plan.base}`, "--json"], StepKind.List);
   const projects = listed.code === 0 ? parseProjectList(listed.output) : undefined;
 
   if (!projects) {
@@ -73,11 +152,15 @@ async function nxChanged(plan: ChangedPlan, deps: ChangedDeps): Promise<Summary>
 
   deps.log(`overbridge check --changed: ${projects.length} changed projects, running ${plan.targets.join(", ")} to the end: ${projects.join(", ")}`);
 
-  const run = await deps.step(["nx", "run-many", "-t", ...plan.targets, "-p", projects.join(","), "--output-style=static"]);
+  const run = await deps.step(["nx", "run-many", "-t", ...plan.targets, "-p", projects.join(","), "--output-style=static"], StepKind.Target);
   const parsed: NxRun = parseNxRun(run.output);
-  const outcome = outcomeOfExit(run.code);
+  const outcome = run.queued ? Outcome.Queued : outcomeOfExit(run.code);
   let rows: Row[] = parsed.rows.map((r) => ({ ...r, queueWaitMs: run.queuedMs }));
   let failures: Failure[] = failuresByFile(parsed);
+
+  if (outcome === Outcome.Queued) {
+    return buildSummary({ repo: plan.repo, rows: [{ project: "(run)", target: plan.targets.join("+"), outcome, durationMs: run.wallMs, queueWaitMs: run.queuedMs }], failures: [], rerun: [], totalMs: run.wallMs });
+  }
 
   if (outcome !== Outcome.Pass && !rows.some((r) => r.outcome !== Outcome.Pass)) {
     // killed, timed out, or nx failed before naming a task: say so instead of reporting a pass
@@ -113,12 +196,12 @@ async function commandsChanged(plan: ChangedPlan, deps: ChangedDeps): Promise<Su
       continue;
     }
 
-    const res = await deps.step(words);
-    const outcome = outcomeOfExit(res.code);
+    const res = await deps.step(words, StepKind.Target);
+    const outcome = res.queued ? Outcome.Queued : outcomeOfExit(res.code);
     total += res.wallMs;
     rows.push({ project: plan.repo, target, outcome, durationMs: res.wallMs, queueWaitMs: res.queuedMs });
 
-    if (outcome !== Outcome.Pass) {
+    if (outcome !== Outcome.Pass && outcome !== Outcome.Queued) {
       rerun.push(command);
       failures.push(...failuresByFile({ rows: [{ project: plan.repo, target, outcome }], blocks: new Map([[`${plan.repo}:${target}`, res.output.split("\n")]]) }));
     }

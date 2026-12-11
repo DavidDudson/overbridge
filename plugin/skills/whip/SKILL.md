@@ -32,7 +32,7 @@ try to work around the guard.
 
 ```sh
 overbridge sync                      # fetch every bare repo, so origin/<default> is current
-overbridge status --all --json       # ws, agent, repo, branch (claim), pr, head, dirty, stack
+overbridge status --all --json       # ws, agent, repo, branch (claim), pr, head, dirty, stack, proposals
 overbridge repo ls                   # repo name → URL; take OWNER/REPO from the URL
 ```
 
@@ -87,6 +87,8 @@ is outstanding if any layer is.
 Go through every workspace in the status. Decide **outstanding** or **done**, and record one short reason.
 The first match wins, checked in this order:
 
+A workspace whose `proposals` is above 0 is never skipped, except for "no session": send it the proposals line plus any other lines that apply.
+
 **Skip (done or nothing to send):**
 
 | condition | reason |
@@ -101,6 +103,7 @@ The first match wins, checked in this order:
 
 | condition | what to say |
 | --- | --- |
+| `proposals` is above 0 | N proposals still wait on the user: call `propose_review` to reopen the review pane, then carry on as `propose-changes` says. Tell the user they can press `R` on the card to open it |
 | open PR `isDraft` | PR #n "title" is still a draft |
 | `mergeable` is `CONFLICTING` or `mergeStateStatus` is `DIRTY` | PR #n conflicts with `<default>` |
 | `reviewDecision` is `CHANGES_REQUESTED`, or a review or comment from someone else is newer than the head commit | PR #n has review feedback newer than the last push |

@@ -73,6 +73,12 @@ export function ensureWsTmp(ws: string): string {
   return dir;
 }
 
+export function scratchEnv(ws: string) {
+  const dir = ensureWsTmp(ws);
+
+  return { TMPDIR: dir, CLAUDE_CODE_TMPDIR: dir };
+}
+
 /** Where a workspace agent's plan-mode plans go, relative to its start folder: Claude ignores a `plansDirectory` outside it. */
 export const PLANS_DIR = ".overbridge-plans";
 

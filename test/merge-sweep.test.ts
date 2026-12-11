@@ -56,20 +56,22 @@ function setAgent(ws: string, state: AgentState) {
 function recordingDeps(now = Date.now()) {
   const refreshed: string[] = [];
   const removed: string[] = [];
+  const causes: Record<string, string | undefined> = {};
 
   const deps: SweepDeps = {
     refresh: (ws) => {
       refreshed.push(ws);
     },
-    remove: (ws) => {
+    remove: (ws, cause) => {
       removed.push(ws);
+      causes[ws] = cause;
 
       return undefined;
     },
     now,
   };
 
-  return { deps, refreshed, removed };
+  return { deps, refreshed, removed, causes };
 }
 
 beforeAll(() => {
@@ -130,6 +132,10 @@ describe("verdictFor", () => {
   test("keeps a workspace that holds more than one claim", () => {
     const two = workspace({ repos: { app: { branch: "feat/1", pr: 1 }, lib: { branch: "feat/2", pr: 2 } } });
     expect(verdictFor(input({ workspace: two }))).toBe(Verdict.Keep);
+  });
+
+  test("keeps a merged workspace whose proposals still wait on the user", () => {
+    expect(verdictFor(input({ openProposals: 1 }))).toBe(Verdict.Keep);
   });
 
   test("never removes an orchestration tab", () => {
@@ -277,6 +283,57 @@ describe("sweepMerged", () => {
   });
 });
 
+describe("sweepMerged with a cleanup mark", () => {
+  /** A task workspace with no PR whose agent marked it ready for cleanup at its current HEAD. */
+  function markedWorkspace(ws: string) {
+    ob(["new", ws, "-r", "app"]);
+    const wt = join(root, ws, "app");
+    sh(["git", "switch", "-q", "-c", `task/${ws}`], wt);
+    withState((s) => {
+      s.workspaces[ws]!.repos.app = { branch: `task/${ws}` };
+      s.workspaces[ws]!.cleanup = { reason: "tickets filed", at: new Date().toISOString(), heads: { app: sh(["git", "rev-parse", "HEAD"], wt) } };
+    });
+
+    return wt;
+  }
+
+  test("removes a clean marked workspace with no PR", () => {
+    markedWorkspace("k1");
+    const { deps, removed, causes } = recordingDeps();
+    expect(sweepMerged(deps).k1).toBe(Verdict.Remove);
+    expect(removed).toContain("k1");
+    expect(causes.k1).toBe("cleanup");
+  });
+
+  test("keeps a marked workspace that is admin, a review environment, in a removal backoff or holds a PR", () => {
+    for (const ws of ["k4", "k5", "k6", "k7"]) markedWorkspace(ws);
+    withState((s) => {
+      s.workspaces.k4!.admin = { since: new Date().toISOString() };
+      // SAFETY: only `review`'s presence is read by the sweep, not its fields
+      s.workspaces.k5!.review = { repo: "app", pr: 1 } as never;
+      s.workspaces.k6!.removeError = "boom";
+      s.workspaces.k6!.removeErrorAt = new Date().toISOString();
+      s.workspaces.k7!.repos.app!.pr = 9;
+    });
+    const { deps, removed } = recordingDeps();
+
+    sweepMerged(deps);
+
+    for (const ws of ["k4", "k5", "k6", "k7"]) expect(removed).not.toContain(ws);
+  });
+
+  test("keeps one with unsaved work, and one whose mark a later commit made stale", () => {
+    writeFileSync(join(markedWorkspace("k2"), "scratch.txt"), "x");
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "later"], markedWorkspace("k3"));
+    const { deps, removed } = recordingDeps();
+    const verdicts = sweepMerged(deps);
+    expect(verdicts.k2).toBe(Verdict.Keep);
+    expect(verdicts.k3).toBe(Verdict.Keep);
+    expect(removed).not.toContain("k2");
+    expect(removed).not.toContain("k3");
+  });
+});
+
 describe("sweepMerged while GraphQL is rate limited", () => {
   const isRest = (cmd: string[]) => cmd[1] === "api" && cmd[2]?.startsWith("repos/") === true;
 
@@ -330,5 +387,15 @@ describe("claimSweep", () => {
     expect(claimSweep(start + 1)).toBe(false);
     expect(claimSweep(start + MERGE_SWEEP_MS - 1)).toBe(false);
     expect(claimSweep(start + MERGE_SWEEP_MS)).toBe(true);
+  });
+
+  test("a stamp from a clock that ran ahead expires, so the sweep still runs", () => {
+    const now = 1_800_000_000_000;
+    withState((s) => {
+      s.mergeSweepAt = now + 9 * 3_600_000;
+    });
+    expect(claimSweep(now)).toBe(true);
+    expect(readState().mergeSweepAt).toBe(now);
+    expect(claimSweep(now + 1)).toBe(false);
   });
 });

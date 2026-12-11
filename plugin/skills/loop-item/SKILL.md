@@ -181,7 +181,7 @@ When `review.ship-pr` is `false`, run `overbridge phase mob-review` before the p
 Commit the change (Conventional Commits, `Refs <id>` in the body, no secrets) but do not push yet.
 Review sees only committed work.
 
-In zero-comments mode (`overbridge ship prepare` prints `"zeroComments": true`), `ship-pr` also runs `comment-recommend` before the panel (its step 4a). In stop-before-PR mode run `comment-recommend` yourself here, after the commit and before the panel below, and commit what it applied as its own commit once the panel is done.
+In zero-comments mode (`overbridge ship prepare` prints `"zeroComments": true`), `ship-pr` also runs `comment-recommend` before the panel (its step 4a). In stop-before-PR mode run `comment-recommend` yourself here, after the commit and before the panel below, and commit the files `propose_review` listed in `commit` as their own commit once the panel is done, then `propose_clear`.
 
 In full mode, `ship-pr` runs `mob-review` on the branch before it pushes (its step 5, unless `review.ship-pr` is `false`), so
 that is the self-review: do not run the panel here as well. In stop-before-PR mode, or when `review.ship-pr` is `false`, and the `mob-review`

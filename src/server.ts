@@ -14,7 +14,9 @@ import { rootPerf } from "./perf-deps";
 import { defaultExportPath, type ExportMode, exportStatusFile, newestMtime, readExportStatus, writeExportStatus } from "./export-status";
 import { historyDir } from "./history";
 import { linksDir } from "./stats-links";
-import { readState } from "./state";
+import { readState, withState } from "./state";
+import { isRelevant, startWebhooks } from "./webhook-run";
+import { WATCH_TICK_MS } from "./watch-trigger";
 import { claimSweep } from "./sweep-trigger";
 import { PRIORITY_PASS_MS } from "./cpu-priority-run";
 import { REAP_PASS_MS } from "./reap";
@@ -29,7 +31,7 @@ import { PrBatcher } from "./pr-batch";
 import { recordGreens } from "./pr-green";
 import { createWorklistRefresher } from "./server-worklist";
 import { finishWorklist } from "./worklist-data";
-import type { PrListCache, PrListKind } from "./prlist-data";
+import { type PrListCache, type PrListKind, readPrList } from "./prlist-data";
 import { cachedClaimedPrs, prefetchFor, slugsOfWorkspace } from "./server-prs";
 import { GhBulk, type GhBulkPolicy } from "./gh-bulk";
 import { type GhReply, type GhRequest, requestProblem, runGhRequest } from "./gh-bulk-api";
@@ -39,7 +41,8 @@ import { fetchLogs, type LogsReply, type LogsRequest, parseLogsRequest } from ".
 import { serverLogsDeps } from "./ci-logs-run";
 import { type ContextReply, PrContextStore } from "./pr-context-store";
 import { contextDeps } from "./pr-context-run";
-import { reportError } from "./engine-error";
+import { deadline } from "./bounded";
+import { type ErrorContext, markReported, reportError } from "./engine-error";
 import type { Thrown } from "./log";
 import { startLogging } from "./log-run";
 import { log as consoleLog } from "./util";
@@ -520,6 +523,8 @@ export function createHandler(deps: HandlerDeps) {
     },
     /** End every event stream, so a client reconnects to whichever server runs next. */
     closeStreams: () => [...streams].forEach((close) => close()),
+    /** Count the cached @prs or reviews refresh as old: a webhook said it changed. */
+    expireList: (kind: PrListKind) => lists.expire(`prlist:${kind}`),
     busy: () => cache.busy || perf.busy || lists.busy || (deps.prBusy?.() ?? false) || (deps.worklistBusy?.() ?? false) || (deps.sweepBusy?.() ?? false),
   };
 }
@@ -540,24 +545,27 @@ interface WorkerReply {
  * One job in a worker thread of `file`: resolves with `pick` of its reply, or rejects with the error text it sent, with
  * `fallback` when it sent none, or on timeout (`label` names the job). The worker is gone by the time this settles.
  */
-function workerJob<T, Message extends object>(file: string, message: Message, o: { timeoutMs: number; label: string; fallback: string; pick: (r: WorkerReply) => T | undefined }): Promise<T> {
+function workerJob<T, Message extends object>(file: string, message: Message, o: { timeoutMs: number; label: string; fallback: string; ws?: string; pick: (r: WorkerReply) => T | undefined }): Promise<T> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL(file, import.meta.url).href);
 
     const startedAt = Date.now();
 
     const fail = (error: Error, timeout = false) => {
-      reportError("server.worker", error, { what: o.label, op: { cmd: o.label, ms: Date.now() - startedAt, timeout } });
+      const ctx: ErrorContext = { what: o.label, op: { cmd: o.label, ms: Date.now() - startedAt - limit.suspendedMs(), timeout } };
+
+      if (o.ws) ctx.ws = o.ws;
+      reportError("server.worker", error, ctx);
       reject(error);
     };
 
-    const timer = setTimeout(() => {
+    const limit = deadline(() => {
       worker.terminate();
       fail(new Error(`${o.label} timed out`), true);
     }, o.timeoutMs);
 
     const finish = () => {
-      clearTimeout(timer);
+      limit.cancel();
       worker.terminate();
     };
 
@@ -671,6 +679,7 @@ export const refreshInWorker = (ws: string, prefetched: PrefetchedPrs = {}, o: R
   workerJob(REFRESH_WORKER, refreshJob(ws, prefetched, o), {
     timeoutMs: o.timeoutMs ?? 120_000,
     label: `refresh of ${ws}`,
+    ws,
     fallback: "refresh failed",
     pick: (r) => {
       if (r.limited) o.onLimited?.(r.limited, r.budget ?? RateBudget.Unknown);
@@ -920,7 +929,7 @@ export async function serve(): Promise<void> {
     const got = await handler.refresh(ws);
 
     // a stale value served over a failed refresh is a failure here: the sweep must not judge that workspace from it
-    if (got.error) throw new Error(got.error);
+    if (got.error) throw markReported(new Error(got.error));
   };
 
   const old = process.umask(0o177);
@@ -942,6 +951,28 @@ export async function serve(): Promise<void> {
   } catch {
     // the socket is already 0600 from the umask set before Bun.serve
   }
+
+  const watchCfg = loadRootLayers().watch;
+
+  // webhooks follow the watch: with it off there is nothing to wake
+  const webhooks = startWebhooks(watchCfg.enabled ? watchCfg.webhooks : { ...watchCfg.webhooks, enabled: false }, {
+    invalidate: (repo, numbers) => {
+      ghBulk.invalidate(repo, numbers.length ? numbers : undefined);
+      contextStore.invalidate(repo, numbers.length ? numbers : undefined);
+    },
+    expireList: () => handler.expireList("prs"),
+    relevant: (repo) => isRelevant(repo, new Set(readPrList("prs").rows.map((r) => r.repo.toLowerCase())), watchCfg.enabled ? loadRootLayers().githubOrgs : []),
+    wake: () => {
+      try {
+        withState((s) => {
+          s.watchAt = Math.min(s.watchAt ?? 0, Date.now() - WATCH_TICK_MS);
+        });
+      } catch (e) {
+        reportError("server.webhooks", e, { what: "wake the watch" });
+      }
+    },
+    log,
+  });
 
   const boundInode = inodeOf(sock);
   const hold = holdTracker(() => serverHold({ pidInFile: readServerPid(), pid: process.pid, socketInode: inodeOf(sock), boundInode }));
@@ -966,6 +997,7 @@ export async function serve(): Promise<void> {
     }
 
     handler.closeStreams();
+    await webhooks?.stop();
     await server.stop();
 
     releaseServerFiles({ sock, pidFile: pid, boundInode, pid: process.pid });
@@ -994,6 +1026,7 @@ export async function serve(): Promise<void> {
   let passTickRunning = false;
   setInterval(() => {
     if (exiting) return;
+
     if (passTickRunning) return skippedPass("pass-tick");
     const now = Date.now();
     const due = duePasses(PASS_EVERY_MS, lastPass, now);

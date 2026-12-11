@@ -94,6 +94,13 @@ export class Cache<T> {
     return this.entries.get(key)?.value;
   }
 
+  /** Make the value held for `key` count as old, so the next get fetches (honouring a pause and backoff) and a failed fetch still serves it as stale. */
+  expire(key: string): void {
+    const e = this.entries.get(key);
+
+    if (e) e.atMs = undefined;
+  }
+
   /** Whether any fetch is running or queued. */
   get busy(): boolean {
     return this.active > 0 || this.waiting.length > 0;

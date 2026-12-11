@@ -31,6 +31,9 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__checkout` | `overbridge checkout` | `?repo`, `ref` | workspace |
 | `mcp__overbridge__release` | `overbridge release` | `?repo`, `?cleanup`, `?reason`, `?items` | any |
 | `mcp__overbridge__cleanup_mark` | `overbridge cleanup mark` | `?reason`, `?items` | workspace |
+| `mcp__overbridge__local_review_ready` | `overbridge local-review ready` | `?summary` | workspace |
+| `mcp__overbridge__local_review_risk` | `overbridge local-review risk` | `?file`, `?lines`, `?why`, `?repo` | workspace |
+| `mcp__overbridge__local_review_clear` | `overbridge local-review clear` | none | workspace |
 | `mcp__overbridge__cleanup_unmark` | `overbridge cleanup unmark` | none | workspace |
 | `mcp__overbridge__pr_record` | `overbridge pr` | `?repo` | workspace |
 | `mcp__overbridge__pr_context` | `overbridge pr context` | `?repo`, `?pr`, `?fresh`, `?full` | any |
@@ -50,10 +53,25 @@ of the same name (`mcp__overbridge__status {"all":true}`). A workspace's agent s
 | `mcp__overbridge__config_check` | `overbridge config check` | none | any |
 | `mcp__overbridge__review_plan` | `overbridge review plan` | `?base`, `?out`, `?trigger` | workspace |
 | `mcp__overbridge__review_aggregate` | `overbridge review aggregate` | `dir`, `?own`, `?theirs` | workspace |
+| `mcp__overbridge__review_status` | `overbridge review status` | `dir` | workspace |
+| `mcp__overbridge__review_coderabbit` | `overbridge review coderabbit` | `dir` | workspace |
 | `mcp__overbridge__review_stats` | `overbridge review stats` | `?days`, `?repo`, `?ws` | workspace |
 | `mcp__overbridge__review_outcome` | `overbridge review outcome` | `dir`, `?fixed`, `?skipped`, `?confirmed`, `?contradicted` | workspace |
+| `mcp__overbridge__findings_ingest` | `overbridge findings ingest` | `?repo`, `?pr`, `?fresh` | workspace |
+| `mcp__overbridge__findings_dispose` | `overbridge findings dispose` | `?items` | workspace |
+| `mcp__overbridge__findings_add` | `overbridge findings add` | `?items` | workspace |
+| `mcp__overbridge__findings_link` | `overbridge findings link` | `ids`, `?key` | workspace |
+| `mcp__overbridge__findings_ls` | `overbridge findings ls` | `?days`, `?source`, `?open`, `?full`, `?ws`, `?repo` | workspace |
+| `mcp__overbridge__findings_stats` | `overbridge findings stats` | `?days`, `?ws`, `?repo` | workspace |
+| `mcp__overbridge__findings_taxonomy` | `overbridge findings taxonomy` | none | workspace |
 | `mcp__overbridge__review_mark` | `overbridge review mark` | none | workspace |
 | `mcp__overbridge__ship_prepare` | `overbridge ship prepare` | none | workspace |
+| `mcp__overbridge__propose_add` | `overbridge propose add` | `?why`, `?diff`, `?patch`, `?applied`, `?dir` | any |
+| `mcp__overbridge__propose_add_comments` | `overbridge propose add-comments` | `file` | any |
+| `mcp__overbridge__propose_update` | `overbridge propose update` | `id`, `?diff`, `?patch`, `?why` | any |
+| `mcp__overbridge__propose_review` | `overbridge propose review` | `?timeout-seconds` | any |
+| `mcp__overbridge__propose_status` | `overbridge propose status` | none | any |
+| `mcp__overbridge__propose_clear` | `overbridge propose clear` | none | any |
 | `mcp__overbridge__comment_recommend_table` | `overbridge comment-recommend table` | `file` | workspace |
 | `mcp__overbridge__comment_recommend_apply` | `overbridge comment-recommend apply` | `file`, `?all`, `?pick` | workspace |
 | `mcp__overbridge__sync_main` | `overbridge sync-main` | `?rebase` | workspace |

@@ -6,7 +6,7 @@ import { createErrorHintReader } from "./error-hint";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readPhase } from "./task-status";
-import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, sectionStep, StageGroup, workspaceProgress } from "./progress";
+import { type BarCell, barCells, barText, groupReached, type Progress, reviewNote, sectionStep, STAGE_LABEL, StageGroup, workspaceProgress } from "./progress";
 import { readLocalFacts } from "./progress-facts";
 import { createStageTracker } from "./stage-track";
 import { ATTENTION, type AgentState, glyphFor, readAgentDetail, readTooling, sessionEndedForGood, UNKNOWN_GLYPH } from "./agent-state";
@@ -19,10 +19,9 @@ import { layoutOf, readLayoutChoice, toggleLayoutChoice } from "./sidebar-layout
 import { recentToolCalls } from "./history-tail";
 import { createReaper, type ReapResult } from "./auto-remove";
 import { requireWs } from "./commands";
-import { markLive, markText, readHeadSha } from "./cleanup-mark";
-import { worktreePath } from "./paths";
+import { awaitsLocalReview, liveMark, markText } from "./cleanup-mark";
 import { type QueueView, readQueue } from "./check-queue";
-import { CleanupCause } from "./cleanup-log";
+import { CleanupCause, type CleanupRecord, finishedAs, FinishedAs, lastStage, recentlyFinished } from "./cleanup-log";
 import { Motion, sidebarMotion } from "./config";
 import { animate } from "./sidebar-motion";
 import { nextSort, SORT_LABEL, type SortMode, sortBy } from "./sort-mode";
@@ -31,6 +30,8 @@ import { readBadge } from "./tab-badge-read";
 import { metaDir, selfCommand } from "./paths";
 import { type Gauge, gaugeText, readGauge, readReceipt, type Receipt, receiptText } from "./gauge";
 import { type Limits, limitRows, readLimits } from "./limits";
+import { configuredWorkingHours } from "./working-hours-config";
+import type { WorkingHours } from "./working-hours";
 import { next } from "./next";
 import { ORCHESTRATION_TABS, type OrchestrationTab, orchestrationTab } from "./orchestration";
 import { ensureOrchestrationTabs } from "./orchestration-keep";
@@ -62,10 +63,12 @@ import { ICON } from "./icons";
 import { helpGroups } from "./help-keys";
 import { borderLabel, helpKeyStep, helpLines, panelRows, renderHelp, scrollHelp } from "./help-panel";
 
-import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
+import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
+import { pendingProposals } from "./change-proposal-store";
+import { proposalsText } from "./change-proposal";
 
 // the keys keep their old public path
-export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
+export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
 
 /**
  * The vertical tab sidebar. Every tab runs its own copy, which marks its own tab as current.
@@ -76,21 +79,21 @@ export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, K
 const POLL_MS = 1_000;
 
 /** The sidebar frame an entry is drawn in. */
-export const Section = { Orchestration: "orchestration", Workspaces: "workspaces", Reviews: "reviews", Watching: "watching" } as const;
+export const Section = { Orchestration: "orchestration", Workspaces: "workspaces", LocalReview: "local review", Reviews: "reviews", Watching: "watching" } as const;
 
 export type Section = (typeof Section)[keyof typeof Section];
 
 /** The divided groups of the Workspaces frame, top to bottom. */
-export const Lane = { Waiting: "waiting", Checking: "checking", Watching: "watching", Working: "working", NeedsYou: "needs you", Stopped: "stopped", Reviews: "reviews" } as const;
+export const Lane = { Waiting: "waiting", Checking: "checking", Watching: "watching", Working: "working", NeedsYou: "needs you", LocalReview: "awaiting local review", Stopped: "stopped", Reviews: "reviews" } as const;
 
 export type Lane = (typeof Lane)[keyof typeof Lane];
 
-const LANE_ORDER: readonly Lane[] = [Lane.Waiting, Lane.Checking, Lane.Watching, Lane.Working, Lane.NeedsYou, Lane.Stopped, Lane.Reviews];
+const LANE_ORDER: readonly Lane[] = [Lane.Waiting, Lane.Checking, Lane.Watching, Lane.Working, Lane.NeedsYou, Lane.LocalReview, Lane.Stopped, Lane.Reviews];
 
 /** The glyph of a workspace whose checks wait in the queue. */
 export const WAITING_GLYPH = ICON.Hourglass;
 
-const LANE_GLYPH: Record<Lane, string> = { [Lane.Waiting]: WAITING_GLYPH, [Lane.Checking]: "▶", [Lane.Watching]: ICON.Watching, [Lane.Working]: ICON.Cog, [Lane.NeedsYou]: ICON.Hand, [Lane.Stopped]: "■", [Lane.Reviews]: "◎" };
+const LANE_GLYPH: Record<Lane, string> = { [Lane.Waiting]: WAITING_GLYPH, [Lane.Checking]: "▶", [Lane.Watching]: ICON.Watching, [Lane.Working]: ICON.Cog, [Lane.NeedsYou]: ICON.Hand, [Lane.LocalReview]: "◇", [Lane.Stopped]: "■", [Lane.Reviews]: "◎" };
 
 export interface Entry {
   /** The tmux tab name: a workspace, or an orchestration tab such as `@root`. */
@@ -113,6 +116,7 @@ export interface Entry {
   unsaved?: boolean;
   /** The agent's live cleanup recommendation (reason, then filed items): it ended with no PR to ship. */
   cleanup?: string;
+  localReview?: string;
   /** Stacked PRs of this workspace, bottom first, with the claimed one's number; one compact line each. */
   stacks?: { prs: number[]; current: number; reached?: Record<number, string> }[];
   /** Its claimed PRs with their state, for the expanded card. */
@@ -158,6 +162,7 @@ export interface Entry {
   /** The tool call running now, and when it began. */
   action?: string;
   actionSince?: number;
+  proposals?: number;
 }
 
 export { cardLabel, sidebarLabel, stripConventional } from "./top";
@@ -166,7 +171,8 @@ export { currentTab, tabOrder };
 
 const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge): Entry => {
   const detail = readAgentDetail(tab);
-  const state = detail?.state;
+  const proposals = pendingProposals(metaDir(), tab);
+  const state: AgentState | undefined = proposals > 0 ? "waiting" : detail?.state;
 
   const entry: Entry = { tab, section, glyph: glyphFor(state), state, label: badge ? badgeLabel(label, badge) : label };
 
@@ -174,7 +180,9 @@ const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge
 
   if (detail?.since !== undefined) entry.since = detail.since;
 
-  if (detail?.tool) entry.tool = detail.tool;
+  if (proposals > 0) entry.proposals = proposals;
+
+  if (detail?.tool && proposals === 0) entry.tool = detail.tool;
 
   if (detail?.agents) entry.agents = detail.agents;
 
@@ -253,12 +261,12 @@ export function reviewLine(r: NonNullable<WorkspaceState["review"]>, held: Held 
 function cleanupText(ws: string, w: WorkspaceState): string | undefined {
   const mark = w.cleanup;
 
-  if (!mark) return undefined;
-
-  const repos = Object.fromEntries(Object.entries(w.repos).map(([repo, c]) => [repo, { sha: readHeadSha(worktreePath(ws, repo)), pr: c.pr !== undefined }]));
-
-  return markLive(mark, repos) ? markText(mark) : undefined;
+  return mark && liveMark(ws, w, mark) ? markText(mark) : undefined;
 }
+
+const localReviewText = (ws: string, w: WorkspaceState): string | undefined => (awaitsLocalReview(ws, w) ? w.localReview?.summary : undefined);
+
+const restsInLocalReview = (e: Pick<Entry, "section" | "state">): boolean => e.section === Section.LocalReview && isResting(e.state);
 
 function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Section.Workspaces): Entry {
   const recordFault = workspaceFault(w);
@@ -320,6 +328,12 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   const cleanup = cleanupText(ws, w);
 
   if (cleanup) card.cleanup = cleanup;
+
+  const localReview = localReviewText(ws, w);
+
+  if (localReview) {
+    card.localReview = localReview;
+  }
 
   if (idleHint) card.idleHint = idleHint;
 
@@ -402,7 +416,17 @@ export function workspaceOrder(order: string[], state: State): { ws: string; sec
 
   const sectionOf = (ws: string) => {
     try {
-      return workspaces[ws]?.review ? Section.Reviews : watched.has(ws) ? Section.Watching : Section.Workspaces;
+      const w = workspaces[ws];
+
+      if (w?.review) {
+        return Section.Reviews;
+      }
+
+      if (w && localReviewText(ws, w) !== undefined) {
+        return Section.LocalReview;
+      }
+
+      return watched.has(ws) ? Section.Watching : Section.Workspaces;
     } catch {
       // a card whose state cannot be read stays in the main list, where its fault card shows
       return Section.Workspaces;
@@ -412,7 +436,7 @@ export function workspaceOrder(order: string[], state: State): { ws: string; sec
   const byTab = names.toSorted((a, b) => rank(a) - rank(b));
 
   // watched workspaces follow the rest, under their own Watching header
-  return [Section.Workspaces, Section.Reviews, Section.Watching].flatMap((section) => byTab.filter((ws) => sectionOf(ws) === section).map((ws) => ({ ws, section })));
+  return [Section.Workspaces, Section.LocalReview, Section.Reviews, Section.Watching].flatMap((section) => byTab.filter((ws) => sectionOf(ws) === section).map((ws) => ({ ws, section })));
 }
 
 /** An orchestration tab's card: a list tab's badge, or for one with an agent (the Orchestrator) its last turn. */
@@ -450,6 +474,10 @@ export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section">): boolea
   if (!e.state || !ATTENTION.includes(e.state)) return false;
 
   // a stop with no verdict yet still wants you: only a finished verdict clears it
+  if (restsInLocalReview(e)) {
+    return false;
+  }
+
   return e.state !== "done" || (e.section !== Section.Watching && e.finish !== Finish.Finished);
 };
 
@@ -460,7 +488,13 @@ export function laneOf(e: LaneFacts): Lane | undefined {
   // a review environment is no workspace of the user's: it keeps its own group
   if (e.section === Section.Reviews) return Lane.Reviews;
 
-  if (e.fault || e.error || e.blocked || e.unsaved || wantsYou(e)) return Lane.NeedsYou;
+  if (e.fault || e.error || e.blocked || e.unsaved) return Lane.NeedsYou;
+
+  if (restsInLocalReview(e)) {
+    return Lane.LocalReview;
+  }
+
+  if (wantsYou(e)) return Lane.NeedsYou;
 
   if (e.checks?.running) return Lane.Checking;
 
@@ -498,7 +532,7 @@ export function sortEntries(list: Entry[], mode: SortMode): Entry[] {
 }
 
 /** The groups the focused view keeps: what wants you, what has stopped, and review environments. Working, checking, waiting and watching hide. */
-const FOCUS_LANES: readonly Lane[] = [Lane.NeedsYou, Lane.Stopped, Lane.Reviews];
+const FOCUS_LANES: readonly Lane[] = [Lane.NeedsYou, Lane.LocalReview, Lane.Stopped, Lane.Reviews];
 
 /** `list` without the workspaces that are working, tooling, checking, waiting or watching. Orchestration tabs and `keep` (the pane's own tab, so the list never loses its place) stay. */
 export const focusEntries = (list: Entry[], keep?: string): Entry[] =>
@@ -625,6 +659,10 @@ function statusFor(e: Entry): StatusLine | undefined {
 
   if (e.unsaved) return UNSAVED_TEXT;
 
+  if (e.localReview && restsInLocalReview(e)) {
+    return { text: `review: ${stripControl(e.localReview)}`, color: "purple" };
+  }
+
   if (e.cleanup && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return { text: `ready for cleanup: ${e.cleanup}`, color: "cyan" };
 
   if (e.idleHint && !(e.state && ATTENTION.includes(e.state))) return { text: e.idleHint, color: "cyan" };
@@ -704,7 +742,7 @@ export function stateText(e: Entry, now = Date.now()): StatusLine {
   const from = state === "busy" && e.actionSince !== undefined ? e.actionSince : e.since;
   const ms = from === undefined ? undefined : now - from;
   const time = ms !== undefined && TIMED.has(state) && (state === "busy" || ms >= 60_000) ? durationText(ms, { seconds: state === "busy" }) : "";
-  const tool = state === "waiting" && e.tool ? ` · ${e.tool}` : "";
+  const tool = state === "waiting" && e.proposals ? ` · ${proposalsText(e.proposals)} · ${REVIEW_KEY} to review` : state === "waiting" && e.tool ? ` · ${e.tool}` : "";
   const agents = state === "busy" && e.agents ? ` · ${plural(e.agents, "agent")}` : "";
 
   const tint = ms === undefined ? undefined : timeTint(state, ms);
@@ -807,11 +845,46 @@ export const startsLane = (list: readonly LaneFacts[], i: number): boolean => {
 };
 
 /** The header row above the first workspace of `lane`. */
-export const laneHeader = (lane: Lane, inner: number): string => {
-  const head = `── ${LANE_GLYPH[lane]} ${lane[0]!.toUpperCase()}${lane.slice(1)} `;
+const groupHeader = (glyph: string, name: string, inner: number): string => {
+  const head = `── ${glyph} ${name[0]!.toUpperCase()}${name.slice(1)} `;
 
   return dim(fit(head + "─".repeat(Math.max(0, inner - textWidth(head))), inner));
 };
+
+export const laneHeader = (lane: Lane, inner: number): string => groupHeader(LANE_GLYPH[lane], lane, inner);
+
+export const FINISHED_TITLE = "recently finished";
+
+const FINISHED_GLYPH = "✓";
+
+const FINISHED_LABEL_MIN = 10;
+
+export function finishedText(r: Pick<CleanupRecord, "cause" | "stage" | "pr">): string {
+  const as = finishedAs(r);
+  const stage = lastStage(r);
+
+  if (as === FinishedAs.Unknown) {
+    return `removed · ${r.cause}`;
+  }
+
+  return as === FinishedAs.Merged || stage === undefined ? as : `${as} · ${STAGE_LABEL[stage]}`;
+}
+
+export function finishedRow(r: CleanupRecord, inner: number, now: number): string {
+  const name = stripControl(r.label || r.ws);
+  const tail = ` ${finishedText(r)} · ${durationText(Math.max(0, now - r.atMs), { seconds: false })}`;
+  const room = Math.max(Math.min(FINISHED_LABEL_MIN, textWidth(name)), inner - textWidth(tail));
+
+  return dim(fit(fit(name, room) + tail, inner));
+}
+
+export function finishedRows(finished: readonly CleanupRecord[], inner: number, now: number, spare: number): string[] {
+  if (finished.length === 0 || spare < 2) {
+    return [];
+  }
+
+  return [groupHeader(FINISHED_GLYPH, FINISHED_TITLE, inner), ...finished.map((r) => finishedRow(r, inner, now))].slice(0, spare);
+}
 
 /** Row heights for the whole list in a pane `width` columns wide; the first entry of each lane carries its header. */
 export const entryHeights = (list: Entry[], width: number, view: CardView = {}) => {
@@ -1096,6 +1169,7 @@ export interface SidebarReaders {
   entries: (order: string[], state: State, queue: QueueView | undefined) => Entry[];
   reap: (list: Entry[]) => ReapResult;
   limits: () => Limits | undefined;
+  workingHours?: () => WorkingHours | undefined;
   /** A hint that new internal errors appeared (`src/error-hint.ts`); shown in the footer when nothing is faulted. */
   errors?: () => string | undefined;
 }
@@ -1104,8 +1178,10 @@ export interface SidebarReaders {
 export interface Model {
   list: Entry[];
   limits: Limits | undefined;
+  workingHours?: WorkingHours | undefined;
   /** The last state that parsed. */
   state: State;
+  finished?: readonly CleanupRecord[];
   /** The first thing that failed this poll, shown in the footer until a poll succeeds. */
   fault?: string;
   /** New internal errors since the Stats errors view was last shown; the footer's last resort. */
@@ -1172,8 +1248,10 @@ export function gather(readers: SidebarReaders, last: Model): Model {
   });
 
   const limits = attempt("limits", readers.limits, undefined);
+  const workingHours = attempt("working hours", () => readers.workingHours?.(), undefined);
 
-  const model: Model = { list: withCounts(list), limits, state };
+  const finishedRecords = attempt("recently finished", () => recentlyFinished(state.cleanups ?? [], new Set(Object.keys(state.workspaces))), last.finished ?? []);
+  const model: Model = { list: withCounts(list), limits, workingHours, state, finished: finishedRecords };
 
   if (faults[0]) model.fault = faults[0];
   const errorHint = readers.errors ? attempt("errors", readers.errors, undefined) : undefined;
@@ -1190,7 +1268,7 @@ export function gather(readers: SidebarReaders, last: Model): Model {
  * with the `? keys` hint and `version` set into the bottom border. `current` indexes the whole list. `help` is the open help panel's rows, which sit above it. `view` picks compact cards and the one
  * expanded card.
  */
-export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}, help: string[] = []): string[] {
+export function renderSidebar(list: Entry[], current: number, offset: number, height: number, width: number, limits: Limits | undefined, now = Date.now(), version = "", footer: Footer = IDLE_FOOTER, view: CardView = {}, help: string[] = [], workingHours?: WorkingHours, finished: readonly CleanupRecord[] = []): string[] {
   const inner = Math.max(0, width - 4);
   const footerLines = footerRows(footer, inner);
   const pinned = pinnedCount(list);
@@ -1201,14 +1279,15 @@ export function renderSidebar(list: Entry[], current: number, offset: number, he
   const pinnedFrame = pinned ? [boxTop("Orchestration", width), ...cards(0, pinned).map(boxRow), boxBottom(width)] : [];
   const bodyRows = Math.max(0, height - pinnedFrame.length - CHROME_TOP - CHROME_BOTTOM - footerLines.length - help.length);
   const visible = cards(pinned + offset, list.length).slice(0, bodyRows);
-  const body = [...visible, ...Array<string>(bodyRows - visible.length).fill(" ".repeat(inner))];
+  const tail = finishedRows(finished, inner, now, bodyRows - visible.length);
+  const body = [...visible, ...tail, ...Array<string>(Math.max(0, bodyRows - visible.length - tail.length)).fill(" ".repeat(inner))];
 
   return [
     ...pinnedFrame,
     boxTop(workspacesTitle(list, view.sort, view.hidden), width),
     ...body.slice(0, bodyRows).map(boxRow),
     boxDivider(width),
-    ...limitRows(limits, inner, now).map(boxRow),
+    ...limitRows(limits, inner, now, workingHours).map(boxRow),
     ...footerLines.map(boxRow),
     ...help,
     boxBottom(width, borderLabel(version), "grey"),
@@ -1650,6 +1729,7 @@ export async function sidebar(wsOpt?: string) {
     },
     finish: createFinisher(),
     limits: readLimits,
+    workingHours: () => configuredWorkingHours(),
     errors: createErrorHintReader(),
   };
 
@@ -1759,7 +1839,7 @@ export async function sidebar(wsOpt?: string) {
       const rows = bodyRowsFor(height, pinnedRowsFor(heights, pinned), footerRowCount, helpRowCount);
       const scrolled = current >= pinned ? scrollFor(current - pinned, offset, workspaceHeights, rows) : offset;
       offset = clampScroll(scrolled, workspaceHeights, rows);
-      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view, renderHelp(helpText, helpOffset, helpRowCount, width)), height, width));
+      painter.paint(frame(renderSidebar(list, current, offset, height, width, last.limits, Date.now(), version, drawn, view, renderHelp(helpText, helpOffset, helpRowCount, width), last.workingHours, last.finished), height, width));
     } catch (e) {
       painter.paint(frame([colorize(fit(`sidebar: ${errorMessage(e)}`, width), FAULT_COLOR)], height, width));
     }
@@ -1893,6 +1973,20 @@ export async function sidebar(wsOpt?: string) {
             if (err) show({ kind: FooterKind.Error, message: err });
 
             return;
+          }
+
+          if (input.kind === "key" && input.key === REVIEW_KEY) {
+            hold("");
+
+            if (pendingProposals(metaDir(), self) === 0) {
+              return show({ kind: FooterKind.Error, message: `${self} has no proposals waiting` });
+            }
+
+            return void import("./change-proposal-run").then(({ showReview }) => {
+              const err = showReview(self);
+
+              if (err) show({ kind: FooterKind.Error, message: err });
+            }).catch((e) => show({ kind: FooterKind.Error, message: errorMessage(e) }));
           }
 
           if (input.kind === "key" && input.key === FREEZE_KEY) {

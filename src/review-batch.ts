@@ -1,5 +1,6 @@
 import { isNumber } from "./util";
 import { ciFromRollup } from "./pr-look";
+import { pendingChecks } from "./ci-gate";
 import type { PrRow } from "./pr-rows";
 import { reviewerStatuses, type ReviewerView, countUnresolved } from "./reviewers";
 
@@ -23,7 +24,7 @@ const PR_FIELDS = `
   reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { author { login } } } } }
   commits(last: 1) { nodes { commit { statusCheckRollup {
     state
-    contexts(first: 50) { nodes {
+    contexts(first: 50) { pageInfo { hasNextPage } nodes {
       __typename
       ... on CheckRun { name status conclusion detailsUrl }
       ... on StatusContext { context state targetUrl }
@@ -78,7 +79,7 @@ export interface Node {
   latestReviews?: { nodes?: { author?: { login?: string }; state?: string; submittedAt?: string; url?: string }[] };
   comments?: { nodes?: { author?: { login?: string }; body?: string; createdAt?: string; url?: string }[] };
   reviewThreads?: { nodes?: Parameters<typeof countUnresolved>[0] };
-  commits?: { nodes?: { commit?: { statusCheckRollup?: { state?: string; contexts?: { nodes?: Context[] } } | null } }[] };
+  commits?: { nodes?: { commit?: { statusCheckRollup?: { state?: string; contexts?: { pageInfo?: { hasNextPage?: boolean }; nodes?: Context[] } } | null } }[] };
 }
 
 export interface Requested {
@@ -125,6 +126,14 @@ export function rowFromNode(node: Node, me: string): PrRow {
   };
 
   if (node.headRefOid) row.head = node.headRefOid;
+
+  if (rollup?.contexts?.pageInfo?.hasNextPage === true) {
+    row.checksCut = true;
+  }
+
+  if (rollup?.state === "PENDING") {
+    row.pending = pendingChecks(view.statusCheckRollup ?? []);
+  }
 
   if (node.mergeable) row.mergeable = node.mergeable;
 

@@ -81,6 +81,13 @@ describe("my PRs read", () => {
     expect(cut!.checksCut).toBe(true);
     expect(rowsFromDetails(reply(node()))[0]!.headPushedAt).toBeUndefined();
   });
+  test("a pending rollup lists its running checks; an expected or settled one lists none", () => {
+    const withRollup = (state: string) => ({ ...node(), commits: { nodes: [{ commit: { statusCheckRollup: { state, contexts: { nodes: [{ __typename: "StatusContext", context: "policy-bot: main", state: "PENDING" }, { __typename: "CheckRun", name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }] } } } }] } });
+
+    expect(rowsFromDetails(reply(withRollup("PENDING")))[0]!.pending).toEqual(["policy-bot: main"]);
+    expect(rowsFromDetails(reply(withRollup("EXPECTED")))[0]!.pending).toBeUndefined();
+    expect(rowsFromDetails(reply(node()))[0]!.pending).toBeUndefined();
+  });
   test("a row carries merge state, checks, decision and bots", () => {
     const [row] = rowsFromDetails(reply(node()));
     expect(row).toMatchObject({ repo: "o/r", number: 7, mergeable: "MERGEABLE", ci: "success", decision: "APPROVED", draft: false });

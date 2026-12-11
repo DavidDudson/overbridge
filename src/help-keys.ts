@@ -1,7 +1,8 @@
 import { Keyset, legendEntries, type LegendEntry } from "./keys";
 import { ORCHESTRATION_TABS, orchestrationTab } from "./orchestration";
+import { LOCAL_REVIEW_LABELS } from "./local-review-view";
 import { ACTION_KEY, WATCH_KEY } from "./pr-stage";
-import { ARTIFACTS_KEY, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, SORT_KEY } from "./sidebar-keys";
+import { ARTIFACTS_KEY, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
 
 /** The sidebar help panel's groups: every key comes from a constant or the shared `Keyset`, so help follows a rebind. */
 
@@ -18,7 +19,7 @@ const entry = (key: string, word: string): HelpEntry => ({ key, word });
 /** The sidebar's own keys, grouped by what they act on. */
 export const SIDEBAR_GROUPS: readonly HelpGroup[] = [
   { title: "Navigate", entries: [entry("j/k", "next / previous tab"), entry("h/l", "tab history back / forward"), entry("1-9", "go to workspace"), entry("click", "go to tab"), entry(NEXT_KEY, "next tab needing you"), entry(PERF_KEY, "Stats tab")] },
-  { title: "Workspace", entries: [entry(NEW_KEY, "new workspace"), entry(FREEZE_KEY, "freeze (icebox)"), entry(`${KILL_KEY} ${KILL_KEY}`, "kill, twice to confirm"), entry(EXPAND_KEY === " " ? "␣" : EXPAND_KEY, "expand this card")] },
+  { title: "Workspace", entries: [entry(NEW_KEY, "new workspace"), entry(FREEZE_KEY, "freeze (icebox)"), entry(REVIEW_KEY, "review proposals"), entry(`${KILL_KEY} ${KILL_KEY}`, "kill, twice to confirm"), entry(EXPAND_KEY === " " ? "␣" : EXPAND_KEY, "expand this card")] },
   { title: "List", entries: [entry(SORT_KEY, "sort order"), entry(FOCUS_KEY, "focus: needs-you only"), entry(LAYOUT_KEY, "compact / wide cards")] },
   { title: "Other", entries: [entry(ARTIFACTS_KEY, "artifacts viewer"), entry(HELP_KEY, "this help"), entry("q", "quit sidebar")] },
 ];
@@ -37,6 +38,7 @@ const PANES: readonly PaneHelp[] = [
   { pane: "worklist", title: "Tickets", entries: legendEntries(Keyset.worklist) },
   { pane: "prs", title: "Pull Requests", entries: [...legendEntries(Keyset.prs), ...prExtras] },
   { pane: "requests", title: "Requests", entries: [...legendEntries(Keyset.requests, { approve: "approve once", delete: "deny" }), entry("w", "approve for workspace")] },
+  { pane: "local-review-pane", title: "Local review", entries: legendEntries(Keyset.localReview, LOCAL_REVIEW_LABELS) },
   { pane: "perf", title: "Stats", entries: [...legendEntries(Keyset.perfCommands), entry("t", "filter threshold (commands) / tree (procs)"), entry("w", "window"), entry("b", "group by")] },
   { pane: "explore", title: "Explore", entries: legendEntries(Keyset.explore, { enter: "open" }) },
 ];

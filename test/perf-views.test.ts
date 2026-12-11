@@ -74,6 +74,13 @@ describe("history labels", () => {
     ["for pr in 1 2; do gh pr view $pr; done", "gh pr"],
     ["for pr in 1 2\ndo\n  sleep 30\ndone", "sleep"],
     ["export A=1 && just check", "just check"],
+    ["bash -c 'set -o pipefail; overbridge check app -- just lint | tail -5'", "bash -c overbridge check"],
+    ["cd /r && sh -c \"sed -n 1,5p a.ts\"", "sh -c sed"],
+    ["bash -c 'echo hi'", "bash -c echo"],
+    ["bash script.sh", "bash"],
+    ["bash -c 'a' ; bash -c 'b'", "bash"],
+    ["bash -c \"bash -c 'git status'\"", "bash -c bash -c git status"],
+    ["bash -c 'unterminated", "bash"],
     ["", ""],
   ])("bashLabel(%s) is %s", (command, label) => expect(bashLabel(command)).toBe(label));
 
@@ -127,15 +134,18 @@ describe("dashboard and commands", () => {
   });
 
   test("v cycles dashboard, sessions, usage, machine, commands, denials, procs, then the check queue, its recent runs and the recent Bash and REPL calls", () => {
-    expect(VIEWS).toEqual(["dashboard", "sessions", "usage", "machine", "commands", "denials", "errors", "hooks", "mob review", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"]);
+    expect(VIEWS).toEqual(["dashboard", "sessions", "usage", "machine", "commands", "denials", "human", "errors", "hooks", "timeouts", "mob review", "findings", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"]);
     expect(nextView("sessions")).toBe("usage");
     expect(nextView("usage")).toBe("machine");
     expect(nextView("machine")).toBe("commands");
     expect(nextView("commands")).toBe("denials");
-    expect(nextView("denials")).toBe("errors");
+    expect(nextView("denials")).toBe("human");
+    expect(nextView("human")).toBe("errors");
     expect(nextView("errors")).toBe("hooks");
-    expect(nextView("hooks")).toBe("mob review");
-    expect(nextView("mob review")).toBe("procs");
+    expect(nextView("hooks")).toBe("timeouts");
+    expect(nextView("timeouts")).toBe("mob review");
+    expect(nextView("mob review")).toBe("findings");
+    expect(nextView("findings")).toBe("procs");
     expect(nextView("procs")).toBe("checks");
     expect(nextView("check runs")).toBe("bash calls");
     expect(nextView("bash calls")).toBe("repl calls");

@@ -1,5 +1,5 @@
 import type { FindingOutcome } from "./history";
-import type { Aggregate } from "./review-aggregate";
+import { type Aggregate, LINE_WINDOW, Severity } from "./review-aggregate";
 
 /**
  * The panel's result as one compact structure for the agent: the ranked findings with the ids a later `review outcome` names, the
@@ -15,6 +15,13 @@ export interface SummaryFinding {
   severity: string;
   where: string;
   summary: string;
+  reviewers?: string[];
+}
+
+export interface NitLine {
+  reviewer: string;
+  count: number;
+  ids: string[];
 }
 
 export interface CoverageRow {
@@ -31,6 +38,8 @@ export interface PanelSummary {
   top: SummaryFinding[];
   /** Kept findings beyond `top`. */
   more: number;
+  nits: NitLine[];
+  apply: string[];
   coverage: CoverageRow[];
   /** Reviewers that failed or returned nothing usable. */
   failed: string[];
@@ -38,13 +47,44 @@ export interface PanelSummary {
 }
 
 /** The parts of an aggregate the summary reads. */
-export type SummaryAggregate = Pick<Aggregate, "tally" | "unparsed" | "copilotBodies"> & { findings: readonly Pick<Aggregate["findings"][number], "id" | "persona" | "severity" | "file" | "line" | "summary">[] };
+export type SummaryAggregate = Pick<Aggregate, "tally" | "unparsed" | "copilotBodies"> & { findings: readonly Pick<Aggregate["findings"][number], "id" | "persona" | "severity" | "file" | "line" | "summary" | "reviewers">[] };
 
 export interface SummaryInput {
   dir: string;
   own: boolean;
   /** Copilot review bodies the command could not match to a line. */
   copilotBodies: number;
+}
+
+type SummarySource = SummaryAggregate["findings"][number];
+
+export function nitLines(findings: readonly SummarySource[]): NitLine[] {
+  const nits = findings.filter((f) => f.severity === Severity.Nit);
+  const namesOf = (f: SummarySource) => f.reviewers ?? [f.persona];
+  const reviewers = [...new Set(nits.flatMap(namesOf))];
+
+  return reviewers.map((reviewer) => {
+    const ids = nits.flatMap((f) => (namesOf(f).includes(reviewer) ? [f.id] : []));
+
+    return { reviewer, count: ids.length, ids };
+  });
+}
+
+export function applicable(findings: readonly SummarySource[]): string[] {
+  const blocking = findings.filter((f) => f.severity === Severity.ChangeRequested);
+  const besideBlocking = (f: SummarySource) => blocking.some((b) => b.file === f.file && Math.abs(b.line - f.line) <= LINE_WINDOW);
+
+  return findings.flatMap((f) => (f.severity === Severity.ChangeRequested || (f.severity === Severity.Nit && besideBlocking(f)) ? [f.id] : []));
+}
+
+function summaryFinding(f: SummarySource): SummaryFinding {
+  const row: SummaryFinding = { id: f.id, persona: f.persona, severity: f.severity, where: `${f.file}:${f.line}`, summary: f.summary };
+
+  if (f.reviewers && f.reviewers.length > 1) {
+    row.reviewers = [...f.reviewers];
+  }
+
+  return row;
 }
 
 /** The compact summary of an aggregate. */
@@ -61,7 +101,8 @@ export function panelSummary(agg: SummaryAggregate, input: SummaryInput): PanelS
     return row;
   });
 
-  const fixable = agg.findings.filter((f) => f.severity !== "future");
+  const ranked = agg.findings.filter((f) => f.severity !== Severity.Nit);
+  const apply = applicable(agg.findings);
   const next: string[] = [];
 
   if (failed.length) next.push(`rerun the reviewers that returned nothing usable (${failed.join(", ")}) once, then aggregate again`);
@@ -71,13 +112,17 @@ export function panelSummary(agg: SummaryAggregate, input: SummaryInput): PanelS
   if (agg.copilotBodies > 0) next.push("compare the Copilot review bodies with what is left (aggregate-cases.md)");
   next.push("triage for merge, not polish, then report once with ReportFindings");
 
-  if (input.own && fixable.length) {
-    next.push(`apply the small clear-cut fixes (apply.md), then: review outcome ${input.dir} --fixed <ids of the findings you fixed> --skipped <ids you left>`);
+  if (input.own && apply.length) {
+    next.push(`apply the small clear-cut fixes among \`apply\` only (apply.md; a nit with no change request at its spot is never applied), then: review outcome ${input.dir} --fixed <ids of the findings you fixed> --skipped <ids you left>`);
     next.push("run review mark once the fixes are committed");
   } else if (!input.own) next.push("report only: this is someone else's branch, edit and push nothing");
-  else next.push("nothing to fix: run review mark");
+  else if (agg.findings.length === 0) {
+    next.push("no findings: run review mark");
+  } else {
+    next.push(`nothing to apply: review outcome ${input.dir} --skipped <every id>, then run review mark`);
+  }
 
-  return { counts, top: agg.findings.slice(0, SUMMARY_TOP).map((f) => ({ id: f.id, persona: f.persona, severity: f.severity, where: `${f.file}:${f.line}`, summary: f.summary })), more: Math.max(0, agg.findings.length - SUMMARY_TOP), coverage, failed, next };
+  return { counts, top: ranked.slice(0, SUMMARY_TOP).map(summaryFinding), more: Math.max(0, ranked.length - SUMMARY_TOP), nits: nitLines(agg.findings), apply, coverage, failed, next };
 }
 
 /** The outcomes to record, from the id lists a `review outcome` call gave. */

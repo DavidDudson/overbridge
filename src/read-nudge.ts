@@ -38,7 +38,7 @@ export interface Search {
 }
 
 const REDIRECT = /[<>&]/;
-const word = (w: string) => w.replace(/^(["'])(.*)\1$/, "$2");
+const word = (w: string) => w.replace(/^(["'])([\s\S]*)\1$/, "$2");
 const isFile = (w: string) => w !== "" && w !== "-" && !w.startsWith("-") && !SHELL_SYNTAX.test(w);
 
 function tokens(segment: string): string[] {
@@ -188,6 +188,54 @@ export function pathsInOutput(stdout: string): string[] {
 }
 
 
+const SHELLS = new Set(["bash", "sh", "zsh"]);
+
+/** The script a `bash -c '...'` (or `sh`, `zsh`, `-lc`) segment runs, or undefined when the segment is no such wrapper. */
+export function wrappedScript(segment: string): string | undefined {
+  const [cmd, flag, script, ...extra] = tokens(segment);
+  const name = cmd?.slice(cmd.lastIndexOf("/") + 1);
+
+  // anything after the script (a redirect, a pipe, `$0` and arguments) is context the unwrapped script would lose
+  return extra.length === 0 && name !== undefined && SHELLS.has(name) && flag !== undefined && /^-[a-z]*c$/.test(flag) && script ? script : undefined;
+}
+
+const WRAPPER_WHY = "a `bash -c` wrapper adds nothing: Bash and the REPL's `$` run pipes, `&&` and `cd` themselves, and `$`'s `.cwd(dir)` sets the folder";
+
+const SLEEP_WHY = "a sleep holds the call open and polls blind";
+
+const ADVICE_ONLY = "Advice only; the command ran";
+
+/** A sleep shorter than this many time units is pacing, not a poll. */
+const MIN_SLEEP_UNITS = 1;
+
+/** A `python3 -c` or `python3 -` (script on stdin) segment. */
+const PYTHON_INLINE = /^python3?\s+(?:-c\b|-(?:\s|$))/;
+
+/** Advice for a segment that is a habit with a native answer, not a file read: a sleep poll, an inline python script, `gh run view` logs. */
+export function habitAdvice(segment: string): string | undefined {
+  const seg = segment.replace(/^(?:do|then|else)\s+/, "");
+  const sleep = /^sleep\s+(\d+(?:\.\d+)?)[smh]?(?:\s|$)/.exec(seg);
+
+  if (sleep && Number(sleep[1]) >= MIN_SLEEP_UNITS)
+    return "`sleep` in a Bash call: " + SLEEP_WHY + ". Wait for a result with `Monitor` (a bounded loop over `overbridge pr-checks`), run the work in the background, or in a REPL use `await sleep(ms)`. " + ADVICE_ONLY;
+
+  if (PYTHON_INLINE.test(seg))
+    return "inline `python3`: to change a file use the Edit tool (several exact-string edits in one call) or `edit(path, [[old, new], ...])` in a REPL, which fail on zero or several matches; to read JSON use `jq`. " + ADVICE_ONLY;
+
+  if (/^gh\s+api\b/.test(seg) && /reviewThreads|pulls\/[^\s/]+\/(?:reviews|comments)/.test(seg))
+    return "reading a PR's review threads or reviews with `gh api`: `overbridge pr context [--pr n]` returns unresolved threads (id, author, bot, text, path, line), reviews, failing checks and conflict facts from the server's cache in one call (`fresh` re-reads GitHub). " + ADVICE_ONLY;
+
+  if (/^git\s+status\b/.test(seg) && /\s(?:-[a-z]*s[a-z]*|--short|--porcelain)(?:\s|$)/.test(seg))
+    return "`git status --short`: the `status` tool (`mcp__overbridge__status {}`) lists `dirty` and, for a dirty worktree, `changed` (porcelain lines) with the claim, head and PR. " + ADVICE_ONLY;
+
+  const run = /^gh\s+run\s+view\b(.*)$/.exec(seg);
+
+  if (run && /--log(?:-failed)?\b/.test(run[1]!))
+    return "`gh run view --log` prints every line of every job: `overbridge ci logs [--pr n | --run id] --failed --tail 80` returns the failing step's end. " + ADVICE_ONLY;
+
+  return run && /--json\b/.test(run[1]!) ? "polling `gh run view --json` per run: `overbridge pr-checks` reads every check of a PR from the server's batch (no per-run `gh` call). " + ADVICE_ONLY : undefined;
+}
+
 /** The Read call that replaces `r`. */
 function readAdvice(r: FileRead): string {
   const target = r.files.length > 1 ? "each file" : "`" + r.files[0]! + "`";
@@ -261,42 +309,91 @@ export function scan(view: string, prior: readonly string[], output: readonly st
   const advice: string[] = [];
   const searched = new Set<string>();
   let ran = false;
-  let dir = "";
+  let sawWrapper = false;
 
-  for (const segment of segments(view)) {
-    const cd = cdTarget(segment);
+  /** Scan `list` starting in `start`; a wrapper's script runs in its own copy of the directory, so a `cd` inside it never reaches the outer commands. */
+  const walk = (list: string[], start: string): void => {
+    let dir = start;
 
-    if (cd !== undefined) {
-      dir = placed(dir, cd);
+    for (const segment of list) {
+      const inner = wrappedScript(segment);
 
-      continue;
+      if (inner !== undefined) {
+        walk(segments(inner), dir);
+        sawWrapper = true;
+
+        continue;
+      }
+
+      const cd = cdTarget(segment);
+
+      if (cd !== undefined) {
+        dir = placed(dir, cd);
+
+        continue;
+      }
+
+      const search = searchOf(segment);
+
+      if (search) {
+        ran = true;
+
+        for (const f of [...search.files, ...output]) searched.add(placed(dir, f));
+
+        continue;
+      }
+
+      const habit = habitAdvice(segment);
+
+      if (habit) {
+        advice.push(habit);
+
+        continue;
+      }
+
+      const read = fileRead(segment);
+
+      if (!read) continue;
+      const hit = read.kind === ReadKind.SedPrint ? read.files.find((f) => [...prior, ...searched].includes(placed(dir, f))) : undefined;
+
+      if (hit) {
+        advice.push("`sed -n` on `" + hit + "` right after a search of it: add context to the search instead, `rg -n -C " + contextAround(read.lines) + " <pattern> " + hit + "` (or -A/-B) (" + RG_WHY + ")");
+      } else advice.push("`" + read.kind + "` only reads " + (read.files.length > 1 ? "files" : "a file") + ": " + readAdvice(read) + " (" + READ_WHY + "). " + ADVICE_ONLY);
     }
+  };
 
-    const search = searchOf(segment);
-
-    if (search) {
-      ran = true;
-
-      for (const f of [...search.files, ...output]) searched.add(placed(dir, f));
-
-      continue;
-    }
-
-    const read = fileRead(segment);
-
-    if (!read) continue;
-    const hit = read.kind === ReadKind.SedPrint ? read.files.find((f) => [...prior, ...searched].includes(placed(dir, f))) : undefined;
-
-    if (hit) {
-      advice.push("`sed -n` on `" + hit + "` right after a search of it: add context to the search instead, `rg -n -C " + contextAround(read.lines) + " <pattern> " + hit + "` (or -A/-B) (" + RG_WHY + ")");
-    } else advice.push("`" + read.kind + "` only reads " + (read.files.length > 1 ? "files" : "a file") + ": " + readAdvice(read) + " (" + READ_WHY + "). Advice only; the command ran");
-  }
+  walk(segments(view), "");
 
   const result: Scan = { searched, ran };
 
-  if (advice.length) result.advice = advice.join(". ");
+  if (advice.length) result.advice = advice.join(". ") + (sawWrapper ? ". Also drop the wrapper: " + WRAPPER_WHY : "");
 
   return result;
+}
+
+const trimSlash = (dir: string): string => (dir.length > 1 ? dir.replace(/\/+$/, "") : dir);
+
+export function cdAdvice(view: string, cwd: string): string | undefined {
+  const [first, ...rest] = segments(view);
+  const target = first === undefined ? undefined : cdTarget(first);
+
+  if (target === undefined || rest.length === 0 || !cwd.startsWith("/")) {
+    return undefined;
+  }
+
+  const here = trimSlash(posix.normalize(cwd));
+  const dir = trimSlash(posix.normalize(target.startsWith("/") ? target : posix.join(here, target)));
+
+  if (dir !== here) {
+    return undefined;
+  }
+
+  return (
+    "`cd " + target + "` is this session's start folder, where Bash and the REPL's `$` already run. " +
+    "Drop the `cd`, and in a REPL drop `.cwd(...)` for this folder too, since `$` turns it into this `cd` prefix. " +
+    "For another folder, give the tool the path instead: `git -C <dir>`, `overbridge check <repo> --dir <path>`, `rg <pattern> <path>`. " +
+    ADVICE_ONLY
+  );
 }
 
 /** Advice for one Bash command, or undefined. */
@@ -341,9 +438,14 @@ const WINDOW_MS = 5 * 60_000;
  * `OVERBRIDGE_NO_READ_NUDGE` is set, so a noisy rule can be silenced without a new build.
  */
 export function hookAdvice(view: string, stdout: string, metaDir: string, ws: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
-  if (env.OVERBRIDGE_NO_READ_NUDGE) return undefined;
+  const read = env.OVERBRIDGE_NO_READ_NUDGE ? undefined : readAdviceFor(view, stdout, { ...readNudgeStore(join(metaDir, "read-nudge"), ws), now: Date.now, windowMs: WINDOW_MS });
+  const advice = [cdHookAdvice(view, env), read].filter((a) => a !== undefined);
 
-  return readAdviceFor(view, stdout, { ...readNudgeStore(join(metaDir, "read-nudge"), ws), now: Date.now, windowMs: WINDOW_MS });
+  return advice.length ? advice.join("\n") : undefined;
+}
+
+export function cdHookAdvice(view: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+  return env.OVERBRIDGE_NO_CD_NUDGE ? undefined : cdAdvice(view, env.CLAUDE_PROJECT_DIR ?? "");
 }
 
 /** One small file per workspace under `dir`. A file that cannot be read or written means no advice, never an error. */

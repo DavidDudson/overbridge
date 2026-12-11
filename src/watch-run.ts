@@ -1,13 +1,15 @@
+import { isOlder } from "./stamp";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { isAdmin } from "./admin";
 import { reportError } from "./engine-error";
 import { join } from "node:path";
+import { openProposals } from "./change-proposal-store";
 import { metaDir } from "./paths";
 import { Conversation, ensureAgentPane } from "./agent-keep";
-import { agentOf } from "./state";
+import { agentOf, claimOwner } from "./state";
 import { readAgentDetail, readAgentAt, type AgentState } from "./agent-state";
 import { CleanupCause } from "./cleanup-log";
-import { checkout, createWorkspace, removeWorkspace } from "./commands";
+import { checkout, createWorkspace, holdings, removeWorkspace } from "./commands";
 import { getRepo, repoBySlug } from "./config";
 import { pidAlive } from "./proc";
 import { defaultMux, type Mux } from "./mux";
@@ -23,19 +25,22 @@ import { loadRootLayers, type WatchConfig } from "./project-config";
 import { beginRemoval, Landing } from "./remove";
 import { ownerRepo } from "./repo-slug";
 import { scaffold } from "./scaffold";
-import { localStacks, stackBranches, stackOf } from "./stack";
+import { type Cover, cover, localStacks, type Stack, stackBranches, stackOf } from "./stack";
 import { typeInto } from "./send";
 import { emptyNudgeReport, type NudgeDeps, type NudgeReport, nudgeTick } from "./nudge-run";
 import { readMainRed } from "./main-red";
 import { draftHoldOf, mainBreakOf } from "./ci-hold";
 import type { MainBreak } from "./nudge";
 import { thaw } from "./icebox";
+import { runLocalReviewTick } from "./local-review-tick";
 import { digestOf } from "./watch-digest";
+import { pendingCount } from "./check-wake";
+import { readWake } from "./check-wake-store";
 import { contextDir, readStored } from "./pr-context-run";
 import { bundleFile, type PrContext } from "./pr-context";
 import { run } from "./util";
 import { serverRefreshPrList } from "./server-client";
-import { isIceboxed, isRemoving, readState, type State, type WatchEntry, withState, type WorkspaceState } from "./state";
+import { type Claim, isIceboxed, isRemoving, readState, type State, type WatchEntry, withState, type WorkspaceState } from "./state";
 import { openTab, TabFocus } from "./tab";
 import { claimedCache, gitClean, type TopCache } from "./top";
 import { errorMessage, log } from "./util";
@@ -82,6 +87,7 @@ export interface WatchRows {
 /** What one tick reads and does; tests fake every part. */
 export interface WatchDeps extends Partial<Pick<NudgeDeps, "stackLayers" | "mainRed" | "nudge" | "thaw">> {
   config: () => WatchConfig;
+  waitsOnChecks?: (ws: string) => boolean;
   state: () => State;
   /** The @prs list, or undefined when it is too old or failed: no trigger fires and no entry is dropped then. */
   rows: () => WatchRows | undefined;
@@ -104,9 +110,11 @@ export interface WatchDeps extends Partial<Pick<NudgeDeps, "stackLayers" | "main
   context?: (slug: string, pr: number) => { bundle: PrContext; file: string } | undefined;
   /** Hand `prompt` to `entry`'s workspace: type it, reopen its agent, or recreate the workspace. Returns what it did. */
   deliver: (entry: WatchEntry, prompt: string) => string;
+  holder?: (repo: string, branch: string, pr: number) => string | undefined;
   update: (fn: (s: State) => void) => void;
   now: () => number;
   log: (line: string) => void;
+  openProposals: (ws: string) => number;
 }
 
 /** What a tick did, for `overbridge watch tick` to print and tests to read. */
@@ -239,6 +247,9 @@ function claimOf(deps: WatchDeps, state: State, slug: string, pr: number, branch
   return undefined;
 }
 
+const holdsEntry = (deps: WatchDeps, state: State, entry: WatchEntry): boolean =>
+  holdsWatchedBranch(state, entry, deps.layers) || deps.holder?.(entry.repo, entry.branch, entry.pr) === entry.ws;
+
 /** Watch every open PR on the @prs list that no entry holds, whatever its workspace does or its silence; a PR it cannot hold goes in the report with why. */
 function enrollListed(deps: WatchDeps, state: State, read: WatchRows, report: WatchReport) {
   const nowIso = iso(deps.now());
@@ -270,7 +281,12 @@ function enrollListed(deps: WatchDeps, state: State, read: WatchRows, report: Wa
         if (!repo) return skip(`${row.repo} is not registered (overbridge repo add), so no workspace can be made for it`);
 
         if (!row.branch) return skip("its head branch is not on the list yet; the next refresh reads it");
-        entry = { ...base, repo, branch: row.branch, ws: watchWorkspaceName(repo, row.number) };
+        const owner = deps.holder?.(repo, row.branch, row.number);
+        const held = owner === undefined ? undefined : state.workspaces[owner];
+
+        entry = held && owner ? { ...base, repo, branch: row.branch, ws: owner, agent: agentOf(held) } : { ...base, repo, branch: row.branch, ws: watchWorkspaceName(repo, row.number) };
+
+        if (held?.launch) entry.launch = held.launch;
       }
 
       deps.update((s) => {
@@ -322,20 +338,20 @@ function tickGates(deps: WatchDeps, read: WatchRows | undefined, config: WatchCo
  * its PRs (a stack's layers, several claims) is paused, listed or has a trigger waiting. Each workspace is removed once.
  */
 function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchReport, read: WatchRows | undefined, gateOf: GateOf) {
-  const held = Object.values(state.watching ?? {}).filter((e) => holdsWatchedBranch(state, e, deps.layers));
+  const held = Object.values(state.watching ?? {}).filter((e) => holdsEntry(deps, state, e));
   const byWorkspace = Map.groupBy(held, (e) => e.ws);
 
   byWorkspace.forEach((entries, ws) => {
     const w = state.workspaces[ws];
 
     // a trigger waiting on this tick goes to the workspace as it is, so removing it first would only make fire recreate it
-    if (!actionable(w) || deps.focused() === ws || entries.some((e) => isPaused(e) || e.listed || hasPending(e, read, config, gateOf))) {
+    if (!actionable(w) || deps.focused() === ws || deps.waitsOnChecks?.(ws) || entries.some((e) => isPaused(e) || e.listed || hasPending(e, read, config, gateOf))) {
       return;
     }
 
     const agent = deps.agent(ws);
 
-    if (!idleExpired(agent.state, agent.atMs, deps.now(), config.idleMinutes) || !deps.clean(ws)) {
+    if (!idleExpired(agent.state, agent.atMs, deps.now(), config.idleMinutes) || deps.openProposals(ws) > 0 || !deps.clean(ws)) {
       return;
     }
 
@@ -354,7 +370,7 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
   Object.entries(state.watching ?? {}).forEach(([key, entry]) => {
     const w = state.workspaces[entry.ws];
 
-    if (w && !holdsWatchedBranch(state, entry, deps.layers)) {
+    if (w && !holdsEntry(deps, state, entry)) {
       return drop(deps, key, report);
     }
 
@@ -403,6 +419,22 @@ function fire(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
     // one task per workspace per tick: a second PR's triggers stay armed for the next tick, once the agent rests again
     if (!triggers.length || messaged.has(entry.ws) || retryHeld(entry, now) || (w && (!actionable(w) || (paneOpen && !isResting(deps.agent(entry.ws).state))))) {
       return;
+    }
+
+    const owner = w ? undefined : deps.holder?.(entry.repo, entry.branch, entry.pr);
+
+    // checkout refuses a PR another workspace holds, so recreating this one would fail on every retry
+    if (owner) {
+      const moved = state.workspaces[owner];
+
+      return deps.update((s) => {
+        const current = s.watching?.[key];
+
+        if (current) {
+          const { failure: _failure, failedAt: _failedAt, ...rest } = current;
+          s.watching = { ...s.watching, [key]: { ...rest, ws: owner, agent: agentOf(moved) } };
+        }
+      });
     }
 
     // creating a workspace is costly: the rest wait for the next tick
@@ -540,7 +572,7 @@ function refuseWake(entry: WatchEntry, w: WorkspaceState, state: State, agent: A
 export function freshRows(now: number, orgs: readonly string[]): WatchRows | undefined {
   const cache = readPrList("prs");
 
-  if (cache.error || !cache.at || now - cache.at > WATCH_ROWS_MAX_AGE_MS) {
+  if (cache.error || !cache.at || isOlder(cache.at, now, WATCH_ROWS_MAX_AGE_MS)) {
     return undefined;
   }
 
@@ -562,32 +594,44 @@ export function sendWatchTask(entry: WatchEntry, prompt: string, mux: Mux = defa
     throw new Error(`no tmux session to open ${entry.ws} in`);
   }
 
-  const w = readState().workspaces[entry.ws];
-
-  if (!w) {
+  if (!readState().workspaces[entry.ws]) {
     respawn(entry);
     openOrThrow(entry.ws, prompt, mux);
 
     return `recreated ${entry.ws} on ${entry.branch}`;
   }
 
-  if (!mux.tabs().includes(entry.ws)) {
-    openOrThrow(entry.ws, prompt, mux);
+  return deliverTo(entry.ws, prompt, mux);
+}
 
-    return `reopened ${entry.ws}'s tab`;
+export function deliverTo(ws: string, prompt: string, mux: Mux = defaultMux()): string {
+  if (!mux.inSession()) {
+    throw new Error(`no tmux session to open ${ws} in`);
   }
 
-  if (findPane(mux.listPanes(), entry.ws, "claude")) {
-    typeInto(entry.ws, prompt, mux);
+  const w = readState().workspaces[ws];
 
-    return `sent the task to ${agentOf(w)} in ${entry.ws}`;
+  if (!w) {
+    throw new Error(`${ws} is not a workspace`);
   }
 
-  if (!ensureAgentPane(entry.ws, { mux }, prompt, Conversation.Continue)) {
-    throw new Error(`${entry.ws} has a tab but its agent pane did not open`);
+  if (!mux.tabs().includes(ws)) {
+    openOrThrow(ws, prompt, mux);
+
+    return `reopened ${ws}'s tab`;
   }
 
-  return `reopened ${entry.ws}'s agent`;
+  if (findPane(mux.listPanes(), ws, "claude")) {
+    typeInto(ws, prompt, mux);
+
+    return `sent the task to ${agentOf(w)} in ${ws}`;
+  }
+
+  if (!ensureAgentPane(ws, { mux }, prompt, Conversation.Continue)) {
+    throw new Error(`${ws} has a tab but its agent pane did not open`);
+  }
+
+  return `reopened ${ws}'s agent`;
 }
 
 /** Open `ws`'s tab in the background on its last conversation with `prompt`; throws when the multiplexer refuses, so the trigger stays unfired. */
@@ -630,12 +674,16 @@ const slugOf = (repo: string): string | undefined => {
   }
 };
 
+export const holderOf = (state: State, repo: string, branch: string, pr: number, stacks: Stack[], coverOf: (ws: string, c: Claim) => Cover): string | undefined =>
+  claimOwner(state, repo, cover(stacks, [branch], [pr]), coverOf, "");
+
 export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   config: () => loadRootLayers().watch,
   state: readState,
   rows: () => freshRows(Date.now(), loadRootLayers().githubOrgs),
   agent: (ws) => ({ state: readAgentDetail(ws)?.state, atMs: readAgentAt(ws), turnStartMs: readTurn(ws)?.startedAt }),
   clean: gitClean,
+  openProposals: (ws) => openProposals(metaDir(), ws),
   cache: (ws) => claimedCache(ws),
   slug: slugOf,
   layers: stackBranches,
@@ -649,6 +697,11 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
     return bundle ? { bundle, file: join(contextDir(metaDir()), bundleFile(slug, pr)) } : undefined;
   },
   deliver: (entry, prompt) => sendWatchTask(entry, prompt, mux),
+  holder: (repo, branch, pr) => {
+    const stacks = localStacks(repo);
+
+    return holderOf(readState(), repo, branch, pr, stacks, holdings(repo, stacks));
+  },
   stackLayers: (repo, branch) => {
     const s = stackOf(localStacks(repo), branch);
 
@@ -657,6 +710,8 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   mainRed: (slugs) => readMainRed(slugs, run),
   nudge: (ws, prompt) => typeInto(ws, prompt, mux),
   thaw: (ws) => thaw(ws),
+  // with the wake off nothing settles a stale entry, so it must not keep the workspace from being reaped
+  waitsOnChecks: (ws) => loadRootLayers().checkWake.enabled && pendingCount(readWake(ws)) > 0,
   update: (fn) => withState(fn),
   now: Date.now,
   log,
@@ -668,13 +723,37 @@ export async function runWatchTick(): Promise<WatchReport> {
   const idle = emptyReport();
 
   const reviewsOn = loadRootLayers().reviewEnv.enabled;
+  const wakesOn = loadRootLayers().checkWake.enabled;
 
-  if ((!deps.config().enabled && !reviewsOn) || !takeWatchLock(process.pid)) {
+  if (!takeWatchLock(process.pid)) {
     return idle;
   }
 
   try {
-    const report = deps.config().enabled ? await refreshAndTick(deps) : idle;
+    try {
+      await runLocalReviewTick();
+    } catch (e) {
+      reportError("watch", e, { what: "local review tick" });
+    }
+
+    // workspaces whose results were just typed in: their agent has not started its turn, so its idle record is still the old one
+    const woken = new Set<string>();
+
+    if (wakesOn) {
+      try {
+        const wake = await (await import("./check-wake-run")).runWakeTick();
+        [...wake.delivered, ...wake.thawed].forEach((ws) => woken.add(ws));
+      } catch (e) {
+        reportError("watch", e, { what: "check wake tick" });
+      }
+    }
+
+    if (!deps.config().enabled && !reviewsOn) {
+      return idle;
+    }
+
+    const waits = deps.waitsOnChecks;
+    const report = deps.config().enabled ? await refreshAndTick({ ...deps, waitsOnChecks: (ws) => woken.has(ws) || waits?.(ws) === true }) : idle;
 
     if (deps.config().enabled) {
       await (await import("./block-pr-run")).runPrBlockers();

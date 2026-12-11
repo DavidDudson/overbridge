@@ -1,10 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { agentStateFile, EndReason, sessionEndedForGood } from "../src/agent-state";
 import { createReaper } from "../src/auto-remove";
 import { CleanupCause, CleanupOutcome } from "../src/cleanup-log";
+import { Stage } from "../src/progress";
+import { stageFile } from "../src/stage-track";
 import { tmuxMux } from "../src/mux";
 import { beginRemoval, finishRemoval, FINISH_FLAG, Landing, type RemovalDeps } from "../src/remove";
 import { cleanable, gitClean, taskWithoutCommits } from "../src/top";
@@ -142,8 +144,14 @@ describe("watchState", () => {
     const stop = watchState(() => fired++, 10);
 
     try {
-      withState(() => undefined);
-      expect(await until(() => fired > 0, 2_000)).toBe(true);
+      // the OS watcher can take a moment to arm (macOS), and a write before that is never reported, so keep writing until one is seen
+      expect(
+        await until(() => {
+          withState(() => undefined);
+
+          return fired > 0;
+        }, 10_000),
+      ).toBe(true);
     } finally {
       stop();
     }
@@ -334,7 +342,7 @@ describe("a session closed on purpose", () => {
     };
 
     const deps: RemovalDeps = { mux: tmuxMux(() => ok(), { session: "s", env: {} }), spawnWorker: realSpawn };
-    const reap = createReaper({ endedForGood: sessionEndedForGood, gitClean, remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, deps }), now: Date.now });
+    const reap = createReaper({ endedForGood: sessionEndedForGood, gitClean, remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, deps }), now: Date.now, openProposals: () => 0 });
 
     const { unsaved, faults } = reap(entries().filter((e) => e.tab === "i1" || e.tab === "i2"));
 
@@ -362,11 +370,15 @@ describe("the background worker", () => {
   test("finishes the removal after the caller returns", async () => {
     ob(["new", "e1", "-r", "app"]);
     markEmpty("e1");
+    mkdirSync(dirname(stageFile("e1")), { recursive: true });
+    writeFileSync(stageFile("e1"), JSON.stringify({ stage: Stage.Ci, at: Date.now() }));
     expect(beginRemoval("e1", { deps: noTmux() })).toBeUndefined();
     expect(existsSync(join(root, "e1"))).toBe(true);
     expect(await until(() => !readState().workspaces.e1)).toBe(true);
     expect(existsSync(join(root, "e1"))).toBe(false);
-    expect(readState().cleanups?.filter((c) => c.ws === "e1").map((c) => [c.outcome, c.cause])).toEqual([[CleanupOutcome.Removed, CleanupCause.Cleanup]]);
+    // the worker drops the workspace from state first and appends the cleanup record in a second write
+    expect(await until(() => readState().cleanups?.some((c) => c.ws === "e1") === true)).toBe(true);
+    expect(readState().cleanups?.filter((c) => c.ws === "e1").map((c) => [c.outcome, c.cause, c.stage])).toEqual([[CleanupOutcome.Removed, CleanupCause.Cleanup, Stage.Ci]]);
   });
 
   test("a failure brings the workspace back with the error on its card and nothing removed", async () => {

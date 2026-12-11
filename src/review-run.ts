@@ -22,7 +22,11 @@ import { recordReviewFindings, recordReviewFixed, recordReviewMarked } from "./p
 import { holdFindings, keptFindings, readHeld, toggled, writeHeld } from "./review-held";
 import { dismissReview, postHeld, realGh, reviewTarget, type PostOptions } from "./review-post";
 import { readState, ReviewStatus, withState } from "./state";
+import { type Disposition, findingsStats, renderFindingsStats, resolve } from "./findings";
+import { findingsStore } from "./findings-store";
+import { type PanelMeta, panelRecords } from "./findings-panel";
 import { findingsToFix, outcomeRecord, type PlanFacts, reviewRecord, runId } from "./review-stats";
+import { changedRanges, type CurrentPanel, INFER_MAX_AGE_MS, inferOutcomes, openIds, pendingFindings, previousPanel } from "./review-infer";
 
 /** The real git, `gh`, disk and persona folders for `overbridge review`. */
 
@@ -171,6 +175,25 @@ function appendHistory(ws: string, record: ReviewRecord): void {
   }
 }
 
+/** Keep every finding of the panel, full text included, in the findings store; losing them loses the stats, never the review. */
+function recordFindings(ws: string, result: Aggregate, outputs: readonly { file: string; text: string }[], plan: PlanFacts | undefined, repo: string | undefined): void {
+  try {
+    const meta: PanelMeta = { ws };
+    const run = plan?.startedAt === undefined ? undefined : runId(plan.startedAt, plan.scope?.branch, plan.scope?.head);
+
+    if (repo) meta.repo = repo;
+
+    if (plan?.pr?.number !== undefined) meta.pr = plan.pr.number;
+
+    if (plan?.scope?.branch) meta.branch = plan.scope.branch;
+
+    if (run) meta.run = run;
+    findingsStore().append(ws, panelRecords(result, outputs, meta, Date.now()));
+  } catch (e) {
+    console.error(`overbridge review: could not record the findings (${e instanceof Error ? e.message : String(e)}); findings stats will not count this panel`);
+  }
+}
+
 /** `review aggregate <dir>`: merge the persona outputs in `dir`, with the plan in `dir/plan.json`. */
 export function reviewAggregate(dir: string, own: boolean | undefined): Aggregate {
   const read = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
@@ -202,10 +225,59 @@ export function reviewAggregate(dir: string, own: boolean | undefined): Aggregat
     }
 
     // the report is already written
-    if (!top || loadRepoConfig(top).review.record) appendHistory(ws, record);
+    if (!top || loadRepoConfig(top).review.record) {
+      inferPreviousOutcomes(ws, record, top);
+      appendHistory(ws, record);
+      recordFindings(ws, result, outputs, plan, record.repo);
+    }
   }
 
   return result;
+}
+
+const INFERRED_NOTE = "inferred: its lines changed before the next panel on this branch";
+
+function inferPreviousOutcomes(ws: string, current: ReviewRecord, top: string): void {
+  if (!top || current.run === undefined || current.tree === undefined) {
+    return;
+  }
+
+  try {
+    const now = Date.now();
+    const records = historyStore().read(ws, now - INFER_MAX_AGE_MS);
+    const panel: CurrentPanel = { run: current.run, tree: current.tree };
+
+    if (current.repo !== undefined) {
+      panel.repo = current.repo;
+    }
+
+    if (current.branch !== undefined) {
+      panel.branch = current.branch;
+    }
+
+    const previous = previousPanel(records, panel, now);
+    // a finding this panel still reports open is not resolved, whatever changed around it
+    const stillOpen = openIds(current);
+    const pending = previous ? pendingFindings(previous, records).filter((p) => !stillOpen.has(p.id)) : [];
+
+    if (!previous?.run || !previous.tree || pending.length === 0) {
+      return;
+    }
+
+    const diff = run(["git", "diff", "--no-color", "--no-renames", "-U0", previous.tree, current.tree], { cwd: top });
+
+    if (!diff.ok) {
+      return;
+    }
+
+    const sets = inferOutcomes(pending, changedRanges(diff.stdout));
+    const outcomes = outcomeRecord(previous.run, new Set(pending.map((p) => p.id)), sets, now);
+    // dispositions first: the history outcome is what marks a finding decided, so a failed write here leaves it pending for the next panel
+    findingsStore().append(ws, sets.fixed.map((id): Disposition => ({ kind: "disposition", at: now, ws, id, outcome: "actioned", note: INFERRED_NOTE, by: "review-inferred" })));
+    historyStore().append(ws, { ...outcomes, inferred: true });
+  } catch (e) {
+    console.error(`overbridge review: could not infer the previous panel's outcomes (${e instanceof Error ? e.message : String(e)})`);
+  }
 }
 
 /** `review outcome <dir>`: record what became of the panel's findings, named by the ids in `dir/aggregate.json`. */
@@ -236,6 +308,14 @@ export function reviewOutcome(dir: string, sets: OutcomeSets): string {
 
   if (!top || loadRepoConfig(top).review.record) historyStore().append(ws, record);
 
+  // a finding the apply step fixed is an actioned finding; a skipped one needs a reason, which `findings dispose` takes
+  try {
+    const now = Date.now();
+    findingsStore().append(ws, (sets.fixed ?? []).filter((id) => known.has(id)).map((id): Disposition => ({ kind: "disposition", at: now, ws, id, outcome: "actioned", note: "fixed in the mob-review apply step", by: "review-outcome" })));
+  } catch (e) {
+    console.error(`overbridge review: could not record the fixed findings (${e instanceof Error ? e.message : String(e)})`);
+  }
+
   const fixed = new Set(sets.fixed ?? []).size;
 
   if (fixed > 0) recordReviewFixed(ws, fixed);
@@ -263,7 +343,13 @@ export function reviewStatsText(days: number, opts: StatsOptions = {}, now = Dat
 
   if (opts.ws) filter.ws = opts.ws;
 
-  return statsReport(reviewRecords(historyStore(), since, rootPerf().prices), days, filter, opts.json === true);
+  const text = statsReport(reviewRecords(historyStore(), since, rootPerf().prices), days, filter, opts.json === true);
+
+  if (opts.json === true) return text;
+  const { findings, links } = resolve(findingsStore().all(), since);
+  const mine = findings.filter((f) => (opts.repo === undefined || f.repo === opts.repo) && (opts.ws === undefined || f.ws === opts.ws));
+
+  return mine.length ? `${text}\n\n${renderFindingsStats(findingsStats(mine, links), days)}` : text;
 }
 
 /** `review hold <dir>`: keep the panel's aggregated findings for the user to post, and mark the review environment ready. Posts nothing. */

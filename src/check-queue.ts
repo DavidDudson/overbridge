@@ -12,7 +12,7 @@ import type { TailBuffer } from "./check-pass";
 import { groupAlive, groupCpuSeconds, pidsAlive } from "./proc";
 import type { CheckQueue } from "./project-config";
 import type { ShellInvocation } from "./shell";
-import { addWaits, WaitCause, type WaitsMs } from "./wait-cause";
+import { addWaits, totalWaitMs, WaitCause, type WaitsMs } from "./wait-cause";
 import { exec, isNumber, isRecord, type Json, log } from "./util";
 
 /**
@@ -55,6 +55,18 @@ export interface Ticket {
   /** Group leader of the running command, once it has the turn. */
   runPid?: number;
   runningSinceMs?: number;
+  hold?: TicketHold;
+}
+
+export interface TicketHold {
+  stamp: string;
+  passDir: string;
+}
+
+export interface RunOptions {
+  queuedAtMs?: number;
+  hold?: TicketHold;
+  stillCurrent?: () => boolean;
 }
 
 /** What the watchdog of a running command has seen: why it stopped it, and the last CPU sample. */
@@ -72,6 +84,8 @@ interface HeldRun {
   stopping?: NodeJS.Signals;
   /** What held the run back while it queued, so far. */
   waitsMs?: WaitsMs;
+  /** The gate interval running since the last poll. */
+  open?: { cause: WaitCause; atMs: number };
 }
 
 const TURN_POLL_MS = 1_000;
@@ -250,7 +264,7 @@ export const timeoutRefusal = (requestedSeconds: number | undefined, limitSecond
 
 /** Why a run was stopped at its time limit, and what the agent does next: the limit is fixed, so the work has to shrink. */
 export const timedOutMessage = (limitSeconds: number): string =>
-  `stopped after ${limitSeconds}s (timeout-seconds). This task is too big for one check: split it into smaller ones (one spec file, one project, or an affected-only mode such as \`--changed origin/<base>\`) and run each as its own check. Don't rerun it unchanged`;
+  `stopped after ${limitSeconds}s (the time limit; exit 124, NOT a pass and NOT a failure of the code: nothing was verified). This task is too big for one check: split it into smaller ones (one spec file, one project, or an affected-only mode such as \`--changed origin/<base>\`) and run each as its own check. Don't rerun it unchanged. If the command is necessary and slow, the user can give it a longer limit with a check-queue.timeout-rules entry (or heavy-timeout-seconds) in the root config.yml`;
 
 const isRunning = (t: Ticket) => t.runPid !== undefined;
 
@@ -259,7 +273,7 @@ const isRunning = (t: Ticket) => t.runPid !== undefined;
  * one core for a run that just started, less as the average catches up, so a burst of starts cannot slip
  * under the load gate together.
  */
-export const unsettledLoad = (running: Ticket[], nowMs: number) =>
+export const unsettledLoad = (running: readonly Ticket[], nowMs: number) =>
   running.reduce((sum, t) => sum + Math.exp(-Math.max(0, nowMs - (t.runningSinceMs ?? nowMs)) / LOAD_SETTLE_MS), 0);
 
 export const Gate = {
@@ -291,7 +305,10 @@ export function gateFor(me: Ticket, live: Ticket[], settings: CheckQueue, machin
   }
 
   // a higher class or a moved ticket can sort ahead of runs already going, so the caps count every run
-  const running = live.filter(isRunning);
+  return capGate(me, live.filter(isRunning), settings, machine, nowMs);
+}
+
+function capGate(me: Ticket, running: readonly Ticket[], settings: CheckQueue, machine: Machine, nowMs: number): Gate {
   // `max-parallel` is per lane: heavy runs do not use up a light run's slots, and light runs do not hold a heavy one back
   const inLane = me.heavy ? running : running.filter((t) => !t.heavy);
 
@@ -455,10 +472,17 @@ export interface RecordOptions {
   nx?: NxCache;
   /** What held the run back while it queued. */
   waitsMs?: WaitsMs;
+  /** The time limit the run had, in seconds. */
+  limitSeconds?: number;
 }
 
-export function recordCheck(me: Ticket, startedMs: number, endedMs: number | undefined, exit: number, { store = historyStore(), nx, waitsMs = {} }: RecordOptions = {}) {
-  appendCheck(me, startedMs, endedMs, nx ? { exit, nx } : { exit }, store, waitsMs);
+export function recordCheck(me: Ticket, startedMs: number, endedMs: number | undefined, exit: number, { store = historyStore(), nx, waitsMs = {}, limitSeconds }: RecordOptions = {}) {
+  const end: Pick<CheckRecord, "exit" | "nx" | "limitS"> = { exit };
+
+  if (nx) end.nx = nx;
+
+  if (limitSeconds !== undefined) end.limitS = limitSeconds;
+  appendCheck(me, startedMs, endedMs, end, store, waitsMs);
 
   // a check that never ran, or that the queue stopped for its time limit or a CPU stall, says nothing about the code
   if (endedMs !== undefined && !NO_VERDICT.has(exit)) {
@@ -471,7 +495,7 @@ export function recordKilled(me: Ticket, startedMs: number, endedMs: number | un
   appendCheck(me, startedMs, endedMs, { exit, killed: true }, store, waitsMs);
 }
 
-function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined, end: Pick<CheckRecord, "exit" | "killed" | "nx">, store: HistoryStore, waitsMs: WaitsMs) {
+function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined, end: Pick<CheckRecord, "exit" | "killed" | "nx" | "limitS">, store: HistoryStore, waitsMs: WaitsMs) {
   try {
     const record: CheckRecord = {
       kind: "check",
@@ -486,8 +510,10 @@ function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined,
       ...end,
     };
 
-    if (Object.keys(waitsMs).length) {
-      record.waitsMs = waitsMs;
+    const accounted = withRemainder(waitsMs, record.queuedMs, me.hold ? WaitCause.Detached : WaitCause.Overhead);
+
+    if (Object.keys(accounted).length) {
+      record.waitsMs = accounted;
     }
 
     if (me.heavy) {
@@ -499,6 +525,8 @@ function appendCheck(me: Ticket, startedMs: number, endedMs: number | undefined,
     // history is best effort
   }
 }
+
+export const withRemainder = (waitsMs: WaitsMs, queuedMs: number, cause: WaitCause): WaitsMs => addWaits(waitsMs, { [cause]: Math.max(0, queuedMs - totalWaitMs(waitsMs)) });
 
 const label = (t: Ticket) => `${t.ws}/${t.repo}: ${t.command}`;
 
@@ -551,7 +579,7 @@ export interface WaitOutcome {
 }
 
 /** Wait until `me` may start (see `gateFor`). `onWait` gets the split so far after each poll, so a run stopped while queued can record it. */
-export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue, deadlineMs: number, clock: Clock = realClock, onWait: (waitsMs: WaitsMs) => void = () => {}): Promise<WaitOutcome> {
+export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue, deadlineMs: number, clock: Clock = realClock, onWait: (waitsMs: WaitsMs, open?: { cause: WaitCause; atMs: number }) => void = () => {}): Promise<WaitOutcome> {
   const cores = availableParallelism();
   const limit = (cores * settings.maxLoadPercent) / 100;
   let announced: string | undefined;
@@ -579,6 +607,8 @@ export async function waitForStart(me: Ticket, dir: string, settings: CheckQueue
     }
 
     last = { cause: waitCauseOf(gate, ahead, heavySlotFull(live, settings)), atMs: now };
+    // the interval now running, so a run stopped mid-poll can still charge it to its cause
+    onWait(waitsMs, last);
 
     const running = live.filter(isRunning);
     const runningNow = running.length ? `running: ${running.map(label).join("; ")}` : "nothing running yet";
@@ -778,8 +808,8 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
 
   // both streams pass through unchanged; the tail keeps what the run said last, for a failure to replay
   const feed = (s: string) => tail?.push(s);
-  const out = child.stdout instanceof ReadableStream ? teeStdout(child.stdout, { feed: (s) => (scan?.feed(s), feed(s)), drop: () => scan?.drop() }) : undefined;
-  const err = tail && child.stderr instanceof ReadableStream ? teeStdout(child.stderr, { feed, drop: () => {} }, (chunk) => void process.stderr.write(chunk)) : undefined;
+  const out = child.stdout instanceof ReadableStream ? teeStdout(child.stdout, { feed: (s) => (scan?.feed(s), feed(s)), drop: () => scan?.drop() }, tail?.silent ? () => {} : undefined) : undefined;
+  const err = tail && child.stderr instanceof ReadableStream ? teeStdout(child.stderr, { feed, drop: () => {} }, (chunk) => void (tail.silent || process.stderr.write(chunk))) : undefined;
   const code = await child.exited;
   clearInterval(timer);
   await settleTee(out);
@@ -796,14 +826,19 @@ async function runHeld(inv: ShellInvocation, me: Ticket, file: string, settings:
  * Run `inv` when the queue and the load allow, and return its exit code: the command's own, or
  * `CheckExit.GaveUp`, `TimedOut` or `Stalled`. Inside a held run (`HELD_ENV` set) it runs at once.
  */
-export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "repo" | "command" | "priority" | "rank" | "icon" | "heavy">, settings: CheckQueue, tail?: TailBuffer): Promise<number> {
+export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "repo" | "command" | "priority" | "rank" | "icon" | "heavy">, settings: CheckQueue, tail?: TailBuffer, o: RunOptions = {}): Promise<number> {
   if (process.env[HELD_ENV]) {
     return exec(inv.cmd, { cwd: inv.cwd, env: inv.env });
   }
 
   const dir = queueDir();
   mkdirSync(dir, { recursive: true });
-  const me: Ticket = { pid: process.pid, ...who, queuedAtMs: Date.now() };
+  const me: Ticket = { pid: process.pid, ...who, queuedAtMs: o.queuedAtMs ?? Date.now() };
+
+  if (o.hold) {
+    me.hold = o.hold;
+  }
+
   const file = join(dir, ticketName(me));
   writeTicket(file, me);
 
@@ -817,7 +852,9 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
     }
 
     const now = Date.now();
-    recordKilled(me, held.startedMs ?? now, held.startedMs === undefined ? undefined : now, signalExit(signal), { waitsMs: held.waitsMs });
+    // stopped while queued: the poll in progress belongs to its gate cause, not to the remainder
+    const waitsMs = held.startedMs === undefined && held.open ? addWaits(held.waitsMs ?? {}, { [held.open.cause]: now - held.open.atMs }) : held.waitsMs;
+    recordKilled(me, held.startedMs ?? now, held.startedMs === undefined ? undefined : now, signalExit(signal), { waitsMs });
     leave();
     process.exit(signalExit(signal));
   };
@@ -842,8 +879,9 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
     const quick = skipsQueue(estimateFor(readEstimates(dirname(dir)), me.repo, me.command), settings) && !(me.heavy && settings.heavyMaxParallel > 0);
 
     if (!quick) {
-      const waited = await waitForStart(me, dir, settings, deadlineMs, realClock, (w) => {
+      const waited = await waitForStart(me, dir, settings, deadlineMs, realClock, (w, open) => {
         held.waitsMs = w;
+        held.open = open;
       });
 
       if (!waited.started) {
@@ -851,6 +889,12 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
 
         return CheckExit.GaveUp;
       }
+    }
+
+    if (o.stillCurrent && !o.stillCurrent()) {
+      log(`overbridge check: files changed since this check was queued, so it is dropped without running: ${me.command}`);
+
+      return CheckExit.GaveUp;
     }
 
     const startedMs = Date.now();
@@ -871,7 +915,7 @@ export async function runCheck(inv: ShellInvocation, who: Pick<Ticket, "ws" | "r
     }
 
     const endedMs = Date.now();
-    recordCheck(me, startedMs, endedMs, code, { nx: scan?.result(), waitsMs: held.waitsMs });
+    recordCheck(me, startedMs, endedMs, code, { nx: scan?.result(), waitsMs: held.waitsMs, limitSeconds: settings.timeoutSeconds });
 
     // a run that fails fast (a config error, a missing dependency) says nothing about how long a real run takes
     if (code === 0) {

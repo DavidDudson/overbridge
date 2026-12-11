@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { ReviewTrigger } from "./history";
 import { type ChangedFile, changedFiles, type Front, matchGuard, type PanelModel, parseGuard, type PersonaGuard } from "./persona-guard";
+import { CODERABBIT } from "./coderabbit";
 import type { ReviewConfig } from "./project-config";
 import { OverbridgeError, type RunResult } from "./util";
 
@@ -48,6 +49,8 @@ export interface Panel {
   from: "config" | "guards";
   /** `code-review` runs unless `review.exclude` lists it. */
   codeReview: boolean;
+  /** The CodeRabbit CLI is a reviewer unless `review.coderabbit.enabled` is false or `review.exclude` lists `coderabbit-cli`. */
+  coderabbit: boolean;
 }
 
 /**
@@ -92,7 +95,7 @@ interface ParsedPersona {
 }
 
 /** The panel for `files`: candidates from config (or every persona), minus `review.exclude`, then the guards. Throws on a configured name no persona answers to. */
-export function selectPanel(config: Pick<ReviewConfig, "personas" | "exclude">, builtIn: readonly PersonaFile[], local: readonly PersonaFile[], files: readonly ChangedFile[], hasItem: boolean): Panel {
+export function selectPanel(config: Pick<ReviewConfig, "personas" | "exclude"> & { coderabbit?: Pick<ReviewConfig["coderabbit"], "enabled"> }, builtIn: readonly PersonaFile[], local: readonly PersonaFile[], files: readonly ChangedFile[], hasItem: boolean): Panel {
   const parsed: ParsedPersona[] = [...builtIn, ...local].map((p) => {
     const { guard, errors } = parseGuard(p.front);
     // an addendum written for a persona that was merged into another adds to the one it went into
@@ -106,7 +109,7 @@ export function selectPanel(config: Pick<ReviewConfig, "personas" | "exclude">, 
   const exclude = currentExcludes(config.exclude, known);
   const addenda = parsed.filter((p) => p.addendum && !exclude.includes(p.file.name));
   const names = config.personas ? currentNames(config.personas, known) : [...known.keys()].toSorted();
-  const unknown = names.filter((n) => !known.has(n) && n !== "code-review");
+  const unknown = names.filter((n) => !known.has(n) && n !== "code-review" && n !== CODERABBIT);
 
   if (unknown.length > 0) {
     throw new OverbridgeError(`review.personas names no persona: ${unknown.join(", ")} (built-in: ${builtIn.map((p) => p.name).join(", ")}; local: ${local.map((p) => p.name).join(", ") || "none"})`);
@@ -125,7 +128,7 @@ export function selectPanel(config: Pick<ReviewConfig, "personas" | "exclude">, 
     }),
   ];
 
-  for (const name of names.filter((n) => n !== "code-review")) {
+  for (const name of names.filter((n) => n !== "code-review" && n !== CODERABBIT)) {
     const persona = known.get(name);
 
     if (!persona) {
@@ -153,7 +156,7 @@ export function selectPanel(config: Pick<ReviewConfig, "personas" | "exclude">, 
     personas.push(addendaFor.length > 0 ? { ...base, addenda: addendaFor.map((a) => a.file.path) } : base);
   }
 
-  return { personas, skipped, from: config.personas ? "config" : "guards", codeReview: !exclude.includes("code-review") };
+  return { personas, skipped, from: config.personas ? "config" : "guards", codeReview: !exclude.includes("code-review"), coderabbit: config.coderabbit?.enabled !== false && !exclude.includes(CODERABBIT) && (config.personas === undefined || config.personas.includes(CODERABBIT) || config.coderabbit?.enabled === true) };
 }
 
 const modelOf = (guard: PersonaGuard, source: PanelSource): PanelModel => guard.model ?? (source === PanelSource.Local ? "sonnet" : "default");
@@ -168,7 +171,7 @@ export interface PlanInput {
   /** Where to write `diff.patch` and friends; default under the temp dir, keyed by branch and sha. */
   out?: string;
   defaultBranch: string;
-  review: Pick<ReviewConfig, "personas" | "exclude">;
+  review: Pick<ReviewConfig, "personas" | "exclude"> & { coderabbit?: Pick<ReviewConfig["coderabbit"], "enabled"> };
   /** What started the panel, kept in the plan for the history record. */
   trigger?: ReviewTrigger;
   /** Most reviewers to start at once, from the config and the agent gate; the panel is planned in waves of this size. Default: all at once. */
@@ -223,6 +226,8 @@ export interface Plan {
   personas: PanelEntry[];
   skipped: Skipped[];
   codeReview: boolean;
+  /** Whether `review coderabbit` is part of the panel: start it with the personas. It is not an agent, so it is in no wave. */
+  coderabbit: boolean;
   /** Epoch ms the plan was made: the panel's start, and (with the branch and head) its run id. */
   startedAt: number;
   trigger?: ReviewTrigger;
@@ -318,6 +323,7 @@ export function planReview(input: PlanInput, deps: PlanDeps): Plan {
     personas: panel.personas,
     skipped: panel.skipped,
     codeReview: panel.codeReview,
+    coderabbit: panel.coderabbit,
     startedAt: deps.now?.() ?? Date.now(),
     waves: waves([...panel.personas.map((p) => p.name), ...(panel.codeReview ? ["code-review"] : [])], input.parallel ?? 0),
   };

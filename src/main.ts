@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as cmd from "./commands";
+import { hasView, parseGrep } from "./check-output";
 import { REQUIRED_SKILLS, requiredSkillProblems } from "./plugins";
 import { appCommand } from "./app-command";
 import { guardCommand } from "./guard";
@@ -95,6 +96,7 @@ Setup
                                                 (--focused is accepted and does nothing: it is the default)
   overbridge open-file <file> --editor|--web    open a file in the editor (zed://) or at HEAD on GitHub
   overbridge diff-pane [--ws name]              the tab's diff column: the branch scope in less (q refreshes), the turn scope in the live diff-viewer; t flips between them
+  overbridge turns [--ws name]               the turns panel above Claude (a row per turn; the cursor points the diff column at that turn; space expands, e opens the editor)
   overbridge diff-panel toggle|close ...     open the targeted diff panel (one edit, or one turn) in the diff column, or close it; Esc closes it too
   overbridge diff-focus <file> [--open] [--ws name] tell a running diff-viewer a file just changed: it reads git again and jumps to it; [ and ] there step back and forward
                                                 through the recent ones
@@ -120,6 +122,7 @@ Setup
   overbridge explore [sync|panel|shell <repo>]  the @explore tab: a repo list beside the chosen repo's panel (apps, editor) and a
                                         terminal on a checkout of its default branch; sync fast-forwards that checkout when clean
   overbridge artifacts ls|view|add|viewer       what a workspace wrote for the user: plans, handoffs, review reports, PR bodies, checks, scratch (A in the sidebar)
+  overbridge local-review-pane                  Local review pane (the @local-review tab): workspaces awaiting review (enter reviews chunk by chunk, z thaws, d drops)
   overbridge perf                               Stats pane (the @perf tab): dashboard, sessions, usage, machine, commands, tool denials, internal errors, procs, check queue, check runs, bash/repl/tool calls (v switches; K/J T/B move a check, d kills)
   overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--json]   where time went: Claude turns, tools, waiting, checks, tokens, cost;
                                                 the last eight read the calls themselves: Bash patterns, what came back to context, what followed a failure, calls made inside a REPL script, runs of one pattern, failure classes, interpreter scripts (JSON use, rewrites), commit/push calls and how many followed a passing check;
@@ -174,9 +177,13 @@ Workspaces
   overbridge send <name> <text>                 type <text> into a workspace's agent pane and submit it
                                         (how the orchestrator messages an agy workspace)
   overbridge add <repo> [--ws name]             add a repo worktree to a workspace
-  overbridge shell <repo> [--ws name] -- <cmd>  run a command in the repo's dev shell (its shell key in
+  overbridge shell <repo> [--ws name] [--dir path] -- <cmd>
+                                        run a command in the repo's dev shell (its shell key in
                                         overbridge.yml); as it is when the repo has none
-  overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] [--fresh] -- <cmd>
+  overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>
+                                        --dir path: run in this folder of the repo (relative to its worktree), no cd needed;
+                                        --quiet: one line on a pass, the last 40 lines on a failure; --tail n: only the last n lines;
+                                        --grep re: only matching lines. The exit code is always the command's: never pipe a check
   overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]
                                         one nx run <project>:<target> per project as its own check, in project-graph
                                         order (dependencies first), stopping at the first failure
@@ -203,6 +210,14 @@ Workspaces
                                         agent: this workspace ended with no PR to ship (split, tickets filed,
                                         spike done, duplicate, blocked); a clean one then reads as "remove"
                                         with the reason. A commit, push or PR clears it. cleanup unmark takes it back
+  overbridge local-review ready --summary "<one line>"
+                                        agent: the work is done and committed, and waits for the user's local
+                                        review in the sidebar instead of a "should I ship?" question. Idle past
+                                        watch.local-review-idle-minutes, it is iceboxed into the Local review tab.
+                                        A commit or PR clears it; local-review clear takes it back
+  overbridge local-review risk --file <path> [--lines a-b] --why "<one line>" [--repo r]
+                                        agent: after ready, mark a chunk with the most risk; the Local review
+                                        tab shows the mark and jumps between marked chunks
   overbridge icebox <name> [--prune] [--drop-worktree]
                                         pause a workspace: stop its apps and checks, write a handoff, close
                                         its tab; keeps claims; refuses with unsaved work. --prune deletes the
@@ -282,11 +297,16 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
         [--cwd d] [--timeout s] [--no-wait]     exit: the command's own, 75 pending, 76 expired, 77 refused or denied; request wait <id> resumes
   overbridge review plan [--base ref] [--out d] mob-review's scope as JSON: writes diff.patch and files.txt, says whose code it is
                                         and whether the branch is behind, saves Copilot's comments, picks the panel
+  overbridge review coderabbit <dir>            run the CodeRabbit CLI over the planned diff, write <dir>/coderabbit-cli.json for aggregate
   overbridge review aggregate <dir>             merge the persona outputs in <dir>: drops duplicates and Copilot's, ranks, coverage table
         [--own | --theirs]                      and records each reviewer's findings in the workspace history
   overbridge review stats [--days n]            each reviewer's runs, hit rate and findings over every workspace's panels (default 30 days)
+  overbridge findings taxonomy|ingest|dispose|add|link|ls|stats   every review finding (panel, CodeRabbit, Copilot) with its full text, what was done with it
+                                        (actioned, or not-actioned with a reason and note) and overlap between sources; ingest records a PR's bot threads
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
+  overbridge propose add|add-comments|update|status|review|clear   the human approval gate for rules, docs, markdown and comment changes: submit each as a diff, the user steps through them (y approve, n deny, c change, e edit) in the diff pane, and review returns what to commit
+  overbridge propose-ui [--ws name] [--pane]    the review pane itself (opened by propose review; not for typing)
   overbridge comment-recommend table|apply <file> zero-comments mode's end-of-work step: cap proposed comments per file, then apply the chosen ones (--all | --pick 1,3)
   overbridge stack verify [--fix] [--below a,b] line lower stack branches up with origin and check a push drops nothing; exit 1 if not
   overbridge skills lint [plugin dir...]        check the skill files: links, Step refs, persona structure and guards
@@ -330,7 +350,7 @@ function opts<T extends Record<string, { type: "string" | "boolean"; short?: str
 }
 
 /** The log component of each long-lived command (`src/log-run.ts`); a command not listed runs and ends, so it logs nothing. */
-const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff-viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
+const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sidebar", perf: "panes", requests: "panes", "local-review-pane": "panes", explore: "panes", worklist: "panes", prs: "panes", reviews: "panes", "diff-viewer": "panes", usage: "usage", reap: "reap", reclaim: "reclaim", priority: "priority", watch: "watch" }));
 
 const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : rest.length === 0 || rest[0]?.startsWith("-") ? "panes" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS.get(sub));
 
@@ -568,6 +588,15 @@ async function main(argv: string[]): Promise<number> {
       const err = openFile(path, values.web ? "web" : "editor");
 
       if (err) throw new OverbridgeError(err);
+
+      break;
+    }
+
+    case "turns": {
+      const { values } = opts(rest, { ...ws });
+      const { turnsPane } = await import("./turns-run");
+
+      await turnsPane(cmd.requireWs(values.ws));
 
       break;
     }
@@ -895,6 +924,26 @@ async function main(argv: string[]): Promise<number> {
       break;
     }
 
+    case "local-review": {
+      const { values, positionals } = opts(rest.slice(1), { ...ws, summary: { type: "string" }, file: { type: "string" }, lines: { type: "string" }, why: { type: "string" }, repo: { type: "string" } });
+
+      if (positionals.length || (rest[0] !== "ready" && rest[0] !== "clear" && rest[0] !== "risk")) {
+        throw new OverbridgeError('usage: overbridge local-review ready --summary "<one line>" | local-review risk --file <path> [--lines a-b] --why "<one line>" [--repo r] | local-review clear');
+      }
+
+      if (rest[0] === "ready") cmd.localReviewReady(values.summary, values.ws);
+      else if (rest[0] === "risk") cmd.localReviewRisk({ file: values.file, lines: values.lines, why: values.why, repo: values.repo }, values.ws);
+      else cmd.localReviewClear(values.ws);
+      break;
+    }
+
+    case "local-review-pane": {
+      const { localReviewPane } = await import("./local-review-pane");
+
+      await localReviewPane();
+      break;
+    }
+
     case "cleanup": {
       if (rest[0] === "mark" || rest[0] === "unmark") {
         const { values, positionals } = opts(rest.slice(1), { ...ws, reason: { type: "string" }, items: { type: "string" } });
@@ -1023,6 +1072,22 @@ async function main(argv: string[]): Promise<number> {
       return shipCommand(rest);
     }
 
+    case "propose": {
+      const { proposeCommand } = await import("./change-proposal-cmd");
+      const { proposeKey, realDeps } = await import("./change-proposal-run");
+
+      return proposeCommand(rest, realDeps(proposeKey()));
+    }
+
+    case "propose-ui": {
+      const { values } = opts(rest, { ...ws, pane: { type: "boolean" as const } });
+      const { proposeKey, reviewPane } = await import("./change-proposal-run");
+
+      await reviewPane(values.ws ?? proposeKey(), values.pane ?? false);
+
+      break;
+    }
+
     case "comment-recommend": {
       const { recommendCommand } = await import("./comment-recommend-cmd");
       const { workspaceZeroComments } = await import("./scaffold");
@@ -1052,6 +1117,12 @@ async function main(argv: string[]): Promise<number> {
       const { requestCommand } = await import("./request-cmd");
 
       return requestCommand(rest);
+    }
+
+    case "findings": {
+      const { findingsCommand } = await import("./findings-cmd");
+
+      return findingsCommand(rest);
     }
 
     case "review": {
@@ -1314,10 +1385,15 @@ async function main(argv: string[]): Promise<number> {
       // everything after `--` belongs to the child: never parse its flags
       const cut = rest.indexOf("--");
       const mine = cut < 0 ? rest : rest.slice(0, cut);
-      const { values, positionals } = opts(mine, ws);
+      const { values, positionals } = opts(mine, { ...ws, dir: { type: "string" } });
 
       if (positionals.length !== 1 || cut < 0 || cut === rest.length - 1)
-        throw new OverbridgeError("usage: overbridge shell <repo> [--ws name] -- <cmd>...");
+        throw new OverbridgeError("usage: overbridge shell <repo> [--ws name] [--dir path] -- <cmd>...");
+
+      if (values.dir !== undefined) {
+        cmd.enterDir(values.ws, positionals[0], values.dir);
+      }
+
       cmd.shell(positionals[0]!, rest.slice(cut + 1), values.ws);
       break;
     }
@@ -1325,7 +1401,7 @@ async function main(argv: string[]): Promise<number> {
     case "check": {
       // everything after `--` belongs to the child: never parse its flags
       const cut = rest.indexOf("--");
-      const usage = "usage: overbridge check [repo] [--ws name] [--timeout-seconds n] [--force] [--fresh] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
+      const usage = "usage: overbridge check [repo] [--ws name] [--dir path] [--timeout-seconds n] [--force] [--fresh] [--quiet] [--tail n] [--grep re] -- <cmd>...\n       overbridge check [repo] --graph-build <target> [-p a,b] [--only] [--affected [--base ref]]\n       overbridge check [repo] --changed [--base ref] [--targets lint,typecheck,test]\n       overbridge check [repo] --assertions [--base ref]\n       overbridge check [repo] --pre-commit [--base ref] [--force]";
 
       const { values, positionals } = opts(cut < 0 ? rest : rest.slice(0, cut), {
         ...ws,
@@ -1341,9 +1417,25 @@ async function main(argv: string[]): Promise<number> {
         assertions: { type: "boolean" },
         "pre-commit": { type: "boolean" },
         targets: { type: "string" },
+        quiet: { type: "boolean" },
+        tail: { type: "string" },
+        grep: { type: "string" },
+        dir: { type: "string" },
       });
 
       if (values.fresh && (values.changed || values.assertions || values["pre-commit"] || values["graph-build"] !== undefined)) throw new OverbridgeError(`--fresh applies to a plain check -- <cmd>; --changed, --assertions, --pre-commit and --graph-build take --force where they cache\n${usage}`);
+
+      const tailN = values.tail === undefined ? undefined : Number(values.tail);
+
+      if (tailN !== undefined && (!Number.isInteger(tailN) || tailN < 1)) throw new OverbridgeError(`--tail expects a whole number of lines above 0 (got '${values.tail}')\n${usage}`);
+
+      const grep = values.grep === undefined ? undefined : parseGrep(values.grep);
+
+      if (grep?.error) throw new OverbridgeError(`${grep.error}\n${usage}`);
+
+      const view = { quiet: !!values.quiet, tail: tailN, grep: grep?.regex };
+
+      if (hasView(view) && (values.changed || values.assertions || values["pre-commit"] || values["graph-build"] !== undefined)) throw new OverbridgeError(`--quiet, --tail and --grep apply to a plain check -- <cmd>; --changed, --pre-commit and --graph-build print their own summary\n${usage}`);
 
       const graphTarget = values["graph-build"];
       const changed = !!values.changed;
@@ -1363,6 +1455,10 @@ async function main(argv: string[]): Promise<number> {
       if (timeoutSeconds !== undefined && (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1))
         throw new OverbridgeError(`--timeout-seconds expects a whole number of seconds above 0 (got '${timeout}')\n${usage}`);
 
+      if (values.dir !== undefined) {
+        cmd.enterDir(values.ws, positionals[0], values.dir);
+      }
+
       if (preCommit) return cmd.checkPreCommitCmd(positionals[0], { base: values.base }, values.ws, timeoutSeconds, !!values.force);
 
       if (assertions) return cmd.checkAssertionsCmd(positionals[0], { base: values.base }, values.ws);
@@ -1379,7 +1475,7 @@ async function main(argv: string[]): Promise<number> {
         return cmd.checkGraphBuild(positionals[0], { target: graphTarget, projects, only: values.only, affected: values.affected, base: values.base }, values.ws, timeoutSeconds, !!values.force);
       }
 
-      return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force, undefined, !!values.fresh);
+      return cmd.check(positionals[0], rest.slice(cut + 1), values.ws, timeoutSeconds, !!values.force, undefined, !!values.fresh, view);
     }
 
     case "native-tools": {

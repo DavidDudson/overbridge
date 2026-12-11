@@ -7,8 +7,10 @@ import { type CycleRow, cycleRow, type PrRow, prRows } from "./pr-stats";
 import type { WorkspaceLinks } from "./stats-links";
 import { type ReclaimRow, reclaimRows } from "./reclaim-stats";
 import { type DenialRow, denialRows } from "./denial";
+import { humanLines } from "./human-stats";
 import { type ErrorRow, errorRows } from "./engine-error-stats";
-import { emptySeries, gapMsFor, machineView, type MachineView, type Series, type UsageRow, usageRows } from "./usage-stats";
+import type { WorkingHours } from "./working-hours";
+import { emptySeries, gapMsFor, limitsView, type LimitsView, machineView, type MachineView, type Series, type UsageRow, usageRows } from "./usage-stats";
 import { panelsOf } from "./review-enrich";
 import { latestPanels, REVIEW_CACHE_PANELS, type WsReview } from "./review-metrics";
 import { type CommandClass, type HistoryRecord, historyStore, mergeSummaries, type HistoryStore, type RepoSummary, type Summary, summarize, summarizeRepos } from "./history";
@@ -138,6 +140,8 @@ export interface WindowView {
   usage?: UsageRow[];
   /** The whole machine over the window, the machine view's summary and series; none before the first sample. */
   machine?: MachineView | undefined;
+  /** Claude's usage limits over the window (session and weekly), folded; empty with no sample. */
+  limits?: LimitsView | undefined;
 }
 
 /** What the views read besides history; each is injectable so tests need no state, config or `gh`. */
@@ -150,7 +154,7 @@ export interface ViewDeps {
   maxParallel?: number | undefined;
   hourOf?: ((ms: number) => number) | undefined;
   /** The usage series, read once for every window, and the longest gap a sample covers. */
-  usage?: { series: () => Series; gapMs: number } | undefined;
+  usage?: { series: () => Series; gapMs: number; workingHours?: WorkingHours | undefined } | undefined;
   /** The engine's error records (`<meta>/engine-errors`), read once for every window; none when unset. */
   errors?: (() => HistoryRecord[]) | undefined;
 }
@@ -214,7 +218,7 @@ export function computeViews(store: HistoryStore = historyStore(), now = Date.no
         .toSorted((a, b) => b.record.at - a.record.at)
         .slice(0, REVIEW_CACHE_PANELS);
 
-      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages, reclaims, denials, errors: errorRows(engineErrors, since), reviews, usage: usageRows(series, since, now, gapMs), machine: machineView(series, since, now, gapMs) }];
+      return [label, { workspaces, repos: summarizeRepos(within.flatMap((w) => w.records)), dashboard, commands: commandRows(dashboard), prs, cycles, pressure, stages, reclaims, denials, errors: errorRows(engineErrors, since), reviews, usage: usageRows(series, since, now, gapMs), machine: machineView(series, since, now, gapMs), limits: limitsView(series, since, now, gapMs, deps.usage?.workingHours) }];
     }),
   );
 }
@@ -257,6 +261,8 @@ export function summaryLines({ ws, summary: s, stages, denials }: WorkspaceSumma
       (s.awayMs > 0 ? `  away ${duration(s.awayMs)}` : ""),
     `  turns    ${s.toolCalls} tool call${s.toolCalls === 1 ? "" : "s"}, ${s.turns ? (s.toolCalls / s.turns).toFixed(1) : "0"} per turn, most ${s.maxCallsPerTurn}${s.toolFailures ? `, ${s.toolFailures} failed` : ""}${s.interrupted ? `, ${s.interrupted} interrupted turn${s.interrupted === 1 ? "" : "s"}` : ""}`,
   ];
+
+  for (const l of humanLines(s.human)) lines.push(`  ${l}`);
 
   if (s.tokens.calls) lines.push(...tokenLines(s));
   lines.push(...extraLines(s));
@@ -336,12 +342,15 @@ const WAIT_CAUSE_LABEL: Record<WaitCause, string> = {
   [WaitCause.Queue]: "queue order",
   [WaitCause.Load]: "load",
   [WaitCause.Cpu]: "CPU",
+  [WaitCause.Overhead]: "queue bookkeeping",
+  [WaitCause.Detached]: "detached run's inherited wait",
 };
 
 /** The recorded wait by cause, largest first, then the unattributed rest; empty when nothing waited. */
-export function waitCauseText(waitsMs: WaitsMs, unattributedMs: number): string {
+export function waitCauseText(waitsMs: WaitsMs, unattributedMs: number, untrackedMs = 0): string {
   const causes = WAIT_CAUSES.flatMap((c): [string, number][] => ((waitsMs[c] ?? 0) > 0 ? [[WAIT_CAUSE_LABEL[c], waitsMs[c] ?? 0]] : [])).toSorted((a, b) => b[1] - a[1]);
-  const parts: [string, number][] = unattributedMs > 0 ? [...causes, ["unattributed", unattributedMs]] : causes;
+  const rest: [string, number][] = [["unattributed", unattributedMs], ["recorded before causes", untrackedMs]];
+  const parts: [string, number][] = [...causes, ...rest.filter(([, ms]) => ms > 0)];
 
   return parts.map(([label, ms]) => `${label} ${duration(ms)}`).join(", ");
 }
@@ -352,7 +361,7 @@ export function pressureLines(p: CheckPressure): string[] {
   const lines = [`queue: ${p.runs} runs, ${p.waited} waited ${duration(p.queuedMs)}, deepest queue ${p.maxDepth}${p.maxParallel !== undefined ? `; cap (max-parallel ${p.maxParallel}) ${duration(p.capMs)}, gate (load/CPU/order) ${duration(p.gateMs)}` : "; set check-queue.max-parallel for the cap/gate split"}`];
 
   // a perf.json written before the split has neither field
-  const causes = waitCauseText(p.waitsMs ?? {}, p.unattributedMs ?? 0);
+  const causes = waitCauseText(p.waitsMs ?? {}, p.unattributedMs ?? 0, p.untrackedMs ?? 0);
 
   if (causes) {
     lines.push(`wait by cause: ${causes}`);

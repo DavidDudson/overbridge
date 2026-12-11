@@ -256,7 +256,6 @@ describe("ci wait", () => {
     "overbridge ci wait app --pr 7",
     "ws ci wait app --pr 7",
     "cd app && overbridge ci wait app --pr 7 | tail",
-    "set -o pipefail; overbridge ci wait app --pr 7 | tail",
     "gh pr checks 7 --watch",
     "gh pr checks --watch 7",
     "gh run watch 123",
@@ -285,6 +284,30 @@ describe("ci wait", () => {
 
   test("a quoted mention is not a command", () => {
     expect(check(bash("git commit -m 'note; overbridge ci wait app --pr 7'"), ctx)).toBeUndefined();
+  });
+
+  test("a check run in the background is denied and says the result is typed in", () => {
+    const input: HookInput = { cwd: "/w/ws1/app", tool_name: "Bash", tool_input: { command: "overbridge check app --changed", run_in_background: true } };
+
+    const waking = { ...ctx, checkWake: true };
+
+    expect(check(input, waking)).toContain("types its result into this session");
+    expect(check(bash("overbridge check app --changed"), waking)).toBeUndefined();
+  });
+
+  test("a long sleep and a sleep before a task output read are denied", () => {
+    const waking = { ...ctx, checkWake: true };
+
+    expect(check(bash("sleep 120"), waking)).toContain("end your turn instead");
+    expect(check(bash("sleep 10 && tail -5 /tmp/x/tasks/abc.output"), waking)).toContain("do not wait on a check");
+    expect(check(bash("git commit -m 'sleep 120'"), waking)).toBeUndefined();
+  });
+
+  test("with check-wake off, waits are left alone", () => {
+    const input: HookInput = { cwd: "/w/ws1/app", tool_name: "Bash", tool_input: { command: "overbridge check app --changed", run_in_background: true } };
+
+    expect(check(input, { ...ctx, checkWake: false })).toBeUndefined();
+    expect(check(bash("sleep 120"), { ...ctx, checkWake: false })).toBeUndefined();
   });
 
   test("a one-shot read and a rerun stay allowed", () => {
@@ -353,7 +376,7 @@ describe("uncheckedTool", () => {
 
   test("lets the same program through overbridge check, and words that only mention it", () => {
     expect(uncheckedTool("overbridge check app -- vitest run a.test.ts", tools)).toBeUndefined();
-    expect(uncheckedTool("set -o pipefail; overbridge check app -- tsc --noEmit | tail", tools)).toBeUndefined();
+    expect(uncheckedTool("overbridge check app -- tsc --noEmit", tools)).toBeUndefined();
     expect(uncheckedTool('git commit -m "run tsc and vitest"', tools)).toBeUndefined();
     expect(uncheckedTool("cat tsconfig.json", tools)).toBeUndefined();
   });

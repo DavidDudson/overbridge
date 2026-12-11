@@ -3,6 +3,7 @@ import { timeoutMs } from "./timeouts";
 import { reportError } from "./engine-error";
 import { selfCommand } from "./paths";
 import { readState, withState } from "./state";
+import { isDue } from "./stamp";
 import { spawnCwd } from "./util";
 
 /** How often the merged-PR sweep runs, across every sidebar together. */
@@ -13,7 +14,7 @@ export const MERGE_SWEEP_MS = 60_000;
  * never takes the lock on its poll.
  */
 export function claimSweep(now: number = Date.now(), intervalMs: number = MERGE_SWEEP_MS): boolean {
-  const due = (at: number | undefined) => now - (at ?? 0) >= intervalMs;
+  const due = (at: number | undefined) => isDue(at, now, intervalMs);
 
   if (!due(readState().mergeSweepAt)) {
     return false;

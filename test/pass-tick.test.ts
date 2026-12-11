@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { passTickCommand, runPasses, type TickDeps } from "../src/pass-tick";
+import { passTickCommand, runPasses, tickError, type TickDeps } from "../src/pass-tick";
 import type { ProcInfo } from "../src/proc";
 import type { UsageSample } from "../src/usage-sample";
 
@@ -98,6 +98,41 @@ describe("runPasses", () => {
     expect(await runPasses(["usage", "reap", "reclaim"], deps)).toBe(1);
     expect(calls).toEqual(["list", "usage", "reclaim:usage"]);
     expect(errors).toEqual(["overbridge pass-tick: reap pass failed: boom"]);
+  });
+
+  test("a failed pass hands on its name and what it threw, so the cause is not lost with the child's stderr", async () => {
+    const failures: { pass: string; message: string }[] = [];
+
+    const { deps } = fake({
+      reap: () => {
+        throw new Error("boom");
+      },
+      error: (_m, failure) => void (failure && failures.push({ pass: failure.pass, message: failure.err instanceof Error ? failure.err.message : String(failure.err) })),
+    });
+
+    await runPasses(["usage", "reap"], deps);
+    expect(failures).toEqual([{ pass: "reap", message: "boom" }]);
+  });
+});
+
+describe("tickError", () => {
+  test("a failed pass reaches the engine errors under its own component, a thrown string as an Error", () => {
+    const reported: { component: string; message: string; same: boolean; what?: string }[] = [];
+    const boom = new Error("boom");
+
+    const handle = tickError(
+      (component, err, ctx) => void reported.push({ component, message: err instanceof Error ? err.message : String(err), same: err === boom, what: ctx?.what }),
+      () => undefined,
+    );
+
+    handle("reap failed", { pass: "reap", err: boom });
+    handle("usage failed", { pass: "usage", err: "no sample" });
+    handle("plain message");
+
+    expect(reported).toEqual([
+      { component: "pass-tick.reap", message: "boom", same: true, what: "reap pass" },
+      { component: "pass-tick.usage", message: "no sample", same: false, what: "usage pass" },
+    ]);
   });
 });
 

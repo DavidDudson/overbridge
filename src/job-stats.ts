@@ -35,6 +35,7 @@ export function jobRows(records: readonly JobRecord[], windowMs?: number): JobRo
       const ran = all.filter((r) => r.outcome !== "skipped");
       const times = ran.map((r) => r.ms);
       const totalMs = times.reduce((a, b) => a + b, 0);
+
       const row: JobRow = {
         job,
         runs: ran.length,

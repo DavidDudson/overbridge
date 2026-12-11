@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { type BoundDeps, bounded, DEFAULT_TIMEOUT_SECONDS, KILL_GRACE_MS, TIMED_OUT_CODE, watchdog } from "../src/bounded";
+import { type BoundDeps, bounded, deadline, DEADLINE_TICK_MS, DEFAULT_TIMEOUT_SECONDS, KILL_GRACE_MS, LATE_FIRE_SLACK_MS, TIMED_OUT_CODE, watchdog } from "../src/bounded";
 import { loadRootLayers, rootConfigPath } from "../src/project-config";
 import { run } from "../src/util";
 import { resetTimeoutCache, timeoutMs } from "../src/timeouts";
@@ -21,6 +21,7 @@ function fake() {
         t.live = false;
       };
     },
+    now: () => now,
     signal: (pid, signal) => void signals.push(`${pid}:${signal}`),
   };
 
@@ -33,8 +34,88 @@ function fake() {
     }
   };
 
-  return { deps, advance, signals };
+  const sleep = (ms: number) => {
+    now += ms;
+  };
+
+  return { deps, advance, sleep, signals };
 }
+
+describe("deadline", () => {
+  test("fires after its limit of awake time", () => {
+    const f = fake();
+    let fired = 0;
+    deadline(() => fired++, 1000, f.deps);
+    f.advance(999);
+    expect(fired).toBe(0);
+    f.advance(1);
+    expect(fired).toBe(1);
+  });
+
+  test("a fire long past the limit (the machine slept) arms a fresh limit instead", () => {
+    const f = fake();
+    let fired = 0;
+    const d = deadline(() => fired++, 1000, f.deps);
+    f.advance(500);
+    f.sleep(LATE_FIRE_SLACK_MS + 60_000);
+    f.advance(0);
+    expect(fired).toBe(0);
+    expect(d.suspendedMs()).toBe(LATE_FIRE_SLACK_MS + 60_000 + 500);
+    f.advance(999);
+    expect(fired).toBe(0);
+    f.advance(1);
+    expect(fired).toBe(1);
+  });
+
+  test("a fire late by no more than the slack still fires", () => {
+    const f = fake();
+    let fired = 0;
+    const d = deadline(() => fired++, 1000, f.deps);
+    f.sleep(1000 + LATE_FIRE_SLACK_MS);
+    f.advance(0);
+    expect(fired).toBe(1);
+    expect(d.suspendedMs()).toBe(0);
+  });
+
+  test("awake time before a sleep still counts, and a long limit fires after its awake total", () => {
+    const f = fake();
+    let fired = 0;
+    deadline(() => fired++, 3 * DEADLINE_TICK_MS, f.deps);
+    f.advance(DEADLINE_TICK_MS);
+    f.sleep(LATE_FIRE_SLACK_MS * 3);
+    f.advance(DEADLINE_TICK_MS);
+    expect(fired).toBe(0);
+    f.advance(DEADLINE_TICK_MS);
+    expect(fired).toBe(0);
+    f.advance(DEADLINE_TICK_MS);
+    expect(fired).toBe(1);
+  });
+
+  test("repeated sleeps pause the limit rather than restart it", () => {
+    const f = fake();
+    let fired = 0;
+    deadline(() => fired++, 2 * DEADLINE_TICK_MS, f.deps);
+    f.advance(DEADLINE_TICK_MS);
+    f.sleep(LATE_FIRE_SLACK_MS * 2);
+    f.advance(0);
+    f.sleep(LATE_FIRE_SLACK_MS * 2);
+    f.advance(DEADLINE_TICK_MS);
+    expect(fired).toBe(0);
+    f.advance(DEADLINE_TICK_MS);
+    expect(fired).toBe(1);
+  });
+
+  test("cancel after a sleep cancels the fresh limit", () => {
+    const f = fake();
+    let fired = 0;
+    const d = deadline(() => fired++, 1000, f.deps);
+    f.sleep(LATE_FIRE_SLACK_MS * 10);
+    f.advance(0);
+    d.cancel();
+    f.advance(10_000);
+    expect(fired).toBe(0);
+  });
+});
 
 describe("watchdog", () => {
   test("a child that outlives its limit gets TERM, then KILL after the grace", () => {
@@ -61,6 +142,19 @@ describe("watchdog", () => {
     dog.cancel();
     g.advance(KILL_GRACE_MS);
     expect(g.signals).toEqual(["2:SIGTERM"]);
+  });
+});
+
+describe("watchdog across a sleep", () => {
+  test("a child whose limit spanned a sleep gets a fresh limit, not a TERM on waking", () => {
+    const f = fake();
+    const dog = watchdog({ pid: 9 }, 1000, f.deps);
+    f.sleep(LATE_FIRE_SLACK_MS * 4);
+    f.advance(0);
+    expect(dog.fired()).toBe(false);
+    expect(f.signals).toEqual([]);
+    f.advance(1000);
+    expect(f.signals).toEqual(["9:SIGTERM"]);
   });
 });
 

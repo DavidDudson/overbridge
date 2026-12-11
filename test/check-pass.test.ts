@@ -3,7 +3,7 @@ import { mkdtempSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { FAILURE_MAX_AGE_MS, KEPT_PASSES, TAIL_CHARS, TAIL_LINES, TEST_FAILURE_MAX_AGE_MS, TailBuffer, cacheableExit, checkKind, failedOn, failureKind, failureMarker, failuresFile, inputsStamp, passedOn, passesFile, readFailures, readPasses, recordFailure, recordPass, refStamp, refsIn, resolveRef, shouldRecord, withFailure, withPass } from "../src/check-pass";
+import { FAILURE_MAX_AGE_MS, KEPT_PASSES, TAIL_CHARS, TAIL_LINES, TEST_FAILURE_MAX_AGE_MS, TailBuffer, cacheableExit, checkKind, networkFailure, replayLine, ReplayScope, failedOn, failureKind, failureMarker, failuresFile, inputsStamp, passedOn, passesFile, readFailures, readPasses, recordFailure, recordPass, refStamp, refsIn, resolveRef, shouldRecord, withFailure, withPass } from "../src/check-pass";
 
 describe("check inputs", () => {
   const files = (m: Record<string, string>) => ({ list: () => Object.keys(m), read: (p: string) => (p in m ? Buffer.from(m[p] ?? "") : undefined) });
@@ -112,7 +112,7 @@ describe("check passes", () => {
 
 describe("failure cache", () => {
   const meta = () => mkdtempSync(join(tmpdir(), "failures-"));
-  const stamped = Date.now();
+  const stamped = Math.trunc(Date.now());
   const failure = (tree: string, exit = 1) => ({ tree, atMs: stamped, exit, tail: "boom" });
 
   test("a failure replays only on the stamp it failed on, per command and directory", () => {
@@ -141,8 +141,8 @@ describe("failure cache", () => {
   test("a pass (no failure) clears the entry, and a new failure replaces it", () => {
     const m = meta();
     recordFailure(m, "app", "x", failure("t1"));
-    recordFailure(m, "app", "x", failure("t2", 3));
-    expect(failedOn(readFailures(m), "app", "x", "t2")?.exit).toBe(3);
+    recordFailure(m, "app", "x", failure("t2", 2));
+    expect(failedOn(readFailures(m), "app", "x", "t2")?.exit).toBe(2);
     expect(failedOn(readFailures(m), "app", "x", "t1")).toBeUndefined();
     recordFailure(m, "app", "x", undefined);
     expect(readFailures(m)).toEqual({});
@@ -168,7 +168,27 @@ describe("failure cache", () => {
     expect(failedOn(store, "app", `c${KEPT_PASSES + 2}`, "t")).toBeDefined();
   });
 
-  test.each<[number, boolean]>([[0, false], [1, true], [2, true], [75, false], [124, false], [137, false], [143, false]])("exit %d cacheable: %p", (code, ok) => expect(cacheableExit(code)).toBe(ok));
+  test.each<[number, boolean]>([[0, false], [1, true], [2, true], [3, false], [75, false], [124, false], [126, false], [127, false], [137, false], [143, false]])("exit %d cacheable: %p", (code, ok) => expect(cacheableExit(code)).toBe(ok));
+
+  test("a network failure is never replayed, even with exit 1", () => {
+    expect(networkFailure("FetchError: request to https://registry failed, reason: getaddrinfo ENOTFOUND registry")).toBe(true);
+    expect(networkFailure("ERR_SOCKET_TIMEOUT while fetching")).toBe(true);
+    expect(networkFailure("src/a.ts(3,1): error TS2304: Cannot find name 'x'.")).toBe(false);
+    const store = withFailure({}, "app", "x", { ...failure("t1"), tail: "npm ERR! code ECONNRESET" });
+    expect(failedOn(store, "app", "x", "t1")).toBeUndefined();
+  });
+
+  test("a stored failure with an exit other than 1 or 2 is not replayed", () => {
+    expect(failedOn(withFailure({}, "app", "x", failure("t1", 3)), "app", "x", "t1")).toBeUndefined();
+    expect(failedOn(withFailure({}, "app", "x", failure("t1", 124)), "app", "x", "t1")).toBeUndefined();
+  });
+
+  test("the replay's first line says it is a replay and that --force reruns it", () => {
+    const line = replayLine(2, 3 * 60_000, ReplayScope.Inputs, "tsc --noEmit");
+    expect(line).toStartWith("overbridge check: REPLAY of a failure, not a new run (--force reruns it): exit 2 3 min ago on these exact inputs");
+    expect(line).toEndWith(": tsc --noEmit");
+    expect(replayLine(1, -5, ReplayScope.Tree, "x")).toContain("exit 1 0 min ago on this exact tree");
+  });
 
   test("the tail keeps the last lines and bounds the bytes", () => {
     const t = new TailBuffer();

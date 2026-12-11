@@ -106,6 +106,25 @@ describe("workflow", () => {
     ]);
   });
 
+  test("status counts the proposals still waiting on the user", () => {
+    const batch = join(root, ".overbridge", "propose", "ws1.json");
+    const proposal = (id: number, status: string) => ({ id, dir: root, file: "CLAUDE.md", kind: "rules", why: "x", diff: "", status, rev: 0 });
+
+    mkdirSync(join(batch, ".."), { recursive: true });
+    writeFileSync(batch, JSON.stringify({ v: 1, nextId: 3, proposals: [proposal(1, "pending"), proposal(2, "approved")] }));
+
+    try {
+      const rows = JSON.parse(ws(["status", "--all", "--json"]).out);
+    expect(rows.map((r: any) => [r.ws, r.proposals])).toEqual([
+      ["ws1", 1],
+      ["ws2", 0],
+    ]);
+      expect(ws(["status", "--all"]).out).toContain("1 proposal waiting");
+    } finally {
+      rmSync(batch, { force: true });
+    }
+  });
+
   test("release frees the branch", () => {
     expect(ws(["release", "--ws", "ws1"]).code).toBe(0);
     expect(ws(["checkout", "app", "feat", "--ws", "ws2"]).code).toBe(0);
@@ -153,10 +172,10 @@ describe("workflow", () => {
     expect(r.out).toContain("nothing assigned to you");
   });
 
-  test("layout opens the orchestration tabs (Orchestrator, Tickets, Pull Requests, Requests, Stats, Explore), then one tab per workspace, each with sidebar and top panel", () => {
+  test("layout opens the orchestration tabs (Orchestrator, Tickets, Pull Requests, Requests, Local review, Stats, Explore), then one tab per workspace, each with sidebar and top panel", () => {
     for (const n of ["ws3", "ws4", "ws5"]) ws(["new", n]);
     const script = ws(["layout"]).out;
-    expect(script.match(/^"(?:new-session|new-window)"/gm)?.length).toBe(11);
+    expect(script.match(/^"(?:new-session|new-window)"/gm)?.length).toBe(12);
     expect(script.indexOf('"@root"')).toBeLessThan(script.indexOf('"ws3"'));
     expect(script).toMatch(/claude.* @root/);
     expect(script).toContain("worklist");

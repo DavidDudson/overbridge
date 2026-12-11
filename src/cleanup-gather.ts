@@ -11,6 +11,7 @@ import * as git from "./git";
 import { isOrchestrationTab } from "./orchestration";
 import { type Exec, scanInRounds } from "./cleanup-rounds";
 import { orphanNames, strayFiles, worktreesIn } from "./orphan";
+import { openProposals } from "./change-proposal-store";
 import { barePath, metaDir, worktreePath, wsDir } from "./paths";
 import { providerFor } from "./pm";
 import type { Provider } from "./pm/provider";
@@ -34,6 +35,7 @@ export interface GatherDeps {
   /** Whether `branch` is a layer of a gh stack with more than one layer. */
   stacked: (repo: string, branch: string | undefined) => boolean;
   strayFiles: (ws: string, repos: readonly string[]) => string[];
+  openProposals: (ws: string) => number;
 }
 
 /** A PR fact read by the scan stays valid this long, so a scan right after the sweep reuses what it read. */
@@ -150,6 +152,7 @@ export const defaultDeps = (exec: Exec = cachedExec((cmd, cwd) => run(cmd, { cwd
   },
   defaultRef: (repo) => `origin/${git.defaultBranch(getRepo(repo))}`,
   agent: (ws) => readAgentState(ws),
+  openProposals: (ws) => openProposals(metaDir(), ws),
   stacked: (repo, branch) => {
     try {
       return (stackOf(localStacks(repo), branch)?.layers.length ?? 0) > 1;
@@ -420,6 +423,10 @@ export function gatherFacts(target: Target, deps: GatherDeps): WorkspaceFacts {
     strayFiles: deps.strayFiles(ws, target.repos.map((r) => basename(r.wt))),
     problems: repos.flatMap((r) => r.problems),
   };
+
+  const proposals = orphan ? 0 : deps.openProposals(ws);
+
+  if (proposals) facts.openProposals = proposals;
 
   if (item) facts.item = item;
 

@@ -64,6 +64,31 @@ describe("check queue", () => {
     expect(chained.err).toContain("overbridge check runs one command, but this script chains 2");
   }, CHECK_TEST_MS);
 
+  test("--quiet, --tail and --grep shape the output and keep the exit code", () => {
+    config();
+    const body = 'i=1; while [ $i -le 60 ]; do echo "line $i"; i=$((i+1)); done; echo "error: boom" >&2; exit ${CODE:-0}';
+    const pass = check(["app", "--quiet", ...script("loud-pass", body)]);
+
+    expect(pass.code).toBe(0);
+    expect(pass.out + pass.err).not.toContain("line 1");
+    expect(pass.out + pass.err).toContain("overbridge check passed");
+
+    const fail = check(["app", "--quiet", "--force", ...script("loud-fail", body.replace("${CODE:-0}", "3"))]);
+
+    expect(fail.code).toBe(3);
+    expect((fail.out + fail.err)).toContain("line 60");
+    expect((fail.out + fail.err)).not.toContain("line 1\n");
+    expect((fail.out + fail.err)).toContain("earlier lines not shown");
+
+    const grep = check(["app", "--grep", "error", "--force", ...script("grep-fail", body.replace("${CODE:-0}", "2"))]);
+
+    expect(grep.code).toBe(2);
+    expect((grep.out + grep.err)).toContain("error: boom");
+    expect((grep.out + grep.err)).not.toContain("line 5");
+    expect(check(["app", "--tail", "0", "--", "true"]).code).toBe(1);
+    expect(check(["app", "--grep", "(", "--", "true"]).err).toContain("--grep expects a regular expression");
+  }, CHECK_TEST_MS);
+
   test("refuses an unscoped run before it queues; the root config.yml sets the cap and the mode", () => {
     config();
     const rootConfig = join(root, "config.yml");
@@ -191,6 +216,23 @@ describe("check queue", () => {
     expect(tickets()).toHaveLength(1);
     expect(await run.exited).toBe(143);
     expect(tickets()).toEqual([]);
+  }, CHECK_TEST_MS);
+
+  test("--dir runs the check in a folder of the repo and refuses one outside it", () => {
+    config();
+    const app = join(cq(), "app");
+    mkdirSync(join(app, "sub"), { recursive: true });
+
+    try {
+      expect(ws(["check", "app", "--dir", "sub", "--force", "--", "pwd"], cq()).out.trim()).toBe(join(app, "sub"));
+      expect(ws(["check", "--dir", "sub", "--force", "--", "pwd"], app).out.trim()).toBe(join(app, "sub"));
+      expect(ws(["check", "--dir", "sub", "--force", "--", "pwd"], join(app, "sub")).out.trim()).toBe(join(app, "sub"));
+      expect(ws(["check", "app", "--dir", "nope", "--", "pwd"], app).err).toContain("--dir nope: no folder at");
+      expect(ws(["check", "app", "--dir", "..", "--", "pwd"], app).err).toContain("outside app");
+      expect(ws(["check", "lib", "--dir", "sub", "--", "pwd"], app).err).toContain("lib is not in cq");
+    } finally {
+      rmSync(join(app, "sub"), { recursive: true, force: true });
+    }
   }, CHECK_TEST_MS);
 
   test("a bare program runs from the nearest bin-dirs folder, and history keeps its name", () => {

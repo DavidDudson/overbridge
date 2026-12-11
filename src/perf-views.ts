@@ -3,11 +3,13 @@ import type { GroupTally, Summary, Tally } from "./history";
 import { stageLabel, type StageTally } from "./stage-stats";
 import { type ReclaimRow, reclaimLines } from "./reclaim-stats";
 import { byCount, type DenialRow } from "./denial";
+import { humanLines } from "./human-stats";
 import { activeMs, ago, checkTotals, type CommandRow, cycleLines, denialTableLines, stageTableLines, duration, extraLines, formatTokens, pct, percent, pressureLines, prLines, tokenLines, topGroups, topSkillTokens } from "./history-report";
 import type { CheckPressure } from "./check-pressure";
 import type { IdleWorkspace } from "./idle-workspaces";
 import { formatUsd } from "./prices";
 import type { CycleRow, PrRow } from "./pr-stats";
+import { DASH_DEFAULTS } from "./stats-defaults";
 import { type Column, ColumnKind, markCell, type SortState, sortRows, sortTitle } from "./table-sort";
 import { bold, boxBottom, boxRow, boxTop, colorize, dim, fit, inverse } from "./term";
 
@@ -21,7 +23,7 @@ export const SESSIONS_CHROME = VIEW_CHROME + 3;
 const DASHBOARD_CHROME = 3;
 
 /** The Stats tab's views, in the order `v` cycles them. */
-export const VIEWS = ["dashboard", "sessions", "usage", "machine", "commands", "denials", "errors", "hooks", "mob review", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"] as const;
+export const VIEWS = ["dashboard", "sessions", "usage", "machine", "commands", "denials", "human", "errors", "hooks", "timeouts", "mob review", "findings", "procs", "checks", "check runs", "bash calls", "repl calls", "tool calls"] as const;
 
 export type View = (typeof VIEWS)[number];
 
@@ -170,7 +172,7 @@ export function dashboardView(s: Summary, workspaces: number, commands: readonly
    * extremes and not a reordering of the default top. An empty table is not focusable.
    */
   const open = <T>(id: string, title: string, columns: readonly Column<T>[], rows: readonly T[], limit = rows.length) => {
-    const state = extra.sorts?.get(id);
+    const state = extra.sorts?.get(id) ?? DASH_DEFAULTS.get(id);
     const by = sortTitle(state, columns);
 
     if (rows.length) tables.push({ id, line: lines.length, columns });
@@ -196,6 +198,7 @@ export function dashboardView(s: Summary, workspaces: number, commands: readonly
     lines.push(`  ${name.padEnd(11)} ${bar(ms, active)} ${pct(ms, active).padStart(6)} ${duration(ms).padStart(8)}`);
   }
 
+  for (const l of humanLines(s.human)) lines.push(dim(`  ${l}`));
   lines.push(dim(`  blocked on the user: permission + question = ${duration(s.blockedMs)} (${s.permissions} prompt${s.permissions === 1 ? "" : "s"}, ${s.questions} question${s.questions === 1 ? "" : "s"}); idle: turn over, waiting for more work`));
 
   if (s.awayMs > 0) lines.push(dim(`  away ${duration(s.awayMs)} (gaps over 30m, not counted)`));
@@ -377,12 +380,12 @@ export const COMMAND_COLUMNS: readonly Column<CommandRow>[] = [
 /** The columns `s` steps through, in order. */
 export const COMMAND_PRESETS: readonly string[] = ["total", "runs", "worst", "mean"];
 
-/** The sort the view starts in: the most total time first. */
-export const COMMAND_DEFAULT: SortState = { column: "total", desc: true };
+/** The sort the view starts in: the slowest single run first (see `stats-defaults.ts`). */
+export const COMMAND_DEFAULT: SortState = { column: "worst", desc: true };
 
 export const nextOf = <T>(all: readonly T[], v: T): T => all[(all.indexOf(v) + 1) % all.length]!;
 
-/** The rows to list: only `source`, ordered by `sort`. Equal rows keep the default order: most total time, then label. */
+/** The rows to list: only `source`, ordered by `sort`. Equal rows keep the base order: most total time, then label. */
 export function listCommands(rows: readonly CommandRow[], source: CommandSource, sort: SortState | undefined = COMMAND_DEFAULT): CommandRow[] {
   const base = rows.filter((r) => source === "all" || r.source === source).sort((a, b) => b.ms - a.ms || a.label.localeCompare(b.label));
 

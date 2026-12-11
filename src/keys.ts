@@ -196,15 +196,19 @@ export const Keyset = {
   perfSessions: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   perfCommands: [A.Down, A.Up, A.Top, A.Bottom, A.Filter, A.View, A.Source, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   perfHooks: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
+  perfTimeouts: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   perfDenials: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
+  perfHuman: [A.Down, A.Up, A.Top, A.Bottom, A.Filter, A.View, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   perfErrors: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   perfUsage: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   perfMachine: [A.Down, A.Up, A.Top, A.Bottom, A.View, A.Refresh, A.Quit],
+  perfFindings: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   perfReviews: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.View, A.Sort, A.Source, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   perfProcs: [A.Down, A.Up, A.Top, A.Bottom, A.Expand, A.View, A.Sort, A.SortPrev, A.SortNext, A.SortDir, A.Refresh, A.Quit],
   frozen: [A.Down, A.Up, A.Top, A.Bottom, A.Freeze, A.View, A.Refresh, A.Quit],
   explore: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Quit],
   requests: [A.Down, A.Up, A.Top, A.Bottom, A.Approve, A.Delete, A.Quit],
+  localReview: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Freeze, A.Delete, A.Refresh, A.Quit],
 } as const satisfies Record<string, readonly Action[]>;
 
 /**

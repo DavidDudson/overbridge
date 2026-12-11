@@ -10,6 +10,7 @@ import { agyContinue, fromAgy, type HookReply } from "./agy-hook";
 import { backgroundShells } from "./bg-tasks";
 import { isJsonObject, type JsonObject, numberField, parseJson, stringField } from "./json";
 import { enrichCall } from "./bash-pattern";
+import { recordHumanInput } from "./human-input";
 import { failureDenial, recordDenial } from "./denial";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
@@ -20,7 +21,7 @@ import type { HookOutcome } from "./history";
 import { recordOrigin } from "./request-origin";
 import { recordWatchTurn } from "./watch-turn";
 import { isNotFoundError, missingRead, scopeFor } from "./missing-path";
-import { hookAdvice } from "./read-nudge";
+import { cdHookAdvice, hookAdvice } from "./read-nudge";
 import { hookChainAdvice } from "./repl-chain-nudge";
 import { shellView } from "./shell-view";
 import { ghWrites } from "./gh-writes";
@@ -273,8 +274,14 @@ export function recordState(metaDir: string, ws: string, state: AgentState, now 
   if (bg.length) record.bg = bg;
 
   if (endReason !== undefined) record.reason = endReason;
-  writeFileSync(tmp, JSON.stringify(record));
-  renameSync(tmp, file);
+
+  try {
+    writeFileSync(tmp, JSON.stringify(record));
+    renameSync(tmp, file);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 /** Whether the turn in the transcript at `path` ended on a plain-text question; an unreadable transcript never blocks a Stop. */
@@ -455,7 +462,7 @@ export async function recordHook(input: HookInput, source: AgentKind, timer: Hoo
 
     try {
       // where the last-turn diff starts from; every prompt restarts it, since an interrupted turn fires no Stop to tell a new one apart
-      if (event === "UserPromptSubmit") snapshotTurn(meta, ws);
+      if (event === "UserPromptSubmit") snapshotTurn(meta, ws, Date.now(), undefined, input.prompt);
       // where the turn ended, so its panel diffs start to end even after a later turn
       else if (event === "Stop" && !input.stop_hook_active) closeTurn(meta, ws);
     } catch {
@@ -483,8 +490,9 @@ export async function recordHook(input: HookInput, source: AgentKind, timer: Hoo
       // a Bash command that only read part of a file: point to Read (or `rg -C`), after the call. Claude only: agy has no such channel
       const command = event === "PostToolUse" && source === AgentKind.Claude && input.tool_name === "Bash" ? stringField(input.tool_input ?? {}, "command") : undefined;
 
-      if (command !== undefined && !isCheckCommand(command)) {
-        const text = hookAdvice(shellView(command), input.tool_response?.stdout ?? "", meta, ws);
+      if (command !== undefined) {
+        const view = shellView(command);
+        const text = isCheckCommand(command) ? cdHookAdvice(view) : hookAdvice(view, input.tool_response?.stdout ?? "", meta, ws);
 
         if (text) advice = { hookSpecificOutput: { hookEventName: "PostToolUse", additionalContext: text } };
       }
@@ -521,6 +529,13 @@ export async function recordHook(input: HookInput, source: AgentKind, timer: Hoo
       if (event === "UserPromptSubmit" && workspace) recordWatchTurn(meta, ws, input.prompt);
     } catch {
       // best effort: without it the panel reads the turn as the user's
+    }
+
+    try {
+      // what the person typed, kept locally for the Stats tab's human view
+      if (event === "UserPromptSubmit" && workspace && source === AgentKind.Claude) timer.run("human", () => recordHumanInput(meta, ws, input.prompt, input.session_id));
+    } catch {
+      // best effort: the view lacks one wording
     }
 
     try {

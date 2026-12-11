@@ -2,6 +2,7 @@ import { bounded } from "./bounded";
 import { timeoutMs } from "./timeouts";
 import { selfCommand } from "./paths";
 import { readState, withState } from "./state";
+import { isDue } from "./stamp";
 import { spawnCwd } from "./util";
 
 /** How often the watch tick runs, across every sidebar together. */
@@ -12,7 +13,7 @@ export const WATCH_STARTUP_MS = 10_000;
 
 /** Take this interval's watch tick, so one sidebar runs it and the others skip. Reads state first, so a sidebar that is not due never takes the lock. */
 export function claimWatch(now: number = Date.now(), intervalMs: number = WATCH_TICK_MS): boolean {
-  const due = (at: number | undefined) => now - (at ?? 0) >= intervalMs;
+  const due = (at: number | undefined) => isDue(at, now, intervalMs);
 
   if (!due(readState().watchAt)) {
     return false;
@@ -41,7 +42,7 @@ export function startWatch(): void {
 
 /** The sidebar's watch turn: claim the tick when it is due and start it. `watchAt` is the poll's own read of state, so a pane that is not due reads nothing more. */
 export function watchTurn(watchAt: number | undefined, now: number = Date.now(), interval: number = WATCH_TICK_MS): void {
-  if (now - (watchAt ?? 0) >= interval && claimWatch(now, interval)) {
+  if (isDue(watchAt, now, interval) && claimWatch(now, interval)) {
     startWatch();
   }
 }

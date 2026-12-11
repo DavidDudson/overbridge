@@ -199,10 +199,21 @@ describe("the diff pane a workspace tab opens with", () => {
   test("it is split off the agent first, then the top panel spans both; the agent and the diff get a titled border row", () => {
     const cmds = tabFill("@3", workspaceTabSpec("w1", self));
     const verbs = cmds.map((c) => `${c[0]}${c.includes("-f") ? " -f" : ""}${c.includes("-L") ? " -L" : ""}`);
-    expect(verbs).toEqual(["select-pane", "set-option", "split-window", "select-pane", "set-option", "select-pane -L", "split-window -f", "select-pane", "split-window -f", "select-pane"]);
+    expect(verbs).toEqual(["select-pane", "set-option", "split-window", "select-pane", "set-option", "select-pane -L", "split-window", "select-pane", "set-option", "select-pane", "split-window -f", "select-pane", "split-window -f", "select-pane"]);
     expect(cmds[2]).toContain("-h");
     expect(cmds[3]).toEqual(["select-pane", "-t", "@3", "-T", "w1 · diff"]);
     expect(cmds[1]).toEqual(["set-option", "-p", "-t", "@3", "pane-border-status", "top"]);
     expect(cmds[4]).toEqual(cmds[1]);
+  });
+
+  test("the turns panel is split above the agent, which keeps the lower share and the focus", () => {
+    const cmds = tabFill("@3", workspaceTabSpec("w1", self));
+    const split = cmds[6]!;
+
+    expect(split.slice(0, 7)).toEqual(["split-window", "-b", "-v", "-l", "35%", "-t", "@3"]);
+    expect(split.at(-1)).toContain("turns --ws w1");
+    expect(cmds[7]).toEqual(["select-pane", "-t", "@3", "-T", "w1 · turns"]);
+    expect(cmds[9]).toEqual(["select-pane", "-t", "@3", "-D"]);
+    expect(orchestrationTabSpec(ORCHESTRATION_TABS[0]!, self).turns).toBeUndefined();
   });
 });

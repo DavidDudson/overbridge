@@ -1,11 +1,13 @@
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isJsonObject, isJsonString, numberField, parseJson, type JsonObject, type JsonValue } from "./json";
+import { addHuman, addPrompt, emptyHuman, type HumanStats } from "./human-stats";
 import { metaDir } from "./paths";
 import { addCost, type CostTotals, emptyCost, usageCost, type PriceTable } from "./prices";
 import { addTokens, contextOf, emptyTokens, type TokenTotals, type TurnUsage } from "./usage";
-import type { MachineSampleRecord, UsageSampleRecord } from "./usage-series";
+import type { LimitSampleRecord, MachineSampleRecord, UsageSampleRecord } from "./usage-series";
 import type { WaitsMs } from "./wait-cause";
+import { isWatchPrompt } from "./watch-turn";
 
 /**
  * What each workspace's agent and checks spent their time on. Events are appended by the agent hook and by
@@ -114,6 +116,15 @@ export function bashClass(command: string): CommandClass {
  * labelled: a leading `cd <dir> &&` is skipped and a pipeline or chain stops at its first command. Empty when unreadable.
  */
 export function bashLabel(command: string): string {
+  // `bash -c '<script>'` (after an optional `cd dir &&`): label what the script runs, so the wrapper does not hide the program
+  const shellCall = /^(?:cd\s+\S+\s*&&\s*)?(bash|sh|zsh)\s+-[a-z]*c\s+(?:"([^"]*)"|'([^']*)')\s*$/.exec(command.trim());
+
+  if (shellCall) {
+    const inner = bashLabel(shellCall[2] ?? shellCall[3] ?? "");
+
+    return inner ? `${shellCall[1]} -c ${inner}` : shellCall[1]!;
+  }
+
   const running = runningSegment(command);
   const words = running.split(/\s+/).filter((w) => !/^\w+=/.test(w));
   const program = programOf(running);
@@ -256,6 +267,10 @@ export interface ClaudeRecord {
   source?: string;
   /** A compaction event's trigger: `auto` or `manual`. */
   trigger?: string;
+  /** A `UserPromptSubmit`'s length in characters, never its text (`human-input.ts` keeps that, locally). */
+  chars?: number;
+  /** A `UserPromptSubmit` the watch typed: automation, not a person. */
+  auto?: boolean;
   /** A subagent's id, on `SubagentStart` and `SubagentStop`. */
   agent?: string;
   /** The subagent's type (its agent name), on `SubagentStart` and `SubagentStop`. */
@@ -309,6 +324,8 @@ export interface CheckRecord {
   exit: number;
   /** Someone stopped the run (the @perf check queue view, Ctrl-C): not a failure of the command. */
   killed?: true;
+  /** The time limit the run had, in seconds (`check-queue` limits). Absent on older records and runs that never started. */
+  limitS?: number;
   /** Nx task cache results of the run, read from its output as it streamed (`nx-output.ts`). Only on an Nx task run whose output was not a terminal. */
   nx?: {
     /** Tasks restored from the cache. */
@@ -433,6 +450,7 @@ export interface ReviewOutcomeRecord {
   /** The panel's `ReviewRecord.run`. */
   run: string;
   outcomes: { id: string; outcome: FindingOutcome }[];
+  inferred?: true;
 }
 
 /**
@@ -623,7 +641,7 @@ export interface EngineErrorRecord {
   fatal?: boolean;
 }
 
-export type HistoryRecord = EngineErrorRecord | UsageSampleRecord | MachineSampleRecord | ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | ReviewOutcomeRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord | RequestHistoryRecord | HookRecord | JobRecord;
+export type HistoryRecord = EngineErrorRecord | UsageSampleRecord | MachineSampleRecord | LimitSampleRecord | ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | ReviewOutcomeRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord | RequestHistoryRecord | HookRecord | JobRecord;
 
 export interface HistoryStore {
   append(ws: string, record: HistoryRecord): void;
@@ -640,7 +658,7 @@ const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
 const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "usage-sample" || raw.kind === "machine-sample" || raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request" || raw.kind === "hook" || raw.kind === "engine-error" || raw.kind === "job");
+  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "usage-sample" || raw.kind === "machine-sample" || raw.kind === "limit-sample" || raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request" || raw.kind === "hook" || raw.kind === "engine-error" || raw.kind === "job");
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -719,6 +737,8 @@ export interface HookPayload {
   agent_transcript_path?: string;
   /** `PostToolUse`: what the tool returned. A Bash call's holds `stdout` and `stderr`. */
   tool_response?: JsonValue;
+  /** `UserPromptSubmit`: what was typed. History keeps only its length. */
+  prompt?: string;
   /** `PostToolUseFailure`: Claude's failure text. History keeps only its class. */
   error?: string;
   is_interrupt?: boolean;
@@ -746,6 +766,12 @@ export function claudeRecord(input: HookPayload, at = Date.now()): ClaudeRecord 
   if (label) record.label = label;
 
   if ((event === "SessionStart" || event === "UserPromptSubmit" || event === "Stop") && input.session_id) record.session = input.session_id;
+
+  if (event === "UserPromptSubmit" && input.prompt) {
+    record.chars = input.prompt.length;
+
+    if (isWatchPrompt(input.prompt)) record.auto = true;
+  }
 
   if (event === "Notification" && input.notification_type) record.ntype = input.notification_type;
 
@@ -938,6 +964,8 @@ export interface Summary {
   questionMs: number;
   /** Questions asked through `QUESTION_TOOLS`. */
   questions: number;
+  /** How often a person got involved: prompts and their lengths, questions and prompts put to them, and how those went. */
+  human: HumanStats;
   /** Blocked on the user, either kind: `permissionMs + questionMs`. The agent could not go on. */
   blockedMs: number;
   /** Idle: the turn ended and nothing is running until someone sends more. Stop to the next prompt, when the gap is at most `awayAfterMs`. */
@@ -975,7 +1003,7 @@ export interface Summary {
 
 /** A summary with nothing in it. */
 export const emptySummary = (): Summary => ({
-  sessions: 0, turns: 0, turnMs: 0, modelMs: 0, toolMs: 0, permissionMs: 0, permissions: 0, questionMs: 0, questions: 0, blockedMs: 0, idleMs: 0, userMs: 0, awayMs: 0,
+  sessions: 0, turns: 0, turnMs: 0, modelMs: 0, toolMs: 0, permissionMs: 0, permissions: 0, questionMs: 0, questions: 0, human: emptyHuman(), blockedMs: 0, idleMs: 0, userMs: 0, awayMs: 0,
   toolCalls: 0, maxCallsPerTurn: 0, toolFailures: 0, interrupted: 0, tools: {}, bash: {}, commands: {}, skills: {}, checks: {}, groups: {}, tokens: emptySummaryTokens(),
   cost: emptyCost(), compaction: emptyCompaction(), subagents: emptySubagents(), skillTokens: {},
 });
@@ -1044,6 +1072,7 @@ export function mergeSummaries(list: readonly Summary[]): Summary {
     out.permissions += s.permissions ?? 0;
     out.questionMs += s.questionMs ?? 0;
     out.questions += s.questions ?? 0;
+    addHuman(out.human, s.human);
     out.blockedMs += s.blockedMs ?? 0;
     out.idleMs += s.idleMs ?? s.userMs;
     out.userMs += s.userMs;
@@ -1309,7 +1338,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
       continue;
     }
 
-    if (r.kind === "usage-sample" || r.kind === "machine-sample" || r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request" || r.kind === "hook" || r.kind === "engine-error" || r.kind === "job") {
+    if (r.kind === "usage-sample" || r.kind === "machine-sample" || r.kind === "limit-sample" || r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request" || r.kind === "hook" || r.kind === "engine-error" || r.kind === "job") {
       continue;
     }
 
@@ -1396,6 +1425,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
           before = { kind: gap <= awayAfterMs ? WaitKind.Idle : WaitKind.Away, start: lastStop, end: r.at };
         }
 
+        addPrompt(s.human, r.chars, r.auto === true);
         turnStart = r.at;
         session = r.session ?? session;
         lastStop = notifiedAt = undefined;
@@ -1407,10 +1437,15 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
 
       case "PreToolUse":
         if (turnStart !== undefined && r.id) open.set(r.id, openCall(r));
+
+        if (turnStart !== undefined && r.tool !== undefined && QUESTION_TOOLS.includes(r.tool)) s.human.questionsAsked++;
         break;
       case "Notification":
         // only a prompt for the user is a wait (an idle or auth notice is not), and none after the turn ended
-        if (turnStart !== undefined && notifiedAt === undefined && (r.ntype === undefined || BLOCKING_NOTICES.includes(r.ntype))) notifiedAt = r.at;
+        if (turnStart !== undefined && notifiedAt === undefined && (r.ntype === undefined || BLOCKING_NOTICES.includes(r.ntype))) {
+          notifiedAt = r.at;
+          s.human.permissionsAsked++;
+        }
 
         break;
       case "PostToolUse":
@@ -1446,11 +1481,16 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
         cur.calls.push(call);
 
         if (QUESTION_TOOLS.includes(started.tool)) {
-          // the whole call is the user answering; a prompt raised inside it is the same wait
+          // the whole call is the user answering; a prompt raised inside it is the same wait, and not a permission asked
           const ms = Math.max(0, r.at - started.at);
+
+          if (notifiedAt !== undefined && notifiedAt >= started.at) s.human.permissionsAsked--;
           notifiedAt = undefined;
           s.questionMs += ms;
           s.questions++;
+
+          if (failed) s.human.questionsDeclined++;
+          else s.human.questionsAnswered++;
           cur.questionMs += ms;
           cur.waits.push({ kind: WaitKind.Question, start: started.at, end: r.at, tool: started.tool });
           s.tools[started.tool] = bump(s.tools[started.tool], 0);
@@ -1463,6 +1503,9 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
 
         if (raised) {
           s.permissions++;
+
+          if (failed) s.human.permissionsDeclined++;
+          else s.human.permissionsAnswered++;
           s.permissionMs += wait;
           cur.permissionMs += wait;
           cur.waits.push({ kind: WaitKind.Permission, start: notifiedAt!, end: r.at, tool: started.tool });

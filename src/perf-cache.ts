@@ -1,3 +1,4 @@
+import { isYoung } from "./stamp";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { historyStore, type HistoryStore } from "./history";
@@ -48,7 +49,7 @@ export function writePerfCache(views: PerfViews, file = perfCacheFile()): void {
  * `writePerfCache` alone writes the file. A file from before the dashboard and commands views lacks them: compute instead.
  */
 const isWindowView = (value: JsonObject): value is JsonObject & WindowView =>
-  "workspaces" in value && Array.isArray(value.workspaces) && "repos" in value && Array.isArray(value.repos) && "dashboard" in value && isJsonObject(value.dashboard) && numberField(value.dashboard, "blockedMs") !== undefined && isJsonObject(value.dashboard.cost) && "commands" in value && Array.isArray(value.commands) && Array.isArray(value.prs) && isJsonObject(value.pressure) && Array.isArray(value.stages) && Array.isArray(value.reclaims) && Array.isArray(value.denials) && Array.isArray(value.errors) && Array.isArray(value.reviews) && Array.isArray(value.usage);
+  "workspaces" in value && Array.isArray(value.workspaces) && "repos" in value && Array.isArray(value.repos) && "dashboard" in value && isJsonObject(value.dashboard) && numberField(value.dashboard, "blockedMs") !== undefined && isJsonObject(value.dashboard.cost) && isJsonObject(value.dashboard.human) && "commands" in value && Array.isArray(value.commands) && Array.isArray(value.prs) && isJsonObject(value.pressure) && Array.isArray(value.stages) && Array.isArray(value.reclaims) && Array.isArray(value.denials) && Array.isArray(value.errors) && Array.isArray(value.reviews) && Array.isArray(value.usage) && isJsonObject(value.limits);
 
 /** The idle rows of a cache file; an odd row is dropped. */
 function decodeIdle(list: JsonValue[]): IdleWorkspace[] {
@@ -100,7 +101,7 @@ export function loadPerf(o: { read?: () => PerfViews | undefined; compute?: () =
   const now = o.now ?? Date.now();
   const cached = (o.read ?? readPerfCache)();
 
-  if (cached && now - cached.at < PERF_CACHE_MAX_AGE_MS) return cached;
+  if (cached && isYoung(cached.at, now, PERF_CACHE_MAX_AGE_MS)) return cached;
 
   return (o.compute ?? computePerf)();
 }

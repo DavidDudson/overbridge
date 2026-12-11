@@ -1,6 +1,8 @@
 import type { MachineRaw, MachineSample } from "./machine-load";
 import type { UsageSnapshot } from "./proc-usage";
 import { GroupKind } from "./proc-usage";
+import { FIVE_HOUR_SECS, hoursFor, WEEK_SECS } from "./limits";
+import { windowProgress, type WorkingHours } from "./working-hours";
 
 /**
  * The resource-usage series: one sample per workspace and one for the machine every `perf.usage-interval-seconds`, kept in
@@ -37,7 +39,33 @@ export interface MachineSampleRecord {
   psiIo?: number;
 }
 
-export type SeriesRecord = UsageSampleRecord | MachineSampleRecord;
+/** One usage-limit window as Claude's statusline reported it. */
+export interface LimitPoint {
+  /** Percent of the window's limit used. */
+  pct: number;
+  /** When the window resets, epoch seconds. */
+  resetsAt: number;
+}
+
+/** Claude's usage limits at one moment (`src/limits.ts`): the session (five-hour) and weekly windows. A window that was unknown or already over is absent. */
+export interface LimitSampleRecord {
+  kind: "limit-sample";
+  /** When the statusline wrote the limits, ms. */
+  at: number;
+  fiveHour?: LimitPoint;
+  weekly?: LimitPoint;
+}
+
+export type SeriesRecord = UsageSampleRecord | MachineSampleRecord | LimitSampleRecord;
+
+/** The store key of the limits series. */
+export const LIMITS_KEY = "@limits";
+
+export type LimitWindow = "fiveHour" | "weekly";
+
+export const LIMIT_WINDOWS: readonly LimitWindow[] = ["fiveHour", "weekly"];
+
+export const LIMIT_WINDOW_SECS: Record<LimitWindow, number> = { fiveHour: FIVE_HOUR_SECS, weekly: WEEK_SECS };
 
 /** The store key of the machine's series. */
 export const MACHINE_KEY = "@machine";
@@ -83,6 +111,22 @@ export function machineRecord(sample: MachineSample, load1?: number): MachineSam
   }
 
   return rec;
+}
+
+/**
+ * The record for the limits the statusline last wrote: none when they are missing, older than `maxAgeMs` (no session was running)
+ * or hold no window still open. Stamped with the statusline's own time, so a sample is never newer than what it saw.
+ */
+export function limitRecord(limits: { at: number; fiveHour?: LimitPoint | undefined; weekly?: LimitPoint | undefined } | undefined, now: number, maxAgeMs: number): LimitSampleRecord | undefined {
+  if (!limits || !(limits.at > 0) || limits.at > now || now - limits.at > maxAgeMs) return undefined;
+
+  const open = (p: LimitPoint | undefined): LimitPoint | undefined => (p && p.resetsAt * 1000 > limits.at ? { pct: round(p.pct), resetsAt: Math.round(p.resetsAt) } : undefined);
+  const fiveHour = open(limits.fiveHour);
+  const weekly = open(limits.weekly);
+
+  if (!fiveHour && !weekly) return undefined;
+
+  return { kind: "limit-sample", at: limits.at, ...(fiveHour && { fiveHour }), ...(weekly && { weekly }) };
 }
 
 /** The CPU baseline for the next record: kept only while it is recent enough to average over. */
@@ -242,3 +286,66 @@ export function bucketSeries<T extends { at: number }>(rows: readonly T[], value
 
   return sums.map((s) => (s.n ? s.t / s.n : undefined));
 }
+
+/** One limit window over a time window. */
+export interface LimitStats {
+  samples: number;
+  coveredMs: number;
+  /** Percent of the limit used: time-weighted average, 95th percentile and the peak (max). */
+  pct: Stat;
+  /** The newest sample's reading. */
+  last: { at: number; pct: number; resetsAt: number };
+  /** Distinct windows (resets) the samples span. */
+  windows: number;
+  /** Percent of the limit per hour, averaged over the elapsed part of the newest window; unset in its first tenth, where it is noise. */
+  burnPerHour?: number;
+  /** Hours from the newest sample until the limit is reached at that burn (0 when already there); unset with no burn. */
+  hoursToLimit?: number;
+  /** Percent used at the reset if the burn holds. */
+  projectedPct?: number;
+  /** The limit would be reached before the window resets. */
+  hitsLimit: boolean;
+}
+
+/** Fold one window of the limits samples in [from, to]; undefined when none carries it. */
+export function foldLimit(records: readonly LimitSampleRecord[], which: LimitWindow, from: number, to: number, maxGapMs: number, workingHours?: WorkingHours): LimitStats | undefined {
+  const rows = inWindow(records.filter((r) => r[which] !== undefined), from, to);
+  const lastRow = rows[rows.length - 1];
+
+  if (!lastRow) return undefined;
+
+  const p = lastRow[which]!;
+  const pts = weigh(rows, (r) => r[which]!.pct, to, maxGapMs);
+  const windowSecs = LIMIT_WINDOW_SECS[which];
+  const { elapsedSecs, leftSecs } = windowProgress(p.resetsAt, windowSecs, lastRow.at / 1000, hoursFor(which, workingHours));
+  const totalSecs = elapsedSecs + leftSecs;
+
+  const stats: LimitStats = {
+    samples: rows.length,
+    coveredMs: pts.reduce((t, x) => t + x.w, 0),
+    pct: statOf(pts)!,
+    last: { at: lastRow.at, pct: p.pct, resetsAt: p.resetsAt },
+    windows: new Set(rows.map((r) => Math.round(r[which]!.resetsAt / 60))).size,
+    hitsLimit: p.pct >= 100,
+  };
+
+  // a window that closed before the end of the range says nothing about burn or time to the limit
+  const open = p.resetsAt * 1000 > to;
+
+  if (p.pct >= 100 && open) stats.hoursToLimit = 0;
+
+  if (open && leftSecs > 0 && elapsedSecs > 0 && elapsedSecs * 10 >= totalSecs) {
+    const burn = p.pct / (elapsedSecs / 3600);
+
+    stats.burnPerHour = round(burn, 2);
+    stats.projectedPct = round(p.pct + (burn * leftSecs) / 3600);
+
+    if (burn > 0 && p.pct < 100) {
+      stats.hoursToLimit = round((100 - p.pct) / burn, 2);
+      stats.hitsLimit = stats.hoursToLimit * 3600 < leftSecs;
+    }
+  }
+
+  return stats;
+}
+

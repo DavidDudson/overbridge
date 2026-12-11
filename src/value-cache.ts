@@ -1,3 +1,4 @@
+import { isYoung } from "./stamp";
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
@@ -36,7 +37,7 @@ function read(): Record<string, Entry> {
 export function cachedValue(key: string, ttlMs: number, fetch: () => string | undefined, now = Date.now(), staleOnError = true): string | undefined {
   const entry = read()[key];
 
-  if (entry && now - entry.at < ttlMs) return entry.value;
+  if (entry && isYoung(entry.at, now, ttlMs)) return entry.value;
   const value = fetch();
 
   if (value === undefined) return staleOnError ? entry?.value : undefined;

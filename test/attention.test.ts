@@ -7,7 +7,7 @@ import { clearCompact, COMPACT_MARKER_MS, markCompact, nextState, recordState, t
 import { limitColor, limitRows, readLimits, timeLeft, WEEK_SECS } from "../src/limits";
 import { landingTab, pickNext } from "../src/next";
 import { tmuxMux } from "../src/mux";
-import { diffLesskey, findPane, pagerEnv, openDiffOverlay, renderDiff, togglePane } from "../src/panes";
+import { findPane, openDiffOverlay, renderDiff, togglePane } from "../src/panes";
 import { fit, textWidth } from "../src/term";
 import { withState } from "../src/state";
 
@@ -218,32 +218,6 @@ describe("pane toggles", () => {
   test("the overlay reports a pane the multiplexer would not open", () => {
     const failing = { self: ["ob"], mux: tmuxMux(() => ({ ok: false, stdout: "" }), { session: "s", env: { TMUX: "0" } }) };
     expect(openDiffOverlay("w1", failing)).toBe("could not open the diff viewer");
-  });
-
-  test("d runs the overlay command in the inline pager and quits in the overlay", () => {
-    expect(diffLesskey(true)).toBe('#command\nd noaction !eval "$OVERBRIDGE_DIFF_OVERLAY"\\n\\n\n');
-    expect(diffLesskey(false)).toBe("#command\nd quit\n");
-  });
-
-  test("the pager runs its ! commands in sh, whatever the login shell is", () => {
-    const base = { SHELL: "/usr/bin/nu", PATH: "/bin", OVERBRIDGE_DIFF_OVERLAY: "stale" };
-    const toggles = { scope: "a", mode: "b", context: "c" };
-
-    const both = pagerEnv({ overlay: "echo hi", toggles }, base);
-    expect(both.SHELL).toBe("/bin/sh");
-    expect(both.PATH).toBe("/bin");
-    expect(both.OVERBRIDGE_DIFF_OVERLAY).toBe("echo hi");
-    expect([both.OVERBRIDGE_DIFF_SCOPE, both.OVERBRIDGE_DIFF_MODE, both.OVERBRIDGE_DIFF_CONTEXT]).toEqual(["a", "b", "c"]);
-
-    const toggleOnly = pagerEnv({ toggles }, { SHELL: "/usr/bin/nu" });
-    expect(toggleOnly.SHELL).toBe("/bin/sh");
-    expect(toggleOnly.OVERBRIDGE_DIFF_OVERLAY).toBeUndefined();
-
-    const overlayOnly = pagerEnv({ overlay: "echo hi" }, { SHELL: "/usr/bin/nu" });
-    expect(overlayOnly.OVERBRIDGE_DIFF_SCOPE).toBeUndefined();
-
-    expect(pagerEnv({}, { SHELL: "/usr/bin/nu" }).SHELL).toBe("/bin/sh");
-    expect(base.SHELL).toBe("/usr/bin/nu");
   });
 });
 

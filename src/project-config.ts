@@ -2,9 +2,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type AgentLaunch, envNameFault } from "./agent-launch";
 import { AGENT_KINDS, AgentKind } from "./agent-kind";
+import type { TimeoutRule } from "./check-timeout";
 import { DEFAULT_TIMEOUT_SECONDS, type TimeoutKind, type TimeoutSeconds } from "./bounded";
 import { GateMode } from "./assertion-gate";
 import { type AgentRule, RULE_CRITERIA } from "./agent-rules";
+import { type CodeRabbitConfig, DEFAULT_CODERABBIT, flagProblem, MAX_CODERABBIT_TIMEOUT_SECONDS } from "./coderabbit";
 import { DEFAULT_CLASSES, MAX_NICE, MIN_WORKSPACE_NICE, type PriorityClass, type PriorityRule } from "./check-priority";
 import { defaultLogConfig, isLogLevel, LOG_LEVELS, type LogConfig, parseAge, parseBytes, parseCount } from "./log";
 import { NATIVE_MODES, type NativeMode } from "./native-tools";
@@ -17,6 +19,7 @@ import { slugFromUrl, WORKLIST_SCOPES, type WorklistScope } from "./pm/board-git
 import type { WorkStatus } from "./pm/worklist";
 import { defaultIde, linkTemplateProblems } from "./file-links";
 import { IDES, type IdeConfig } from "./ide";
+import { type ClockSpan, parseClock, type Weekday, WEEKDAYS, type WorkingHours } from "./working-hours";
 import { errorMessage, fail, isBoolean, isNumber, isRecord, isString, type Json, type JsonObject } from "./util";
 
 /** Per-repo rules live in `overbridge.yml` at the repo (worktree) root. */
@@ -134,6 +137,14 @@ export interface CheckQueue {
   maxParallel?: number;
   /** Kill the run after this long, busy or not. Read only from the root config, and `--timeout-seconds` may only lower it, so an agent cannot give itself longer. */
   timeoutSeconds: number;
+  /** Limit for a heavy run (compile, whole suite) when longer than `timeoutSeconds`. Root config only. */
+  heavyTimeoutSeconds: number;
+  /** A command that contains `match` gets `seconds` as its limit (first match wins). Root config only. */
+  timeoutRules: readonly TimeoutRule[];
+  /** A command that has passed before may run at least this many times its usual run time (0 = off). Root config only. */
+  timeoutHeadroom: number;
+  /** The most the heavy and headroom limits reach, in seconds. Root config only. */
+  maxTimeoutSeconds: number;
   /** Kill the run once its process group has used no CPU for this long. */
   stallSeconds: number;
   /** Give up waiting for a turn after this long. */
@@ -159,6 +170,16 @@ export interface CheckQueue {
   /** From the root `priority-classes`, highest first; shared by every repo because they share one queue. */
   classes: readonly PriorityClass[];
 }
+
+/** `check-changed` in `overbridge.yml`. */
+export interface CheckChangedConfig {
+  /** Run each changed project and target as its own check (default true); false is one `nx run-many` over all of them. */
+  split: boolean;
+  /** Words added to a `test` target so it runs only what the branch changed; `{base}` is the base ref. Default `["--changed", "{base}"]`. */
+  testArgs: string[];
+}
+
+export const defaultCheckChanged = (): CheckChangedConfig => ({ split: true, testArgs: ["--changed", "{base}"] });
 
 /** What `overbridge check` does with a command that runs more than the branch changed. */
 export const CheckScopeMode = { Enforce: "enforce", Warn: "warn", Off: "off" } as const;
@@ -192,6 +213,10 @@ export const defaultCheckQueue = (): CheckQueue => ({
   maxLoadPercent: 300,
   maxCpuPercent: 75,
   timeoutSeconds: 120,
+  heavyTimeoutSeconds: 360,
+  timeoutRules: [],
+  timeoutHeadroom: 2,
+  maxTimeoutSeconds: 480,
   stallSeconds: 60,
   waitSeconds: 900,
   skipQueueSeconds: 10,
@@ -223,6 +248,8 @@ export interface ReviewConfig {
   maxParallel: number;
   /** Whether each panel and its findings are recorded in the workspace's history (`review stats`, the Stats tab). Default true. */
   record: boolean;
+  /** The CodeRabbit CLI as a reviewer of the panel (`review coderabbit`). */
+  coderabbit: CodeRabbitConfig;
 }
 
 /** How `overbridge pr status` reads a PR's checks. */
@@ -288,6 +315,8 @@ export interface ProjectConfig {
   checkInputs: Record<string, string[]>;
   /** `agent`: settings for the agent that works in this repo. */
   agent: AgentSettings;
+  /** `check-changed`: how `overbridge check --changed` splits and scopes an Nx repo's checks. */
+  checkChanged: CheckChangedConfig;
   /** How `overbridge check` treats an unscoped command, from the root `config.yml` only. */
   checkScope: CheckScope;
   /** The assertion-density gate of `overbridge check --assertions`, from the root `config.yml` only. */
@@ -311,12 +340,13 @@ export const defaultConfig = (): ProjectConfig => ({
   boardColumns: {},
   apps: [],
   commands: {},
-  review: { exclude: [], localDir: DEFAULT_PERSONA_DIR, shipPr: true, maxParallel: 0, record: true },
+  review: { exclude: [], localDir: DEFAULT_PERSONA_DIR, shipPr: true, maxParallel: 0, record: true, coderabbit: { ...DEFAULT_CODERABBIT } },
   ci: { gates: [] },
   diff: { generated: [], context: 1, relaxedContext: 3 },
   checkQueue: defaultCheckQueue(),
   checkInputs: {},
   agent: { zeroComments: false },
+  checkChanged: defaultCheckChanged(),
   checkScope: defaultCheckScope(),
   checkAssertions: defaultCheckAssertions(),
   icebox: { prune: [] },
@@ -326,18 +356,21 @@ export const defaultConfig = (): ProjectConfig => ({
   mcpServers: [],
 });
 
-const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "icebox", "pre-commit", "loop", "diff", "hooks", "buttons", "mcp-servers", "agent"];
+const TOP_KEYS = ["version", "project-management", "board", "apps", "commands", "review", "ci", "ide", "shell", "check-queue", "check-inputs", "check-scope", "check-assertions", "check-changed", "icebox", "pre-commit", "loop", "diff", "hooks", "buttons", "mcp-servers", "agent"];
 const AGENT_SETTING_KEYS = ["zero-comments"];
 const CHECK_SCOPE_KEYS = ["mode", "max-projects"];
 const CHECK_ASSERTIONS_KEYS = ["mode", "helpers"];
+const CHECK_CHANGED_KEYS = ["split", "test-args"];
 const SHELL_KEYS = ["enter", "env", "key"];
-const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "reuse-ref-checks", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
+const CHECK_QUEUE_KEYS = ["max-load-percent", "max-cpu-percent", "max-parallel", "timeout-seconds", "heavy-timeout-seconds", "timeout-rules", "timeout-headroom", "max-timeout-seconds", "stall-seconds", "wait-seconds", "skip-queue-seconds", "reuse-ref-checks", "bin-dirs", "threads", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb", "priority", "priority-rules"];
 const PRIORITY_RULE_KEYS = ["priority", "branch", "item", "type", "label"];
 const ICEBOX_KEYS = ["prune", "idle-days"];
 const PRE_COMMIT_KEYS = ["skip", "run"];
 const DIFF_KEYS = ["generated", "context", "relaxed-context"];
 const CI_KEYS = ["gates"];
-const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr", "max-parallel", "record"];
+const REVIEW_KEYS = ["personas", "exclude", "local-dir", "ship-pr", "max-parallel", "record", "coderabbit"];
+
+const CODERABBIT_KEYS = ["enabled", "flags", "timeout-seconds"];
 const BOARD_KEYS = ["columns"];
 const PM_KEYS = ["name", "project", "url", "tech-debt", "branch", "workspace", "branch-types", "issue-type", "worklist-jql", "worklist-scope", "worklist-project", "worklist-statuses"];
 const APP_KEYS = ["id", "label", "dir", "start", "stop", "prepare", "ports", "ready", "open", "when"];
@@ -479,6 +512,38 @@ class Problems {
     if (choice !== undefined) return choice;
     this.add(path, `expected one of ${choices.join(", ")} (got "${value}")`);
   }
+}
+
+/** `review.coderabbit`: `enabled` (true, false or auto), `flags` for `coderabbit review`, `timeout-seconds`. */
+function parseCodeRabbit(p: Problems, raw: Json | undefined): CodeRabbitConfig {
+  const config: CodeRabbitConfig = { ...DEFAULT_CODERABBIT, flags: [] };
+
+  if (raw === undefined || raw === null) return config;
+
+  if (!isRecord(raw)) {
+    p.add("review.coderabbit", `expected a mapping with ${CODERABBIT_KEYS.join(", ")}`);
+
+    return config;
+  }
+
+  p.unknownKeys(raw, CODERABBIT_KEYS, "review.coderabbit");
+  const enabled = raw.enabled;
+
+  if (enabled === undefined || enabled === null) config.enabled = DEFAULT_CODERABBIT.enabled;
+  else if (isBoolean(enabled) || enabled === "auto") config.enabled = enabled;
+  else p.add("review.coderabbit.enabled", `expected true, false or auto (got ${JSON.stringify(enabled)})`);
+
+  config.flags = p.stringList(raw, "flags", "review.coderabbit") ?? [];
+
+  config.flags.forEach((flag, i) => {
+    const problem = flagProblem(flag);
+
+    if (problem) p.add(`review.coderabbit.flags[${i}]`, problem);
+  });
+
+  config.timeoutSeconds = p.positiveInt(raw, "timeout-seconds", "review.coderabbit", MAX_CODERABBIT_TIMEOUT_SECONDS) ?? DEFAULT_CODERABBIT.timeoutSeconds;
+
+  return config;
 }
 
 const APP_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -755,6 +820,20 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
     }
   }
 
+  const checkChanged = raw["check-changed"];
+
+  if (checkChanged !== undefined && checkChanged !== null) {
+    if (!isRecord(checkChanged)) {
+      p.add("check-changed", `expected a mapping with ${CHECK_CHANGED_KEYS.join(", ")}`);
+    } else {
+      p.unknownKeys(checkChanged, CHECK_CHANGED_KEYS, "check-changed");
+      const split = p.bool(checkChanged, "split", "check-changed");
+      const testArgs = p.stringList(checkChanged, "test-args", "check-changed");
+
+      config.checkChanged = { split: split ?? config.checkChanged.split, testArgs: testArgs ?? config.checkChanged.testArgs };
+    }
+  }
+
   const checkAssertions = raw["check-assertions"];
 
   // root-only like check-scope: a branch must not switch off the gate that judges its own tests
@@ -911,6 +990,7 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
       if (record === undefined || record === null) config.review.record = true;
       else if (!isBoolean(record)) p.add("review.record", "expected true or false");
       else config.review.record = record;
+      config.review.coderabbit = parseCodeRabbit(p, review.coderabbit);
     }
   }
 
@@ -1049,6 +1129,12 @@ export function validateConfig(raw: Json | undefined, file = CONFIG_FILE, { part
         set(p.wholeInt(checkQueue, "heavy-max-parallel", "check-queue"), "heavyMaxParallel");
         set(p.wholeInt(checkQueue, "heavy-threads", "check-queue"), "heavyThreads");
         set(p.wholeInt(checkQueue, "heavy-memory-mb", "check-queue"), "heavyMemoryMb");
+        set(p.positiveInt(checkQueue, "heavy-timeout-seconds", "check-queue", 3600), "heavyTimeoutSeconds");
+        set(p.wholeInt(checkQueue, "timeout-headroom", "check-queue"), "timeoutHeadroom");
+        set(p.positiveInt(checkQueue, "max-timeout-seconds", "check-queue", 3600), "maxTimeoutSeconds");
+        const timeoutRules = parseTimeoutRules(p, checkQueue);
+
+        if (timeoutRules) config.checkQueue = { ...config.checkQueue, timeoutRules };
       }
 
       set(p.positiveInt(checkQueue, "stall-seconds", "check-queue"), "stallSeconds");
@@ -1131,6 +1217,39 @@ const pattern = (p: Problems, obj: JsonObject, key: string, at: string): string 
     return undefined;
   }
 };
+
+const TIMEOUT_RULE_KEYS = ["match", "seconds"];
+
+/** `check-queue.timeout-rules`, or undefined when unset. */
+function parseTimeoutRules(p: Problems, checkQueue: JsonObject): TimeoutRule[] | undefined {
+  const rules = checkQueue["timeout-rules"];
+
+  if (rules === undefined || rules === null) return undefined;
+
+  if (!Array.isArray(rules)) {
+    p.add("check-queue.timeout-rules", "expected a list of { match, seconds }");
+
+    return undefined;
+  }
+
+  return rules.flatMap((rule, i): TimeoutRule[] => {
+    const at = `check-queue.timeout-rules[${i}]`;
+
+    if (!isRecord(rule)) {
+      p.add(at, "expected a mapping with match and seconds");
+
+      return [];
+    }
+
+    p.unknownKeys(rule, TIMEOUT_RULE_KEYS, at);
+    const match = p.string(rule, "match", at, true);
+    const seconds = p.positiveInt(rule, "seconds", at, 3600);
+
+    if (seconds === undefined) p.add(at, "needs seconds");
+
+    return match && seconds !== undefined ? [{ match, seconds }] : [];
+  });
+}
 
 /** `check-queue.priority-rules`, or undefined when unset. Class names are checked against the classes in `checkClassNames`. */
 function parsePriorityRules(p: Problems, checkQueue: JsonObject): PriorityRule[] | undefined {
@@ -1269,7 +1388,7 @@ export const configPath = (repoDir: string) => join(repoDir, CONFIG_FILE);
 /** The root config, `<root>/config.yml`: settings that live outside the repos. */
 export const ROOT_CONFIG_FILE = "config.yml";
 export const rootConfigPath = () => join(root(), ROOT_CONFIG_FILE);
-const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs"];
+const ROOT_KEYS = ["version", "defaults", "owners", "repos", "skill-extensions", "persona-dirs", "guard", "github-orgs", "priority-classes", "agent", "agent-rules", "agent-launch", "cpu-priority", "reap", "agent-gate", "mods-dir", "bundled-mods", "prices", "perf", "timeouts", "watch", "review-env", "reclaim", "gh-bulk", "native-tools", "request", "logs", "working-hours", "check-wake"];
 
 const AGENT_GATE_KEYS = ["max-running", "max-cpu-percent", "wait-seconds"];
 
@@ -1285,6 +1404,16 @@ export interface AgentGate {
 }
 
 export const defaultAgentGate = (): AgentGate => ({ enabled: true, maxRunning: 6, maxCpuPercent: 85, waitSeconds: 600 });
+
+const CHECK_WAKE_KEYS = ["agent-wait-seconds", "icebox-after-minutes"];
+
+export interface CheckWakeConfig {
+  enabled: boolean;
+  agentWaitSeconds: number;
+  iceboxAfterMinutes: number;
+}
+
+export const defaultCheckWake = (): CheckWakeConfig => ({ enabled: true, agentWaitSeconds: 30, iceboxAfterMinutes: 10 });
 
 const PRICE_KEYS = ["input", "output", "cache-write-5m", "cache-write-1h", "cache-read"];
 const TIMEOUT_KEYS = ["pass-seconds", "job-seconds", "refresh-seconds", "gh-seconds", "git-seconds", "query-seconds"];
@@ -1360,7 +1489,34 @@ export const DEFAULT_IDLE_DAYS = 7;
 /** Seconds between usage samples. */
 export const DEFAULT_USAGE_INTERVAL_SECONDS = 60;
 
-const WATCH_KEYS = ["enabled", "idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red"];
+const WATCH_KEYS = ["enabled", "idle-minutes", "local-review", "local-review-idle-minutes", "bots", "nudge", "nudge-cooldown-minutes", "nudge-max", "nudge-thaw", "draft-hold-hours", "skip-main-red", "conditional-poll", "reconcile-minutes", "webhooks"];
+
+/** The GitHub webhook events the receiver acts on. */
+export const WEBHOOK_EVENTS = ["pull_request", "pull_request_review", "pull_request_review_comment", "issue_comment", "check_suite", "check_run", "push"] as const;
+
+const WEBHOOK_EVENT_SET = new Set<string>(WEBHOOK_EVENTS);
+
+export const DEFAULT_WEBHOOK_PORT = 47821;
+export const DEFAULT_WEBHOOK_SECRET_ENV = "OVERBRIDGE_WEBHOOK_SECRET";
+export const DEFAULT_WEBHOOK_MAX_BODY_KB = 256;
+
+/** The opt-in webhook receiver (`watch.webhooks`, root-only). The secret is never in the config: an environment variable or a command that prints it. */
+export interface WebhookConfig {
+  /** Whether the server listens (on 127.0.0.1 only) for GitHub deliveries. Default false. */
+  enabled: boolean;
+  /** The loopback port. */
+  port: number;
+  /** The environment variable holding the shared secret. */
+  secretEnv: string;
+  /** An argv (no shell) that prints the secret, such as `op read ...`; used when the variable is unset. */
+  secretCommand: string[];
+  /** A body past this many KiB is refused (413); the reconcile poll covers what it carried. */
+  maxBodyKb: number;
+  /** Event names acted on; others are acknowledged and ignored. */
+  events: string[];
+}
+
+export const defaultWebhookConfig = (): WebhookConfig => ({ enabled: false, port: DEFAULT_WEBHOOK_PORT, secretEnv: DEFAULT_WEBHOOK_SECRET_ENV, secretCommand: [], maxBodyKb: DEFAULT_WEBHOOK_MAX_BODY_KB, events: [...WEBHOOK_EVENTS] });
 
 /** How overbridge watches a finished workspace's open PR (`watch`, root-only). */
 export interface WatchConfig {
@@ -1368,6 +1524,8 @@ export interface WatchConfig {
   enabled: boolean;
   /** A watched workspace whose agent has been at rest this long is removed; its PR stays watched. */
   idleMinutes: number;
+  localReview: boolean;
+  localReviewIdleMinutes: number;
   /** Bot logins (case-insensitive patterns) whose new review or comment brings the workspace back; a person's account never does. */
   bots: RegExp[];
   /** Whether an idle workspace whose PR has needs (conflict, failing checks, bot threads, behind) is sent a message listing them. */
@@ -1382,17 +1540,27 @@ export interface WatchConfig {
   draftHoldHours: number;
   /** Whether a CI failure whose failing checks are all red on the default branch fires no watch trigger. */
   skipMainRed: boolean;
+  /** Whether the @prs refresh asks `GET /notifications` (free on a 304) before the one-point GraphQL probe, and skips the probe while it is quiet. */
+  conditionalPoll: boolean;
+  /** Minutes a quiet notification feed may stand in for the GraphQL probe before one real probe runs anyway (CI state does not always notify). */
+  reconcileMinutes: number;
+  /** Opt-in webhook receiver: deliveries become targeted invalidations and an immediate watch tick. */
+  webhooks: WebhookConfig;
 }
 
 export const DEFAULT_WATCH_IDLE_MINUTES = 10;
+export const DEFAULT_LOCAL_REVIEW_IDLE_MINUTES = 30;
 export const DEFAULT_DRAFT_HOLD_HOURS = 24;
 export const DEFAULT_NUDGE_COOLDOWN_MINUTES = 30;
 export const DEFAULT_NUDGE_MAX = 3;
+export const DEFAULT_RECONCILE_MINUTES = 5;
 export const DEFAULT_WATCH_BOTS: readonly string[] = ["^coderabbitai$", "^copilot-pull-request-reviewer$", "^claude$"];
 
 export const defaultWatchConfig = (): WatchConfig => ({
   enabled: true,
   idleMinutes: DEFAULT_WATCH_IDLE_MINUTES,
+  localReview: true,
+  localReviewIdleMinutes: DEFAULT_LOCAL_REVIEW_IDLE_MINUTES,
   bots: DEFAULT_WATCH_BOTS.map((b) => new RegExp(b, "i")),
   nudge: true,
   nudgeCooldownMinutes: DEFAULT_NUDGE_COOLDOWN_MINUTES,
@@ -1400,6 +1568,9 @@ export const defaultWatchConfig = (): WatchConfig => ({
   nudgeThaw: false,
   draftHoldHours: DEFAULT_DRAFT_HOLD_HOURS,
   skipMainRed: true,
+  conditionalPoll: true,
+  reconcileMinutes: DEFAULT_RECONCILE_MINUTES,
+  webhooks: defaultWebhookConfig(),
 });
 
 /** The root `gh-bulk` block: the server's cache policy for `overbridge gh` and the guard's nudge off per-item `gh` loops. Durations are seconds. */
@@ -1487,7 +1658,7 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
 
   if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("watch.enabled", "expected true or false");
 
-  for (const key of ["nudge", "nudge-thaw"]) {
+  for (const key of ["nudge", "nudge-thaw", "conditional-poll", "local-review"]) {
     if (raw[key] !== undefined && !isBoolean(raw[key])) p.add(`watch.${key}`, "expected true or false");
   }
 
@@ -1506,6 +1677,8 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
   return {
     enabled: raw.enabled !== false,
     idleMinutes: p.positiveInt(raw, "idle-minutes", "watch") ?? DEFAULT_WATCH_IDLE_MINUTES,
+    localReview: raw["local-review"] !== false,
+    localReviewIdleMinutes: p.positiveInt(raw, "local-review-idle-minutes", "watch") ?? DEFAULT_LOCAL_REVIEW_IDLE_MINUTES,
     bots: bots === undefined ? config.bots : compiled,
     nudge: raw.nudge !== false,
     nudgeCooldownMinutes: p.positiveInt(raw, "nudge-cooldown-minutes", "watch") ?? DEFAULT_NUDGE_COOLDOWN_MINUTES,
@@ -1513,6 +1686,51 @@ function parseWatch(p: Problems, raw: Json | undefined): WatchConfig {
     nudgeThaw: raw["nudge-thaw"] === true,
     draftHoldHours: p.wholeInt(raw, "draft-hold-hours", "watch") ?? DEFAULT_DRAFT_HOLD_HOURS,
     skipMainRed: raw["skip-main-red"] !== false,
+    conditionalPoll: raw["conditional-poll"] !== false,
+    reconcileMinutes: p.positiveInt(raw, "reconcile-minutes", "watch", 1440) ?? DEFAULT_RECONCILE_MINUTES,
+    webhooks: parseWebhooks(p, raw.webhooks),
+  };
+}
+
+const WEBHOOK_KEYS = ["enabled", "port", "secret-env", "secret-command", "max-body-kb", "events"];
+
+function parseWebhooks(p: Problems, raw: Json | undefined): WebhookConfig {
+  const config = defaultWebhookConfig();
+
+  if (raw === undefined || raw === null) return config;
+
+  if (!isRecord(raw)) {
+    p.add("watch.webhooks", `expected a mapping with ${WEBHOOK_KEYS.join(", ")}`);
+
+    return config;
+  }
+
+  p.unknownKeys(raw, WEBHOOK_KEYS, "watch.webhooks");
+
+  if (raw.enabled !== undefined && !isBoolean(raw.enabled)) p.add("watch.webhooks.enabled", "expected true or false");
+
+  const port = p.positiveInt(raw, "port", "watch.webhooks", 65535);
+
+  if (port !== undefined && port < 1024) p.add("watch.webhooks.port", "expected a port from 1024 to 65535");
+
+  const env = raw["secret-env"];
+
+  if (env !== undefined && !(isString(env) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(env))) p.add("watch.webhooks.secret-env", "expected the NAME of an environment variable, never the secret itself");
+
+  const command = p.stringList(raw, "secret-command", "watch.webhooks");
+  const events = p.stringList(raw, "events", "watch.webhooks");
+
+  for (const e of events ?? []) {
+    if (!WEBHOOK_EVENT_SET.has(e)) p.add("watch.webhooks.events", `unknown event ${e}; expected ${WEBHOOK_EVENTS.join(", ")}`);
+  }
+
+  return {
+    enabled: raw.enabled === true,
+    port: port !== undefined && port >= 1024 ? port : config.port,
+    secretEnv: isString(env) ? env : config.secretEnv,
+    secretCommand: command ?? [],
+    maxBodyKb: p.positiveInt(raw, "max-body-kb", "watch.webhooks", 1024) ?? config.maxBodyKb,
+    events: events ?? config.events,
   };
 }
 
@@ -1825,6 +2043,7 @@ export interface RootLayers {
   reap: boolean;
   /** The root `agent-gate`: how many subagents may run at once, and the CPU they may start into. */
   agentGate: AgentGate;
+  checkWake: CheckWakeConfig;
   /** Env and args each kind of agent starts with (`agent-launch.<kind>`); root-only, so a branch cannot change how agents start. */
   agentLaunch: Partial<Record<AgentKind, AgentLaunch>>;
   /** The Claude Code mods folder (`mods-dir`), as written: absolute, `~/` or root-relative; unset means the default. */
@@ -1845,6 +2064,101 @@ export interface RootLayers {
   /** The root `native-tools`: whether `overbridge` through Bash is refused in favour of the tool server's tools. */
   nativeTools: NativeToolsConfig;
   request: RequestConfig;
+  workingHours?: WorkingHours;
+}
+
+const WORKING_HOURS_KEYS = ["days", "start", "end", "breaks"];
+const BREAK_KEYS = ["start", "end"];
+
+function clockField(p: Problems, obj: JsonObject, key: string, path: string): number | undefined {
+  const v = obj[key];
+
+  if (v === undefined || v === null) {
+    p.add(`${path}.${key}`, 'required, a quoted local time such as "09:00"');
+
+    return undefined;
+  }
+
+  const minutes = isString(v) ? parseClock(v) : undefined;
+
+  if (minutes === undefined) {
+    p.add(`${path}.${key}`, `expected a quoted local time from "00:00" to "24:00", such as "09:00" (got ${JSON.stringify(v)})`);
+  }
+
+  return minutes;
+}
+
+function parseWorkingHours(p: Problems, raw: Json | undefined): WorkingHours | undefined {
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
+
+  if (!isRecord(raw)) {
+    p.add("working-hours", `expected a mapping with ${WORKING_HOURS_KEYS.join(", ")}`);
+
+    return undefined;
+  }
+
+  p.unknownKeys(raw, WORKING_HOURS_KEYS, "working-hours");
+  const names = p.stringList(raw, "days", "working-hours") ?? [];
+  const days = names.filter((d): d is Weekday => WEEKDAYS.some((w) => w === d));
+
+  names.filter((d) => !WEEKDAYS.some((w) => w === d)).forEach((d) => p.add("working-hours.days", `expected days from ${WEEKDAYS.join(", ")} (got "${d}")`));
+
+  if (raw.days === undefined || raw.days === null || names.length === 0) {
+    p.add("working-hours.days", `required, a non-empty list such as [mon, tue, wed, thu, fri]`);
+  }
+
+  const startMin = clockField(p, raw, "start", "working-hours");
+  const endMin = clockField(p, raw, "end", "working-hours");
+
+  if (startMin !== undefined && endMin !== undefined && startMin >= endMin) {
+    p.add("working-hours.end", "expected a time after start");
+  }
+
+  const rawBreaks = raw.breaks ?? [];
+
+  if (!Array.isArray(rawBreaks)) {
+    p.add("working-hours.breaks", 'expected a list of { start, end }, such as [{ start: "12:00", end: "13:00" }]');
+
+    return undefined;
+  }
+
+  const breaks = rawBreaks.flatMap((b, i): ClockSpan[] => {
+    const at = `working-hours.breaks[${i}]`;
+
+    if (!isRecord(b)) {
+      p.add(at, 'expected { start, end }, such as { start: "12:00", end: "13:00" }');
+
+      return [];
+    }
+
+    p.unknownKeys(b, BREAK_KEYS, at);
+    const s = clockField(p, b, "start", at);
+    const e = clockField(p, b, "end", at);
+
+    if (s === undefined || e === undefined) {
+      return [];
+    }
+
+    if (s >= e) {
+      p.add(`${at}.end`, "expected a time after start");
+
+      return [];
+    }
+
+    if (startMin !== undefined && endMin !== undefined && (s < startMin || e > endMin)) {
+      p.add(at, "expected a break inside start and end");
+    }
+
+    return [{ startMin: s, endMin: e }];
+  });
+
+  if (startMin === undefined || endMin === undefined || days.length === 0 || startMin >= endMin) {
+    return undefined;
+  }
+
+  return { days: [...new Set(days)], startMin, endMin, breaks };
 }
 
 const NATIVE_TOOLS_KEYS = ["mode", "allow"];
@@ -1900,6 +2214,33 @@ function parseAgentGate(p: Problems, raw: Json | undefined): AgentGate {
     maxRunning: p.positiveInt(raw, "max-running", "agent-gate") ?? d.maxRunning,
     maxCpuPercent: p.positiveInt(raw, "max-cpu-percent", "agent-gate") ?? d.maxCpuPercent,
     waitSeconds: p.positiveInt(raw, "wait-seconds", "agent-gate") ?? d.waitSeconds,
+  };
+}
+
+function parseCheckWake(p: Problems, raw: Json | undefined): CheckWakeConfig {
+  const d = defaultCheckWake();
+
+  if (raw === false) {
+    return { ...d, enabled: false };
+  }
+
+  if (raw === undefined || raw === null) {
+    return d;
+  }
+
+  if (!isRecord(raw)) {
+    p.add("check-wake", `expected false or a mapping with ${CHECK_WAKE_KEYS.join(", ")}`);
+
+    return d;
+  }
+
+  p.unknownKeys(raw, CHECK_WAKE_KEYS, "check-wake");
+  const icebox = raw["icebox-after-minutes"];
+
+  return {
+    enabled: true,
+    agentWaitSeconds: p.positiveInt(raw, "agent-wait-seconds", "check-wake") ?? d.agentWaitSeconds,
+    iceboxAfterMinutes: icebox === false ? 0 : (p.positiveInt(raw, "icebox-after-minutes", "check-wake") ?? d.iceboxAfterMinutes),
   };
 }
 
@@ -2068,7 +2409,7 @@ export function loadRootLayers(file = rootConfigPath()): RootLayers {
 
 /** Check parsed root config YAML (`file` names it in errors), validating every layer with `validateConfig`. */
 export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers {
-  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
+  const layers: RootLayers = { file, owners: {}, repos: {}, skillExtensions: [], personaDirs: [], guard: { readPaths: [], readRootConfig: true, deny: [], requireCheck: DEFAULT_REQUIRE_CHECK, requireCheckScripts: DEFAULT_REQUIRE_CHECK_SCRIPTS }, githubOrgs: [], checkClasses: DEFAULT_CLASSES, agent: AgentKind.Claude, agentRules: [], cpuPriority: true, reap: true, agentGate: defaultAgentGate(), checkWake: defaultCheckWake(), agentLaunch: {}, bundledMods: true, prices: {}, perf: { idleDays: DEFAULT_IDLE_DAYS, liveExport: true, usageIntervalSeconds: DEFAULT_USAGE_INTERVAL_SECONDS }, logs: defaultLogConfig(), timeouts: DEFAULT_TIMEOUT_SECONDS, watch: defaultWatchConfig(), reviewEnv: defaultReviewEnvConfig(), reclaim: defaultReclaimConfig(), ghBulk: defaultGhBulkConfig(), nativeTools: defaultNativeTools(), request: defaultRequestConfig() };
 
   if (raw === null || raw === undefined) return layers;
 
@@ -2123,6 +2464,7 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
 
   layers.reap = raw.reap !== false;
   layers.agentGate = parseAgentGate(p, raw["agent-gate"]);
+  layers.checkWake = parseCheckWake(p, raw["check-wake"]);
   layers.nativeTools = parseNativeTools(p, raw["native-tools"]);
 
   layers.agentLaunch = parseAgentLaunch(p, raw["agent-launch"]);
@@ -2143,6 +2485,11 @@ export function rootLayersFrom(raw: Json | undefined, file: string): RootLayers 
   layers.ghBulk = parseGhBulk(p, raw["gh-bulk"]);
   layers.request = parseRequest(p, raw.request);
   layers.logs = parseLogs(p, raw.logs);
+  const workingHours = parseWorkingHours(p, raw["working-hours"]);
+
+  if (workingHours) {
+    layers.workingHours = workingHours;
+  }
 
   if (raw.perf !== undefined && raw.perf !== null) {
     if (!isRecord(raw.perf)) p.add("perf", `expected a mapping with ${PERF_KEYS.join(", ")}`);
@@ -2232,6 +2579,18 @@ function ownerLayerOf(layers: RootLayers, repo: string | undefined, owner: strin
   return known === undefined || layer === undefined ? undefined : { owner: known, layer };
 }
 
+export function hasRootCiGates(layers: RootLayers): boolean {
+  const all = [layers.defaults, ...Object.values(layers.owners), ...Object.values(layers.repos)];
+
+  return all.some((layer) => isRecord(layer) && isRecord(layer.ci) && Array.isArray(layer.ci.gates) && layer.ci.gates.length > 0);
+}
+
+export function rootCiGates(repo: string | undefined, layers = loadRootLayers(), owner?: string): string[] {
+  const merged = overlay(overlay(layers.defaults, ownerLayerOf(layers, repo, owner)?.layer), repo === undefined ? undefined : layers.repos[repo]) ?? {};
+
+  return validateConfig(merged, layers.file, { partial: true, root: true }).ci.gates;
+}
+
 /** `repo`'s `mcp-servers` from the root layers alone, so nothing in a repo's own file can change the list. */
 export function rootMcpServers(repo: string, layers = loadRootLayers(), owner?: string): string[] {
   const merged = overlay(overlay(layers.defaults, ownerLayerOf(layers, repo, owner)?.layer), layers.repos[repo]) ?? {};
@@ -2302,7 +2661,7 @@ export function resolveConfig(
 export const setsRootOnlyTimeout = (raw: Json | undefined): boolean => isRecord(raw) && isRecord(raw["check-queue"]) && raw["check-queue"]["timeout-seconds"] !== undefined;
 
 /** The check-queue keys only the root config sets: a repo file can never raise the root's limits. */
-const ROOT_ONLY_QUEUE_KEYS = new Set(["timeout-seconds", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb"]);
+const ROOT_ONLY_QUEUE_KEYS = new Set(["timeout-seconds", "heavy-timeout-seconds", "timeout-rules", "timeout-headroom", "max-timeout-seconds", "heavy-max-parallel", "heavy-threads", "heavy-memory-mb"]);
 
 /** `raw` without the root-only `check-queue` keys. A `check-queue: null` goes too, since the overlay would drop the root's limits with it. */
 function withoutRootOnlyTimeout(raw: Json | undefined): Json | undefined {

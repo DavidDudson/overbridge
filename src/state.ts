@@ -33,7 +33,7 @@ export type RemovalBlock = (typeof RemovalBlock)[keyof typeof RemovalBlock];
 export type DroppedRepo = { repo: string; branch?: string };
 
 /** Why a workspace is iceboxed: the user froze it, it waits on another workspace, or overbridge paused it (machine pressure). */
-export const IceboxReason = { Frozen: "frozen", Blocked: "blocked", Paused: "paused" } as const;
+export const IceboxReason = { Frozen: "frozen", Blocked: "blocked", Paused: "paused", LocalReview: "local review", CheckWait: "check-wait" } as const;
 
 export type IceboxReason = (typeof IceboxReason)[keyof typeof IceboxReason];
 
@@ -120,8 +120,23 @@ export type CleanupMark = {
   heads: Record<string, string>;
 };
 
+export type RiskMark = {
+  repo: string;
+  file: string;
+  lines?: [number, number];
+  why: string;
+};
+
+export type LocalReviewMark = {
+  summary: string;
+  at: string;
+  heads: Record<string, string>;
+  risks?: RiskMark[];
+};
+
 export type WorkspaceState = {
   created: string;
+  localReview?: LocalReviewMark;
   /** Set by the agent when it finished with no PR; `overbridge cleanup` reads it, a commit, push or PR clears it. */
   cleanup?: CleanupMark;
   /** Set on an admin workspace: marked in the sidebar, stricter prompt and permissions, never reaped, swept or watched, and it cannot decide requests. */
@@ -263,6 +278,10 @@ export function tryReadState(fallback: State = { version: 1, workspaces: {} }): 
 }
 
 /** Why one workspace record in state cannot be trusted (a hand edit, a half-written file), or undefined when its shape is right. */
+const isLineRange = (v: Json): boolean => Array.isArray(v) && v.length === 2 && v.every((n) => isJsonNumber(n) && Number.isInteger(n) && n >= 1) && Number(v[0]) <= Number(v[1]);
+
+const isRiskMark = (v: Json): boolean => isRecord(v) && isString(v.repo) && isString(v.file) && isString(v.why) && (v.lines === undefined || isLineRange(v.lines));
+
 export function workspaceFault(w: Json | undefined): string | undefined {
   if (!isRecord(w)) return `state record is ${describeValue(w)}, not a mapping`;
 
@@ -290,6 +309,14 @@ export function workspaceFault(w: Json | undefined): string | undefined {
 
   if (w.cleanup !== undefined && !(isRecord(w.cleanup) && isString(w.cleanup.reason) && isString(w.cleanup.at) && isRecord(w.cleanup.heads))) {
     return `state record has cleanup as ${describeValue(w.cleanup)}`;
+  }
+
+  if (w.localReview !== undefined && !(isRecord(w.localReview) && isString(w.localReview.summary) && isString(w.localReview.at) && isRecord(w.localReview.heads))) {
+    return `state record has localReview as ${describeValue(w.localReview)}`;
+  }
+
+  if (w.localReview?.risks !== undefined && !(Array.isArray(w.localReview.risks) && w.localReview.risks.every(isRiskMark))) {
+    return `state record has localReview.risks as ${describeValue(w.localReview.risks)}`;
   }
 
   if (w.agent !== undefined && !isAgentKind(w.agent)) return `state record has agent as ${JSON.stringify(w.agent)}`;

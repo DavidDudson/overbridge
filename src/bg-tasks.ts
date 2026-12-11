@@ -10,10 +10,15 @@ const SHELLS = new Set(["bash", "sh", "zsh", "dash", "fish", "nu"]);
 /** macOS prints login shells as `-zsh`. */
 const shellName = (comm: string) => comm.replace(/^-/, "");
 
-/** The process in `from`'s ancestry named `claude`, else its parent. */
+/**
+ * The process in `from`'s ancestry named `claude`, else its parent. `OVERBRIDGE_BG_SESSION=parent` skips the ancestry walk: the test
+ * runner sets it, so a hook a test spawns never counts the shells of the Claude session that happens to be running the test.
+ */
 function sessionRoot(from: number): number | undefined {
   let pid = from;
   const first = readProc(pid)?.ppid;
+
+  if (process.env.OVERBRIDGE_BG_SESSION === "parent") return first;
 
   for (let i = 0; i < 8 && pid > 1; i++) {
     const p = readProc(pid);

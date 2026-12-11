@@ -1,11 +1,17 @@
 import { fileStore, type HistoryStore } from "./history";
 import { join } from "node:path";
 import { metaDir } from "./paths";
+import type { WorkingHours } from "./working-hours";
 import {
   bucketSeries,
+  foldLimit,
   foldMachine,
   foldUsage,
   GAP_INTERVALS,
+  LIMITS_KEY,
+  type LimitSampleRecord,
+  type LimitStats,
+  type LimitWindow,
   MACHINE_KEY,
   type MachineSampleRecord,
   type MachineStats,
@@ -30,6 +36,8 @@ export const usageStore = (dir = usageHistoryDir()): HistoryStore => fileStore(d
 export interface Series {
   workspaces: Map<string, UsageSampleRecord[]>;
   machine: MachineSampleRecord[];
+  /** Claude's usage limits (`@limits`). */
+  limits: LimitSampleRecord[];
 }
 
 /** Gap allowed between samples for an interval, ms. */
@@ -38,7 +46,7 @@ export const gapMsFor = (intervalSeconds: number): number => intervalSeconds * 1
 /** Buckets in a machine series: one sparkline cell each. */
 export const SERIES_BUCKETS = 60;
 
-export const emptySeries = (): Series => ({ workspaces: new Map(), machine: [] });
+export const emptySeries = (): Series => ({ workspaces: new Map(), machine: [], limits: [] });
 
 /** Read every series of the usage store. */
 export function readSeries(store: HistoryStore): Series {
@@ -49,6 +57,8 @@ export function readSeries(store: HistoryStore): Series {
 
     if (key === MACHINE_KEY) {
       series.machine = records.filter((r): r is MachineSampleRecord => r.kind === "machine-sample");
+    } else if (key === LIMITS_KEY) {
+      series.limits = records.filter((r): r is LimitSampleRecord => r.kind === "limit-sample");
     } else {
       const samples = records.filter((r): r is UsageSampleRecord => r.kind === "usage-sample");
 
@@ -114,3 +124,28 @@ export function machineView(series: Series, from: number, to: number, gapMs: num
     stall: cells((r) => r.psiMemory),
   };
 }
+
+/** Claude's usage limits over a window: each open window's fold and a bucketed series for a sparkline. Both windows are unset with no sample. */
+export interface LimitsView {
+  from: number;
+  to: number;
+  fiveHour?: LimitStats;
+  weekly?: LimitStats;
+  fiveHourSeries: (number | null)[];
+  weeklySeries: (number | null)[];
+  workingHours?: WorkingHours;
+}
+
+/** The limits over [from, to]; an all-time window (`from` 0) starts its series at the first sample. */
+export function limitsView(series: Series, from: number, to: number, gapMs: number, workingHours?: WorkingHours): LimitsView {
+  const start = from > 0 ? from : (series.limits[0]?.at ?? to);
+  const stat = (w: LimitWindow) => foldLimit(series.limits, w, from, to, gapMs, workingHours);
+  const cells = (w: LimitWindow) => bucketSeries(series.limits, (r) => r[w]?.pct, start, to, SERIES_BUCKETS).map((v) => v ?? null);
+  const fiveHour = stat("fiveHour");
+  const weekly = stat("weekly");
+
+  return { from: start, to, ...(fiveHour && { fiveHour }), ...(weekly && { weekly }), fiveHourSeries: cells("fiveHour"), weeklySeries: cells("weekly"), ...(workingHours && { workingHours }) };
+}
+
+/** Whether a limits view has anything to show. */
+export const hasLimits = (v: LimitsView | undefined): v is LimitsView => v !== undefined && (v.fiveHour !== undefined || v.weekly !== undefined);

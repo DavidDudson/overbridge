@@ -10,7 +10,11 @@ import { icebox, type IceboxDeps, prunable, thaw } from "../src/icebox";
 import { THAW_PROMPT, thawFirstMessage } from "../src/handoff";
 import { entries } from "../src/sidebar";
 import { isJsonObject, parseJson } from "../src/json";
-import { isIceboxed, readState, withState } from "../src/state";
+import { IceboxReason, isIceboxed, readState, ReviewStatus, withState } from "../src/state";
+import { localReviewRows } from "../src/local-review";
+import { shipAskFor } from "../src/guard";
+import { rootConfigPath } from "../src/project-config";
+import { FINISH_ASK_ONLY, FINISH_LOCAL_REVIEW, scaffold } from "../src/scaffold";
 import { workspaceTabSpec } from "../src/layout";
 import { showTab } from "../src/start";
 import type { RunResult } from "../src/util";
@@ -115,6 +119,19 @@ describe("icebox and thaw", () => {
     expect(isIceboxed(readState().workspaces.dirty)).toBe(false);
     expect(calls).toEqual([]);
     expect(stopped.apps).toEqual([]);
+  });
+
+  test("a check wait keeps unsaved work and queued checks, and refuses to prune", async () => {
+    ob(["new", "waiting", "-r", "app"]);
+    writeFileSync(join(root, "waiting", "app", "scratch.txt"), "wip");
+    const { deps, stopped } = fakeDeps("");
+    await expect(icebox("waiting", { reason: IceboxReason.CheckWait, prune: true }, deps)).rejects.toThrow("keeps its worktrees");
+    await icebox("waiting", { reason: IceboxReason.CheckWait }, deps);
+    const w = readState().workspaces.waiting;
+    expect(w?.iceboxed?.reason).toBe(IceboxReason.CheckWait);
+    expect(stopped.apps).toEqual(["waiting"]);
+    expect(stopped.checks).toEqual([]);
+    expect(readFileSync(join(root, "waiting", "app", "scratch.txt"), "utf8")).toBe("wip");
   });
 
   test("refuses an orchestration tab", async () => {
@@ -244,6 +261,91 @@ describe("opt-in reclaim", () => {
     await expect(icebox("risky", { dropWorktree: true }, fakeDeps("").deps)).rejects.toThrow("unpushed");
     expect(existsSync(wt)).toBe(true);
     expect(isIceboxed(readState().workspaces.risky)).toBe(false);
+  });
+
+  test("a local review icebox keeps unpushed commits but still refuses uncommitted changes", async () => {
+    const wt = seeded("review", "feat/review");
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "local only"], wt);
+    expect(() => ob(["local-review", "ready", "--ws", "review"])).toThrow("--summary");
+    expect(() => ob(["local-review", "ready", "--summary", "two\nlines", "--ws", "review"])).toThrow("one line");
+    ob(["local-review", "ready", "--summary", "adds the thing", "--ws", "review"]);
+    expect(readState().workspaces.review?.localReview?.summary).toBe("adds the thing");
+    writeFileSync(join(wt, "wip.txt"), "x");
+    await expect(icebox("review", { reason: IceboxReason.LocalReview }, fakeDeps("").deps)).rejects.toThrow("uncommitted changes in app; commit first");
+    rmSync(join(wt, "wip.txt"));
+    await icebox("review", { reason: IceboxReason.LocalReview }, fakeDeps("").deps);
+    expect(localReviewRows(readState()).map((r) => [r.ws, r.summary])).toEqual([["review", "adds the thing"]]);
+  });
+
+  test("the guard asks about shipping only until the work is marked, and again after a new commit", () => {
+    const wt = seeded("asker", "feat/asker");
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
+    expect(shipAskFor("asker")).toBe(true);
+    writeFileSync(join(wt, "wip.txt"), "x");
+    expect(() => ob(["local-review", "ready", "--summary", "s", "--ws", "asker"])).toThrow("uncommitted changes in app");
+    rmSync(join(wt, "wip.txt"));
+    ob(["local-review", "ready", "--summary", "s", "--ws", "asker"]);
+    expect(shipAskFor("asker")).toBe(false);
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "more"], wt);
+    expect(shipAskFor("asker")).toBe(true);
+  });
+
+  test("checking out another branch clears the mark", () => {
+    const wt = seeded("switcher", "feat/switcher");
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
+    ob(["local-review", "ready", "--summary", "s", "--ws", "switcher"]);
+    expect(readState().workspaces.switcher?.localReview).toBeDefined();
+    ob(["checkout", "app", "feat/switcher-2", "--ws", "switcher"]);
+    expect(readState().workspaces.switcher?.localReview).toBeUndefined();
+  });
+
+  test("a workspace with a PR, an admin workspace or a review environment is never asked to mark local review", () => {
+    const wt = seeded("withpr", "feat/withpr");
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "work"], wt);
+    expect(shipAskFor("withpr")).toBe(true);
+    withState((s) => {
+      s.workspaces.withpr!.repos.app!.pr = 7;
+    });
+    expect(shipAskFor("withpr")).toBe(false);
+    expect(() => ob(["local-review", "ready", "--summary", "s", "--ws", "withpr"])).toThrow("already has a PR");
+    expect(readState().workspaces.withpr?.localReview).toBeUndefined();
+    withState((s) => {
+      delete s.workspaces.withpr!.repos.app!.pr;
+      s.workspaces.withpr!.admin = { since: "2026-12-01T00:00:00Z" };
+    });
+    expect(shipAskFor("withpr")).toBe(false);
+    withState((s) => {
+      delete s.workspaces.withpr!.admin;
+      s.workspaces.withpr!.review = { slug: "o/r", pr: 1, status: ReviewStatus.Ready, since: "2026-12-01T00:00:00Z" };
+    });
+    expect(shipAskFor("withpr")).toBe(false);
+  });
+
+  test("the workspace brief tells the agent to mark finished work, or to ask as before when local review is off", () => {
+    const brief = () => readFileSync(join(root, "switcher", "CLAUDE.md"), "utf8");
+    scaffold("switcher");
+    expect(brief()).toContain(FINISH_LOCAL_REVIEW);
+    const config = rootConfigPath();
+    const saved = existsSync(config) ? readFileSync(config, "utf8") : undefined;
+    writeFileSync(config, `${saved ?? "version: 1\n"}watch:\n  local-review: false\n`);
+
+    try {
+      scaffold("switcher");
+      expect(brief()).toContain(FINISH_ASK_ONLY);
+      expect(brief()).not.toContain("local_review_ready");
+    } finally {
+      if (saved === undefined) rmSync(config);
+      else writeFileSync(config, saved);
+      scaffold("switcher");
+    }
+  });
+
+  test("local-review clear drops the mark and turns a local review icebox into a plain one", () => {
+    ob(["local-review", "clear", "--ws", "review"]);
+    const w = readState().workspaces.review!;
+    expect(w.localReview).toBeUndefined();
+    expect(w.iceboxed?.reason).toBe(IceboxReason.Frozen);
+    expect(localReviewRows(readState())).toEqual([]);
   });
 
   test("--drop-worktree refuses ignored files that --prune does not cover, and removes nothing", async () => {

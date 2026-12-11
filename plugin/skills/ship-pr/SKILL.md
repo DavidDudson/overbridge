@@ -67,14 +67,21 @@ Read `check.md` now. Every run.
 If there are uncommitted changes:
 
 - Stage explicit file names, not `git add -A`. Never stage secrets (`.env`, credentials, tokens), build output or screenshots.
-- Draft the message in the repo's convention (its `CLAUDE.md`, or Conventional Commits by default): subject ≤ 50 chars, body explains why, `Refs <id>` when there is an item. End it with the attribution lines the session's instructions specify, and add none if none are specified.
+- Draft the message in the repo's convention (its `CLAUDE.md`, or Conventional Commits by default): subject ≤ 50 chars (the guard refuses over 72), body explains why, `Refs <id>` when there is an item. End it with the attribution lines the session's instructions specify, and add none if none are specified.
 - Commit without asking (on a repo you do not own, show the message, PR title and one-line body summary in one question first). Use a HEREDOC. If a pre-commit hook fails, fix the cause and make a **new** commit; never amend. When `preCommit` is set, your commits skip that hook, step 5a runs its tools, and the push runs them again only if the commit changed.
 
 All changes already committed: skip.
 
-## 4a. Comment recommendation
+## 4a. Propose changes
 
-Only when `zeroComments` is `true` (step 1's `overbridge ship prepare`); otherwise skip it, with no change. Run the `comment-recommend` skill now, after the checks and the commit and **before** the review panel. It leaves the comments the user chose as an uncommitted edit, so the panel (which reviews committed work) sees the diff without them. Commit them as their own commit once the panel is done, and before the push (step 6). With none chosen there is nothing to commit.
+Rules, docs, markdown and comment changes reach the branch only through the user's approval: the `propose-changes` skill, with `propose_review` showing each in the workspace's diff pane (`y` approve, `n` deny, `c` change, `e` edit). Run it now, after the checks and the commit and **before** the review panel.
+
+- When `zeroComments` is `true` (step 1's `overbridge ship prepare`), run the `comment-recommend` skill first: it submits the comments worth keeping with `propose_add_comments`.
+- Submit with `propose_add` any other rules, docs, markdown or comment change this PR still needs (a README line, a `CLAUDE.md` rule, a skill edit). Code is not proposed.
+- With open proposals (`propose_status`), call `propose_review` and carry on as `propose-changes` says until `done`. With none, skip the step with no change.
+- When `propose_review` comes back `closed` or `timedOut` (no one at the pane: a watch-started or unattended run), do not wait again and do not apply the changes: leave them proposed, push the rest, and say in the summary which proposals are still open.
+
+Approved changes are an uncommitted edit, so the panel (which reviews committed work) sees the diff without them. Commit the files `propose_review` listed in `commit` as their own commit once the panel is done, and before the push (step 6), then `propose_clear`. When every proposal was denied there is nothing to commit.
 
 ## 5. Review panel
 
@@ -83,6 +90,10 @@ Read `review.md` now. Every run unless `review.ship-pr` is `false`.
 ## 5a. Pre-commit tools
 
 Only when `preCommit` is set (step 1). After the panel's fixes and step 4a's comments are committed, right before the push, run `overbridge check <repo> --pre-commit`. It runs the repo's pre-commit tools over every file the branch changed. If it fails, fix the cause, commit, and run it again. If it changed files, commit them as their own commit (`style: apply pre-commit fixes`, or the repo's convention) and run it again. Do not push while it fails: the agent's `pre-push` hook runs the same check and stops the push. On a stack, run it on each layer with new commits, bottom first, from that layer, and run `gh stack rebase --upstack` after a layer's fixes.
+
+## 5b. Changed-checks gate
+
+After 5a's commits. When the repo defines `lint`, `typecheck` or `test` (an Nx repo, or `commands` in `overbridge.yml`), right before the push, run `overbridge check <repo> --changed --base <the PR's base ref>`. It runs each changed project and target as its own small check, so none hits the time limit; it never runs CI-only jobs. Fix every failure, commit, rerun only what failed (the summary prints the command). Exit 124 or 137 means a step was stopped, not that it passed: rerun that step alone or split it further. Skip it only when the user says so.
 
 ## 6. Push
 

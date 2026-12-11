@@ -7,6 +7,7 @@ import { readAgentState, sessionEndedForGood } from "./agent-state";
 import { getRepo } from "./config";
 import * as git from "./git";
 import { isOrchestrationTab } from "./orchestration";
+import { openProposals } from "./change-proposal-store";
 import { metaDir, wsDir, worktreePath } from "./paths";
 import { isJsonNumber, isJsonBoolean, isJsonObject, isJsonString, type JsonObject, type JsonValue } from "./json";
 import { type ClaimContext, workspaceClass } from "./workspace-class";
@@ -910,6 +911,10 @@ export function cleanable(ws: string): boolean {
     return false;
   }
 
+  if (openProposals(metaDir(), ws) > 0) {
+    return false;
+  }
+
   const cache = claimedCache(ws);
   const finished = cache.merged !== undefined || cache.prsOpen || readAgentState(ws) === "empty" || sessionEndedForGood(ws) || taskWithoutCommits(ws);
 
@@ -1122,7 +1127,7 @@ export const appUrlOf = (app: TopApp): string | undefined => appUrl(app.spec, ap
 const isIde = (name: string): name is EditorIde => Object.hasOwn(IDE_COMMANDS, name);
 
 /** Split an editor env value like `code -w` (or an ide name like `zed`) into a command and a label. */
-function editorFromEnv(editor: string | undefined): { label: string; cmd: string[] } | undefined {
+export function editorFromEnv(editor: string | undefined): { label: string; cmd: string[] } | undefined {
   const cmd = editor?.split(/\s+/).filter(Boolean);
 
   if (!cmd?.length) return undefined;

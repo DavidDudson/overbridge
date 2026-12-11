@@ -14,6 +14,11 @@ describe("finishOf", () => {
     expect(finishOf(facts({ clean: false, prsOpen: true }))).toBe(Finish.Stalled);
     expect(finishOf(facts({ ahead: true }))).toBe(Finish.Stalled);
   });
+
+  test("stalled: proposals still wait on the user, even with the PR open", () => {
+    expect(finishOf(facts({ prsOpen: true, openProposals: 2 }))).toBe(Finish.Stalled);
+    expect(finishOf(facts({ prsOpen: true, openProposals: 0 }))).toBe(Finish.Finished);
+  });
 });
 
 describe("createFinisher", () => {
