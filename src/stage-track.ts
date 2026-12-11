@@ -34,6 +34,8 @@ function readRecorded(file: string): Stage | undefined {
   }
 }
 
+export const recordedStage = (ws: string, meta = metaDir()): Stage | undefined => readRecorded(stageFile(ws, meta));
+
 export interface StageTracker {
   /** Record `p`'s stage for `ws` when it differs from the last one recorded. Never throws. */
   note: (ws: string, p: Pick<Progress, "current" | "mergeable"> & { cells: Readonly<Partial<Record<Stage, Cell>>> }, now?: number) => void;

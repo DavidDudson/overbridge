@@ -1,7 +1,7 @@
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
 import { AppStatus, stopApp } from "./apps";
-import { CleanupCause, CleanupOutcome, recordCleanup } from "./cleanup-log";
+import { CleanupCause, CleanupOutcome, type CleanupRecord, recordCleanup } from "./cleanup-log";
 import { removeWorkspace } from "./commands";
 import { landingTab } from "./next";
 import { isOrchestrationTab, orchestrationRemoveMessage } from "./orchestration";
@@ -11,6 +11,7 @@ import { entries, switchTab } from "./sidebar";
 import { openTab, tabCommand } from "./tab";
 import { getWorkspace, isRemoving, readState, withState } from "./state";
 import { defaultLinkSources, snapshotLinks } from "./stats-links";
+import { recordedStage } from "./stage-track";
 import { cleanable, noUnsavedWork, readTopCache, refreshTop, sidebarLabel, snapshotTop } from "./top";
 import { errorMessage, fail, log } from "./util";
 
@@ -156,6 +157,8 @@ export async function finishRemoval(ws: string): Promise<void> {
 
   const label = sidebarLabel(ws, readTopCache(ws));
   const cause = readState().workspaces[ws]?.removing?.cause ?? CleanupCause.Cleanup;
+  const stage = recordedStage(ws);
+  const withStage = (r: CleanupRecord): CleanupRecord => (stage === undefined ? r : { ...r, stage });
 
   try {
     if (defaultMux().inSession()) {
@@ -180,10 +183,10 @@ export async function finishRemoval(ws: string): Promise<void> {
     }
 
     removeWorkspace(ws, isKill(cause));
-    recordCleanup({ ws, label, atMs: Date.now(), outcome: CleanupOutcome.Removed, cause });
+    recordCleanup(withStage({ ws, label, atMs: Date.now(), outcome: CleanupOutcome.Removed, cause }));
   } catch (e) {
     restore(ws, errorMessage(e));
-    recordCleanup({ ws, label, atMs: Date.now(), outcome: CleanupOutcome.Failed, cause });
+    recordCleanup(withStage({ ws, label, atMs: Date.now(), outcome: CleanupOutcome.Failed, cause }));
     throw e;
   }
 }
