@@ -138,8 +138,7 @@ describe("tmuxMux argv", () => {
     const t = mux((cmd) => (cmd[1] === "list-windows" ? ok("@0|||w1\n@1|||w2\n@2|||@root\n") : ok()));
     t.mux.moveTab("@root", 0);
     expect(t.calls.filter((c) => c[1] === "swap-window")).toEqual([
-      ["tmux", "swap-window", "-d", "-s", "@2", "-t", "@1"],
-      ["tmux", "swap-window", "-d", "-s", "@2", "-t", "@0"],
+      ["tmux", "swap-window", "-d", "-s", "@2", "-t", "@1", ";", "swap-window", "-d", "-s", "@2", "-t", "@0"],
     ]);
   });
 
@@ -174,11 +173,13 @@ describe("tmuxMux argv", () => {
     const t = mux((cmd) => (cmd[1] === "new-window" ? ok("@7\n") : ok()));
     expect(t.mux.openTab(workspaceTabSpec("w3", self), TabFocus.Foreground).ok).toBe(true);
     expect(t.calls[0]!.slice(0, 8)).toEqual(["tmux", "new-window", "-d", "-P", "-F", "#{window_id}", "-t", "s:"]);
-    expect(t.calls.slice(1).every((c) => c[1] === "select-window" || c[c.indexOf("-t") + 1] === "@7")).toBe(true);
-    expect(t.calls.at(-1)).toEqual(["tmux", "select-window", "-t", "@7"]);
+    // the fill and the focus are one chained call
+    expect(t.calls).toHaveLength(2);
+    expect(t.calls[1]!.slice(-4)).toEqual([";", "select-window", "-t", "@7"]);
     t.calls.length = 0;
     t.mux.openTab(workspaceTabSpec("w3", self), TabFocus.Background);
-    expect(t.calls.some((c) => c[1] === "select-window")).toBe(false);
+    expect(t.calls).toHaveLength(2);
+    expect(t.calls[1]!.includes("select-window")).toBe(false);
   });
 
   test("a failed window ends the open without filling it", () => {
@@ -236,10 +237,7 @@ describe("tmuxMux argv", () => {
 
       tmuxMux(exec, { session: "s" }).fitWidths();
       restore();
-      expect(r.calls.filter((c) => c[1] === "resize-pane")).toEqual([
-        ["tmux", "resize-pane", "-t", "%1", "-x", "50"],
-        ["tmux", "resize-pane", "-t", "%3", "-x", "74"],
-      ]);
+      expect(r.calls.filter((c) => c[1] === "resize-pane")).toEqual([["tmux", "resize-pane", "-t", "%1", "-x", "50", ";", "resize-pane", "-t", "%3", "-x", "74"]]);
       // verified once more, found right, and stopped: no churn
       expect(r.calls.filter((c) => c[1] === "list-panes")).toHaveLength(2);
     });
