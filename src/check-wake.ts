@@ -64,6 +64,7 @@ export function addWake(file: WakeFile, id: string, check: WakeCheck, nowMs: num
   }
 
   const entry: WakeEntry = { repo: check.repo, command: check.command, stamp: check.stamp, passDir: check.passDir };
+
   return {
     batches: batch ? file.batches.map((b) => (b.id === id ? { ...b, entries: [...b.entries, entry] } : b)) : [...file.batches, { id, createdAtMs: nowMs, entries: [entry] }],
   };

@@ -69,13 +69,14 @@ describe("an agent's queued check wakes it instead of waiting", () => {
     const again = await agentCheck(script("woken", "echo hello"));
     expect(again.code).toBe(75);
     expect(again.err).toContain("End your turn now");
-    expect(entries()).toHaveLength(1);
-    expect(entries()[0]?.result).toBeUndefined();
+    // the rerun waits in a batch of its own, so what it queued with is reported with it
+    expect(entries()).toHaveLength(2);
+    expect(entries().every((e: { result?: unknown }) => e.result === undefined)).toBe(true);
 
     writeFileSync(release, "");
     expect(await blocker.exited).toBe(0);
-    await waitFor(() => entries()[0]?.result !== undefined);
-    expect(entries()[0]?.result?.outcome).toBe("passed");
+    await waitFor(() => entries().every((e: { result?: unknown }) => e.result !== undefined));
+    expect(entries().map((e: { result?: { outcome: string } }) => e.result?.outcome)).toEqual(["passed", "passed"]);
   }, CHECK_TEST_MS);
 
   test("a held check that fails records its exit and the end of its output", async () => {
