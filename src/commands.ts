@@ -44,7 +44,7 @@ import { worklistFacts } from "./worklist-class";
 import { trustFolder, untrustFolder } from "./claude-trust";
 import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
-import { hasPr, summaryProblem } from "./local-review";
+import { hasPr, parseRisk, type RiskRequest, summaryProblem } from "./local-review";
 import { agentOf, type CleanupMark, iceboxLabel, IceboxReason, iceboxReason, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
@@ -471,6 +471,30 @@ export function localReviewReady(summary: string | undefined, wsOpt?: string) {
     w.localReview = { summary: summary!.trim(), at: new Date().toISOString(), heads: headsOf(w, ws) };
   });
   log(`${ws} is awaiting local review; end your turn. The user reviews it from the sidebar, a commit or PR clears the mark`);
+}
+
+export function localReviewRisk(request: RiskRequest, wsOpt?: string) {
+  const ws = requireWs(wsOpt);
+
+  const added = withState((s) => {
+    const w = getWorkspace(s, ws);
+
+    if (!w.localReview) {
+      fail(`${ws} is not awaiting local review: mark the work with local-review ready first, then mark its risky chunks`);
+    }
+
+    const parsed = parseRisk(request, Object.keys(w.repos), w.localReview.risks?.length ?? 0);
+
+    if (!parsed.ok) {
+      fail(parsed.error);
+    }
+
+    w.localReview = { ...w.localReview, risks: [...(w.localReview.risks ?? []), parsed.risk] };
+
+    return parsed.risk;
+  });
+
+  log(`${ws}: marked ${added.repo}/${added.file}${added.lines ? `:${added.lines.join("-")}` : ""} as risky for the local review`);
 }
 
 export function localReviewClear(wsOpt?: string) {

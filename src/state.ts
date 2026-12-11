@@ -120,10 +120,18 @@ export type CleanupMark = {
   heads: Record<string, string>;
 };
 
+export type RiskMark = {
+  repo: string;
+  file: string;
+  lines?: [number, number];
+  why: string;
+};
+
 export type LocalReviewMark = {
   summary: string;
   at: string;
   heads: Record<string, string>;
+  risks?: RiskMark[];
 };
 
 export type WorkspaceState = {
@@ -270,6 +278,10 @@ export function tryReadState(fallback: State = { version: 1, workspaces: {} }): 
 }
 
 /** Why one workspace record in state cannot be trusted (a hand edit, a half-written file), or undefined when its shape is right. */
+const isLineRange = (v: Json): boolean => Array.isArray(v) && v.length === 2 && v.every((n) => isJsonNumber(n) && Number.isInteger(n) && n >= 1) && Number(v[0]) <= Number(v[1]);
+
+const isRiskMark = (v: Json): boolean => isRecord(v) && isString(v.repo) && isString(v.file) && isString(v.why) && (v.lines === undefined || isLineRange(v.lines));
+
 export function workspaceFault(w: Json | undefined): string | undefined {
   if (!isRecord(w)) return `state record is ${describeValue(w)}, not a mapping`;
 
@@ -301,6 +313,10 @@ export function workspaceFault(w: Json | undefined): string | undefined {
 
   if (w.localReview !== undefined && !(isRecord(w.localReview) && isString(w.localReview.summary) && isString(w.localReview.at) && isRecord(w.localReview.heads))) {
     return `state record has localReview as ${describeValue(w.localReview)}`;
+  }
+
+  if (w.localReview?.risks !== undefined && !(Array.isArray(w.localReview.risks) && w.localReview.risks.every(isRiskMark))) {
+    return `state record has localReview.risks as ${describeValue(w.localReview.risks)}`;
   }
 
   if (w.agent !== undefined && !isAgentKind(w.agent)) return `state record has agent as ${JSON.stringify(w.agent)}`;

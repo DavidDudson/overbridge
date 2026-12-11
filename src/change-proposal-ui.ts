@@ -44,6 +44,31 @@ export function settle(state: UiState, batch: Batch): UiState {
 
 const printable = (key: string): boolean => [...key].length === 1 && key >= " " && key !== "\x7f";
 
+export const NoteStep = { Typing: "typing", Cancel: "cancel", Submit: "submit" } as const;
+
+export type NoteStep = (typeof NoteStep)[keyof typeof NoteStep];
+
+export interface NoteResult {
+  text: string;
+  step: NoteStep;
+}
+
+export function stepNote(text: string, key: string): NoteResult {
+  if (key === "escape" || key === "ctrl-c") {
+    return { text: "", step: NoteStep.Cancel };
+  }
+
+  if (key === "enter") {
+    return { text, step: NoteStep.Submit };
+  }
+
+  if (key === "\x7f" || key === "\b") {
+    return { text: [...text].slice(0, -1).join(""), step: NoteStep.Typing };
+  }
+
+  return { text: printable(key) ? text + key : text, step: NoteStep.Typing };
+}
+
 /** One input applied to the state: the new state and what to do about it. `body` is the diff's line count, `height` the rows it has. */
 export function stepUi(state: UiState, input: ViewerInput, ctx: { body: number; height: number }): UiStep {
   const scroll = (to: number): UiState => ({ ...state, top: Math.max(0, Math.min(to, ctx.body - ctx.height)) });
@@ -55,13 +80,17 @@ export function stepUi(state: UiState, input: ViewerInput, ctx: { body: number; 
   const key = input.key;
 
   if (state.mode === "note") {
-    if (key === "escape" || key === "ctrl-c") return { state: { ...state, mode: "review", input: "" }, action: NONE };
+    const note = stepNote(state.input, key);
 
-    if (key === "enter") return state.input.trim() ? { state: { ...state, mode: "review", input: "" }, action: { kind: "change", note: state.input.trim() } } : { state, action: NONE };
+    if (note.step === NoteStep.Cancel) {
+      return { state: { ...state, mode: "review", input: "" }, action: NONE };
+    }
 
-    if (key === "\x7f" || key === "\b") return { state: { ...state, input: [...state.input].slice(0, -1).join("") }, action: NONE };
+    if (note.step === NoteStep.Submit) {
+      return state.input.trim() ? { state: { ...state, mode: "review", input: "" }, action: { kind: "change", note: state.input.trim() } } : { state, action: NONE };
+    }
 
-    return { state: printable(key) ? { ...state, input: state.input + key } : state, action: NONE };
+    return { state: note.text === state.input ? state : { ...state, input: note.text }, action: NONE };
   }
 
   switch (key) {
@@ -103,19 +132,21 @@ export function stepUi(state: UiState, input: ViewerInput, ctx: { body: number; 
 /** `text` with every control character but tab shown as a dot: text from the agent must not move the cursor, hide itself or recolour the screen. */
 export const safe = (text: string): string => [...text].map((c) => ((c.charCodeAt(0) < 32 && c !== "\t") || (c.charCodeAt(0) >= 127 && c.charCodeAt(0) < 160) ? "·" : c)).join("");
 
+export function colorDiffLine(l: string): string {
+  if (l.startsWith("@@")) {
+    return colorize(l, "cyan");
+  }
+
+  if (/^(diff --git|index |--- |\+\+\+ |new file|deleted file)/.test(l)) {
+    return dim(l);
+  }
+
+  return l.startsWith("+") ? colorize(l, "green") : l.startsWith("-") ? colorize(l, "red") : l;
+}
+
 /** The diff as the pane draws it: headers dim, hunk heads cyan, additions green, removals red. */
 export function diffLines(p: ChangeProposal): string[] {
-  return p.diff
-    .replace(/\r?\n$/, "")
-    .split("\n")
-    .map(safe)
-    .map((l) => {
-      if (l.startsWith("@@")) return colorize(l, "cyan");
-
-      if (/^(diff --git|index |--- |\+\+\+ |new file|deleted file)/.test(l)) return dim(l);
-
-      return l.startsWith("+") ? colorize(l, "green") : l.startsWith("-") ? colorize(l, "red") : l;
-    });
+  return p.diff.replace(/\r?\n$/, "").split("\n").map(safe).map(colorDiffLine);
 }
 
 /** The header rows: the place, the kind and file, and the agent's reason. */
