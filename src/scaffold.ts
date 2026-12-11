@@ -7,7 +7,7 @@ import { ghReposCache, metaDir, ORCHESTRATION_ENV, orchestrationPlansDir, PLANS_
 import { pluginSettings, workspacePluginSettings } from "./plugins";
 import { defaultIde, fileLinkSection } from "./file-links";
 import { type IdeConfig, ideFromEnv } from "./ide";
-import { defaultAgentGate, loadRepoConfig, loadRootLayers, resolveConfig, rootConfigPath, rootMcpServers } from "./project-config";
+import { defaultAgentGate, defaultCheckWake, loadRepoConfig, loadRootLayers, resolveConfig, rootConfigPath, rootMcpServers } from "./project-config";
 import { ADMIN_ASK, isAdmin } from "./admin";
 import { agentOf, getWorkspace, readState } from "./state";
 import { zeroCommentsForRepos, zeroCommentsSection } from "./zero-comments";
@@ -421,8 +421,16 @@ A repo without one runs the command as it is, so both are always safe to use.
 `;
 }
 
+const checkWakeOn = (): boolean => {
+  try {
+    return loadRootLayers().checkWake.enabled;
+  } catch {
+    return defaultCheckWake().enabled;
+  }
+};
+
 const queuedCheckLine = (): string =>
-  loadRootLayers().checkWake.enabled
+  checkWakeOn()
     ? "If it cannot start within a short wait, it keeps its place in the queue, exits 75 and types its result into this session when it ends:\n  end your turn then. Never sleep, poll, rerun it or read its output while it waits, and never give it `run_in_background` (the guard refuses both)."
     : "If it cannot start in time, it gives up with exit 75.";
 
