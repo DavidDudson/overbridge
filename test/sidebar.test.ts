@@ -818,6 +818,7 @@ describe("recently finished", () => {
     [finished("a", Stage.Implement, CleanupCause.Kill), "abandoned · implement"],
     [finished("a", undefined, CleanupCause.Merged), "merged"],
     [{ ...finished("a", Stage.Check), pr: PrFate.Open }, "PR open · local check"],
+    [{ ...finished("a", Stage.Ci), pr: PrFate.Merged }, "merged"],
     [finished("a", undefined, CleanupCause.SessionEnded), `removed · ${CleanupCause.SessionEnded}`],
   ])("%o reads %s", (r, text) => {
     expect(finishedText(r)).toBe(text);

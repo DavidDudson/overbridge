@@ -1,6 +1,5 @@
 import { GROUP_OF, Stage, StageGroup, STAGES } from "./progress";
 import { type State, withState } from "./state";
-import type { TopCache } from "./top";
 
 /** How a finished workspace removal ended. */
 export const CleanupOutcome = { Removed: "removed", Failed: "failed" } as const;
@@ -41,7 +40,7 @@ export const PrFate = { Open: "open", Merged: "merged" } as const;
 
 export type PrFate = (typeof PrFate)[keyof typeof PrFate];
 
-export const prFateOf = (cache: Pick<TopCache, "merged" | "prsOpen">): PrFate | undefined => {
+export const prFateOf = (cache: { merged?: Record<string, string>; prsOpen?: boolean }): PrFate | undefined => {
   if (cache.merged !== undefined) {
     return PrFate.Merged;
   }

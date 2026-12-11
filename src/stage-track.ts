@@ -23,32 +23,25 @@ export interface StageMark {
 /** The stage a bar counts as: mergeable once every cell up to it is done, else its current stage. */
 export const trackedStage = (p: Pick<Progress, "current" | "mergeable">): Stage => (p.mergeable ? Stage.Mergeable : p.current);
 
-function readRecorded(file: string): Stage | undefined {
+function readMark(file: string): StageMark | undefined {
   try {
     const raw = parseJson(readFileSync(file, "utf8"));
-    const stage = isJsonObject(raw) ? stringField(raw, "stage") : undefined;
+    const mark = isJsonObject(raw) ? raw : {};
+    const stage = STAGES.find((s) => s === stringField(mark, "stage"));
+    const at = numberField(mark, "at");
 
-    return STAGES.find((s) => s === stage);
+    return stage === undefined || at === undefined ? undefined : { stage, at };
   } catch {
     return undefined;
   }
 }
 
+const readRecorded = (file: string): Stage | undefined => readMark(file)?.stage;
+
 export function recordedStage(ws: string, sinceMs: number, meta = metaDir()): Stage | undefined {
-  try {
-    const raw = parseJson(readFileSync(stageFile(ws, meta), "utf8"));
+  const mark = readMark(stageFile(ws, meta));
 
-    const mark = isJsonObject(raw) ? raw : {};
-    const atMs = numberField(mark, "at");
-
-    if (atMs === undefined || atMs < sinceMs) {
-      return undefined;
-    }
-
-    return STAGES.find((s) => s === stringField(mark, "stage"));
-  } catch {
-    return undefined;
-  }
+  return mark !== undefined && mark.at >= sinceMs ? mark.stage : undefined;
 }
 
 export interface StageTracker {
