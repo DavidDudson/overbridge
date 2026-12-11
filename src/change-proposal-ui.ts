@@ -75,7 +75,7 @@ export function stepUi(state: UiState, input: ViewerInput, ctx: { body: number; 
 
   if (input.kind === "wheel") return { state: scroll(state.top + input.lines), action: NONE };
 
-  if (input.kind === "click") return { state, action: NONE };
+  if (input.kind !== "key") return { state, action: NONE };
 
   const key = input.key;
 

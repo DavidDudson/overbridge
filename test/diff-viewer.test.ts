@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_VIEW } from "../src/diff-view";
-import { clampTop, clipAnsi, decodeViewerInput, fileAt, inlineRows, listRow, listTopFor, pairRows, sgrOnly, step, summaryLines, ViewerLayout, widths, type ViewerContext, type ViewerFile, type ViewerState } from "../src/diff-viewer";
+import type { Selection } from "../src/diff-viewer";
+import { copySequence } from "../src/term";
+import { clampTop, clipAnsi, decodeViewerInput, fileAt, inlineRows, listRow, listTopFor, pairRows, paintSelection, plainCols, selectedCols, selectedText, sgrOnly, step, summaryLines, ViewerLayout, widths, type ViewerContext, type ViewerFile, type ViewerState } from "../src/diff-viewer";
 import { buildDoc } from "../src/diff-viewer-data";
 import { analyze, focusedDiff, parseDiff, sideRows } from "../src/focused-diff";
 import { validateConfig } from "../src/project-config";
@@ -139,7 +141,12 @@ describe("keys", () => {
       { kind: "wheel", lines: 3 },
     ]);
 
-    expect(decodeViewerInput("\x1b[<0;4;7M\x1b[<0;4;7m")).toEqual([{ kind: "click", col: 3, row: 6 }]);
+    expect(decodeViewerInput("\x1b[<0;4;7M\x1b[<0;4;7m")).toEqual([
+      { kind: "click", col: 3, row: 6 },
+      { kind: "release", col: 3, row: 6 },
+    ]);
+    expect(decodeViewerInput("\x1b[<32;9;8M")).toEqual([{ kind: "drag", col: 8, row: 7 }]);
+    expect(decodeViewerInput("\x1b[<2;4;7M")).toEqual([]);
     expect(decodeViewerInput("\x1b")).toEqual([{ kind: "key", key: "escape" }]);
   });
 
@@ -233,5 +240,47 @@ describe("diff config", () => {
     expect(validateConfig({ diff: { context: 2, "relaxed-context": 6 } }, "config.yml", { root: true }).diff).toMatchObject({ context: 2, relaxedContext: 6 });
     expect(() => validateConfig({ diff: { context: 0 } }, "config.yml", { root: true })).toThrow(/context/);
     expect(() => validateConfig({ diff: { context: 2 } }, "overbridge.yml")).toThrow(/only allowed in the root config/);
+  });
+});
+
+describe("selection", () => {
+  const sel = (a: [number, number], b: [number, number]) => ({ from: { col: a[0], row: a[1] }, to: { col: b[0], row: b[1] } });
+
+  test.each<[string, Selection, number, [number, number] | undefined]>([
+    ["one row, dragged left", sel([8, 2], [3, 2]), 2, [3, 9]],
+    ["first row of a span", sel([4, 1], [2, 3]), 1, [4, Infinity]],
+    ["middle row of a span", sel([4, 1], [2, 3]), 2, [0, Infinity]],
+    ["last row of a span", sel([4, 1], [2, 3]), 3, [0, 3]],
+    ["above the span", sel([4, 1], [2, 3]), 0, undefined],
+    ["upward drag", sel([2, 3], [4, 1]), 1, [4, Infinity]],
+  ])("covers %s", (_n, s, row, want) => {
+    expect(selectedCols(s, row)).toEqual(want);
+  });
+
+  test("copies the covered cells of each row past the list column, keeping indentation", () => {
+    const rows = ["", "  \x1b[32mfoo bar\x1b[0m", "baz   "];
+
+    expect(selectedText(rows, sel([2, 1], [4, 2]), 2)).toBe("  foo bar\nbaz");
+    expect(selectedText(rows, sel([4, 1], [4, 1]), 2)).toBe("f");
+    expect(selectedText(rows, sel([4, 0], [4, 0]), 2)).toBe("");
+  });
+
+  test("the clipboard sequence is OSC 52 over the UTF-8 base64", () => {
+    expect(copySequence("héllo")).toBe("\x1b]52;c;aMOpbGxv\x07");
+  });
+
+  test("a drag or release moves nothing", () => {
+    const s = { sel: 1, top: 4, listTop: 0, summary: false };
+
+    expect(step(s, { kind: "drag", col: 5, row: 3 }, ctx()).state).toEqual(s);
+    expect(step(s, { kind: "release", col: 5, row: 3 }, ctx()).state).toEqual(s);
+  });
+
+  test("inverts and copies the same cells, colours aside, wide characters whole", () => {
+    expect(paintSelection("\x1b[32mabcd\x1b[0m", 1, 3)).toBe("\x1b[32ma\x1b[7mb\x1b[27m\x1b[7mc\x1b[27md\x1b[0m");
+    expect(plainCols("\x1b[32mabcd\x1b[0m", 1, 3)).toBe("bc");
+    expect(plainCols("a🙂b  ", 1, Infinity)).toBe("🙂b");
+    expect(plainCols("a🙂b", 2, 3)).toBe("");
+    expect(plainCols("a✈\u{fe0f}b", 1, 2)).toBe("✈\u{fe0f}");
   });
 });
