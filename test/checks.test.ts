@@ -156,8 +156,8 @@ describe("recent checks", () => {
     const lines = renderRecent(rows, { selected: 0, offset: 0, height: 8, width: 140, message: "", now: NOW_MS }).map(strip);
 
     expect(lines[0]).toContain("Recent checks (24h)");
-    expect(lines[2]).toMatch(/30s ago\s+alpha\s+app\s+✗ exit 2\s+5s\s+1m05s\s+just test --all/);
-    expect(lines[3]).toMatch(/2m00s ago\s+beta\s+app\s+⧗ gave up\s+5s\s+-\s+just test /);
+    expect(lines[2]).toMatch(/30s ago\s+alpha\s+app\s+✗ exit 2\s+5s\s+1m05s\s+-\s+just test --all/);
+    expect(lines[3]).toMatch(/2m00s ago\s+beta\s+app\s+⧗ gave up\s+5s\s+-\s+-\s+just test /);
     expect(lines.at(-2)).toContain("v view");
     expect(lines.at(-1)).toContain("2 runs · 2 not ok");
   });

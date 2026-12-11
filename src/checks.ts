@@ -1,6 +1,8 @@
 import { Outcome, outcomeOf, type QueueView, type Ticket, ticketKey, ticketName } from "./check-queue";
 import { type Move, movedIndex, type QueueOverrides, spreadKeys } from "./check-priority";
 import { type EstimateStore, type Eta, etaSlots, formatDuration, lastDoneMs, queueEtas } from "./check-estimate";
+import { addedText, contextByCheck } from "./context-stats";
+import type { ContextCall } from "./context-track";
 import type { CheckRecord, HistoryStore } from "./history";
 import { type BadgeIcon, badgeFromIcons, type TabBadge } from "./tab-badge";
 import { Action, Keyset, legendOf } from "./keys";
@@ -183,6 +185,8 @@ export const recentKey = (r: RecentCheck) => `${r.ws}@${r.record.at}`;
 export interface RecentCheck {
   ws: string;
   record: CheckRecord;
+  /** Where the Bash call that ran it sat in the context, when its turn's transcript was read. */
+  ctx?: ContextCall;
 }
 
 /** How long the recent view looks back. */
@@ -195,7 +199,17 @@ export const RECENT_LIMIT = 500;
 export const recentChecks = (store: HistoryStore, sinceMs: number, limit = RECENT_LIMIT): RecentCheck[] =>
   store
     .workspaces()
-    .flatMap((ws) => store.read(ws, sinceMs).flatMap((record) => (record.kind === "check" ? [{ ws, record }] : [])))
+    .flatMap((ws) => {
+      const records = store.read(ws, sinceMs);
+      const contexts = contextByCheck(ws, records);
+
+      return records.flatMap((record): RecentCheck[] => {
+        if (record.kind !== "check") return [];
+        const ctx = contexts.get(record.at);
+
+        return [ctx ? { ws, record, ctx } : { ws, record }];
+      });
+    })
     .toSorted((a, b) => b.record.at - a.record.at)
     .slice(0, limit);
 
@@ -226,6 +240,7 @@ const OUTCOME_COLOR: Record<Outcome, Color> = {
 const AGO_COLUMNS = 10;
 const RESULT_COLUMNS = 11;
 const TIME_COLUMNS = 7;
+const CTX_COLUMNS = 7;
 
 /** The check runs view's columns. `ended` sorts by time, so its first press lists the newest first. */
 export const RECENT_COLUMNS: readonly Column<RecentCheck>[] = [
@@ -235,10 +250,11 @@ export const RECENT_COLUMNS: readonly Column<RecentCheck>[] = [
   { id: "result", label: "result", kind: ColumnKind.String, value: (r) => outcomeText(r.record) },
   { id: "wait", label: "wait", kind: ColumnKind.Duration, value: (r) => r.record.queuedMs },
   { id: "run", label: "run", kind: ColumnKind.Duration, value: (r) => r.record.runMs },
+  { id: "context", label: "context", kind: ColumnKind.Number, value: (r) => r.ctx?.added },
   { id: "command", label: "command", kind: ColumnKind.String, value: (r) => r.record.full ?? r.record.command },
 ];
 
-const recentText = ({ ws, record }: RecentCheck, now: number) =>
+const recentText = ({ ws, record, ctx }: RecentCheck, now: number) =>
   [
     cell(`${formatDuration(now - record.at)} ago`, AGO_COLUMNS),
     cell(ws.slice(0, WS_COLUMNS), WS_COLUMNS),
@@ -246,6 +262,7 @@ const recentText = ({ ws, record }: RecentCheck, now: number) =>
     cell(outcomeText(record), RESULT_COLUMNS),
     cell(formatDuration(record.queuedMs), TIME_COLUMNS),
     cell(record.runMs ? formatDuration(record.runMs) : "-", TIME_COLUMNS),
+    cell(addedText(ctx), CTX_COLUMNS),
     stripControl(record.full ?? record.command),
   ].join(" ");
 
@@ -263,7 +280,7 @@ export function renderRecent(rows: readonly RecentCheck[], { selected, offset, h
   const inner = width - 4;
   const body = Math.max(1, height - CHECKS_CHROME);
   const m = (label: string, width: number, id: string) => markCell(cell(label, width), label, sort, id);
-  const head = [m("ended", AGO_COLUMNS, "ended"), m("workspace", WS_COLUMNS, "workspace"), m("repo", REPO_COLUMNS, "repo"), m("result", RESULT_COLUMNS, "result"), m("wait", TIME_COLUMNS, "wait"), m("run", TIME_COLUMNS, "run"), markCell("command", "command", sort, "command", true)].join(" ");
+  const head = [m("ended", AGO_COLUMNS, "ended"), m("workspace", WS_COLUMNS, "workspace"), m("repo", REPO_COLUMNS, "repo"), m("result", RESULT_COLUMNS, "result"), m("wait", TIME_COLUMNS, "wait"), m("run", TIME_COLUMNS, "run"), m("context", CTX_COLUMNS, "context"), markCell("command", "command", sort, "command", true)].join(" ");
   const visible = rows.slice(offset, offset + body);
 
   const lines = visible.map((r, i) => {

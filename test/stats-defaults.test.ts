@@ -80,7 +80,7 @@ describe("stats default sorts", () => {
   });
 
   test("commands list the slowest run first, and the header says so", () => {
-    const row = (label: string, maxMs: number): CommandRow => ({ source: "bash", label, cls: "other", count: 1, ms: 10, maxMs, failed: 0, queuedMs: 0, fulls: [] });
+    const row = (label: string, maxMs: number): CommandRow => ({ source: "bash", label, cls: "other", count: 1, ms: 10, maxMs, failed: 0, queuedMs: 0, fulls: [], ctx: 0, ctxN: 0 });
     const rows = listCommands([row("quick", 5), row("slow", 900), row("mid", 50)], "all");
 
     expect(rows.map((r) => r.label)).toEqual(["slow", "mid", "quick"]);
