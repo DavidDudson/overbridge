@@ -363,6 +363,21 @@ describe("refreshPrList", () => {
     expect(feedCalls).toEqual([]);
   });
 
+  test("a PR waiting only on its repo's gates reads as passing, and the kept rows follow a config change", async () => {
+    writeFileSync(join(tmp, "config.yml"), "owners: { o: { ci: { gates: [\"^policy-bot\"] } } }\n");
+    const contexts = { nodes: [{ __typename: "StatusContext", context: "policy-bot: main", state: "PENDING" }, { __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "SUCCESS" }] };
+    const gated = { ...fullNode, commits: { nodes: [{ commit: { statusCheckRollup: { state: "PENDING", contexts } } }] } };
+    const { runner } = github(() => [gated]);
+
+    expect((await refreshPrList("prs", 1_000, runner)).rows[0]).toMatchObject({ ci: "success", gated: true, pending: ["policy-bot: main"] });
+
+    writeFileSync(join(tmp, "config.yml"), "");
+    const kept = await refreshPrList("prs", 2_000, runner);
+
+    expect(kept.fullAt).toBe(1_000);
+    expect(kept.rows[0]!.ci).toBe("pending");
+  });
+
   test("reviews probe each owner with the signed-in login and size each full search", async () => {
     writeFileSync(join(tmp, "config.yml"), "github-orgs: [o, p]\n");
     const { runner, calls } = github(() => [{ ...fullNode, reviewRequests: { nodes: [] } }]);

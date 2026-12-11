@@ -50,6 +50,8 @@ export interface PrRow {
   failing?: string[];
   /** The head's check list was cut at the query's page, so `failing` may miss some. */
   checksCut?: boolean;
+  pending?: string[];
+  gated?: boolean;
   /** GitHub's `reviewDecision`. */
   decision?: string;
   /** Copilot and CodeRabbit, from `reviewerStatuses`. */
