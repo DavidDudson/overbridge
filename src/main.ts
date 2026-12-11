@@ -669,7 +669,7 @@ async function runCommand(argv: string[]): Promise<number> {
       if (values.ws && !historyStore().workspaces().includes(values.ws)) throw new OverbridgeError(`no history for ${values.ws}`);
       const windowMs = hours === undefined ? undefined : hours * 3600_000;
 
-      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "usage" || values.by === "machine" || values.by === "denials" || values.by === "errors" || values.by === "reviews" || isCallView(values.by) || values.by === "calls" || values.by === "cache" || values.by === "blocked" || values.idle) {
+      if (values.by === "prs" || values.by === "skills" || values.by === "queue" || values.by === "usage" || values.by === "machine" || values.by === "denials" || values.by === "errors" || values.by === "reviews" || isCallView(values.by) || values.by === "calls" || values.by === "cache" || values.by === "blocked" || values.by === "context" || values.idle) {
         const { historyReport } = await import("./history-cli");
 
         console.log(historyReport({ by: values.by, idle: values.idle === true, json: values.json === true, ws: values.ws, windowMs, tool, criteria }));

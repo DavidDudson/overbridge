@@ -15,7 +15,7 @@ import { failureDenial, recordDenial } from "./denial";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
 import { parseContext } from "./context-track";
-import { parseUsage, readTranscriptTail, rememberContext, takeTranscript } from "./usage";
+import { parseUsage, readTranscriptTail, rememberContext, takeTranscript, type TakenTranscript } from "./usage";
 import { call, notifyRefresh } from "./server-net";
 import { hookWorkspace, NO_TIMER, recordHookTiming, startHookTimer, type HookTimer } from "./hook-timing";
 import type { HookOutcome } from "./history";
@@ -333,23 +333,32 @@ export function recordHistory(ws: string, input: HookPayload, store: HistoryStor
     // history is best effort
   }
 
+  let taken: TakenTranscript | undefined;
+
   try {
     // what the turn cost in tokens, read from the transcript lines it appended; written right after the Stop
     if (input.hook_event_name === "Stop" && input.transcript_path) {
-      const taken = takeTranscript(meta, ws, input.transcript_path);
+      taken = takeTranscript(meta, ws, input.transcript_path);
       const usage = taken && parseUsage(taken.text);
 
       if (usage) store.append(ws, { kind: "usage", at: now, ...usage });
-      const context = taken && parseContext(taken.text, { prev: taken.carry, home: homedir() });
+    }
+  } catch {
+    // tokens are best effort too
+  }
 
-      // where the turn's context growth came from, per tool call and per load source
+  try {
+    // where the turn's context growth came from, per tool call and per load source, from the same lines
+    if (input.hook_event_name === "Stop" && input.transcript_path && taken) {
+      const context = parseContext(taken.text, { prev: taken.carry, home: homedir() });
+
       if (context) {
         store.append(ws, { kind: "context", at: now, ...context });
         rememberContext(meta, ws, input.transcript_path, context.end);
       }
     }
   } catch {
-    // tokens are best effort too
+    // context is best effort too
   }
 
   try {

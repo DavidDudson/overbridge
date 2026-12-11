@@ -71,6 +71,8 @@ interface Msg {
   /** Whether a tool result has come since this message. */
   sawResult: boolean;
   loads: Omit<ContextLoad, "call">[];
+  /** Loads that arrived before any result: not tied to a call, but part of the growth. */
+  early: Omit<ContextLoad, "call">[];
 }
 
 const sizeOf = (v: JsonValue | undefined): number => (v === undefined ? 0 : isJsonString(v) ? v.length : JSON.stringify(v).length);
@@ -164,7 +166,7 @@ export function parseContext(text: string, { prev, home }: ContextOptions = {}):
       }
 
       if (!msg) {
-        msg = { ctx, out: 0, tools: [], results: new Map(), sawResult: false, loads: [] };
+        msg = { ctx, out: 0, tools: [], results: new Map(), sawResult: false, loads: [], early: [] };
         msgs.push(msg);
 
         if (isJsonString(message.id)) byId.set(message.id, msg);
@@ -189,7 +191,7 @@ export function parseContext(text: string, { prev, home }: ContextOptions = {}):
       const att = objectField(raw, "attachment");
       const loads = att ? loadsOf(att, home) : [];
 
-      (last?.sawResult ? last.loads : free).push(...loads);
+      (last ? (last.sawResult ? last.loads : last.early) : free).push(...loads);
     }
   }
 
@@ -203,9 +205,11 @@ export function parseContext(text: string, { prev, home }: ContextOptions = {}):
     const next = msgs[i + 1];
     const grown = next ? next.ctx - m.ctx - m.out : undefined;
     const target = m.tools.find((t) => FILE_TOOLS.includes(t.name)) ?? m.tools[0];
-    const loaded = m.loads.reduce((s, l) => s + l.tokens, 0);
+    const loaded = [...m.loads, ...m.early].reduce((s, l) => s + l.tokens, 0);
 
     for (const l of m.loads) loads.push(target ? { ...l, call: target.id } : { ...l });
+
+    for (const l of m.early) loads.push({ ...l });
 
     if (!m.tools.length) return;
     const weights = m.tools.map((t) => m.results.get(t.id) ?? 0);

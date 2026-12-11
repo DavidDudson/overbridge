@@ -366,7 +366,7 @@ export function listDenials(rows: readonly DenialRow[], sort: SortState | undefi
 
 const meanMs = (r: CommandRow) => (r.count ? r.ms / r.count : 0);
 
-/** Mean context a run added; undefined when no run was measured (check runs, older history). */
+/** Mean context a run added; undefined when no run was measured (a check run, or no `context` record for its turn). */
 const meanCtx = (r: CommandRow) => (r.ctxN ? Math.round(r.ctx / r.ctxN) : undefined);
 
 const ctxCell = (r: CommandRow) => (r.ctxN ? `+${tokenText(meanCtx(r))}` : "-");

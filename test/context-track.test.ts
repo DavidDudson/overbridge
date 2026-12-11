@@ -58,6 +58,15 @@ describe("parseContext", () => {
     ]);
   });
 
+  test("an attachment before any result is no call's growth, and growth never goes below zero", () => {
+    const early = att({ type: "skill_listing", content: "s".repeat(3500) });
+    const t = parseContext(asst("a", 1000, 0, [["t1", "Bash"]]) + early + results({ t1: 100 }) + asst("b", 2000, 0) + asst("c", 1500, 0, [["t2", "Bash"]]) + asst("d", 1400, 0), { prev: 2000 });
+
+    expect(t?.calls.map((c) => [c.id, c.added])).toEqual([["t1", 0], ["t2", 0]]);
+    expect(t?.loads).toEqual([{ kind: "skills", src: "skill listing", tokens: 1000 }]);
+    expect(t?.added).toBe(-600);
+  });
+
   test("a call the REPL bookkeeping line carries joins the message before it", () => {
     const repl = JSON.stringify({ type: "assistant", message: { id: "x", model: "m", usage: { input_tokens: 0, output_tokens: 0 }, content: [{ type: "tool_use", id: "repl_1", name: "REPL" }] } }) + "\n";
     const t = parseContext(asst("a", 1000, 0) + repl + results({ repl_1: 350 }) + asst("b", 1100, 0));

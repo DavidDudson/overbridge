@@ -287,7 +287,13 @@ export function takeUsage(metaDir: string, ws: string, transcript: string): Turn
 /** Remember the context size a turn ended on, which the next `takeTranscript` returns as `carry`. A no-op before the first read of a transcript. */
 export function rememberContext(metaDir: string, ws: string, transcript: string, end: number): void {
   const file = offsetFile(metaDir, ws);
-  const saved = parseJson(readFileSync(file, "utf8"));
+  let saved;
+
+  try {
+    saved = parseJson(readFileSync(file, "utf8"));
+  } catch {
+    return;
+  }
 
   if (!isJsonObject(saved) || saved.path !== transcript) return;
   const tmp = `${file}.${process.pid}.tmp`;
