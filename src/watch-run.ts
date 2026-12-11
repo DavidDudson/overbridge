@@ -3,6 +3,7 @@ import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { isAdmin } from "./admin";
 import { reportError } from "./engine-error";
 import { join } from "node:path";
+import { openProposals } from "./change-proposal-store";
 import { metaDir } from "./paths";
 import { Conversation, ensureAgentPane } from "./agent-keep";
 import { agentOf, claimOwner } from "./state";
@@ -109,6 +110,7 @@ export interface WatchDeps extends Partial<Pick<NudgeDeps, "stackLayers" | "main
   update: (fn: (s: State) => void) => void;
   now: () => number;
   log: (line: string) => void;
+  openProposals?: (ws: string) => number;
 }
 
 /** What a tick did, for `overbridge watch tick` to print and tests to read. */
@@ -345,7 +347,7 @@ function reap(deps: WatchDeps, state: State, config: WatchConfig, report: WatchR
 
     const agent = deps.agent(ws);
 
-    if (!idleExpired(agent.state, agent.atMs, deps.now(), config.idleMinutes) || !deps.clean(ws)) {
+    if (!idleExpired(agent.state, agent.atMs, deps.now(), config.idleMinutes) || (deps.openProposals?.(ws) ?? 0) > 0 || !deps.clean(ws)) {
       return;
     }
 
@@ -665,6 +667,7 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   rows: () => freshRows(Date.now(), loadRootLayers().githubOrgs),
   agent: (ws) => ({ state: readAgentDetail(ws)?.state, atMs: readAgentAt(ws), turnStartMs: readTurn(ws)?.startedAt }),
   clean: gitClean,
+  openProposals: (ws) => openProposals(metaDir(), ws),
   cache: (ws) => claimedCache(ws),
   slug: slugOf,
   layers: stackBranches,

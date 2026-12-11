@@ -295,6 +295,7 @@ Branches & PRs (workspace inferred from $OVERBRIDGE_NAME or cwd)
   overbridge ship prepare                       ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership
   overbridge sync-main [--rebase]               merge (or rebase onto) the default branch; stops at the first conflict, never pushes
   overbridge propose add|add-comments|update|status|review|clear   the human approval gate for rules, docs, markdown and comment changes: submit each as a diff, the user steps through them (y approve, n deny, c change, e edit) in the diff pane, and review returns what to commit
+  overbridge propose open [--ws name]          open the proposals review pane in the workspace's tab
   overbridge propose-ui [--ws name] [--pane]    the review pane itself (opened by propose review; not for typing)
   overbridge comment-recommend table|apply <file> zero-comments mode's end-of-work step: cap proposed comments per file, then apply the chosen ones (--all | --pick 1,3)
   overbridge stack verify [--fix] [--below a,b] line lower stack branches up with origin and check a push drops nothing; exit 1 if not
@@ -1042,6 +1043,18 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case "propose": {
+      if (rest[0] === "open") {
+        const { values } = opts(rest.slice(1), ws);
+        const { proposeKey, showReview } = await import("./change-proposal-run");
+        const err = showReview(values.ws ?? proposeKey());
+
+        if (err) {
+          throw new OverbridgeError(err);
+        }
+
+        break;
+      }
+
       const { proposeCommand } = await import("./change-proposal-cmd");
       const { proposeKey, realDeps } = await import("./change-proposal-run");
 

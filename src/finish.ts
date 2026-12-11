@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
+import { openProposals } from "./change-proposal-store";
 import { getRepo } from "./config";
 import * as git from "./git";
-import { worktreePath } from "./paths";
+import { metaDir, worktreePath } from "./paths";
 import { getWorkspace, readState } from "./state";
 import { claimedCache, noUnsavedWork, type TopCache } from "./top";
 
@@ -21,10 +22,11 @@ export interface FinishFacts {
   merged: boolean;
   /** A claimed branch holds commits past its default branch: work that still needs a PR. */
   ahead: boolean;
+  openProposals?: number;
 }
 
 /** Finished when everything is pushed and either the PRs are open or merged, or there are no commits to raise one for. */
-export const finishOf = (f: FinishFacts): Finish => (f.clean && (f.prsOpen || f.merged || !f.ahead) ? Finish.Finished : Finish.Stalled);
+export const finishOf = (f: FinishFacts): Finish => (f.clean && !f.openProposals && (f.prsOpen || f.merged || !f.ahead) ? Finish.Finished : Finish.Stalled);
 
 /** How long one sidebar trusts a finish check, or a failed one, before running git again. */
 export const FINISH_RECHECK_MS = 30_000;
@@ -55,6 +57,7 @@ const factsOf = (ws: string, cache: Pick<TopCache, "prsOpen" | "merged"> = claim
   prsOpen: cache.prsOpen === true,
   merged: cache.merged !== undefined,
   ahead: cache.prsOpen || cache.merged ? false : claimsAhead(ws),
+  openProposals: openProposals(metaDir(), ws),
 });
 
 /** Judges each stopped workspace, memoised per workspace for `FINISH_RECHECK_MS` since it runs git. */

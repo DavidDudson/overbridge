@@ -4,7 +4,7 @@
  */
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Batch, type ChangeProposal, emptyBatch, Status } from "./change-proposal";
+import { type Batch, type ChangeProposal, emptyBatch, isOpen, Status } from "./change-proposal";
 import { Kind } from "./change-proposal-classify";
 import { withLock } from "./diff-focus";
 import { isJsonBoolean, isJsonObject, type JsonValue, numberField, parseJson, stringField } from "./json";
@@ -93,5 +93,7 @@ export function updateBatch(meta: string, ws: string, f: (b: Batch) => Batch): B
     "propose",
   );
 }
+
+export const openProposals = (meta: string, ws: string): number => readBatch(meta, ws).proposals.filter(isOpen).length;
 
 export const clearBatch = (meta: string, ws: string): void => rmSync(batchPath(meta, ws), { force: true });

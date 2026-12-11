@@ -6,7 +6,7 @@ import { act, type ActDeps } from "../src/change-proposal-act";
 import { applyDiff, editorCommand } from "../src/change-proposal-apply";
 import { proposeCommand, type ProposeDeps, review } from "../src/change-proposal-cmd";
 import { commentPatch } from "../src/change-proposal-comments";
-import { readBatch } from "../src/change-proposal-store";
+import { openProposals, readBatch } from "../src/change-proposal-store";
 import { Status } from "../src/change-proposal";
 import { rowsOf } from "../src/comment-recommend";
 import { isJsonObject, type JsonObject, parseJson } from "../src/json";
@@ -185,6 +185,14 @@ describe("approve, deny, edit", () => {
 
     expect(read("CLAUDE.md")).toBe("# Title\nNew rule.\nbody\n");
     expect((await call(["status"])).out).toMatchObject({ done: true, approved: [1], commit: [{ dir: repo, files: ["CLAUDE.md"] }] });
+  });
+
+  test("a proposal stays open until it is decided", async () => {
+    expect(openProposals(meta, "w")).toBe(0);
+    await submit();
+    expect(openProposals(meta, "w")).toBe(1);
+    act(actDeps(), 1, 0, { kind: "approve" });
+    expect(openProposals(meta, "w")).toBe(0);
   });
 
   test("denying a proposal that was not applied drops it", async () => {

@@ -1,4 +1,6 @@
 import { isDue } from "./stamp";
+import { openProposals } from "./change-proposal-store";
+import { metaDir } from "./paths";
 import { gatherRmFacts } from "./rm-allow-run";
 import { rmVerdict } from "./rm-allow";
 import { resolveBlocked } from "./block";
@@ -44,6 +46,7 @@ export interface VerdictInput {
   /** Whether git holds no unsaved work; called only once every PR has merged. */
   clean: () => boolean;
   now?: number;
+  openProposals?: number;
 }
 
 /** The workspace holds one claim (a stack's layers share it); a workspace on several repos' branches is left to the user. */
@@ -56,7 +59,7 @@ export const singleClaim = (w: WorkspaceState): boolean => Object.values(w.repos
 export function verdictFor(input: VerdictInput): Verdict {
   const { ws, workspace, cache, clean, now = Date.now() } = input;
 
-  if (isOrchestrationTab(ws) || isRemoving(workspace) || errorHolds(workspace, now) || !singleClaim(workspace) || !cache.merged) {
+  if (isOrchestrationTab(ws) || isRemoving(workspace) || errorHolds(workspace, now) || !singleClaim(workspace) || !cache.merged || (input.openProposals ?? 0) > 0) {
     return Verdict.Keep;
   }
 
@@ -175,7 +178,7 @@ function checkOne(ws: string, deps: SweepDeps): Verdict {
 
     const cache = claimedCache(ws);
 
-    return verdictFor({ ws, workspace, cache, clean: () => noUnsavedWork(ws, cache), now: deps.now });
+    return verdictFor({ ws, workspace, cache, clean: () => noUnsavedWork(ws, cache), now: deps.now, openProposals: openProposals(metaDir(), ws) });
   } catch (e) {
     log(`${ws}: merged-PR check failed: ${errorMessage(e)}`);
 

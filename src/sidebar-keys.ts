@@ -33,6 +33,8 @@ export const NEXT_KEY = "a";
 /** Shows or hides the hotkey help panel; a click on the bottom border's hint does the same. */
 export const HELP_KEY = "?";
 
+export const REVIEW_KEY = "R";
+
 /** Space shows this pane's own card in full. */
 export const EXPAND_KEY = keyOf(Action.Expand);
 

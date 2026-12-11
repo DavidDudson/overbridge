@@ -1,4 +1,6 @@
 import { sessionEndedForGood } from "./agent-state";
+import { openProposals } from "./change-proposal-store";
+import { metaDir } from "./paths";
 import { isOrchestrationTab } from "./orchestration";
 import { CleanupCause } from "./cleanup-log";
 import { beginRemoval, Landing } from "./remove";
@@ -14,6 +16,7 @@ export interface ReapDeps {
   /** Start removing `ws`; returns why it refused, or undefined once under way. */
   remove: (ws: string) => string | undefined;
   now: () => number;
+  openProposals?: (ws: string) => number;
 }
 
 /** A sidebar entry the reaper looks at. */
@@ -42,6 +45,7 @@ const defaultDeps = (): ReapDeps => ({
   gitClean,
   remove: (ws) => beginRemoval(ws, { landing: Landing.IfFocused, cause: CleanupCause.SessionEnded }),
   now: Date.now,
+  openProposals: (ws) => openProposals(metaDir(), ws),
 });
 
 /**
@@ -81,7 +85,7 @@ export function createReaper(deps: ReapDeps = defaultDeps()): (candidates: reado
       }
 
       try {
-        if (!deps.endedForGood(c.tab)) continue;
+        if (!deps.endedForGood(c.tab) || (deps.openProposals?.(c.tab) ?? 0) > 0) continue;
         seen.add(c.tab);
 
         if (!isClean(c.tab)) {

@@ -43,6 +43,11 @@ describe("entry cards", () => {
     expect(entryLines(entry("b"), 1, true, 12)[0]).toBe("\x1b[7m⌥2 ○ b      \x1b[0m");
   });
 
+  test("a card with open proposals says how many and which key opens the review", () => {
+    const [, sub] = entryLines({ ...entry("a"), state: "waiting", proposals: 3, tool: "AskUserQuestion" }, 0, false, 60);
+    expect(sub!.replace(/\x1b\[[0-9;]*m/g, "")).toContain("needs input · 3 proposals · R to review");
+  });
+
   test("the first nine entries show their Alt key, the rest their two-digit number", () => {
     expect(entryLines(entry("x"), 8, false, 10)[0]!.startsWith("⌥9 ")).toBe(true);
     expect(entryLines(entry("x"), 9, false, 10)[0]!.startsWith("10 ")).toBe(true);

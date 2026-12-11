@@ -56,6 +56,7 @@ export const CleanupBlocker = {
   /** Files in the workspace folder that overbridge did not generate and no worktree holds. */
   StrayFiles: "stray-files",
   SessionActive: "session-active",
+  OpenProposals: "open-proposals",
 } as const;
 
 export type CleanupBlocker = (typeof CleanupBlocker)[keyof typeof CleanupBlocker];
@@ -119,6 +120,7 @@ export interface WorkspaceFacts {
   /** No turn is in progress in the workspace's session. */
   agentAtRest: boolean;
   strayFiles: string[];
+  openProposals?: number;
   /** Reads that failed. A failed read never makes a workspace look finished. */
   problems: string[];
 }
@@ -149,6 +151,7 @@ export function blockersOf(f: WorkspaceFacts): Blocker[] {
     ...f.repos.flatMap(repoBlockers),
     ...(f.strayFiles.length ? [{ kind: CleanupBlocker.StrayFiles, detail: f.strayFiles.join(", ") }] : []),
     ...(f.agentAtRest ? [] : [{ kind: CleanupBlocker.SessionActive, detail: f.agent }]),
+    ...(f.openProposals ? [{ kind: CleanupBlocker.OpenProposals, detail: `${f.openProposals} waiting for review` }] : []),
   ];
 }
 
