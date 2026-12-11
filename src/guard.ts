@@ -214,7 +214,13 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
       }
     }
 
-    return ctx.checkWake ? checkWaitRefusal(shellView(String(ti.command ?? "")), ti.run_in_background === true) : undefined;
+    if (!ctx.checkWake) {
+      return undefined;
+    }
+
+    const background = ti.run_in_background === true;
+
+    return [String(ti.command ?? ""), ...literals].map((each) => checkWaitRefusal(shellView(each), background)).find((reason) => reason !== undefined);
   }
 }
 

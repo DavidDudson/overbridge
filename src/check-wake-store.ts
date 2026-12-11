@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { addWake, EMPTY_WAKE, sameCheck, settleWake, WakeOutcome, type WakeBatch, type WakeCheck, type WakeEntry, type WakeFile, type WakeResult, wakeReport } from "./check-wake";
@@ -80,6 +81,8 @@ export const dropWake = (ws: string, meta?: string): void => rmSync(wakePath(ws,
 
 export const registerWake = (ws: string, batch: string, check: WakeCheck, nowMs: number = Date.now()): boolean => updateWake(ws, (f) => addWake(f, batch, check, nowMs));
 
+const SETTLE_ATTEMPTS = 8;
+
 export function recordWakeResult(ws: string, check: WakeCheck, result: WakeResult): void {
   const awaited = readWake(ws).batches.some((b) => b.entries.some((e) => !e.result && sameCheck(e, check)));
 
@@ -87,7 +90,9 @@ export function recordWakeResult(ws: string, check: WakeCheck, result: WakeResul
     return;
   }
 
-  updateWake(ws, (f) => settleWake(f, check, result));
+  // a writer that died holding the lock blocks us for up to its stale age: keep trying until the result is kept, or it would turn into a lost check
+  for (let attempt = 0; attempt < SETTLE_ATTEMPTS && !updateWake(ws, (f) => settleWake(f, check, result)); attempt++);
+
   withState((s) => {
     s.watchAt = Math.min(s.watchAt ?? 0, result.endedAtMs - WATCH_TICK_MS);
   });
@@ -104,7 +109,7 @@ export function writeWakeReport(ws: string, batches: readonly WakeBatch[]): stri
     throw new Error(`${dir} is not a plain folder, so the check results are not written there; remove it and the next tick writes them`);
   }
 
-  const file = join(dir, `${batches.map((b) => b.id).join("_")}.txt`);
+  const file = join(dir, `${createHash("sha256").update(batches.map((b) => b.id).join("_")).digest("hex").slice(0, 24)}.txt`);
   rmSync(file, { force: true });
   const fd = openSync(file, "wx", 0o600);
 

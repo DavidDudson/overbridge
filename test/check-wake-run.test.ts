@@ -25,7 +25,7 @@ interface Fake {
   iceboxed: string[];
 }
 
-function fake(o: { file: WakeFile; state?: State; agent?: AgentState; atMs?: number; paneOpen?: boolean; focused?: string; live?: boolean; nowMs?: number }): Fake {
+function fake(o: { file: WakeFile; state?: State; agent?: AgentState; atMs?: number; paneOpen?: boolean; focused?: string; inSession?: boolean; live?: boolean; nowMs?: number }): Fake {
   const files = new Map([["ws1", o.file]]);
   const delivered: string[] = [];
   const thawed: string[] = [];
@@ -42,6 +42,7 @@ function fake(o: { file: WakeFile; state?: State; agent?: AgentState; atMs?: num
     agent: () => ({ state: o.agent ?? "idle", atMs: o.atMs ?? 0 }),
     paneOpen: () => o.paneOpen ?? true,
     focused: () => o.focused,
+    inSession: () => o.inSession ?? true,
     report: () => "/tmp/report.txt",
     deliver: (ws, prompt) => (delivered.push(`${ws}: ${prompt}`), "sent"),
     thaw: (ws, prompt) => void thawed.push(`${ws}: ${prompt}`),
@@ -72,6 +73,13 @@ describe("wakeTick", () => {
     const f = fake({ file: done, state: stateOf({ ws1: { repos: {}, iceboxed: { since: "x", reason: IceboxReason.CheckWait } } }) });
     expect((await wakeTick(f.deps)).thawed).toEqual(["ws1"]);
     expect(f.thawed[0]).toContain("1/1 passed");
+  });
+
+  test("keeps the results of a workspace iceboxed for its checks while no multiplexer can open its tab", async () => {
+    const f = fake({ file: done, inSession: false, state: stateOf({ ws1: { repos: {}, iceboxed: { since: "x", reason: IceboxReason.CheckWait } } }) });
+    expect((await wakeTick(f.deps)).thawed).toEqual([]);
+    expect(f.thawed).toEqual([]);
+    expect(f.files.get("ws1")?.batches).toHaveLength(1);
   });
 
   test("leaves a workspace iceboxed for another reason alone", async () => {

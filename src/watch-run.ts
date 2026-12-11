@@ -707,7 +707,8 @@ export const defaultWatchDeps = (mux: Mux = defaultMux()): WatchDeps => ({
   mainRed: (slugs) => readMainRed(slugs, run),
   nudge: (ws, prompt) => typeInto(ws, prompt, mux),
   thaw: (ws) => thaw(ws),
-  waitsOnChecks: (ws) => pendingCount(readWake(ws)) > 0,
+  // with the wake off nothing settles a stale entry, so it must not keep the workspace from being reaped
+  waitsOnChecks: (ws) => loadRootLayers().checkWake.enabled && pendingCount(readWake(ws)) > 0,
   update: (fn) => withState(fn),
   now: Date.now,
   log,
@@ -732,9 +733,13 @@ export async function runWatchTick(): Promise<WatchReport> {
       reportError("watch", e, { what: "local review tick" });
     }
 
+    // workspaces whose results were just typed in: their agent has not started its turn, so its idle record is still the old one
+    const woken = new Set<string>();
+
     if (wakesOn) {
       try {
-        await (await import("./check-wake-run")).runWakeTick();
+        const wake = await (await import("./check-wake-run")).runWakeTick();
+        [...wake.delivered, ...wake.thawed].forEach((ws) => woken.add(ws));
       } catch (e) {
         reportError("watch", e, { what: "check wake tick" });
       }
@@ -744,7 +749,8 @@ export async function runWatchTick(): Promise<WatchReport> {
       return idle;
     }
 
-    const report = deps.config().enabled ? await refreshAndTick(deps) : idle;
+    const waits = deps.waitsOnChecks;
+    const report = deps.config().enabled ? await refreshAndTick({ ...deps, waitsOnChecks: (ws) => woken.has(ws) || waits?.(ws) === true }) : idle;
 
     if (deps.config().enabled) {
       await (await import("./block-pr-run")).runPrBlockers();

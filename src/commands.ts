@@ -1200,15 +1200,19 @@ async function checkOnce(repoArg: string | undefined, cmd: string[], wsOpt: stri
   const holdStamp = stamp ?? (wakeConfig ? currentStamp() : undefined);
   const holder = holdStamp === undefined || hold ? undefined : liveHolder(who, { stamp: holdStamp, passDir });
 
-  const awaitWake = (wakeStamp: string) => {
-    registerWake(ws, batch, { repo, command, stamp: wakeStamp, passDir });
+  // false when the wake could not be recorded (its lock is held): the agent is then not told to end its turn
+  const awaitWake = (wakeStamp: string): boolean => {
+    if (!registerWake(ws, batch, { repo, command, stamp: wakeStamp, passDir })) {
+      return false;
+    }
+
     wake.onQueued?.();
     log(wakeMessage(command));
+
+    return true;
   };
 
-  if (holder && wakeConfig && holdStamp !== undefined) {
-    awaitWake(holdStamp);
-
+  if (holder && wakeConfig && holdStamp !== undefined && awaitWake(holdStamp)) {
     return CheckExit.GaveUp;
   }
 
@@ -1246,19 +1250,17 @@ async function checkOnce(repoArg: string | undefined, cmd: string[], wsOpt: stri
 
   // an agent's Bash call ends at a fixed limit: give up in time to say why, rather than die mid-wait
   const runOptions = hold ? { queuedAtMs: hold.queuedAtMs, hold: { stamp: hold.stamp, passDir: hold.passDir }, stillCurrent: () => currentStamp() === hold.stamp } : {};
-  const agentWait = !wakeConfig ? agentWaitSeconds(settings) : wake.detachNow ? 0 : Math.min(agentWaitSeconds(settings), wakeConfig.agentWaitSeconds);
+  const agentWait = !wakeConfig || holdStamp === undefined ? agentWaitSeconds(settings) : wake.detachNow ? 0 : Math.min(agentWaitSeconds(settings), wakeConfig.agentWaitSeconds);
   const code = await runCheck(inv, who, agent && !hold ? { ...settings, waitSeconds: agentWait } : settings, tail, runOptions);
 
-  if (code === CheckExit.GaveUp && agent && !hold && holdStamp !== undefined && (!inv.stdout || wakeConfig)) {
-    if (wakeConfig) {
-      awaitWake(holdStamp);
-    }
+  const woken = code === CheckExit.GaveUp && agent && !hold && holdStamp !== undefined && !!wakeConfig && awaitWake(holdStamp);
 
+  if (code === CheckExit.GaveUp && agent && !hold && holdStamp !== undefined && (!inv.stdout || woken)) {
     if (!liveHolder(who, { stamp: holdStamp, passDir })) {
       spawnHolder({ repo, ws, cmd, cwd: process.cwd(), timeoutSeconds, fresh, force, hold: { queuedAtMs: startedMs, stamp: holdStamp, passDir } });
     }
 
-    if (!wakeConfig) {
+    if (!woken) {
       log(detachedMessage(command));
     }
 

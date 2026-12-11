@@ -13,7 +13,7 @@ const UNIT_SECONDS = new Map([
   ["d", 86400],
 ]);
 
-const SLEEP = /(?:^|[;&|(\n`]|\b(?:do|then|else|until|while|if))\s*(?:\S*\/)?sleep((?:\s+[\d.]+[smhd]?)+)/g;
+const SLEEP = /(?:^|[;&|(\n`]|\b(?:do|then|else|until|while|if))\s*(?:\S*\/)?sleep((?:\s+(?:'[\d.]+[smhd]?'|"[\d.]+[smhd]?"|[\d.]+[smhd]?))+)/g;
 
 const CHECK = /(?:^|[;&|(\n`]|\b(?:do|then|else|until|while|if))\s*(?:\S*\/)?(?:overbridge|ws)\s+check\b/;
 
@@ -27,6 +27,7 @@ const sleepSeconds = (args: string): number =>
   args
     .trim()
     .split(/\s+/)
+    .map((word) => word.replace(/^(['"])(.*)\1$/, "$2"))
     .reduce((sum, word) => {
       const m = /^([\d.]+)([smhd]?)$/.exec(word);
 

@@ -1,7 +1,8 @@
 import { isAdmin } from "./admin";
 import { readAgentAt, readAgentDetail, type AgentState } from "./agent-state";
 import { liveHolder } from "./check-hold-run";
-import { pendingCount, pendingEntries, readyBatches, sweepLost, type WakeBatch, type WakeCheck, type WakeFile, wakePrompt, WakeStep, wakeStep, withoutBatches } from "./check-wake";
+import { pendingCount, pendingEntries, readyBatches, sweepLost, type WakeBatch, type WakeCheck, type WakeFile, wakePrompt, WakeStep, wakeStep, withoutDelivered } from "./check-wake";
+import { reportError } from "./engine-error";
 import { dropWake, readWake, updateWake, wakeWorkspaces, writeWakeReport } from "./check-wake-store";
 import { icebox, thaw } from "./icebox";
 import { defaultMux, type Mux } from "./mux";
@@ -25,6 +26,7 @@ export interface WakeDeps {
   agent: (ws: string) => { state: AgentState | undefined; atMs: number | undefined };
   paneOpen: (ws: string) => boolean;
   focused: () => string | undefined;
+  inSession: () => boolean;
   report: (ws: string, batches: readonly WakeBatch[]) => string;
   deliver: (ws: string, prompt: string) => string;
   thaw: (ws: string, prompt: string) => void;
@@ -71,13 +73,11 @@ async function wakeOne(deps: WakeDeps, ws: string, report: WakeReport): Promise<
     iceboxAfterMinutes: deps.config().iceboxAfterMinutes,
   });
 
-  const ids = ready.map((b) => b.id);
-
   switch (step) {
     case WakeStep.Deliver: {
       deps.log(deps.deliver(ws, wakePrompt(ready, deps.report(ws, ready))));
 
-      deps.update(ws, (f) => withoutBatches(f, ids));
+      deps.update(ws, (f) => withoutDelivered(f, ready));
 
       report.delivered.push(ws);
 
@@ -85,9 +85,14 @@ async function wakeOne(deps: WakeDeps, ws: string, report: WakeReport): Promise<
     }
 
     case WakeStep.Thaw: {
+      // outside the multiplexer a thaw clears `iceboxed` but opens no tab, so the results would reach no one
+      if (!deps.inSession()) {
+        return;
+      }
+
       deps.thaw(ws, wakePrompt(ready, deps.report(ws, ready)));
 
-      deps.update(ws, (f) => withoutBatches(f, ids));
+      deps.update(ws, (f) => withoutDelivered(f, ready));
 
       report.thawed.push(ws);
 
@@ -119,6 +124,7 @@ export async function wakeTick(deps: WakeDeps): Promise<WakeReport> {
       await wakeOne(deps, ws, report);
     } catch (e) {
       deps.log(`check wake for ${ws}: ${errorMessage(e)}`);
+      reportError("check-wake", e, { ws, what: "deliver queued check results" });
     }
   }
 
@@ -136,6 +142,7 @@ export const defaultWakeDeps = (mux: Mux = defaultMux()): WakeDeps => ({
   agent: (ws) => ({ state: readAgentDetail(ws)?.state, atMs: readAgentAt(ws) }),
   paneOpen: (ws) => hasAgentPane(ws, mux),
   focused: () => (mux.inSession() ? mux.currentTab() : undefined),
+  inSession: () => mux.inSession(),
   report: writeWakeReport,
   deliver: (ws, prompt) => deliverTo(ws, prompt, mux),
   thaw: (ws, prompt) => thaw(ws, { prompt }, { open: (name, first) => requireTab(name, first, TabFocus.Background, mux, true) }),

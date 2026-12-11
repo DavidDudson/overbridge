@@ -96,6 +96,16 @@ export const isReady = (b: WakeBatch): boolean => b.entries.every((e) => e.resul
 
 export const readyBatches = (file: WakeFile): WakeBatch[] => file.batches.filter(isReady);
 
+/** Drop what was delivered from `file`: a batch that took another check after the read keeps it, so its result is still sent. */
+export const withoutDelivered = (file: WakeFile, delivered: readonly WakeBatch[]): WakeFile => ({
+  batches: file.batches.flatMap((b) => {
+    const sent = delivered.find((d) => d.id === b.id);
+    const left = sent ? b.entries.filter((e) => !sent.entries.some((s) => sameCheck(s, e))) : b.entries;
+
+    return left.length ? [{ ...b, entries: left }] : [];
+  }),
+});
+
 export const withoutBatches = (file: WakeFile, ids: readonly string[]): WakeFile => ({ batches: file.batches.filter((b) => !ids.includes(b.id)) });
 
 export function wakeOutcomeOf(exit: number): WakeOutcome {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CheckExit } from "../src/check-queue";
-import { addWake, EMPTY_WAKE, LOST_AFTER_MS, pendingCount, readyBatches, settleWake, sweepLost, type WakeCheck, type WakeFacts, WakeOutcome, wakeOutcomeOf, wakePrompt, wakeReport, WakeStep, wakeStep, withoutBatches } from "../src/check-wake";
+import { addWake, EMPTY_WAKE, LOST_AFTER_MS, pendingCount, readyBatches, settleWake, sweepLost, type WakeCheck, type WakeFacts, WakeOutcome, wakeOutcomeOf, wakePrompt, wakeReport, WakeStep, wakeStep, withoutBatches, withoutDelivered } from "../src/check-wake";
 import { WATCH_MARKER } from "../src/watch-turn";
 
 const lint: WakeCheck = { repo: "app", command: "nx run a:lint", stamp: "t1", passDir: "" };
@@ -26,6 +26,15 @@ describe("the wake file", () => {
   test("a check already pending is not added again by a later call", () => {
     const file = addWake(addWake(EMPTY_WAKE, "b1", lint, 1), "b2", lint, 2);
     expect(file.batches.map((b) => b.id)).toEqual(["b1"]);
+  });
+
+  test("delivery keeps a check registered after the batch was read", () => {
+    const read = settleWake(addWake(EMPTY_WAKE, "b1", lint, 1), lint, passed());
+    const later = addWake(read, "b1", testCheck, 2);
+    const left = withoutDelivered(later, readyBatches(read));
+    expect(left.batches.map((b) => b.id)).toEqual(["b1"]);
+    expect(left.batches[0]?.entries.map((e) => e.command)).toEqual([testCheck.command]);
+    expect(withoutDelivered(read, readyBatches(read)).batches).toEqual([]);
   });
 
   test("a check queued again after its result is a new entry", () => {

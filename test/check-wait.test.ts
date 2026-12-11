@@ -17,6 +17,12 @@ describe("checkWaitRefusal", () => {
     expect(checkWaitRefusal("sleep 5; ls ~/workspaces-ob/.overbridge/check-queue", false)).toBe(CHECK_WAIT_REASON);
   });
 
+  test("reads a quoted sleep duration like a bare one", () => {
+    expect(checkWaitRefusal("sleep '120'", false)).toBe(LONG_SLEEP_REASON);
+    expect(checkWaitRefusal('sleep "120"', false)).toBe(LONG_SLEEP_REASON);
+    expect(checkWaitRefusal("sleep '20' && tail -5 /tmp/x/tasks/b1.output", false)).toBe(CHECK_WAIT_REASON);
+  });
+
   test("allows reading a task's output with no sleep", () => {
     expect(checkWaitRefusal("tail -5 /private/tmp/x/tasks/b1x2.output", false)).toBeUndefined();
   });
