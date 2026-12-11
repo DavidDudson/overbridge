@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { activeIsStale, type PaneBox, planWidths, sidebarWidth } from "../src/pane-widths";
+import { activeIsStale, type PaneBox, planHeights, planWidths, sidebarWidth } from "../src/pane-widths";
 
 const box = (id: string, title: string, left: number, width: number, windowWidth = 200, window = "@1"): PaneBox => ({ id, window, windowWidth, title, left, width });
 
@@ -74,5 +74,52 @@ describe("planWidths", () => {
   test("the sidebar share matches tmux's own percentage", () => {
     expect(sidebarWidth(200)).toBe(50);
     expect(sidebarWidth(81)).toBe(20);
+  });
+});
+
+describe("planHeights", () => {
+  const tall = (id: string, title: string, left: number, height: number, want?: number): PaneBox => {
+    const pane: PaneBox = { ...box(id, title, left, 50), windowHeight: 60, height };
+
+    if (want !== undefined) pane.wantRows = want;
+
+    return pane;
+  };
+
+  const panes = (top: number, turns: number, wantTop?: number, wantTurns?: number) => [tall("%1", "sidebar", 0, 60), tall("%2", "top", 51, top, wantTop), tall("%3", "w · turns", 51, turns, wantTurns), tall("%4", "w · claude", 51, 30)];
+
+  test("the top and turns panels get the rows they asked for, top first, and Claude is left alone to fill the rest", () => {
+    expect(planHeights(panes(15, 20, 3, 5))).toEqual([
+      { id: "%2", height: 3 },
+      { id: "%3", height: 5 },
+    ]);
+    expect(planHeights(panes(3, 5, 3, 5))).toEqual([]);
+  });
+
+  test("before a panel says what it needs it is left as it opened", () => {
+    expect(planHeights(panes(16, 21))).toEqual([]);
+    expect(planHeights(panes(16, 21, undefined, 5))).toEqual([{ id: "%3", height: 5 }]);
+  });
+
+  test("a window with a top panel and no turns panel only sets the top", () => {
+    expect(planHeights(panes(15, 20, 3, 5).filter((p) => p.title !== "w · turns"))).toEqual([{ id: "%2", height: 3 }]);
+  });
+
+  test("a panel is capped: top at a third of the window, turns at its maximum, and Claude keeps its rows", () => {
+    expect(planHeights(panes(3, 6, 40, 40))).toEqual([
+      { id: "%2", height: 20 },
+      { id: "%3", height: 12 },
+    ]);
+    // a 30-row window: top at most 10, then 30 - 10 - 8 - 2 = 10 rows left for turns
+    const small = panes(3, 6, 40, 40).map((p) => ({ ...p, windowHeight: 30 }));
+    expect(planHeights(small)).toEqual([
+      { id: "%2", height: 10 },
+      { id: "%3", height: 10 },
+    ]);
+  });
+
+  test("a window not yet as wide as the client, or with no top panel, is left alone", () => {
+    expect(planHeights(panes(15, 20, 3, 5), 300)).toEqual([]);
+    expect(planHeights(panes(15, 20, 3, 5).filter((p) => p.title !== "top"))).toEqual([]);
   });
 });

@@ -1853,7 +1853,7 @@ recent ones. `v` flips the focused and full views, `s` shows a summary (totals, 
 counts, why the focused view hides a file, and the files and lines before and after), `c` relaxes the context, and `t` flips between
 the whole branch and the last turn.
 
-**Turns panel.** Every workspace tab opens with `overbridge turns` above the agent (the top 35% of its column): a table with a row per turn, newest first, giving the
+**Turns panel.** Every workspace tab opens with `overbridge turns` above the agent (only as tall as its rows, then it scrolls; the top panel is likewise only as tall as its buttons, and Claude fills the rest of the column): a table with a row per turn, newest first, giving the
 first line of the prompt, the time it took, the tool calls, the checks (and how many failed), the diff size and the files changed. The cursor (`j`/`k`, arrows, `g`/`G`
 or a click) points the tab's diff column at that turn: the panel writes the diff view with the turn's start time, and the viewer follows it from
 the diff the hook cached when the turn stopped (`<meta>/turn-diff`, kept three days; a turn that is still running diffs against the worktree), so

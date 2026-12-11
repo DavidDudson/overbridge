@@ -48,7 +48,7 @@ export function tabFill(win: string, t: TabSpec): TmuxCommand[] {
 
   // the turns panel is split above the agent (`-b`), after the side split so the agent column is what is divided; the agent stays active
   const turns: TmuxCommand[] = t.turns
-    ? [["split-window", "-b", "-v", "-l", `${t.turns.percent ?? 35}%`, "-t", win, "-c", t.turns.cwd, word(t.turns)], title(t.turns), ...titled(t.turns), ["select-pane", "-t", win, "-D"]]
+    ? [["split-window", "-b", "-v", "-l", t.turns.size !== undefined ? String(t.turns.size) : `${t.turns.percent ?? 35}%`, "-t", win, "-c", t.turns.cwd, word(t.turns)], title(t.turns), ...titled(t.turns), ["select-pane", "-t", win, "-D"]]
     : [];
 
   return [

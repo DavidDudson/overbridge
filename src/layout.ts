@@ -5,6 +5,7 @@ import { leaderKey, SIDEBAR_WIDTH, sidebarWidth } from "./config";
 import { ORCHESTRATION_TABS, type OrchestrationTab } from "./orchestration";
 import { sessionName, worktreePath, wsDir } from "./paths";
 import { turnsTitle } from "./pane-title";
+import { TOP_ROWS, TURNS_ROWS } from "./pane-widths";
 import { agentOf, readState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { DEFAULT_LEADER } from "./leader";
@@ -12,9 +13,6 @@ import { layoutScript, tmuxConf } from "./tmux-layout";
 import { errorMessage } from "./util";
 
 export { SIDEBAR_WIDTH };
-
-/** Rows the top panel takes: the frame's two borders, a row per PR (one is typical) and the row of launchers. */
-export const TOP_ROWS = 5;
 
 export interface LayoutOptions {
   /** Workspaces whose agent should resume its last conversation (`claude --continue`). */
@@ -41,7 +39,7 @@ export interface PaneSpec {
   cwd: string;
   /** The program and its arguments. */
   command: string[];
-  /** Columns (the sidebar) or rows (the top panel); the pane shares the rest equally when unset. */
+  /** Columns (the sidebar) or rows (the top and turns panels); the pane shares the rest equally when unset. */
   size?: number;
   /** Show the pane's title in a rounded border above it, as the Workspaces pane has. */
   frame?: boolean;
@@ -86,15 +84,12 @@ export function workspaceTabSpec(ws: string, self: string[], opts: TabOptions = 
   };
 }
 
-/** Share of the agent column the turns panel takes; Claude keeps the rest. */
-export const TURNS_PERCENT = 35;
-
-/** A workspace tab's turns panel, above Claude; the title is `turnsTitle`'s. */
+/** A workspace tab's turns panel, above Claude; the title is `turnsTitle`'s. It opens small and asks for the rows its list needs (`planHeights`); Claude keeps the rest. */
 export const turnsSpec = (ws: string, self: string[]): PaneSpec => ({
   name: turnsTitle(ws),
   cwd: wsDir(ws),
   command: [...self, "turns", "--ws", ws],
-  percent: TURNS_PERCENT,
+  size: TURNS_ROWS,
   frame: true,
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { CheckRecord, ClaudeRecord } from "../src/history";
 import type { RingTurn, TurnFile } from "../src/turn-snapshot";
-import { dominantRepo, entriesOf, FILES_SHOWN, renderTurns, rowsOf, selectedIndex, stepTurns, targetOf, topFor, type TurnsState } from "../src/turns";
+import { dominantRepo, entriesOf, FILES_SHOWN, renderTurns, rowsOf, selectedIndex, stepTurns, targetOf, topFor, type TurnsState, wantedRows } from "../src/turns";
 import { folderFor, landingFor, launchesFor } from "../src/turn-editor";
 
 // eslint-disable-next-line no-control-regex -- stripping colour codes is the point
@@ -151,5 +151,16 @@ describe("opening a turn in the editor", () => {
   test("a file the turn created has no start copy, so only the folder and file open; an unknown editor gets both as arguments", () => {
     expect(launchesFor({ kind: "vscode", cmd: ["code"] }, "/ws/a", "/ws/a/new.ts", undefined)).toHaveLength(1);
     expect(launchesFor({ kind: "other", cmd: ["nvim", "-p"] }, "/ws", undefined, undefined).map((l) => l.cmd)).toEqual([["nvim", "-p", "/ws"]]);
+  });
+});
+
+describe("wantedRows", () => {
+  test("fits the list: a header, its rows and the footer, at least three rows and capped at 12 (the list scrolls)", () => {
+    expect(wantedRows(0)).toBe(3);
+    expect(wantedRows(1)).toBe(3);
+    expect(wantedRows(5)).toBe(7);
+    expect(wantedRows(10)).toBe(12);
+    expect(wantedRows(11)).toBe(12);
+    expect(wantedRows(40)).toBe(12);
   });
 });

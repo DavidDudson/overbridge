@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { layoutSpecs, workspaceTabSpec } from "../src/layout";
-import { defaultMux, fitPause, metered, type MuxExec, PaneResize, TabFocus, tmuxMux } from "../src/mux";
+import { defaultMux, fitPause, metered, type MuxExec, TabFocus, tmuxMux } from "../src/mux";
 import { SIDEBAR_PERCENT } from "../src/pane-widths";
 import { layoutScript, tmuxConf, tmuxQuote } from "../src/tmux-layout";
 
@@ -250,6 +250,46 @@ describe("tmuxMux argv", () => {
       expect(r.calls.filter((c) => c[1] === "list-panes")).toHaveLength(2);
     });
 
+    test("sets the top and turns panels to the rows they asked for, so Claude keeps the rest", () => {
+      const restore = noPause();
+      let heights = [16, 22];
+
+      // %2 top asks for 3 rows, %5 turns for 5; the window is 60 rows
+      const r = fake("200", () =>
+        [row("%1", "@1", 200, "sidebar", 0, 50, 1, 60, 60, ""), row("%2", "@1", 200, "top", 51, 149, 1, 60, heights[0]!, 3), row("%5", "@1", 200, "w · turns", 51, 74, 1, 60, heights[1]!, 5), row("%3", "@1", 200, "w · claude", 51, 74, 1, 60, 20, ""), row("%4", "@1", 200, "w · diff", 126, 74, 1, 60, 40, "")].join("\n"),
+      );
+
+      const base = r.exec;
+
+      const exec: MuxExec = (cmd) => {
+        const out = base(cmd);
+
+        if (cmd[1] === "resize-pane") heights = [3, 5];
+
+        return out;
+      };
+
+      tmuxMux(exec, { session: "s" }).fitWidths();
+      restore();
+      expect(r.calls.filter((c) => c[1] === "resize-pane")).toEqual([["tmux", "resize-pane", "-t", "%2", "-y", "3", ";", "resize-pane", "-t", "%5", "-y", "5"]]);
+    });
+
+    test("fitHeights sets only heights in one pass and reports no client as false", () => {
+      const panes = () => [row("%1", "@1", 200, "sidebar", 0, 10, 1, 60, 60, ""), row("%2", "@1", 200, "top", 51, 149, 1, 60, 16, 3), row("%3", "@1", 200, "w · claude", 51, 74, 1, 60, 20, "")].join("\n");
+      const r = fake("200", panes);
+      expect(tmuxMux(r.exec, { session: "s" }).fitHeights()).toBe(true);
+      expect(r.calls.filter((c) => c[1] === "resize-pane")).toEqual([["tmux", "resize-pane", "-t", "%2", "-y", "3"]]);
+      expect(tmuxMux(fake("", panes).exec, { session: "s" }).fitHeights()).toBe(false);
+    });
+
+    test("stops looking again when tmux cannot give a pane the size it was asked for", () => {
+      const restore = noPause();
+      const r = fake("200", () => [row("%1", "@1", 200, "sidebar", 0, 50, 1, 60, 60, ""), row("%2", "@1", 200, "top", 51, 149, 1, 60, 16, 3), row("%3", "@1", 200, "w · claude", 51, 149, 1, 60, 20, "")].join("\n"));
+      tmuxMux(r.exec, { session: "s" }).fitWidths();
+      restore();
+      expect(r.calls.filter((c) => c[1] === "list-panes")).toHaveLength(2);
+    });
+
     test("does nothing with no client attached, so a detached window's 80 columns never set the layout", () => {
       const r = fake("", () => row("%1", "@1", 80, "sidebar", 0, 5, 1));
       tmuxMux(r.exec, { session: "s" }).fitWidths();
@@ -298,25 +338,16 @@ describe("tmuxMux argv", () => {
     });
   });
 
-  test("windowRows reads the height of the window holding a pane", () => {
-    const r = recorder(() => ok("68\n"));
-    expect(tmuxMux(r.exec, { session: "s" }).windowRows("%2")).toBe(68);
-    expect(r.calls.at(-1)).toEqual(["tmux", "display-message", "-p", "-t", "%2", "#{window_height}"]);
-    expect(tmuxMux(() => ({ ok: false, stdout: "" }), { session: "s" }).windowRows("%2")).toBeUndefined();
-  });
-
   test("the layout fits widths when a tab is shown, as well as on attach and resize", () => {
     const conf = tmuxConf(self);
 
     for (const hook of ["client-attached", "client-resized", "after-select-window", "client-session-changed"]) expect(conf).toContain(`set-hook -g ${hook}`);
   });
 
-  test("resizes a pane one row at a time: -D grows a top pane, -U shrinks it", () => {
+  test("a pane's wanted rows are kept in a pane option the fit reads", () => {
     const t = mux();
-    expect(t.mux.resizePane("%2", PaneResize.Grow)).toBe(true);
-    expect(t.calls.at(-1)?.slice(-4)).toEqual(["-t", "%2", "-D", "1"]);
-    t.mux.resizePane("%2", PaneResize.Shrink);
-    expect(t.calls.at(-1)?.slice(-5)).toEqual(["resize-pane", "-t", "%2", "-U", "1"]);
+    expect(t.mux.setPaneRows("%2", 4)).toBe(true);
+    expect(t.calls.at(-1)?.slice(-5)).toEqual(["-p", "-t", "%2", "@rows", "4"]);
   });
 });
 
@@ -344,9 +375,9 @@ describe("tmux layout script", () => {
     expect(w1.filter((l) => l.startsWith('"set-option"')).every((l) => l.includes('"-p" "-t"') && l.includes('"pane-border-status" "top"'))).toBe(true);
     expect(w1[2]).toContain('"-h" "-l" "50%"');
     expect(w1[5]).toContain('"-L"');
-    expect(w1[6]).toContain('"-b" "-v" "-l" "35%"');
+    expect(w1[6]).toContain('"-b" "-v" "-l" "6"');
     expect(w1[9]).toContain('"-D"');
-    expect(w1[10]).toContain('"-f" "-b" "-v" "-l" "5"');
+    expect(w1[10]).toContain('"-f" "-b" "-v" "-l" "3"');
     expect(w1[12]).toContain(`"-f" "-b" "-h" "-l" "${SIDEBAR_PERCENT}%"`);
     expect(w1.filter((l) => l.startsWith('"select-pane"') && !l.includes('"-L"') && !l.includes('"-D"')).map((l) => l.split('"').at(-2))).toEqual(["w1 · claude", "w1 · diff", "w1 · turns", "top", "sidebar"]);
   });
