@@ -19,8 +19,7 @@ import { layoutOf, readLayoutChoice, toggleLayoutChoice } from "./sidebar-layout
 import { recentToolCalls } from "./history-tail";
 import { createReaper, type ReapResult } from "./auto-remove";
 import { requireWs } from "./commands";
-import { markLive, markText, readHeadSha } from "./cleanup-mark";
-import { worktreePath } from "./paths";
+import { liveMark, markText } from "./cleanup-mark";
 import { type QueueView, readQueue } from "./check-queue";
 import { CleanupCause } from "./cleanup-log";
 import { Motion, sidebarMotion } from "./config";
@@ -78,21 +77,21 @@ export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, K
 const POLL_MS = 1_000;
 
 /** The sidebar frame an entry is drawn in. */
-export const Section = { Orchestration: "orchestration", Workspaces: "workspaces", Reviews: "reviews", Watching: "watching" } as const;
+export const Section = { Orchestration: "orchestration", Workspaces: "workspaces", LocalReview: "local review", Reviews: "reviews", Watching: "watching" } as const;
 
 export type Section = (typeof Section)[keyof typeof Section];
 
 /** The divided groups of the Workspaces frame, top to bottom. */
-export const Lane = { Waiting: "waiting", Checking: "checking", Watching: "watching", Working: "working", NeedsYou: "needs you", Stopped: "stopped", Reviews: "reviews" } as const;
+export const Lane = { Waiting: "waiting", Checking: "checking", Watching: "watching", Working: "working", NeedsYou: "needs you", LocalReview: "awaiting local review", Stopped: "stopped", Reviews: "reviews" } as const;
 
 export type Lane = (typeof Lane)[keyof typeof Lane];
 
-const LANE_ORDER: readonly Lane[] = [Lane.Waiting, Lane.Checking, Lane.Watching, Lane.Working, Lane.NeedsYou, Lane.Stopped, Lane.Reviews];
+const LANE_ORDER: readonly Lane[] = [Lane.Waiting, Lane.Checking, Lane.Watching, Lane.Working, Lane.NeedsYou, Lane.LocalReview, Lane.Stopped, Lane.Reviews];
 
 /** The glyph of a workspace whose checks wait in the queue. */
 export const WAITING_GLYPH = ICON.Hourglass;
 
-const LANE_GLYPH: Record<Lane, string> = { [Lane.Waiting]: WAITING_GLYPH, [Lane.Checking]: "▶", [Lane.Watching]: ICON.Watching, [Lane.Working]: ICON.Cog, [Lane.NeedsYou]: ICON.Hand, [Lane.Stopped]: "■", [Lane.Reviews]: "◎" };
+const LANE_GLYPH: Record<Lane, string> = { [Lane.Waiting]: WAITING_GLYPH, [Lane.Checking]: "▶", [Lane.Watching]: ICON.Watching, [Lane.Working]: ICON.Cog, [Lane.NeedsYou]: ICON.Hand, [Lane.LocalReview]: "◇", [Lane.Stopped]: "■", [Lane.Reviews]: "◎" };
 
 export interface Entry {
   /** The tmux tab name: a workspace, or an orchestration tab such as `@root`. */
@@ -115,6 +114,7 @@ export interface Entry {
   unsaved?: boolean;
   /** The agent's live cleanup recommendation (reason, then filed items): it ended with no PR to ship. */
   cleanup?: string;
+  localReview?: string;
   /** Stacked PRs of this workspace, bottom first, with the claimed one's number; one compact line each. */
   stacks?: { prs: number[]; current: number; reached?: Record<number, string> }[];
   /** Its claimed PRs with their state, for the expanded card. */
@@ -255,12 +255,10 @@ export function reviewLine(r: NonNullable<WorkspaceState["review"]>, held: Held 
 function cleanupText(ws: string, w: WorkspaceState): string | undefined {
   const mark = w.cleanup;
 
-  if (!mark) return undefined;
-
-  const repos = Object.fromEntries(Object.entries(w.repos).map(([repo, c]) => [repo, { sha: readHeadSha(worktreePath(ws, repo)), pr: c.pr !== undefined }]));
-
-  return markLive(mark, repos) ? markText(mark) : undefined;
+  return mark && liveMark(ws, w, mark) ? markText(mark) : undefined;
 }
+
+const localReviewText = (ws: string, w: WorkspaceState): string | undefined => (w.localReview && liveMark(ws, w, w.localReview) ? w.localReview.summary : undefined);
 
 function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Section.Workspaces): Entry {
   const recordFault = workspaceFault(w);
@@ -322,6 +320,12 @@ function workspaceEntry(ws: string, w: WorkspaceState, section: Section = Sectio
   const cleanup = cleanupText(ws, w);
 
   if (cleanup) card.cleanup = cleanup;
+
+  const localReview = localReviewText(ws, w);
+
+  if (localReview) {
+    card.localReview = localReview;
+  }
 
   if (idleHint) card.idleHint = idleHint;
 
@@ -404,7 +408,17 @@ export function workspaceOrder(order: string[], state: State): { ws: string; sec
 
   const sectionOf = (ws: string) => {
     try {
-      return workspaces[ws]?.review ? Section.Reviews : watched.has(ws) ? Section.Watching : Section.Workspaces;
+      const w = workspaces[ws];
+
+      if (w?.review) {
+        return Section.Reviews;
+      }
+
+      if (w && localReviewText(ws, w) !== undefined) {
+        return Section.LocalReview;
+      }
+
+      return watched.has(ws) ? Section.Watching : Section.Workspaces;
     } catch {
       // a card whose state cannot be read stays in the main list, where its fault card shows
       return Section.Workspaces;
@@ -414,7 +428,7 @@ export function workspaceOrder(order: string[], state: State): { ws: string; sec
   const byTab = names.toSorted((a, b) => rank(a) - rank(b));
 
   // watched workspaces follow the rest, under their own Watching header
-  return [Section.Workspaces, Section.Reviews, Section.Watching].flatMap((section) => byTab.filter((ws) => sectionOf(ws) === section).map((ws) => ({ ws, section })));
+  return [Section.Workspaces, Section.LocalReview, Section.Reviews, Section.Watching].flatMap((section) => byTab.filter((ws) => sectionOf(ws) === section).map((ws) => ({ ws, section })));
 }
 
 /** An orchestration tab's card: a list tab's badge, or for one with an agent (the Orchestrator) its last turn. */
@@ -449,6 +463,10 @@ const watchedOf = (state: State): Set<string> => {
 
 /** Whether `e`'s agent wants you: waiting, background work done, or stopped with work left. A finished or watched one does not. */
 export const wantsYou = (e: Pick<Entry, "state" | "finish" | "section">): boolean => {
+  if (e.section === Section.LocalReview && isResting(e.state)) {
+    return true;
+  }
+
   if (!e.state || !ATTENTION.includes(e.state)) return false;
 
   // a stop with no verdict yet still wants you: only a finished verdict clears it
@@ -462,7 +480,13 @@ export function laneOf(e: LaneFacts): Lane | undefined {
   // a review environment is no workspace of the user's: it keeps its own group
   if (e.section === Section.Reviews) return Lane.Reviews;
 
-  if (e.fault || e.error || e.blocked || e.unsaved || wantsYou(e)) return Lane.NeedsYou;
+  if (e.fault || e.error || e.blocked || e.unsaved) return Lane.NeedsYou;
+
+  if (e.section === Section.LocalReview && isResting(e.state)) {
+    return Lane.LocalReview;
+  }
+
+  if (wantsYou(e)) return Lane.NeedsYou;
 
   if (e.checks?.running) return Lane.Checking;
 
@@ -500,7 +524,7 @@ export function sortEntries(list: Entry[], mode: SortMode): Entry[] {
 }
 
 /** The groups the focused view keeps: what wants you, what has stopped, and review environments. Working, checking, waiting and watching hide. */
-const FOCUS_LANES: readonly Lane[] = [Lane.NeedsYou, Lane.Stopped, Lane.Reviews];
+const FOCUS_LANES: readonly Lane[] = [Lane.NeedsYou, Lane.LocalReview, Lane.Stopped, Lane.Reviews];
 
 /** `list` without the workspaces that are working, tooling, checking, waiting or watching. Orchestration tabs and `keep` (the pane's own tab, so the list never loses its place) stay. */
 export const focusEntries = (list: Entry[], keep?: string): Entry[] =>
@@ -626,6 +650,10 @@ function statusFor(e: Entry): StatusLine | undefined {
   if (e.blocked) return BLOCK_TEXT[e.blocked];
 
   if (e.unsaved) return UNSAVED_TEXT;
+
+  if (e.localReview && e.section === Section.LocalReview && isResting(e.state)) {
+    return { text: `review: ${e.localReview}`, color: "purple" };
+  }
 
   if (e.cleanup && !(e.state && (e.state === "busy" || ATTENTION.includes(e.state)))) return { text: `ready for cleanup: ${e.cleanup}`, color: "cyan" };
 

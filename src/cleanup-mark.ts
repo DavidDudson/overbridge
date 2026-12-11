@@ -5,7 +5,8 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { CleanupMark } from "./state";
+import { worktreePath } from "./paths";
+import type { CleanupMark, WorkspaceState } from "./state";
 
 /** What the liveness check needs of one repo's worktree. */
 export interface MarkRepo {
@@ -16,7 +17,7 @@ export interface MarkRepo {
 }
 
 /** Whether `mark` still describes the workspace. A repo the mark does not name, or one whose HEAD moved, makes it stale. */
-export function markLive(mark: CleanupMark | undefined, repos: Readonly<Record<string, MarkRepo>>): boolean {
+export function markLive(mark: Pick<CleanupMark, "heads"> | undefined, repos: Readonly<Record<string, MarkRepo>>): boolean {
   if (!mark) return false;
 
   const named = Object.entries(mark.heads);
@@ -71,4 +72,10 @@ export function readHeadSha(wt: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+export function liveMark(ws: string, w: Pick<WorkspaceState, "repos">, mark: Pick<CleanupMark, "heads"> | undefined): boolean {
+  const repos = Object.fromEntries(Object.entries(w.repos).map(([repo, c]) => [repo, { sha: readHeadSha(worktreePath(ws, repo)), pr: c.pr !== undefined }]));
+
+  return markLive(mark, repos);
 }

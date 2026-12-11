@@ -37,6 +37,7 @@ const PANES: readonly PaneHelp[] = [
   { pane: "worklist", title: "Tickets", entries: legendEntries(Keyset.worklist) },
   { pane: "prs", title: "Pull Requests", entries: [...legendEntries(Keyset.prs), ...prExtras] },
   { pane: "requests", title: "Requests", entries: [...legendEntries(Keyset.requests, { approve: "approve once", delete: "deny" }), entry("w", "approve for workspace")] },
+  { pane: "local-review-pane", title: "Local review", entries: legendEntries(Keyset.localReview, { enter: "thaw and review", delete: "drop from this list" }) },
   { pane: "perf", title: "Stats", entries: [...legendEntries(Keyset.perfCommands), entry("t", "filter threshold (commands) / tree (procs)"), entry("w", "window"), entry("b", "group by")] },
   { pane: "explore", title: "Explore", entries: legendEntries(Keyset.explore, { enter: "open" }) },
 ];

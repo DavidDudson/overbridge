@@ -38,6 +38,8 @@ export function unsavedRepos(ws: string): string[] {
   });
 }
 
+const dirtyRepos = (ws: string): string[] => Object.keys(getWorkspace(readState(), ws).repos).filter((repo) => existsSync(worktreePath(ws, repo)) && git.isDirty(worktreePath(ws, repo)));
+
 /** Reclaim `icebox` does only when asked: nothing is removed unless its flag is set. */
 export interface IceboxOptions {
   /** Delete each repo's configured `icebox.prune` paths. */
@@ -160,10 +162,11 @@ export async function icebox(ws: string, opts: IceboxOptions = {}, deps: IceboxD
     fail(`${ws} is already iceboxed`);
   }
 
-  const unsaved = unsavedRepos(ws);
+  const keepsCommits = opts.reason === IceboxReason.LocalReview && !opts.dropWorktree;
+  const unsaved = keepsCommits ? dirtyRepos(ws) : unsavedRepos(ws);
 
   if (unsaved.length) {
-    fail(`${ws} has uncommitted changes or unpushed commits in ${unsaved.join(", ")}; commit and push first`);
+    fail(keepsCommits ? `${ws} has uncommitted changes in ${unsaved.join(", ")}; commit first` : `${ws} has uncommitted changes or unpushed commits in ${unsaved.join(", ")}; commit and push first`);
   }
 
   const paths = opts.prune ? prunePaths(ws) : new Map<string, string[]>();

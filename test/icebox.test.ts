@@ -10,7 +10,8 @@ import { icebox, type IceboxDeps, prunable, thaw } from "../src/icebox";
 import { THAW_PROMPT, thawFirstMessage } from "../src/handoff";
 import { entries } from "../src/sidebar";
 import { isJsonObject, parseJson } from "../src/json";
-import { isIceboxed, readState, withState } from "../src/state";
+import { IceboxReason, isIceboxed, readState, withState } from "../src/state";
+import { localReviewRows } from "../src/local-review";
 import { workspaceTabSpec } from "../src/layout";
 import { showTab } from "../src/start";
 import type { RunResult } from "../src/util";
@@ -244,6 +245,28 @@ describe("opt-in reclaim", () => {
     await expect(icebox("risky", { dropWorktree: true }, fakeDeps("").deps)).rejects.toThrow("unpushed");
     expect(existsSync(wt)).toBe(true);
     expect(isIceboxed(readState().workspaces.risky)).toBe(false);
+  });
+
+  test("a local review icebox keeps unpushed commits but still refuses uncommitted changes", async () => {
+    const wt = seeded("review", "feat/review");
+    sh(["git", "commit", "-q", "--allow-empty", "-m", "local only"], wt);
+    expect(() => ob(["local-review", "ready", "--ws", "review"])).toThrow("--summary");
+    expect(() => ob(["local-review", "ready", "--summary", "two\nlines", "--ws", "review"])).toThrow("one line");
+    ob(["local-review", "ready", "--summary", "adds the thing", "--ws", "review"]);
+    expect(readState().workspaces.review?.localReview?.summary).toBe("adds the thing");
+    writeFileSync(join(wt, "wip.txt"), "x");
+    await expect(icebox("review", { reason: IceboxReason.LocalReview }, fakeDeps("").deps)).rejects.toThrow("uncommitted changes in app; commit first");
+    rmSync(join(wt, "wip.txt"));
+    await icebox("review", { reason: IceboxReason.LocalReview }, fakeDeps("").deps);
+    expect(localReviewRows(readState()).map((r) => [r.ws, r.summary])).toEqual([["review", "adds the thing"]]);
+  });
+
+  test("local-review clear drops the mark and turns a local review icebox into a plain one", () => {
+    ob(["local-review", "clear", "--ws", "review"]);
+    const w = readState().workspaces.review!;
+    expect(w.localReview).toBeUndefined();
+    expect(w.iceboxed?.reason).toBe(IceboxReason.Frozen);
+    expect(localReviewRows(readState())).toEqual([]);
   });
 
   test("--drop-worktree refuses ignored files that --prune does not cover, and removes nothing", async () => {

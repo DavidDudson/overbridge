@@ -1,7 +1,9 @@
 import { cachedRead } from "./gauge";
 import { ICON } from "./icons";
 import { metaDir } from "./paths";
+import { localReviewRows } from "./local-review";
 import { listRequests } from "./request-store";
+import { tryReadState } from "./state";
 import { waitingCount, type Waiting } from "./requests-view";
 import { rank } from "./pm/worklist";
 import type { CiState, HealthInput } from "./pr-look";
@@ -132,6 +134,16 @@ export function requestsBadgeOf(waiting: Waiting): TabBadge {
   ];
 
   return badgeFromIcons(icons);
+}
+
+export function localReviewBadgeOf(count: number): TabBadge {
+  return badgeFromIcons(Array.from({ length: count }, () => ({ icon: ICON.Hand, color: "purple" as const, rank: 1 })));
+}
+
+export function localReviewBadge(): TabBadge | undefined {
+  const { state, fault } = tryReadState();
+
+  return fault ? undefined : localReviewBadgeOf(localReviewRows(state).length);
 }
 
 export function requestsBadge(meta: string = metaDir()): TabBadge | undefined {
