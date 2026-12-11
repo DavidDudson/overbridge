@@ -142,6 +142,14 @@ describe("tmuxMux argv", () => {
     ]);
   });
 
+  test("a failed swap batch is finished from the live order, not replayed", () => {
+    let listed = 0;
+    const t = mux((cmd) => (cmd[1] === "list-windows" ? ok(++listed <= 2 ? "@0|||w1\n@1|||w2\n@2|||@root\n" : "@0|||w1\n@2|||@root\n") : cmd.includes(";") ? { ok: false, stdout: "", stderr: "no window" } : ok()));
+    t.mux.moveTab("@root", 0);
+    expect(t.calls.filter((c) => c[1] === "swap-window").at(-1)).toEqual(["tmux", "swap-window", "-d", "-s", "@2", "-t", "@0"]);
+    expect(t.calls.filter((c) => c[1] === "swap-window")).toHaveLength(2);
+  });
+
   test("a floating pane is a tmux popup that closes with its command, not a split", () => {
     const t = mux(() => ok());
     expect(t.mux.newPane({ anchor: "%3", direction: "right", title: "w · diff", cwd: "/d", command: ["ob", "diff", "a b"], closeOnExit: true, floating: true })).toBe(true);

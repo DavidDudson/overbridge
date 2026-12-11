@@ -217,7 +217,15 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
 
       for (let at = order.indexOf(id); at > index; at--) swaps.push(["swap-window", "-d", "-s", id, "-t", order[at - 1]!]);
 
-      if (swaps.length) tmux(...chain(swaps));
+      if (!swaps.length || tmux(...chain(swaps)).ok) return;
+
+      // a window closed mid-batch and tmux skipped the rest: read the order as it is now and finish from there, one swap at a time
+      const live = windows().map((w) => w.id);
+
+      for (let at = live.indexOf(id); at > index; at--) {
+        tmux("swap-window", "-d", "-s", id, "-t", live[at - 1]!);
+        [live[at - 1], live[at]] = [live[at]!, live[at - 1]!];
+      }
     },
     listPanes() {
       const r = tmux("list-panes", "-s", "-t", `=${session}`, "-F", ["#{pane_id}", "#{window_name}", "#{pane_title}", "#{pane_dead}"].join(SEP));
