@@ -133,7 +133,7 @@ export function viewStep(state: ViewState, input: ViewerInput, ctx: ViewCtx): Vi
 
   if (input.kind === "wheel") return scroll(state.top + input.lines);
 
-  if (input.kind === "click") return { state, action: "none" };
+  if (input.kind !== "key") return { state, action: "none" };
 
   switch (input.key) {
     case "q":

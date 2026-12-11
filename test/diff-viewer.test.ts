@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { DEFAULT_VIEW } from "../src/diff-view";
+import type { Selection } from "../src/diff-viewer";
 import { copySequence } from "../src/term";
 import { clampTop, clipAnsi, decodeViewerInput, fileAt, inlineRows, listRow, listTopFor, pairRows, paintSelection, plainCols, selectedCols, selectedText, sgrOnly, step, summaryLines, ViewerLayout, widths, type ViewerContext, type ViewerFile, type ViewerState } from "../src/diff-viewer";
 import { buildDoc } from "../src/diff-viewer-data";
@@ -245,7 +246,7 @@ describe("diff config", () => {
 describe("selection", () => {
   const sel = (a: [number, number], b: [number, number]) => ({ from: { col: a[0], row: a[1] }, to: { col: b[0], row: b[1] } });
 
-  test.each([
+  test.each<[string, Selection, number, [number, number] | undefined]>([
     ["one row, dragged left", sel([8, 2], [3, 2]), 2, [3, 9]],
     ["first row of a span", sel([4, 1], [2, 3]), 1, [4, Infinity]],
     ["middle row of a span", sel([4, 1], [2, 3]), 2, [0, Infinity]],

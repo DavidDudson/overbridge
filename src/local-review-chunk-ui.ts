@@ -146,6 +146,8 @@ function approveStep(state: ChunkUi, ctx: ChunkCtx): ChunkStep {
 export function stepChunks(state: ChunkUi, input: ViewerInput, ctx: ChunkCtx): ChunkStep {
   const none = (s: ChunkUi): ChunkStep => ({ state: s, action: ChunkAction.None });
 
+  if (input.kind === "drag" || input.kind === "release") return none(state);
+
   if (input.kind === "click") {
     return none(state);
   }
