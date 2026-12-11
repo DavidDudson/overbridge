@@ -213,20 +213,30 @@ function readRange(path: string, from: number, to: number): string {
   }
 }
 
+/** Transcript lines read since the last call, and the context size the previous turn ended on (`rememberContext`), when known. */
+export interface TakenTranscript {
+  text: string;
+  carry?: number;
+}
+
 /**
- * The usage in `transcript` since the last call for `ws`, and the offset moves past it. A transcript that is new to `ws`
+ * The transcript lines appended since the last call for `ws`, and the offset moves past them. A transcript that is new to `ws`
  * (another session) or shorter than the offset (rewritten) is read from the start only when it is small (a fresh session);
- * a large one is earlier history, so the offset jumps to its end and that turn has no usage. One read is at most
+ * a large one is earlier history, so the offset jumps to its end and nothing is returned. One read is at most
  * `MAX_READ_BYTES`, the newest part. Only whole lines are read.
  */
-export function takeUsage(metaDir: string, ws: string, transcript: string): TurnUsage | undefined {
+export function takeTranscript(metaDir: string, ws: string, transcript: string): TakenTranscript | undefined {
   const file = offsetFile(metaDir, ws);
   let offset = 0;
+  let carry: number | undefined;
 
   try {
     const saved = parseJson(readFileSync(file, "utf8"));
 
-    if (isJsonObject(saved) && saved.path === transcript) offset = numberField(saved, "offset") ?? 0;
+    if (isJsonObject(saved) && saved.path === transcript) {
+      offset = numberField(saved, "offset") ?? 0;
+      carry = numberField(saved, "ctx");
+    }
   } catch {
     // none yet
   }
@@ -237,6 +247,7 @@ export function takeUsage(metaDir: string, ws: string, transcript: string): Turn
   if (size < offset) {
     offset = 0;
     seen = false;
+    carry = undefined;
   }
 
   const skipped = (!seen || offset === 0) && size > FRESH_TRANSCRIPT_BYTES;
@@ -251,8 +262,35 @@ export function takeUsage(metaDir: string, ws: string, transcript: string): Turn
   if (whole === 0 && !skipped) return undefined;
   mkdirSync(join(metaDir, "usage"), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify({ path: transcript, offset: from + Buffer.byteLength(chunk.slice(0, whole)) }));
+  const kept: JsonObject = { path: transcript, offset: from + Buffer.byteLength(chunk.slice(0, whole)) };
+
+  // a skipped transcript is earlier history: its end context says nothing about the turn after it
+  if (carry !== undefined && !skipped) kept.ctx = carry;
+  writeFileSync(tmp, JSON.stringify(kept));
   renameSync(tmp, file);
 
-  return whole > start ? parseUsage(chunk.slice(start, whole)) : undefined;
+  if (whole <= start) return undefined;
+  const taken: TakenTranscript = { text: chunk.slice(start, whole) };
+
+  if (carry !== undefined && !skipped) taken.carry = carry;
+
+  return taken;
+}
+
+/** The usage in the lines `takeTranscript` returns. */
+export function takeUsage(metaDir: string, ws: string, transcript: string): TurnUsage | undefined {
+  const taken = takeTranscript(metaDir, ws, transcript);
+
+  return taken ? parseUsage(taken.text) : undefined;
+}
+
+/** Remember the context size a turn ended on, which the next `takeTranscript` returns as `carry`. A no-op before the first read of a transcript. */
+export function rememberContext(metaDir: string, ws: string, transcript: string, end: number): void {
+  const file = offsetFile(metaDir, ws);
+  const saved = parseJson(readFileSync(file, "utf8"));
+
+  if (!isJsonObject(saved) || saved.path !== transcript) return;
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify({ ...saved, ctx: end }));
+  renameSync(tmp, file);
 }

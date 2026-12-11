@@ -1,3 +1,6 @@
+import { contextByCall } from "./call-stats";
+import type { ContextCall } from "./context-track";
+import { addedText } from "./context-stats";
 import type { HistoryStore } from "./history";
 import { formatDuration } from "./check-estimate";
 import { Action, Keyset, legendOf } from "./keys";
@@ -30,6 +33,8 @@ export interface RecentCall {
   err?: number;
   /** The failure class, on a failed call. */
   fail?: string;
+  /** Where it sat in the context, when its turn's transcript was read. */
+  ctx?: ContextCall;
 }
 
 /** How long the recent-calls views look back. */
@@ -50,9 +55,11 @@ export function recentCalls(store: HistoryStore, tool: CallTool, sinceMs: number
 
   for (const ws of store.workspaces()) {
     const open = new Map<string, RecentCall>();
+    const records = store.read(ws, sinceMs);
+    const contexts = contextByCall(records);
     let turn = 0;
 
-    for (const r of store.read(ws, sinceMs)) {
+    for (const r of records) {
       if (r.kind !== "claude") continue;
 
       // a turn that ended or began leaves no call running: one still open was blocked or interrupted
@@ -86,6 +93,9 @@ export function recentCalls(store: HistoryStore, tool: CallTool, sinceMs: number
         if (r.err !== undefined) done.err = r.err;
 
         if (r.fail) done.fail = r.fail;
+        const ctx = contexts.get(r.id);
+
+        if (ctx) done.ctx = ctx;
         calls.push(done);
       }
     }
@@ -124,6 +134,7 @@ const WS_COLUMNS = 24;
 const RESULT_COLUMNS = 10;
 const TIME_COLUMNS = 7;
 const CLASS_COLUMNS = 9;
+const CTX_COLUMNS = 7;
 const TOOL_COLUMNS = 12;
 
 const resultOf = (c: RecentCall) => (c.end === undefined ? "▶ running" : c.failed ? "✗ failed" : "✓ ok");
@@ -139,6 +150,7 @@ export const callColumns = (all: boolean): readonly Column<RecentCall>[] => [
   ...(all ? [{ id: "tool", label: "tool", kind: ColumnKind.String, value: (c: RecentCall) => c.tool }] : []),
   { id: "result", label: "result", kind: ColumnKind.String, value: resultOf },
   { id: "took", label: "took", kind: ColumnKind.Duration, value: tookMs },
+  { id: "context", label: "context", kind: ColumnKind.Number, value: (c) => c.ctx?.added },
   { id: "class", label: "class", kind: ColumnKind.String, value: (c) => c.cls },
   { id: "what", label: "what", kind: ColumnKind.String, value: (c) => c.label ?? c.tool },
 ];
@@ -150,6 +162,7 @@ const callText = (c: RecentCall, now: number, all: boolean) =>
     ...(all ? [cell(stripControl(c.tool).slice(0, TOOL_COLUMNS), TOOL_COLUMNS)] : []),
     cell(resultOf(c), RESULT_COLUMNS),
     cell(c.end === undefined ? "-" : formatDuration(c.end - c.start), TIME_COLUMNS),
+    cell(addedText(c.ctx).padStart(CTX_COLUMNS), CTX_COLUMNS),
     cell(c.cls ?? "", CLASS_COLUMNS),
     stripControl(c.label ?? c.tool),
   ].join(" ");
@@ -169,7 +182,7 @@ export function renderCalls(rows: readonly RecentCall[], tool: CallTool, { selec
   const noun = all ? "tool" : tool;
   const body = Math.max(1, height - CALLS_CHROME);
   const m = (label: string, width: number, id: string) => markCell(cell(label, width), label, sort, id);
-  const head = [m("started", AGO_COLUMNS, "started"), m("workspace", WS_COLUMNS, "workspace"), ...(all ? [m("tool", TOOL_COLUMNS, "tool")] : []), m("result", RESULT_COLUMNS, "result"), m("took", TIME_COLUMNS, "took"), m("class", CLASS_COLUMNS, "class"), markCell("what", "what", sort, "what", true)].join(" ");
+  const head = [m("started", AGO_COLUMNS, "started"), m("workspace", WS_COLUMNS, "workspace"), ...(all ? [m("tool", TOOL_COLUMNS, "tool")] : []), m("result", RESULT_COLUMNS, "result"), m("took", TIME_COLUMNS, "took"), markCell("context".padStart(CTX_COLUMNS), "context", sort, "context"), m("class", CLASS_COLUMNS, "class"), markCell("what", "what", sort, "what", true)].join(" ");
   const visible = rows.slice(offset, offset + body);
 
   const lines = visible.map((c, i) => {

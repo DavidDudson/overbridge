@@ -14,7 +14,8 @@ import { recordHumanInput } from "./human-input";
 import { failureDenial, recordDenial } from "./denial";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
-import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
+import { parseContext } from "./context-track";
+import { parseUsage, readTranscriptTail, rememberContext, takeTranscript } from "./usage";
 import { call, notifyRefresh } from "./server-net";
 import { hookWorkspace, NO_TIMER, recordHookTiming, startHookTimer, type HookTimer } from "./hook-timing";
 import type { HookOutcome } from "./history";
@@ -335,9 +336,17 @@ export function recordHistory(ws: string, input: HookPayload, store: HistoryStor
   try {
     // what the turn cost in tokens, read from the transcript lines it appended; written right after the Stop
     if (input.hook_event_name === "Stop" && input.transcript_path) {
-      const usage = takeUsage(meta, ws, input.transcript_path);
+      const taken = takeTranscript(meta, ws, input.transcript_path);
+      const usage = taken && parseUsage(taken.text);
 
       if (usage) store.append(ws, { kind: "usage", at: now, ...usage });
+      const context = taken && parseContext(taken.text, { prev: taken.carry, home: homedir() });
+
+      // where the turn's context growth came from, per tool call and per load source
+      if (context) {
+        store.append(ws, { kind: "context", at: now, ...context });
+        rememberContext(meta, ws, input.transcript_path, context.end);
+      }
     }
   } catch {
     // tokens are best effort too

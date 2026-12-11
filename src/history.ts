@@ -4,6 +4,7 @@ import { isJsonObject, isJsonString, numberField, parseJson, type JsonObject, ty
 import { addHuman, addPrompt, emptyHuman, type HumanStats } from "./human-stats";
 import { metaDir } from "./paths";
 import { addCost, type CostTotals, emptyCost, usageCost, type PriceTable } from "./prices";
+import type { TurnContext } from "./context-track";
 import { addTokens, contextOf, emptyTokens, type TokenTotals, type TurnUsage } from "./usage";
 import type { LimitSampleRecord, MachineSampleRecord, UsageSampleRecord } from "./usage-series";
 import type { WaitsMs } from "./wait-cause";
@@ -283,6 +284,17 @@ export interface ClaudeRecord {
  */
 export interface UsageRecord extends TurnUsage {
   kind: "usage";
+  /** Epoch ms: the `Stop` it belongs to. */
+  at: number;
+}
+
+/**
+ * Where one turn's context growth came from, read from Claude's transcript when the turn stopped (`parseContext`): the size
+ * before and after the turn, each tool call's before and after (keyed by the call's `id`, as in `ClaudeRecord`) and the
+ * context loads (nested CLAUDE.md, rules, the skill list) with their source. Written right after the turn's `usage` record.
+ */
+export interface ContextRecord extends TurnContext {
+  kind: "context";
   /** Epoch ms: the `Stop` it belongs to. */
   at: number;
 }
@@ -647,7 +659,7 @@ export interface EngineErrorRecord {
   fatal?: boolean;
 }
 
-export type HistoryRecord = EngineErrorRecord | UsageSampleRecord | MachineSampleRecord | LimitSampleRecord | ClaudeRecord | CheckRecord | UsageRecord | SubagentRecord | ReviewRecord | ReviewOutcomeRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord | RequestHistoryRecord | HookRecord | JobRecord;
+export type HistoryRecord = EngineErrorRecord | UsageSampleRecord | MachineSampleRecord | LimitSampleRecord | ClaudeRecord | CheckRecord | UsageRecord | ContextRecord | SubagentRecord | ReviewRecord | ReviewOutcomeRecord | StageRecord | ReclaimRecord | DenialRecord | AuditRecord | RequestHistoryRecord | HookRecord | JobRecord;
 
 export interface HistoryStore {
   append(ws: string, record: HistoryRecord): void;
@@ -664,7 +676,7 @@ const safeName = (ws: string) => ws.replace(/[^\w@.-]/g, "_");
 
 /** A parsed line is ours when it has a numeric `at` and a known kind; the other fields come from `append`, which serialises a HistoryRecord. */
 const isHistoryRecord = (raw: JsonValue): raw is JsonObject & HistoryRecord =>
-  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "usage-sample" || raw.kind === "machine-sample" || raw.kind === "limit-sample" || raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request" || raw.kind === "hook" || raw.kind === "engine-error" || raw.kind === "job");
+  isJsonObject(raw) && numberField(raw, "at") !== undefined && (raw.kind === "usage-sample" || raw.kind === "machine-sample" || raw.kind === "limit-sample" || raw.kind === "claude" || raw.kind === "check" || raw.kind === "usage" || raw.kind === "context" || raw.kind === "subagent" || raw.kind === "review" || raw.kind === "review-outcome" || raw.kind === "stage" || raw.kind === "reclaim" || raw.kind === "audit" || raw.kind === "denial" || raw.kind === "request" || raw.kind === "hook" || raw.kind === "engine-error" || raw.kind === "job");
 
 /** One JSON line per record in `<dir>/<ws>.jsonl`. A line is one `appendFileSync`, so concurrent writers do not interleave. */
 export function fileStore(dir: string, maxBytes = MAX_FILE_BYTES): HistoryStore {
@@ -878,6 +890,9 @@ export function summarizeRepos(records: readonly HistoryRecord[]): RepoSummary[]
 
 /** Claude Bash calls of one command label: what it was (`cls`), how often, how long. */
 export interface CommandTally extends Tally {
+  /** Context the calls added (`context` records), summed over the `ctxN` calls that were measured. */
+  ctx: number;
+  ctxN: number;
   cls: CommandClass;
   failed: number;
   /** The slowest single call. */
@@ -1100,7 +1115,7 @@ export function mergeSummaries(list: readonly Summary[]): Summary {
 
     for (const [k, t] of Object.entries(s.bash)) addTally(out.bash, k, t, plus);
 
-    for (const [k, t] of Object.entries(s.commands)) addTally(out.commands, k, t, (a, b): CommandTally => ({ ...plus(a, b), cls: a.cls, failed: a.failed + b.failed, maxMs: Math.max(a.maxMs, b.maxMs) }));
+    for (const [k, t] of Object.entries(s.commands)) addTally(out.commands, k, t, (a, b): CommandTally => ({ ...plus(a, b), cls: a.cls, failed: a.failed + b.failed, maxMs: Math.max(a.maxMs, b.maxMs), ctx: (a.ctx ?? 0) + (b.ctx ?? 0), ctxN: (a.ctxN ?? 0) + (b.ctxN ?? 0) }));
 
     for (const [k, t] of Object.entries(s.checks)) {
       if (t) addTally(out.checks, k, t, (a, b) => ({ ...plus(a, b), failed: a.failed + b.failed, queuedMs: a.queuedMs + b.queuedMs }));
@@ -1252,6 +1267,10 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
   const open = new Map<string, OpenCall>();
   // parallel tool calls overlap, so tool time is the union of the intervals, not their sum
   const spans: [number, number][] = [];
+  // what each call added to the context: written after its turn's Stop, so read ahead
+  const added = new Map<string, number>();
+
+  for (const r of records) if (r.kind === "context") for (const c of r.calls) if (c.added !== undefined) added.set(c.id, c.added);
 
   for (const r of [...records].sort((a, b) => a.at - b.at)) {
     if (r.kind === "check") {
@@ -1344,7 +1363,7 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
       continue;
     }
 
-    if (r.kind === "usage-sample" || r.kind === "machine-sample" || r.kind === "limit-sample" || r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request" || r.kind === "hook" || r.kind === "engine-error" || r.kind === "job") {
+    if (r.kind === "usage-sample" || r.kind === "machine-sample" || r.kind === "limit-sample" || r.kind === "context" || r.kind === "review" || r.kind === "review-outcome" || r.kind === "stage" || r.kind === "reclaim" || r.kind === "audit" || r.kind === "denial" || r.kind === "request" || r.kind === "hook" || r.kind === "engine-error" || r.kind === "job") {
       continue;
     }
 
@@ -1527,7 +1546,9 @@ export function foldHistory(records: readonly HistoryRecord[], awayAfterMs = AWA
           s.bash[started.cls] = bump(s.bash[started.cls], ms);
           const key = started.label ?? `(${started.cls})`;
           const prev = s.commands[key];
-          s.commands[key] = { ...bump(prev, ms), cls: started.cls, failed: (prev?.failed ?? 0) + (failed ? 1 : 0), maxMs: Math.max(prev?.maxMs ?? 0, ms) };
+          const grew = added.get(r.id);
+
+          s.commands[key] = { ...bump(prev, ms), cls: started.cls, failed: (prev?.failed ?? 0) + (failed ? 1 : 0), maxMs: Math.max(prev?.maxMs ?? 0, ms), ctx: (prev?.ctx ?? 0) + (grew ?? 0), ctxN: (prev?.ctxN ?? 0) + (grew === undefined ? 0 : 1) };
         }
 
         if (started.tool === "Skill" && started.label) s.skills[started.label] = bump(s.skills[started.label], ms);

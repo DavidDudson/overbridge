@@ -5,6 +5,7 @@
  * hook added those fields still count; they just have no pattern, so they are grouped by label.
  */
 import { INTERPRETERS } from "./bash-pattern";
+import type { ContextCall } from "./context-track";
 import { type ClaudeRecord, type HistoryRecord, type ScriptProfile } from "./history";
 
 export interface CallRow {
@@ -25,6 +26,17 @@ export interface CallRow {
   script: ScriptProfile | undefined;
   /** The REPL call this call ran inside, when its span lies within one. */
   repl: string | undefined;
+  /** Where the call sat in the context (`context` records), when the turn's transcript was read. */
+  ctx: ContextCall | undefined;
+}
+
+/** The context a call was recorded with, by call id. */
+export function contextByCall(records: readonly HistoryRecord[]): Map<string, ContextCall> {
+  const out = new Map<string, ContextCall>();
+
+  for (const r of records) if (r.kind === "context") for (const c of r.calls) out.set(c.id, c);
+
+  return out;
 }
 
 /** A character count as an approximate token count (about 3.5 characters a token, rounded up). */
@@ -36,6 +48,7 @@ const isCall = (r: HistoryRecord): r is ClaudeRecord & { id: string; tool: strin
 /** The finished calls of one workspace's records, in start order, each tied to the REPL call that ran it. */
 export function callRows(ws: string, records: readonly HistoryRecord[]): CallRow[] {
   const open = new Map<string, { at: number; turn: number; r: ClaudeRecord }>();
+  const contexts = contextByCall(records);
   const rows: CallRow[] = [];
   let turn = 0;
 
@@ -70,6 +83,7 @@ export function callRows(ws: string, records: readonly HistoryRecord[]): CallRow
       lines: r.lines ?? 0,
       script: pre.r.script,
       repl: undefined,
+      ctx: contexts.get(r.id),
     });
   }
 

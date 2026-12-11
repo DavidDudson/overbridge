@@ -51,6 +51,29 @@ describe("recentCalls", () => {
   });
 });
 
+describe("context column", () => {
+  const store = storeOf({
+    w: [
+      ev(1_000, "PreToolUse", "Bash", "a", "git status"),
+      ev(1_500, "PostToolUse", "Bash", "a"),
+      ev(2_000, "PreToolUse", "Bash", "b", "ls"),
+      ev(2_100, "PostToolUse", "Bash", "b"),
+      { kind: "context", at: 3_000, end: 9_000, calls: [{ id: "a", tool: "Bash", before: 5_000, after: 8_400, added: 3_400 }], loads: [] },
+    ],
+  });
+
+  test("a call shows what its result added, and a call with no record shows a dash", () => {
+    const calls = recentCalls(store, CallTool.Bash, 0, 5_000);
+    const text = renderCalls(calls, CallTool.Bash, { selected: 0, offset: 0, height: 8, width: 100, message: "", now: 6_000 }).map(strip);
+
+    expect(calls.map((c) => c.ctx?.added)).toEqual([undefined, 3_400]);
+    expect(text[1]).toContain("context");
+    expect(text[2]).toMatch(/0s\s+-\s+ls\s/);
+    expect(text[3]).toMatch(/1s\s+\+3\.4k\s+git status\s/);
+    expect(historyReport({ by: "calls", idle: false, json: false }, store, undefined, 6_000)).toContain("+3.4k");
+  });
+});
+
 describe("call fields and filters in the view", () => {
   const rec = (at: number, event: "PreToolUse" | "PostToolUse" | "PostToolUseFailure", id: string, extra: Partial<ClaudeRecord> = {}): HistoryRecord => ({ kind: "claude", at, event, tool: "Bash", id, ...extra });
 
