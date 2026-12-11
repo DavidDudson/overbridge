@@ -8,8 +8,10 @@ import { Motion, sidebarMotion, sidebarWidth } from "../src/config";
 import { animate, BUSY_FRAMES, busyFrame, FRAME_MS } from "../src/sidebar-motion";
 import { SIDEBAR_WIDTH } from "../src/layout";
 import { metaDir, reposFile } from "../src/paths";
-import { BusyVerb, bodyRowsFor, KILL_KEY, killStep, KillStepKind, clampScroll, commitDigit, EMPTY_PROMPT, type Entry, entryAt, entryHeight, entryHeights, entryLines, type Footer, FooterKind, footerRow, footerToDraw, footerRows, IDLE_FOOTER, parseStart, pinnedCount, pinnedRowsFor, promptInput, PromptStepKind, renderSidebar, runFreeze, runStart, scrollFor, Section, sidebarLabel, StartPlanKind, clickTab, stepFor, stripConventional, switchTab, targetFor, travelTab, visitTab, withCounts, wrapText } from "../src/sidebar";
+import { BusyVerb, bodyRowsFor, KILL_KEY, killStep, KillStepKind, clampScroll, commitDigit, EMPTY_PROMPT, type Entry, entryAt, entryHeight, entryHeights, entryLines, type Footer, FooterKind, footerRow, footerToDraw, footerRows, IDLE_FOOTER, parseStart, pinnedCount, pinnedRowsFor, promptInput, PromptStepKind, renderSidebar, finishedRow, finishedRows, finishedText, runFreeze, runStart, scrollFor, Section, sidebarLabel, StartPlanKind, clickTab, stepFor, stripConventional, switchTab, targetFor, travelTab, visitTab, withCounts, wrapText } from "../src/sidebar";
 import { readHistory, Travel, writeHistory } from "../src/sidebar-history";
+import { CleanupCause, CleanupOutcome, type CleanupRecord, PrFate } from "../src/cleanup-log";
+import { Stage } from "../src/progress";
 import type { Finished } from "../src/child";
 import { type Input, textWidth } from "../src/term";
 
@@ -763,5 +765,72 @@ describe("busy motion", () => {
     expect(sidebarMotion()).toBe(Motion.Off);
     writeFileSync(reposFile(), '[sidebar]\nmotion = "always"\n');
     expect(() => sidebarMotion()).toThrow("sidebar.motion must be one of");
+  });
+});
+
+describe("recently finished", () => {
+  const plain = (r: string) => r.replace(/\x1b\[[0-9;]*m/g, "");
+  const HOUR_MS = 3_600_000;
+
+  const finished = (ws: string, stage?: Stage, cause: CleanupCause = CleanupCause.Cleanup): CleanupRecord => {
+    const r: CleanupRecord = { ws, label: `${ws} label`, atMs: 0, outcome: CleanupOutcome.Removed, cause };
+
+    return stage === undefined ? r : { ...r, stage };
+  };
+
+  const records = [finished("gone1", Stage.Ci), finished("gone2", Stage.Implement, CleanupCause.Kill), finished("gone3", undefined, CleanupCause.Merged)];
+
+  test("lists each removed workspace under its header, with how far it got, in rows the cards leave empty", () => {
+    const short = list.slice(0, 2);
+    const rows = renderSidebar(short, 0, 0, 20, 40, undefined, 2 * HOUR_MS, "", IDLE_FOOTER, {}, [], undefined, records).map(plain);
+    expect(rows).toHaveLength(20);
+
+    for (const r of rows) expect(textWidth(r)).toBe(40);
+    const header = rows.findIndex((r) => r.includes("Recently finished"));
+    expect(header).toBeGreaterThan(rows.findIndex((r) => r.includes("⌥2 ")));
+    expect(rows[header + 1]).toContain("gone1 label");
+    expect(rows[header + 1]).toContain("PR open · CI · 2h");
+    expect(rows[header + 2]).toContain("abandoned · implement");
+    expect(rows[header + 3]).toContain("merged");
+  });
+
+  test("a full list leaves no room, so the section does not show", () => {
+    const rows = renderSidebar(list, 0, 0, 12, 40, undefined, 0, "", IDLE_FOOTER, {}, [], undefined, records).map(plain);
+    expect(rows.some((r) => r.includes("Recently finished"))).toBe(false);
+  });
+
+  test.each([
+    [0, 0],
+    [1, 0],
+    [2, 2],
+    [records.length + 1, records.length + 1],
+    [records.length + 5, records.length + 1],
+  ])("with %i spare rows it draws %i", (spare, drawn) => {
+    const rows = finishedRows(records, 40, 0, spare).map(plain);
+    expect(rows).toHaveLength(drawn);
+
+    if (drawn > 0) {
+      expect(rows[0]).toContain("Recently finished");
+    }
+  });
+
+  test("a narrow row keeps part of the workspace name", () => {
+    expect(plain(finishedRow({ ...finished("removed-workspace-name", Stage.Implement), label: "removed-workspace-name" }, 24, 2 * HOUR_MS))).toStartWith("removed-w");
+  });
+
+  test.each([
+    [finished("a", Stage.Ci), "PR open · CI"],
+    [finished("a", Stage.Implement, CleanupCause.Kill), "abandoned · implement"],
+    [finished("a", undefined, CleanupCause.Merged), "merged"],
+    [{ ...finished("a", Stage.Check), pr: PrFate.Open }, "PR open · local check"],
+    [{ ...finished("a", Stage.Ci), pr: PrFate.Merged }, "merged"],
+    [finished("a", undefined, CleanupCause.SessionEnded), `removed · ${CleanupCause.SessionEnded}`],
+  ])("%o reads %s", (r, text) => {
+    expect(finishedText(r)).toBe(text);
+  });
+
+  test("no cleanups, no section", () => {
+    const rows = renderSidebar(list.slice(0, 1), 0, 0, 20, 40, undefined, 0).map(plain);
+    expect(rows.some((r) => r.includes("Recently finished"))).toBe(false);
   });
 });
