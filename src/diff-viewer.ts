@@ -225,7 +225,79 @@ export function summaryLines(files: readonly ViewerFile[], view: DiffView, stats
   return out;
 }
 
-export type ViewerInput = { kind: "key"; key: string } | { kind: "wheel"; lines: number } | { kind: "click"; col: number; row: number };
+export type ViewerInput =
+  | { kind: "key"; key: string }
+  | { kind: "wheel"; lines: number }
+  | { kind: "click"; col: number; row: number }
+  | { kind: "drag"; col: number; row: number }
+  | { kind: "release"; col: number; row: number };
+
+/** A mouse selection in screen cells; `from` is where the button went down, `to` where it is now. */
+export interface Selection {
+  from: { col: number; row: number };
+  to: { col: number; row: number };
+}
+
+/** The columns of screen row `row` that `sel` covers, as a half-open range of cells; undefined when the row is outside it. */
+export function selectedCols(sel: Selection | undefined, row: number): [number, number] | undefined {
+  if (!sel) return undefined;
+
+  const [a, b] = sel.from.row < sel.to.row || (sel.from.row === sel.to.row && sel.from.col <= sel.to.col) ? [sel.from, sel.to] : [sel.to, sel.from];
+
+  if (row < a.row || row > b.row) return undefined;
+
+  return [row === a.row ? a.col : 0, row === b.row ? b.col + 1 : Infinity];
+}
+
+/** Walks `s` cell by cell, calling `each` for a colour sequence (`ch` undefined) or a character with its first column and width. */
+function walkCells(s: string, each: (piece: string, ch: boolean, col: number, width: number) => void): void {
+  const colour = new RegExp(SGR, "uy");
+  let col = 0;
+  let i = 0;
+
+  while (i < s.length) {
+    if (s[i] === ESC) {
+      colour.lastIndex = i;
+
+      const end = colour.exec(s);
+
+      if (end) each(end[0], false, col, 0);
+
+      i += end ? end[0].length : 1;
+      continue;
+    }
+
+    const ch = String.fromCodePoint(s.codePointAt(i)!);
+    const w = UNSAFE.test(ch) ? 0 : textWidth(ch);
+
+    if (w > 0) each(ch, true, col, w);
+
+    col += w;
+    i += ch.length;
+  }
+}
+
+/** `s` with the cells in `[from, to)` inverted. */
+export function paintSelection(s: string, from: number, to: number): string {
+  let out = "";
+
+  walkCells(s, (piece, ch, col) => {
+    out += ch && col >= from && col < to ? `${ESC}[7m${piece}${ESC}[27m` : piece;
+  });
+
+  return out;
+}
+
+/** The plain text of the cells in `[from, to)` of `s`, without its colours and trailing blanks. */
+export function plainCols(s: string, from: number, to: number): string {
+  let out = "";
+
+  walkCells(s, (piece, ch, col) => {
+    if (ch && col >= from && col < to) out += piece;
+  });
+
+  return out.trimEnd();
+}
 
 const KEYS = new Map<string, string>([
   [`${ESC}[A`, "up"],
@@ -265,7 +337,14 @@ export function decodeViewerInput(data: string): ViewerInput[] {
       const button = Number(mouse[1]);
 
       if (button === 64 || button === 65) out.push({ kind: "wheel", lines: button === 64 ? -WHEEL_LINES : WHEEL_LINES });
-      else if (mouse[4] === "M" && (button & ~(4 | 8 | 16)) === 0) out.push({ kind: "click", col: Number(mouse[2]) - 1, row: Number(mouse[3]) - 1 });
+      else {
+        const at = { col: Number(mouse[2]) - 1, row: Number(mouse[3]) - 1 };
+        const left = (button & ~(4 | 8 | 16 | 32)) === 0;
+
+        if (left && mouse[4] === "m") out.push({ kind: "release", ...at });
+        else if (left && (button & 32) !== 0) out.push({ kind: "drag", ...at });
+        else if (left) out.push({ kind: "click", ...at });
+      }
 
       rest = rest.slice(mouse[0].length);
       continue;
@@ -353,6 +432,8 @@ export function step(state: ViewerState, input: ViewerInput, ctx: ViewerContext)
   };
 
   if (input.kind === "wheel") return scrollTo(state.top + input.lines);
+
+  if (input.kind === "drag" || input.kind === "release") return { state };
 
   if (input.kind === "click") {
     const index = state.listTop + input.row - 1;

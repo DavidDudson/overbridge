@@ -107,6 +107,8 @@ export function tmuxConf(self: string[], leader: Leader | null = DEFAULT_LEADER)
     "unbind C-b",
     "set -g status off",
     "set -g mouse on",
+    // an app's OSC 52 (the diff viewer copies a selection that way) reaches the terminal's clipboard
+    "set -g set-clipboard on",
     "set -s extended-keys always",
     "set -as terminal-features 'xterm*:extkeys'",
     "set -g allow-set-title off",

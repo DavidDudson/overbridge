@@ -11,11 +11,11 @@ import { buildDoc, focusedSummary, loadFiles, type Doc, type LoadedFile } from "
 import { readFocus } from "./diff-focus";
 import { CLOSED, panelStep, readPanel, updatePanel, type PanelState } from "./diff-panel";
 import { loadPanel, type PanelDoc } from "./diff-panel-data";
-import { clipAnsi, decodeViewerInput, footer, jump, listRow, listTopFor, step, summaryLines, ViewerLayout, widths, type ViewerState } from "./diff-viewer";
+import { clipAnsi, decodeViewerInput, footer, jump, listRow, listTopFor, paintSelection, plainCols, selectedCols, step, summaryLines, ViewerLayout, widths, type Selection, type ViewerState } from "./diff-viewer";
 import { emptyMessage } from "./panes";
 import { metaDir } from "./paths";
 import { join } from "node:path";
-import { bold, dim, ENTER_SCREEN, LEAVE_SCREEN } from "./term";
+import { bold, copySequence, dim, ENTER_SCREEN, FRAME_END, FRAME_START, LEAVE_SCREEN } from "./term";
 
 const red = (s: string) => `\x1b[31m${s}\x1b[0m`;
 
@@ -61,12 +61,22 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
     /** The diff the panel covers, kept while it is open and put back on close. */
     let saved: { files: LoadedFile[]; failed: string[]; doc: Doc; summary: string[]; state: ViewerState } | undefined;
     let panelDoc: PanelDoc | undefined;
+    /** The mouse selection in screen cells, kept (inverted) until the next input; `dragging` while the button is down. */
+    let selection: Selection | undefined;
+    let dragging = false;
+    /** The right column's text as last drawn, row by row: what a selection copies. */
+    let drawn: string[] = [];
+    /** What the last copy did, shown in the footer until the next input. */
+    let note = "";
 
     const size = () => ({ cols: process.stdout.columns ?? 80, rows: process.stdout.rows ?? 24 });
 
     /** Read git again and rebuild the lines; the chosen file stays chosen when it is still there. */
     const reload = () => {
       const { right } = widths(size().cols, layout);
+
+      selection = undefined;
+      dragging = false;
 
       if (saved) return loadPanelDoc();
 
@@ -218,7 +228,8 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
       const shown = state.summary ? summary : doc.lines;
       const base = saved ? panelHead(panelDoc, files, failed) : files.length ? headerLine(view, files.reduce((n, f) => ({ files: n.files + 1, added: n.added + f.entry.added, deleted: n.deleted + f.entry.removed }), { files: 0, added: 0, deleted: 0 })) : failed[0] ?? emptyMessage(ws, view);
       const head = files.length && failed.length ? `${base} ${red(`· ${failed.length} repo${failed.length > 1 ? "s" : ""} failed: ${failed[0]}`)}` : base;
-      const out: string[] = [];
+      const out: string[] = [FRAME_START];
+      const offset = layout === ViewerLayout.Split ? list + 1 : 0;
 
       /** The list column and its divider for screen row `y`; the inline layout has none. */
       const listCell =
@@ -231,7 +242,16 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
             }
           : () => "";
 
-      const row = (y: number, rightText: string) => out.push(`${ESC}[${y + 1};1H${listCell(y)}${clipAnsi(rightText, right)}${ESC}[K`);
+      drawn = [];
+
+      const row = (y: number, rightText: string) => {
+        const cols = selectedCols(selection, y);
+        const clipped = clipAnsi(rightText, right);
+        const shown = cols ? paintSelection(clipped, cols[0] - offset, cols[1] === Infinity ? Infinity : cols[1] - offset) : clipped;
+
+        drawn[y] = clipped;
+        out.push(`${ESC}[${y + 1};1H${listCell(y)}${shown}${ESC}[K`);
+      };
 
       row(0, head);
 
@@ -239,7 +259,8 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
         row(i + 1, i + state.top < total ? (shown[state.top + i] ?? "") : "");
       }
 
-      out.push(`${ESC}[${rows};1H${dim((saved ? PANEL_FOOTER : footer(view, state.summary, pane)).slice(0, cols))}${ESC}[K`);
+      out.push(`${ESC}[${rows};1H${dim((note || (saved ? PANEL_FOOTER : footer(view, state.summary, pane))).slice(0, cols))}${ESC}[K`);
+      out.push(FRAME_END);
 
       const frame = out.join("");
 
@@ -249,8 +270,52 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
       process.stdout.write(frame);
     };
 
+    /** The plain text under `sel`: each row's covered cells of the right column, rows joined by newlines. */
+    const selectedText = (sel: Selection, offset: number): string => {
+      const lines: string[] = [];
+
+      for (let y = Math.min(sel.from.row, sel.to.row); y <= Math.max(sel.from.row, sel.to.row); y++) {
+        const cols = selectedCols(sel, y);
+
+        if (cols) lines.push(plainCols(drawn[y] ?? "", Math.max(0, cols[0] - offset), cols[1] === Infinity ? Infinity : cols[1] - offset));
+      }
+
+      return lines.join("\n").trim();
+    };
+
     const onData = (buf: Buffer) => {
       for (const input of decodeViewerInput(buf.toString())) {
+        const offset = layout === ViewerLayout.Split ? widths(size().cols, layout).list + 1 : 0;
+
+        if (input.kind === "drag" || input.kind === "release") {
+          if (!dragging || !selection) continue;
+
+          selection = { from: selection.from, to: { col: Math.max(offset, input.col), row: input.row } };
+
+          if (input.kind === "release") {
+            dragging = false;
+
+            const text = selectedText(selection, offset);
+
+            if (text) {
+              process.stdout.write(copySequence(text));
+              note = ` copied ${text.length} character${text.length === 1 ? "" : "s"}`;
+            } else selection = undefined;
+          }
+
+          continue;
+        }
+
+        // any input but the selection's own ends it and its note
+        selection = undefined;
+        dragging = false;
+        note = "";
+
+        if (input.kind === "click" && input.col >= offset) {
+          selection = { from: { col: input.col, row: input.row }, to: { col: input.col, row: input.row } };
+          dragging = true;
+        }
+
         const next = step(state, input, ctxNow());
 
         state = next.state;

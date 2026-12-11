@@ -2,8 +2,16 @@
 
 const ESC = "\x1b";
 
-export const ENTER_SCREEN = `${ESC}[?1049h${ESC}[?25l${ESC}[?1000h${ESC}[?1006h`;
-export const LEAVE_SCREEN = `${ESC}[?1000l${ESC}[?1006l${ESC}[?25h${ESC}[?1049l`;
+export const ENTER_SCREEN = `${ESC}[?1049h${ESC}[?25l${ESC}[?1000h${ESC}[?1002h${ESC}[?1006h`;
+export const LEAVE_SCREEN = `${ESC}[?1002l${ESC}[?1000l${ESC}[?1006l${ESC}[?25h${ESC}[?1049l`;
+
+/** Starts a frame that replaces the whole screen: colours reset, no autowrap (a full last column must not eat the clear), every cell blank. */
+export const FRAME_START = `${ESC}[0m${ESC}[?7l${ESC}[2J`;
+/** Ends it: autowrap back on. */
+export const FRAME_END = `${ESC}[?7h`;
+
+/** The OSC 52 sequence that puts `text` on the system clipboard (tmux forwards it with `set-clipboard on`). */
+export const copySequence = (text: string): string => `${ESC}]52;c;${Buffer.from(text, "utf8").toString("base64")}\x07`;
 
 export const inverse = (s: string) => `${ESC}[7m${s}${ESC}[0m`;
 export const dim = (s: string) => `${ESC}[2m${s}${ESC}[0m`;
