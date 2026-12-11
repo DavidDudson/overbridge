@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as cmd from "./commands";
+import { jobOfCommand, markJobFailed } from "./job-meter";
 import { hasView, parseGrep } from "./check-output";
 import { REQUIRED_SKILLS, requiredSkillProblems } from "./plugins";
 import { appCommand } from "./app-command";
@@ -355,6 +356,17 @@ const LOG_COMPONENTS = new Map(Object.entries({ serve: "server", sidebar: "sideb
 const logComponentOf = (sub: string | undefined, rest: readonly string[]): string | undefined => (sub === "top" ? (rest[0] === "sweep" ? "sweep" : rest.length === 0 || rest[0]?.startsWith("-") ? "panes" : undefined) : sub === undefined ? undefined : LOG_COMPONENTS.get(sub));
 
 async function main(argv: string[]): Promise<number> {
+  const job = jobOfCommand(argv[0], argv.slice(1));
+
+  if (!job) return runCommand(argv);
+
+  // lazy, so the hook and every other command never load the history store
+  const { timedPass } = await import("./job-record");
+
+  return timedPass(job, () => runCommand(argv));
+}
+
+async function runCommand(argv: string[]): Promise<number> {
   const [sub, ...rest] = argv;
   const ws = { ws: { type: "string" as const } };
   const logComponent = logComponentOf(sub, rest);
@@ -767,6 +779,9 @@ async function main(argv: string[]): Promise<number> {
       if (rest[0] === "refresh" && (rest.length === 1 || (rest.length === 2 && rest[1] === "--force"))) {
         const cache = await refreshPrList(kind, Date.now(), undefined, { force: rest[1] === "--force" });
         log(`${kind}: ${cache.rows.filter((r) => !r.merged).length} open PR(s)${cache.error ? `; ${cache.error}` : ""}`);
+
+        // the cached rows are kept and the exit stays 0, but the job record must not say ok
+        if (cache.error) markJobFailed();
       } else if (kind === "prs" && rest[0] === "act") {
         const [, action, ref, flag, sha] = rest;
 

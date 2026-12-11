@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { JobRecord } from "../src/history";
-import { TIMED_OUT_CODE } from "../src/bounded";
+import { bounded, TIMED_OUT_CODE } from "../src/bounded";
 import { historyReport } from "../src/history-cli";
 import { type JobDeps, JOB_WS, jobHistoryStore, outcomeOf, recordRun, skippedPass, timedPass } from "../src/job-record";
+import { countChild, countGh, countGhCmd, jobOfCommand, markJobFailed, startMeter } from "../src/job-meter";
 import { jobLines, jobRecords, jobRows } from "../src/job-stats";
 
 const rec = (job: string, ms: number, outcome: JobRecord["outcome"] = "ok"): JobRecord => ({ kind: "job", at: 1, job, ms, outcome });
@@ -39,6 +40,74 @@ describe("jobRows", () => {
   });
 });
 
+describe("job cost", () => {
+  test("rows sum cpu, children and gh calls; old records count as zero", () => {
+    const row = jobRows([{ ...rec("watch", 10), cpuMs: 40, children: 2, gh: 3 }, { ...rec("watch", 10), cpuMs: 10, gh: 1 }, rec("watch", 10)])[0]!;
+
+    expect(row).toMatchObject({ cpuMs: 50, children: 2, gh: 4 });
+    expect(jobLines([row]).join("\n")).toMatch(/watch\s+3\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+0\s+0\s+0\s+50ms\s+2\s+4/);
+    expect(jobLines([row])[0]).toContain("children");
+  });
+
+  test("periodic child commands map to a job name, other commands to none", () => {
+    expect(jobOfCommand("watch", ["tick"])).toBe("watch-tick");
+    expect(jobOfCommand("top", ["sweep"])).toBe("sweep");
+    expect(jobOfCommand("top", ["refresh", "--ws", "a"])).toBe("top-refresh");
+    expect(jobOfCommand("top", ["--ws", "demo", "refresh"])).toBe("top-refresh");
+    expect(jobOfCommand("top", ["--force", "sweep"])).toBe("sweep");
+    expect(jobOfCommand("top", ["--ws", "refresh"])).toBeUndefined();
+    expect(jobOfCommand("top", ["press", "refresh"])).toBeUndefined();
+    expect(jobOfCommand("silence", ["refresh"])).toBe("mention-scan");
+
+    for (const [sub, job] of [["prs", "prs-refresh"], ["reviews", "reviews-refresh"], ["worklist", "worklist-refresh"]] as const) expect(jobOfCommand(sub, ["refresh"])).toBe(job);
+
+    expect(jobOfCommand("watch", ["status"])).toBeUndefined();
+    expect(jobOfCommand("prs", ["act"])).toBeUndefined();
+    expect(jobOfCommand(undefined, [])).toBeUndefined();
+  });
+
+  test("the meter counts what happened between start and stop", () => {
+    const stop = startMeter();
+
+    countChild();
+    countGh();
+    countGh();
+
+    expect(stop()).toMatchObject({ children: 1, gh: 2 });
+    expect(stop().cpuMs).toBeGreaterThanOrEqual(0);
+  });
+
+  test("bounded counts a child and a spawn counts only gh commands", async () => {
+    const stop = startMeter();
+
+    await bounded({ pid: 1, exited: Promise.resolve(0) }, 1000, { after: () => () => {}, now: Date.now, signal: () => {} });
+    countGhCmd(["gh", "pr", "list"]);
+    countGhCmd(["git", "status"]);
+    countGhCmd([]);
+
+    expect(stop()).toMatchObject({ children: 1, gh: 1 });
+  });
+
+  test("a throwing pass still records its cost", async () => {
+    const out: JobRecord[] = [];
+    const deps: JobDeps = { now: Date.now, append: (r) => out.push(r) };
+
+    await expect(timedPass("reap", async () => (countGh(), Promise.reject(new Error("x"))), deps)).rejects.toThrow("x");
+    expect(out[0]).toMatchObject({ outcome: "error", gh: 1 });
+  });
+
+  test("recordRun and timedPass carry the cost", async () => {
+    const out: JobRecord[] = [];
+    const deps: JobDeps = { now: Date.now, append: (r) => out.push(r) };
+
+    recordRun("usage", 5, true, deps, { cpuMs: 7, children: 1, gh: 0 });
+    await timedPass("reap", async () => (countGh(), 0), deps);
+
+    expect(out[0]).toMatchObject({ cpuMs: 7, children: 1, gh: 0 });
+    expect(out[1]).toMatchObject({ job: "reap", gh: 1 });
+  });
+});
+
 describe("timedPass", () => {
   const fake = () => {
     const out: JobRecord[] = [];
@@ -47,6 +116,15 @@ describe("timedPass", () => {
 
     return { out, deps };
   };
+
+  test("a pass that marks itself failed records an error on exit 0, and the next one is ok", async () => {
+    const { out, deps } = fake();
+
+    await timedPass("prs-refresh", async () => (markJobFailed(), 0), deps);
+    await timedPass("prs-refresh", async () => 0, deps);
+
+    expect(out.map((r) => [r.outcome, r.exit])).toEqual([["error", 0], ["ok", 0]]);
+  });
 
   test("records the outcome from the exit code", async () => {
     const { out, deps } = fake();

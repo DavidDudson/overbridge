@@ -28,6 +28,19 @@ describe("createSweeper", () => {
     expect(s.stats().runs).toBe(0);
   });
 
+  test("records a sweep that took the claim, ok or not, and none that did not", async () => {
+    const seen: [number, boolean][] = [];
+    let now = 1000;
+    const job = (ms: number, ok: boolean) => void seen.push([ms, ok]);
+    const tickWith = (o: Partial<SweeperDeps>) => createSweeper(deps({ now: () => (now += 50), job, ...o })).tick();
+
+    await tickWith({});
+    await tickWith({ sweep: () => { throw new Error("boom"); } });
+    await tickWith({ claim: () => false });
+
+    expect(seen).toEqual([[50, true], [50, false]]);
+  });
+
   test("refreshes the stale workspaces, then sweeps once", async () => {
     const order: string[] = [];
 

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { passTickCommand, runPasses, tickError, type TickDeps } from "../src/pass-tick";
+import { countGh } from "../src/job-meter";
 import type { ProcInfo } from "../src/proc";
 import type { UsageSample } from "../src/usage-sample";
 
@@ -159,5 +160,13 @@ describe("job records", () => {
 
     expect(await runPasses(["usage", "reap", "priority"], deps)).toBe(1);
     expect(jobs).toEqual([["usage", true], ["reap", false], ["priority", true]]);
+  });
+
+  test("each pass gets its own cost, not the tick's", async () => {
+    const gh: [string, number][] = [];
+    const { deps } = fake({ job: (name, _ms, _ok, use) => gh.push([name, use.gh]), reap: () => countGh() });
+
+    await runPasses(["usage", "reap", "priority"], deps);
+    expect(gh).toEqual([["usage", 0], ["reap", 1], ["priority", 0]]);
   });
 });

@@ -23,7 +23,7 @@ import { REAP_PASS_MS } from "./reap";
 import { RECLAIM_PASS_MS } from "./reclaim-run";
 import { duePasses, type PassEvery, type PassName } from "./pass-schedule";
 import { startPassTick } from "./pass-tick";
-import { skippedPass, timedPass } from "./job-record";
+import { recordRun, skippedPass, timedPass } from "./job-record";
 import { resumeAll } from "./pressure-state";
 import { USAGE_PASS_MS } from "./usage-file";
 import { type PrefetchedPrs, type PrView, readTopCache, type TopCache } from "./top";
@@ -837,6 +837,7 @@ export async function serve(): Promise<void> {
       }),
     now: Date.now,
     log,
+    job: (ms, ok, use) => recordRun("sweep", ms, ok, undefined, use),
   });
 
   const handler = createHandler({

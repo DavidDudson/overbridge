@@ -610,6 +610,12 @@ export interface JobRecord {
   outcome: JobOutcome;
   /** The pass child's exit code, when it ran. */
   exit?: number;
+  /** Cpu the recording process used while the job ran, in ms (`src/job-meter.ts`). Absent on records written before it was measured. */
+  cpuMs?: number;
+  /** Child processes the job started under a limit. */
+  children?: number;
+  /** `gh` calls the job started. */
+  gh?: number;
 }
 
 /**

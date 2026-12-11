@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
+import { countGhCmd } from "./job-meter";
 
 export class OverbridgeError extends Error {}
 
@@ -32,6 +33,7 @@ export function spawnCwd(cwd?: string): string {
 export const RUN_TIMEOUT_MS = 900_000;
 
 export function run(cmd: string[], opts: { cwd?: string; timeoutMs?: number } = {}): RunResult {
+  countGhCmd(cmd);
   const p = Bun.spawnSync({ cmd, cwd: spawnCwd(opts.cwd), stdout: "pipe", stderr: "pipe", timeout: opts.timeoutMs ?? RUN_TIMEOUT_MS });
 
   if (p.exitCode === null) {
@@ -55,6 +57,7 @@ export const TIMED_OUT_CODE = 124;
 /** `run` without blocking, so several commands can be awaited together. Kills the command after `timeoutMs`, so one hung call cannot stall its callers. */
 export async function runAsync(cmd: string[], opts: { cwd?: string; timeoutMs?: number } = {}): Promise<RunResult> {
   const timeoutMs = opts.timeoutMs ?? RUN_ASYNC_TIMEOUT_MS;
+  countGhCmd(cmd);
   const p = Bun.spawn({ cmd, cwd: spawnCwd(opts.cwd), stdin: "ignore", stdout: "pipe", stderr: "pipe" });
   const timer = { fired: false };
 

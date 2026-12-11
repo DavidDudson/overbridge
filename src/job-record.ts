@@ -1,4 +1,5 @@
 import { TIMED_OUT_CODE } from "./bounded";
+import { startMeter, watchFailure, type JobUse } from "./job-meter";
 import { fileStore, type HistoryStore, type JobOutcome, type JobRecord } from "./history";
 import { metaDir } from "./paths";
 import { join } from "node:path";
@@ -18,8 +19,8 @@ export const JOB_WS = "server";
 export const jobHistoryStore = (): HistoryStore => fileStore(join(metaDir(), "job-history"), JOB_HISTORY_MAX_BYTES);
 
 /** Record one finished run of `job` that took `ms` and ended `ok` or `error`, from a process that timed it itself. */
-export function recordRun(job: string, ms: number, ok: boolean, deps: JobDeps = realJobDeps()): void {
-  put(deps, { kind: "job", at: deps.now(), job, ms, outcome: ok ? "ok" : "error" });
+export function recordRun(job: string, ms: number, ok: boolean, deps: JobDeps = realJobDeps(), use?: JobUse): void {
+  put(deps, { kind: "job", at: deps.now(), job, ms, outcome: ok ? "ok" : "error", ...use });
 }
 
 export const outcomeOf = (code: number): JobOutcome => (code === 0 ? "ok" : code === TIMED_OUT_CODE ? "timeout" : "error");
@@ -43,18 +44,21 @@ function put(deps: JobDeps, record: JobRecord) {
   }
 }
 
-/** Run `run` and record its time and outcome under `job`; a throw is recorded as an error and rethrown. */
+/** Run `run` and record its time, cost (cpu, children, gh calls: the whole process, so concurrent jobs count too) and outcome under `job`; a throw is recorded as an error and rethrown. */
 export async function timedPass(job: string, run: () => Promise<number>, deps: JobDeps = realJobDeps()): Promise<number> {
   const start = deps.now();
+  const stop = startMeter();
+  const flagged = watchFailure();
 
   try {
     const code = await run();
+    const outcome = code === 0 && flagged() ? "error" : outcomeOf(code);
 
-    put(deps, { kind: "job", at: deps.now(), job, ms: deps.now() - start, outcome: outcomeOf(code), exit: code });
+    put(deps, { kind: "job", at: deps.now(), job, ms: deps.now() - start, outcome, exit: code, ...stop() });
 
     return code;
   } catch (e) {
-    put(deps, { kind: "job", at: deps.now(), job, ms: deps.now() - start, outcome: "error" });
+    put(deps, { kind: "job", at: deps.now(), job, ms: deps.now() - start, outcome: "error", ...stop() });
 
     throw e;
   }
