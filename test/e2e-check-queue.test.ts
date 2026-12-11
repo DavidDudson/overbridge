@@ -226,6 +226,7 @@ describe("check queue", () => {
     try {
       expect(ws(["check", "app", "--dir", "sub", "--force", "--", "pwd"], cq()).out.trim()).toBe(join(app, "sub"));
       expect(ws(["check", "--dir", "sub", "--force", "--", "pwd"], app).out.trim()).toBe(join(app, "sub"));
+      expect(ws(["check", "--dir", "sub", "--force", "--", "pwd"], join(app, "sub")).out.trim()).toBe(join(app, "sub"));
       expect(ws(["check", "app", "--dir", "nope", "--", "pwd"], app).err).toContain("--dir nope: no folder at");
       expect(ws(["check", "app", "--dir", "..", "--", "pwd"], app).err).toContain("outside app");
       expect(ws(["check", "lib", "--dir", "sub", "--", "pwd"], app).err).toContain("lib is not in cq");

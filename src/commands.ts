@@ -1029,11 +1029,12 @@ export function enterDir(wsOpt: string | undefined, repoArg: string | undefined,
     fail(`${repoArg} is not in ${ws}`);
   }
 
-  const target = resolve(repoArg ? worktreePath(ws, repoArg) : process.cwd(), dir);
+  const repo = repoArg ?? repos.find((r) => isInside(process.cwd(), worktreePath(ws, r))) ?? (repos.length === 1 ? repos[0] : undefined);
+  const target = resolve(repo ? worktreePath(ws, repo) : process.cwd(), dir);
   const owner = repos.find((r) => isInside(target, worktreePath(ws, r)));
 
-  if (!owner || (repoArg !== undefined && owner !== repoArg)) {
-    fail(`--dir ${dir} resolves to ${target}, outside ${repoArg ?? "every repo of " + ws}: give a folder inside the repo, relative to its worktree (--dir libs/ui)`);
+  if (!owner || (repo !== undefined && owner !== repo)) {
+    fail(`--dir ${dir} resolves to ${target}, outside ${repo ?? "every repo of " + ws}: give a folder inside the repo, relative to its worktree (--dir libs/ui)`);
   }
 
   if (!existsSync(target) || !statSync(target).isDirectory()) {
