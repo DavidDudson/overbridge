@@ -127,8 +127,10 @@ const settle = () => {
 };
 
 const lines = (text: string) => text.split("\n").map((s) => s.trim()).filter(Boolean);
+
 /** Joins tmux commands into one argv with `;` between them, so one process runs them all and stops at the first failure. */
 const chain = (cmds: string[][]): string[] => cmds.flatMap((c, i) => (i ? [";", ...c] : c));
+
 const result = (r: { ok: boolean; stdout: string; stderr?: string }): MuxResult => (r.ok ? { ok: true } : { ok: false, error: r.stderr || r.stdout });
 
 /** Between the fields of one `-F` row; pane titles contain spaces and dots, so a space would not do. */
@@ -214,6 +216,7 @@ export function tmuxMux(exec: MuxExec = safeExec, opts: TmuxOptions = {}): Mux {
       const swaps: string[][] = [];
 
       for (let at = order.indexOf(id); at > index; at--) swaps.push(["swap-window", "-d", "-s", id, "-t", order[at - 1]!]);
+
       if (swaps.length) tmux(...chain(swaps));
     },
     listPanes() {
