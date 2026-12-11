@@ -63,10 +63,12 @@ import { ICON } from "./icons";
 import { helpGroups } from "./help-keys";
 import { borderLabel, helpKeyStep, helpLines, panelRows, renderHelp, scrollHelp } from "./help-panel";
 
-import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
+import { ARTIFACTS_KEY, DIGIT_MS, FOCUS_KEY, FREEZE_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
+import { pendingProposals } from "./change-proposal-store";
+import { proposalsText } from "./change-proposal";
 
 // the keys keep their old public path
-export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, SORT_KEY } from "./sidebar-keys";
+export { ARTIFACTS_KEY, DIGIT_MS, EXPAND_KEY, FOCUS_KEY, FREEZE_KEY, HELP_KEY, KILL_KEY, LAYOUT_KEY, NEW_KEY, NEXT_KEY, PERF_KEY, PERF_TAB, REVIEW_KEY, SORT_KEY } from "./sidebar-keys";
 
 /**
  * The vertical tab sidebar. Every tab runs its own copy, which marks its own tab as current.
@@ -160,6 +162,7 @@ export interface Entry {
   /** The tool call running now, and when it began. */
   action?: string;
   actionSince?: number;
+  proposals?: number;
 }
 
 export { cardLabel, sidebarLabel, stripConventional } from "./top";
@@ -168,7 +171,8 @@ export { currentTab, tabOrder };
 
 const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge): Entry => {
   const detail = readAgentDetail(tab);
-  const state = detail?.state;
+  const proposals = pendingProposals(metaDir(), tab);
+  const state: AgentState | undefined = proposals > 0 ? "waiting" : detail?.state;
 
   const entry: Entry = { tab, section, glyph: glyphFor(state), state, label: badge ? badgeLabel(label, badge) : label };
 
@@ -176,7 +180,9 @@ const entryFor = (tab: string, section: Section, label: string, badge?: TabBadge
 
   if (detail?.since !== undefined) entry.since = detail.since;
 
-  if (detail?.tool) entry.tool = detail.tool;
+  if (proposals > 0) entry.proposals = proposals;
+
+  if (detail?.tool && proposals === 0) entry.tool = detail.tool;
 
   if (detail?.agents) entry.agents = detail.agents;
 
@@ -736,7 +742,7 @@ export function stateText(e: Entry, now = Date.now()): StatusLine {
   const from = state === "busy" && e.actionSince !== undefined ? e.actionSince : e.since;
   const ms = from === undefined ? undefined : now - from;
   const time = ms !== undefined && TIMED.has(state) && (state === "busy" || ms >= 60_000) ? durationText(ms, { seconds: state === "busy" }) : "";
-  const tool = state === "waiting" && e.tool ? ` · ${e.tool}` : "";
+  const tool = state === "waiting" && e.proposals ? ` · ${proposalsText(e.proposals)} · ${REVIEW_KEY} to review` : state === "waiting" && e.tool ? ` · ${e.tool}` : "";
   const agents = state === "busy" && e.agents ? ` · ${plural(e.agents, "agent")}` : "";
 
   const tint = ms === undefined ? undefined : timeTint(state, ms);
@@ -1929,6 +1935,20 @@ export async function sidebar(wsOpt?: string) {
             if (err) show({ kind: FooterKind.Error, message: err });
 
             return;
+          }
+
+          if (input.kind === "key" && input.key === REVIEW_KEY) {
+            hold("");
+
+            if (pendingProposals(metaDir(), self) === 0) {
+              return show({ kind: FooterKind.Error, message: `${self} has no proposals waiting` });
+            }
+
+            return void import("./change-proposal-run").then(({ showReview }) => {
+              const err = showReview(self);
+
+              if (err) show({ kind: FooterKind.Error, message: err });
+            }).catch((e) => show({ kind: FooterKind.Error, message: errorMessage(e) }));
           }
 
           if (input.kind === "key" && input.key === FREEZE_KEY) {

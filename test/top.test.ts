@@ -532,6 +532,16 @@ describe("cleanable", () => {
     expect(cleanable("w1")).toBe(true);
   });
 
+  test("open proposals keep a candidate until each is decided", () => {
+    cachePr("OPEN");
+    const batch = join(tmp, ".overbridge", "propose", "w1.json");
+    mkdirSync(join(batch, ".."), { recursive: true });
+    writeFileSync(batch, JSON.stringify({ v: 1, nextId: 2, proposals: [{ id: 1, dir: wt, file: "CLAUDE.md", kind: "rules", why: "x", diff: "", status: "pending", rev: 0 }] }));
+    expect(cleanable("w1")).toBe(false);
+    rmSync(batch);
+    expect(cleanable("w1")).toBe(true);
+  });
+
   test("a merged, closed or missing PR is not", () => {
     expect(cachePr("MERGED").prsOpen).toBe(false);
     expect(cleanable("w1")).toBe(false);

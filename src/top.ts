@@ -7,6 +7,7 @@ import { readAgentState, sessionEndedForGood } from "./agent-state";
 import { getRepo } from "./config";
 import * as git from "./git";
 import { isOrchestrationTab } from "./orchestration";
+import { openProposals } from "./change-proposal-store";
 import { metaDir, wsDir, worktreePath } from "./paths";
 import { isJsonNumber, isJsonBoolean, isJsonObject, isJsonString, type JsonObject, type JsonValue } from "./json";
 import { type ClaimContext, workspaceClass } from "./workspace-class";
@@ -907,6 +908,10 @@ export function refreshTop(ws: string, deps: RefreshDeps = {}): TopCache {
  */
 export function cleanable(ws: string): boolean {
   if (isOrchestrationTab(ws) || readState().workspaces[ws]?.review || isAdmin(readState().workspaces[ws])) {
+    return false;
+  }
+
+  if (openProposals(metaDir(), ws) > 0) {
     return false;
   }
 

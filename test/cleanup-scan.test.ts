@@ -104,6 +104,7 @@ describe("classify: unsaved work turns a removal into a review", () => {
     ["a stash", { repos: [repo({ ...merged, stashes: 1 })] }, CleanupBlocker.Stash],
     ["stray files", { repos: [repo(merged)], strayFiles: ["notes.md"] }, CleanupBlocker.StrayFiles],
     ["a session mid-turn", { repos: [repo(merged)], agent: "busy" as const, agentAtRest: false }, CleanupBlocker.SessionActive],
+    ["proposals waiting for review", { repos: [repo(merged)], openProposals: 2 }, CleanupBlocker.OpenProposals],
   ])("%s", (_name, over, blocker) => {
     const found = classify(facts(over));
     expect(found.verdict).toBe(CleanupVerdict.Review);

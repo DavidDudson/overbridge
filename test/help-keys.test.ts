@@ -9,7 +9,7 @@ const listed = (tab?: string) => helpGroups(tab).flatMap((g) => g.entries.map((e
 
 describe("help keys", () => {
   test("every sidebar key constant is listed, so a rebound key moves the help with it", () => {
-    const own = [keys.PERF_KEY, keys.ARTIFACTS_KEY, keys.LAYOUT_KEY, keys.FREEZE_KEY, keys.SORT_KEY, keys.FOCUS_KEY, keys.NEW_KEY, keys.NEXT_KEY, keys.HELP_KEY];
+    const own = [keys.PERF_KEY, keys.ARTIFACTS_KEY, keys.LAYOUT_KEY, keys.FREEZE_KEY, keys.SORT_KEY, keys.FOCUS_KEY, keys.NEW_KEY, keys.NEXT_KEY, keys.HELP_KEY, keys.REVIEW_KEY];
     const all = SIDEBAR_GROUPS.flatMap((g) => g.entries.map((e) => e.key));
 
     for (const k of own) expect(all).toContain(k);

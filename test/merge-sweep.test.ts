@@ -134,6 +134,10 @@ describe("verdictFor", () => {
     expect(verdictFor(input({ workspace: two }))).toBe(Verdict.Keep);
   });
 
+  test("keeps a merged workspace whose proposals still wait on the user", () => {
+    expect(verdictFor(input({ openProposals: 1 }))).toBe(Verdict.Keep);
+  });
+
   test("never removes an orchestration tab", () => {
     expect(verdictFor(input({ ws: "@root" }))).toBe(Verdict.Keep);
   });

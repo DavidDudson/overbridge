@@ -19,7 +19,7 @@ const USAGE = [
   "usage: overbridge propose add --why <reason> (--diff <unified diff> | --patch <file>) [--applied] [--dir <folder>]",
   "       overbridge propose add-comments <proposals.json>",
   "       overbridge propose update <id> (--diff <unified diff> | --patch <file>) [--why <reason>]",
-  "       overbridge propose status | review [--timeout-seconds n] | clear",
+  "       overbridge propose status | review [--timeout-seconds n] | open | clear",
 ].join("\n");
 
 /** The flags whose value may start with dashes: a unified diff begins `---`. */
@@ -279,6 +279,16 @@ export async function proposeCommand(args: string[], deps: ProposeDeps): Promise
       const b = readBatch(deps.meta, deps.ws);
 
       console.log(JSON.stringify({ ...resultOf(b), proposals: b.proposals.map((p) => ({ id: p.id, status: p.status, kind: p.kind, file: p.file, rev: p.rev })) }));
+
+      return 0;
+    }
+
+    case "open": {
+      const error = deps.openReview();
+
+      if (error) return refuse(error);
+
+      console.log(JSON.stringify({ ok: true }));
 
       return 0;
     }

@@ -232,7 +232,7 @@ describe("rules", () => {
 });
 
 /** A fake world for one tick: the state lives in memory and every action is recorded. */
-function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacks?: Record<string, string[]>; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; hasAgentPane?: (ws: string) => boolean; mainFailing?: string[]; holder?: string }) {
+function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: boolean; covers?: boolean; agents?: Record<string, { state: AgentState | undefined; atMs?: number; turnStartMs?: number }>; failDelivery?: string; stacks?: Record<string, string[]>; clean?: boolean; prsOpen?: boolean; focused?: string; config?: Partial<WatchConfig>; registered?: boolean; context?: PrContext; hasAgentPane?: (ws: string) => boolean; mainFailing?: string[]; holder?: string; proposals?: Record<string, number> }) {
   let state = structuredClone(opts.state);
   const removed: string[] = [];
   const delivered: { ws: string; prompt: string }[] = [];
@@ -272,6 +272,7 @@ function world(opts: { state: State; rows?: PrRow[] | undefined; complete?: bool
     now: () => T0_MS + 60 * 60_000,
     log: () => undefined,
     holder: () => opts.holder,
+    openProposals: (ws) => opts.proposals?.[ws] ?? 0,
     mainRed: (slugs) => new Map(opts.mainFailing ? slugs.map((s) => [s, { branch: "main", failing: opts.mainFailing! }]) : []),
   };
 
@@ -384,6 +385,7 @@ describe("watchTick", () => {
     const idle = { ws1: { state: "done" as const, atMs: T0_MS } };
     expect(watchTick(world({ state, agents: idle }).deps).removed).toEqual(["ws1"]);
     expect(watchTick(world({ state, agents: idle, focused: "ws1" }).deps).removed).toEqual([]);
+    expect(watchTick(world({ state, agents: idle, proposals: { ws1: 3 } }).deps).removed).toEqual([]);
     expect(watchTick(world({ state, agents: { ws1: { state: "done", atMs: T0_MS + 55 * 60_000 } } }).deps).removed).toEqual([]);
   });
 
