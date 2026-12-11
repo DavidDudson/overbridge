@@ -47,10 +47,10 @@ const HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@/;
 function unquotePath(quoted: string): string {
   const bytes: number[] = [];
   const body = quoted.slice(1, quoted.endsWith('"') ? -1 : undefined);
-  const simple: Record<string, number> = { n: 10, t: 9, r: 13, a: 7, b: 8, f: 12, v: 11, '"': 34, "\\": 92 };
+  const simple = new Map([["n", 10], ["t", 9], ["r", 13], ["a", 7], ["b", 8], ["f", 12], ["v", 11], ['"', 34], ["\\", 92]]);
 
   for (let i = 0; i < body.length; i++) {
-    const c = body[i] as string;
+    const c = body.charAt(i);
     const octal = /^[0-7]{3}/.exec(body.slice(i + 1));
 
     if (c !== "\\") {
@@ -59,7 +59,7 @@ function unquotePath(quoted: string): string {
       bytes.push(Number.parseInt(octal[0], 8));
       i += 3;
     } else {
-      bytes.push(simple[body[i + 1] ?? ""] ?? 92);
+      bytes.push(simple.get(body.charAt(i + 1)) ?? 92);
       i += 1;
     }
   }
