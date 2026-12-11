@@ -23,9 +23,9 @@ import { restartAfter, STOP_SIGNALS } from "./orchestration-keep";
 import { clearSubagents, sessionEndedForGood } from "./agent-state";
 import { afterAgentExit, launchArgs } from "./agent-restart";
 import { CaptureBuffer, hasView, renderOutput, type OutputView } from "./check-output";
-import { cacheableExit, failedOn, failureKind, failureMarker, readFailures, recordFailure, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
+import { failedOn, failureKind, failureMarker, readFailures, recordFailure, replayableFailure, replayLine, ReplayScope, TailBuffer, passedOn, readPasses, recordPass, READS_A_REF, refStamp, resolveRef, shouldRecord, worktreeInputsStamp } from "./check-pass";
 import { worktreeTree } from "./turn-snapshot";
-import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
+import { barePath, currentWorkspace, ensureWsTmp, isInside, metaDir, NAME_RE, ORCHESTRATION_ENV, repoOf, root, scratchEnv, selfCommand, sessionName, worktreePath, wsDir } from "./paths";
 import { type HookContext, runHooks, runHooksReport } from "./hooks";
 import { mcpConfig, orchestratorLaunchPrompt, orchestratorPrompt, scaffold, scaffoldOrchestration, scaffoldPlugins, workspaceSettingsPath } from "./scaffold";
 import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
@@ -893,7 +893,7 @@ function agentInvocation(ws: string, extra: string[]) {
   const env = { ...agentEnv, ...inv.env, ...launch.env };
   const gitEnv = agentGitEnv(ws, { ...process.env, ...env }, repos.flatMap((r) => preCommitOf(worktreePath(ws, r), r)));
 
-  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...env, ...gitEnv, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), TMPDIR: ensureWsTmp(ws) } };
+  return { cmd: inv.cmd, cwd: inv.cwd, env: { ...env, ...gitEnv, OVERBRIDGE_NAME: ws, OVERBRIDGE_ROOT: root(), ...scratchEnv(ws) } };
 }
 
 /**
@@ -1097,8 +1097,7 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
       return undefined;
     }
 
-    const mins = Math.max(0, Math.round((Date.now() - cached.atMs) / 60_000));
-    log(`overbridge check: unchanged since last run: it failed (exit ${cached.exit}) ${mins} min ago on ${inputs ? "these exact inputs" : "this exact tree"}, so it is not run again; ignored files and the environment are not compared (--fresh runs it anyway): ${command}`);
+    log(replayLine(cached.exit, Date.now() - cached.atMs, inputs ? ReplayScope.Inputs : ReplayScope.Tree, command));
 
     if (cached.tail) log(`--- last output of that run ---\n${cached.tail}\n---`);
 
@@ -1169,8 +1168,11 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   if (stamp !== undefined && shouldRecord(code, stamp, after)) {
     recordPass(meta, repo, command, stamp, Date.now(), passDir);
     recordFailure(meta, repo, command, undefined, passDir);
-  } else if (stamp !== undefined && after === stamp && cacheableExit(code)) {
+  } else if (stamp !== undefined && after === stamp && replayableFailure(code, tail?.tail() ?? "")) {
     recordFailure(meta, repo, command, { tree: stamp, atMs: Date.now(), exit: code, tail: tail?.tail() ?? "" }, passDir);
+  } else if (stamp !== undefined && after === stamp && code > 0 && code < 75) {
+    // the command ran to an end that cannot be replayed (another exit, or a network failure): an older failure on this tree no longer stands
+    recordFailure(meta, repo, command, undefined, passDir);
   }
 
   if (captured) {

@@ -97,6 +97,7 @@ export interface HourPressure {
   waitsMs: WaitsMs;
   /** Wait with no recorded cause: older records, or the part a run did not measure. */
   unattributedMs: number;
+  untrackedMs: number;
 }
 
 export interface CheckPressure {
@@ -112,11 +113,12 @@ export interface CheckPressure {
   waitsMs: WaitsMs;
   /** Wait with no recorded cause: older records, or the part a run did not measure. */
   unattributedMs: number;
+  untrackedMs?: number;
   /** Hours of the day (0-23) that had any run, in order. */
   hours: HourPressure[];
 }
 
-export const emptyPressure = (): CheckPressure => ({ runs: 0, waited: 0, queuedMs: 0, maxDepth: 0, capMs: 0, gateMs: 0, waitsMs: {}, unattributedMs: 0, hours: [] });
+export const emptyPressure = (): CheckPressure => ({ runs: 0, waited: 0, queuedMs: 0, maxDepth: 0, capMs: 0, gateMs: 0, waitsMs: {}, unattributedMs: 0, untrackedMs: 0, hours: [] });
 
 /** Queue pressure over every workspace's runs. `hourOf` maps a time to its hour of the day (local time by default). */
 export function checkPressure(spans: readonly RunSpan[], o: { maxParallel?: number | undefined; hourOf?: ((ms: number) => number) | undefined } = {}): CheckPressure {
@@ -128,14 +130,16 @@ export function checkPressure(spans: readonly RunSpan[], o: { maxParallel?: numb
 
   for (const run of spans) {
     const hour = hourOf(run.start);
-    const h = hours.get(hour) ?? { hour, runs: 0, waited: 0, queuedMs: 0, maxQueuedMs: 0, depthSum: 0, maxDepth: 0, capMs: 0, gateMs: 0, waitsMs: {}, unattributedMs: 0 };
+    const h = hours.get(hour) ?? { hour, runs: 0, waited: 0, queuedMs: 0, maxQueuedMs: 0, depthSum: 0, maxDepth: 0, capMs: 0, gateMs: 0, waitsMs: {}, unattributedMs: 0, untrackedMs: 0 };
     h.runs++;
     total.runs++;
 
     if (run.runStart > run.start) {
       const f = waitFacts(spans, run, o.maxParallel);
       const recorded = run.waitsMs ?? {};
-      const unattributedMs = Math.max(0, f.waitedMs - totalWaitMs(recorded));
+      const restMs = Math.max(0, f.waitedMs - totalWaitMs(recorded));
+      const unattributedMs = run.waitsMs ? restMs : 0;
+      const untrackedMs = run.waitsMs ? 0 : restMs;
       h.waited++;
       h.queuedMs += f.waitedMs;
       h.maxQueuedMs = Math.max(h.maxQueuedMs, f.waitedMs);
@@ -145,6 +149,7 @@ export function checkPressure(spans: readonly RunSpan[], o: { maxParallel?: numb
       h.gateMs += f.gateMs ?? 0;
       h.waitsMs = addWaits(h.waitsMs, recorded);
       h.unattributedMs += unattributedMs;
+      h.untrackedMs += untrackedMs;
       total.waited++;
       total.queuedMs += f.waitedMs;
       total.maxDepth = Math.max(total.maxDepth, f.depth);
@@ -152,6 +157,7 @@ export function checkPressure(spans: readonly RunSpan[], o: { maxParallel?: numb
       total.gateMs += f.gateMs ?? 0;
       total.waitsMs = addWaits(total.waitsMs, recorded);
       total.unattributedMs += unattributedMs;
+      total.untrackedMs = (total.untrackedMs ?? 0) + untrackedMs;
     }
 
     hours.set(hour, h);

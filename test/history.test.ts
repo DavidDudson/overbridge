@@ -190,7 +190,7 @@ describe("recordCheck", () => {
   test("a run records its queue time, run time, exit and class, with the full command and its secrets blanked", () => {
     const store = fileStore(dir);
     recordCheck(queued, 4000, 9000, 1, { store });
-    expect(store.read("w")).toEqual([{ kind: "check", at: 9000, repo: "r", command: "bun test", full: "bun test --token=***", group: "test", cls: "test", queuedMs: 3000, runMs: 5000, exit: 1 }]);
+    expect(store.read("w")).toEqual([{ kind: "check", at: 9000, repo: "r", command: "bun test", full: "bun test --token=***", group: "test", cls: "test", queuedMs: 3000, runMs: 5000, exit: 1, waitsMs: { overhead: 3000 } }]);
   });
   test("a run that read Nx output keeps its cache counts on the record", () => {
     const store = fileStore(dir);
@@ -207,9 +207,15 @@ describe("recordCheck", () => {
     recordCheck({ ...queued, heavy: true }, 4000, 9000, 0, { store, waitsMs: { [WaitCause.Heavy]: 2000, [WaitCause.HeadOfLine]: 1000 } });
     expect(store.read("w")[0]).toMatchObject({ heavy: true, waitsMs: { heavy: 2000, headOfLine: 1000 } });
   });
-  test("a run with no measured wait has no split or flag", () => {
+  test("the wait no poll measured is queue bookkeeping, and a detached run's inherited wait is its own cause", () => {
     const store = fileStore(dir);
-    recordKilled(queued, 4000, 5000, 130, { store });
+    recordCheck(queued, 4000, 9000, 0, { store, waitsMs: { [WaitCause.Load]: 2500 } });
+    recordCheck({ ...queued, hold: { stamp: "t", passDir: "" } }, 4000, 9000, 0, { store, waitsMs: { [WaitCause.Queue]: 1000 } });
+    expect(store.read("w").map((r) => r.kind === "check" && r.waitsMs)).toEqual([{ load: 2500, overhead: 500 }, { queue: 1000, detached: 2000 }]);
+  });
+  test("a run with no wait has no split or flag", () => {
+    const store = fileStore(dir);
+    recordKilled({ ...queued, queuedAtMs: 4000 }, 4000, 5000, 130, { store });
     expect(store.read("w")[0]).not.toContainKey("waitsMs");
     expect(store.read("w")[0]).not.toContainKey("heavy");
   });

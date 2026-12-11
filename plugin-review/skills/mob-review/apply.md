@@ -1,6 +1,6 @@
 ## Step 6: Apply the simple findings (own code only)
 
-**On your own code** (the plan's `own`, Step 1), fix what is small and clear-cut, then report what you fixed.
+**On your own code** (the plan's `own`, Step 1), fix what is small and clear-cut, then report what you fixed. Pick only from the aggregate's `summary.apply`: every change-requested finding, plus a nit only when a change-requested finding sits on the same spot (same file, within 3 lines). Never apply a nit-only spot; it stays in the report's nit lines.
 
 **On someone else's code, apply nothing.** Report and stop; editing another person's branch is theirs to invite. Say in one line that fixes were withheld because the branch isn't yours.
 
@@ -19,10 +19,11 @@ Judge each finding on **size and certainty**, not severity tier. A `change-reque
 - Anything with two reasonable fixes where picking one is the author's call
 - Anything a persona flagged as `future` and framed as its own ticket
 
-Then, for everything you applied:
+Then, in order:
 
-1. **Prove each fix.** For an added test, mutate the source it targets, confirm the new test goes red, and restore. A test that passes either way covers nothing. For a refactor, the existing tests must stay green.
-2. Run the repo's own checks on the touched code, smallest scope that proves the change:
+1. **Record the outcomes now**, before anything else: `overbridge review outcome <SCRATCH> --fixed <ids you fixed> --skipped <ids you left>`, the ids from `findings` in `<SCRATCH>/aggregate.json` (the summary caps `top`), every finding named once. Call it even when you fixed nothing (all `--skipped`). A fix you later back out is recorded again with `--skipped`; the newest outcome wins. An outcome you never record is inferred at the next aggregate on this branch for change-requested findings only (fixed where its lines changed, skipped elsewhere), which is coarser than yours; nits and future findings stay undecided.
+2. **Prove each fix.** For an added test, mutate the source it targets, confirm the new test goes red, and restore. A test that passes either way covers nothing. For a refactor, the existing tests must stay green.
+3. Run the repo's own checks on the touched code, smallest scope that proves the change:
    ```sh
    overbridge config get commands.typecheck
    overbridge config get commands.lint
@@ -30,11 +31,11 @@ Then, for everything you applied:
    overbridge config get commands.test      # scoped to what the branch changed; CI runs the full suite
    ```
    Run each through the check queue: `overbridge check <repo> -- <command>` (it runs in the repo's dev shell). A key that is unset means the repo has no such command: say so rather than guessing one. Follow the repo's `CLAUDE.md`/`AGENTS.md` for how to scope a run.
-3. **Re-review your own fixes: narrowly.** The panel read the original diff; your fix commit went in unreviewed, and a fix is where a fresh defect lands (a moved symbol, a weakened assertion, a rename that missed a caller). But this round fires at the deepest context of the session, so scope it to where a fix can go wrong.
+4. **Re-review your own fixes: narrowly.** The panel read the original diff; your fix commit went in unreviewed, and a fix is where a fresh defect lands (a moved symbol, a weakened assertion, a rename that missed a caller). But this round fires at the deepest context of the session, so scope it to where a fix can go wrong.
 
    **Skip the round when every applied fix was a nit**: a redundant comment removed, a `readonly` added, a rename. Nits are mechanical by definition; a fix that needed judgement was not a nit. Say in the report that the round was skipped and why.
 
-   Otherwise spawn it over **the fixes alone**, never the whole branch diff, from their own scratch patch. This runs before step 4, so the fixes are normally still uncommitted:
+   Otherwise spawn it over **the fixes alone**, never the whole branch diff, from their own scratch patch. This runs before step 5, so the fixes are normally still uncommitted:
 
    ```sh
    SCRATCH="${TMPDIR:-/tmp}/mob-fix-$(git rev-parse --short HEAD)-$(date +%s)"
@@ -52,6 +53,6 @@ Then, for everything you applied:
    A persona whose lane a fix merely passed through, without asking for it, is **not** in this round.
 
    **One round, hard cap.** Drop its findings Copilot already raised (Step 4's filter), apply the same size-and-certainty judgement to the rest, then report whatever remains rather than spawning a third round.
-4. Commit as one commit in the repo's commit convention (Conventional Commits by default, e.g. `refactor(<scope>): act on mob-review findings`, or `fix(...)` if behaviour changed), body listing what changed and why. Then record what happened to each finding with `overbridge review outcome <SCRATCH> --fixed <ids> --skipped <ids>` (ids from the aggregate `summary`; leave out none you judged), which feeds `review stats` and the sidebar's last-review line. Then record a decision for every finding you did not fix, with `overbridge findings dispose --items '[{"id":"<id>","outcome":"not-actioned","reason":"<category>","note":"<one line why>"}]'` (the `findings_dispose` tool; the ids are the same; `overbridge findings taxonomy` lists the reasons). A finding left for the user is `needs-human`; one the panel got wrong is `incorrect-claim`, `misread-context` or `already-handled`; `ignored` is the last resort and its note must say why. `review outcome --fixed` already records the fixed ones as actioned. Then run `overbridge review mark`, so a repeat panel run on this tree reports `alreadyReviewed` and stops. Push if the branch already has a PR, unless the caller said not to (`ship-pr` pushes after its own checks).
-5. In the final summary, mark every finding `applied` / `left for you`.
+5. Commit as one commit in the repo's commit convention (Conventional Commits by default, e.g. `refactor(<scope>): act on mob-review findings`, or `fix(...)` if behaviour changed), body listing what changed and why. Then record a decision for every finding you did not fix, with `overbridge findings dispose --items '[{"id":"<id>","outcome":"not-actioned","reason":"<category>","note":"<one line why>"}]'` (the `findings_dispose` tool; the ids are the same; `overbridge findings taxonomy` lists the reasons). A finding left for the user is `needs-human`; one the panel got wrong is `incorrect-claim`, `misread-context` or `already-handled`; `ignored` is the last resort and its note must say why. `review outcome --fixed` (step 1) already records the fixed ones as actioned. Then run `overbridge review mark`, so a repeat panel run on this tree reports `alreadyReviewed` and stops. Push if the branch already has a PR, unless the caller said not to (`ship-pr` pushes after its own checks).
+6. In the final summary, mark every finding `applied` / `left for you`.
 
