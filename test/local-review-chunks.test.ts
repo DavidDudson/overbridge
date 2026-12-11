@@ -40,6 +40,18 @@ describe("riskOf", () => {
     expect(riskOf(first!, [{ ...mark, lines: [23, 30] }])).toBeUndefined();
   });
 
+  test("a range that ends on the hunk's first new line marks it; one line earlier does not", () => {
+    expect(riskOf(second!, [{ ...mark, lines: [20, 21] }])).toBeDefined();
+    expect(riskOf(second!, [{ ...mark, lines: [19, 20] }])).toBeUndefined();
+  });
+
+  test("a pure deletion, at the top of a file or with an omitted count, still has a line a mark can reach", () => {
+    const text = "diff --git a/x.ts b/x.ts\n--- a/x.ts\n+++ b/x.ts\n@@ -1,2 +0,0 @@\n-a\n-b\n@@ -5,2 +4,0 @@\n-c\n-d\n@@ -9 +7 @@\n-e\n+f\n";
+    const [top, mid, single] = chunksOf("app", text);
+    expect([top!.newStart, top!.newEnd, mid!.newStart, mid!.newEnd, single!.newStart, single!.newEnd]).toEqual([1, 1, 4, 4, 7, 7]);
+    expect(riskOf(top!, [{ repo: "app", file: "x.ts", lines: [1, 3], why: "gone" }])).toBeDefined();
+  });
+
   test("a mark with no lines covers every hunk of the file", () => {
     expect(riskOf(first!, [mark])).toBeDefined();
     expect(riskOf(second!, [mark])).toBeDefined();

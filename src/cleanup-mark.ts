@@ -80,6 +80,8 @@ export function liveMark(ws: string, w: Pick<WorkspaceState, "repos">, mark: Pic
   return markLive(mark, repos);
 }
 
+export const sameHeads = (a: Record<string, string>, b: Record<string, string>): boolean => Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([repo, sha]) => b[repo] === sha);
+
 export const awaitsLocalReview = (ws: string, w: WorkspaceState): boolean => w.localReview !== undefined && liveMark(ws, w, w.localReview);
 
 export const hasPr = (w: Pick<WorkspaceState, "repos">): boolean => Object.values(w.repos).some((c) => c.pr !== undefined);

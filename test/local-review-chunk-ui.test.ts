@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { type Chunk, ChunkKind } from "../src/local-review-chunks";
-import { ChunkAction, chunkScreen, type ChunkCtx, type ChunkUi, initialChunkUi, stepChunks } from "../src/local-review-chunk-ui";
+import { type Chunk, chunkKey, ChunkKind, errorChunk } from "../src/local-review-chunks";
+import type { RiskMark } from "../src/state";
+import { ChunkAction, chunkScreen, type ChunkCtx, type ChunkUi, initialChunkUi, notesIn, stepChunks } from "../src/local-review-chunk-ui";
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -16,6 +17,7 @@ const chunk = (file: string, n: number, start = 1): Chunk => ({
 
 const chunks = [chunk("a.ts", 3), chunk("a.ts", 10, 40), chunk("b.ts", 2)];
 const ctx: ChunkCtx = { chunks, risks: [{ repo: "app", file: "b.ts", why: "touches auth" }], height: 4 };
+const noted = (s: ChunkUi) => notesIn(s, chunks).map((n) => [chunks.indexOf(n.chunk), n.note]);
 const key = (k: string) => ({ kind: "key" as const, key: k });
 
 const run = (keys: readonly string[], from: ChunkUi = initialChunkUi()) => keys.reduce((s, k) => stepChunks(s, key(k), ctx).state, from);
@@ -44,6 +46,16 @@ describe("stepping through chunks", () => {
   test("} and { jump to the chunks the agent marked risky, wrapping round", () => {
     expect(run(["}"]).at).toBe(2);
     expect(run(["{"]).at).toBe(2);
+
+    const first: RiskMark = { repo: "app", file: "a.ts", lines: [1, 1], why: "first" };
+    const two = { ...ctx, risks: [...ctx.risks, first] };
+    const step = (s: ChunkUi, k: string) => stepChunks(s, key(k), two).state;
+    expect(step({ ...initialChunkUi(), at: 2 }, "}").at).toBe(0);
+    expect(step(initialChunkUi(), "{").at).toBe(2);
+  });
+
+  test("paging still moves when the body is one row high", () => {
+    expect(stepChunks({ ...initialChunkUi(), at: 1 }, key("pgdn"), { ...ctx, height: 1 }).state.top).toBe(1);
   });
 
   test("with no risk marks the jump says so", () => {
@@ -56,20 +68,18 @@ describe("notes", () => {
   const typed = (text: string) => [..."c", ...text.split(""), "enter"];
 
   test("c opens the text box on the chunk, Enter keeps the note, Esc drops what was typed", () => {
-    const noted = run(["]", ...typed("use a map")]);
-    expect([...noted.notes]).toEqual([[1, "use a map"]]);
+    expect(noted(run(["]", ...typed("use a map")]))).toEqual([[1, "use a map"]]);
 
     const cancelled = run(["c", "x", "escape"]);
     expect(cancelled.notes.size).toBe(0);
   });
 
   test("q typed in the box is text, not a way out", () => {
-    expect([...run(typed("q")).notes]).toEqual([[0, "q"]]);
+    expect(noted(run(typed("q")))).toEqual([[0, "q"]]);
   });
 
   test("an empty Enter clears the chunk's note", () => {
-    const noted = run(typed("x"));
-    expect(run(["c", "backspace", "\x7f", "enter"], noted).notes.size).toBe(0);
+    expect(run(["c", "backspace", "\x7f", "enter"], run(typed("x"))).notes.size).toBe(0);
   });
 
   test("s sends the notes, and with none says how to add one", () => {
@@ -81,6 +91,16 @@ describe("notes", () => {
 describe("approve", () => {
   test("y approves a review with no unsent notes", () => {
     expect(stepChunks(initialChunkUi(), key("y"), ctx).action).toBe(ChunkAction.Approve);
+  });
+
+  test("y is refused while part of the diff failed to load, and no note goes on the failed part", () => {
+    const failed = { ...ctx, chunks: [...chunks, errorChunk("lib", "could not diff lib")] };
+    expect(stepChunks(initialChunkUi(), key("y"), failed)).toMatchObject({ action: ChunkAction.None, notice: expect.stringContaining("did not load") });
+    expect(stepChunks({ ...initialChunkUi(), at: 3 }, key("c"), failed).state.mode).toBe("review");
+  });
+
+  test("a C1 control character typed into the note is dropped", () => {
+    expect(noted(run(["c", "a", "\x9b", "b", "enter"]))).toEqual([[0, "ab"]]);
   });
 
   test("y with an unsent note is refused with a notice", () => {
@@ -107,7 +127,7 @@ describe("the screen", () => {
   });
 
   test("a risky chunk shows why, and a noted chunk shows the note", () => {
-    const state = { ...initialChunkUi(), at: 2, notes: new Map([[2, "split this"]]) };
+    const state = { ...initialChunkUi(new Map([[chunkKey(chunks[2]!), "split this"]])), at: 2 };
     const text = chunkScreen(state, ctx, head, { rows: 10, cols: 100 }).map(strip).join("\n");
     expect(text).toContain("⚠ risk: touches auth");
     expect(text).toContain("✎ note: split this");

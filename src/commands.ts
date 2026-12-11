@@ -44,7 +44,8 @@ import { worklistFacts } from "./worklist-class";
 import { trustFolder, untrustFolder } from "./claude-trust";
 import { shellInvocation } from "./shell";
 import { chain, cover, displayStacks, hasGhStack, localStacks, remoteStack, type Stack, stackOf } from "./stack";
-import { hasPr, parseRisk, type RiskRequest, summaryProblem } from "./local-review";
+import { sameHeads } from "./cleanup-mark";
+import { awaitsLocalReview, hasPr, parseRisk, type RiskRequest, summaryProblem } from "./local-review";
 import { agentOf, type CleanupMark, iceboxLabel, IceboxReason, iceboxReason, type Claim, claimOwner, holderNote, type ReboundFrom, getWorkspace, isIceboxed, isRemoving, readState, withState, type WorkspaceState } from "./state";
 import { AgentKind } from "./agent-kind";
 import { agyArgs, agyTrust, agyUntrust } from "./agy";
@@ -468,19 +469,21 @@ export function localReviewReady(summary: string | undefined, wsOpt?: string) {
 
   withState((s) => {
     const w = getWorkspace(s, ws);
-    w.localReview = { summary: summary!.trim(), at: new Date().toISOString(), heads: headsOf(w, ws) };
+    const heads = headsOf(w, ws);
+    const kept = w.localReview?.risks?.length && sameHeads(w.localReview.heads, heads) ? { risks: w.localReview.risks } : {};
+    w.localReview = { summary: summary!.trim(), at: new Date().toISOString(), heads, ...kept };
   });
-  log(`${ws} is awaiting local review; end your turn. The user reviews it from the sidebar, a commit or PR clears the mark`);
+  log(`${ws} is awaiting local review; mark its riskiest chunks with local_review_risk, then end your turn. The user reviews it from the sidebar, a commit or PR clears the mark`);
 }
 
-export function localReviewRisk(request: RiskRequest, wsOpt?: string) {
+export function localReviewRisk(request: RiskRequest, wsOpt?: string, live: (ws: string, w: WorkspaceState) => boolean = awaitsLocalReview) {
   const ws = requireWs(wsOpt);
 
   const added = withState((s) => {
     const w = getWorkspace(s, ws);
 
-    if (!w.localReview) {
-      fail(`${ws} is not awaiting local review: mark the work with local-review ready first, then mark its risky chunks`);
+    if (!w.localReview || !live(ws, w)) {
+      fail(`${ws} is not awaiting local review (no mark, or a commit or PR cleared it): mark the work with local-review ready first, then mark its risky chunks`);
     }
 
     const parsed = parseRisk(request, Object.keys(w.repos), w.localReview.risks?.length ?? 0);

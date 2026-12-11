@@ -1,5 +1,5 @@
 import { type FileDiff, parseDiff } from "./focused-diff";
-import { flatLine } from "./send";
+import { flatLine } from "./term";
 import type { RiskMark } from "./state";
 
 export const ChunkKind = { Hunk: "hunk", File: "file", Error: "error" } as const;
@@ -30,7 +30,7 @@ function fileHeader(f: FileDiff): string {
 
 function hunkChunk(repo: string, f: FileDiff, h: FileDiff["hunks"][number]): Chunk {
   const m = NEW_RANGE.exec(h.header);
-  const start = Number(m?.[1] ?? 0);
+  const start = Math.max(1, Number(m?.[1] ?? 1));
   const count = m?.[2] === undefined ? 1 : Number(m[2]);
 
   return { repo, file: f.path, kind: ChunkKind.Hunk, header: h.header, lines: h.lines.map((l) => `${l.kind}${l.text}`), newStart: start, newEnd: start + Math.max(count, 1) - 1 };
@@ -39,6 +39,8 @@ function hunkChunk(repo: string, f: FileDiff, h: FileDiff["hunks"][number]): Chu
 export function chunksOf(repo: string, diffText: string): Chunk[] {
   return parseDiff(diffText).flatMap((f): Chunk[] => (f.hunks.length ? f.hunks.map((h) => hunkChunk(repo, f, h)) : [{ repo, file: f.path, kind: ChunkKind.File, header: fileHeader(f), lines: [], newStart: 0, newEnd: 0 }]));
 }
+
+export const chunkKey = (chunk: Chunk): string => [chunk.repo, chunk.file, chunk.kind, chunk.header].join("\0");
 
 export const errorChunk = (repo: string, error: string): Chunk => ({ repo, file: "", kind: ChunkKind.Error, header: error, lines: [], newStart: 0, newEnd: 0 });
 

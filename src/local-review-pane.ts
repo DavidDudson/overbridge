@@ -4,15 +4,16 @@ import { reportError } from "./engine-error";
 import { onResize } from "./frame-budget";
 import { Action, Keyset, moveSelection, resolve } from "./keys";
 import { awaitsLocalReview, localReviewRows, type LocalReviewRow } from "./local-review";
-import { type Chunk, changeRequest, SHIP_PROMPT } from "./local-review-chunks";
-import { ChunkAction, chunkBodyHeight, chunkScreen, type ChunkUi, initialChunkUi, stepChunks } from "./local-review-chunk-ui";
+import { type Chunk, changeRequest, chunkKey, errorChunk, SHIP_PROMPT } from "./local-review-chunks";
+import { sameHeads } from "./cleanup-mark";
+import { ChunkAction, chunkBodyHeight, chunkScreen, type ChunkUi, initialChunkUi, notesIn, stepChunks } from "./local-review-chunk-ui";
 import { loadChunks, realDiffDeps } from "./local-review-diff";
 import { LOCAL_REVIEW_CHROME, renderLocalReview } from "./local-review-view";
 import { createPanePainter, guardPane } from "./pane-paint";
 import { selfCommand } from "./paths";
 import { typeInto } from "./send";
 import { tryReadState, type WorkspaceState } from "./state";
-import { ENTER_SCREEN, frame, LEAVE_SCREEN } from "./term";
+import { ENTER_SCREEN, frame, LEAVE_SCREEN, plural } from "./term";
 import { errorMessage } from "./util";
 
 export const LOCAL_REVIEW_REFRESH_MS = 2_000;
@@ -46,6 +47,7 @@ export const realReviewDeps = (): ReviewDeps => ({
 
 interface Review {
   row: LocalReviewRow;
+  heads: Record<string, string> | undefined;
   chunks: Chunk[];
   ui: ChunkUi;
   notice: string;
@@ -68,6 +70,13 @@ export function createLocalReviewController(run: (args: readonly string[]) => Pr
   let busy = false;
   let review: Review | undefined;
   let height = 24;
+  const kept = new Map<string, ReadonlyMap<string, string>>();
+
+  const markHeads = (ws: string): Record<string, string> | undefined => {
+    const { state, fault: failed } = tryReadState();
+
+    return failed ? undefined : state.workspaces[ws]?.localReview?.heads;
+  };
 
   const reload = () => {
     const { state, fault: failed } = tryReadState();
@@ -110,11 +119,22 @@ export function createLocalReviewController(run: (args: readonly string[]) => Pr
       } catch (e) {
         reportError("local-review", e, { what: "load the branch diff", ws: row.ws });
 
-        return [];
+        return [errorChunk("", `could not load the branch diff of ${row.ws}: ${errorMessage(e)}`)];
       }
     })();
 
-    review = { row, chunks, ui: { ...initialChunkUi(), notes: review?.row.ws === row.ws ? review.ui.notes : new Map() }, notice: "" };
+    review = { row, heads: markHeads(row.ws), chunks, ui: initialChunkUi(kept.get(row.ws)), notice: "" };
+  };
+
+  const leave = (r: Review) => {
+    kept.set(r.row.ws, r.ui.notes);
+    review = undefined;
+  };
+
+  const stillCurrent = (r: Review): boolean => {
+    const now = markHeads(r.row.ws);
+
+    return rows.some((row) => row.ws === r.row.ws) && now !== undefined && r.heads !== undefined && sameHeads(now, r.heads);
   };
 
   const deliver = (r: Review, text: string, done: string, after: (ok: boolean) => void, redraw: () => void) => {
@@ -131,6 +151,23 @@ export function createLocalReviewController(run: (args: readonly string[]) => Pr
     });
   };
 
+  const approve = (r: Review, redraw: () => void) => {
+    reload();
+
+    if (!stillCurrent(r)) {
+      r.notice = `${r.row.ws} changed since this review opened (a commit, PR or cleared mark): r reloads the diff`;
+
+      return;
+    }
+
+    deliver(r, SHIP_PROMPT, "", (ok) => {
+      if (ok) {
+        notice = `approved: ${r.row.ws} runs ${SHIP_PROMPT}`;
+        review = undefined;
+      }
+    }, redraw);
+  };
+
   const reviewInput = (r: Review, input: ViewerInput, redraw: () => void) => {
     if (busy) {
       return;
@@ -142,24 +179,22 @@ export function createLocalReviewController(run: (args: readonly string[]) => Pr
     r.notice = step.notice ?? "";
 
     if (step.action === ChunkAction.Back) {
-      review = undefined;
+      leave(r);
     } else if (step.action === ChunkAction.Reload) {
+      kept.set(r.row.ws, r.ui.notes);
       open(r.row);
     } else if (step.action === ChunkAction.Send) {
-      const notes = [...r.ui.notes].flatMap(([at, note]) => (r.chunks[at] ? [{ chunk: r.chunks[at], note }] : []));
-      deliver(r, changeRequest(notes), `sent ${notes.length} note${notes.length === 1 ? "" : "s"} to ${r.row.ws}`, (ok) => {
+      const notes = notesIn(r.ui, r.chunks);
+      deliver(r, changeRequest(notes), `sent ${plural(notes.length, "note")} to ${r.row.ws}`, (ok) => {
         if (ok) {
-          r.ui = { ...r.ui, notes: new Map() };
+          const sent = new Set(notes.map((n) => chunkKey(n.chunk)));
+          r.ui = { ...r.ui, notes: new Map([...r.ui.notes].filter(([key]) => !sent.has(key))) };
           r.row = { ...r.row, iceboxed: false };
+          kept.set(r.row.ws, r.ui.notes);
         }
       }, redraw);
     } else if (step.action === ChunkAction.Approve) {
-      deliver(r, SHIP_PROMPT, "", (ok) => {
-        if (ok) {
-          notice = `approved: ${r.row.ws} runs ${SHIP_PROMPT}`;
-          review = undefined;
-        }
-      }, redraw);
+      approve(r, redraw);
     }
   };
 

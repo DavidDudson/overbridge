@@ -357,6 +357,105 @@ describe("reviewing a workspace chunk by chunk", () => {
     }
   });
 
+  test("notes survive leaving the review and coming back", async () => {
+    const { controller } = setup(true);
+
+    try {
+      await press(controller, ["enter", "c", "x", "enter", "q", "enter"]);
+      expect(strip(controller.lines(10, 90).join("\n"))).toContain("✎ note: x");
+    } finally {
+      teardown();
+    }
+  });
+
+  test("a second y while one is being delivered is ignored", async () => {
+    withState((s) => {
+      s.workspaces.parked = workspace({ iceboxed: { since: "2026-12-11T11:00:00Z", reason: IceboxReason.LocalReview } });
+    });
+    const ran: string[][] = [];
+    const finish: (() => void)[] = [];
+    const controller = createLocalReviewController((args) => new Promise((resolve) => void (ran.push([...args]), finish.push(() => resolve("")))), () => NOW, { live: () => false, load: () => [hunk("a.ts")], type: () => "" });
+
+    try {
+      controller.reload();
+      controller.key("enter", () => {});
+      controller.key("y", () => {});
+      controller.key("y", () => {});
+      expect(ran).toHaveLength(1);
+      expect(strip(controller.lines(10, 90).join("\n"))).toContain("sending to parked");
+      finish.forEach((f) => f());
+      await Bun.sleep(0);
+    } finally {
+      teardown();
+    }
+  });
+
+  test("once notes have thawed an iceboxed workspace, the next notes are typed into its agent", async () => {
+    const { controller, ran, typed } = setup(true);
+
+    try {
+      await press(controller, ["enter", "c", "x", "enter", "s", "]", "c", "y", "enter", "s"]);
+      expect(ran).toHaveLength(1);
+      expect(typed).toHaveLength(1);
+      expect(typed[0]).toContain("app/b.ts");
+    } finally {
+      teardown();
+    }
+  });
+
+  test("a diff that fails to load shows why and cannot be approved", async () => {
+    withState((s) => {
+      s.workspaces.parked = workspace({ iceboxed: { since: "2026-12-11T11:00:00Z", reason: IceboxReason.LocalReview } });
+    });
+    const ran: string[][] = [];
+    const controller = createLocalReviewController(async (args) => (ran.push([...args]), ""), () => NOW, { live: () => false, load: () => { throw new Error("git broke"); }, type: () => "" });
+
+    try {
+      controller.reload();
+      await press(controller, ["enter", "y"]);
+      expect(ran).toEqual([]);
+      const text = strip(controller.lines(10, 200).join("\n"));
+      expect(text).toContain("could not load the branch diff of parked");
+      expect(text).toContain("did not load");
+    } finally {
+      teardown();
+    }
+  });
+
+  test("a failed approve keeps the review open and says why", async () => {
+    withState((s) => {
+      s.workspaces.parked = workspace();
+    });
+    const controller = createLocalReviewController(async () => "", () => NOW, { live: () => true, load: () => [hunk("a.ts")], type: () => "error: no agent pane" });
+
+    try {
+      controller.reload();
+      await press(controller, ["enter", "y"]);
+      expect(controller.reviewing()).toBe(true);
+      const text = strip(controller.lines(10, 90).join("\n"));
+      expect(text).toContain("error: no agent pane");
+      expect(text).not.toContain("approved");
+    } finally {
+      teardown();
+    }
+  });
+
+  test("approve is refused when the branch moved since the review opened", async () => {
+    const { controller, ran } = setup(true);
+
+    try {
+      await press(controller, ["enter"]);
+      withState((s) => {
+        s.workspaces.parked!.localReview = { ...mark, heads: { app: "b".repeat(40) } };
+      });
+      await press(controller, ["y"]);
+      expect(ran).toEqual([]);
+      expect(strip(controller.lines(10, 90).join("\n"))).toContain("changed since this review opened");
+    } finally {
+      teardown();
+    }
+  });
+
   test("z on a live workspace says it is not iceboxed and runs nothing", async () => {
     const { controller, ran } = setup(false);
 
@@ -387,6 +486,7 @@ describe("risk marks", () => {
     expect(parseRisk({ file: "a.ts", why: "a\nb" }, ["app"], 0)).toMatchObject({ ok: false, error: expect.stringContaining("one line") });
     expect(parseRisk({ file: "a.ts", why: "core" }, ["app", "lib"], 0)).toMatchObject({ ok: false, error: expect.stringContaining("--repo, one of app, lib") });
     expect(parseRisk({ file: "a.ts", why: "core", lines: "x" }, ["app"], 0)).toMatchObject({ ok: false, error: expect.stringContaining("--lines") });
+    expect(parseRisk({ file: "a.ts", why: "core", repo: "lib" }, ["app"], 0)).toMatchObject({ ok: false, error: expect.stringContaining("got lib") });
     expect(parseRisk({ file: "a.ts", why: "core" }, ["app"], MAX_RISKS)).toMatchObject({ ok: false, error: expect.stringContaining("the most it takes") });
   });
 
@@ -400,8 +500,9 @@ describe("risk marks", () => {
       withState((s) => {
         s.workspaces.risky = workspace();
       });
-      localReviewRisk({ file: "a.ts", lines: "3-9", why: "core" }, "risky");
-      localReviewRisk({ file: "b.ts", why: "auth" }, "risky");
+      expect(() => localReviewRisk({ file: "a.ts", why: "core" }, "risky", () => false)).toThrow("a commit or PR cleared it");
+      localReviewRisk({ file: "a.ts", lines: "3-9", why: "core" }, "risky", () => true);
+      localReviewRisk({ file: "./b.ts", why: "auth" }, "risky", () => true);
       expect(getWorkspace(readState(), "risky").localReview?.risks).toEqual([
         { repo: "app", file: "a.ts", lines: [3, 9], why: "core" },
         { repo: "app", file: "b.ts", why: "auth" },

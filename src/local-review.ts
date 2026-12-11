@@ -59,7 +59,7 @@ export function parseLines(text: string): [number, number] | undefined {
 }
 
 export function parseRisk(request: RiskRequest, repos: readonly string[], existing: number): RiskParse {
-  const file = request.file?.trim() ?? "";
+  const file = (request.file?.trim() ?? "").replace(/^(\.\/)+/, "");
   const why = request.why?.trim() ?? "";
 
   if (!file) {

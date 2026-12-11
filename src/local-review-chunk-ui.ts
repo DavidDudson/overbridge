@@ -1,8 +1,8 @@
 import { colorDiffLine, NoteStep, safe, stepNote } from "./change-proposal-ui";
 import { clipAnsi, type ViewerInput } from "./diff-viewer";
-import { type Chunk, ChunkKind, riskOf } from "./local-review-chunks";
+import { type Chunk, chunkKey, ChunkKind, riskOf } from "./local-review-chunks";
 import type { RiskMark } from "./state";
-import { bold, colorize, dim } from "./term";
+import { bold, colorize, dim, plural } from "./term";
 
 export const ChunkMode = { Review: "review", Note: "note" } as const;
 
@@ -13,7 +13,7 @@ export interface ChunkUi {
   top: number;
   mode: ChunkMode;
   input: string;
-  notes: ReadonlyMap<number, string>;
+  notes: ReadonlyMap<string, string>;
 }
 
 export const ChunkAction = { None: "none", Approve: "approve", Send: "send", Back: "back", Reload: "reload" } as const;
@@ -34,7 +34,16 @@ export interface ChunkCtx {
 
 export const CHUNK_FOOTER = "]/[ chunk  }/{ risky  j/k scroll  c note  s send notes  y approve and ship  r reload  q back";
 
-export const initialChunkUi = (): ChunkUi => ({ at: 0, top: 0, mode: ChunkMode.Review, input: "", notes: new Map() });
+export const initialChunkUi = (notes: ReadonlyMap<string, string> = new Map()): ChunkUi => ({ at: 0, top: 0, mode: ChunkMode.Review, input: "", notes });
+
+
+export const noteOf = (state: ChunkUi, chunk: Chunk | undefined): string | undefined => (chunk ? state.notes.get(chunkKey(chunk)) : undefined);
+
+export const notesIn = (state: ChunkUi, chunks: readonly Chunk[]): { chunk: Chunk; note: string }[] => chunks.flatMap((chunk) => {
+  const note = noteOf(state, chunk);
+
+  return note ? [{ chunk, note }] : [];
+});
 
 export const bodyOf = (chunk: Chunk | undefined): string[] => (chunk ? chunk.lines.map(safe) : []);
 
@@ -84,19 +93,19 @@ function jumpRisky(state: ChunkUi, ctx: ChunkCtx, direction: Direction): ChunkSt
   return { state: goTo(state, ctx, next), action: ChunkAction.None };
 }
 
-function withNote(state: ChunkUi, text: string): ChunkUi {
+function withNote(state: ChunkUi, chunk: Chunk | undefined, text: string): ChunkUi {
   const notes = new Map(state.notes);
 
-  if (text) {
-    notes.set(state.at, text);
-  } else {
-    notes.delete(state.at);
+  if (chunk && text) {
+    notes.set(chunkKey(chunk), text);
+  } else if (chunk) {
+    notes.delete(chunkKey(chunk));
   }
 
   return { ...state, mode: ChunkMode.Review, input: "", notes };
 }
 
-function stepNoteMode(state: ChunkUi, key: string): ChunkStep {
+function stepNoteMode(state: ChunkUi, key: string, chunk: Chunk | undefined): ChunkStep {
   const note = stepNote(state.input, key);
 
   if (note.step === NoteStep.Cancel) {
@@ -104,10 +113,34 @@ function stepNoteMode(state: ChunkUi, key: string): ChunkStep {
   }
 
   if (note.step === NoteStep.Submit) {
-    return { state: withNote(state, note.text.trim()), action: ChunkAction.None };
+    return { state: withNote(state, chunk, note.text.trim()), action: ChunkAction.None };
   }
 
   return { state: { ...state, input: note.text }, action: ChunkAction.None };
+}
+
+function noteTarget(state: ChunkUi, ctx: ChunkCtx): ChunkStep {
+  const chunk = ctx.chunks[state.at];
+
+  if (!chunk || chunk.kind === ChunkKind.Error) {
+    return { state, action: ChunkAction.None, notice: chunk ? "a note needs a chunk of the diff, not a failed load: r reloads" : "" };
+  }
+
+  return { state: { ...state, mode: ChunkMode.Note, input: noteOf(state, chunk) ?? "" }, action: ChunkAction.None };
+}
+
+function approveStep(state: ChunkUi, ctx: ChunkCtx): ChunkStep {
+  const unsent = notesIn(state, ctx.chunks).length;
+
+  if (ctx.chunks.some((c) => c.kind === ChunkKind.Error)) {
+    return { state, action: ChunkAction.None, notice: "part of the diff did not load, so it cannot be approved: r reloads" };
+  }
+
+  if (unsent) {
+    return { state, action: ChunkAction.None, notice: `${plural(unsent, "unsent note")}: s sends them, or clear each with c and an empty line` };
+  }
+
+  return { state, action: ChunkAction.Approve };
 }
 
 export function stepChunks(state: ChunkUi, input: ViewerInput, ctx: ChunkCtx): ChunkStep {
@@ -122,7 +155,7 @@ export function stepChunks(state: ChunkUi, input: ViewerInput, ctx: ChunkCtx): C
   }
 
   if (state.mode === ChunkMode.Note) {
-    return stepNoteMode(state, input.key);
+    return stepNoteMode(state, input.key, ctx.chunks[state.at]);
   }
 
   switch (input.key) {
@@ -142,9 +175,9 @@ export function stepChunks(state: ChunkUi, input: ViewerInput, ctx: ChunkCtx): C
       return none(scroll(state, ctx, -1));
     case "pgdn":
     case " ":
-      return none(scroll(state, ctx, ctx.height - 1));
+      return none(scroll(state, ctx, Math.max(1, ctx.height - 1)));
     case "pgup":
-      return none(scroll(state, ctx, -(ctx.height - 1)));
+      return none(scroll(state, ctx, -Math.max(1, ctx.height - 1)));
     case "home":
     case "g":
       return none(goTo(state, ctx, 0));
@@ -152,11 +185,11 @@ export function stepChunks(state: ChunkUi, input: ViewerInput, ctx: ChunkCtx): C
     case "G":
       return none(goTo(state, ctx, ctx.chunks.length - 1));
     case "c":
-      return ctx.chunks[state.at] ? none({ ...state, mode: ChunkMode.Note, input: state.notes.get(state.at) ?? "" }) : none(state);
+      return noteTarget(state, ctx);
     case "s":
-      return state.notes.size ? { state, action: ChunkAction.Send } : { state, action: ChunkAction.None, notice: "no notes to send: c adds one to this chunk" };
+      return notesIn(state, ctx.chunks).length ? { state, action: ChunkAction.Send } : { state, action: ChunkAction.None, notice: "no notes to send: c adds one to this chunk" };
     case "y":
-      return state.notes.size ? { state, action: ChunkAction.None, notice: `${state.notes.size} unsent note${state.notes.size === 1 ? "" : "s"}: s sends them, or clear each with c and an empty line` } : { state, action: ChunkAction.Approve };
+      return approveStep(state, ctx);
     case "r":
       return { state, action: ChunkAction.Reload };
     case "q":
@@ -176,7 +209,7 @@ export interface ChunkHead {
 function headerRows(state: ChunkUi, ctx: ChunkCtx, head: ChunkHead): string[] {
   const chunk = ctx.chunks[state.at];
   const risky = riskyIndexes(ctx).length;
-  const counts = [`chunk ${ctx.chunks.length ? state.at + 1 : 0} of ${ctx.chunks.length}`, `${risky} risky`, `${state.notes.size} note${state.notes.size === 1 ? "" : "s"}`].join(" · ");
+  const counts = [`chunk ${ctx.chunks.length ? state.at + 1 : 0} of ${ctx.chunks.length}`, `${risky} risky`, plural(notesIn(state, ctx.chunks).length, "note")].join(" · ");
   const rows = [`${bold(`local review · ${safe(head.ws)}`)}${dim(` · ${counts} · ${safe(head.summary)}`)}`];
 
   if (!chunk) {
@@ -190,7 +223,7 @@ function headerRows(state: ChunkUi, ctx: ChunkCtx, head: ChunkHead): string[] {
     rows.push(colorize(`⚠ risk: ${safe(risk.why)}`, "yellow"));
   }
 
-  const note = state.notes.get(state.at);
+  const note = noteOf(state, chunk);
 
   if (note) {
     rows.push(colorize(`✎ note: ${safe(note)}`, "purple"));
@@ -203,7 +236,7 @@ export const EMPTY_REVIEW = "no committed changes against the branch base";
 
 export function chunkScreen(state: ChunkUi, ctx: Omit<ChunkCtx, "height">, head: ChunkHead, size: { rows: number; cols: number }, notice = ""): string[] {
   const head0 = headerRows(state, { ...ctx, height: 0 }, head);
-  const height = Math.max(1, size.rows - head0.length - 1);
+  const height = chunkBodyHeight(state, ctx, head, size.rows);
   const chunk = ctx.chunks[state.at];
   const body = chunk ? bodyOf(chunk).map(colorDiffLine) : [dim(EMPTY_REVIEW)];
   const foot = state.mode === ChunkMode.Note ? `note> ${state.input}█   Enter keeps it (empty clears), Esc cancels` : notice || CHUNK_FOOTER;

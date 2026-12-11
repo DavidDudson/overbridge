@@ -42,7 +42,7 @@ export function settle(state: UiState, batch: Batch): UiState {
   return { ...state, cur: next?.id, top: 0, mode: "review", input: "" };
 }
 
-const printable = (key: string): boolean => [...key].length === 1 && key >= " " && key !== "\x7f";
+const printable = (key: string): boolean => [...key].length === 1 && key >= " " && !(key >= "\x7f" && key <= "\x9f");
 
 export const NoteStep = { Typing: "typing", Cancel: "cancel", Submit: "submit" } as const;
 
