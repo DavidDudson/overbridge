@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type JsonValue } from "../src/json";
+import { CleanupCause, CleanupOutcome, type CleanupRecord } from "../src/cleanup-log";
 import { agentStateFile, UNKNOWN_GLYPH } from "../src/agent-state";
 import { metaDir } from "../src/paths";
 import { EMPTY_MODEL, type Entry, entries, entryLines, type Footer, FooterKind, footerToDraw, gather, IDLE_FOOTER, type Model, renderSidebar, Section, type SidebarReaders } from "../src/sidebar";
@@ -196,6 +197,13 @@ describe("one poll of the sidebar", () => {
     expect(model.fault).toBeUndefined();
     expect(model.list.map((e) => e.tab)).toEqual(["w1", "w2"]);
     expect(model.state).toBe(good);
+  });
+
+  test("lists removed workspaces from the cleanup log, leaving out ones that are live again", () => {
+    const removed = (ws: string, atMs: number): CleanupRecord => ({ ws, label: ws, atMs, outcome: CleanupOutcome.Removed, cause: CleanupCause.Cleanup });
+    const state: State = { ...good, cleanups: [removed("gone", 1), removed("w1", 2)] };
+    const model = gather({ ...okReaders(), readState: () => ({ state }) }, EMPTY_MODEL);
+    expect(model.finished?.map((r) => r.ws)).toEqual(["gone"]);
   });
 
   test("the queue is read once and handed to the cards; a failed read gives none", () => {
