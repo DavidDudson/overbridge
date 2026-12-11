@@ -48,7 +48,8 @@ export const AUTO_MODE_ALLOW = [
  * Idempotent; run on every launch so the hook path tracks the installed binary.
  */
 export const FINISH_LOCAL_REVIEW = `- When the work is done, committed and not yet shipped, mark it with the \`local_review_ready\` tool and a one-line
-  summary, then end the turn: the user reviews it from the sidebar. Do not ask whether to ship it.
+  summary, mark its riskiest chunks with \`local_review_risk\`, then end the turn: the user reviews it from the sidebar.
+  Do not ask whether to ship it.
 - When you need the user for anything else, such as a choice, a plan to approve, or how to continue, ask`;
 
 export const FINISH_ASK_ONLY = "- When you need the user, such as for a choice, a plan to approve, whether a PR can ship, or how to continue, ask";

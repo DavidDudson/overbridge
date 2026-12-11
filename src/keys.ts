@@ -208,7 +208,7 @@ export const Keyset = {
   frozen: [A.Down, A.Up, A.Top, A.Bottom, A.Freeze, A.View, A.Refresh, A.Quit],
   explore: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Quit],
   requests: [A.Down, A.Up, A.Top, A.Bottom, A.Approve, A.Delete, A.Quit],
-  localReview: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Delete, A.Refresh, A.Quit],
+  localReview: [A.Down, A.Up, A.Top, A.Bottom, A.Enter, A.Freeze, A.Delete, A.Refresh, A.Quit],
 } as const satisfies Record<string, readonly Action[]>;
 
 /**

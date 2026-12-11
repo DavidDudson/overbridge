@@ -157,3 +157,8 @@ export const boxSide = () => edge("│");
 
 /** A row of content (already styled, fitted to `width - 4`) between the side borders with one column of padding. */
 export const boxRow = (content: string) => `${edge("│")} ${content} ${edge("│")}`;
+
+/** `text` as one line: a control character (newline, carriage return, escape) would submit early or drive the TUI, so each run becomes a space. */
+export const flatLine = (text: string): string => text.replace(/[\x00-\x1f\x7f]+/g, " ").trim();
+
+export const plural = (n: number, noun: string): string => `${n} ${noun}${n === 1 ? "" : "s"}`;
