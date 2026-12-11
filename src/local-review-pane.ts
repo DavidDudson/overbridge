@@ -71,6 +71,7 @@ export function createLocalReviewController(run: (args: readonly string[]) => Pr
   let review: Review | undefined;
   let height = 24;
   const kept = new Map<string, ReadonlyMap<string, string>>();
+  const approved = new Map<string, string | undefined>();
 
   const markHeads = (ws: string): Record<string, string> | undefined => {
     const { state, fault: failed } = tryReadState();
@@ -87,7 +88,7 @@ export function createLocalReviewController(run: (args: readonly string[]) => Pr
     }
 
     const ws = rows[selected]?.ws;
-    rows = localReviewRows(state, (ws, e) => reportError("local-review", e, { what: "read a local review row", ws }), deps.live);
+    rows = localReviewRows(state, (ws, e) => reportError("local-review", e, { what: "read a local review row", ws }), deps.live).filter((r) => !approved.has(r.ws) || approved.get(r.ws) !== state.workspaces[r.ws]?.localReview?.at);
     const moved = rows.findIndex((r) => r.ws === ws);
 
     if (moved >= 0) {
@@ -160,8 +161,11 @@ export function createLocalReviewController(run: (args: readonly string[]) => Pr
       return;
     }
 
+    const markAt = tryReadState().state.workspaces[r.row.ws]?.localReview?.at;
+
     deliver(r, SHIP_PROMPT, "", (ok) => {
       if (ok) {
+        approved.set(r.row.ws, markAt);
         notice = `approved: ${r.row.ws} runs ${SHIP_PROMPT}`;
         review = undefined;
       }
