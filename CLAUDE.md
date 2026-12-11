@@ -13,5 +13,6 @@ Rules that apply everywhere:
 - The guard fails closed. Any new path that removes or lists workspaces skips orchestration tabs and admin, iceboxed, and review workspaces.
 - History and stats never store prompt text, Bash text, or secrets.
 - A CLI command that agents call needs a row in `src/native-tools.ts`; then regenerate `plugin/skills/workspace/tools.md` (`overbridge native-tools md`). Keep the plugin skills in step with CLI commands and flags.
-- Run tests through `just test [files]` (`test/run.ts`); a plain `bun test` is refused. Keep each `test/e2e-*.test.ts` file under about 400 lines. Generated files (`src/scaffold.ts`, `src/layout.ts`) stay idempotent.
+- Run tests through `just test [files]` (`test/run.ts`); a plain `bun test` is refused. Keep each `test/e2e-*.test.ts` file under about 400 lines. The files that `src/scaffold.ts` and `src/layout.ts` generate stay idempotent.
+- Neither `plugin.json` has a `version`, on purpose: Claude Code then versions each plugin by its git commit. A new review persona needs a row in the panel table in `plugin-review/skills/mob-review/panel.md`.
 - After a PR merges to `main`, bump the `ws` input in nix-home (`nix flake update ws`, its own commit and PR).

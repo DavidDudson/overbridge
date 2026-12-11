@@ -6,6 +6,7 @@
  * Which tools exist depends on who asks: an orchestration tab's Claude sees the `any` and `orchestrator` rows, a workspace's
  * the `any` and `workspace` rows. `handle` is pure over an injected `Exec`.
  */
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -88,10 +89,12 @@ export function compact(stdout: string): string {
   return cut(normalize(stdout));
 }
 
+const looksJson = (text: string): boolean => /^[[{]/.test(text);
+
 function normalize(stdout: string): string {
   const text = stdout.trim();
 
-  if (!/^[[{]/.test(text)) {
+  if (!looksJson(text)) {
     return text;
   }
 
@@ -102,11 +105,12 @@ function normalize(stdout: string): string {
   }
 }
 
-function cut(out: string, savedAt?: string): string {
+function cut(out: string, save: () => string | undefined = () => undefined): string {
   if (out.length <= MAX_REPLY) {
     return out;
   }
 
+  const savedAt = save();
   const where = savedAt === undefined ? "" : "; the whole reply is in " + savedAt;
 
   return out.slice(0, MAX_REPLY) + "\n[cut: " + (out.length - MAX_REPLY) + " more characters" + where + "]";
@@ -117,10 +121,10 @@ export type Spill = (tool: string, text: string) => string | undefined;
 export const spillToTmp: Spill = (tool, text) => {
   try {
     const dir = join(process.env.TMPDIR || tmpdir(), "overbridge-replies");
-    const path = join(dir, tool + "-" + Date.now() + (/^[[{]/.test(text) ? ".json" : ".txt"));
+    const path = join(dir, tool + "-" + randomUUID() + (looksJson(text) ? ".json" : ".txt"));
 
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    writeFileSync(path, text, { mode: 0o600 });
+    writeFileSync(path, text, { mode: 0o600, flag: "wx" });
 
     return path;
   } catch {
@@ -155,9 +159,7 @@ export async function call(who: Who, name: string, args: JsonObject, exec: Exec,
     return soft === undefined ? textResult(failureText(s, text), true) : textResult(soft);
   }
 
-  const out = normalize(ran.stdout);
-
-  return textResult(cut(out, out.length > MAX_REPLY ? spill(s.tool, out) : undefined) || "ok");
+  return textResult(cut(normalize(ran.stdout), () => spill(s.tool, ran.stdout.trim())) || "ok");
 }
 
 /** The reply to one request, or undefined for a notification. */

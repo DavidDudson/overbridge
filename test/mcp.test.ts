@@ -1,6 +1,9 @@
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { isJsonObject, type JsonValue } from "../src/json";
 import { describe, expect, test } from "bun:test";
-import { call, compact, definition, handle, MAX_REPLY, type Exec, toolsFor, whoIs } from "../src/mcp";
+import { call, compact, definition, handle, MAX_REPLY, type Exec, spillToTmp, toolsFor, whoIs } from "../src/mcp";
 import { TOOLS } from "../src/native-tools";
 
 const ran: string[][] = [];
@@ -184,6 +187,45 @@ describe("call", () => {
 
     expect(saved).toEqual([["history", body]]);
     expect(r.content[0]!.text).toContain("[cut: " + (body.length - MAX_REPLY) + " more characters; the whole reply is in /tmp/ws/overbridge-replies/history-1.json]");
+  });
+
+  test("spillToTmp writes the reply once, private to the user, under TMPDIR", () => {
+    const before = process.env.TMPDIR;
+    const tmp = mkdtempSync(join(tmpdir(), "mcp-spill-"));
+
+    process.env.TMPDIR = tmp;
+
+    try {
+      const first = spillToTmp("history", "{\"a\":1}");
+      const second = spillToTmp("history", "plain");
+
+      expect(first?.startsWith(join(tmp, "overbridge-replies", "history-"))).toBe(true);
+      expect(first?.endsWith(".json")).toBe(true);
+      expect(second?.endsWith(".txt")).toBe(true);
+      expect(first).not.toBe(second);
+      expect(readFileSync(first!, "utf8")).toBe("{\"a\":1}");
+      expect(statSync(first!).mode & 0o777).toBe(0o600);
+      expect(statSync(join(tmp, "overbridge-replies")).mode & 0o777).toBe(0o700);
+    } finally {
+      process.env.TMPDIR = before;
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("spillToTmp answers undefined when it cannot write", () => {
+    const before = process.env.TMPDIR;
+    const tmp = mkdtempSync(join(tmpdir(), "mcp-spill-"));
+    const notADir = join(tmp, "file");
+
+    writeFileSync(notADir, "x");
+    process.env.TMPDIR = notADir;
+
+    try {
+      expect(spillToTmp("history", "text")).toBeUndefined();
+    } finally {
+      process.env.TMPDIR = before;
+      rmSync(tmp, { recursive: true, force: true });
+    }
   });
 
   test("a short reply is never saved", async () => {
