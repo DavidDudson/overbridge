@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
-import { cpuBusyPercent, cpuTimes, effectiveCpuPercent } from "./check-queue";
+import { effectiveCpuPercent } from "./check-queue";
 import { metaDir } from "./paths";
 import { hookWorkspace, recordHookTiming, startHookTimer } from "./hook-timing";
 import type { HookOutcome } from "./history";
@@ -88,6 +88,9 @@ function fileAges(dir: string, now: number): number[] {
   }
 }
 
+/** Reservations still live: files in the gate folder younger than `RESERVE_MS` (older ones wait to be pruned under the lock). */
+const reservedCount = (now: number): number => fileAges(gateDir(), now).filter((age) => age < RESERVE_MS).length;
+
 /** Remove the reservations older than `RESERVE_MS`: their subagent has written its own marker, or never started. */
 function pruneReservations(now: number) {
   try {
@@ -150,11 +153,20 @@ function lock(now: number): boolean {
 const unlock = () => rmSync(lockPath(), { recursive: true, force: true });
 
 async function cpuNow(): Promise<number | undefined> {
+  // loaded here: only a gate with something running to weigh pays for the sample
+  const { cpuBusyPercent, cpuTimes } = await import("./check-queue");
   const before = cpuTimes();
   await Bun.sleep(CPU_WINDOW_MS);
 
   return cpuBusyPercent(before, cpuTimes(), cpus().length);
 }
+
+/** Whether the verdict can depend on the CPU: with the gate off or nothing running it always starts, and with every slot taken it never does. */
+export const needsCpu = (input: Pick<GateInput, "running" | "reserved" | "settings">): boolean => {
+  const active = input.running + input.reserved;
+
+  return input.settings.enabled && active > 0 && active < input.settings.maxRunning;
+};
 
 /** Wait for room; resolves with the refusal to show Claude, or undefined once the subagent may start. */
 export async function waitForGate(settings: AgentGate = loadRootLayers().agentGate, now: () => number = Date.now): Promise<string | undefined> {
@@ -162,9 +174,15 @@ export async function waitForGate(settings: AgentGate = loadRootLayers().agentGa
   const meta = metaDir();
   mkdirSync(gateDir(), { recursive: true });
 
+  // set once a decision under the lock found it needed a sample that the lock-free count had not
+  let sampleAnyway = false;
+
   // the loop ends on a start, or once waitSeconds have passed, whether or not the lock was free
   for (;;) {
-    const cpuPercent = await cpuNow();
+    // a lock-free count decides whether the 500 ms sample is worth taking: an idle machine starts at once
+    const counts = { running: runningAgents(meta, now()), reserved: reservedCount(now()), settings };
+    const sampled = sampleAnyway || needsCpu(counts);
+    const cpuPercent = sampled ? await cpuNow() : undefined;
     const waitedSeconds = Math.round((now() - start) / 1000);
 
     if (lock(now())) {
@@ -172,7 +190,15 @@ export async function waitForGate(settings: AgentGate = loadRootLayers().agentGa
         pruneReservations(now());
         // a reservation counts until it expires, even once its marker is written: a start is never matched to its marker,
         // and counting it twice for a few seconds only delays the next start
-        const input: GateInput = { running: runningAgents(meta, now()), reserved: fileAges(gateDir(), now()).length, cpuPercent, cores: cpus().length, settings };
+        const input: GateInput = { running: runningAgents(meta, now()), reserved: reservedCount(now()), cpuPercent, cores: cpus().length, settings };
+
+        // the count moved between the first read and the lock: sample, then decide again
+        if (!sampled && needsCpu(input)) {
+          sampleAnyway = true;
+
+          continue;
+        }
+
         const verdict = agentGateFor(input);
 
         if (verdict === GateVerdict.Start) {
