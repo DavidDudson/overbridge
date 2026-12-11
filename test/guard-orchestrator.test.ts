@@ -5,6 +5,8 @@ import { dirname, join } from "node:path";
 import { orchestrationPlansDir, root } from "../src/paths";
 import { fromAgy } from "../src/agy-hook";
 import { guardReason, type HookInput } from "../src/guard";
+import { pickGuardLayers } from "../src/guard-config";
+import { loadRootLayers } from "../src/project-config";
 import type { JsonObject } from "../src/json";
 import { checkOrchestrator, splitCommand, START_HINT } from "../src/guard-orchestrator";
 import { ORCHESTRATOR_PROPOSE_HINT } from "../src/propose-hint";
@@ -291,16 +293,17 @@ describe("splitCommand", () => {
 });
 
 describe("guardReason", () => {
+  const layers = () => pickGuardLayers(loadRootLayers());
   const writeInWs = tool("Write", { file_path: "/nowhere/ws1/x.ts" });
 
   test("an orchestration tab gets the orchestrator guard wherever its cwd is", () => {
-    expect(guardReason({ ...writeInWs, cwd: "/anywhere" }, { OVERBRIDGE_TAB: "@root", OVERBRIDGE_NAME: "" })).toContain(
+    expect(guardReason({ ...writeInWs, cwd: "/anywhere" }, { OVERBRIDGE_TAB: "@root", OVERBRIDGE_NAME: "" }, undefined, undefined, undefined, layers)).toContain(
       "overbridge start",
     );
   });
 
   test("a workspace Claude never gets the orchestrator guard, even with OVERBRIDGE_TAB inherited", () => {
-    const reason = guardReason(bash("git commit -m x"), { OVERBRIDGE_TAB: "@root", OVERBRIDGE_NAME: "ws1" });
+    const reason = guardReason(bash("git commit -m x"), { OVERBRIDGE_TAB: "@root", OVERBRIDGE_NAME: "ws1" }, undefined, undefined, undefined, layers);
     expect(reason ?? "").not.toContain("orchestrator");
   });
 
@@ -312,7 +315,7 @@ describe("guardReason", () => {
 
     try {
       const call = fromAgy({ hookEventName: "PreToolUse", cwd: join(root(), "ws1"), toolCall: { name: "run_workflow", args: { Script: "run()", Cwd: join(root(), "ws2") } } });
-      expect(guardReason(call, {})).toContain("outside workspace ws1");
+      expect(guardReason(call, {}, undefined, undefined, undefined, layers)).toContain("outside workspace ws1");
     } finally {
       process.env.OVERBRIDGE_NAME = saved;
     }
@@ -323,7 +326,7 @@ describe("guardReason", () => {
     process.env.OVERBRIDGE_NAME = "";
 
     try {
-      expect(guardReason({ ...writeInWs, cwd: "/tmp/not-a-workspace" }, {})).toBeUndefined();
+      expect(guardReason({ ...writeInWs, cwd: "/tmp/not-a-workspace" }, {}, undefined, undefined, undefined, layers)).toBeUndefined();
     } finally {
       process.env.OVERBRIDGE_NAME = saved;
     }

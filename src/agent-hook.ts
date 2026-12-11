@@ -15,7 +15,6 @@ import { failureDenial, recordDenial } from "./denial";
 import { claudeRecord, type HookPayload, type HistoryStore, historyStore, type SubagentRecord as HistorySubagent } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV, root, selfCommand, silenceLegacyWarnings } from "./paths";
 import { parseUsage, readTranscriptTail, takeUsage } from "./usage";
-import { call, notifyRefresh } from "./server-net";
 import { hookWorkspace, NO_TIMER, recordHookTiming, startHookTimer, type HookTimer } from "./hook-timing";
 import type { HookOutcome } from "./history";
 import { recordOrigin } from "./request-origin";
@@ -481,7 +480,7 @@ export async function recordHook(input: HookInput, source: AgentKind, timer: Hoo
       const command = event === "PostToolUse" && input.tool_name === "Bash" ? stringField(input.tool_input ?? {}, "command") : undefined;
       const wrote = command === undefined ? undefined : ghWrites(command);
 
-      if (wrote && workspace) await timer.run("server", () => call("POST", `/gh/invalidate?ws=${encodeURIComponent(workspace)}${wrote.numbers.length ? `&numbers=${wrote.numbers.join(",")}` : ""}`, { timeoutMs: 800 }));
+      if (wrote && workspace) await timer.run("server", async () => (await import("./server-net")).call("POST", `/gh/invalidate?ws=${encodeURIComponent(workspace)}${wrote.numbers.length ? `&numbers=${wrote.numbers.join(",")}` : ""}`, { timeoutMs: 800 }));
     } catch {
       // best effort: the entry ages out
     }
@@ -566,7 +565,7 @@ export async function recordHook(input: HookInput, source: AgentKind, timer: Hoo
     if (state) timer.run("state", () => recordState(meta, ws, state, Date.now(), state === "done" ? backgroundShells() : [], state === "end" ? input.reason : undefined, state === "waiting" ? waitingTool(input) : undefined, activityFor(event, input)));
 
     // the server decides whether a refresh is due; with none answering the hook refreshes on its own
-    if (workspace && cacheStale(meta, workspace) && !(await timer.run("refresh", () => notifyRefresh(workspace))) && claimRefresh(meta, workspace)) startRefresh(workspace);
+    if (workspace && cacheStale(meta, workspace) && !(await timer.run("refresh", async () => (await import("./server-net")).notifyRefresh(workspace))) && claimRefresh(meta, workspace)) startRefresh(workspace);
   } catch {
     // a status hook must never get in the way of the agent
   }

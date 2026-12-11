@@ -22,7 +22,8 @@ import { checkOrchestrator } from "./guard-orchestrator";
 import { PROPOSE_CALL, rootConfigOf, WORKSPACE_PROPOSE_HINT } from "./propose-hint";
 import { isJsonString, type JsonObject, stringField } from "./json";
 import { currentWorkspace, isInside, metaDir, ORCHESTRATION_ENV, realPath, root, silenceLegacyWarnings } from "./paths";
-import { type GuardConfig, loadRootLayers, type NativeToolsConfig } from "./project-config";
+import type { GuardConfig, NativeToolsConfig } from "./project-config";
+import { guardLayersOf, type LayersOf } from "./guard-config";
 import { cdTarget, pathView, shellView } from "./shell-view";
 import { readState } from "./state";
 import { hookWorkspace, NO_TIMER, recordHookTiming, startHookTimer, type HookTimer } from "./hook-timing";
@@ -419,7 +420,9 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude, opts: Guard
     tool = input.tool_name;
     timer.payload(input.hook_event_name, input.tool_name);
     const advice: string[] = [];
-    const reason = guardReason(input, process.env, agent, (text) => advice.push(text), timer);
+    // a hit in the cache keeps project-config.ts (27 modules) from loading; a miss loads it here and parses config.yml lazily
+    const layersOf = await timer.run("layers", () => guardLayersOf());
+    const reason = guardReason(input, process.env, agent, (text) => advice.push(text), timer, layersOf);
     const message = reason && `overbridge guard: ${reason}`;
     verdict = { message };
     ws ||= currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd()) || undefined;
@@ -530,11 +533,11 @@ function answer(agent: AgentKind, message: string | undefined): number {
 }
 
 /** The `native-tools` policy for session `key`. A config that cannot be read turns the ban off rather than blocking: it is a convenience, and `loadRootLayers` reports the error wherever the config is needed. */
-function nativeFor(who: NativePolicy["who"], key: string, advise: (text: string) => void, config?: NativeToolsConfig): NonNullable<GuardCtx["native"]> {
+function nativeFor(who: NativePolicy["who"], key: string, advise: (text: string) => void, layersOf: LayersOf, config?: NativeToolsConfig): NonNullable<GuardCtx["native"]> {
   let cfg = config;
 
   try {
-    cfg ??= loadRootLayers().nativeTools;
+    cfg ??= layersOf().nativeTools;
   } catch {
     cfg = { mode: "off", allow: [] };
   }
@@ -580,14 +583,19 @@ export function tryReview(ws: string): boolean {
   }
 }
 
+/** The default for `guardReason`'s loader: the caller supplies the layers, so a call that forgot to fails closed. */
+const noLayers: LayersOf = () => {
+  throw new Error("guardReason needs the root config's layers");
+};
+
 /**
  * Which guard applies: the orchestrator's when the call comes from an orchestration tab's Claude, which has
  * `OVERBRIDGE_TAB` set and no workspace name, wherever its cwd is; else the workspace guard, if the call is
  * inside a workspace.
  */
-export function guardReason(input: HookInput, env: Record<string, string | undefined>, agent: AgentKind = AgentKind.Claude, advise: (text: string) => void = () => {}, timer: HookTimer = NO_TIMER): string | undefined {
+export function guardReason(input: HookInput, env: Record<string, string | undefined>, agent: AgentKind = AgentKind.Claude, advise: (text: string) => void = () => {}, timer: HookTimer = NO_TIMER, layersOf: LayersOf = noLayers): string | undefined {
   if (env[ORCHESTRATION_ENV] && !env.OVERBRIDGE_NAME) {
-    return timer.run("rules", () => checkOrchestrator(input, nativeFor("orchestrator", env[ORCHESTRATION_ENV]!, advise)));
+    return timer.run("rules", () => checkOrchestrator(input, nativeFor("orchestrator", env[ORCHESTRATION_ENV]!, advise, layersOf)));
   }
 
   const ws = currentWorkspace(input.agent_cwd ?? input.cwd ?? process.cwd());
@@ -597,10 +605,10 @@ export function guardReason(input: HookInput, env: Record<string, string | undef
   }
 
   // a config.yml that can't be read throws, and guardMain's catch blocks: the guard fails closed
-  const layers = timer.run("config", () => loadRootLayers());
+  const layers = timer.run("config", () => layersOf());
   const nudge = layers.ghBulk.nudge ? ghNudgeFor(ws, layers.ghBulk.windowSeconds * 1000) : undefined;
 
-  const ctx: GuardCtx = timer.run("state", () => ({ root: root(), ws, home: homedir(), extra: layers.guard, checkWake: layers.checkWake.enabled, agent, review: tryReview(ws), repos: reposOf(ws), native: nativeFor("workspace", ws, advise, layers.nativeTools) }));
+  const ctx: GuardCtx = timer.run("state", () => ({ root: root(), ws, home: homedir(), extra: layers.guard, checkWake: layers.checkWake.enabled, agent, review: tryReview(ws), repos: reposOf(ws), native: nativeFor("workspace", ws, advise, layersOf, layers.nativeTools) }));
 
   if (nudge) ctx.ghNudge = nudge;
 
