@@ -33,7 +33,7 @@ export type RemovalBlock = (typeof RemovalBlock)[keyof typeof RemovalBlock];
 export type DroppedRepo = { repo: string; branch?: string };
 
 /** Why a workspace is iceboxed: the user froze it, it waits on another workspace, or overbridge paused it (machine pressure). */
-export const IceboxReason = { Frozen: "frozen", Blocked: "blocked", Paused: "paused" } as const;
+export const IceboxReason = { Frozen: "frozen", Blocked: "blocked", Paused: "paused", CheckWait: "check-wait" } as const;
 
 export type IceboxReason = (typeof IceboxReason)[keyof typeof IceboxReason];
 

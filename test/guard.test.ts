@@ -286,6 +286,19 @@ describe("ci wait", () => {
     expect(check(bash("git commit -m 'note; overbridge ci wait app --pr 7'"), ctx)).toBeUndefined();
   });
 
+  test("a check run in the background is denied and says the result is typed in", () => {
+    const input: HookInput = { cwd: "/w/ws1/app", tool_name: "Bash", tool_input: { command: "overbridge check app --changed", run_in_background: true } };
+
+    expect(check(input, ctx)).toContain("types its result into this session");
+    expect(check(bash("overbridge check app --changed"), ctx)).toBeUndefined();
+  });
+
+  test("a long sleep and a sleep before a task output read are denied", () => {
+    expect(check(bash("sleep 120"), ctx)).toContain("end your turn instead");
+    expect(check(bash("sleep 10 && tail -5 /tmp/x/tasks/abc.output"), ctx)).toContain("do not wait on a check");
+    expect(check(bash("git commit -m 'sleep 120'"), ctx)).toBeUndefined();
+  });
+
   test("a one-shot read and a rerun stay allowed", () => {
     expect(check(bash("gh pr checks 7"), ctx)).toBeUndefined();
     expect(check(bash("overbridge ci rerun app --pr 7"), ctx)).toBeUndefined();

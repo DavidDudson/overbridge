@@ -14,6 +14,7 @@ import { recordHook } from "./agent-hook";
 import { guardDenial, recordDenial } from "./denial";
 import { AgentKind } from "./agent-kind";
 import { commandInvocations } from "./check-scope";
+import { checkWaitRefusal } from "./check-wait";
 import { suggestCheck } from "./check-suggest";
 import { runnerRefusal } from "./runner-ban";
 import { titleRefusal } from "./title-limit";
@@ -204,6 +205,8 @@ export function check(input: HookInput, ctx: GuardCtx): string | undefined {
         return reason;
       }
     }
+
+    return checkWaitRefusal(shellView(String(ti.command ?? "")), ti.run_in_background === true);
   }
 }
 

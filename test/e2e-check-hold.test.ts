@@ -57,7 +57,7 @@ describe("a check an agent gives up on keeps its place", () => {
   beforeAll(() => {
     expect(ws(["new", "hq", "-r", "app"]).code).toBe(0);
     writeFileSync(join(cq(), "app", "overbridge.yml"), "check-queue:\n  max-load-percent: 100000\n  max-cpu-percent: 100000\n  skip-queue-seconds: 0\n  max-parallel: 1\n  wait-seconds: 60\n");
-    writeFileSync(rootConfig(), "defaults:\n  check-queue:\n    timeout-seconds: 569\n");
+    writeFileSync(rootConfig(), "check-wake: false\ndefaults:\n  check-queue:\n    timeout-seconds: 569\n");
   });
 
   test("the give-up leaves a detached run that holds the place, and a rerun replays its result", async () => {

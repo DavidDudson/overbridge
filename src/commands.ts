@@ -14,7 +14,7 @@ import { noUnsavedWork, refreshTop } from "./top";
 import { clearPhase, parseLayer, PHASES, writePhase } from "./task-status";
 import { historyStore, redactCommand } from "./history";
 import { runAssertions } from "./assertion-run";
-import { checkChanged, DEFAULT_TARGETS, type StepResult } from "./check-changed";
+import { checkChanged, DEFAULT_TARGETS, StepKind, type StepResult } from "./check-changed";
 import { CheckResult, checkKey, clearLocalFacts, recordCheckOutcome } from "./progress-facts";
 import { agentDirOf, canResume, chooseLayout } from "./layout";
 import { isOrchestrationTab, orchestrationRemoveMessage, ROOT_TAB, type OrchestrationTab } from "./orchestration";
@@ -32,7 +32,9 @@ import { defaultMux, layoutPath, type Mux, tmuxConfPath } from "./mux";
 import { requireTab, TabFocus } from "./tab";
 import { adminPrompt, isAdmin } from "./admin";
 import { agentWaitSeconds, CheckExit, runCheck, timeoutRefusal } from "./check-queue";
-import { AGENT_JOIN_SECONDS, awaitHolder, detachedMessage, HOLD_ENV, parseHold } from "./check-hold";
+import { AGENT_JOIN_SECONDS, awaitHolder, detachedMessage, HOLD_ENV, parseHold, wakeMessage } from "./check-hold";
+import { newBatchId, recordWakeResult, registerWake } from "./check-wake-store";
+import { WAKE_TAIL_LINES, wakeOutcomeOf } from "./check-wake";
 import { liveHolder, spawnHolder } from "./check-hold-run";
 import { estimateFor, readEstimates } from "./check-estimate";
 import { timeoutFor, TimeoutSource } from "./check-timeout";
@@ -996,7 +998,38 @@ function checkRepo(ws: string, repoArg: string | undefined): string {
  * `overbridge check [repo] -- <cmd>`: run `cmd` in the repo's dev shell through the shared check queue. The repo
  * defaults to the one the cwd is in, then to the workspace's only repo.
  */
-export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string, fresh = false, view: OutputView = {}): Promise<number> {
+export interface WakeRun {
+  batch?: string | undefined;
+  detachNow?: boolean | undefined;
+}
+
+export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: string, timeoutSeconds?: number, force = false, stdoutFile?: string, fresh = false, view: OutputView = {}, wake: WakeRun = {}): Promise<number> {
+  const hold = parseHold(process.env[HOLD_ENV]);
+
+  if (!hold) {
+    return checkOnce(repoArg, cmd, wsOpt, timeoutSeconds, force, stdoutFile, fresh, view, wake);
+  }
+
+  const ws = requireWs(wsOpt);
+  const repo = checkRepo(ws, repoArg);
+  const command = cmd.map(shellQuote).join(" ");
+  const held = { repo, command, stamp: hold.stamp, passDir: hold.passDir };
+
+  const settle = (exit: number, tail: string) => recordWakeResult(ws, held, { exit, outcome: wakeOutcomeOf(exit), tail, endedAtMs: Date.now() });
+
+  try {
+    const code = await checkOnce(repoArg, cmd, wsOpt, timeoutSeconds, force, stdoutFile, fresh, view, wake);
+    const failure = code === 0 ? undefined : failedOn(readFailures(metaDir()), repo, command, hold.stamp, hold.passDir);
+    settle(code, (failure?.tail ?? "").split("\n").slice(-WAKE_TAIL_LINES).join("\n"));
+
+    return code;
+  } catch (e) {
+    settle(1, errorMessage(e));
+    throw e;
+  }
+}
+
+async function checkOnce(repoArg: string | undefined, cmd: string[], wsOpt: string | undefined, timeoutSeconds: number | undefined, force: boolean, stdoutFile: string | undefined, fresh: boolean, view: OutputView, wake: WakeRun): Promise<number> {
   const ws = requireWs(wsOpt);
   const repo = checkRepo(ws, repoArg);
 
@@ -1115,7 +1148,18 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
   }
 
   const agent = !!process.env.CLAUDECODE;
-  const holder = stamp === undefined || hold ? undefined : liveHolder(who, { stamp, passDir });
+  const wakes = agent && !hold && loadRootLayers().checkWake;
+  const wakeOn = wakes ? wakes.enabled : false;
+  const batch = wake.batch ?? newBatchId();
+  const holdStamp = stamp ?? (wakeOn ? currentStamp() : undefined);
+  const holder = holdStamp === undefined || hold ? undefined : liveHolder(who, { stamp: holdStamp, passDir });
+
+  if (holder && wakeOn && holdStamp !== undefined) {
+    registerWake(ws, batch, { repo, command, stamp: holdStamp, passDir });
+    log(wakeMessage(command));
+
+    return CheckExit.GaveUp;
+  }
 
   if (holder) {
     const joinedAtMs = Date.now();
@@ -1151,14 +1195,20 @@ export async function check(repoArg: string | undefined, cmd: string[], wsOpt?: 
 
   // an agent's Bash call ends at a fixed limit: give up in time to say why, rather than die mid-wait
   const runOptions = hold ? { queuedAtMs: hold.queuedAtMs, hold: { stamp: hold.stamp, passDir: hold.passDir }, stillCurrent: () => currentStamp() === hold.stamp } : {};
-  const code = await runCheck(inv, who, agent && !hold ? { ...settings, waitSeconds: agentWaitSeconds(settings) } : settings, tail, runOptions);
+  const agentWait = !wakes || !wakeOn ? agentWaitSeconds(settings) : wake.detachNow ? 0 : Math.min(agentWaitSeconds(settings), wakes.agentWaitSeconds);
+  const code = await runCheck(inv, who, agent && !hold ? { ...settings, waitSeconds: agentWait } : settings, tail, runOptions);
 
-  if (code === CheckExit.GaveUp && agent && !hold && stamp !== undefined && !inv.stdout) {
-    if (!liveHolder(who, { stamp, passDir })) {
-      spawnHolder({ repo, ws, cmd, cwd: process.cwd(), timeoutSeconds, fresh, hold: { queuedAtMs: startedMs, stamp, passDir } });
+  if (code === CheckExit.GaveUp && agent && !hold && holdStamp !== undefined && (!inv.stdout || (wakeOn && wake.batch !== undefined))) {
+    if (!liveHolder(who, { stamp: holdStamp, passDir })) {
+      spawnHolder({ repo, ws, cmd, cwd: process.cwd(), timeoutSeconds, fresh, hold: { queuedAtMs: startedMs, stamp: holdStamp, passDir } });
     }
 
-    log(detachedMessage(command));
+    if (wakeOn) {
+      registerWake(ws, batch, { repo, command, stamp: holdStamp, passDir });
+      log(wakeMessage(command));
+    } else {
+      log(detachedMessage(command));
+    }
 
     return code;
   }
@@ -1290,14 +1340,18 @@ export async function checkChangedCmd(repoArg: string | undefined, o: { base?: s
   const config = loadRepoConfig(worktree, repo);
   const dir = ensureWsTmp(ws);
   let n = 0;
+  const batch = newBatchId();
+  const wakes = !!process.env.CLAUDECODE && loadRootLayers().checkWake.enabled;
+  let detached = false;
 
-  const step = async (cmd: string[]): Promise<StepResult> => {
+  const step = async (cmd: string[], kind: StepKind): Promise<StepResult> => {
     const file = join(dir, `check-changed-${process.pid}-${n++}.out`);
     const started = Date.now();
     let refusal = "";
+    const wake = wakes && kind === StepKind.Target ? { batch, detachNow: detached } : {};
 
     // a refusal (scope, chain, time limit) throws; it is this step's failure, not the end of the run
-    const code = await check(repoArg ?? repo, cmd, wsOpt, timeoutSeconds, true, file).catch((e: Error) => {
+    const code = await check(repoArg ?? repo, cmd, wsOpt, timeoutSeconds, true, file, false, {}, wake).catch((e: Error) => {
       refusal = errorMessage(e);
 
       return 1;
@@ -1312,7 +1366,13 @@ export async function checkChangedCmd(repoArg: string | undefined, o: { base?: s
       .flatMap((r) => (r.kind === "check" ? [r] : []))
       .at(-1);
 
-    return { code, output, wallMs, queuedMs: lastCheck?.queuedMs };
+    const queued = wakes && kind === StepKind.Target && code === CheckExit.GaveUp && !refusal;
+
+    if (queued) {
+      detached = true;
+    }
+
+    return { code, output, wallMs, queuedMs: lastCheck?.queuedMs, queued };
   };
 
   // the gate is a text scan of the diff: run it first and fold its exit code into the run's
