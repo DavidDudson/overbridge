@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { holdFindings, readHeld, toggled, writeHeld } from "../src/review-held";
 import { Severity, type RankedFinding } from "../src/review-aggregate";
 import { buildPayload, foldedPayload, type Gh, postHeld, ReviewEvent } from "../src/review-post";
@@ -39,6 +39,13 @@ describe("postHeld", () => {
       s.workspaces["review-app-7"] = { created: "x", repos: {}, review: { slug: "acme/app", pr: 7, status: ReviewStatus.Ready, head: "abc", since: "x" } };
     });
     writeHeld("review-app-7", held());
+  });
+
+  afterEach(() => {
+    withState((s) => {
+      delete s.workspaces["review-app-7"];
+      delete s.workspaces["review-app-8"];
+    });
   });
 
   const fake = (head: string, apiOk: (n: number) => boolean = () => true) => {

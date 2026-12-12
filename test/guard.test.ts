@@ -124,7 +124,15 @@ describe("review environments", () => {
       s.workspaces["review-app-3"] = { created: "x", repos: {}, review: { slug: "a/b", pr: 3, status: ReviewStatus.Ready, since: "x" } };
       s.workspaces["plain"] = { created: "x", repos: {} };
     });
-    expect([tryReview("review-app-3"), tryReview("plain"), tryReview("missing")]).toEqual([true, false, false]);
+
+    try {
+      expect([tryReview("review-app-3"), tryReview("plain"), tryReview("missing")]).toEqual([true, false, false]);
+    } finally {
+      withState((s) => {
+        delete s.workspaces["review-app-3"];
+        delete s.workspaces["plain"];
+      });
+    }
   });
 
   test("hold and show stay allowed", () => {

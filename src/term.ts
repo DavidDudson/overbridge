@@ -7,6 +7,7 @@ export const LEAVE_SCREEN = `${ESC}[?1002l${ESC}[?1000l${ESC}[?1006l${ESC}[?25h$
 
 /** Starts a frame that replaces the whole screen: colours reset, no autowrap (a full last column must not eat the clear), every cell blank. */
 export const FRAME_START = `${ESC}[0m${ESC}[?7l${ESC}[2J`;
+
 /** Ends it: autowrap back on. */
 export const FRAME_END = `${ESC}[?7h`;
 
