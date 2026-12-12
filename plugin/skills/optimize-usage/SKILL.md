@@ -1,6 +1,6 @@
 ---
 name: optimize-usage
-description: Read the last 7 days of `overbridge history` and propose where to cut waste, whether that is trimming or merging skills, or speeding up individual Bash commands and checks. Use when the user says "optimize-usage", "optimise my usage", "what should I trim", "which skills are worth keeping", "which commands are slow", "speed up my bash commands", or asks for improvements from the Stats (@perf) tab.
+description: Read the last 7 days of `overbridge history` and report where the time and context went and propose where to cut waste: check-queue wait and failed reruns, context loaded by skills, CLAUDE.md, rules and tool results, hooks, slow Bash commands, skills to trim, and queue or machine capacity. Use when the user says "optimize-usage", "optimise my usage", "what should I trim", "which skills are worth keeping", "which commands are slow", "why is the queue slow", "where does my context go", or asks for improvements from the Stats (@perf) tab.
 ---
 
 # Optimize usage
@@ -11,22 +11,16 @@ Read-only. It reads recorded history and proposes changes. It edits and files no
 
 ## 1. Gather (7 days)
 
-Run these as tool calls in one script. Big replies are saved to a file: read it with `jq`, never dump it.
+Run as tool calls in one script. Big replies are saved to a file: read it with `jq`, never dump it. First pass:
 
 ```sh
 overbridge history --hours 168 --by total --json      # time split, tools, bash classes, skills, checks, groups, tokens, compaction, subagents
-overbridge history --hours 168 --by context --json    # context added per tool and per load source (skill/agent listings, memory, nested rules, hooks)
 overbridge history --hours 168 --by queue --json      # check-queue wait by cause (queue, headOfLine, heavy, cpu), per hour, maxParallel
+overbridge history --hours 168 --by context --json    # context added per tool and per load source (skill/agent listings, memory, nested rules, hooks)
 overbridge history --hours 168 --by commands --json   # every Bash and check command: label, cls, count, ms, maxMs, failed, fulls
-overbridge history --hours 168 --by calls --slower-than 1m --json   # slow calls (also --failed, --retried, --larger-than 50k, --tool bash|repl)
-overbridge history --hours 168 --by failures --json   # failure class by command (exit 75 = check gave up waiting)
-overbridge history --hours 168 --by skills --json     # tokens and cost per skill
-overbridge history --hours 168 --by hooks --json      # hook latency (runs on every tool call)
-overbridge history --hours 168 --by cache --json      # Nx hit/miss/replay, startup, daemon on/off
-overbridge history --hours 168 --by gates --json      # git commit/push time and how much follows a check
-overbridge history --hours 168 --by blocked --json    # time blocked on queue, ci, user
-overbridge history --hours 168 --by retries --json    # repeated calls
 ```
+
+Pull the rest only when a signal points there: `--by failures` (failure class; exit 75 = check gave up waiting), `--by skills` (tokens and cost per skill), `--by hooks` (hook latency; runs on every tool call), `--by cache` (Nx hit/miss/replay, daemon), `--by gates` (git commit/push time, `afterCheck`), `--by blocked`, `--by retries`, `--by calls --slower-than 1m` (also `--failed`, `--retried`, `--larger-than 50k`, `--tool bash|repl`).
 
 Also `--by jobs` (background jobs: cpu, children, gh calls), `--by scripts`, `--by patterns`, `--by output`, `--by denials`, `--by repo`, `--by prs`. Bash history keeps a program and, for task runners, the task; check runs keep the whole line in `fulls`. The Turns pane (`t`) shows turn categories live. State the window. No history: say so and stop.
 
@@ -81,7 +75,7 @@ List installed skills (the plugins' `skills/` folders and the repo's `.claude/sk
 
 ## 6. Machine
 
-Only when section 3 shows queue wait. Read, do not change: `nproc`, `free -g`, `uptime` against `maxParallel`, and the root `config.yml` `check-queue` block (`max-parallel`, `heavy-max-parallel`, `threads`, `heavy-threads`, `heavy-memory-mb`, `max-load-percent`, `max-cpu-percent`, `reclaim`); then the `nix-home` repo (`ws checkout nix-home <branch>`) for Nix, bun and Nx cache settings, inotify limits and hooks. Compare peak-hour load with core count: a load far under the cores with `headOfLine` high means the limits are too tight, not the machine too small. Check memory per heavy run (`heavy-memory-mb`) times the parallelism you would propose. Give each change as a concrete value with the evidence; mark guesses. Ask before any change.
+Only when section 3 shows queue wait. Read, do not change: `nproc`, `free -g`, `uptime` against `maxParallel`, and the root `config.yml` `check-queue` block (`max-parallel`, `heavy-max-parallel`, `threads`, `heavy-threads`, `heavy-memory-mb`, `max-load-percent`, `max-cpu-percent`, and the root `reclaim` block); then the `nix-home` repo (`overbridge checkout nix-home <branch>`) for Nix, bun and Nx cache settings, inotify limits and hooks. Compare peak-hour load with core count: a load far under the cores with `headOfLine` high means the limits are too tight, not the machine too small. Check memory per heavy run (`heavy-memory-mb`) times the parallelism you would propose. Give each change as a concrete value with the evidence; mark guesses. Ask before any change.
 
 ## 7. Report
 
