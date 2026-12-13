@@ -1348,7 +1348,7 @@ async function runCommand(argv: string[]): Promise<number> {
         if (currentWorkspace()) throw new OverbridgeError("start --many opens new workspaces, so run it from the orchestrator, not inside a workspace");
         const [repo, ...ids] = positionals;
         const extra = [...(values.prompt === undefined ? [] : ["--prompt", values.prompt]), ...(agent ? ["--agent", agent] : []), ...(zeroComments === undefined ? [] : [zeroComments ? "--zero-comments" : "--no-zero-comments"])];
-        const rows = await sm.startMany(sm.parseIds(ids), sm.realManyDeps(repo!, extra), { max: jobs, waitMs: waitSeconds * 1000, staggerMs: staggerSeconds * 1000 });
+        const rows = await sm.startMany(sm.parseIds(ids), sm.realManyDeps(repo!, extra), { max: jobs, waitMs: waitSeconds * 1000, staggerMs: staggerSeconds * 1000, maxQueueWaiting: sm.DEFAULT_MAX_QUEUE_WAITING });
         console.log(sm.renderOutcomes(rows));
 
         return rows.every((r) => r.status === sm.OutcomeStatus.Started) ? 0 : 1;
