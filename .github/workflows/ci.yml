@@ -137,6 +137,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: just rust-build
 
@@ -147,6 +148,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: extractions/setup-just@v2
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: just rust-test
 

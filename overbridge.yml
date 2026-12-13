@@ -19,6 +19,7 @@ commands:
 # `bun install` reads the manifest, the lockfile and the Bun and npm config files; reuse a pass while they are unchanged.
 check-inputs:
   "bun install": [package.json, bun.lock, bunfig.toml, .npmrc]
+
 # What `overbridge icebox <ws> --prune` deletes (git-ignored, untracked paths).
 icebox:
   prune: [node_modules, target]
