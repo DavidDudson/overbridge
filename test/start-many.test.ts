@@ -175,6 +175,7 @@ describe("startMany", () => {
     const h = harness();
     h.deps.queueWaiting = () => 99;
     const done = startMany(["1", "2"], h.deps, { max: 2, waitMs: 3000, pollMs: 1000, maxQueueWaiting: 6 });
+
     // each hold sleeps one macrotask on the fake clock
     for (let i = 0; i < 10; i++) await settle();
 
