@@ -7,13 +7,11 @@ description: Check that a work item (GitHub issue or Jira ticket) is one clear g
 
 > Tools, not Bash: every `overbridge <command>` in this skill means the tool of the same name (`mcp__overbridge__<tool>`, listed in [tools.md](../workspace/tools.md)) with the same arguments as named fields; call the tool, never the CLI through Bash. `overbridge check` and `overbridge shell` stay Bash.
 
-Decide whether one branch and one PR can finish this item. Read-only: nothing is created, edited or
-transitioned here.
+Decide whether one branch and one PR can finish this item. Read-only: nothing is created, edited or transitioned.
 
 ## Extensions
 
-Extension files can add to this skill without changing it. At each step marked `ext: <phase>`, run `overbridge skill begin scope-item --phase verdict` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill. If `ok` is false, report `error` and stop; run `next` only to show the cause. Where
-the two conflict, the extension wins. Its phases: `verdict`.
+At each step marked `ext: <phase>`, run `overbridge skill begin scope-item --phase verdict` once, before the first step (it also checks prereqs and returns the workspace, claims and config). `ext.<phase>` in its JSON is that phase's text, left out when empty: follow it at the step as well as this skill; the extension wins a conflict. If `ok` is false, report `error` and stop; run `next` only to show the cause.
 
 ## Arguments
 
@@ -32,7 +30,7 @@ Read linked or parent items too, when the body names them.
 
 ## Judge
 
-Check each of these against the body, and quote the line that decides it:
+Check each against the body and quote the line that decides it:
 
 - **One goal.** Can the title be written without "and"? Two independent outcomes mean two items.
 - **Checkable done.** Every acceptance criterion is something a test, a command or a look at the
@@ -44,7 +42,7 @@ Check each of these against the body, and quote the line that decides it:
 
 ## Verdict
 
-`ext: verdict`: use `ext.verdict` from `skill begin` if present (what to record with the verdict, such as an estimate).
+`ext: verdict` (what to record with the verdict, such as an estimate).
 
 Print exactly one of:
 
@@ -56,8 +54,7 @@ Print exactly one of:
 
 When `SPLIT` or a closed duplicate leaves nothing to run in this workspace (the slices are filed for other workspaces), run `overbridge cleanup mark --reason "split into <ids>" --items <ids>` after filing. A `CLARIFY` stays open: do not mark it.
 
-`SPLIT` and `CLARIFY` are stops. Put them to the user and wait. Never carry on unsplit on their
-behalf.
+`SPLIT` and `CLARIFY` are stops: put them to the user and wait. Never carry on unsplit on their behalf.
 
 To file the slices after the user agrees, one per slice:
 

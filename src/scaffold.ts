@@ -489,6 +489,12 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   \`nx run-many\` with no \`-p\`, a \`-p\` list over the cap or a \`*\`/\`tag:\` pattern, \`nx affected --all\`, a \`test\`/\`test:unit\` target or vitest or jest run
   with no \`--changed\`, \`--related\` or spec file path, and \`--skip-nx-cache\`, also inside \`sh -c\`, \`npx\` or \`pnpm exec\`. When it refuses the repo's
   configured command, scope that command as the message says (add \`--changed origin/<base>\`, after \`--\` for a package script, or spec paths); do not work around the check.
+- Narrowest check first: run the one spec file or project you changed, widen to the project's target only once it passes, and use the affected-only run last.
+  After a failure, fix the cause and rerun only what failed (the failing command, or the "rerun only what failed" block that \`check --changed\` prints), never the full set: each wide rerun
+  waits in the queue again. A result marked \`unchanged since last run\` means the code did not change; fix it before you rerun.
+- Waiting: a queued check (exit 75) types its result into this session when it ends, and a background task or detached script reports when it finishes, so end the
+  turn and let that result wake you instead of calling \`Poll\` in a loop. Call \`Poll\` once, only when a result you started is due. Every \`Poll\` result stays in your
+  context: keep what a script returns small (in a REPL \`preview(out, 2000)\`; on a check \`--quiet\`, \`--tail <n>\` or \`--grep <regex>\`), and never return a whole log or file.
 
 ## Finishing a turn
 
