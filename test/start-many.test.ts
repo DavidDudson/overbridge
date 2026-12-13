@@ -177,6 +177,7 @@ describe("startMany", () => {
     const done = startMany(["1", "2"], h.deps, { max: 2, waitMs: 3000, pollMs: 1000, maxQueueWaiting: 6 });
     // each hold sleeps one macrotask on the fake clock
     for (let i = 0; i < 10; i++) await settle();
+
     expect(h.log.started).toEqual(["1", "2"]);
     expect(h.log.sleeps).toBeGreaterThanOrEqual(3);
     await h.release("1", "2");
