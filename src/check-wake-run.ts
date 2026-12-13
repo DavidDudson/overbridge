@@ -33,6 +33,8 @@ export interface WakeDeps {
   icebox: (ws: string, next: string) => Promise<void>;
   now: () => number;
   log: (line: string) => void;
+  /** workspaces whose last delivery was refused, so a dead pane is retried with growing gaps instead of every tick */
+  refused: Map<string, { count: number; retryAtMs: number }>;
 }
 
 export interface WakeReport {
@@ -40,6 +42,10 @@ export interface WakeReport {
   thawed: string[];
   iceboxed: string[];
 }
+
+const REFUSED_RETRY_MS = 30_000;
+const REFUSED_RETRY_MAX_MS = 15 * 60_000;
+const refusedDeliveries = new Map<string, { count: number; retryAtMs: number }>();
 
 const pendingCommands = (file: WakeFile): string[] => pendingEntries(file).map((e) => `${e.repo}: ${e.command}`);
 
@@ -75,7 +81,27 @@ async function wakeOne(deps: WakeDeps, ws: string, report: WakeReport): Promise<
 
   switch (step) {
     case WakeStep.Deliver: {
-      deps.log(deps.deliver(ws, wakePrompt(ready, deps.report(ws, ready))));
+      const held = deps.refused.get(ws);
+
+      if (held && now < held.retryAtMs) {
+        return;
+      }
+
+      try {
+        deps.log(deps.deliver(ws, wakePrompt(ready, deps.report(ws, ready))));
+      } catch (e) {
+        const count = (held?.count ?? 0) + 1;
+        deps.refused.set(ws, { count, retryAtMs: now + Math.min(REFUSED_RETRY_MAX_MS, REFUSED_RETRY_MS * 2 ** (count - 1)) });
+
+        // one error per streak: the same refusal every tick buried the error log (1055 in a week for one workspace)
+        if (count === 1) {
+          throw e;
+        }
+
+        return;
+      }
+
+      deps.refused.delete(ws);
 
       deps.update(ws, (f) => withoutDelivered(f, ready));
 
@@ -151,6 +177,7 @@ export const defaultWakeDeps = (mux: Mux = defaultMux()): WakeDeps => ({
   },
   now: Date.now,
   log,
+  refused: refusedDeliveries,
 });
 
 export const runWakeTick = (): Promise<WakeReport> => wakeTick(defaultWakeDeps());
