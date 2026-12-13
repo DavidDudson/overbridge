@@ -87,6 +87,9 @@ function readTargets(targets: readonly DiffTarget[], turn: boolean, findings: re
   return { files, failed };
 }
 
+/** Focused mode drops files whose changes are all hidden: no name anywhere, only the hidden counts in `focusedSummary`. */
+export const visibleFiles = (files: LoadedFile[], view: DiffView): LoadedFile[] => (view.mode === "focused" ? files.filter((f) => showsFile(f.file)) : files);
+
 /** The focused counts for the summary view: files and lines before and after, and what hid the rest. */
 export const focusedSummary = (files: readonly LoadedFile[]): string[] => (files.length ? renderStats(statsOf(files.map((f) => f.file))).split("\n") : []);
 
