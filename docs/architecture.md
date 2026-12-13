@@ -295,3 +295,10 @@ What each module does and the rules that come with it. Read the entry for a modu
   `src/skills-lint.ts` (+ `skills-cmd.ts`, run by `just check` as `lint-skills`); `src/ship-prepare.ts`, `src/sync-main.ts`, `src/stack-verify.ts` (+ `ship-run.ts`, `stack-verify-run.ts`, `ship-cmd.ts`).
   `src/check-pass.ts` skips a repeat `overbridge check` whose command passed on the same `worktreeTree` (`--force` reruns), and the guard denies `gh` poll loops (`BASH_RULES`).
   A skill that describes shell for one of these steps should call the command instead; a new persona guard key goes in `GUARD_KEYS` (`skills-lint` reads it).
+
+## Rust workspace
+
+- `Cargo.toml` (root) is a virtual workspace: `resolver = "3"`, `members = ["crates/*"]`, shared `[workspace.package]` (edition 2024, version, license) and an empty `[workspace.dependencies]` that the deps work fills. Crates inherit with `x.workspace = true`. It sits beside `package.json`; the TypeScript tree is unchanged and neither toolchain sees the other's files.
+- `rust-toolchain.toml` pins the channel and the `rustfmt`/`clippy` components. The `flake.nix` dev shell reads it through the `rust-overlay` input, so the pin has one source. CI uses rustup, which reads the same file.
+- `just rust-build` and `just rust-test` (`--workspace --locked`) are the build and test entry points: run them as `overbridge check overbridge -- just rust-test`. CI runs each as its own job (`rust / build`, `rust / test`), both behind `ci-ok`. `target/` is git-ignored and in `icebox.prune`; `Cargo.lock` is committed.
+- Lint rules (`[workspace.lints]`, clippy and rustfmt config) and dependency choices are not set here.

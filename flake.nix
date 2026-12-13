@@ -2,11 +2,17 @@
   description = "overbridge — multi-repo workspaces with bound Claude sessions in tmux";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs.rust-overlay = {
+    url = "github:oxalica/rust-overlay";
+    inputs.nixpkgs.follows = "nixpkgs";
+  };
 
   outputs =
-    { self, nixpkgs }:
+    { self, nixpkgs, rust-overlay }:
     let
       forAllSystems = f: nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (s: f nixpkgs.legacyPackages.${s});
+      # The dev shell reads rust-toolchain.toml, so the pin has one source of truth.
+      withRust = s: import nixpkgs { system = s; overlays = [ rust-overlay.overlays.default ]; };
     in
     {
       packages = forAllSystems (pkgs: {
@@ -34,8 +40,11 @@
         };
       });
 
-      devShells = forAllSystems (pkgs: {
-        default = pkgs.mkShell { packages = [ pkgs.bun pkgs.just ]; };
-      });
+      devShells = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (s:
+        let pkgs = withRust s; in {
+          default = pkgs.mkShell {
+            packages = [ pkgs.bun pkgs.just (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml) ];
+          };
+        });
     };
 }

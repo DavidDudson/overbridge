@@ -130,6 +130,26 @@ jobs:
           just: "true"
       - run: just test-e2e-misc
 
+  rust-build:
+    name: rust / build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: extractions/setup-just@v2
+      - uses: Swatinem/rust-cache@v2
+      - run: just rust-build
+
+  rust-test:
+    name: rust / test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: extractions/setup-just@v2
+      - uses: Swatinem/rust-cache@v2
+      - run: just rust-test
+
   # Only what must be proven on macOS: `ps` lookups (src/proc.ts), taskpolicy/nice
   # (src/cpu-priority*.ts), process-group kills (src/bounded.ts), path/temp-dir semantics and
   # the real check queue. Lint, typecheck and pure logic are platform-independent.
@@ -149,7 +169,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [lint-oxlint, lint-skills, lint-config, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos]
+    needs: [lint-oxlint, lint-skills, lint-config, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rust-test]
     runs-on: ubuntu-latest
     steps:
       - run: |
