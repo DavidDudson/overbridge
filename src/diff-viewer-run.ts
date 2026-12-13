@@ -7,7 +7,7 @@
  * takes the screen until Esc, a second click or `PANEL_IDLE_MS` with no key. The diff it covers is kept as it was.
  */
 import { DEFAULT_VIEW, headerLine, readDiffView, sameView, toggled, writeDiffView, type DiffView } from "./diff-view";
-import { buildDoc, focusedSummary, loadFiles, type Doc, type LoadedFile } from "./diff-viewer-data";
+import { buildDoc, focusedSummary, loadFiles, visibleFiles, type Doc, type LoadedFile } from "./diff-viewer-data";
 import { readFocus } from "./diff-focus";
 import { CLOSED, panelStep, readPanel, updatePanel, type PanelState } from "./diff-panel";
 import { loadPanel, type PanelDoc } from "./diff-panel-data";
@@ -82,9 +82,12 @@ export function diffViewer(ws: string, pane = false): Promise<void> {
 
       const chosen = files[state.sel]?.entry.label;
 
-      ({ files, failed } = loadFiles(ws, view));
+      const loaded = loadFiles(ws, view);
+
+      ({ failed } = loaded);
+      files = visibleFiles(loaded.files, view);
       doc = buildDoc(files, view, right, layout);
-      summary = summaryLines(files.map((f) => f.entry), view, focusedSummary(files));
+      summary = summaryLines(files.map((f) => f.entry), view, focusedSummary(loaded.files));
 
       const sel = Math.max(0, files.findIndex((f) => f.entry.label === chosen));
       const body = Math.max(1, size().rows - 2);
