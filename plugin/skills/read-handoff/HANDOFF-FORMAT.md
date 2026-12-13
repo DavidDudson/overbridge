@@ -40,7 +40,9 @@ Workspace: <name>
 
 ## Key files
 
-- `path/to/file.ts`: <why it matters>
+- `<repo>/path/to/file.ts`: <why it matters>
+
+Start every path with the repo folder name (as in the workspace directory) or write it absolute: the next session starts in one repo, so a bare `src/x.ts` resolves there and fails when the file is in another. Paths must exist at write time; for a file you deleted or renamed, say so.
 
 ## Decisions
 
