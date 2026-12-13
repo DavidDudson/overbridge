@@ -299,7 +299,9 @@ What each module does and the rules that come with it. Read the entry for a modu
 
 ## Rust workspace
 
-- `Cargo.toml` (root) is a virtual workspace: `resolver = "3"`, `members = ["crates/*"]`, shared `[workspace.package]` (edition 2024, version, license) and an empty `[workspace.dependencies]` that the deps work fills. Crates inherit with `x.workspace = true`. It sits beside `package.json`; the TypeScript tree is unchanged and neither toolchain sees the other's files.
-- `rust-toolchain.toml` pins the channel and the `rustfmt`/`clippy` components. The `flake.nix` dev shell reads it through the `rust-overlay` input, so the pin has one source. CI uses rustup, which reads the same file.
-- `just rust-build` and `just rust-test` (`--workspace --locked`) are the build and test entry points: run them as `overbridge check overbridge -- just rust-test`. CI runs each as its own job (`rust / build`, `rust / test`), both behind `ci-ok`. `target/` is git-ignored and in `icebox.prune`; `Cargo.lock` is committed.
-- Lint rules (`[workspace.lints]`, clippy and rustfmt config) and dependency choices are not set here.
+- `Cargo.toml` (root) is a virtual workspace: `resolver = "3"`, `members = ["crates/*"]`, shared `[workspace.package]` (edition 2024, version, license). It sits beside `package.json`; the TypeScript tree is unchanged and neither toolchain sees the other's files. `Cargo.lock` is committed.
+- Every dependency is declared once in `[workspace.dependencies]` with default features off and the used features named; a crate takes it with `dep.workspace = true` and adds `[lints] workspace = true`. A new dependency needs a one-line reason comment there.
+- Lints live in `[workspace.lints]`: `unsafe_code` forbidden, clippy `pedantic` as warnings, `unwrap`/`expect`/`panic`/`todo`/`dbg`/`print_*` denied outside tests (`clippy.toml` allows them in tests). `rustfmt.toml` sets formatting; `deny.toml` gates licenses, advisories, yanked crates and registries.
+- `rust-toolchain.toml` pins the channel and the `rustfmt`/`clippy` components. The `flake.nix` dev shell reads it through the `rust-overlay` input (plus `cargo-deny`), so the pin has one source. CI uses rustup, which reads the same file.
+- Recipes: `just rust-build rust-fmt rust-lint rust-test rust-deny`, all in `just check`; run each as `overbridge check overbridge -- just <recipe>`. CI runs `rust-build` and `rust-test` as jobs behind `ci-ok`; the other three are not in CI yet. `target/` is git-ignored and in `icebox.prune`.
+- `crates/ob-smoke` only proves the dependency set compiles; delete it once real crates cover the dependencies.
