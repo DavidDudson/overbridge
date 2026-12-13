@@ -1,5 +1,3 @@
-msrv = "1.100"
-
 # The no-panic denials in Cargo.toml apply to non-test code only.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
