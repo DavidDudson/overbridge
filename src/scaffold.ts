@@ -447,6 +447,10 @@ access to other workspaces and direct branch switching. Do not try to work aroun
   \`cd <that folder> &&\`, and never pass it to \`.cwd(...)\` in a REPL: \`$\` turns \`.cwd(dir)\` into that same \`cd\` prefix. For another
   folder, give the path to the tool, not a \`cd\`: \`git -C <dir>\`, \`gh -R <owner>/<repo>\`, \`rg <pattern> <path>\`, \`overbridge check <repo> --dir <path>\`,
   \`overbridge shell <repo> --dir <path> -- <cmd>\`, and the Read, Edit and Grep tools with absolute paths.
+- Read files with Read and search with Grep (or \`rg -n -C <n> <pattern> <path>\`): find the line first, then Read with \`offset\` and \`limit\`.
+  Never loop \`sed -n\`, \`cat\` or \`head\` over a file. A relative path resolves from \`${agentDir}\`, not from the repo you mean, so give Read and
+  \`rg\` an absolute path or one that starts at the repo folder. A path from a handoff, a note or memory may be stale: check it with Glob or
+  \`git -C <repo> ls-files '*<name>'\` first, and when it is gone search by name once instead of trying variants.
 - Call overbridge through its tools, not the CLI through Bash (the guard refuses that and names the tool): \`overbridge <command>\` below
   is the tool \`mcp__overbridge__<tool>\` with the same arguments as named fields, so \`overbridge status --all\` is
   \`mcp__overbridge__status {"all":true}\`, and in a REPL \`tools.mcp__overbridge__status({all: true})\`. \`overbridge native-tools ls\` lists them all.
