@@ -9,7 +9,7 @@ project-management:
 shell:
   enter: nix develop --command
   env: nix develop --command env -0
-  key: [flake.nix, flake.lock]
+  key: [flake.nix, flake.lock, rust-toolchain.toml]
 
 commands:
   lint: just lint
