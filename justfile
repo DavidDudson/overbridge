@@ -2,7 +2,7 @@ default: check
 
 # Every CI job is one recipe below, so `just check` runs exactly what CI runs
 # (CI additionally runs `test-macos`, a subset of `test`, on macOS). `test` includes lint-config.
-check: lint lint-skills typecheck build test rust-build rust-test
+check: lint lint-skills typecheck build test rust-build rust-fmt rust-lint rust-test rust-deny
 
 # Config and schema contract tests (overbridge.schema.json, config.schema.json, example, dogfooded overbridge.yml).
 config_tests := "test/config-errors.test.ts test/root-config.test.ts test/project-config.test.ts"
@@ -64,6 +64,15 @@ rust-build:
 
 rust-test:
     cargo test --workspace --locked
+
+rust-fmt:
+    cargo fmt --all --check
+
+rust-lint:
+    cargo clippy --workspace --all-targets --locked -- -D warnings
+
+rust-deny:
+    cargo deny check
 
 # Run the CLI from source
 overbridge *args:
