@@ -763,6 +763,21 @@ describe("start --zero-comments", () => {
     expect(md).not.toContain("`cd` before the call");
   });
 
+  test("the brief asks for the narrowest check first and reruns of only what failed", () => {
+    startTask("app", "narrow-brief", "x", { plugins: noProblems });
+    const md = claudeMd("narrow-brief");
+    expect(md).toContain("Narrowest check first: run the one spec file or project you changed");
+    expect(md).toContain("rerun only what failed");
+  });
+
+  test("the brief tells the agent to end its turn, not Poll in a loop, and to keep results small", () => {
+    startTask("app", "wait-brief", "x", { plugins: noProblems });
+    const md = claudeMd("wait-brief");
+    expect(md).toContain("let that result wake you instead of calling `Poll` in a loop");
+    expect(md).not.toContain("ScheduleWakeup");
+    expect(md).toContain("`preview(out, 2000)`");
+  });
+
   test("the root defaults turn it on, and --no-zero-comments turns it off for one workspace", () => {
     writeFileSync(rootConfig(), "version: 1\ndefaults:\n  agent:\n    zero-comments: true\n");
     startTask("app", "zc-default", "x", { plugins: noProblems });

@@ -1,6 +1,6 @@
 # Stacked PRs
 
-`gh stack` owns the mechanics: branch chaining, base targeting, force-safe pushes and the stack relationship GitHub renders. A PR whose base field is set by hand *looks* stacked but isn't tracked, so `gh stack view`, `sync` and `rebase` cannot help it later. **Finishing with an untracked base is not done.** Check the extension first:
+`gh stack` owns branch chaining, base targeting, force-safe pushes and the stack relationship GitHub renders. A PR whose base is set by hand isn't tracked, so `gh stack view`, `sync` and `rebase` cannot help it later. **Finishing with an untracked base is not done.** Check the extension first:
 
 ```sh
 gh extension list | rg -q 'github/gh-stack' && echo ok || echo MISSING
@@ -8,13 +8,13 @@ gh extension list | rg -q 'github/gh-stack' && echo ok || echo MISSING
 
 If it is missing, tell the user to run `gh extension install github/gh-stack` (it needs their GitHub auth) and stop. Do not install it silently, and do not fall back to a hand-set `--base` unless the user insists; then adopt it afterwards with `gh stack init <bottom> <top>` and `gh stack link <bottom-pr> <top-pr>`.
 
-Use the `gh-stack` skill for the exact non-interactive flags, the rebase and conflict flow, and merging. This section adds what overbridge needs.
+Use the `gh-stack` skill for the non-interactive flags, the rebase and conflict flow, and merging; this file adds what overbridge needs.
 
-**A claim covers the whole stack.** `overbridge checkout <repo> '#<pr>'` pulls an existing stack and claims every layer. Never `gh stack checkout` or `gh stack trunk`: both are blocked. Run `overbridge pr <repo>` after submitting and after moving between layers. A branch or PR claimed by another workspace cannot be taken: if `overbridge checkout` refuses, stop and tell the user. A workspace opened with `overbridge start <repo> --stack <id>...` already holds a local stack with one empty-diff layer per item (bottom first): fill each layer in order and `gh stack up` to the next, rather than `gh stack add`.
+**A claim covers the whole stack.** `overbridge checkout <repo> '#<pr>'` pulls an existing stack and claims every layer. Never `gh stack checkout` or `gh stack trunk` (both blocked). Run `overbridge pr <repo>` after submitting and after moving between layers. If `overbridge checkout` refuses a branch or PR claimed by another workspace, stop and tell the user. A workspace opened with `overbridge start <repo> --stack <id>...` already holds a local stack with one empty-diff layer per item (bottom first): fill each layer in order and `gh stack up` to the next, rather than `gh stack add`.
 
-**Every layer of a stack lives in this workspace.** Never suggest a new workspace, tab or `overbridge start` for another layer: add it with `gh stack add` (or `gh stack up` when it exists) and carry on here. When a stack's base branch is claimed by another workspace, that workspace owns the lower layers: stop and tell the user which one.
+**Every layer of a stack lives in this workspace.** Never suggest a new workspace, tab or `overbridge start` for another layer: add it with `gh stack add` (or `gh stack up` when it exists) and carry on here. When another workspace claims the stack's base branch, it owns the lower layers: stop and tell the user which one.
 
-"Base" below means the branch the PR targets, **not the default branch**. Resolve a PR number or URL to a branch first:
+"Base" below is the branch the PR targets, **not the default branch**. Resolve a PR number or URL to a branch first:
 
 ```sh
 BASE_BRANCH=$(gh pr view <number|url> --json headRefName --jq .headRefName)
@@ -33,26 +33,26 @@ BASE_BRANCH=$(gh pr view <number|url> --json headRefName --jq .headRefName)
   gh stack link <base-pr> <head-pr>
   gh stack view
   ```
-  The commits and PRs exist already, so skip commit, template and create. Run the panel on each layer, bottom first, restacking after fixes (step 5), then step 5a on each layer when `preCommit` is set, push (`gh stack push`), then do the build and review steps. Re-run the checks on each layer: the base moved under them. Update a PR body only where it is now wrong. GitHub renders the stack itself, so a hand-written "stacked on #X" note duplicates it and goes stale.
+  The commits and PRs exist already, so skip commit, template and create. Run the panel on each layer, bottom first, restacking after fixes (step 5), then step 5a on each layer when `preCommit` is set, push (`gh stack push`), then do the build and review steps. Re-run the checks on each layer, since the base moved under them. Update a PR body only where it is now wrong; GitHub renders the stack itself, so a hand-written "stacked on #X" note goes stale.
 - **B. The changes are not on their own branch yet.** The claimed branch the work sits on becomes the base, and a new head branch holds the changes.
-  1. `BASE_BRANCH=$(git branch --show-current)`. If it is the default branch, this is not a stacked PR: say so and carry on with a normal PR (or confirm which branch they want as the base). The base must exist on origin (`git ls-remote --exit-code --heads origin "$BASE_BRANCH"`), since a stacked PR cannot target a branch that isn't on the remote. If it is not there, run the panel on it (step 5) first, then push it.
+  1. `BASE_BRANCH=$(git branch --show-current)`. If it is the default branch, this is not a stacked PR: say so and carry on with a normal PR (or confirm which branch they want as the base). The base must exist on origin (`git ls-remote --exit-code --heads origin "$BASE_BRANCH"`), since a stacked PR cannot target a branch that isn't on the remote; if it is not there, run the panel on it (step 5), then push it.
   2. Name the head branch in the repo's convention (`<type>/<id>-<slug>`); ask when you cannot infer one, offering `<BASE_BRANCH>-followup`. Create it with `gh stack add "<head-branch>"`, which chains it on the current base and carries uncommitted changes across. If the base isn't in a stack yet, `gh stack link <its PR url|number>` adopts it first. Then `overbridge pr <repo>` records the new layer.
   3. Never commit the stacked changes onto the base itself: that yields an empty-diff PR.
 
 ## Line up the lower branches with origin before any `gh stack` write
 
-`gh stack init` and `gh stack link` adopt each local branch as it stands, and `gh stack push` force-pushes every branch. If a local copy of a lower branch is behind origin, the push overwrites the real branch with the stale one, and GitHub sees a PR with no commits and closes it. Before `init`, `link`, `add`, `push` or `submit`, run, from the head's worktree:
+`gh stack init` and `gh stack link` adopt each local branch as it stands, and `gh stack push` force-pushes every branch. A local copy of a lower branch that is behind origin overwrites the real branch, and GitHub closes the PR as having no commits. Before `init`, `link`, `add`, `push` or `submit`, run, from the head's worktree:
 
 ```sh
 overbridge stack verify --fix                     # every layer below the head, from its local stack
 overbridge stack verify --fix --below a,b         # no stack yet (before `init`/`link`): name the branches, bottom first
 ```
 
-It fetches, then takes each lower branch bottom first: no copy on origin is left alone, no local copy is created from origin's (`create`), a copy behind origin is moved to it (`fast-forward`, applied by `--fix`), one equal to or ahead of origin is kept (unpushed work), and one that has diverged stops the run. Then it checks the push drops nothing from origin on any lower branch, comparing patches, not commit ids, so a branch that `gh stack rebase` or `sync` rewrote still passes. It prints `{ok, layers:[{branch, action, applied, drops, stop?}]}` and exits 1 on any `stop`; a stop leaves the layers above it unjudged.
+It fetches, then takes each lower branch bottom first: a branch with no copy on origin is left alone, no local copy is created from origin's (`create`), a copy behind origin is moved to it (`fast-forward`, applied by `--fix`), one equal to or ahead of origin is kept (unpushed work), and one that has diverged stops the run. Then it checks the push drops nothing from origin on any lower branch, comparing patches, not commit ids, so a branch that `gh stack rebase` or `sync` rewrote still passes. It prints `{ok, layers:[{branch, action, applied, drops, stop?}]}` and exits 1 on any `stop`; a stop leaves the layers above it unjudged.
 
-The head is left out: after `git rebase --onto` it differs from origin on purpose. A lower branch another workspace holds cannot be moved (`git branch -f` fails on a branch checked out elsewhere), which is the right outcome: the `stop` says so; tell the user.
+The head is left out: after `git rebase --onto` it differs from origin on purpose. A lower branch another workspace holds cannot be moved (`git branch -f` fails on a branch checked out elsewhere); the `stop` says so, so tell the user.
 
-Run it again right before `gh stack push`. On a `stop`, don't push. Show the user what it found. A lower branch already overwritten has its old head in `git reflog show origin/<branch>`; restoring it needs `git push --force-with-lease=<branch>:<bad-sha> origin <good-sha>:refs/heads/<branch>`, then `git branch -f <branch> <good-sha>` and `gh pr reopen <pr>`. Ask before running any of it.
+Run it again right before `gh stack push`. On a `stop`, don't push: show the user what it found. A lower branch already overwritten has its old head in `git reflog show origin/<branch>`; restoring it needs `git push --force-with-lease=<branch>:<bad-sha> origin <good-sha>:refs/heads/<branch>`, then `git branch -f <branch> <good-sha>` and `gh pr reopen <pr>`. Ask before running any of it.
 
 ## What differs from a normal PR
 
@@ -60,8 +60,8 @@ Run it again right before `gh stack push`. On a `stop`, don't push. Show the use
 - **Scope every section to this layer.** The change items, AC table and Testing block cover only `git diff "$BASE_BRANCH"...HEAD`. An AC delivered by another layer gets a row `Delivered in <PR link>`, not a claim or a drop. A planned test condition proven in another layer counts as covered here.
 - **Related items** includes the base PR's item when it differs, labelled **Stacked on**.
 - **Screenshots**: the "before" is the stack base (`origin/$BASE_BRANCH`), never the default branch, which would credit this PR with the layers below it. Screenshot the layer that owns the visual change; a layer that only moves code gets a written reason, not a duplicate image.
-- **Counterpart-PR links** go above the stack navigation table, and only the layer carrying the change needs one.
-- **Merge conflicts or behind-base**: `gh stack sync` (fetches, rebases the whole stack onto its bases, updates PR targets; never orphans upper branches), then `gh stack push`. Never plain-`git rebase` one mid-stack branch.
-- **When the base's PR merges**, GitHub retargets this one to the default branch. A squash-merged base means its commits are not ancestors of the default branch, so `gh stack sync` (or `git rebase --onto origin/<default> <old-base-head>`) drops that layer cleanly, where a plain rebase replays it as duplicates. Tell the user the stack collapses on merge.
-- **Rebase the whole stack onto the latest default branch** with `gh stack rebase`. `merge-main` is for a single branch only: on a stack, do not use it.
-- Drive the layers **bottom PR first**: it is the one that can merge. Each layer still needs its own mob-review before its push and its own Copilot and CodeRabbit request. The watch follows every layer and wakes the workspace with the layer whose CI failed or whose review landed.
+- **Counterpart-PR links** go above the stack navigation table, on the layer carrying the change only.
+- **Merge conflicts or behind-base**: `gh stack sync` (fetches, rebases the whole stack onto its bases, updates PR targets, never orphans upper branches), then `gh stack push`. Never plain-`git rebase` one mid-stack branch.
+- **When the base's PR merges**, GitHub retargets this one to the default branch. A squash-merged base's commits are not ancestors of the default branch, so `gh stack sync` (or `git rebase --onto origin/<default> <old-base-head>`) drops that layer cleanly, where a plain rebase replays duplicates. Tell the user the stack collapses on merge.
+- **Rebase the whole stack onto the latest default branch** with `gh stack rebase`; never `merge-main`, which is for a single branch.
+- Drive the layers **bottom PR first**, the one that can merge. Each layer needs its own mob-review before its push and its own Copilot and CodeRabbit request. The watch follows every layer and wakes the workspace with the layer whose CI failed or whose review landed.
