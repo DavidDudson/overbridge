@@ -33,7 +33,7 @@ With `--then`, never stop or ask here: the request is the newer instruction and 
 
 ## Step 3: Read it and check for drift
 
-Read the whole file. Before you Read any path from `## Key files`, confirm it exists: Glob it, or `git -C <repo> ls-files <name>`. A path with no repo folder is relative to the repo the session started in, so try each repo in `## State`. One that is gone was renamed or deleted since the handoff: search once by file name (`git -C <repo> log --oneline -3 --diff-filter=DR -- <path>`), then carry on without it rather than trying variants. Then check its `## State` table against `overbridge status` and each repo:
+Read the whole file. Then check its `## State` table against `overbridge status` and each repo:
 
 ```sh
 git -C <repo> rev-parse --abbrev-ref HEAD
@@ -65,6 +65,8 @@ Without `--then`, do the `Next:` action:
 - A skill (`mob-review`, `ship-pr`, `resolve-feedback`, …) → invoke it.
 - A command or a numbered next step → do it.
 - A question for the user, or anything that needs a decision the handoff left open → ask it, then continue.
+
+Before you Read a path from `## Key files`, confirm it exists: Glob it, or `git -C <repo> ls-files '*<name>'`. A path with no repo folder is relative to the repo the session started in, so try each repo in `## State`. One that is gone was renamed or deleted since the handoff: search once by file name (`git -C <repo> log --oneline -3 --diff-filter=DR -- <path>`), then carry on without it rather than trying variants.
 
 Treat **Decisions** as settled. Don't reopen them unless the checkout or the user contradicts them. Treat **Gotchas and dead ends** as already tried.
 
