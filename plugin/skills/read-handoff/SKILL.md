@@ -66,6 +66,8 @@ Without `--then`, do the `Next:` action:
 - A command or a numbered next step → do it.
 - A question for the user, or anything that needs a decision the handoff left open → ask it, then continue.
 
+Before you Read a path from `## Key files`, confirm it exists: Glob it, or `git -C <repo> ls-files '*<name>'`. A path with no repo folder is relative to the repo the session started in, so try each repo in `## State`. One that is gone was renamed or deleted since the handoff: search once by file name (`git -C <repo> log --oneline -3 --diff-filter=DR -- <path>`), then carry on without it rather than trying variants.
+
 Treat **Decisions** as settled. Don't reopen them unless the checkout or the user contradicts them. Treat **Gotchas and dead ends** as already tried.
 
 ## Rules
