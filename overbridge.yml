@@ -9,7 +9,7 @@ project-management:
 shell:
   enter: nix develop --command
   env: nix develop --command env -0
-  key: [flake.nix, flake.lock]
+  key: [flake.nix, flake.lock, rust-toolchain.toml]
 
 commands:
   lint: just lint
@@ -22,4 +22,4 @@ check-inputs:
 
 # What `overbridge icebox <ws> --prune` deletes (git-ignored, untracked paths).
 icebox:
-  prune: [node_modules]
+  prune: [node_modules, target]

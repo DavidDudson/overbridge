@@ -1,0 +1,17 @@
+# Rust workspace for the new overbridge. The TypeScript tree (src/, test/, ...) is separate and untouched.
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+authors = ["David Dudson"]
+repository = "https://github.com/DavidDudson/overbridge"
+publish = false
+
+# Shared dependency versions. Empty on purpose: the deps workspace fills this in.
+# Crates opt in with `name.workspace = true`.
+[workspace.dependencies]
