@@ -1,6 +1,6 @@
 ---
 name: update-library
-description: Upgrade a dependency (or a batch of non-breaking dependency bumps) to a target version under a tracked tech-debt item, driven end to end to a PR. Resolve from/to versions, compile the changelog and a breaking-change table with "affects us" analysis, gather blog and migration links, carry out the mandatory breaking-change migrations, and make a judgment call on deprecations (apply the small ones, spin off follow-up tech-debt items for the large ones). Both the item body and the PR body follow the library-update template. Use when the user wants to bump or upgrade a library ("update X to vN", "upgrade the Y dependency", "bump Z", "update library", "bump X, Y and Z together"). Also run by audit-vulns for each item it plans.
+description: Upgrade a dependency (or a batch of non-breaking bumps) under a tracked tech-debt item, through to a PR: changelog and breaking-change table, required migrations, and a call on deprecations. Use for "update X to vN", "upgrade the Y dependency", "bump Z". Also run by audit-vulns for each item.
 requires: gh-stack
 ---
 

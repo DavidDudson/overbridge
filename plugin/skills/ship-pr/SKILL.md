@@ -1,6 +1,6 @@
 ---
 name: ship-pr
-description: Commit, run the mob-review panel and apply its fixes before anything is pushed (required; `review.ship-pr: false` turns it off), then push and open (or update) a GitHub PR from an overbridge workspace, record it against the workspace, request a Copilot review (and a first CodeRabbit review only when none exists), and hand every PR (single, stacked or split) to overbridge's watch, which brings the workspace back when CI fails, a conflict appears, or a review bot comments. Handles a single PR, a stacked PR (always a real gh stack) and splitting an oversized branch into a stack. Use when the user says "ship it", "open a PR", "raise a PR", "push this up", "update the PR", "stack this on X", "on top of #123", "restack this onto X", "split this into a stack", "break this PR up", or "stacked PR".
+description: Commit, run the mob-review panel and apply its fixes, then push and open or update a GitHub PR from an overbridge workspace, record it, request reviews and hand it to overbridge's watch. Handles single, stacked and split PRs. Use for "ship it", "open a PR", "push this up", "update the PR", "stack this on X", "split this into a stack".
 requires: gh-stack
 ---
 

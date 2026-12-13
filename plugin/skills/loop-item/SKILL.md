@@ -1,6 +1,6 @@
 ---
 name: loop-item
-description: Run a work item (GitHub issue or Jira ticket) end to end. The one entry point for an item: reads it, runs the scope check, claims the branch, enters plan mode and stops for the user to approve the plan and its scope (unless `loop.approve: auto`), then implements, self-reviews and, unless told `--no-pr` (or `loop.pr: false`), opens the PR and hands it to overbridge's watch. Stops for the user at the scope gate (SPLIT or CLARIFY) and at plan approval, and again only if the work outgrows its scope or a review finding cannot be fixed. Use when the user says "start 123", "work on ENG-123", "loop 123", "run ENG-123 end to end", "take this issue through to a PR", "do the full process on this item", or passes an item id and wants to begin.
+description: Run a work item (GitHub issue or Jira ticket) end to end: read it, run the scope check, claim the branch, plan and stop for approval (unless `loop.approve: auto`), implement, self-review, then open the PR for overbridge's watch (unless `--no-pr`). Use for "start 123", "work on ENG-123", "loop 123", or an item id the user wants to begin.
 requires: gh-stack
 ---
 

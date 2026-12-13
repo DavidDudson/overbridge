@@ -1,6 +1,6 @@
 ---
 name: cleanup
-description: From the orchestrator (the overbridge root tab), find the workspaces that `overbridge top sweep` leaves behind (a merged PR the sweep has not reached, an item whose PR merged from a differently named branch, a done item with nothing left to merge, an idle task workspace with no commits, an orphan folder that `overbridge status` does not list, a workspace named for a done item that holds another item's open PR, a workspace that was never started), report them in one table, and remove the safe ones with `overbridge rm` once the user confirms. Anything with uncommitted changes, unpushed commits, a stash, or stray files is listed as "review first" and never removed. Use when the user says "cleanup", "clean up the workspaces", "sweep workspaces", "what can I remove", "find stale workspaces", "find orphan workspaces", or invokes /cleanup. Pass `--dry-run` to print the report and remove nothing. Runs only in the orchestrator, never inside a workspace.
+description: From the orchestrator, find workspaces `overbridge top sweep` leaves behind (merged PR not swept, idle or never-started, orphan folders), report them in one table, and remove the safe ones with `overbridge rm` once the user confirms; anything with unsaved work is "review first". Use for "cleanup", "sweep workspaces", "find stale workspaces". `--dry-run` removes nothing. Orchestrator only.
 ---
 
 # Cleanup
