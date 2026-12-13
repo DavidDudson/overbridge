@@ -23,6 +23,15 @@ describe("wordSegments", () => {
     expect(wordSegments("a ".repeat(400), "a ".repeat(401))).toBeUndefined();
   });
 
+  test("the 40% sharing line and the 300-word cap are where they say", () => {
+    // 4 of 10 non-blank characters shared: marked; 3 of 10: shown whole
+    expect(wordSegments("abcd efghij", "abcd klmnop")).toBeDefined();
+    expect(wordSegments("abc defghij", "abc klmnopq")).toBeUndefined();
+    // the cap counts blanks too: 300 tokens are compared, 301 are not
+    expect(wordSegments(`${"a ".repeat(149)}x `, `${"a ".repeat(149)}y `)).toBeDefined();
+    expect(wordSegments(`${"a ".repeat(150)}x`, `${"a ".repeat(150)}y`)).toBeUndefined();
+  });
+
   test("the segments rebuild each line exactly", () => {
     const pair = wordSegments("  foo(bar, baz);", "  foo(bar, qux);")!;
 

@@ -145,9 +145,10 @@ export function colorDiffLine(l: string): string {
   return l.startsWith("+") ? colorize(l, "green") : l.startsWith("-") ? colorize(l, "red") : l;
 }
 
-const isRemoved = (l: string) => l.startsWith("-") && !l.startsWith("---");
+/** A `--- ` line is a file header only when a `+++ ` line follows it; a removed line whose own text starts with `--` is not. */
+const isRemoved = (lines: readonly string[], i: number) => lines[i]!.startsWith("-") && !(lines[i]!.startsWith("--- ") && lines[i + 1]?.startsWith("+++ "));
 
-const isAdded = (l: string) => l.startsWith("+") && !l.startsWith("+++");
+const isAdded = (lines: readonly string[], i: number) => lines[i]!.startsWith("+") && !(lines[i]!.startsWith("+++ ") && lines[i - 1]?.startsWith("--- "));
 
 /**
  * Diff lines coloured as `colorDiffLine` does, except that a removed line and the added line that replaces it (the nth of a run
@@ -157,15 +158,15 @@ export function colorDiffLines(lines: readonly string[]): string[] {
   const out = lines.map(colorDiffLine);
 
   for (let i = 0; i < lines.length; i++) {
-    if (!isRemoved(lines[i]!)) continue;
+    if (!isRemoved(lines, i)) continue;
 
     let end = i;
 
-    while (end < lines.length && isRemoved(lines[end]!)) end++;
+    while (end < lines.length && isRemoved(lines, end)) end++;
 
     let stop = end;
 
-    while (stop < lines.length && isAdded(lines[stop]!)) stop++;
+    while (stop < lines.length && isAdded(lines, stop)) stop++;
 
     for (let k = 0; k < Math.min(end - i, stop - end); k++) {
       const pair = wordSegments(lines[i + k]!.slice(1), lines[end + k]!.slice(1));

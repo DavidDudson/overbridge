@@ -24,14 +24,16 @@ const RESET = `${ESC}[0m`;
 const BOLD = `${ESC}[1m`;
 const DIM = `${ESC}[2m`;
 
+const isBlank = (t: string): boolean => /^\s+$/.test(t);
+
 const tokens = (s: string): string[] => s.match(/\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? [];
 
-/** Marks each token of `toks` changed unless the LCS `keep` holds it, then merges neighbours and folds a blank between two changes into them. */
+/** Marks the tokens outside `kept` as changed, merges neighbours, and folds a blank between two changes into them. */
 function toSegs(toks: readonly string[], kept: ReadonlySet<number>): Seg[] {
   const marks = toks.map((text, i) => ({ text, changed: !kept.has(i) }));
 
   marks.forEach((m, i) => {
-    if (!m.changed && /^\s+$/.test(m.text) && marks[i - 1]?.changed && marks[i + 1]?.changed) m.changed = true;
+    if (!m.changed && isBlank(m.text) && marks[i - 1]?.changed && marks[i + 1]?.changed) m.changed = true;
   });
 
   const out: Seg[] = [];
@@ -68,14 +70,14 @@ export function wordSegments(before: string, after: string): WordPair | undefine
       keptA.add(i);
       keptB.add(j);
 
-      if (!/^\s+$/.test(a[i]!)) shared += a[i]!.length;
+      if (!isBlank(a[i]!)) shared += a[i]!.length;
       i++;
       j++;
     } else if (table[i + 1]![j]! >= table[i]![j + 1]!) i++;
     else j++;
   }
 
-  const size = (toks: readonly string[]) => toks.reduce((n, t) => n + (/^\s+$/.test(t) ? 0 : t.length), 0);
+  const size = (toks: readonly string[]) => toks.reduce((n, t) => n + (isBlank(t) ? 0 : t.length), 0);
 
   if (shared === 0 || shared < MIN_SHARED * Math.max(size(a), size(b))) return undefined;
 

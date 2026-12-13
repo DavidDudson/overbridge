@@ -202,17 +202,9 @@ export function inlineRows(rows: readonly SideRow[], width: number): string[] {
     const after = rows.slice(i + 1).findIndex((r) => !isChange(r));
     const run = rows.slice(i, after < 0 ? rows.length : i + 1 + after).filter((r): r is Exclude<SideRow, { note: string }> => !("note" in r));
 
-    const removed = run.flatMap((r) => {
-      const words = wordsOf(r);
-
-      return r.left ? [words ? segCell("-", words.old, width, RED) : line("-", r.left.text, r.left.removed ? RED : "")] : [];
-    });
-
-    const added = run.flatMap((r) => {
-      const words = wordsOf(r);
-
-      return r.right ? [words ? segCell("+", words.new, width, GREEN) : line("+", r.right.text, r.right.added ? GREEN : "")] : [];
-    });
+    const words = run.map(wordsOf);
+    const removed = run.flatMap((r, k) => (r.left ? [words[k] ? segCell("-", words[k]!.old, width, RED) : line("-", r.left.text, r.left.removed ? RED : "")] : []));
+    const added = run.flatMap((r, k) => (r.right ? [words[k] ? segCell("+", words[k]!.new, width, GREEN) : line("+", r.right.text, r.right.added ? GREEN : "")] : []));
 
     return [...removed, ...added];
   });

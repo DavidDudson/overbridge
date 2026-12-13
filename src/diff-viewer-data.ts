@@ -20,7 +20,7 @@ export interface LoadedFile {
   /** The review feedback held for this workspace's PR, shown above each file it names. */
   findings: readonly HeldFinding[];
   /** The full mode leaves comment-only changes out (zero-comments mode, no comment up for review). */
-  ignoreComments?: boolean;
+  ignoreComments: boolean;
 }
 
 export interface Loaded {
@@ -121,7 +121,7 @@ export function buildDoc(files: readonly LoadedFile[], view: DiffView, width: nu
 
       lines.push(...(split ? pairRows(rows, width) : inlineRows(rows, width)));
     } else {
-      const text = renderRepo(target.dir, target.base, width, tool, split, target.target, [...new Set([file.oldPath, file.path])], difftOptions(settings, view.relaxed, ignoreComments ?? false));
+      const text = renderRepo(target.dir, target.base, width, tool, split, target.target, [...new Set([file.oldPath, file.path])], difftOptions(settings, view.relaxed, ignoreComments));
       const body = sgrOnly(text).replace(/\n+$/, "").split("\n");
 
       lines.push(...(text.trim() ? body : [`${DIM}(no content change)${RESET}`]));

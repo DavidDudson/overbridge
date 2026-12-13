@@ -3,7 +3,7 @@
  * whether comment-only changes are left out (zero-comments mode, unless a comment is up for review).
  */
 import { existsSync } from "node:fs";
-import { Status } from "./change-proposal";
+import { type Batch, isOpen } from "./change-proposal";
 import { Kind } from "./change-proposal-classify";
 import { readBatch } from "./change-proposal-store";
 import { metaDir } from "./paths";
@@ -18,12 +18,16 @@ export interface DifftOptions {
   ignoreComments?: boolean;
 }
 
+/** Whether `batch` has a comment proposal waiting for the user. */
+export const hasOpenComments = (batch: Batch): boolean => batch.proposals.some((p) => p.kind === Kind.Comments && isOpen(p));
+
 /** Whether `ws` has a comment proposal waiting for the user: the review shows comments, so the diff must too. */
 export function proposingComments(ws: string): boolean {
   try {
-    return readBatch(metaDir(), ws).proposals.some((p) => p.kind === Kind.Comments && (p.status === Status.Pending || p.status === Status.Changed));
+    return hasOpenComments(readBatch(metaDir(), ws));
   } catch {
-    return false;
+    // an unreadable batch may hold a comment proposal: show comments
+    return true;
   }
 }
 

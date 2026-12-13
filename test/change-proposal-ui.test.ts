@@ -149,6 +149,28 @@ describe("colorDiffLines", () => {
     expect(out.map(strip)).toEqual(["@@ -1 +1 @@", "-keep the old rule here", "+keep the new rule here"]);
   });
 
+  test("runs pair the nth removal with the nth addition, an extra addition stays whole, and a later hunk is still paired", () => {
+    const out = colorDiffLines(["-one old word here", "-two old word here", "+one new word here", "+two new word here", "+extra line", " ctx", "-three old word here", "+three new word here"]);
+
+    expect(out[0]).toContain("\x1b[31m\x1b[1mold\x1b[0m");
+    expect(out[1]).toContain("\x1b[31m\x1b[1mold\x1b[0m");
+    expect(out[2]).toContain("\x1b[32m\x1b[1mnew\x1b[0m");
+    expect(out[3]).toContain("\x1b[32m\x1b[1mnew\x1b[0m");
+    expect(out[4]).toBe("\x1b[32m+extra line\x1b[0m");
+    expect(out[5]).toBe(" ctx");
+    expect(out[6]).toContain("\x1b[31m\x1b[1mold\x1b[0m");
+    expect(out[7]).toContain("\x1b[32m\x1b[1mnew\x1b[0m");
+  });
+
+  test("a removed line whose own text starts with -- is a removal, not a file header", () => {
+    const out = colorDiffLines(["--- a/f", "+++ b/f", "@@ -1 +1 @@", "--- old comment here", "+-- new comment here"]);
+
+    expect(out[0]).toBe("\x1b[2m--- a/f\x1b[0m");
+    expect(out[3]).toContain("\x1b[31m");
+    expect(out[3]).toContain("\x1b[1mold\x1b[0m");
+    expect(out[4]).toContain("\x1b[1mnew\x1b[0m");
+  });
+
   test("a line with no partner, or too unlike its partner, is coloured whole, and file headers are not lines", () => {
     expect(colorDiffLines(["-gone", "+new"])).toEqual(["\x1b[31m-gone\x1b[0m", "\x1b[32m+new\x1b[0m"]);
     expect(colorDiffLines(["--- a/f", "+++ b/f", "+added line"]).map(strip)).toEqual(["--- a/f", "+++ b/f", "+added line"]);

@@ -66,6 +66,7 @@ export function editFile(path: string, patch: string): LoadedFile | undefined {
     target: { repo: "", dir, base: "HEAD" },
     settings: { generated: [], context: EDIT_CONTEXT, relaxedContext: EDIT_CONTEXT },
     findings: [],
+    ignoreComments: false,
     entry: { label: sgrOnly(parsed.path), status: parsed.status, added, removed, noise: parsed.noise ?? (showsFile(parsed) ? undefined : "noise") },
   };
 }

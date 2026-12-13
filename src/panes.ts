@@ -412,8 +412,10 @@ export function renderDiff(
   let out = "";
   const sections: { repo: string; text: string; stat: Numstat }[] = [];
 
+  const ignoreComments = focus ? false : ignoreCommentsFor(ws);
+
   for (const { repo, dir, base, target } of diffTargets(ws, view)) {
-    const text = focus ? renderRepoFocused(dir, base, columns, tool, focus, target) : renderRepo(dir, base, columns, tool, sideBySide, target, [], difftOptions(diffSettings(dir), view?.relaxed ?? false, ignoreCommentsFor(ws)));
+    const text = focus ? renderRepoFocused(dir, base, columns, tool, focus, target) : renderRepo(dir, base, columns, tool, sideBySide, target, [], difftOptions(diffSettings(dir), view?.relaxed ?? false, ignoreComments));
 
     if (!text.trim()) continue;
 

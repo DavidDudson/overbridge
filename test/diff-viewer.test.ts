@@ -66,6 +66,7 @@ describe("layout", () => {
       settings: { generated: [], context: 1, relaxedContext: 3 },
       entry: file(f.path),
       findings: [],
+      ignoreComments: false,
     }));
 
     const inline = buildDoc(loaded, DEFAULT_VIEW, 40, ViewerLayout.Inline).lines.map((l) => strip(l).trimEnd());
