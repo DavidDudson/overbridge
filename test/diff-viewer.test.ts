@@ -62,6 +62,8 @@ describe("layout", () => {
       "diff --git a/f.ts b/f.ts", "--- a/f.ts", "+++ b/f.ts", "@@ -1,3 +1,3 @@", " keep", "-const old = 1;", "+const renamed = 2;", " tail",
       "diff --git a/bun.lock b/bun.lock", "--- a/bun.lock", "+++ b/bun.lock", "@@ -1,1 +1,1 @@", "-a", "+b", "",
     ].join("\n");
+
+    // SAFETY: the fixture fills only the LoadedFile fields visibleFiles reads (file and its path).
     const loaded = analyze(parseDiff(diff), { generated: ["bun.lock"] }).map((f) => ({ file: f, target: { repo: "r", dir: "/nowhere", base: "HEAD" }, settings: { generated: [], context: 1, relaxedContext: 3 }, findings: [], entry: file(f.path) }) as LoadedFile);
 
     expect(visibleFiles(loaded, DEFAULT_VIEW).map((f) => f.file.path)).toEqual(["f.ts"]);
