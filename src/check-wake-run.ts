@@ -15,6 +15,11 @@ import { errorMessage, log } from "./util";
 import { isResting } from "./watch";
 import { deliverTo } from "./watch-run";
 
+interface RefusedDelivery {
+  count: number;
+  retryAtMs: number;
+}
+
 export interface WakeDeps {
   config: () => CheckWakeConfig;
   workspaces: () => string[];
@@ -34,7 +39,7 @@ export interface WakeDeps {
   now: () => number;
   log: (line: string) => void;
   /** workspaces whose last delivery was refused, so a dead pane is retried with growing gaps instead of every tick */
-  refused: Map<string, { count: number; retryAtMs: number }>;
+  refused: Map<string, RefusedDelivery>;
 }
 
 export interface WakeReport {
@@ -45,7 +50,7 @@ export interface WakeReport {
 
 const REFUSED_RETRY_MS = 30_000;
 const REFUSED_RETRY_MAX_MS = 15 * 60_000;
-const refusedDeliveries = new Map<string, { count: number; retryAtMs: number }>();
+const refusedDeliveries = new Map<string, RefusedDelivery>();
 
 const pendingCommands = (file: WakeFile): string[] => pendingEntries(file).map((e) => `${e.repo}: ${e.command}`);
 
@@ -54,6 +59,7 @@ async function wakeOne(deps: WakeDeps, ws: string, report: WakeReport): Promise<
 
   if (!w || isRemoving(w)) {
     deps.drop(ws);
+    deps.refused.delete(ws);
 
     return;
   }
@@ -79,6 +85,10 @@ async function wakeOne(deps: WakeDeps, ws: string, report: WakeReport): Promise<
     iceboxAfterMinutes: deps.config().iceboxAfterMinutes,
   });
 
+  if (step !== WakeStep.Deliver) {
+    deps.refused.delete(ws);
+  }
+
   switch (step) {
     case WakeStep.Deliver: {
       const held = deps.refused.get(ws);
@@ -93,7 +103,7 @@ async function wakeOne(deps: WakeDeps, ws: string, report: WakeReport): Promise<
         const count = (held?.count ?? 0) + 1;
         deps.refused.set(ws, { count, retryAtMs: now + Math.min(REFUSED_RETRY_MAX_MS, REFUSED_RETRY_MS * 2 ** (count - 1)) });
 
-        // one error per streak: the same refusal every tick buried the error log (1055 in a week for one workspace)
+        // one error per streak: the same refusal every tick buried the error log
         if (count === 1) {
           throw e;
         }
