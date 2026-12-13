@@ -1,4 +1,5 @@
 import { availableParallelism } from "node:os";
+import { readQueue } from "./check-queue";
 import { getRepo } from "./config";
 import { removeWorkspace } from "./commands";
 import { barePath, NAME_RE, selfCommand } from "./paths";
@@ -71,6 +72,8 @@ export interface ManyDeps {
   remove: (name: string) => void;
   sleep: (ms: number) => Promise<void>;
   now: () => number;
+  /** Checks waiting for a turn in the check queue now. Unset: the queue is not looked at. */
+  queueWaiting?: () => number;
 }
 
 export interface ManyOptions {
@@ -81,7 +84,12 @@ export interface ManyOptions {
   pollMs?: number;
   /** Least time between two launches, so a batch does not queue every new agent's first checks at once; 0 launches back to back. */
   staggerMs?: number;
+  /** Hold a launch while more than this many checks wait in the check queue; 0 or unset never holds. The hold ends after `waitMs`, so a stuck queue slows a batch but never skips it. */
+  maxQueueWaiting?: number;
 }
+
+/** Checks that may wait in the queue before `start --many` holds its next launch: each new agent adds checks, so a deep queue only gets deeper. */
+export const DEFAULT_MAX_QUEUE_WAITING = 6;
 
 /** The line that names the claim a refusal came from, else the last line of the output. */
 export function failureDetail(r: StartResult): string {
@@ -114,6 +122,8 @@ export async function startMany(ids: readonly string[], deps: ManyDeps, o: ManyO
   let waitedFrom: number | undefined;
   let lastLaunchMs: number | undefined;
   const staggerMs = o.staggerMs ?? 0;
+  const maxWaiting = o.maxQueueWaiting ?? 0;
+  let queueHeldFrom: number | undefined;
 
   const launch = (i: number) => {
     const id = ids[i]!;
@@ -147,6 +157,19 @@ export async function startMany(ids: readonly string[], deps: ManyDeps, o: ManyO
         continue;
       }
 
+      // a deep check queue holds the next launch (never the first), up to waitMs, then the batch goes on: this is courtesy, not a gate
+      if (maxWaiting > 0 && lastLaunchMs !== undefined && deps.queueWaiting) {
+        const waiting = deps.queueWaiting();
+
+        queueHeldFrom ??= deps.now();
+
+        if (waiting > maxWaiting && deps.now() - queueHeldFrom < o.waitMs) {
+          await deps.sleep(poll);
+          continue;
+        }
+      }
+
+      queueHeldFrom = undefined;
       lastLaunchMs = deps.now();
       launch(next++);
       continue;
@@ -256,6 +279,7 @@ export function realManyDeps(repo: string, extra: string[], provider = () => pro
       return { code, stdout, stderr: code === 0 ? stderr : `${stderr}\nstart did not finish in ${START_TIMEOUT_MS / 60_000} minutes or was killed`.trim() };
     },
     pressure: pressureFromState,
+    queueWaiting: () => readQueue().waiting.length,
     nameOf,
     workspaces: () => new Set(Object.keys(readState().workspaces)),
     // not forced: a half-made workspace has nothing to lose, and one with work in it is left and reported

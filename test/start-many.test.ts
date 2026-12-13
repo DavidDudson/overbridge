@@ -157,6 +157,33 @@ describe("startMany", () => {
     await done;
   });
 
+  test("a deep check queue holds the next launch until it drains, never the first", async () => {
+    let waiting = 9;
+    const h = harness();
+    h.deps.queueWaiting = () => waiting;
+    const done = startMany(["1", "2"], h.deps, { max: 2, waitMs: 60_000, pollMs: 1000, maxQueueWaiting: 6 });
+    await settle();
+    expect(h.log.started).toEqual(["1"]);
+    waiting = 6;
+    await settle();
+    expect(h.log.started).toEqual(["1", "2"]);
+    await h.release("1", "2");
+    await done;
+  });
+
+  test("a queue that stays deep delays the batch by waitMs, then it launches anyway", async () => {
+    const h = harness();
+    h.deps.queueWaiting = () => 99;
+    const done = startMany(["1", "2"], h.deps, { max: 2, waitMs: 3000, pollMs: 1000, maxQueueWaiting: 6 });
+    // each hold sleeps one macrotask on the fake clock
+    for (let i = 0; i < 10; i++) await settle();
+    expect(h.log.started).toEqual(["1", "2"]);
+    expect(h.log.sleeps).toBeGreaterThanOrEqual(3);
+    await h.release("1", "2");
+    const rows = await done;
+    expect(rows.map((r) => r.status)).toEqual([OutcomeStatus.Started, OutcomeStatus.Started]);
+  });
+
   test("a stopped machine holds the rest, then skips them after the wait", async () => {
     let stopped = false;
     const h = harness({ pressure: () => (stopped ? { level: 2, hot: 0, asleep: 1 } : calmPressure()) });
