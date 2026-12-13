@@ -86,9 +86,9 @@ describe("row-level diff", () => {
 
   test("bytes written shrink to the changed row", () => {
     const { painter } = painterWith();
-    painter.paint(frame(rows(40), 40, 28));
+    painter.paint(frame(rows(40), 40, 10));
     const before = painter.stats().bytes;
-    painter.paint(frame(rows(40, { 5: "elapsed 1s" }), 40, 28));
+    painter.paint(frame(rows(40, { 5: "elapsed 1s" }), 40, 10));
     expect(painter.stats().bytes - before).toBeLessThan(30);
   });
 });

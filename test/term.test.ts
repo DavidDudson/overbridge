@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { decodeInput, fit, frame, inverse } from "../src/term";
+import { Screen } from "./helpers/screen";
 
 describe("fit", () => {
   test("pads short text and leaves exact text alone", () => {
@@ -25,6 +26,25 @@ describe("frame", () => {
   test("places each row and blanks the rest", () => {
     const out = frame(["aa"], 2, 2);
     expect(out).toBe("\x1b[1;1Haa\x1b[2;1H  ");
+  });
+
+  test("a shorter row replaces a longer one, styled or not", () => {
+    const s = new Screen(10, 2);
+
+    s.write(frame(["abcdefghij", "\x1b[1mlong line!\x1b[0m"], 2, 10));
+    s.write(frame(["ab", "\x1b[7mxy\x1b[0m"], 2, 10));
+
+    expect(s.lines()).toEqual(["ab", "xy"]);
+    expect(s.inverseText(1)).toBe("xy");
+  });
+
+  test("a propose pane scrolled to shorter lines leaves none of the old text", () => {
+    const s = new Screen(30, 3);
+
+    s.write(frame(["a very long diff line here", "second line of it", ""], 3, 30));
+    s.write(frame(["short", "", "x"], 3, 30));
+
+    expect(s.lines()).toEqual(["short", "", "x"]);
   });
 
   test("inverse wraps and resets", () => {

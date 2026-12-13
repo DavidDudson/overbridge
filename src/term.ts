@@ -66,14 +66,30 @@ export function fit(text: string, width: number): string {
   return `${out}…${" ".repeat(width - 1 - used)}`;
 }
 
+/** Colour and weight sequences, the only escapes a styled row carries. */
+const SGR_SEQ = /\x1b\[[0-9;]*m/g;
+
 /**
- * Draw `rows` (already styled, each fitted to `width`) top-down in a `height`-row screen.
- * Rows past the end are blanked, so a shrinking list leaves nothing behind.
+ * `row` padded with blanks to `width` columns, so it overwrites everything an earlier, longer row left on its line.
+ * The pad follows a colour reset, so a style left open at the end of the row does not tint it. A full row is unchanged.
+ */
+function padRow(row: string, width: number): string {
+  const short = width - textWidth(row.replace(SGR_SEQ, ""));
+
+  if (short <= 0) return row;
+
+  return `${row}${row.includes(ESC) ? `${ESC}[0m` : ""}${" ".repeat(short)}`;
+}
+
+/**
+ * Draw `rows` (styled, at most `width` columns each) top-down in a `height`-row screen.
+ * Every row is padded to the full width and rows past the end are blanked, so a shorter row or a shrinking list
+ * leaves nothing of the previous frame behind (the painter rewrites only changed rows and never clears a line itself).
  */
 export function frame(rows: string[], height: number, width: number): string {
   let out = "";
 
-  for (let y = 0; y < height; y++) out += `${ESC}[${y + 1};1H${rows[y] ?? " ".repeat(width)}`;
+  for (let y = 0; y < height; y++) out += `${ESC}[${y + 1};1H${padRow(rows[y] ?? "", width)}`;
 
   return out;
 }
