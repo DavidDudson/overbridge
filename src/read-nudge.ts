@@ -203,7 +203,7 @@ const WRAPPER_WHY = "a `bash -c` wrapper adds nothing: Bash and the REPL's `$` r
 
 const SLEEP_WHY = "a sleep holds the call open and polls blind";
 
-const ADVICE_ONLY = "Advice only; the command ran";
+const ADVICE_ONLY = "Advice only";
 
 /** A sleep shorter than this many time units is pacing, not a poll. */
 const MIN_SLEEP_UNITS = 1;
@@ -251,8 +251,6 @@ function readAdvice(r: FileRead): string {
       return r.from === undefined ? "Read " + target + " with the Read tool (offset, limit)" : "Read " + target + " with offset " + r.from + ", limit " + (r.lines ?? 1);
   }
 }
-
-const READ_WHY = "Read takes offset and limit, shows line numbers and needs no shell round trip";
 
 const RG_WHY = "rg -C returns the match with its surroundings in one call";
 
@@ -358,7 +356,7 @@ export function scan(view: string, prior: readonly string[], output: readonly st
 
       if (hit) {
         advice.push("`sed -n` on `" + hit + "` right after a search of it: add context to the search instead, `rg -n -C " + contextAround(read.lines) + " <pattern> " + hit + "` (or -A/-B) (" + RG_WHY + ")");
-      } else advice.push("`" + read.kind + "` only reads " + (read.files.length > 1 ? "files" : "a file") + ": " + readAdvice(read) + " (" + READ_WHY + "). " + ADVICE_ONLY);
+      } else advice.push("`" + read.kind + "` only reads " + (read.files.length > 1 ? "files" : "a file") + ": " + readAdvice(read) + ". " + ADVICE_ONLY);
     }
   };
 
