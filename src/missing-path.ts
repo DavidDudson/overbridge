@@ -132,7 +132,7 @@ export function missingPath(path: string, scope: PathScope, fs: PathFs = realFs)
   // a relative or outside path keeps that cause even when a nearer match is found
   const forcedCause = relative ? Cause.Relative : outside ? Cause.Outside : undefined;
 
-  if (found) return { cause: forcedCause ?? Cause.Near, hint: `${abs} does not exist; ${found} does.` };
+  if (found) return { cause: forcedCause ?? Cause.Near, hint: `Not found; ${found} exists.` };
 
   // the guard refuses reads here: do not list a folder the agent may not read
   if (outside) return { cause: forcedCause ?? Cause.Outside, hint: `${abs} does not exist and is outside the workspace (${scope.roots[0]}); reads there are refused. Use a path inside the workspace.` };
@@ -144,13 +144,13 @@ export function missingPath(path: string, scope: PathScope, fs: PathFs = realFs)
   const entries = fs.list(dir);
   const shown = entries.slice(0, MAX_LISTED_NAMES).join(", ") + (entries.length > MAX_LISTED_NAMES ? ", ..." : "");
 
-  if (dir !== dirname(abs)) return { cause: forcedCause ?? Cause.NoDir, hint: `${abs} does not exist; nearest folder that does is ${dir} (holds: ${shown || "nothing"}).` };
+  if (dir !== dirname(abs)) return { cause: forcedCause ?? Cause.NoDir, hint: `Not found; nearest folder that does is ${dir} (holds: ${shown || "nothing"}).` };
 
   const close = nearest(basename(abs), entries.slice(0, MAX_SCANNED));
 
-  if (close) return { cause: forcedCause ?? Cause.Near, hint: `${abs} does not exist; did you mean ${join(dir, close)}?` };
+  if (close) return { cause: forcedCause ?? Cause.Near, hint: `Not found; did you mean ${join(dir, close)}?` };
 
-  return { cause: forcedCause ?? Cause.Gone, hint: `${abs} does not exist; ${dir} holds: ${shown || "nothing"}.` };
+  return { cause: forcedCause ?? Cause.Gone, hint: `Not found; ${dir} holds: ${shown || "nothing"}.` };
 }
 
 /** The scope of workspace `ws`, with `cwd` as the call's working folder (the workspace folder when Claude sent none). */
