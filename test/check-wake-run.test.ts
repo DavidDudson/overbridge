@@ -49,6 +49,7 @@ function fake(o: { file: WakeFile; state?: State; agent?: AgentState; atMs?: num
     icebox: async (ws) => void iceboxed.push(ws),
     now: () => o.nowMs ?? 1_000,
     log: () => {},
+    refused: new Map(),
   };
 
   return { deps, files, delivered, thawed, iceboxed };
@@ -108,6 +109,71 @@ describe("wakeTick", () => {
 
     expect((await wakeTick(f.deps)).delivered).toEqual([]);
     expect(f.files.get("ws1")?.batches).toHaveLength(1);
+  });
+
+  test("a refused pane is retried with growing gaps until it takes the results", async () => {
+    let nowMs = 1_000;
+    let attempts = 0;
+    const logs: string[] = [];
+    const f = fake({ file: done });
+    f.deps.now = () => nowMs;
+    f.deps.log = (line) => void logs.push(line);
+    f.deps.deliver = () => {
+      attempts++;
+      throw new Error("tmux refused");
+    };
+
+    await wakeTick(f.deps);
+    await wakeTick(f.deps);
+    expect(attempts).toBe(1);
+
+    nowMs += 30_000;
+    await wakeTick(f.deps);
+    expect(attempts).toBe(2);
+    expect(logs.filter((l) => l.includes("tmux refused"))).toHaveLength(1);
+
+    nowMs += 30_000;
+    await wakeTick(f.deps);
+    expect(attempts).toBe(2);
+
+    nowMs += 30_000;
+    f.deps.deliver = (ws, prompt) => (f.delivered.push(`${ws}: ${prompt}`), "sent");
+    expect((await wakeTick(f.deps)).delivered).toEqual(["ws1"]);
+    expect(f.deps.refused.size).toBe(0);
+  });
+
+  test("a refusal streak ends when the agent is busy again, so the next delivery is tried at once", async () => {
+    let nowMs = 1_000;
+    const f = fake({ file: done });
+    f.deps.now = () => nowMs;
+    f.deps.deliver = () => {
+      throw new Error("tmux refused");
+    };
+
+    await wakeTick(f.deps);
+    expect(f.deps.refused.size).toBe(1);
+
+    f.deps.agent = () => ({ state: "busy", atMs: 0 });
+    await wakeTick(f.deps);
+    expect(f.deps.refused.size).toBe(0);
+  });
+
+  test("a refused pane is retried at least every 15 minutes", async () => {
+    let nowMs = 1_000;
+    let attempts = 0;
+    const f = fake({ file: done });
+    f.deps.now = () => nowMs;
+    f.deps.deliver = () => {
+      attempts++;
+      throw new Error("tmux refused");
+    };
+
+    for (let i = 0; i < 12; i++) {
+      await wakeTick(f.deps);
+      nowMs += 15 * 60_000;
+    }
+
+    expect(attempts).toBe(12);
   });
 
   test("an agent with no readable state still gets its results", async () => {
