@@ -43,7 +43,7 @@
       devShells = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (s:
         let pkgs = withRust s; in {
           default = pkgs.mkShell {
-            packages = [ pkgs.bun pkgs.just (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml) ];
+            packages = [ pkgs.bun pkgs.just (pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml) pkgs.cargo-deny ];
           };
         });
     };
