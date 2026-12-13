@@ -1,6 +1,6 @@
 ---
 name: audit-vulns
-description: Audit the open security vulnerabilities in a GitHub repo (Dependabot alerts, cross-checked with the ecosystem's own audit command), work out the cheapest fix for each vulnerable package, and report a plan of N items sized by risk. Non-breaking patch and minor bumps (direct or transitive) go together in one batch item; each breaking upgrade gets its own item and PR. After the user approves the plan, files the items and drives each one through update-library → loop-tech-debt / loop-item. Use when the user says "audit vulns", "audit the security vulnerabilities", "what CVEs can we fix quickly", "dependabot quick wins", "clear the dependabot alerts", "audit-vulns", or wants a plan to bring the repo's open advisories down.
+description: Audit open Dependabot alerts (cross-checked with the ecosystem audit), find the cheapest fix per package and report a plan: one batch item for non-breaking bumps, one item per breaking upgrade. After approval, files the items and drives them through update-library. Use for "audit vulns", "dependabot quick wins", "clear the dependabot alerts".
 ---
 
 # Audit vulns

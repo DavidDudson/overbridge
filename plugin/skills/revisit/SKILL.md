@@ -1,6 +1,6 @@
 ---
 name: revisit
-description: From the orchestrator (the overbridge root tab), find every workspace whose branch is ahead of the default branch (main) and ask that workspace's Claude to assess whether its commits are still relevant now that main has moved, and to continue the work if they are. Skips merged, iceboxed, detached and no-session workspaces, then prints a table of who was asked and who was skipped. Use when the user says "revisit", "revisit the workspaces", "are these branches still relevant", "check stale branches", "which branches are ahead of main", or invokes /revisit. Pass `--dry-run` to print the table without sending. Runs only in the orchestrator, never inside a workspace.
+description: From the orchestrator, ask each workspace whose branch is ahead of main whether its commits are still relevant now that main has moved, and to continue if they are; skips merged, iceboxed and detached ones, then prints who was asked. Use for "revisit", "which branches are ahead of main", "check stale branches". `--dry-run` prints the table only. Orchestrator only.
 ---
 
 # Revisit
