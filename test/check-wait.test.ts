@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CHECK_WAIT_REASON, checkWaitRefusal, LONG_SLEEP_REASON, longestSleep } from "../src/check-wait";
+import { CHECK_LOOP_REASON, CHECK_WAIT_REASON, checkWaitRefusal, LONG_SLEEP_REASON, longestSleep } from "../src/check-wait";
 
 describe("checkWaitRefusal", () => {
   test("refuses a check run in the background", () => {
@@ -29,6 +29,12 @@ describe("checkWaitRefusal", () => {
 
   test("refuses a sleep loop around a check", () => {
     expect(checkWaitRefusal("until overbridge check app -- nx run a:lint; do sleep 10; done", false)).toBe(CHECK_WAIT_REASON);
+  });
+
+  test("refuses a check inside a loop, sleep or not", () => {
+    expect(checkWaitRefusal("for r in a b c; do overbridge check $r -- nx run $r:lint; done", false)).toBe(CHECK_LOOP_REASON);
+    expect(checkWaitRefusal("until overbridge check app -- nx run a:lint; do :; done", false)).toBe(CHECK_LOOP_REASON);
+    expect(checkWaitRefusal("for f in a b; do echo $f; done", false)).toBeUndefined();
   });
 
   test("refuses a long sleep anywhere in the command", () => {

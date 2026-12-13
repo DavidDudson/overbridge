@@ -1,6 +1,9 @@
 export const CHECK_WAIT_REASON =
   "do not wait on a check: `overbridge check` waits briefly for its turn, then keeps its place in the queue and types its result into this session when it ends. Run it in the foreground (no run_in_background), and when it says it is queued, end your turn instead of sleeping, polling or reading its output";
 
+export const CHECK_LOOP_REASON =
+  "do not run `overbridge check` inside a for, while or until loop: each check waits for its own turn in a shared queue, so a loop holds a Bash call for the sum of the waits and a retry loop requeues a check that already gave up (exit 75). Queue each check as its own call and end your turn when it says it is queued";
+
 export const LONG_SLEEP_SECONDS = 30;
 
 export const LONG_SLEEP_REASON = `do not sleep ${LONG_SLEEP_SECONDS}s or more in a tool call: end your turn instead. overbridge types queued check results into this session, and its watch brings it back when CI fails, a conflict appears or a review bot comments`;
@@ -51,6 +54,10 @@ export function checkWaitRefusal(view: string, background: boolean): string | un
 
   if (sleeps && LOOP.test(view) && runsCheck(view)) {
     return CHECK_WAIT_REASON;
+  }
+
+  if (LOOP.test(view) && runsCheck(view)) {
+    return CHECK_LOOP_REASON;
   }
 
   return longestSleep(view) >= LONG_SLEEP_SECONDS ? LONG_SLEEP_REASON : undefined;
