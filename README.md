@@ -1881,7 +1881,10 @@ the repo's own index is untouched), and the diff is that tree against the tree n
 changed and changed back shows nothing. In the tab's diff column `t` flips turn and branch, `v` focused and full, and `c` relaxed context. Every
 diff starts with a header: the view, the files changed and `+added −deleted` counts, coloured.
 Focused diffs are aggressive about context: `diff.context` (default 1) unchanged lines either side of a change, and `diff.relaxed-context`
-(default 3) once relaxed (`c`, or `--relaxed`). Both are set in the root `config.yml`. Noise is
+(default 3) once relaxed (`c`, or `--relaxed`). Both are set in the root `config.yml`. The full mode asks `difft` for the same number of
+context lines (`DFT_CONTEXT`), and in [zero-comments mode](#zero-comments-mode) leaves comment-only changes out (`DFT_IGNORE_COMMENTS`) unless a comment
+proposal is waiting for review. An edited line, in the focused diff viewer and the propose review, shows its changed words bold and the words
+around them dim, so two lines that differ by one word read as one edit; lines that share little are still shown whole. Noise is
 formatting only, import statements, code that only moved within its file, comments, lockfiles (any `*.lock`, `go.sum`, `package-lock.json`,
 `pnpm-lock.yaml` and other managers') and generated files, documentation files (markdown, rst; never `CLAUDE.md`, `AGENTS.md`, `SKILL.md`, `*.instructions.md` or
 files under `skills/`, `commands/`, `.claude/`, `.agents/` or `prompts/`, which instruct an agent), pure renames and mode changes, `export`/`readonly`/`declare`/`override`

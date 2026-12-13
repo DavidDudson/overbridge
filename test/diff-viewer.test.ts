@@ -86,6 +86,26 @@ describe("layout", () => {
     expect(rows[2]).not.toContain("\x1b[3");
   });
 
+  test("an edited line shows its changed words bold, side by side and inline", () => {
+    const rows = [{ left: { text: "let x = oldName + 1;", removed: true }, right: { text: "let x = newName + 1;", added: true } }];
+    const split = pairRows(rows, 61)[0]!;
+    const inline = inlineRows(rows, 30);
+
+    expect(split).toContain("\x1b[31m\x1b[1moldName\x1b[0m");
+    expect(split).toContain("\x1b[32m\x1b[1mnewName\x1b[0m");
+    expect(split).toContain("\x1b[31m\x1b[2mlet x = \x1b[0m");
+    expect(strip(split)).toBe(`${"let x = oldName + 1;".padEnd(29)} │ ${"let x = newName + 1;".padEnd(29)}`);
+    expect(inline.map(strip)).toEqual(["-let x = oldName + 1;".padEnd(30), "+let x = newName + 1;".padEnd(30)]);
+    expect(inline[0]).toContain("\x1b[31m\x1b[1moldName\x1b[0m");
+  });
+
+  test("a long edited line is cut with an ellipsis and keeps its width", () => {
+    const row = pairRows([{ left: { text: "const value = oldName + somethingVeryLongHere;", removed: true }, right: { text: "const value = newName + somethingVeryLongHere;", added: true } }], 31)[0]!;
+
+    expect(strip(row)).toHaveLength(31);
+    expect(strip(row)).toContain("…");
+  });
+
   test("clipAnsi cuts visible columns and keeps escape sequences whole", () => {
     expect(strip(clipAnsi("\x1b[31mabcdef\x1b[0m", 3))).toBe("abc");
     expect(clipAnsi("\x1b[31mabcdef", 3)).toBe("\x1b[31mabc\x1b[0m");

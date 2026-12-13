@@ -24,3 +24,6 @@ This workspace is in zero-comments mode. While you work:
 \`overbridge ship prepare\` prints \`"zeroComments": true\` while the mode is on. Do not add comments to satisfy a reviewer either.
 `
     : "";
+
+/** Whether a diff leaves comment-only changes out: in zero-comments mode, unless a comment is up for review, which has to be seen. */
+export const ignoresComments = (zeroComments: boolean, proposingComments: boolean): boolean => zeroComments && !proposingComments;

@@ -3,6 +3,7 @@
  * side-by-side text for them. Impure and so kept apart from `diff-viewer.ts`; the layout of rows is there.
  */
 import { difftFacts } from "./difft-facts";
+import { difftOptions, ignoreCommentsFor } from "./difft-options";
 import type { DiffView } from "./diff-view";
 import { analyze, changes, countChangedLines, type AnalyzedFile, parseDiff, renderStats, showsFile, sideRows, statsOf } from "./focused-diff";
 import { contextLines, diffSettings, diffTargets, pickDiffTool, rawFocusedDiff, renderRepo, type DiffTarget } from "./panes";
@@ -18,6 +19,8 @@ export interface LoadedFile {
   entry: ViewerFile;
   /** The review feedback held for this workspace's PR, shown above each file it names. */
   findings: readonly HeldFinding[];
+  /** The full mode leaves comment-only changes out (zero-comments mode, no comment up for review). */
+  ignoreComments?: boolean;
 }
 
 export interface Loaded {
@@ -38,13 +41,14 @@ const CLOSED_LOADS_MAX = 40;
 export function loadTargets(targets: readonly DiffTarget[], turn: boolean, ws?: string): Loaded {
   const closed = targets.length > 0 && targets.every((t) => t.target !== undefined);
   const findings = ws ? (readHeld(ws)?.findings ?? []) : [];
+  const ignoreComments = ws ? ignoreCommentsFor(ws) : false;
   // the held review findings are folded into the load, so a changed review is a new key
-  const key = closed ? JSON.stringify([turn, ws, targets.map((t) => [t.repo, t.base, t.target]), findings]) : undefined;
+  const key = closed ? JSON.stringify([turn, ws, targets.map((t) => [t.repo, t.base, t.target]), findings, ignoreComments]) : undefined;
   const hit = key ? closedLoads.get(key) : undefined;
 
   if (hit) return hit;
 
-  const loaded = readTargets(targets, turn, findings);
+  const loaded = readTargets(targets, turn, findings, ignoreComments);
 
   // a failed read may be fixed by the next try, so only a clean load is kept
   if (key && !loaded.failed.length) {
@@ -57,7 +61,7 @@ export function loadTargets(targets: readonly DiffTarget[], turn: boolean, ws?: 
   return loaded;
 }
 
-function readTargets(targets: readonly DiffTarget[], turn: boolean, findings: readonly HeldFinding[]): Loaded {
+function readTargets(targets: readonly DiffTarget[], turn: boolean, findings: readonly HeldFinding[], ignoreComments: boolean): Loaded {
   const files: LoadedFile[] = [];
   const failed: string[] = [];
 
@@ -76,7 +80,7 @@ function readTargets(targets: readonly DiffTarget[], turn: boolean, findings: re
       const label = sgrOnly(labelWithFindings(targets.length > 1 ? `${target.repo}/${file.path}` : file.path, findings, file.path));
       const hidden = file.noise ?? (showsFile(file) ? undefined : "noise");
 
-      files.push({ file, target, settings, findings, entry: { label, status: file.status, added, removed, noise: hidden } });
+      files.push({ file, target, settings, findings, ignoreComments, entry: { label, status: file.status, added, removed, noise: hidden } });
     }
   }
 
@@ -107,7 +111,7 @@ export function buildDoc(files: readonly LoadedFile[], view: DiffView, width: nu
   const starts: number[] = [];
   const tool = pickDiffTool({ difft: !!Bun.which("difft"), delta: !!Bun.which("delta") });
 
-  for (const { file, target, settings, entry, findings } of files) {
+  for (const { file, target, settings, entry, findings, ignoreComments } of files) {
     starts.push(lines.length);
     lines.push(`${BOLD}── ${entry.label}${RESET}${DIM} (${file.status}) +${entry.added} −${entry.removed}${RESET}`);
     lines.push(...findingRows(findings, file.path, width));
@@ -117,7 +121,7 @@ export function buildDoc(files: readonly LoadedFile[], view: DiffView, width: nu
 
       lines.push(...(split ? pairRows(rows, width) : inlineRows(rows, width)));
     } else {
-      const text = renderRepo(target.dir, target.base, width, tool, split, target.target, [...new Set([file.oldPath, file.path])]);
+      const text = renderRepo(target.dir, target.base, width, tool, split, target.target, [...new Set([file.oldPath, file.path])], difftOptions(settings, view.relaxed, ignoreComments ?? false));
       const body = sgrOnly(text).replace(/\n+$/, "").split("\n");
 
       lines.push(...(text.trim() ? body : [`${DIM}(no content change)${RESET}`]));
