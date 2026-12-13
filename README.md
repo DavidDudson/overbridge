@@ -443,7 +443,7 @@ Other steps the skills used to do by hand are commands too:
 - `overbridge stack verify [--fix] [--below a,b]` lines every branch below the head of a gh stack up with origin (`create`,
   `fast-forward` with `--fix`, `keep`, or a stop on `diverged`) and checks a push drops no origin commit, comparing patches.
   Exit 1 when a push would not be safe.
-- Nothing waits on CI: an agent pushes, checks the PR is open and everything is pushed, then stops, and the watch takes every PR it owns (each layer of a stack, each claimed branch) and brings the workspace back on a CI failure, a conflict, or a review. The guard denies `ci wait` (which does not exist), `gh pr checks --watch`, `gh run watch` and a `for`/`while`/`until` loop over `gh pr|api|run`, in every workspace and every turn. The `pr_checks` tool reads the checks once. `skills lint` refuses a skill file that mentions `ci wait`.
+- Nothing waits on CI: an agent pushes, checks the PR is open and everything is pushed, then stops, and the watch takes every PR it owns (each layer of a stack, each claimed branch) and brings the workspace back on a CI failure, a conflict, or a review. The guard denies `ci wait` (which does not exist), `gh pr checks --watch`, `gh run watch` and a `for`/`while`/`until` loop over `gh pr|api|run`, in every workspace and every turn. The `pr_checks` tool reads the checks once. The guard also refuses a `for`/`while`/`until` loop around `overbridge check` (each check queues on its own; a loop holds one Bash call for every wait and requeues a given-up check). `skills lint` refuses a skill file that mentions `ci wait`.
 
 ### Skill extensions
 
