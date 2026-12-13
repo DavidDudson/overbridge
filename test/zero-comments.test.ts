@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { loadRootLayers, parseConfig, resolveConfig } from "../src/project-config";
 import { errorMessage, type JsonObject } from "../src/util";
-import { zeroCommentsForRepos, zeroCommentsOf, zeroCommentsSection } from "../src/zero-comments";
+import { ignoresComments, zeroCommentsForRepos, zeroCommentsOf, zeroCommentsSection } from "../src/zero-comments";
 
 describe("zeroCommentsOf", () => {
   test("a workspace's own setting wins over the repo's", () => {
@@ -76,4 +76,15 @@ describe("agent.zero-comments layering", () => {
     expect(resolveConfig({ agent: { "zero-comments": false } }, "app", "overbridge.yml", on).agent.zeroComments).toBe(false);
     expect(resolveConfig({ agent: { "zero-comments": false } }, "app", "overbridge.yml", layers({}, { app: { agent: { "zero-comments": true } } })).agent.zeroComments).toBe(true);
   });
+});
+
+describe("ignoresComments", () => {
+  const table: [string, boolean, boolean, boolean][] = [
+    ["zero-comments mode, nothing proposed", true, false, true],
+    ["zero-comments mode while comments are proposed", true, true, false],
+    ["mode off", false, false, false],
+    ["mode off with comments proposed", false, true, false],
+  ];
+
+  for (const [name, zero, proposing, want] of table) test(name, () => expect(ignoresComments(zero, proposing)).toBe(want));
 });

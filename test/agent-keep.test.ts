@@ -126,6 +126,11 @@ describe("diff tool", () => {
     expect(difftCommand("abc", 300).env.DFT_DISPLAY).toBe("inline");
   });
 
+  test("difft gets the repo's context and, when asked, leaves comment-only changes out", () => {
+    expect(difftCommand("abc", 80, false, undefined, [], { context: 1, ignoreComments: true }).env).toEqual({ DFT_COLOR: "always", DFT_WIDTH: "80", DFT_DISPLAY: "inline", DFT_CONTEXT: "1", DFT_IGNORE_COMMENTS: "true" });
+    expect(difftCommand("abc", 80, false, undefined, [], { context: 0, ignoreComments: false }).env).toEqual({ DFT_COLOR: "always", DFT_WIDTH: "80", DFT_DISPLAY: "inline", DFT_CONTEXT: "0" });
+  });
+
   test("delta is inline unless the side-by-side overlay asks and it is wide enough", () => {
     expect(deltaCommand(80)).toContain("--features=-side-by-side");
     expect(deltaCommand(200)).toContain("--features=-side-by-side");

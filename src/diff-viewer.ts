@@ -5,7 +5,8 @@
  */
 import { type DiffView, headerLine, type Numstat } from "./diff-view";
 import type { SideRow } from "./focused-diff";
-import { dim, fit, inverse, textWidth } from "./term";
+import { dim, fit, inverse, stripControl, textWidth } from "./term";
+import { paintSegs, type Seg, wordSegments, type WordPair } from "./word-diff";
 
 const ESC = "\x1b";
 const RESET = `${ESC}[0m`;
@@ -140,6 +141,25 @@ export function listTopFor(sel: number, top: number, height: number, count: numb
 /** `text` in `color`, tabs expanded, fitted to `width` columns. */
 const colourCell = (text: string, width: number, color: string) => `${color}${fit(text.replaceAll("\t", "  "), width)}${color ? RESET : ""}`;
 
+/** The words a removed line and the added line beside it share and change; undefined for any other row or two lines too unlike to be one edit. */
+function wordsOf(row: Exclude<SideRow, { note: string }>): WordPair | undefined {
+  if (!row.left?.removed || !row.right?.added) return undefined;
+
+  const plain = (text: string) => stripControl(text.replaceAll("\t", "  "));
+
+  return wordSegments(plain(row.left.text), plain(row.right.text));
+}
+
+/** `segs` painted in `color` after `sign`, fitted to `width` columns: a cut ends in an ellipsis. */
+function segCell(sign: string, segs: readonly Seg[], width: number, color: string): string {
+  const used = textWidth(sign) + textWidth(segs.map((s) => s.text).join(""));
+  const head = sign ? `${color}${sign}${RESET}` : "";
+
+  if (used <= width) return `${head}${paintSegs(segs, color)}${" ".repeat(width - used)}`;
+
+  return `${clipAnsi(`${head}${paintSegs(segs, color)}`, Math.max(0, width - 1))}${color}…${RESET}`;
+}
+
 /** Side-by-side rows laid out in `width` columns: the old line on the left, red when removed, the new one on the right, green when added. */
 export function pairRows(rows: readonly SideRow[], width: number): string[] {
   const half = Math.max(1, Math.floor((width - 3) / 2));
@@ -148,8 +168,9 @@ export function pairRows(rows: readonly SideRow[], width: number): string[] {
   return rows.map((row) => {
     if ("note" in row) return dim(fit(row.note, width));
 
-    const left = row.left ? cell(row.left.text, row.left.removed ? RED : "") : " ".repeat(half);
-    const right = row.right ? cell(row.right.text, row.right.added ? GREEN : "") : " ".repeat(half);
+    const words = wordsOf(row);
+    const left = words ? segCell("", words.old, half, RED) : row.left ? cell(row.left.text, row.left.removed ? RED : "") : " ".repeat(half);
+    const right = words ? segCell("", words.new, half, GREEN) : row.right ? cell(row.right.text, row.right.added ? GREEN : "") : " ".repeat(half);
 
     return `${left}${dim(" │ ")}${right}`;
   });
@@ -180,8 +201,10 @@ export function inlineRows(rows: readonly SideRow[], width: number): string[] {
 
     const after = rows.slice(i + 1).findIndex((r) => !isChange(r));
     const run = rows.slice(i, after < 0 ? rows.length : i + 1 + after).filter((r): r is Exclude<SideRow, { note: string }> => !("note" in r));
-    const removed = run.flatMap((r) => (r.left ? [line("-", r.left.text, r.left.removed ? RED : "")] : []));
-    const added = run.flatMap((r) => (r.right ? [line("+", r.right.text, r.right.added ? GREEN : "")] : []));
+
+    const words = run.map(wordsOf);
+    const removed = run.flatMap((r, k) => (r.left ? [words[k] ? segCell("-", words[k]!.old, width, RED) : line("-", r.left.text, r.left.removed ? RED : "")] : []));
+    const added = run.flatMap((r, k) => (r.right ? [words[k] ? segCell("+", words[k]!.new, width, GREEN) : line("+", r.right.text, r.right.added ? GREEN : "")] : []));
 
     return [...removed, ...added];
   });

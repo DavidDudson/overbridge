@@ -4,7 +4,8 @@
  */
 import { type Batch, type ChangeProposal, nextPending, progressOf, resultOf, Status, isDone, unreported } from "./change-proposal";
 import { clipAnsi, type ViewerInput } from "./diff-viewer";
-import { bold, colorize, dim } from "./term";
+import { bold, COLORS, colorize, dim } from "./term";
+import { paintSegs, wordSegments } from "./word-diff";
 
 export type UiMode = "review" | "note";
 
@@ -144,9 +145,47 @@ export function colorDiffLine(l: string): string {
   return l.startsWith("+") ? colorize(l, "green") : l.startsWith("-") ? colorize(l, "red") : l;
 }
 
-/** The diff as the pane draws it: headers dim, hunk heads cyan, additions green, removals red. */
+/** A `--- ` line is a file header only when a `+++ ` line follows it; a removed line whose own text starts with `--` is not. */
+const isRemoved = (lines: readonly string[], i: number) => lines[i]!.startsWith("-") && !(lines[i]!.startsWith("--- ") && lines[i + 1]?.startsWith("+++ "));
+
+const isAdded = (lines: readonly string[], i: number) => lines[i]!.startsWith("+") && !(lines[i]!.startsWith("+++ ") && lines[i - 1]?.startsWith("--- "));
+
+/**
+ * Diff lines coloured as `colorDiffLine` does, except that a removed line and the added line that replaces it (the nth of a run
+ * of removals against the nth of the run of additions after it) show only their changed words bold, the rest dim.
+ */
+export function colorDiffLines(lines: readonly string[]): string[] {
+  const out = lines.map(colorDiffLine);
+
+  for (let i = 0; i < lines.length; i++) {
+    if (!isRemoved(lines, i)) continue;
+
+    let end = i;
+
+    while (end < lines.length && isRemoved(lines, end)) end++;
+
+    let stop = end;
+
+    while (stop < lines.length && isAdded(lines, stop)) stop++;
+
+    for (let k = 0; k < Math.min(end - i, stop - end); k++) {
+      const pair = wordSegments(lines[i + k]!.slice(1), lines[end + k]!.slice(1));
+
+      if (!pair) continue;
+
+      out[i + k] = `\x1b[${COLORS.red}m-\x1b[0m${paintSegs(pair.old, `\x1b[${COLORS.red}m`)}`;
+      out[end + k] = `\x1b[${COLORS.green}m+\x1b[0m${paintSegs(pair.new, `\x1b[${COLORS.green}m`)}`;
+    }
+
+    i = stop - 1;
+  }
+
+  return out;
+}
+
+/** The diff as the pane draws it: headers dim, hunk heads cyan, additions green, removals red, an edited line's changed words bold. */
 export function diffLines(p: ChangeProposal): string[] {
-  return p.diff.replace(/\r?\n$/, "").split("\n").map(safe).map(colorDiffLine);
+  return colorDiffLines(p.diff.replace(/\r?\n$/, "").split("\n").map(safe));
 }
 
 /** The header rows: the place, the kind and file, and the agent's reason. */

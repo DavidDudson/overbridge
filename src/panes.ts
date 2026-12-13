@@ -1,5 +1,6 @@
 import { getRepo } from "./config";
 import { difftFacts } from "./difft-facts";
+import { difftOptions, ignoreCommentsFor, type DifftOptions } from "./difft-options";
 import { focusedDiff, focusedStats, type Noise } from "./focused-diff";
 import * as git from "./git";
 import { metaDir, root, selfCommand, worktreePath, wsDir } from "./paths";
@@ -185,23 +186,29 @@ export interface DifftCommand {
 }
 
 /** `git` arguments and extra environment that make git render `base` against the worktree with difftastic at `columns` wide. */
-export function difftCommand(base: string, columns: number, sideBySide = false, target?: string, paths: string[] = []): DifftCommand {
-  return {
+export function difftCommand(base: string, columns: number, sideBySide = false, target?: string, paths: string[] = [], options: DifftOptions = {}): DifftCommand {
+  const command: DifftCommand = {
     args: ["-c", "diff.external=difft", "diff", "--ext-diff", base, ...(target ? [target] : []), ...(paths.length ? ["--", ...paths] : [])],
     env: { DFT_COLOR: "always", DFT_WIDTH: String(columns), DFT_DISPLAY: sideBySide && columns >= DIFFT_SIDE_BY_SIDE_MIN_COLUMNS ? "side-by-side-show-both" : "inline" },
   };
+
+  if (options.context !== undefined) command.env.DFT_CONTEXT = String(options.context);
+
+  if (options.ignoreComments) command.env.DFT_IGNORE_COMMENTS = "true";
+
+  return command;
 }
 
 /** One repo's diff of `base` against `target` (the worktree when none), rendered; empty when nothing changed. */
-export function renderRepo(dir: string, base: string, columns: number, tool: DiffTool, sideBySide: boolean, target?: string, paths: string[] = []): string {
+export function renderRepo(dir: string, base: string, columns: number, tool: DiffTool, sideBySide: boolean, target?: string, paths: string[] = [], options: DifftOptions = {}): string {
   if (tool === "difft") {
-    const { args, env } = difftCommand(base, columns, sideBySide, target, paths);
+    const { args, env } = difftCommand(base, columns, sideBySide, target, paths, options);
     const out = Bun.spawnSync({ cmd: ["git", "-C", dir, ...args], cwd: spawnCwd(), env: { ...process.env, ...env }, stdout: "pipe", stderr: "pipe" });
 
     if (out.exitCode === 0) return out.stdout.toString();
 
     // difft missing or crashed: an empty result would read as "no changes", so show the plain diff instead
-    return renderRepo(dir, base, columns, pickDiffTool({ difft: false, delta: !!Bun.which("delta") }), sideBySide, target, paths);
+    return renderRepo(dir, base, columns, pickDiffTool({ difft: false, delta: !!Bun.which("delta") }), sideBySide, target, paths, options);
   }
 
   const raw = Bun.spawnSync({ cmd: ["git", "-C", dir, "diff", "-w", "--color=always", base, ...(target ? [target] : []), ...(paths.length ? ["--", ...paths] : [])], cwd: spawnCwd(), stdout: "pipe", stderr: "pipe" });
@@ -405,8 +412,10 @@ export function renderDiff(
   let out = "";
   const sections: { repo: string; text: string; stat: Numstat }[] = [];
 
+  const ignoreComments = focus ? false : ignoreCommentsFor(ws);
+
   for (const { repo, dir, base, target } of diffTargets(ws, view)) {
-    const text = focus ? renderRepoFocused(dir, base, columns, tool, focus, target) : renderRepo(dir, base, columns, tool, sideBySide, target);
+    const text = focus ? renderRepoFocused(dir, base, columns, tool, focus, target) : renderRepo(dir, base, columns, tool, sideBySide, target, [], difftOptions(diffSettings(dir), view?.relaxed ?? false, ignoreComments));
 
     if (!text.trim()) continue;
 

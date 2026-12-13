@@ -63,8 +63,7 @@ describe("layout", () => {
       "diff --git a/bun.lock b/bun.lock", "--- a/bun.lock", "+++ b/bun.lock", "@@ -1,1 +1,1 @@", "-a", "+b", "",
     ].join("\n");
 
-    // SAFETY: the fixture fills only the LoadedFile fields visibleFiles reads (file and its path).
-    const loaded = analyze(parseDiff(diff), { generated: ["bun.lock"] }).map((f) => ({ file: f, target: { repo: "r", dir: "/nowhere", base: "HEAD" }, settings: { generated: [], context: 1, relaxedContext: 3 }, findings: [], entry: file(f.path) }) as LoadedFile);
+    const loaded: LoadedFile[] = analyze(parseDiff(diff), { generated: ["bun.lock"] }).map((f) => ({ file: f, target: { repo: "r", dir: "/nowhere", base: "HEAD" }, settings: { generated: [], context: 1, relaxedContext: 3 }, findings: [], ignoreComments: false, entry: file(f.path) }));
 
     expect(visibleFiles(loaded, DEFAULT_VIEW).map((f) => f.file.path)).toEqual(["f.ts"]);
     expect(visibleFiles(loaded, { ...DEFAULT_VIEW, mode: "full" }).map((f) => f.file.path)).toEqual(["f.ts", "bun.lock"]);
@@ -79,6 +78,7 @@ describe("layout", () => {
       settings: { generated: [], context: 1, relaxedContext: 3 },
       entry: file(f.path),
       findings: [],
+      ignoreComments: false,
     }));
 
     const inline = buildDoc(loaded, DEFAULT_VIEW, 40, ViewerLayout.Inline).lines.map((l) => strip(l).trimEnd());
@@ -97,6 +97,26 @@ describe("layout", () => {
     expect(rows[1]).toContain("\x1b[32mnew");
     expect(strip(rows[1]!)).toBe(`${"old".padEnd(19)} │ ${"new".padEnd(19)}`);
     expect(rows[2]).not.toContain("\x1b[3");
+  });
+
+  test("an edited line shows its changed words bold, side by side and inline", () => {
+    const rows = [{ left: { text: "let x = oldName + 1;", removed: true }, right: { text: "let x = newName + 1;", added: true } }];
+    const split = pairRows(rows, 61)[0]!;
+    const inline = inlineRows(rows, 30);
+
+    expect(split).toContain("\x1b[31m\x1b[1moldName\x1b[0m");
+    expect(split).toContain("\x1b[32m\x1b[1mnewName\x1b[0m");
+    expect(split).toContain("\x1b[31m\x1b[2mlet x = \x1b[0m");
+    expect(strip(split)).toBe(`${"let x = oldName + 1;".padEnd(29)} │ ${"let x = newName + 1;".padEnd(29)}`);
+    expect(inline.map(strip)).toEqual(["-let x = oldName + 1;".padEnd(30), "+let x = newName + 1;".padEnd(30)]);
+    expect(inline[0]).toContain("\x1b[31m\x1b[1moldName\x1b[0m");
+  });
+
+  test("a long edited line is cut with an ellipsis and keeps its width", () => {
+    const row = pairRows([{ left: { text: "const value = oldName + somethingVeryLongHere;", removed: true }, right: { text: "const value = newName + somethingVeryLongHere;", added: true } }], 31)[0]!;
+
+    expect(strip(row)).toHaveLength(31);
+    expect(strip(row)).toContain("…");
   });
 
   test("clipAnsi cuts visible columns and keeps escape sequences whole", () => {
