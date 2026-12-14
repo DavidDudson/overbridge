@@ -32,6 +32,9 @@ tracing = { version = "0.1", default-features = false, features = ["std", "attri
 # Log output: `RUST_LOG` filtering, human and JSON formats.
 tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "env-filter", "json", "ansi"] }
 
+# ECMAScript-semantics regex engine (lookbehind, lookahead, backreferences): the ported JS patterns keep their meaning.
+regress = { version = "0.12", default-features = false, features = ["std"] }
+
 # Dev-only: temp dirs for filesystem tests.
 tempfile = "3.27"
 # Dev-only: readable assert_eq diffs (insta-free).
