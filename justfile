@@ -75,6 +75,15 @@ rust-lint:
 rust-deny:
     cargo deny --locked check
 
+# Differential run of crates/ob-shellview against the TypeScript shell-view and bash-pattern: zero mismatches expected (not in CI; the committed corpus is).
+rust-shellview-diff count="1000000" seed="1":
+    cargo build --release --locked -p ob-shellview --example diff
+    bun tools/shellview-corpus.ts --seed {{seed}} --count {{count}} | target/release/examples/diff
+
+# Re-record the committed corpus from the TypeScript implementation (after a deliberate change to shell-view.ts or bash-pattern.ts, with the Rust port in step).
+rust-shellview-corpus:
+    bun tools/shellview-corpus.ts --cases proto/fixtures/shellview/pinned.jsonl --seed 1 --count 1200 > proto/fixtures/shellview/corpus.jsonl
+
 # Run the CLI from source
 overbridge *args:
     bun src/cli.ts {{args}}
