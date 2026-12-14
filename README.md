@@ -1954,7 +1954,7 @@ rust:
 ```
 
 `ob` is the Rust entry point: it dispatches each command to Rust or TypeScript by that block and runs the TypeScript CLI (`OVERBRIDGE_TS`, default
-`overbridge` on `PATH`) for everything not ported yet, which today is every command. `nix build .#ob` builds it with the TypeScript CLI wired in.
+`overbridge` on `PATH`) for everything not ported yet. With `cli: on`, `ob` answers `status` (`st`), `config get` and `repo ls` itself, byte for byte what the TypeScript CLI prints, and hands anything it cannot judge (a workspace being removed, an unset config key, a root `owners` layer, an error) to TypeScript. `nix build .#ob` builds it with the TypeScript CLI wired in.
 
 ### Engine logs and internal errors (`overbridge logs`)
 

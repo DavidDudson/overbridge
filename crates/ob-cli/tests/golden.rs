@@ -1,0 +1,103 @@
+//! `ob-cli` against the TypeScript CLI's output: the files in `tests/golden` are what `overbridge` prints over the
+//! fixture roots there (`test/ob-cli-golden.test.ts` fails when they go stale).
+
+#![allow(
+    clippy::unwrap_used,
+    reason = "test helpers outside a #[test] fn: a failure should abort the test with the error"
+)]
+
+use std::path::{Path, PathBuf};
+
+use ob_cli::{Env, GitCli, Outcome, run};
+use pretty_assertions::assert_eq;
+use rstest::rstest;
+
+fn golden() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden")
+}
+
+fn env(root: &str, name: Option<&str>) -> Env {
+    let root = golden().join(root).canonicalize().unwrap();
+
+    Env {
+        cwd: golden(),
+        root,
+        name: name.map(str::to_owned),
+    }
+}
+
+fn native(env: &Env, args: &[&str]) -> Outcome {
+    let args: Vec<String> = args.iter().map(|a| (*a).to_owned()).collect();
+
+    run(env, &GitCli, &args)
+}
+
+fn want(file: &str) -> Outcome {
+    Outcome::Done(std::fs::read_to_string(golden().join(file)).unwrap())
+}
+
+#[rstest]
+#[case::table(&["status"], "status.txt")]
+#[case::alias(&["st", "--all"], "status.txt")]
+#[case::json(&["status", "--json"], "status-json.txt")]
+#[case::repo_ls(&["repo", "ls"], "repo-ls.txt")]
+#[case::repo_list(&["repo", "list"], "repo-ls.txt")]
+fn root_commands_print_what_typescript_prints(#[case] args: &[&str], #[case] file: &str) {
+    assert_eq!(native(&env("root", None), args), want(file));
+}
+
+#[rstest]
+#[case::string("commands.test", "config-get-string.txt")]
+#[case::mapping("commands", "config-get-map.txt")]
+fn config_get_prints_what_typescript_prints(#[case] key: &str, #[case] file: &str) {
+    let env = env("config-root", None);
+    let app = env.root.join("ws/app");
+
+    assert_eq!(
+        native(&env, &["config", "get", key, app.to_str().unwrap()]),
+        want(file)
+    );
+}
+
+#[rstest]
+#[case::unknown_flag(&["status", "--verbose"])]
+#[case::config_set(&["config", "set", "a", "b"])]
+#[case::unset_key(&["config", "get", "guard.nope"])]
+#[case::repo_add(&["repo", "add", "x", "y"])]
+#[case::nothing(&[])]
+fn what_it_cannot_answer_is_left_to_typescript(#[case] args: &[&str]) {
+    assert_eq!(native(&env("root", None), args), Outcome::Fallback);
+}
+
+#[test]
+fn a_workspace_being_removed_is_left_to_typescript() {
+    let dir = tempfile::tempdir().unwrap();
+    let meta = dir.path().join(".overbridge");
+    std::fs::create_dir_all(&meta).unwrap();
+    std::fs::write(
+        meta.join("state.json"),
+        r#"{"version":1,"workspaces":{"a":{"repos":{},"removing":{"since":"2026-01-01T00:00:00.000Z"}}}}"#,
+    )
+    .unwrap();
+    let env = Env {
+        root: dir.path().to_path_buf(),
+        cwd: dir.path().to_path_buf(),
+        name: None,
+    };
+
+    assert_eq!(native(&env, &["status"]), Outcome::Fallback);
+}
+
+#[test]
+fn a_bound_workspace_lists_only_itself_and_is_starred() {
+    let out = native(&env("root", Some("ws10")), &["status"]);
+    let Outcome::Done(text) = out else {
+        panic!("status was not answered natively");
+    };
+
+    assert_eq!(
+        text.lines().nth(1).map(|l| l.starts_with("ws10*")),
+        Some(true)
+    );
+    assert_eq!(text.lines().count(), 2);
+}
