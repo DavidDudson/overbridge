@@ -220,6 +220,12 @@ impl RateGate {
         self.lock().points = Some((remaining, reset_ms));
     }
 
+    /// The last GraphQL points reading: points left, and when they come back (ms since the epoch).
+    #[must_use]
+    pub fn points(&self) -> Option<(u64, u64)> {
+        self.lock().points
+    }
+
     /// The reason to hold calls back, or `None`. Hard while paused; soft when fewer than `low_remaining` points are left
     /// before their reset.
     #[must_use]
