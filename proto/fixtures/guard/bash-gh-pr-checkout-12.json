@@ -1,0 +1,20 @@
+{
+  "name": "bash-gh-pr-checkout-12",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr checkout 12"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "use `overbridge checkout <repo> #<number>` so the PR is claimed for this workspace"
+  }
+}

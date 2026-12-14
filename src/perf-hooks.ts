@@ -16,6 +16,7 @@ import { bold, boxBottom, boxRow, boxTop, dim, fit, inverse } from "./term";
 export const HOOK_COLUMNS: readonly Column<HookRow>[] = [
   { id: "hook", label: "hook", kind: ColumnKind.String, value: (r) => r.hook },
   { id: "event", label: "event", kind: ColumnKind.String, value: (r) => r.event },
+  { id: "impl", label: "impl", kind: ColumnKind.String, value: (r) => r.impl },
   { id: "runs", label: "runs", kind: ColumnKind.Count, value: (r) => r.runs },
   { id: "p50", label: "p50", kind: ColumnKind.Duration, value: (r) => r.p50 },
   { id: "p95", label: "p95", kind: ColumnKind.Duration, value: (r) => r.p95 },
@@ -56,14 +57,14 @@ export function hookView(sinceMs: number, timing: HistoryStore = hookTimingStore
   };
 }
 
-const line = (r: HookRow) => `${r.hook.padEnd(10)} ${(r.event || "?").padEnd(18)} ${String(r.runs).padStart(6)} ${msText(r.p50).padStart(7)} ${msText(r.p95).padStart(7)} ${msText(r.max).padStart(7)} ${msText(r.bootP95).padStart(9)} ${String(r.blocked).padStart(6)} ${String(r.errors).padStart(6)}`;
+const line = (r: HookRow) => `${r.hook.padEnd(10)} ${(r.event || "?").padEnd(18)} ${r.impl.padEnd(4)} ${String(r.runs).padStart(6)} ${msText(r.p50).padStart(7)} ${msText(r.p95).padStart(7)} ${msText(r.max).padStart(7)} ${msText(r.bootP95).padStart(9)} ${String(r.blocked).padStart(6)} ${String(r.errors).padStart(6)}`;
 
 /** The hooks view as screen rows; the selected row's dominant stage, the slowest runs and the calls with no recorded start show below. */
 export function renderHooks(view: HookView, list: readonly HookRow[], selected: number, offset: number, height: number, width: number, windowLabel: string, sort: SortState | undefined, chrome: number, message = ""): string[] {
   const inner = width - 4;
   const body = Math.max(1, height - chrome);
   const mark = (label: string, padded: string, id: string, right = false) => markCell(padded, label, sort, id, right);
-  const header = `${mark("hook", "hook".padEnd(10), "hook")} ${mark("event", "event".padEnd(18), "event")} ${mark("runs", "runs".padStart(6), "runs")} ${mark("p50", "p50".padStart(7), "p50")} ${mark("p95", "p95".padStart(7), "p95")} ${mark("max", "max".padStart(7), "max")} ${mark("boot p95", "boot p95".padStart(9), "boot")} ${mark("block", "block".padStart(6), "block")} ${mark("error", "error".padStart(6), "error")}`;
+  const header = `${mark("hook", "hook".padEnd(10), "hook")} ${mark("event", "event".padEnd(18), "event")} ${mark("impl", "impl".padEnd(4), "impl")} ${mark("runs", "runs".padStart(6), "runs")} ${mark("p50", "p50".padStart(7), "p50")} ${mark("p95", "p95".padStart(7), "p95")} ${mark("max", "max".padStart(7), "max")} ${mark("boot p95", "boot p95".padStart(9), "boot")} ${mark("block", "block".padStart(6), "block")} ${mark("error", "error".padStart(6), "error")}`;
   const rows: string[] = [boxTop(`Hook latency · ${windowLabel} · ${sortTitle(sort, HOOK_COLUMNS) || "default order"}`, width), boxRow(dim(fit(header, inner)))];
   const visible = list.slice(offset, offset + body);
 
@@ -77,7 +78,7 @@ export function renderHooks(view: HookView, list: readonly HookRow[], selected: 
   const worst = view.offenders[0];
 
   rows.push(boxRow(fit(r ? `stage   the slowest ${r.hook} ${r.event || "?"} run spent most of its time in ${r.worstStage}` : "", inner)));
-  rows.push(boxRow(fit(worst ? `slowest ${msText(worst.ms)} ${worst.hook} ${worst.event || "?"}${worst.tool ? ` ${worst.tool}` : ""} in ${worst.ws}: ${worst.stage} ${msText(worst.stageMs)}` : "", inner)));
+  rows.push(boxRow(fit(worst ? `slowest ${msText(worst.ms)} ${worst.hook} ${worst.impl} ${worst.event || "?"}${worst.tool ? ` ${worst.tool}` : ""} in ${worst.ws}: ${worst.stage} ${msText(worst.stageMs)}` : "", inner)));
   rows.push(boxRow(fit(view.missing.calls ? `no PreToolUse recorded for ${view.missing.missing} of ${view.missing.calls} tool calls (a hook killed at its timeout, or one that never started)` : "", inner)));
   rows.push(boxRow(message ? bold(fit(message, inner)) : dim(fit(`${legendOf(Keyset.perfHooks, { [Action.Sort]: "order", [Action.Refresh]: "reload" })}   w window`, inner))));
   rows.push(boxBottom(width, `${list.length} hook event${list.length === 1 ? "" : "s"}, ${list.reduce((n, x) => n + x.runs, 0)} runs`));

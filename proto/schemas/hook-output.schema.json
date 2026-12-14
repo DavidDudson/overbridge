@@ -1,0 +1,77 @@
+{
+  "$defs": {
+    "HookEvent": {
+      "description": "The hook events overbridge records (`CLAUDE_EVENTS` in `src/history.ts`).",
+      "enum": [
+        "SessionStart",
+        "UserPromptSubmit",
+        "PreToolUse",
+        "PostToolUse",
+        "PostToolUseFailure",
+        "Notification",
+        "Stop",
+        "SessionEnd",
+        "PreCompact",
+        "PostCompact",
+        "SubagentStart",
+        "SubagentStop"
+      ],
+      "type": "string"
+    },
+    "HookSpecificOutput": {
+      "description": "The `hookSpecificOutput` object of a hook's stdout JSON.",
+      "properties": {
+        "additionalContext": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hookEventName": {
+          "$ref": "#/$defs/HookEvent"
+        },
+        "permissionDecision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Permission"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "permissionDecisionReason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "hookEventName"
+      ],
+      "type": "object"
+    },
+    "Permission": {
+      "description": "A `PreToolUse` permission decision.",
+      "enum": [
+        "allow",
+        "deny",
+        "ask"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A hook's stdout JSON. An allow with nothing to say prints nothing, so it is `None` at the call site.",
+  "properties": {
+    "hookSpecificOutput": {
+      "$ref": "#/$defs/HookSpecificOutput"
+    }
+  },
+  "required": [
+    "hookSpecificOutput"
+  ],
+  "title": "HookOutput",
+  "type": "object"
+}

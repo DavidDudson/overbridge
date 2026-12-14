@@ -16,15 +16,17 @@ publish = false
 # features we use named. Crates take them with `dep.workspace = true`.
 [workspace.dependencies]
 # Async runtime: spawns tmux/gh/git with time limits, timers, signals.
-tokio = { version = "1.54", default-features = false, features = ["rt-multi-thread", "macros", "process", "fs", "io-util", "signal", "sync", "time"] }
+tokio = { version = "1.54", default-features = false, features = ["rt-multi-thread", "macros", "process", "fs", "io-util", "signal", "sync", "time", "net"] }
+# HTTP client for GitHub: rustls only (deny.toml bans native TLS), HTTP/2 so one connection serves a burst.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2", "json"] }
 # Derive (de)serialization for config, state and wire types.
 serde = { version = "1.0", default-features = false, features = ["std", "derive"] }
 # JSON for gh output, state files and tool payloads.
 serde_json = { version = "1.0", default-features = false, features = ["std", "preserve_order"] }
 # Parse YAML config files into serde_json values: a safe-Rust YAML 1.2 reader (serde_yaml_ng needs the unmaintained unsafe-libyaml).
 serde-saphyr = { version = "3.1", default-features = false, features = ["deserialize"] }
-# Config regex fields: reject what cannot compile; JS-only syntax defers to the TS parser.
-regex = { version = "1.12", default-features = false, features = ["std", "unicode"] }
+# Config regex fields (reject what cannot compile; JS-only syntax defers to the TS parser) and check-log and gate patterns.
+regex = { version = "1.12", default-features = false, features = ["std", "unicode", "unicode-case", "unicode-perl", "perf"] }
 # CLI parsing.
 clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 # Typed errors in library crates.
@@ -38,6 +40,9 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 
 # ECMAScript-semantics regex engine (lookbehind, lookahead, backreferences): the ported JS patterns keep their meaning.
 regress = { version = "0.12", default-features = false, features = ["std"] }
+
+# JSON Schema generation for the wire types in ob-proto.
+schemars = { version = "1.0", default-features = false, features = ["derive", "std"] }
 
 # Dev-only: temp dirs for filesystem tests.
 tempfile = "3.27"

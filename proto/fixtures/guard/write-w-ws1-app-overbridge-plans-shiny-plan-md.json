@@ -1,0 +1,19 @@
+{
+  "name": "write-w-ws1-app-overbridge-plans-shiny-plan-md",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "/w/ws1/app/.overbridge-plans/shiny-plan.md"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

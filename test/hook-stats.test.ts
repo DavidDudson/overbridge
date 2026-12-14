@@ -25,6 +25,15 @@ describe("hookRows", () => {
     expect(rows[0]).toMatchObject({ runs: 5, p50: 30, p95: 1000, max: 1000 });
   });
 
+  test("splits one hook and event by implementation, a record with no impl being ts", () => {
+    const rows = hookRows([hook({ ms: 50 }), hook({ ms: 60, impl: "ts" }), hook({ ms: 5, impl: "rust" })]);
+
+    expect(rows.map((r) => [r.impl, r.runs, r.max])).toEqual([
+      ["ts", 2, 60],
+      ["rust", 1, 5],
+    ]);
+  });
+
   test("counts blocks and errors", () => {
     const [row] = hookRows([hook({ outcome: "block" }), hook({ outcome: "error" }), hook({ outcome: "ok" })]);
 
@@ -37,7 +46,7 @@ describe("worstOffenders", () => {
     const out = worstOffenders([hook({ ms: 50 }), hook({ ms: 900, boot: 5, stages: { server: 800 }, tool: "Bash" }), hook({ ms: 70 })], 2);
 
     expect(out.map((o) => o.ms)).toEqual([900, 70]);
-    expect(out[0]).toMatchObject({ stage: "server", stageMs: 800, tool: "Bash" });
+    expect(out[0]).toMatchObject({ stage: "server", stageMs: 800, tool: "Bash", impl: "ts" });
   });
 });
 
@@ -65,5 +74,7 @@ describe("hookLines", () => {
     expect(text).toContain("1.5s");
     expect(text).toContain("boot");
     expect(text).toContain("2 of 10");
+    expect(text).toContain("ts");
+    expect(hookLines(hookRows([hook({ impl: "rust" })]), [], { calls: 1, missing: 0 }).join("\n")).toContain("rust");
   });
 });

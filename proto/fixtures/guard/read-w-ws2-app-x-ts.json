@@ -1,0 +1,20 @@
+{
+  "name": "read-w-ws2-app-x-ts",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Read",
+    "tool_input": {
+      "file_path": "/w/ws2/app/x.ts"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "/w/ws2/app/x.ts is outside workspace ws1; only /w/ws1 is accessible"
+  }
+}

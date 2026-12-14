@@ -1,0 +1,19 @@
+{
+  "name": "edit-src-x-ts",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "src/x.ts"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

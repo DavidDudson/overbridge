@@ -1,0 +1,214 @@
+//! The mention scan (port of `src/mention-scan.ts`): the newest comment that mentions the user on each watched issue or PR.
+//! One GraphQL call per [`URLS_PER_QUERY`] items, through `resource(url:)`, reading issue comments, review bodies and review comments.
+
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value};
+
+use crate::bulk::GraphQl;
+use crate::time::parse_utc;
+
+/// Items asked about per call.
+pub const URLS_PER_QUERY: usize = 20;
+
+/// An issue or PR page on github.com, the only kind the scan can read.
+#[must_use]
+pub fn is_github_item(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://github.com/") else {
+        return false;
+    };
+    let parts: Vec<&str> = rest.split('/').collect();
+    let name_ok = |s: &str| {
+        !s.is_empty()
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+    };
+    matches!(parts.as_slice(), [owner, repo, kind, n]
+        if name_ok(owner)
+            && name_ok(repo)
+            && matches!(*kind, "issues" | "pull")
+            && !n.is_empty()
+            && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+// `publishedAt` is when a review or comment became visible; a pending review was created earlier and has none yet
+const TEXT: &str = "author{login} body createdAt publishedAt";
+
+/// The query for `count` URLs, passed as `$u0`..`$u<count-1>` so no URL is spliced into the query text.
+#[must_use]
+pub fn mention_query(count: usize) -> String {
+    let vars = (0..count)
+        .map(|i| format!("$u{i}:URI!"))
+        .collect::<Vec<_>>()
+        .join(",");
+    let block = |inner: &str| format!("{{nodes{{{inner}}}}}");
+    let comments50 = format!("comments(last:50){}", block(TEXT));
+    let reviews = block(&format!("{TEXT} comments(last:30){}", block(TEXT)));
+    let item = format!(
+        "...on Issue{{{comments50}}} ...on PullRequest{{{comments50} reviews(last:30){reviews}}}"
+    );
+    let items = (0..count)
+        .map(|i| format!("m{i}:resource(url:$u{i}){{{item}}}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!("query({vars}){{{items}}}")
+}
+
+/// The variables for one page of URLs.
+#[must_use]
+pub fn mention_variables(urls: &[String]) -> Value {
+    Value::Object(
+        urls.iter()
+            .enumerate()
+            .map(|(i, u)| (format!("u{i}"), Value::String(u.clone())))
+            .collect::<Map<String, Value>>(),
+    )
+}
+
+fn is_word(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// A regex `/i` (no `u` flag) canonical form: the upper-case letter when it is one char, and not an ASCII letter from a non-ASCII one.
+fn canon(c: char) -> char {
+    let mut up = c.to_uppercase();
+    match (up.next(), up.next()) {
+        (Some(u), None) if !(u32::from(c) >= 128 && u32::from(u) < 128) => u,
+        _ => c,
+    }
+}
+
+/// Whether `body` mentions `@login`: not inside an email, a path or a longer handle (`(^|[^\w/.@-])@login(?![\w-])`, any case).
+#[must_use]
+pub fn mentions_user(body: &str, login: &str) -> bool {
+    let chars: Vec<char> = body.chars().collect();
+    let name: Vec<char> = login.chars().collect();
+    chars.iter().enumerate().any(|(i, c)| {
+        if *c != '@' {
+            return false;
+        }
+        let before_ok = i
+            .checked_sub(1)
+            .and_then(|p| chars.get(p))
+            .is_none_or(|b| !(is_word(*b) || matches!(b, '/' | '.' | '@' | '-')));
+        let end = i + 1 + name.len();
+        let same = chars
+            .get(i + 1..end)
+            .is_some_and(|w| w.iter().zip(&name).all(|(a, b)| canon(*a) == canon(*b)));
+        before_ok && same && chars.get(end).is_none_or(|n| !(is_word(*n) || *n == '-'))
+    })
+}
+
+struct Text {
+    author: String,
+    body: String,
+    created_at: String,
+}
+
+fn nodes(connection: Option<&Value>) -> Vec<&Value> {
+    connection
+        .and_then(|c| c.get("nodes"))
+        .and_then(Value::as_array)
+        .map_or_default(|l| l.iter().filter(|n| n.is_object()).collect())
+}
+
+fn text_of(n: &Value) -> Text {
+    let s = |v: Option<&Value>| v.and_then(Value::as_str).map(str::to_owned);
+    Text {
+        author: s(n.pointer("/author/login")).unwrap_or_default(),
+        body: s(n.get("body")).unwrap_or_default(),
+        created_at: s(n.get("publishedAt"))
+            .or_else(|| s(n.get("createdAt")))
+            .unwrap_or_default(),
+    }
+}
+
+/// Every comment-like text on one resource node: issue comments, review bodies, and review comments.
+fn texts_of(item: &Value) -> Vec<Text> {
+    let reviews = nodes(item.get("reviews"));
+    let mut all = nodes(item.get("comments"));
+    all.extend(reviews.iter().copied());
+    all.extend(reviews.iter().flat_map(|r| nodes(r.get("comments"))));
+    all.into_iter().map(text_of).collect()
+}
+
+fn newest_mention(texts: &[Text], me: &str) -> Option<String> {
+    let lowered = me.to_lowercase();
+    let mut best: Option<(u64, &str)> = None;
+    for t in texts {
+        if t.author.to_lowercase() == lowered
+            || t.created_at.is_empty()
+            || !mentions_user(&t.body, me)
+        {
+            continue;
+        }
+        let at = parse_utc(&t.created_at).unwrap_or(0);
+        if best.is_none_or(|(b, _)| at > b) {
+            best = Some((at, &t.created_at));
+        }
+    }
+    best.map(|(_, s)| s.to_owned())
+}
+
+/// The mentions in one reply, by URL. An item GitHub returned null for (deleted, or out of reach) has none; a reply with no
+/// `data` fails the page.
+///
+/// # Errors
+/// GitHub's first error message, else that the reply had no data.
+pub fn parse_mention_reply(
+    reply: &Value,
+    urls: &[String],
+    me: &str,
+) -> Result<BTreeMap<String, String>, String> {
+    let Some(data) = reply.get("data").filter(|d| d.is_object()) else {
+        return Err(reply
+            .pointer("/errors/0/message")
+            .and_then(Value::as_str)
+            .filter(|m| !m.is_empty())
+            .unwrap_or("GitHub reply to the mention scan had no data")
+            .to_owned());
+    };
+    let mut found = BTreeMap::new();
+    for (i, url) in urls.iter().enumerate() {
+        let at = data
+            .get(format!("m{i}"))
+            .filter(|n| n.is_object())
+            .and_then(|item| newest_mention(&texts_of(item), me));
+        if let Some(at) = at {
+            found.insert(url.clone(), at);
+        }
+    }
+    Ok(found)
+}
+
+/// Scan `urls` for mentions of `me`, one page per call.
+///
+/// # Errors
+/// The text of a page that failed with no data.
+pub async fn scan_mentions<G: GraphQl>(
+    gql: &G,
+    urls: &[String],
+    me: &str,
+) -> Result<BTreeMap<String, String>, String> {
+    let mut found = BTreeMap::new();
+    for page in urls.chunks(URLS_PER_QUERY) {
+        let reply = gql
+            .query(&mention_query(page.len()), &mention_variables(page), false)
+            .await
+            .map_err(|e| e.to_string())?;
+        found.extend(parse_mention_reply(&reply, page, me)?);
+    }
+    Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_variables_hold_each_url_by_position() {
+        let v = mention_variables(&["https://github.com/o/r/pull/1".into(), "b".into()]);
+        assert_eq!(v, json!({"u0": "https://github.com/o/r/pull/1", "u1": "b"}));
+    }
+}
