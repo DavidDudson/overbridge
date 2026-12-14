@@ -1,0 +1,32 @@
+[package]
+name = "ob-history"
+description = "Read-only folds over the per-workspace history jsonl files, byte-compatible with `overbridge history`"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "ob_history"
+
+[[bin]]
+name = "ob-history"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+assert_cmd.workspace = true
+predicates.workspace = true
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
