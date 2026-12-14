@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use crate::{CliGit, GitRead, GitWrite, GixGit};
+use crate::{CliGit, GitRead, GitWrite, GixGit, Numstat};
 
 /// Which implementation answers an operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -214,6 +214,16 @@ impl GitRead for Git {
         }
 
         self.cli.merge_base(wt, a, b)
+    }
+
+    /// CLI only: `git diff -M` rename detection and unified output are what `ob-diff` parses, and the in-process
+    /// tree diff offers neither, so there is no gix path to measure.
+    fn numstat(&self, wt: &Path, base: &str, target: Option<&str>) -> Option<Numstat> {
+        self.cli.numstat(wt, base, target)
+    }
+
+    fn unified(&self, wt: &Path, base: &str, target: Option<&str>) -> Option<String> {
+        self.cli.unified(wt, base, target)
     }
 }
 

@@ -41,6 +41,48 @@ pub trait GitRead {
     fn commits_past(&self, wt: &Path, reference: &str) -> Option<u32>;
     /// Best common ancestor of two revisions.
     fn merge_base(&self, wt: &Path, a: &str, b: &str) -> Option<String>;
+    /// Totals of `git diff --numstat -M base [target]`; `None` when git cannot tell.
+    fn numstat(&self, wt: &Path, base: &str, target: Option<&str>) -> Option<Numstat>;
+    /// Unified diff text of `git diff -M base [target]`, no colour, no external differ, no text conversion;
+    /// the input of `ob-diff`. `None` when git cannot tell.
+    fn unified(&self, wt: &Path, base: &str, target: Option<&str>) -> Option<String>;
+}
+
+/// Totals from `git diff --numstat`: one row per file, `-` counts (binary files) add nothing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Numstat {
+    pub files: usize,
+    pub added: usize,
+    pub deleted: usize,
+}
+
+/// Reads `git diff --numstat` output. A line that is not `<n|-><TAB><n|-><TAB>...` is skipped.
+pub fn parse_numstat(text: &str) -> Numstat {
+    let mut total = Numstat::default();
+
+    for line in text.split('\n') {
+        let mut cols = line.splitn(3, '\t');
+        let (Some(a), Some(d), Some(_)) = (cols.next(), cols.next(), cols.next()) else {
+            continue;
+        };
+        let count = |s: &str| {
+            if s == "-" {
+                Some(0)
+            } else if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) {
+                s.parse::<usize>().ok()
+            } else {
+                None
+            }
+        };
+        let (Some(a), Some(d)) = (count(a), count(d)) else {
+            continue;
+        };
+        total.files += 1;
+        total.added += a;
+        total.deleted += d;
+    }
+
+    total
 }
 
 /// Writes. They always run the `git` CLI.

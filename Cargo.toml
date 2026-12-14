@@ -45,6 +45,9 @@ schemars = { version = "1.0", default-features = false, features = ["derive", "s
 # In-process git reads (HEAD, refs, revision walks). Writes stay on the git CLI.
 gix = { version = "0.80", default-features = false, features = ["revision"] }
 
+# Lexer patterns for the focused diff (imports, comments, tokens). No lookaround is used, so the linear-time engine is enough.
+regex = { version = "1.12", default-features = false, features = ["std", "perf", "unicode"] }
+
 # Dev-only: temp dirs for filesystem tests.
 tempfile = "3.27"
 # Dev-only: readable assert_eq diffs (insta-free).
