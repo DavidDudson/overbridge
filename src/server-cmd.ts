@@ -1,6 +1,6 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { pidAlive, readProc } from "./proc";
-import { call, pidFile, readServerPid, socketPath, spawnServer, stoppingFile } from "./server-net";
+import { call, pidFile, readServerPid, SERVER_STEM, socketPath, spawnServer, stoppingFile, UPSTREAM_STEM } from "./server-net";
 import { OverbridgeError } from "./util";
 
 /** `overbridge server status|stop|restart`: look at, stop and restart the long-running server. */
@@ -137,8 +137,10 @@ const signal = (pid: number, sig: NodeJS.Signals): boolean => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const clearFiles = () => {
-  rmSync(pidFile(), { force: true });
-  rmSync(socketPath(), { force: true });
+  for (const stem of [SERVER_STEM, UPSTREAM_STEM]) {
+    rmSync(pidFile(stem), { force: true });
+    rmSync(socketPath(undefined, stem), { force: true });
+  }
 };
 
 /**
@@ -148,7 +150,11 @@ const clearFiles = () => {
  */
 export async function stopServer(o: { graceMs?: number; escalate?: boolean; say?: (msg: string) => void } = {}): Promise<boolean> {
   const say = o.say ?? (() => undefined);
-  const pid = await findServer();
+  // a TS server behind obd outlives an obd that was killed or crashed: it is stopped the same way, or the next start runs a second one
+  const behind = readServerPid(UPSTREAM_STEM);
+  const found = await findServer();
+  const pid = found ?? (behind !== undefined && pidAlive(behind) && looksLikeServer(behind) ? behind : undefined);
+  const upstreamOnly = found === undefined && pid !== undefined;
 
   if (pid === undefined) {
     // nothing of ours alive: clear what a crash left behind so the next start is clean
@@ -176,6 +182,9 @@ export async function stopServer(o: { graceMs?: number; escalate?: boolean; say?
       if (pidAlive(pid)) return false;
       clearFiles();
     }
+
+    // obd's own files were left by the crash that orphaned this server
+    if (upstreamOnly) clearFiles();
 
     return true;
   } finally {

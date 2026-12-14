@@ -13,7 +13,8 @@ export const CONNECTED_FRAME = ": connected\n\n";
 
 export type Send = (frame: string) => void;
 
-export function createEvents() {
+/** `onPublish` sees every key: behind obd, which holds the open streams, it is how a change reaches them. */
+export function createEvents(onPublish?: (key: string) => void) {
   const subscribers = new Set<Send>();
 
   return {
@@ -25,6 +26,7 @@ export function createEvents() {
     },
     publish(key: string): void {
       const frame = changedFrame(key);
+      onPublish?.(key);
 
       for (const send of [...subscribers]) {
         try {

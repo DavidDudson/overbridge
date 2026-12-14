@@ -40,12 +40,27 @@ export function clientHeaders(o: { version?: string; startedAtMs?: number; build
 export const serverDisabled = (): boolean => !!process.env.OVERBRIDGE_NO_SERVER;
 
 const metaOf = () => join(root(), ".overbridge");
-export const pidFile = () => join(metaOf(), "server.pid");
+export const pidFile = (stem = SERVER_STEM) => join(metaOf(), `${stem}.pid`);
+
+/** Names the server's files (`<stem>.sock`, `<stem>.pid`); the one clients connect to. */
+export const SERVER_STEM = "server";
+
+/** The files of the TS server when the Rust obd daemon fronts it: obd owns `server.sock` and `server.pid`. */
+export const UPSTREAM_STEM = "server-ts";
+
+/** Set to anything non-empty to front the server with obd. Unset keeps the TS server on `server.sock`, the rollback. */
+export const obdRequested = (): boolean => !!process.env.OVERBRIDGE_RUST_OBD;
+
+/** The obd binary: `$OVERBRIDGE_OBD_BIN`, else `obd` on the PATH; undefined when there is none. */
+export const obdBinary = (): string | undefined => process.env.OVERBRIDGE_OBD_BIN || Bun.which("obd") || undefined;
+
+/** The files a server started now serves under: behind obd when it is asked for and installed, else `server`. */
+export const serveStem = (): string => (obdRequested() && obdBinary() ? UPSTREAM_STEM : SERVER_STEM);
 
 /** The pid the server's pid file holds, or undefined when it is missing or not a pid. */
-export function readServerPid(): number | undefined {
+export function readServerPid(stem = SERVER_STEM): number | undefined {
   try {
-    const pid = Number(readFileSync(pidFile(), "utf8").trim());
+    const pid = Number(readFileSync(pidFile(stem), "utf8").trim());
 
     return Number.isInteger(pid) && pid > 0 ? pid : undefined;
   } catch {
@@ -56,15 +71,15 @@ export function readServerPid(): number | undefined {
 /** Written by `overbridge server stop`, so the watchdog does not bring back a server the user stopped. */
 export const stoppingFile = () => join(metaOf(), "server.stopping");
 
-/** `<meta>/server.sock`, or a short path under the runtime dir when that would not fit. */
-export function socketPath(rootDir: string = root()): string {
-  const direct = join(rootDir, ".overbridge", "server.sock");
+/** `<meta>/<stem>.sock`, or a short path under the runtime dir when that would not fit. */
+export function socketPath(rootDir: string = root(), stem = SERVER_STEM): string {
+  const direct = join(rootDir, ".overbridge", `${stem}.sock`);
 
   if (Buffer.byteLength(direct) < SOCKET_PATH_MAX) return direct;
   const hash = createHash("sha1").update(rootDir).digest("hex").slice(0, 12);
 
   // the uid keeps another user on a shared /tmp from binding the name first
-  return join(process.env.XDG_RUNTIME_DIR || tmpdir(), `overbridge-${process.getuid?.() ?? 0}-${hash}.sock`);
+  return join(process.env.XDG_RUNTIME_DIR || tmpdir(), `overbridge-${process.getuid?.() ?? 0}-${hash}${stem === SERVER_STEM ? "" : `-${stem}`}.sock`);
 }
 
 const PROCESS_START_MS = Date.now() - process.uptime() * 1000;
@@ -164,9 +179,18 @@ export function spawnServer(): void {
   defaultSpawn([...selfCommand(), "serve"]);
 }
 
-function defaultSpawn(cmd: string[]) {
+/** Start obd detached, fronting the TS server that `overbridge serve` runs under `UPSTREAM_STEM`. A second obd exits at once. */
+export function spawnObd(bin: string, self: string[] = selfCommand(), spawn: (cmd: string[], env?: Record<string, string>) => void = defaultSpawn): void {
+  const upstream = [...self, "serve"].flatMap((a) => ["--upstream-arg", a]);
+  const build = overbridgeBuildTime();
+  // obd names itself `dev` without these, and every versioned client would then get a 409
+  const identity = { OVERBRIDGE_VERSION: overbridgeVersion(), ...(build === undefined ? {} : { OVERBRIDGE_BUILD_TIME: String(build) }) };
+  spawn([bin, "--stem", SERVER_STEM, "--upstream-stem", UPSTREAM_STEM, ...upstream, "serve"], identity);
+}
+
+function defaultSpawn(cmd: string[], extraEnv: Record<string, string> = {}) {
   // blank the workspace a hook's Claude passes down, so the CPU priority pass never counts the server as that workspace's
-  const env = { ...process.env, OVERBRIDGE_NAME: "" };
+  const env = { ...process.env, OVERBRIDGE_NAME: "", ...extraEnv };
   Bun.spawn({ cmd, cwd: process.env.HOME ?? "/", env, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
 }
 

@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use std::time::SystemTime;
 
 use clap::{Parser, Subcommand};
-use obd::daemon::{Config, Daemon};
+use obd::daemon::{Config, Daemon, UpstreamConfig};
 use obd::files::pid_alive;
 use tokio::signal::unix::{SignalKind, signal};
 
@@ -14,6 +14,12 @@ struct Cli {
     /// Names the socket and pid file (`<stem>.sock`, `<stem>.pid`).
     #[arg(long, default_value = "obd")]
     stem: String,
+    /// Front the TS server whose files are named `<stem>.sock`, `<stem>.pid`; every route obd does not answer goes there.
+    #[arg(long)]
+    upstream_stem: Option<String>,
+    /// One argv element of the command that starts the upstream again when it is down; repeat it for each element.
+    #[arg(long = "upstream-arg", allow_hyphen_values = true)]
+    upstream_start: Vec<String>,
     #[command(subcommand)]
     command: Option<Cmd>,
 }
@@ -37,13 +43,18 @@ async fn main() -> anyhow::Result<ExitCode> {
     let cli = Cli::parse();
     let (Some(Cmd::Serve) | None) = cli.command;
 
-    let cfg = Config::from_env(
+    let mut cfg = Config::from_env(
         |k| std::env::var(k).ok(),
         &cli.stem,
         std::process::id(),
         rustix::process::getuid().as_raw(),
         &std::env::temp_dir(),
     );
+
+    cfg.upstream = cli.upstream_stem.map(|stem| UpstreamConfig {
+        stem,
+        start: cli.upstream_start,
+    });
 
     let Some(daemon) = Daemon::start(&cfg, pid_alive, SystemTime::now())? else {
         tracing::info!("already running");
