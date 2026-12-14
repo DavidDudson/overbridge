@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { BAN_DEFAULT_SHARE, coverageLines, labelCounts, nativeToolsCommand, toolLines, toolsMarkdown } from "../src/native-tools-cmd";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { BAN_DEFAULT_SHARE, coverageLines, labelCounts, nativeToolsCommand, toolLines, toolsJson, toolsMarkdown } from "../src/native-tools-cmd";
+import { STAYS_SHELL, TOOLS } from "../src/native-tools";
 
 const history = JSON.stringify([
   { source: "bash", label: "overbridge check", count: 100 },
@@ -73,5 +76,18 @@ describe("tools.md", () => {
     expect(md).toContain("| `mcp__overbridge__send` | `overbridge send` | `workspace`, `text` | orchestrator |");
     expect(md).toContain("| `mcp__overbridge__checkout` | `overbridge checkout` | `?repo`, `ref` | workspace |");
     expect(md).toContain("- `overbridge check`:");
+  });
+});
+
+describe("json", () => {
+  test("proto/native-tools.json is what the CLI prints, so the Rust table is not stale", () => {
+    expect(readFileSync(join(import.meta.dir, "..", "proto", "native-tools.json"), "utf8")).toBe(toolsJson());
+  });
+
+  test("holds every tool and every command that stays in Bash", () => {
+    const table = JSON.parse(toolsJson());
+
+    expect(table.tools.map((t: { tool: string }) => t.tool)).toEqual(TOOLS.map((t) => t.tool));
+    expect(table.staysShell).toEqual(STAYS_SHELL);
   });
 });

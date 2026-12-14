@@ -31,11 +31,15 @@ sha1 = { version = "0.10", default-features = false }
 # Derive (de)serialization for config, state and wire types.
 serde = { version = "1.0", default-features = false, features = ["std", "derive"] }
 # JSON for gh output, state files and tool payloads.
-serde_json = { version = "1.0", default-features = false, features = ["std"] }
+serde_json = { version = "1.0", default-features = false, features = ["std", "preserve_order"] }
+# Parse YAML config files into serde_json values: a safe-Rust YAML 1.2 reader (serde_yaml_ng needs the unmaintained unsafe-libyaml).
+serde-saphyr = { version = "3.1", default-features = false, features = ["deserialize"] }
+# Config regex fields (reject what cannot compile; JS-only syntax defers to the TS parser) and check-log and gate patterns.
+regex = { version = "1.12", default-features = false, features = ["std", "unicode", "unicode-case", "unicode-perl", "perf"] }
+# repos.toml: the repo registry, read in file order.
+toml = { version = "0.9", default-features = false, features = ["parse", "serde", "preserve_order"] }
 # CLI parsing.
 clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
-# Check-log and gate patterns, matched the way the TypeScript regexes are.
-regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
 # Typed errors in library crates.
 thiserror = { version = "2.0", default-features = false, features = ["std"] }
 # Context-carrying errors at binary edges.

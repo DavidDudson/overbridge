@@ -1,0 +1,6 @@
+version: 1
+commands:
+  test: just test
+  lint: just lint
+review:
+  local-dir: .overbridge/review

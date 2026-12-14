@@ -36,8 +36,8 @@ pub enum Route {
 /// A command the Rust port has taken over: its leading words, such as `["status"]`.
 pub type Ported = &'static [&'static str];
 
-/// The commands the Rust port has taken over.
-pub const PORTED: &[Ported] = &[];
+/// The commands the Rust port has taken over: the read-only ones `ob-cli` serves.
+pub const PORTED: &[Ported] = ob_cli::PORTED;
 
 /// Whether `args` starts with the words of a ported command.
 fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
@@ -54,6 +54,32 @@ pub fn route(ported: &[Ported], cli: Mode, kill: bool, args: &[OsString]) -> Rou
     } else {
         Route::Rust
     }
+}
+
+impl Mode {
+    /// The mode named `text` in the config: `off`, `shadow` or `on`.
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "off" => Some(Self::Off),
+            "shadow" => Some(Self::Shadow),
+            "on" => Some(Self::On),
+            _ => None,
+        }
+    }
+}
+
+/// The `rust.cli` mode of the root config at `root`; `off` when the file is missing, invalid or says nothing.
+pub fn cli_mode(root: &std::path::Path) -> Mode {
+    ob_config::load_root_layers(&root.join("config.yml"))
+        .ok()
+        .and_then(|l| {
+            l.to_json()
+                .get("rust")?
+                .get("cli")?
+                .as_str()
+                .and_then(Mode::parse)
+        })
+        .unwrap_or_default()
 }
 
 /// The program to run for the TypeScript CLI, from `OVERBRIDGE_TS` (an empty value counts as unset).
@@ -100,11 +126,35 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_ported_in_the_foundations_milestone() {
-        assert!(
-            PORTED.is_empty(),
-            "port a command by adding it to PORTED and a test"
+    fn the_read_only_commands_are_ported() {
+        let status = args(&["status", "--json"]);
+        let config = args(&["config", "get", "agent"]);
+        let repo = args(&["repo", "ls"]);
+        let other = args(&["config", "set", "a", "b"]);
+
+        assert_eq!(
+            [&status, &config, &repo, &other].map(|a| route(PORTED, Mode::On, false, a)),
+            [Route::Rust, Route::Rust, Route::Rust, Route::TypeScript]
         );
+    }
+
+    #[test]
+    fn the_cli_mode_comes_from_the_root_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let mode = |text: Option<&str>| {
+            if let Some(t) = text {
+                std::fs::write(dir.path().join("config.yml"), t).unwrap();
+            }
+            cli_mode(dir.path())
+        };
+
+        assert_eq!(mode(None), Mode::Off);
+        assert_eq!(mode(Some("version: 1\nrust:\n  cli: on\n")), Mode::On);
+        assert_eq!(
+            mode(Some("version: 1\nrust:\n  cli: shadow\n")),
+            Mode::Shadow
+        );
+        assert_eq!(mode(Some("rust: [broken")), Mode::Off);
     }
 
     #[rstest]
