@@ -86,6 +86,13 @@ rust-shellview-diff count="1000000" seed="1":
 rust-shellview-corpus:
     bun tools/shellview-corpus.ts --cases proto/fixtures/shellview/pinned.jsonl --seed 1 --count 1200 > proto/fixtures/shellview/corpus.jsonl
 
+# fmt, clippy and tests in one go: the local loop and the GUI crates' shared gate. CI runs each as its own job.
+rust-check: rust-fmt rust-lint rust-test
+
+# Release build of the workspace through Nix (crane); prints the store path.
+rust-nix:
+    nix build .#rust --no-link --print-out-paths
+
 # Run the CLI from source
 overbridge *args:
     bun src/cli.ts {{args}}

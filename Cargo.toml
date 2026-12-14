@@ -35,6 +35,9 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 # ECMAScript-semantics regex engine (lookbehind, lookahead, backreferences): the ported JS patterns keep their meaning.
 regress = { version = "0.12", default-features = false, features = ["std"] }
 
+# JSON Schema generation for the wire types in ob-proto.
+schemars = { version = "1.0", default-features = false, features = ["derive", "std"] }
+
 # Dev-only: temp dirs for filesystem tests.
 tempfile = "3.27"
 # Dev-only: readable assert_eq diffs (insta-free).
