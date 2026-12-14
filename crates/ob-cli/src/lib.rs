@@ -1,0 +1,50 @@
+//! The native front of the overbridge CLI: the read-only commands `ob` serves in-process.
+//!
+//! `run` answers a command or says it cannot, in which case the caller runs the TypeScript CLI. Whatever
+//! TypeScript derives more from than this reads (an odd file shape, a record it labels, a name whose sort order is
+//! not known here) is "cannot": the output of a native answer is the output TypeScript prints, byte for byte.
+
+pub mod config_get;
+pub mod env;
+pub mod git;
+pub mod natural;
+pub mod repos;
+pub mod stack;
+pub mod status;
+pub mod table;
+
+pub use env::Env;
+pub use git::{Git, GitCli};
+
+/// The commands served here, as the leading words `ob` routes on.
+pub const PORTED: &[&[&str]] = &[
+    &["status"],
+    &["st"],
+    &["config", "get"],
+    &["repo", "ls"],
+    &["repo", "list"],
+];
+
+/// What a command produced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// The text to print to stdout; the command succeeded.
+    Done(String),
+    /// Not answered natively: run the TypeScript CLI with the same arguments.
+    Fallback,
+}
+
+/// Run `args` (the words after the program name).
+pub fn run(env: &Env, git: &dyn Git, args: &[String]) -> Outcome {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let text = match words.as_slice() {
+        ["status" | "st", rest @ ..] => {
+            status::parse_flags(rest).and_then(|f| status::render(env, git, f))
+        }
+        ["config", "get", rest @ ..] => config_get::get(env, git, rest),
+        ["repo", "ls" | "list"] => repos::list(env),
+        _ => None,
+    };
+
+    text.map_or(Outcome::Fallback, Outcome::Done)
+}

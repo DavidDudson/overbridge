@@ -15,6 +15,8 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
+ob-cli = { path = "../ob-cli" }
+ob-config = { path = "../ob-config" }
 ob-mcp = { path = "../ob-mcp" }
 
 [dev-dependencies]
@@ -23,6 +25,7 @@ ob-testkit = { path = "../ob-testkit" }
 pretty_assertions.workspace = true
 predicates.workspace = true
 rstest.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

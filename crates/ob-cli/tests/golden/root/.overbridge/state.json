@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "workspaces": {
+    "ws10": {
+      "repos": {
+        "app": {
+          "branch": "feat/1-x",
+          "pr": 11
+        }
+      }
+    },
+    "ws2": {
+      "agent": "agy",
+      "repos": {
+        "app": {
+          "branch": "feat/2-y",
+          "pr": 12,
+          "reboundFrom": {
+            "branch": "feat/0-old",
+            "pr": 9
+          }
+        },
+        "lib": {
+          "branch": "main"
+        }
+      }
+    },
+    "ENG-1": {
+      "repos": {},
+      "iceboxed": {
+        "since": "2026-01-01T00:00:00.000Z",
+        "reason": "paused"
+      }
+    },
+    "alpha": {
+      "repos": {
+        "app": {}
+      }
+    },
+    "Beta": {
+      "iceboxed": {
+        "since": "2026-01-01T00:00:00.000Z"
+      },
+      "repos": {
+        "lib": {
+          "branch": "feat/3-z"
+        }
+      }
+    }
+  }
+}
