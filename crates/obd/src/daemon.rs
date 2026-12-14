@@ -1,0 +1,362 @@
+//! Start, serve and exit: the pid-file lock, the bound socket and the loop between them.
+
+use std::fs;
+use std::future::Future;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
+
+use anyhow::Context;
+use bytes::Bytes;
+use http_body_util::Full;
+use hyper::body::Incoming;
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use hyper::{Request, Response};
+use hyper_util::rt::TokioIo;
+use tokio::net::UnixListener;
+use tokio::task::JoinSet;
+
+use crate::files::{inode_of, meta_dir, release_files, socket_path, take_pid_file};
+use crate::handler::{Core, IDLE_EXIT, handle};
+use crate::version::{BuildId, parse_build_time, resolve_version};
+
+/// How often the idle check runs.
+const IDLE_CHECK: Duration = Duration::from_secs(30);
+/// How long a reply already in flight may take to flush once the daemon is going.
+const DRAIN_GRACE: Duration = Duration::from_secs(5);
+
+/// Everything a daemon reads from its surroundings.
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub root: PathBuf,
+    /// Names the files: `<stem>.sock` and `<stem>.pid` under the meta dir.
+    pub stem: String,
+    pub id: BuildId,
+    pub pid: u32,
+    pub uid: u32,
+    pub runtime_dir: PathBuf,
+}
+
+impl Config {
+    /// From the environment (`OVERBRIDGE_ROOT`, `OVERBRIDGE_VERSION`, `OVERBRIDGE_BUILD_TIME`, `XDG_RUNTIME_DIR`), the way the TS server reads it.
+    #[must_use]
+    pub fn from_env(
+        env: impl Fn(&str) -> Option<String>,
+        stem: &str,
+        pid: u32,
+        uid: u32,
+        tmp: &Path,
+    ) -> Self {
+        let root = env("OVERBRIDGE_ROOT")
+            .or_else(|| env("WS_ROOT"))
+            .map_or_else(
+                || PathBuf::from(env("HOME").unwrap_or_default()).join("workspaces"),
+                PathBuf::from,
+            );
+        let root = fs::canonicalize(&root).unwrap_or(root);
+        Self {
+            root,
+            stem: stem.to_owned(),
+            id: BuildId {
+                version: resolve_version(env("OVERBRIDGE_VERSION").as_deref()),
+                build_time: parse_build_time(env("OVERBRIDGE_BUILD_TIME").as_deref()),
+            },
+            pid,
+            uid,
+            runtime_dir: env("XDG_RUNTIME_DIR")
+                .filter(|d| !d.is_empty())
+                .map_or_else(|| tmp.to_path_buf(), PathBuf::from),
+        }
+    }
+
+    #[must_use]
+    pub fn sock(&self) -> PathBuf {
+        socket_path(&self.root, &self.stem, self.uid, &self.runtime_dir)
+    }
+
+    #[must_use]
+    pub fn pid_file(&self) -> PathBuf {
+        meta_dir(&self.root).join(format!("{}.pid", self.stem))
+    }
+}
+
+/// A daemon that holds its pid file and has bound its socket, and has not yet served.
+#[derive(Debug)]
+pub struct Daemon {
+    core: Arc<Core>,
+    listener: UnixListener,
+    sock: PathBuf,
+    pid_file: PathBuf,
+    bound_inode: Option<u64>,
+}
+
+impl Daemon {
+    /// Take the pid file and bind the socket. `None` when a live daemon already holds the pid file: the caller exits 0.
+    pub fn start(
+        cfg: &Config,
+        alive: impl Fn(u32) -> bool,
+        now: SystemTime,
+    ) -> anyhow::Result<Option<Self>> {
+        fs::create_dir_all(meta_dir(&cfg.root)).context("create the meta dir")?;
+        let pid_file = cfg.pid_file();
+
+        if !take_pid_file(&pid_file, alive, cfg.pid, now).context("take the pid file")? {
+            return Ok(None);
+        }
+
+        // the pid file is ours, so a socket still there is a crashed daemon's
+        let sock = cfg.sock();
+        if sock.exists() {
+            fs::remove_file(&sock).context("remove the stale socket")?;
+        }
+        // umask is process-wide, so it is not touched here; connecting needs write permission, which the default mode already withholds from other users
+        let listener =
+            UnixListener::bind(&sock).with_context(|| format!("bind {}", sock.display()))?;
+        fs::set_permissions(&sock, fs::Permissions::from_mode(0o600))
+            .context("chmod the socket")?;
+
+        let bound_inode = inode_of(&sock);
+        Ok(Some(Self {
+            core: Arc::new(Core::new(cfg.id.clone(), cfg.pid, Instant::now())),
+            listener,
+            sock,
+            pid_file,
+            bound_inode,
+        }))
+    }
+
+    #[must_use]
+    pub fn core(&self) -> Arc<Core> {
+        Arc::clone(&self.core)
+    }
+
+    /// Serve until `stop` resolves, a client of a newer build replaces this daemon, or it sits idle; then give the
+    /// files back only while they are still ours.
+    pub async fn run(self, stop: impl Future<Output = ()>) {
+        let Self {
+            core,
+            listener,
+            sock,
+            pid_file,
+            bound_inode,
+        } = self;
+        let mut conns = JoinSet::new();
+        let mut idle = tokio::time::interval(IDLE_CHECK);
+        tokio::pin!(stop);
+
+        loop {
+            tokio::select! {
+                () = &mut stop => break,
+                () = core.drained() => break,
+                _ = idle.tick() => {
+                    if core.idle_for(Instant::now()) >= IDLE_EXIT && conns.is_empty() {
+                        tracing::info!("idle; exiting");
+                        break;
+                    }
+                }
+                accepted = listener.accept() => match accepted {
+                    Ok((stream, _)) => {
+                        let core = Arc::clone(&core);
+                        conns.spawn(serve_conn(TokioIo::new(stream), core));
+                    }
+                    Err(e) => tracing::warn!(error = %e, "accept failed"),
+                },
+            }
+        }
+
+        core.drain();
+        drop(listener);
+        // the reply that told a client to go is still being written
+        let finish = async { while conns.join_next().await.is_some() {} };
+        if tokio::time::timeout(DRAIN_GRACE, finish).await.is_err() {
+            tracing::warn!("connections still open after the grace period");
+        }
+        release_files(&sock, &pid_file, bound_inode, core.pid);
+    }
+}
+
+async fn serve_conn(io: TokioIo<tokio::net::UnixStream>, core: Arc<Core>) {
+    let svc = service_fn(move |req: Request<Incoming>| {
+        let core = Arc::clone(&core);
+        async move {
+            let r = handle(
+                &core,
+                req.method(),
+                req.uri().path(),
+                req.headers(),
+                Instant::now(),
+            );
+            let resp = Response::builder()
+                .status(r.status)
+                .header("content-type", "application/json")
+                .body(Full::new(Bytes::from(r.body)))
+                .unwrap_or_default();
+            Ok::<_, std::convert::Infallible>(resp)
+        }
+    });
+    if let Err(e) = http1::Builder::new()
+        .keep_alive(false)
+        .serve_connection(io, svc)
+        .await
+    {
+        tracing::debug!(error = %e, "connection ended");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::MetadataExt;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::UnixStream;
+
+    /// A short path: a unix socket path must fit `sockaddr_un`, and the default temp dir may not.
+    fn short_tmp() -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix("obd")
+            .tempdir_in("/tmp")
+            .unwrap()
+    }
+
+    fn cfg(root: &Path, pid: u32, version: &str, build_time: Option<f64>) -> Config {
+        Config {
+            root: root.to_path_buf(),
+            stem: "obd".to_owned(),
+            id: BuildId {
+                version: version.to_owned(),
+                build_time,
+            },
+            pid,
+            uid: 1000,
+            runtime_dir: root.to_path_buf(),
+        }
+    }
+
+    fn start(cfg: &Config, alive: bool) -> Option<Daemon> {
+        Daemon::start(cfg, move |_| alive, SystemTime::now()).unwrap()
+    }
+
+    async fn get(sock: &Path, extra: &str) -> (u16, String) {
+        let mut s = UnixStream::connect(sock).await.unwrap();
+        let req = format!("GET /status HTTP/1.1\r\nhost: x\r\nconnection: close\r\n{extra}\r\n");
+        s.write_all(req.as_bytes()).await.unwrap();
+        let mut raw = String::new();
+        s.read_to_string(&mut raw).await.unwrap();
+        let status = raw.split(' ').nth(1).unwrap().parse().unwrap();
+        (
+            status,
+            raw.split("\r\n\r\n").nth(1).unwrap_or_default().to_owned(),
+        )
+    }
+
+    #[tokio::test]
+    async fn serves_status_on_a_0600_socket() {
+        let dir = short_tmp();
+        let c = cfg(dir.path(), 100, "v1", None);
+        let d = start(&c, true).unwrap();
+        let task = tokio::spawn(d.run(std::future::pending()));
+
+        let (status, body) = get(&c.sock(), "").await;
+        assert_eq!(status, 200);
+        assert!(
+            body.contains(r#""pid":100"#) && body.contains(r#""version":"v1""#),
+            "{body}"
+        );
+        assert_eq!(fs::metadata(c.sock()).unwrap().mode() & 0o777, 0o600);
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn a_second_start_with_a_live_holder_gets_none_and_leaves_the_files() {
+        let dir = short_tmp();
+        let first = start(&cfg(dir.path(), 100, "v1", None), true);
+        assert!(first.is_some());
+        assert!(start(&cfg(dir.path(), 200, "v1", None), true).is_none());
+        assert_eq!(
+            fs::read_to_string(cfg(dir.path(), 0, "v1", None).pid_file()).unwrap(),
+            "100"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_stale_socket_and_pid_file_from_a_crash_are_replaced() {
+        let dir = short_tmp();
+        let c = cfg(dir.path(), 200, "v1", None);
+        fs::create_dir_all(meta_dir(dir.path())).unwrap();
+        fs::write(c.sock(), "").unwrap();
+        fs::write(c.pid_file(), "999999999").unwrap();
+
+        let d = start(&c, false).unwrap();
+        let task = tokio::spawn(d.run(std::future::pending()));
+        assert_eq!(get(&c.sock(), "").await.0, 200);
+        assert_eq!(fs::read_to_string(c.pid_file()).unwrap(), "200");
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn only_a_client_of_a_newer_build_makes_it_exit_and_it_cleans_up() {
+        let dir = short_tmp();
+        let c = cfg(dir.path(), 100, "v1", Some(1000.0));
+        let d = start(&c, true).unwrap();
+        let core = d.core();
+        let task = tokio::spawn(d.run(std::future::pending()));
+
+        for extra in [
+            "x-overbridge-version: v2\r\nx-overbridge-build: 999\r\n",
+            "x-overbridge-version: v2\r\nx-overbridge-build: 1000\r\n",
+            "x-overbridge-version: v2\r\n",
+        ] {
+            assert_eq!(get(&c.sock(), extra).await.0, 409, "{extra}");
+        }
+        assert!(!core.draining() && !task.is_finished());
+
+        assert_eq!(
+            get(
+                &c.sock(),
+                "x-overbridge-version: v2\r\nx-overbridge-build: 1001\r\n"
+            )
+            .await
+            .0,
+            409
+        );
+        task.await.unwrap();
+        assert_eq!((c.sock().exists(), c.pid_file().exists()), (false, false));
+    }
+
+    #[tokio::test]
+    async fn a_stop_signal_ends_the_run_and_releases_the_files() {
+        let dir = short_tmp();
+        let c = cfg(dir.path(), 100, "v1", None);
+        let d = start(&c, true).unwrap();
+        d.run(std::future::ready(())).await;
+        assert_eq!((c.sock().exists(), c.pid_file().exists()), (false, false));
+    }
+
+    #[test]
+    fn config_reads_the_ts_servers_environment() {
+        let env = |k: &str| match k {
+            "OVERBRIDGE_ROOT" => Some("/nonexistent/root".to_owned()),
+            "OVERBRIDGE_VERSION" => Some("v1.2.3".to_owned()),
+            "OVERBRIDGE_BUILD_TIME" => Some("1763200000".to_owned()),
+            "XDG_RUNTIME_DIR" => Some("/run/user/1000".to_owned()),
+            _ => None,
+        };
+        let c = Config::from_env(env, "obd", 7, 1000, Path::new("/tmp"));
+        assert_eq!(
+            (
+                c.root.as_path(),
+                c.id.version.as_str(),
+                c.id.build_time,
+                c.runtime_dir.as_path()
+            ),
+            (
+                Path::new("/nonexistent/root"),
+                "v1.2.3",
+                Some(1_763_200_000.0),
+                Path::new("/run/user/1000")
+            )
+        );
+    }
+}
