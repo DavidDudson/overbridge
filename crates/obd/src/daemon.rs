@@ -676,10 +676,7 @@ mod tests {
         let c = Config {
             upstream: Some(UpstreamConfig {
                 stem: "server-ts".to_owned(),
-                start: vec![
-                    "touch".to_owned(),
-                    marker.to_string_lossy().into_owned(),
-                ],
+                start: vec!["touch".to_owned(), marker.to_string_lossy().into_owned()],
             }),
             ..cfg(dir.path(), 100, "v1", None)
         };
