@@ -206,7 +206,7 @@ function build() {
 }
 
 test("the golden fixture matches the TypeScript implementation", () => {
-  const next = JSON.stringify(build(), null, 1) + "\n";
+  const next = JSON.stringify(build()) + "\n";
 
   if (process.env["UPDATE_GOLDEN"]) {
     writeFileSync(FIXTURE, next);
