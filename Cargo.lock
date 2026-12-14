@@ -856,6 +856,7 @@ dependencies = [
  "obd",
  "pretty_assertions",
  "rstest",
+ "rustix",
  "tempfile",
 ]
 

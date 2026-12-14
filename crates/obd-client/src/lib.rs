@@ -230,8 +230,11 @@ pub fn spawn_detached(cmd: &[String]) -> io::Result<()> {
     if let Some(home) = std::env::var_os("HOME") {
         c.current_dir(home);
     }
-    // the child is not waited for: a hook is one call, and the server outlives it
-    let _child = c.spawn()?;
+    let mut child = c.spawn()?;
+    // reaped when it exits, so a long-lived caller never collects zombies; a hook ends before it matters
+    std::thread::spawn(move || {
+        let _status = child.wait().is_ok();
+    });
     Ok(())
 }
 
