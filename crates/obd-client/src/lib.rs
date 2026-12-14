@@ -1,0 +1,464 @@
+//! The client half of the overbridge server, for the Rust hook and CLI. Port of `src/server-net.ts` (`call`,
+//! `notifyRefresh`, `startServer`): blocking, no async runtime, std only, since the hook runs on every tool call.
+//! Every failure to reach the server is `None`/`false`, so the caller falls back to its own local path.
+
+mod http;
+
+use std::fs::{self, OpenOptions};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use obd::files::{meta_dir, socket_path};
+use obd::version::BuildId;
+
+pub use http::Reply;
+
+/// A client starts the server at most this often.
+pub const START_LOCK: Duration = Duration::from_secs(30);
+pub const VERSION_HEADER: &str = "x-overbridge-version";
+/// When the calling process started (ms since epoch); servers of older builds used it to decide who may replace them.
+pub const CLIENT_START_HEADER: &str = "x-overbridge-client-start";
+/// The caller's build time (seconds since epoch), sent only when it has one.
+pub const BUILD_HEADER: &str = "x-overbridge-build";
+/// The default timeout of a call.
+pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(500);
+
+/// Who is calling, and where the server is.
+#[derive(Debug, Clone)]
+pub struct Client {
+    pub root: PathBuf,
+    pub uid: u32,
+    pub runtime_dir: PathBuf,
+    pub id: BuildId,
+    /// When this process started, ms since epoch.
+    pub started_ms: u64,
+    /// `OVERBRIDGE_NO_SERVER` set: never call, never start.
+    pub disabled: bool,
+    /// argv that starts the server detached: the self command plus `serve`.
+    pub serve_cmd: Vec<String>,
+}
+
+/// Options of one call.
+#[derive(Debug, Clone, Default)]
+pub struct CallOptions {
+    /// None uses `DEFAULT_TIMEOUT`.
+    pub timeout: Option<Duration>,
+    /// A JSON request body.
+    pub body: Option<String>,
+}
+
+impl Client {
+    /// `$OVERBRIDGE_NO_SERVER` non-empty disables the client; `started_ms` is now, since a hook lives for one call.
+    #[must_use]
+    pub fn from_env(
+        env: impl Fn(&str) -> Option<String>,
+        uid: u32,
+        tmp: &Path,
+        serve_cmd: Vec<String>,
+        now: SystemTime,
+    ) -> Self {
+        let root = env("OVERBRIDGE_ROOT")
+            .or_else(|| env("WS_ROOT"))
+            .map_or_else(
+                || PathBuf::from(env("HOME").unwrap_or_default()).join("workspaces"),
+                PathBuf::from,
+            );
+        let root = fs::canonicalize(&root).unwrap_or(root);
+        Self {
+            root,
+            uid,
+            runtime_dir: env("XDG_RUNTIME_DIR")
+                .filter(|d| !d.is_empty())
+                .map_or_else(|| tmp.to_path_buf(), PathBuf::from),
+            id: BuildId {
+                version: obd::version::resolve_version(env("OVERBRIDGE_VERSION").as_deref()),
+                build_time: obd::version::parse_build_time(env("OVERBRIDGE_BUILD_TIME").as_deref()),
+            },
+            started_ms: ms_since_epoch(now),
+            disabled: env("OVERBRIDGE_NO_SERVER").is_some_and(|v| !v.is_empty()),
+            serve_cmd,
+        }
+    }
+
+    #[must_use]
+    pub fn sock(&self) -> PathBuf {
+        socket_path(&self.root, "server", self.uid, &self.runtime_dir)
+    }
+
+    /// The identity headers every call sends.
+    #[must_use]
+    pub fn headers(&self) -> Vec<(&'static str, String)> {
+        let mut h = vec![
+            (VERSION_HEADER, self.id.version.clone()),
+            (CLIENT_START_HEADER, self.started_ms.to_string()),
+        ];
+        if let Some(build) = self.id.build_time {
+            h.push((BUILD_HEADER, build.to_string()));
+        }
+        h
+    }
+
+    /// One HTTP call over the server's socket. `None` when nothing answers (no socket, refused, timed out, disabled).
+    #[must_use]
+    pub fn call(&self, method: &str, path: &str, o: &CallOptions) -> Option<Reply> {
+        self.call_on(&self.sock(), method, path, o)
+    }
+
+    /// `call` on a given socket.
+    #[must_use]
+    pub fn call_on(&self, sock: &Path, method: &str, path: &str, o: &CallOptions) -> Option<Reply> {
+        if self.disabled {
+            return None;
+        }
+        http::request(
+            sock,
+            method,
+            path,
+            &self.headers(),
+            o.body.as_deref(),
+            o.timeout.unwrap_or(DEFAULT_TIMEOUT),
+        )
+    }
+
+    /// Whether a start was attempted within `START_LOCK`; if not, records one now.
+    #[must_use]
+    pub fn claim_start(&self, now: SystemTime) -> bool {
+        let file = meta_dir(&self.root).join("server.start");
+        if let Ok(modified) = fs::metadata(&file).and_then(|m| m.modified())
+            && now
+                .duration_since(modified)
+                .is_ok_and(|age| age < START_LOCK)
+        {
+            return false;
+        }
+        let touch = || -> io::Result<()> {
+            fs::create_dir_all(meta_dir(&self.root))?;
+            OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&file)?
+                .set_modified(now)
+        };
+        touch().is_ok()
+    }
+
+    /// Start the server detached with `spawn`, at most once per `START_LOCK` across every client.
+    pub fn start_server(
+        &self,
+        spawn: impl FnOnce(&[String]) -> io::Result<()>,
+        now: SystemTime,
+    ) -> bool {
+        if self.disabled || self.serve_cmd.is_empty() || !self.claim_start(now) {
+            return false;
+        }
+        spawn(&self.serve_cmd).is_ok()
+    }
+
+    /// Ask the server to refresh `ws`'s top cache; it answers 202 at once and refreshes behind the reply. False when no
+    /// server took the request (none answered, and one is being started; or it refused), so the hook refreshes on its own.
+    pub fn notify_refresh(&self, ws: &str, o: &NotifyOptions) -> bool {
+        let path = format!("/refresh/top/{}?async=1", http::encode_component(ws));
+        let call = CallOptions {
+            timeout: Some(o.timeout.unwrap_or(DEFAULT_TIMEOUT)),
+            body: None,
+        };
+        let reply = match &o.sock {
+            Some(sock) => self.call_on(sock, "POST", &path, &call),
+            None => self.call("POST", &path, &call),
+        };
+        if reply.is_none() && o.start {
+            let _started = self.start_server(spawn_detached, SystemTime::now());
+        }
+        reply.is_some_and(|r| r.status == 202)
+    }
+}
+
+/// Options of `notify_refresh`.
+#[derive(Debug, Clone)]
+pub struct NotifyOptions {
+    pub sock: Option<PathBuf>,
+    pub timeout: Option<Duration>,
+    /// Start the server when none answers.
+    pub start: bool,
+}
+
+impl Default for NotifyOptions {
+    fn default() -> Self {
+        Self {
+            sock: None,
+            timeout: None,
+            start: true,
+        }
+    }
+}
+
+fn ms_since_epoch(t: SystemTime) -> u64 {
+    t.duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// Run `cmd` detached: own process group, no stdio, no workspace name (so the CPU priority pass never counts the
+/// server as that workspace's), from the home directory.
+pub fn spawn_detached(cmd: &[String]) -> io::Result<()> {
+    use std::os::unix::process::CommandExt;
+
+    let (program, args) = cmd
+        .split_first()
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "empty command"))?;
+    let mut c = Command::new(program);
+    c.args(args)
+        .env("OVERBRIDGE_NAME", "")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .process_group(0);
+    if let Some(home) = std::env::var_os("HOME") {
+        c.current_dir(home);
+    }
+    // the child is not waited for: a hook is one call, and the server outlives it
+    let _child = c.spawn()?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixListener;
+    use std::sync::{Arc, Mutex};
+    use std::thread::JoinHandle;
+
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    fn short_tmp() -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix("oc")
+            .tempdir_in("/tmp")
+            .unwrap()
+    }
+
+    fn client(root: &Path, disabled: bool) -> Client {
+        Client {
+            root: root.to_path_buf(),
+            uid: 1000,
+            runtime_dir: root.to_path_buf(),
+            id: BuildId {
+                version: "v1.54.0".to_owned(),
+                build_time: Some(1000.0),
+            },
+            started_ms: 1_700_000_000_000,
+            disabled,
+            serve_cmd: vec!["overbridge".to_owned(), "serve".to_owned()],
+        }
+    }
+
+    /// Serve one connection with `reply`, recording the request text it read; a `None` reply reads and never answers.
+    fn fake_server(
+        sock: &Path,
+        reply: Option<&'static str>,
+    ) -> (JoinHandle<()>, Arc<Mutex<String>>) {
+        fs::create_dir_all(sock.parent().unwrap()).unwrap();
+        let listener = UnixListener::bind(sock).unwrap();
+        let seen = Arc::new(Mutex::new(String::new()));
+        let log = Arc::clone(&seen);
+        let t = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0_u8; 4096];
+            let n = s.read(&mut buf).unwrap();
+            *log.lock().unwrap() = String::from_utf8_lossy(&buf[..n]).into_owned();
+            match reply {
+                Some(r) => s.write_all(r.as_bytes()).unwrap(),
+                None => {
+                    // hold the connection open until the client gives up
+                    let _gone = s.read(&mut buf);
+                }
+            }
+        });
+        (t, seen)
+    }
+
+    fn at(secs: u64) -> SystemTime {
+        UNIX_EPOCH + Duration::from_secs(secs)
+    }
+
+    #[test]
+    fn a_call_sends_the_identity_headers_and_returns_the_reply() {
+        let tmp = short_tmp();
+        let c = client(tmp.path(), false);
+        let (t, seen) = fake_server(
+            &c.sock(),
+            Some("HTTP/1.1 202 Accepted\r\ncontent-length: 2\r\n\r\nok"),
+        );
+        assert_eq!(
+            c.call("POST", "/refresh/top/w1?async=1", &CallOptions::default()),
+            Some(Reply {
+                status: 202,
+                body: "ok".to_owned()
+            })
+        );
+        t.join().unwrap();
+        assert_eq!(
+            *seen.lock().unwrap(),
+            "POST /refresh/top/w1?async=1 HTTP/1.1\r\nhost: overbridge\r\nconnection: close\r\nx-overbridge-version: v1.54.0\r\nx-overbridge-client-start: 1700000000000\r\nx-overbridge-build: 1000\r\n\r\n"
+        );
+    }
+
+    #[test]
+    fn a_build_without_a_build_time_sends_no_build_header() {
+        let tmp = short_tmp();
+        let mut c = client(tmp.path(), false);
+        c.id.build_time = None;
+        assert_eq!(
+            c.headers(),
+            vec![
+                (VERSION_HEADER, "v1.54.0".to_owned()),
+                (CLIENT_START_HEADER, "1700000000000".to_owned())
+            ]
+        );
+    }
+
+    #[test]
+    fn a_body_goes_with_its_length() {
+        let tmp = short_tmp();
+        let c = client(tmp.path(), false);
+        let (t, seen) = fake_server(&c.sock(), Some("HTTP/1.1 200 OK\r\n\r\n"));
+        let o = CallOptions {
+            timeout: None,
+            body: Some("{\"key\":\"a\"}".to_owned()),
+        };
+        assert!(c.call("POST", "/events/publish", &o).is_some());
+        t.join().unwrap();
+        assert!(seen.lock().unwrap().ends_with(
+            "content-type: application/json\r\ncontent-length: 11\r\n\r\n{\"key\":\"a\"}"
+        ));
+    }
+
+    #[test]
+    fn a_server_that_never_answers_is_none_within_the_deadline() {
+        let tmp = short_tmp();
+        let c = client(tmp.path(), false);
+        let (t, _seen) = fake_server(&c.sock(), None);
+        let o = CallOptions {
+            timeout: Some(Duration::from_millis(50)),
+            body: None,
+        };
+        let began = std::time::Instant::now();
+        assert_eq!(c.call("GET", "/status", &o), None);
+        // the bound is generous (a loaded machine), the point is that it is a bound and not the server's
+        assert!(began.elapsed() < Duration::from_secs(2));
+        t.join().unwrap();
+    }
+
+    #[test]
+    fn a_disabled_client_never_connects() {
+        let tmp = short_tmp();
+        let c = client(tmp.path(), true);
+        let listener = {
+            fs::create_dir_all(c.sock().parent().unwrap()).unwrap();
+            UnixListener::bind(c.sock()).unwrap()
+        };
+        listener.set_nonblocking(true).unwrap();
+        assert_eq!(c.call("GET", "/status", &CallOptions::default()), None);
+        assert!(listener.accept().is_err(), "no connection was made");
+        assert!(!c.notify_refresh("w1", &NotifyOptions::default()));
+        assert!(!c.start_server(|_| Ok(()), at(1000)));
+    }
+
+    // (reply, expected)
+    #[rstest]
+    #[case("HTTP/1.1 202 Accepted\r\ncontent-length: 0\r\n\r\n", true)]
+    #[case("HTTP/1.1 200 OK\r\ncontent-length: 0\r\n\r\n", false)]
+    #[case("HTTP/1.1 409 Conflict\r\ncontent-length: 0\r\n\r\n", false)]
+    #[case("HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n", false)]
+    fn notify_refresh_is_true_only_for_a_202(#[case] reply: &'static str, #[case] want: bool) {
+        let tmp = short_tmp();
+        let c = client(tmp.path(), false);
+        let (t, seen) = fake_server(&c.sock(), Some(reply));
+        assert_eq!(
+            c.notify_refresh(
+                "my ws",
+                &NotifyOptions {
+                    start: false,
+                    ..NotifyOptions::default()
+                }
+            ),
+            want
+        );
+        t.join().unwrap();
+        assert!(
+            seen.lock()
+                .unwrap()
+                .starts_with("POST /refresh/top/my%20ws?async=1 HTTP/1.1")
+        );
+    }
+
+    #[test]
+    fn with_the_server_down_notify_is_false_and_a_start_is_not_attempted_when_told_not_to() {
+        let tmp = short_tmp();
+        let c = client(tmp.path(), false);
+        assert!(!c.notify_refresh(
+            "w1",
+            &NotifyOptions {
+                start: false,
+                ..NotifyOptions::default()
+            }
+        ));
+        assert!(!meta_dir(tmp.path()).join("server.start").exists());
+    }
+
+    #[test]
+    fn starts_are_throttled_to_one_per_thirty_seconds_across_clients() {
+        let tmp = short_tmp();
+        let a = client(tmp.path(), false);
+        let b = client(tmp.path(), false);
+        let started = Mutex::new(Vec::<Vec<String>>::new());
+        let spawn = |cmd: &[String]| {
+            started.lock().unwrap().push(cmd.to_vec());
+            Ok(())
+        };
+        assert!(a.start_server(spawn, at(1_000)));
+        assert!(!b.start_server(spawn, at(1_029)));
+        assert!(b.start_server(spawn, at(1_030)));
+        assert_eq!(
+            *started.lock().unwrap(),
+            vec![vec!["overbridge".to_owned(), "serve".to_owned()]; 2]
+        );
+    }
+
+    #[test]
+    fn a_failed_spawn_is_false_but_still_spends_the_throttle() {
+        let tmp = short_tmp();
+        let c = client(tmp.path(), false);
+        assert!(!c.start_server(|_| Err(io::Error::other("no such program")), at(1_000)));
+        assert!(!c.claim_start(at(1_001)));
+    }
+
+    #[test]
+    fn config_reads_the_ts_clients_environment() {
+        let tmp = short_tmp();
+        let root = tmp.path().to_string_lossy().into_owned();
+        let env = |k: &str| match k {
+            "OVERBRIDGE_ROOT" => Some(root.clone()),
+            "OVERBRIDGE_VERSION" => Some("v9.9.9".to_owned()),
+            "OVERBRIDGE_BUILD_TIME" => Some("1234.5".to_owned()),
+            "OVERBRIDGE_NO_SERVER" => Some("1".to_owned()),
+            _ => None,
+        };
+        let c = Client::from_env(env, 1000, Path::new("/tmp"), vec!["x".to_owned()], at(5));
+        assert_eq!(
+            c.id,
+            BuildId {
+                version: "v9.9.9".to_owned(),
+                build_time: Some(1234.5)
+            }
+        );
+        assert_eq!(
+            (c.disabled, c.started_ms, c.runtime_dir),
+            (true, 5_000, PathBuf::from("/tmp"))
+        );
+        assert_eq!(c.root, fs::canonicalize(tmp.path()).unwrap());
+    }
+}
