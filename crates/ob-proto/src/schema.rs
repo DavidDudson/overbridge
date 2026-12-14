@@ -1,12 +1,32 @@
 //! JSON Schema export. `proto/schemas` is generated from this list.
 
 use schemars::{JsonSchema, schema_for};
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 use crate::hook::{HookDecision, HookInput, HookOutput};
 
+/// Rebuilds `value` with every object's keys sorted. serde_json's `preserve_order` is a workspace-wide
+/// feature (ob-gh turns it on), so without this a workspace build emits insertion order and a
+/// single-crate build emits sorted order.
+fn sorted(value: Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut entries: Vec<(String, Value)> = map.into_iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            Value::Object(
+                entries
+                    .into_iter()
+                    .map(|(k, v)| (k, sorted(v)))
+                    .collect::<Map<_, _>>(),
+            )
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(sorted).collect()),
+        other => other,
+    }
+}
+
 fn schema_of<T: JsonSchema>() -> Value {
-    serde_json::to_value(schema_for!(T)).unwrap_or(Value::Null)
+    sorted(serde_json::to_value(schema_for!(T)).unwrap_or(Value::Null))
 }
 
 /// Every exported schema as (file stem, schema), in a stable order.
@@ -32,6 +52,14 @@ mod tests {
             all.iter().all(|(_, s)| s.get("$schema").is_some()),
             "each schema names its draft"
         );
+    }
+
+    #[test]
+    fn sorted_orders_keys_at_every_depth() {
+        let value: Value =
+            serde_json::from_str(r#"{"b":{"z":1,"a":[{"y":1,"x":2}]},"a":0}"#).unwrap();
+        let text = serde_json::to_string(&sorted(value)).unwrap();
+        assert_eq!(text, r#"{"a":0,"b":{"a":[{"x":2,"y":1}],"z":1}}"#);
     }
 
     #[test]

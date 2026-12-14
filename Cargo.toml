@@ -35,7 +35,7 @@ serde_json = { version = "1.0", default-features = false, features = ["std"] }
 # CLI parsing.
 clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 # Check-log and gate patterns, matched the way the TypeScript regexes are.
-regex = { version = "1", default-features = false, features = ["std", "unicode-case", "unicode-perl", "perf"] }
+regex = { version = "1", default-features = false, features = ["std", "unicode", "perf"] }
 # Typed errors in library crates.
 thiserror = { version = "2.0", default-features = false, features = ["std"] }
 # Context-carrying errors at binary edges.
@@ -50,6 +50,10 @@ regress = { version = "0.12", default-features = false, features = ["std"] }
 
 # JSON Schema generation for the wire types in ob-proto.
 schemars = { version = "1.0", default-features = false, features = ["derive", "std"] }
+
+# In-process git reads (HEAD, refs, revision walks). Writes stay on the git CLI.
+gix = { version = "0.80", default-features = false, features = ["revision"] }
+
 
 # Dev-only: temp dirs for filesystem tests.
 tempfile = "3.27"
