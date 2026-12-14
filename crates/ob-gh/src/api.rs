@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use crate::bulk::{BulkReply, GhBulk, GraphQl, ItemRead, ListValue, Need, ReadOptions};
 use crate::item::GhItem;
 use crate::query::{
-    build_heads_query, build_search_query, heads_object, parse_heads, parse_search,
+    build_heads_query, build_search_query, heads_object, is_safe_branch, parse_heads, parse_search,
 };
 
 /// Most numbers one items request may name.
@@ -129,7 +129,12 @@ pub fn request_problem(r: &GhRequest) -> Option<String> {
                 return Some("repo must be owner/name".into());
             }
             if heads.is_empty() || heads.len() > MAX_HEADS {
-                return Some("heads must be 1 to 50 branch names".into());
+                return Some(format!("heads must be 1 to {MAX_HEADS} branch names"));
+            }
+            if let Some(bad) = heads.iter().find(|h| !is_safe_branch(h)) {
+                return Some(format!(
+                    "branch name {bad:?} has characters a query cannot carry"
+                ));
             }
             pr_states(state)
                 .is_none()
@@ -137,7 +142,7 @@ pub fn request_problem(r: &GhRequest) -> Option<String> {
         }
         GhRequest::Search { query, .. } => (query.trim().is_empty()
             || query.chars().count() > MAX_QUERY_CHARS)
-            .then(|| "query must be 1 to 1000 characters".into()),
+            .then(|| format!("query must be 1 to {MAX_QUERY_CHARS} characters")),
     }
 }
 

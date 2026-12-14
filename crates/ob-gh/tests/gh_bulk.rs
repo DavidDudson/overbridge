@@ -486,6 +486,17 @@ async fn handlers_answer_400_for_bad_requests_and_count_invalidations() {
         )
     );
     assert_eq!(
+        read(
+            &rig,
+            r#"{"op":"heads","repo":"o/r","heads":["fix/#12"],"state":"open","limit":3}"#
+        )
+        .await,
+        (
+            400,
+            json!({ "error": "branch name \"fix/#12\" has characters a query cannot carry" })
+        )
+    );
+    assert_eq!(
         read(&rig, r#"{"op":"search","query":"  ","limit":3}"#).await,
         (
             400,
