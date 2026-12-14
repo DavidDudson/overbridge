@@ -13,15 +13,11 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use obd::files::{meta_dir, socket_path};
 use obd::version::BuildId;
 
-pub use http::Reply;
+pub use obd::handler::{BUILD_HEADER, Reply, VERSION_HEADER};
+pub use obd::upstream::START_LOCK;
 
-/// A client starts the server at most this often.
-pub const START_LOCK: Duration = Duration::from_secs(30);
-pub const VERSION_HEADER: &str = "x-overbridge-version";
 /// When the calling process started (ms since epoch); servers of older builds used it to decide who may replace them.
 pub const CLIENT_START_HEADER: &str = "x-overbridge-client-start";
-/// The caller's build time (seconds since epoch), sent only when it has one.
-pub const BUILD_HEADER: &str = "x-overbridge-build";
 /// The default timeout of a call.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(500);
 
@@ -102,13 +98,19 @@ impl Client {
 
     /// One HTTP call over the server's socket. `None` when nothing answers (no socket, refused, timed out, disabled).
     #[must_use]
-    pub fn call(&self, method: &str, path: &str, o: &CallOptions) -> Option<Reply> {
-        self.call_on(&self.sock(), method, path, o)
+    pub fn call(&self, method: &str, path: &str, opts: &CallOptions) -> Option<Reply> {
+        self.call_on(&self.sock(), method, path, opts)
     }
 
     /// `call` on a given socket.
     #[must_use]
-    pub fn call_on(&self, sock: &Path, method: &str, path: &str, o: &CallOptions) -> Option<Reply> {
+    pub fn call_on(
+        &self,
+        sock: &Path,
+        method: &str,
+        path: &str,
+        opts: &CallOptions,
+    ) -> Option<Reply> {
         if self.disabled {
             return None;
         }
@@ -117,8 +119,8 @@ impl Client {
             method,
             path,
             &self.headers(),
-            o.body.as_deref(),
-            o.timeout.unwrap_or(DEFAULT_TIMEOUT),
+            opts.body.as_deref(),
+            opts.timeout.unwrap_or(DEFAULT_TIMEOUT),
         )
     }
 
@@ -144,7 +146,8 @@ impl Client {
         touch().is_ok()
     }
 
-    /// Start the server detached with `spawn`, at most once per `START_LOCK` across every client.
+    /// Start the server detached with `spawn`, at most once per `START_LOCK` across every client. The check and the claim
+    /// are two steps, so clients racing on a stale throttle can each start one; a second server exits on the pid file.
     pub fn start_server(
         &self,
         spawn: impl FnOnce(&[String]) -> io::Result<()>,
@@ -158,18 +161,28 @@ impl Client {
 
     /// Ask the server to refresh `ws`'s top cache; it answers 202 at once and refreshes behind the reply. False when no
     /// server took the request (none answered, and one is being started; or it refused), so the hook refreshes on its own.
-    pub fn notify_refresh(&self, ws: &str, o: &NotifyOptions) -> bool {
+    pub fn notify_refresh(&self, ws: &str, opts: &NotifyOptions) -> bool {
+        self.notify_refresh_with(ws, opts, spawn_detached)
+    }
+
+    /// `notify_refresh` with the way a server is started given, so a caller can bring its own.
+    pub fn notify_refresh_with(
+        &self,
+        ws: &str,
+        opts: &NotifyOptions,
+        spawn: impl FnOnce(&[String]) -> io::Result<()>,
+    ) -> bool {
         let path = format!("/refresh/top/{}?async=1", http::encode_component(ws));
         let call = CallOptions {
-            timeout: Some(o.timeout.unwrap_or(DEFAULT_TIMEOUT)),
+            timeout: Some(opts.timeout.unwrap_or(DEFAULT_TIMEOUT)),
             body: None,
         };
-        let reply = match &o.sock {
+        let reply = match &opts.sock {
             Some(sock) => self.call_on(sock, "POST", &path, &call),
             None => self.call("POST", &path, &call),
         };
-        if reply.is_none() && o.start {
-            let _started = self.start_server(spawn_detached, SystemTime::now());
+        if reply.is_none() && opts.start {
+            let _started = self.start_server(spawn, SystemTime::now());
         }
         reply.is_some_and(|r| r.status == 202)
     }
@@ -273,7 +286,7 @@ mod tests {
                 Some(r) => s.write_all(r.as_bytes()).unwrap(),
                 None => {
                     // hold the connection open until the client gives up
-                    let _gone = s.read(&mut buf);
+                    let _gone = s.read(&mut buf).is_ok();
                 }
             }
         });
@@ -434,6 +447,118 @@ mod tests {
         let c = client(tmp.path(), false);
         assert!(!c.start_server(|_| Err(io::Error::other("no such program")), at(1_000)));
         assert!(!c.claim_start(at(1_001)));
+    }
+
+    // (reply, wants a start)
+    #[rstest]
+    #[case(None, true)]
+    #[case(Some("HTTP/1.1 202 Accepted\r\ncontent-length: 0\r\n\r\n"), false)]
+    #[case(Some("HTTP/1.1 409 Conflict\r\ncontent-length: 0\r\n\r\n"), false)]
+    #[case(
+        Some("HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n"),
+        false
+    )]
+    fn a_server_is_started_only_when_none_answers(
+        #[case] reply: Option<&'static str>,
+        #[case] starts: bool,
+    ) {
+        let tmp = short_tmp();
+        let c = client(tmp.path(), false);
+        let server = reply.map(|r| fake_server(&c.sock(), Some(r)));
+        let started = Mutex::new(Vec::<Vec<String>>::new());
+        c.notify_refresh_with("w1", &NotifyOptions::default(), |cmd| {
+            started.lock().unwrap().push(cmd.to_vec());
+            Ok(())
+        });
+        if let Some((t, _seen)) = server {
+            t.join().unwrap();
+        }
+        let want = if starts {
+            vec![vec!["overbridge".to_owned(), "serve".to_owned()]]
+        } else {
+            vec![]
+        };
+        assert_eq!(*started.lock().unwrap(), want);
+    }
+
+    /// Serve one connection: read the request, then run `body` with the stream.
+    fn scripted_server(
+        sock: &Path,
+        body: impl FnOnce(&mut std::os::unix::net::UnixStream) + Send + 'static,
+    ) -> JoinHandle<()> {
+        fs::create_dir_all(sock.parent().unwrap()).unwrap();
+        let listener = UnixListener::bind(sock).unwrap();
+        std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut buf = [0_u8; 4096];
+            let _n = s.read(&mut buf).unwrap();
+            body(&mut s);
+        })
+    }
+
+    #[test]
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "the real clock is under test: a server that drips a byte inside every read timeout"
+    )]
+    fn a_server_that_drips_bytes_is_cut_off_by_the_total_deadline() {
+        let tmp = short_tmp();
+        let c = client(tmp.path(), false);
+        let t = scripted_server(&c.sock(), |s| {
+            // each byte arrives well inside the read timeout, so only the total deadline can end the call
+            let _written = s
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 1000\r\n\r\n")
+                .is_ok();
+            for _ in 0..40 {
+                if s.write_all(b"x").is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        });
+        let o = CallOptions {
+            timeout: Some(Duration::from_millis(100)),
+            body: None,
+        };
+        assert_eq!(c.call("GET", "/status", &o), None);
+        t.join().unwrap();
+    }
+
+    #[test]
+    fn a_reply_past_the_size_cap_is_none() {
+        let tmp = short_tmp();
+        let c = client(tmp.path(), false);
+        let t = scripted_server(&c.sock(), |s| {
+            let _written = s.write_all(b"HTTP/1.1 200 OK\r\n\r\n").is_ok();
+            let chunk = vec![b'x'; 65536];
+            for _ in 0..100 {
+                if s.write_all(&chunk).is_err() {
+                    break;
+                }
+            }
+        });
+        let o = CallOptions {
+            timeout: Some(Duration::from_secs(5)),
+            body: None,
+        };
+        assert_eq!(c.call("GET", "/big", &o), None);
+        t.join().unwrap();
+    }
+
+    #[test]
+    fn a_line_break_in_the_path_is_refused_before_anything_is_sent() {
+        let tmp = short_tmp();
+        let c = client(tmp.path(), false);
+        let listener = {
+            fs::create_dir_all(c.sock().parent().unwrap()).unwrap();
+            UnixListener::bind(c.sock()).unwrap()
+        };
+        listener.set_nonblocking(true).unwrap();
+        assert_eq!(
+            c.call("GET", "/x\r\nx-evil: 1", &CallOptions::default()),
+            None
+        );
+        assert!(listener.accept().is_err(), "no connection was made");
     }
 
     #[test]

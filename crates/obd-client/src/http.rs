@@ -6,17 +6,12 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use obd::handler::Reply;
+
 /// How much of a reply is read before giving up on it.
 const MAX_REPLY: usize = 4 * 1024 * 1024;
 /// How far past its timeout a call may run: a socket timeout is idle time, the deadline is the total.
 const DEADLINE_SLACK: Duration = Duration::from_millis(200);
-
-/// A status and a body.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Reply {
-    pub status: u16,
-    pub body: String,
-}
 
 /// Like `encodeURIComponent`.
 pub(crate) fn encode_component(s: &str) -> String {
@@ -38,8 +33,18 @@ pub(crate) fn request(
     body: Option<&str>,
     timeout: Duration,
 ) -> Option<Reply> {
+    // a header value with a line break would smuggle a header or a second request
+    let unsafe_text = |s: &str| s.contains(['\r', '\n']);
+    if unsafe_text(method)
+        || unsafe_text(path)
+        || headers
+            .iter()
+            .any(|(k, v)| unsafe_text(k) || unsafe_text(v))
+    {
+        return None;
+    }
     let deadline = Instant::now() + timeout + DEADLINE_SLACK;
-    let mut stream = UnixStream::connect(sock).ok()?;
+    let mut stream = connect(sock, timeout)?;
     stream.set_write_timeout(Some(timeout)).ok()?;
 
     let mut head = format!("{method} {path} HTTP/1.1\r\nhost: overbridge\r\nconnection: close\r\n");
@@ -81,19 +86,37 @@ pub(crate) fn request(
     parse(&raw)
 }
 
+/// Connect, giving up after `timeout`: `UnixStream::connect` blocks while the server's accept backlog is full, and std
+/// has no connect timeout. The thread that is still connecting then ends on its own, when the connect returns.
+fn connect(sock: &Path, timeout: Duration) -> Option<UnixStream> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let sock = sock.to_path_buf();
+    std::thread::spawn(move || {
+        let _sent = tx.send(UnixStream::connect(sock)).is_ok();
+    });
+    rx.recv_timeout(timeout).ok()?.ok()
+}
+
 fn parse(raw: &[u8]) -> Option<Reply> {
     let split = raw.windows(4).position(|w| w == b"\r\n\r\n")?;
     let head = std::str::from_utf8(raw.get(..split)?).ok()?;
     let rest = raw.get(split + 4..)?;
     let mut lines = head.split("\r\n");
     let status = lines.next()?.split(' ').nth(1)?.parse::<u16>().ok()?;
-    let chunked = lines.any(|l| {
-        l.split_once(':').is_some_and(|(k, v)| {
-            k.eq_ignore_ascii_case("transfer-encoding") && v.trim().eq_ignore_ascii_case("chunked")
-        })
-    });
+    let mut chunked = false;
+    let mut length = None;
+    for (k, v) in lines.filter_map(|l| l.split_once(':')) {
+        if k.eq_ignore_ascii_case("transfer-encoding") && v.trim().eq_ignore_ascii_case("chunked") {
+            chunked = true;
+        } else if k.eq_ignore_ascii_case("content-length") {
+            length = v.trim().parse::<usize>().ok();
+        }
+    }
     let body = if chunked {
         dechunk(rest)?
+    } else if let Some(len) = length {
+        // a reply cut short by a crash is not a reply
+        rest.get(..len)?.to_vec()
     } else {
         rest.to_vec()
     };
@@ -143,6 +166,7 @@ mod tests {
     #[rstest]
     #[case(b"HTTP/1.1 202 Accepted\r\ncontent-length: 2\r\n\r\nok", 202, "ok")]
     #[case(b"HTTP/1.1 409 Conflict\r\n\r\n{\"e\":1}", 409, "{\"e\":1}")]
+    #[case(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nokTRAILING", 200, "ok")]
     #[case(
         b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n",
         200,
@@ -162,6 +186,7 @@ mod tests {
     #[case(b"")]
     #[case(b"HTTP/1.1 200 OK\r\n")]
     #[case(b"garbage\r\n\r\n")]
+    #[case(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort")]
     #[case(b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n5\r\nab")]
     fn refuses_a_reply_cut_short_or_malformed(#[case] raw: &[u8]) {
         assert_eq!(parse(raw), None);

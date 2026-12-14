@@ -1,4 +1,5 @@
 //! Latency of `notify_refresh` against a server that answers 202: `cargo run --release -p obd-client --example notify_bench`.
+//! Fails when the median passes the hook's budget.
 #![allow(
     clippy::print_stdout,
     clippy::unwrap_used,
@@ -10,52 +11,63 @@
 
 use std::io::{Read, Write};
 use std::os::unix::net::UnixListener;
+use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
 
 use obd_client::{Client, NotifyOptions};
 
+/// Calls made before timing starts.
+const WARMUP: usize = 200;
+/// Calls timed.
+const SAMPLES: usize = 3000;
+const MICROS_PER_SEC: f64 = 1e6;
+/// The most a notification may add to a hook, at the median.
+const BUDGET_US: f64 = 500.0;
+
 fn main() {
-    let dir = std::path::PathBuf::from("/tmp").join(format!("onb{}", std::process::id()));
-    std::fs::create_dir_all(dir.join(".overbridge")).unwrap();
-    let sock = dir.join(".overbridge/server.sock");
-    let listener = UnixListener::bind(&sock).unwrap();
+    // under /tmp: a socket path must fit sockaddr_un, and the temp dir may be deep
+    let dir = tempfile::Builder::new()
+        .prefix("onb")
+        .tempdir_in("/tmp")
+        .unwrap();
+    std::fs::create_dir_all(dir.path().join(".overbridge")).unwrap();
+    let listener = UnixListener::bind(dir.path().join(".overbridge/server.sock")).unwrap();
     std::thread::spawn(move || {
-        for s in listener.incoming() {
-            let mut s = s.unwrap();
+        for stream in listener.incoming() {
+            let mut stream = stream.unwrap();
             let mut buf = [0_u8; 2048];
-            let _n = s.read(&mut buf).unwrap();
-            s.write_all(b"HTTP/1.1 202 Accepted\r\ncontent-length: 0\r\n\r\n")
+            let _n = stream.read(&mut buf).unwrap();
+            stream
+                .write_all(b"HTTP/1.1 202 Accepted\r\ncontent-length: 0\r\n\r\n")
                 .unwrap();
         }
     });
-    let env = |k: &str| (k == "OVERBRIDGE_ROOT").then(|| dir.to_string_lossy().into_owned());
-    let c = Client::from_env(
-        env,
-        1000,
-        std::path::Path::new("/tmp"),
-        vec![],
-        SystemTime::now(),
-    );
-    let o = NotifyOptions {
+    let root = dir.path().to_string_lossy().into_owned();
+    let env = |key: &str| (key == "OVERBRIDGE_ROOT").then(|| root.clone());
+    let client = Client::from_env(env, 1000, Path::new("/tmp"), vec![], SystemTime::now());
+    let opts = NotifyOptions {
         start: false,
         timeout: Some(Duration::from_millis(500)),
         ..NotifyOptions::default()
     };
-    for _ in 0..200 {
-        assert!(c.notify_refresh("w1", &o));
+    for _ in 0..WARMUP {
+        assert!(client.notify_refresh("w1", &opts));
     }
-    let mut xs: Vec<f64> = (0..3000)
+    let mut latencies_us: Vec<f64> = (0..SAMPLES)
         .map(|_| {
-            let t = Instant::now();
-            assert!(c.notify_refresh("w1", &o));
-            t.elapsed().as_secs_f64() * 1e6
+            let began = Instant::now();
+            assert!(client.notify_refresh("w1", &opts));
+            began.elapsed().as_secs_f64() * MICROS_PER_SEC
         })
         .collect();
-    xs.sort_by(f64::total_cmp);
+    latencies_us.sort_by(f64::total_cmp);
+    let p50 = latencies_us[SAMPLES / 2];
     println!(
-        "notify_refresh p50 {:.0} us  p99 {:.0} us",
-        xs[xs.len() / 2],
-        xs[xs.len() * 99 / 100]
+        "notify_refresh p50 {p50:.0} us  p99 {:.0} us",
+        latencies_us[SAMPLES * 99 / 100]
     );
-    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(
+        p50 < BUDGET_US,
+        "median {p50:.0} us is over the {BUDGET_US} us budget"
+    );
 }
