@@ -33,8 +33,20 @@
     {
       packages = nixpkgs.lib.genAttrs systems (s:
         let pkgs = nixpkgs.legacyPackages.${s}; r = rustFor s; in {
-        # Release build of the whole Rust workspace; the `ob` binary joins it in a later change.
+        # Release build of the whole Rust workspace.
         rust = r.craneLib.buildPackage (r.common // { inherit (r) cargoArtifacts; doCheck = false; });
+        # `ob`, wired to this flake's TypeScript CLI through OVERBRIDGE_TS.
+        ob = r.craneLib.buildPackage (r.common // {
+          inherit (r) cargoArtifacts;
+          pname = "ob";
+          cargoExtraArgs = "-p ob";
+          doCheck = false;
+          nativeBuildInputs = [ pkgs.makeWrapper ];
+          postInstall = ''
+            wrapProgram $out/bin/ob --set-default OVERBRIDGE_TS ${self.packages.${s}.default}/bin/overbridge
+          '';
+          meta.mainProgram = "ob";
+        });
         default = pkgs.stdenvNoCC.mkDerivation {
           pname = "overbridge";
           version = "0.1.0";
