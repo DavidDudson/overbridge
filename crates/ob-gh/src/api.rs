@@ -383,6 +383,16 @@ pub fn handle_invalidate<T: GraphQl>(
     scope: &Invalidation,
     repos_of_ws: impl Fn(&str) -> Vec<String>,
 ) -> Value {
+    handle_invalidate_with(bulk, scope, repos_of_ws, |_, _| 0)
+}
+
+/// [`handle_invalidate`], also dropping what `also` holds for each repo (the PR context store); its count adds to `touched`.
+pub fn handle_invalidate_with<T: GraphQl>(
+    bulk: &GhBulk<T>,
+    scope: &Invalidation,
+    repos_of_ws: impl Fn(&str) -> Vec<String>,
+    also: impl Fn(&str, &[u64]) -> usize,
+) -> Value {
     let repos: Vec<String> = match (&scope.repo, &scope.ws) {
         (Some(repo), _) => vec![repo.clone()],
         (None, Some(ws)) => repos_of_ws(ws),
@@ -390,7 +400,7 @@ pub fn handle_invalidate<T: GraphQl>(
     };
     let touched: usize = repos
         .iter()
-        .map(|r| bulk.invalidate(r, &scope.numbers))
+        .map(|r| bulk.invalidate(r, &scope.numbers) + also(r, &scope.numbers))
         .sum();
     json!({ "touched": touched })
 }

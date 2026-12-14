@@ -140,15 +140,15 @@ pub struct Parsed<T> {
     pub reset_at: Option<String>,
 }
 
-fn str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn str_of<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
     v.get(key).and_then(Value::as_str)
 }
 
-fn obj_of<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+pub(crate) fn obj_of<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
     v.get(key).filter(|x| x.is_object())
 }
 
-fn nodes_of(v: Option<&Value>) -> Vec<&Value> {
+pub(crate) fn nodes_of(v: Option<&Value>) -> Vec<&Value> {
     v.and_then(|x| x.get("nodes"))
         .and_then(Value::as_array)
         .map_or_default(|a| a.iter().filter(|n| n.is_object()).collect())
@@ -354,7 +354,7 @@ fn is_indexed(prefix: char, alias: &str) -> bool {
         .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
 }
 
-fn finish<T>(value: T, data: &Value) -> Parsed<T> {
+pub(crate) fn finish<T>(value: T, data: &Value) -> Parsed<T> {
     let (cost, remaining, reset_at) = rate(data);
     Parsed {
         value,

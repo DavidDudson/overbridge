@@ -693,10 +693,12 @@ name = "ob-gh"
 version = "0.0.0"
 dependencies = [
  "pretty_assertions",
+ "regex",
  "reqwest",
  "rstest",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror",
  "tokio",
  "tracing",

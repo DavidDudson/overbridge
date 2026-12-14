@@ -75,3 +75,47 @@ async fn warm_read_latency() {
     );
     assert_eq!(rig.fake.count(), 1, "every read after the first is a hit");
 }
+
+/// The server's warm `pr status` path: the stored bundle read from disk, judged fresh, turned into a status and printed.
+#[test]
+#[ignore = "reads the wall clock; run by hand for the numbers"]
+fn warm_pr_status_latency() {
+    let fixtures: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/pr-context.json")).unwrap();
+    let case = fixtures["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"] == "bot threads")
+        .unwrap();
+    let bundle: ob_gh::PrContext = serde_json::from_value(case["bundle"].clone()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    ob_gh::write_stored(dir.path(), &bundle).unwrap();
+    let gates = regex::Regex::new("(?i)^gate").unwrap();
+    let spent = |_: &str| 0;
+    let mut times = Vec::new();
+    for _ in 0..3000 {
+        let t = Instant::now();
+        let held = ob_gh::read_stored(dir.path(), "o/r", 5).unwrap();
+        assert!(ob_gh::is_fresh(&held, None, false, held.built_at + 1000));
+        let facts = ob_gh::StatusFacts {
+            repo: "ob",
+            gates: Some(&gates),
+            reruns_spent: &spent,
+            watch: ob_gh::WatchState::None,
+            local_head: None,
+            fresh: false,
+            age_ms: 1000,
+            note: None,
+        };
+        let out = serde_json::to_string(&ob_gh::status_of(&held, &facts)).unwrap();
+        assert!(out.contains("resolve-feedback"));
+        times.push(t.elapsed().as_nanos());
+    }
+    times.sort_unstable();
+    println!(
+        "warm pr status (read, fresh, status, print): p50 {} us, p99 {} us",
+        percentile(&times, 50) / 1000,
+        percentile(&times, 99) / 1000
+    );
+}

@@ -7,26 +7,49 @@
 
 mod api;
 mod bulk;
+mod checks;
 mod client;
 mod cmd;
+mod context;
+mod context_files;
+mod context_store;
 mod item;
 mod query;
 mod rate;
+mod status;
 mod time;
 
 #[cfg(test)]
 mod testkit;
 
 pub use api::{
-    GhReply, GhRequest, Invalidation, MAX_LIST, MAX_NUMBERS, handle_invalidate, handle_read,
-    parse_invalidation, parse_request, request_problem, run_gh_request,
+    GhReply, GhRequest, Invalidation, MAX_LIST, MAX_NUMBERS, handle_invalidate,
+    handle_invalidate_with, handle_read, parse_invalidation, parse_request, request_problem,
+    run_gh_request,
 };
 pub use bulk::{
     BulkReply, GhBulk, GhBulkPolicy, GhBulkStats, GraphQl, Held, ItemRead, ListRead, ListValue,
     Need, ReadOptions, Source, ttl_of,
 };
+pub use checks::{
+    CheckBucket, CheckRow, Context, FailClass, RERUN_BUDGET, RunIds, bucket_of, classify,
+    looks_infra, newest_per_name, row_of, run_ids,
+};
 pub use client::{ClientConfig, ClientStats, GhClient, GhError, RestReply, Token};
 pub use cmd::{ClaimedPr, GH_USAGE, GhDeps, gh_command, group_refs, parse_ref, render_items};
+pub use context::{
+    CONTEXT_VERSION, ConflictFacts, ContextCheck, ContextComment, ContextProbe, ContextReview,
+    ContextReviewer, ContextThread, FailingCheck, Git, GitResult, LogTarget, MAX_COMMENTS,
+    MAX_THREADS, PrContext, RawContext, UNPROBED_TTL_MS, conflict_of, context_key_of,
+    context_query, failing_rows, is_fresh, log_target_of, parse_context, rollup_of,
+};
+pub use context_files::{
+    bundle_file, context_dir, list_stored, probe_of, read_stored, write_stored,
+};
+pub use context_store::{
+    ContextDeps, ContextFailed, ContextOk, ContextReply, ContextStats, LOG_LINES, MAX_LOGS,
+    PrContextStore,
+};
 pub use item::{
     COMMENTS_KEPT, ClosedBy, DEFAULT_FIELDS, GhItem, ITEM_FIELDS, ItemComment, ItemKind,
     PR_ONLY_FIELDS, STATE_FIELDS, age_text, item_line, linked_lines, pick,
@@ -39,4 +62,8 @@ pub use query::{
 pub use rate::{
     Clock, DEFAULT_PAUSE_MS, Hold, MAX_PAUSE_MS, MIN_PAUSE_MS, Observed, RateBudget, RateGate,
     RateStats, is_rate_limited, system_clock,
+};
+pub use status::{
+    NextAction, PrStatus, STATUS_TAIL_LINES, StatusFacts, StatusNext, WatchState, next_of,
+    shell_word, status_of,
 };
