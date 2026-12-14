@@ -539,7 +539,7 @@ pub fn bash_pattern(command: &str) -> PatternResult {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ScriptProfile {
     pub interp: String,
-    /// Script size in characters; 0 when it is a file the command only names.
+    /// Script size in UTF-16 code units (the TS field's name is `bytes`); 0 when it is a file the command only names.
     pub bytes: usize,
     pub imports: Vec<String>,
     pub reads: usize,
@@ -738,7 +738,7 @@ pub fn output_size(response: Option<&Value>) -> Option<OutputSize> {
 
             let (mut total, mut nl) = (0, 0);
 
-            walk(&Value::Object(map.clone()), 0, &mut total, &mut nl);
+            walk(response?, 0, &mut total, &mut nl);
 
             Some(OutputSize {
                 out: total,

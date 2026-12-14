@@ -10,6 +10,7 @@ describe("ob-shellview corpus", () => {
   test("TypeScript still produces every recorded result", () => {
     expect(corpus.length).toBeGreaterThan(1000);
 
+    // SAFETY: every line of corpus.jsonl is a recorded Case plus its outputs, written by tools/shellview-corpus.ts
     const drift = corpus.filter((line) => JSON.stringify(record(JSON.parse(line) as Case)) !== line);
 
     expect(drift.slice(0, 3)).toEqual([]);

@@ -77,6 +77,8 @@ rust-deny:
 
 # Differential run of crates/ob-shellview against the TypeScript shell-view and bash-pattern: zero mismatches expected (not in CI; the committed corpus is).
 rust-shellview-diff count="1000000" seed="1":
+    #!/usr/bin/env bash
+    set -euo pipefail
     cargo build --release --locked -p ob-shellview --example diff
     bun tools/shellview-corpus.ts --seed {{seed}} --count {{count}} | target/release/examples/diff
 

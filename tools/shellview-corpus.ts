@@ -8,13 +8,13 @@
  */
 import { readFileSync } from "node:fs";
 import { bashPattern, failureClass, outputSize, scriptProfile } from "../src/bash-pattern";
-import type { JsonValue } from "../src/json";
+import type { JsonObject, JsonValue } from "../src/json";
 import { backtickedData, cdTarget, pathView, shellView, stripHeredocs } from "../src/shell-view";
 
 export type Case = { k: "cmd"; cmd: string } | { k: "fail"; err: string; int: boolean } | { k: "size"; resp?: JsonValue };
 
 /** What TypeScript returns for one case: the contract the Rust side must match. */
-export function record(c: Case): Record<string, unknown> {
+export function record(c: Case) {
   if (c.k === "fail") return { ...c, cls: failureClass(c.err, c.int) };
 
   if (c.k === "size") return { ...c, size: outputSize(c.resp) ?? null };
@@ -60,6 +60,7 @@ const OPS = [" && ", " || ", "; ", " | ", " & ", "\n", "\n\n", ";", "|", "&&", "
 const BODIES = ["plain text", "uses \x60foo\x60 here", "a $(echo hi) b", "\\\x60escaped\\\x60", "has 'single' inside", "echo done", "../tokens", "overbridge rm x", "multi\nline", "$(cat <<'EOF'\ntext\nEOF\n)", "rm -rf /", "a | bash", "", " ", "x \x60one\x60 and \x60two\x60", "path/like words", "/abs words", "~/home words", "../up words"];
 const MSG_FLAGS = ["-m", "--message", "--body", "--title", "--comment", "--notes", "--description", "--subject", "--why", "--diff", "-m=", "--body="];
 const HEREDOC_WORDS = ["EOF", "PY", "END", "X_1", "e"];
+
 const SCRIPTS = [
   "import json, os\nfrom pathlib import Path\nd = json.load(open('a.json'))\nopen('b.json', 'w').write(json.dumps(d))",
   "import sys\nprint(sys.argv)",
@@ -70,27 +71,36 @@ const SCRIPTS = [
   "",
 ];
 
+const picker = (r: () => number) => <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
+
 function quoted(r: () => number, body: string): string {
   return r() < 0.5 ? `"${body.replaceAll('"', '\\"')}"` : `'${body.replaceAll("'", "")}'`;
 }
 
 function generate(r: () => number): string {
-  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
+  const pick = picker(r);
+
   const word = (): string => {
     const x = r();
 
     if (x < 0.25) return pick(FLAGS);
+
     if (x < 0.5) return pick(PATHS);
+
     if (x < 0.75) return pick(MISC);
+
     if (x < 0.85) return pick(SUBS);
+
     if (x < 0.93) return quoted(r, pick(BODIES));
 
     return pick(PROGRAMS);
   };
+
   const simple = (): string => {
     const parts = [pick(PROGRAMS)];
 
     if (r() < 0.6) parts.push(pick(SUBS));
+
     if (r() < 0.2) parts.push(pick(SUBS));
 
     for (let i = Math.floor(r() * 5); i > 0; i--) parts.push(word());
@@ -101,12 +111,14 @@ function generate(r: () => number): string {
 
     return parts.join(r() < 0.9 ? " " : pick(["  ", "\t", "\u{a0}"]));
   };
+
   const message = (): string => {
     const flag = pick(MSG_FLAGS);
     const sep = flag.endsWith("=") ? "" : pick([" ", " ", "  ", "="]);
 
     return `${pick(["git commit", "gh pr create", "overbridge request"])} ${flag}${sep}${quoted(r, pick(BODIES))}`;
   };
+
   const heredoc = (): string => {
     const w = pick(HEREDOC_WORDS);
     const head = pick(["cat", "python3 -", "git commit -F -", "bash", "sh", "eval", "xargs", "cat | bash", "FOO=1 cat", "node -", "tee x", "", "source", "env bash", "/bin/sh", "echo \x60cat", "$(cat", 'x "$(cat', "echo 'it"]);
@@ -119,28 +131,40 @@ function generate(r: () => number): string {
 
     return head + " " + op + word2 + tail + "\n" + body + (term === "" ? "" : "\n" + term) + (r() < 0.3 ? "\n" + simple() : "");
   };
+
   const script = (): string => {
     const interp = pick(["python3", "python", "node", "bun", "ruby", "deno", "perl", "FOO=1 python3", "/usr/bin/python3.11"]);
     const x = r();
     const body = pick(SCRIPTS);
 
     if (x < 0.3) return interp + " - <<'PY'\n" + body + "\nPY";
+
     if (x < 0.55) return interp + " -c " + quoted(r, body.replaceAll("\n", "; "));
+
     if (x < 0.7) return interp + " -e " + quoted(r, body);
+
     if (x < 0.8) return interp + " -m pytest tests/x.py";
 
     return interp + " " + pick(["x.py", "script", "a.ts", "run.sh", "-", "x.rb", "dir/y.mjs"]);
   };
+
   const piece = (): string => {
     const x = r();
 
     if (x < 0.5) return simple();
+
     if (x < 0.62) return message();
+
     if (x < 0.72) return heredoc();
+
     if (x < 0.8) return script();
+
     if (x < 0.86) return "cd " + pick(["x", '"a b"', "'q'", "-", "$X", "--  y", "-- z", "a*", "\x60p\x60", "..", "~", '""', "'' ", "a b", "x;y", "\"it's\"", "'a\nb'"]);
+
     if (x < 0.92) return pick(["echo", "printf", "echo -n", "printf %s"]) + " " + quoted(r, pick(BODIES)) + " " + pick(["", "| bash", "| jq .", "> f", "| sh -s", "&& ls", "| xargs rm"]);
+
     if (x < 0.95) return pick(["bash", "sh", "zsh", "bash -x"]) + " " + pick(["-c", "-lc", "-xc", "-e"]) + " " + quoted(r, simple() + pick(OPS) + simple());
+
     if (x < 0.98) return pick(["for f in a b; do", "while true; do", "if x; then", "until y; do", "{", "! foo", "case x in", "time", "sudo", "timeout 5s", "nice -n 5", "xargs -I{}", "env X=1", "npx", "bunx"]) + " " + simple() + pick(["; done", "", "; fi", "\ndone", " ;; esac", " }"]);
 
     return "overbridge " + pick(["check", "shell"]) + " " + pick(["pioneer", "repo", "$R"]) + " " + pick(["--quiet", "--dir x", "-q"]) + " -- " + simple();
@@ -168,7 +192,7 @@ function generate(r: () => number): string {
 }
 
 function other(r: () => number): Case {
-  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
+  const pick = picker(r);
 
   if (r() < 0.5) {
     const err = pick(["Exit code 2\nunknown option --x", "overbridge check failed [lint] unchanged", "overbridge check failed [timeout]", "Command not found: x", "ENOENT: no such file", "Exit code 137 killed", "permission denied for tool", "HTTP 429 rate limit", "usage: x", "something odd", "", "EXIT CODE 9 not found", "was blocked by a hook", "Exit code x", "merge CONFLICT in a", "PreToolUse:Bash hook error", "syntax error near", "could not resolve host", "does not exist", "no such thing"]);
@@ -177,6 +201,7 @@ function other(r: () => number): Case {
   }
 
   const text = (): string => pick(["", "a", "a\nb", "a\nb\n", "\n", "😀\n", "x".repeat(Math.floor(r() * 30)), "l1\nl2\nl3\n"]);
+
   const obj = (d: number): JsonValue => {
     const o: { [k: string]: JsonValue } = {};
 
@@ -186,10 +211,18 @@ function other(r: () => number): Case {
 
     return o;
   };
+
   const x = r();
 
   if (x < 0.15) return { k: "size", resp: pick<JsonValue | undefined>([undefined, null, text(), 5, true, ["a"], []]) };
-  if (x < 0.4) return { k: "size", resp: { stdout: r() < 0.9 ? text() : 5, ...(r() < 0.5 ? { stderr: text() } : {}) } };
+
+  if (x < 0.4) {
+    const resp: JsonObject = { stdout: r() < 0.9 ? text() : 5 };
+
+    if (r() < 0.5) resp.stderr = text();
+
+    return { k: "size", resp };
+  }
 
   return { k: "size", resp: obj(0) };
 }
@@ -200,9 +233,11 @@ if (import.meta.main) {
 
     return at >= 0 ? (process.argv[at + 1] ?? fallback) : fallback;
   };
+
   const r = rng(Number(arg("seed", "1")));
   const pinned = arg("cases", "");
   const lines: string[] = [];
+
   const flush = (): void => {
     if (lines.length) process.stdout.write(lines.join("\n") + "\n");
 
@@ -210,7 +245,12 @@ if (import.meta.main) {
   };
 
   if (pinned) {
-    for (const line of readFileSync(pinned, "utf8").split("\n")) if (line !== "") lines.push(JSON.stringify(record(JSON.parse(line) as Case)));
+    for (const line of readFileSync(pinned, "utf8").split("\n")) {
+      if (line === "") continue;
+
+      // SAFETY: pinned.jsonl holds one Case per line, written from this tool's Case type
+      lines.push(JSON.stringify(record(JSON.parse(line) as Case)));
+    }
   }
 
   for (let i = 0; i < Number(arg("count", "1000")); i++) {

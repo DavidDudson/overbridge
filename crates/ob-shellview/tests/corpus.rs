@@ -12,6 +12,7 @@ fn replays_the_typescript_corpus() {
     );
     let text = std::fs::read_to_string(path).expect("corpus is committed");
     let mut cases = 0;
+    let mut differing = 0;
     let mut mismatches = Vec::new();
 
     for line in text.lines().filter(|l| !l.is_empty()) {
@@ -20,16 +21,19 @@ fn replays_the_typescript_corpus() {
 
         cases += 1;
 
-        if got != expected && mismatches.len() < 5 {
-            mismatches.push(format!("expected {expected}\n     got {got}"));
+        if got != expected {
+            differing += 1;
+
+            if mismatches.len() < 5 {
+                mismatches.push(format!("expected {expected}\n     got {got}"));
+            }
         }
     }
 
     assert!(cases > 1000, "corpus has {cases} cases");
     assert!(
         mismatches.is_empty(),
-        "{} shown of the mismatches:\n{}",
-        mismatches.len(),
+        "{differing} of {cases} cases differ, first 5:\n{}",
         mismatches.join("\n")
     );
 }

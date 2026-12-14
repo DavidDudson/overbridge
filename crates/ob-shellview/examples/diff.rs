@@ -15,12 +15,17 @@ use serde_json::Value;
 fn main() -> ExitCode {
     let (mut total, mut bad) = (0_u64, 0_u64);
 
-    for line in std::io::stdin()
-        .lock()
-        .lines()
-        .map_while(Result::ok)
-        .filter(|l| !l.is_empty())
-    {
+    for line in std::io::stdin().lock().lines() {
+        let Ok(line) = line else {
+            eprintln!("could not read stdin");
+
+            return ExitCode::FAILURE;
+        };
+
+        if line.is_empty() {
+            continue;
+        }
+
         let Ok(expected) = serde_json::from_str::<Value>(&line) else {
             eprintln!("unreadable line: {line}");
 
@@ -64,7 +69,7 @@ fn main() -> ExitCode {
 
     println!("{total} cases, {bad} mismatches");
 
-    if bad == 0 {
+    if total > 0 && bad == 0 {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
