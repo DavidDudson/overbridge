@@ -1,51 +1,7 @@
 {
-  "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "HookInput",
-  "description": "What a hook receives on stdin. Every field is optional because the hook must tolerate\npayloads from agents that omit them; unknown fields are kept in `extra`.",
-  "type": "object",
-  "properties": {
-    "hook_event_name": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/HookEvent"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "cwd": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "agent_cwd": {
-      "description": "Set for agy, whose tool calls can name their own folder in `cwd`.",
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "tool_name": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "tool_input": {
-      "type": [
-        "object",
-        "null"
-      ],
-      "additionalProperties": true
-    }
-  },
-  "additionalProperties": true,
   "$defs": {
     "HookEvent": {
       "description": "The hook events overbridge records (`CLAUDE_EVENTS` in `src/history.ts`).",
-      "type": "string",
       "enum": [
         "SessionStart",
         "UserPromptSubmit",
@@ -59,7 +15,51 @@
         "PostCompact",
         "SubagentStart",
         "SubagentStop"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "What a hook receives on stdin. Every field is optional because the hook must tolerate\npayloads from agents that omit them; unknown fields are kept in `extra`.",
+  "properties": {
+    "agent_cwd": {
+      "description": "Set for agy, whose tool calls can name their own folder in `cwd`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "cwd": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "hook_event_name": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/HookEvent"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tool_input": {
+      "additionalProperties": true,
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "tool_name": {
+      "type": [
+        "string",
+        "null"
       ]
     }
-  }
+  },
+  "title": "HookInput",
+  "type": "object"
 }
