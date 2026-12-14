@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::fs::{self, File};
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, ErrorKind};
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -99,15 +99,19 @@ pub fn for_each(
         return;
     };
     let mut reader = BufReader::with_capacity(1 << 16, file);
-    let mut buf = String::new();
+    let mut buf = Vec::new();
 
     loop {
         buf.clear();
-        match reader.read_line(&mut buf) {
-            Ok(0) | Err(_) => break,
+        match reader.read_until(b'\n', &mut buf) {
+            Ok(0) => break,
             Ok(_) => {}
+            Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+            Err(_) => break,
         }
-        let text = buf.trim_end();
+        // invalid UTF-8 becomes U+FFFD, as Node decodes it, so one torn line costs one record
+        let decoded = String::from_utf8_lossy(&buf);
+        let text = decoded.trim_end();
         if text.is_empty() || needle.is_some_and(|n| !text.contains(n)) {
             continue;
         }
@@ -129,6 +133,20 @@ mod tests {
     #[test]
     fn safe_name_replaces_unsafe_characters() {
         assert_eq!(safe_name("a b/c@d.e-f_g"), "a_b_c@d.e-f_g");
+    }
+
+    #[test]
+    fn a_line_of_invalid_utf8_costs_one_record() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut bytes =
+            b"{\"kind\":\"claude\",\"at\":1}\n{\"kind\":\"claude\",\"at\":2,\"tool\":\"".to_vec();
+        bytes.extend_from_slice(&[0xff, 0xfe]);
+        bytes.extend_from_slice(b"\"}\n{\"kind\":\"claude\",\"at\":3}\n");
+        fs::write(file_for(dir.path(), "w"), bytes)?;
+        let mut ats = Vec::new();
+        for_each(dir.path(), "w", 0.0, None, |l| ats.push(l.at));
+        assert_eq!(ats, vec![Some(1.0), Some(2.0), Some(3.0)]);
+        Ok(())
     }
 
     #[test]

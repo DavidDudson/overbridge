@@ -64,6 +64,16 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
     let Some(meta) = meta_dir(args.meta) else {
         anyhow::bail!("no meta directory: set OVERBRIDGE_ROOT or pass --meta");
     };
+    if args.hours.is_some_and(|h| h.is_nan() || h <= 0.0) {
+        anyhow::bail!("--hours takes a positive number");
+    }
+    if let Some(ws) = args.ws.as_deref()
+        && !ob_history::store::workspaces(&meta.join("history"))
+            .iter()
+            .any(|w| w == ws)
+    {
+        anyhow::bail!("no history for {ws}");
+    }
     let since = args.hours.map_or(0.0, |h| {
         (-h).mul_add(3_600_000.0, args.now_ms.unwrap_or_else(now_ms))
     });

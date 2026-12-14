@@ -68,3 +68,21 @@ fn an_unported_view_exits_3() -> anyhow::Result<()> {
         .code(3);
     Ok(())
 }
+
+#[rstest]
+#[case(&["--hours", "0"], "positive")]
+#[case(&["--hours=-2"], "positive")]
+#[case(&["--ws", "typo"], "no history for typo")]
+fn rejects_what_the_typescript_command_rejects(
+    #[case] args: &[&str],
+    #[case] message: &str,
+) -> anyhow::Result<()> {
+    Command::cargo_bin("ob-history")?
+        .args(["--by", "hooks", "--meta"])
+        .arg(golden_dir().join("meta"))
+        .args(args)
+        .assert()
+        .failure()
+        .stderr(predicates::str::contains(message));
+    Ok(())
+}
