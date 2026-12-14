@@ -375,3 +375,17 @@ Verdict: gix for `current_branch`, `head`, `head_sha`, `head_time_ms`, `merge_ba
 | --- | ---: | ---: |
 | TypeScript (bun) | 5.97 | 10.39 |
 | Rust | 4.77 | 4.82 |
+### `crates/ob-cache`
+
+- Port of `src/server-cache.ts`: single flight per key, TTL, stale-while-revalidate, cached errors with doubling backoff, `force` (a fetch that starts after the call, shared by forced callers), `expired`, a global fetch limit and oldest-idle eviction. `Cache<T: Clone>` is cheap to clone and shares state.
+- Runtime-free: `std` only, no async runtime in the library. `flight.rs` is a shared future every waiter polls cooperatively (a poller drives the work, the rest register wakers); `limiter.rs` is a FIFO counting limit that hands a slot straight to the next waiter. Any executor can drive it, and the tokio dev-dependency is for tests only. Time comes from an injected `Clock` (`ManualClock` for tests).
+- `get` makes its decision (hit, stale, share, fetch, back off) synchronously at the call and returns a future that waits for the flight it chose; the fetch closure runs when something first polls that flight. One difference from TS, with no executor to spawn on: an `swr` call returns the stale value with a `Refresh` future, and the refetch advances only while that future or a later call for the key is polled. Spawn it to run in the background.
+- `tests/server_cache.rs` ports all 16 cases of `test/server-cache.test.ts` (manual clock, fetches settled by hand through `oneshot` gates, `yield_now` where TS uses `Bun.sleep(0)`), plus two assertions TS lacks: the backoff cap and the shared-call counter.
+- **Cost of one `get`, ns, median of 5 runs of 200,000** (`bun crates/ob-cache/examples/bench.ts`, `cargo run --release -p ob-cache --example bench`; a miss is a key that always refetches with an instant fetch):
+
+| operation | TypeScript (bun) | Rust |
+| --- | ---: | ---: |
+| hit | 78 | 56 |
+| miss | 181 | 227 |
+
+A miss costs more in Rust: it allocates the boxed fetch, the flight and its state where a JS promise chain is cheaper. It is microseconds per thousand calls, nowhere near a fetch, so it stays as is.
