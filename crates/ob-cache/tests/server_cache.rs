@@ -300,6 +300,24 @@ async fn force_never_hands_back_a_fetch_that_began_before_the_call() {
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn a_forced_call_with_nothing_running_registers_its_fetch_at_call_time() {
+    let (cache, _) = setup(|_| {});
+    let g = Gate::default();
+    let a = cache.get("k", g.fetch(), OPTS.force());
+    assert!(cache.stats().key("k").unwrap().in_flight);
+    let a = tokio::spawn(a);
+    let b = tokio::spawn(cache.get("k", g.fetch(), OPTS.force()));
+    flush().await;
+    g.settle(0, 7);
+    flush().await;
+    g.settle(1, 8);
+
+    assert_eq!(a.await.unwrap().unwrap().value, 7);
+    assert_eq!(b.await.unwrap().unwrap().value, 8);
+    assert_eq!(g.calls(), 2);
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn forced_callers_meanwhile_share_the_one_follow_up_fetch() {
     let (cache, _) = setup(|_| {});
     let g = Gate::default();

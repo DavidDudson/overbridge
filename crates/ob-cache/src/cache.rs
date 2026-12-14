@@ -187,10 +187,10 @@ impl<T> Entry<T> {
     }
 }
 
-type Cell<T> = Arc<Mutex<Entry<T>>>;
+type SharedEntry<T> = Arc<Mutex<Entry<T>>>;
 
-struct Map<T> {
-    by_key: HashMap<String, Cell<T>>,
+struct Entries<T> {
+    by_key: HashMap<String, SharedEntry<T>>,
     /// Insertion order: eviction takes the oldest.
     order: VecDeque<String>,
 }
@@ -198,7 +198,7 @@ struct Map<T> {
 struct Inner<T> {
     opts: Options,
     limiter: Arc<Limiter>,
-    map: Mutex<Map<T>>,
+    map: Mutex<Entries<T>>,
     hits: AtomicUsize,
     misses: AtomicUsize,
     shared: AtomicUsize,
@@ -283,7 +283,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
             inner: Arc::new(Inner {
                 opts,
                 limiter,
-                map: Mutex::new(Map {
+                map: Mutex::new(Entries {
                     by_key: HashMap::new(),
                     order: VecDeque::new(),
                 }),
@@ -322,13 +322,13 @@ impl<T: Clone + Send + 'static> Cache<T> {
         active > 0 || queued > 0
     }
 
-    fn cell(&self, key: &str) -> Cell<T> {
+    fn cell(&self, key: &str) -> SharedEntry<T> {
         let mut map = lock(&self.inner.map);
 
         if let Some(c) = map.by_key.get(key) {
             return Arc::clone(c);
         }
-        let cell: Cell<T> = Arc::new(Mutex::new(Entry::new()));
+        let cell: SharedEntry<T> = Arc::new(Mutex::new(Entry::new()));
         map.by_key.insert(key.to_owned(), Arc::clone(&cell));
         map.order.push_back(key.to_owned());
 
@@ -427,7 +427,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
         Self::wait(&cell, &flight, Served::Fresh)
     }
 
-    fn wait(cell: &Cell<T>, flight: &Flight<T>, served: Served) -> GetFuture<T> {
+    fn wait(cell: &SharedEntry<T>, flight: &Flight<T>, served: Served) -> GetFuture<T> {
         let cell = Arc::clone(cell);
         let waiting = flight.wait();
 
@@ -446,7 +446,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
 
     /// A fetch that starts after this call: the caller changed something (merged a PR) and must not be handed a fetch
     /// that began before it. Waits for a running fetch, then runs one more that every forced caller meanwhile shares.
-    fn forced(&self, cell: &Cell<T>, key: &str, fetch: Fetch<T>) -> GetFuture<T> {
+    fn forced(&self, cell: &SharedEntry<T>, key: &str, fetch: Fetch<T>) -> GetFuture<T> {
         let mut e = lock(cell);
 
         let next = if let Some(next) = e.forced.clone() {
@@ -457,21 +457,22 @@ impl<T: Clone + Send + 'static> Cache<T> {
             let running = e.flight.clone();
             self.inner.misses.fetch_add(1, Ordering::SeqCst);
             e.misses += 1;
-            let queued = running.is_some();
+
+            let Some(running) = running else {
+                drop(e);
+                let flight = self.start(key, cell, fetch);
+
+                return Self::wait(cell, &flight, Served::Fresh);
+            };
             let (cache, cell2, key) = (self.clone(), Arc::clone(cell), key.to_owned());
             let next = Flight::new(Box::pin(async move {
-                if let Some(running) = running {
-                    drop(running.wait().await);
-                }
+                drop(running.wait().await);
                 lock(&cell2).forced = None;
                 let flight = cache.start(&key, &cell2, fetch);
 
                 flight.wait().await
             }));
-
-            if queued {
-                e.forced = Some(next.clone());
-            }
+            e.forced = Some(next.clone());
 
             next
         };
@@ -517,7 +518,7 @@ impl<T: Clone + Send + 'static> Cache<T> {
         }
     }
 
-    fn start(&self, key: &str, cell: &Cell<T>, fetch: Fetch<T>) -> Flight<T> {
+    fn start(&self, key: &str, cell: &SharedEntry<T>, fetch: Fetch<T>) -> Flight<T> {
         let started_at_ms = self.now();
         self.inner.fetches.fetch_add(1, Ordering::SeqCst);
         let (cache, cell2, key) = (self.clone(), Arc::clone(cell), key.to_owned());
