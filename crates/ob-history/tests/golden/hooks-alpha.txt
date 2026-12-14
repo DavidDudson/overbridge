@@ -1,0 +1,30 @@
+hook        event                runs     p50     p95     max  boot p95  block  error  worst stage
+guard       ?                      13   118ms    1.5s    1.5s      88ms      2      2  other
+hook        UserPromptSubmit       10   116ms    1.4s    1.4s      81ms      3      2  other
+guard       Stop                    9   123ms    1.2s    1.2s      87ms      2      1  other
+hook        PostToolUse             7    99ms   924ms   924ms      79ms      0      3  other
+agent-gate  PreToolUse              9   124ms   545ms   545ms      80ms      1      2  other
+agent-gate  ?                      11   112ms   194ms   194ms      80ms      3      3  boot
+agent-gate  Stop                    7   108ms   190ms   190ms      86ms      1      2  boot
+hook        Stop                    4   111ms   188ms   188ms      88ms      0      0  boot
+hook        PreToolUse              6   110ms   180ms   180ms      82ms      1      1  boot
+agent-gate  UserPromptSubmit        9   131ms   168ms   168ms      89ms      2      3  boot
+hook        ?                       7   141ms   156ms   156ms      87ms      2      0  boot
+guard       PreToolUse              8   100ms   153ms   153ms      79ms      0      2  boot
+guard       UserPromptSubmit        9    99ms   142ms   142ms      81ms      1      1  boot
+agent-gate  PostToolUse             7   103ms   142ms   142ms      81ms      1      1  boot
+guard       PostToolUse             4   109ms   135ms   135ms      78ms      1      0  boot
+
+slowest runs:
+     1.5s  alpha                    guard      ?                Read       other 1.5s
+     1.4s  alpha                    hook       UserPromptSubmit REPL       other 1.3s
+     1.3s  alpha                    guard      ?                Read       other 1.2s
+     1.2s  alpha                    guard      Stop                        other 1.1s
+     1.2s  alpha                    guard      Stop             Edit       other 1.1s
+     1.1s  alpha                    guard      Stop             REPL       other 968ms
+     1.1s  alpha                    guard      ?                Edit       other 1.0s
+    924ms  alpha                    hook       PostToolUse                 other 837ms
+    922ms  alpha                    hook       PostToolUse      REPL       other 815ms
+    545ms  alpha                    agent-gate PreToolUse       Edit       other 481ms
+
+tool calls with no recorded PreToolUse: 6 of 60 (a hook killed at its timeout, or one that never started)

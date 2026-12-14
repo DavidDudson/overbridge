@@ -1,0 +1,288 @@
+{
+  "rows": [
+    {
+      "hook": "agent-gate",
+      "event": "PostToolUse",
+      "runs": 24,
+      "p50": 124.1,
+      "p95": 1478.6,
+      "max": 1536.4,
+      "bootP95": 81.2,
+      "blocked": 5,
+      "errors": 5,
+      "worstStage": "other"
+    },
+    {
+      "hook": "agent-gate",
+      "event": "Stop",
+      "runs": 27,
+      "p50": 95.7,
+      "p95": 1303.7,
+      "max": 1515.7,
+      "bootP95": 86.3,
+      "blocked": 4,
+      "errors": 8,
+      "worstStage": "other"
+    },
+    {
+      "hook": "guard",
+      "event": "",
+      "runs": 32,
+      "p50": 125.2,
+      "p95": 1277.4,
+      "max": 1523.5,
+      "bootP95": 87.5,
+      "blocked": 5,
+      "errors": 5,
+      "worstStage": "other"
+    },
+    {
+      "hook": "hook",
+      "event": "UserPromptSubmit",
+      "runs": 26,
+      "p50": 115.3,
+      "p95": 1239.5,
+      "max": 1375.3,
+      "bootP95": 81.2,
+      "blocked": 7,
+      "errors": 5,
+      "worstStage": "other"
+    },
+    {
+      "hook": "guard",
+      "event": "Stop",
+      "runs": 21,
+      "p50": 120.7,
+      "p95": 1218.8,
+      "max": 1228.7,
+      "bootP95": 87.1,
+      "blocked": 2,
+      "errors": 3,
+      "worstStage": "other"
+    },
+    {
+      "hook": "hook",
+      "event": "PostToolUse",
+      "runs": 23,
+      "p50": 118.5,
+      "p95": 921.8,
+      "max": 924.3,
+      "bootP95": 81.1,
+      "blocked": 1,
+      "errors": 5,
+      "worstStage": "other"
+    },
+    {
+      "hook": "hook",
+      "event": "Stop",
+      "runs": 15,
+      "p50": 112.9,
+      "p95": 585.8,
+      "max": 585.8,
+      "bootP95": 88.3,
+      "blocked": 2,
+      "errors": 1,
+      "worstStage": "other"
+    },
+    {
+      "hook": "guard",
+      "event": "PostToolUse",
+      "runs": 23,
+      "p50": 134.7,
+      "p95": 542.5,
+      "max": 672.4,
+      "bootP95": 84.3,
+      "blocked": 3,
+      "errors": 4,
+      "worstStage": "other"
+    },
+    {
+      "hook": "guard",
+      "event": "PreToolUse",
+      "runs": 22,
+      "p50": 104,
+      "p95": 468.7,
+      "max": 793.4,
+      "bootP95": 79,
+      "blocked": 1,
+      "errors": 3,
+      "worstStage": "other"
+    },
+    {
+      "hook": "agent-gate",
+      "event": "PreToolUse",
+      "runs": 22,
+      "p50": 115.7,
+      "p95": 263,
+      "max": 544.8,
+      "bootP95": 79.9,
+      "blocked": 4,
+      "errors": 4,
+      "worstStage": "other"
+    },
+    {
+      "hook": "agent-gate",
+      "event": "",
+      "runs": 28,
+      "p50": 112.7,
+      "p95": 193.7,
+      "max": 210,
+      "bootP95": 88,
+      "blocked": 7,
+      "errors": 6,
+      "worstStage": "boot"
+    },
+    {
+      "hook": "hook",
+      "event": "PreToolUse",
+      "runs": 18,
+      "p50": 102.6,
+      "p95": 180,
+      "max": 180,
+      "bootP95": 88,
+      "blocked": 4,
+      "errors": 3,
+      "worstStage": "boot"
+    },
+    {
+      "hook": "agent-gate",
+      "event": "UserPromptSubmit",
+      "runs": 27,
+      "p50": 119.1,
+      "p95": 167.2,
+      "max": 168.3,
+      "bootP95": 87.9,
+      "blocked": 6,
+      "errors": 7,
+      "worstStage": "boot"
+    },
+    {
+      "hook": "hook",
+      "event": "",
+      "runs": 28,
+      "p50": 88.7,
+      "p95": 156.1,
+      "max": 1440.1,
+      "bootP95": 79.2,
+      "blocked": 5,
+      "errors": 4,
+      "worstStage": "other"
+    },
+    {
+      "hook": "guard",
+      "event": "UserPromptSubmit",
+      "runs": 24,
+      "p50": 107.3,
+      "p95": 147.1,
+      "max": 153.6,
+      "bootP95": 81.3,
+      "blocked": 2,
+      "errors": 4,
+      "worstStage": "boot"
+    }
+  ],
+  "offenders": [
+    {
+      "ws": "beta-2",
+      "at": 1760000014000,
+      "hook": "agent-gate",
+      "event": "PostToolUse",
+      "ms": 1536.4,
+      "stage": "other",
+      "stageMs": 1460,
+      "tool": "Edit"
+    },
+    {
+      "ws": "alpha",
+      "at": 1760000055000,
+      "hook": "guard",
+      "event": "",
+      "ms": 1523.5,
+      "stage": "other",
+      "stageMs": 1495.9,
+      "tool": "Read"
+    },
+    {
+      "ws": "gamma",
+      "at": 1760000053000,
+      "hook": "agent-gate",
+      "event": "Stop",
+      "ms": 1515.7,
+      "stage": "other",
+      "stageMs": 1425.3,
+      "tool": "Bash"
+    },
+    {
+      "ws": "beta-2",
+      "at": 1760000060000,
+      "hook": "agent-gate",
+      "event": "PostToolUse",
+      "ms": 1478.6,
+      "stage": "other",
+      "stageMs": 1429.5,
+      "tool": "Edit"
+    },
+    {
+      "ws": "gamma",
+      "at": 1760000083000,
+      "hook": "hook",
+      "event": "",
+      "ms": 1440.1,
+      "stage": "other",
+      "stageMs": 1363.5,
+      "tool": "Edit"
+    },
+    {
+      "ws": "alpha",
+      "at": 1760000030000,
+      "hook": "hook",
+      "event": "UserPromptSubmit",
+      "ms": 1375.3,
+      "stage": "other",
+      "stageMs": 1320.3,
+      "tool": "REPL"
+    },
+    {
+      "ws": "beta-2",
+      "at": 1760000026000,
+      "hook": "agent-gate",
+      "event": "Stop",
+      "ms": 1303.7,
+      "stage": "other",
+      "stageMs": 1210.6,
+      "tool": "Read"
+    },
+    {
+      "ws": "alpha",
+      "at": 1760000067000,
+      "hook": "guard",
+      "event": "",
+      "ms": 1277.4,
+      "stage": "other",
+      "stageMs": 1153.7,
+      "tool": "Read"
+    },
+    {
+      "ws": "gamma",
+      "at": 1760000115000,
+      "hook": "hook",
+      "event": "UserPromptSubmit",
+      "ms": 1239.5,
+      "stage": "other",
+      "stageMs": 1113
+    },
+    {
+      "ws": "alpha",
+      "at": 1760000050000,
+      "hook": "guard",
+      "event": "Stop",
+      "ms": 1228.7,
+      "stage": "other",
+      "stageMs": 1080.2
+    }
+  ],
+  "missingPre": {
+    "calls": 180,
+    "missing": 25
+  }
+}
