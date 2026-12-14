@@ -19,11 +19,16 @@ use tokio::net::UnixListener;
 use tokio::task::JoinSet;
 
 use crate::events::HEARTBEAT;
-use crate::files::{inode_of, meta_dir, release_files, socket_path, take_pid_file};
+use crate::files::{
+    Hold, HoldTracker, hold_of, inode_of, meta_dir, read_pid, release_files, socket_path,
+    take_pid_file,
+};
 use crate::handler::{Core, IDLE_EXIT, Reply, Route, route};
 use crate::upstream::{Body, ProxyError, Upstream, forward, full};
 use crate::version::{BuildId, parse_build_time, resolve_version};
 
+/// How often the daemon checks that its code and its files are still its own.
+pub const SWEEP_TICK: Duration = Duration::from_secs(5);
 /// How often the idle check runs.
 const IDLE_CHECK: Duration = Duration::from_secs(30);
 /// While streams are open, ask the upstream for its status this often: the TS server counts any request as activity, and
@@ -44,6 +49,8 @@ pub struct Config {
     pub runtime_dir: PathBuf,
     /// The TS server this daemon fronts; none means it answers alone, as a sidecar.
     pub upstream: Option<UpstreamConfig>,
+    /// The file whose removal (an upgrade) tells the daemon to go; none never does.
+    pub worker_file: Option<PathBuf>,
 }
 
 /// The TS server behind the daemon.
@@ -82,6 +89,7 @@ impl Config {
             pid,
             uid,
             upstream: None,
+            worker_file: None,
             runtime_dir: env("XDG_RUNTIME_DIR")
                 .filter(|d| !d.is_empty())
                 .map_or_else(|| tmp.to_path_buf(), PathBuf::from),
@@ -144,8 +152,12 @@ impl Daemon {
                 u.start.clone(),
             )
         });
+        let mut core = Core::new(cfg.id.clone(), cfg.pid, Instant::now(), upstream);
+        if let Some(file) = &cfg.worker_file {
+            core = core.with_worker_file(file.clone());
+        }
         Ok(Some(Self {
-            core: Arc::new(Core::new(cfg.id.clone(), cfg.pid, Instant::now(), upstream)),
+            core: Arc::new(core),
             listener,
             sock,
             pid_file,
@@ -183,6 +195,8 @@ impl Daemon {
         let mut conns = JoinSet::new();
         let mut idle = tokio::time::interval(idle_check);
         let mut keepalive = tokio::time::interval(UPSTREAM_KEEPALIVE);
+        let mut sweep = tokio::time::interval(SWEEP_TICK);
+        let mut tracker = HoldTracker::default();
         tokio::pin!(stop);
 
         loop {
@@ -197,6 +211,13 @@ impl Daemon {
                 }
                 // a finished connection is collected here, or the set never empties and the daemon never goes idle
                 Some(_done) = conns.join_next(), if !conns.is_empty() => {}
+                _ = sweep.tick() => {
+                    let current = tracker.observe(hold_of(read_pid(&pid_file), core.pid, inode_of(&sock), bound_inode));
+                    if let Some(why) = sweep_exit(core.worker_gone(), current) {
+                        tracing::info!(why, "exiting");
+                        break;
+                    }
+                }
                 _ = keepalive.tick() => {
                     if core.events.count() > 0 {
                         let core = Arc::clone(&core);
@@ -228,6 +249,19 @@ impl Daemon {
             tracing::warn!("connections still open after the grace period");
         }
         release_files(&sock, &pid_file, bound_inode, core.pid);
+    }
+}
+
+/// Why the sweep tick ends the daemon, if it does: its code is gone, or another start took its pid file or socket.
+#[must_use]
+fn sweep_exit(worker_gone: bool, hold: Hold) -> Option<&'static str> {
+    if worker_gone {
+        return Some("daemon code was removed by an upgrade");
+    }
+    match hold {
+        Hold::Held => None,
+        Hold::PidTaken => Some("lost the pid file to another start"),
+        Hold::SocketReplaced => Some("lost the socket to another start"),
     }
 }
 
@@ -385,6 +419,7 @@ mod tests {
 
     fn cfg(root: &Path, pid: u32, version: &str, build_time: Option<f64>) -> Config {
         Config {
+            worker_file: None,
             root: root.to_path_buf(),
             stem: "obd".to_owned(),
             id: BuildId {
@@ -581,6 +616,7 @@ mod tests {
 
     fn front_cfg(root: &Path, pid: u32) -> Config {
         Config {
+            worker_file: None,
             upstream: Some(UpstreamConfig {
                 stem: "server-ts".to_owned(),
                 start: vec![],
@@ -797,5 +833,56 @@ mod tests {
             !status.success(),
             "sleep was terminated, not finished: {status:?}"
         );
+    }
+
+    #[rstest::rstest]
+    #[case(false, Hold::Held, None)]
+    #[case(true, Hold::Held, Some("daemon code was removed by an upgrade"))]
+    #[case(true, Hold::PidTaken, Some("daemon code was removed by an upgrade"))]
+    #[case(false, Hold::PidTaken, Some("lost the pid file to another start"))]
+    #[case(false, Hold::SocketReplaced, Some("lost the socket to another start"))]
+    fn the_sweep_tick_ends_the_daemon_for_gone_code_or_a_lost_hold(
+        #[case] gone: bool,
+        #[case] hold: Hold,
+        #[case] want: Option<&str>,
+    ) {
+        assert_eq!(sweep_exit(gone, hold), want);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_removed_worker_file_ends_the_run_on_the_next_sweep_and_releases_the_files() {
+        let tmp = short_tmp();
+        let worker = tmp.path().join("obd-bin");
+        fs::write(&worker, b"x").unwrap();
+        let mut c = cfg(tmp.path(), 4242, "v1", None);
+        c.worker_file = Some(worker.clone());
+        let d = start(&c, true).unwrap();
+        let task = tokio::spawn(d.run(std::future::pending()));
+        tokio::time::sleep(SWEEP_TICK * 2).await;
+        assert!(!task.is_finished());
+
+        fs::remove_file(&worker).unwrap();
+        tokio::time::sleep(SWEEP_TICK * 2).await;
+        task.await.unwrap();
+        assert!(!c.sock().exists() && !c.pid_file().exists());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn another_start_taking_the_pid_file_ends_the_run_after_two_readings_and_leaves_its_file()
+    {
+        let tmp = short_tmp();
+        let c = cfg(tmp.path(), 4242, "v1", None);
+        let d = start(&c, true).unwrap();
+        let task = tokio::spawn(d.run(std::future::pending()));
+        tokio::time::sleep(SWEEP_TICK * 2 + Duration::from_secs(1)).await;
+        assert!(!task.is_finished());
+
+        fs::write(c.pid_file(), "777").unwrap();
+        tokio::time::sleep(SWEEP_TICK).await;
+        assert!(!task.is_finished(), "one reading proves nothing");
+        tokio::time::sleep(SWEEP_TICK).await;
+        task.await.unwrap();
+        assert_eq!(fs::read_to_string(c.pid_file()).unwrap(), "777");
+        assert!(!c.sock().exists());
     }
 }
