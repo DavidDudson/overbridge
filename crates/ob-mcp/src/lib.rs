@@ -9,6 +9,7 @@ pub mod args;
 pub mod exec;
 pub mod js;
 pub mod json;
+pub mod native;
 pub mod serve;
 pub mod server;
 pub mod table;

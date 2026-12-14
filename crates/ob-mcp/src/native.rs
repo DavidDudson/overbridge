@@ -1,0 +1,254 @@
+//! Commands answered inside this process instead of by a child CLI.
+//!
+//! A call is taken only when every word of its argv is understood and the answer is a success; anything else, errors
+//! included, is left to the wrapped executor so the text stays the CLI's own.
+
+use std::path::PathBuf;
+
+use crate::js;
+use crate::server::{Exec, Ran};
+
+/// The environment variable listing the commands served in process, comma separated; empty serves none.
+pub const NATIVE_VAR: &str = "OVERBRIDGE_MCP_NATIVE";
+
+/// The commands served in process when `OVERBRIDGE_MCP_NATIVE` is unset.
+pub const DEFAULT_NATIVE: &str = "history";
+
+/// The commands the variable names (or the default when unset).
+pub fn enabled(var: Option<&str>) -> Vec<String> {
+    var.unwrap_or(DEFAULT_NATIVE)
+        .split(',')
+        .map(|s| String::from(js::trim(s)))
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// A parsed `history --by hooks` call.
+#[derive(Debug, PartialEq)]
+struct Hooks {
+    ws: Option<String>,
+    hours: Option<f64>,
+    json: bool,
+}
+
+/// The argv as a hooks view call, or none when it is anything else (another view, an unknown flag, a bad value).
+fn parse_hooks(argv: &[String]) -> Option<Hooks> {
+    let mut words = argv.iter().map(String::as_str);
+    let mut call = Hooks {
+        ws: None,
+        hours: None,
+        json: false,
+    };
+    let mut by = false;
+
+    if words.next() != Some("history") {
+        return None;
+    }
+
+    while let Some(word) = words.next() {
+        match word {
+            "--by" => by = words.next() == Some("hooks"),
+            "--ws" => call.ws = Some(String::from(words.next()?)),
+            "--hours" => {
+                let hours = js::parse_number(words.next()?);
+
+                if !(hours > 0.0 && hours.is_finite()) {
+                    return None;
+                }
+
+                call.hours = Some(hours);
+            }
+            "--json" => call.json = true,
+            _ => return None,
+        }
+    }
+
+    by.then_some(call)
+}
+
+/// Serves the ported commands from this process and hands the rest to the fallback.
+#[derive(Debug)]
+pub struct NativeExec {
+    meta: Option<PathBuf>,
+    commands: Vec<String>,
+    fallback: Box<dyn Exec>,
+}
+
+impl NativeExec {
+    pub fn new(meta: Option<PathBuf>, commands: Vec<String>, fallback: Box<dyn Exec>) -> Self {
+        Self {
+            meta,
+            commands,
+            fallback,
+        }
+    }
+
+    fn on(&self, command: &str) -> bool {
+        self.commands.iter().any(|c| c == command)
+    }
+
+    fn history(&self, argv: &[String]) -> Option<Ran> {
+        let meta = self.meta.as_deref()?;
+        let call = parse_hooks(argv)?;
+
+        if let Some(ws) = call.ws.as_deref()
+            && !ob_history::store::workspaces(&meta.join("history"))
+                .iter()
+                .any(|w| w == ws)
+        {
+            return None;
+        }
+
+        let since = call
+            .hours
+            .map_or(0.0, |h| (-h).mul_add(3_600_000.0, now_ms()));
+        let text = ob_history::hooks::report(meta, call.ws.as_deref(), since, call.json).ok()?;
+
+        Some(Ran {
+            code: 0,
+            stdout: format!("{text}\n"),
+            stderr: String::new(),
+        })
+    }
+}
+
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "epoch milliseconds fit a double exactly until the year 287396"
+)]
+fn now_ms() -> f64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_millis() as f64)
+}
+
+impl Exec for NativeExec {
+    fn run(&self, argv: &[String]) -> Ran {
+        let served = match argv.first().map(String::as_str) {
+            Some("history") if self.on("history") => self.history(argv),
+            _ => None,
+        };
+
+        served.unwrap_or_else(|| self.fallback.run(argv))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    #[derive(Debug)]
+    struct Child;
+
+    impl Exec for Child {
+        fn run(&self, argv: &[String]) -> Ran {
+            Ran {
+                code: 9,
+                stdout: argv.join(" "),
+                stderr: String::new(),
+            }
+        }
+    }
+
+    fn words(text: &str) -> Vec<String> {
+        text.split(' ').map(String::from).collect()
+    }
+
+    fn golden(file: &str) -> String {
+        std::fs::read_to_string(format!(
+            "{}/../ob-history/tests/golden/{file}",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .unwrap()
+    }
+
+    fn native(commands: &str) -> NativeExec {
+        let meta = PathBuf::from(format!(
+            "{}/../ob-history/tests/golden/meta",
+            env!("CARGO_MANIFEST_DIR")
+        ));
+
+        NativeExec::new(Some(meta), enabled(Some(commands)), Box::new(Child))
+    }
+
+    #[rstest]
+    #[case(None, vec!["history"])]
+    #[case(Some(""), vec![])]
+    #[case(Some("history, pr"), vec!["history", "pr"])]
+    fn the_enabled_list(#[case] var: Option<&str>, #[case] want: Vec<&str>) {
+        assert_eq!(enabled(var), want);
+    }
+
+    #[rstest]
+    #[case("history --by hooks --json", true)]
+    #[case("history --by hooks --ws alpha --hours 2", true)]
+    #[case("history --by calls", false)]
+    #[case("history --json", false)]
+    #[case("history --by hooks --tool bash", false)]
+    #[case("history --by hooks --hours 0", false)]
+    #[case("history --by hooks --hours abc", false)]
+    #[case("history --by hooks --ws", false)]
+    #[case("pr status --by hooks", false)]
+    fn which_calls_are_understood(#[case] argv: &str, #[case] taken: bool) {
+        assert_eq!(parse_hooks(&words(argv)).is_some(), taken);
+    }
+
+    #[rstest]
+    #[case("history --by hooks", "hooks.txt")]
+    #[case("history --by hooks --json", "hooks.json")]
+    #[case("history --by hooks --ws alpha", "hooks-alpha.txt")]
+    fn a_hooks_view_is_what_the_cli_prints(#[case] argv: &str, #[case] file: &str) {
+        let ran = native("history").run(&words(argv));
+
+        assert_eq!(
+            ran,
+            Ran {
+                code: 0,
+                stdout: golden(file),
+                stderr: String::new()
+            }
+        );
+    }
+
+    #[rstest]
+    #[case("history --by hooks --ws typo")]
+    #[case("history --by cache")]
+    #[case("logs ls")]
+    fn anything_else_is_the_childs(#[case] argv: &str) {
+        assert_eq!(
+            native("history").run(&words(argv)),
+            Ran {
+                code: 9,
+                stdout: String::from(argv),
+                stderr: String::new()
+            }
+        );
+    }
+
+    #[test]
+    fn a_command_not_listed_is_the_childs() {
+        let argv = "history --by hooks";
+
+        assert_eq!(native("").run(&words(argv)).code, 9);
+    }
+
+    #[test]
+    fn a_call_costs_under_five_milliseconds() {
+        // the acceptance bar for serving in process (a child CLI costs tens of ms): median of 25 calls over the fixture history
+        let exec = native("history");
+        let argv = words("history --by hooks --json");
+        let mut each: Vec<u128> = (0..25)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                let _ran = exec.run(&argv);
+
+                start.elapsed().as_micros()
+            })
+            .collect();
+        each.sort_unstable();
+
+        assert!(each[12] < 5_000, "median {} us", each[12]);
+    }
+}
