@@ -282,6 +282,7 @@ dependencies = [
 name = "ob-proto"
 version = "0.0.0"
 dependencies = [
+ "ob-testkit",
  "pretty_assertions",
  "rstest",
  "schemars",

@@ -89,6 +89,11 @@ rust-shellview-corpus:
 # fmt, clippy and tests in one go: the local loop and the GUI crates' shared gate. CI runs each as its own job.
 rust-check: rust-fmt rust-lint rust-test
 
+# Re-record proto/fixtures from the TypeScript implementation and regenerate proto/schemas from ob-proto; review the diff.
+proto-record:
+    bun tools/record-fixtures.ts
+    OB_PROTO_BLESS=1 cargo test -p ob-proto --test proto
+
 # Release build of the workspace through Nix (crane); prints the store path.
 rust-nix:
     nix build .#rust --no-link --print-out-paths

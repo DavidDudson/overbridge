@@ -1,0 +1,24 @@
+{
+  "name": "post-tool-use-failure",
+  "input": {
+    "hook_event_name": "PostToolUseFailure",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "false"
+    },
+    "error": "exit 1",
+    "tool_use_id": "t4",
+    "cwd": "/w/ws1/app",
+    "session_id": "s1"
+  },
+  "expect": {
+    "reply": null,
+    "files": {
+      "agent/ws1.json": "{\"state\":\"busy\",\"at\":<ms>,\"since\":<ms>}",
+      "agent/ws1.turn.json": "{\"errors\":1}",
+      "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PostToolUseFailure\",\"tool\":\"Bash\",\"id\":\"t4\",\"cls\":\"other\",\"label\":\"false\",\"out\":6,\"fail\":\"error: other\"}\n",
+      "server.start": "",
+      "top/ws1.refresh": ""
+    }
+  }
+}
