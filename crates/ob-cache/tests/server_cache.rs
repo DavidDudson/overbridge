@@ -1,0 +1,409 @@
+//! Every case of `test/server-cache.test.ts`, on a manual clock and fetches the test settles by hand.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "test helpers: a poisoned lock or a bad index is a test bug"
+)]
+
+use std::future::Future;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use ob_cache::{Cache, GetOptions, ManualClock, Options, Served};
+use pretty_assertions::assert_eq;
+use tokio::sync::oneshot;
+
+const OPTS: GetOptions = GetOptions::new(1_000, 10_000);
+
+type Settle = oneshot::Sender<Result<i64, String>>;
+
+fn setup(tweak: impl FnOnce(&mut Options)) -> (Cache<i64>, Arc<ManualClock>) {
+    let clock = Arc::new(ManualClock::new(0));
+    let mut opts = Options {
+        clock: Arc::<ManualClock>::clone(&clock),
+        ..Options::default()
+    };
+    tweak(&mut opts);
+
+    (Cache::new(opts), clock)
+}
+
+/// A fetcher the test settles by hand, counting its calls.
+#[derive(Clone, Default)]
+struct Gate(Arc<Mutex<Vec<Option<Settle>>>>);
+
+impl Gate {
+    fn fetch(
+        &self,
+    ) -> impl FnOnce() -> std::pin::Pin<Box<dyn Future<Output = Result<i64, String>> + Send>>
+    + Send
+    + use<> {
+        let waiting = Arc::clone(&self.0);
+
+        move || {
+            let (tx, rx) = oneshot::channel();
+            waiting.lock().unwrap().push(Some(tx));
+
+            Box::pin(async move { rx.await.map_err(|_| "dropped".to_owned())? })
+        }
+    }
+
+    fn calls(&self) -> usize {
+        self.0.lock().unwrap().len()
+    }
+
+    fn settle(&self, i: usize, v: i64) {
+        self.0.lock().unwrap()[i]
+            .take()
+            .unwrap()
+            .send(Ok(v))
+            .unwrap();
+    }
+}
+
+/// Lets every task that can run, run: the stand-in for `await Bun.sleep(0)`.
+async fn flush() {
+    for _ in 0..16 {
+        tokio::task::yield_now().await;
+    }
+}
+
+fn ok(n: i64) -> impl FnOnce() -> std::future::Ready<Result<i64, String>> + Send {
+    move || std::future::ready(Ok(n))
+}
+
+fn fail(msg: &'static str) -> impl FnOnce() -> std::future::Ready<Result<i64, String>> + Send {
+    move || std::future::ready(Err(msg.to_owned()))
+}
+
+/// A fetch that returns 1, 2, 3 ... per call.
+fn counter() -> impl Fn() -> std::future::Ready<Result<i64, String>> + Clone + Send + 'static {
+    let n = Arc::new(AtomicI64::new(0));
+
+    move || std::future::ready(Ok(n.fetch_add(1, Ordering::SeqCst) + 1))
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn callers_of_one_key_share_one_fetch() {
+    let (cache, _) = setup(|_| {});
+    let g = Gate::default();
+    let all: Vec<_> = (0..3)
+        .map(|_| tokio::spawn(cache.get("k", g.fetch(), OPTS)))
+        .collect();
+    flush().await;
+    assert_eq!(g.calls(), 1);
+    g.settle(0, 7);
+    let mut got = Vec::new();
+
+    for h in all {
+        got.push(h.await.unwrap().unwrap());
+    }
+
+    assert_eq!(got.iter().map(|r| r.value).collect::<Vec<_>>(), [7, 7, 7]);
+    assert_eq!(
+        got.iter().map(|r| r.served).collect::<Vec<_>>(),
+        [Served::Fresh, Served::Shared, Served::Shared]
+    );
+    let s = cache.stats();
+    assert_eq!((s.fetches, s.shared, s.misses), (1, 2, 1));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_value_inside_its_ttl_is_a_hit_past_it_a_fetch() {
+    let (cache, clock) = setup(|_| {});
+    let fetch = counter();
+
+    assert_eq!(cache.get("k", fetch.clone(), OPTS).await.unwrap().value, 1);
+    clock.tick(999);
+    let hit = cache.get("k", fetch.clone(), OPTS).await.unwrap();
+    assert_eq!((hit.value, hit.served), (1, Served::Hit));
+    clock.tick(2);
+    let fresh = cache.get("k", fetch, OPTS).await.unwrap();
+    assert_eq!((fresh.value, fresh.served), (2, Served::Fresh));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn age_counts_from_the_start_of_the_fetch() {
+    let (cache, clock) = setup(|_| {});
+    let c = Arc::<ManualClock>::clone(&clock);
+    let n = Arc::new(AtomicI64::new(0));
+    let fetch = move || {
+        c.tick(400);
+
+        std::future::ready(Ok::<_, String>(n.fetch_add(1, Ordering::SeqCst) + 1))
+    };
+
+    cache.get("k", fetch.clone(), OPTS).await.unwrap();
+    clock.tick(600);
+
+    assert_eq!(
+        cache.get("k", fetch, OPTS).await.unwrap().served,
+        Served::Fresh
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn swr_serves_the_stale_value_at_once_and_refetches_behind_it() {
+    let (cache, clock) = setup(|_| {});
+    let g = Gate::default();
+    let first = tokio::spawn(cache.get("k", g.fetch(), OPTS));
+    flush().await;
+    g.settle(0, 1);
+    first.await.unwrap().unwrap();
+    clock.tick(5_000);
+
+    let mut stale = cache.get("k", g.fetch(), OPTS.swr()).await.unwrap();
+    assert_eq!((stale.value, stale.served), (1, Served::Stale));
+    tokio::spawn(stale.refresh.take().unwrap());
+    flush().await;
+    assert_eq!(g.calls(), 2);
+    g.settle(1, 2);
+    flush().await;
+    let hit = cache.get("k", g.fetch(), OPTS).await.unwrap();
+
+    assert_eq!((hit.value, hit.served), (2, Served::Hit));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_value_past_the_stale_limit_is_waited_for_even_with_swr() {
+    let (cache, clock) = setup(|_| {});
+    cache.get("k", ok(1), OPTS).await.unwrap();
+    clock.tick(20_000);
+    let got = cache.get("k", ok(2), OPTS.swr()).await.unwrap();
+
+    assert_eq!((got.value, got.served), (2, Served::Fresh));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_expired_value_inside_its_ttl_is_fetched_again_and_served_stale_when_that_fails() {
+    let (cache, _) = setup(|_| {});
+    let fetch = counter();
+    cache.get("k", fetch.clone(), OPTS).await.unwrap();
+    assert_eq!(
+        cache.get("k", fetch.clone(), OPTS).await.unwrap().served,
+        Served::Hit
+    );
+    cache.expire("k");
+    assert_eq!(cache.get("k", fetch, OPTS).await.unwrap().value, 2);
+    cache.expire("k");
+
+    let got = cache.get("k", fail("down"), OPTS).await.unwrap();
+
+    assert_eq!(
+        (got.value, got.served, got.error.as_deref()),
+        (2, Served::Stale, Some("down"))
+    );
+    cache.expire("none");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_failure_keeps_the_last_good_value_and_backs_off_doubling_to_a_cap() {
+    let (cache, clock) = setup(|o| {
+        o.backoff_base_ms = 100;
+        o.backoff_max_ms = 250;
+    });
+    cache.get("k", ok(1), OPTS).await.unwrap();
+    clock.tick(2_000);
+    let calls = Arc::new(AtomicI64::new(0));
+    let bad = || {
+        let calls = Arc::clone(&calls);
+
+        move || {
+            calls.fetch_add(1, Ordering::SeqCst);
+
+            std::future::ready(Err::<i64, _>("offline".to_owned()))
+        }
+    };
+
+    let first = cache.get("k", bad(), OPTS).await.unwrap();
+    assert_eq!(
+        (first.value, first.served, first.error.as_deref()),
+        (1, Served::Stale, Some("offline"))
+    );
+    clock.tick(50);
+    assert_eq!(
+        cache.get("k", bad(), OPTS).await.unwrap().served,
+        Served::Stale
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+    clock.tick(60);
+    cache.get("k", bad(), OPTS).await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    clock.tick(150);
+    cache.get("k", bad(), OPTS).await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    clock.tick(60);
+    cache.get("k", bad(), OPTS).await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    assert_eq!(cache.stats().key("k").unwrap().failures, 3);
+    // the third failure waits base * 4 = 400, cut to the 250 cap
+    clock.tick(249);
+    cache.get("k", bad(), OPTS).await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    clock.tick(1);
+    cache.get("k", bad(), OPTS).await.unwrap();
+    assert_eq!(calls.load(Ordering::SeqCst), 4);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_key_that_never_succeeded_throws_its_error() {
+    let (cache, _) = setup(|_| {});
+
+    assert_eq!(
+        cache.get("k", fail("nope"), OPTS).await.unwrap_err().0,
+        "nope"
+    );
+    assert_eq!(cache.get("k", ok(1), OPTS).await.unwrap_err().0, "nope");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_success_clears_the_backoff() {
+    let (cache, clock) = setup(|o| o.backoff_base_ms = 100);
+    cache.get("k", fail("first"), OPTS).await.unwrap_err();
+    clock.tick(2_000);
+    cache.get("k", fail("x"), OPTS).await.unwrap_err();
+    clock.tick(200);
+
+    assert_eq!(cache.get("k", ok(3), OPTS).await.unwrap().value, 3);
+    let stat = cache.stats().key("k").unwrap().clone();
+    assert_eq!((stat.at_ms, stat.failures), (Some(2_200), 0));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn force_skips_the_ttl_and_always_fetches() {
+    let (cache, clock) = setup(|_| {});
+    let fetch = counter();
+    cache.get("k", fetch.clone(), OPTS).await.unwrap();
+    clock.tick(10);
+    let got = cache.get("k", fetch, OPTS.force()).await.unwrap();
+
+    assert_eq!((got.value, got.served), (2, Served::Fresh));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn force_never_hands_back_a_fetch_that_began_before_the_call() {
+    let (cache, _) = setup(|_| {});
+    let g = Gate::default();
+    let early = tokio::spawn(cache.get("k", g.fetch(), OPTS));
+    let forced = tokio::spawn(cache.get("k", g.fetch(), OPTS.force()));
+    flush().await;
+    assert_eq!(g.calls(), 1);
+    g.settle(0, 1);
+    flush().await;
+    assert_eq!(g.calls(), 2);
+    g.settle(1, 2);
+
+    assert_eq!(early.await.unwrap().unwrap().value, 1);
+    let got = forced.await.unwrap().unwrap();
+    assert_eq!((got.value, got.served), (2, Served::Fresh));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn forced_callers_meanwhile_share_the_one_follow_up_fetch() {
+    let (cache, _) = setup(|_| {});
+    let g = Gate::default();
+    tokio::spawn(cache.get("k", g.fetch(), OPTS));
+    let a = tokio::spawn(cache.get("k", g.fetch(), OPTS.force()));
+    let b = tokio::spawn(cache.get("k", g.fetch(), OPTS.force()));
+    flush().await;
+    g.settle(0, 1);
+    flush().await;
+    g.settle(1, 2);
+
+    assert_eq!(
+        [
+            a.await.unwrap().unwrap().value,
+            b.await.unwrap().unwrap().value
+        ],
+        [2, 2]
+    );
+    assert_eq!(g.calls(), 2);
+    assert_eq!(cache.stats().shared, 1);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn expired_refetches_a_young_value_but_still_shares_a_running_fetch() {
+    let (cache, _) = setup(|_| {});
+    let g = Gate::default();
+    let first = tokio::spawn(cache.get("k", g.fetch(), OPTS));
+    flush().await;
+    g.settle(0, 1);
+    first.await.unwrap().unwrap();
+    let a = tokio::spawn(cache.get("k", g.fetch(), OPTS.expired()));
+    let b = tokio::spawn(cache.get("k", g.fetch(), OPTS.expired()));
+    flush().await;
+    assert_eq!(g.calls(), 2);
+    g.settle(1, 2);
+
+    assert_eq!(
+        [
+            a.await.unwrap().unwrap().value,
+            b.await.unwrap().unwrap().value
+        ],
+        [2, 2]
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn on_error_hears_every_failed_fetch_even_one_whose_caller_gets_a_stale_value() {
+    let heard = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sink = Arc::clone(&heard);
+    let (cache, clock) = setup(move |o| {
+        o.on_error = Some(Arc::new(move |key, msg| {
+            sink.lock().unwrap().push(format!("{key}: {msg}"));
+        }));
+    });
+    cache.get("k", ok(1), OPTS).await.unwrap();
+    clock.tick(2_000);
+    cache.get("k", fail("offline"), OPTS).await.unwrap();
+
+    assert_eq!(*heard.lock().unwrap(), ["k: offline"]);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn no_more_fetches_run_at_once_than_the_limit_and_a_finished_one_frees_its_slot() {
+    let (cache, _) = setup(|o| o.max_in_flight = 2);
+    let g = Gate::default();
+    let all: Vec<_> = ["a", "b", "c", "d"]
+        .into_iter()
+        .map(|k| tokio::spawn(cache.get(k, g.fetch(), OPTS)))
+        .collect();
+    flush().await;
+    assert_eq!(g.calls(), 2);
+    let s = cache.stats();
+    assert_eq!((s.in_flight, s.queued), (2, 2));
+    g.settle(0, 1);
+    flush().await;
+    assert_eq!(g.calls(), 3);
+    g.settle(1, 1);
+    g.settle(2, 1);
+    flush().await;
+    g.settle(3, 1);
+
+    for h in all {
+        h.await.unwrap().unwrap();
+    }
+    let s = cache.stats();
+    assert_eq!((s.in_flight, s.queued), (0, 0));
+    assert!(!cache.busy());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn the_oldest_idle_entry_goes_once_the_cap_is_passed() {
+    let (cache, _) = setup(|o| o.max_entries = 2);
+
+    for k in ["a", "b", "c"] {
+        cache.get(k, ok(1), OPTS).await.unwrap();
+    }
+
+    assert_eq!(
+        cache
+            .stats()
+            .keys
+            .iter()
+            .map(|(k, _)| k.as_str())
+            .collect::<Vec<_>>(),
+        ["b", "c"]
+    );
+}
