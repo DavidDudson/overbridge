@@ -1,0 +1,42 @@
+//! Parse plus focused analysis of a large diff. Run from the repo root:
+//! `bun crates/ob-diff/examples/bench.ts diff.txt` writes the diff and times the TypeScript original, then
+//! `cargo run --release -p ob-diff --example bench -- diff.txt` times this crate on the same bytes.
+
+#![allow(clippy::print_stdout, reason = "a bench reports on stdout")]
+#![allow(clippy::indexing_slicing, reason = "sorted sample of a fixed size")]
+
+use std::time::Instant;
+
+use ob_diff::{FocusOptions, analyze, parse_diff};
+
+const RUNS: usize = 200;
+const BUDGET_MS: f64 = 20.0;
+
+fn main() -> Result<(), String> {
+    let path = std::env::args().nth(1).ok_or("usage: bench <diff-file>")?;
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+    let options = FocusOptions::default();
+    let mut times: Vec<f64> = (0..RUNS)
+        .map(|_| {
+            let start = Instant::now();
+            let files = analyze(&parse_diff(&text), &options);
+            std::hint::black_box(&files);
+
+            start.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect();
+
+    times.sort_by(f64::total_cmp);
+    let (p50, p95) = (times[RUNS / 2], times[RUNS * 95 / 100]);
+
+    println!(
+        "rust lines={} p50_ms={p50:.3} p95_ms={p95:.3} budget_ms={BUDGET_MS}",
+        text.lines().count()
+    );
+    assert!(
+        p50 < BUDGET_MS,
+        "parse + analysis p50 {p50:.3} ms is over the {BUDGET_MS} ms budget"
+    );
+
+    Ok(())
+}

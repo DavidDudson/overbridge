@@ -320,3 +320,73 @@ What each module does and the rules that come with it. Read the entry for a modu
 - octocrab was weighed and not used: the port needs about five hand-written GraphQL documents, raw reply bodies (the TS parsers read `data` and `errors` together), header access for `ETag`/`X-Poll-Interval`, and the gate on every call. octocrab's typed REST models would not be used and it would bring its own retry and auth layers around the gate. REST stays a thin `rest_get`.
 - Rust lint/format/deny config sits at the repo root: `Cargo.toml` (`[workspace.lints]`, the one rule list; members opt in with `[lints] workspace = true`; `unsafe_code` is forbidden), `clippy.toml` (test exemptions for the no-panic denials, `disallowed-methods`), `rustfmt.toml` (stable options only), `deny.toml` (licenses, advisories, bans, sources). `just rust-fmt`, `rust-lint` and `rust-deny` are one CI job each (behind `ci-ok`); clippy reads the MSRV from `rust-version`. Relax a rule with `#[allow(lint, reason = "...")]` at the narrowest scope (`allow_attributes_without_reason` rejects a bare allow); change a workspace-wide level in `Cargo.toml`, not per crate. Scoped agent runs: `overbridge check overbridge -- cargo clippy -p <crate> --all-targets -- -D warnings`.
 - `crates/ob-history` folds the history files natively. `ob-history --by hooks [--ws n] [--hours h] [--json] [--meta dir]` prints what `overbridge history --by hooks` prints, byte for byte: `store.rs` streams `<meta>/history` and `<meta>/hook-timing` (one jsonl per workspace; a line that is not JSON, has no numeric `at` or has an unknown kind is dropped, as `fileStore` does), `hooks.rs` folds the runs (p50/p95/max, slowest runs, calls with no PreToolUse) as it reads, `num.rs` prints numbers the way JavaScript does (`toFixed`, `Math.round`, whole floats as integers). A view it does not fold exits 3 ("not ported") so the caller runs the TypeScript command. Goldens in `crates/ob-history/tests/golden` are the TypeScript output over a seeded fixture set; regenerate with `bun tools/history-golden.ts` after changing a record shape or the text. Fold more views by adding a module beside `hooks.rs` and a golden case, never by changing the TypeScript output to suit the port. Sort ties compare bytes where TypeScript uses `localeCompare` (same for ASCII hook and event names).
+
+### `crates/ob-git`
+
+- `Git` trait pair: `GitRead` (reads) and `GitWrite` (fetch, push, switch, worktree add/remove, commit). Writes always run the `git` CLI under a hard time limit (`CliGit`, a watchdog thread kills a run past it). Reads dispatch per operation through `Backends`: `Backend::Gix` runs in-process through `GixGit`, `Backend::Cli` spawns `git`. `GixGit` methods return `None` when gix cannot tell and `Git` then asks the CLI, so an unreadable repo costs time, not correctness.
+- Semantics are `src/git.ts`'s: a missing worktree gets a neutral answer, and the guards against losing work (`has_unpushed`, `has_stash`, `contained_in_pr_head`) fail safe on a git error.
+- `tests/parity.rs` builds fixture repos with the real CLI (clean, unpushed, dirty, rename, detached, stash, a linked worktree of a bare repo) and asserts the same literal answer from both backends. `cargo run --release -p ob-git --example bench -- <repo>...` prints the table below.
+- gix is pinned to 0.80 with `default-features = false, features = ["revision"]`: 0.91's sub-crates did not resolve from this machine's registry index. Moving to a newer gix is a re-run of the benchmark.
+- **Which backend wins, p50 microseconds, 25 runs** (gix at most half the CLI time keeps gix; otherwise the operation stays on the CLI, and `Backends::BENCHMARKED` records it):
+
+**This repo** (linked worktree of a bare clone, many remote branches):
+
+| operation | cli | gix | gix/cli |
+| --- | ---: | ---: | ---: |
+| current_branch | 1485 | 553 | 0.37 |
+| head_sha | 1169 | 366 | 0.31 |
+| head_time_ms | 1884 | 372 | 0.20 |
+| has_unpushed | 2750 | 8437 | 3.07 |
+| commits_past HEAD~1 | 1908 | 3295 | 1.73 |
+| merge_base HEAD HEAD~1 | 1975 | 772 | 0.39 |
+| contained_in_pr_head HEAD | 3633 | 399 | 0.11 |
+| has_stash | 2799 | 342 | 0.12 |
+| is_dirty | 3273 | n/a | n/a |
+| changed_files | 11738 | n/a | n/a |
+
+**rust-lang/cargo** (depth-1000 clone, large working tree):
+
+| operation | cli | gix | gix/cli |
+| --- | ---: | ---: | ---: |
+| current_branch | 1031 | 80 | 0.08 |
+| head_sha | 941 | 119 | 0.13 |
+| head_time_ms | 1191 | 232 | 0.19 |
+| has_unpushed | 1300 | 287 | 0.22 |
+| commits_past HEAD~1 | 1325 | 71583 | 54.02 |
+| merge_base HEAD HEAD~1 | 1469 | 580 | 0.39 |
+| contained_in_pr_head HEAD | 6940 | 632 | 0.09 |
+| has_stash | 8668 | 426 | 0.05 |
+| is_dirty | 45273 | n/a | n/a |
+| changed_files | 47429 | n/a | n/a |
+
+**torvalds/linux**: pending (depth-1000 clone still running); rows are added to this table when it ends.
+
+Verdict: gix for `current_branch`, `head`, `head_sha`, `head_time_ms`, `merge_base`, `contained_in_pr_head`, `has_stash`. CLI for `has_unpushed` and `commits_past` (gix revision walk with hidden tips is 1.4x to 54x slower; a commit-graph did not help), and for `is_dirty`/`changed_files` (no gix path: gix status differs from `git status --porcelain` on untracked files).
+
+### `crates/ob-diff`
+
+- Port of `src/focused-diff.ts` and `src/focused-rules.ts`: `parse_diff` → `analyze` (a `Noise` per change block, per file) → `render_focused` / `side_rows` / `stats_of` + `render_stats`. Pure and deterministic; no I/O, no async. This is the one diff crate: the GUI work (open items for a native diff view) takes `AnalyzedFile`/`SideRow` from here instead of re-implementing the rules.
+- `difft --display json` stays an external process. Its findings enter as `FocusOptions::facts` (`FileFacts`), exactly as in TS; a file with no facts is judged by the lexer alone.
+- Same bytes as TS, on purpose: ASCII `\w`/`\d`, JS `trim` whitespace (BOM included), `Map` insertion order (`js::OrdMap`), `Math.round`, `Intl`-free. The `regex` crate has no lookaround, so the patterns that used it are class differences (`[\p{Cc}\p{Cf}--[\t\r]]`) or hand-written checks.
+- Goldens: `bun crates/ob-diff/tests/golden/generate.ts` runs a corpus (hand-built diffs for every noise kind, option and file status, difft-fact cases, and recent real diffs of `src/`, `docs/`, `test/`) through the TS implementation and writes `tests/golden/cases.json` (focused text, stats text, side rows). `tests/golden.rs` must reproduce all of it byte for byte. Regenerate when the TS rules change; a new TS rule needs a new case there.
+- `ob-git` gains `numstat` and `unified` reads (`git diff -M`, CLI only: the in-process tree diff has neither rename detection nor unified output, so there is no gix path to benchmark).
+- **Parse + analysis of a 5,046-line diff, p50 over 200 runs** (`bun crates/ob-diff/examples/bench.ts <file>`, then `cargo run --release -p ob-diff --example bench -- <file>`; same bytes; budget 20 ms):
+
+| implementation | p50 ms | p95 ms |
+| --- | ---: | ---: |
+| TypeScript (bun) | 5.97 | 10.39 |
+| Rust | 4.77 | 4.82 |
+### `crates/ob-cache`
+
+- Port of `src/server-cache.ts`: single flight per key, TTL, stale-while-revalidate, cached errors with doubling backoff, `force` (a fetch that starts after the call, shared by forced callers), `expired`, a global fetch limit and oldest-idle eviction. `Cache<T: Clone>` is cheap to clone and shares state.
+- Runtime-free: `std` only, no async runtime in the library. `flight.rs` is a shared future every waiter polls cooperatively (a poller drives the work, the rest register wakers); `limiter.rs` is a FIFO counting limit that hands a slot straight to the next waiter. Any executor can drive it, and the tokio dev-dependency is for tests only. Time comes from an injected `Clock` (`ManualClock` for tests).
+- `get` makes its decision (hit, stale, share, fetch, back off) synchronously at the call and returns a future that waits for the flight it chose; the fetch closure runs when something first polls that flight. One difference from TS, with no executor to spawn on: an `swr` call returns the stale value with a `Refresh` future, and the refetch advances only while that future or a later call for the key is polled. Spawn it to run in the background.
+- `tests/server_cache.rs` ports all 16 cases of `test/server-cache.test.ts` (manual clock, fetches settled by hand through `oneshot` gates, `yield_now` where TS uses `Bun.sleep(0)`), plus two assertions TS lacks: the backoff cap and the shared-call counter.
+- **Cost of one `get`, ns, median of 5 runs of 200,000** (`bun crates/ob-cache/examples/bench.ts`, `cargo run --release -p ob-cache --example bench`; a miss is a key that always refetches with an instant fetch):
+
+| operation | TypeScript (bun) | Rust |
+| --- | ---: | ---: |
+| hit | 78 | 56 |
+| miss | 181 | 227 |
+
+A miss costs more in Rust: it allocates the boxed fetch, the flight and its state where a JS promise chain is cheaper. It is microseconds per thousand calls, nowhere near a fetch, so it stays as is.
