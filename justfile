@@ -89,6 +89,11 @@ rust-shellview-corpus:
 # fmt, clippy and tests in one go: the local loop and the GUI crates' shared gate. CI runs each as its own job.
 rust-check: rust-fmt rust-lint rust-test
 
+# Time the hook commands over the synthetic corpus, A/B alternating, cold and warm; JSON on stdout.
+# Options: --n 500 --a "<cmd>" --b "<cmd>" --only pre-bash,stop --temps cold,warm --wrapper <overbridge> --table
+bench-hooks *args:
+    bun tools/bench-hooks.ts {{args}}
+
 # Re-record proto/fixtures from the TypeScript implementation and regenerate proto/schemas from ob-proto; review the diff.
 proto-record:
     bun tools/record-fixtures.ts
