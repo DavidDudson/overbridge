@@ -1,5 +1,13 @@
+# The no-panic denials in Cargo.toml apply to non-test code only.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
 allow-panic-in-tests = true
-allow-print-in-tests = true
+allow-indexing-slicing-in-tests = true
 allow-dbg-in-tests = true
+allow-print-in-tests = true
+
+disallowed-methods = [
+    { path = "std::env::set_var", reason = "racy and unsafe in edition 2024; pass config explicitly" },
+    { path = "std::env::remove_var", reason = "racy and unsafe in edition 2024; pass config explicitly" },
+    { path = "std::thread::sleep", reason = "no sleeps: inject a clock or wait on an event" },
+]
