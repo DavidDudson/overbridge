@@ -8,7 +8,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-use crate::{GitRead, GitWrite};
+use crate::{GitRead, GitWrite, Numstat, parse_numstat};
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
@@ -243,9 +243,38 @@ impl GitRead for CliGit {
 
         Some(r.text().to_owned()).filter(|s| r.ok && !s.is_empty())
     }
+
+    fn numstat(&self, wt: &Path, base: &str, target: Option<&str>) -> Option<Numstat> {
+        let run = self.run_in(wt, &diff_args("--numstat", base, target))?;
+
+        run.ok.then(|| parse_numstat(&run.stdout))
+    }
+
+    fn unified(&self, wt: &Path, base: &str, target: Option<&str>) -> Option<String> {
+        let run = self.run_in(wt, &diff_args("--no-color", base, target))?;
+
+        run.ok.then_some(run.stdout)
+    }
 }
 
 /// A `status --porcelain` rename or copy record (`R  new`, ` C new`) is followed by its source path as a record of its own.
+fn diff_args<'a>(mode: &'a str, base: &'a str, target: Option<&'a str>) -> Vec<&'a str> {
+    let mut args = vec![
+        "-c",
+        "core.quotepath=off",
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "-M",
+        mode,
+        base,
+    ];
+    args.extend(target);
+    args.push("--");
+
+    args
+}
+
 fn is_rename_or_copy(rec: &str) -> bool {
     let mut chars = rec.chars();
     let (x, y) = (chars.next(), chars.next());

@@ -362,3 +362,16 @@ What each module does and the rules that come with it. Read the entry for a modu
 
 Verdict: gix for `current_branch`, `head`, `head_sha`, `head_time_ms`, `merge_base`, `contained_in_pr_head`, `has_stash`. CLI for `has_unpushed` and `commits_past` (gix revision walk with hidden tips is 1.4x to 54x slower; a commit-graph did not help), and for `is_dirty`/`changed_files` (no gix path: gix status differs from `git status --porcelain` on untracked files).
 
+### `crates/ob-diff`
+
+- Port of `src/focused-diff.ts` and `src/focused-rules.ts`: `parse_diff` → `analyze` (a `Noise` per change block, per file) → `render_focused` / `side_rows` / `stats_of` + `render_stats`. Pure and deterministic; no I/O, no async. This is the one diff crate: the GUI work (open items for a native diff view) takes `AnalyzedFile`/`SideRow` from here instead of re-implementing the rules.
+- `difft --display json` stays an external process. Its findings enter as `FocusOptions::facts` (`FileFacts`), exactly as in TS; a file with no facts is judged by the lexer alone.
+- Same bytes as TS, on purpose: ASCII `\w`/`\d`, JS `trim` whitespace (BOM included), `Map` insertion order (`js::OrdMap`), `Math.round`, `Intl`-free. The `regex` crate has no lookaround, so the patterns that used it are class differences (`[\p{Cc}\p{Cf}--[\t\r]]`) or hand-written checks.
+- Goldens: `bun crates/ob-diff/tests/golden/generate.ts` runs a corpus (hand-built diffs for every noise kind, option and file status, difft-fact cases, and recent real diffs of `src/`, `docs/`, `test/`) through the TS implementation and writes `tests/golden/cases.json` (focused text, stats text, side rows). `tests/golden.rs` must reproduce all of it byte for byte. Regenerate when the TS rules change; a new TS rule needs a new case there.
+- `ob-git` gains `numstat` and `unified` reads (`git diff -M`, CLI only: the in-process tree diff has neither rename detection nor unified output, so there is no gix path to benchmark).
+- **Parse + analysis of a 5,046-line diff, p50 over 200 runs** (`bun crates/ob-diff/examples/bench.ts <file>`, then `cargo run --release -p ob-diff --example bench -- <file>`; same bytes; budget 20 ms):
+
+| implementation | p50 ms | p95 ms |
+| --- | ---: | ---: |
+| TypeScript (bun) | 5.97 | 10.39 |
+| Rust | 4.77 | 4.82 |

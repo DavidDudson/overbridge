@@ -1548,6 +1548,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-diff"
+version = "0.0.0"
+dependencies = [
+ "pretty_assertions",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
 name = "ob-gh"
 version = "0.0.0"
 dependencies = [
