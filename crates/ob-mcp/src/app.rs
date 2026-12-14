@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::exec::{ChildExec, FileSpill};
 use crate::json::Json;
+use crate::native::{NATIVE_VAR, NativeExec, enabled};
 use crate::serve::serve;
 use crate::server::{Server, Who};
 use crate::table::Table;
@@ -117,7 +118,10 @@ pub fn run_stdio(exec: Box<dyn crate::server::Exec>) -> Result<(), String> {
 
 /// `run_stdio` with the CLI run as a child process.
 pub fn run_child() -> Result<(), String> {
-    run_stdio(Box::new(ChildExec::new(ts_program())))
+    let child = Box::new(ChildExec::new(ts_program()));
+    let commands = enabled(std::env::var(NATIVE_VAR).ok().as_deref());
+
+    run_stdio(Box::new(NativeExec::new(meta_dir(), commands, child)))
 }
 
 #[cfg(test)]

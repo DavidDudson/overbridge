@@ -1611,6 +1611,7 @@ name = "ob-mcp"
 version = "0.0.0"
 dependencies = [
  "assert_cmd",
+ "ob-history",
  "ob-testkit",
  "predicates",
  "pretty_assertions",
