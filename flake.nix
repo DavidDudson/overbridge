@@ -7,15 +7,34 @@
     inputs.nixpkgs.follows = "nixpkgs";
   };
 
+  inputs.crane.url = "github:ipetkov/crane";
+
   outputs =
-    { self, nixpkgs, rust-overlay }:
+    { self, nixpkgs, rust-overlay, crane }:
     let
-      forAllSystems = f: nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (s: f nixpkgs.legacyPackages.${s});
       # The dev shell reads rust-toolchain.toml, so the pin has one source of truth.
       withRust = s: import nixpkgs { system = s; overlays = [ rust-overlay.overlays.default ]; };
+      systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
+      # crane builds the Cargo workspace with the toolchain pinned in rust-toolchain.toml.
+      rustFor = s:
+        let
+          pkgs = withRust s;
+          craneLib = (crane.mkLib pkgs).overrideToolchain (p: p.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml);
+          src = pkgs.lib.cleanSourceWith {
+            src = ./.;
+            filter = path: type: craneLib.filterCargoSources path type || builtins.match ".*/(clippy|rustfmt|deny)\\.toml$" path != null || builtins.match ".*/proto(/.*)?$" path != null;
+            name = "source";
+          };
+          common = { inherit src; strictDeps = true; pname = "overbridge-rust"; version = "0.0.0"; };
+          cargoArtifacts = craneLib.buildDepsOnly common;
+        in
+        { inherit pkgs craneLib common cargoArtifacts; };
     in
     {
-      packages = forAllSystems (pkgs: {
+      packages = nixpkgs.lib.genAttrs systems (s:
+        let pkgs = nixpkgs.legacyPackages.${s}; r = rustFor s; in {
+        # Release build of the whole Rust workspace; the `ob` binary joins it in a later change.
+        rust = r.craneLib.buildPackage (r.common // { inherit (r) cargoArtifacts; doCheck = false; });
         default = pkgs.stdenvNoCC.mkDerivation {
           pname = "overbridge";
           version = "0.1.0";
@@ -39,6 +58,14 @@
           meta.mainProgram = "overbridge";
         };
       });
+
+      # `nix flake check` runs the Rust fmt, clippy and test checks on each system.
+      checks = nixpkgs.lib.genAttrs systems (s:
+        let r = rustFor s; in {
+          rust-fmt = r.craneLib.cargoFmt { inherit (r.common) src pname version; };
+          rust-clippy = r.craneLib.cargoClippy (r.common // { inherit (r) cargoArtifacts; cargoClippyExtraArgs = "--workspace --all-targets --all-features -- -D warnings"; });
+          rust-test = r.craneLib.cargoTest (r.common // { inherit (r) cargoArtifacts; });
+        });
 
       devShells = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (s:
         let pkgs = withRust s; in {

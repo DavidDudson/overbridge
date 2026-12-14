@@ -202,10 +202,27 @@ jobs:
           tool: cargo-deny
       - run: just rust-deny
 
+  rust-nix:
+    name: rust / nix (${{ matrix.system }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: x86_64-linux, os: ubuntu-latest }
+          - { system: aarch64-linux, os: ubuntu-24.04-arm }
+          - { system: aarch64-darwin, os: macos-latest }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+      - run: nix build .#checks.${{ matrix.system }}.rust-fmt .#checks.${{ matrix.system }}.rust-clippy .#checks.${{ matrix.system }}.rust-test .#packages.${{ matrix.system }}.rust --print-build-logs
+
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [lint-oxlint, lint-skills, lint-config, rust-fmt, rust-lint, rust-deny, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rust-test]
+    needs: [lint-oxlint, lint-skills, lint-config, rust-fmt, rust-lint, rust-deny, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rust-test, rust-nix]
     runs-on: ubuntu-latest
     steps:
       - run: |
