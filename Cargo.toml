@@ -20,7 +20,11 @@ tokio = { version = "1.54", default-features = false, features = ["rt-multi-thre
 # Derive (de)serialization for config, state and wire types.
 serde = { version = "1.0", default-features = false, features = ["std", "derive"] }
 # JSON for gh output, state files and tool payloads.
-serde_json = { version = "1.0", default-features = false, features = ["std"] }
+serde_json = { version = "1.0", default-features = false, features = ["std", "preserve_order"] }
+# Parse YAML config files into serde_json values: a safe-Rust YAML 1.2 reader (serde_yaml_ng needs the unmaintained unsafe-libyaml).
+serde-saphyr = { version = "3.1", default-features = false, features = ["deserialize"] }
+# Config regex fields: reject what cannot compile; JS-only syntax defers to the TS parser.
+regex = { version = "1.12", default-features = false, features = ["std", "unicode"] }
 # CLI parsing.
 clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 # Typed errors in library crates.

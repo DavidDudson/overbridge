@@ -5,7 +5,7 @@ default: check
 check: lint lint-skills typecheck build test rust-build rust-test rust-fmt rust-lint rust-deny
 
 # Config and schema contract tests (overbridge.schema.json, config.schema.json, example, dogfooded overbridge.yml).
-config_tests := "test/config-errors.test.ts test/root-config.test.ts test/project-config.test.ts"
+config_tests := "test/config-corpus.test.ts test/config-errors.test.ts test/root-config.test.ts test/project-config.test.ts"
 
 # Files that exercise platform-specific code (ps/taskpolicy/nice, process groups, paths).
 macos_tests := "test/proc.test.ts test/proc-tree.test.ts test/proc-usage.test.ts test/cpu-priority.test.ts test/check-priority.test.ts test/pressure.test.ts test/bounded.test.ts test/paths.test.ts test/util.test.ts test/usage-series.test.ts test/apps.test.ts test/isolation.test.ts test/repo-unlock.test.ts test/e2e-check-queue.test.ts test/e2e-check-hold.test.ts test/e2e-check-wake.test.ts"

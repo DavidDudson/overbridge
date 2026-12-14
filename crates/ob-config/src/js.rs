@@ -1,0 +1,275 @@
+//! JavaScript semantics the TypeScript validator relies on: number formatting, key order, string coercion.
+
+#![allow(
+    clippy::indexing_slicing,
+    reason = "these values are objects this module built or just matched, so a key it indexes exists"
+)]
+
+use serde_json::{Map, Number, Value};
+
+/// A parsed config value: what `Json` is in `src/util.ts`.
+pub type Json = Value;
+pub(crate) type Obj = Map<String, Value>;
+
+/// `Number.MAX_SAFE_INTEGER`.
+pub(crate) const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
+
+/// Why a YAML text was not turned into a value.
+pub(crate) enum YamlFault {
+    /// The text is not YAML.
+    Invalid(String),
+    /// The text uses a scalar the two YAML readers resolve differently, so native code leaves it to TypeScript.
+    Quirk(&'static str),
+}
+
+/// A non-finite float (`.inf`, `.nan`) is a number in Bun's YAML reader, and JSON has no such number, so native
+/// code leaves it to TypeScript.
+fn yaml_quirk(text: &str) -> Option<&'static str> {
+    text.lines()
+        .filter(|l| !l.trim_start().starts_with('#'))
+        .flat_map(|l| {
+            l.split(|c: char| c.is_whitespace() || matches!(c, ',' | '[' | ']' | '{' | '}'))
+        })
+        .any(|token| {
+            matches!(
+                token
+                    .trim_start_matches(['+', '-'])
+                    .to_ascii_lowercase()
+                    .as_str(),
+                ".inf" | ".nan"
+            )
+        })
+        .then_some("YAML: a non-finite number")
+}
+
+pub(crate) fn parse_yaml(text: &str) -> Result<Json, YamlFault> {
+    if text.trim().is_empty() {
+        return Ok(Value::Null);
+    }
+
+    if let Some(why) = yaml_quirk(text) {
+        return Err(YamlFault::Quirk(why));
+    }
+
+    // Bun reads YAML 1.2's core schema: only true/false are booleans, a repeated key keeps its last value, and 1_000 is a string.
+    let options = serde_saphyr::options! {
+        duplicate_keys: serde_saphyr::options::DuplicateKeyPolicy::LastWins,
+        strict_booleans: true,
+        allow_numeric_underscores: false,
+    };
+
+    serde_saphyr::from_str_with_options::<Value>(text, options)
+        .map(normalize)
+        .map_err(|e| YamlFault::Invalid(e.to_string()))
+}
+
+/// JS has one number type: a float with no fraction is the integer.
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "guarded by is_int and MAX_SAFE"
+)]
+pub(crate) fn normalize(value: Value) -> Value {
+    match value {
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if n.is_f64() && is_int(f) && f.abs() < MAX_SAFE => Value::from(f as i64),
+            _ => Value::Number(n),
+        },
+        Value::Array(items) => Value::Array(items.into_iter().map(normalize).collect()),
+        Value::Object(map) => {
+            Value::Object(map.into_iter().map(|(k, v)| (k, normalize(v))).collect())
+        }
+        other => other,
+    }
+}
+
+pub(crate) fn is_int(f: f64) -> bool {
+    f.is_finite() && f.fract() == 0.0
+}
+
+/// A JSON number the way JS holds it.
+#[allow(
+    clippy::cast_possible_truncation,
+    reason = "guarded by is_int and MAX_SAFE"
+)]
+pub(crate) fn num_json(f: f64) -> Value {
+    if is_int(f) && f.abs() < MAX_SAFE {
+        Value::from(f as i64)
+    } else {
+        Number::from_f64(f).map_or(Value::Null, Value::Number)
+    }
+}
+
+/// `String(number)`.
+pub(crate) fn fmt_num(f: f64) -> String {
+    if is_int(f) && f.abs() < 1e21 {
+        format!("{f:.0}")
+    } else {
+        f.to_string()
+    }
+}
+
+/// `JSON.stringify(value)`.
+pub(crate) fn stringify(value: &Value) -> String {
+    match value {
+        Value::Null => "null".into(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.as_f64().map_or_else(|| n.to_string(), fmt_num),
+        Value::String(s) => quote(s),
+        Value::Array(items) => format!(
+            "[{}]",
+            items.iter().map(stringify).collect::<Vec<_>>().join(",")
+        ),
+        Value::Object(map) => format!(
+            "{{{}}}",
+            js_keys(map)
+                .into_iter()
+                .map(|k| format!("{}:{}", quote(k), stringify(&map[k.as_str()])))
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
+    }
+}
+
+fn quote(s: &str) -> String {
+    serde_json::to_string(s).unwrap_or_else(|_| format!("\"{s}\""))
+}
+
+/// `String(value)`.
+pub(crate) fn to_js_string(value: &Value) -> String {
+    match value {
+        Value::Null => "null".into(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.as_f64().map_or_else(|| n.to_string(), fmt_num),
+        Value::String(s) => s.clone(),
+        Value::Array(items) => items
+            .iter()
+            .map(|v| {
+                if v.is_null() {
+                    String::new()
+                } else {
+                    to_js_string(v)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::Object(_) => "[object Object]".into(),
+    }
+}
+
+/// A canonical array index: JS lists these first, ascending, in `Object.keys`.
+fn array_index(key: &str) -> Option<u64> {
+    let canonical = key == "0"
+        || (!key.starts_with('0') && !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit()));
+
+    canonical
+        .then(|| key.parse::<u64>().ok())
+        .flatten()
+        .filter(|n| *n < u64::from(u32::MAX))
+}
+
+/// `Object.keys(obj)`.
+pub(crate) fn js_keys(map: &Obj) -> Vec<&String> {
+    let mut indexed: Vec<(u64, &String)> = map
+        .keys()
+        .filter_map(|k| array_index(k).map(|i| (i, k)))
+        .collect();
+    indexed.sort_by_key(|(i, _)| *i);
+    let rest = map.keys().filter(|k| array_index(k).is_none());
+
+    indexed.into_iter().map(|(_, k)| k).chain(rest).collect()
+}
+
+/// A value that is present and not null.
+pub(crate) fn def<'a>(obj: &'a Obj, key: &str) -> Option<&'a Value> {
+    obj.get(key).filter(|v| !v.is_null())
+}
+
+/// `typeof v === "number"` and an integer.
+pub(crate) fn whole(value: &Value) -> Option<f64> {
+    value.as_f64().filter(|f| is_int(*f))
+}
+
+/// `x-<name>` keys are left for extensions.
+pub(crate) fn is_extension_key(key: &str) -> bool {
+    key.strip_prefix("x-")
+        .and_then(|rest| rest.chars().next())
+        .is_some_and(|c| c.is_ascii_alphanumeric())
+}
+
+fn distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+
+    for i in 1..=a.len() {
+        let mut prev = row[0];
+        row[0] = i;
+
+        for j in 1..=b.len() {
+            let tmp = row[j];
+            row[j] = (row[j] + 1)
+                .min(row[j - 1] + 1)
+                .min(prev + usize::from(a[i - 1] != b[j - 1]));
+            prev = tmp;
+        }
+    }
+
+    row[b.len()]
+}
+
+/// The allowed key closest to `key`, if it is plausibly a typo of it.
+pub(crate) fn suggest<'a>(key: &str, allowed: &[&'a str]) -> Option<&'a str> {
+    let lower = key.to_lowercase();
+    let mut best: Option<&str> = None;
+    let mut best_distance = usize::MAX;
+
+    for candidate in allowed {
+        let d = distance(&lower, candidate);
+
+        if d < best_distance {
+            best = Some(candidate);
+            best_distance = d;
+        }
+    }
+
+    let limit = 2.max(key.encode_utf16().count() / 3);
+
+    if best_distance <= limit { best } else { None }
+}
+
+/// Whether the `regex` crate accepts `source`; a no here is not proof the JS engine rejects it.
+pub(crate) fn regex_compiles(source: &str) -> bool {
+    regex::Regex::new(source).is_ok()
+}
+
+/// `/^(\d+(?:\.\d+)?)\s*(unit)?$/i` over a trimmed string: the number and the lower-cased unit.
+#[allow(
+    clippy::string_slice,
+    reason = "the indices come from ASCII-digit scans, so they sit on char boundaries"
+)]
+pub(crate) fn number_with_unit(text: &str) -> Option<(f64, String)> {
+    let text = text.trim();
+    let int_end = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+
+    if int_end == 0 {
+        return None;
+    }
+
+    let mut end = int_end;
+    let rest = &text[int_end..];
+
+    if let Some(frac) = rest.strip_prefix('.') {
+        let digits = frac
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(frac.len());
+
+        if digits > 0 {
+            end = int_end + 1 + digits;
+        }
+    }
+
+    let number: f64 = text[..end].parse().ok()?;
+
+    Some((number, text[end..].trim_start().to_lowercase()))
+}
