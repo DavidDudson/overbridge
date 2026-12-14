@@ -258,6 +258,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-checkq"
+version = "0.0.0"
+dependencies = [
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-history"
 version = "0.0.0"
 dependencies = [

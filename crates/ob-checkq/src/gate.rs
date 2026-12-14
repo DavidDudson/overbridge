@@ -1,0 +1,350 @@
+//! Whether a ticket may start now (`gateFor` in `src/check-queue.ts`).
+
+use crate::ticket::{QueueOverrides, Ticket, blockers_of, comparator_for};
+
+/// What holds a ticket back, or `Start`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gate {
+    Start,
+    /// A ticket ahead that blocks this one has not started, so starting now would jump the queue.
+    Queue,
+    /// `max-parallel` runs are already going.
+    Parallel,
+    /// `heavy-max-parallel` heavy runs are already going.
+    Heavy,
+    Load,
+    /// The CPU is busier than `max-cpu-percent`, or has not been sampled yet.
+    Cpu,
+}
+
+/// The `check-queue` settings the gate reads.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GateSettings {
+    pub max_load_percent: f64,
+    pub max_cpu_percent: f64,
+    pub max_parallel: Option<usize>,
+    pub heavy_max_parallel: usize,
+    pub skip_queue_seconds: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Machine {
+    pub load1: f64,
+    pub cores: f64,
+    /// How busy the CPU was over the last poll; none before a second sample.
+    pub cpu_percent: Option<f64>,
+}
+
+/// How long the 1-minute load average takes to show most of a new run.
+const LOAD_SETTLE_MS: f64 = 60_000.0;
+
+/// Passing runs of the exact command a skip needs, so one lucky run cannot send a slow check past the queue.
+pub const SKIP_MIN_RUNS: usize = 3;
+
+/// Whether the 1-minute load leaves room to start: under `percent` of `cores`.
+pub fn load_allows(load1: f64, cores: f64, percent: f64) -> bool {
+    load1 < cores * percent / 100.0
+}
+
+/// The CPU use the gate compares: what was measured, plus one core per run too new to show in it.
+pub fn effective_cpu_percent(cpu_percent: f64, unsettled: f64, cores: f64) -> f64 {
+    cpu_percent + unsettled * 100.0 / cores
+}
+
+pub fn cpu_allows(cpu_percent: Option<f64>, unsettled: f64, cores: f64, percent: f64) -> bool {
+    percent > 100.0
+        || cpu_percent.is_some_and(|c| effective_cpu_percent(c, unsettled, cores) < percent)
+}
+
+/// The load that runs started in the last minute add but the 1-minute average does not show yet: one core for a run
+/// that just started, less as the average catches up.
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "millisecond timestamps fit f64 exactly"
+)]
+pub fn unsettled_load(running: &[&Ticket], now_ms: i64) -> f64 {
+    running
+        .iter()
+        .map(|t| {
+            let since = t.running_since_ms.unwrap_or(now_ms);
+            (-((now_ms - since).max(0) as f64) / LOAD_SETTLE_MS).exp()
+        })
+        .sum()
+}
+
+/// Whether a heavy ticket that has not started is held by `heavy-max-parallel` now.
+pub fn heavy_slot_full(live: &[Ticket], settings: &GateSettings) -> bool {
+    settings.heavy_max_parallel > 0
+        && live
+            .iter()
+            .filter(|t| t.is_heavy() && t.is_running())
+            .count()
+            >= settings.heavy_max_parallel
+}
+
+/// Whether a check this quick starts at once instead of queueing. `run_ms` and `runs` are the exact command's own.
+pub fn skips_queue(estimate: Option<(f64, usize)>, settings: &GateSettings) -> bool {
+    estimate.is_some_and(|(run_ms, runs)| {
+        runs >= SKIP_MIN_RUNS && run_ms < settings.skip_queue_seconds * 1_000.0
+    })
+}
+
+/// Whether `me` may start now, given the live queue, or what holds it back.
+pub fn gate_for(
+    me: &Ticket,
+    live: &[Ticket],
+    settings: &GateSettings,
+    machine: &Machine,
+    now_ms: i64,
+    overrides: &QueueOverrides,
+) -> Gate {
+    let cmp = comparator_for(live, overrides);
+
+    if !blockers_of(me, live, cmp, heavy_slot_full(live, settings))
+        .iter()
+        .all(|t| t.is_running())
+    {
+        return Gate::Queue;
+    }
+
+    // a higher class or a moved ticket can sort ahead of runs already going, so the caps count every run
+    let running: Vec<&Ticket> = live.iter().filter(|t| t.is_running()).collect();
+
+    cap_gate(me, &running, settings, machine, now_ms)
+}
+
+fn cap_gate(
+    me: &Ticket,
+    running: &[&Ticket],
+    settings: &GateSettings,
+    machine: &Machine,
+    now_ms: i64,
+) -> Gate {
+    // `max-parallel` is per lane: heavy runs do not use up a light run's slots, and light runs do not hold a heavy one back
+    let in_lane = if me.is_heavy() {
+        running.len()
+    } else {
+        running.iter().filter(|t| !t.is_heavy()).count()
+    };
+
+    if settings.max_parallel.is_some_and(|max| in_lane >= max) {
+        return Gate::Parallel;
+    }
+
+    if me.is_heavy()
+        && settings.heavy_max_parallel > 0
+        && running.iter().filter(|t| t.is_heavy()).count() >= settings.heavy_max_parallel
+    {
+        return Gate::Heavy;
+    }
+
+    // outside load can stay high for hours, so an idle queue always starts one run
+    if running.is_empty() {
+        return Gate::Start;
+    }
+
+    // the load average counts threads waiting on more than the CPU, so it only backs up the measured CPU use
+    let unsettled = unsettled_load(running, now_ms);
+
+    if !load_allows(
+        machine.load1 + unsettled,
+        machine.cores,
+        settings.max_load_percent,
+    ) {
+        return Gate::Load;
+    }
+
+    if cpu_allows(
+        machine.cpu_percent,
+        unsettled,
+        machine.cores,
+        settings.max_cpu_percent,
+    ) {
+        Gate::Start
+    } else {
+        Gate::Cpu
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    fn settings() -> GateSettings {
+        GateSettings {
+            max_load_percent: 80.0,
+            max_cpu_percent: 80.0,
+            max_parallel: None,
+            heavy_max_parallel: 0,
+            skip_queue_seconds: 5.0,
+        }
+    }
+
+    const IDLE: Machine = Machine {
+        load1: 0.0,
+        cores: 8.0,
+        cpu_percent: Some(10.0),
+    };
+
+    fn t(pid: i64, queued: i64, running: bool, heavy: bool) -> Ticket {
+        Ticket {
+            pid,
+            ws: "w".to_owned(),
+            repo: "r".to_owned(),
+            command: "c".to_owned(),
+            queued_at_ms: queued,
+            priority: None,
+            rank: Some(0),
+            icon: None,
+            heavy: heavy.then_some(true),
+            run_pid: running.then_some(pid + 1000),
+            running_since_ms: running.then_some(0),
+            hold: None,
+        }
+    }
+
+    fn gate(me: &Ticket, live: &[Ticket], s: &GateSettings, m: &Machine, now: i64) -> Gate {
+        gate_for(me, live, s, m, now, &QueueOverrides::new())
+    }
+
+    #[test]
+    fn the_first_ticket_starts_even_under_load() {
+        let me = t(1, 1, false, false);
+        let busy = Machine {
+            load1: 100.0,
+            cores: 8.0,
+            cpu_percent: Some(100.0),
+        };
+        assert_eq!(
+            gate(&me, std::slice::from_ref(&me), &settings(), &busy, 0),
+            Gate::Start
+        );
+    }
+
+    #[test]
+    fn waits_behind_a_ticket_that_has_not_started() {
+        let ahead = t(1, 1, false, false);
+        let me = t(2, 2, false, false);
+        assert_eq!(
+            gate(&me, &[ahead, me.clone()], &settings(), &IDLE, 0),
+            Gate::Queue
+        );
+    }
+
+    #[test]
+    fn max_parallel_counts_only_its_lane() {
+        let s = GateSettings {
+            max_parallel: Some(1),
+            ..settings()
+        };
+        let running_heavy = t(1, 1, true, true);
+        let light = t(2, 2, false, false);
+        let heavy = t(3, 3, false, true);
+
+        assert_eq!(
+            gate(
+                &light,
+                &[running_heavy.clone(), light.clone()],
+                &s,
+                &IDLE,
+                10_000_000
+            ),
+            Gate::Start
+        );
+        assert_eq!(
+            gate(
+                &heavy,
+                &[running_heavy, heavy.clone()],
+                &s,
+                &IDLE,
+                10_000_000
+            ),
+            Gate::Parallel
+        );
+    }
+
+    #[test]
+    fn heavy_cap_holds_a_heavy_ticket() {
+        let s = GateSettings {
+            heavy_max_parallel: 1,
+            ..settings()
+        };
+        let running = t(1, 1, true, true);
+        let me = t(2, 2, false, true);
+        assert_eq!(
+            gate(&me, &[running, me.clone()], &s, &IDLE, 10_000_000),
+            Gate::Heavy
+        );
+    }
+
+    #[test]
+    fn load_and_cpu_hold_a_second_run() {
+        let running = t(1, 1, true, false);
+        let me = t(2, 2, false, false);
+        let live = [running, me.clone()];
+        let loaded = Machine { load1: 7.0, ..IDLE };
+        let hot = Machine {
+            cpu_percent: Some(95.0),
+            ..IDLE
+        };
+        let unsampled = Machine {
+            cpu_percent: None,
+            ..IDLE
+        };
+
+        assert_eq!(
+            gate(&me, &live, &settings(), &IDLE, 10_000_000),
+            Gate::Start
+        );
+        assert_eq!(
+            gate(&me, &live, &settings(), &loaded, 10_000_000),
+            Gate::Load
+        );
+        assert_eq!(gate(&me, &live, &settings(), &hot, 10_000_000), Gate::Cpu);
+        assert_eq!(
+            gate(&me, &live, &settings(), &unsampled, 10_000_000),
+            Gate::Cpu
+        );
+        assert_eq!(
+            gate(
+                &me,
+                &live,
+                &GateSettings {
+                    max_cpu_percent: 101.0,
+                    ..settings()
+                },
+                &unsampled,
+                10_000_000
+            ),
+            Gate::Start
+        );
+    }
+
+    #[test]
+    fn a_fresh_run_counts_one_core_of_unsettled_load() {
+        let fresh = Ticket {
+            running_since_ms: Some(1_000),
+            ..t(1, 1, true, false)
+        };
+        let load = unsettled_load(&[&fresh], 1_000);
+        assert!(
+            (load - 1.0).abs() < 1e-9,
+            "a run that just started counts one core, got {load}"
+        );
+        let later = unsettled_load(&[&fresh], 61_000);
+        assert!(
+            (later - (-1.0_f64).exp()).abs() < 1e-9,
+            "one settle period later it counts 1/e, got {later}"
+        );
+    }
+
+    #[test]
+    fn skips_the_queue_only_after_three_quick_runs() {
+        let s = settings();
+        assert!(skips_queue(Some((4_999.0, 3)), &s));
+        assert!(!skips_queue(Some((4_999.0, 2)), &s));
+        assert!(!skips_queue(Some((5_000.0, 9)), &s));
+        assert!(!skips_queue(None, &s));
+    }
+}

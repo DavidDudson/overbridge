@@ -1,0 +1,10 @@
+//! The check queue for overbridge, as pure logic over injected samples plus the ticket and estimate files.
+//! Ports `src/check-queue.ts` (ticket order, `gate_for`, the stall watchdog), `src/check-estimate.ts` and
+//! `src/check-timeout.ts`. The ticket folder and `check-estimates.json` formats are unchanged, so a TypeScript
+//! `overbridge check` and a Rust one share one queue. Process supervision and the `ob check` client are not here yet.
+
+pub mod estimate;
+pub mod gate;
+pub mod ticket;
+pub mod timeout;
+pub mod watch;
