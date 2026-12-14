@@ -1,0 +1,375 @@
+//! The `git` CLI backend: every call is bounded by a time limit, and a failure to spawn, a timeout or a
+//! non-zero exit reads as "git could not tell".
+
+use std::io::Read;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
+use crate::{GitRead, GitWrite, Numstat, parse_numstat};
+
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
+const FETCH_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// What a finished git call printed.
+#[derive(Debug)]
+pub(crate) struct Run {
+    pub(crate) ok: bool,
+    pub(crate) stdout: String,
+}
+
+impl Run {
+    /// Output with surrounding whitespace removed, as `src/proc.ts` `run` returns it.
+    pub(crate) fn text(&self) -> &str {
+        self.stdout.trim()
+    }
+}
+
+/// Runs the `git` CLI with a time limit per call.
+#[derive(Debug, Clone, Copy)]
+pub struct CliGit {
+    timeout: Duration,
+}
+
+impl Default for CliGit {
+    fn default() -> Self {
+        Self {
+            timeout: DEFAULT_TIMEOUT,
+        }
+    }
+}
+
+impl CliGit {
+    pub const fn with_timeout(timeout: Duration) -> Self {
+        Self { timeout }
+    }
+
+    pub(crate) fn run_in(&self, wt: &Path, args: &[&str]) -> Option<Run> {
+        exec(Some(wt), args, self.timeout)
+    }
+
+    fn run_ok(&self, wt: &Path, args: &[&str]) -> bool {
+        self.run_in(wt, args).is_some_and(|r| r.ok)
+    }
+}
+
+/// Spawn `git`, wait at most `timeout` and kill it past that. `None` when it could not run or ran out of time.
+fn exec(cwd: Option<&Path>, args: &[&str], timeout: Duration) -> Option<Run> {
+    let mut cmd = Command::new("git");
+    cmd.args(args)
+        .env("GIT_OPTIONAL_LOCKS", "0")
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+
+    if let Some(dir) = cwd {
+        cmd.current_dir(dir);
+    }
+    let mut child = cmd.spawn().ok()?;
+    let mut stdout = child.stdout.take()?;
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut buf = Vec::new();
+        let read = stdout.read_to_end(&mut buf).is_ok();
+        tx.send((read, buf)).unwrap_or_default();
+    });
+
+    if let Ok((true, buf)) = rx.recv_timeout(timeout) {
+        let status = child.wait().ok()?;
+
+        Some(Run {
+            ok: status.success(),
+            stdout: String::from_utf8_lossy(&buf).into_owned(),
+        })
+    } else {
+        child.kill().unwrap_or_default();
+        child.wait().unwrap_or_default();
+
+        None
+    }
+}
+
+impl GitRead for CliGit {
+    fn current_branch(&self, wt: &Path) -> Option<String> {
+        if !wt.exists() {
+            return None;
+        }
+        let r = self.run_in(wt, &["branch", "--show-current"])?;
+
+        Some(r.text().to_owned()).filter(|b| !b.is_empty())
+    }
+
+    fn head(&self, wt: &Path) -> String {
+        if !wt.exists() {
+            return "(missing)".to_owned();
+        }
+
+        self.current_branch(wt).unwrap_or_else(|| {
+            let short = self
+                .run_in(wt, &["rev-parse", "--short", "HEAD"])
+                .map_or_default(|r| r.text().to_owned());
+
+            format!("detached@{short}")
+        })
+    }
+
+    fn head_sha(&self, wt: &Path) -> Option<String> {
+        if !wt.exists() {
+            return None;
+        }
+        let r = self.run_in(wt, &["rev-parse", "HEAD"])?;
+
+        Some(r.text().to_owned()).filter(|s| r.ok && !s.is_empty())
+    }
+
+    fn head_time_ms(&self, wt: &Path) -> Option<i64> {
+        if !wt.exists() {
+            return None;
+        }
+        let r = self.run_in(wt, &["log", "-1", "--format=%ct"])?;
+        let secs: i64 = r.text().parse().ok().filter(|_| r.ok)?;
+
+        secs.checked_mul(1000)
+    }
+
+    fn is_dirty(&self, wt: &Path) -> bool {
+        wt.exists()
+            && self
+                .run_in(wt, &["status", "--porcelain"])
+                .is_some_and(|r| !r.text().is_empty())
+    }
+
+    fn changed_files(&self, wt: &Path, max: usize) -> Vec<String> {
+        if !wt.exists() {
+            return Vec::new();
+        }
+        let Some(out) = self
+            .run_in(wt, &["status", "--porcelain", "--branch", "-z"])
+            .filter(|r| r.ok)
+        else {
+            return Vec::new();
+        };
+        let mut records = out.stdout.split('\0').skip(1);
+        let mut changed = Vec::new();
+
+        while changed.len() < max {
+            let Some(rec) = records.next() else { break };
+
+            if rec.is_empty() {
+                continue;
+            }
+            changed.push(rec.to_owned());
+
+            if is_rename_or_copy(rec) {
+                records.next();
+            }
+        }
+
+        changed
+    }
+
+    fn contained_in_pr_head(&self, wt: &Path, pr_head: &str) -> bool {
+        if !wt.exists() {
+            return true;
+        }
+        let commit = format!("{pr_head}^{{commit}}");
+
+        if !self.run_ok(wt, &["cat-file", "-e", &commit]) {
+            let fetched = exec(
+                Some(wt),
+                &["fetch", "--quiet", "origin", pr_head],
+                FETCH_TIMEOUT,
+            )
+            .is_some_and(|r| r.ok);
+
+            if !fetched {
+                return false;
+            }
+        }
+
+        self.run_ok(wt, &["merge-base", "--is-ancestor", "HEAD", pr_head])
+    }
+
+    fn has_stash(&self, wt: &Path, branches: &[Option<&str>]) -> bool {
+        if !wt.exists() {
+            return false;
+        }
+        let Some(list) = self
+            .run_in(wt, &["stash", "list", "--format=%gs"])
+            .filter(|r| r.ok)
+        else {
+            return true;
+        };
+        let current = self.current_branch(wt);
+        let mut names: Vec<&str> = branches
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|b| !b.is_empty())
+            .collect();
+        names.push(current.as_deref().unwrap_or("(no branch)"));
+
+        stash_mentions(list.text(), &names)
+    }
+
+    fn has_unpushed(&self, wt: &Path) -> bool {
+        if !wt.exists() {
+            return false;
+        }
+
+        self.run_in(wt, &["rev-list", "--count", "HEAD", "--not", "--remotes"])
+            .is_none_or(|r| !r.ok || r.text() != "0")
+    }
+
+    fn commits_past(&self, wt: &Path, reference: &str) -> Option<u32> {
+        if !wt.exists() {
+            return None;
+        }
+        let range = format!("{reference}..HEAD");
+        let r = self.run_in(wt, &["rev-list", "--count", &range])?;
+
+        if !r.ok || r.text().is_empty() || !r.text().bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+
+        r.text().parse().ok()
+    }
+
+    fn merge_base(&self, wt: &Path, a: &str, b: &str) -> Option<String> {
+        let r = self.run_in(wt, &["merge-base", a, b])?;
+
+        Some(r.text().to_owned()).filter(|s| r.ok && !s.is_empty())
+    }
+
+    fn numstat(&self, wt: &Path, base: &str, target: Option<&str>) -> Option<Numstat> {
+        let run = self.run_in(wt, &diff_args("--numstat", base, target))?;
+
+        run.ok.then(|| parse_numstat(&run.stdout))
+    }
+
+    fn unified(&self, wt: &Path, base: &str, target: Option<&str>) -> Option<String> {
+        let run = self.run_in(wt, &diff_args("--no-color", base, target))?;
+
+        run.ok.then_some(run.stdout)
+    }
+}
+
+/// A `status --porcelain` rename or copy record (`R  new`, ` C new`) is followed by its source path as a record of its own.
+fn diff_args<'a>(mode: &'a str, base: &'a str, target: Option<&'a str>) -> Vec<&'a str> {
+    let mut args = vec![
+        "-c",
+        "core.quotepath=off",
+        "diff",
+        "--no-ext-diff",
+        "--no-textconv",
+        "-M",
+        mode,
+        base,
+    ];
+    args.extend(target);
+    args.push("--");
+
+    args
+}
+
+fn is_rename_or_copy(rec: &str) -> bool {
+    let mut chars = rec.chars();
+    let (x, y) = (chars.next(), chars.next());
+
+    matches!(x, Some('R' | 'C')) || matches!(y, Some('R' | 'C'))
+}
+
+/// Whether a `git stash list --format=%gs` line names one of `branches`.
+pub(crate) fn stash_mentions(list: &str, branches: &[&str]) -> bool {
+    list.lines().any(|line| {
+        branches.iter().any(|b| {
+            line.strip_prefix("On ")
+                .is_some_and(|rest| rest.strip_prefix(*b).is_some_and(|r| r.starts_with(':')))
+                || line
+                    .strip_prefix("WIP on ")
+                    .is_some_and(|rest| rest.strip_prefix(*b).is_some_and(|r| r.starts_with(':')))
+        })
+    })
+}
+
+impl GitWrite for CliGit {
+    fn fetch(&self, wt: &Path) -> bool {
+        exec(
+            Some(wt),
+            &["fetch", "--quiet", "--all", "--prune"],
+            FETCH_TIMEOUT,
+        )
+        .is_some_and(|r| r.ok)
+    }
+
+    fn switch_to(&self, wt: &Path, branch: &str, base: &str) -> bool {
+        if self.run_ok(
+            wt,
+            &[
+                "show-ref",
+                "--verify",
+                "--quiet",
+                &format!("refs/heads/{branch}"),
+            ],
+        ) {
+            return self.run_ok(wt, &["switch", branch]);
+        }
+
+        if self.run_ok(
+            wt,
+            &[
+                "show-ref",
+                "--verify",
+                "--quiet",
+                &format!("refs/remotes/origin/{branch}"),
+            ],
+        ) {
+            return self.run_ok(
+                wt,
+                &[
+                    "switch",
+                    "-c",
+                    branch,
+                    "--track",
+                    &format!("origin/{branch}"),
+                ],
+            );
+        }
+
+        self.run_ok(wt, &["switch", "--no-track", "-c", branch, base])
+    }
+
+    fn add_worktree(&self, repo: &Path, path: &Path, commit_ish: &str) -> bool {
+        let Some(p) = path.to_str() else { return false };
+
+        self.run_ok(repo, &["worktree", "add", "--detach", p, commit_ish])
+    }
+
+    fn remove_worktree(&self, repo: &Path, path: &Path, force: bool) -> bool {
+        let Some(p) = path.to_str() else { return false };
+        let mut args = vec!["worktree", "remove"];
+
+        if force {
+            args.push("--force");
+        }
+        args.push(p);
+
+        self.run_ok(repo, &args)
+    }
+
+    fn commit(&self, wt: &Path, message: &str) -> bool {
+        self.run_ok(wt, &["commit", "--quiet", "-m", message])
+    }
+
+    fn push(&self, wt: &Path, branch: &str) -> bool {
+        exec(
+            Some(wt),
+            &["push", "--quiet", "origin", branch],
+            FETCH_TIMEOUT,
+        )
+        .is_some_and(|r| r.ok)
+    }
+}
