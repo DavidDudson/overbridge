@@ -16,12 +16,19 @@ const rssKiB = (pid: number): number => {
   return Number(m[1]);
 };
 
+interface JsonRpcRequest {
+  readonly jsonrpc: "2.0";
+  readonly id: number;
+  readonly method: string;
+  readonly params?: { readonly protocolVersion: string };
+}
+
 async function measure(command: string): Promise<number> {
   const p = Bun.spawn({ cmd: ["sh", "-c", "exec " + command], stdin: "pipe", stdout: "pipe", stderr: "ignore", env: { ...process.env, OVERBRIDGE_NAME: "mcp-rss" } });
   const reader = p.stdout.getReader();
   let seen = "";
 
-  const send = (req: object) => p.stdin.write(JSON.stringify(req) + "\n");
+  const send = (req: JsonRpcRequest) => p.stdin.write(JSON.stringify(req) + "\n");
 
   const until = async (id: number) => {
     while (!seen.includes(`"id":${id},`)) {

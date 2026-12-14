@@ -8,8 +8,9 @@ const hit = { ttlMs: Number.MAX_SAFE_INTEGER / 4, staleMs: Number.MAX_SAFE_INTEG
 const miss = { ttlMs: 0, staleMs: 0 };
 const fetch = async () => 1;
 
-async function perCallNs(f: () => Promise<unknown>): Promise<number> {
+async function perCallNs<T>(f: () => Promise<T>): Promise<number> {
   for (let i = 0; i < 1_000; i++) await f();
+
   const start = performance.now();
 
   for (let i = 0; i < RUNS; i++) await f();
@@ -18,6 +19,8 @@ async function perCallNs(f: () => Promise<unknown>): Promise<number> {
 }
 
 await cache.get("warm", fetch, hit);
+
 const hitNs = await perCallNs(() => cache.get("warm", fetch, hit));
 const missNs = await perCallNs(() => cache.get("cold", fetch, miss));
+
 console.log(`ts hit_ns=${hitNs.toFixed(0)} miss_ns=${missNs.toFixed(0)}`);
