@@ -129,6 +129,17 @@ struct Raw {
     body: String,
 }
 
+/// The text to test for a rate limit: the whole body of a failed reply, but only the `errors` of a successful one, so
+/// data that merely mentions a rate limit (a PR body, say) never pauses the gate.
+fn limit_text(raw: &Raw) -> Option<String> {
+    if !(200..300).contains(&raw.status) {
+        return (raw.status != 304).then(|| raw.body.clone());
+    }
+    let value: Value = serde_json::from_str(&raw.body).ok()?;
+    let errors = value.get("errors")?.as_array()?;
+    (!errors.is_empty()).then(|| Value::Array(errors.clone()).to_string())
+}
+
 fn cut(text: &str) -> String {
     text.chars().take(300).collect()
 }
@@ -163,8 +174,9 @@ impl GhClient {
         let token = match config.token {
             Token::Fixed(t) => t,
             Token::GhCli => {
+                let token = gh_auth_token(config.request_timeout).await;
                 gh_spawns.fetch_add(1, Ordering::Relaxed);
-                gh_auth_token(config.connect_timeout).await?
+                token?
             }
         };
         let http = reqwest::Client::builder()
@@ -244,12 +256,8 @@ impl GhClient {
 
     /// Feed a reply to the gate. A rate limit pauses it, reads the real reset and returns the error to give back.
     async fn observe(&self, raw: &Raw, budget: RateBudget) -> Option<GhError> {
-        let suspicious =
-            !(200..300).contains(&raw.status) && raw.status != 304 || raw.body.contains("errors");
-        if !suspicious {
-            return None;
-        }
-        match self.inner.gate.observe(&raw.body, budget) {
+        let text = limit_text(raw)?;
+        match self.inner.gate.observe(&text, budget) {
             Observed::Clear => None,
             Observed::Limited { first } => {
                 if let Some(began) = first
@@ -263,6 +271,7 @@ impl GhClient {
         }
     }
 
+    /// Only GraphQL replies carry the GraphQL points reading; a REST reply's headers describe the core budget.
     fn note_headers(&self, raw: &Raw) {
         let find = |name: &str| {
             raw.headers
@@ -355,7 +364,6 @@ impl GhClient {
             req = req.header(*k, *v);
         }
         let raw = self.send(req).await?;
-        self.note_headers(&raw);
         if let Some(limited) = self.observe(&raw, RateBudget::Core).await {
             return Err(limited);
         }
@@ -484,6 +492,35 @@ mod tests {
         let err = c.graphql("query{x}", &json!({}), false).await.unwrap_err();
         assert!(matches!(err, GhError::Paused(_)), "{err:?}");
         assert_eq!(stub.requests().len(), sent);
+    }
+
+    #[tokio::test]
+    async fn data_that_mentions_a_rate_limit_does_not_pause() {
+        let stub = Stub::start(|_| {
+            Reply::json(
+                200,
+                r#"{"data":{"pr":{"body":"fixes errors when API rate limit exceeded"}}}"#,
+            )
+        })
+        .await;
+        let g = gate(&Arc::new(AtomicU64::new(1)));
+        let c = client(&stub, Arc::clone(&g)).await;
+        c.graphql("q", &json!({}), false).await.unwrap();
+        assert_eq!(g.message(), None);
+    }
+
+    #[tokio::test]
+    async fn a_rest_reply_never_sets_the_graphql_points_reading() {
+        let stub = Stub::start(|_| {
+            Reply::json(200, "[]")
+                .with("x-ratelimit-remaining", "3")
+                .with("x-ratelimit-reset", "4102444800")
+        })
+        .await;
+        let g = gate(&Arc::new(AtomicU64::new(1)));
+        let c = client(&stub, Arc::clone(&g)).await;
+        c.rest_get("/notifications", &[], false).await.unwrap();
+        assert_eq!(g.hold(300), None);
     }
 
     #[tokio::test]
