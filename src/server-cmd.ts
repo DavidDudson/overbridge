@@ -1,6 +1,6 @@
 import { rmSync, writeFileSync } from "node:fs";
 import { pidAlive, readProc } from "./proc";
-import { call, pidFile, readServerPid, socketPath, spawnServer, stoppingFile, UPSTREAM_STEM } from "./server-net";
+import { call, pidFile, readServerPid, SERVER_STEM, socketPath, spawnServer, stoppingFile, UPSTREAM_STEM } from "./server-net";
 import { OverbridgeError } from "./util";
 
 /** `overbridge server status|stop|restart`: look at, stop and restart the long-running server. */
@@ -137,8 +137,12 @@ const signal = (pid: number, sig: NodeJS.Signals): boolean => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const clearFiles = () => {
-  // the TS server behind obd keeps its own files
-  for (const stem of ["server", UPSTREAM_STEM]) {
+  // a TS server behind obd outlives an obd that was killed or crashed: stop it before its files go, or the next start finds the files free and runs a second one
+  const behind = readServerPid(UPSTREAM_STEM);
+
+  if (behind !== undefined && pidAlive(behind) && looksLikeServer(behind)) signal(behind, "SIGTERM");
+
+  for (const stem of [SERVER_STEM, UPSTREAM_STEM]) {
     rmSync(pidFile(stem), { force: true });
     rmSync(socketPath(undefined, stem), { force: true });
   }

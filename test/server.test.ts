@@ -10,7 +10,7 @@ import { serverRefresh, serverRefreshAll } from "../src/server-client";
 import type { ServerStatus } from "../src/server-cmd";
 import { withState } from "../src/state";
 import { createEvents } from "../src/server-events";
-import { BUILD_HEADER, call, claimStart, holdTracker, notifyRefresh, pidFile, releaseServerFiles, ServerHold, serverHold, serveStem, socketPath, START_LOCK_MS, startServer, takePidFile, VERSION_HEADER } from "../src/server-net";
+import { BUILD_HEADER, call, claimStart, holdTracker, notifyRefresh, pidFile, releaseServerFiles, ServerHold, serverHold, serveStem, socketPath, spawnObd, START_LOCK_MS, startServer, takePidFile, VERSION_HEADER } from "../src/server-net";
 import { pidAlive } from "../src/proc";
 import type { TopCache } from "../src/top";
 
@@ -407,14 +407,30 @@ describe("server files behind obd", () => {
       process.env.OVERBRIDGE_RUST_OBD = "1";
       expect(serveStem()).toBe("server-ts");
       process.env.OVERBRIDGE_OBD_BIN = "";
-      // no obd on this PATH either: the rollback keeps the TS server on server.sock
-      expect(serveStem()).toBe(Bun.which("obd") ? "server-ts" : "server");
+      // no obd on the PATH either: the rollback keeps the TS server on server.sock
+      const path = process.env.PATH;
+      process.env.PATH = "";
+
+      try {
+        expect(serveStem()).toBe("server");
+      } finally {
+        if (path === undefined) delete process.env.PATH;
+        else process.env.PATH = path;
+      }
     } finally {
       for (const [k, v] of [["OVERBRIDGE_RUST_OBD", saved.want], ["OVERBRIDGE_OBD_BIN", saved.bin]] as const) {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;
       }
     }
+  });
+
+  test("obd is started with the argv its command line parses: both stems, then the TS server's own start command", () => {
+    const started: string[][] = [];
+    spawnObd("/bin/obd", ["/bin/bun", "/x/cli.ts"], (cmd) => started.push(cmd));
+    expect(started).toEqual([
+      ["/bin/obd", "--stem", "server", "--upstream-stem", "server-ts", "--upstream-arg", "/bin/bun", "--upstream-arg", "/x/cli.ts", "--upstream-arg", "serve", "serve"],
+    ]);
   });
 
   test("every published key reaches onPublish, so obd can fan it out", () => {
