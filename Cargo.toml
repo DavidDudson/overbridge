@@ -16,7 +16,9 @@ publish = false
 # features we use named. Crates take them with `dep.workspace = true`.
 [workspace.dependencies]
 # Async runtime: spawns tmux/gh/git with time limits, timers, signals.
-tokio = { version = "1.54", default-features = false, features = ["rt-multi-thread", "macros", "process", "fs", "io-util", "signal", "sync", "time"] }
+tokio = { version = "1.54", default-features = false, features = ["rt-multi-thread", "macros", "process", "fs", "io-util", "signal", "sync", "time", "net"] }
+# HTTP client for GitHub: rustls only (deny.toml bans native TLS), HTTP/2 so one connection serves a burst.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2", "json"] }
 # Derive (de)serialization for config, state and wire types.
 serde = { version = "1.0", default-features = false, features = ["std", "derive"] }
 # JSON for gh output, state files and tool payloads.
