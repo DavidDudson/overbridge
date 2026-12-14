@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use crate::hook::{HookDecision, HookInput, HookOutput};
 
-/// Rebuilds `value` with every object's keys sorted. serde_json's `preserve_order` is a workspace-wide
+/// Rebuilds `value` with every object's keys sorted. `serde_json`'s `preserve_order` is a workspace-wide
 /// feature (ob-gh turns it on), so without this a workspace build emits insertion order and a
 /// single-crate build emits sorted order.
 fn sorted(value: Value) -> Value {

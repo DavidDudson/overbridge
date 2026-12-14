@@ -8,7 +8,7 @@ import { pidAlive } from "./proc";
 import { type Hog, type Machine, planReclaim, type ReclaimPlan, type ReclaimState, emptyReclaimState, programOf, reclaimMessage } from "./reclaim";
 import { loadRootLayers, type ReclaimConfig } from "./project-config";
 import { typeInto } from "./send";
-import { readServerPid } from "./server-net";
+import { readServerPid, UPSTREAM_STEM } from "./server-net";
 import { defaultPressureDeps, pressurePass } from "./pressure-run";
 import { readPressureState, resumeAll } from "./pressure-state";
 import { describeAction, machineLine } from "./pressure";
@@ -115,7 +115,7 @@ export const defaultReclaimDeps = (sample: ReclaimDeps["sample"] = () => sampleM
   machine: () => ({ cores: availableParallelism(), memKb: totalmem() / 1024 }),
   readState: () => readReclaimState(),
   writeState: (state) => writeReclaimState(state),
-  protectedPids: () => [process.pid, process.ppid, ...(readServerPid() === undefined ? [] : [readServerPid()!])],
+  protectedPids: () => [process.pid, process.ppid, ...[readServerPid(), readServerPid(UPSTREAM_STEM)].filter((p): p is number => p !== undefined)],
   kill: (pid, signal) => {
     try {
       process.kill(pid, signal);
