@@ -232,8 +232,8 @@ mod tests {
         };
         // compared as values: key order depends on whether a sibling crate turns on serde_json's `preserve_order`
         assert_eq!(
-            serde_json::from_str::<serde_json::Value>(&r.body).unwrap(),
-            serde_json::json!({ "client": "v2", "error": "version mismatch", "server": "v1" })
+            serde_json::from_str::<Value>(&r.body).unwrap(),
+            json!({ "client": "v2", "error": "version mismatch", "server": "v1" })
         );
     }
 
@@ -273,8 +273,8 @@ mod tests {
         let upstream = json!({ "version": "v0", "pid": 7, "hits": 3, "keys": { "top:w1": { "hits": 1 } }, "subscribers": 9 });
         let s = c.status(started + Duration::from_millis(1500), Some(upstream));
         assert_eq!(
-            s.to_string(),
-            r#"{"draining":false,"hits":3,"keys":{"top:w1":{"hits":1}},"pid":42,"subscribers":0,"uptimeMs":1500,"version":"v1"}"#
+            s,
+            json!({ "draining": false, "hits": 3, "keys": { "top:w1": { "hits": 1 } }, "pid": 42, "subscribers": 0, "uptimeMs": 1500, "version": "v1" })
         );
     }
 
@@ -283,12 +283,12 @@ mod tests {
         let started = Instant::now();
         let c = Core::new(id("v1", None), 42, started, None);
         assert_eq!(
-            c.status(started, None).to_string(),
-            r#"{"draining":false,"pid":42,"subscribers":0,"uptimeMs":0,"version":"v1"}"#
+            c.status(started, None),
+            json!({ "draining": false, "pid": 42, "subscribers": 0, "uptimeMs": 0, "version": "v1" })
         );
         assert_eq!(
-            c.status(started, Some(json!("not an object"))).to_string(),
-            c.status(started, None).to_string()
+            c.status(started, Some(json!("not an object"))),
+            c.status(started, None)
         );
     }
 
