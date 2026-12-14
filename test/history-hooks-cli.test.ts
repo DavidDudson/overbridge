@@ -36,6 +36,6 @@ test("--by hooks prints the hook latency table", () => {
 test("--by hooks --json carries rows, offenders and the missing count", () => {
   const out = JSON.parse(history("--by", "hooks", "--json").out);
 
-  expect(out.rows).toEqual([{ hook: "guard", event: "PreToolUse", runs: 1, p50: 120, p95: 120, max: 120, bootP95: 80, blocked: 0, errors: 0, worstStage: "boot" }]);
+  expect(out.rows).toEqual([{ hook: "guard", event: "PreToolUse", runs: 1, p50: 120, p95: 120, max: 120, bootP95: 80, blocked: 0, errors: 0, worstStage: "boot", impl: "ts" }]);
   expect(out.missingPre).toEqual({ calls: 1, missing: 1 });
 });
