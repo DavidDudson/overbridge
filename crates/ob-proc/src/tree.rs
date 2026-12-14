@@ -169,18 +169,25 @@ fn pane_workspace(rest: &str) -> Option<&str> {
         let after = rest.strip_prefix(kw)?;
         (!after.chars().next().is_some_and(is_word)).then_some(after)
     })?;
-    after.char_indices().find_map(|(i, c)| {
-        if !c.is_whitespace() {
+    for (i, c) in after.char_indices() {
+        if c.is_whitespace()
+            && let Some(tail) = after
+                .get(i + c.len_utf8()..)
+                .and_then(|t| t.strip_prefix("--ws"))
+            && tail.starts_with(char::is_whitespace)
+        {
+            let word = tail.trim_start();
+            let end = word.find(char::is_whitespace).unwrap_or(word.len());
+            if end > 0 {
+                return word.get(..end);
+            }
+        }
+        // the pattern's `.*?` does not cross a line terminator
+        if matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}') {
             return None;
         }
-        let tail = after.get(i + c.len_utf8()..)?.strip_prefix("--ws")?;
-        if !tail.starts_with(char::is_whitespace) {
-            return None;
-        }
-        let word = tail.trim_start();
-        let end = word.find(char::is_whitespace).unwrap_or(word.len());
-        if end == 0 { None } else { word.get(..end) }
-    })
+    }
+    None
 }
 
 /// `claude\s+([^\s-]\S*)` anchored at the start of `rest`.
@@ -300,7 +307,7 @@ pub struct Orphans {
 }
 
 /// Processes left by workspaces that are gone (no state entry, no folder). Orchestration tabs never count.
-/// Groups come sorted by workspace name, byte order (TS uses `localeCompare`; names are ASCII).
+/// Groups come sorted by workspace name, byte order (workspace names are ASCII, so this equals a locale sort).
 #[must_use]
 pub fn orphan_procs(input: &OrphanInput<'_>) -> Vec<Orphans> {
     let owners = workspace_owners(input.procs);

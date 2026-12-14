@@ -69,10 +69,11 @@ impl ProcFs {
         self.pids()
             .into_iter()
             .filter_map(|pid| {
+                let stat = self.stat(pid)?;
                 let env = std::fs::read(self.file(pid, "environ"))
                     .ok()
                     .and_then(|e| environ_value(&e, name));
-                parse_env_proc_stat(pid, &self.stat(pid)?, env)
+                parse_env_proc_stat(pid, &stat, env)
             })
             .collect()
     }
@@ -132,7 +133,8 @@ impl ProcFs {
     }
 }
 
-/// The process reader: `/proc` when there is one, else `ps`.
+/// The process reader: `/proc` when there is one, else `ps`. The `/proc` path reads files synchronously inside the
+/// async methods (a scan is about a millisecond); a caller on a small runtime can wrap the call in `spawn_blocking`.
 #[derive(Debug, Clone)]
 pub struct Procs<P: PsRunner = SystemPs> {
     proc_fs: Option<ProcFs>,
@@ -305,11 +307,11 @@ impl<P: PsRunner> Procs<P> {
     }
 }
 
-/// The pids in `wanted` that a `ps -p` run lists as live (not zombies). ps exits 1 when none is listed; a timeout or crash leaves
-/// no status, and then every pid counts as alive.
+/// The pids in `wanted` that a `ps -p` run lists as live (not zombies). Only exit 0 (some listed) and 1 (none listed)
+/// are an answer; a timeout, a crash or any other status leaves every pid alive, so a reap never kills on a failed `ps`.
 #[must_use]
 pub fn alive_from_ps(wanted: &[u32], r: &PsResult) -> HashSet<u32> {
-    if r.status.is_none() {
+    if !matches!(r.status, Some(0 | 1)) {
         return wanted.iter().copied().collect();
     }
     r.stdout

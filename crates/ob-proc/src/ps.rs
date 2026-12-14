@@ -39,7 +39,7 @@ pub struct SystemPs {
 impl Default for SystemPs {
     fn default() -> Self {
         Self {
-            timeout: Duration::from_secs(5),
+            timeout: Duration::from_secs(10),
         }
     }
 }

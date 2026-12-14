@@ -42,7 +42,8 @@ fn stat_line(
     )
 }
 
-const LEAK_MS: f64 = 25_200_000.0;
+/// Six hours: a marker this old is a leaked one.
+const LEAK_MS: f64 = 21_600_000.0;
 
 fn add_proc(root: &Path, pid: u32, stat: &str, cmdline: &[&str], environ: &[&str]) {
     let dir = root.join(pid.to_string());
@@ -250,11 +251,16 @@ fn subagents_list_oldest_first_and_drop_leaks() {
     let dir = TempDir::new().expect("tempdir");
     fs::write(dir.path().join("b"), "Explore\n").expect("b");
     fs::write(dir.path().join("a"), "not a tool name!").expect("a");
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("clock")
-        .as_secs_f64()
-        * 1000.0;
+    let started = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000);
+    for name in ["a", "b"] {
+        fs::File::options()
+            .write(true)
+            .open(dir.path().join(name))
+            .expect("open marker")
+            .set_modified(started)
+            .expect("set mtime");
+    }
+    let now = 2_000_000.0;
     let listed = list_subagents(dir.path(), now);
     let mut got: Vec<(String, String)> = listed.into_iter().map(|s| (s.id, s.kind)).collect();
     got.sort();
@@ -265,6 +271,10 @@ fn subagents_list_oldest_first_and_drop_leaks() {
             ("b".to_string(), "Explore".to_string())
         ]
     );
-    assert_eq!(list_subagents(dir.path(), now + LEAK_MS), []);
+    assert_eq!(
+        list_subagents(dir.path(), 1_000_000.0 + LEAK_MS - 1.0).len(),
+        2
+    );
+    assert_eq!(list_subagents(dir.path(), 1_000_000.0 + LEAK_MS), []);
     assert_eq!(list_subagents(&dir.path().join("missing"), now), []);
 }

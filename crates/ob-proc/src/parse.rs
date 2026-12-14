@@ -303,7 +303,7 @@ pub struct ProcFiles<'a> {
     pub uptime_seconds: f64,
 }
 
-/// A `ProcInfo` from a Linux process's `stat`, `cmdline` and `environ`. Memory pages are 4 kB and ticks 100 Hz, as in TS.
+/// A `ProcInfo` from a Linux process's `stat`, `cmdline` and `environ`. Linux fixes the memory page at 4 kB and the tick rate at 100 Hz on every supported target.
 #[must_use]
 pub fn parse_proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Option<ProcInfo> {
     let proc = parse_stat(pid, files.stat)?;

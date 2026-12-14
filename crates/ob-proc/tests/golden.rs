@@ -15,7 +15,7 @@ use ob_proc::tree::{self, LiveHostInput, OrphanInput, WorkspacePidsInput};
 use ob_proc::usage::{self, SubagentNode, UsageInput, UsageSnapshot};
 use pretty_assertions::assert_eq;
 use serde::Serialize;
-use serde_json::{Number, Value, json};
+use serde_json::{Number, Value};
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("fixtures/golden.json")).expect("golden.json parses")
@@ -223,5 +223,4 @@ fn fixture_covers_the_interesting_groups() {
     ] {
         assert!(names.contains(want), "{want} in {names:?}");
     }
-    assert_eq!(json!(1), json!(1));
 }
