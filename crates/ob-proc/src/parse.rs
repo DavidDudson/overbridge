@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use crate::model::{EnvProc, GroupProc, Proc, ProcInfo};
 
 const CLOCK_TICKS: f64 = 100.0;
-const PAGE_KB: u64 = 4;
 
 fn all_digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
@@ -301,9 +300,11 @@ pub struct ProcFiles<'a> {
     pub cmdline: &'a [u8],
     pub environ: Option<&'a [u8]>,
     pub uptime_seconds: f64,
+    /// The kernel's memory page size in KiB: 4 on x86-64, 4, 16 or 64 on aarch64.
+    pub page_kb: u64,
 }
 
-/// A `ProcInfo` from a Linux process's `stat`, `cmdline` and `environ`. Linux fixes the memory page at 4 kB and the tick rate at 100 Hz on every supported target.
+/// A `ProcInfo` from a Linux process's `stat`, `cmdline` and `environ`. The tick rate is 100 Hz (`USER_HZ`) on every Linux target.
 #[must_use]
 pub fn parse_proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Option<ProcInfo> {
     let proc = parse_stat(pid, files.stat)?;
@@ -336,7 +337,7 @@ pub fn parse_proc_info(pid: u32, files: &ProcFiles<'_>, names: &[&str]) -> Optio
         comm: proc.comm,
         cpu_percent: 0.0,
         cpu_seconds,
-        rss_kb: rss_pages * PAGE_KB,
+        rss_kb: rss_pages * files.page_kb,
         elapsed_seconds: (files.uptime_seconds - start_ticks / CLOCK_TICKS).max(0.0),
         env,
         cwd: None,

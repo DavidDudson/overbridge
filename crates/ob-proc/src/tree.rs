@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::Serialize;
 
+use crate::collate::locale_cmp;
 use crate::model::ProcInfo;
 use crate::parse::basename;
 
@@ -307,7 +308,7 @@ pub struct Orphans {
 }
 
 /// Processes left by workspaces that are gone (no state entry, no folder). Orchestration tabs never count.
-/// Groups come sorted by workspace name, byte order (workspace names are ASCII, so this equals a locale sort).
+/// Groups come sorted by workspace name as `localeCompare` orders them.
 #[must_use]
 pub fn orphan_procs(input: &OrphanInput<'_>) -> Vec<Orphans> {
     let owners = workspace_owners(input.procs);
@@ -324,10 +325,12 @@ pub fn orphan_procs(input: &OrphanInput<'_>) -> Vec<Orphans> {
             by_ws.entry(ws.clone()).or_default().push(p.pid);
         }
     }
-    by_ws
+    let mut orphans: Vec<Orphans> = by_ws
         .into_iter()
         .map(|(ws, pids)| Orphans { ws, pids })
-        .collect()
+        .collect();
+    orphans.sort_by(|a, b| locale_cmp(&a.ws, &b.ws));
+    orphans
 }
 
 /// Input to `workspace_pids`.

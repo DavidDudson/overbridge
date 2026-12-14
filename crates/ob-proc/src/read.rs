@@ -16,6 +16,22 @@ const PS_FIELDS: &str = "pid=,ppid=,stat=,comm=";
 #[derive(Debug, Clone)]
 pub struct ProcFs {
     root: PathBuf,
+    page_kb: u64,
+}
+
+/// The page size to assume when the kernel does not report one.
+const DEFAULT_PAGE_KB: u64 = 4;
+
+/// The kernel page size in KiB, from the `KernelPageSize` line of `/proc/self/smaps`.
+fn kernel_page_kb(root: &Path) -> u64 {
+    read_lossy(&root.join("self/smaps"))
+        .and_then(|text| {
+            text.lines()
+                .find_map(|l| l.strip_prefix("KernelPageSize:"))
+                .and_then(|v| v.trim().strip_suffix("kB")?.trim().parse().ok())
+        })
+        .filter(|kb| *kb > 0)
+        .unwrap_or(DEFAULT_PAGE_KB)
 }
 
 fn read_lossy(path: &Path) -> Option<String> {
@@ -27,13 +43,25 @@ fn read_lossy(path: &Path) -> Option<String> {
 impl ProcFs {
     #[must_use]
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into(),
+            page_kb: DEFAULT_PAGE_KB,
+        }
+    }
+
+    /// Reads rss with pages of `page_kb` KiB.
+    #[must_use]
+    pub const fn with_page_kb(mut self, page_kb: u64) -> Self {
+        self.page_kb = page_kb;
+        self
     }
 
     /// The real `/proc`, when this system has one.
     #[must_use]
     pub fn system() -> Option<Self> {
-        Path::new("/proc/self").exists().then(|| Self::new("/proc"))
+        Path::new("/proc/self")
+            .exists()
+            .then(|| Self::new("/proc").with_page_kb(kernel_page_kb(Path::new("/proc"))))
     }
 
     fn pids(&self) -> Vec<u32> {
@@ -98,6 +126,7 @@ impl ProcFs {
                     cmdline: &cmdline,
                     environ: environ.as_deref(),
                     uptime_seconds: uptime,
+                    page_kb: self.page_kb,
                 };
                 let mut info = parse_proc_info(pid, &files, names)?;
                 if with_cwd {

@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::collate::locale_cmp;
 use crate::model::ProcInfo;
 use crate::parse::basename;
 use crate::tree::{
@@ -35,7 +36,7 @@ pub struct SubagentNode {
 }
 
 /// One process and the processes it started.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcNode {
     pub pid: u32,
@@ -48,7 +49,7 @@ pub struct ProcNode {
     pub children: Vec<Self>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageGroup {
     pub name: String,
@@ -64,7 +65,7 @@ pub struct UsageGroup {
 #[serde(rename_all = "camelCase")]
 pub struct UsageSnapshot {
     pub at: f64,
-    #[serde(default, skip_deserializing)]
+    #[serde(default)]
     pub groups: Vec<UsageGroup>,
     /// Every sampled process's CPU seconds, so the next sample can turn the difference into a CPU share.
     pub cpu_seconds: BTreeMap<String, f64>,
@@ -372,7 +373,7 @@ pub fn usage_snapshot(input: &UsageInput<'_>) -> UsageSnapshot {
                     .partial_cmp(&a.cpu_percent)
                     .unwrap_or(std::cmp::Ordering::Equal)
             })
-            .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| locale_cmp(&a.name, &b.name))
     });
 
     UsageSnapshot {

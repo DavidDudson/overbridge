@@ -125,6 +125,17 @@ fn proc_info_reads_stat_cmdline_and_environ() {
 }
 
 #[test]
+fn rss_uses_the_injected_page_size() {
+    let dir = fake_proc();
+    let infos = ProcFs::new(dir.path())
+        .with_page_kb(16)
+        .list_proc_info(&[], false)
+        .expect("uptime readable");
+    let tmux = infos.iter().find(|p| p.pid == 10).expect("tmux");
+    assert_eq!(tmux.rss_kb, 400);
+}
+
+#[test]
 fn procfs_lists_procs_nice_groups_and_threads() {
     let dir = fake_proc();
     let fs = ProcFs::new(dir.path());
