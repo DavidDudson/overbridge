@@ -38,14 +38,11 @@ fn checked_in_schemas_match_the_rust_types() {
             std::fs::write(&path, &want).unwrap();
         }
 
-        // compared as values: another workspace member turns on serde_json's `preserve_order`, which
-        // changes key order in a workspace build but not the schema
-        let have: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_default())
-                .unwrap_or(serde_json::Value::Null);
+        // byte-exact: `schema::all` sorts keys, so a workspace build (ob-gh enables serde_json's
+        // `preserve_order`) and a single-crate build agree
         assert_eq!(
-            have,
-            serde_json::to_value(&schema).unwrap(),
+            std::fs::read_to_string(&path).unwrap_or_default(),
+            want,
             "{name}: run OB_PROTO_BLESS=1 cargo test -p ob-proto"
         );
     }
