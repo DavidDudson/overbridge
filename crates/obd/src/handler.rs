@@ -204,9 +204,10 @@ mod tests {
             &headers(&[(VERSION_HEADER, "v2")]),
             Instant::now(),
         );
+        // compared as values: key order depends on whether a sibling crate turns on serde_json's `preserve_order`
         assert_eq!(
-            r.body,
-            r#"{"client":"v2","error":"version mismatch","server":"v1"}"#
+            serde_json::from_str::<serde_json::Value>(&r.body).unwrap(),
+            serde_json::json!({ "client": "v2", "error": "version mismatch", "server": "v1" })
         );
     }
 
