@@ -843,6 +843,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "tempfile",
+ "thiserror",
  "tokio",
  "tracing",
  "tracing-subscriber",

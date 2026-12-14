@@ -4,7 +4,7 @@ import { NAME_RE, metaDir, selfCommand } from "./paths";
 import { pidAlive } from "./proc";
 import { Cache, type CacheStats, errorText, type Served } from "./server-cache";
 import { CONNECTED_FRAME, createEvents, HEARTBEAT_FRAME, HEARTBEAT_MS } from "./server-events";
-import { BUILD_HEADER, holdTracker, inodeOf, pidFile, readServerPid, releaseServerFiles, ServerHold, serverHold, stoppingFile, socketPath, takePidFile, VERSION_HEADER } from "./server-net";
+import { BUILD_HEADER, call, holdTracker, inodeOf, obdBinary, pidFile, readServerPid, releaseServerFiles, ServerHold, serverHold, serveStem, spawnObd, stoppingFile, socketPath, takePidFile, UPSTREAM_STEM, VERSION_HEADER } from "./server-net";
 import { defaultSweepDeps, staleCandidates, sweepMerged } from "./merge-sweep";
 import { ghResetLookup, RateBudget, RateGate } from "./rate-limit";
 import { startWatchdog } from "./server-watchdog";
@@ -135,6 +135,8 @@ export interface HandlerDeps {
   workerFileGone?: () => boolean;
   /** Called when a client of a newer build calls, or the server's code is gone: finish what is running, then exit. */
   onVersionMismatch: () => void;
+  /** Sees every key the events hub publishes. Behind obd, which holds the open streams, it forwards the key there. */
+  onPublish?: ((key: string) => void) | undefined;
   /** Where a failed refresh is reported; the server's own stdio is ignored. */
   log?: (msg: string) => void;
   now?: () => number;
@@ -194,7 +196,7 @@ export function createHandler(deps: HandlerDeps) {
   const cache = new Cache<TopCache>({ maxInFlight: MAX_REFRESHES, now, onError: onCacheError });
   const perf = new Cache<number>({ maxInFlight: 1, now, onError: onCacheError });
   const lists = new Cache<number>({ maxInFlight: 2, now, onError: onCacheError });
-  const events = createEvents();
+  const events = createEvents(deps.onPublish);
   /** Ends each open event stream; a stream the client drops removes itself. */
   const streams = new Set<() => void>();
   let lastWorklistAt = 0;
@@ -720,7 +722,10 @@ export async function serve(): Promise<void> {
     logger.info(line);
   };
 
-  const pid = pidFile();
+  // behind obd this server serves under server-ts.*, and obd owns server.sock and server.pid
+  const stem = serveStem();
+  const behindObd = stem === UPSTREAM_STEM;
+  const pid = pidFile(stem);
 
   if (!takePidFile(pid, pidAlive)) {
     log("server already running");
@@ -728,7 +733,7 @@ export async function serve(): Promise<void> {
     return;
   }
 
-  const sock = socketPath();
+  const sock = socketPath(undefined, stem);
   rmSync(sock, { force: true });
   // a stop that is over (this is a new server) must not stop the watchdog from restarting this one
   rmSync(stoppingFile(), { force: true });
@@ -924,6 +929,7 @@ export async function serve(): Promise<void> {
     buildTime: overbridgeBuildTime(),
     workerFileGone,
     onVersionMismatch: () => void shutdown(),
+    onPublish: behindObd ? (key: string) => void call("POST", "/events/publish", { timeoutMs: 500, body: JSON.stringify({ key }) }) : undefined,
   });
 
   refreshForSweep = async (ws) => {
@@ -976,8 +982,17 @@ export async function serve(): Promise<void> {
   });
 
   const boundInode = inodeOf(sock);
-  const hold = holdTracker(() => serverHold({ pidInFile: readServerPid(), pid: process.pid, socketInode: inodeOf(sock), boundInode }));
+  const hold = holdTracker(() => serverHold({ pidInFile: readServerPid(stem), pid: process.pid, socketInode: inodeOf(sock), boundInode }));
   log(`serving on ${sock}`);
+
+  const obd = behindObd ? obdBinary() : undefined;
+
+  if (obd) {
+    // a second obd exits at once; one already there keeps its place
+    spawnObd(obd);
+    log(`fronted by ${obd}`);
+  }
+
   // a hung server answers nothing and cannot notice: a watchdog thread kills it and starts a replacement
   const stopWatchdog = startWatchdog({ stopMarker: stoppingFile(), restart: ["sh", "-c", 'sleep 1; exec "$@"', "sh", ...selfCommand(), "serve"] });
 

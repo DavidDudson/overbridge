@@ -9,21 +9,26 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Context;
 use bytes::Bytes;
-use http_body_util::Full;
+use http_body_util::{BodyExt, Empty, Limited};
 use hyper::body::Incoming;
 use hyper::server::conn::http1;
 use hyper::service::service_fn;
-use hyper::{Request, Response};
+use hyper::{Method, Request, Response};
 use hyper_util::rt::TokioIo;
 use tokio::net::UnixListener;
 use tokio::task::JoinSet;
 
+use crate::events::HEARTBEAT;
 use crate::files::{inode_of, meta_dir, release_files, socket_path, take_pid_file};
-use crate::handler::{Core, IDLE_EXIT, handle};
+use crate::handler::{Core, IDLE_EXIT, Reply, Route, route};
+use crate::upstream::{Body, ProxyError, Upstream, forward, full};
 use crate::version::{BuildId, parse_build_time, resolve_version};
 
 /// How often the idle check runs.
 const IDLE_CHECK: Duration = Duration::from_secs(30);
+/// While streams are open, ask the upstream for its status this often: the TS server counts any request as activity, and
+/// the streams it no longer sees must not let it idle out under them.
+const UPSTREAM_KEEPALIVE: Duration = Duration::from_secs(60);
 /// How long a reply already in flight may take to flush once the daemon is going.
 const DRAIN_GRACE: Duration = Duration::from_secs(5);
 
@@ -37,6 +42,17 @@ pub struct Config {
     pub pid: u32,
     pub uid: u32,
     pub runtime_dir: PathBuf,
+    /// The TS server this daemon fronts; none means it answers alone, as a sidecar.
+    pub upstream: Option<UpstreamConfig>,
+}
+
+/// The TS server behind the daemon.
+#[derive(Debug, Clone)]
+pub struct UpstreamConfig {
+    /// Names its files: `<stem>.sock`, `<stem>.pid`.
+    pub stem: String,
+    /// argv that starts it again when it is down; empty means the daemon never does.
+    pub start: Vec<String>,
 }
 
 impl Config {
@@ -65,6 +81,7 @@ impl Config {
             },
             pid,
             uid,
+            upstream: None,
             runtime_dir: env("XDG_RUNTIME_DIR")
                 .filter(|d| !d.is_empty())
                 .map_or_else(|| tmp.to_path_buf(), PathBuf::from),
@@ -120,8 +137,15 @@ impl Daemon {
             .context("chmod the socket")?;
 
         let bound_inode = inode_of(&sock);
+        let upstream = cfg.upstream.as_ref().map(|u| {
+            Upstream::new(
+                socket_path(&cfg.root, &u.stem, cfg.uid, &cfg.runtime_dir),
+                meta_dir(&cfg.root).join(format!("{}.pid", u.stem)),
+                u.start.clone(),
+            )
+        });
         Ok(Some(Self {
-            core: Arc::new(Core::new(cfg.id.clone(), cfg.pid, Instant::now())),
+            core: Arc::new(Core::new(cfg.id.clone(), cfg.pid, Instant::now(), upstream)),
             listener,
             sock,
             pid_file,
@@ -158,6 +182,7 @@ impl Daemon {
         } = self;
         let mut conns = JoinSet::new();
         let mut idle = tokio::time::interval(idle_check);
+        let mut keepalive = tokio::time::interval(UPSTREAM_KEEPALIVE);
         tokio::pin!(stop);
 
         loop {
@@ -172,6 +197,12 @@ impl Daemon {
                 }
                 // a finished connection is collected here, or the set never empties and the daemon never goes idle
                 Some(_done) = conns.join_next(), if !conns.is_empty() => {}
+                _ = keepalive.tick() => {
+                    if core.events.count() > 0 {
+                        let core = Arc::clone(&core);
+                        tokio::spawn(async move { let _answer = upstream_status(&core).await; });
+                    }
+                }
                 accepted = listener.accept() => match accepted {
                     Ok((stream, _)) => {
                         let core = Arc::clone(&core);
@@ -184,6 +215,13 @@ impl Daemon {
 
         core.drain();
         drop(listener);
+        core.events.close_all();
+        if let Some(up) = &core.upstream {
+            // the server behind a daemon that is going has no front, and the next start brings up both
+            if up.stop() {
+                tracing::info!("asked the upstream to exit");
+            }
+        }
         // the reply that told a client to go is still being written
         let finish = async { while conns.join_next().await.is_some() {} };
         if tokio::time::timeout(DRAIN_GRACE, finish).await.is_err() {
@@ -196,21 +234,7 @@ impl Daemon {
 async fn serve_conn(io: TokioIo<tokio::net::UnixStream>, core: Arc<Core>) {
     let svc = service_fn(move |req: Request<Incoming>| {
         let core = Arc::clone(&core);
-        async move {
-            let r = handle(
-                &core,
-                req.method(),
-                req.uri().path(),
-                req.headers(),
-                Instant::now(),
-            );
-            let resp = Response::builder()
-                .status(r.status)
-                .header("content-type", "application/json")
-                .body(Full::new(Bytes::from(r.body)))
-                .unwrap_or_default();
-            Ok::<_, std::convert::Infallible>(resp)
-        }
+        async move { Ok::<_, std::convert::Infallible>(respond(&core, req).await) }
     });
     if let Err(e) = http1::Builder::new()
         .keep_alive(false)
@@ -221,9 +245,123 @@ async fn serve_conn(io: TokioIo<tokio::net::UnixStream>, core: Arc<Core>) {
     }
 }
 
+fn reply(r: &Reply) -> Response<Body> {
+    Response::builder()
+        .status(r.status)
+        .header("content-type", "application/json")
+        .body(full(r.body.clone()))
+        .unwrap_or_default()
+}
+
+/// How long `/status` waits for the upstream's counters before answering with its own alone.
+const STATUS_UPSTREAM_WAIT: Duration = Duration::from_secs(1);
+/// `/events/publish` bodies are one key.
+const PUBLISH_BODY_MAX: usize = 4096;
+/// The upstream's `/status` is a few KiB of counters.
+const STATUS_BODY_MAX: usize = 1 << 20;
+
+async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
+    let now = Instant::now();
+    match route(core, req.method(), req.uri().path(), req.headers(), now) {
+        Route::Reply(r) => reply(&r),
+        Route::Status => reply(&Reply::json(
+            200,
+            &core.status(now, upstream_status(core).await),
+        )),
+        Route::Events => Response::builder()
+            .header("content-type", "text/event-stream")
+            .header("cache-control", "no-cache")
+            .header("connection", "keep-alive")
+            .body(
+                core.events
+                    .subscribe(HEARTBEAT)
+                    .map_err(|never| match never {})
+                    .boxed_unsync(),
+            )
+            .unwrap_or_default(),
+        Route::Publish => publish(core, req).await,
+        Route::Proxy => proxy(core, req, now).await,
+    }
+}
+
+async fn upstream_status(core: &Core) -> Option<serde_json::Value> {
+    let up = core.upstream.as_ref()?;
+    let req = Request::builder()
+        .method(Method::GET)
+        .uri("/status")
+        .header("host", "obd")
+        .body(Empty::<Bytes>::new())
+        .ok()?;
+    let fetch = async {
+        let resp = forward(&up.sock, req).await.ok()?;
+        if !resp.status().is_success() {
+            return None;
+        }
+        let bytes = Limited::new(resp.into_body(), STATUS_BODY_MAX)
+            .collect()
+            .await
+            .ok()?
+            .to_bytes();
+        serde_json::from_slice(&bytes).ok()
+    };
+    tokio::time::timeout(STATUS_UPSTREAM_WAIT, fetch)
+        .await
+        .ok()
+        .flatten()
+}
+
+async fn publish(core: &Core, req: Request<Incoming>) -> Response<Body> {
+    let Ok(bytes) = Limited::new(req.into_body(), PUBLISH_BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+    match serde_json::from_slice::<serde_json::Value>(&bytes)
+        .ok()
+        .and_then(|v| v.get("key")?.as_str().map(str::to_owned))
+    {
+        Some(key) => {
+            core.events.publish(&key);
+            reply(&Reply::json(200, &serde_json::json!({ "ok": true })))
+        }
+        None => reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "expected a key string" }),
+        )),
+    }
+}
+
+async fn proxy(core: &Core, req: Request<Incoming>, now: Instant) -> Response<Body> {
+    let Some(up) = &core.upstream else {
+        return reply(&Reply::json(
+            404,
+            &serde_json::json!({ "error": "not found" }),
+        ));
+    };
+    match forward(&up.sock, req).await {
+        Ok(resp) => resp.map(BodyExt::boxed_unsync),
+        Err(e) => {
+            if matches!(e, ProxyError::Unavailable(_)) {
+                // nothing listens: bring the server back (throttled); this caller falls back to its own path
+                up.start_if_due(now);
+            }
+            reply(&Reply::json(
+                502,
+                &serde_json::json!({ "error": e.to_string() }),
+            ))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use http_body_util::Full;
     use std::os::unix::fs::MetadataExt;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::UnixStream;
@@ -247,6 +385,7 @@ mod tests {
             pid,
             uid: 1000,
             runtime_dir: root.to_path_buf(),
+            upstream: None,
         }
     }
 
@@ -391,6 +530,235 @@ mod tests {
                 Some(1_763_200_000.0),
                 Path::new("/run/user/1000")
             )
+        );
+    }
+
+    /// A stand-in TS server: answers `/status` with counters and echoes every other request's method, path and version header.
+    fn fake_upstream(sock: &Path) -> tokio::task::JoinHandle<()> {
+        let listener = UnixListener::bind(sock).unwrap();
+        tokio::spawn(async move {
+            loop {
+                let Ok((stream, _)) = listener.accept().await else {
+                    break;
+                };
+                tokio::spawn(async move {
+                    let svc = service_fn(|req: Request<Incoming>| async move {
+                        let body = if req.uri().path() == "/status" {
+                            r#"{"version":"v0","pid":7,"hits":3}"#.to_owned()
+                        } else {
+                            let v = req
+                                .headers()
+                                .get("x-overbridge-version")
+                                .and_then(|v| v.to_str().ok())
+                                .unwrap_or("-");
+                            format!(
+                                r#"{{"echo":"{} {}","v":"{v}"}}"#,
+                                req.method(),
+                                req.uri().path_and_query().map_or("", |p| p.as_str())
+                            )
+                        };
+                        Ok::<_, std::convert::Infallible>(Response::new(Full::new(Bytes::from(
+                            body,
+                        ))))
+                    });
+                    let _served = http1::Builder::new()
+                        .serve_connection(TokioIo::new(stream), svc)
+                        .await
+                        .is_ok();
+                });
+            }
+        })
+    }
+
+    fn front_cfg(root: &Path, pid: u32) -> Config {
+        Config {
+            upstream: Some(UpstreamConfig {
+                stem: "server-ts".to_owned(),
+                start: vec![],
+            }),
+            ..cfg(root, pid, "v1", None)
+        }
+    }
+
+    async fn call(sock: &Path, method: &str, path: &str, extra: &str, body: &str) -> (u16, String) {
+        let mut s = UnixStream::connect(sock).await.unwrap();
+        let req = format!(
+            "{method} {path} HTTP/1.1\r\nhost: x\r\nconnection: close\r\ncontent-length: {}\r\n{extra}\r\n{body}",
+            body.len()
+        );
+        s.write_all(req.as_bytes()).await.unwrap();
+        let mut raw = String::new();
+        s.read_to_string(&mut raw).await.unwrap();
+        let status = raw.split(' ').nth(1).unwrap().parse().unwrap();
+        (
+            status,
+            raw.split("\r\n\r\n").nth(1).unwrap_or_default().to_owned(),
+        )
+    }
+
+    #[tokio::test]
+    async fn every_other_route_is_proxied_unchanged_to_the_upstream() {
+        let dir = short_tmp();
+        let c = front_cfg(dir.path(), 100);
+        let up = c.upstream.as_ref().unwrap();
+        let up_sock = socket_path(&c.root, &up.stem, c.uid, &c.runtime_dir);
+        fs::create_dir_all(meta_dir(dir.path())).unwrap();
+        let fake = fake_upstream(&up_sock);
+        let task = tokio::spawn(start(&c, true).unwrap().run(std::future::pending()));
+
+        let (status, body) = call(
+            &c.sock(),
+            "POST",
+            "/refresh/top/w1?async=1",
+            "x-overbridge-version: v1\r\n",
+            "",
+        )
+        .await;
+        assert_eq!(
+            (status, body.as_str()),
+            (200, r#"{"echo":"POST /refresh/top/w1?async=1","v":"v1"}"#)
+        );
+        task.abort();
+        fake.abort();
+    }
+
+    #[tokio::test]
+    async fn status_is_the_upstreams_counters_under_the_daemons_identity() {
+        let dir = short_tmp();
+        let c = front_cfg(dir.path(), 100);
+        let up_sock = socket_path(&c.root, "server-ts", c.uid, &c.runtime_dir);
+        fs::create_dir_all(meta_dir(dir.path())).unwrap();
+        let fake = fake_upstream(&up_sock);
+        let task = tokio::spawn(start(&c, true).unwrap().run(std::future::pending()));
+
+        let (status, body) = call(&c.sock(), "GET", "/status", "", "").await;
+        let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(
+            (
+                status,
+                v["hits"].clone(),
+                v["pid"].clone(),
+                v["version"].clone()
+            ),
+            (200, 3.into(), 100.into(), "v1".into())
+        );
+        task.abort();
+        fake.abort();
+    }
+
+    #[tokio::test]
+    async fn a_down_upstream_is_a_502_and_status_still_answers() {
+        let dir = short_tmp();
+        let c = front_cfg(dir.path(), 100);
+        let task = tokio::spawn(start(&c, true).unwrap().run(std::future::pending()));
+
+        let (status, body) = call(&c.sock(), "POST", "/refresh/top/w1", "", "").await;
+        assert_eq!(status, 502);
+        assert!(body.contains("upstream unavailable"), "{body}");
+        let (status, body) = call(&c.sock(), "GET", "/status", "", "").await;
+        assert!(status == 200 && body.contains(r#""pid":100"#), "{body}");
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn a_client_of_another_build_is_refused_before_the_upstream_sees_it() {
+        let dir = short_tmp();
+        let c = front_cfg(dir.path(), 100);
+        // no upstream listening: a proxied request would be a 502, so a 409 proves the gate answered
+        let task = tokio::spawn(start(&c, true).unwrap().run(std::future::pending()));
+        let (status, _) = call(
+            &c.sock(),
+            "POST",
+            "/refresh/top/w1",
+            "x-overbridge-version: v2\r\n",
+            "",
+        )
+        .await;
+        assert_eq!(status, 409);
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn events_stream_a_published_key_to_subscribers() {
+        let dir = short_tmp();
+        let c = front_cfg(dir.path(), 100);
+        let task = tokio::spawn(start(&c, true).unwrap().run(std::future::pending()));
+
+        let mut sub = UnixStream::connect(c.sock()).await.unwrap();
+        sub.write_all(b"GET /events HTTP/1.1\r\nhost: x\r\naccept: text/event-stream\r\n\r\n")
+            .await
+            .unwrap();
+        let mut seen = String::new();
+        let mut buf = [0u8; 512];
+        while !seen.contains(": connected") {
+            let n = sub.read(&mut buf).await.unwrap();
+            seen.push_str(&String::from_utf8_lossy(buf.get(..n).unwrap()));
+        }
+        assert!(
+            seen.starts_with("HTTP/1.1 200") && seen.contains("text/event-stream"),
+            "{seen}"
+        );
+
+        let (status, _) = call(
+            &c.sock(),
+            "POST",
+            "/events/publish",
+            "content-type: application/json\r\n",
+            r#"{"key":"top:w1"}"#,
+        )
+        .await;
+        assert_eq!(status, 200);
+        while !seen.contains("event: changed") {
+            let n = sub.read(&mut buf).await.unwrap();
+            seen.push_str(&String::from_utf8_lossy(buf.get(..n).unwrap()));
+        }
+        assert!(seen.contains(r#"data: {"key":"top:w1"}"#), "{seen}");
+
+        let (_, status_body) = call(&c.sock(), "GET", "/status", "", "").await;
+        assert!(status_body.contains(r#""subscribers":1"#), "{status_body}");
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn a_bad_publish_body_is_a_400() {
+        let dir = short_tmp();
+        let c = front_cfg(dir.path(), 100);
+        let task = tokio::spawn(start(&c, true).unwrap().run(std::future::pending()));
+        for body in ["", "nope", r#"{"key":5}"#, "{}"] {
+            assert_eq!(
+                call(&c.sock(), "POST", "/events/publish", "", body).await.0,
+                400,
+                "{body:?}"
+            );
+        }
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn exit_ends_event_streams_and_asks_the_upstream_to_go() {
+        let dir = short_tmp();
+        let c = front_cfg(dir.path(), 100);
+        let mut child = tokio::process::Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .unwrap();
+        fs::create_dir_all(meta_dir(dir.path())).unwrap();
+        fs::write(
+            meta_dir(dir.path()).join("server-ts.pid"),
+            child.id().unwrap().to_string(),
+        )
+        .unwrap();
+        let d = start(&c, true).unwrap();
+        let core = d.core();
+        let stream = core.events.subscribe(HEARTBEAT);
+        d.run(std::future::ready(())).await;
+
+        assert_eq!(core.events.count(), 0);
+        drop(stream);
+        let status = child.wait().await.unwrap();
+        assert!(
+            !status.success(),
+            "sleep was terminated, not finished: {status:?}"
         );
     }
 }

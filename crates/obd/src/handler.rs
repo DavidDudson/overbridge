@@ -1,20 +1,22 @@
-//! What the daemon answers, with no socket in sight: the version gate and `/status`.
+//! What the daemon answers, with no socket in sight: the version gate, and which route a request takes.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use hyper::Method;
 use hyper::header::HeaderMap;
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::sync::Notify;
 
+use crate::events::Events;
+use crate::upstream::Upstream;
 use crate::version::{BuildId, parse_build_time, should_replace};
 
 pub const VERSION_HEADER: &str = "x-overbridge-version";
 /// The caller's build time (seconds since epoch), sent only when it has one.
 pub const BUILD_HEADER: &str = "x-overbridge-build";
 
-/// A daemon with no request for this long, and nothing running, exits.
+/// A daemon with no request for this long, and nothing open, exits.
 pub const IDLE_EXIT: Duration = Duration::from_mins(10);
 
 /// What every request reads: who this daemon is, and whether it is on its way out.
@@ -22,6 +24,9 @@ pub const IDLE_EXIT: Duration = Duration::from_mins(10);
 pub struct Core {
     pub id: BuildId,
     pub pid: u32,
+    pub events: Events,
+    /// The TS server behind this daemon; none means obd answers alone (the sidecar).
+    pub upstream: Option<Upstream>,
     started: Instant,
     last_request: std::sync::Mutex<Instant>,
     draining: AtomicBool,
@@ -30,10 +35,12 @@ pub struct Core {
 
 impl Core {
     #[must_use]
-    pub fn new(id: BuildId, pid: u32, started: Instant) -> Self {
+    pub fn new(id: BuildId, pid: u32, started: Instant, upstream: Option<Upstream>) -> Self {
         Self {
             id,
             pid,
+            events: Events::default(),
+            upstream,
             started,
             last_request: std::sync::Mutex::new(started),
             draining: AtomicBool::new(false),
@@ -46,7 +53,7 @@ impl Core {
         self.draining.load(Ordering::SeqCst)
     }
 
-    /// Stop answering new work and wake whoever waits on `shutdown`.
+    /// Stop answering new work and wake whoever waits on `drained`.
     pub fn drain(&self) {
         self.draining.store(true, Ordering::SeqCst);
         self.shutdown.notify_one();
@@ -70,6 +77,24 @@ impl Core {
             .lock()
             .map_or(Duration::ZERO, |last| now.saturating_duration_since(*last))
     }
+
+    /// `GET /status`: the upstream's own status when it answered, with this daemon's identity over it. The daemon is what
+    /// a client reached, so its version, pid, uptime, draining and subscribers are the ones that count.
+    #[must_use]
+    pub fn status(&self, now: Instant, upstream: Option<Value>) -> Value {
+        let uptime_ms = u64::try_from(now.saturating_duration_since(self.started).as_millis())
+            .unwrap_or(u64::MAX);
+        let mut body = match upstream {
+            Some(Value::Object(m)) => m,
+            _ => serde_json::Map::new(),
+        };
+        body.insert("version".into(), json!(self.id.version));
+        body.insert("pid".into(), json!(self.pid));
+        body.insert("uptimeMs".into(), json!(uptime_ms));
+        body.insert("draining".into(), json!(self.draining()));
+        body.insert("subscribers".into(), json!(self.events.count()));
+        Value::Object(body)
+    }
 }
 
 /// A status and a JSON body.
@@ -79,27 +104,39 @@ pub struct Reply {
     pub body: String,
 }
 
-fn json_reply(status: u16, body: &serde_json::Value) -> Reply {
-    Reply {
-        status,
-        body: body.to_string(),
+impl Reply {
+    #[must_use]
+    pub fn json(status: u16, body: &Value) -> Self {
+        Self {
+            status,
+            body: body.to_string(),
+        }
     }
+}
+
+/// Where a request goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Route {
+    /// Answered here, whole.
+    Reply(Reply),
+    /// `GET /status`.
+    Status,
+    /// `GET /events`: an SSE stream.
+    Events,
+    /// `POST /events/publish`: the TS server reports a changed key.
+    Publish,
+    /// Everything else goes to the TS server.
+    Proxy,
 }
 
 fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|v| v.to_str().ok())
 }
 
-/// One request. A caller of another build gets a 409; only one of a newer build also makes this daemon go, so builds
+/// Pick the route. A caller of another build gets a 409; only one of a newer build also makes this daemon go, so builds
 /// running side by side (an older pane that outlived an upgrade, a dev checkout) cannot keep killing each other's daemon.
 #[must_use]
-pub fn handle(
-    core: &Core,
-    method: &Method,
-    path: &str,
-    headers: &HeaderMap,
-    now: Instant,
-) -> Reply {
+pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now: Instant) -> Route {
     core.touch(now);
 
     if let Some(theirs) =
@@ -112,45 +149,38 @@ pub fn handle(
         if should_replace(&client, &core.id) {
             core.drain();
         }
-        return json_reply(
+        return Route::Reply(Reply::json(
             409,
             &json!({ "error": "version mismatch", "server": core.id.version, "client": theirs }),
-        );
+        ));
     }
 
-    if *method == Method::GET && path == "/status" {
-        let uptime_ms = u64::try_from(now.saturating_duration_since(core.started).as_millis())
-            .unwrap_or(u64::MAX);
-        return json_reply(
-            200,
-            &json!({
-                "version": core.id.version,
-                "pid": core.pid,
-                "uptimeMs": uptime_ms,
-                "draining": core.draining(),
-                "subscribers": 0,
-            }),
-        );
+    match (method, path) {
+        (&Method::GET, "/status") => Route::Status,
+        (&Method::GET, "/events") => Route::Events,
+        (&Method::POST, "/events/publish") => Route::Publish,
+        _ if core.upstream.is_some() => Route::Proxy,
+        _ => Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),
     }
-
-    json_reply(404, &json!({ "error": "not found" }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::upstream::Upstream;
     use hyper::header::{HeaderName, HeaderValue};
     use rstest::rstest;
 
-    fn core(version: &str, build_time: Option<f64>) -> Core {
-        Core::new(
-            BuildId {
-                version: version.to_owned(),
-                build_time,
-            },
-            42,
-            Instant::now(),
-        )
+    fn id(version: &str, build_time: Option<f64>) -> BuildId {
+        BuildId {
+            version: version.to_owned(),
+            build_time,
+        }
+    }
+
+    fn core(version: &str, build_time: Option<f64>, upstream: bool) -> Core {
+        let up = upstream.then(|| Upstream::new("/s".into(), "/p".into(), vec![]));
+        Core::new(id(version, build_time), 42, Instant::now(), up)
     }
 
     fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
@@ -162,6 +192,10 @@ mod tests {
             );
         }
         h
+    }
+
+    fn go(c: &Core, method: &Method, path: &str, sent: &[(&str, &str)]) -> Route {
+        route(c, method, path, &headers(sent), Instant::now())
     }
 
     // (server version, server build time, client headers, expected drained)
@@ -182,28 +216,20 @@ mod tests {
         #[case] sent: &[(&str, &str)],
         #[case] drained: bool,
     ) {
-        let c = core(version, build);
-        let r = handle(
-            &c,
-            &Method::POST,
-            "/refresh/top/w1",
-            &headers(sent),
-            Instant::now(),
-        );
+        let c = core(version, build, true);
+        let Route::Reply(r) = go(&c, &Method::POST, "/refresh/top/w1", sent) else {
+            panic!("not a reply: {sent:?}")
+        };
         assert_eq!(r.status, 409, "{sent:?}");
         assert_eq!(c.draining(), drained, "{sent:?}");
     }
 
     #[test]
     fn conflict_body_names_both_builds() {
-        let c = core("v1", None);
-        let r = handle(
-            &c,
-            &Method::GET,
-            "/status",
-            &headers(&[(VERSION_HEADER, "v2")]),
-            Instant::now(),
-        );
+        let c = core("v1", None, false);
+        let Route::Reply(r) = go(&c, &Method::GET, "/status", &[(VERSION_HEADER, "v2")]) else {
+            panic!("not a reply")
+        };
         // compared as values: key order depends on whether a sibling crate turns on serde_json's `preserve_order`
         assert_eq!(
             serde_json::from_str::<serde_json::Value>(&r.body).unwrap(),
@@ -216,70 +242,72 @@ mod tests {
     #[case(&[(VERSION_HEADER, "v1")])]
     #[case(&[(VERSION_HEADER, "")])]
     fn same_or_unversioned_clients_pass_the_gate(#[case] sent: &[(&str, &str)]) {
-        let c = core("v1", None);
-        let r = handle(&c, &Method::GET, "/status", &headers(sent), Instant::now());
-        assert_eq!(r.status, 200);
-    }
-
-    #[test]
-    fn status_reports_identity_and_uptime() {
-        let started = Instant::now();
-        let c = Core::new(
-            BuildId {
-                version: "v1".to_owned(),
-                build_time: None,
-            },
-            42,
-            started,
-        );
-        let r = handle(
-            &c,
-            &Method::GET,
-            "/status",
-            &HeaderMap::new(),
-            started + Duration::from_millis(1500),
-        );
         assert_eq!(
-            r.body,
-            r#"{"draining":false,"pid":42,"subscribers":0,"uptimeMs":1500,"version":"v1"}"#
+            go(&core("v1", None, true), &Method::GET, "/status", sent),
+            Route::Status
         );
     }
 
     #[rstest]
-    #[case(Method::GET, "/nope")]
-    #[case(Method::POST, "/status")]
-    fn other_routes_are_404(#[case] method: Method, #[case] path: &str) {
-        let c = core("v1", None);
-        let r = handle(&c, &method, path, &HeaderMap::new(), Instant::now());
+    #[case(Method::GET, "/status", true, Route::Status)]
+    #[case(Method::GET, "/events", true, Route::Events)]
+    #[case(Method::POST, "/events/publish", true, Route::Publish)]
+    #[case(Method::POST, "/refresh/top/w1", true, Route::Proxy)]
+    #[case(Method::POST, "/status", true, Route::Proxy)]
+    #[case(Method::GET, "/sweep", true, Route::Proxy)]
+    #[case(Method::GET, "/nope", false, Route::Reply(Reply { status: 404, body: r#"{"error":"not found"}"#.to_owned() }))]
+    #[case(Method::POST, "/status", false, Route::Reply(Reply { status: 404, body: r#"{"error":"not found"}"#.to_owned() }))]
+    fn routes(
+        #[case] method: Method,
+        #[case] path: &str,
+        #[case] upstream: bool,
+        #[case] want: Route,
+    ) {
+        assert_eq!(go(&core("v1", None, upstream), &method, path, &[]), want);
+    }
+
+    #[test]
+    fn status_puts_the_daemons_identity_over_the_upstreams() {
+        let started = Instant::now();
+        let c = Core::new(id("v1", None), 42, started, None);
+        let upstream = json!({ "version": "v0", "pid": 7, "hits": 3, "keys": { "top:w1": { "hits": 1 } }, "subscribers": 9 });
+        let s = c.status(started + Duration::from_millis(1500), Some(upstream));
         assert_eq!(
-            (r.status, r.body.as_str()),
-            (404, r#"{"error":"not found"}"#)
+            s.to_string(),
+            r#"{"draining":false,"hits":3,"keys":{"top:w1":{"hits":1}},"pid":42,"subscribers":0,"uptimeMs":1500,"version":"v1"}"#
+        );
+    }
+
+    #[test]
+    fn status_without_an_upstream_answer_is_the_daemons_own() {
+        let started = Instant::now();
+        let c = Core::new(id("v1", None), 42, started, None);
+        assert_eq!(
+            c.status(started, None).to_string(),
+            r#"{"draining":false,"pid":42,"subscribers":0,"uptimeMs":0,"version":"v1"}"#
+        );
+        assert_eq!(
+            c.status(started, Some(json!("not an object"))).to_string(),
+            c.status(started, None).to_string()
         );
     }
 
     #[test]
     fn idle_time_counts_from_the_last_request() {
         let t0 = Instant::now();
-        let c = Core::new(
-            BuildId {
-                version: "v1".to_owned(),
-                build_time: None,
-            },
-            1,
-            t0,
-        );
+        let c = Core::new(id("v1", None), 1, t0, None);
         assert_eq!(
             c.idle_for(t0 + Duration::from_secs(30)),
             Duration::from_secs(30)
         );
-        let reply = handle(
+        let r = route(
             &c,
             &Method::GET,
             "/status",
             &HeaderMap::new(),
             t0 + Duration::from_secs(30),
         );
-        assert_eq!(reply.status, 200);
+        assert_eq!(r, Route::Status);
         assert_eq!(
             c.idle_for(t0 + Duration::from_secs(40)),
             Duration::from_secs(10)

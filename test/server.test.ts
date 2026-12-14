@@ -9,7 +9,8 @@ import { staleCandidates } from "../src/merge-sweep";
 import { serverRefresh, serverRefreshAll } from "../src/server-client";
 import type { ServerStatus } from "../src/server-cmd";
 import { withState } from "../src/state";
-import { BUILD_HEADER, call, claimStart, holdTracker, notifyRefresh, releaseServerFiles, ServerHold, serverHold, socketPath, START_LOCK_MS, startServer, takePidFile, VERSION_HEADER } from "../src/server-net";
+import { createEvents } from "../src/server-events";
+import { BUILD_HEADER, call, claimStart, holdTracker, notifyRefresh, pidFile, releaseServerFiles, ServerHold, serverHold, serveStem, socketPath, START_LOCK_MS, startServer, takePidFile, VERSION_HEADER } from "../src/server-net";
 import { pidAlive } from "../src/proc";
 import type { TopCache } from "../src/top";
 
@@ -384,6 +385,44 @@ describe("socket path", () => {
     const deep = socketPath(`/${"d".repeat(120)}`);
     expect(deep.length).toBeLessThan(104);
     expect(deep).toMatch(/overbridge-\d+-[0-9a-f]{12}\.sock$/);
+  });
+});
+
+describe("server files behind obd", () => {
+  test("a stem names the socket and pid file, and a deep root keeps the stem in the short name", () => {
+    expect(socketPath("/r", "server-ts")).toBe("/r/.overbridge/server-ts.sock");
+    expect(pidFile("server-ts")).toMatch(/\/\.overbridge\/server-ts\.pid$/);
+    const deep = socketPath(`/${"d".repeat(120)}`, "server-ts");
+    expect(deep).toMatch(/overbridge-\d+-[0-9a-f]{12}-server-ts\.sock$/);
+    expect(socketPath(`/${"d".repeat(120)}`)).toMatch(/overbridge-\d+-[0-9a-f]{12}\.sock$/);
+  });
+
+  test("the server serves under server-ts only when obd is asked for and installed", () => {
+    const saved = { want: process.env.OVERBRIDGE_RUST_OBD, bin: process.env.OVERBRIDGE_OBD_BIN };
+
+    try {
+      delete process.env.OVERBRIDGE_RUST_OBD;
+      process.env.OVERBRIDGE_OBD_BIN = "/bin/obd";
+      expect(serveStem()).toBe("server");
+      process.env.OVERBRIDGE_RUST_OBD = "1";
+      expect(serveStem()).toBe("server-ts");
+      process.env.OVERBRIDGE_OBD_BIN = "";
+      // no obd on this PATH either: the rollback keeps the TS server on server.sock
+      expect(serveStem()).toBe(Bun.which("obd") ? "server-ts" : "server");
+    } finally {
+      for (const [k, v] of [["OVERBRIDGE_RUST_OBD", saved.want], ["OVERBRIDGE_OBD_BIN", saved.bin]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+  });
+
+  test("every published key reaches onPublish, so obd can fan it out", () => {
+    const seen: string[] = [];
+    const events = createEvents((k) => seen.push(k));
+    events.publish("top:w1");
+    events.publish("perf");
+    expect(seen).toEqual(["top:w1", "perf"]);
   });
 });
 
