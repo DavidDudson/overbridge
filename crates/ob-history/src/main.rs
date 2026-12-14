@@ -55,11 +55,29 @@ fn now_ms() -> f64 {
         .map_or(0.0, |d| d.as_millis() as f64)
 }
 
+/// The value of `--by` in a raw argument list, read before clap so flags of an unported view cannot fail the parse.
+fn requested_view(argv: &[String]) -> Option<&str> {
+    let mut it = argv.iter();
+    while let Some(a) = it.next() {
+        if a == "--by" {
+            return it.next().map(String::as_str);
+        }
+        if let Some(v) = a.strip_prefix("--by=") {
+            return Some(v);
+        }
+    }
+    None
+}
+
+fn not_ported(view: Option<&str>) -> anyhow::Result<ExitCode> {
+    let mut err = std::io::stderr();
+    writeln!(err, "ob-history: view {view:?} is not ported")?;
+    Ok(ExitCode::from(NOT_PORTED))
+}
+
 fn run(args: Args) -> anyhow::Result<ExitCode> {
     if args.by.as_deref() != Some("hooks") {
-        let mut err = std::io::stderr();
-        writeln!(err, "ob-history: view {:?} is not ported", args.by)?;
-        return Ok(ExitCode::from(NOT_PORTED));
+        return not_ported(args.by.as_deref());
     }
     let Some(meta) = meta_dir(args.meta) else {
         anyhow::bail!("no meta directory: set OVERBRIDGE_ROOT or pass --meta");
@@ -83,5 +101,10 @@ fn run(args: Args) -> anyhow::Result<ExitCode> {
 }
 
 fn main() -> anyhow::Result<ExitCode> {
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    let view = requested_view(&argv);
+    if view.is_some_and(|v| v != "hooks") {
+        return not_ported(view);
+    }
     run(Args::parse())
 }

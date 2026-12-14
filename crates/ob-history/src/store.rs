@@ -112,7 +112,8 @@ pub fn for_each(
         // invalid UTF-8 becomes U+FFFD, as Node decodes it, so one torn line costs one record
         let decoded = String::from_utf8_lossy(&buf);
         let text = decoded.trim_end();
-        if text.is_empty() || needle.is_some_and(|n| !text.contains(n)) {
+        // a backslash may escape part of the needle (an escaped letter of the kind), so such a line is parsed, not skipped
+        if text.is_empty() || needle.is_some_and(|n| !text.contains(n) && !text.contains('\\')) {
             continue;
         }
         let Ok(line) = serde_json::from_str::<Line<'_>>(text) else {
@@ -133,6 +134,17 @@ mod tests {
     #[test]
     fn safe_name_replaces_unsafe_characters() {
         assert_eq!(safe_name("a b/c@d.e-f_g"), "a_b_c@d.e-f_g");
+    }
+
+    #[test]
+    fn an_escaped_kind_passes_the_needle() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let record = r#"{"kind":"\u0063laude","at":1}"#;
+        fs::write(file_for(dir.path(), "w"), format!("{record}\n"))?;
+        let mut n = 0;
+        for_each(dir.path(), "w", 0.0, Some("\"claude\""), |_| n += 1);
+        assert_eq!(n, 1);
+        Ok(())
     }
 
     #[test]
