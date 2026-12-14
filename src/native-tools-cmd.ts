@@ -1,10 +1,10 @@
 /**
- * `overbridge native-tools ls|coverage`: the table of tools that replace the CLI through Bash, and how much of the
+ * `overbridge native-tools ls|md|json|coverage`: the table of tools that replace the CLI through Bash, and how much of the
  * history of Bash calls it catches. `coverage` is what decides when the ban can be the default: its share of calls
  * that could move, with `check` and `shell` (which stay Bash) apart.
  */
 import { isJsonNumber, isJsonObject, isJsonString, parseJson } from "./json";
-import { coverage, mcpName, STAYS_SHELL, TOOLS } from "./native-tools";
+import { coverage, MCP_SERVER, mcpName, PLANNED, STAYS_SHELL, TOOLS } from "./native-tools";
 import { OverbridgeError } from "./util";
 
 /** The share of movable calls at which the ban is the default. */
@@ -61,6 +61,12 @@ export function toolsMarkdown(): string {
   ].join("\n");
 }
 
+/**
+ * The whole table as JSON, for `proto/native-tools.json`: Rust generates its table from it, and `test/native-tools-cmd.test.ts` fails when
+ * the committed file is stale (regenerate with `overbridge native-tools json > proto/native-tools.json`).
+ */
+export const toolsJson = (): string => JSON.stringify({ server: MCP_SERVER, tools: TOOLS, staysShell: STAYS_SHELL, planned: PLANNED }, null, 2) + "\n";
+
 /** The coverage report for `counts`. */
 export function coverageLines(counts: Readonly<Record<string, number>>): string[] {
   const c = coverage(counts);
@@ -84,6 +90,12 @@ export function nativeToolsCommand(args: string[], history: (hours: number) => s
     return 0;
   }
 
+  if (sub === "json" && !rest.length) {
+    process.stdout.write(toolsJson());
+
+    return 0;
+  }
+
   if (sub === "ls" && !rest.length) {
     console.log(toolLines().join("\n"));
 
@@ -96,5 +108,5 @@ export function nativeToolsCommand(args: string[], history: (hours: number) => s
     return 0;
   }
 
-  throw new OverbridgeError("usage: overbridge native-tools ls|md\n       overbridge native-tools coverage [--hours n]");
+  throw new OverbridgeError("usage: overbridge native-tools ls|md|json\n       overbridge native-tools coverage [--hours n]");
 }

@@ -1917,7 +1917,7 @@ Each tool is a row of `src/native-tools.ts`: the CLI words it replaces, named ar
 the orchestrator, or either). A call builds the CLI's argv from the arguments and runs it as a child with the agent's environment, so there is no
 shell to quote for (a `'` or backtick in a `send` text or a `start` prompt is just text), the result is the CLI's JSON compacted, and the
 authority is the Bash call's: the user-only commands (`new`, `up`, `review post`, `watch wake`, `config set`, `mods`) have no tool.
-`overbridge native-tools ls` lists them; the same table is `plugin/skills/workspace/tools.md` (`overbridge native-tools md` regenerates it).
+`overbridge native-tools ls` lists them; the same table is `plugin/skills/workspace/tools.md` (`overbridge native-tools md` regenerates it). `overbridge native-tools json` prints the table as JSON: `proto/native-tools.json` is that output, which the Rust port builds its table from.
 `overbridge check` and `overbridge shell` stay Bash: they run the user's own command in the repo's dev shell, stream its output, and `check` is
 killed by process group on a timeout, none of which a request/response tool carries.
 
@@ -1954,7 +1954,7 @@ rust:
 ```
 
 `ob` is the Rust entry point: it dispatches each command to Rust or TypeScript by that block and runs the TypeScript CLI (`OVERBRIDGE_TS`, default
-`overbridge` on `PATH`) for everything not ported yet, which today is every command. `nix build .#ob` builds it with the TypeScript CLI wired in.
+`overbridge` on `PATH`) for everything not ported yet. With `cli: on`, `ob` answers `status` (`st`), `config get` and `repo ls` itself, byte for byte what the TypeScript CLI prints, and hands anything it cannot judge (a workspace being removed, an unset config key, a root `owners` layer, an error) to TypeScript. `nix build .#ob` builds it with the TypeScript CLI wired in.
 
 ### Engine logs and internal errors (`overbridge logs`)
 

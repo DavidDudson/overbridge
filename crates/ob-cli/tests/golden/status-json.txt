@@ -1,0 +1,102 @@
+[
+  {
+    "ws": "alpha",
+    "agent": "claude",
+    "repo": "app",
+    "branch": "",
+    "head": "(missing)",
+    "dirty": false,
+    "iceboxed": false,
+    "removing": false,
+    "proposals": 0
+  },
+  {
+    "ws": "Beta",
+    "agent": "claude",
+    "repo": "lib",
+    "branch": "feat/3-z",
+    "head": "(missing)",
+    "dirty": false,
+    "iceboxed": true,
+    "reason": "frozen",
+    "removing": false,
+    "proposals": 0
+  },
+  {
+    "ws": "ENG-1",
+    "agent": "claude",
+    "repo": "",
+    "branch": "",
+    "head": "",
+    "dirty": false,
+    "iceboxed": true,
+    "reason": "paused",
+    "removing": false,
+    "proposals": 0
+  },
+  {
+    "ws": "ws2",
+    "agent": "agy",
+    "repo": "app",
+    "branch": "feat/2-y",
+    "pr": 12,
+    "head": "(missing)",
+    "dirty": false,
+    "iceboxed": false,
+    "stack": {
+      "number": 724,
+      "trunk": "main",
+      "layers": [
+        {
+          "branch": "feat/1-x",
+          "pr": 11
+        },
+        {
+          "branch": "feat/2-y"
+        }
+      ]
+    },
+    "reboundFrom": {
+      "branch": "feat/0-old",
+      "pr": 9
+    },
+    "removing": false,
+    "proposals": 0
+  },
+  {
+    "ws": "ws2",
+    "agent": "agy",
+    "repo": "lib",
+    "branch": "main",
+    "head": "(missing)",
+    "dirty": false,
+    "iceboxed": false,
+    "removing": false,
+    "proposals": 0
+  },
+  {
+    "ws": "ws10",
+    "agent": "claude",
+    "repo": "app",
+    "branch": "feat/1-x",
+    "pr": 11,
+    "head": "(missing)",
+    "dirty": false,
+    "iceboxed": false,
+    "stack": {
+      "number": 724,
+      "trunk": "main",
+      "layers": [
+        {
+          "branch": "feat/1-x",
+          "pr": 11
+        },
+        {
+          "branch": "feat/2-y"
+        }
+      ]
+    },
+    "removing": false,
+    "proposals": 0
+  }
+]
