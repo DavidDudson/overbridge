@@ -29,6 +29,7 @@ for (let f = 0; f < FILES; f++) {
 }
 
 const text = `${lines.join("\n")}\n`;
+
 await Bun.write(out, text);
 
 const times: number[] = [];
@@ -40,4 +41,5 @@ for (let i = 0; i < 200; i++) {
 }
 
 times.sort((a, b) => a - b);
+
 console.log(`ts lines=${lines.length} p50_ms=${times[100]?.toFixed(3)} p95_ms=${times[190]?.toFixed(3)}`);
