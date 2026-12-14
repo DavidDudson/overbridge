@@ -271,6 +271,11 @@ const ROOT_YAML: [string, string][] = [
   ["guard bad", "guard:\n  read-root-config: 1\n  deny: x\n  wat: 1\n"],
   ["guard deny bad", "guard:\n  deny:\n    - x\n    - { pattern: '(', reason: r }\n    - { pattern: a }\n    - { pattern: a, reason: r, wat: 1 }\n"],
   ["guard not mapping", "guard: x\n"],
+  ["guard deny slash", "guard:\n  deny:\n    - { pattern: 'rm -rf /', reason: r }\n    - { pattern: '[/]x', reason: r }\n    - { pattern: 'a\\/b', reason: r }\n"],
+  ["guard deny empty", "guard:\n  deny:\n    - { pattern: '', reason: r }\n"],
+  ["guard deny inline flag", "guard:\n  deny:\n    - { pattern: '(?i)rm -rf', reason: r }\n"],
+  ["guard deny posix class", "guard:\n  deny:\n    - { pattern: '[[:alpha:]]', reason: r }\n"],
+  ["guard deny text anchor", "guard:\n  deny:\n    - { pattern: '\\\\Arm', reason: r }\n"],
   ["everything wrong", "version: 3\nwat: 1\nreap: 1\nagent: x\n"],
 ];
 

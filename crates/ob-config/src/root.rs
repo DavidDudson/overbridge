@@ -242,7 +242,7 @@ impl RootLayers {
 }
 
 fn regex_value(source: &str, flags: &str) -> Value {
-    json!({ "regex": source, "flags": flags })
+    json!({ "regex": crate::js::regex_source(source), "flags": flags })
 }
 
 fn default_root() -> Obj {

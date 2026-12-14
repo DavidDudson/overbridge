@@ -60,7 +60,15 @@ pub(crate) fn parse_yaml(text: &str) -> Result<Json, YamlFault> {
 
     serde_saphyr::from_str_with_options::<Value>(text, options)
         .map(normalize)
-        .map_err(|e| YamlFault::Invalid(e.to_string()))
+        .map_err(|e| {
+            let message = e.to_string();
+
+            if message.contains("multiple YAML documents") {
+                YamlFault::Quirk("YAML: several documents")
+            } else {
+                YamlFault::Invalid(message)
+            }
+        })
 }
 
 /// JS has one number type: a float with no fraction is the integer.
@@ -236,9 +244,49 @@ pub(crate) fn suggest<'a>(key: &str, allowed: &[&'a str]) -> Option<&'a str> {
     if best_distance <= limit { best } else { None }
 }
 
-/// Whether the `regex` crate accepts `source`; a no here is not proof the JS engine rejects it.
+/// Syntax the `regex` crate accepts but a JS `RegExp` rejects or reads differently: native code cannot judge it.
+const RUST_ONLY: [&str; 15] = [
+    "(?P", "(?i", "(?m", "(?s", "(?x", "(?u", "(?-", "[[:", "\\A", "\\z", "\\Z", "\\<", "\\>",
+    "\\h", "\\x{",
+];
+
+/// Whether native code can tell that JS accepts `source`; a no here defers to TypeScript, and is not proof JS rejects it.
 pub(crate) fn regex_compiles(source: &str) -> bool {
-    regex::Regex::new(source).is_ok()
+    !RUST_ONLY.iter().any(|t| source.contains(t)) && regex::Regex::new(source).is_ok()
+}
+
+/// `RegExp.prototype.source`: an empty pattern is `(?:)`, an unescaped `/` outside a class and line terminators are escaped.
+pub(crate) fn regex_source(source: &str) -> String {
+    if source.is_empty() {
+        return "(?:)".to_owned();
+    }
+
+    let mut out = String::with_capacity(source.len());
+    let mut escaped = false;
+    let mut in_class = false;
+
+    for c in source.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            '/' if !escaped && !in_class => out.push_str("\\/"),
+            _ => out.push(c),
+        }
+
+        escaped = c == '\\' && !escaped;
+
+        if !escaped {
+            match c {
+                '[' => in_class = true,
+                ']' => in_class = false,
+                _ => {}
+            }
+        }
+    }
+
+    out
 }
 
 /// `/^(\d+(?:\.\d+)?)\s*(unit)?$/i` over a trimmed string: the number and the lower-cased unit.

@@ -64,11 +64,24 @@ fn outcome(case: &Value) -> Result<Value, ConfigError> {
     }
 }
 
+/// Cases native code cannot judge and leaves to TypeScript: a new deferral must be named here on purpose.
+const DEFERRED: [&str; 9] = [
+    "root: ci gates bad regex",
+    "partial root: ci gates bad regex",
+    "watch bad",
+    "guard deny bad",
+    "guard deny inline flag",
+    "guard deny posix class",
+    "guard deny text anchor",
+    "scalar: infinity",
+    "scalar: two documents",
+];
+
 #[test]
 fn native_matches_typescript_on_every_case() {
     let corpus: Vec<Value> = serde_json::from_str(CORPUS).expect("corpus is JSON");
     let mut failures: Vec<String> = Vec::new();
-    let mut deferred = 0;
+    let mut deferred: Vec<String> = Vec::new();
 
     for case in &corpus {
         let name = case["name"].as_str().unwrap_or_default();
@@ -80,19 +93,25 @@ fn native_matches_typescript_on_every_case() {
             expected.get("ok"),
             expected.get("err").and_then(Value::as_str),
         ) {
-            (Err(ConfigError::Defer(_)), None, Some(_)) => deferred += 1,
-            (Err(ConfigError::Defer(why)), Some(_), _) if why.starts_with("YAML:") => deferred += 1,
-            (Err(ConfigError::Defer(why)), _, _) => failures.push(format!(
-                "{name}: deferred ({why}) but TypeScript accepts it"
-            )),
-            (Err(ConfigError::Yaml(_)), None, Some(_)) => {}
+            (Err(ConfigError::Defer(_)), _, _) => deferred.push(name.to_owned()),
+            // The YAML parsers word syntax errors differently, so only the "file: invalid YAML:" prefix is compared.
+            (Err(ConfigError::Yaml(got)), None, Some(want))
+                if want.contains(": invalid YAML:") && got.contains(": invalid YAML:") => {}
             (Ok(got), Some(want), _) if &got == want => {}
             (Err(ConfigError::Rejected(got)), None, Some(want)) if got == want => {}
             (got, _, _) => failures.push(format!("{name}:\n  want {expected}\n  got  {got:?}")),
         }
     }
 
-    println!("{} cases, {deferred} deferred to TypeScript", corpus.len());
+    println!(
+        "{} cases, {} deferred to TypeScript: {deferred:?}",
+        corpus.len(),
+        deferred.len()
+    );
+    assert_eq!(
+        deferred, DEFERRED,
+        "the cases native code leaves to TypeScript changed"
+    );
     assert_eq!(
         failures.len(),
         0,
