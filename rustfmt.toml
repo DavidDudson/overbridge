@@ -1,6 +1,6 @@
 # Stable options only: the toolchain is stable, so nightly-only keys (imports_granularity, group_imports) are left out.
 edition = "2024"
-max_width = 120
+max_width = 100
 use_small_heuristics = "Max"
 newline_style = "Unix"
 use_field_init_shorthand = true

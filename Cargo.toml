@@ -12,14 +12,43 @@ authors = ["David Dudson"]
 repository = "https://github.com/DavidDudson/overbridge"
 publish = false
 
-# Shared dependency versions. Empty on purpose: the deps workspace fills this in.
-# Crates opt in with `name.workspace = true`.
+# Every dependency is declared here once, with default features off and the
+# features we use named. Crates take them with `dep.workspace = true`.
 [workspace.dependencies]
+# Async runtime: spawns tmux/gh/git with time limits, timers, signals.
+tokio = { version = "1.54", default-features = false, features = ["rt-multi-thread", "macros", "process", "fs", "io-util", "signal", "sync", "time"] }
+# Derive (de)serialization for config, state and wire types.
+serde = { version = "1.0", default-features = false, features = ["std", "derive"] }
+# JSON for gh output, state files and tool payloads.
+serde_json = { version = "1.0", default-features = false, features = ["std"] }
+# CLI parsing.
+clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+# Typed errors in library crates.
+thiserror = { version = "2.0", default-features = false, features = ["std"] }
+# Context-carrying errors at binary edges.
+anyhow = { version = "1.0", default-features = false, features = ["std"] }
+# Structured, span-aware logging facade.
+tracing = { version = "0.1", default-features = false, features = ["std", "attributes"] }
+# Log output: `RUST_LOG` filtering, human and JSON formats.
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "env-filter", "json", "ansi"] }
+
+# Dev-only: temp dirs for filesystem tests.
+tempfile = "3.27"
+# Dev-only: readable assert_eq diffs (insta-free).
+pretty_assertions = "1.4"
+# Dev-only: run and assert on binaries.
+assert_cmd = "2.2"
+# Dev-only: output matchers for assert_cmd.
+predicates = { version = "3.1", default-features = false }
+# Dev-only: property tests for pure parsers.
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+# Dev-only: table-driven tests.
+rstest = { version = "0.29", default-features = false }
 
 # Members opt in with `[lints] workspace = true`. Relax a rule at the narrowest scope with
 # `#[allow(lint, reason = "...")]`; `allow_attributes_without_reason` rejects a bare allow.
 [workspace.lints.rust]
-unsafe_code = "deny"
+unsafe_code = "forbid"
 unused_must_use = "deny"
 rust_2018_idioms = { level = "warn", priority = -1 }
 missing_debug_implementations = "warn"
@@ -35,11 +64,11 @@ macro_use_extern_crate = "warn"
 non_ascii_idents = "warn"
 
 [workspace.lints.clippy]
-all = { level = "deny", priority = -1 }
+all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 nursery = { level = "warn", priority = -1 }
 
-# No panics in non-test code; clippy.toml exempts tests.
+# No panics or stray output in non-test code; clippy.toml exempts tests.
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"
@@ -47,6 +76,8 @@ todo = "deny"
 unimplemented = "deny"
 unreachable = "deny"
 dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
 indexing_slicing = "deny"
 string_slice = "deny"
 get_unwrap = "deny"
@@ -77,3 +108,8 @@ option_if_let_else = "allow"
 significant_drop_tightening = "allow"
 redundant_pub_crate = "allow"      # clashes with rustc unreachable_pub
 too_long_first_doc_paragraph = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

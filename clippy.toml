@@ -4,6 +4,7 @@ allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-indexing-slicing-in-tests = true
 allow-dbg-in-tests = true
+allow-print-in-tests = true
 
 disallowed-methods = [
     { path = "std::env::set_var", reason = "racy and unsafe in edition 2024; pass config explicitly" },
