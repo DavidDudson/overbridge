@@ -8,7 +8,7 @@ const hit = { ttlMs: Number.MAX_SAFE_INTEGER / 4, staleMs: Number.MAX_SAFE_INTEG
 const miss = { ttlMs: 0, staleMs: 0 };
 const fetch = async () => 1;
 
-async function perCallNs(f: () => Promise<number>): Promise<number> {
+async function perCallNs(f: () => Promise<object>): Promise<number> {
   for (let i = 0; i < 1_000; i++) await f();
   const start = performance.now();
 
