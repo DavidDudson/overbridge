@@ -1,0 +1,17 @@
+{
+  "name": "post-compact",
+  "input": {
+    "hook_event_name": "PostCompact",
+    "trigger": "manual",
+    "cwd": "/w/ws1/app",
+    "session_id": "s1"
+  },
+  "expect": {
+    "reply": null,
+    "files": {
+      "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PostCompact\",\"trigger\":\"manual\"}\n",
+      "server.start": "",
+      "top/ws1.refresh": ""
+    }
+  }
+}

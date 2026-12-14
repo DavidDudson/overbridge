@@ -1,0 +1,20 @@
+{
+  "name": "write-home-u-claude-plans-p-md",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "/home/u/.claude/plans/p.md"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "Write on /home/u/.claude/plans/p.md is outside workspace ws1 (/w/ws1)"
+  }
+}

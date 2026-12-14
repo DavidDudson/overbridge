@@ -1,0 +1,18 @@
+{
+  "name": "subagent-start",
+  "input": {
+    "hook_event_name": "SubagentStart",
+    "agent_id": "a1",
+    "cwd": "/w/ws1/app",
+    "session_id": "s1"
+  },
+  "expect": {
+    "reply": null,
+    "files": {
+      "agent/ws1.sub/a1": "",
+      "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"SubagentStart\",\"agent\":\"a1\"}\n",
+      "server.start": "",
+      "top/ws1.refresh": ""
+    }
+  }
+}

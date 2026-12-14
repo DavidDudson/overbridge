@@ -1,0 +1,24 @@
+{
+  "name": "call-bad-params",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "arguments": {}
+      }
+    }
+  ],
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "error": {
+        "code": -32602,
+        "message": "tools/call needs a name and an arguments object"
+      }
+    }
+  ]
+}

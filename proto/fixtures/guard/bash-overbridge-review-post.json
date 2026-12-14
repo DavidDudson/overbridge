@@ -1,0 +1,20 @@
+{
+  "name": "bash-overbridge-review-post",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge review post"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "posting, approving and dismissing a review are the user's: hold the feedback with `overbridge review hold` and stop"
+  }
+}

@@ -1,4 +1,4 @@
-import type { ClaudeRecord, HistoryRecord, HookName, HookRecord } from "./history";
+import type { ClaudeRecord, HistoryRecord, HookImpl, HookName, HookRecord } from "./history";
 import { percentile } from "./review-metrics";
 
 /**
@@ -10,6 +10,7 @@ import { percentile } from "./review-metrics";
 export interface HookRow {
   hook: HookName;
   event: string;
+  impl: HookImpl;
   runs: number;
   p50: number;
   p95: number;
@@ -26,6 +27,7 @@ export interface Offender {
   ws: string;
   at: number;
   hook: HookName;
+  impl: HookImpl;
   event: string;
   tool?: string;
   ms: number;
@@ -58,14 +60,17 @@ export function dominantStage(r: Pick<HookRecord, "ms" | "boot" | "stages">): Do
   return { stage: best[0], ms: best[1] };
 }
 
-const groupKey = (hook: string, event: string) => `${hook}\0${event}`;
+/** A record from before `impl` existed ran in TypeScript. */
+const implOf = (r: Pick<HookRecord, "impl">): HookImpl => r.impl ?? "ts";
+
+const groupKey = (hook: string, event: string, impl: HookImpl) => `${hook}\0${event}\0${impl}`;
 
 /** One row per hook and event, slowest p95 first. */
 export function hookRows(all: readonly WsHookRecord[]): HookRow[] {
   const groups = new Map<string, HookRecord[]>();
 
   for (const { record } of all) {
-    const key = groupKey(record.hook, record.event);
+    const key = groupKey(record.hook, record.event, implOf(record));
     const group = groups.get(key);
 
     if (group) group.push(record);
@@ -80,6 +85,7 @@ export function hookRows(all: readonly WsHookRecord[]): HookRow[] {
       return {
         hook: rs[0]!.hook,
         event: rs[0]!.event,
+        impl: implOf(rs[0]!),
         runs: rs.length,
         p50: percentile(times, 50) ?? 0,
         p95: percentile(times, 95) ?? 0,
@@ -90,7 +96,7 @@ export function hookRows(all: readonly WsHookRecord[]): HookRow[] {
         worstStage: dominantStage(worst).stage,
       };
     })
-    .sort((a, b) => b.p95 - a.p95 || a.hook.localeCompare(b.hook) || a.event.localeCompare(b.event));
+    .sort((a, b) => b.p95 - a.p95 || a.hook.localeCompare(b.hook) || a.event.localeCompare(b.event) || a.impl.localeCompare(b.impl));
 }
 
 /** The slowest `limit` runs, each with the stage that dominated it. */
@@ -100,7 +106,7 @@ export function worstOffenders(all: readonly WsHookRecord[], limit = 10): Offend
     .slice(0, limit)
     .map(({ ws, record }) => {
       const d = dominantStage(record);
-      const o: Offender = { ws, at: record.at, hook: record.hook, event: record.event, ms: record.ms, stage: d.stage, stageMs: Math.round(d.ms * 10) / 10 };
+      const o: Offender = { ws, at: record.at, hook: record.hook, impl: implOf(record), event: record.event, ms: record.ms, stage: d.stage, stageMs: Math.round(d.ms * 10) / 10 };
 
       if (record.tool) o.tool = record.tool;
 
@@ -139,15 +145,15 @@ export const msText = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1)}s` : 
 export function hookLines(rows: readonly HookRow[], offenders: readonly Offender[], missing: MissingPre): string[] {
   if (rows.length === 0) return ["no hook runs recorded yet: they appear as the agent makes tool calls"];
 
-  const lines = [`${"hook".padEnd(11)} ${"event".padEnd(18)} ${"runs".padStart(6)} ${"p50".padStart(7)} ${"p95".padStart(7)} ${"max".padStart(7)} ${"boot p95".padStart(9)} ${"block".padStart(6)} ${"error".padStart(6)}  worst stage`];
+  const lines = [`${"hook".padEnd(11)} ${"event".padEnd(18)} ${"impl".padEnd(4)} ${"runs".padStart(6)} ${"p50".padStart(7)} ${"p95".padStart(7)} ${"max".padStart(7)} ${"boot p95".padStart(9)} ${"block".padStart(6)} ${"error".padStart(6)}  worst stage`];
 
   for (const r of rows) {
-    lines.push(`${r.hook.padEnd(11)} ${(r.event || "?").padEnd(18)} ${String(r.runs).padStart(6)} ${msText(r.p50).padStart(7)} ${msText(r.p95).padStart(7)} ${msText(r.max).padStart(7)} ${msText(r.bootP95).padStart(9)} ${String(r.blocked).padStart(6)} ${String(r.errors).padStart(6)}  ${r.worstStage}`);
+    lines.push(`${r.hook.padEnd(11)} ${(r.event || "?").padEnd(18)} ${r.impl.padEnd(4)} ${String(r.runs).padStart(6)} ${msText(r.p50).padStart(7)} ${msText(r.p95).padStart(7)} ${msText(r.max).padStart(7)} ${msText(r.bootP95).padStart(9)} ${String(r.blocked).padStart(6)} ${String(r.errors).padStart(6)}  ${r.worstStage}`);
   }
 
   lines.push("", "slowest runs:");
 
-  for (const o of offenders) lines.push(`  ${msText(o.ms).padStart(7)}  ${o.ws.slice(0, 24).padEnd(24)} ${o.hook.padEnd(10)} ${(o.event || "?").padEnd(16)} ${(o.tool ?? "").padEnd(10)} ${o.stage} ${msText(o.stageMs)}`);
+  for (const o of offenders) lines.push(`  ${msText(o.ms).padStart(7)}  ${o.ws.slice(0, 24).padEnd(24)} ${o.hook.padEnd(10)} ${o.impl.padEnd(4)} ${(o.event || "?").padEnd(16)} ${(o.tool ?? "").padEnd(10)} ${o.stage} ${msText(o.stageMs)}`);
 
   lines.push("", `tool calls with no recorded PreToolUse: ${missing.missing} of ${missing.calls}${missing.missing ? " (a hook killed at its timeout, or one that never started)" : ""}`);
 
