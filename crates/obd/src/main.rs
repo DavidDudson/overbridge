@@ -51,6 +51,8 @@ async fn main() -> anyhow::Result<ExitCode> {
         &std::env::temp_dir(),
     );
 
+    // an upgrade replaces the binary's path, so its absence says this daemon is old
+    cfg.worker_file = std::env::current_exe().ok();
     cfg.upstream = cli.upstream_stem.map(|stem| UpstreamConfig {
         stem,
         start: cli.upstream_start,

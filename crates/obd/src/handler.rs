@@ -1,5 +1,6 @@
 //! What the daemon answers, with no socket in sight: the version gate, and which route a request takes.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -27,6 +28,8 @@ pub struct Core {
     pub events: Events,
     /// The TS server behind this daemon; none means obd answers alone (the sidecar).
     pub upstream: Option<Upstream>,
+    /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
+    worker_file: Option<PathBuf>,
     started: Instant,
     last_request: std::sync::Mutex<Instant>,
     draining: AtomicBool,
@@ -41,11 +44,25 @@ impl Core {
             pid,
             events: Events::default(),
             upstream,
+            worker_file: None,
             started,
             last_request: std::sync::Mutex::new(started),
             draining: AtomicBool::new(false),
             shutdown: Notify::new(),
         }
+    }
+
+    /// Name the file whose removal means an upgrade replaced this daemon.
+    #[must_use]
+    pub fn with_worker_file(mut self, file: PathBuf) -> Self {
+        self.worker_file = Some(file);
+        self
+    }
+
+    /// Whether the worker file is gone.
+    #[must_use]
+    pub fn worker_gone(&self) -> bool {
+        self.worker_file.as_ref().is_some_and(|f| !f.exists())
     }
 
     #[must_use]
@@ -139,6 +156,19 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now: Instant) -> Route {
     core.touch(now);
 
+    // `/status` reads no worker, so it keeps answering and `overbridge server status` still works until the daemon exits
+    if path != "/status" && core.worker_gone() {
+        // an upgrade deleted this daemon's files: go, and the caller's next call starts the installed version
+        if !core.draining() {
+            tracing::warn!("daemon code was removed by an upgrade; exiting");
+            core.drain();
+        }
+        return Route::Reply(Reply::json(
+            503,
+            &json!({ "error": "server code was removed by an upgrade; restarting" }),
+        ));
+    }
+
     if let Some(theirs) =
         header(headers, VERSION_HEADER).filter(|v| !v.is_empty() && *v != core.id.version)
     {
@@ -210,6 +240,9 @@ mod tests {
     #[case("v1.54.0", None, &[(VERSION_HEADER, "v1.49.0")], false)]
     #[case("v1.54.0", None, &[(VERSION_HEADER, "3870b2a")], false)]
     #[case("v1.54.0", None, &[(VERSION_HEADER, "dev")], false)]
+    #[case("dev", Some(1000.0), &[(VERSION_HEADER, "v1.54.0"), (BUILD_HEADER, "999")], false)]
+    #[case("dev", Some(1000.0), &[(VERSION_HEADER, "v1.54.0"), (BUILD_HEADER, "1500")], true)]
+    #[case("v1.54.0", Some(1000.0), &[(VERSION_HEADER, "dev"), (BUILD_HEADER, "1500")], true)]
     fn another_build_gets_a_409_and_only_a_newer_one_drains(
         #[case] version: &str,
         #[case] build: Option<f64>,
@@ -290,6 +323,36 @@ mod tests {
             c.status(started, Some(json!("not an object"))),
             c.status(started, None)
         );
+    }
+
+    #[test]
+    fn a_removed_worker_file_is_a_503_for_everything_but_status_and_drains_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("obd");
+        std::fs::write(&file, b"x").unwrap();
+        let c = core("v1", None, true).with_worker_file(file.clone());
+        assert_eq!(go(&c, &Method::GET, "/sweep", &[]), Route::Proxy);
+        assert!(!c.draining());
+
+        std::fs::remove_file(&file).unwrap();
+        let gone = Route::Reply(Reply {
+            status: 503,
+            body: r#"{"error":"server code was removed by an upgrade; restarting"}"#.to_owned(),
+        });
+        assert_eq!(go(&c, &Method::GET, "/sweep", &[]), gone);
+        assert!(c.draining());
+        assert_eq!(go(&c, &Method::POST, "/events/publish", &[]), gone);
+        assert_eq!(go(&c, &Method::GET, "/status", &[]), Route::Status);
+    }
+
+    #[test]
+    fn the_gone_check_comes_before_the_version_gate() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = core("v1", None, true).with_worker_file(dir.path().join("missing"));
+        let Route::Reply(r) = go(&c, &Method::GET, "/sweep", &[(VERSION_HEADER, "v2")]) else {
+            panic!("expected a reply");
+        };
+        assert_eq!(r.status, 503);
     }
 
     #[test]
