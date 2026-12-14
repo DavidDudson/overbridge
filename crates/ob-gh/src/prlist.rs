@@ -10,6 +10,7 @@
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
@@ -429,6 +430,8 @@ type Flighted = Option<Result<u64, String>>;
 struct Flight {
     id: u64,
     rx: watch::Receiver<Flighted>,
+    /// A forced read waiting behind an earlier read: forced callers join it until it starts.
+    queued_forced: Arc<AtomicBool>,
 }
 
 #[derive(Default)]
@@ -524,9 +527,11 @@ impl<D: PrListDeps> PrListService<D> {
             let e = s.entries.entry(name).or_default();
             let cached = e.value.is_some();
             let age = e.at_ms.map_or(u64::MAX, |t| now.saturating_sub(t));
-            let join = (!force)
-                .then(|| e.flight.as_ref().map(|f| f.rx.clone()))
-                .flatten();
+            let join = e
+                .flight
+                .as_ref()
+                .filter(|f| !force || f.queued_forced.load(Ordering::SeqCst))
+                .map(|f| f.rx.clone());
             if let Some(rx) = join {
                 (rx, Served::Shared)
             } else if !force && cached && age < PRLIST_TTL_MS {
@@ -539,8 +544,13 @@ impl<D: PrListDeps> PrListService<D> {
                 s.next_flight += 1;
                 let id = s.next_flight;
                 let (tx, rx) = watch::channel(None);
+                let queued_forced = Arc::new(AtomicBool::new(force && prev.is_some()));
                 if let Some(entry) = s.entries.get_mut(name) {
-                    entry.flight = Some(Flight { id, rx: rx.clone() });
+                    entry.flight = Some(Flight {
+                        id,
+                        rx: rx.clone(),
+                        queued_forced: Arc::clone(&queued_forced),
+                    });
                 }
                 let (this, started) = (self.clone(), now);
                 tokio::spawn(async move {
@@ -548,7 +558,12 @@ impl<D: PrListDeps> PrListService<D> {
                     if let Some(mut p) = prev {
                         drop(p.wait_for(Option::is_some).await);
                     }
-                    let result = this.run(kind, force).await;
+                    queued_forced.store(false, Ordering::SeqCst);
+                    // its own task, so a panic in a dependency ends this read as a failure instead of orphaning the flight
+                    let runner = this.clone();
+                    let result = tokio::spawn(async move { runner.run(kind, force).await })
+                        .await
+                        .unwrap_or_else(|_| Err("read aborted".into()));
                     this.finish(name, id, started, &result);
                     tx.send_replace(Some(result));
                 });

@@ -248,6 +248,7 @@ struct Fake {
     paused: Mutex<Option<String>>,
     allow: AtomicBool,
     probes: AtomicUsize,
+    explode: AtomicBool,
     log: Mutex<Vec<String>>,
 }
 
@@ -335,6 +336,7 @@ impl PrListDeps for Deps {
         self.0
             .note(format!("read_full:{:?}:{}", req.page_sizes, req.forced));
         tokio::time::sleep(Duration::from_millis(5)).await;
+        assert!(!self.0.explode.load(Ordering::SeqCst), "dependency blew up");
         self.0.full.lock().unwrap().clone()
     }
     fn with_gates(&self, cache: PrListCache) -> PrListCache {
@@ -375,6 +377,7 @@ fn rig() -> (Deps, Arc<Fake>) {
         paused: Mutex::new(None),
         allow: AtomicBool::new(false),
         probes: AtomicUsize::new(0),
+        explode: AtomicBool::new(false),
         log: Mutex::new(Vec::new()),
     });
     (Deps(Arc::clone(&fake)), fake)
@@ -864,6 +867,46 @@ async fn callers_together_share_one_refresh_then_the_ttl_answers() {
         fake.probes.load(Ordering::SeqCst),
         4,
         "a forced refresh reads after the one out, not joined to it"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn forced_callers_share_the_one_forced_read_queued_behind_the_flight() {
+    let (svc, fake) = svc();
+    let (plain, f1, f2, f3) = tokio::join!(
+        svc.refresh(PrListKind::Prs, false),
+        svc.refresh(PrListKind::Prs, true),
+        svc.refresh(PrListKind::Prs, true),
+        svc.refresh(PrListKind::Prs, true)
+    );
+    assert_eq!(
+        (
+            plain.unwrap().0,
+            f1.unwrap().0,
+            f2.unwrap().0,
+            f3.unwrap().0
+        ),
+        (Served::Fresh, Served::Fresh, Served::Shared, Served::Shared)
+    );
+    assert_eq!(
+        fake.probes.load(Ordering::SeqCst),
+        2,
+        "one read for the flight, one for all three forced presses"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_that_panics_fails_the_flight_instead_of_orphaning_it() {
+    let (svc, fake) = svc();
+    fake.explode.store(true, Ordering::SeqCst);
+    let err = svc.refresh(PrListKind::Prs, false).await.unwrap_err();
+    assert_eq!(err, "read aborted");
+    fake.explode.store(false, Ordering::SeqCst);
+    fake.now.store(NOW + 20_000, Ordering::SeqCst);
+    assert_eq!(
+        svc.refresh(PrListKind::Prs, false).await.unwrap().0,
+        Served::Fresh,
+        "the next read starts after the back-off and is not stuck behind the dead one"
     );
 }
 
