@@ -1,0 +1,22 @@
+[package]
+name = "ob-mux"
+description = "The tmux backend behind overbridge's multiplexer trait: every tmux command line and `-F` format, and the shared view cache"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true
