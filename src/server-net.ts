@@ -180,14 +180,17 @@ export function spawnServer(): void {
 }
 
 /** Start obd detached, fronting the TS server that `overbridge serve` runs under `UPSTREAM_STEM`. A second obd exits at once. */
-export function spawnObd(bin: string, self: string[] = selfCommand(), spawn: (cmd: string[]) => void = defaultSpawn): void {
+export function spawnObd(bin: string, self: string[] = selfCommand(), spawn: (cmd: string[], env?: Record<string, string>) => void = defaultSpawn): void {
   const upstream = [...self, "serve"].flatMap((a) => ["--upstream-arg", a]);
-  spawn([bin, "--stem", SERVER_STEM, "--upstream-stem", UPSTREAM_STEM, ...upstream, "serve"]);
+  const build = overbridgeBuildTime();
+  // obd names itself `dev` without these, and every versioned client would then get a 409
+  const identity = { OVERBRIDGE_VERSION: overbridgeVersion(), ...(build === undefined ? {} : { OVERBRIDGE_BUILD_TIME: String(build) }) };
+  spawn([bin, "--stem", SERVER_STEM, "--upstream-stem", UPSTREAM_STEM, ...upstream, "serve"], identity);
 }
 
-function defaultSpawn(cmd: string[]) {
+function defaultSpawn(cmd: string[], extraEnv: Record<string, string> = {}) {
   // blank the workspace a hook's Claude passes down, so the CPU priority pass never counts the server as that workspace's
-  const env = { ...process.env, OVERBRIDGE_NAME: "" };
+  const env = { ...process.env, OVERBRIDGE_NAME: "", ...extraEnv };
   Bun.spawn({ cmd, cwd: process.env.HOME ?? "/", env, stdin: "ignore", stdout: "ignore", stderr: "ignore", detached: true }).unref();
 }
 

@@ -727,8 +727,19 @@ export async function serve(): Promise<void> {
   const behindObd = stem === UPSTREAM_STEM;
   const pid = pidFile(stem);
 
+  // a second obd exits at once; one already there keeps its place
+  const front = () => {
+    const obd = behindObd ? obdBinary() : undefined;
+
+    if (!obd) return;
+    spawnObd(obd);
+    log(`fronted by ${obd}`);
+  };
+
   if (!takePidFile(pid, pidAlive)) {
     log("server already running");
+    // an obd that died leaves this server up: a client's retry must bring the front back
+    front();
 
     return;
   }
@@ -985,13 +996,7 @@ export async function serve(): Promise<void> {
   const hold = holdTracker(() => serverHold({ pidInFile: readServerPid(stem), pid: process.pid, socketInode: inodeOf(sock), boundInode }));
   log(`serving on ${sock}`);
 
-  const obd = behindObd ? obdBinary() : undefined;
-
-  if (obd) {
-    // a second obd exits at once; one already there keeps its place
-    spawnObd(obd);
-    log(`fronted by ${obd}`);
-  }
+  front();
 
   // a hung server answers nothing and cannot notice: a watchdog thread kills it and starts a replacement
   const stopWatchdog = startWatchdog({ stopMarker: stoppingFile(), restart: ["sh", "-c", 'sleep 1; exec "$@"', "sh", ...selfCommand(), "serve"] });

@@ -98,11 +98,24 @@ impl Upstream {
         }
     }
 
+    /// Whether `pid` runs the start command: a pid file outlives a crash, and the OS may hand its pid to anything.
+    /// Without a procfs there is nothing to read, so the pid file is trusted.
+    fn is_upstream(&self, pid: u32) -> bool {
+        let Ok(raw) = std::fs::read(format!("/proc/{pid}/cmdline")) else {
+            return !Path::new("/proc/self").exists();
+        };
+        let args: Vec<&[u8]> = raw.split(|b| *b == 0).collect();
+        self.start
+            .iter()
+            .skip(1)
+            .all(|want| args.contains(&want.as_bytes()))
+    }
+
     /// Ask the upstream to exit (SIGTERM, which lets it finish what runs). True when a process was signalled.
     pub fn stop(&self) -> bool {
         use rustix::process::{Pid, Signal, kill_process};
 
-        let Some(pid) = read_pid(&self.pid_file).filter(|p| pid_alive(*p)) else {
+        let Some(pid) = read_pid(&self.pid_file).filter(|p| pid_alive(*p) && self.is_upstream(*p)) else {
             return false;
         };
         let Some(pid) = i32::try_from(pid).ok().and_then(Pid::from_raw) else {
@@ -163,5 +176,18 @@ mod tests {
         assert!(!up.stop(), "no pid file");
         std::fs::write(&file, "999999999").unwrap();
         assert!(!up.stop(), "dead pid");
+    }
+
+    #[test]
+    fn stop_leaves_a_live_pid_that_is_not_the_upstream() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("up.pid");
+        let mut other = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+        std::fs::write(&file, other.id().to_string()).unwrap();
+        let up = Upstream::new("/s".into(), file, vec!["bun".into(), "serve-me".into()]);
+        assert!(!up.stop(), "a reused pid is not signalled");
+        assert!(other.try_wait().unwrap().is_none(), "the other process still runs");
+        other.kill().unwrap();
+        other.wait().unwrap();
     }
 }

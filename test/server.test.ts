@@ -427,10 +427,26 @@ describe("server files behind obd", () => {
 
   test("obd is started with the argv its command line parses: both stems, then the TS server's own start command", () => {
     const started: string[][] = [];
-    spawnObd("/bin/obd", ["/bin/bun", "/x/cli.ts"], (cmd) => started.push(cmd));
+    const envs: Array<Record<string, string> | undefined> = [];
+    const saved = { v: process.env.OVERBRIDGE_VERSION, b: process.env.OVERBRIDGE_BUILD_TIME };
+    process.env.OVERBRIDGE_VERSION = "v9.9.9";
+    process.env.OVERBRIDGE_BUILD_TIME = "1763200000";
+
+    try {
+      spawnObd("/bin/obd", ["/bin/bun", "/x/cli.ts"], (cmd, env) => {
+        started.push(cmd);
+        envs.push(env);
+      });
+    } finally {
+      for (const [k, v] of [["OVERBRIDGE_VERSION", saved.v], ["OVERBRIDGE_BUILD_TIME", saved.b]] as const) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
     expect(started).toEqual([
       ["/bin/obd", "--stem", "server", "--upstream-stem", "server-ts", "--upstream-arg", "/bin/bun", "--upstream-arg", "/x/cli.ts", "--upstream-arg", "serve", "serve"],
     ]);
+    expect(envs).toEqual([{ OVERBRIDGE_VERSION: "v9.9.9", OVERBRIDGE_BUILD_TIME: "1763200000" }]);
   });
 
   test("every published key reaches onPublish, so obd can fan it out", () => {

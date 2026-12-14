@@ -293,7 +293,16 @@ async fn upstream_status(core: &Core) -> Option<serde_json::Value> {
         .body(Empty::<Bytes>::new())
         .ok()?;
     let fetch = async {
-        let resp = forward(&up.sock, req).await.ok()?;
+        let resp = match forward(&up.sock, req).await {
+            Ok(resp) => resp,
+            Err(e) => {
+                // streams and status calls may be all the traffic there is, so they bring a dead server back too
+                if matches!(e, ProxyError::Unavailable(_)) {
+                    up.start_if_due(Instant::now());
+                }
+                return None;
+            }
+        };
         if !resp.status().is_success() {
             return None;
         }
@@ -657,6 +666,37 @@ mod tests {
         assert!(body.contains("upstream unavailable"), "{body}");
         let (status, body) = call(&c.sock(), "GET", "/status", "", "").await;
         assert!(status == 200 && body.contains(r#""pid":100"#), "{body}");
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn a_status_call_with_the_upstream_down_starts_it() {
+        let dir = short_tmp();
+        let marker = dir.path().join("started");
+        let c = Config {
+            upstream: Some(UpstreamConfig {
+                stem: "server-ts".to_owned(),
+                start: vec![
+                    "touch".to_owned(),
+                    marker.to_string_lossy().into_owned(),
+                ],
+            }),
+            ..cfg(dir.path(), 100, "v1", None)
+        };
+        let d = start(&c, true).unwrap();
+        let core = d.core();
+        let task = tokio::spawn(d.run(std::future::pending()));
+
+        let (status, _) = call(&c.sock(), "GET", "/status", "", "").await;
+        assert_eq!(status, 200);
+        assert!(core.upstream.is_some(), "fronted");
+        let seen = tokio::time::timeout(Duration::from_secs(10), async {
+            while !marker.exists() {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await;
+        assert!(seen.is_ok(), "the start command ran");
         task.abort();
     }
 
