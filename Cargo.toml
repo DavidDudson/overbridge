@@ -16,13 +16,17 @@ publish = false
 # features we use named. Crates take them with `dep.workspace = true`.
 [workspace.dependencies]
 # Async runtime: spawns tmux/gh/git with time limits, timers, signals.
-tokio = { version = "1.54", default-features = false, features = ["rt-multi-thread", "macros", "process", "fs", "io-util", "signal", "sync", "time"] }
+tokio = { version = "1.54", default-features = false, features = ["rt-multi-thread", "macros", "process", "fs", "io-util", "signal", "sync", "time", "net"] }
+# HTTP client for GitHub: rustls only (deny.toml bans native TLS), HTTP/2 so one connection serves a burst.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2", "json"] }
 # Derive (de)serialization for config, state and wire types.
 serde = { version = "1.0", default-features = false, features = ["std", "derive"] }
 # JSON for gh output, state files and tool payloads.
 serde_json = { version = "1.0", default-features = false, features = ["std"] }
 # CLI parsing.
 clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+# Check-log and gate patterns, matched the way the TypeScript regexes are.
+regex = { version = "1", default-features = false, features = ["std", "unicode-case", "unicode-perl", "perf"] }
 # Typed errors in library crates.
 thiserror = { version = "2.0", default-features = false, features = ["std"] }
 # Context-carrying errors at binary edges.
@@ -34,6 +38,9 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 
 # ECMAScript-semantics regex engine (lookbehind, lookahead, backreferences): the ported JS patterns keep their meaning.
 regress = { version = "0.12", default-features = false, features = ["std"] }
+
+# JSON Schema generation for the wire types in ob-proto.
+schemars = { version = "1.0", default-features = false, features = ["derive", "std"] }
 
 # Dev-only: temp dirs for filesystem tests.
 tempfile = "3.27"

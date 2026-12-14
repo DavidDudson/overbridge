@@ -1,0 +1,20 @@
+{
+  "name": "edit-w-ws1-claude-settings-json",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "/w/ws1/.claude/settings.json"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "workspace .claude config is managed by overbridge"
+  }
+}

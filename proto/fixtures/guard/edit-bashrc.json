@@ -1,0 +1,20 @@
+{
+  "name": "edit-bashrc",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "~/.bashrc"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "Edit on /home/u/.bashrc is outside workspace ws1 (/w/ws1)"
+  }
+}

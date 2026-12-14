@@ -1,0 +1,19 @@
+{
+  "name": "notification-permission",
+  "input": {
+    "hook_event_name": "Notification",
+    "notification_type": "permission_prompt",
+    "message": "needs permission to use Bash",
+    "cwd": "/w/ws1/app",
+    "session_id": "s1"
+  },
+  "expect": {
+    "reply": null,
+    "files": {
+      "agent/ws1.json": "{\"state\":\"waiting\",\"at\":<ms>,\"since\":<ms>,\"tool\":\"Bash\"}",
+      "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"Notification\",\"ntype\":\"permission_prompt\"}\n",
+      "server.start": "",
+      "top/ws1.refresh": ""
+    }
+  }
+}

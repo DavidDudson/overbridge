@@ -1,0 +1,130 @@
+//! The dispatcher behind the `ob` binary: per command, run it in Rust or hand it to the TypeScript CLI.
+//!
+//! The decision is a pure function over the config modes, the kill switch and a registry of
+//! ported commands, so porting a command only adds a registry row.
+
+use std::ffi::OsString;
+
+/// The environment variable that forces TypeScript whatever the config says.
+pub const KILL_SWITCH: &str = "OVERBRIDGE_NO_RUST";
+
+/// The environment variable naming the TypeScript CLI to run.
+pub const TS_CLI_VAR: &str = "OVERBRIDGE_TS";
+
+/// The TypeScript CLI when `OVERBRIDGE_TS` is unset: `overbridge` on `PATH`.
+pub const DEFAULT_TS_CLI: &str = "overbridge";
+
+/// How a surface answers, from the root config's `rust` block.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    /// TypeScript only.
+    #[default]
+    Off,
+    /// Both run; Rust's answer is compared with TypeScript's and dropped.
+    Shadow,
+    /// Rust answers.
+    On,
+}
+
+/// Who runs a command.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Route {
+    TypeScript,
+    Rust,
+}
+
+/// A command the Rust port has taken over: its leading words, such as `["status"]`.
+pub type Ported = &'static [&'static str];
+
+/// The commands the Rust port has taken over.
+pub const PORTED: &[Ported] = &[];
+
+/// Whether `args` starts with the words of a ported command.
+fn is_ported(ported: &[Ported], args: &[OsString]) -> bool {
+    ported
+        .iter()
+        .any(|words| args.len() >= words.len() && words.iter().zip(args).all(|(w, a)| a == w))
+}
+
+/// Pick the implementation for `args`. The kill switch wins, then a command that is not ported,
+/// then the `cli` mode: only `on` sends it to Rust (`shadow` runs both and is the caller's concern).
+pub fn route(ported: &[Ported], cli: Mode, kill: bool, args: &[OsString]) -> Route {
+    if kill || cli != Mode::On || !is_ported(ported, args) {
+        Route::TypeScript
+    } else {
+        Route::Rust
+    }
+}
+
+/// The program to run for the TypeScript CLI, from `OVERBRIDGE_TS` (an empty value counts as unset).
+pub fn ts_cli(var: Option<OsString>) -> OsString {
+    var.filter(|v| !v.is_empty())
+        .unwrap_or_else(|| OsString::from(DEFAULT_TS_CLI))
+}
+
+/// Whether the kill switch is set: any non-empty value but `0`.
+pub fn kill_switch(var: Option<&OsString>) -> bool {
+    var.is_some_and(|v| !v.is_empty() && v != "0")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+
+    fn args(words: &[&str]) -> Vec<OsString> {
+        words.iter().map(OsString::from).collect()
+    }
+
+    const STATUS: &[Ported] = &[&["status"], &["item", "view"]];
+
+    #[rstest]
+    #[case::nothing_ported(&[], Mode::On, false, &["status"], Route::TypeScript)]
+    #[case::ported_and_on(STATUS, Mode::On, false, &["status", "--all"], Route::Rust)]
+    #[case::two_word_command(STATUS, Mode::On, false, &["item", "view", "5"], Route::Rust)]
+    #[case::prefix_only(STATUS, Mode::On, false, &["item"], Route::TypeScript)]
+    #[case::not_ported(STATUS, Mode::On, false, &["phase"], Route::TypeScript)]
+    #[case::off(STATUS, Mode::Off, false, &["status"], Route::TypeScript)]
+    #[case::shadow_answers_from_ts(STATUS, Mode::Shadow, false, &["status"], Route::TypeScript)]
+    #[case::kill_switch_wins(STATUS, Mode::On, true, &["status"], Route::TypeScript)]
+    #[case::no_args(STATUS, Mode::On, false, &[], Route::TypeScript)]
+    fn routes(
+        #[case] ported: &[Ported],
+        #[case] cli: Mode,
+        #[case] kill: bool,
+        #[case] words: &[&str],
+        #[case] want: Route,
+    ) {
+        assert_eq!(route(ported, cli, kill, &args(words)), want);
+    }
+
+    #[test]
+    fn nothing_is_ported_in_the_foundations_milestone() {
+        assert!(
+            PORTED.is_empty(),
+            "port a command by adding it to PORTED and a test"
+        );
+    }
+
+    #[rstest]
+    #[case(None, false)]
+    #[case(Some(""), false)]
+    #[case(Some("0"), false)]
+    #[case(Some("1"), true)]
+    #[case(Some("yes"), true)]
+    fn kill_switch_values(#[case] var: Option<&str>, #[case] want: bool) {
+        let var = var.map(OsString::from);
+        assert_eq!(kill_switch(var.as_ref()), want);
+    }
+
+    #[test]
+    fn ts_cli_defaults_to_overbridge_on_path() {
+        assert_eq!(ts_cli(None), OsString::from("overbridge"));
+        assert_eq!(ts_cli(Some(OsString::new())), OsString::from("overbridge"));
+        assert_eq!(
+            ts_cli(Some("/x/overbridge".into())),
+            OsString::from("/x/overbridge")
+        );
+    }
+}

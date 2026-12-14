@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The guard's verdict on one tool call, as recorded in fixtures.",
+  "oneOf": [
+    {
+      "properties": {
+        "verdict": {
+          "const": "allow",
+          "type": "string"
+        }
+      },
+      "required": [
+        "verdict"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "verdict": {
+          "const": "block",
+          "type": "string"
+        }
+      },
+      "required": [
+        "verdict",
+        "reason"
+      ],
+      "type": "object"
+    },
+    {
+      "properties": {
+        "context": {
+          "type": "string"
+        },
+        "verdict": {
+          "const": "nudge",
+          "type": "string"
+        }
+      },
+      "required": [
+        "verdict",
+        "context"
+      ],
+      "type": "object"
+    }
+  ],
+  "title": "HookDecision"
+}

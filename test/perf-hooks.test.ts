@@ -3,7 +3,7 @@ import type { HistoryRecord, HistoryStore, HookRecord } from "../src/history";
 import type { HookRow } from "../src/hook-stats";
 import { HOOK_DEFAULT, hookView, listHooks, renderHooks } from "../src/perf-hooks";
 
-const row = (over: Partial<HookRow>): HookRow => ({ hook: "guard", event: "PreToolUse", runs: 10, p50: 20, p95: 80, max: 200, bootP95: 60, blocked: 0, errors: 0, worstStage: "boot", ...over });
+const row = (over: Partial<HookRow>): HookRow => ({ hook: "guard", event: "PreToolUse", impl: "ts", runs: 10, p50: 20, p95: 80, max: 200, bootP95: 60, blocked: 0, errors: 0, worstStage: "boot", ...over });
 
 const strip = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
 
@@ -34,9 +34,11 @@ describe("hookView", () => {
 
 describe("renderHooks", () => {
   test("draws one row per hook event inside the box, and says why when empty", () => {
-    const view = { rows: [row({})], offenders: [], missing: { calls: 4, missing: 1 } };
+    const view = { rows: [row({ impl: "rust" })], offenders: [], missing: { calls: 4, missing: 1 } };
     const lines = renderHooks(view, view.rows, 0, 0, 20, 100, "24h", HOOK_DEFAULT, 7).map(strip);
 
+    expect(lines.some((l) => l.includes("impl") && l.includes("event"))).toBe(true);
+    expect(lines.some((l) => l.includes("PreToolUse") && l.includes("rust"))).toBe(true);
     expect(lines.some((l) => l.includes("PreToolUse") && l.includes("80ms"))).toBe(true);
     expect(lines.some((l) => l.includes("1 of 4 tool calls"))).toBe(true);
     expect(renderHooks({ rows: [], offenders: [], missing: { calls: 0, missing: 0 } }, [], 0, 0, 12, 100, "1h", undefined, 7).map(strip).some((l) => l.includes("no hook runs yet"))).toBe(true);

@@ -286,6 +286,17 @@
         }
       ]
     },
+    "rust": {
+      "description": "Which parts of overbridge the Rust port answers, per surface: hook (the hook binary), mcp (the tool server), cli (CLI commands) and server (the HTTP server). off: TypeScript only (default). shadow: both run, Rust's answer is compared with TypeScript's and dropped. on: Rust answers. All four off is the working rollback, and the OVERBRIDGE_NO_RUST environment variable forces TypeScript whatever this says. Root-only.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hook": { "description": "The hook binary. Default: off.", "enum": ["off", "shadow", "on"] },
+        "mcp": { "description": "The MCP tool server. Default: off.", "enum": ["off", "shadow", "on"] },
+        "cli": { "description": "CLI commands, one by one as they are ported. Default: off.", "enum": ["off", "shadow", "on"] },
+        "server": { "description": "The HTTP server. Default: off.", "enum": ["off", "shadow", "on"] }
+      }
+    },
     "native-tools": {
       "description": "Whether an agent's Bash tool may run the overbridge CLI. overbridge's own tools (the MCP server, tools named mcp__overbridge__*) return the same results as structured data with nothing to quote, so a Bash call that has one is refused (ban) or let through with advice (nudge). A command with no tool yet, and overbridge check and overbridge shell (which run the user's own command and stay shell), are always allowed. A session whose tool server is not running (it started before the tools existed) is only advised, never stranded. false is mode off. Hooks, the statusline, the sidebars and the user's terminal never pass through this guard. Root-only.",
       "oneOf": [

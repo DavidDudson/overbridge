@@ -1,6 +1,6 @@
 [package]
-name = "overbridge-core"
-description = "Placeholder crate so the Rust workspace builds; real crates land beside it."
+name = "ob-testkit"
+description = "Shared test helpers: fixture lookup and temp workspaces"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,13 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 publish.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
 
 [lints]
 workspace = true

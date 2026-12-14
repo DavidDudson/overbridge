@@ -1,0 +1,35 @@
+{
+  "name": "ping-and-unknown-method",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "ping"
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "nope"
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "notifications/initialized"
+    }
+  ],
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {}
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "error": {
+        "code": -32601,
+        "message": "method not found: nope"
+      }
+    }
+  ]
+}

@@ -585,6 +585,11 @@ export const HOOK_OUTCOMES = ["ok", "block", "error", "timeout"] as const;
 
 export type HookOutcome = (typeof HOOK_OUTCOMES)[number];
 
+/** Which implementation ran the hook: the TypeScript CLI or the Rust `ob` binary (see `rust.hook` in the root config). */
+export const HOOK_IMPLS = ["ts", "rust"] as const;
+
+export type HookImpl = (typeof HOOK_IMPLS)[number];
+
 /**
  * One run of an overbridge hook process, from the process start to its exit, written by the hook itself into its own store
  * (`<meta>/hook-timing`, so the volume never shortens the Claude history). Never the payload: the event, the tool name and times.
@@ -604,6 +609,8 @@ export interface HookRecord {
   /** Time in each named stage after boot, in ms; stages do not overlap. */
   stages: Record<string, number>;
   outcome: HookOutcome;
+  /** The implementation that ran it; a record written before the field existed was the TypeScript one. */
+  impl?: HookImpl;
 }
 
 /** How a periodic server pass ended: exit 0, a failure, its time limit, or a tick skipped because the last pass was still running. */

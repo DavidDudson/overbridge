@@ -1,0 +1,2015 @@
+{
+ "parses": [
+  {
+   "name": "plain",
+   "reply": "{\"data\":{\"repository\":{\"pullRequest\":{\"title\":\"feat: x\",\"state\":\"OPEN\",\"url\":\"https://github.com/o/r/pull/5\",\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"baseRefName\":\"main\",\"baseRefOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"updatedAt\":\"2026-03-01T11:00:00Z\",\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"reviews\":{\"pageInfo\":{\"hasPreviousPage\":false},\"nodes\":[]},\"reviewRequests\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T09:00:00Z\"}]}}}}]}}},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}}}",
+   "expected": {
+    "ok": {
+     "v": 2,
+     "slug": "o/r",
+     "pr": 5,
+     "title": "feat: x",
+     "state": "OPEN",
+     "url": "https://github.com/o/r/pull/5",
+     "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "baseRef": "main",
+     "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "mergeable": "MERGEABLE",
+     "mergeStateStatus": "CLEAN",
+     "checks": "SUCCESS",
+     "updatedAt": "2026-03-01T11:00:00Z",
+     "threads": [],
+     "reviews": [],
+     "requested": [],
+     "truncated": [],
+     "rows": [
+      {
+       "name": "build",
+       "state": "SUCCESS",
+       "bucket": "pass",
+       "link": "https://github.com/o/r/actions/runs/9/job/11"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "threads and reviews",
+   "reply": "{\"data\":{\"repository\":{\"pullRequest\":{\"title\":\"feat: x\",\"state\":\"OPEN\",\"url\":\"https://github.com/o/r/pull/5\",\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"baseRefName\":\"main\",\"baseRefOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"updatedAt\":\"2026-03-01T11:00:00Z\",\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"id\":\"t1\",\"isResolved\":false,\"isOutdated\":false,\"path\":\"src/a.ts\",\"line\":7,\"originalLine\":5,\"comments\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"id\":\"ct1\",\"body\":\"please fix\\nsecond line\",\"createdAt\":\"2026-03-01T10:00:00Z\",\"updatedAt\":\"2026-03-01T10:00:00Z\",\"diffHunk\":\"@@ -1 +1 @@\\n-a\\n+b\",\"author\":{\"__typename\":\"User\",\"login\":\"alice\"}}]}},{\"id\":\"t2\",\"isResolved\":true,\"isOutdated\":false,\"path\":\"src/a.ts\",\"line\":7,\"originalLine\":5,\"comments\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"id\":\"ct2\",\"body\":\"please fix\\nsecond line\",\"createdAt\":\"2026-03-01T10:00:00Z\",\"updatedAt\":\"2026-03-01T10:00:00Z\",\"diffHunk\":\"@@ -1 +1 @@\\n-a\\n+b\",\"author\":{\"__typename\":\"User\",\"login\":\"alice\"}}]}},{\"id\":\"t3\",\"isResolved\":false,\"isOutdated\":true,\"path\":\"src/a.ts\",\"line\":null,\"originalLine\":5,\"comments\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"id\":\"c9\",\"body\":\"bot says\",\"createdAt\":\"2026-03-04T00:00:00Z\",\"updatedAt\":\"2026-03-04T00:00:00Z\",\"diffHunk\":\"@@ -1 +1 @@\\n-a\\n+b\",\"author\":{\"__typename\":\"Bot\",\"login\":\"coderabbit\"}},{\"id\":\"c10\",\"body\":\"ghost reply\",\"createdAt\":\"2026-03-05T00:00:00Z\",\"updatedAt\":\"2026-03-05T00:00:00Z\",\"diffHunk\":\"@@ -1 +1 @@\\n-a\\n+b\",\"author\":null}]}},{\"id\":\"t4\",\"isResolved\":false,\"isOutdated\":false,\"path\":\"src/a.ts\",\"line\":7,\"originalLine\":5,\"comments\":{\"pageInfo\":{\"hasNextPage\":true},\"nodes\":[]}}]},\"reviews\":{\"pageInfo\":{\"hasPreviousPage\":true},\"nodes\":[{\"id\":\"r1\",\"state\":\"APPROVED\",\"body\":\"ok\",\"submittedAt\":\"2026-03-02T00:00:00Z\",\"author\":{\"__typename\":\"User\",\"login\":\"bob\"}},{\"id\":\"r2\",\"state\":\"PENDING\",\"body\":\"draft\",\"submittedAt\":\"\",\"author\":{\"__typename\":\"User\",\"login\":\"me\"}},{\"id\":\"r3\",\"state\":\"COMMENTED\",\"body\":\"\",\"submittedAt\":\"2026-03-03T00:00:00Z\",\"author\":null}]},\"reviewRequests\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"requestedReviewer\":{\"__typename\":\"Bot\",\"login\":\"copilot\"}},{\"requestedReviewer\":{\"__typename\":\"Team\",\"name\":\"core\"}},{\"requestedReviewer\":null}]},\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T09:00:00Z\"}]}}}}]}}},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}}}",
+   "expected": {
+    "ok": {
+     "v": 2,
+     "slug": "o/r",
+     "pr": 5,
+     "title": "feat: x",
+     "state": "OPEN",
+     "url": "https://github.com/o/r/pull/5",
+     "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "baseRef": "main",
+     "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "mergeable": "MERGEABLE",
+     "mergeStateStatus": "CLEAN",
+     "checks": "SUCCESS",
+     "updatedAt": "2026-03-01T11:00:00Z",
+     "threads": [
+      {
+       "id": "t1",
+       "path": "src/a.ts",
+       "outdated": false,
+       "hunk": "@@ -1 +1 @@\n-a\n+b",
+       "author": "alice",
+       "bot": false,
+       "comments": [
+        {
+         "id": "ct1",
+         "author": "alice",
+         "bot": false,
+         "body": "please fix\nsecond line",
+         "createdAt": "2026-03-01T10:00:00Z",
+         "updatedAt": "2026-03-01T10:00:00Z"
+        }
+       ],
+       "line": 7
+      },
+      {
+       "id": "t3",
+       "path": "src/a.ts",
+       "outdated": true,
+       "hunk": "@@ -1 +1 @@\n-a\n+b",
+       "author": "coderabbit",
+       "bot": true,
+       "comments": [
+        {
+         "id": "c9",
+         "author": "coderabbit",
+         "bot": true,
+         "body": "bot says",
+         "createdAt": "2026-03-04T00:00:00Z",
+         "updatedAt": "2026-03-04T00:00:00Z"
+        },
+        {
+         "id": "c10",
+         "author": "ghost",
+         "bot": false,
+         "body": "ghost reply",
+         "createdAt": "2026-03-05T00:00:00Z",
+         "updatedAt": "2026-03-05T00:00:00Z"
+        }
+       ],
+       "line": 5
+      },
+      {
+       "id": "t4",
+       "path": "src/a.ts",
+       "outdated": false,
+       "hunk": "",
+       "author": "ghost",
+       "bot": false,
+       "comments": [],
+       "line": 7
+      }
+     ],
+     "reviews": [
+      {
+       "id": "r1",
+       "author": "bob",
+       "bot": false,
+       "state": "APPROVED",
+       "body": "ok",
+       "submittedAt": "2026-03-02T00:00:00Z"
+      },
+      {
+       "id": "r3",
+       "author": "ghost",
+       "bot": false,
+       "state": "COMMENTED",
+       "body": "",
+       "submittedAt": "2026-03-03T00:00:00Z"
+      }
+     ],
+     "requested": [
+      {
+       "login": "copilot",
+       "bot": true
+      },
+      {
+       "login": "core",
+       "bot": false
+      }
+     ],
+     "truncated": [
+      "reviews",
+      "comments"
+     ],
+     "rows": [
+      {
+       "name": "build",
+       "state": "SUCCESS",
+       "bucket": "pass",
+       "link": "https://github.com/o/r/actions/runs/9/job/11"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "cut short",
+   "reply": "{\"data\":{\"repository\":{\"pullRequest\":{\"title\":\"feat: x\",\"state\":\"OPEN\",\"url\":\"https://github.com/o/r/pull/5\",\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"baseRefName\":\"main\",\"baseRefOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"updatedAt\":\"2026-03-01T11:00:00Z\",\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":true},\"nodes\":[]},\"reviews\":{\"pageInfo\":{\"hasPreviousPage\":false},\"nodes\":[]},\"reviewRequests\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"build\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T09:00:00Z\"}]}}}}]}}},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}}}",
+   "expected": {
+    "ok": {
+     "v": 2,
+     "slug": "o/r",
+     "pr": 5,
+     "title": "feat: x",
+     "state": "OPEN",
+     "url": "https://github.com/o/r/pull/5",
+     "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "baseRef": "main",
+     "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "mergeable": "MERGEABLE",
+     "mergeStateStatus": "CLEAN",
+     "checks": "SUCCESS",
+     "updatedAt": "2026-03-01T11:00:00Z",
+     "threads": [],
+     "reviews": [],
+     "requested": [],
+     "truncated": [
+      "threads"
+     ],
+     "rows": [
+      {
+       "name": "build",
+       "state": "SUCCESS",
+       "bucket": "pass",
+       "link": "https://github.com/o/r/actions/runs/9/job/11"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "rerun keeps newest",
+   "reply": "{\"data\":{\"repository\":{\"pullRequest\":{\"title\":\"feat: x\",\"state\":\"OPEN\",\"url\":\"https://github.com/o/r/pull/5\",\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"baseRefName\":\"main\",\"baseRefOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"updatedAt\":\"2026-03-01T11:00:00Z\",\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"reviews\":{\"pageInfo\":{\"hasPreviousPage\":false},\"nodes\":[]},\"reviewRequests\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"test\",\"status\":\"COMPLETED\",\"conclusion\":\"FAILURE\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T08:00:00Z\"},{\"__typename\":\"CheckRun\",\"name\":\"test\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T09:00:00Z\"},{\"__typename\":\"CheckRun\",\"name\":\"lint\",\"status\":\"IN_PROGRESS\",\"conclusion\":null,\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":null},{\"__typename\":\"StatusContext\",\"context\":\"ci/legacy\",\"state\":\"FAILURE\",\"targetUrl\":\"https://ci/1\"},{\"__typename\":\"CheckRun\",\"name\":\"skip\",\"status\":\"COMPLETED\",\"conclusion\":\"SKIPPED\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T07:00:00Z\"},{\"__typename\":\"CheckRun\",\"name\":\"gone\",\"status\":\"COMPLETED\",\"conclusion\":\"CANCELLED\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"2026-03-01T07:00:00Z\"}]}}}}]}}},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}}}",
+   "expected": {
+    "ok": {
+     "v": 2,
+     "slug": "o/r",
+     "pr": 5,
+     "title": "feat: x",
+     "state": "OPEN",
+     "url": "https://github.com/o/r/pull/5",
+     "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "baseRef": "main",
+     "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "mergeable": "MERGEABLE",
+     "mergeStateStatus": "CLEAN",
+     "checks": "FAILURE",
+     "updatedAt": "2026-03-01T11:00:00Z",
+     "threads": [],
+     "reviews": [],
+     "requested": [],
+     "truncated": [],
+     "rows": [
+      {
+       "name": "test",
+       "state": "SUCCESS",
+       "bucket": "pass",
+       "link": "https://github.com/o/r/actions/runs/9/job/11"
+      },
+      {
+       "name": "lint",
+       "state": "IN_PROGRESS",
+       "bucket": "pending",
+       "link": "https://github.com/o/r/actions/runs/9/job/11"
+      },
+      {
+       "name": "ci/legacy",
+       "state": "FAILURE",
+       "bucket": "fail",
+       "link": "https://ci/1"
+      },
+      {
+       "name": "skip",
+       "state": "SKIPPED",
+       "bucket": "skipping",
+       "link": "https://github.com/o/r/actions/runs/9/job/11"
+      },
+      {
+       "name": "gone",
+       "state": "CANCELLED",
+       "bucket": "cancel",
+       "link": "https://github.com/o/r/actions/runs/9/job/11"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "no checks",
+   "reply": "{\"data\":{\"repository\":{\"pullRequest\":{\"title\":\"feat: x\",\"state\":\"OPEN\",\"url\":\"https://github.com/o/r/pull/5\",\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"baseRefName\":\"main\",\"baseRefOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"updatedAt\":\"2026-03-01T11:00:00Z\",\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"reviews\":{\"pageInfo\":{\"hasPreviousPage\":false},\"nodes\":[]},\"reviewRequests\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]}}}}]}}},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}}}",
+   "expected": {
+    "ok": {
+     "v": 2,
+     "slug": "o/r",
+     "pr": 5,
+     "title": "feat: x",
+     "state": "OPEN",
+     "url": "https://github.com/o/r/pull/5",
+     "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "baseRef": "main",
+     "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "mergeable": "MERGEABLE",
+     "mergeStateStatus": "CLEAN",
+     "checks": "NONE",
+     "updatedAt": "2026-03-01T11:00:00Z",
+     "threads": [],
+     "reviews": [],
+     "requested": [],
+     "truncated": [],
+     "rows": []
+    }
+   }
+  },
+  {
+   "name": "too many checks",
+   "reply": "{\"data\":{\"repository\":{\"pullRequest\":{\"title\":\"feat: x\",\"state\":\"OPEN\",\"url\":\"https://github.com/o/r/pull/5\",\"headRefOid\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"baseRefName\":\"main\",\"baseRefOid\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"mergeable\":\"MERGEABLE\",\"mergeStateStatus\":\"CLEAN\",\"updatedAt\":\"2026-03-01T11:00:00Z\",\"reviewThreads\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"reviews\":{\"pageInfo\":{\"hasPreviousPage\":false},\"nodes\":[]},\"reviewRequests\":{\"pageInfo\":{\"hasNextPage\":false},\"nodes\":[]},\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"contexts\":{\"pageInfo\":{\"hasNextPage\":true},\"nodes\":[{\"__typename\":\"CheckRun\",\"name\":\"a\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\",\"detailsUrl\":\"https://github.com/o/r/actions/runs/9/job/11\",\"startedAt\":\"1\"}]}}}}]}}},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}}}",
+   "expected": {
+    "ok": {
+     "v": 2,
+     "slug": "o/r",
+     "pr": 5,
+     "title": "feat: x",
+     "state": "OPEN",
+     "url": "https://github.com/o/r/pull/5",
+     "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "baseRef": "main",
+     "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "mergeable": "MERGEABLE",
+     "mergeStateStatus": "CLEAN",
+     "checks": "SUCCESS",
+     "updatedAt": "2026-03-01T11:00:00Z",
+     "threads": [],
+     "reviews": [],
+     "requested": [],
+     "truncated": [
+      "checks"
+     ],
+     "rows": [
+      {
+       "name": "a",
+       "state": "SUCCESS",
+       "bucket": "pass",
+       "link": "https://github.com/o/r/actions/runs/9/job/11"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "no PR",
+   "reply": "{\"data\":{\"repository\":{\"pullRequest\":null},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}}}",
+   "expected": {
+    "error": "GitHub has no PR o/r#5"
+   }
+  },
+  {
+   "name": "error",
+   "reply": "{\"data\":{\"repository\":{\"pullRequest\":null},\"rateLimit\":{\"cost\":1,\"remaining\":4000,\"resetAt\":\"2099-01-01T00:00:00Z\"}},\"errors\":[{\"message\":\"Could not resolve to a Repository\"}]}",
+   "expected": {
+    "error": "Could not resolve to a Repository"
+   }
+  }
+ ],
+ "cases": [
+  {
+   "name": "ready",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [
+     {
+      "name": "build",
+      "bucket": "pass",
+      "link": "https://github.com/o/r/actions/runs/9/job/11"
+     }
+    ],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 1
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "ready",
+     "command": "",
+     "why": "nothing is outstanding"
+    }
+   }
+  },
+  {
+   "name": "merged",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "MERGED",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "MERGED",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "none",
+     "command": "",
+     "why": "the PR is merged"
+    }
+   }
+  },
+  {
+   "name": "conflict",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 3,
+     "ahead": 1,
+     "conflicts": true,
+     "files": [
+      "a.ts",
+      "b.ts"
+     ]
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 3,
+     "ahead": 1,
+     "conflicts": true,
+     "files": [
+      "a.ts",
+      "b.ts"
+     ]
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "merge-main",
+     "command": "/merge-main",
+     "why": "the base conflicts in a.ts, b.ts"
+    }
+   }
+  },
+  {
+   "name": "dirty unknown",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "DIRTY",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [],
+    "failing": [],
+    "conflict": {
+     "known": false,
+     "reason": "x"
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "DIRTY",
+    "base": {
+     "ref": "main",
+     "known": false,
+     "behind": null,
+     "ahead": null,
+     "conflicts": null,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "merge-main",
+     "command": "/merge-main",
+     "why": "GitHub reports a conflict with main"
+    }
+   }
+  },
+  {
+   "name": "behind",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "BEHIND",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 4,
+     "ahead": 0,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "BEHIND",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 4,
+     "ahead": 0,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "merge-main",
+     "command": "/merge-main",
+     "why": "the branch is behind main by 4 and the repo requires it up to date"
+    }
+   }
+  },
+  {
+   "name": "unpushed",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400,
+    "localHead": "cccccccccccccccccccccccccccccccccccccccc"
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": false,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "push",
+     "command": "git push",
+     "why": "this worktree's HEAD is not the PR's head"
+    }
+   }
+  },
+  {
+   "name": "pushed",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400,
+    "localHead": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": true,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "ready",
+     "command": "",
+     "why": "nothing is outstanding"
+    }
+   }
+  },
+  {
+   "name": "infra rerun",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "FAILURE",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [
+     {
+      "name": "test (ubuntu)",
+      "bucket": "fail",
+      "link": "https://github.com/o/r/actions/runs/9/job/11"
+     }
+    ],
+    "failing": [
+     {
+      "name": "test (ubuntu)",
+      "state": "FAILURE",
+      "link": "https://github.com/o/r/actions/runs/9/job/11",
+      "logTail": "npm ERR! ECONNRESET"
+     }
+    ],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {
+     "test (ubuntu)": 1
+    },
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "FAILURE",
+     "failed": [
+      {
+       "name": "test (ubuntu)",
+       "class": "infra",
+       "link": "https://github.com/o/r/actions/runs/9/job/11",
+       "logTail": "npm ERR! ECONNRESET",
+       "rerunsLeft": 1
+      }
+     ],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "rerun",
+     "command": "overbridge ci rerun ob --pr 5 --check 'test (ubuntu)'",
+     "why": "test (ubuntu) failed on infrastructure; 1 rerun(s) left"
+    }
+   }
+  },
+  {
+   "name": "infra spent",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "FAILURE",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [
+     {
+      "name": "it's",
+      "bucket": "fail",
+      "link": "https://github.com/o/r/actions/runs/9/job/11"
+     }
+    ],
+    "failing": [
+     {
+      "name": "it's",
+      "state": "FAILURE",
+      "link": "https://github.com/o/r/actions/runs/9/job/11",
+      "logTail": "ETIMEDOUT"
+     }
+    ],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {
+     "it's": 2
+    },
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "FAILURE",
+     "failed": [
+      {
+       "name": "it's",
+       "class": "infra",
+       "link": "https://github.com/o/r/actions/runs/9/job/11",
+       "logTail": "ETIMEDOUT",
+       "rerunsLeft": 0
+      }
+     ],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "fix-ci",
+     "command": "overbridge ci logs ob --pr 5 --failed",
+     "why": "it's failed (infra); 1 failing"
+    }
+   }
+  },
+  {
+   "name": "real failure",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "FAILURE",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [
+     {
+      "name": "lint",
+      "bucket": "fail",
+      "link": "https://github.com/o/r/actions/runs/9/job/11"
+     },
+     {
+      "name": "gone",
+      "bucket": "cancel",
+      "link": "https://x"
+     }
+    ],
+    "failing": [
+     {
+      "name": "lint",
+      "state": "FAILURE",
+      "link": "https://github.com/o/r/actions/runs/9/job/11",
+      "logTail": "line 0\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29"
+     },
+     {
+      "name": "gone",
+      "state": "FAILURE",
+      "link": "https://x"
+     }
+    ],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "FAILURE",
+     "failed": [
+      {
+       "name": "lint",
+       "class": "fail",
+       "link": "https://github.com/o/r/actions/runs/9/job/11",
+       "logTail": "line 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29",
+       "rerunsLeft": 2
+      },
+      {
+       "name": "gone",
+       "class": "cancel",
+       "link": "https://x",
+       "logTail": null,
+       "rerunsLeft": 2
+      }
+     ],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "fix-ci",
+     "command": "overbridge ci logs ob --pr 5 --failed",
+     "why": "lint failed (fail); 2 failing"
+    }
+   }
+  },
+  {
+   "name": "bot threads",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [
+     {
+      "id": "t1",
+      "path": "a.ts",
+      "line": 3,
+      "outdated": false,
+      "hunk": "h",
+      "author": "x",
+      "bot": true,
+      "comments": [
+       {
+        "id": "c",
+        "author": "x",
+        "bot": true,
+        "body": "\n\nfirst real line",
+        "createdAt": "",
+        "updatedAt": ""
+       }
+      ]
+     },
+     {
+      "id": "t2",
+      "path": "a.ts",
+      "line": 3,
+      "outdated": false,
+      "hunk": "h",
+      "author": "x",
+      "bot": false,
+      "comments": [
+       {
+        "id": "c",
+        "author": "x",
+        "bot": false,
+        "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "createdAt": "",
+        "updatedAt": ""
+       }
+      ]
+     }
+    ],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [
+      {
+       "id": "t1",
+       "path": "a.ts",
+       "line": 3,
+       "outdated": false,
+       "first": "first real line"
+      }
+     ],
+     "human": [
+      {
+       "id": "t2",
+       "path": "a.ts",
+       "line": 3,
+       "outdated": false,
+       "first": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+      }
+     ]
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "resolve-feedback",
+     "command": "/resolve-feedback",
+     "why": "1 unresolved bot thread(s)"
+    }
+   }
+  },
+  {
+   "name": "human threads",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [
+     {
+      "id": "t2",
+      "path": "a.ts",
+      "line": 3,
+      "outdated": false,
+      "hunk": "h",
+      "author": "x",
+      "bot": false,
+      "comments": [
+       {
+        "id": "c",
+        "author": "x",
+        "bot": false,
+        "body": "human",
+        "createdAt": "",
+        "updatedAt": ""
+       }
+      ]
+     }
+    ],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": [
+      {
+       "id": "t2",
+       "path": "a.ts",
+       "line": 3,
+       "outdated": false,
+       "first": "human"
+      }
+     ]
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "address-review",
+     "command": "overbridge pr context ob --pr 5",
+     "why": "1 unresolved human thread(s): fix the code, leave the threads to the reviewer"
+    }
+   }
+  },
+  {
+   "name": "changes requested",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [
+     {
+      "id": "1",
+      "author": "bob",
+      "bot": false,
+      "state": "CHANGES_REQUESTED",
+      "body": "",
+      "submittedAt": "1"
+     },
+     {
+      "id": "2",
+      "author": "bob",
+      "bot": false,
+      "state": "COMMENTED",
+      "body": "",
+      "submittedAt": "2"
+     },
+     {
+      "id": "3",
+      "author": "cr",
+      "bot": true,
+      "state": "APPROVED",
+      "body": "",
+      "submittedAt": "3"
+     }
+    ],
+    "requested": [],
+    "truncated": [],
+    "rows": [],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": [
+      {
+       "author": "bob",
+       "bot": false,
+       "state": "CHANGES_REQUESTED"
+      },
+      {
+       "author": "cr",
+       "bot": true,
+       "state": "APPROVED"
+      }
+     ]
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "address-review",
+     "command": "overbridge pr context ob --pr 5",
+     "why": "bob requested changes"
+    }
+   }
+  },
+  {
+   "name": "waiting",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "UNKNOWN",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [
+     {
+      "login": "copilot",
+      "bot": true
+     }
+    ],
+    "truncated": [],
+    "rows": [
+     {
+      "name": "slow",
+      "bucket": "pending",
+      "link": "https://github.com/o/r/actions/runs/9/job/11"
+     },
+     {
+      "name": "Gate/final",
+      "bucket": "pending",
+      "link": "https://github.com/o/r/actions/runs/9/job/11"
+     }
+    ],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "watching",
+    "fresh": false,
+    "ageMs": 4400,
+    "gates": "^gate"
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "UNKNOWN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [
+      {
+       "name": "Gate/final",
+       "bucket": "pending"
+      }
+     ],
+     "pending": [
+      "slow"
+     ],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [
+      "copilot"
+     ],
+     "latest": []
+    },
+    "watch": "watching",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "wait",
+     "command": "",
+     "why": "1 check(s) pending; gate(s) pending: Gate/final; review in flight from copilot; GitHub has not computed the merge state"
+    }
+   }
+  },
+  {
+   "name": "stale refresh",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400,
+    "note": "stale: rate limit reached"
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "refresh",
+     "command": "overbridge pr status ob --pr 5 --fresh",
+     "why": "the bundle is stale"
+    },
+    "note": "stale: rate limit reached"
+   }
+  },
+  {
+   "name": "stale fresh",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": true,
+    "ageMs": 4400,
+    "note": "stale: boom"
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [],
+    "next": {
+     "action": "verify",
+     "command": "overbridge pr context ob --pr 5",
+     "why": "GitHub could not be read again (stale: boom), so nothing can be called ready: check the rest by hand"
+    },
+    "note": "stale: boom"
+   }
+  },
+  {
+   "name": "truncated",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [
+     "threads",
+     "checks"
+    ],
+    "rows": [],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "none",
+    "fresh": false,
+    "ageMs": 4400
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "CLEAN",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "none",
+    "ageSeconds": 4,
+    "truncated": [
+     "threads",
+     "checks"
+    ],
+    "next": {
+     "action": "verify",
+     "command": "overbridge pr context ob --pr 5",
+     "why": "GitHub's reply was cut short (threads, checks), so nothing can be called ready: check the rest by hand"
+    }
+   }
+  },
+  {
+   "name": "blocked",
+   "bundle": {
+    "v": 2,
+    "slug": "o/r",
+    "pr": 5,
+    "title": "feat: x",
+    "state": "OPEN",
+    "url": "https://github.com/o/r/pull/5",
+    "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "baseRef": "main",
+    "baseSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "mergeable": "MERGEABLE",
+    "mergeStateStatus": "BLOCKED",
+    "checks": "SUCCESS",
+    "updatedAt": "2026-03-01T11:00:00Z",
+    "threads": [],
+    "reviews": [],
+    "requested": [],
+    "truncated": [],
+    "rows": [],
+    "failing": [],
+    "conflict": {
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "builtAt": 1000,
+    "key": "k"
+   },
+   "facts": {
+    "repo": "ob",
+    "spent": {},
+    "watch": "paused",
+    "fresh": false,
+    "ageMs": 90400
+   },
+   "expected": {
+    "pr": "o/r#5",
+    "title": "feat: x",
+    "url": "https://github.com/o/r/pull/5",
+    "state": "OPEN",
+    "head": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "mergeStateStatus": "BLOCKED",
+    "base": {
+     "ref": "main",
+     "known": true,
+     "behind": 0,
+     "ahead": 2,
+     "conflicts": false,
+     "files": []
+    },
+    "pushed": null,
+    "checks": {
+     "rollup": "SUCCESS",
+     "failed": [],
+     "gates": [],
+     "pending": [],
+     "passed": 0
+    },
+    "threads": {
+     "bot": [],
+     "human": []
+    },
+    "reviews": {
+     "inFlight": [],
+     "latest": []
+    },
+    "watch": "paused",
+    "ageSeconds": 90,
+    "truncated": [],
+    "next": {
+     "action": "wait",
+     "command": "",
+     "why": "checks pass and no thread is open; the PR is blocked on an approval or a rule"
+    }
+   }
+  }
+ ]
+}
