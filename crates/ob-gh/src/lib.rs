@@ -13,7 +13,12 @@ mod cmd;
 mod context;
 mod context_files;
 mod context_store;
+mod files;
 mod item;
+mod mention;
+mod notif;
+mod prlist;
+mod probe;
 mod query;
 mod rate;
 mod status;
@@ -53,6 +58,24 @@ pub use context_store::{
 pub use item::{
     COMMENTS_KEPT, ClosedBy, DEFAULT_FIELDS, GhItem, ITEM_FIELDS, ItemComment, ItemKind,
     PR_ONLY_FIELDS, STATE_FIELDS, age_text, item_line, linked_lines, pick,
+};
+pub use mention::{
+    URLS_PER_QUERY, is_github_item, mention_query, mention_variables, mentions_user,
+    parse_mention_reply, scan_mentions,
+};
+pub use notif::{
+    DEFAULT_POLL_SECONDS, MAX_POLL_SECONDS, NOTIFS_PER_PAGE, NotifAnswer, NotifSource, NotifState,
+    NotifVerdict, is_quiet, judge_notifs, notif_request, notif_state_path, probe_notifs,
+    read_notif_state, watched_keys, write_notif_state,
+};
+pub use prlist::{
+    FULL_MAX_AGE_MS, FullRead, NOTIF_RETRY_MS, PRLIST_TTL_MS, PrListCache, PrListDeps, PrListKind,
+    PrListService, Served, handle_refresh_prlist, keep_rows, prlist_path, read_prlist,
+    refresh_prlist, write_prlist,
+};
+pub use probe::{
+    MAX_PAGE_SIZE, PAGE_HEADROOM, PROBE_QUERY, Probe, REVIEW_PAGE_SIZE, combined_signature,
+    page_size_for, parse_probe, read_probe, review_search_string, search_query,
 };
 pub use query::{
     ITEMS_PER_QUERY, Parsed, SearchResult, build_heads_query, build_items_query,

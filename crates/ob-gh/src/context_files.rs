@@ -2,7 +2,6 @@
 //! TypeScript server, so the name, layout and mode are the same: what one builds the other serves next.
 
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use crate::bulk::Held;
@@ -53,27 +52,9 @@ pub fn list_stored(meta: &Path, slug: &str) -> Vec<u64> {
 /// # Errors
 /// The text of the I/O or encoding failure.
 pub fn write_stored(meta: &Path, bundle: &PrContext) -> Result<(), String> {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let dir = context_dir(meta);
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let file = dir.join(bundle_file(&bundle.slug, bundle.pr));
-    let tmp = dir.join(format!(
-        "{}.{}.tmp",
-        bundle_file(&bundle.slug, bundle.pr),
-        std::process::id()
-    ));
+    let file = context_dir(meta).join(bundle_file(&bundle.slug, bundle.pr));
     let text = serde_json::to_string(bundle).map_err(|e| e.to_string())?;
-    let mut f = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&tmp)
-        .map_err(|e| e.to_string())?;
-    f.write_all(text.as_bytes())
-        .and_then(|()| f.write_all(b"\n"))
-        .map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &file).map_err(|e| e.to_string())
+    crate::files::write_atomic(&file, &format!("{text}\n"), 0o600)
 }
 
 /// What the item store knows of a PR, as the freshness rule reads it.
