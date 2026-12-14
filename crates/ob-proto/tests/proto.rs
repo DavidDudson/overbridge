@@ -38,9 +38,11 @@ fn checked_in_schemas_match_the_rust_types() {
             std::fs::write(&path, &want).unwrap();
         }
 
-        let have = std::fs::read_to_string(&path).unwrap_or_default();
+        // byte-exact: `schema::all` sorts keys, so a workspace build (ob-gh enables serde_json's
+        // `preserve_order`) and a single-crate build agree
         assert_eq!(
-            have, want,
+            std::fs::read_to_string(&path).unwrap_or_default(),
+            want,
             "{name}: run OB_PROTO_BLESS=1 cargo test -p ob-proto"
         );
     }
