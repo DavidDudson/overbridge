@@ -264,6 +264,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "assert_cmd",
+ "ob-testkit",
+ "predicates",
+ "pretty_assertions",
+ "rstest",
+]
+
+[[package]]
 name = "ob-history"
 version = "0.0.0"
 dependencies = [
