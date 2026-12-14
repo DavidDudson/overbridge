@@ -98,7 +98,8 @@ pub fn take_pid_file(
         if holder == 0 {
             let young = fs::metadata(file)
                 .and_then(|m| m.modified())
-                .is_ok_and(|t| now.duration_since(t).is_ok_and(|age| age < PID_WRITE_GRACE));
+                // a file stamped after `now` was made by a start that began later: as young as it gets
+                .is_ok_and(|t| now.duration_since(t).unwrap_or_default() < PID_WRITE_GRACE);
             if young {
                 return Ok(false);
             }
@@ -269,6 +270,18 @@ mod tests {
         f.set_modified(written).unwrap();
         assert!(!take_pid_file(&file, |_| false, 200, written + Duration::from_secs(1)).unwrap());
         assert!(take_pid_file(&file, |_| false, 200, written + Duration::from_secs(60)).unwrap());
+    }
+
+    #[test]
+    fn an_empty_pid_file_stamped_after_the_clock_reading_is_still_being_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("p.pid");
+        let written = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        let f = fs::File::create(&file).unwrap();
+        f.set_modified(written).unwrap();
+        // the start that read `now` began before the other start created its file
+        let now = written - Duration::from_secs(5);
+        assert!(!take_pid_file(&file, |_| false, 200, now).unwrap());
     }
 
     #[test]

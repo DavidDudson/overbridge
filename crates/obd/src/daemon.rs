@@ -90,6 +90,8 @@ pub struct Daemon {
     sock: PathBuf,
     pid_file: PathBuf,
     bound_inode: Option<u64>,
+    idle_check: Duration,
+    idle_exit: Duration,
 }
 
 impl Daemon {
@@ -124,7 +126,17 @@ impl Daemon {
             sock,
             pid_file,
             bound_inode,
+            idle_check: IDLE_CHECK,
+            idle_exit: IDLE_EXIT,
         }))
+    }
+
+    /// How often the idle check runs and how long without a request counts as idle.
+    #[must_use]
+    pub const fn with_idle(mut self, check: Duration, exit: Duration) -> Self {
+        self.idle_check = check;
+        self.idle_exit = exit;
+        self
     }
 
     #[must_use]
@@ -141,9 +153,11 @@ impl Daemon {
             sock,
             pid_file,
             bound_inode,
+            idle_check,
+            idle_exit,
         } = self;
         let mut conns = JoinSet::new();
-        let mut idle = tokio::time::interval(IDLE_CHECK);
+        let mut idle = tokio::time::interval(idle_check);
         tokio::pin!(stop);
 
         loop {
@@ -151,11 +165,13 @@ impl Daemon {
                 () = &mut stop => break,
                 () = core.drained() => break,
                 _ = idle.tick() => {
-                    if core.idle_for(Instant::now()) >= IDLE_EXIT && conns.is_empty() {
+                    if core.idle_for(Instant::now()) >= idle_exit && conns.is_empty() {
                         tracing::info!("idle; exiting");
                         break;
                     }
                 }
+                // a finished connection is collected here, or the set never empties and the daemon never goes idle
+                Some(_done) = conns.join_next(), if !conns.is_empty() => {}
                 accepted = listener.accept() => match accepted {
                     Ok((stream, _)) => {
                         let core = Arc::clone(&core);
@@ -249,6 +265,24 @@ mod tests {
             status,
             raw.split("\r\n\r\n").nth(1).unwrap_or_default().to_owned(),
         )
+    }
+
+    #[tokio::test]
+    async fn a_daemon_whose_clients_have_all_gone_exits_when_idle() {
+        let dir = short_tmp();
+        let c = cfg(dir.path(), 100, "v1", None);
+        let d = start(&c, true)
+            .unwrap()
+            .with_idle(Duration::from_millis(20), Duration::from_millis(500));
+        let task = tokio::spawn(d.run(std::future::pending()));
+
+        let (status, _) = get(&c.sock(), "").await;
+        assert_eq!(status, 200);
+        let ended = tokio::time::timeout(Duration::from_secs(30), task).await;
+        assert!(
+            ended.is_ok(),
+            "a finished connection no longer holds the daemon up"
+        );
     }
 
     #[tokio::test]
