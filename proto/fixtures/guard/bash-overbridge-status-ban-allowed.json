@@ -1,0 +1,27 @@
+{
+  "name": "bash-overbridge-status-ban-allowed",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge status"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "native": {
+      "mode": "ban",
+      "allow": [
+        "status"
+      ],
+      "who": "workspace",
+      "loaded": true
+    }
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

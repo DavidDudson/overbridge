@@ -1937,6 +1937,25 @@ native-tools:
 30 days (`check` and `shell` were 4,558 more), which is why `ban` is the default. Not covered yet: `ci` (wait and logs), `relaunch`, `app`,
 `sync`, `repo unlock|under`.
 
+### The Rust port (`rust`)
+
+The Rust port replaces the TypeScript implementation one surface at a time. The root `config.yml` `rust` block (root-only) says, per surface,
+who answers: `off` (TypeScript only, the default), `shadow` (both run, Rust's answer is compared with TypeScript's and dropped) or `on` (Rust answers).
+Every surface `off` is the rollback: the port changes nothing until you turn a surface on. `OVERBRIDGE_NO_RUST=1` in the environment forces TypeScript
+whatever the block says.
+
+```yaml
+# <root>/config.yml (root-only)
+rust:
+  hook: off      # off (default) | shadow | on
+  mcp: off
+  cli: off       # CLI commands, per command as they are ported
+  server: off
+```
+
+`ob` is the Rust entry point: it dispatches each command to Rust or TypeScript by that block and runs the TypeScript CLI (`OVERBRIDGE_TS`, default
+`overbridge` on `PATH`) for everything not ported yet, which today is every command. `nix build .#ob` builds it with the TypeScript CLI wired in.
+
 ### Engine logs and internal errors (`overbridge logs`)
 
 Every long-lived process (server, sidebar, panes, watch, sweep, reclaim, priority, usage, reap) writes leveled logs to `<meta>/logs/` (0600):

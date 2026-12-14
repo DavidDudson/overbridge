@@ -1,0 +1,28 @@
+{
+  "name": "post-tool-use-edit",
+  "input": {
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "/w/ws1/app/a.ts",
+      "old_string": "a",
+      "new_string": "b"
+    },
+    "tool_response": {
+      "filePath": "/w/ws1/app/a.ts"
+    },
+    "tool_use_id": "t3",
+    "cwd": "/w/ws1/app",
+    "session_id": "s1"
+  },
+  "expect": {
+    "reply": null,
+    "files": {
+      "agent/ws1.json": "{\"state\":\"busy\",\"at\":<ms>,\"since\":<ms>}",
+      "agent/ws1.turn.json": "{\"edits\":1}",
+      "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PostToolUse\",\"tool\":\"Edit\",\"id\":\"t3\",\"out\":15,\"lines\":1}\n",
+      "server.start": "",
+      "top/ws1.refresh": ""
+    }
+  }
+}

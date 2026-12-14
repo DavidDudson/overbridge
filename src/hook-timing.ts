@@ -1,4 +1,4 @@
-import { fileStore, type HistoryStore, type HookName, type HookOutcome, type HookRecord } from "./history";
+import { fileStore, type HistoryStore, type HookImpl, type HookName, type HookOutcome, type HookRecord } from "./history";
 import { envVar, metaDir, ORCHESTRATION_ENV } from "./paths";
 import { join } from "node:path";
 
@@ -38,13 +38,13 @@ const realClock: TimerClock = { sinceStart: () => process.uptime() * 1000, now: 
 export const NO_TIMER: HookTimer = {
   run: (_name, fn) => fn(),
   payload: () => undefined,
-  finish: () => ({ kind: "hook", at: 0, hook: "hook", event: "", ms: 0, boot: 0, stages: {}, outcome: "ok" }),
+  finish: () => ({ kind: "hook", at: 0, hook: "hook", event: "", ms: 0, boot: 0, stages: {}, outcome: "ok", impl: "ts" }),
 };
 
 const round = (ms: number) => Math.round(ms * 10) / 10;
 
 /** Start timing the hook `hook`. The time before this call (the runtime boot and the imports) is its `boot`. */
-export function startHookTimer(hook: HookName, clock: TimerClock = realClock): HookTimer {
+export function startHookTimer(hook: HookName, clock: TimerClock = realClock, impl: HookImpl = "ts"): HookTimer {
   const boot = clock.sinceStart();
   const stages: Record<string, number> = {};
   let event = "";
@@ -79,7 +79,7 @@ export function startHookTimer(hook: HookName, clock: TimerClock = realClock): H
       tool = t;
     },
     finish(outcome) {
-      const record: HookRecord = { kind: "hook", at: clock.now(), hook, event, ms: round(clock.sinceStart()), boot: round(boot), stages: { ...stages }, outcome };
+      const record: HookRecord = { kind: "hook", at: clock.now(), hook, event, ms: round(clock.sinceStart()), boot: round(boot), stages: { ...stages }, outcome, impl };
 
       if (tool) record.tool = tool.slice(0, 80);
 

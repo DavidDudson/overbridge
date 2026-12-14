@@ -1,0 +1,811 @@
+{
+ "probes": [
+  {
+   "name": "two PRs",
+   "reply": "{\"data\":{\"search\":{\"nodes\":[{\"url\":\"https://github.com/o/r/pull/2\",\"updatedAt\":\"2026-03-02T00:00:00Z\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"SUCCESS\"}}}]}},{\"url\":\"https://github.com/o/r/pull/1\",\"updatedAt\":\"2026-03-01T00:00:00Z\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":{\"state\":\"PENDING\"}}}]}}]}}}",
+   "expected": {
+    "ok": {
+     "signature": "https://github.com/o/r/pull/1 2026-03-01T00:00:00Z PENDING\nhttps://github.com/o/r/pull/2 2026-03-02T00:00:00Z SUCCESS",
+     "count": 2
+    }
+   }
+  },
+  {
+   "name": "no rollup",
+   "reply": "{\"data\":{\"search\":{\"nodes\":[{\"url\":\"https://github.com/o/r/pull/3\",\"updatedAt\":\"2026-03-02T00:00:00Z\",\"commits\":{\"nodes\":[]}},{\"url\":\"https://github.com/o/r/pull/4\"}]}}}",
+   "expected": {
+    "ok": {
+     "signature": "https://github.com/o/r/pull/3 2026-03-02T00:00:00Z \nhttps://github.com/o/r/pull/4  ",
+     "count": 2
+    }
+   }
+  },
+  {
+   "name": "not PRs",
+   "reply": "{\"data\":{\"search\":{\"nodes\":[{},{\"updatedAt\":\"x\"}]}}}",
+   "expected": {
+    "ok": {
+     "signature": "",
+     "count": 0
+    }
+   }
+  },
+  {
+   "name": "empty",
+   "reply": "{\"data\":{\"search\":{\"nodes\":[]}}}",
+   "expected": {
+    "ok": {
+     "signature": "",
+     "count": 0
+    }
+   }
+  },
+  {
+   "name": "errors",
+   "reply": "{\"errors\":[{\"message\":\"Bad credentials\"}]}",
+   "expected": {
+    "error": "Bad credentials"
+   }
+  },
+  {
+   "name": "no data",
+   "reply": "{\"data\":{}}",
+   "expected": {
+    "error": "GitHub reply had no search results"
+   }
+  },
+  {
+   "name": "search null",
+   "reply": "{\"data\":{\"search\":null},\"errors\":[{\"message\":\"boom\"}]}",
+   "expected": {
+    "error": "boom"
+   }
+  }
+ ],
+ "verdicts": [
+  {
+   "name": "304 default interval",
+   "state": {
+    "nextAt": 0,
+    "retryAt": 0,
+    "realAt": 5,
+    "seen": {
+     "o/r#1": "2026-03-01T00:00:00Z",
+     "z/gone#9": "2026-01-01T00:00:00Z"
+    },
+    "etag": "\"a\""
+   },
+   "watched": [
+    "o/r#1",
+    "o/r#2"
+   ],
+   "now": 1000,
+   "reply": {
+    "status": 304,
+    "headers": [],
+    "body": ""
+   },
+   "expected": {
+    "kind": "unchanged",
+    "state": {
+     "nextAt": 61000,
+     "retryAt": 0,
+     "realAt": 5,
+     "seen": {
+      "o/r#1": "2026-03-01T00:00:00Z"
+     },
+     "etag": "\"a\""
+    }
+   }
+  },
+  {
+   "name": "304 named interval",
+   "state": {
+    "nextAt": 0,
+    "retryAt": 0,
+    "realAt": 5,
+    "seen": {}
+   },
+   "watched": [
+    "o/r#1",
+    "o/r#2"
+   ],
+   "now": 1000,
+   "reply": {
+    "status": 304,
+    "headers": [
+     [
+      "X-Poll-Interval",
+      "120"
+     ]
+    ],
+    "body": ""
+   },
+   "expected": {
+    "kind": "unchanged",
+    "state": {
+     "nextAt": 121000,
+     "retryAt": 0,
+     "realAt": 5,
+     "seen": {}
+    }
+   }
+  },
+  {
+   "name": "304 capped interval",
+   "state": {
+    "nextAt": 0,
+    "retryAt": 0,
+    "realAt": 5,
+    "seen": {}
+   },
+   "watched": [
+    "o/r#1",
+    "o/r#2"
+   ],
+   "now": 1000,
+   "reply": {
+    "status": 304,
+    "headers": [
+     [
+      "x-poll-interval",
+      "9999"
+     ]
+    ],
+    "body": ""
+   },
+   "expected": {
+    "kind": "unchanged",
+    "state": {
+     "nextAt": 301000,
+     "retryAt": 0,
+     "realAt": 5,
+     "seen": {}
+    }
+   }
+  },
+  {
+   "name": "304 bad interval",
+   "state": {
+    "nextAt": 0,
+    "retryAt": 0,
+    "realAt": 5,
+    "seen": {}
+   },
+   "watched": [
+    "o/r#1",
+    "o/r#2"
+   ],
+   "now": 1000,
+   "reply": {
+    "status": 304,
+    "headers": [
+     [
+      "x-poll-interval",
+      "soon"
+     ]
+    ],
+    "body": ""
+   },
+   "expected": {
+    "kind": "unchanged",
+    "state": {
+     "nextAt": 61000,
+     "retryAt": 0,
+     "realAt": 5,
+     "seen": {}
+    }
+   }
+  },
+  {
+   "name": "200 new notification",
+   "state": {
+    "nextAt": 0,
+    "retryAt": 0,
+    "realAt": 5,
+    "seen": {}
+   },
+   "watched": [
+    "o/r#1",
+    "o/r#2"
+   ],
+   "now": 1000,
+   "reply": {
+    "status": 200,
+    "headers": [
+     [
+      "ETag",
+      "\"b\""
+     ],
+     [
+      "Last-Modified",
+      "Tue, 03 Mar 2026 00:00:00 GMT"
+     ],
+     [
+      "x-poll-interval",
+      "30"
+     ]
+    ],
+    "body": "[{\"updated_at\":\"2026-03-03T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/O/R/pulls/2\"},\"repository\":{\"full_name\":\"O/R\"}},{\"updated_at\":\"2026-03-04T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/r/pulls/2\"},\"repository\":{\"full_name\":\"o/r\"}},{\"updated_at\":\"2026-03-02T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/r/pulls/1\"},\"repository\":{\"full_name\":\"o/r\"}}]"
+   },
+   "expected": {
+    "kind": "changed",
+    "state": {
+     "nextAt": 31000,
+     "retryAt": 0,
+     "realAt": 5,
+     "seen": {
+      "o/r#2": "2026-03-04T00:00:00Z",
+      "o/r#1": "2026-03-02T00:00:00Z"
+     },
+     "etag": "\"b\"",
+     "lastModified": "Tue, 03 Mar 2026 00:00:00 GMT"
+    },
+    "prs": [
+     "o/r#2",
+     "o/r#1"
+    ]
+   }
+  },
+  {
+   "name": "200 already seen",
+   "state": {
+    "nextAt": 0,
+    "retryAt": 0,
+    "realAt": 5,
+    "seen": {
+     "o/r#1": "2026-03-02T00:00:00Z"
+    }
+   },
+   "watched": [
+    "o/r#1",
+    "o/r#2"
+   ],
+   "now": 1000,
+   "reply": {
+    "status": 200,
+    "headers": [
+     [
+      "etag",
+      "\"c\""
+     ]
+    ],
+    "body": "[{\"updated_at\":\"2026-03-02T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/r/pulls/1\"},\"repository\":{\"full_name\":\"o/r\"}}]"
+   },
+   "expected": {
+    "kind": "unchanged",
+    "state": {
+     "nextAt": 61000,
+     "retryAt": 0,
+     "realAt": 5,
+     "seen": {
+      "o/r#1": "2026-03-02T00:00:00Z"
+     },
+     "etag": "\"c\""
+    }
+   }
+  },
+  {
+   "name": "200 newer than seen",
+   "state": {
+    "nextAt": 0,
+    "retryAt": 0,
+    "realAt": 5,
+    "seen": {
+     "o/r#1": "2026-03-02T00:00:00Z"
+    }
+   },
+   "watched": [
+    "o/r#1",
+    "o/r#2"
+   ],
+   "now": 1000,
+   "reply": {
+    "status": 200,
+    "headers": [],
+    "body": "[{\"updated_at\":\"2026-03-05T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/r/pulls/1\"},\"repository\":{\"full_name\":\"o/r\"}}]"
+   },
+   "expected": {
+    "kind": "changed",
+    "state": {
+     "nextAt": 61000,
+     "retryAt": 0,
+     "realAt": 5,
+     "seen": {
+      "o/r#1": "2026-03-05T00:00:00Z"
+     }
+    },
+    "prs": [
+     "o/r#1"
+    ]
+   }
+  },
+  {
+   "name": "200 unwatched and issues",
+   "state": {
+    "nextAt": 0,
+    "retryAt": 0,
+    "realAt": 5,
+    "seen": {},
+    "etag": "\"old\""
+   },
+   "watched": [
+    "o/r#1",
+    "o/r#2"
+   ],
+   "now": 1000,
+   "reply": {
+    "status": 200,
+    "headers": [],
+    "body": "[{\"updated_at\":\"2026-03-02T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/r/pulls/7\"},\"repository\":{\"full_name\":\"o/r\"}},{\"updated_at\":\"2026-03-02T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/r/issues/1\"},\"repository\":{\"full_name\":\"o/r\"}},{\"updated_at\":\"x\"},3,{\"subject\":{\"url\":\"u\"},\"repository\":{}}]"
+   },
+   "expected": {
+    "kind": "unchanged",
+    "state": {
+     "nextAt": 61000,
+     "retryAt": 0,
+     "realAt": 5,
+     "seen": {}
+    }
+   }
+  },
+  {
+   "name": "200 no update time",
+   "state": {
+    "nextAt": 0,
+    "retryAt": 0,
+    "realAt": 5,
+    "seen": {}
+   },
+   "watched": [
+    "o/r#1",
+    "o/r#2"
+   ],
+   "now": 1000,
+   "reply": {
+    "status": 200,
+    "headers": [],
+    "body": "[{\"updated_at\":null,\"subject\":{\"url\":\"https://api.github.com/repos/o/r/pulls/1\"},\"repository\":{\"full_name\":\"o/r\"}}]"
+   },
+   "expected": {
+    "kind": "unchanged",
+    "state": {
+     "nextAt": 61000,
+     "retryAt": 0,
+     "realAt": 5,
+     "seen": {}
+    }
+   }
+  },
+  {
+   "name": "200 full page",
+   "state": {
+    "nextAt": 0,
+    "retryAt": 0,
+    "realAt": 5,
+    "seen": {}
+   },
+   "watched": [
+    "o/r#1",
+    "o/r#2"
+   ],
+   "now": 1000,
+   "reply": {
+    "status": 200,
+    "headers": [],
+    "body": "[{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/1\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/2\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/3\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/4\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/5\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/6\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/7\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/8\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/9\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/10\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/11\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/12\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/13\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/14\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/15\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/16\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/17\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/18\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/19\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/20\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/21\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/22\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/23\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/24\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/25\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/26\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/27\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/28\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/29\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/30\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/31\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/32\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/33\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/34\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/35\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/36\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/37\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/38\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/39\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/40\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/41\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/42\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/43\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/44\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/45\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/46\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/47\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/48\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/49\"},\"repository\":{\"full_name\":\"o/other\"}},{\"updated_at\":\"2026-03-01T00:00:00Z\",\"subject\":{\"url\":\"https://api.github.com/repos/o/other/pulls/50\"},\"repository\":{\"full_name\":\"o/other\"}}]"
+   },
+   "expected": {
+    "kind": "changed",
+    "state": {
+     "nextAt": 61000,
+     "retryAt": 0,
+     "realAt": 5,
+     "seen": {}
+    },
+    "prs": []
+   }
+  },
+  {
+   "name": "200 not a list",
+   "state": {
+    "nextAt": 0,
+    "retryAt": 0,
+    "realAt": 5,
+    "seen": {}
+   },
+   "watched": [
+    "o/r#1",
+    "o/r#2"
+   ],
+   "now": 1000,
+   "reply": {
+    "status": 200,
+    "headers": [],
+    "body": "{}"
+   },
+   "expected": {
+    "kind": "unusable",
+    "reason": "notifications reply was not a list"
+   }
+  },
+  {
+   "name": "200 not json",
+   "state": {
+    "nextAt": 0,
+    "retryAt": 0,
+    "realAt": 5,
+    "seen": {}
+   },
+   "watched": [
+    "o/r#1",
+    "o/r#2"
+   ],
+   "now": 1000,
+   "reply": {
+    "status": 200,
+    "headers": [],
+    "body": "<html>"
+   },
+   "expected": {
+    "kind": "unusable",
+    "reason": "notifications reply was not JSON"
+   }
+  },
+  {
+   "name": "403",
+   "state": {
+    "nextAt": 0,
+    "retryAt": 0,
+    "realAt": 5,
+    "seen": {}
+   },
+   "watched": [
+    "o/r#1",
+    "o/r#2"
+   ],
+   "now": 1000,
+   "reply": {
+    "status": 403,
+    "headers": [],
+    "body": "{}"
+   },
+   "expected": {
+    "kind": "unusable",
+    "reason": "HTTP 403"
+   }
+  }
+ ],
+ "watched": {
+  "urls": [
+   "https://github.com/O/R/pull/1",
+   "https://github.com/o/r/pull/2/files",
+   "https://github.com/o/r/issues/3",
+   "https://example.com/o/r/pull/4",
+   "https://github.com/a/b/pull/x",
+   "https://github.com/a/b/pull/12"
+  ],
+  "expected": [
+   "o/r#1",
+   "o/r#2",
+   "a/b#12"
+  ]
+ },
+ "mentions": [
+  {
+   "name": "an at-sign mention",
+   "body": "hi @Me thanks",
+   "login": "me",
+   "expected": true
+  },
+  {
+   "name": "the whole body",
+   "body": "@me",
+   "login": "me",
+   "expected": true
+  },
+  {
+   "name": "an email",
+   "body": "mail me@me.com",
+   "login": "me",
+   "expected": false
+  },
+  {
+   "name": "before a comma",
+   "body": "see @me, ok",
+   "login": "me",
+   "expected": true
+  },
+  {
+   "name": "longer handles",
+   "body": "@mext and @me-too",
+   "login": "me",
+   "expected": false
+  },
+  {
+   "name": "glued to a word",
+   "body": "x@me",
+   "login": "me",
+   "expected": false
+  },
+  {
+   "name": "after a slash",
+   "body": "a/@me",
+   "login": "me",
+   "expected": false
+  },
+  {
+   "name": "after a dot",
+   "body": "a.@me",
+   "login": "me",
+   "expected": false
+  },
+  {
+   "name": "after a dash",
+   "body": "a-@me",
+   "login": "me",
+   "expected": false
+  },
+  {
+   "name": "in brackets, any case",
+   "body": "(@ME)",
+   "login": "me",
+   "expected": true
+  },
+  {
+   "name": "on its own line",
+   "body": "line\n@me\nnext",
+   "login": "me",
+   "expected": true
+  },
+  {
+   "name": "an underscore after",
+   "body": "@me_2",
+   "login": "me",
+   "expected": false
+  },
+  {
+   "name": "a dot after",
+   "body": "@me.",
+   "login": "me",
+   "expected": true
+  },
+  {
+   "name": "a doubled at",
+   "body": "@@me",
+   "login": "me",
+   "expected": false
+  },
+  {
+   "name": "after an accent",
+   "body": "é@me",
+   "login": "me",
+   "expected": true
+  },
+  {
+   "name": "a Kelvin sign is not a k",
+   "body": "@kelvin",
+   "login": "Kelvin",
+   "expected": false
+  },
+  {
+   "name": "a login with regex marks",
+   "body": "@a.b+c",
+   "login": "a.b+c",
+   "expected": true
+  },
+  {
+   "name": "nothing",
+   "body": "",
+   "login": "me",
+   "expected": false
+  }
+ ],
+ "mentionReplies": [
+  {
+   "name": "mixed",
+   "reply": "{\"data\":{\"m0\":{\"comments\":{\"nodes\":[{\"author\":{\"login\":\"bob\"},\"body\":\"ping @me\",\"createdAt\":\"2026-03-01T00:00:00Z\",\"publishedAt\":null},{\"author\":{\"login\":\"me\"},\"body\":\"@me myself\",\"createdAt\":\"2026-03-09T00:00:00Z\",\"publishedAt\":null},{\"author\":{\"login\":\"bob\"},\"body\":\"later @Me\",\"createdAt\":\"2026-03-02T00:00:00Z\",\"publishedAt\":null}]},\"reviews\":{\"nodes\":[{\"author\":{\"login\":\"cr\"},\"body\":\"review for @me\",\"createdAt\":\"2026-03-03T00:00:00Z\",\"publishedAt\":\"2026-03-06T00:00:00Z\",\"comments\":{\"nodes\":[{\"author\":{\"login\":\"cr\"},\"body\":\"@me inline\",\"createdAt\":\"2026-03-04T00:00:00Z\",\"publishedAt\":null}]}},{\"author\":{\"login\":\"cr\"},\"body\":\"@me pending\",\"createdAt\":\"2026-03-10T00:00:00Z\",\"publishedAt\":null,\"comments\":{\"nodes\":[]}}]}},\"m1\":{\"comments\":{\"nodes\":[{\"author\":{\"login\":\"bob\"},\"body\":\"nothing here\",\"createdAt\":\"2026-03-01T00:00:00Z\",\"publishedAt\":null}]}},\"m2\":null,\"m3\":{\"comments\":{\"nodes\":[{\"author\":null,\"body\":\"ghost @me\",\"createdAt\":\"2026-03-05T00:00:00Z\",\"publishedAt\":null},{\"author\":{\"login\":\"bob\"},\"body\":\"@me\",\"createdAt\":\"\",\"publishedAt\":null}]}}}}",
+   "urls": [
+    "https://github.com/o/r/pull/1",
+    "https://github.com/o/r/issues/2",
+    "https://github.com/o/r/pull/3",
+    "https://github.com/o/r/pull/4"
+   ],
+   "me": "me",
+   "expected": {
+    "ok": [
+     [
+      "https://github.com/o/r/pull/1",
+      "2026-03-10T00:00:00Z"
+     ],
+     [
+      "https://github.com/o/r/pull/4",
+      "2026-03-05T00:00:00Z"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "errors and data",
+   "reply": "{\"data\":{\"m0\":{\"comments\":{\"nodes\":[{\"author\":{\"login\":\"bob\"},\"body\":\"ping @me\",\"createdAt\":\"2026-03-01T00:00:00Z\",\"publishedAt\":null},{\"author\":{\"login\":\"me\"},\"body\":\"@me myself\",\"createdAt\":\"2026-03-09T00:00:00Z\",\"publishedAt\":null},{\"author\":{\"login\":\"bob\"},\"body\":\"later @Me\",\"createdAt\":\"2026-03-02T00:00:00Z\",\"publishedAt\":null}]},\"reviews\":{\"nodes\":[{\"author\":{\"login\":\"cr\"},\"body\":\"review for @me\",\"createdAt\":\"2026-03-03T00:00:00Z\",\"publishedAt\":\"2026-03-06T00:00:00Z\",\"comments\":{\"nodes\":[{\"author\":{\"login\":\"cr\"},\"body\":\"@me inline\",\"createdAt\":\"2026-03-04T00:00:00Z\",\"publishedAt\":null}]}},{\"author\":{\"login\":\"cr\"},\"body\":\"@me pending\",\"createdAt\":\"2026-03-10T00:00:00Z\",\"publishedAt\":null,\"comments\":{\"nodes\":[]}}]}},\"m1\":{\"comments\":{\"nodes\":[{\"author\":{\"login\":\"bob\"},\"body\":\"nothing here\",\"createdAt\":\"2026-03-01T00:00:00Z\",\"publishedAt\":null}]}},\"m2\":null,\"m3\":{\"comments\":{\"nodes\":[{\"author\":null,\"body\":\"ghost @me\",\"createdAt\":\"2026-03-05T00:00:00Z\",\"publishedAt\":null},{\"author\":{\"login\":\"bob\"},\"body\":\"@me\",\"createdAt\":\"\",\"publishedAt\":null}]}}},\"errors\":[{\"message\":\"Could not resolve\"}]}",
+   "urls": [
+    "https://github.com/o/r/pull/1",
+    "https://github.com/o/r/issues/2",
+    "https://github.com/o/r/pull/3",
+    "https://github.com/o/r/pull/4"
+   ],
+   "me": "me",
+   "expected": {
+    "ok": [
+     [
+      "https://github.com/o/r/pull/1",
+      "2026-03-10T00:00:00Z"
+     ],
+     [
+      "https://github.com/o/r/pull/4",
+      "2026-03-05T00:00:00Z"
+     ]
+    ]
+   }
+  },
+  {
+   "name": "errors only",
+   "reply": "{\"errors\":[{\"message\":\"Bad credentials\"}]}",
+   "urls": [
+    "https://github.com/o/r/pull/1",
+    "https://github.com/o/r/issues/2",
+    "https://github.com/o/r/pull/3",
+    "https://github.com/o/r/pull/4"
+   ],
+   "me": "me",
+   "expected": {
+    "error": "Bad credentials"
+   }
+  },
+  {
+   "name": "empty errors",
+   "reply": "{\"errors\":[]}",
+   "urls": [
+    "https://github.com/o/r/pull/1",
+    "https://github.com/o/r/issues/2",
+    "https://github.com/o/r/pull/3",
+    "https://github.com/o/r/pull/4"
+   ],
+   "me": "me",
+   "expected": {
+    "error": "GitHub reply to the mention scan had no data"
+   }
+  },
+  {
+   "name": "null data",
+   "reply": "{\"data\":null}",
+   "urls": [
+    "https://github.com/o/r/pull/1",
+    "https://github.com/o/r/issues/2",
+    "https://github.com/o/r/pull/3",
+    "https://github.com/o/r/pull/4"
+   ],
+   "me": "me",
+   "expected": {
+    "error": "GitHub reply to the mention scan had no data"
+   }
+  }
+ ],
+ "github": [
+  {
+   "url": "https://github.com/o/r/pull/1",
+   "expected": true
+  },
+  {
+   "url": "https://github.com/o/r/issues/22",
+   "expected": true
+  },
+  {
+   "url": "https://github.com/o/r/pull/1/files",
+   "expected": false
+  },
+  {
+   "url": "https://github.com/o/r",
+   "expected": false
+  },
+  {
+   "url": "http://github.com/o/r/pull/1",
+   "expected": false
+  },
+  {
+   "url": "https://github.com/o.x/r_y-z/pull/1",
+   "expected": true
+  },
+  {
+   "url": "https://github.com/o/r/pull/x",
+   "expected": false
+  },
+  {
+   "url": "https://github.com/o/r/discussions/1",
+   "expected": false
+  },
+  {
+   "url": "https://github.com/o//pull/1",
+   "expected": false
+  }
+ ],
+ "text": {
+  "probeQuery": "query($q:String!){search(query:$q,type:ISSUE,first:100){nodes{...on PullRequest{url updatedAt commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}}",
+  "mentionQuery": [
+   {
+    "count": 1,
+    "expected": "query($u0:URI!){m0:resource(url:$u0){...on Issue{comments(last:50){nodes{author{login} body createdAt publishedAt}}} ...on PullRequest{comments(last:50){nodes{author{login} body createdAt publishedAt}} reviews(last:30){nodes{author{login} body createdAt publishedAt comments(last:30){nodes{author{login} body createdAt publishedAt}}}}}}}"
+   },
+   {
+    "count": 2,
+    "expected": "query($u0:URI!,$u1:URI!){m0:resource(url:$u0){...on Issue{comments(last:50){nodes{author{login} body createdAt publishedAt}}} ...on PullRequest{comments(last:50){nodes{author{login} body createdAt publishedAt}} reviews(last:30){nodes{author{login} body createdAt publishedAt comments(last:30){nodes{author{login} body createdAt publishedAt}}}}}} m1:resource(url:$u1){...on Issue{comments(last:50){nodes{author{login} body createdAt publishedAt}}} ...on PullRequest{comments(last:50){nodes{author{login} body createdAt publishedAt}} reviews(last:30){nodes{author{login} body createdAt publishedAt comments(last:30){nodes{author{login} body createdAt publishedAt}}}}}}}"
+   },
+   {
+    "count": 3,
+    "expected": "query($u0:URI!,$u1:URI!,$u2:URI!){m0:resource(url:$u0){...on Issue{comments(last:50){nodes{author{login} body createdAt publishedAt}}} ...on PullRequest{comments(last:50){nodes{author{login} body createdAt publishedAt}} reviews(last:30){nodes{author{login} body createdAt publishedAt comments(last:30){nodes{author{login} body createdAt publishedAt}}}}}} m1:resource(url:$u1){...on Issue{comments(last:50){nodes{author{login} body createdAt publishedAt}}} ...on PullRequest{comments(last:50){nodes{author{login} body createdAt publishedAt}} reviews(last:30){nodes{author{login} body createdAt publishedAt comments(last:30){nodes{author{login} body createdAt publishedAt}}}}}} m2:resource(url:$u2){...on Issue{comments(last:50){nodes{author{login} body createdAt publishedAt}}} ...on PullRequest{comments(last:50){nodes{author{login} body createdAt publishedAt}} reviews(last:30){nodes{author{login} body createdAt publishedAt comments(last:30){nodes{author{login} body createdAt publishedAt}}}}}}}"
+   }
+  ],
+  "searchQuery": [
+   {
+    "orgs": [],
+    "expected": "is:pr is:open author:@me sort:updated-desc"
+   },
+   {
+    "orgs": [
+     "a"
+    ],
+    "expected": "is:pr is:open author:@me user:a sort:updated-desc"
+   },
+   {
+    "orgs": [
+     "a",
+     "b"
+    ],
+    "expected": "is:pr is:open author:@me user:a user:b sort:updated-desc"
+   }
+  ],
+  "searchString": [
+   {
+    "login": "me",
+    "org": null,
+    "expected": "is:pr is:open archived:false review-requested:me sort:updated-desc"
+   },
+   {
+    "login": "me",
+    "org": "acme",
+    "expected": "is:pr is:open archived:false review-requested:me org:acme sort:updated-desc"
+   }
+  ],
+  "pageSizes": [
+   {
+    "count": 0,
+    "expected": 5
+   },
+   {
+    "count": 1,
+    "expected": 6
+   },
+   {
+    "count": 20,
+    "expected": 25
+   },
+   {
+    "count": 95,
+    "expected": 100
+   },
+   {
+    "count": 96,
+    "expected": 100
+   },
+   {
+    "count": 100,
+    "expected": 100
+   },
+   {
+    "count": 500,
+    "expected": 100
+   }
+  ],
+  "combined": "a\n--\nb\nc"
+ }
+}
