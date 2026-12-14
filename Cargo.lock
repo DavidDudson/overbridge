@@ -258,6 +258,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-proc"
+version = "0.0.0"
+dependencies = [
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "ob-smoke"
 version = "0.0.0"
 dependencies = [

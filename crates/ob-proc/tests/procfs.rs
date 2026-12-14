@@ -1,0 +1,270 @@
+//! The Linux reader over a fake `/proc` tree, and the `ps` reader over canned output.
+#![allow(
+    clippy::expect_used,
+    clippy::float_cmp,
+    clippy::str_to_string,
+    clippy::format_collect,
+    reason = "test fixtures: exact literals, loud panics, readable strings"
+)]
+
+use std::collections::HashSet;
+use std::fs;
+use std::path::Path;
+use std::sync::Mutex;
+
+use ob_proc::model::ProcInfo;
+use ob_proc::read::alive_from_ps;
+use ob_proc::subagents::list_subagents;
+use ob_proc::{ProcFs, Procs, PsResult, PsRunner};
+use pretty_assertions::assert_eq;
+use tempfile::TempDir;
+
+/// `/proc/<pid>/stat` with the fields the readers use: state, ppid, pgrp, utime (11), stime (12), nice (16),
+/// starttime (19), rss pages (21).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one argument per /proc field the test sets"
+)]
+fn stat_line(
+    pid: u32,
+    comm: &str,
+    state: &str,
+    parent: u32,
+    group: u32,
+    ticks: (u32, u32),
+    nice: i32,
+    start: u32,
+    rss: u32,
+) -> String {
+    let (user, system) = ticks;
+    format!(
+        "{pid} ({comm}) {state} {parent} {group} 0 0 0 0 0 0 0 0 {user} {system} 0 0 20 {nice} 1 0 {start} 0 {rss} 0\n"
+    )
+}
+
+const LEAK_MS: f64 = 25_200_000.0;
+
+fn add_proc(root: &Path, pid: u32, stat: &str, cmdline: &[&str], environ: &[&str]) {
+    let dir = root.join(pid.to_string());
+    fs::create_dir_all(dir.join("task").join(pid.to_string())).expect("task dir");
+    fs::write(dir.join("stat"), stat).expect("stat");
+    fs::write(
+        dir.join("cmdline"),
+        cmdline.iter().map(|a| format!("{a}\0")).collect::<String>(),
+    )
+    .expect("cmdline");
+    fs::write(
+        dir.join("environ"),
+        environ.iter().map(|a| format!("{a}\0")).collect::<String>(),
+    )
+    .expect("environ");
+}
+
+fn fake_proc() -> TempDir {
+    let dir = TempDir::new().expect("tempdir");
+    let root = dir.path();
+    fs::write(root.join("uptime"), "5000.50 100.00\n").expect("uptime");
+    add_proc(
+        root,
+        10,
+        &stat_line(10, "tmux", "S", 1, 10, (150, 50), 0, 1000, 25),
+        &["tmux", "attach", "-t", "w"],
+        &["OVERBRIDGE_ROOT=/r", "HOME=/h"],
+    );
+    add_proc(
+        root,
+        11,
+        &stat_line(11, "a (b)", "Z", 10, 10, (0, 0), 5, 2000, 0),
+        &[],
+        &["OVERBRIDGE_NAME=ws", "OVERBRIDGE_ROOT=/r"],
+    );
+    add_proc(
+        root,
+        12,
+        &stat_line(12, "node", "R", 10, 12, (100, 0), -3, 5_000_000, 10),
+        &["node", "x.js"],
+        &[],
+    );
+    fs::create_dir_all(root.join("self")).expect("self");
+    fs::create_dir_all(root.join("sys")).expect("sys");
+    dir
+}
+
+#[test]
+fn proc_info_reads_stat_cmdline_and_environ() {
+    let dir = fake_proc();
+    let mut infos = ProcFs::new(dir.path())
+        .list_proc_info(&["OVERBRIDGE_ROOT", "OVERBRIDGE_NAME"], false)
+        .expect("uptime readable");
+    infos.sort_by_key(|p| p.pid);
+    let tmux = infos.first().expect("tmux");
+    let want = ProcInfo {
+        pid: 10,
+        ppid: 1,
+        comm: "tmux".into(),
+        command: "tmux attach -t w".into(),
+        cpu_percent: 0.0,
+        cpu_seconds: 2.0,
+        rss_kb: 100,
+        elapsed_seconds: 4990.5,
+        env: [("OVERBRIDGE_ROOT".to_string(), "/r".to_string())].into(),
+        cwd: None,
+    };
+    assert_eq!(tmux, &want);
+    let zombie = infos.get(1).expect("zombie");
+    assert_eq!(
+        (
+            zombie.comm.as_str(),
+            zombie.command.as_str(),
+            zombie.env.get("OVERBRIDGE_NAME").map(String::as_str)
+        ),
+        ("a (b)", "a (b)", Some("ws"))
+    );
+    assert_eq!(infos.get(2).map(|p| p.elapsed_seconds), Some(0.0));
+}
+
+#[test]
+fn procfs_lists_procs_nice_groups_and_threads() {
+    let dir = fake_proc();
+    let fs = ProcFs::new(dir.path());
+    let mut procs = fs.list_procs();
+    procs.sort_by_key(|p| p.pid);
+    assert_eq!(
+        procs
+            .iter()
+            .map(|p| (p.pid, p.state.as_str()))
+            .collect::<Vec<_>>(),
+        [(10, "S"), (11, "Z"), (12, "R")]
+    );
+
+    let mut env = fs.list_env_procs("OVERBRIDGE_NAME");
+    env.sort_by_key(|p| p.pid);
+    assert_eq!(
+        env.iter()
+            .map(|p| (p.pid, p.nice, p.env.as_deref()))
+            .collect::<Vec<_>>(),
+        [(10, 0, None), (11, 5, Some("ws")), (12, -3, None)]
+    );
+
+    assert_eq!(
+        fs.group_members(10)
+            .iter()
+            .map(|g| g.cpu_seconds)
+            .collect::<Vec<_>>(),
+        [2.0]
+    );
+    assert_eq!(fs.thread_ids(10), [10]);
+    assert_eq!(fs.thread_ids(999), [999]);
+    assert_eq!(fs.read_proc(999), None);
+}
+
+struct CannedPs {
+    result: PsResult,
+    calls: Mutex<Vec<Vec<String>>>,
+}
+
+impl CannedPs {
+    fn new(status: Option<i32>, stdout: &str) -> Self {
+        Self {
+            result: PsResult {
+                status,
+                stdout: stdout.to_string(),
+            },
+            calls: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl PsRunner for CannedPs {
+    #[allow(
+        clippy::unused_async_trait_impl,
+        reason = "the trait method returns a future"
+    )]
+    async fn run(&self, args: &[&str]) -> PsResult {
+        self.calls
+            .lock()
+            .expect("lock")
+            .push(args.iter().map(|a| (*a).to_string()).collect());
+        self.result.clone()
+    }
+}
+
+#[tokio::test]
+async fn ps_fallback_lists_and_filters() {
+    let ps = CannedPs::new(
+        Some(0),
+        "  1     0 Ss   /sbin/launchd\n 20     1 Z    /bin/sleep\n",
+    );
+    let procs = Procs::new(None, ps);
+    assert_eq!(
+        procs
+            .list_procs()
+            .await
+            .iter()
+            .map(|p| (p.pid, p.comm.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, "launchd"), (20, "sleep")]
+    );
+    assert!(procs.pid_alive(1).await);
+    assert_eq!(procs.thread_ids(7), [7]);
+}
+
+#[test]
+fn alive_from_ps_keeps_everything_when_ps_did_not_finish() {
+    let wanted = [1, 20, 30];
+    let listed = PsResult {
+        status: Some(0),
+        stdout: "1 0 Ss launchd\n20 1 Z sleep\n".into(),
+    };
+    assert_eq!(alive_from_ps(&wanted, &listed), HashSet::from([1]));
+    let none_listed = PsResult {
+        status: Some(1),
+        stdout: String::new(),
+    };
+    assert_eq!(alive_from_ps(&wanted, &none_listed), HashSet::new());
+    assert_eq!(
+        alive_from_ps(&wanted, &PsResult::failed()),
+        HashSet::from([1, 20, 30])
+    );
+}
+
+#[tokio::test]
+async fn ps_group_and_env_lists_fail_closed_to_none() {
+    let down = Procs::new(None, CannedPs::new(None, ""));
+    assert_eq!(down.list_proc_info(&["A"], false).await, None);
+    assert_eq!(down.list_env_procs("A").await, None);
+    assert!(down.group_alive(5).await);
+    assert_eq!(down.group_cpu_seconds(5).await, 0.0);
+
+    let up = Procs::new(
+        None,
+        CannedPs::new(Some(0), "5 S 01:00\n5 Z 09:00\n6 S 02:00\n"),
+    );
+    assert!(up.group_alive(5).await);
+    assert_eq!(up.group_cpu_seconds(5).await, 60.0);
+    assert!(!up.group_alive(7).await);
+}
+
+#[test]
+fn subagents_list_oldest_first_and_drop_leaks() {
+    let dir = TempDir::new().expect("tempdir");
+    fs::write(dir.path().join("b"), "Explore\n").expect("b");
+    fs::write(dir.path().join("a"), "not a tool name!").expect("a");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("clock")
+        .as_secs_f64()
+        * 1000.0;
+    let listed = list_subagents(dir.path(), now);
+    let mut got: Vec<(String, String)> = listed.into_iter().map(|s| (s.id, s.kind)).collect();
+    got.sort();
+    assert_eq!(
+        got,
+        [
+            ("a".to_string(), String::new()),
+            ("b".to_string(), "Explore".to_string())
+        ]
+    );
+    assert_eq!(list_subagents(dir.path(), now + LEAK_MS), []);
+    assert_eq!(list_subagents(&dir.path().join("missing"), now), []);
+}

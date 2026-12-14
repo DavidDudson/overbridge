@@ -1,0 +1,321 @@
+//! The readers: `/proc` on Linux, `ps` elsewhere. Ports the I/O half of `src/proc.ts`; the parsing is in `parse`.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use crate::model::{EnvProc, GroupProc, PROC_ENV_NAMES, Proc, ProcInfo};
+use crate::parse::{
+    ProcFiles, environ_value, parse_env_proc_stat, parse_env_ps_line, parse_group_line,
+    parse_group_stat, parse_info_ps_line, parse_proc_info, parse_ps_line, parse_stat,
+};
+use crate::ps::{PsResult, PsRunner, SystemPs};
+
+const PS_FIELDS: &str = "pid=,ppid=,stat=,comm=";
+
+/// A `/proc` directory, real or a fixture.
+#[derive(Debug, Clone)]
+pub struct ProcFs {
+    root: PathBuf,
+}
+
+fn read_lossy(path: &Path) -> Option<String> {
+    std::fs::read(path)
+        .ok()
+        .map(|b| String::from_utf8_lossy(&b).into_owned())
+}
+
+impl ProcFs {
+    #[must_use]
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    /// The real `/proc`, when this system has one.
+    #[must_use]
+    pub fn system() -> Option<Self> {
+        Path::new("/proc/self").exists().then(|| Self::new("/proc"))
+    }
+
+    fn pids(&self) -> Vec<u32> {
+        std::fs::read_dir(&self.root).map_or_default(|dir| {
+            dir.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok())
+                .collect()
+        })
+    }
+
+    fn file(&self, pid: u32, name: &str) -> PathBuf {
+        self.root.join(pid.to_string()).join(name)
+    }
+
+    fn stat(&self, pid: u32) -> Option<String> {
+        read_lossy(&self.file(pid, "stat"))
+    }
+
+    #[must_use]
+    pub fn read_proc(&self, pid: u32) -> Option<Proc> {
+        parse_stat(pid, &self.stat(pid)?)
+    }
+
+    #[must_use]
+    pub fn list_procs(&self) -> Vec<Proc> {
+        self.pids()
+            .into_iter()
+            .filter_map(|p| self.read_proc(p))
+            .collect()
+    }
+
+    #[must_use]
+    pub fn list_env_procs(&self, name: &str) -> Vec<EnvProc> {
+        self.pids()
+            .into_iter()
+            .filter_map(|pid| {
+                let env = std::fs::read(self.file(pid, "environ"))
+                    .ok()
+                    .and_then(|e| environ_value(&e, name));
+                parse_env_proc_stat(pid, &self.stat(pid)?, env)
+            })
+            .collect()
+    }
+
+    #[must_use]
+    pub fn list_proc_info(&self, names: &[&str], with_cwd: bool) -> Option<Vec<ProcInfo>> {
+        let uptime: f64 = read_lossy(&self.root.join("uptime"))?
+            .split(' ')
+            .next()?
+            .trim()
+            .parse()
+            .ok()?;
+        let infos = self
+            .pids()
+            .into_iter()
+            .filter_map(|pid| {
+                let stat = self.stat(pid)?;
+                let cmdline = std::fs::read(self.file(pid, "cmdline")).ok()?;
+                let environ = std::fs::read(self.file(pid, "environ")).ok();
+                let files = ProcFiles {
+                    stat: &stat,
+                    cmdline: &cmdline,
+                    environ: environ.as_deref(),
+                    uptime_seconds: uptime,
+                };
+                let mut info = parse_proc_info(pid, &files, names)?;
+                if with_cwd {
+                    info.cwd = std::fs::read_link(self.file(pid, "cwd"))
+                        .ok()
+                        .map(|p| p.to_string_lossy().into_owned());
+                }
+                Some(info)
+            })
+            .collect();
+        Some(infos)
+    }
+
+    /// Thread ids of `pid`; just `pid` when its task list cannot be read.
+    #[must_use]
+    pub fn thread_ids(&self, pid: u32) -> Vec<u32> {
+        std::fs::read_dir(self.file(pid, "task")).map_or_else(
+            |_| vec![pid],
+            |d| {
+                d.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok())
+                    .collect()
+            },
+        )
+    }
+
+    #[must_use]
+    pub fn group_members(&self, pgid: u32) -> Vec<GroupProc> {
+        self.pids()
+            .into_iter()
+            .filter_map(|pid| parse_group_stat(&self.stat(pid)?))
+            .filter(|g| g.pgid == pgid && !g.state.starts_with('Z'))
+            .collect()
+    }
+}
+
+/// The process reader: `/proc` when there is one, else `ps`.
+#[derive(Debug, Clone)]
+pub struct Procs<P: PsRunner = SystemPs> {
+    proc_fs: Option<ProcFs>,
+    ps: P,
+}
+
+impl Procs<SystemPs> {
+    /// The reader for this machine.
+    #[must_use]
+    pub fn system() -> Self {
+        Self::new(ProcFs::system(), SystemPs::default())
+    }
+}
+
+impl<P: PsRunner> Procs<P> {
+    #[must_use]
+    pub const fn new(proc_fs: Option<ProcFs>, ps: P) -> Self {
+        Self { proc_fs, ps }
+    }
+
+    async fn ps_procs(&self, args: &[&str]) -> Vec<Proc> {
+        let mut full = vec!["-o", PS_FIELDS];
+        full.extend_from_slice(args);
+        let r = self.ps.run(&full).await;
+        if r.status != Some(0) {
+            return Vec::new();
+        }
+        r.stdout.lines().filter_map(parse_ps_line).collect()
+    }
+
+    /// The process `pid`, or `None` when it is gone.
+    pub async fn read_proc(&self, pid: u32) -> Option<Proc> {
+        match &self.proc_fs {
+            Some(fs) => fs.read_proc(pid),
+            None => self
+                .ps_procs(&["-p", &pid.to_string()])
+                .await
+                .into_iter()
+                .next(),
+        }
+    }
+
+    /// Every process.
+    pub async fn list_procs(&self) -> Vec<Proc> {
+        match &self.proc_fs {
+            Some(fs) => fs.list_procs(),
+            None => self.ps_procs(&["-A"]).await,
+        }
+    }
+
+    /// Whether `pid` is a live, non-zombie process.
+    pub async fn pid_alive(&self, pid: u32) -> bool {
+        self.read_proc(pid)
+            .await
+            .is_some_and(|p| !p.state.starts_with('Z'))
+    }
+
+    /// The live, non-zombie processes among `pids`, with at most one `ps` on macOS. A `ps` that times out or
+    /// crashes answers "all alive": a reap built on it would otherwise kill every run.
+    pub async fn pids_alive(&self, pids: &[u32]) -> HashSet<u32> {
+        let unique: HashSet<u32> = pids.iter().copied().filter(|p| *p > 0).collect();
+        let mut wanted: Vec<u32> = unique.into_iter().collect();
+        wanted.sort_unstable();
+        if let Some(fs) = &self.proc_fs {
+            return wanted
+                .into_iter()
+                .filter(|p| fs.read_proc(*p).is_some_and(|x| !x.state.starts_with('Z')))
+                .collect();
+        }
+        if wanted.is_empty() {
+            return HashSet::new();
+        }
+        let list = wanted
+            .iter()
+            .map(u32::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        let r = self.ps.run(&["-o", PS_FIELDS, "-p", &list]).await;
+        alive_from_ps(&wanted, &r)
+    }
+
+    async fn ps_group_members(&self) -> Option<Vec<GroupProc>> {
+        let r = self.ps.run(&["-A", "-o", "pgid=,stat=,time="]).await;
+        if r.status != Some(0) || r.stdout.is_empty() {
+            return None;
+        }
+        Some(r.stdout.lines().filter_map(parse_group_line).collect())
+    }
+
+    /// The live (non-zombie) processes of group `pgid`; `None` when `ps` fails.
+    pub async fn group_members(&self, pgid: u32) -> Option<Vec<GroupProc>> {
+        if let Some(fs) = &self.proc_fs {
+            return Some(fs.group_members(pgid));
+        }
+        let all = self.ps_group_members().await?;
+        Some(
+            all.into_iter()
+                .filter(|g| g.pgid == pgid && !g.state.starts_with('Z'))
+                .collect(),
+        )
+    }
+
+    /// True while any non-zombie process is in the group, even after its leader exits. When `ps` fails the group
+    /// is assumed alive: nothing here may signal, so there is no second opinion.
+    pub async fn group_alive(&self, pgid: u32) -> bool {
+        self.group_members(pgid).await.is_none_or(|m| !m.is_empty())
+    }
+
+    /// Total CPU seconds used so far by the live processes of group `pgid`.
+    pub async fn group_cpu_seconds(&self, pgid: u32) -> f64 {
+        self.group_members(pgid)
+            .await
+            .unwrap_or_default()
+            .iter()
+            .map(|g| g.cpu_seconds)
+            .sum()
+    }
+
+    /// Every process with its nice value and environment variable `name`; `None` when `ps` fails.
+    pub async fn list_env_procs(&self, name: &str) -> Option<Vec<EnvProc>> {
+        if let Some(fs) = &self.proc_fs {
+            return Some(fs.list_env_procs(name));
+        }
+        let r = self
+            .ps
+            .run(&["-AE", "-o", "pid=,ppid=,nice=,stat=,command="])
+            .await;
+        if r.status != Some(0) || r.stdout.is_empty() {
+            return None;
+        }
+        Some(
+            r.stdout
+                .lines()
+                .filter_map(|l| parse_env_ps_line(l, name))
+                .collect(),
+        )
+    }
+
+    /// Thread ids of `pid`: Linux keeps a nice per thread. macOS sets it per process.
+    #[must_use]
+    pub fn thread_ids(&self, pid: u32) -> Vec<u32> {
+        self.proc_fs
+            .as_ref()
+            .map_or_else(|| vec![pid], |fs| fs.thread_ids(pid))
+    }
+
+    /// Every process this user can read, with usage and the `names` variables; `None` when the source fails.
+    pub async fn list_proc_info(&self, names: &[&str], with_cwd: bool) -> Option<Vec<ProcInfo>> {
+        if let Some(fs) = &self.proc_fs {
+            return fs.list_proc_info(names, with_cwd);
+        }
+        let r = self
+            .ps
+            .run(&["-AE", "-o", "pid=,ppid=,pcpu=,rss=,time=,etime=,command="])
+            .await;
+        if r.status != Some(0) || r.stdout.is_empty() {
+            return None;
+        }
+        Some(
+            r.stdout
+                .lines()
+                .filter_map(|l| parse_info_ps_line(l, names))
+                .collect(),
+        )
+    }
+
+    /// `list_proc_info` with the default overbridge variables and no cwd.
+    pub async fn list_default(&self) -> Option<Vec<ProcInfo>> {
+        self.list_proc_info(&PROC_ENV_NAMES, false).await
+    }
+}
+
+/// The pids in `wanted` that a `ps -p` run lists as live (not zombies). ps exits 1 when none is listed; a timeout or crash leaves
+/// no status, and then every pid counts as alive.
+#[must_use]
+pub fn alive_from_ps(wanted: &[u32], r: &PsResult) -> HashSet<u32> {
+    if r.status.is_none() {
+        return wanted.iter().copied().collect();
+    }
+    r.stdout
+        .lines()
+        .filter_map(parse_ps_line)
+        .filter(|p| wanted.contains(&p.pid) && !p.state.starts_with('Z'))
+        .map(|p| p.pid)
+        .collect()
+}
