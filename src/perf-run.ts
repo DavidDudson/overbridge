@@ -275,7 +275,7 @@ function rowKeys(list: PerfList): string[] {
     case "human":
       return list.rows.map((r) => `${r.ws}@${r.at}:${r.chars}`);
     case "hooks":
-      return list.rows.map((r) => `${r.hook}:${r.event}`);
+      return list.rows.map((r) => `${r.hook}:${r.event}:${r.impl}`);
     case "timeouts":
       return list.rows.map((r) => `${r.repo}:${r.command}`);
     case "errors":

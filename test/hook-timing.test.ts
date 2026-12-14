@@ -18,6 +18,11 @@ describe("startHookTimer", () => {
     expect(r).toMatchObject({ kind: "hook", at: 1_000_000, hook: "guard", event: "", boot: 120, ms: 180, stages: { rules: 20 }, outcome: "ok" });
   });
 
+  test("the record names the implementation, ts unless told otherwise", () => {
+    expect(startHookTimer("hook", clockAt([0, 1])).finish("ok").impl).toBe("ts");
+    expect(startHookTimer("hook", clockAt([0, 1]), "rust").finish("ok").impl).toBe("rust");
+  });
+
   test("a stage that runs twice adds up, and one that throws is still timed", () => {
     const timer = startHookTimer("hook", clockAt([0, 0, 10, 10, 15, 15, 20, 30]));
     timer.run("state", () => 1);
