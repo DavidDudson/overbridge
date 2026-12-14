@@ -1,0 +1,3 @@
+repo  url                       default        cloned
+lib   git@github.com:a/lib.git  trunk          yes
+app   git@github.com:a/app.git  (remote HEAD)  yes

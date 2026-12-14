@@ -1,0 +1,6 @@
+[repos.lib]
+url = "git@github.com:a/lib.git"
+default_branch = "trunk"
+
+[repos.app]
+url = "git@github.com:a/app.git"

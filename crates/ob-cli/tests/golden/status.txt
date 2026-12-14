@@ -1,0 +1,7 @@
+ws     repo  claim     pr   head       stack
+alpha  app   -              (missing)
+Beta   lib   feat/3-z       (missing)                    frozen
+ENG-1                                                    paused
+ws2    app   feat/2-y  #12  (missing)  #724 -/2 (#11 -)  agy from feat/0-old #9
+ws2    lib   main           (missing)                    agy
+ws10   app   feat/1-x  #11  (missing)  #724 -/2 (#11 -)
