@@ -1917,7 +1917,7 @@ Each tool is a row of `src/native-tools.ts`: the CLI words it replaces, named ar
 the orchestrator, or either). A call builds the CLI's argv from the arguments and runs it as a child with the agent's environment, so there is no
 shell to quote for (a `'` or backtick in a `send` text or a `start` prompt is just text), the result is the CLI's JSON compacted, and the
 authority is the Bash call's: the user-only commands (`new`, `up`, `review post`, `watch wake`, `config set`, `mods`) have no tool.
-`overbridge native-tools ls` lists them; the same table is `plugin/skills/workspace/tools.md` (`overbridge native-tools md` regenerates it).
+`overbridge native-tools ls` lists them; the same table is `plugin/skills/workspace/tools.md` (`overbridge native-tools md` regenerates it). `overbridge native-tools json` prints the table as JSON: `proto/native-tools.json` is that output, which the Rust port builds its table from.
 `overbridge check` and `overbridge shell` stay Bash: they run the user's own command in the repo's dev shell, stream its output, and `check` is
 killed by process group on a timeout, none of which a request/response tool carries.
 

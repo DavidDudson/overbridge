@@ -4,5 +4,6 @@
 
 pub mod hook;
 pub mod schema;
+pub mod tools;
 
 pub use hook::{HookDecision, HookEvent, HookInput, HookOutput, HookSpecificOutput, Permission};
