@@ -237,7 +237,10 @@ impl Daemon {
         core.drain();
         drop(listener);
         core.events.close_all();
-        if let Some(up) = &core.upstream {
+        // a daemon that lost its files has a successor fronting the same upstream: leave it running
+        let ours =
+            hold_of(read_pid(&pid_file), core.pid, inode_of(&sock), bound_inode) == Hold::Held;
+        if let Some(up) = core.upstream.as_ref().filter(|_| ours) {
             // the server behind a daemon that is going has no front, and the next start brings up both
             if up.stop() {
                 tracing::info!("asked the upstream to exit");
@@ -833,6 +836,31 @@ mod tests {
             !status.success(),
             "sleep was terminated, not finished: {status:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn a_daemon_that_lost_its_pid_file_leaves_the_upstream_to_its_successor() {
+        let dir = short_tmp();
+        let c = front_cfg(dir.path(), 100);
+        let mut child = tokio::process::Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .unwrap();
+        fs::create_dir_all(meta_dir(dir.path())).unwrap();
+        fs::write(
+            meta_dir(dir.path()).join("server-ts.pid"),
+            child.id().unwrap().to_string(),
+        )
+        .unwrap();
+        let d = start(&c, true).unwrap();
+        fs::write(c.pid_file(), "777").unwrap();
+        d.run(std::future::ready(())).await;
+
+        assert!(
+            child.try_wait().unwrap().is_none(),
+            "the upstream still runs"
+        );
+        child.kill().await.unwrap();
     }
 
     #[rstest::rstest]
