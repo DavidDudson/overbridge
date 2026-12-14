@@ -1,0 +1,39 @@
+{
+  "name": "call-failure-hint-gh-issues-repo",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "gh_issues",
+        "arguments": {
+          "numbers": [
+            1
+          ]
+        }
+      }
+    }
+  ],
+  "exec": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "no repo here"
+  },
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "no repo here\nPass repo as owner/name, for example {\"numbers\":[12],\"repo\":\"acme/app\"}; the orchestrator root has no default repo."
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}

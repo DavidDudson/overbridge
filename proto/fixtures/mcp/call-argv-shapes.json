@@ -1,0 +1,369 @@
+{
+  "name": "call-argv-shapes",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "status",
+        "arguments": {
+          "all": true,
+          "json": true
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "tools/call",
+      "params": {
+        "name": "item_view",
+        "arguments": {
+          "id": 123
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "tools/call",
+      "params": {
+        "name": "item_view",
+        "arguments": {
+          "id": " ENG-7 "
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "tools/call",
+      "params": {
+        "name": "history",
+        "arguments": {
+          "by": "commands",
+          "hours": "24",
+          "failed": "true",
+          "idle": "false",
+          "tool": "bash"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "tools/call",
+      "params": {
+        "name": "history",
+        "arguments": {
+          "hours": "#0.5",
+          "slower-than": "30s"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "tools/call",
+      "params": {
+        "name": "start",
+        "arguments": {
+          "repo": "app",
+          "ids": [
+            1,
+            "2",
+            "3,4"
+          ],
+          "stack": true,
+          "prompt": "  keep my spaces  "
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "tools/call",
+      "params": {
+        "name": "gh_issues",
+        "arguments": {
+          "numbers": "12, 34",
+          "repo": "acme/app",
+          "fields": [
+            "number",
+            "title"
+          ],
+          "fresh": true
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "tools/call",
+      "params": {
+        "name": "gh_issues",
+        "arguments": {
+          "numbers": 12
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "tools/call",
+      "params": {
+        "name": "pr_context",
+        "arguments": {
+          "pr": 12,
+          "full": true,
+          "repo": "app"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "tools/call",
+      "params": {
+        "name": "checkout",
+        "arguments": {
+          "ref": "#12"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "tools/call",
+      "params": {
+        "name": "skill_begin",
+        "arguments": {
+          "skill": "ship-pr",
+          "phase": "plan,implement",
+          "config": []
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "tools/call",
+      "params": {
+        "name": "block",
+        "arguments": {
+          "workspace": "ws2",
+          "on-pr": "acme/app#12"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "tools/call",
+      "params": {
+        "name": "phase",
+        "arguments": {
+          "clear": true
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "tools/call",
+      "params": {
+        "name": "guard_propose",
+        "arguments": {
+          "why": "because",
+          "diff": "--- a/config.yml\n+++ b/config.yml\n"
+        }
+      }
+    }
+  ],
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"status\",\"--all\",\"--json\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"item\",\"view\",\"123\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"item\",\"view\",\"ENG-7\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"history\",\"--by\",\"commands\",\"--hours\",\"24\",\"--tool\",\"bash\",\"--failed\",\"--json\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"history\",\"--hours\",\"0.5\",\"--slower-than\",\"30s\",\"--json\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"start\",\"--prompt\",\"  keep my spaces  \",\"--stack\",\"app\",\"1\",\"2\",\"3\",\"4\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"gh\",\"issues\",\"--repo\",\"acme/app\",\"--fields\",\"number,title\",\"--fresh\",\"12\",\"34\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"gh\",\"issues\",\"12\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"pr\",\"context\",\"--pr\",\"12\",\"--full\",\"--json\",\"app\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"checkout\",\"#12\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"skill\",\"begin\",\"--phase\",\"plan,implement\",\"ship-pr\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"block\",\"--on-pr\",\"acme/app#12\",\"ws2\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"phase\",\"--clear\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"guard\",\"propose\",\"--why\",\"because\",\"--diff\",\"--- a/config.yml\\n+++ b/config.yml\\n\"]}"
+          }
+        ],
+        "isError": false
+      }
+    }
+  ]
+}

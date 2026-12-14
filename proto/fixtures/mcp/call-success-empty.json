@@ -1,0 +1,35 @@
+{
+  "name": "call-success-empty",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "repo_ls",
+        "arguments": {}
+      }
+    }
+  ],
+  "exec": {
+    "code": 0,
+    "stdout": "\n",
+    "stderr": ""
+  },
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "ok"
+          }
+        ],
+        "isError": false
+      }
+    }
+  ]
+}

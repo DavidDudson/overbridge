@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLAUDE_EVENTS } from "../src/history";
-import { FIXTURES_DIR, GUARD_CASES, HOOK_CASES, MCP_CASES, runGuard, runHook, runMcp, type GuardCase, type HookCase, type McpCase, type HookResult, type Verdict } from "../tools/proto-fixtures";
+import { FIXTURES_DIR, GUARD_CASES, HOOK_CASES, MCP_CASES, mcpTable, runGuard, runHook, runMcp, type GuardCase, type HookCase, type McpCase, type HookResult, type Verdict } from "../tools/proto-fixtures";
 import type { JsonValue } from "../src/json";
 
 const load = <T extends { name: string }>(kind: string): T[] =>
@@ -37,6 +37,10 @@ describe("replay: the TypeScript implementation still does what was recorded", (
 
   test.each(hook.map((f) => [f.name, f] as const))("hook %s", async (_name, f) => {
     expect(await runHook(f)).toEqual(f.expect);
+  });
+
+  test("the MCP tool table the Rust server embeds is current", () => {
+    expect(JSON.parse(readFileSync(join(FIXTURES_DIR, "..", "mcp-tools.json"), "utf8"))).toEqual(mcpTable());
   });
 
   test.each(mcp.map((f) => [f.name, f] as const))("mcp %s", async (_name, f) => {

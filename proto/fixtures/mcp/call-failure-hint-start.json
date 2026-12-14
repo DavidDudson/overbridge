@@ -1,0 +1,40 @@
+{
+  "name": "call-failure-hint-start",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "start",
+        "arguments": {
+          "repo": "app",
+          "ids": [
+            12
+          ]
+        }
+      }
+    }
+  ],
+  "exec": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "branch 12-x already exists on origin\n"
+  },
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "branch 12-x already exists on origin\nThe branch is already pushed: pull it with mcp__overbridge__checkout {\"repo\":\"app\",\"ref\":\"#12\"} (a PR number or branch) instead of starting it again."
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}

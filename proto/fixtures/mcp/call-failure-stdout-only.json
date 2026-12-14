@@ -1,0 +1,35 @@
+{
+  "name": "call-failure-stdout-only",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "repo_ls",
+        "arguments": {}
+      }
+    }
+  ],
+  "exec": {
+    "code": 3,
+    "stdout": "  boom on stdout  \n",
+    "stderr": "  \n"
+  },
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "boom on stdout"
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}

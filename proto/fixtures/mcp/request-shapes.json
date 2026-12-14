@@ -1,0 +1,153 @@
+{
+  "name": "request-shapes",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": "abc",
+      "method": "ping"
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 1.5,
+      "method": "ping"
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": null,
+      "method": "ping"
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "tools/call",
+      "params": {
+        "name": "whoami",
+        "arguments": []
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "tools/call",
+      "params": {
+        "name": 7
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "tools/call",
+      "params": {
+        "name": "whoami",
+        "arguments": null
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "initialize",
+      "params": {
+        "protocolVersion": 3
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "initialize"
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "tools/call",
+      "params": {
+        "name": "whoami"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": "abc",
+      "result": {}
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 1.5,
+      "result": {}
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": null,
+      "result": {}
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "error": {
+        "code": -32602,
+        "message": "tools/call needs a name and an arguments object"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "error": {
+        "code": -32602,
+        "message": "tools/call needs a name and an arguments object"
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"whoami\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "result": {
+        "protocolVersion": "2024-11-05",
+        "capabilities": {
+          "tools": {}
+        },
+        "serverInfo": {
+          "name": "overbridge",
+          "version": "1"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "result": {
+        "protocolVersion": "2024-11-05",
+        "capabilities": {
+          "tools": {}
+        },
+        "serverInfo": {
+          "name": "overbridge",
+          "version": "1"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "error": {
+        "code": -32601,
+        "message": "method not found: undefined"
+      }
+    }
+  ]
+}

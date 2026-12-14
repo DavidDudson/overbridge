@@ -1,0 +1,35 @@
+{
+  "name": "call-success-json-compacted",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "repo_ls",
+        "arguments": {}
+      }
+    }
+  ],
+  "exec": {
+    "code": 0,
+    "stdout": "{\n  \"a\": [1, 2.50, 1e21, 1e-7, 100000000000000000000000, -0, 0.1],\n  \"b\": {\"z\": 1, \"a\": \"é\\n\", \"z\": 2}\n}\n",
+    "stderr": ""
+  },
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"a\":[1,2.5,1e+21,1e-7,1e+23,0,0.1],\"b\":{\"z\":2,\"a\":\"é\\n\"}}"
+          }
+        ],
+        "isError": false
+      }
+    }
+  ]
+}

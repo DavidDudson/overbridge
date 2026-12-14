@@ -682,6 +682,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "assert_cmd",
+ "ob-mcp",
  "ob-testkit",
  "predicates",
  "pretty_assertions",
@@ -713,6 +714,21 @@ dependencies = [
  "clap",
  "predicates",
  "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "ob-mcp"
+version = "0.0.0"
+dependencies = [
+ "assert_cmd",
+ "ob-testkit",
+ "predicates",
+ "pretty_assertions",
+ "regress",
  "rstest",
  "serde",
  "serde_json",

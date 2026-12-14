@@ -1,0 +1,506 @@
+{
+  "name": "call-bad-arguments",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "item_view",
+        "arguments": {}
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "tools/call",
+      "params": {
+        "name": "item_view",
+        "arguments": {
+          "id": ""
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "tools/call",
+      "params": {
+        "name": "item_view",
+        "arguments": {
+          "id": true
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "method": "tools/call",
+      "params": {
+        "name": "item_view",
+        "arguments": {
+          "id": -5,
+          "extra": 1
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "method": "tools/call",
+      "params": {
+        "name": "item_view",
+        "arguments": {
+          "id": "-x"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "method": "tools/call",
+      "params": {
+        "name": "status",
+        "arguments": {
+          "all": "maybe"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "method": "tools/call",
+      "params": {
+        "name": "status",
+        "arguments": {
+          "nope": 1,
+          "other": 2
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "method": "tools/call",
+      "params": {
+        "name": "whoami",
+        "arguments": {
+          "x": 1
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "method": "tools/call",
+      "params": {
+        "name": "history",
+        "arguments": {
+          "hours": -1
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "method": "tools/call",
+      "params": {
+        "name": "history",
+        "arguments": {
+          "hours": 0
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "method": "tools/call",
+      "params": {
+        "name": "history",
+        "arguments": {
+          "hours": "abc"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "method": "tools/call",
+      "params": {
+        "name": "history",
+        "arguments": {
+          "hours": {
+            "a": 1,
+            "b": [
+              1,
+              2
+            ]
+          }
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "method": "tools/call",
+      "params": {
+        "name": "history",
+        "arguments": {
+          "by": [
+            "a long list of words to cut the shown value",
+            "and more words after it so it is over sixty"
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "method": "tools/call",
+      "params": {
+        "name": "history",
+        "arguments": {
+          "by": null,
+          "hours": "0x10"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "method": "tools/call",
+      "params": {
+        "name": "start",
+        "arguments": {
+          "repo": "app",
+          "ids": [
+            {}
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "method": "tools/call",
+      "params": {
+        "name": "start",
+        "arguments": {
+          "repo": "app",
+          "ids": ""
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 17,
+      "method": "tools/call",
+      "params": {
+        "name": "gh_issues",
+        "arguments": {
+          "numbers": []
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 18,
+      "method": "tools/call",
+      "params": {
+        "name": "gh_issues",
+        "arguments": {
+          "numbers": [
+            12
+          ],
+          "fields": [
+            1,
+            {}
+          ]
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 19,
+      "method": "tools/call",
+      "params": {
+        "name": "send",
+        "arguments": {}
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 20,
+      "method": "tools/call",
+      "params": {
+        "name": "history",
+        "arguments": {
+          "hours": "Infinity"
+        }
+      }
+    }
+  ],
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "item_view: missing id (Item id: a number or key). Example: mcp__overbridge__item_view {\"id\":\"123\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "item_view: missing id (Item id: a number or key). Example: mcp__overbridge__item_view {\"id\":\"123\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "item_view: id must be a number or non-empty string, got true (boolean). Example: mcp__overbridge__item_view {\"id\":\"123\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 4,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "item_view: unknown argument 'extra': item_view takes id. Example: mcp__overbridge__item_view {\"id\":\"123\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 5,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "item_view: id must not start with -, got \"-x\". Example: mcp__overbridge__item_view {\"id\":\"123\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 6,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "status: all must be true or false, got \"maybe\" (string). Example: mcp__overbridge__status {}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 7,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "status: unknown argument 'nope': status takes all. Example: mcp__overbridge__status {}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 8,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "whoami: unknown argument 'x': whoami takes no arguments. Example: mcp__overbridge__whoami {}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 9,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "history: hours must be a positive number or numeric string, such as 24, got -1 (number). Example: mcp__overbridge__history {\"by\":\"commands\",\"hours\":24}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 10,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "history: hours must be a positive number or numeric string, such as 24, got 0 (number). Example: mcp__overbridge__history {\"by\":\"commands\",\"hours\":24}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 11,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "history: hours must be a positive number or numeric string, such as 24, got \"abc\" (string). Example: mcp__overbridge__history {\"by\":\"commands\",\"hours\":24}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 12,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "history: hours must be a positive number or numeric string, such as 24, got {\"a\":1,\"b\":[1,2]}. Example: mcp__overbridge__history {\"by\":\"commands\",\"hours\":24}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 13,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "history: by must be a non-empty string, got [\"a long list of words to cut the shown value\",\"and more .... Example: mcp__overbridge__history {\"by\":\"commands\",\"hours\":24}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 14,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"history\",\"--hours\",\"0x10\",\"--json\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 15,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "start: ids must be an array of numbers or strings, or one string, got [{}]. Example: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"123\"]}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 16,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"argv\":[\"start\",\"app\"]}"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 17,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "gh_issues: missing numbers (Issue or PR numbers: [12, 34], 12 or \"12,34\"; #12 and owner/name#12 work too). Example: mcp__overbridge__gh_issues {\"numbers\":[12,34],\"repo\":\"acme/app\",\"fields\":[\"number\",\"title\",\"state\"]}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 18,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "gh_issues: fields must be array of strings, or one comma-separated string, got [1,{}]. Example: mcp__overbridge__gh_issues {\"numbers\":[12,34],\"repo\":\"acme/app\",\"fields\":[\"number\",\"title\",\"state\"]}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 19,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "unknown tool send for workspace; tools: status, whoami, prereqs, ext, skill_begin, phase, start, block, guard_propose, guard_draft, guard_ls, guard_show, pr_checks, checkout, release, cleanup_mark, local_review_ready, local_review_risk, local_review_clear, cleanup_unmark, pr_record, pr_context, pr_status, pr_reply, pr_resolve, item_view, item_brief, item_from_branch, item_branch, item_assigned, item_create, item_close, item_edit, config_get, config_show, config_check, review_plan, review_aggregate, review_status, review_coderabbit, review_stats, review_outcome, findings_ingest, findings_dispose, findings_add, findings_link, findings_ls, findings_stats, findings_taxonomy, review_mark, ship_prepare, propose_add, propose_add_comments, propose_update, propose_review, propose_status, propose_clear, comment_recommend_table, comment_recommend_apply, sync_main, stack_verify, ci_rerun, history, logs_ls, logs_tail, logs_path, repo_ls, repo_add, review_hold, gh_issues"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 20,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "history: hours must be a positive number or numeric string, such as 24, got \"Infinity\" (string). Example: mcp__overbridge__history {\"by\":\"commands\",\"hours\":24}"
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}

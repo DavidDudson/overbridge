@@ -1,0 +1,35 @@
+{
+  "name": "call-failure-json",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "pr_status",
+        "arguments": {}
+      }
+    }
+  ],
+  "exec": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "{\"ok\": false, \"step\": \"x\", \"next\": \"usage\"}"
+  },
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"ok\":false,\"step\":\"x\",\"next\":\"usage\"}"
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}

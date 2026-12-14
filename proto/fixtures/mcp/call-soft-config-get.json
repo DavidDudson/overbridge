@@ -1,0 +1,37 @@
+{
+  "name": "call-soft-config-get",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "config_get",
+        "arguments": {
+          "key": "commands.test"
+        }
+      }
+    }
+  ],
+  "exec": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "commands.test is not set"
+  },
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "commands.test is not set (an unset key is an answer, not a failure: treat it as absent; config_show lists every resolved key)"
+          }
+        ],
+        "isError": false
+      }
+    }
+  ]
+}

@@ -295,7 +295,7 @@ export type Kind = "string" | "id" | "number" | "boolean" | "list";
 
 export const kindOf = (p: Positional | Flag): Kind => ("type" in p ? (p.type === "string" && p.numeric ? "id" : p.type) : p.rest ? "list" : p.numeric ? "id" : "string");
 
-const EXAMPLES = new Map<string, JsonValue>([["repo", "app"], ["workspace", "ws1"], ["id", "123"], ["ref", "#12"], ["skill", "ship-pr"], ["key", "commands.test"], ["dir", "/tmp/review"], ["name", "app"], ["url", "git@github.com:acme/app.git"], ["text", "continue"], ["thread", "PRRT_kwDOAbc123"], ["phase", "plan"], ["branch", "feat/123-x"], ["title", "A title"], ["body", "text"], ["check", "build"], ["base", "main"], ["prompt", "Start on this"]]);
+export const EXAMPLES = new Map<string, JsonValue>([["repo", "app"], ["workspace", "ws1"], ["id", "123"], ["ref", "#12"], ["skill", "ship-pr"], ["key", "commands.test"], ["dir", "/tmp/review"], ["name", "app"], ["url", "git@github.com:acme/app.git"], ["text", "continue"], ["thread", "PRRT_kwDOAbc123"], ["phase", "plan"], ["branch", "feat/123-x"], ["title", "A title"], ["body", "text"], ["check", "build"], ["base", "main"], ["prompt", "Start on this"]]);
 
 /** A working value for `p`: its own example, else one by name. */
 export const exampleOf = (p: Positional | Flag): JsonValue | undefined => p.example ?? EXAMPLES.get(p.name) ?? (kindOf(p) === "boolean" ? true : undefined);
@@ -439,7 +439,7 @@ export function toArgv(s: ToolSpec, args: JsonObject): { argv: string[] } | { wh
 }
 
 /** Facts about a failed call the model needs and the CLI's own message lacks, by tool. */
-const HINTS: readonly { tool: string; match: RegExp; hint: string }[] = [
+export const HINTS: readonly { tool: string; match: RegExp; hint: string }[] = [
   { tool: "gh_issues", match: /unknown field/, hint: "Fields are listed above. Comments are not a field: item_brief returns an item's newest comments." },
   { tool: "gh_issues", match: /repo/, hint: 'Pass repo as owner/name, for example {"numbers":[12],"repo":"acme/app"}; the orchestrator root has no default repo.' },
   { tool: "start", match: /already exists on origin/, hint: 'The branch is already pushed: pull it with mcp__overbridge__checkout {"repo":"app","ref":"#12"} (a PR number or branch) instead of starting it again.' },
