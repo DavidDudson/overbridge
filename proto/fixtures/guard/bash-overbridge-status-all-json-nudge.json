@@ -1,0 +1,26 @@
+{
+  "name": "bash-overbridge-status-all-json-nudge",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge status --all --json"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "native": {
+      "mode": "nudge",
+      "allow": [],
+      "who": "workspace",
+      "loaded": true
+    }
+  },
+  "expect": {
+    "verdict": "nudge",
+    "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {\"all\":true}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq."
+  }
+}

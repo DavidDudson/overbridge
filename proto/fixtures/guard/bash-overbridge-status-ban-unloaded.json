@@ -1,0 +1,26 @@
+{
+  "name": "bash-overbridge-status-ban-unloaded",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge status"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "native": {
+      "mode": "ban",
+      "allow": [],
+      "who": "workspace",
+      "loaded": false
+    }
+  },
+  "expect": {
+    "verdict": "nudge",
+    "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
+  }
+}

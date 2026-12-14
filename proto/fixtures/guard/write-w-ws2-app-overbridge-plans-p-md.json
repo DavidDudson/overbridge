@@ -1,0 +1,20 @@
+{
+  "name": "write-w-ws2-app-overbridge-plans-p-md",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "/w/ws2/app/.overbridge-plans/p.md"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "Write on /w/ws2/app/.overbridge-plans/p.md is outside workspace ws1 (/w/ws1)"
+  }
+}

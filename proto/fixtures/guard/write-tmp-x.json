@@ -1,0 +1,20 @@
+{
+  "name": "write-tmp-x",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "/tmp/x"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "Write on /tmp/x is outside workspace ws1 (/w/ws1)"
+  }
+}
