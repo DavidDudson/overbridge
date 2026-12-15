@@ -12,6 +12,7 @@ use tokio::sync::Notify;
 
 use crate::events::Events;
 use crate::prlist_run::{PrListHandle, is_route};
+use crate::silence_run::{ROUTE as SILENCE_ROUTE, SilenceHandle};
 use crate::upstream::Upstream;
 use crate::version::{BuildId, parse_build_time, should_replace};
 
@@ -32,6 +33,8 @@ pub struct Core {
     pub upstream: Option<Upstream>,
     /// The PR list refresh, once obd can answer it; until then (or with `rust.server` off) the TS server does.
     prlist: OnceLock<PrListHandle>,
+    /// The mention scan, once obd can answer it (it shares the PR list refresh's client).
+    silence: OnceLock<SilenceHandle>,
     /// The daemon's own executable: an upgrade that deletes it leaves a daemon no client can trust to start work.
     worker_file: Option<PathBuf>,
     started: Instant,
@@ -49,6 +52,7 @@ impl Core {
             events: Events::default(),
             upstream,
             prlist: OnceLock::new(),
+            silence: OnceLock::new(),
             worker_file: None,
             started,
             last_request: std::sync::Mutex::new(started),
@@ -60,6 +64,17 @@ impl Core {
     /// Let obd answer `POST /refresh/prlist/*` from now on. The first service set stays.
     pub fn set_prlist(&self, handle: PrListHandle) {
         let _first = self.prlist.set(handle).is_ok();
+    }
+
+    /// Let obd answer `POST /refresh/silence` from now on. The first handle set stays.
+    pub fn set_silence(&self, handle: SilenceHandle) {
+        let _first = self.silence.set(handle).is_ok();
+    }
+
+    /// The mention scan, when obd answers it.
+    #[must_use]
+    pub fn silence(&self) -> Option<&SilenceHandle> {
+        self.silence.get()
     }
 
     /// The PR list refresh, when obd answers it.
@@ -160,6 +175,8 @@ pub enum Route {
     Publish,
     /// `POST /refresh/prlist/<prs|reviews>`, read in obd; only once the service is installed.
     PrList,
+    /// `POST /refresh/silence`, the mention scan read in obd; only once the scan is installed.
+    Silence,
     /// Everything else goes to the TS server.
     Proxy,
 }
@@ -208,6 +225,7 @@ pub fn route(core: &Core, method: &Method, path: &str, headers: &HeaderMap, now:
         (&Method::GET, "/events") => Route::Events,
         (&Method::POST, "/events/publish") => Route::Publish,
         (&Method::POST, p) if core.prlist().is_some() && is_route(p) => Route::PrList,
+        (&Method::POST, SILENCE_ROUTE) if core.silence().is_some() => Route::Silence,
         _ if core.upstream.is_some() => Route::Proxy,
         _ => Route::Reply(Reply::json(404, &json!({ "error": "not found" }))),
     }

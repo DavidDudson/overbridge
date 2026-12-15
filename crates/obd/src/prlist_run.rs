@@ -14,7 +14,7 @@ use ob_gh::{
     ClientConfig, Clock, FullRead, GhClient, GraphQl, NotifSource, NotifVerdict, PrListCache,
     PrListDeps, PrListKind, PrListService, Probe, RateBudget, RateGate, gate_rows,
     handle_refresh_prlist, probe_notifs, read_full_rows, read_notif_state, read_prlist, read_probe,
-    system_clock, write_notif_state, write_prlist,
+    scan_mentions, system_clock, write_notif_state, write_prlist,
 };
 use serde_json::Value;
 use tokio::task::JoinSet;
@@ -24,6 +24,7 @@ use crate::events::Events;
 use crate::files::meta_dir;
 use crate::handler::{Core, Reply};
 use crate::prlist_files::{drop_hints, gate_lookup, take_hints};
+use crate::silence_run::SilenceHandle;
 use crate::webhook_run::{github_orgs, server_on};
 
 /// How long the TS server may take to drop its caches for the PRs a notification named.
@@ -128,6 +129,34 @@ impl<T> LiveDeps<T> {
     fn webhooks_on(&self) -> bool {
         self.setting(|j| j.pointer("/watch/webhooks/enabled")?.as_bool())
             .unwrap_or(false)
+    }
+}
+
+impl<T: GraphQl + NotifSource> LiveDeps<T> {
+    /// The mention scan (`silence refresh`) over the shared client and gate: the newest mention of the signed-in user on each of
+    /// `urls`. A paused gate refuses unless `forced` and the gate lets one forced call through; a failure feeds the gate.
+    ///
+    /// # Errors
+    /// The pause, the user lookup or the page that failed.
+    pub async fn mentions(
+        &self,
+        urls: &[String],
+        forced: bool,
+    ) -> Result<std::collections::BTreeMap<String, String>, String> {
+        let forced = forced && self.gate.allow_forced();
+        if let Some(why) = self.gate.message()
+            && !forced
+        {
+            return Err(why);
+        }
+        let me = self.login().await?;
+        match scan_mentions(&self.gh, urls, &me).await {
+            Ok(found) => Ok(found),
+            Err(e) => {
+                let _seen = self.gate.observe(&e, RateBudget::Unknown);
+                Err(e)
+            }
+        }
     }
 }
 
@@ -346,6 +375,8 @@ pub async fn install(cfg: Config, core: Arc<Core>) {
         }
     };
     let deps = LiveDeps::new(gh, gate, system_clock(), cfg.root, Some(up));
-    core.set_prlist(PrListHandle::new(PrListService::new(deps)));
-    tracing::info!("prlist: refreshes answered by obd");
+    let service = PrListService::new(deps);
+    core.set_silence(SilenceHandle::new(service.clone()));
+    core.set_prlist(PrListHandle::new(service));
+    tracing::info!("prlist: refreshes and the mention scan answered by obd");
 }
