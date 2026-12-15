@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { parsePrBlocker, prBlocked, prBlockRefusal, PrBlockVerdict, prBlockVerdict, resolvePrBlockers, seenOf, type PrBlockDeps } from "../src/block-pr";
 import { blockOnPr, type BlockOnPrDeps } from "../src/block-pr-run";
 import type { IceboxOptions } from "../src/icebox";
@@ -178,6 +178,14 @@ describe("resolvePrBlockers", () => {
 });
 
 describe("blockOnPr", () => {
+  // the suite shares one state file: leave no workspace behind for the next test file
+  afterEach(() =>
+    withState((s) => {
+      delete s.workspaces.w1;
+      delete s.workspaces.w2;
+    }),
+  );
+
   function deps(found: GhItem | null | undefined, watchEnabled = true) {
     const frozenWith: { ws: string; opts: IceboxOptions }[] = [];
 
