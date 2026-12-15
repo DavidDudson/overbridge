@@ -13,6 +13,7 @@ ob-fs = 0
 ob-gh = 0
 ob-git = 0
 ob-guard = 1
+ob-hook = 3
 ob-history = 0
 ob-ids = 0
 ob-mcp = 1

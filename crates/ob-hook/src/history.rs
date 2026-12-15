@@ -1,0 +1,292 @@
+//! `<meta>/history/<ws>.jsonl`: the Claude record of each hook event (`claudeRecord`, `enrichCall`, `fileStore.append`).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use ob_fs::append;
+use ob_shellview::js;
+use ob_shellview::{bash_pattern, failure_class, output_size, script_profile};
+use regress::Regex;
+use serde_json::{Map, Value};
+
+use crate::classify::{bash_class, bash_label};
+use crate::util::{cut, private_dir, str_field, test};
+
+/// A history file is cut to its newest half once it passes this size.
+pub(crate) const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
+
+/// The events `CLAUDE_EVENTS` records that this crate handles.
+const RECORDED: &[&str] = &[
+    "SessionStart",
+    "PreToolUse",
+    "PostToolUse",
+    "PostToolUseFailure",
+    "Notification",
+];
+
+static NOT_FOUND: LazyLock<Regex> =
+    LazyLock::new(|| js::re("not found|does not exist|no such file|ENOENT", "i"));
+
+/// `ws` as a file name: anything outside `[A-Za-z0-9_@.-]` becomes `_`.
+pub(crate) fn safe_name(ws: &str) -> String {
+    ws.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '_' | '@' | '.' | '-') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+/// `<meta>/<folder>/<ws>.jsonl`.
+pub(crate) fn store_file(meta: &Path, folder: &str, ws: &str) -> PathBuf {
+    meta.join(folder).join(format!("{}.jsonl", safe_name(ws)))
+}
+
+/// Whether a failure text says a file is missing.
+pub(crate) fn is_not_found_error(error: Option<&str>) -> bool {
+    test(&NOT_FOUND, error.unwrap_or(""))
+}
+
+/// Append `record` to `path` and cut the file to its newest half when it passes `max` bytes (`fileStore`).
+pub(crate) fn append_trim(path: &Path, record: &Value, max: u64) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        private_dir(dir)?;
+    }
+
+    append(path, std::slice::from_ref(record)).map_err(std::io::Error::other)?;
+
+    if fs::metadata(path).is_ok_and(|m| m.len() > max) {
+        let text = fs::read_to_string(path)?;
+        let lines: Vec<&str> = text.split('\n').filter(|l| !l.is_empty()).collect();
+        let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
+
+        fs::write(path, format!("{kept}\n"))?;
+    }
+
+    Ok(())
+}
+
+fn tool_of(event: &str, input: &Value) -> Option<String> {
+    matches!(event, "PreToolUse" | "PostToolUse" | "PostToolUseFailure")
+        .then(|| {
+            str_field(input, "tool_name")
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned)
+        })
+        .flatten()
+}
+
+/// The record for a hook payload, or `None` for an event that is not recorded.
+pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>> {
+    let event = str_field(input, "hook_event_name").filter(|e| RECORDED.contains(e))?;
+    let tool = tool_of(event, input);
+    let tool_input = input.get("tool_input").unwrap_or(&Value::Null);
+    let command = tool
+        .as_deref()
+        .filter(|t| *t == "Bash")
+        .and_then(|_| str_field(tool_input, "command"));
+    let skill = tool
+        .as_deref()
+        .filter(|t| *t == "Skill")
+        .and_then(|_| str_field(tool_input, "skill"))
+        .map(|s| cut(s, 80));
+    let label = match command {
+        Some(command) => Some(bash_label(command)).filter(|l| !l.is_empty()),
+        None => skill,
+    };
+    let mut record = Map::new();
+
+    record.insert("kind".into(), "claude".into());
+    record.insert("at".into(), at.into());
+    record.insert("event".into(), event.into());
+
+    if let Some(tool) = &tool {
+        record.insert("tool".into(), tool.as_str().into());
+
+        if let Some(id) = str_field(input, "tool_use_id").filter(|i| !i.is_empty()) {
+            record.insert("id".into(), id.into());
+        }
+    }
+
+    if let Some(command) = command {
+        record.insert("cls".into(), bash_class(command).into());
+    }
+
+    if let Some(label) = label {
+        record.insert("label".into(), label.into());
+    }
+
+    if event == "SessionStart"
+        && let Some(session) = str_field(input, "session_id").filter(|s| !s.is_empty())
+    {
+        record.insert("session".into(), session.into());
+    }
+
+    if event == "Notification"
+        && let Some(kind) = str_field(input, "notification_type").filter(|s| !s.is_empty())
+    {
+        record.insert("ntype".into(), kind.into());
+    }
+
+    if event == "SessionStart"
+        && let Some(source) = str_field(input, "source").filter(|s| !s.is_empty())
+    {
+        record.insert("source".into(), cut(source, 20).into());
+    }
+
+    Some(record)
+}
+
+/// Add what the payload says about the call: pattern and script on the start, size and failure class on the end.
+pub(crate) fn enrich(record: &mut Map<String, Value>, input: &Value) {
+    let event = record
+        .get("event")
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+    let is_bash = record.get("tool").and_then(Value::as_str) == Some("Bash");
+    let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command");
+
+    if is_bash
+        && event == "PreToolUse"
+        && let Some(command) = command
+    {
+        let pattern = bash_pattern(command);
+
+        if !pattern.pattern.is_empty() {
+            record.insert("pattern".into(), pattern.pattern.into());
+        }
+
+        if pattern.segs > 1 {
+            record.insert("segs".into(), pattern.segs.into());
+        }
+
+        if pattern.pipes > 0 {
+            record.insert("pipes".into(), pattern.pipes.into());
+        }
+
+        if let Some(script) = script_profile(command).and_then(|s| serde_json::to_value(s).ok()) {
+            record.insert("script".into(), script);
+        }
+    }
+
+    if event == "PostToolUse"
+        && let Some(size) = output_size(input.get("tool_response"))
+    {
+        record.insert("out".into(), size.out.into());
+
+        if size.err > 0 {
+            record.insert("err".into(), size.err.into());
+        }
+
+        if size.lines > 0 {
+            record.insert("lines".into(), size.lines.into());
+        }
+    }
+
+    if event == "PostToolUseFailure" {
+        let error = str_field(input, "error");
+
+        if let Some(size) =
+            output_size(error.map(|e| Value::String(e.to_owned())).as_ref()).filter(|s| s.out > 0)
+        {
+            record.insert("out".into(), size.out.into());
+        }
+
+        let interrupted = input.get("is_interrupt").and_then(Value::as_bool) == Some(true);
+
+        record.insert(
+            "fail".into(),
+            failure_class(error.unwrap_or(""), interrupted).into(),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    use super::*;
+
+    fn line(input: &Value) -> String {
+        let mut record = claude_record(input, 7).unwrap();
+
+        enrich(&mut record, input);
+        Value::Object(record).to_string()
+    }
+
+    #[test]
+    fn a_bash_start_records_its_pattern_and_never_its_text() {
+        let input = json!({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_use_id": "t1", "tool_input": {"command": "ls"}});
+
+        assert_eq!(
+            line(&input),
+            r#"{"kind":"claude","at":7,"event":"PreToolUse","tool":"Bash","id":"t1","cls":"other","label":"ls","pattern":"ls"}"#
+        );
+    }
+
+    #[test]
+    fn a_finished_call_records_how_much_it_printed() {
+        let input = json!({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t1", "tool_input": {"command": "ls"}, "tool_response": {"stdout": "a\nb\n"}});
+
+        assert_eq!(
+            line(&input),
+            r#"{"kind":"claude","at":7,"event":"PostToolUse","tool":"Bash","id":"t1","cls":"other","label":"ls","out":4,"lines":2}"#
+        );
+    }
+
+    #[test]
+    fn a_failure_records_its_class_not_its_message() {
+        let input = json!({"hook_event_name": "PostToolUseFailure", "tool_name": "Bash", "tool_input": {"command": "false"}, "error": "exit 1"});
+
+        assert_eq!(
+            line(&input),
+            r#"{"kind":"claude","at":7,"event":"PostToolUseFailure","tool":"Bash","cls":"other","label":"false","out":6,"fail":"error: other"}"#
+        );
+    }
+
+    #[test]
+    fn session_and_notification_records_carry_their_own_fields() {
+        let start =
+            json!({"hook_event_name": "SessionStart", "source": "startup", "session_id": "s1"});
+        let note =
+            json!({"hook_event_name": "Notification", "notification_type": "permission_prompt"});
+
+        assert_eq!(
+            line(&start),
+            r#"{"kind":"claude","at":7,"event":"SessionStart","session":"s1","source":"startup"}"#
+        );
+        assert_eq!(
+            line(&note),
+            r#"{"kind":"claude","at":7,"event":"Notification","ntype":"permission_prompt"}"#
+        );
+        assert_eq!(
+            claude_record(&json!({"hook_event_name": "PermissionRequest"}), 7),
+            None,
+            "not a recorded event"
+        );
+    }
+
+    #[test]
+    fn a_file_past_its_limit_keeps_its_newest_half() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("h/w.jsonl");
+
+        for n in 0..6 {
+            append_trim(&path, &json!({"n": n}), 40).unwrap();
+        }
+
+        let text = fs::read_to_string(&path).unwrap();
+
+        assert!(
+            text.ends_with("{\"n\":5}\n"),
+            "the newest line is kept: {text}"
+        );
+        assert!(!text.contains("{\"n\":0}"), "the oldest is cut: {text}");
+    }
+}

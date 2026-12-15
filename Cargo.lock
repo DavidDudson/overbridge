@@ -1780,6 +1780,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-hook"
+version = "0.0.0"
+dependencies = [
+ "assert_cmd",
+ "ob-fs",
+ "ob-shellview",
+ "obd-client",
+ "pretty_assertions",
+ "regress",
+ "rstest",
+ "rustix",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-ids"
 version = "0.0.0"
 dependencies = [
