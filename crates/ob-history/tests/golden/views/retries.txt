@@ -1,0 +1,6 @@
+what followed a failed Bash call in the same turn
+  calls fail  same tweak other  last  program
+     19    2     0     0     0     2  git status
+     29    2     0     0     0     2  rg
+     22    2     0     0     0     2  bun test
+     19    1     0     0     0     1  just lint

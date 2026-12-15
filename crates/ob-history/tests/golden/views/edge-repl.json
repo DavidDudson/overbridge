@@ -1,0 +1,20 @@
+{
+  "replCalls": 1,
+  "replMs": 10000,
+  "bashCalls": 22,
+  "innerBash": 2,
+  "innerMs": 2000,
+  "top": [
+    {
+      "pattern": "rg <str> <path>",
+      "count": 2,
+      "ms": 2000,
+      "p50": 1000,
+      "p95": 1000,
+      "failed": 0,
+      "inRepl": 2,
+      "outChars": 400
+    }
+  ],
+  "maxInner": 2
+}

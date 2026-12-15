@@ -1,0 +1,2 @@
+REPL calls 28 (1021s); Bash calls 112, of which 0 (0%) ran inside a REPL call (0.0s), most in one call 0
+  calls   total  pattern of the Bash calls made inside REPL

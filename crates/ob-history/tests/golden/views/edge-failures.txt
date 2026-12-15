@@ -1,0 +1,6 @@
+failed calls by program and class
+  count  program / class
+      1  bun test: test
+      1  bun test: timeout
+      1  tsc: type
+      1  python3: exit

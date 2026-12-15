@@ -1,0 +1,22 @@
+[
+  {
+    "label": "bun test",
+    "fail": "test",
+    "count": 1
+  },
+  {
+    "label": "bun test",
+    "fail": "timeout",
+    "count": 1
+  },
+  {
+    "label": "tsc",
+    "fail": "type",
+    "count": 1
+  },
+  {
+    "label": "python3",
+    "fail": "exit",
+    "count": 1
+  }
+]
