@@ -1,9 +1,10 @@
 //! One hosted terminal: output goes to a scrollback and to every attached client; clients come and go, the child stays.
 
 use std::io::{Read, Write};
-use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
+use std::sync::mpsc::{Receiver, Sender, SyncSender, TrySendError, channel, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
+use std::time::Duration;
 
 use crate::backend::{Control, ExitInfo, PtyBackend, Signal, Waiter};
 use crate::error::PtyError;
@@ -12,6 +13,8 @@ use crate::spec::{Size, SpawnSpec};
 
 /// Chunks an attached client may lag behind before it is dropped (it reattaches and replays the scrollback).
 const CLIENT_QUEUE: usize = 256;
+/// How long a reaped child's last output may take to drain before the exit is reported anyway.
+const OUTPUT_GRACE: Duration = Duration::from_millis(250);
 const READ_CHUNK: usize = 16 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,11 +68,17 @@ impl Session {
             writer: Mutex::new(spawned.writer),
             control: Mutex::new(spawned.control),
         });
+        let (done, drained) = channel();
         let pump = Arc::clone(&session);
-        let (reader, waiter) = (spawned.reader, spawned.waiter);
+        let reader = spawned.reader;
         thread::Builder::new()
             .name("ob-pty-pump".into())
-            .spawn(move || pump.pump(reader, waiter))?;
+            .spawn(move || pump.pump(reader, done))?;
+        let reaper = Arc::clone(&session);
+        let waiter = spawned.waiter;
+        thread::Builder::new()
+            .name("ob-pty-reap".into())
+            .spawn(move || reaper.reap(waiter, &drained))?;
 
         Ok(session)
     }
@@ -90,7 +99,7 @@ impl Session {
         self.exit().is_none()
     }
 
-    fn pump(&self, mut reader: Box<dyn Read + Send>, waiter: Box<dyn Waiter>) {
+    fn pump(&self, mut reader: Box<dyn Read + Send>, done: Sender<()>) {
         let mut buf = vec![0_u8; READ_CHUNK];
         // an error on the master is how Linux reports the last slave closing: it ends the stream like EOF does
         while let Ok(n) = reader.read(&mut buf) {
@@ -106,7 +115,14 @@ impl Session {
                     Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => false,
                 });
         }
+        done.send(()).unwrap_or(());
+    }
+
+    /// Record the exit as soon as the child is reaped, after giving the pump a moment to drain what it wrote last. A
+    /// descendant that keeps the terminal open must not keep the session "running" or stop the supervisor restarting it.
+    fn reap(&self, waiter: Box<dyn Waiter>, drained: &Receiver<()>) {
         let info = waiter.wait();
+        drained.recv_timeout(OUTPUT_GRACE).unwrap_or(());
         let mut inner = lock(&self.inner);
         inner.exit = Some(info.clone());
         for c in inner.clients.drain(..) {

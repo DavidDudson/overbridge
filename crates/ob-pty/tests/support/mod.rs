@@ -23,6 +23,16 @@ impl Fake {
         }
     }
 
+    /// The child exits but a descendant still holds the terminal: the output stream stays open.
+    pub(crate) fn exit_leaving_stream_open(&self, code: i32) {
+        self.exit
+            .send(ExitInfo {
+                code: Some(code),
+                signal: None,
+            })
+            .expect("waiter is waiting");
+    }
+
     /// The child exits: the output stream ends, then the wait returns.
     pub(crate) fn finish(&mut self, code: i32) {
         self.out = None;

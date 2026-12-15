@@ -174,3 +174,26 @@ fn host_refuses_a_running_name_and_replaces_an_ended_one() {
         "unknown name"
     );
 }
+
+#[test]
+fn a_descendant_holding_the_terminal_does_not_keep_the_session_running() {
+    let pty = FakePty::default();
+    let s = start(&pty);
+    let fake = pty.take();
+    let live = s.attach();
+    fake.exit_leaving_stream_open(7);
+
+    let done = ExitInfo {
+        code: Some(7),
+        signal: None,
+    };
+    assert_eq!(
+        live.events.recv().expect("event"),
+        Event::Exit(done),
+        "exit reported with the stream still open"
+    );
+    assert!(
+        !s.running(),
+        "ended, so a supervisor may restart it and the host may reuse the name"
+    );
+}

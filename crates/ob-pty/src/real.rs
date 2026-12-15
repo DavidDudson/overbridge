@@ -34,7 +34,7 @@ impl Control for Native {
 
     fn signal(&self, signal: Signal) -> Result<(), PtyError> {
         let Some(group) = self.group else {
-            return Ok(());
+            return Err(PtyError::Ended);
         };
         let sig = match signal {
             Signal::Term => Sig::TERM,
@@ -48,6 +48,24 @@ impl Control for Native {
     }
 }
 
+/// `portable-pty` reports `strsignal` text ("Terminated"); the supervisor policy and the TS side use `SIGTERM`.
+fn signal_name(text: &str) -> String {
+    match text {
+        "Hangup" => "SIGHUP",
+        "Interrupt" => "SIGINT",
+        "Quit" => "SIGQUIT",
+        "Aborted" | "Abort trap" => "SIGABRT",
+        "Killed" => "SIGKILL",
+        "Segmentation fault" => "SIGSEGV",
+        "Broken pipe" => "SIGPIPE",
+        "Terminated" => "SIGTERM",
+        "User defined signal 1" => "SIGUSR1",
+        "User defined signal 2" => "SIGUSR2",
+        other => other,
+    }
+    .to_owned()
+}
+
 struct Reap(Box<dyn Child + Send + Sync>);
 
 impl Waiter for Reap {
@@ -55,7 +73,7 @@ impl Waiter for Reap {
         match self.0.wait() {
             Ok(status) => ExitInfo {
                 code: i32::try_from(status.exit_code()).ok(),
-                signal: status.signal().map(str::to_owned),
+                signal: status.signal().map(signal_name),
             },
             Err(_) => ExitInfo {
                 code: None,
@@ -103,5 +121,22 @@ impl PtyBackend for NativePty {
             }),
             waiter: Box::new(Reap(child)),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rstest::rstest;
+
+    use super::signal_name;
+
+    #[rstest]
+    #[case("Terminated", "SIGTERM")]
+    #[case("Hangup", "SIGHUP")]
+    #[case("Killed", "SIGKILL")]
+    #[case("User defined signal 2", "SIGUSR2")]
+    #[case("Signal 64", "Signal 64")]
+    fn names_signals_the_way_the_policy_reads_them(#[case] text: &str, #[case] want: &str) {
+        assert_eq!(signal_name(text), want, "name");
     }
 }
