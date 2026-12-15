@@ -223,7 +223,10 @@ impl Daemon {
                 () = &mut stop => break,
                 () = core.drained() => break,
                 _ = idle.tick() => {
-                    if core.idle_for(Instant::now()) >= idle_exit && conns.is_empty() {
+                    if core.idle_for(Instant::now()) >= idle_exit
+                        && conns.is_empty()
+                        && !core.sessions().is_some_and(crate::session_run::SessionHandle::busy)
+                    {
                         tracing::info!("idle; exiting");
                         break;
                     }
@@ -346,6 +349,7 @@ async fn respond(core: &Arc<Core>, req: Request<Incoming>) -> Response<Body> {
         Route::Publish => publish(core, req).await,
         Route::PrList => prlist(core, &req).await,
         Route::Silence => silence(core, req).await,
+        Route::Session(call) => session(core, call, req).await,
         Route::Proxy => proxy(core, req, now).await,
     }
 }
@@ -369,6 +373,42 @@ async fn prlist(core: &Arc<Core>, req: &Request<Incoming>) -> Response<Body> {
             Reply::json(500, &serde_json::json!({ "error": "refresh aborted" }))
         }),
     )
+}
+
+/// `/session/*`: the agent session host. Attach streams until the session ends or the client goes; the session stays either way.
+async fn session(
+    core: &Arc<Core>,
+    call: crate::session_route::Call,
+    req: Request<Incoming>,
+) -> Response<Body> {
+    use crate::session_route::Call;
+    let Some(handle) = core.sessions().cloned() else {
+        return reply(&Reply::json(
+            404,
+            &serde_json::json!({ "error": "not found" }),
+        ));
+    };
+    if let Call::Attach(id) = &call {
+        return match crate::session_run::attach(&handle, id) {
+            Ok(stream) => Response::builder()
+                .header("content-type", "application/octet-stream")
+                .header("cache-control", "no-cache")
+                .body(stream.map_err(|never| match never {}).boxed_unsync())
+                .unwrap_or_default(),
+            Err(r) => reply(&r),
+        };
+    }
+    let Ok(bytes) = Limited::new(req.into_body(), crate::session_route::BODY_MAX)
+        .collect()
+        .await
+        .map(http_body_util::Collected::to_bytes)
+    else {
+        return reply(&Reply::json(
+            400,
+            &serde_json::json!({ "error": "bad body" }),
+        ));
+    };
+    reply(&crate::session_run::answer(&handle, &call, &bytes))
 }
 
 /// `POST /refresh/silence`: the mention scan of a list of URLs. Its own task, like the PR list refresh.
@@ -546,6 +586,32 @@ mod tests {
             ended.is_ok(),
             "a finished connection no longer holds the daemon up"
         );
+    }
+
+    #[tokio::test]
+    async fn a_running_session_keeps_an_idle_daemon_up_until_it_ends() {
+        let dir = short_tmp();
+        let c = cfg(dir.path(), 100, "v1", None);
+        let d = start(&c, true)
+            .unwrap()
+            .with_idle(Duration::from_millis(10), Duration::from_millis(50));
+        let handle = crate::session_run::SessionHandle::native();
+        d.core().set_sessions(handle.clone());
+        let body = serde_json::json!({ "id": "w", "argv": ["cat"], "cwd": dir.path() }).to_string();
+        let spawned = crate::session_run::answer(
+            &handle,
+            &crate::session_route::Call::Spawn,
+            body.as_bytes(),
+        );
+        assert_eq!(spawned.status, 200);
+        let mut task = tokio::spawn(d.run(std::future::pending()));
+
+        let early = tokio::time::timeout(Duration::from_millis(600), &mut task).await;
+        assert!(early.is_err(), "a hosted session holds the daemon up");
+
+        handle.stop_all();
+        let ended = tokio::time::timeout(Duration::from_secs(30), task).await;
+        assert!(ended.is_ok(), "the daemon idles out once no session runs");
     }
 
     #[tokio::test]

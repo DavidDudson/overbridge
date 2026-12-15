@@ -33,6 +33,7 @@ ob-config = { path = "../ob-config" }
 ob-gh = { path = "../ob-gh" }
 ob-history = { path = "../ob-history" }
 ob-mux = { path = "../ob-mux" }
+ob-pty = { path = "../ob-pty" }
 ob-proto = { path = "../ob-proto" }
 ob-proc = { path = "../ob-proc" }
 sha1.workspace = true

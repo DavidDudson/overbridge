@@ -1990,6 +1990,7 @@ dependencies = [
  "ob-mux",
  "ob-proc",
  "ob-proto",
+ "ob-pty",
  "pretty_assertions",
  "regex",
  "rstest",
