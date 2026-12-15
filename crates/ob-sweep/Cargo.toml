@@ -1,0 +1,25 @@
+[package]
+name = "ob-sweep"
+description = "The removal paths: merged-PR sweep, auto-remove reaper and review environments over injected facts, ports of merge-sweep.ts, auto-remove.ts and review-env.ts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-gh = { path = "../ob-gh" }
+ob-proto = { path = "../ob-proto" }
+ob-watch = { path = "../ob-watch" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

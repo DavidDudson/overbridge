@@ -22,6 +22,7 @@ ob-proc = 0
 ob-pty = 0
 ob-proto = 0
 ob-shellview = 0
+ob-sweep = 2
 ob-smoke = 0
 ob-testkit = 0
 ob-turn = 0
