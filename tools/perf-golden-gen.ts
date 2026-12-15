@@ -1,5 +1,6 @@
 // Seeded history records for the perf views' golden (tools/perf-golden.ts) and benchmark (tools/bench-perf-views.ts).
 import type { HistoryRecord } from "../src/history";
+import type { JsonObject } from "../src/json";
 import type { PriceTable } from "../src/prices";
 
 export const NOW = 1_760_000_000_000;
@@ -39,15 +40,13 @@ const CHECKS = [
   { command: "cargo clippy", group: "cargo clippy", cls: "lint" },
 ] as const;
 
-type Rec = Record<string, unknown>;
+type Rec = JsonObject;
 
-function usageOf(calls: number, withCompaction: boolean): Rec {
+function usageOf(calls: number, withCompaction: boolean) {
   const model = pick(MODELS);
   const t = () => ({ input: int(10, 900), output: int(50, 4000), cacheCreate: int(0, 20000), cacheCreate1h: int(0, 5000), cacheRead: int(1000, 90000), thinking: int(0, 800), calls, webSearch: int(0, 1), webFetch: int(0, 2) });
   const total = t();
-  const out: Rec = { ...total, models: { [model]: calls }, lastContext: int(20000, 150000), peakContext: int(100000, 190000), sidechainCalls: int(0, 2), byModel: { [model]: { ...total } } };
-
-  if (withCompaction) out.compactions = [{ trigger: pick(["auto", "manual"]), before: 170000, after: 24000 }, { trigger: "auto", before: 160000 }];
+  const out = { ...total, models: { [model]: calls }, lastContext: int(20000, 150000), peakContext: int(100000, 190000), sidechainCalls: int(0, 2), byModel: { [model]: { ...total } }, ...(withCompaction && { compactions: [{ trigger: pick(["auto", "manual"]), before: 170000, after: 24000 }, { trigger: "auto", before: 160000 }] }) };
 
   return out;
 }
@@ -141,22 +140,22 @@ export function workspace(ws: string, startAt: number, turns: number, seedPr: bo
   return r;
 }
 
-export function usageStore(): Record<string, HistoryRecord[]> {
-  const series: Record<string, HistoryRecord[]> = { "@machine": [], "@limits": [], alpha: [], beta: [] };
+export function usageStore() {
+  const series = { "@machine": [] as HistoryRecord[], "@limits": [] as HistoryRecord[], alpha: [] as HistoryRecord[], beta: [] as HistoryRecord[] };
 
   for (let t = NOW - 3 * DAY; t <= NOW; t += 15 * MIN) {
-    series["@machine"]!.push({ kind: "machine-sample", at: t, ...(rnd() < 0.9 && { cpu: int(0, 100) }), ...(rnd() < 0.9 && { load1: int(0, 90) / 10 }), memUsedPercent: int(20, 90), memAvailKb: int(1e6, 8e6), memTotalKb: 16e6, swapUsedPercent: int(0, 30), ...(rnd() < 0.5 && { psiMemory: int(0, 20), psiCpu: int(0, 20), psiIo: int(0, 20) }) });
+    series["@machine"].push({ kind: "machine-sample", at: t, ...(rnd() < 0.9 && { cpu: int(0, 100) }), ...(rnd() < 0.9 && { load1: int(0, 90) / 10 }), memUsedPercent: int(20, 90), memAvailKb: int(1e6, 8e6), memTotalKb: 16e6, swapUsedPercent: int(0, 30), ...(rnd() < 0.5 && { psiMemory: int(0, 20), psiCpu: int(0, 20), psiIo: int(0, 20) }) });
 
-    if (rnd() < 0.5) series["@limits"]!.push({ kind: "limit-sample", at: t, fiveHour: { pct: int(0, 100), resetsAt: Math.floor((t + 2 * HOUR) / 1000) }, ...(rnd() < 0.8 && { weekly: { pct: int(0, 100), resetsAt: Math.floor((t + 2 * DAY) / 1000) } }) });
+    if (rnd() < 0.5) series["@limits"].push({ kind: "limit-sample", at: t, fiveHour: { pct: int(0, 100), resetsAt: Math.floor((t + 2 * HOUR) / 1000) }, ...(rnd() < 0.8 && { weekly: { pct: int(0, 100), resetsAt: Math.floor((t + 2 * DAY) / 1000) } }) });
 
-    for (const ws of ["alpha", "beta"]) series[ws]!.push({ kind: "usage-sample", at: t, rssKb: int(1e5, 4e6), cpu: int(0, 300), procs: int(1, 40) });
+    for (const ws of ["alpha", "beta"] as const) series[ws].push({ kind: "usage-sample", at: t, rssKb: int(1e5, 4e6), cpu: int(0, 300), procs: int(1, 40) });
   }
 
   return series;
 }
 
 /** A generated record as the store type; the generator only builds shapes `HistoryRecord` lists. */
-export function asRecord(record: object): HistoryRecord {
+export function asRecord(record: HistoryRecord | Rec): HistoryRecord {
   // SAFETY: every generated object carries a `kind` and an `at` and only the fields that kind lists.
   return record as HistoryRecord;
 }
