@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { estimateKey, estimatesFile } from "../src/check-estimate";
 import { KILL_GRACE_ENV, readTickets, stopTicket } from "../src/check-queue";
 import { shellQuote } from "../src/util";
-import { CLI, env, root, tmp, ws, useE2e } from "./helpers/e2e";
+import { cliCmd, cliShell, env, root, tmp, ws, useE2e } from "./helpers/e2e";
 
 useE2e({ init: true });
 
@@ -31,7 +31,7 @@ describe("check queue", () => {
   const waitIn = (condition: string) => `i=0; until ${condition}; do i=$((i+1)); [ $i -gt 200 ] && exit 1; sleep 0.05; done`;
 
   const spawnCheck = (args: string[], extraEnv: Record<string, string> = {}) =>
-    Bun.spawn({ cmd: [process.execPath, CLI, "check", ...args], cwd: cq(), env: { ...env(), ...extraEnv }, stdout: "pipe", stderr: "pipe" });
+    Bun.spawn({ cmd: [...cliCmd(), "check", ...args], cwd: cq(), env: { ...env(), ...extraEnv }, stdout: "pipe", stderr: "pipe" });
 
   /** Tickets only: a holder rewrites its ticket through a `.tmp` file, so the directory briefly holds both. */
   const tickets = () => readdirSync(queue()).filter((name) => name.endsWith(".json"));
@@ -367,7 +367,7 @@ describe("check queue", () => {
 
   test("a nested check inside a held run runs at once", () => {
     config();
-    const r = check(["--", "sh", "-c", `${process.execPath} ${CLI} check -- echo nested`]);
+    const r = check(["--", "sh", "-c", `${cliShell()} check -- echo nested`]);
     expect(r.code).toBe(0);
     expect(r.out.trim()).toBe("nested");
   }, CHECK_TEST_MS);
