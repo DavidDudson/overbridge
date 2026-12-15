@@ -6,8 +6,8 @@
 mode = "report"
 
 # Unique `name version` crates in `cargo tree` for x86_64-unknown-linux-gnu, workspace members
-# left out. Measured 255; the cap leaves room for a few small crates, not a framework.
-max-unique-crates = 260
+# left out. Measured 263 on main at 2026-12-15 (255 before the ob-pty, ob-turn and guard crates landed); the cap leaves room for a few small crates, not a framework.
+max-unique-crates = 270
 
 # Clean `cargo check --workspace --all-targets`: median of the runs, in seconds. Measured 7.9 s locally
 # (a CI runner is slower: the report-only weeks decide the final number).
