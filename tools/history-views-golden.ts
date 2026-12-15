@@ -142,10 +142,13 @@ mkdirSync(out, { recursive: true });
 const cli = join(import.meta.dir, "..", "src", "cli.ts");
 const clock = join(import.meta.dir, "history-golden-clock.ts");
 
+/** Any JSON value: the links snapshots are written back as read. */
+type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+
 /** The links snapshots `readSnapshot` reads, from the deps file's links (what the Rust side reads them from). */
 function snapshots(set: string, root: string) {
   // SAFETY: deps.json is recorded by this tool and always carries a links object.
-  const deps = JSON.parse(readFileSync(join(crates, set, "deps.json"), "utf8")) as { links: Record<string, object> };
+  const deps = JSON.parse(readFileSync(join(crates, set, "deps.json"), "utf8")) as { links: Record<string, Json> };
 
   mkdirSync(join(root, ".overbridge", "links"), { recursive: true });
 
