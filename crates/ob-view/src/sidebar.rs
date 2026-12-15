@@ -1,0 +1,139 @@
+//! `sidebarModel` and `agentModel` of `src/gui-model.ts`.
+
+use std::collections::BTreeMap;
+
+use ob_proto::agent::{AgentFile, AgentState, TurnSummary};
+use ob_proto::extra::Extra;
+use ob_proto::gui::{Agent, RepoClaim, Sidebar, SidebarRow};
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::Ordered;
+
+/// What the sidebar reads of a repo's claim.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ClaimIn {
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub pr: Option<u64>,
+}
+
+/// What the sidebar reads of an iceboxed workspace.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct IceboxIn {
+    /// Present when the workspace waits on something.
+    #[serde(default)]
+    pub blocked: Option<Value>,
+}
+
+/// What the sidebar reads of a workspace.
+#[derive(Debug, Clone, Deserialize)]
+pub struct WorkspaceIn {
+    #[serde(default)]
+    pub repos: Ordered<ClaimIn>,
+    #[serde(default)]
+    pub iceboxed: Option<IceboxIn>,
+}
+
+/// What the sidebar reads of `state.json`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct StateIn {
+    pub workspaces: Ordered<WorkspaceIn>,
+}
+
+/// What the GUI keeps of an agent file (the seven fields of `agentFile` in `src/gui-model.ts`). Read without
+/// `AgentFile`'s catch-all for unknown fields: serde buffers a whole object to fill one, and this is read per workspace.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentIn {
+    pub state: AgentState,
+    #[serde(default)]
+    pub since: Option<u64>,
+    #[serde(default)]
+    pub reason: Option<String>,
+    #[serde(default)]
+    pub tool: Option<String>,
+    #[serde(default)]
+    pub goal: Option<String>,
+    #[serde(default)]
+    pub action: Option<String>,
+    #[serde(default)]
+    pub action_since: Option<u64>,
+}
+
+/// The inputs of `GET /view/sidebar`: the state and, per workspace, its agent file and last turn receipt.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SidebarInput {
+    pub state: StateIn,
+    #[serde(default)]
+    pub agents: BTreeMap<String, AgentIn>,
+    #[serde(default)]
+    pub turns: BTreeMap<String, TurnSummary>,
+}
+
+/// The inputs of `GET /view/agent/<ws>`.
+#[derive(Debug, Clone, Deserialize)]
+pub struct AgentInput {
+    pub ws: String,
+    #[serde(default)]
+    pub agent: Option<AgentIn>,
+    #[serde(default)]
+    pub turn: Option<TurnSummary>,
+}
+
+/// The agent file as the GUI sees it; none reads as `empty`.
+fn agent_file(agent: Option<&AgentIn>) -> AgentFile {
+    let (state, rest) = agent.map_or((AgentState::Empty, None), |a| (a.state.clone(), Some(a)));
+
+    AgentFile {
+        state,
+        at: None,
+        since: rest.and_then(|a| a.since),
+        reason: rest.and_then(|a| a.reason.clone()),
+        tool: rest.and_then(|a| a.tool.clone()),
+        goal: rest.and_then(|a| a.goal.clone()),
+        action: rest.and_then(|a| a.action.clone()),
+        action_since: rest.and_then(|a| a.action_since),
+        bg: None,
+        extra: Extra::new(),
+    }
+}
+
+/// One card per workspace, in the order `state.json` lists them.
+#[must_use]
+pub fn sidebar(input: &SidebarInput) -> Sidebar {
+    Sidebar {
+        workspaces: input
+            .state
+            .workspaces
+            .iter()
+            .map(|(ws, w)| SidebarRow {
+                ws: ws.to_owned(),
+                agent: agent_file(input.agents.get(ws)),
+                turn: input.turns.get(ws).cloned(),
+                repos: w
+                    .repos
+                    .iter()
+                    .map(|(repo, claim)| RepoClaim {
+                        repo: repo.to_owned(),
+                        branch: claim.branch.clone(),
+                        pr: claim.pr,
+                    })
+                    .collect(),
+                iceboxed: w.iceboxed.is_some(),
+                blocked: w.iceboxed.as_ref().is_some_and(|i| i.blocked.is_some()),
+            })
+            .collect(),
+    }
+}
+
+/// A workspace's agent file and last turn; a workspace with no agent file reads as `empty`.
+#[must_use]
+pub fn agent(input: AgentInput) -> Agent {
+    Agent {
+        agent: agent_file(input.agent.as_ref()),
+        ws: input.ws,
+        turn: input.turn,
+    }
+}
