@@ -79,7 +79,7 @@ fn relative_or_stripped(base: &Path, path: &Path) -> String {
 }
 
 /// The record for one finished edit call: id, absolute path and its unified diff.
-fn edit_record(root: &Path, ws: &str, input: &Value) -> Option<Value> {
+pub(crate) fn edit_record(root: &Path, ws: &str, input: &Value) -> Option<Value> {
     let tool = str_field(input, "tool_name").filter(|t| TOOLS.contains(t))?;
     let id = str_field(input, "tool_use_id").filter(|i| !i.is_empty())?;
     let response = input.get("tool_response").filter(|r| r.is_object())?;

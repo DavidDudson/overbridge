@@ -2,7 +2,6 @@
 
 use serde_json::Value;
 
-use crate::history::is_not_found_error;
 use crate::util::str_field;
 
 /// What to do with a hook payload.
@@ -25,20 +24,12 @@ const HANDLED: &[&str] = &[
     "SessionStart",
 ];
 
-/// Route a payload. A failed `Read` whose error says the file is missing runs TypeScript: it files the failure under a cause
-/// (`missing (relative path)`) and hints where the file probably is, and history counts those causes whatever the hint switch says.
+/// Route a payload.
 #[must_use]
 pub fn route(input: &Value) -> Route {
     let event = str_field(input, "hook_event_name").unwrap_or("");
 
     if !HANDLED.contains(&event) {
-        return Route::Exec;
-    }
-
-    if event == "PostToolUseFailure"
-        && str_field(input, "tool_name") == Some("Read")
-        && is_not_found_error(str_field(input, "error"))
-    {
         return Route::Exec;
     }
 
@@ -69,23 +60,5 @@ mod tests {
     #[case("", Route::Exec)]
     fn by_event(#[case] event: &str, #[case] want: Route) {
         assert_eq!(route(&json!({"hook_event_name": event})), want);
-    }
-
-    #[rstest]
-    #[case("Read", "File does not exist.", Route::Exec)]
-    #[case("Read", "ENOENT: no such file", Route::Exec)]
-    #[case("Bash", "bash: x: No such file or directory", Route::Handle)]
-    #[case("Read", "exit 1", Route::Handle)]
-    fn a_missing_read_runs_typescript(
-        #[case] tool: &str,
-        #[case] error: &str,
-        #[case] want: Route,
-    ) {
-        assert_eq!(
-            route(
-                &json!({"hook_event_name": "PostToolUseFailure", "tool_name": tool, "error": error})
-            ),
-            want
-        );
     }
 }

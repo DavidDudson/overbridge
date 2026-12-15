@@ -11,6 +11,7 @@ use regress::Regex;
 use serde_json::{Map, Value};
 
 use crate::classify::{bash_class, bash_label};
+use crate::missing_path::{PathScope, RealFs, missing_read};
 use crate::util::{cut, private_dir, str_field, test};
 
 /// A history file is cut to its newest half once it passes this size.
@@ -142,7 +143,11 @@ pub(crate) fn claude_record(input: &Value, at: u64) -> Option<Map<String, Value>
 }
 
 /// Add what the payload says about the call: pattern and script on the start, size and failure class on the end.
-pub(crate) fn enrich(record: &mut Map<String, Value>, input: &Value) {
+pub(crate) fn enrich(
+    record: &mut Map<String, Value>,
+    input: &Value,
+    scope: &dyn Fn() -> PathScope,
+) {
     let event = record
         .get("event")
         .and_then(Value::as_str)
@@ -199,10 +204,20 @@ pub(crate) fn enrich(record: &mut Map<String, Value>, input: &Value) {
 
         let interrupted = input.get("is_interrupt").and_then(Value::as_bool) == Some(true);
 
-        record.insert(
-            "fail".into(),
-            failure_class(error.unwrap_or(""), interrupted).into(),
-        );
+        let mut fail = failure_class(error.unwrap_or(""), interrupted);
+        let path = str_field(input.get("tool_input").unwrap_or(&Value::Null), "file_path");
+
+        // a Read of a missing file: say why, as a fixed class, so `history --by failures` shows which cause dominates
+        if record.get("tool").and_then(Value::as_str) == Some("Read")
+            && is_not_found_error(error)
+            && let Some(missing) = missing_read(Some("Read"), path, scope, &RealFs)
+        {
+            fail.push_str(" (");
+            fail.push_str(missing.cause.as_str());
+            fail.push(')');
+        }
+
+        record.insert("fail".into(), fail.into());
     }
 }
 
@@ -216,8 +231,16 @@ mod tests {
     fn line(input: &Value) -> String {
         let mut record = claude_record(input, 7).unwrap();
 
-        enrich(&mut record, input);
+        enrich(&mut record, input, &nowhere);
         Value::Object(record).to_string()
+    }
+
+    fn nowhere() -> PathScope {
+        PathScope {
+            cwd: "/nowhere".into(),
+            roots: vec!["/nowhere".into()],
+            repos: Vec::new(),
+        }
     }
 
     #[test]

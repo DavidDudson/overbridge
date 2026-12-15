@@ -231,6 +231,8 @@ export const HOOK_CASES: HookCase[] = [
   { name: "post-tool-use-bash", input: { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "ls" }, tool_response: { stdout: "a\nb\n" }, tool_use_id: "t1", cwd: "/w/ws1/app", session_id: "s1" } },
   { name: "post-tool-use-edit", input: { hook_event_name: "PostToolUse", tool_name: "Edit", tool_input: { file_path: "/w/ws1/app/a.ts", old_string: "a", new_string: "b" }, tool_response: { filePath: "/w/ws1/app/a.ts" }, tool_use_id: "t3", cwd: "/w/ws1/app", session_id: "s1" } },
   { name: "post-tool-use-failure", input: { hook_event_name: "PostToolUseFailure", tool_name: "Bash", tool_input: { command: "false" }, error: "exit 1", tool_use_id: "t4", cwd: "/w/ws1/app", session_id: "s1" } },
+  { name: "post-tool-use-bash-cat", input: { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "cat src/a.ts" }, tool_response: { stdout: "x\n" }, tool_use_id: "t5", cwd: "/w/ws1/app", session_id: "s1" } },
+  { name: "post-tool-use-bash-rg", input: { hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: { command: "rg -n foo src/a.ts" }, tool_response: { stdout: "src/a.ts:1:foo\n" }, tool_use_id: "t6", cwd: "/w/ws1/app", session_id: "s1" } },
   { name: "notification-permission", input: { hook_event_name: "Notification", notification_type: "permission_prompt", message: "needs permission to use Bash", cwd: "/w/ws1/app", session_id: "s1" } },
   { name: "notification-idle", input: { hook_event_name: "Notification", notification_type: "idle_prompt", message: "waiting for your input", cwd: "/w/ws1/app", session_id: "s1" } },
   { name: "stop", input: { hook_event_name: "Stop", stop_hook_active: false, cwd: "/w/ws1/app", session_id: "s1" } },
