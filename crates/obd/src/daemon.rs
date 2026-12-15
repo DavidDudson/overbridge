@@ -158,6 +158,7 @@ impl Daemon {
                 u.start.clone(),
             )
         });
+        let passes = owned_passes(&cfg.passes, crate::export_run::enabled(&cfg.root));
         let mut core = Core::new(cfg.id.clone(), cfg.pid, Instant::now(), upstream);
         if let Some(file) = &cfg.worker_file {
             core = core.with_worker_file(file.clone());
@@ -170,14 +171,14 @@ impl Daemon {
             bound_inode,
             idle_check: IDLE_CHECK,
             idle_exit: IDLE_EXIT,
-            export: (cfg.passes.contains(&crate::pass::PassName::Export)
-                && crate::export_run::enabled(&cfg.root))
-            .then(|| crate::export_run::Live::new(meta_dir(&cfg.root))),
-            ticker: (!cfg.passes.is_empty()).then(|| {
+            export: passes
+                .contains(&crate::pass::PassName::Export)
+                .then(|| crate::export_run::Live::new(meta_dir(&cfg.root), cfg.pid)),
+            ticker: (!passes.is_empty()).then(|| {
                 Arc::new(crate::ticker::Ticker {
                     root: cfg.root.clone(),
                     meta: meta_dir(&cfg.root),
-                    owned: cfg.passes.clone(),
+                    owned: passes.clone(),
                     pid: cfg.pid,
                     interval_ms: crate::usage_record::interval_ms(&cfg.root),
                 })
@@ -293,6 +294,17 @@ impl Daemon {
         }
         release_files(&sock, &pid_file, bound_inode, core.pid);
     }
+}
+
+/// The passes this daemon holds in its marker: the export only while `perf.live-export` leaves it on, since the TS server
+/// stands down for any pass the marker names.
+#[must_use]
+fn owned_passes(asked: &[crate::pass::PassName], live_export: bool) -> Vec<crate::pass::PassName> {
+    asked
+        .iter()
+        .copied()
+        .filter(|p| live_export || *p != crate::pass::PassName::Export)
+        .collect()
 }
 
 /// Why the sweep tick ends the daemon, if it does: its code is gone, or another start took its pid file or socket.

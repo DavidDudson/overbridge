@@ -1,6 +1,6 @@
 //! The shell of the live export: the real file reads, the bounded `overbridge stats export` child and the single-flight
-//! tick that the daemon fires every `export::TICK`. The export itself stays in the TS CLI until it is ported; this
-//! only schedules it, as `src/server.ts` does.
+//! tick that the daemon fires every `export::TICK`. Each export is that TS CLI child; this only schedules it, as
+//! `src/server.ts` does.
 
 use std::ffi::OsString;
 use std::fs;
@@ -13,6 +13,7 @@ use tokio::runtime::Handle;
 
 use crate::export::{Exporter, Intervals, Mode, Run, Store, Watch};
 use crate::export_status::{Status, export_path, read_status, status_file, write_status};
+use crate::pass::{PassName, owns};
 use crate::ticker::BusyGuard;
 
 /// How long one export may run before it is killed; the TS server's worker limit.
@@ -150,6 +151,7 @@ impl Store for SystemDeps {
 #[derive(Debug)]
 pub struct Live {
     meta: PathBuf,
+    pid: u32,
     program: OsString,
     exporter: Mutex<Exporter>,
     busy: Arc<AtomicBool>,
@@ -157,26 +159,33 @@ pub struct Live {
 
 impl Live {
     #[must_use]
-    pub fn new(meta: PathBuf) -> Arc<Self> {
+    pub fn new(meta: PathBuf, pid: u32) -> Arc<Self> {
         let program = std::env::var_os(TS_CLI_VAR)
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| OsString::from("overbridge"));
-        Self::with_program(meta, program)
+        Self::with_program(meta, pid, program)
     }
 
     /// As `new`, running `program` as the TS CLI.
     #[must_use]
-    pub fn with_program(meta: PathBuf, program: OsString) -> Arc<Self> {
+    pub fn with_program(meta: PathBuf, pid: u32, program: OsString) -> Arc<Self> {
         Arc::new(Self {
             meta,
+            pid,
             program,
             exporter: Mutex::new(Exporter::new(Intervals::default())),
             busy: Arc::new(AtomicBool::new(false)),
         })
     }
 
-    /// Ask whether an export is due and run it on a blocking thread, unless the last one is still running.
+    /// Ask whether an export is due and run it on a blocking thread, unless the last one is still running or the pass marker
+    /// no longer hands the export to this daemon: the TS server runs its own once the marker is stale, and two exporters
+    /// would write the same files.
     pub fn tick(self: &Arc<Self>) -> Option<tokio::task::JoinHandle<()>> {
+        if !owns(&self.meta, self.pid, epoch_ms(), PassName::Export) {
+            tracing::debug!("export tick skipped: the pass marker does not hold the export");
+            return None;
+        }
         if self.busy.swap(true, Ordering::AcqRel) {
             tracing::debug!("export tick skipped: the last one is still running");
             return None;
@@ -203,6 +212,7 @@ impl Live {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pass::{MARKER_MAX_AGE_MS, Marker, write_marker};
     use pretty_assertions::assert_eq;
     use rstest::rstest;
 
@@ -305,8 +315,23 @@ mod tests {
         )
         .unwrap();
         fs::set_permissions(&cli, fs::Permissions::from_mode(0o755)).unwrap();
-        let live = Live::with_program(meta.clone(), cli.into_os_string());
+        fs::create_dir_all(&meta).unwrap();
+        let live = Live::with_program(meta.clone(), 7, cli.into_os_string());
+        assert!(live.tick().is_none(), "no marker, no export");
+        let marker = |at: u64| Marker {
+            pid: 7,
+            passes: vec![PassName::Export],
+            at,
+        };
+        let now = epoch_ms();
 
+        write_marker(&meta, &marker(now - MARKER_MAX_AGE_MS - 1)).unwrap();
+        assert!(
+            live.tick().is_none(),
+            "a stale marker is the TS server's again"
+        );
+
+        write_marker(&meta, &marker(now)).unwrap();
         live.tick().unwrap().await.unwrap();
         let first = read_status(&status_file(&meta)).unwrap();
 

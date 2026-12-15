@@ -88,7 +88,7 @@ pub const fn due_export(o: &Due, i: &Intervals) -> Option<Mode> {
     if changed { Some(Mode::Offline) } else { None }
 }
 
-/// What the schedule reads.
+/// Reads the file times and the rate-limit state that fill a `Due`.
 pub trait Watch {
     fn history_at(&mut self) -> u64;
     fn links_at(&mut self) -> u64;

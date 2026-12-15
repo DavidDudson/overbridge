@@ -20,8 +20,8 @@ pub enum PassName {
     Reap,
     Reclaim,
     Priority,
-    /// The live stats export: not a tick pass (it has its own 15 s timer, `export::TICK`), but ownable, so the marker can
-    /// tell the TS server to stop its own exporter.
+    /// The live stats export: not a tick pass (it has its own timer, `export::TICK`), but ownable, so the marker can tell the
+    /// TS server to stop its own exporter.
     Export,
 }
 
@@ -155,6 +155,22 @@ pub struct Marker {
     pub passes: Vec<PassName>,
     /// Epoch ms of the last clean tick; the TS server ignores a marker older than its `MARKER_MAX_AGE_MS` (60 s).
     pub at: u64,
+}
+
+/// The TS server ignores a marker older than this (`MARKER_MAX_AGE_MS`).
+pub const MARKER_MAX_AGE_MS: u64 = 60_000;
+
+/// Whether the marker at `meta` is `pid`'s, fresh at `now_ms` and names `pass`: the TS server has left `pass` to this daemon.
+#[must_use]
+pub fn owns(meta: &Path, pid: u32, now_ms: u64, pass: PassName) -> bool {
+    fs::read_to_string(marker_path(meta))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Marker>(&t).ok())
+        .is_some_and(|m| {
+            m.pid == pid
+                && now_ms.saturating_sub(m.at) <= MARKER_MAX_AGE_MS
+                && m.passes.contains(&pass)
+        })
 }
 
 /// `<meta>/obd-passes.json`, read by the TS server.
