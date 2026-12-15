@@ -119,19 +119,14 @@ const CONNECT_RETRY: Duration = Duration::from_millis(2);
 /// cancelled, so this connects without blocking and asks again until the deadline: nothing is left running behind a call.
 fn connect(sock: &Path, timeout: Duration) -> Option<UnixStream> {
     use rustix::event::{PollFd, PollFlags, Timespec, poll};
-    use rustix::io::Errno;
-    use rustix::net::{
-        AddressFamily, SocketAddrUnix, SocketFlags, SocketType, connect, socket_with,
-    };
+    use rustix::io::{Errno, FdFlags, fcntl_setfd, ioctl_fionbio};
+    use rustix::net::{AddressFamily, SocketAddrUnix, SocketType, connect, socket};
 
     let addr = SocketAddrUnix::new(sock).ok()?;
-    let fd = socket_with(
-        AddressFamily::UNIX,
-        SocketType::STREAM,
-        SocketFlags::CLOEXEC | SocketFlags::NONBLOCK,
-        None,
-    )
-    .ok()?;
+    // `SocketFlags::CLOEXEC` and `NONBLOCK` do not exist on macOS, so the flags are set after `socket`
+    let fd = socket(AddressFamily::UNIX, SocketType::STREAM, None).ok()?;
+    fcntl_setfd(&fd, FdFlags::CLOEXEC).ok()?;
+    ioctl_fionbio(&fd, true).ok()?;
     let end = Instant::now() + timeout;
     loop {
         match connect(&fd, &addr) {
