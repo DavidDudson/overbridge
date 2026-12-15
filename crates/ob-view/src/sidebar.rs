@@ -42,7 +42,7 @@ pub struct StateIn {
     pub workspaces: Ordered<WorkspaceIn>,
 }
 
-/// What the GUI keeps of an agent file (the seven fields of `agentFile` in `src/gui-model.ts`). Read without
+/// What the GUI keeps of an agent file (`agentFile` in `src/gui-model.ts`). Read without
 /// `AgentFile`'s catch-all for unknown fields: serde buffers a whole object to fill one, and this is read per workspace.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
