@@ -1679,6 +1679,7 @@ dependencies = [
  "ob-proto",
  "ob-shellview",
  "pretty_assertions",
+ "regress",
  "rstest",
  "serde",
  "serde_json",
