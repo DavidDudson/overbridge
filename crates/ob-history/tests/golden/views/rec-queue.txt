@@ -1,0 +1,4 @@
+queue: 6 runs, 5 waited 1m06s, deepest queue 1; set check-queue.max-parallel for the cap/gate split
+wait by cause: recorded before causes 1m06s
+  08h    5 runs    4 waited    1m03s depth 0.3 (max 1)
+  09h    1 runs    1 waited     3.0s depth 0.0 (max 0)

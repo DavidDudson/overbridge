@@ -1,0 +1,91 @@
+{
+  "tools": [
+    {
+      "key": "rg <word> <path>",
+      "calls": 29,
+      "added": 82326,
+      "max": 4723
+    },
+    {
+      "key": "REPL",
+      "calls": 28,
+      "added": 80544,
+      "max": 4804
+    },
+    {
+      "key": "Grep",
+      "calls": 27,
+      "added": 69877,
+      "max": 4867
+    },
+    {
+      "key": "Edit",
+      "calls": 24,
+      "added": 65141,
+      "max": 4647
+    },
+    {
+      "key": "Read",
+      "calls": 25,
+      "added": 61151,
+      "max": 4861
+    },
+    {
+      "key": "cargo build -p <word>",
+      "calls": 23,
+      "added": 57311,
+      "max": 4991
+    },
+    {
+      "key": "just lint",
+      "calls": 19,
+      "added": 54256,
+      "max": 4740
+    },
+    {
+      "key": "bun test <path>",
+      "calls": 22,
+      "added": 53497,
+      "max": 4990
+    },
+    {
+      "key": "git status",
+      "calls": 19,
+      "added": 51701,
+      "max": 4932
+    },
+    {
+      "key": "WebFetch",
+      "calls": 22,
+      "added": 51032,
+      "max": 4887
+    },
+    {
+      "key": "Skill",
+      "calls": 24,
+      "added": 46197,
+      "max": 4508
+    },
+    {
+      "key": "AskUserQuestion",
+      "calls": 11,
+      "added": 34520,
+      "max": 4955
+    }
+  ],
+  "loads": [
+    {
+      "kind": "rule",
+      "src": "~/a/CLAUDE.md",
+      "loads": 131,
+      "tokens": 57330
+    }
+  ],
+  "turns": {
+    "turns": 131,
+    "measured": 131,
+    "added": 169628,
+    "max": 8920,
+    "peak": 89937
+  }
+}

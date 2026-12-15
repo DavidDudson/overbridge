@@ -1,0 +1,5 @@
+permission permission:net                                               4×    1 ws  last 37m
+user       user:net                                                     1×    1 ws  last 0m
+user       user:no-main                                                 1×    1 ws  last 0m
+user       user:rm                                                      1×    1 ws  last 0m
+permission permission:rm                                                1×    1 ws  last 5d

@@ -11,8 +11,11 @@ use crate::calls::{call_lines, filter_calls, recent_calls};
 use crate::filter::{Criteria, filter_commands, parse_duration, parse_size};
 use crate::prices::Prices;
 use crate::record::{Record, WsRecords};
-use crate::report::{command_line, field, merge_denials, repo_lines, summary_lines, text};
-use crate::{perf, reclaims, repos, stages, store, summary};
+use crate::report::{
+    command_line, denial_table_lines, field, merge_denials, repo_lines, summary_lines, text,
+};
+use crate::{blocked, cache, context_view, jobs, queue};
+use crate::{perf, pressure, reclaims, repos, stages, store, summary};
 
 /// The usage line the TypeScript command throws for a bad argument list.
 pub const USAGE: &str = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls|context] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
@@ -25,7 +28,10 @@ const VIEWS: [&str; 26] = [
 ];
 
 /// The views folded here (`hooks` has its own module).
-const PORTED: [&str; 5] = ["repo", "commands", "total", "hooks", "calls"];
+const PORTED: [&str; 11] = [
+    "repo", "commands", "total", "hooks", "calls", "cache", "blocked", "context", "jobs", "queue",
+    "denials",
+];
 
 /// Whether this crate answers `view` (`--by`, none for the per-workspace summary): it folds the view, or the TypeScript
 /// command would reject it. A view that only the TypeScript command folds is not.
@@ -137,6 +143,10 @@ pub struct Env<'a> {
     pub meta: &'a Path,
     pub now: f64,
     pub prices: Option<&'a Prices>,
+    /// The check queue's `max-parallel`, when configured.
+    pub max_parallel: Option<f64>,
+    /// Local time's offset from UTC in minutes, for the hour of a check run.
+    pub utc_offset_minutes: f64,
 }
 
 fn pretty(v: &Value) -> String {
@@ -270,6 +280,111 @@ fn by_calls(
     out
 }
 
+/// `--by jobs`: per-job time from the job history the server writes.
+fn by_jobs(o: &Options, env: &Env<'_>, since: f64) -> Printed {
+    let dir = env.meta.join("job-history");
+    let names =
+        o.ws.clone()
+            .map_or_else(|| store::workspaces(&dir), |ws| vec![ws]);
+    let records: Vec<Record> = names
+        .iter()
+        .flat_map(|ws| store::read_records(&dir, ws, since))
+        .collect();
+    let runs: Vec<&crate::record::JobRun> = records
+        .iter()
+        .filter_map(|r| match r {
+            Record::Job(j) => Some(j),
+            _ => None,
+        })
+        .collect();
+    let window = o.hours.map(|h| h * 3_600_000.0);
+    let rows = jobs::rows(&runs, window);
+    let mut out = Printed::default();
+    if o.json {
+        out.out = format!("{}\n", pretty(&jobs::to_json(&rows)));
+    } else {
+        lines(&mut out.out, &jobs::lines(&rows));
+    }
+    out
+}
+
+/// The views folded from the records alone: cache, blocked, context, queue and denials.
+fn by_records(
+    o: &Options,
+    env: &Env<'_>,
+    mut all: Vec<(String, Vec<Record>)>,
+    since: f64,
+) -> Printed {
+    for (_, records) in &mut all {
+        records.retain(|r| r.at() >= since);
+    }
+    let mut out = Printed::default();
+    match o.by.as_deref() {
+        Some("cache") => {
+            let every: Vec<&Record> = all.iter().flat_map(|(_, r)| r.iter()).collect();
+            if o.json {
+                out.out = format!("{}\n", pretty(&cache::to_json(&every)));
+            } else {
+                lines(&mut out.out, &cache::lines(&every, 25));
+            }
+        }
+        Some("blocked") => {
+            let calls: Vec<blocked::Blocked> = all
+                .iter()
+                .flat_map(|(ws, r)| blocked::calls(ws, r))
+                .collect();
+            if o.json {
+                out.out = format!("{}\n", pretty(&blocked::to_json(&calls)));
+            } else {
+                lines(&mut out.out, &blocked::lines(&calls));
+            }
+        }
+        Some("context") => {
+            let view = context_view::view(&all);
+            if o.json {
+                out.out = format!("{}\n", pretty(&view.to_json()));
+            } else {
+                lines(&mut out.out, &view.lines(15));
+            }
+        }
+        Some("queue") => {
+            let within: Vec<WsRecords<'_>> = all
+                .iter()
+                .map(|(ws, records)| WsRecords {
+                    ws,
+                    records: records.iter().collect(),
+                })
+                .collect();
+            let pressure = pressure::compute(&within, env.max_parallel, env.utc_offset_minutes);
+            if o.json {
+                out.out = format!("{}\n", pretty(&pressure));
+            } else if field(&pressure, "runs") > 0.0 {
+                lines(&mut out.out, &queue::lines(&pressure));
+            } else {
+                out.out.push_str("no check runs yet\n");
+            }
+        }
+        _ => {
+            let within: Vec<WsRecords<'_>> = all
+                .iter()
+                .map(|(ws, records)| WsRecords {
+                    ws,
+                    records: records.iter().collect(),
+                })
+                .collect();
+            let rows = array(reclaims::denials(&within));
+            if o.json {
+                out.out = format!("{}\n", pretty(&Value::Array(rows)));
+            } else if rows.is_empty() {
+                out.out.push_str("no denied tool calls yet\n");
+            } else {
+                lines(&mut out.out, &denial_table_lines(&rows, env.now));
+            }
+        }
+    }
+    out
+}
+
 /// Runs `o` (already checked by [`plan`]) for the views folded here.
 ///
 /// # Errors
@@ -280,7 +395,16 @@ pub fn run(o: &Options, p: &Plan, env: &Env<'_>) -> anyhow::Result<Ran> {
         return Ok(Ran::NotPorted);
     }
     let since = o.hours.map_or(0.0, |h| (-h).mul_add(3_600_000.0, env.now));
+    if by == Some("jobs") {
+        return Ok(Ran::Printed(by_jobs(o, env, since)));
+    }
     let all = read(env, o.ws.as_deref())?;
+    if matches!(
+        by,
+        Some("cache" | "blocked" | "context" | "queue" | "denials")
+    ) {
+        return Ok(Ran::Printed(by_records(o, env, all, since)));
+    }
     if by == Some("repo") {
         return Ok(Ran::Printed(by_repo(env, &all, since, o.json)));
     }

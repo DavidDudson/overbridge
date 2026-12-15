@@ -1,0 +1,7 @@
+job                     impl   runs     p50     p95     max    total   busy  timeout  error  skipped     cpu  children     gh
+usage-sampler-long-name rust      2   250ms   15.0s   15.0s    15.3s      -        0      0        0     0ms         0      0
+sweep                   ts        2    4.0s    9.0s    9.0s    13.0s      -        1      1        0    1.5s         4      9
+a                       ts        1    9.0s    9.0s    9.0s     9.0s      -        0      0        0     0ms         0      0
+B                       ts        1    9.0s    9.0s    9.0s     9.0s      -        0      0        0     0ms         0      0
+sweep                   rust      2   800ms    1.2s    1.2s     2.0s      -        0      0        1   500ms         3      8
+watch                   ts        0     0ms     0ms     0ms      0ms      -        0      0        1     0ms         0      0

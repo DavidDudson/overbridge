@@ -42,10 +42,10 @@ const MERGED: &str = "merged";
 const AWAY_AFTER_MS: f64 = 30.0 * 60_000.0;
 
 /// Notification types that ask the user for something.
-const BLOCKING_NOTICES: [&str; 2] = ["permission_prompt", "elicitation_dialog"];
+pub(crate) const BLOCKING_NOTICES: [&str; 2] = ["permission_prompt", "elicitation_dialog"];
 
 /// The tools that put a question or a plan to the user and wait.
-const QUESTION_TOOLS: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
+pub(crate) const QUESTION_TOOLS: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
 
 macro_rules! stats {
     ($($field:ident => $key:literal),* $(,)?) => {

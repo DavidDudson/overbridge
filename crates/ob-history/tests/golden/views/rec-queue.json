@@ -1,0 +1,41 @@
+{
+  "runs": 6,
+  "waited": 5,
+  "queuedMs": 66000,
+  "maxDepth": 1,
+  "capMs": 0,
+  "gateMs": 0,
+  "waitsMs": {},
+  "unattributedMs": 0,
+  "untrackedMs": 66000,
+  "hours": [
+    {
+      "hour": 8,
+      "runs": 5,
+      "waited": 4,
+      "queuedMs": 63000,
+      "maxQueuedMs": 50000,
+      "depthSum": 1,
+      "maxDepth": 1,
+      "capMs": 0,
+      "gateMs": 0,
+      "waitsMs": {},
+      "unattributedMs": 0,
+      "untrackedMs": 63000
+    },
+    {
+      "hour": 9,
+      "runs": 1,
+      "waited": 1,
+      "queuedMs": 3000,
+      "maxQueuedMs": 3000,
+      "depthSum": 0,
+      "maxDepth": 0,
+      "capMs": 0,
+      "gateMs": 0,
+      "waitsMs": {},
+      "unattributedMs": 0,
+      "untrackedMs": 3000
+    }
+  ]
+}

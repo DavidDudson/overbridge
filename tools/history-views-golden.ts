@@ -55,6 +55,36 @@ export const CASES: [string, string[]][] = [
   ["gates.txt", ["--by","gates"]],
   ["gates.json", ["--by","gates","--json"]],
   ["patterns-24h.txt", ["--by","patterns","--hours","24"]],
+  ["cache.txt", ["--by","cache"]],
+  ["cache.json", ["--by","cache","--json"]],
+  ["blocked.txt", ["--by","blocked"]],
+  ["blocked.json", ["--by","blocked","--json"]],
+  ["context.txt", ["--by","context"]],
+  ["context.json", ["--by","context","--json"]],
+  ["denials.txt", ["--by","denials"]],
+  ["denials.json", ["--by","denials","--json"]],
+  ["jobs-none.txt", ["--by","jobs"]],
+];
+
+/** Record-only views over the `rec` set: Nx checks, CI and prompt waits, context records, denials, a second workspace and the job history. */
+export const REC: [string, string[]][] = [
+  ["rec-cache.txt", ["--by","cache"]],
+  ["rec-cache.json", ["--by","cache","--json"]],
+  ["rec-blocked.txt", ["--by","blocked"]],
+  ["rec-blocked.json", ["--by","blocked","--json"]],
+  ["rec-blocked-rb.txt", ["--by","blocked","--ws","rb"]],
+  ["rec-context.txt", ["--by","context"]],
+  ["rec-context.json", ["--by","context","--json"]],
+  ["rec-denials.txt", ["--by","denials"]],
+  ["rec-denials.json", ["--by","denials","--json"]],
+  ["rec-queue.txt", ["--by","queue"]],
+  ["rec-queue.json", ["--by","queue","--json"]],
+  ["rec-queue-rb.txt", ["--by","queue","--ws","rb"]],
+  ["rec-jobs.txt", ["--by","jobs"]],
+  ["rec-jobs.json", ["--by","jobs","--json"]],
+  ["rec-jobs-3h.txt", ["--by","jobs","--hours","3"]],
+  ["rec-jobs-3h.json", ["--by","jobs","--hours","3","--json"]],
+  ["rec-jobs-1h.txt", ["--by","jobs","--hours","1"]],
 ];
 
 /** The hand-built set (crates/ob-history/tests/golden/edge): git gates, chains, retries, scripts, REPL nesting, open calls, context deltas. */
@@ -84,4 +114,5 @@ function record(set: string, cases: [string, string[]][]) {
 
 record("perf", CASES);
 record("edge", EDGE);
+record("rec", REC);
 console.log("wrote", out);

@@ -1,0 +1,47 @@
+[
+  {
+    "command": "cargo clippy",
+    "runs": 8,
+    "hit": 35,
+    "miss": 15,
+    "replay": 10,
+    "startupMs": 1464,
+    "runMs": 2035453,
+    "startupTotalMs": 11714,
+    "daemon": {
+      "on": 8,
+      "off": 0,
+      "unknown": 0
+    }
+  },
+  {
+    "command": "bun test",
+    "runs": 7,
+    "hit": 31,
+    "miss": 12,
+    "replay": 9,
+    "startupMs": 1617,
+    "runMs": 1840998,
+    "startupTotalMs": 11320,
+    "daemon": {
+      "on": 7,
+      "off": 0,
+      "unknown": 0
+    }
+  },
+  {
+    "command": "just check",
+    "runs": 6,
+    "hit": 20,
+    "miss": 25,
+    "replay": 4,
+    "startupMs": 1501,
+    "runMs": 1505671,
+    "startupTotalMs": 9006,
+    "daemon": {
+      "on": 6,
+      "off": 0,
+      "unknown": 0
+    }
+  }
+]

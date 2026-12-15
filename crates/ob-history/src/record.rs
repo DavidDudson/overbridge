@@ -434,6 +434,25 @@ pub struct Other {
     pub at: f64,
 }
 
+/// One run (or skipped tick) of a periodic server pass, from the job history.
+#[derive(Debug, Clone, Deserialize)]
+pub struct JobRun {
+    pub at: f64,
+    #[serde(default)]
+    pub job: String,
+    #[serde(default)]
+    pub ms: f64,
+    #[serde(default)]
+    pub outcome: String,
+    #[serde(rename = "cpuMs")]
+    pub cpu_ms: Option<f64>,
+    pub children: Option<f64>,
+    pub gh: Option<f64>,
+    /// The implementation that ran the pass; a record from before the field was the TypeScript one.
+    #[serde(rename = "impl")]
+    pub imp: Option<String>,
+}
+
 /// One history record.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "kind")]
@@ -465,7 +484,7 @@ pub enum Record {
     #[serde(rename = "hook")]
     Hook(Other),
     #[serde(rename = "job")]
-    Job(Other),
+    Job(JobRun),
     #[serde(rename = "engine-error")]
     EngineError(EngineError),
     #[serde(rename = "usage-sample")]
@@ -491,7 +510,8 @@ impl Record {
             Self::Stage(r) => r.at,
             Self::Reclaim(r) => r.at,
             Self::Denial(r) => r.at,
-            Self::Audit(r) | Self::Hook(r) | Self::Job(r) => r.at,
+            Self::Audit(r) | Self::Hook(r) => r.at,
+            Self::Job(r) => r.at,
             Self::Request(r) => r.at,
             Self::EngineError(r) => r.at,
             Self::UsageSample(r) => r.at,

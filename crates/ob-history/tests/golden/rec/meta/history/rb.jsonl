@@ -1,0 +1,6 @@
+{"kind":"claude","at":1760004000000,"event":"UserPromptSubmit"}
+{"kind":"claude","at":1760004001000,"event":"PreToolUse","tool":"Bash","id":"b1","cls":"other","label":"overbridge check","pattern":"overbridge check <repo> -- <cmd>","segs":1,"pipes":0}
+{"at":1760004021000,"kind":"check","repo":"web","command":"nx test","full":"nx test","group":"test","cls":"test","queuedMs":3000,"runMs":20000,"exit":0,"nx":{"hit":1,"miss":1,"replay":0,"startupMs":600,"daemon":true}}
+{"kind":"claude","at":1760004022000,"event":"PostToolUse","tool":"Bash","id":"b1","out":10,"err":0,"lines":1}
+{"kind":"claude","at":1760004030000,"event":"Stop"}
+{"at":1760004040000,"kind":"denial","source":"user","tool":"REPL","rule":"user:rm","reason":"refused a command"}

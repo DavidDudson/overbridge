@@ -811,7 +811,7 @@ pub fn call_view_json(view: &str, rows: &[&CallRow]) -> Value {
 }
 
 /// Twelve seconds from ten seconds on, 3.4s below.
-fn secs(ms: f64) -> String {
+pub(crate) fn secs(ms: f64) -> String {
     if ms >= 10_000.0 {
         format!("{}s", js_str(round_js(ms / 1000.0)))
     } else {

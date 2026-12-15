@@ -18,11 +18,18 @@ fn golden_dir() -> PathBuf {
 
 fn run(set: &str, args: &[&str]) -> anyhow::Result<std::process::Output> {
     let golden = golden_dir();
+    // a set with its own deps file (the queue has no max-parallel there, as in the TypeScript run) uses it
+    let own = golden.join(set).join("deps.json");
+    let deps = if own.exists() {
+        own
+    } else {
+        golden.join("perf").join("deps.json")
+    };
     Ok(Command::cargo_bin("ob-history")?
         .arg("--meta")
         .arg(golden.join(set).join("meta"))
         .arg("--deps")
-        .arg(golden.join("perf").join("deps.json"))
+        .arg(deps)
         .args(["--now-ms", NOW])
         .args(args)
         .output()?)
@@ -153,6 +160,40 @@ const CASES: &[(&str, &str, &[&str])] = &[
     ("edge", "edge-scripts.json", &["--by", "scripts", "--json"]),
     ("edge", "edge-gates.txt", &["--by", "gates"]),
     ("edge", "edge-gates.json", &["--by", "gates", "--json"]),
+    ("perf", "cache.txt", &["--by", "cache"]),
+    ("perf", "cache.json", &["--by", "cache", "--json"]),
+    ("perf", "blocked.txt", &["--by", "blocked"]),
+    ("perf", "blocked.json", &["--by", "blocked", "--json"]),
+    ("perf", "context.txt", &["--by", "context"]),
+    ("perf", "context.json", &["--by", "context", "--json"]),
+    ("perf", "denials.txt", &["--by", "denials"]),
+    ("perf", "denials.json", &["--by", "denials", "--json"]),
+    ("perf", "jobs-none.txt", &["--by", "jobs"]),
+    ("rec", "rec-cache.txt", &["--by", "cache"]),
+    ("rec", "rec-cache.json", &["--by", "cache", "--json"]),
+    ("rec", "rec-blocked.txt", &["--by", "blocked"]),
+    ("rec", "rec-blocked.json", &["--by", "blocked", "--json"]),
+    (
+        "rec",
+        "rec-blocked-rb.txt",
+        &["--by", "blocked", "--ws", "rb"],
+    ),
+    ("rec", "rec-context.txt", &["--by", "context"]),
+    ("rec", "rec-context.json", &["--by", "context", "--json"]),
+    ("rec", "rec-denials.txt", &["--by", "denials"]),
+    ("rec", "rec-denials.json", &["--by", "denials", "--json"]),
+    ("rec", "rec-queue.txt", &["--by", "queue"]),
+    ("rec", "rec-queue.json", &["--by", "queue", "--json"]),
+    ("rec", "rec-queue-rb.txt", &["--by", "queue", "--ws", "rb"]),
+    ("rec", "rec-jobs.txt", &["--by", "jobs"]),
+    ("rec", "rec-jobs.json", &["--by", "jobs", "--json"]),
+    ("rec", "rec-jobs-3h.txt", &["--by", "jobs", "--hours", "3"]),
+    (
+        "rec",
+        "rec-jobs-3h.json",
+        &["--by", "jobs", "--hours", "3", "--json"],
+    ),
+    ("rec", "rec-jobs-1h.txt", &["--by", "jobs", "--hours", "1"]),
 ];
 
 #[test]

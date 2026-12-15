@@ -1,0 +1,69 @@
+{"kind":"claude","at":1759999000000,"event":"UserPromptSubmit"}
+{"kind":"claude","at":1759999001000,"event":"PreToolUse","tool":"Bash","id":"a1","cls":"other","label":"overbridge check","pattern":"overbridge check <repo> -- <cmd>","segs":1,"pipes":0}
+{"at":1759999021000,"kind":"check","repo":"app","full":"nx test","group":"nx test","cls":"test","runMs":12000,"exit":0,"command":"nx test","queuedMs":8000,"nx":{"hit":3,"miss":1,"replay":1,"startupMs":900,"daemon":true}}
+{"kind":"claude","at":1759999022000,"event":"PostToolUse","tool":"Bash","id":"a1","out":300,"err":0,"lines":2}
+{"kind":"claude","at":1759999023000,"event":"PreToolUse","tool":"Bash","id":"a2","cls":"other","label":"overbridge check","pattern":"overbridge check <repo> -- <cmd>","segs":1,"pipes":0}
+{"at":1759999043000,"kind":"check","repo":"app","full":"nx test","group":"nx test","cls":"test","runMs":9000,"exit":0,"command":"nx test","queuedMs":50000,"nx":{"hit":0,"miss":5,"replay":0,"startupMs":1500,"daemon":false}}
+{"kind":"claude","at":1759999044000,"event":"PostToolUse","tool":"Bash","id":"a2","out":300,"err":0,"lines":2}
+{"kind":"claude","at":1759999045000,"event":"PreToolUse","tool":"Bash","id":"a3","cls":"other","label":"overbridge check","pattern":"overbridge check <repo> -- <cmd>","segs":1,"pipes":0}
+{"at":1759999060000,"kind":"check","repo":"app","full":"nx lint","group":"nx lint","cls":"test","runMs":6000,"exit":1,"command":"nx lint","queuedMs":4000,"nx":{"hit":0,"miss":4,"replay":0}}
+{"kind":"claude","at":1759999061000,"event":"PostToolUse","tool":"Bash","id":"a3","out":300,"err":0,"lines":2}
+{"at":1759999070000,"kind":"check","repo":"app","full":"nx build","group":"nx build","cls":"test","runMs":3000,"exit":0,"command":"nx build","queuedMs":1000,"nx":{"hit":2,"miss":0,"replay":2,"startupMs":400,"daemon":true}}
+{"at":1759999075000,"kind":"check","repo":"app","full":"cargo clippy","group":"cargo clippy","cls":"test","runMs":3000,"exit":0,"command":"cargo clippy","queuedMs":0}
+{"kind":"claude","at":1759999080000,"event":"PreToolUse","tool":"Bash","id":"a4","cls":"other","label":"gh","pattern":"gh pr checks <n> --watch","segs":1,"pipes":0}
+{"kind":"claude","at":1759999140000,"event":"PostToolUse","tool":"Bash","id":"a4","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999141000,"event":"PreToolUse","tool":"Bash","id":"a5","cls":"other","label":"overbridge","pattern":"overbridge ci wait <n>","segs":1,"pipes":0}
+{"kind":"claude","at":1759999171000,"event":"PostToolUse","tool":"Bash","id":"a5","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999172000,"event":"PreToolUse","tool":"Bash","id":"a6","cls":"other","label":"rm","pattern":"rm <path>","segs":1,"pipes":0}
+{"kind":"claude","at":1759999173000,"event":"Notification","ntype":"permission_prompt"}
+{"kind":"claude","at":1759999203000,"event":"PostToolUse","tool":"Bash","id":"a6","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999210000,"event":"PreToolUse","tool":"AskUserQuestion","id":"q1"}
+{"kind":"claude","at":1759999215000,"event":"PreToolUse","tool":"Bash","id":"a7","cls":"other","label":"sleep","pattern":"sleep <n>","segs":1,"pipes":0}
+{"kind":"claude","at":1759999230000,"event":"PostToolUse","tool":"Bash","id":"a7","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999240000,"event":"PostToolUse","tool":"AskUserQuestion","id":"q1","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999245000,"event":"Notification","ntype":"idle_prompt"}
+{"kind":"claude","at":1759999260000,"event":"Stop"}
+{"kind":"claude","at":1759999300000,"event":"UserPromptSubmit"}
+{"kind":"claude","at":1759999301000,"event":"PreToolUse","tool":"Bash","id":"a8","cls":"other","label":"rm","pattern":"rm <path>","segs":1,"pipes":0}
+{"kind":"claude","at":1759999302000,"event":"Notification","ntype":"permission_prompt"}
+{"kind":"claude","at":1759999330000,"event":"PostToolUse","tool":"Bash","id":"a8","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999335000,"event":"PreToolUse","tool":"Read","id":"r1"}
+{"kind":"claude","at":1759999336000,"event":"PostToolUse","tool":"Read","id":"r1","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999342000,"event":"PreToolUse","tool":"Tool01","id":"t1"}
+{"kind":"claude","at":1759999343000,"event":"PostToolUse","tool":"Tool01","id":"t1","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999344000,"event":"PreToolUse","tool":"Tool02","id":"t2"}
+{"kind":"claude","at":1759999345000,"event":"PostToolUse","tool":"Tool02","id":"t2","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999346000,"event":"PreToolUse","tool":"Tool03","id":"t3"}
+{"kind":"claude","at":1759999347000,"event":"PostToolUse","tool":"Tool03","id":"t3","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999348000,"event":"PreToolUse","tool":"Tool04","id":"t4"}
+{"kind":"claude","at":1759999349000,"event":"PostToolUse","tool":"Tool04","id":"t4","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999350000,"event":"PreToolUse","tool":"Tool05","id":"t5"}
+{"kind":"claude","at":1759999351000,"event":"PostToolUse","tool":"Tool05","id":"t5","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999352000,"event":"PreToolUse","tool":"Tool06","id":"t6"}
+{"kind":"claude","at":1759999353000,"event":"PostToolUse","tool":"Tool06","id":"t6","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999354000,"event":"PreToolUse","tool":"Tool07","id":"t7"}
+{"kind":"claude","at":1759999355000,"event":"PostToolUse","tool":"Tool07","id":"t7","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999356000,"event":"PreToolUse","tool":"Tool08","id":"t8"}
+{"kind":"claude","at":1759999357000,"event":"PostToolUse","tool":"Tool08","id":"t8","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999358000,"event":"PreToolUse","tool":"Tool09","id":"t9"}
+{"kind":"claude","at":1759999359000,"event":"PostToolUse","tool":"Tool09","id":"t9","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999360000,"event":"PreToolUse","tool":"Tool10","id":"t10"}
+{"kind":"claude","at":1759999361000,"event":"PostToolUse","tool":"Tool10","id":"t10","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999362000,"event":"PreToolUse","tool":"Tool11","id":"t11"}
+{"kind":"claude","at":1759999363000,"event":"PostToolUse","tool":"Tool11","id":"t11","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999364000,"event":"PreToolUse","tool":"Tool12","id":"t12"}
+{"kind":"claude","at":1759999365000,"event":"PostToolUse","tool":"Tool12","id":"t12","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999366000,"event":"PreToolUse","tool":"Tool13","id":"t13"}
+{"kind":"claude","at":1759999367000,"event":"PostToolUse","tool":"Tool13","id":"t13","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999368000,"event":"PreToolUse","tool":"Tool14","id":"t14"}
+{"kind":"claude","at":1759999369000,"event":"PostToolUse","tool":"Tool14","id":"t14","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999370000,"event":"PreToolUse","tool":"Tool15","id":"t15"}
+{"kind":"claude","at":1759999371000,"event":"PostToolUse","tool":"Tool15","id":"t15","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999372000,"event":"PreToolUse","tool":"Tool16","id":"t16"}
+{"kind":"claude","at":1759999373000,"event":"PostToolUse","tool":"Tool16","id":"t16","out":100,"err":0,"lines":2}
+{"kind":"claude","at":1759999374000,"event":"PreToolUse","tool":"Tool17","id":"t17"}
+{"kind":"claude","at":1759999375000,"event":"PostToolUse","tool":"Tool17","id":"t17","out":100,"err":0,"lines":2}
+{"at":1759999400000,"kind":"context","start":1000,"end":90000,"added":89000,"calls":[{"id":"a1","tool":"Bash","before":1000,"after":4500,"added":3500},{"id":"a2","tool":"Bash","added":12000},{"id":"a3","tool":"Bash","added":-1200},{"id":"a6","tool":"Bash","added":850},{"id":"a7","tool":"Bash","added":0},{"id":"r1","tool":"Read","added":25000},{"id":"t1","tool":"Tool01","added":10},{"id":"t2","tool":"Tool02","added":20},{"id":"t3","tool":"Tool03","added":30},{"id":"t4","tool":"Tool04","added":40},{"id":"t5","tool":"Tool05","added":50},{"id":"t6","tool":"Tool06","added":60},{"id":"t7","tool":"Tool07","added":70},{"id":"t8","tool":"Tool08","added":80},{"id":"t9","tool":"Tool09","added":90},{"id":"t10","tool":"Tool10","added":100},{"id":"t11","tool":"Tool11","added":110},{"id":"t12","tool":"Tool12","added":120},{"id":"t13","tool":"Tool13","added":130},{"id":"t14","tool":"Tool14","added":140},{"id":"t15","tool":"Tool15","added":150},{"id":"t16","tool":"Tool16","added":160},{"id":"t17","tool":"Tool17","added":170}],"loads":[{"kind":"skill","src":"loop-item","tokens":5200},{"kind":"skill","src":"loop-item","tokens":5200},{"kind":"claude-md","src":"/home/user/workspaces/some/very/long/path/to/a/project/CLAUDE.md-with-a-long-tail-over-sixty","tokens":900},{"kind":"rules","src":".claude/rules/zeta.md","tokens":900},{"kind":"rules","src":".claude/rules/alpha.md","tokens":2400},{"kind":"rules","src":"x","tokens":15000}]}
+{"at":1759999410000,"kind":"context","end":120000,"calls":[],"loads":[]}
+{"at":1759999420000,"kind":"context","start":50000,"end":60000,"added":10000,"calls":[],"loads":[{"kind":"skill","src":"loop-item","tokens":5200}]}
+{"at":1759999430000,"kind":"denial","source":"permission","tool":"Bash","rule":"permission:net","reason":"refused a path","cls":"git"}
