@@ -336,13 +336,8 @@ export async function record(): Promise<Fixture[]> {
 
   for (const c of HOOK_CASES) out.push({ path: `hook/${c.name}.json`, json: toJson({ name: c.name, input: c.input, expect: await runHook(c) }) });
 
-  for (const c of MCP_CASES) {
-    const fixture: Record<string, unknown> = { name: c.name, who: c.who, requests: c.requests };
-
-    if (c.exec) fixture.exec = c.exec;
-    fixture.expect = await runMcp(c);
-    out.push({ path: `mcp/${c.name}.json`, json: toJson(fixture) });
-  }
+  // an absent exec is undefined, which JSON leaves out, so the key order stays name, who, requests, exec, expect
+  for (const c of MCP_CASES) out.push({ path: `mcp/${c.name}.json`, json: toJson({ name: c.name, who: c.who, requests: c.requests, exec: c.exec, expect: await runMcp(c) }) });
 
   return out;
 }
