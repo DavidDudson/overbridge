@@ -1,0 +1,289 @@
+//! `overbridge history`: which view an argument list asks for, and the text or JSON it prints (`src/main.ts`, `src/history-cli.ts`).
+//!
+//! The views fold the history files in `<meta>/history`. A view this module does not fold yet is [`Ran::NotPorted`].
+
+use std::path::Path;
+
+use serde_json::{Map, Value};
+
+use crate::filter::{Criteria, filter_commands, parse_duration, parse_size};
+use crate::prices::Prices;
+use crate::record::{Record, WsRecords};
+use crate::report::{command_line, field, merge_denials, repo_lines, summary_lines, text};
+use crate::{perf, reclaims, repos, stages, store, summary};
+
+/// The usage line the TypeScript command throws for a bad argument list.
+pub const USAGE: &str = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls|context] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
+
+/// Every `--by` the TypeScript command accepts.
+const VIEWS: [&str; 26] = [
+    "repo", "commands", "total", "prs", "skills", "queue", "usage", "machine", "denials", "errors",
+    "reviews", "calls", "cache", "blocked", "hooks", "jobs", "context", "patterns", "output",
+    "retries", "repl", "chains", "failures", "scripts", "gates", "",
+];
+
+/// The views folded here (`hooks` has its own module).
+const PORTED: [&str; 4] = ["repo", "commands", "total", "hooks"];
+
+/// Whether this crate answers `view` (`--by`, none for the per-workspace summary): it folds the view, or the TypeScript
+/// command would reject it. A view that only the TypeScript command folds is not.
+#[must_use]
+pub fn ported(view: Option<&str>) -> bool {
+    view.is_none_or(|v| PORTED.contains(&v) || !VIEWS.contains(&v))
+}
+
+/// The arguments of `overbridge history`, as given.
+#[derive(Debug, Clone, Default)]
+pub struct Options {
+    pub by: Option<String>,
+    pub ws: Option<String>,
+    pub hours: Option<f64>,
+    pub json: bool,
+    pub idle: bool,
+    pub tool: Option<String>,
+    pub slower_than: Option<String>,
+    pub larger_than: Option<String>,
+    pub flags: Flags,
+}
+
+/// The filters that take no value.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Flags {
+    pub failed: bool,
+    pub retried: bool,
+}
+
+/// Which tool's calls `--by calls` lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tool {
+    Bash,
+    Repl,
+    All,
+}
+
+/// What `--by`, `--tool` and the filters mean once checked.
+#[derive(Debug, Clone, Copy)]
+pub struct Plan {
+    pub criteria: Criteria,
+    pub tool: Tool,
+}
+
+/// Checks `o` as the TypeScript command does; the error is what it throws.
+///
+/// # Errors
+/// The usage line, with a note when a duration or size did not parse or a filter has no view to apply to.
+pub fn plan(o: &Options) -> Result<Plan, String> {
+    if o.hours.is_some_and(|h| h.is_nan() || h <= 0.0) {
+        return Err(USAGE.to_owned());
+    }
+    if o.by.as_deref().is_some_and(|b| !VIEWS.contains(&b)) {
+        return Err(USAGE.to_owned());
+    }
+    let slower = o.slower_than.as_deref().map(parse_duration);
+    let larger = o.larger_than.as_deref().map(parse_size);
+    let filtering =
+        o.slower_than.is_some() || o.larger_than.is_some() || o.flags.failed || o.flags.retried;
+    if slower == Some(None) || larger == Some(None) {
+        return Err(format!(
+            "{USAGE}\n--slower-than takes a duration (30s, 1m), --larger-than a character count (50k)"
+        ));
+    }
+    let tool = match o.tool.as_deref().map(str::to_lowercase).as_deref() {
+        None | Some("all") => Tool::All,
+        Some("bash") => Tool::Bash,
+        Some("repl") => Tool::Repl,
+        Some(_) => return Err(USAGE.to_owned()),
+    };
+    let commands_filters = o.by.as_deref() == Some("commands")
+        && o.tool.is_none()
+        && !o.flags.retried
+        && larger.is_none();
+    if (filtering || o.tool.is_some()) && o.by.as_deref() != Some("calls") && !commands_filters {
+        return Err(format!(
+            "{USAGE}\nthe filters need --by calls (--by commands takes --slower-than and --failed only)"
+        ));
+    }
+    Ok(Plan {
+        criteria: Criteria {
+            slower_than_ms: slower.flatten(),
+            failed: o.flags.failed,
+            retried: o.flags.retried,
+            larger_than_chars: larger.flatten(),
+        },
+        tool,
+    })
+}
+
+/// What a view printed: stdout and stderr, each already ending in a newline.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Printed {
+    pub out: String,
+    pub err: String,
+}
+
+/// The result of asking for a view.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Ran {
+    Printed(Printed),
+    /// The view is folded by the TypeScript command only.
+    NotPorted,
+}
+
+/// What a view reads besides the history files.
+#[derive(Debug, Clone, Copy)]
+pub struct Env<'a> {
+    pub meta: &'a Path,
+    pub now: f64,
+    pub prices: Option<&'a Prices>,
+}
+
+fn pretty(v: &Value) -> String {
+    serde_json::to_string_pretty(v).unwrap_or_default()
+}
+
+fn array(v: Value) -> Vec<Value> {
+    match v {
+        Value::Array(a) => a,
+        _ => Vec::new(),
+    }
+}
+
+/// One workspace's records, or every workspace's.
+fn read(env: &Env<'_>, ws: Option<&str>) -> anyhow::Result<Vec<(String, Vec<Record>)>> {
+    let dir = env.meta.join("history");
+    match ws {
+        Some(ws) => Ok(vec![(ws.to_owned(), store::read_records(&dir, ws, 0.0))]),
+        None => perf::read_all(&dir),
+    }
+}
+
+struct Row {
+    ws: String,
+    summary: summary::Summary,
+    stages: Vec<Value>,
+    denials: Vec<Value>,
+}
+
+fn rows(env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Vec<Row> {
+    all.iter()
+        .map(|(ws, records)| {
+            let within: Vec<&Record> = records.iter().filter(|r| r.at() >= since).collect();
+            let denials = array(reclaims::denials(&[WsRecords {
+                ws,
+                records: within.clone(),
+            }]));
+            Row {
+                ws: ws.clone(),
+                summary: summary::fold(&within, env.prices),
+                stages: array(stages::to_json(&stages::per_workspace(
+                    records, env.now, since, env.prices,
+                ))),
+                denials,
+            }
+        })
+        .collect()
+}
+
+fn row_json(r: &Row) -> Value {
+    let mut m = Map::new();
+    m.insert("ws".to_owned(), Value::String(r.ws.clone()));
+    m.insert("summary".to_owned(), r.summary.to_json());
+    m.insert("stages".to_owned(), Value::Array(r.stages.clone()));
+    m.insert("denials".to_owned(), Value::Array(r.denials.clone()));
+    Value::Object(m)
+}
+
+fn lines(out: &mut String, ls: &[String]) {
+    out.push_str(&ls.join("\n"));
+    out.push('\n');
+}
+
+/// `--by repo`: check runs per repo, busiest first.
+fn by_repo(env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64, json: bool) -> Printed {
+    let every: Vec<&Record> = all
+        .iter()
+        .flat_map(|(_, records)| records.iter().filter(|r| r.at() >= since))
+        .collect();
+    let mut list = array(repos::summarize(&every));
+    list.sort_by(|a, b| {
+        field(b, "ms")
+            .total_cmp(&field(a, "ms"))
+            .then_with(|| repos::locale_compare(text(a, "repo"), text(b, "repo")))
+    });
+    let _ = env;
+    let mut p = Printed::default();
+    if json {
+        p.out = format!("{}\n", pretty(&Value::Array(list)));
+    } else if list.is_empty() {
+        p.err.push_str("no check runs yet\n");
+    } else {
+        for r in &list {
+            lines(&mut p.out, &repo_lines(r));
+        }
+    }
+    p
+}
+
+/// Runs `o` (already checked by [`plan`]) for the views folded here.
+///
+/// # Errors
+/// A history reader thread panicked.
+pub fn run(o: &Options, p: &Plan, env: &Env<'_>) -> anyhow::Result<Ran> {
+    let by = o.by.as_deref();
+    if o.idle || !ported(by) || by == Some("hooks") {
+        return Ok(Ran::NotPorted);
+    }
+    let since = o.hours.map_or(0.0, |h| (-h).mul_add(3_600_000.0, env.now));
+    let all = read(env, o.ws.as_deref())?;
+    if by == Some("repo") {
+        return Ok(Ran::Printed(by_repo(env, &all, since, o.json)));
+    }
+    let rows = rows(env, &all, since);
+    let mut out = Printed::default();
+    if rows.is_empty() && !o.json {
+        out.err.push_str("no history yet\n");
+        return Ok(Ran::Printed(out));
+    }
+    if matches!(by, Some("total" | "commands")) {
+        let total = summary::merge(&rows.iter().map(|r| &r.summary).collect::<Vec<_>>());
+        if by == Some("total") {
+            if o.json {
+                out.out = format!("{}\n", pretty(&total.to_json()));
+            } else {
+                let denials =
+                    merge_denials(&rows.iter().map(|r| r.denials.clone()).collect::<Vec<_>>());
+                let ws = format!("all {} workspaces", rows.len());
+                lines(
+                    &mut out.out,
+                    &summary_lines(&ws, &total, &[], &denials, env.now),
+                );
+            }
+        } else {
+            let commands = array(repos::command_rows(&total.to_json()));
+            let kept = filter_commands(&commands, &p.criteria);
+            if o.json {
+                out.out = format!("{}\n", pretty(&Value::Array(kept)));
+            } else {
+                for c in &kept {
+                    out.out.push_str(&command_line(c));
+                    out.out.push('\n');
+                }
+            }
+        }
+        return Ok(Ran::Printed(out));
+    }
+    if o.json {
+        out.out = format!(
+            "{}\n",
+            pretty(&Value::Array(rows.iter().map(row_json).collect()))
+        );
+    } else {
+        for r in &rows {
+            lines(
+                &mut out.out,
+                &summary_lines(&r.ws, &r.summary, &r.stages, &r.denials, env.now),
+            );
+        }
+    }
+    Ok(Ran::Printed(out))
+}

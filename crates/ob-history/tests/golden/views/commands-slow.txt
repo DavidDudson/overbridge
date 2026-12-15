@@ -1,0 +1,8 @@
+test                         check test         19× total 1h42m mean 5m23s worst 9m45s 4 failed  bun test --quiet
+cargo clippy                 check lint         13× total 56m46s mean 4m22s worst 9m35s 1 failed  cargo clippy --quiet
+check                        check test         12× total 53m02s mean 4m25s worst 9m53s 4 failed  just check --quiet
+rg                           bash  other        29× total 15m23s mean 32s worst 59s 2 failed
+bun test                     bash  test         22× total 11m09s mean 30s worst 1m00s 2 failed
+cargo build                  bash  build        23× total 10m04s mean 26s worst 57s
+just lint                    bash  lint         19× total 8m44s mean 28s worst 55s 1 failed
+git status                   bash  git          19× total 7m45s mean 24s worst 1m00s 2 failed

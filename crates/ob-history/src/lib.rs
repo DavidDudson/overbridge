@@ -5,6 +5,7 @@
 //! caller falls back to the TypeScript command.
 
 pub mod deps;
+pub mod filter;
 pub mod hooks;
 pub mod human;
 pub mod num;
@@ -16,6 +17,7 @@ pub mod prices;
 pub mod prs;
 pub mod reclaims;
 pub mod record;
+pub mod report;
 pub mod repos;
 pub mod reviews;
 pub mod series;
@@ -23,3 +25,4 @@ pub mod stages;
 pub mod store;
 pub mod summary;
 pub mod time;
+pub mod views;

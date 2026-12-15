@@ -1,0 +1,1603 @@
+[
+  {
+    "ws": "alpha",
+    "summary": {
+      "sessions": 1,
+      "turns": 60,
+      "turnMs": 5579698,
+      "modelMs": 1149442,
+      "toolMs": 3805486,
+      "permissionMs": 316947,
+      "permissions": 12,
+      "questionMs": 307823,
+      "questions": 7,
+      "human": {
+        "prompts": 53,
+        "auto": 7,
+        "measured": 53,
+        "chars": 78651,
+        "maxChars": 2919,
+        "buckets": [
+          0,
+          3,
+          4,
+          31,
+          15
+        ],
+        "questionsAsked": 7,
+        "questionsAnswered": 7,
+        "questionsDeclined": 0,
+        "permissionsAsked": 12,
+        "permissionsAnswered": 12,
+        "permissionsDeclined": 0
+      },
+      "blockedMs": 624770,
+      "idleMs": 18306745,
+      "userMs": 18306745,
+      "awayMs": 672202148,
+      "toolCalls": 136,
+      "maxCallsPerTurn": 7,
+      "toolFailures": 11,
+      "interrupted": 0,
+      "tools": {
+        "Grep": {
+          "count": 14,
+          "ms": 435920
+        },
+        "Skill": {
+          "count": 13,
+          "ms": 387829
+        },
+        "Bash": {
+          "count": 62,
+          "ms": 1830683
+        },
+        "Edit": {
+          "count": 12,
+          "ms": 366605
+        },
+        "Read": {
+          "count": 10,
+          "ms": 262391
+        },
+        "REPL": {
+          "count": 9,
+          "ms": 294491
+        },
+        "AskUserQuestion": {
+          "count": 7,
+          "ms": 0
+        },
+        "WebFetch": {
+          "count": 9,
+          "ms": 227567
+        }
+      },
+      "bash": {
+        "git": {
+          "count": 9,
+          "ms": 327174
+        },
+        "lint": {
+          "count": 13,
+          "ms": 326517
+        },
+        "other": {
+          "count": 19,
+          "ms": 578917
+        },
+        "test": {
+          "count": 10,
+          "ms": 366950
+        },
+        "build": {
+          "count": 11,
+          "ms": 231125
+        }
+      },
+      "commands": {
+        "git status": {
+          "count": 9,
+          "ms": 327174,
+          "cls": "git",
+          "failed": 0,
+          "maxMs": 59734,
+          "ctx": 19536,
+          "ctxN": 9
+        },
+        "just lint": {
+          "count": 13,
+          "ms": 326517,
+          "cls": "lint",
+          "failed": 1,
+          "maxMs": 43729,
+          "ctx": 37303,
+          "ctxN": 13
+        },
+        "rg": {
+          "count": 19,
+          "ms": 578917,
+          "cls": "other",
+          "failed": 1,
+          "maxMs": 56811,
+          "ctx": 54834,
+          "ctxN": 19
+        },
+        "bun test": {
+          "count": 10,
+          "ms": 366950,
+          "cls": "test",
+          "failed": 1,
+          "maxMs": 55062,
+          "ctx": 24196,
+          "ctxN": 10
+        },
+        "cargo build": {
+          "count": 11,
+          "ms": 231125,
+          "cls": "build",
+          "failed": 0,
+          "maxMs": 50732,
+          "ctx": 30197,
+          "ctxN": 11
+        }
+      },
+      "skills": {
+        "loop-item": {
+          "count": 9,
+          "ms": 296833
+        },
+        "ship-pr": {
+          "count": 4,
+          "ms": 90996
+        }
+      },
+      "checks": {
+        "lint": {
+          "count": 6,
+          "ms": 1678452,
+          "failed": 0,
+          "queuedMs": 282324
+        },
+        "test": {
+          "count": 10,
+          "ms": 3290110,
+          "failed": 4,
+          "queuedMs": 238001
+        }
+      },
+      "groups": {
+        "cargo clippy": {
+          "count": 6,
+          "ms": 1678452,
+          "failed": 0,
+          "queuedMs": 282324,
+          "cls": "lint",
+          "maxMs": 476649,
+          "fulls": [
+            "cargo clippy --quiet"
+          ]
+        },
+        "test": {
+          "count": 5,
+          "ms": 2002755,
+          "failed": 2,
+          "queuedMs": 87175,
+          "cls": "test",
+          "maxMs": 584773,
+          "fulls": [
+            "bun test --quiet"
+          ]
+        },
+        "check": {
+          "count": 5,
+          "ms": 1287355,
+          "failed": 2,
+          "queuedMs": 150826,
+          "cls": "test",
+          "maxMs": 515582,
+          "fulls": [
+            "just check --quiet"
+          ]
+        }
+      },
+      "tokens": {
+        "input": 25464,
+        "output": 115239,
+        "cacheCreate": 634498,
+        "cacheCreate1h": 155424,
+        "cacheRead": 2666138,
+        "thinking": 26370,
+        "calls": 309,
+        "webSearch": 25,
+        "webFetch": 62,
+        "turns": 60,
+        "peakContext": 189747,
+        "contextSum": 5680514,
+        "sidechainCalls": 67,
+        "models": {
+          "claude-haiku-5-5": 96,
+          "claude-sonnet-5-5": 96,
+          "claude-opus-5-5": 117
+        }
+      },
+      "cost": {
+        "usd": 1.61876385,
+        "priced": 19,
+        "unpriced": 41
+      },
+      "compaction": {
+        "count": 5,
+        "auto": 5,
+        "manual": 0,
+        "beforeSum": 680000,
+        "afterSum": 96000,
+        "measured": 4,
+        "gapTurns": 37,
+        "gaps": 4
+      },
+      "subagents": {
+        "count": 15,
+        "ms": 709251,
+        "measured": 15,
+        "tokens": {
+          "input": 5903,
+          "output": 32183,
+          "cacheCreate": 146943,
+          "cacheCreate1h": 40197,
+          "cacheRead": 689246,
+          "thinking": 5416,
+          "calls": 53,
+          "webSearch": 9,
+          "webFetch": 13
+        },
+        "cost": {
+          "usd": 0.3099402,
+          "priced": 4,
+          "unpriced": 11
+        },
+        "types": {
+          "Explore": {
+            "count": 15,
+            "ms": 709251,
+            "tokens": 874275,
+            "usd": 0.3099402,
+            "priced": 4
+          }
+        }
+      },
+      "skillTokens": {
+        "loop-item": {
+          "turns": 7,
+          "tokens": 395598,
+          "output": 15408,
+          "usd": 0.26018595,
+          "priced": 3
+        },
+        "ship-pr": {
+          "turns": 4,
+          "tokens": 288952,
+          "output": 6231,
+          "usd": 0.23591325,
+          "priced": 2
+        }
+      }
+    },
+    "stages": [
+      {
+        "stage": "plan",
+        "entries": 1,
+        "reentries": 0,
+        "wallMs": 224779138,
+        "turns": 17,
+        "turnMs": 1258375,
+        "modelMs": 195574,
+        "toolMs": 986399,
+        "permissionMs": 74338,
+        "questionMs": 2064,
+        "idleMs": 2952111,
+        "awayMs": 219245038,
+        "toolCalls": 33,
+        "inputTokens": 915713,
+        "outputTokens": 32162,
+        "cacheReadTokens": 741328,
+        "cacheCreateTokens": 167138,
+        "costUsd": 0.3905712,
+        "pricedTurns": 5,
+        "unpricedTurns": 12,
+        "checks": 4,
+        "checkFailures": 2,
+        "checkQueueMs": 55763,
+        "checkRunMs": 1781129,
+        "subagents": 1,
+        "subagentTokens": 17065,
+        "subagentCostUsd": 0,
+        "pricedSubagents": 0,
+        "externalWaitMs": 223520763
+      },
+      {
+        "stage": "mob-review",
+        "entries": 2,
+        "reentries": 1,
+        "wallMs": 42861780,
+        "turns": 7,
+        "turnMs": 871879,
+        "modelMs": 69952,
+        "toolMs": 583532,
+        "permissionMs": 69013,
+        "questionMs": 149382,
+        "idleMs": 2599483,
+        "awayMs": 37268525,
+        "toolCalls": 21,
+        "inputTokens": 246107,
+        "outputTokens": 13239,
+        "cacheReadTokens": 194445,
+        "cacheCreateTokens": 48973,
+        "costUsd": 0.1336482,
+        "pricedTurns": 2,
+        "unpricedTurns": 5,
+        "checks": 2,
+        "checkFailures": 1,
+        "checkQueueMs": 71760,
+        "checkRunMs": 562244,
+        "subagents": 1,
+        "subagentTokens": 94255,
+        "subagentCostUsd": 0,
+        "pricedSubagents": 0,
+        "externalWaitMs": 41989901
+      },
+      {
+        "stage": "implement",
+        "entries": 2,
+        "reentries": 1,
+        "wallMs": 210525156,
+        "turns": 22,
+        "turnMs": 2139351,
+        "modelMs": 576156,
+        "toolMs": 1379636,
+        "permissionMs": 68990,
+        "questionMs": 114569,
+        "idleMs": 8315151,
+        "awayMs": 200081884,
+        "toolCalls": 56,
+        "inputTokens": 1392326,
+        "outputTokens": 41161,
+        "cacheReadTokens": 1139540,
+        "cacheCreateTokens": 243704,
+        "costUsd": 0.48580455,
+        "pricedTurns": 6,
+        "unpricedTurns": 16,
+        "checks": 6,
+        "checkFailures": 0,
+        "checkQueueMs": 244378,
+        "checkRunMs": 1833551,
+        "subagents": 9,
+        "subagentTokens": 505939,
+        "subagentCostUsd": 0.2363844,
+        "pricedSubagents": 3,
+        "externalWaitMs": 208385805
+      },
+      {
+        "stage": "ship",
+        "entries": 1,
+        "reentries": 0,
+        "wallMs": 757138,
+        "turns": 1,
+        "turnMs": 25908,
+        "modelMs": 5648,
+        "toolMs": 20260,
+        "permissionMs": 0,
+        "questionMs": 0,
+        "idleMs": 720000,
+        "awayMs": 0,
+        "toolCalls": 1,
+        "inputTokens": 29428,
+        "outputTokens": 1923,
+        "cacheReadTokens": 10501,
+        "cacheCreateTokens": 18443,
+        "costUsd": 0,
+        "pricedTurns": 0,
+        "unpricedTurns": 1,
+        "checks": 1,
+        "checkFailures": 0,
+        "checkQueueMs": 44512,
+        "checkRunMs": 324342,
+        "subagents": 0,
+        "subagentTokens": 0,
+        "subagentCostUsd": 0,
+        "pricedSubagents": 0,
+        "externalWaitMs": 731230
+      },
+      {
+        "stage": "ci",
+        "entries": 1,
+        "reentries": 0,
+        "wallMs": 212276788,
+        "turns": 10,
+        "turnMs": 930087,
+        "modelMs": 222937,
+        "toolMs": 560736,
+        "permissionMs": 104606,
+        "questionMs": 41808,
+        "idleMs": 2220000,
+        "awayMs": 209126701,
+        "toolCalls": 18,
+        "inputTokens": 540055,
+        "outputTokens": 23645,
+        "cacheReadTokens": 412860,
+        "cacheCreateTokens": 123067,
+        "costUsd": 0.5357895,
+        "pricedTurns": 5,
+        "unpricedTurns": 5,
+        "checks": 3,
+        "checkFailures": 1,
+        "checkQueueMs": 103912,
+        "checkRunMs": 467296,
+        "subagents": 3,
+        "subagentTokens": 156570,
+        "subagentCostUsd": 0.0735558,
+        "pricedSubagents": 1,
+        "externalWaitMs": 211346701
+      }
+    ],
+    "denials": [
+      {
+        "source": "permission",
+        "rule": "permission:net",
+        "reason": "refused a command",
+        "count": 4,
+        "workspaces": [
+          "alpha"
+        ],
+        "tools": [
+          "Bash",
+          "Grep",
+          "Read",
+          "Skill"
+        ],
+        "commandClasses": [
+          "test"
+        ],
+        "firstAt": 1759313555902,
+        "lastAt": 1759997774536
+      },
+      {
+        "source": "permission",
+        "rule": "permission:rm",
+        "reason": "refused a command",
+        "count": 1,
+        "workspaces": [
+          "alpha"
+        ],
+        "tools": [
+          "Bash"
+        ],
+        "commandClasses": [
+          "other"
+        ],
+        "firstAt": 1759541473142,
+        "lastAt": 1759541473142
+      }
+    ]
+  },
+  {
+    "ws": "beta-2",
+    "summary": {
+      "sessions": 1,
+      "turns": 40,
+      "turnMs": 3843888,
+      "modelMs": 1046210,
+      "toolMs": 2269257,
+      "permissionMs": 285934,
+      "permissions": 8,
+      "questionMs": 242487,
+      "questions": 4,
+      "human": {
+        "prompts": 39,
+        "auto": 1,
+        "measured": 39,
+        "chars": 49038,
+        "maxChars": 2717,
+        "buckets": [
+          1,
+          3,
+          4,
+          23,
+          8
+        ],
+        "questionsAsked": 4,
+        "questionsAnswered": 4,
+        "questionsDeclined": 0,
+        "permissionsAsked": 8,
+        "permissionsAnswered": 7,
+        "permissionsDeclined": 1
+      },
+      "blockedMs": 528421,
+      "idleMs": 9540085,
+      "userMs": 9540085,
+      "awayMs": 637598967,
+      "toolCalls": 84,
+      "maxCallsPerTurn": 6,
+      "toolFailures": 4,
+      "interrupted": 0,
+      "tools": {
+        "Bash": {
+          "count": 32,
+          "ms": 808338
+        },
+        "Read": {
+          "count": 10,
+          "ms": 186147
+        },
+        "Edit": {
+          "count": 7,
+          "ms": 234934
+        },
+        "Skill": {
+          "count": 7,
+          "ms": 254501
+        },
+        "WebFetch": {
+          "count": 7,
+          "ms": 283158
+        },
+        "Grep": {
+          "count": 8,
+          "ms": 179730
+        },
+        "REPL": {
+          "count": 9,
+          "ms": 322449
+        },
+        "AskUserQuestion": {
+          "count": 4,
+          "ms": 0
+        }
+      },
+      "bash": {
+        "test": {
+          "count": 8,
+          "ms": 181896
+        },
+        "build": {
+          "count": 8,
+          "ms": 245797
+        },
+        "other": {
+          "count": 6,
+          "ms": 195077
+        },
+        "lint": {
+          "count": 5,
+          "ms": 142799
+        },
+        "git": {
+          "count": 5,
+          "ms": 42769
+        }
+      },
+      "commands": {
+        "bun test": {
+          "count": 8,
+          "ms": 181896,
+          "cls": "test",
+          "failed": 0,
+          "maxMs": 59747,
+          "ctx": 17462,
+          "ctxN": 8
+        },
+        "cargo build": {
+          "count": 8,
+          "ms": 245797,
+          "cls": "build",
+          "failed": 0,
+          "maxMs": 54865,
+          "ctx": 17796,
+          "ctxN": 8
+        },
+        "rg": {
+          "count": 6,
+          "ms": 195077,
+          "cls": "other",
+          "failed": 1,
+          "maxMs": 59099,
+          "ctx": 16144,
+          "ctxN": 6
+        },
+        "just lint": {
+          "count": 5,
+          "ms": 142799,
+          "cls": "lint",
+          "failed": 0,
+          "maxMs": 51144,
+          "ctx": 13554,
+          "ctxN": 5
+        },
+        "git status": {
+          "count": 5,
+          "ms": 42769,
+          "cls": "git",
+          "failed": 1,
+          "maxMs": 16804,
+          "ctx": 17147,
+          "ctxN": 5
+        }
+      },
+      "skills": {
+        "loop-item": {
+          "count": 2,
+          "ms": 91163
+        },
+        "ship-pr": {
+          "count": 5,
+          "ms": 163338
+        }
+      },
+      "checks": {
+        "test": {
+          "count": 15,
+          "ms": 4712898,
+          "failed": 2,
+          "queuedMs": 664097
+        },
+        "lint": {
+          "count": 3,
+          "ms": 743704,
+          "failed": 0,
+          "queuedMs": 139570
+        }
+      },
+      "groups": {
+        "test": {
+          "count": 10,
+          "ms": 3082742,
+          "failed": 1,
+          "queuedMs": 380311,
+          "cls": "test",
+          "maxMs": 580571,
+          "fulls": [
+            "bun test --quiet"
+          ]
+        },
+        "cargo clippy": {
+          "count": 3,
+          "ms": 743704,
+          "failed": 0,
+          "queuedMs": 139570,
+          "cls": "lint",
+          "maxMs": 399727,
+          "fulls": [
+            "cargo clippy --quiet"
+          ]
+        },
+        "check": {
+          "count": 5,
+          "ms": 1630156,
+          "failed": 1,
+          "queuedMs": 283786,
+          "cls": "test",
+          "maxMs": 592518,
+          "fulls": [
+            "just check --quiet"
+          ]
+        }
+      },
+      "tokens": {
+        "input": 19321,
+        "output": 69689,
+        "cacheCreate": 400308,
+        "cacheCreate1h": 96875,
+        "cacheRead": 1818669,
+        "thinking": 17244,
+        "calls": 235,
+        "webSearch": 20,
+        "webFetch": 37,
+        "turns": 40,
+        "peakContext": 183908,
+        "contextSum": 3548818,
+        "sidechainCalls": 41,
+        "models": {
+          "claude-opus-5-5": 81,
+          "claude-sonnet-5-5": 41,
+          "claude-haiku-5-5": 113
+        }
+      },
+      "cost": {
+        "usd": 1.0169653500000002,
+        "priced": 10,
+        "unpriced": 30
+      },
+      "compaction": {
+        "count": 4,
+        "auto": 4,
+        "manual": 0,
+        "beforeSum": 510000,
+        "afterSum": 72000,
+        "measured": 3,
+        "gapTurns": 27,
+        "gaps": 3
+      },
+      "subagents": {
+        "count": 9,
+        "ms": 750428,
+        "measured": 9,
+        "tokens": {
+          "input": 3868,
+          "output": 21784,
+          "cacheCreate": 67753,
+          "cacheCreate1h": 18902,
+          "cacheRead": 496432,
+          "thinking": 2746,
+          "calls": 25,
+          "webSearch": 6,
+          "webFetch": 10
+        },
+        "cost": {
+          "usd": 0.16463609999999998,
+          "priced": 3,
+          "unpriced": 6
+        },
+        "types": {
+          "Explore": {
+            "count": 9,
+            "ms": 750428,
+            "tokens": 589837,
+            "usd": 0.16463609999999998,
+            "priced": 3
+          }
+        }
+      },
+      "skillTokens": {
+        "loop-item": {
+          "turns": 2,
+          "tokens": 34104,
+          "output": 2248,
+          "usd": 0,
+          "priced": 0
+        },
+        "ship-pr": {
+          "turns": 5,
+          "tokens": 333949,
+          "output": 6570,
+          "usd": 0.08687565,
+          "priced": 1
+        }
+      }
+    },
+    "stages": [
+      {
+        "stage": "plan",
+        "entries": 1,
+        "reentries": 0,
+        "wallMs": 16830657,
+        "turns": 5,
+        "turnMs": 525154,
+        "modelMs": 150872,
+        "toolMs": 374282,
+        "permissionMs": 0,
+        "questionMs": 0,
+        "idleMs": 0,
+        "awayMs": 11745503,
+        "toolCalls": 11,
+        "inputTokens": 265424,
+        "outputTokens": 7453,
+        "cacheReadTokens": 217288,
+        "cacheCreateTokens": 45482,
+        "costUsd": 0.10529445,
+        "pricedTurns": 1,
+        "unpricedTurns": 4,
+        "checks": 3,
+        "checkFailures": 0,
+        "checkQueueMs": 73819,
+        "checkRunMs": 1194892,
+        "subagents": 1,
+        "subagentTokens": 62935,
+        "subagentCostUsd": 0,
+        "pricedSubagents": 0,
+        "externalWaitMs": 16305503
+      },
+      {
+        "stage": "ci",
+        "entries": 3,
+        "reentries": 2,
+        "wallMs": 18464267,
+        "turns": 7,
+        "turnMs": 563408,
+        "modelMs": 246977,
+        "toolMs": 259302,
+        "permissionMs": 0,
+        "questionMs": 57129,
+        "idleMs": 1812848,
+        "awayMs": 16080000,
+        "toolCalls": 11,
+        "inputTokens": 309054,
+        "outputTokens": 11055,
+        "cacheReadTokens": 230452,
+        "cacheCreateTokens": 75441,
+        "costUsd": 0.035953500000000006,
+        "pricedTurns": 1,
+        "unpricedTurns": 6,
+        "checks": 2,
+        "checkFailures": 0,
+        "checkQueueMs": 104777,
+        "checkRunMs": 535734,
+        "subagents": 2,
+        "subagentTokens": 160950,
+        "subagentCostUsd": 0,
+        "pricedSubagents": 0,
+        "externalWaitMs": 17900859
+      },
+      {
+        "stage": "implement",
+        "entries": 2,
+        "reentries": 1,
+        "wallMs": 540869358,
+        "turns": 23,
+        "turnMs": 2535848,
+        "modelMs": 618777,
+        "toolMs": 1553788,
+        "permissionMs": 285934,
+        "questionMs": 77349,
+        "idleMs": 5733725,
+        "awayMs": 532613464,
+        "toolCalls": 55,
+        "inputTokens": 1383827,
+        "outputTokens": 43741,
+        "cacheReadTokens": 1153110,
+        "cacheCreateTokens": 219823,
+        "costUsd": 0.6757275,
+        "pricedTurns": 6,
+        "unpricedTurns": 17,
+        "checks": 12,
+        "checkFailures": 2,
+        "checkQueueMs": 603588,
+        "checkRunMs": 3340093,
+        "subagents": 6,
+        "subagentTokens": 365952,
+        "subagentCostUsd": 0.1646361,
+        "pricedSubagents": 3,
+        "externalWaitMs": 538333510
+      },
+      {
+        "stage": "mob-review",
+        "entries": 2,
+        "reentries": 1,
+        "wallMs": 64813307,
+        "turns": 1,
+        "turnMs": 13307,
+        "modelMs": 5176,
+        "toolMs": 8131,
+        "permissionMs": 0,
+        "questionMs": 0,
+        "idleMs": 0,
+        "awayMs": 64800000,
+        "toolCalls": 1,
+        "inputTokens": 86999,
+        "outputTokens": 367,
+        "cacheReadTokens": 70186,
+        "cacheCreateTokens": 16364,
+        "costUsd": 0.09254655,
+        "pricedTurns": 1,
+        "unpricedTurns": 0,
+        "checks": 0,
+        "checkFailures": 0,
+        "checkQueueMs": 0,
+        "checkRunMs": 0,
+        "subagents": 0,
+        "subagentTokens": 0,
+        "subagentCostUsd": 0,
+        "pricedSubagents": 0,
+        "externalWaitMs": 64800000
+      },
+      {
+        "stage": "ship",
+        "entries": 2,
+        "reentries": 1,
+        "wallMs": 11803741,
+        "turns": 3,
+        "turnMs": 204561,
+        "modelMs": 22798,
+        "toolMs": 73754,
+        "permissionMs": 0,
+        "questionMs": 108009,
+        "idleMs": 1993512,
+        "awayMs": 9600000,
+        "toolCalls": 6,
+        "inputTokens": 148073,
+        "outputTokens": 4353,
+        "cacheReadTokens": 105974,
+        "cacheCreateTokens": 40584,
+        "costUsd": 0.10744335,
+        "pricedTurns": 1,
+        "unpricedTurns": 2,
+        "checks": 1,
+        "checkFailures": 0,
+        "checkQueueMs": 21483,
+        "checkRunMs": 385883,
+        "subagents": 0,
+        "subagentTokens": 0,
+        "subagentCostUsd": 0,
+        "pricedSubagents": 0,
+        "externalWaitMs": 11599180
+      }
+    ],
+    "denials": [
+      {
+        "source": "user",
+        "rule": "user:rm",
+        "reason": "refused a command",
+        "count": 1,
+        "workspaces": [
+          "beta-2"
+        ],
+        "tools": [
+          "REPL"
+        ],
+        "commandClasses": [],
+        "firstAt": 1760131604384,
+        "lastAt": 1760131604384
+      }
+    ]
+  },
+  {
+    "ws": "delta",
+    "summary": {
+      "sessions": 1,
+      "turns": 6,
+      "turnMs": 646397,
+      "modelMs": 121326,
+      "toolMs": 444921,
+      "permissionMs": 80150,
+      "permissions": 3,
+      "questionMs": 0,
+      "questions": 0,
+      "human": {
+        "prompts": 6,
+        "auto": 0,
+        "measured": 6,
+        "chars": 6553,
+        "maxChars": 2318,
+        "buckets": [
+          0,
+          0,
+          2,
+          3,
+          1
+        ],
+        "questionsAsked": 0,
+        "questionsAnswered": 0,
+        "questionsDeclined": 0,
+        "permissionsAsked": 3,
+        "permissionsAnswered": 3,
+        "permissionsDeclined": 0
+      },
+      "blockedMs": 80150,
+      "idleMs": 4500000,
+      "userMs": 4500000,
+      "awayMs": 4860000,
+      "toolCalls": 13,
+      "maxCallsPerTurn": 3,
+      "toolFailures": 3,
+      "interrupted": 0,
+      "tools": {
+        "Bash": {
+          "count": 4,
+          "ms": 131242
+        },
+        "Read": {
+          "count": 1,
+          "ms": 38262
+        },
+        "REPL": {
+          "count": 1,
+          "ms": 27979
+        },
+        "Skill": {
+          "count": 2,
+          "ms": 23376
+        },
+        "Grep": {
+          "count": 2,
+          "ms": 84132
+        },
+        "WebFetch": {
+          "count": 1,
+          "ms": 50978
+        },
+        "Edit": {
+          "count": 2,
+          "ms": 88952
+        }
+      },
+      "bash": {
+        "other": {
+          "count": 2,
+          "ms": 53609
+        },
+        "git": {
+          "count": 1,
+          "ms": 21031
+        },
+        "build": {
+          "count": 1,
+          "ms": 56602
+        }
+      },
+      "commands": {
+        "rg": {
+          "count": 2,
+          "ms": 53609,
+          "cls": "other",
+          "failed": 0,
+          "maxMs": 41632,
+          "ctx": 6803,
+          "ctxN": 2
+        },
+        "git status": {
+          "count": 1,
+          "ms": 21031,
+          "cls": "git",
+          "failed": 0,
+          "maxMs": 21031,
+          "ctx": 3702,
+          "ctxN": 1
+        },
+        "cargo build": {
+          "count": 1,
+          "ms": 56602,
+          "cls": "build",
+          "failed": 0,
+          "maxMs": 56602,
+          "ctx": 992,
+          "ctxN": 1
+        }
+      },
+      "skills": {
+        "loop-item": {
+          "count": 2,
+          "ms": 23376
+        }
+      },
+      "checks": {},
+      "groups": {},
+      "tokens": {
+        "input": 3601,
+        "output": 9830,
+        "cacheCreate": 55496,
+        "cacheCreate1h": 18448,
+        "cacheRead": 150205,
+        "thinking": 1545,
+        "calls": 31,
+        "webSearch": 2,
+        "webFetch": 9,
+        "turns": 6,
+        "peakContext": 187712,
+        "contextSum": 538600,
+        "sidechainCalls": 9,
+        "models": {
+          "claude-haiku-5-5": 16,
+          "claude-opus-5-5": 8,
+          "claude-sonnet-5-5": 7
+        }
+      },
+      "cost": {
+        "usd": 0.10904235,
+        "priced": 2,
+        "unpriced": 4
+      },
+      "compaction": {
+        "count": 0,
+        "auto": 0,
+        "manual": 0,
+        "beforeSum": 0,
+        "afterSum": 0,
+        "measured": 0,
+        "gapTurns": 0,
+        "gaps": 0
+      },
+      "subagents": {
+        "count": 1,
+        "ms": 76663,
+        "measured": 1,
+        "tokens": {
+          "input": 168,
+          "output": 2589,
+          "cacheCreate": 2572,
+          "cacheCreate1h": 625,
+          "cacheRead": 85878,
+          "thinking": 458,
+          "calls": 5,
+          "webSearch": 0,
+          "webFetch": 0
+        },
+        "cost": {
+          "usd": 0,
+          "priced": 0,
+          "unpriced": 1
+        },
+        "types": {
+          "Explore": {
+            "count": 1,
+            "ms": 76663,
+            "tokens": 91207,
+            "usd": 0,
+            "priced": 0
+          }
+        }
+      },
+      "skillTokens": {
+        "loop-item": {
+          "turns": 2,
+          "tokens": 66957,
+          "output": 4183,
+          "usd": 0,
+          "priced": 0
+        }
+      }
+    },
+    "stages": [
+      {
+        "stage": "plan",
+        "entries": 1,
+        "reentries": 0,
+        "wallMs": 4874911,
+        "turns": 2,
+        "turnMs": 134911,
+        "modelMs": 11595,
+        "toolMs": 99249,
+        "permissionMs": 24067,
+        "questionMs": 0,
+        "idleMs": 300000,
+        "awayMs": 0,
+        "toolCalls": 4,
+        "inputTokens": 128825,
+        "outputTokens": 1791,
+        "cacheReadTokens": 111765,
+        "cacheCreateTokens": 15603,
+        "costUsd": 0,
+        "pricedTurns": 0,
+        "unpricedTurns": 2,
+        "checks": 0,
+        "checkFailures": 0,
+        "checkQueueMs": 0,
+        "checkRunMs": 0,
+        "subagents": 0,
+        "subagentTokens": 0,
+        "subagentCostUsd": 0,
+        "pricedSubagents": 0,
+        "externalWaitMs": 4740000
+      },
+      {
+        "stage": "ci",
+        "entries": 1,
+        "reentries": 0,
+        "wallMs": 7648347,
+        "turns": 3,
+        "turnMs": 328347,
+        "modelMs": 24826,
+        "toolMs": 247438,
+        "permissionMs": 56083,
+        "questionMs": 0,
+        "idleMs": 2460000,
+        "awayMs": 4860000,
+        "toolCalls": 7,
+        "inputTokens": 75420,
+        "outputTokens": 5911,
+        "cacheReadTokens": 35205,
+        "cacheCreateTokens": 38583,
+        "costUsd": 0.05231985,
+        "pricedTurns": 1,
+        "unpricedTurns": 2,
+        "checks": 0,
+        "checkFailures": 0,
+        "checkQueueMs": 0,
+        "checkRunMs": 0,
+        "subagents": 0,
+        "subagentTokens": 0,
+        "subagentCostUsd": 0,
+        "pricedSubagents": 0,
+        "externalWaitMs": 7320000
+      },
+      {
+        "stage": "implement",
+        "entries": 1,
+        "reentries": 0,
+        "wallMs": 0,
+        "turns": 0,
+        "turnMs": 0,
+        "modelMs": 0,
+        "toolMs": 0,
+        "permissionMs": 0,
+        "questionMs": 0,
+        "idleMs": 0,
+        "awayMs": 0,
+        "toolCalls": 0,
+        "inputTokens": 0,
+        "outputTokens": 0,
+        "cacheReadTokens": 0,
+        "cacheCreateTokens": 0,
+        "costUsd": 0,
+        "pricedTurns": 0,
+        "unpricedTurns": 0,
+        "checks": 0,
+        "checkFailures": 0,
+        "checkQueueMs": 0,
+        "checkRunMs": 0,
+        "subagents": 0,
+        "subagentTokens": 0,
+        "subagentCostUsd": 0,
+        "pricedSubagents": 0,
+        "externalWaitMs": 0
+      }
+    ],
+    "denials": []
+  },
+  {
+    "ws": "gamma",
+    "summary": {
+      "sessions": 1,
+      "turns": 25,
+      "turnMs": 1475040,
+      "modelMs": 280530,
+      "toolMs": 1055199,
+      "permissionMs": 139311,
+      "permissions": 5,
+      "questionMs": 0,
+      "questions": 0,
+      "human": {
+        "prompts": 24,
+        "auto": 1,
+        "measured": 24,
+        "chars": 33005,
+        "maxChars": 2761,
+        "buckets": [
+          0,
+          0,
+          3,
+          16,
+          5
+        ],
+        "questionsAsked": 0,
+        "questionsAnswered": 0,
+        "questionsDeclined": 0,
+        "permissionsAsked": 5,
+        "permissionsAnswered": 5,
+        "permissionsDeclined": 0
+      },
+      "blockedMs": 139311,
+      "idleMs": 7103993,
+      "userMs": 7103993,
+      "awayMs": 226047232,
+      "toolCalls": 40,
+      "maxCallsPerTurn": 4,
+      "toolFailures": 6,
+      "interrupted": 0,
+      "tools": {
+        "REPL": {
+          "count": 9,
+          "ms": 288528
+        },
+        "Read": {
+          "count": 4,
+          "ms": 58189
+        },
+        "WebFetch": {
+          "count": 5,
+          "ms": 110128
+        },
+        "Bash": {
+          "count": 14,
+          "ms": 415074
+        },
+        "Edit": {
+          "count": 3,
+          "ms": 75611
+        },
+        "Grep": {
+          "count": 3,
+          "ms": 64459
+        },
+        "Skill": {
+          "count": 2,
+          "ms": 43210
+        }
+      },
+      "bash": {
+        "test": {
+          "count": 4,
+          "ms": 120134
+        },
+        "build": {
+          "count": 3,
+          "ms": 70910
+        },
+        "lint": {
+          "count": 1,
+          "ms": 54635
+        },
+        "git": {
+          "count": 4,
+          "ms": 74001
+        },
+        "other": {
+          "count": 2,
+          "ms": 95394
+        }
+      },
+      "commands": {
+        "bun test": {
+          "count": 4,
+          "ms": 120134,
+          "cls": "test",
+          "failed": 1,
+          "maxMs": 51937,
+          "ctx": 11839,
+          "ctxN": 4
+        },
+        "cargo build": {
+          "count": 3,
+          "ms": 70910,
+          "cls": "build",
+          "failed": 0,
+          "maxMs": 34477,
+          "ctx": 8326,
+          "ctxN": 3
+        },
+        "just lint": {
+          "count": 1,
+          "ms": 54635,
+          "cls": "lint",
+          "failed": 0,
+          "maxMs": 54635,
+          "ctx": 3399,
+          "ctxN": 1
+        },
+        "git status": {
+          "count": 4,
+          "ms": 74001,
+          "cls": "git",
+          "failed": 1,
+          "maxMs": 27251,
+          "ctx": 11316,
+          "ctxN": 4
+        },
+        "rg": {
+          "count": 2,
+          "ms": 95394,
+          "cls": "other",
+          "failed": 0,
+          "maxMs": 58740,
+          "ctx": 4545,
+          "ctxN": 2
+        }
+      },
+      "skills": {
+        "ship-pr": {
+          "count": 2,
+          "ms": 43210
+        }
+      },
+      "checks": {
+        "lint": {
+          "count": 4,
+          "ms": 984337,
+          "failed": 1,
+          "queuedMs": 276378
+        },
+        "test": {
+          "count": 6,
+          "ms": 1319255,
+          "failed": 2,
+          "queuedMs": 258005
+        }
+      },
+      "groups": {
+        "cargo clippy": {
+          "count": 4,
+          "ms": 984337,
+          "failed": 1,
+          "queuedMs": 276378,
+          "cls": "lint",
+          "maxMs": 574621,
+          "fulls": [
+            "cargo clippy --quiet"
+          ]
+        },
+        "check": {
+          "count": 2,
+          "ms": 264482,
+          "failed": 1,
+          "queuedMs": 87938,
+          "cls": "test",
+          "maxMs": 205762,
+          "fulls": [
+            "just check --quiet"
+          ]
+        },
+        "test": {
+          "count": 4,
+          "ms": 1054773,
+          "failed": 1,
+          "queuedMs": 170067,
+          "cls": "test",
+          "maxMs": 396361,
+          "fulls": [
+            "bun test --quiet"
+          ]
+        }
+      },
+      "tokens": {
+        "input": 9377,
+        "output": 50829,
+        "cacheCreate": 252291,
+        "cacheCreate1h": 62530,
+        "cacheRead": 1076576,
+        "thinking": 10517,
+        "calls": 107,
+        "webSearch": 8,
+        "webFetch": 22,
+        "turns": 25,
+        "peakContext": 189729,
+        "contextSum": 2423022,
+        "sidechainCalls": 23,
+        "models": {
+          "claude-sonnet-5-5": 21,
+          "claude-opus-5-5": 49,
+          "claude-haiku-5-5": 37
+        }
+      },
+      "cost": {
+        "usd": 0.4596069,
+        "priced": 6,
+        "unpriced": 19
+      },
+      "compaction": {
+        "count": 2,
+        "auto": 2,
+        "manual": 0,
+        "beforeSum": 0,
+        "afterSum": 0,
+        "measured": 0,
+        "gapTurns": 8,
+        "gaps": 1
+      },
+      "subagents": {
+        "count": 4,
+        "ms": 133067,
+        "measured": 4,
+        "tokens": {
+          "input": 2545,
+          "output": 5436,
+          "cacheCreate": 36224,
+          "cacheCreate1h": 15710,
+          "cacheRead": 191412,
+          "thinking": 1933,
+          "calls": 11,
+          "webSearch": 3,
+          "webFetch": 6
+        },
+        "cost": {
+          "usd": 0,
+          "priced": 0,
+          "unpriced": 4
+        },
+        "types": {
+          "Explore": {
+            "count": 4,
+            "ms": 133067,
+            "tokens": 235617,
+            "usd": 0,
+            "priced": 0
+          }
+        }
+      },
+      "skillTokens": {
+        "ship-pr": {
+          "turns": 2,
+          "tokens": 86596,
+          "output": 5997,
+          "usd": 0,
+          "priced": 0
+        }
+      }
+    },
+    "stages": [
+      {
+        "stage": "plan",
+        "entries": 1,
+        "reentries": 0,
+        "wallMs": 21815523,
+        "turns": 6,
+        "turnMs": 441151,
+        "modelMs": 95933,
+        "toolMs": 260424,
+        "permissionMs": 84794,
+        "questionMs": 0,
+        "idleMs": 0,
+        "awayMs": 19874372,
+        "toolCalls": 9,
+        "inputTokens": 291511,
+        "outputTokens": 12832,
+        "cacheReadTokens": 228514,
+        "cacheCreateTokens": 61667,
+        "costUsd": 0.14232345,
+        "pricedTurns": 2,
+        "unpricedTurns": 4,
+        "checks": 1,
+        "checkFailures": 1,
+        "checkQueueMs": 66249,
+        "checkRunMs": 337664,
+        "subagents": 1,
+        "subagentTokens": 50914,
+        "subagentCostUsd": 0,
+        "pricedSubagents": 0,
+        "externalWaitMs": 21374372
+      },
+      {
+        "stage": "mob-review",
+        "entries": 1,
+        "reentries": 0,
+        "wallMs": 50184477,
+        "turns": 3,
+        "turnMs": 164542,
+        "modelMs": 27000,
+        "toolMs": 134884,
+        "permissionMs": 2658,
+        "questionMs": 0,
+        "idleMs": 0,
+        "awayMs": 9000000,
+        "toolCalls": 6,
+        "inputTokens": 145114,
+        "outputTokens": 5931,
+        "cacheReadTokens": 108616,
+        "cacheCreateTokens": 35231,
+        "costUsd": 0.09020759999999999,
+        "pricedTurns": 1,
+        "unpricedTurns": 2,
+        "checks": 1,
+        "checkFailures": 0,
+        "checkQueueMs": 41316,
+        "checkRunMs": 58720,
+        "subagents": 0,
+        "subagentTokens": 0,
+        "subagentCostUsd": 0,
+        "pricedSubagents": 0,
+        "externalWaitMs": 50019935
+      }
+    ],
+    "denials": [
+      {
+        "source": "user",
+        "rule": "user:net",
+        "reason": "refused a path",
+        "count": 1,
+        "workspaces": [
+          "gamma"
+        ],
+        "tools": [
+          "Bash"
+        ],
+        "commandClasses": [
+          "git"
+        ],
+        "firstAt": 1760159128520,
+        "lastAt": 1760159128520
+      },
+      {
+        "source": "user",
+        "rule": "user:no-main",
+        "reason": "refused a command",
+        "count": 1,
+        "workspaces": [
+          "gamma"
+        ],
+        "tools": [
+          "REPL"
+        ],
+        "commandClasses": [],
+        "firstAt": 1760159115206,
+        "lastAt": 1760159115206
+      }
+    ]
+  }
+]
