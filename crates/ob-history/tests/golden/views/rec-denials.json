@@ -1,0 +1,34 @@
+[
+  {
+    "source": "user",
+    "rule": "user:rm",
+    "reason": "refused a command",
+    "count": 1,
+    "workspaces": [
+      "rb"
+    ],
+    "tools": [
+      "REPL"
+    ],
+    "commandClasses": [],
+    "firstAt": 1760004040000,
+    "lastAt": 1760004040000
+  },
+  {
+    "source": "permission",
+    "rule": "permission:net",
+    "reason": "refused a path",
+    "count": 1,
+    "workspaces": [
+      "ra"
+    ],
+    "tools": [
+      "Bash"
+    ],
+    "commandClasses": [
+      "git"
+    ],
+    "firstAt": 1759999430000,
+    "lastAt": 1759999430000
+  }
+]

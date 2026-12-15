@@ -1,0 +1,10 @@
+{"kind":"job","at":1759990000000,"job":"sweep","ms":1200,"outcome":"ok","cpuMs":300,"children":2,"gh":5,"impl":"rust"}
+{"kind":"job","at":1759990001000,"job":"sweep","ms":800,"outcome":"ok","cpuMs":200,"children":1,"gh":3,"impl":"rust"}
+{"kind":"job","at":1759990002000,"job":"sweep","ms":0,"outcome":"skipped","impl":"rust"}
+{"kind":"job","at":1759990003000,"job":"sweep","ms":9000,"outcome":"timeout","impl":"ts"}
+{"kind":"job","at":1759990004000,"job":"sweep","ms":4000,"outcome":"error","cpuMs":1500,"children":4,"gh":9}
+{"kind":"job","at":1759990005000,"job":"usage-sampler-long-name","ms":15000,"outcome":"ok","impl":"rust"}
+{"kind":"job","at":1759990006000,"job":"usage-sampler-long-name","ms":250,"outcome":"ok","impl":"rust"}
+{"kind":"job","at":1759990007000,"job":"a","ms":9000,"outcome":"ok"}
+{"kind":"job","at":1759990008000,"job":"B","ms":9000,"outcome":"ok"}
+{"kind":"job","at":1759990009000,"job":"watch","ms":0,"outcome":"skipped"}
