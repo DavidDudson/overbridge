@@ -2,7 +2,7 @@ default: check
 
 # Every CI job is one recipe below, so `just check` runs exactly what CI runs
 # (CI additionally runs `test-macos`, a subset of `test`, on macOS). `test` includes lint-config.
-check: lint lint-skills typecheck build test rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-fixture rust-budget
+check: lint lint-skills typecheck build test rust-build rs-test rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-fixture rust-budget
 
 # Config and schema contract tests (overbridge.schema.json, config.schema.json, example, dogfooded overbridge.yml).
 config_tests := "test/config-corpus.test.ts test/config-errors.test.ts test/root-config.test.ts test/project-config.test.ts"
@@ -89,6 +89,11 @@ rust-budget *args:
 rs-machete:
     cargo-machete --with-metadata
 
+# Layer map, newtype, constructor, conversion, Deref, &mut self, dyn, trait-size, expect-budget and
+# clippy-copy rules clippy cannot express (arch/arch.toml, arch/expect-budget.toml). Also run by rs-test.
+rs-arch:
+    cargo xtask arch
+
 # Every gate above must fail on xtask/fixtures/bad-crate (a copy run in a scratch workspace; the fixture is not a member).
 rs-fixture:
     bash xtask/fixtures/run.sh
@@ -115,7 +120,7 @@ rust-turn-corpus:
     bun tools/turn-corpus.ts
 
 # Every Rust gate in one go: the local loop. CI runs each as its own job.
-rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-test rs-fixture
+rs-check: rs-fmt rs-clippy rs-doc rs-deny rs-machete rs-arch rs-test rs-fixture
 alias rust-check := rs-check
 
 # Time the hook commands over the synthetic corpus, A/B alternating, cold and warm; JSON on stdout.

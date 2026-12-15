@@ -1,0 +1,8 @@
+[package]
+name = "demo"
+
+[package.metadata.cargo-machete]
+ignored = [
+    "serde", # derive only
+    "rand",
+]

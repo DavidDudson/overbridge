@@ -16,7 +16,7 @@ pub struct ParseQuantityError {
 impl ParseQuantityError {
     /// Wraps the integer parse failure of the named quantity.
     #[must_use]
-    pub const fn new(kind: &'static str, source: ParseIntError) -> Self {
+    pub(crate) const fn new(kind: &'static str, source: ParseIntError) -> Self {
         Self { kind, source }
     }
 }

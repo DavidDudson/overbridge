@@ -1,0 +1,6 @@
+[layers]
+a = 1
+b = 0
+
+[core]
+crates = []

@@ -1,0 +1,25 @@
+{
+ "packages": [
+  {
+   "name": "a",
+   "manifest_path": "/r/a/Cargo.toml",
+   "dependencies": [
+    {
+     "name": "b",
+     "kind": null,
+     "path": "/r/b"
+    }
+   ]
+  },
+  {
+   "name": "b",
+   "manifest_path": "/r/b/Cargo.toml",
+   "dependencies": []
+  },
+  {
+   "name": "c",
+   "manifest_path": "/r/c/Cargo.toml",
+   "dependencies": []
+  }
+ ]
+}

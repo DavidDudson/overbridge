@@ -3346,8 +3346,11 @@ name = "xtask"
 version = "0.0.0"
 dependencies = [
  "pretty_assertions",
+ "proc-macro2",
  "rstest",
  "serde",
+ "serde_json",
+ "syn 2.0.119",
  "thiserror 2.0.21",
  "toml",
 ]

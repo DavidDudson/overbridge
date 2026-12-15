@@ -1,5 +1,5 @@
 # taplo: TOML format gate (`just rs-fmt`).
-include = ["*.toml", "crates/*/Cargo.toml"]
+include = ["*.toml", "arch/*.toml", "crates/*/Cargo.toml", "xtask/Cargo.toml"]
 exclude = ["target/**"]
 
 [formatting]

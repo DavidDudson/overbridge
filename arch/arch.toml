@@ -1,0 +1,45 @@
+# Layer map and core list for `cargo xtask arch` (`just rs-arch`).
+# A crate may depend only on workspace crates in a strictly lower layer (normal and build
+# dependencies; dev-dependencies are free). Layers here are the dependency depth the crates have
+# today; give a crate a higher number to forbid an edge that would point back down.
+[layers]
+ob = 2
+ob-cache = 0
+ob-checkq = 0
+ob-cli = 1
+ob-config = 0
+ob-diff = 0
+ob-gh = 0
+ob-git = 0
+ob-guard = 1
+ob-history = 0
+ob-ids = 0
+ob-mcp = 1
+ob-mux = 0
+ob-proc = 0
+ob-pty = 0
+ob-proto = 0
+ob-shellview = 0
+ob-smoke = 0
+ob-testkit = 0
+ob-turn = 0
+ob-units = 0
+obd = 1
+obd-client = 2
+xtask = 0
+
+# Functional-core crates. They get the strict rules (bare-primitive, fallible-new, conversion-fn,
+# mut-self, dyn-in-core) and must carry the clippy.core.toml copy as their clippy.toml.
+[core]
+crates = ["ob-ids", "ob-proto", "ob-units"]
+# Wire crates: JSON in and out, so raw strings and numbers in public signatures are the point.
+raw-ok = ["ob-proto"]
+
+# Ceilings for traits that predate the five-method rule: injected ports of the strangler crates.
+# A ceiling may only go down as the trait is split; new traits get five.
+[trait-size]
+"ob-gh::ContextDeps" = 9
+"ob-gh::PrListDeps" = 20
+"ob-git::GitRead" = 13
+"ob-git::GitWrite" = 6
+"ob-mux::Mux" = 21
