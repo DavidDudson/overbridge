@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use hyper::body::{Body, Frame};
-use ob_proto::gui::{Hello, SCHEMA_VERSION};
+use ob_proto::gui::SCHEMA_VERSION;
 use serde_json::json;
 use tokio::sync::mpsc;
 use tokio::time::{MissedTickBehavior, interval_at};
@@ -20,11 +20,7 @@ pub const CONNECTED_FRAME: &str = ": connected\n\n";
 
 /// The first frame of every stream: the GUI schema version, before any `changed`. Same text as `helloFrame()` in `src/gui-model.ts`.
 pub fn hello_frame() -> String {
-    let data = serde_json::to_string(&Hello {
-        schema_version: SCHEMA_VERSION,
-    })
-    .unwrap_or_default();
-    format!("event: hello\ndata: {data}\n\n")
+    format!("event: hello\ndata: {{\"schemaVersion\":{SCHEMA_VERSION}}}\n\n")
 }
 
 /// A client that falls this many frames behind is dropped, so one stuck pane cannot hold memory.

@@ -59,7 +59,7 @@ export function viewOf(path: string, r: ViewReaders): ViewReply {
 
     const s = state();
 
-    return arg in s.workspaces ? ok(build(arg, s)) : missing(`no workspace ${arg}`);
+    return Object.hasOwn(s.workspaces, arg) ? ok(build(arg, s)) : missing(`no workspace ${arg}`);
   };
 
   const alone = (build: () => ViewModel): ViewReply => (arg === undefined ? ok(build()) : missing(`no view ${path}`));

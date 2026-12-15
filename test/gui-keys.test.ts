@@ -9,10 +9,15 @@ describe("keysForChange", () => {
     ["agent", "ws1.json", ["agent:ws1", "sidebar"]],
     ["agent", "ws1.turn.json", ["agent:ws1", "sidebar"]],
     ["agent", "ws1.tooling", []],
+    ["agent", "ws1.launcher.json", []],
+    ["agent", "ws1.relaunch.json", []],
+    ["agent", "ws1.json.tmp", []],
+    ["agent", ".json", []],
     ["requests", "abc.json", ["requests"]],
     ["requests", "abc.json.tmp", []],
     ["turn", "ws1.ring.json", ["turns:ws1"]],
     ["turn", "ws1.json", []],
+    ["turn", "ws1.ring.json.tmp", []],
     ["other", "state.json", []],
   ];
 

@@ -841,6 +841,15 @@ describe("GUI views", () => {
     await reader.cancel();
   });
 
+  test("a list refresh names its prs view too", async () => {
+    const seen: string[] = [];
+    const h = createHandler(handlerDeps({ refreshPrList: async () => 0, onPublish: (k) => void seen.push(k) }).deps);
+
+    await post(h, "/refresh/prlist/prs");
+    await post(h, "/refresh/prlist/reviews");
+    expect(seen).toEqual(["prlist:prs", "prs:prs", "prlist:reviews", "prs:reviews"]);
+  });
+
   test("a perf refresh names the stats view too", async () => {
     const seen: string[] = [];
     const h = createHandler(handlerDeps({ onPublish: (k) => void seen.push(k) }).deps);

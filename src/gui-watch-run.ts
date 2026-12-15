@@ -12,7 +12,14 @@ export function startGuiWatch(meta: string, publish: (key: string) => void, log:
     try {
       const path = join(meta, dir);
       mkdirSync(path, { recursive: true });
-      watchers.push(watch(path, (_event, filename) => (filename ? batch.add(keysForChange(dir, String(filename))) : undefined)));
+      const watcher = watch(path, (_event, filename) => (filename ? batch.add(keysForChange(dir, String(filename))) : undefined));
+
+      // a folder removed or replaced later reports here, not from watch(): drop it, the GUI polls that view
+      watcher.on("error", (e) => {
+        log(`gui watch: ${join(meta, dir)} stopped: ${e.message}`);
+        watcher.close();
+      });
+      watchers.push(watcher);
     } catch (e) {
       log(`gui watch: cannot watch ${join(meta, dir)}: ${e instanceof Error ? e.message : String(e)}`);
     }

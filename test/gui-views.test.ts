@@ -50,6 +50,7 @@ describe("view replies", () => {
     ["nothing", "no view nothing"],
     ["top", "no view top"],
     ["top/ws9", "no workspace ws9"],
+    ["agent/constructor", "no workspace constructor"],
     ["top/../x", "no view top/../x"],
     ["top/-x", "no view top/-x"],
     ["prs/other", "no view prs/other"],

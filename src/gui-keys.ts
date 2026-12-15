@@ -8,14 +8,16 @@ export const WATCHED_DIRS: readonly string[] = ["", "agent", "requests", "turn"]
 
 const SIDE = ["sidebar"];
 
+/** `<ws>.json` or `<ws>.turn.json`, for a workspace name without a dot. */
+const AGENT_FILE = /^([A-Za-z0-9][A-Za-z0-9_-]*)(?:\.turn)?\.json$/;
+
 /** The view keys that a change to `dir/filename` makes stale; none for a file no view reads. */
 export function keysForChange(dir: string, filename: string): string[] {
   if (dir === "" && filename === "state.json") return ["sidebar", "review"];
 
   if (dir === "agent") {
-    const turn = /^(.+)\.turn\.json$/.exec(filename);
-    const agent = /^(.+)\.json$/.exec(filename);
-    const ws = turn?.[1] ?? agent?.[1];
+    // a dot in the name is a sidecar (`<ws>.launcher.json`, `<ws>.relaunch.json`), never an agent record
+    const ws = AGENT_FILE.exec(filename)?.[1];
 
     return ws === undefined ? [] : [`agent:${ws}`, ...SIDE];
   }
