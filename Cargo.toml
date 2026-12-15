@@ -99,6 +99,17 @@ gix = { version = "0.80", default-features = false, features = ["revision"] }
 # Pseudo-terminal spawn (openpty, setsid, resize) for the agent session host; its unsafe lives in the dep, ours stays forbidden.
 portable-pty = { version = "0.9", default-features = false }
 
+# Rust source parser for the xtask architecture checker. No proc-macro feature: it runs outside a macro.
+syn = { version = "2.0", default-features = false, features = [
+  "full",
+  "parsing",
+  "printing",
+  "visit",
+  "clone-impls",
+] }
+# Spans carry line numbers when parsing text outside a proc macro.
+proc-macro2 = { version = "1.0", default-features = false, features = ["span-locations"] }
+
 # Dev-only: temp dirs for filesystem tests.
 tempfile = "3.27"
 # Dev-only: readable assert_eq diffs (insta-free).

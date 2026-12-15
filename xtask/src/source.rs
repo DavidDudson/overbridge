@@ -1,0 +1,92 @@
+//! A parsed Rust file plus the helpers every source rule shares.
+
+use proc_macro2::Span;
+use syn::spanned::Spanned;
+use syn::{Attribute, Type, Visibility};
+
+use crate::Violation;
+
+/// A file read from disk (or a fixture), parsed once.
+pub struct SourceFile {
+    /// Path as shown in violations.
+    pub path: String,
+    text: String,
+    /// The syntax tree.
+    pub ast: syn::File,
+}
+
+impl std::fmt::Debug for SourceFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SourceFile")
+            .field("path", &self.path)
+            .finish_non_exhaustive()
+    }
+}
+
+impl SourceFile {
+    /// Parses `text`; a syntax error comes back as a `parse-error` violation.
+    pub fn parse(path: &str, text: &str) -> Result<Self, Violation> {
+        match syn::parse_file(text) {
+            Ok(ast) => Ok(Self {
+                path: path.to_owned(),
+                text: text.to_owned(),
+                ast,
+            }),
+            Err(e) => Err(Violation::new(
+                path,
+                line(e.span()),
+                "parse-error",
+                e.to_string(),
+            )),
+        }
+    }
+
+    /// True when the line above `item_line` is `// arch-allow(<rule>): <reason>`.
+    pub fn allowed(&self, rule: &str, item_line: usize) -> bool {
+        item_line
+            .checked_sub(2)
+            .and_then(|above| self.text.lines().nth(above))
+            .is_some_and(|l| {
+                l.trim_start()
+                    .starts_with(&format!("// arch-allow({rule})"))
+            })
+    }
+
+    /// How many `// arch-allow(...)` escapes the file holds.
+    pub fn allow_count(&self) -> usize {
+        self.text
+            .lines()
+            .filter(|l| l.trim_start().starts_with("// arch-allow("))
+            .count()
+    }
+}
+
+/// The 1-based start line of a span.
+pub fn line(span: Span) -> usize {
+    span.start().line
+}
+
+/// The 1-based start line of any syntax node.
+pub fn line_of(node: &impl Spanned) -> usize {
+    line(node.span())
+}
+
+/// `pub`, not `pub(crate)` or private.
+pub fn is_pub(vis: &Visibility) -> bool {
+    matches!(vis, Visibility::Public(_))
+}
+
+/// `#[cfg(test)]`.
+pub fn is_cfg_test(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|a| {
+        a.path().is_ident("cfg") && matches!(a.parse_args::<syn::Ident>(), Ok(i) if i == "test")
+    })
+}
+
+/// The last path segment of a type, `Foo` for `a::b::Foo<T>`.
+pub fn type_name(ty: &Type) -> Option<String> {
+    match ty {
+        Type::Path(p) => p.path.segments.last().map(|s| s.ident.to_string()),
+        _ => None,
+    }
+}
