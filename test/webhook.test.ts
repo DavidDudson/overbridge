@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DeliveryRing, handleDelivery, hintFrom, RING_MAX, RING_TTL_MS, verifySignature, WakeBatcher, type WebhookHint } from "../src/webhook";
-import { isRelevant, SECRET_RETRY_MS, secretSource, SECRET_TTL_MS, startWebhooks } from "../src/webhook-run";
+import { isRelevant, obdOwnsReceiver, SECRET_RETRY_MS, secretSource, SECRET_TTL_MS, startWebhooks } from "../src/webhook-run";
 import type { JsonObject } from "../src/json";
 import { appendHint, dropHints, HINT_MAX_AGE_MS, hintsPending, takeHints } from "../src/watch-hints";
 import { defaultWebhookConfig } from "../src/project-config";
@@ -352,4 +352,15 @@ describe("hint file", () => {
   test("off, it listens to nothing", () => {
     expect(startWebhooks({ ...defaultWebhookConfig(), enabled: false }, { invalidate: () => undefined, expireList: () => undefined, relevant: () => true, wake: () => undefined, log: () => undefined })).toBeUndefined();
   });
+});
+
+test("obd binds the receiver only behind obd with rust.server on, so off stays the TS rollback", () => {
+  const cases: [boolean, "off" | "shadow" | "on", boolean][] = [
+    [true, "on", true],
+    [true, "shadow", false],
+    [true, "off", false],
+    [false, "on", false],
+  ];
+
+  for (const [behind, server, owns] of cases) expect(obdOwnsReceiver(behind, { server })).toBe(owns);
 });
