@@ -1,7 +1,10 @@
 /**
  * Records what the TypeScript probe, notification probe and mention scan print for fixed inputs into
- * `crates/ob-gh/tests/fixtures/prlist.json`, which the Rust tests replay. Run: `bun tools/record-prlist-fixtures.ts`.
+ * `crates/ob-gh/tests/fixtures/prlist.json`, and what the full read of both lists builds from fixed GraphQL replies
+ * (`tools/record-prlist-read.ts`) into `prlist-read.json`, which the Rust tests replay. Run: `bun tools/record-prlist-fixtures.ts`.
+ * `test/prlist-fixtures.test.ts` fails when either file no longer matches what this code records.
  */
+import { recordRead } from "./record-prlist-read";
 import { judgeNotifs, type NotifState, watchedKeys } from "../src/notif-probe";
 import { isGithubItem, mentionQuery, mentionsUser, parseMentionReply } from "../src/mention-scan";
 import { combinedSignature, PROBE_QUERY, pageSizeFor, parseProbe } from "../src/prlist-probe";
@@ -128,8 +131,22 @@ const text = {
   combined: combinedSignature([{ signature: "a", count: 1 }, { signature: "b\nc", count: 2 }]),
 };
 
-const path = import.meta.dir + "/../crates/ob-gh/tests/fixtures/prlist.json";
+export const FIXTURE = import.meta.dir + "/../crates/ob-gh/tests/fixtures/prlist.json";
 
-await Bun.write(path, JSON.stringify({ probes, verdicts, watched, mentions, mentionReplies, github, text }, null, 1) + "\n");
+export const READ_FIXTURE = import.meta.dir + "/../crates/ob-gh/tests/fixtures/prlist-read.json";
 
-console.log("wrote", path, probes.length, "probes", verdicts.length, "verdicts", mentionReplies.length, "mention replies");
+/** What `prlist.json` holds. */
+export const record = () => ({ probes, verdicts, watched, mentions, mentionReplies, github, text });
+
+/** What `prlist-read.json` holds. */
+export const recordReads = recordRead;
+
+const text1 = (value: unknown) => JSON.stringify(value, null, 1) + "\n";
+
+if (import.meta.main) {
+  await Bun.write(FIXTURE, text1(record()));
+  await Bun.write(READ_FIXTURE, text1(await recordReads()));
+
+  console.log("wrote", FIXTURE, probes.length, "probes", verdicts.length, "verdicts", mentionReplies.length, "mention replies");
+  console.log("wrote", READ_FIXTURE);
+}
