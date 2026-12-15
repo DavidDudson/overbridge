@@ -443,6 +443,7 @@ describe("server files behind obd", () => {
         else process.env[k] = v;
       }
     }
+
     expect(started).toEqual([
       ["/bin/obd", "--stem", "server", "--upstream-stem", "server-ts", "--upstream-arg", "/bin/bun", "--upstream-arg", "/x/cli.ts", "--upstream-arg", "serve", "serve"],
     ]);

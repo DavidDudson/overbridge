@@ -184,7 +184,10 @@ export function spawnObd(bin: string, self: string[] = selfCommand(), spawn: (cm
   const upstream = [...self, "serve"].flatMap((a) => ["--upstream-arg", a]);
   const build = overbridgeBuildTime();
   // obd names itself `dev` without these, and every versioned client would then get a 409
-  const identity = { OVERBRIDGE_VERSION: overbridgeVersion(), ...(build === undefined ? {} : { OVERBRIDGE_BUILD_TIME: String(build) }) };
+  const identity: Record<string, string> = { OVERBRIDGE_VERSION: overbridgeVersion() };
+
+  if (build !== undefined) identity.OVERBRIDGE_BUILD_TIME = String(build);
+
   spawn([bin, "--stem", SERVER_STEM, "--upstream-stem", UPSTREAM_STEM, ...upstream, "serve"], identity);
 }
 
