@@ -1,0 +1,4135 @@
+[
+  {
+    "name": "bash ls",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash ls | rg foo",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls | rg foo"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git status && git log",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git status && git log"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git push",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git push"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git push` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash git -c a=b log",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git -c a=b log"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git -c` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash git -C /x status",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git -C /x status"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git --no-pager log",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git --no-pager log"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git --git-dir=/x log",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git --git-dir=/x log"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git --bare status",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git --bare status"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git --bare` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash git",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git ` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash git branch",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git branch"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git branch -d x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git branch -d x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git branch -d x` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash git branch --list",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git branch --list"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git branch -a",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git branch -a"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git tag v1",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git tag v1"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git tag v1` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash git tag -l",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git tag -l"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git remote",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git remote"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git remote -v",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git remote -v"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git remote add o u",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git remote add o u"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git remote add o u` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash git stash",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git stash"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git stash` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash git stash list",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git stash list"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git stash show",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git stash show"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git worktree list",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git worktree list"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git worktree add x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git worktree add x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git worktree add x` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash git fetch origin",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git fetch origin"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git fetch origin a:b",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git fetch origin a:b"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git fetch origin a:b` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash git config --get x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git config --get x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git config user.name x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git config user.name x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git config user.name x` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash git reflog",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git reflog"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git reflog show",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git reflog show"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git reflog expire",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git reflog expire"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git reflog expire` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash git log --oneline",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git log --oneline"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git commit -m x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git commit -m x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git commit` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash gh pr view 1",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh pr view 1"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash gh pr merge 1",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh pr merge 1"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `gh pr merge` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash gh pr",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh pr"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `gh pr` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash gh",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `gh ` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash gh issue list",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh issue list"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash gh issue create",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh issue create"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `gh issue create` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash gh api repos/x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh api repos/x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash gh api -X POST x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh api -X POST x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `gh api --method POST` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash gh api -X get x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh api -X get x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash gh api x -f a=b",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh api x -f a=b"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `gh api` with a request body is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash gh api --method=DELETE x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh api --method=DELETE x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `gh api --method DELETE` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash gh api x --method",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh api x --method"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash gh api x --input f",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh api x --input f"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `gh api` with a request body is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash gh search issues x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh search issues x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash gh auth status",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh auth status"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash gh auth login",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh auth login"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `gh auth login` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash gh stack view",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gh stack view"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash gs view",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gs view"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash gs push",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "gs push"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `gh stack push` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash overbridge status",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge status"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `overbridge ` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash overbridge start app 1",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge start app 1"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge checkout app x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge checkout app x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `overbridge checkout app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash overbridge relaunch --no-code-mode",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge relaunch --no-code-mode"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge relaunch --env A=b",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge relaunch --env A=b"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "an agent can relaunch only with --no-code-mode and --chrome; --env and agent arguments are for the user"
+    }
+  },
+  {
+    "name": "bash overbridge relaunch -- x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge relaunch -- x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "an agent can relaunch only with --no-code-mode and --chrome; --env and agent arguments are for the user"
+    }
+  },
+  {
+    "name": "bash overbridge item view 1",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge item view 1"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge item create",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge item create"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `overbridge item create` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash overbridge logs tail",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge logs tail"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge guard propose --why x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge guard propose --why x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge guard apply a",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge guard apply a"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `overbridge guard apply` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash ws status",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ws status"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash ws rm x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ws rm x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash rg --pre x foo",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "rg --pre x foo"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rg --pre` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash rg --pre=x foo",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "rg --pre=x foo"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rg --pre=x` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash rg foo",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "rg foo"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash find . -delete",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "find . -delete"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `find -delete` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash find . -name x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "find . -name x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash find . -execdir x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "find . -execdir x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `find -execdir` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash fd -x rm",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "fd -x rm"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `fd -x` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash fd x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "fd x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash sort -o f x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "sort -o f x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `sort -o` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash sort --output=f x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "sort --output=f x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `sort --output=f` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash sort x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "sort x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash echo hi > f",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo hi > f"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash echo hi >> f",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo hi >> f"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash echo hi >/dev/null",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo hi >/dev/null"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash echo hi > /dev/nullx",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo hi > /dev/nullx"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash ls 2>&1",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls 2>&1"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash ls 2>/dev/null",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls 2>/dev/null"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash ls >&2",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls >&2"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash echo $(date)",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo $(date)"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so command substitution is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash echo `date`",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo `date`"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so command substitution is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash echo \"`date`\"",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo \"`date`\""
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so command substitution is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash echo '`date`'",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo '`date`'"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash cat <(ls)",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "cat <(ls)"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so process substitution is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash cat >(ls)",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "cat >(ls)"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so process substitution is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash cat < f",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "cat < f"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash cat <> f",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "cat <> f"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so redirection is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash echo 'a",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo 'a"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so an unterminated quote is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash echo \"a",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo \"a"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so an unterminated quote is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash FOO=1 ls",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "FOO=1 ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash FOO=1",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "FOO=1"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash FOO=1 BAR=2 rm x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "FOO=1 BAR=2 rm x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash /usr/bin/ls",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "/usr/bin/ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash /usr/bin/git push",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "/usr/bin/git push"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `git push` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash rm -rf x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "rm -rf x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash ls; rm x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls; rm x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash ls && rm x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls && rm x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash ls || rm x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls || rm x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash ls & rm x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls & rm x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash ls\\nrm x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls\nrm x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash ls\\n\\nls",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls\n\nls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash (empty)",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": ""
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash    ",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "   "
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash echo \"a\\\"b\"",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo \"a\\\"b\""
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash echo 'a;b' | wc",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo 'a;b' | wc"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash echo héllo ünï > f",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo héllo ünï > f"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash echo 日本語 | wc",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo 日本語 | wc"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash echo a\\ b",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo a\\ b"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash echo a\\",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo a\\"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash ls -l",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls -l"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash ls -l",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls -l"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash echo \"a\\\\b\"",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo \"a\\\\b\""
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash cd /w && ls",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "cd /w && ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash bun test",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "bun test"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `bun` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash cat /w/config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "cat /w/config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash cat /w/config.yml; rm /w/config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "cat /w/config.yml; rm /w/config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+    }
+  },
+  {
+    "name": "bash rm /w/config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "rm /w/config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+    }
+  },
+  {
+    "name": "bash sed -i x /w/config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "sed -i x /w/config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `sed` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+    }
+  },
+  {
+    "name": "bash echo x > /w/config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "echo x > /w/config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so redirection to a file is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash ls /w/other-config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls /w/other-config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash git status; rm config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "git status; rm config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+    }
+  },
+  {
+    "name": "bash rm /w/../w/config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "rm /w/../w/config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+    }
+  },
+  {
+    "name": "bash rm ~/config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "rm ~/config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `rm` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash overbridge check app -- x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge check app -- x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash jq . f | head -1",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "jq . f | head -1"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge status nudge loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge status"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "nudge",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "nudge",
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq."
+    }
+  },
+  {
+    "name": "bash overbridge item view 5 nudge loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge item view 5"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "nudge",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "nudge",
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq."
+    }
+  },
+  {
+    "name": "bash ws start app 1 nudge loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ws start app 1"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "nudge",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "nudge",
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq."
+    }
+  },
+  {
+    "name": "bash overbridge check app -- ls nudge loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge check app -- ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "nudge",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash overbridge status; overbridge item view 5 nudge loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge status; overbridge item view 5"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "nudge",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "nudge",
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}; mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq."
+    }
+  },
+  {
+    "name": "bash ls nudge loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "nudge",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge status ban loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge status"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+    }
+  },
+  {
+    "name": "bash overbridge item view 5 ban loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge item view 5"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+    }
+  },
+  {
+    "name": "bash ws start app 1 ban loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ws start app 1"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+    }
+  },
+  {
+    "name": "bash overbridge check app -- ls ban loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge check app -- ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash overbridge status; overbridge item view 5 ban loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge status; overbridge item view 5"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}; mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+    }
+  },
+  {
+    "name": "bash ls ban loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge status ban",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge status"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [],
+        "loaded": false
+      }
+    },
+    "expect": {
+      "verdict": "nudge",
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
+    }
+  },
+  {
+    "name": "bash overbridge item view 5 ban",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge item view 5"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [],
+        "loaded": false
+      }
+    },
+    "expect": {
+      "verdict": "nudge",
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
+    }
+  },
+  {
+    "name": "bash ws start app 1 ban",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ws start app 1"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [],
+        "loaded": false
+      }
+    },
+    "expect": {
+      "verdict": "nudge",
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
+    }
+  },
+  {
+    "name": "bash overbridge check app -- ls ban",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge check app -- ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [],
+        "loaded": false
+      }
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash overbridge status; overbridge item view 5 ban",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge status; overbridge item view 5"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [],
+        "loaded": false
+      }
+    },
+    "expect": {
+      "verdict": "nudge",
+      "context": "call the native tool, not the CLI through Bash: mcp__overbridge__status {}; mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. This session did not load the tools (it started before they existed): relaunch it with overbridge relaunch to get them."
+    }
+  },
+  {
+    "name": "bash ls ban",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [],
+        "loaded": false
+      }
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge status ban loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge status"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [
+          "status"
+        ],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge item view 5 ban loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge item view 5"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [
+          "status"
+        ],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+    }
+  },
+  {
+    "name": "bash ws start app 1 ban loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ws start app 1"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [
+          "status"
+        ],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__start {\"repo\":\"app\",\"ids\":[\"1\"]}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+    }
+  },
+  {
+    "name": "bash overbridge check app -- ls ban loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge check app -- ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [
+          "status"
+        ],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash overbridge status; overbridge item view 5 ban loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge status; overbridge item view 5"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [
+          "status"
+        ],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "call the native tool, not the CLI through Bash: mcp__overbridge__item_view {\"id\":\"5\"}. It returns the result directly (JSON where the CLI printed JSON), so there is nothing to quote or pipe to jq. (overbridge check and overbridge shell stay Bash; the user can keep a form in Bash with native-tools.allow in config.yml)"
+    }
+  },
+  {
+    "name": "bash ls ban loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "ban",
+        "allow": [
+          "status"
+        ],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge status off loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge status"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "off",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge item view 5 off loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge item view 5"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "off",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash ws start app 1 off loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ws start app 1"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "off",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash overbridge check app -- ls off loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge check app -- ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "off",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so `overbridge check app` is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "bash overbridge status; overbridge item view 5 off loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "overbridge status; overbridge item view 5"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "off",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "bash ls off loaded",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash",
+      "tool_input": {
+        "command": "ls"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u",
+      "native": {
+        "mode": "off",
+        "allow": [],
+        "loaded": true
+      }
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool Read",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Read"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool Glob",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Glob"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool Grep",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Grep"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool LS",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "LS"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool LSP",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "LSP"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool WebFetch",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "WebFetch"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool WebSearch",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "WebSearch"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool ToolSearch",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "ToolSearch"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool AskUserQuestion",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "AskUserQuestion"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool TodoWrite",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "TodoWrite"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool Agent",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Agent"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool Task",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Task"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool Skill",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Skill"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool EnterPlanMode",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "EnterPlanMode"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool ExitPlanMode",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "ExitPlanMode"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool BashOutput",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "BashOutput"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool REPL",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "REPL"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool Poll",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Poll"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool ListAgents",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "ListAgents"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool SendMessage",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "SendMessage"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool ListMcpResourcesTool",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "ListMcpResourcesTool"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool ReadMcpResourceTool",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "ReadMcpResourceTool"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool Write",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Write"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool Edit",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Edit"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the Edit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool MultiEdit",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "MultiEdit"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the MultiEdit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool NotebookEdit",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "NotebookEdit"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the NotebookEdit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool WebFetchX",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "WebFetchX"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the WebFetchX tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool Foo",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Foo"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the Foo tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool TaskStop",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "TaskStop"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the TaskStop tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool mcp__overbridge__status",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__overbridge__status"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool mcp__overbridge__start",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__overbridge__start"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool mcp__overbridge__rm",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__overbridge__rm"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool mcp__overbridge__checkout",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__overbridge__checkout"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the mcp__overbridge__checkout tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool mcp__overbridge__item_create",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__overbridge__item_create"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the mcp__overbridge__item_create tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool mcp__overbridge__nope",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__overbridge__nope"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the mcp__overbridge__nope tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool mcp__github__get_issue",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__github__get_issue"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool mcp__github__search_code",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__github__search_code"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool mcp__github__create_issue",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__github__create_issue"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the mcp__github__create_issue tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool mcp__github__Get_Issue",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__github__Get_Issue"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool mcp__x__list",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__x__list"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool mcp__x__listing_things",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__x__listing_things"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool mcp__x__relist",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__x__relist"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the mcp__x__relist tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool mcp__easel__chart",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "mcp__easel__chart"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the mcp__easel__chart tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool (none)",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the unnamed tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool Bash",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Bash"
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool Write /w/.overbridge/orchestration/plans/p.md",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "/w/.overbridge/orchestration/plans/p.md"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool Edit /w/.overbridge/orchestration/plans/p.md",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Edit",
+      "tool_input": {
+        "file_path": "/w/.overbridge/orchestration/plans/p.md"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool MultiEdit /w/.overbridge/orchestration/plans/sub/p.md",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "MultiEdit",
+      "tool_input": {
+        "file_path": "/w/.overbridge/orchestration/plans/sub/p.md"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool NotebookEdit /w/.overbridge/orchestration/plans/p.ipynb",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "NotebookEdit",
+      "tool_input": {
+        "file_path": "/w/.overbridge/orchestration/plans/p.ipynb"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the NotebookEdit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool Write /w/.overbridge/orchestration/plans/../x.md",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "/w/.overbridge/orchestration/plans/../x.md"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool Write /w/.overbridge/orchestration/plans",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "/w/.overbridge/orchestration/plans"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool Write /w/x.md",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "/w/x.md"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool Write /home/u/x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "/home/u/x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool Write ~/x",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "~/x"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool Write plans.md",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "plans.md"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool Write /w/config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "/w/config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+    }
+  },
+  {
+    "name": "tool Edit /w/config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Edit",
+      "tool_input": {
+        "file_path": "/w/config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the Edit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+    }
+  },
+  {
+    "name": "tool MultiEdit config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "MultiEdit",
+      "tool_input": {
+        "file_path": "config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the MultiEdit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+    }
+  },
+  {
+    "name": "tool NotebookEdit /w/config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "NotebookEdit",
+      "tool_input": {
+        "file_path": "/w/config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the NotebookEdit tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  },
+  {
+    "name": "tool Write /w/../w/config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": "/w/../w/config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet. To change the root config.yml (a guard rule, a default, any root-only block), do not edit it and do not ask the user to: propose it with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it with `overbridge guard apply <id>`."
+    }
+  },
+  {
+    "name": "tool Read /w/config.yml",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Read",
+      "tool_input": {
+        "file_path": "/w/config.yml"
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "allow"
+    }
+  },
+  {
+    "name": "tool Write ",
+    "input": {
+      "hook_event_name": "PreToolUse",
+      "cwd": "/w",
+      "tool_name": "Write",
+      "tool_input": {
+        "file_path": ""
+      }
+    },
+    "ctx": {
+      "root": "/w",
+      "home": "/home/u"
+    },
+    "expect": {
+      "verdict": "block",
+      "reason": "the orchestrator only coordinates, so the Write tool is not allowed here. All work happens in a workspace: start one with the `start` tool (`overbridge start <repo> <id> --prompt \"<the request>\"`), or with `task` and `prompt` (`overbridge start <repo> --task <slug> --prompt \"<the request>\"`) when there is no item yet."
+    }
+  }
+]

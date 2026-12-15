@@ -10,6 +10,7 @@ pub mod config;
 pub mod deny;
 pub mod gh_nudge;
 pub mod native;
+pub mod orchestrator;
 pub mod paths;
 mod refusals;
 mod rules;

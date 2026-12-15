@@ -345,6 +345,12 @@ fn replacements(invocations: &[Vec<String>], policy: &Policy<'_>) -> Vec<String>
     out
 }
 
+/// Whether the orchestrator may call the tool `name` (without its `mcp__overbridge__` prefix): the table's `any` and `orchestrator` rows.
+#[must_use]
+pub fn orchestrator_may(name: &str) -> bool {
+    NATIVE.tools.iter().any(|s| s.tool == name && matches!(s.scope, Scope::Any | Scope::Orchestrator))
+}
+
 /// `nativeVerdict`: what to do about the `overbridge` invocations of a command under `policy`.
 #[must_use]
 pub fn verdict(invocations: &[Vec<String>], policy: &Policy<'_>) -> NativeVerdict {
