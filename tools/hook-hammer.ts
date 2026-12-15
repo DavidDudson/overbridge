@@ -8,15 +8,18 @@ const count = Number(Bun.argv[2]);
 
 if (!Number.isInteger(count) || count < 1) throw new Error("usage: bun tools/hook-hammer.ts <count>");
 
-const call = (hook_event_name: "PreToolUse" | "PostToolUse", i: number) => ({
-  hook_event_name,
-  tool_name: "Bash",
-  tool_input: { command: "ls" },
-  tool_use_id: `ts-${i}`,
-  cwd: "/w/ws1/app",
-  session_id: "s1",
-  ...(hook_event_name === "PostToolUse" ? { tool_response: { stdout: "a\nb\n" } } : {}),
-});
+const call = (hook_event_name: "PreToolUse" | "PostToolUse", i: number) => {
+  const payload = {
+    hook_event_name,
+    tool_name: "Bash",
+    tool_input: { command: "ls" },
+    tool_use_id: `ts-${i}`,
+    cwd: "/w/ws1/app",
+    session_id: "s1",
+  };
+
+  return hook_event_name === "PostToolUse" ? { ...payload, tool_response: { stdout: "a\nb\n" } } : payload;
+};
 
 for (let i = 0; i < count; i++) {
   await recordHook(call("PreToolUse", i), AgentKind.Claude);

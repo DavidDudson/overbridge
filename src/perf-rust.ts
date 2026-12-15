@@ -13,6 +13,18 @@ import type { WorkingHours } from "./working-hours";
 // `rust.server` for the perf views: `off` is TypeScript only (the rollback), `shadow` also runs `ob-history perf` and logs the comparison
 // to `<meta>/perf-shadow.jsonl` (timings and the first differing path, never a value), `on` lets Rust write the file.
 
+/** One line of the shadow log: timings and flags, never a value. */
+export interface ShadowLine {
+  at: number;
+  ok: boolean;
+  equal?: boolean;
+  tsMs?: number;
+  rustMs?: number;
+  diff?: string;
+  fallback?: boolean;
+  unreadable?: boolean;
+}
+
 /** What the Rust side reads besides the history files: the deps file (`crates/ob-history/src/deps.rs`). */
 export interface PerfDepsFile {
   prices: ViewDeps["prices"];
@@ -54,6 +66,7 @@ export function perfDepsFile(store: HistoryStore, deps: ViewDeps, state: State |
   const file: PerfDepsFile = { prices: deps.prices, links, utcOffsetMinutes: -new Date(now).getTimezoneOffset(), usageGapMs: deps.usage?.gapMs ?? 0, idleDays, claims };
 
   if (deps.maxParallel !== undefined) file.maxParallel = deps.maxParallel;
+
   if (deps.usage?.workingHours !== undefined) file.workingHours = deps.usage.workingHours;
 
   return file;
@@ -107,7 +120,7 @@ export interface PerfRefresh {
   /** Writes TypeScript's views to the cache file (by rename). */
   write: (views: PerfViews, file: string) => void;
   /** Appends one line to the shadow log. */
-  log: (line: object) => void;
+  log: (line: ShadowLine) => void;
   clock?: () => number;
 }
 
@@ -142,7 +155,10 @@ export function refreshWithRust(o: PerfRefresh): number {
     const theirs = o.readText(o.shadowFile);
     const equal = mine === theirs;
     const diff = equal ? undefined : (firstDiff(parseJson(mine), parseJson(theirs)) ?? "$ (bytes)");
-    o.log({ at: o.now, ok: true, equal, tsMs, rustMs, ...(diff === undefined ? {} : { diff }) });
+    const line: ShadowLine = { at: o.now, ok: true, equal, tsMs, rustMs };
+
+    if (diff !== undefined) line.diff = diff;
+    o.log(line);
   } catch {
     o.log({ at: o.now, ok: false, tsMs, rustMs, unreadable: true });
   } finally {
@@ -156,7 +172,7 @@ export function refreshWithRust(o: PerfRefresh): number {
 export const perfShadowLog = () => join(metaDir(), "perf-shadow.jsonl");
 
 /** Appends a line to `file`, mode 0600; a log that cannot be written costs nothing. */
-export function appendLog(file: string, line: object): void {
+export function appendLog(file: string, line: ShadowLine): void {
   try {
     mkdirSync(dirname(file), { recursive: true });
     appendFileSync(file, `${JSON.stringify(line)}\n`, { mode: 0o600 });
