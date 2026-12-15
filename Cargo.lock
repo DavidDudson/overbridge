@@ -1881,6 +1881,7 @@ dependencies = [
  "ob-config",
  "ob-history",
  "ob-proc",
+ "pretty_assertions",
  "rstest",
  "rustix",
  "serde",
