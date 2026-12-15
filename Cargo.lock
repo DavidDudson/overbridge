@@ -1669,12 +1669,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "ob-check"
+version = "0.0.0"
+dependencies = [
+ "ob-checkq",
+ "ob-cli",
+ "ob-config",
+ "ob-fs",
+ "ob-proto",
+ "ob-shellview",
+ "pretty_assertions",
+ "rstest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "ob-checkq"
 version = "0.0.0"
 dependencies = [
  "ob-shellview",
  "pretty_assertions",
- "regex",
+ "regress",
  "rstest",
  "rustix",
  "serde",

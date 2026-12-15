@@ -1,1 +1,961 @@
 //! `src/check-scope.ts`: refuse an unscoped nx, vitest or package-script run before it queues.
+//! Reads `argv` through [`ob_shellview::invocations`] and names the first call that runs every project or every test.
+
+use std::collections::HashMap;
+use std::hash::BuildHasher;
+use std::sync::LazyLock;
+
+use ob_shellview::js::{self, is_match, re};
+use ob_shellview::{Invocation, invocations};
+use regress::Regex;
+
+/// The rule a refused command broke.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScopeRule {
+    RunManyAll,
+    RunManyTooMany,
+    AffectedAll,
+    UnscopedTest,
+    SkipCache,
+}
+
+impl ScopeRule {
+    /// The rule's name as the TypeScript `ScopeRule` spells it.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::RunManyAll => "run-many-all",
+            Self::RunManyTooMany => "run-many-too-many",
+            Self::AffectedAll => "affected-all",
+            Self::UnscopedTest => "unscoped-test",
+            Self::SkipCache => "skip-cache",
+        }
+    }
+}
+
+/// Why a command is unscoped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScopeRefusal {
+    pub rule: ScopeRule,
+    /// Why the run is unscoped, naming the words that make it so.
+    pub reason: String,
+    /// The nx target, when the command names one; it fills in the suggested `nx affected`.
+    pub target: Option<String>,
+}
+
+const TEST_TARGETS: [&str; 2] = ["test", "test:unit"];
+const TEST_RUNNERS: [&str; 2] = ["vitest", "jest"];
+
+const TEST_VALUE_FLAGS: [&str; 17] = [
+    "--config",
+    "-c",
+    "--reporter",
+    "--outputFile",
+    "--project",
+    "--root",
+    "-r",
+    "--dir",
+    "--base",
+    "--head",
+    "--environment",
+    "--pool",
+    "--shard",
+    "--configuration",
+    "--testNamePattern",
+    "-t",
+    "--include",
+];
+
+static SKIP_CACHE: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^--skip-?nx-?cache(?:=(?!false$).*)?$", "i"));
+static SKIP_CACHE_ENV: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^NX_SKIP_NX_CACHE=(?!false$|0$|$)", "i"));
+static SPEC_FILE: LazyLock<Regex> = LazyLock::new(|| re(r"\.(?:spec|test)\.[cm]?[jt]sx?$", ""));
+static SCOPED_TEST_FLAG: LazyLock<Regex> = LazyLock::new(|| {
+    re(
+        r"^--(?:changed|related|onlyChanged|findRelatedTests|testFile|testPathPattern)(?:=|$)|^-o$",
+        "",
+    )
+});
+static GLOB_SUFFIX: LazyLock<Regex> =
+    LazyLock::new(|| re(r"\.(?:\{?(?:spec|test)\b.*|[cm]?[jt]sx?|\{[^}]*\})$", "i"));
+static GLOB_WILDCARD_DIR: LazyLock<Regex> = LazyLock::new(|| re(r"[*?{]", ""));
+static GLOB_WILDCARD_STEM: LazyLock<Regex> = LazyLock::new(|| re(r"[*?[]|[!+@]\(", ""));
+static LEADING_DOT_SLASH: LazyLock<Regex> = LazyLock::new(|| re(r"^\./", ""));
+static TRAILING_SLASHES: LazyLock<Regex> = LazyLock::new(|| re(r"/+$", ""));
+
+/// `-p`/`--projects` with an optional `=list`, as a flag-matching pattern for [`flag_values`].
+pub static PROJECTS_FLAG: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^(?:-p|--projects)(?:=(.*))?$", ""));
+/// `-t`/`--target`/`--targets` with an optional `=list`.
+pub static TARGETS_FLAG: LazyLock<Regex> =
+    LazyLock::new(|| re(r"^(?:-t|--targets?)(?:=(.*))?$", ""));
+
+/// `words.slice(from).findIndex(w => !w.startsWith("-"))`, as an index into `words`; `words.len()` when none.
+fn first_positional(words: &[String], from: usize) -> usize {
+    words
+        .iter()
+        .enumerate()
+        .skip(from)
+        .find(|(_, w)| !w.starts_with('-'))
+        .map_or(words.len(), |(i, _)| i)
+}
+
+/// The values of a list flag (`-p a,b`, `-p a b`, `--projects=a,b`), split on commas; `None` when the flag is absent.
+#[must_use]
+pub fn flag_values(args: &[String], flag: &Regex) -> Option<Vec<String>> {
+    let mut lists: Vec<Vec<&str>> = Vec::new();
+
+    for (i, w) in args.iter().enumerate() {
+        let Some(m) = flag.find(w) else {
+            continue;
+        };
+
+        if let Some(value) = js::group(&m, w, 1) {
+            lists.push(vec![value]);
+            continue;
+        }
+
+        let tail = args.get(i + 1..).unwrap_or_default();
+        let end = tail
+            .iter()
+            .position(|x| x.starts_with('-'))
+            .unwrap_or(tail.len());
+
+        lists.push(tail.iter().take(end).map(String::as_str).collect());
+    }
+
+    if lists.is_empty() {
+        return None;
+    }
+
+    Some(
+        lists
+            .into_iter()
+            .flatten()
+            .flat_map(|v| v.split(','))
+            .map(|v| js::trim(v).to_owned())
+            .filter(|v| !v.is_empty())
+            .collect(),
+    )
+}
+
+/// A path that names a spec file or a folder below the project root. `.` and `./` are the whole project, and a word
+/// starting with `@` or holding `:` is an nx project or target, not a path.
+fn is_narrow_path(word: &str) -> bool {
+    let no_dot = js::replace_with(&LEADING_DOT_SLASH, word, false, |_| String::new());
+    let trimmed = js::replace_with(&TRAILING_SLASHES, &no_dot, false, |_| String::new());
+    let is_project_name = word.starts_with('@') || word.contains(':');
+
+    is_match(&SPEC_FILE, word)
+        || (word.contains('/') && !is_project_name && !trimmed.is_empty() && trimmed != ".")
+}
+
+/// The values of every `--include=<glob>` and `--include <glob>`, whole: a brace glob keeps its commas.
+fn include_values(args: &[String]) -> Vec<&str> {
+    args.iter()
+        .enumerate()
+        .filter_map(|(i, w)| {
+            if let Some(value) = w.strip_prefix("--include=") {
+                return Some(value);
+            }
+
+            let next = args.get(i + 1)?;
+
+            (w == "--include" && !next.starts_with('-')).then_some(next.as_str())
+        })
+        .collect()
+}
+
+/// An `--include` glob that picks out particular files: a file stem with no wildcard, or a literal folder path two
+/// levels deep. A glob that can match every spec or is negated is not narrow.
+fn is_narrow_include(glob: &str) -> bool {
+    if glob.starts_with('!') {
+        return false;
+    }
+
+    let stripped = js::replace_with(&LEADING_DOT_SLASH, glob, false, |_| String::new());
+    let mut segments: Vec<&str> = stripped.split('/').collect();
+    let last = segments.pop().unwrap_or("");
+    let stem = js::replace_with(&GLOB_SUFFIX, last, false, |_| String::new());
+    let literal_folders = segments
+        .iter()
+        .position(|s| is_match(&GLOB_WILDCARD_DIR, s))
+        .unwrap_or(segments.len());
+
+    (!stem.is_empty() && !is_match(&GLOB_WILDCARD_STEM, &stem)) || literal_folders >= 2
+}
+
+/// A test run narrowed to changed files, related files, or named spec files or folders.
+fn test_scoped(args: &[String]) -> bool {
+    let includes = include_values(args);
+
+    if !includes.is_empty() && includes.iter().all(|g| is_narrow_include(g)) {
+        return true;
+    }
+
+    args.iter().enumerate().any(|(i, w)| {
+        let is_flag_value = i > 0
+            && args
+                .get(i - 1)
+                .is_some_and(|p| TEST_VALUE_FLAGS.contains(&p.as_str()));
+
+        is_match(&SCOPED_TEST_FLAG, w)
+            || w == "related"
+            || (!w.starts_with('-') && !is_flag_value && is_narrow_path(w))
+    })
+}
+
+fn unscoped_test(what: &str, target: &str) -> ScopeRefusal {
+    ScopeRefusal {
+        rule: ScopeRule::UnscopedTest,
+        reason: format!("{what} runs every test"),
+        target: Some(target.to_owned()),
+    }
+}
+
+/// `args` without `-p`/`--projects` and their values, which pick projects and narrow no test.
+fn without_projects(args: &[String]) -> Vec<String> {
+    args.iter()
+        .enumerate()
+        .filter(|(i, w)| {
+            let owner = args
+                .iter()
+                .take(i + 1)
+                .rfind(|x| x.starts_with('-'))
+                .filter(|o| *o != *w);
+
+            !is_match(&PROJECTS_FLAG, w)
+                && !owner.is_some_and(|o| is_match(&PROJECTS_FLAG, o) && !o.contains('='))
+        })
+        .map(|(_, w)| w.clone())
+        .collect()
+}
+
+fn run_many_refusal(
+    args: &[String],
+    max_projects: usize,
+    targets: &[String],
+) -> Option<ScopeRefusal> {
+    let target = targets.first().map_or("<target>", String::as_str);
+    let projects = flag_values(args, &PROJECTS_FLAG).unwrap_or_default();
+
+    if projects.is_empty() || args.iter().any(|a| a == "--all") {
+        return Some(ScopeRefusal {
+            rule: ScopeRule::RunManyAll,
+            reason: "nx run-many with no -p/--projects runs every project".to_owned(),
+            target: Some(target.to_owned()),
+        });
+    }
+
+    if let Some(pattern) = projects
+        .iter()
+        .find(|p| p.contains('*') || p.starts_with("tag:"))
+    {
+        return Some(ScopeRefusal {
+            rule: ScopeRule::RunManyTooMany,
+            reason: format!(
+                "nx run-many -p {pattern} is a pattern that can match any number of projects"
+            ),
+            target: Some(target.to_owned()),
+        });
+    }
+
+    if projects.len() > max_projects {
+        return Some(ScopeRefusal {
+            rule: ScopeRule::RunManyTooMany,
+            reason: format!(
+                "nx run-many -p lists {} projects, over the cap of {max_projects} (check-scope.max-projects)",
+                projects.len()
+            ),
+            target: Some(target.to_owned()),
+        });
+    }
+
+    let test = targets
+        .iter()
+        .find(|t| TEST_TARGETS.contains(&t.as_str()))?;
+
+    (!test_scoped(&without_projects(args)))
+        .then(|| unscoped_test(&format!("nx run-many -t {test}"), test))
+}
+
+fn nx_refusal(args: &[String], max_projects: usize) -> Option<ScopeRefusal> {
+    let sub_at = first_positional(args, 0);
+    let sub = args.get(sub_at).map(String::as_str);
+    let targets = flag_values(args, &TARGETS_FLAG).unwrap_or_default();
+
+    if sub == Some("run-many") {
+        return run_many_refusal(args, max_projects, &targets);
+    }
+
+    if let Some(sub) = sub.filter(|s| *s == "affected" || s.starts_with("affected:")) {
+        let target = targets
+            .first()
+            .map(String::as_str)
+            .or_else(|| sub.split(':').nth(1))
+            .unwrap_or("<target>");
+
+        return args.iter().any(|a| a == "--all").then(|| ScopeRefusal {
+            rule: ScopeRule::AffectedAll,
+            reason: "nx affected --all runs every project".to_owned(),
+            target: Some(target.to_owned()),
+        });
+    }
+
+    let sub_index = sub.and_then(|s| args.iter().position(|a| a == s));
+    let project_at = first_positional(args, sub_index.map_or(0, |i| i + 1));
+    let run_target = if sub == Some("run") {
+        args.get(project_at)
+    } else {
+        None
+    };
+    let named: Option<String> = run_target.map_or_else(
+        || sub.map(str::to_owned),
+        |t| Some(t.split(':').skip(1).collect::<Vec<_>>().join(":")),
+    );
+    let filters: Vec<String> = args
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| Some(*i) != sub_index && *i != project_at)
+        .map(|(_, w)| w.clone())
+        .collect();
+
+    let named = named.filter(|n| !n.is_empty() && TEST_TARGETS.contains(&n.as_str()))?;
+
+    (!test_scoped(&filters)).then(|| unscoped_test(&format!("nx {named}"), &named))
+}
+
+/// The `NX_SKIP_NX_CACHE=…` a call runs with: its own last assignment, else the inherited value; `None` when the cache stays on.
+fn skip_cache_env<S: BuildHasher>(
+    call: &Invocation,
+    inherited: &HashMap<String, String, S>,
+) -> Option<String> {
+    let own = call
+        .env
+        .iter()
+        .rfind(|w| w.starts_with("NX_SKIP_NX_CACHE="))
+        .cloned();
+    let effective = own.clone().or_else(|| {
+        inherited
+            .get("NX_SKIP_NX_CACHE")
+            .map(|v| format!("NX_SKIP_NX_CACHE={v}"))
+    })?;
+
+    if !is_match(&SKIP_CACHE_ENV, &effective) {
+        return None;
+    }
+
+    Some(own.unwrap_or_else(|| format!("{effective} in the environment")))
+}
+
+fn call_refusal<S: BuildHasher>(
+    call: &Invocation,
+    max_projects: usize,
+    inherited: &HashMap<String, String, S>,
+) -> Option<ScopeRefusal> {
+    let skip = call
+        .args
+        .iter()
+        .find(|w| is_match(&SKIP_CACHE, w))
+        .cloned()
+        .or_else(|| skip_cache_env(call, inherited));
+
+    if let Some(skip) = skip.filter(|s| !s.is_empty()) {
+        return Some(ScopeRefusal {
+            rule: ScopeRule::SkipCache,
+            reason: format!("{skip} turns off the nx cache, so every project runs again"),
+            target: None,
+        });
+    }
+
+    if call.program == "nx" {
+        return nx_refusal(&call.args, max_projects);
+    }
+
+    if call.is_package_script {
+        return (TEST_TARGETS.contains(&call.program.as_str()) && !test_scoped(&call.args))
+            .then(|| unscoped_test(&format!("the {} script", call.program), &call.program));
+    }
+
+    if TEST_RUNNERS.contains(&call.program.as_str()) {
+        return (!test_scoped(&call.args)).then(|| unscoped_test(&call.program, "test"));
+    }
+
+    None
+}
+
+/// Why `argv` is not scoped to the branch's changes, or `None` when it is. `inherited` is the environment the
+/// command starts with, read for `NX_SKIP_NX_CACHE`. Best effort: it reads common forms, not every shell construct.
+#[must_use]
+pub fn scope_refusal<S: BuildHasher>(
+    argv: &[String],
+    max_projects: usize,
+    inherited: &HashMap<String, String, S>,
+) -> Option<ScopeRefusal> {
+    invocations(argv, 0)
+        .iter()
+        .find_map(|call| call_refusal(call, max_projects, inherited))
+}
+
+/// Why the command is unscoped and what to run instead; `headline` is the first line.
+#[must_use]
+pub fn refusal_message(headline: &str, refusal: &ScopeRefusal) -> String {
+    let target = refusal.target.as_deref().unwrap_or("<target>");
+
+    [
+        headline.to_owned(),
+        format!("  {}.", refusal.reason),
+        "CI runs the full suite, so scope the check to what the branch changed, such as:".to_owned(),
+        format!("  nx affected -t {target} --base=origin/<base>"),
+        "  vitest run --changed origin/<base>".to_owned(),
+        "  the same test command with --changed origin/<base> (after -- for a package script), --related <file>, --include <spec glob> or spec file paths".to_owned(),
+        "where origin/<base> is the PR's base branch (the stack base on a stacked layer, else the default branch); for a layer below that is not pushed yet, use its local branch name.".to_owned(),
+    ]
+    .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    const CAP: usize = 5;
+
+    fn argv(words: &[&str]) -> Vec<String> {
+        words.iter().map(|w| (*w).to_owned()).collect()
+    }
+
+    fn env(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect()
+    }
+
+    fn rule_of(words: &[&str]) -> Option<&'static str> {
+        scope_refusal(&argv(words), CAP, &HashMap::new()).map(|r| r.rule.as_str())
+    }
+
+    fn sh(cmd: &str) -> Vec<&str> {
+        vec!["sh", "-c", cmd]
+    }
+
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one table of argv cases per rule, kept together so the rules read side by side"
+    )]
+    fn rules_by_argv() {
+        let all = Some("run-many-all");
+        let many = Some("run-many-too-many");
+        let unscoped = Some("unscoped-test");
+        let skip = Some("skip-cache");
+        let table: Vec<(Vec<&str>, Option<&str>)> = vec![
+            (vec!["nx", "run-many", "-t", "lint"], all),
+            (vec!["nx", "run-many", "-t", "lint", "--all"], all),
+            (vec!["nx", "run-many", "-t", "lint", "-p", "*"], many),
+            (
+                vec!["nx", "run-many", "-t", "typecheck", "-p", "a,b,c,d,e,f"],
+                many,
+            ),
+            (
+                vec![
+                    "nx",
+                    "run-many",
+                    "-t",
+                    "typecheck",
+                    "-p",
+                    "a",
+                    "b",
+                    "c",
+                    "d",
+                    "e",
+                    "f",
+                    "--parallel=3",
+                ],
+                many,
+            ),
+            (
+                vec![
+                    "nx",
+                    "run-many",
+                    "-t",
+                    "typecheck",
+                    "--projects=a,b,c",
+                    "-p=d,e,f",
+                ],
+                many,
+            ),
+            (
+                vec!["nx", "run-many", "-t", "typecheck", "-p", "apps-*"],
+                many,
+            ),
+            (
+                vec!["nx", "run-many", "-t", "typecheck", "-p", "tag:scope:web"],
+                many,
+            ),
+            (
+                vec!["nx", "run-many", "-t", "typecheck", "-p", "a,b,c,d,e"],
+                None,
+            ),
+            (
+                vec!["nx", "run-many", "--target=lint", "--projects", "portal"],
+                None,
+            ),
+            (
+                vec!["nx", "affected", "-t", "test:unit", "--base=origin/main"],
+                None,
+            ),
+            (
+                vec!["nx", "affected", "-t", "lint", "--all"],
+                Some("affected-all"),
+            ),
+            (vec!["nx", "affected:test", "--all"], Some("affected-all")),
+            (vec!["nx", "test", "portal"], unscoped),
+            (vec!["nx", "run", "portal:test:unit"], unscoped),
+            (vec!["nx", "run-many", "-t", "test", "-p", "a,b"], unscoped),
+            (vec!["pnpm", "test"], unscoped),
+            (vec!["pnpm", "run", "test:unit"], unscoped),
+            (vec!["pnpm", "--filter", "portal", "test:unit"], unscoped),
+            (vec!["npm", "test"], unscoped),
+            (vec!["yarn", "test", "--", "--reporter=dot"], unscoped),
+            (vec!["vitest", "run"], unscoped),
+            (
+                vec!["npx", "vitest", "run", "--root", "apps/portal"],
+                unscoped,
+            ),
+            (vec!["jest"], unscoped),
+            (vec!["bun", "run", "test"], unscoped),
+            (
+                vec!["nx", "run-many", "-t", "lint", "test", "-p", "a,b"],
+                unscoped,
+            ),
+            (vec!["vitest", "run", "./"], unscoped),
+            (vec!["nx", "test", "portal", "."], unscoped),
+            (vec!["nx", "run", "@scope/portal:test"], unscoped),
+            (vec!["nx", "test", "@scope/portal"], unscoped),
+            (
+                vec!["nx", "run-many", "-t", "test", "-p", "@scope/a", "@scope/b"],
+                unscoped,
+            ),
+            (
+                vec!["vitest", "run", "--config", "apps/portal/vitest.config.ts"],
+                unscoped,
+            ),
+            (
+                vec!["vitest", "run", "--config", "custom.test.ts"],
+                unscoped,
+            ),
+            (
+                vec!["nx", "run-many", "-t", "test", "-p", "apps/portal"],
+                unscoped,
+            ),
+            (
+                vec![
+                    "nx",
+                    "run-many",
+                    "-t",
+                    "test",
+                    "--projects",
+                    "apps/a",
+                    "apps/b",
+                ],
+                unscoped,
+            ),
+            (vec!["nx", "test", "apps/portal"], unscoped),
+            (vec!["nx", "run", "apps/portal:test"], unscoped),
+            (
+                vec!["nx", "test", "portal", "--changed", "origin/main"],
+                None,
+            ),
+            (
+                vec!["pnpm", "test:unit", "--", "--changed=origin/main"],
+                None,
+            ),
+            (vec!["vitest", "run", "--changed", "origin/main"], None),
+            (vec!["vitest", "related", "src/a.ts"], None),
+            (vec!["vitest", "run", "--related", "src/a.ts"], None),
+            (vec!["vitest", "run", "--run", "src/a.spec.ts"], None),
+            (vec!["pnpm", "vitest", "run", "src/components/"], None),
+            (
+                vec!["nx", "run", "portal:test", "--testFile=src/a.spec.ts"],
+                None,
+            ),
+            (vec!["jest", "--findRelatedTests", "src/a.ts"], None),
+            (vec!["jest", "-o"], None),
+            (vec!["jest", "--onlyChanged"], None),
+            (vec!["jest", "--testPathPattern=src/a"], None),
+            (
+                vec!["vitest", "run", "--root", "apps/portal", "src/a.spec.ts"],
+                None,
+            ),
+            (vec!["vitest", "--run", "src/feature/"], None),
+            (
+                vec!["nx", "test", "@scope/portal", "--", "src/a.spec.ts"],
+                None,
+            ),
+            (vec!["pnpm", "lint"], None),
+            (vec!["just", "test"], None),
+            (vec!["bun", "test", "test/a.test.ts"], None),
+            (vec!["bun", "test"], None),
+            (vec!["nx", "run", "portal:build"], None),
+            (vec!["true"], None),
+            (vec![], None),
+            (
+                vec![
+                    "nx",
+                    "affected",
+                    "-t",
+                    "lint",
+                    "--base=origin/main",
+                    "--skip-nx-cache",
+                ],
+                skip,
+            ),
+            (vec!["nx", "run", "portal:lint", "--skipNxCache"], skip),
+            (
+                vec!["NX_SKIP_NX_CACHE=true", "nx", "run", "portal:lint"],
+                skip,
+            ),
+            (
+                vec!["nx", "run", "portal:lint", "--skip-nx-cache=false"],
+                None,
+            ),
+            (vec!["NX_SKIP_NX_CACHE=0", "nx", "run", "a:lint"], None),
+            (vec!["NX_SKIP_NX_CACHE=false", "nx", "run", "a:lint"], None),
+            (
+                sh("NX_SKIP_NX_CACHE=1 nx affected -t lint --base=origin/main"),
+                skip,
+            ),
+            (
+                vec!["nx", "run-many", "-t", "lint:ci", "--skip-nx-cache"],
+                skip,
+            ),
+            (vec!["npx", "nx", "run-many", "-t", "lint"], all),
+            (vec!["npx", "--yes", "nx", "run-many", "-t", "lint"], all),
+            (vec!["pnpm", "nx", "run-many", "-t", "lint"], all),
+            (vec!["pnpm", "-w", "nx", "run-many", "-t", "lint"], all),
+            (vec!["pnpm", "exec", "nx", "run-many", "-t", "lint"], all),
+            (
+                vec!["pnpm", "-C", "web", "exec", "nx", "run-many", "-t", "lint"],
+                all,
+            ),
+            (vec!["pnpm", "dlx", "nx", "run-many", "-t", "lint"], all),
+            (vec!["bunx", "nx", "run-many", "-t", "lint"], all),
+            (vec!["yarn", "nx", "run-many", "-t", "lint"], all),
+            (vec!["timeout", "900", "nx", "run-many", "-t", "lint"], all),
+            (vec!["nice", "-n", "5", "nx", "run-many", "-t", "lint"], all),
+            (vec!["time", "nx", "run-many", "-t", "lint"], all),
+            (vec!["env", "-u", "CI", "nx", "run-many", "-t", "lint"], all),
+            (sh("pnpm nx run-many -t typecheck"), all),
+            (
+                vec![
+                    "bash",
+                    "-lc",
+                    "cd apps && npx nx run-many -t lint -p a,b,c,d,e,f",
+                ],
+                many,
+            ),
+            (
+                vec![
+                    "/bin/zsh",
+                    "-c",
+                    "FOO=1 pnpm exec nx run-many -t lint:ci --skip-nx-cache",
+                ],
+                skip,
+            ),
+            (
+                vec!["env", "-i", "CI=1", "nx", "run-many", "-t", "lint"],
+                all,
+            ),
+            (sh("pnpm lint; pnpm test"), unscoped),
+            (sh("sh -c 'bash -c \"nx run-many -t lint\"'"), all),
+            (sh("nx run-many -t lint > out.log 2>&1"), all),
+            (
+                sh("nx affected -t lint --base=origin/main && echo done"),
+                None,
+            ),
+            (sh("sh -c 'nx run-many -t lint' > out.log"), all),
+            (sh("echo $(nx run-many -t lint)"), all),
+            (vec!["pnpm", "-w", "test"], unscoped),
+            (vec!["pnpm", "exec", "vitest", "run"], unscoped),
+            (vec!["yarn", "workspace", "portal", "test:unit"], unscoped),
+            (
+                vec!["npx", "nx", "affected", "-t", "lint", "--all"],
+                Some("affected-all"),
+            ),
+            (
+                vec![
+                    "pnpm",
+                    "--filter",
+                    "web",
+                    "exec",
+                    "nx",
+                    "run-many",
+                    "-t",
+                    "lint",
+                    "-p",
+                    "a,b,c,d,e,f",
+                ],
+                many,
+            ),
+            (
+                vec![
+                    "timeout",
+                    "-s",
+                    "KILL",
+                    "900",
+                    "nx",
+                    "run",
+                    "a:lint",
+                    "--skip-nx-cache",
+                ],
+                skip,
+            ),
+        ];
+
+        for (words, expected) in table {
+            assert_eq!(rule_of(&words), expected, "{words:?}");
+        }
+    }
+
+    #[test]
+    fn include_globs() {
+        let narrow: Vec<Vec<&str>> = vec![
+            vec!["--include=libs/f/a.component.spec.ts"],
+            vec!["--include", "libs/f/a.component.spec.ts"],
+            vec!["--include=**/search-input.component.spec.ts"],
+            vec!["--include=**/a.spec.ts", "--include=**/b.spec.ts"],
+            vec!["--include=**/search-input.component.spec.tsx"],
+            vec!["--include=**/{a,b}.spec.ts"],
+            vec!["--include=libs/f/**"],
+        ];
+        let broad: Vec<Vec<&str>> = vec![
+            vec!["--include=**/*.spec.ts"],
+            vec!["--include", "**/*.spec.ts"],
+            vec!["--include=**/*"],
+            vec!["--include=**/{*,*}.test.ts"],
+            vec!["--include=**/*.spec.tsx"],
+            vec!["--include=**/*.{spec,test}.ts"],
+            vec!["--include=**/*.spec.{ts,tsx}"],
+            vec!["--include=**/*.component.spec.ts"],
+            vec!["--include=src/**/*.spec.ts"],
+            vec!["--include=!**/a.spec.ts"],
+            vec!["--include=**/!(a).spec.ts"],
+            vec!["--include=**/[a-z].spec.ts"],
+            vec!["--include=**/*.spec.ts", "--include=**/a.spec.ts"],
+            vec!["--include"],
+            vec!["--include="],
+            vec!["--include", "--watch"],
+        ];
+
+        for tail in narrow {
+            let words: Vec<&str> = ["nx", "run", "frontier:test"]
+                .into_iter()
+                .chain(tail.iter().copied())
+                .collect();
+            assert_eq!(rule_of(&words), None, "{tail:?}");
+        }
+
+        for tail in broad {
+            let words: Vec<&str> = ["nx", "run", "frontier:test"]
+                .into_iter()
+                .chain(tail.iter().copied())
+                .collect();
+            assert_eq!(rule_of(&words), Some("unscoped-test"), "{tail:?}");
+        }
+
+        assert_eq!(
+            rule_of(&sh("nx run a:test --include=\"**/x.spec.ts\"")),
+            None
+        );
+    }
+
+    #[test]
+    fn inherited_environment() {
+        let lint = ["nx", "affected", "-t", "lint", "--base=origin/main"];
+        let with = |lead: &[&str]| -> Vec<String> { argv(&[lead, &lint[..]].concat()) };
+        let rule = |words: Vec<String>, inherited: &HashMap<String, String>| {
+            scope_refusal(&words, CAP, inherited).map(|r| r.rule.as_str())
+        };
+        let on = env(&[("NX_SKIP_NX_CACHE", "true")]);
+        let off = env(&[("NX_SKIP_NX_CACHE", "false")]);
+
+        assert_eq!(rule(with(&[]), &on), Some("skip-cache"));
+        assert_eq!(rule(with(&[]), &off), None);
+        assert_eq!(rule(with(&[]), &HashMap::new()), None);
+        assert_eq!(rule(with(&["env", "NX_SKIP_NX_CACHE=false"]), &on), None);
+        assert_eq!(rule(with(&["NX_SKIP_NX_CACHE=0"]), &on), None);
+        assert_eq!(
+            rule(with(&["NX_SKIP_NX_CACHE=true"]), &off),
+            Some("skip-cache")
+        );
+        assert_eq!(
+            scope_refusal(&with(&[]), CAP, &on).map(|r| r.reason),
+            Some("NX_SKIP_NX_CACHE=true in the environment turns off the nx cache, so every project runs again".to_owned())
+        );
+    }
+
+    #[test]
+    fn refusals_carry_reason_and_target() {
+        let cases: Vec<(Vec<&str>, usize, ScopeRefusal)> = vec![
+            (
+                vec!["nx", "run-many", "-t", "typecheck", "-p", "a,b,c,d,e,f"],
+                5,
+                ScopeRefusal {
+                    rule: ScopeRule::RunManyTooMany,
+                    reason: "nx run-many -p lists 6 projects, over the cap of 5 (check-scope.max-projects)".to_owned(),
+                    target: Some("typecheck".to_owned()),
+                },
+            ),
+            (
+                vec!["nx", "run-many", "-t", "lint", "-p", "*"],
+                5,
+                ScopeRefusal {
+                    rule: ScopeRule::RunManyTooMany,
+                    reason: "nx run-many -p * is a pattern that can match any number of projects".to_owned(),
+                    target: Some("lint".to_owned()),
+                },
+            ),
+            (
+                vec!["nx", "run-many"],
+                5,
+                ScopeRefusal {
+                    rule: ScopeRule::RunManyAll,
+                    reason: "nx run-many with no -p/--projects runs every project".to_owned(),
+                    target: Some("<target>".to_owned()),
+                },
+            ),
+            (
+                vec!["nx", "affected:test", "--all"],
+                5,
+                ScopeRefusal {
+                    rule: ScopeRule::AffectedAll,
+                    reason: "nx affected --all runs every project".to_owned(),
+                    target: Some("test".to_owned()),
+                },
+            ),
+            (
+                vec!["pnpm", "test"],
+                5,
+                ScopeRefusal {
+                    rule: ScopeRule::UnscopedTest,
+                    reason: "the test script runs every test".to_owned(),
+                    target: Some("test".to_owned()),
+                },
+            ),
+            (
+                vec!["npx", "vitest"],
+                5,
+                ScopeRefusal {
+                    rule: ScopeRule::UnscopedTest,
+                    reason: "vitest runs every test".to_owned(),
+                    target: Some("test".to_owned()),
+                },
+            ),
+            (
+                vec!["nx", "run-many", "-t", "test", "-p", "a,b"],
+                5,
+                ScopeRefusal {
+                    rule: ScopeRule::UnscopedTest,
+                    reason: "nx run-many -t test runs every test".to_owned(),
+                    target: Some("test".to_owned()),
+                },
+            ),
+            (
+                vec!["nx", "affected", "-t", "lint", "--skip-nx-cache"],
+                5,
+                ScopeRefusal {
+                    rule: ScopeRule::SkipCache,
+                    reason: "--skip-nx-cache turns off the nx cache, so every project runs again".to_owned(),
+                    target: None,
+                },
+            ),
+        ];
+
+        for (words, cap, expected) in cases {
+            let got = scope_refusal(&argv(&words), cap, &HashMap::new());
+
+            assert_eq!(got, Some(expected), "{words:?}");
+        }
+
+        assert_eq!(
+            scope_refusal(
+                &argv(&["nx", "run-many", "-t", "lint", "-p", "a,b,c,d,e,f"]),
+                10,
+                &HashMap::new()
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn flag_values_forms() {
+        let cases: Vec<(Vec<&str>, Option<Vec<&str>>)> = vec![
+            (vec!["-t", "lint"], None),
+            (
+                vec!["-p", "a,b", "c", "--x", "d"],
+                Some(vec!["a", "b", "c"]),
+            ),
+            (vec!["--projects=a, b ,,c"], Some(vec!["a", "b", "c"])),
+            (vec!["-p="], Some(vec![])),
+            (vec!["-p"], Some(vec![])),
+            (vec!["-p", "a", "--projects=b,c"], Some(vec!["a", "b", "c"])),
+        ];
+
+        for (words, expected) in cases {
+            let expected: Option<Vec<String>> =
+                expected.map(|v| v.into_iter().map(str::to_owned).collect());
+            assert_eq!(
+                flag_values(&argv(&words), &PROJECTS_FLAG),
+                expected,
+                "{words:?}"
+            );
+        }
+
+        assert_eq!(
+            flag_values(&argv(&["--targets=a,b", "-t", "c"]), &TARGETS_FLAG),
+            Some(vec!["a".to_owned(), "b".to_owned(), "c".to_owned()])
+        );
+    }
+
+    #[test]
+    fn message_text() {
+        let refusal = scope_refusal(
+            &argv(&["nx", "run-many", "-t", "typecheck"]),
+            CAP,
+            &HashMap::new(),
+        );
+        let refusal = refusal.expect("run-many without -p is refused");
+        let expected = [
+            "overbridge check refused: nx run-many -t typecheck",
+            "  nx run-many with no -p/--projects runs every project.",
+            "CI runs the full suite, so scope the check to what the branch changed, such as:",
+            "  nx affected -t typecheck --base=origin/<base>",
+            "  vitest run --changed origin/<base>",
+            "  the same test command with --changed origin/<base> (after -- for a package script), --related <file>, --include <spec glob> or spec file paths",
+            "where origin/<base> is the PR's base branch (the stack base on a stacked layer, else the default branch); for a layer below that is not pushed yet, use its local branch name.",
+        ]
+        .join("\n");
+
+        assert_eq!(
+            refusal_message(
+                "overbridge check refused: nx run-many -t typecheck",
+                &refusal
+            ),
+            expected
+        );
+
+        let bare = ScopeRefusal {
+            rule: ScopeRule::SkipCache,
+            reason: "r".to_owned(),
+            target: None,
+        };
+        assert_eq!(
+            refusal_message("h", &bare).lines().nth(3),
+            Some("  nx affected -t <target> --base=origin/<base>")
+        );
+    }
+}
