@@ -14,7 +14,11 @@ import { agentModel, GUI_SCHEMA_VERSION, prsModel, requestsModel, reviewModel, s
 import type { PrRow } from "../src/pr-rows";
 import type { RequestRecord } from "../src/request-store";
 import { Status } from "../src/request-store";
+import type { LocalReviewRow } from "../src/local-review";
 import type { State } from "../src/state";
+import type { TopCache } from "../src/top";
+import type { RingTurn } from "../src/turn-snapshot";
+import type { WorklistCache } from "../src/worklist-data";
 
 export const GUI_FIXTURES_DIR = join(import.meta.dir, "..", "proto", "fixtures", "gui");
 
@@ -62,45 +66,62 @@ const request: RequestRecord = {
   digest: "d1",
 };
 
+const turnSummary = { startedAt: AT - 5_000, endedAt: AT - 2_000, edits: 3, errors: 0 };
+
+const top: TopCache = {
+  at: AT,
+  headline: "ENG-1: do it",
+  title: "do it",
+  links: [
+    { label: "ENG-1", url: "https://example.test/ENG-1", item: { id: "ENG-1", title: "do it", status: "In Progress" } },
+    { label: "app#7", url: "https://example.test/app/pull/7", status: "pending", pr: { repo: "app", number: 7, title: "feat: x", draft: false, dir: "/w/ws1/app", stack: [7, 8], layer: { n: 1, of: 2 }, humanThreads: 1, checksPending: true, decision: "APPROVED", behind: true } },
+  ],
+  buttons: { "app/open": { text: "open", color: "green" } },
+  message: "gh slow",
+};
+
+const worklist: WorklistCache = {
+  at: AT,
+  rows: [
+    { repo: "app", id: "1", title: "first", url: "https://example.test/1", status: "todo", labels: ["bug"], blockedBy: [], updatedAt: "2026-01-04T00:00:00Z" },
+    { repo: "app", repos: ["app", "lib"], id: "2", title: "second", url: "https://example.test/2", status: "in-progress", labels: [], blockedBy: ["app#1"], parent: "app#1", epic: "app#1", epicTitle: "epic", priority: 0, type: "Story", updatedAt: "2026-01-05T00:00:00Z" },
+  ],
+  notes: ["lib: not readable"],
+};
+
+const prRows: PrRow[] = [pr, { ...pr, number: 8, draft: true, mergeable: "CONFLICTING", mergeState: "DIRTY", humanThreads: 2, botThreads: 1, branch: "feat/b", base: "feat/a", ci: "failure", failing: ["lint"], decision: "CHANGES_REQUESTED", reviewRequested: true, queued: true, autoMerge: false, merged: false }];
+
+const ring: RingTurn[] = [
+  { at: AT - 9_000, start: {}, end: {}, prompt: "fix the bug", endedAt: AT - 2_000, files: [{ repo: "app", path: "src/a.ts", added: 3, deleted: 1 }] },
+  { at: AT, start: {} },
+];
+
+const requests: RequestRecord[] = [request, { ...request, id: "fedcba9876543210fedcba9876543210", status: Status.Pending, tainted: false, taint: [], kind: "permission" }];
+
+const reviewRows: LocalReviewRow[] = [{ ws: "ws1", summary: "ready", since: "2026-01-04T00:00:00.000Z", claims: ["app:feat/1-x"], iceboxed: false, risks: [{ repo: "app", file: "src/a.ts", lines: [3, 9], why: "locking" }] }];
+
+/** What the fixtures are built from, so a test can serve the same data through the server's readers. */
+export const GUI_SAMPLES = { at: AT, state, busy, waiting, turnSummary, top, worklist, prRows, findings, ring, requests, reviewRows, idle: [{ ws: "ws9", idleDays: 20 }], idleDays: 14 };
+
 /** Fixture name (`<schema>.<case>`) to its JSON, in a stable order. */
 export function guiFixtures(): Record<string, JsonValue> {
   const out = {
     "gui-hello.current": { schemaVersion: GUI_SCHEMA_VERSION },
     "gui-changed.top": { key: "top:ws1" },
-    "gui-sidebar.full": sidebarModel(state, { ws1: busy, ws2: waiting }, { ws1: { startedAt: AT - 5_000, endedAt: AT - 2_000, edits: 3, errors: 0 } }),
+    "gui-sidebar.full": sidebarModel(state, { ws1: busy, ws2: waiting }, { ws1: turnSummary }),
     "gui-sidebar.empty": sidebarModel({ version: 1, workspaces: {} }, {}, {}),
     "gui-agent.waiting": agentModel("ws2", waiting, { startedAt: AT - 20_000, errors: 1 }),
-    "gui-top.full": topModel("ws1", {
-      at: AT,
-      headline: "ENG-1: do it",
-      title: "do it",
-      links: [
-        { label: "ENG-1", url: "https://example.test/ENG-1", item: { id: "ENG-1", title: "do it", status: "In Progress" } },
-        { label: "app#7", url: "https://example.test/app/pull/7", status: "pending", pr: { repo: "app", number: 7, title: "feat: x", draft: false, dir: "/w/ws1/app", stack: [7, 8], layer: { n: 1, of: 2 }, humanThreads: 1, checksPending: true, decision: "APPROVED", behind: true } },
-      ],
-      buttons: { "app/open": { text: "open", color: "green" } },
-      message: "gh slow",
-    }),
+    "gui-top.full": topModel("ws1", top),
     "gui-top.empty": topModel("ws2", { at: AT, links: [] }),
-    "gui-worklist.full": worklistModel({
-      at: AT,
-      rows: [
-        { repo: "app", id: "1", title: "first", url: "https://example.test/1", status: "todo", labels: ["bug"], blockedBy: [], updatedAt: "2026-01-04T00:00:00Z" },
-        { repo: "app", repos: ["app", "lib"], id: "2", title: "second", url: "https://example.test/2", status: "in-progress", labels: [], blockedBy: ["app#1"], parent: "app#1", epic: "app#1", epicTitle: "epic", priority: 0, type: "Story", updatedAt: "2026-01-05T00:00:00Z" },
-      ],
-      notes: ["lib: not readable"],
-    }),
+    "gui-worklist.full": worklistModel(worklist),
     "gui-worklist.empty": worklistModel({ at: 0, rows: [], notes: [] }),
-    "gui-prs.full": prsModel("prs", AT, [pr, { ...pr, number: 8, draft: true, mergeable: "CONFLICTING", mergeState: "DIRTY", humanThreads: 2, botThreads: 1, branch: "feat/b", base: "feat/a", ci: "failure", failing: ["lint"], decision: "CHANGES_REQUESTED", reviewRequested: true, queued: true, autoMerge: false, merged: false }]),
+    "gui-prs.full": prsModel("prs", AT, prRows),
     "gui-prs.empty": prsModel("reviews", 0, []),
     "gui-stats.full": statsModel(AT, 14, [{ ws: "ws9", idleDays: 20 }], findings),
-    "gui-turns.full": turnsModel("ws1", [
-      { at: AT - 9_000, start: {}, end: {}, prompt: "fix the bug", endedAt: AT - 2_000, files: [{ repo: "app", path: "src/a.ts", added: 3, deleted: 1 }] },
-      { at: AT, start: {} },
-    ]),
-    "gui-requests.full": requestsModel([request, { ...request, id: "fedcba9876543210fedcba9876543210", status: Status.Pending, tainted: false, taint: [], kind: "permission" }]),
+    "gui-turns.full": turnsModel("ws1", ring),
+    "gui-requests.full": requestsModel(requests),
     "gui-requests.empty": requestsModel([]),
-    "gui-review.full": reviewModel([{ ws: "ws1", summary: "ready", since: "2026-01-04T00:00:00.000Z", claims: ["app:feat/1-x"], iceboxed: false, risks: [{ repo: "app", file: "src/a.ts", lines: [3, 9], why: "locking" }] }]),
+    "gui-review.full": reviewModel(reviewRows),
     "gui-review.empty": reviewModel([]),
   };
 

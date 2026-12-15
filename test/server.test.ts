@@ -10,6 +10,8 @@ import { serverRefresh, serverRefreshAll } from "../src/server-client";
 import type { ServerStatus } from "../src/server-cmd";
 import { withState } from "../src/state";
 import { createEvents } from "../src/server-events";
+import type { ViewReaders } from "../src/gui-views";
+import { GUI_SAMPLES as S } from "../tools/gui-fixtures";
 import { BUILD_HEADER, call, claimStart, holdTracker, notifyRefresh, pidFile, releaseServerFiles, ServerHold, serverHold, serveStem, socketPath, spawnObd, START_LOCK_MS, startServer, takePidFile, VERSION_HEADER } from "../src/server-net";
 import { pidAlive } from "../src/proc";
 import type { TopCache } from "../src/top";
@@ -97,6 +99,19 @@ function handlerDeps(over: Partial<HandlerDeps> = {}) {
 
   return { deps, refreshed, mismatches: () => mismatches };
 }
+
+const fakeViews: ViewReaders = {
+  state: () => ({ version: 1, workspaces: { w1: { created: "2026-01-01T00:00:00.000Z", repos: {} }, w2: { created: "2026-01-01T00:00:00.000Z", repos: {} } } }),
+  agent: () => undefined,
+  turn: () => undefined,
+  top: () => cacheOf(),
+  worklist: () => S.worklist,
+  prList: () => ({ at: 0, rows: [] }),
+  stats: () => ({ at: 0, idleDays: 7, idle: [], findings: S.findings }),
+  ring: () => [],
+  requests: () => [],
+  review: () => [],
+};
 
 const post = (h: ReturnType<typeof createHandler>, path: string, headers: Record<string, string> = {}) => h.handle(new Request(`http://x${path}`, { method: "POST", headers }));
 
@@ -784,5 +799,62 @@ describe("PR list and PR checks routes", () => {
     expect((await get("repo=o/r&pr=1&head=nope")).status).toBe(400);
     await get(`repo=o/r&pr=1&head=${"a".repeat(40)}`);
     expect(heads.at(-1)).toBe("a".repeat(40));
+  });
+});
+
+describe("GUI views", () => {
+  const get = (h: ReturnType<typeof createHandler>, path: string) => h.handle(new Request(`http://x${path}`));
+  const views: ViewReaders = { ...fakeViews, top: () => cacheOf(7) };
+
+  test("GET /view/top/w1 is the model as JSON", async () => {
+    const h = createHandler(handlerDeps({ views }).deps);
+    const res = await get(h, "/view/top/w1");
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ws: "w1", at: 7, links: [], buttons: [] });
+  });
+
+  test("an unknown view or workspace is a 404, not a refresh", async () => {
+    const h = createHandler(handlerDeps({ views }).deps);
+
+    expect((await get(h, "/view/nothing")).status).toBe(404);
+    expect((await get(h, "/view/top/w9")).status).toBe(404);
+  });
+
+  test("a reader that throws is a 502", async () => {
+    const h = createHandler(handlerDeps({ views: { ...views, worklist: () => { throw new Error("disk"); } } }).deps);
+
+    expect((await get(h, "/view/worklist")).status).toBe(502);
+  });
+
+  test("without readers the route is a 404", async () => {
+    expect((await get(createHandler(handlerDeps().deps), "/view/sidebar")).status).toBe(404);
+  });
+
+  test("an event stream opens with the schema version, then the connected comment", async () => {
+    const h = createHandler(handlerDeps().deps);
+    const res = await get(h, "/events");
+    const reader = res.body!.getReader();
+    const text = new TextDecoder().decode((await reader.read()).value) + new TextDecoder().decode((await reader.read()).value);
+
+    expect(text).toBe(`event: hello\ndata: {"schemaVersion":1}\n\n: connected\n\n`);
+    await reader.cancel();
+  });
+
+  test("a list refresh names its prs view too", async () => {
+    const seen: string[] = [];
+    const h = createHandler(handlerDeps({ refreshPrList: async () => 0, onPublish: (k) => void seen.push(k) }).deps);
+
+    await post(h, "/refresh/prlist/prs");
+    await post(h, "/refresh/prlist/reviews");
+    expect(seen).toEqual(["prlist:prs", "prs:prs", "prlist:reviews", "prs:reviews"]);
+  });
+
+  test("a perf refresh names the stats view too", async () => {
+    const seen: string[] = [];
+    const h = createHandler(handlerDeps({ onPublish: (k) => void seen.push(k) }).deps);
+
+    await post(h, "/refresh/perf");
+    expect(seen).toEqual(["perf", "stats"]);
   });
 });

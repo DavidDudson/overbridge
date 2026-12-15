@@ -226,8 +226,9 @@ describe("reviewing a workspace chunk by chunk", () => {
   const hunk = (file: string): Chunk => ({ repo: "app", file, kind: ChunkKind.Hunk, header: "@@ -1,1 +1,2 @@", lines: [" a", "+b"], newStart: 1, newEnd: 2 });
 
   const setup = (iceboxed: boolean) => {
+    // the suite shares one state file: drop workspaces another test file left, so only `parked` can be listed
     withState((s) => {
-      s.workspaces.parked = workspace(iceboxed ? { iceboxed: { since: "2026-12-11T11:00:00Z", reason: IceboxReason.LocalReview } } : {});
+      s.workspaces = { parked: workspace(iceboxed ? { iceboxed: { since: "2026-12-11T11:00:00Z", reason: IceboxReason.LocalReview } } : {}) };
     });
     const ran: string[][] = [];
     const typed: string[] = [];
