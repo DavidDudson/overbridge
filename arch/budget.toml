@@ -1,0 +1,34 @@
+# Compile-time and dependency budget, read by `cargo xtask budget` (`just rust-budget`).
+# Raising a number or an allow-list entry is a reviewed diff: say why in the PR.
+#
+# Report-only until 2026-12-29 (two weeks of CI numbers), then `mode = "block"` in its own PR,
+# with the time cap set from the CI runs. Baseline measured 2026-12-15 on a local 16-thread machine.
+mode = "report"
+
+# Unique `name version` crates in `cargo tree` for x86_64-unknown-linux-gnu, workspace members
+# left out. Measured 255; the cap leaves room for a few small crates, not a framework.
+max-unique-crates = 260
+
+# Clean `cargo check --workspace --all-targets`: median of the runs, in seconds. Measured 7.9 s locally
+# (a CI runner is slower: the report-only weeks decide the final number).
+max-check-seconds = 30
+tolerance-percent = 50
+
+# The only proc-macro crates allowed in the graph. A new one costs a `syn` build of its own.
+proc-macro-allow = [
+    "clap_derive",
+    "displaydoc",
+    "maybe-async",
+    "multiversion_no_op",
+    "ref-cast-impl",
+    "rstest_macros",
+    "rustversion",
+    "schemars_derive",
+    "serde_derive",
+    "thiserror-impl",
+    "tokio-macros",
+    "tracing-attributes",
+    "yoke-derive",
+    "zerofrom-derive",
+    "zerovec-derive",
+]

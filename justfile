@@ -2,7 +2,7 @@ default: check
 
 # Every CI job is one recipe below, so `just check` runs exactly what CI runs
 # (CI additionally runs `test-macos`, a subset of `test`, on macOS). `test` includes lint-config.
-check: lint lint-skills typecheck build test rust-build rust-test rust-fmt rust-lint rust-deny
+check: lint lint-skills typecheck build test rust-build rust-test rust-fmt rust-lint rust-deny rust-budget
 
 # Config and schema contract tests (overbridge.schema.json, config.schema.json, example, dogfooded overbridge.yml).
 config_tests := "test/config-corpus.test.ts test/config-errors.test.ts test/root-config.test.ts test/project-config.test.ts"
@@ -74,6 +74,11 @@ rust-lint:
 
 rust-deny:
     cargo deny --locked check
+
+# Compile-time and dependency budget (arch/budget.toml): clean-check time, unique crates, proc-macro crates. Report-only until its mode says block.
+# Options: --runs N (median of N clean checks), --skip-time, --enforce (fail on a breach whatever the mode)
+rust-budget *args:
+    cargo xtask budget {{args}}
 
 # Differential run of crates/ob-shellview against the TypeScript shell-view and bash-pattern: zero mismatches expected (not in CI; the committed corpus is).
 rust-shellview-diff count="1000000" seed="1":
