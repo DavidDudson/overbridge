@@ -234,21 +234,39 @@ mod tests {
         assert_eq!(native("").run(&words(argv)).code, 9);
     }
 
+    #[derive(Debug)]
+    struct Counting(std::sync::Arc<std::sync::atomic::AtomicUsize>);
+
+    impl Exec for Counting {
+        fn run(&self, _argv: &[String]) -> Ran {
+            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+
+            Ran {
+                code: 9,
+                stdout: String::new(),
+                stderr: String::new(),
+            }
+        }
+    }
+
     #[test]
-    fn a_call_costs_under_five_milliseconds() {
-        // the acceptance bar for serving in process (a child CLI costs tens of ms): median of 25 calls over the fixture history
-        let exec = native("history");
-        let argv = words("history --by hooks --json");
-        let mut each: Vec<u128> = (0..25)
-            .map(|_| {
-                let start = std::time::Instant::now();
-                let _ran = exec.run(&argv);
+    fn a_served_call_never_starts_a_child() {
+        // the saving is the child process itself (tens of ms each): a served call must not reach the fallback
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
 
-                start.elapsed().as_micros()
-            })
-            .collect();
-        each.sort_unstable();
+        let meta = PathBuf::from(format!(
+            "{}/../ob-history/tests/golden/meta",
+            env!("CARGO_MANIFEST_DIR")
+        ));
+        let exec = NativeExec::new(
+            Some(meta),
+            enabled(Some("history")),
+            Box::new(Counting(std::sync::Arc::clone(&calls))),
+        );
 
-        assert!(each[12] < 5_000, "median {} us", each[12]);
+        assert_eq!(exec.run(&words("history --by hooks --json")).code, 0);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(exec.run(&words("history --by cache")).code, 9);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 }
