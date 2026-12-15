@@ -26,8 +26,8 @@ fn source(rel: &str) -> Result<SourceFile, String> {
     SourceFile::parse(rel, &text(rel)?).map_err(|v| v.to_string())
 }
 
-fn show(found: Vec<Violation>) -> Vec<String> {
-    found.iter().map(ToString::to_string).collect()
+fn show(found: impl IntoIterator<Item = Violation>) -> Vec<String> {
+    found.into_iter().map(|v| v.to_string()).collect()
 }
 
 #[test]
