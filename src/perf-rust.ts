@@ -1,11 +1,14 @@
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { HistoryStore } from "./history";
+import { isJsonObject, type JsonValue, parseJson } from "./json";
 import type { ViewDeps } from "./history-report";
 import { metaDir } from "./paths";
 import type { PerfViews } from "./perf-cache";
 import type { RustMode } from "./project-config";
 import type { State } from "./state";
+import type { WorkspaceLinks } from "./stats-links";
+import type { WorkingHours } from "./working-hours";
 
 // `rust.server` for the perf views: `off` is TypeScript only (the rollback), `shadow` also runs `ob-history perf` and logs the comparison
 // to `<meta>/perf-shadow.jsonl` (timings and the first differing path, never a value), `on` lets Rust write the file.
@@ -13,18 +16,24 @@ import type { State } from "./state";
 /** What the Rust side reads besides the history files: the deps file (`crates/ob-history/src/deps.rs`). */
 export interface PerfDepsFile {
   prices: ViewDeps["prices"];
-  links: Record<string, unknown>;
+  links: Record<string, WorkspaceLinks>;
   maxParallel?: number;
   utcOffsetMinutes: number;
   usageGapMs: number;
-  workingHours?: unknown;
+  workingHours?: WorkingHours;
   idleDays: number;
-  claims: { ws: string; created?: string; paused: boolean }[];
+  claims: PerfClaim[];
+}
+
+interface PerfClaim {
+  ws: string;
+  created?: string;
+  paused: boolean;
 }
 
 /** The deps file for the workspaces of `store`: links read once per workspace, and the claims the idle list is made of. */
 export function perfDepsFile(store: HistoryStore, deps: ViewDeps, state: State | undefined, idleDays: number, now: number): PerfDepsFile {
-  const links: Record<string, unknown> = {};
+  const links: Record<string, WorkspaceLinks> = {};
 
   for (const ws of store.workspaces()) {
     const l = deps.links?.(ws);
@@ -32,29 +41,29 @@ export function perfDepsFile(store: HistoryStore, deps: ViewDeps, state: State |
     if (l) links[ws] = l;
   }
 
-  const claims = Object.entries(state?.workspaces ?? {})
-    .filter(([, w]) => Object.keys(w.repos ?? {}).length > 0)
-    .map(([ws, w]) => ({ ws, ...(w.created === undefined ? {} : { created: w.created }), paused: Boolean(w.iceboxed || w.removing) }));
+  const claims: PerfClaim[] = [];
 
-  return {
-    prices: deps.prices,
-    links,
-    ...(deps.maxParallel === undefined ? {} : { maxParallel: deps.maxParallel }),
-    utcOffsetMinutes: -new Date(now).getTimezoneOffset(),
-    usageGapMs: deps.usage?.gapMs ?? 0,
-    ...(deps.usage?.workingHours === undefined ? {} : { workingHours: deps.usage.workingHours }),
-    idleDays,
-    claims,
-  };
+  for (const [ws, w] of Object.entries(state?.workspaces ?? {})) {
+    if (Object.keys(w.repos ?? {}).length === 0) continue;
+    const claim: PerfClaim = { ws, paused: Boolean(w.iceboxed || w.removing) };
+
+    if (w.created !== undefined) claim.created = w.created;
+    claims.push(claim);
+  }
+
+  const file: PerfDepsFile = { prices: deps.prices, links, utcOffsetMinutes: -new Date(now).getTimezoneOffset(), usageGapMs: deps.usage?.gapMs ?? 0, idleDays, claims };
+
+  if (deps.maxParallel !== undefined) file.maxParallel = deps.maxParallel;
+  if (deps.usage?.workingHours !== undefined) file.workingHours = deps.usage.workingHours;
+
+  return file;
 }
 
 /** The mode to run: "off" when OVERBRIDGE_NO_RUST is set (the kill switch), else `mode`. */
 export const perfRustMode = (mode: RustMode, env: Record<string, string | undefined>): RustMode => (env.OVERBRIDGE_NO_RUST && env.OVERBRIDGE_NO_RUST !== "0" ? "off" : mode);
 
 /** The path of the first difference between two parsed values, or undefined when equal. Never holds a value. */
-export function firstDiff(a: unknown, b: unknown, path = "$"): string | undefined {
-  if (a === b) return undefined;
-
+export function firstDiff(a: JsonValue | undefined, b: JsonValue | undefined, path = "$"): string | undefined {
   if (Array.isArray(a) && Array.isArray(b)) {
     for (let i = 0; i < Math.max(a.length, b.length); i++) {
       const d = i >= a.length || i >= b.length ? `${path}[${i}]` : firstDiff(a[i], b[i], `${path}[${i}]`);
@@ -65,12 +74,12 @@ export function firstDiff(a: unknown, b: unknown, path = "$"): string | undefine
     return undefined;
   }
 
-  if (a && b && typeof a === "object" && typeof b === "object" && !Array.isArray(a) && !Array.isArray(b)) {
+  if (isJsonObject(a) && isJsonObject(b)) {
     const ka = Object.keys(a);
     const kb = Object.keys(b);
 
     for (const k of new Set([...ka, ...kb])) {
-      const d = ka.includes(k) && kb.includes(k) ? firstDiff((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], `${path}.${k}`) : `${path}.${k}`;
+      const d = ka.includes(k) && kb.includes(k) ? firstDiff(a[k], b[k], `${path}.${k}`) : `${path}.${k}`;
 
       if (d) return d;
     }
@@ -78,7 +87,7 @@ export function firstDiff(a: unknown, b: unknown, path = "$"): string | undefine
     return ka.join() === kb.join() ? undefined : `${path} (key order)`;
   }
 
-  return path;
+  return JSON.stringify(a) === JSON.stringify(b) ? undefined : path;
 }
 
 /** What one refresh needs; each is injected so the choice between the two paths is tested with no server, no files and no binary. */
@@ -132,7 +141,7 @@ export function refreshWithRust(o: PerfRefresh): number {
     const mine = JSON.stringify(views);
     const theirs = o.readText(o.shadowFile);
     const equal = mine === theirs;
-    const diff = equal ? undefined : (firstDiff(JSON.parse(mine), JSON.parse(theirs)) ?? "$ (bytes)");
+    const diff = equal ? undefined : (firstDiff(parseJson(mine), parseJson(theirs)) ?? "$ (bytes)");
     o.log({ at: o.now, ok: true, equal, tsMs, rustMs, ...(diff === undefined ? {} : { diff }) });
   } catch {
     o.log({ at: o.now, ok: false, tsMs, rustMs, unreadable: true });
