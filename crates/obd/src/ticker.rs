@@ -1,0 +1,172 @@
+//! The daemon's pass tick: every `PASS_TICK` it runs the due passes it owns on a blocking thread, one tick at a time, and
+//! keeps the marker file current so the TS server leaves those passes to it.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use ob_proc::Procs;
+use ob_proc::model::ProcInfo;
+use tokio::runtime::Handle;
+
+use crate::pass::{Marker, PassName, TickDeps, clear_marker, due_passes, run_passes, write_marker};
+use crate::{usage_pass, usage_record};
+
+/// The passes obd can run in-process; `--own-pass` rejects any other.
+pub const SUPPORTED: [PassName; 1] = [PassName::Usage];
+
+/// The real dependencies of one tick.
+#[derive(Debug)]
+struct SystemDeps {
+    root: PathBuf,
+    meta: PathBuf,
+    interval_ms: f64,
+    rt: Handle,
+    started: Instant,
+}
+
+impl TickDeps for SystemDeps {
+    type Procs = Vec<ProcInfo>;
+
+    fn list_procs(&mut self) -> Option<Vec<ProcInfo>> {
+        self.rt.block_on(Procs::system().list_default())
+    }
+
+    fn run(&mut self, pass: PassName, procs: Option<&Vec<ProcInfo>>) -> Result<(), String> {
+        match (pass, procs) {
+            (PassName::Usage, Some(procs)) => {
+                let now = now_ms();
+                let snapshot = usage_pass::sample(&self.root, &self.meta, procs, now);
+                usage_pass::write_usage(&self.meta, &snapshot).map_err(|e| e.to_string())?;
+                // the series is a view: a failing append never fails the pass that writes usage.json
+                let deps = usage_record::RecordDeps {
+                    meta: &self.meta,
+                    interval_ms: self.interval_ms,
+                    read_machine: &usage_record::read_machine,
+                    load1: &usage_record::load1,
+                    limits: &|| usage_record::read_limits(&self.meta),
+                };
+                if let Err(e) = usage_record::record_usage(&snapshot, &deps) {
+                    tracing::warn!(error = %e, "could not record usage samples");
+                }
+                Ok(())
+            }
+            _ => Err(format!("the {} pass is not ported yet", pass.name())),
+        }
+    }
+
+    fn job(&mut self, pass: PassName, ms: u64, ok: bool) {
+        tracing::debug!(pass = pass.name(), ms, ok, "pass");
+    }
+
+    fn error(&mut self, pass: PassName, message: &str) {
+        tracing::warn!(pass = pass.name(), message, "pass failed");
+    }
+
+    fn now_ms(&mut self) -> u64 {
+        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+}
+
+fn now_ms() -> f64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+}
+
+fn epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// What the tick needs to run.
+#[derive(Debug, Clone)]
+pub struct Ticker {
+    pub root: PathBuf,
+    pub meta: PathBuf,
+    pub owned: Vec<PassName>,
+    pub pid: u32,
+    /// How often the usage series records (`perf.usage-interval-seconds`).
+    pub interval_ms: f64,
+}
+
+/// Clears the busy flag when the tick ends, however it ends (a panic included).
+struct BusyGuard(Arc<AtomicBool>);
+
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
+impl Ticker {
+    pub fn retire(&self) {
+        clear_marker(&self.meta, self.pid);
+    }
+
+    /// Publish the marker with a fresh heartbeat. The TS server hands the passes back once it is older than
+    /// `MARKER_MAX_AGE`, so it is written only after a tick that ran clean: ownership means obd is producing.
+    fn heartbeat(&self) {
+        let marker = Marker {
+            pid: self.pid,
+            passes: self.owned.clone(),
+            at: epoch_ms(),
+        };
+        if let Err(e) = write_marker(&self.meta, &marker) {
+            tracing::warn!(error = %e, "could not write the pass marker");
+        }
+    }
+
+    /// Run the passes now due on a blocking thread, unless the last tick is still running. A failed tick's passes
+    /// are tried again at the next one.
+    pub fn tick(
+        self: &Arc<Self>,
+        busy: &Arc<AtomicBool>,
+        last: &Arc<std::sync::Mutex<HashMap<PassName, Duration>>>,
+        epoch: Instant,
+    ) {
+        if busy.swap(true, Ordering::AcqRel) {
+            tracing::debug!("pass tick skipped: the last one is still running");
+            return;
+        }
+        let guard = BusyGuard(Arc::clone(busy));
+        let this = Arc::clone(self);
+        let last = Arc::clone(last);
+        let rt = Handle::current();
+        tokio::task::spawn_blocking(move || {
+            let _busy = guard;
+            let now = epoch.elapsed();
+            let due = {
+                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+                let due = due_passes(&this.owned, &last, now);
+                for p in &due {
+                    last.insert(*p, now);
+                }
+                due
+            };
+            let failed = if due.is_empty() {
+                0
+            } else {
+                let mut deps = SystemDeps {
+                    root: this.root.clone(),
+                    meta: this.meta.clone(),
+                    interval_ms: this.interval_ms,
+                    rt,
+                    started: Instant::now(),
+                };
+                run_passes(&due, &mut deps)
+            };
+            if failed > 0 {
+                let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+                for p in &due {
+                    last.remove(p);
+                }
+            } else {
+                this.heartbeat();
+            }
+        });
+    }
+}
