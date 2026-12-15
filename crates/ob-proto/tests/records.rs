@@ -18,6 +18,10 @@ use pretty_assertions::assert_eq;
 use rstest::rstest;
 use serde::{Serialize, de::DeserializeOwned};
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test helper: reads the checked-in fixtures"
+)]
 fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
@@ -223,6 +227,10 @@ fn a_line_this_build_cannot_type_is_kept_whole(#[case] line: &str) {
 /// `OB_REAL_STATE=<state.json> cargo test -p ob-proto -- --ignored real_state`: a live file written back unchanged.
 #[test]
 #[ignore = "needs OB_REAL_STATE=<path to a state.json>"]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "opt-in check of a live file named by the environment"
+)]
 fn real_state_json_writes_back_unchanged() {
     let path = std::env::var("OB_REAL_STATE").expect("OB_REAL_STATE");
     let text = read(Path::new(&path));

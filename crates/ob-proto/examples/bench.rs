@@ -9,6 +9,11 @@
     clippy::cast_precision_loss,
     reason = "a bench reports to stdout and stops on a bad fixture"
 )]
+#![expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "a benchmark: it reads a fixture and times itself"
+)]
 
 use std::time::Instant;
 
