@@ -1,0 +1,746 @@
+//! The real watch tick: reads and effects behind `WatchPort` for the daemon, and the beat
+//! that decides when one runs (`claim_watch`, then the single-flight on `State.watchPid`, as a sidebar's `watchTurn` did).
+//!
+//! What has no Rust port yet (a per-workspace snapshot of agent, cache, multiplexer and stack state, and every effect that
+//! opens a tab, types or removes) goes through the hidden `overbridge watch effect <kind>`, which prints JSON. One
+//! snapshot per tick, one process per effect, each with a time limit.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use ob_fs::{LockPolicy, SystemPace, UpdateError, read_json, update_json, write_atomic};
+use ob_gh::{
+    MAX_PAGE_SIZE, PrListKind, bundle_file, context_dir, parse_utc, read_prlist, read_stored,
+};
+use ob_proto::agent::AgentState;
+use ob_proto::state::{State, WatchEntry, WorkspaceState};
+use ob_watch::{
+    MainBreak, PrFacts, WATCH_STARTUP_MS, WATCH_TICK_MS, WatchConfig, claim_watch, read_main_red,
+    release_watch, take_single_flight,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::runtime::Handle;
+
+use crate::files::pid_alive;
+use crate::reclaim_run::iso;
+use crate::watch_nudge::StackLayer;
+use crate::watch_tick::{
+    AgentInfo, HeldContext, WATCH_ROWS_MAX_AGE_MS, WatchActs, WatchAgents, WatchPrs, WatchReport,
+    WatchRepos, WatchRows, WatchStore, WsCache, watch_tick,
+};
+
+/// How long the snapshot, a read or a one-line effect may run.
+const READ_MS: u64 = 60_000;
+/// A delivery may recreate a workspace (fetch, checkout, scaffold).
+const DELIVER_MS: u64 = 300_000;
+/// The pre and post ticks run the local review, the check wake, the blockers and the review environments.
+const EXTRA_MS: u64 = 300_000;
+/// `gh api graphql` for the default branches' checks.
+const MAIN_RED_MS: u64 = 30_000;
+/// How long a removal mark hides the workspace before its worker has written its pid (`REMOVING_GRACE_MS`).
+const REMOVING_GRACE_MS: u64 = 30_000;
+
+/// `<meta>/obd-watch.json`: written by the daemon that runs the watch, read by the sidebars so they stop starting a TS tick.
+#[must_use]
+pub fn marker_path(meta: &Path) -> PathBuf {
+    meta.join("obd-watch.json")
+}
+
+/// `<meta>/watch-status.json`: what the last tick left unwatched, for `overbridge watch ls`.
+#[must_use]
+pub fn status_path(meta: &Path) -> PathBuf {
+    meta.join("watch-status.json")
+}
+
+/// Publish the marker with a fresh heartbeat.
+pub fn write_marker(meta: &Path, pid: u32, at: u64) {
+    let text = json!({ "pid": pid, "at": at }).to_string();
+    if let Err(e) = write_atomic(&marker_path(meta), text.as_bytes()) {
+        tracing::warn!(error = %e, "could not write the watch marker");
+    }
+}
+
+/// Remove the marker while it is still ours.
+pub fn clear_marker(meta: &Path, pid: u32) {
+    let ours = std::fs::read_to_string(marker_path(meta))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .is_some_and(|v| v.get("pid").and_then(Value::as_u64) == Some(u64::from(pid)));
+    if ours {
+        let _removed = std::fs::remove_file(marker_path(meta));
+    }
+}
+
+fn epoch_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+/// Run `argv` for at most `ms`, with `input` on stdin; what it printed when it exited 0.
+fn exec(rt: &Handle, argv: &[String], input: &str, ms: u64) -> Result<String, String> {
+    let (program, rest) = argv.split_first().ok_or("no command")?;
+    rt.block_on(async {
+        let mut child = tokio::process::Command::new(program)
+            .args(rest)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| format!("could not start {program}: {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            use tokio::io::AsyncWriteExt;
+            // a child that exits before reading closes the pipe: its exit status says why
+            let _written = stdin.write_all(input.as_bytes()).await;
+        }
+        let out = tokio::time::timeout(Duration::from_millis(ms), child.wait_with_output())
+            .await
+            .map_err(|_| format!("{program} took longer than {}s", ms / 1000))?
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+        } else {
+            Err(format!("{program} exited with {}", out.status))
+        }
+    })
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AgentFacts {
+    state: Option<String>,
+    at_ms: Option<u64>,
+    turn_start_ms: Option<u64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct CacheFacts {
+    prs_open: Option<bool>,
+    merged: Option<bool>,
+    title: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct WsFacts {
+    agent: AgentFacts,
+    cache: CacheFacts,
+    has_agent_pane: bool,
+    waits_on_checks: bool,
+    proposals: u64,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct LocalLayer {
+    branch: String,
+    pr: Option<u64>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct StackFacts {
+    display: Vec<Vec<String>>,
+    local: Vec<Vec<LocalLayer>>,
+}
+
+/// The snapshot `overbridge watch effect facts` prints.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Facts {
+    watch: Value,
+    github_orgs: Vec<String>,
+    reviews_on: bool,
+    focused: Option<String>,
+    workspaces: BTreeMap<String, WsFacts>,
+    repos: BTreeMap<String, Option<String>>,
+    stacks: BTreeMap<String, StackFacts>,
+}
+
+/// What the daemon needs to run the watch.
+#[derive(Debug, Clone)]
+pub struct WatchRunner {
+    /// The meta dir.
+    pub meta: PathBuf,
+    /// The daemon's pid, the single-flight owner.
+    pub pid: u32,
+    /// The command that starts `overbridge`.
+    pub shim: Vec<String>,
+}
+
+struct Port<'a> {
+    run: &'a WatchRunner,
+    rt: &'a Handle,
+    facts: Facts,
+    woken: BTreeSet<String>,
+}
+
+impl Port<'_> {
+    fn effect(&self, kind: &str, input: &Value, ms: u64) -> Result<Value, String> {
+        let mut argv = self.run.shim.clone();
+        argv.extend(["watch".into(), "effect".into(), kind.into()]);
+        let out = exec(self.rt, &argv, &input.to_string(), ms)?;
+        let reply: Value =
+            serde_json::from_str(out.trim()).map_err(|e| format!("watch effect {kind}: {e}"))?;
+        if reply.get("ok").and_then(Value::as_bool) == Some(true) {
+            Ok(reply.get("value").cloned().unwrap_or(Value::Null))
+        } else {
+            Err(reply
+                .get("error")
+                .and_then(Value::as_str)
+                .unwrap_or("failed")
+                .to_owned())
+        }
+    }
+
+    fn state_file(&self) -> PathBuf {
+        self.run.meta.join("state.json")
+    }
+
+    fn ws(&self, ws: &str) -> Option<&WsFacts> {
+        self.facts.workspaces.get(ws)
+    }
+}
+
+#[allow(
+    clippy::panic,
+    reason = "the literal is a valid state, so this never runs"
+)]
+fn fallback_state() -> State {
+    serde_json::from_value(json!({ "version": 1, "workspaces": {} }))
+        .unwrap_or_else(|e| panic!("a literal state parses: {e}"))
+}
+
+impl WatchStore for Port<'_> {
+    fn config(&self) -> WatchConfig {
+        WatchConfig::from_json(&self.facts.watch)
+    }
+    fn state(&self) -> State {
+        read_json(&self.state_file())
+            .ok()
+            .flatten()
+            .unwrap_or_else(fallback_state)
+    }
+    fn update(&mut self, change: &mut dyn FnMut(&mut State)) {
+        let done = update_json(
+            &self.state_file(),
+            &self.run.meta.join("state.lock"),
+            LockPolicy::default(),
+            &SystemPace,
+            fallback_state,
+            |s: &mut State| {
+                change(s);
+                Ok::<(), std::convert::Infallible>(())
+            },
+        );
+        if let Err(e) = done {
+            tracing::warn!(error = ?e, "watch: could not update state.json");
+        }
+    }
+    fn now(&self) -> u64 {
+        epoch_ms()
+    }
+    fn log(&self, line: &str) {
+        tracing::info!("watch: {line}");
+    }
+}
+
+impl WatchPrs for Port<'_> {
+    fn rows(&self) -> Option<WatchRows> {
+        let list = read_prlist(&self.run.meta, PrListKind::Prs);
+        let age = epoch_ms().saturating_sub(list.at);
+        if list.error.is_some() || list.at == 0 || age > WATCH_ROWS_MAX_AGE_MS {
+            return None;
+        }
+        // recent merges ride in the same cache for the panel; to the watch a merged PR is one that left the list
+        let open: Vec<PrFacts> = list
+            .rows
+            .into_iter()
+            .filter_map(|r| serde_json::from_value::<PrFacts>(r).ok())
+            .filter(|r| !r.merged)
+            .collect();
+        Some(WatchRows {
+            complete: open.len() < MAX_PAGE_SIZE,
+            rows: open,
+            owners: self
+                .facts
+                .github_orgs
+                .iter()
+                .map(|o| o.to_lowercase())
+                .collect(),
+        })
+    }
+    fn context(&self, slug: &str, pr: u64) -> Option<HeldContext> {
+        let bundle = read_stored(&self.run.meta, slug, pr)?;
+        let file = context_dir(&self.run.meta).join(bundle_file(slug, pr));
+        Some(HeldContext {
+            bundle,
+            file: file.to_string_lossy().into_owned(),
+        })
+    }
+    fn main_red(&self, slugs: &[String]) -> BTreeMap<String, MainBreak> {
+        read_main_red(slugs, |query| {
+            let argv = ["gh", "api", "graphql", "-f", &format!("query={query}")].map(str::to_owned);
+            // gh exits 1 when one repo errors yet still prints the others
+            exec_any(self.rt, &argv, MAIN_RED_MS)
+        })
+    }
+    fn cache(&self, ws: &str) -> WsCache {
+        self.ws(ws).map_or_else(WsCache::default, |w| WsCache {
+            prs_open: w.cache.prs_open,
+            merged: w.cache.merged == Some(true),
+            title: w.cache.title.clone(),
+        })
+    }
+    fn open_proposals(&self, ws: &str) -> u64 {
+        self.ws(ws).map_or(0, |w| w.proposals)
+    }
+}
+
+impl WatchAgents for Port<'_> {
+    fn agent(&self, ws: &str) -> AgentInfo {
+        let a = self.ws(ws).map(|w| &w.agent);
+        AgentInfo {
+            state: a
+                .and_then(|a| a.state.clone())
+                .and_then(|s| serde_json::from_value::<AgentState>(Value::String(s)).ok()),
+            at_ms: a.and_then(|a| a.at_ms),
+            turn_start_ms: a.and_then(|a| a.turn_start_ms),
+        }
+    }
+    fn clean(&self, ws: &str) -> bool {
+        // unreadable git means unsaved work may be there: never claim it clean
+        self.effect("clean", &json!({ "ws": ws }), READ_MS)
+            .is_ok_and(|v| v.as_bool() == Some(true))
+    }
+    fn has_agent_pane(&self, ws: &str) -> bool {
+        self.ws(ws).is_none_or(|w| w.has_agent_pane)
+    }
+    fn waits_on_checks(&self, ws: &str) -> bool {
+        self.woken.contains(ws) || self.ws(ws).is_some_and(|w| w.waits_on_checks)
+    }
+    fn focused(&self) -> Option<String> {
+        self.facts.focused.clone()
+    }
+}
+
+impl WatchRepos for Port<'_> {
+    fn slug(&self, repo: &str) -> Option<String> {
+        self.facts.repos.get(repo).cloned().flatten()
+    }
+    fn repo_of(&self, slug: &str) -> Option<String> {
+        self.facts
+            .repos
+            .iter()
+            .find(|(_, s)| s.as_deref().is_some_and(|s| s.eq_ignore_ascii_case(slug)))
+            .map(|(name, _)| name.clone())
+    }
+    fn layers(&self, repo: &str, branch: &str) -> Vec<String> {
+        self.facts
+            .stacks
+            .get(repo)
+            .and_then(|s| s.display.iter().find(|l| l.iter().any(|b| b == branch)))
+            .filter(|l| l.len() > 1)
+            .cloned()
+            .unwrap_or_default()
+    }
+    fn stack_layers(&self, repo: &str, branch: &str) -> Option<Vec<StackLayer>> {
+        self.facts
+            .stacks
+            .get(repo)?
+            .local
+            .iter()
+            .find(|l| l.iter().any(|x| x.branch == branch))
+            .filter(|l| l.len() > 1)
+            .map(|l| {
+                l.iter()
+                    .map(|x| StackLayer {
+                        branch: x.branch.clone(),
+                        pr: x.pr,
+                    })
+                    .collect()
+            })
+    }
+    fn holder(&self, repo: &str, branch: &str, pr: u64) -> Option<String> {
+        self.effect(
+            "holder",
+            &json!({ "repo": repo, "branch": branch, "pr": pr }),
+            READ_MS,
+        )
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+    }
+}
+
+impl WatchActs for Port<'_> {
+    fn is_removing(&self, w: &WorkspaceState) -> bool {
+        let Some(removing) = &w.removing else {
+            return false;
+        };
+        if let Some(pid) = removing.pid {
+            return u32::try_from(pid).is_ok_and(pid_alive);
+        }
+        parse_utc(&removing.since)
+            .is_some_and(|since| epoch_ms().saturating_sub(since) < REMOVING_GRACE_MS)
+    }
+    fn remove(&mut self, ws: &str) -> Option<String> {
+        match self.effect("remove", &json!({ "ws": ws }), READ_MS) {
+            Ok(Value::String(refusal)) => Some(refusal),
+            Ok(_) => None,
+            Err(e) => Some(e),
+        }
+    }
+    fn deliver(&mut self, entry: &WatchEntry, prompt: &str) -> Result<String, String> {
+        let entry = serde_json::to_value(entry).map_err(|e| e.to_string())?;
+        self.effect(
+            "deliver",
+            &json!({ "entry": entry, "prompt": prompt }),
+            DELIVER_MS,
+        )
+        .map(|v| v.as_str().unwrap_or("sent").to_owned())
+    }
+    fn nudge(&mut self, ws: &str, prompt: &str) -> Result<(), String> {
+        self.effect("nudge", &json!({ "ws": ws, "prompt": prompt }), READ_MS)
+            .map(|_| ())
+    }
+    fn thaw(&mut self, ws: &str) -> Result<(), String> {
+        self.effect("thaw", &json!({ "ws": ws }), DELIVER_MS)
+            .map(|_| ())
+    }
+}
+
+/// Like `exec`, but a non-zero exit still gives what was printed.
+fn exec_any(rt: &Handle, argv: &[String], ms: u64) -> String {
+    let Some((program, rest)) = argv.split_first() else {
+        return String::new();
+    };
+    rt.block_on(async {
+        let Ok(child) = tokio::process::Command::new(program)
+            .args(rest)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+        else {
+            return String::new();
+        };
+        tokio::time::timeout(Duration::from_millis(ms), child.wait_with_output())
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .map_or_else(String::new, |o| {
+                String::from_utf8_lossy(&o.stdout).into_owned()
+            })
+    })
+}
+
+/// `watch-status.json`, as `writeStatus` wrote it.
+fn write_status(meta: &Path, state: &State, report: &WatchReport, now: u64) {
+    #[allow(
+        clippy::cast_precision_loss,
+        reason = "epoch milliseconds are far below 2^53"
+    )]
+    let mut status = json!({
+        "at": iso(now as f64),
+        "watched": state.watching.as_ref().map_or(0, BTreeMap::len),
+        "notWatched": report.not_watched.iter().map(|(key, reason)| json!({ "key": key, "reason": reason })).collect::<Vec<_>>(),
+    });
+    if let Some(fields) = status.as_object_mut() {
+        if let Some(error) = &report.error {
+            fields.insert("error".into(), json!(error));
+        }
+        if !report.nudge.duplicates.is_empty() {
+            let dupes: Vec<Value> = report
+                .nudge
+                .duplicates
+                .iter()
+                .map(|(ws, of)| json!({ "ws": ws, "of": of }))
+                .collect();
+            fields.insert("duplicates".into(), Value::Array(dupes));
+        }
+    }
+    let text = serde_json::to_string_pretty(&status).unwrap_or_default();
+    if let Err(e) = write_atomic(&status_path(meta), format!("{text}\n").as_bytes()) {
+        tracing::warn!(error = %e, "watch: could not write the status");
+    }
+}
+
+/// Whether a tick is due, and if so, take it: the state edit is one under the lock, so a sidebar's TS tick and this one never both claim it.
+fn claim(run: &WatchRunner, now: u64, interval: u64) -> bool {
+    let done = update_json(
+        &run.meta.join("state.json"),
+        &run.meta.join("state.lock"),
+        LockPolicy::default(),
+        &SystemPace,
+        fallback_state,
+        |s: &mut State| Ok::<bool, std::convert::Infallible>(claim_watch(s, now, interval)),
+    );
+    match done {
+        Ok(taken) => taken,
+        Err(UpdateError::Fs(e)) => {
+            tracing::warn!(error = %e, "watch: could not claim the tick");
+            false
+        }
+        Err(UpdateError::Aborted(never)) => match never {},
+    }
+}
+
+/// Take the watch tick for this daemon unless a live process holds it.
+fn take_flight(run: &WatchRunner) -> bool {
+    let pid = u64::from(run.pid);
+    update_json(
+        &run.meta.join("state.json"),
+        &run.meta.join("state.lock"),
+        LockPolicy::default(),
+        &SystemPace,
+        fallback_state,
+        |s: &mut State| {
+            Ok::<bool, std::convert::Infallible>(take_single_flight(s, pid, |holder| {
+                u32::try_from(holder).is_ok_and(pid_alive)
+            }))
+        },
+    )
+    .unwrap_or(false)
+}
+
+fn release_flight(run: &WatchRunner) {
+    let pid = u64::from(run.pid);
+    let _released = update_json(
+        &run.meta.join("state.json"),
+        &run.meta.join("state.lock"),
+        LockPolicy::default(),
+        &SystemPace,
+        fallback_state,
+        |s: &mut State| {
+            release_watch(s, pid);
+            Ok::<(), std::convert::Infallible>(())
+        },
+    );
+}
+
+/// One beat of the watch (`runWatchTick`): when the interval has come, take the tick, run the extras the TS side still owns,
+/// the PR tick, then the blockers and the review environments. `None` when it was not due or another process holds it.
+pub fn beat(run: &WatchRunner, rt: &Handle, first: bool) -> Option<WatchReport> {
+    let interval = if first {
+        WATCH_STARTUP_MS
+    } else {
+        WATCH_TICK_MS
+    };
+    if !claim(run, epoch_ms(), interval) || !take_flight(run) {
+        return None;
+    }
+    let report = tick(run, rt);
+    release_flight(run);
+    report
+}
+
+fn tick(run: &WatchRunner, rt: &Handle) -> Option<WatchReport> {
+    let mut port = Port {
+        run,
+        rt,
+        facts: Facts::default(),
+        woken: BTreeSet::new(),
+    };
+    let extra = |port: &Port<'_>, kind: &str| port.effect(kind, &json!({}), EXTRA_MS);
+    match extra(&port, "pre") {
+        Ok(v) => {
+            port.woken = v
+                .get("woken")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|w| w.as_str().map(str::to_owned))
+                .collect();
+        }
+        Err(e) => tracing::warn!(error = e, "watch: the pre-tick extras failed"),
+    }
+    match port
+        .effect("facts", &json!({}), READ_MS)
+        .and_then(|v| serde_json::from_value::<Facts>(v).map_err(|e| e.to_string()))
+    {
+        Ok(facts) => port.facts = facts,
+        Err(e) => {
+            tracing::warn!(
+                error = e,
+                "watch: could not read the snapshot; no tick this beat"
+            );
+            return None;
+        }
+    }
+    let enabled = port.config().enabled;
+    if !enabled && !port.facts.reviews_on {
+        return None;
+    }
+    let report = enabled.then(|| {
+        let report = watch_tick(&mut port);
+        write_status(&run.meta, &port.state(), &report, epoch_ms());
+        report
+    });
+    if let Err(e) = extra(&port, "post") {
+        tracing::warn!(error = e, "watch: the post-tick extras failed");
+    }
+    report
+}
+
+/// The daemon's watch timer: polls often, ticks when due, and never two at once.
+#[derive(Debug)]
+pub struct WatchTimer {
+    run: WatchRunner,
+    busy: Arc<AtomicBool>,
+    started: Arc<AtomicBool>,
+}
+
+impl WatchTimer {
+    /// A timer for `run`.
+    #[must_use]
+    pub fn new(run: WatchRunner) -> Self {
+        Self {
+            run,
+            busy: Arc::new(AtomicBool::new(false)),
+            started: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// Keep the marker fresh, and start a beat on a blocking thread unless the last one is still running.
+    pub fn poll(&self) {
+        write_marker(&self.run.meta, self.run.pid, epoch_ms());
+        if self.busy.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let run = self.run.clone();
+        let (busy, started) = (Arc::clone(&self.busy), Arc::clone(&self.started));
+        let rt = Handle::current();
+        tokio::task::spawn_blocking(move || {
+            let first = !started.swap(true, Ordering::AcqRel);
+            if let Some(report) = beat(&run, &rt, first) {
+                tracing::info!(
+                    enrolled = report.enrolled.len(),
+                    fired = report.fired.len(),
+                    removed = report.removed.len(),
+                    dropped = report.dropped.len(),
+                    nudged = report.nudge.nudged.len(),
+                    "watch tick"
+                );
+            }
+            busy.store(false, Ordering::Release);
+        });
+    }
+
+    /// Hand the watch back to the sidebars.
+    pub fn retire(&self) {
+        clear_marker(&self.run.meta, self.run.pid);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+
+    fn rt() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap()
+    }
+
+    /// A shim that records each call's kind in `<dir>/calls` and prints nothing.
+    fn recording_shim(dir: &Path) -> Vec<String> {
+        [
+            "sh",
+            "-c",
+            "echo \"$3\" >> \"$0\"",
+            &dir.join("calls").to_string_lossy(),
+        ]
+        .map(str::to_owned)
+        .to_vec()
+    }
+
+    fn setup(state: &Value) -> (tempfile::TempDir, WatchRunner) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("state.json"), state.to_string()).unwrap();
+        let run = WatchRunner {
+            meta: dir.path().to_path_buf(),
+            pid: std::process::id() + 1,
+            shim: recording_shim(dir.path()),
+        };
+        (dir, run)
+    }
+
+    fn state_of(dir: &Path) -> Value {
+        serde_json::from_str(&std::fs::read_to_string(dir.join("state.json")).unwrap()).unwrap()
+    }
+
+    fn calls(dir: &Path) -> Vec<String> {
+        std::fs::read_to_string(dir.join("calls"))
+            .map_or_else(|_| Vec::new(), |t| t.lines().map(str::to_owned).collect())
+    }
+
+    #[test]
+    fn a_live_other_holder_keeps_the_tick_and_nothing_runs() {
+        let live = std::process::id();
+        let (dir, run) = setup(&json!({ "version": 1, "workspaces": {}, "watchPid": live }));
+
+        assert!(beat(&run, rt().handle(), true).is_none());
+
+        assert_eq!(calls(dir.path()), Vec::<String>::new());
+        assert_eq!(state_of(dir.path())["watchPid"], json!(live));
+    }
+
+    #[test]
+    fn a_dead_holder_is_taken_over_the_tick_runs_and_the_hold_is_released() {
+        let mut gone = std::process::Command::new("true").spawn().unwrap();
+        let dead = gone.id();
+        gone.wait().unwrap();
+        let (dir, run) = setup(
+            &json!({ "version": 1, "workspaces": {}, "watchPid": dead, "futureField": { "a": [1, 2] } }),
+        );
+
+        beat(&run, rt().handle(), true);
+
+        assert_eq!(
+            calls(dir.path()),
+            vec!["pre".to_owned(), "facts".to_owned()]
+        );
+        let after = state_of(dir.path());
+        assert_eq!(after.get("watchPid"), None);
+        assert_eq!(after["futureField"], json!({ "a": [1, 2] }));
+    }
+
+    #[test]
+    fn a_tick_claimed_this_interval_is_not_taken_again() {
+        let (dir, run) = setup(&json!({ "version": 1, "workspaces": {} }));
+        let handle = rt();
+
+        beat(&run, handle.handle(), true);
+        let first = calls(dir.path()).len();
+        beat(&run, handle.handle(), false);
+
+        assert_eq!((first, calls(dir.path()).len()), (2, 2));
+        assert!(state_of(dir.path())["watchAt"].as_u64().is_some());
+    }
+
+    #[test]
+    fn the_marker_names_this_daemon_until_it_retires() {
+        let dir = tempfile::tempdir().unwrap();
+
+        write_marker(dir.path(), 77, 1234);
+        assert_eq!(
+            std::fs::read_to_string(marker_path(dir.path())).unwrap(),
+            r#"{"pid":77,"at":1234}"#
+        );
+
+        clear_marker(dir.path(), 78);
+        assert!(marker_path(dir.path()).exists());
+        clear_marker(dir.path(), 77);
+        assert!(!marker_path(dir.path()).exists());
+    }
+}

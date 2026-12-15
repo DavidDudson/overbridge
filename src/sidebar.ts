@@ -28,6 +28,8 @@ import { nextSort, SORT_LABEL, type SortMode, sortBy } from "./sort-mode";
 import { badgeColor, badgeLabel, badgeOf, badgeText, type TabBadge } from "./tab-badge";
 import { readBadge } from "./tab-badge-read";
 import { metaDir, selfCommand } from "./paths";
+import { obdOwnsWatch } from "./pass-owner";
+import { pidAlive } from "./proc";
 import { type Gauge, gaugeText, readGauge, readReceipt, type Receipt, receiptText } from "./gauge";
 import { type Limits, limitRows, readLimits } from "./limits";
 import { configuredWorkingHours } from "./working-hours-config";
@@ -1724,7 +1726,8 @@ export async function sidebar(wsOpt?: string) {
     entries: (order, state, queue) => withReceipt(entries(order, state, queue), self),
     reap: createReaper(),
     watch: (state) => {
-      watchTurn(state.watchAt, Date.now(), watchStarted ? WATCH_TICK_MS : WATCH_STARTUP_MS);
+      // obd runs the tick itself while its marker is fresh; the sidebars take it back the moment it is not
+      if (!obdOwnsWatch(metaDir(), pidAlive)) watchTurn(state.watchAt, Date.now(), watchStarted ? WATCH_TICK_MS : WATCH_STARTUP_MS);
       watchStarted = true;
     },
     finish: createFinisher(),
