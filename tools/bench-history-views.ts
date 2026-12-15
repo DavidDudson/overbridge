@@ -17,11 +17,11 @@ const VIEWS: string[][] = [[], ["--by", "total"], ["--by", "commands"], ["--by",
 
 const median = (xs: number[]) => xs.toSorted((a, b) => a - b)[Math.floor(xs.length / 2)]!;
 
-function time(cmd: string[]): number {
+function time(cmd: string[], okExit: number[]): number {
   const t = performance.now();
-  const r = Bun.spawnSync({ cmd, env: { ...process.env, OVERBRIDGE_ROOT: root, OVERBRIDGE_NAME: "", TZ: "UTC" }, stdout: "ignore", stderr: "ignore" });
+  const r = Bun.spawnSync({ cmd, env: { ...process.env, OVERBRIDGE_ROOT: root, OVERBRIDGE_NAME: "", TZ: "UTC" }, stdout: "ignore", stderr: "pipe" });
 
-  if (r.exitCode !== 0 && r.exitCode !== 1) throw new Error(cmd.join(" ") + " exited " + r.exitCode);
+  if (!okExit.includes(r.exitCode)) throw new Error(cmd.join(" ") + " exited " + r.exitCode + ": " + r.stderr.toString().slice(0, 300));
 
   return performance.now() - t;
 }
@@ -44,8 +44,8 @@ try {
   console.log("view".padEnd(18), "ts ms".padStart(8), "rust ms".padStart(8), "ratio".padStart(7));
 
   for (const args of VIEWS) {
-    const ts = median(Array.from({ length: runs }, () => time([process.execPath, cli, "history", ...args])));
-    const rs = median(Array.from({ length: runs }, () => time([bin, "--meta", meta, ...args])));
+    const ts = median(Array.from({ length: runs }, () => time([process.execPath, cli, "history", ...args], [0, 1])));
+    const rs = median(Array.from({ length: runs }, () => time([bin, "--meta", meta, ...args], [0])));
     const ratio = ts / rs;
 
     worst = Math.min(worst, ratio);

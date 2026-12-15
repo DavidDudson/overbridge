@@ -212,7 +212,7 @@ fn lines(out: &mut String, ls: &[String]) {
 }
 
 /// `--by repo`: check runs per repo, busiest first.
-fn by_repo(env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64, json: bool) -> Printed {
+fn by_repo(all: &[(String, Vec<Record>)], since: f64, json: bool) -> Printed {
     let every: Vec<&Record> = all
         .iter()
         .flat_map(|(_, records)| records.iter().filter(|r| r.at() >= since))
@@ -223,7 +223,6 @@ fn by_repo(env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64, json: bool)
             .total_cmp(&field(a, "ms"))
             .then_with(|| repos::locale_compare(text(a, "repo"), text(b, "repo")))
     });
-    let _ = env;
     let mut p = Printed::default();
     if json {
         p.out = format!("{}\n", pretty(&Value::Array(list)));
@@ -472,7 +471,7 @@ pub fn run(o: &Options, p: &Plan, env: &Env<'_>) -> anyhow::Result<Ran> {
         return Ok(Ran::Printed(by_records(o, env, all, since)));
     }
     if by == Some("repo") {
-        return Ok(Ran::Printed(by_repo(env, &all, since, o.json)));
+        return Ok(Ran::Printed(by_repo(&all, since, o.json)));
     }
     if by == Some("calls") || is_call_view(by) {
         return Ok(Ran::Printed(by_calls(o, p, env, all, since)));

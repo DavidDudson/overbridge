@@ -184,7 +184,7 @@ impl<T> Slots<T> {
         }
     }
 
-    /// Changes the value of the key, made by make the first time.
+    /// Applies `update` to the value under `key`, first building it with `make` when the key is new.
     fn upsert(&mut self, key: String, make: impl FnOnce() -> T, update: impl FnOnce(&mut T)) {
         if let Some(item) = self.index.get(&key).and_then(|&at| self.items.get_mut(at)) {
             update(item);
