@@ -1,0 +1,23 @@
+[package]
+name = "ob-fs"
+description = "Byte-compatible twins of the TypeScript file primitives: state lock, atomic write, jsonl append, mtime-cached read, meta paths"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+# preserve_order keeps state.json keys in the order TypeScript wrote them.
+serde_json = { workspace = true, features = ["preserve_order"] }
+thiserror.workspace = true
+
+[dev-dependencies]
+pretty_assertions.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -147,7 +147,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: extractions/setup-just@v2
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - run: just rs-test
