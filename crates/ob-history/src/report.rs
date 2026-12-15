@@ -64,6 +64,50 @@ pub fn duration(ms: f64) -> String {
     format!("{}h{:0>2}m", js_str((m / 60.0).floor()), js_str(m % 60.0))
 }
 
+/// `formatDuration` of the check estimates: `45s`, `4m12s`, `1h05m`.
+#[must_use]
+pub fn clock(ms: f64) -> String {
+    let secs = round_js((ms / 1000.0).max(0.0));
+    if secs < 60.0 {
+        return format!("{}s", js_str(secs));
+    }
+    let mins = (secs / 60.0).floor();
+    if mins < 60.0 {
+        format!("{}m{:0>2}s", js_str(mins), js_str(secs % 60.0))
+    } else {
+        format!(
+            "{}h{:0>2}m",
+            js_str((mins / 60.0).floor()),
+            js_str(mins % 60.0)
+        )
+    }
+}
+
+/// `tokenText`: tokens as `850`, `3.4k`, `12k`, `1.2M`; `-` when unknown.
+#[must_use]
+pub fn token_text(n: Option<f64>) -> String {
+    let Some(n) = n else {
+        return "-".to_owned();
+    };
+    let sign = if n < 0.0 { "-" } else { "" };
+    let abs = n.abs();
+    if abs < 1000.0 {
+        js_str(n)
+    } else if abs < 10_000.0 {
+        format!("{sign}{}k", to_fixed(abs / 1000.0, 1))
+    } else if abs < 1_000_000.0 {
+        format!("{}k", js_str(round_js(n / 1000.0)))
+    } else {
+        format!("{sign}{}M", to_fixed(abs / 1_000_000.0, 1))
+    }
+}
+
+/// `addedText`: what a call added, signed (`+3.4k`), for a column; `-` when unknown.
+#[must_use]
+pub fn added_text(added: Option<f64>) -> String {
+    added.map_or_else(|| "-".to_owned(), |a| format!("+{}", token_text(Some(a))))
+}
+
 /// `5m`, `3h`, `2d`: how long ago, for a table.
 #[must_use]
 pub fn ago(ms: f64) -> String {

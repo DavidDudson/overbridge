@@ -1,0 +1,132 @@
+[
+  {
+    "pattern": "ls <path>",
+    "count": 4,
+    "ms": 4000,
+    "p50": 1000,
+    "p95": 1000,
+    "failed": 0,
+    "inRepl": 0,
+    "outChars": 240406
+  },
+  {
+    "pattern": "rg <str> <path>",
+    "count": 4,
+    "ms": 4000,
+    "p50": 1000,
+    "p95": 1000,
+    "failed": 0,
+    "inRepl": 2,
+    "outChars": 800
+  },
+  {
+    "pattern": "bun test <path>",
+    "count": 3,
+    "ms": 5000,
+    "p50": 2000,
+    "p95": 2000,
+    "failed": 1,
+    "inRepl": 0,
+    "outChars": 520
+  },
+  {
+    "pattern": "python3 -c <str>",
+    "count": 2,
+    "ms": 3000,
+    "p50": 2000,
+    "p95": 2000,
+    "failed": 1,
+    "inRepl": 0,
+    "outChars": 320
+  },
+  {
+    "pattern": "overbridge check <repo> -- <cmd>",
+    "count": 1,
+    "ms": 20000,
+    "p50": 20000,
+    "p95": 20000,
+    "failed": 0,
+    "inRepl": 0,
+    "outChars": 500
+  },
+  {
+    "pattern": "git commit -m <str>",
+    "count": 1,
+    "ms": 2000,
+    "p50": 2000,
+    "p95": 2000,
+    "failed": 0,
+    "inRepl": 0,
+    "outChars": 200
+  },
+  {
+    "pattern": "git -C <path> push origin <ref>",
+    "count": 1,
+    "ms": 2000,
+    "p50": 2000,
+    "p95": 2000,
+    "failed": 0,
+    "inRepl": 0,
+    "outChars": 200
+  },
+  {
+    "pattern": "git add <path> && git commit -m <str>",
+    "count": 1,
+    "ms": 1000,
+    "p50": 1000,
+    "p95": 1000,
+    "failed": 0,
+    "inRepl": 0,
+    "outChars": 200
+  },
+  {
+    "pattern": "git commit-tree <ref>",
+    "count": 1,
+    "ms": 1000,
+    "p50": 1000,
+    "p95": 1000,
+    "failed": 0,
+    "inRepl": 0,
+    "outChars": 200
+  },
+  {
+    "pattern": "bun test --watch",
+    "count": 1,
+    "ms": 1000,
+    "p50": 1000,
+    "p95": 1000,
+    "failed": 1,
+    "inRepl": 0,
+    "outChars": 120
+  },
+  {
+    "pattern": "tsc -p <path>",
+    "count": 1,
+    "ms": 1000,
+    "p50": 1000,
+    "p95": 1000,
+    "failed": 1,
+    "inRepl": 0,
+    "outChars": 120
+  },
+  {
+    "pattern": "python3 <path>",
+    "count": 1,
+    "ms": 1000,
+    "p50": 1000,
+    "p95": 1000,
+    "failed": 0,
+    "inRepl": 0,
+    "outChars": 200
+  },
+  {
+    "pattern": "node -e <str>",
+    "count": 1,
+    "ms": 1000,
+    "p50": 1000,
+    "p95": 1000,
+    "failed": 0,
+    "inRepl": 0,
+    "outChars": 200
+  }
+]

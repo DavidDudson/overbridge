@@ -1,0 +1,52 @@
+[
+  {
+    "pattern": "rg <word> <path>",
+    "count": 29,
+    "ms": 992546,
+    "p50": 34870,
+    "p95": 58740,
+    "failed": 2,
+    "inRepl": 0,
+    "outChars": 273380
+  },
+  {
+    "pattern": "cargo build -p <word>",
+    "count": 23,
+    "ms": 732427,
+    "p50": 27614,
+    "p95": 62880,
+    "failed": 0,
+    "inRepl": 0,
+    "outChars": 228113
+  },
+  {
+    "pattern": "bun test <path>",
+    "count": 22,
+    "ms": 668980,
+    "p50": 28946,
+    "p95": 55062,
+    "failed": 2,
+    "inRepl": 0,
+    "outChars": 244867
+  },
+  {
+    "pattern": "just lint",
+    "count": 19,
+    "ms": 577798,
+    "p50": 27441,
+    "p95": 64913,
+    "failed": 1,
+    "inRepl": 0,
+    "outChars": 173977
+  },
+  {
+    "pattern": "git status",
+    "count": 19,
+    "ms": 537933,
+    "p50": 27251,
+    "p95": 68318,
+    "failed": 2,
+    "inRepl": 0,
+    "outChars": 174142
+  }
+]

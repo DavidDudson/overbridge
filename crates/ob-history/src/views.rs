@@ -6,6 +6,8 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
+use crate::call_views::{call_lines as view_lines, call_rows, call_view_json, is_call_view};
+use crate::calls::{call_lines, filter_calls, recent_calls};
 use crate::filter::{Criteria, filter_commands, parse_duration, parse_size};
 use crate::prices::Prices;
 use crate::record::{Record, WsRecords};
@@ -23,13 +25,13 @@ const VIEWS: [&str; 26] = [
 ];
 
 /// The views folded here (`hooks` has its own module).
-const PORTED: [&str; 4] = ["repo", "commands", "total", "hooks"];
+const PORTED: [&str; 5] = ["repo", "commands", "total", "hooks", "calls"];
 
 /// Whether this crate answers `view` (`--by`, none for the per-workspace summary): it folds the view, or the TypeScript
 /// command would reject it. A view that only the TypeScript command folds is not.
 #[must_use]
 pub fn ported(view: Option<&str>) -> bool {
-    view.is_none_or(|v| PORTED.contains(&v) || !VIEWS.contains(&v))
+    view.is_none_or(|v| PORTED.contains(&v) || is_call_view(Some(v)) || !VIEWS.contains(&v))
 }
 
 /// The arguments of `overbridge history`, as given.
@@ -224,6 +226,50 @@ fn by_repo(env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64, json: bool)
     p
 }
 
+/// `--by calls` and the call views: they fold the records of the window only.
+fn by_calls(
+    o: &Options,
+    p: &Plan,
+    env: &Env<'_>,
+    mut all: Vec<(String, Vec<Record>)>,
+    since: f64,
+) -> Printed {
+    for (_, records) in &mut all {
+        records.retain(|r| r.at() >= since);
+    }
+    let mut out = Printed::default();
+    if o.by.as_deref() == Some("calls") {
+        let read = recent_calls(&all, p.tool, env.now);
+        let kept = filter_calls(&read, &p.criteria);
+        if o.json {
+            out.out = format!(
+                "{}\n",
+                pretty(&Value::Array(
+                    kept.iter().map(crate::calls::Call::to_json).collect()
+                ))
+            );
+        } else {
+            lines(
+                &mut out.out,
+                &call_lines(read.len(), &kept, p.tool, &p.criteria, env.now),
+            );
+        }
+        return out;
+    }
+    let view = o.by.as_deref().unwrap_or_default();
+    let rows: Vec<_> = all
+        .iter()
+        .flat_map(|(ws, records)| call_rows(ws, records))
+        .collect();
+    let refs: Vec<_> = rows.iter().collect();
+    if o.json {
+        out.out = format!("{}\n", pretty(&call_view_json(view, &refs)));
+    } else {
+        lines(&mut out.out, &view_lines(view, &refs, 25));
+    }
+    out
+}
+
 /// Runs `o` (already checked by [`plan`]) for the views folded here.
 ///
 /// # Errors
@@ -237,6 +283,9 @@ pub fn run(o: &Options, p: &Plan, env: &Env<'_>) -> anyhow::Result<Ran> {
     let all = read(env, o.ws.as_deref())?;
     if by == Some("repo") {
         return Ok(Ran::Printed(by_repo(env, &all, since, o.json)));
+    }
+    if by == Some("calls") || is_call_view(by) {
+        return Ok(Ran::Printed(by_calls(o, p, env, all, since)));
     }
     let rows = rows(env, &all, since);
     let mut out = Printed::default();

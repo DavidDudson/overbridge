@@ -1,0 +1,51 @@
+{"at":1759999650000,"kind":"claude","event":"UserPromptSubmit"}
+{"at":1759999651000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"e1","cls":"other","label":"overbridge check","pattern":"overbridge check <repo> -- <cmd>","segs":1,"pipes":0}
+{"at":1759999671000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"e1","out":500,"err":0,"lines":10}
+{"at":1759999672000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"e2","cls":"other","label":"git commit","pattern":"git commit -m <str>","segs":1,"pipes":0}
+{"at":1759999674000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"e2","out":200,"err":0,"lines":4}
+{"at":1759999675000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"e3","cls":"other","label":"git","pattern":"git add <path> && git commit -m <str>","segs":1,"pipes":0}
+{"at":1759999676000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"e3","out":200,"err":0,"lines":4}
+{"at":1759999677000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"e4","cls":"other","label":"git push","pattern":"git -C <path> push origin <ref>","segs":1,"pipes":0}
+{"at":1759999679000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"e4","out":200,"err":0,"lines":4}
+{"at":1759999680000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"e5","cls":"other","label":"git commit-tree","pattern":"git commit-tree <ref>","segs":1,"pipes":0}
+{"at":1759999681000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"e5","out":200,"err":0,"lines":4}
+{"at":1759999690000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"c0","cls":"other","label":"ls","pattern":"ls <path>","segs":1,"pipes":0}
+{"at":1759999691000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"c0","out":60000,"err":100,"lines":4}
+{"at":1759999693000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"c1","cls":"other","label":"ls","pattern":"ls <path>","segs":1,"pipes":0}
+{"at":1759999694000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"c1","out":60001,"err":100,"lines":4}
+{"at":1759999696000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"c2","cls":"other","label":"ls","pattern":"ls <path>","segs":1,"pipes":0}
+{"at":1759999697000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"c2","out":60002,"err":100,"lines":4}
+{"at":1759999699000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"c3","cls":"other","label":"ls","pattern":"ls <path>","segs":1,"pipes":0}
+{"at":1759999700000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"c3","out":60003,"err":100,"lines":4}
+{"at":1759999700000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"f1","cls":"other","label":"bun test","pattern":"bun test <path>","segs":1,"pipes":0}
+{"at":1759999702000,"kind":"claude","event":"PostToolUseFailure","tool":"Bash","id":"f1","fail":"test","out":80,"err":40,"lines":2}
+{"at":1759999703000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"f2","cls":"other","label":"bun test","pattern":"bun test <path>","segs":1,"pipes":0}
+{"at":1759999705000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"f2","out":200,"err":0,"lines":4}
+{"at":1759999706000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"f3","cls":"other","label":"bun test","pattern":"bun test --watch","segs":1,"pipes":0}
+{"at":1759999707000,"kind":"claude","event":"PostToolUseFailure","tool":"Bash","id":"f3","fail":"timeout","out":80,"err":40,"lines":2}
+{"at":1759999708000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"f4","cls":"other","label":"bun test","pattern":"bun test <path>","segs":1,"pipes":0}
+{"at":1759999709000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"f4","out":200,"err":0,"lines":4}
+{"at":1759999710000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"f5","cls":"other","label":"tsc","pattern":"tsc -p <path>","segs":1,"pipes":0}
+{"at":1759999711000,"kind":"claude","event":"PostToolUseFailure","tool":"Bash","id":"f5","fail":"type","out":80,"err":40,"lines":2}
+{"at":1759999712000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"f6","cls":"other","label":"rg","pattern":"rg <str> <path>","segs":1,"pipes":0}
+{"at":1759999713000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"f6","out":200,"err":0,"lines":4}
+{"at":1759999714000,"kind":"context","end":40000,"calls":[{"id":"e1","tool":"Bash","before":1000,"after":2000,"added":3400},{"id":"e2","tool":"Bash","before":1000,"after":2000,"added":12000},{"id":"e3","tool":"Bash","before":1000,"after":2000,"added":-300},{"id":"e4","tool":"Bash","before":1000,"after":3500000,"added":2500000},{"id":"e5","tool":"Bash","before":1000},{"id":"f1","tool":"Bash","before":1000,"after":1500,"added":850}],"loads":[]}
+{"at":1759999715000,"kind":"claude","event":"Stop"}
+{"at":1759999720000,"kind":"claude","event":"UserPromptSubmit"}
+{"at":1759999721000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"g1","cls":"other","label":"python3","pattern":"python3 -c <str>","segs":1,"pipes":0}
+{"at":1759999722000,"kind":"claude","event":"PostToolUseFailure","tool":"Bash","id":"g1","fail":"exit","out":80,"err":40,"lines":2}
+{"at":1759999730000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"g2","cls":"other","label":"python3","pattern":"python3 -c <str>","segs":1,"pipes":0,"script":{"interp":"python3","bytes":120,"imports":["json","os"],"reads":1,"writes":1,"json":true}}
+{"at":1759999732000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"g2","out":200,"err":0,"lines":4}
+{"at":1759999733000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"g3","cls":"other","label":"python3","pattern":"python3 <path>","segs":1,"pipes":0}
+{"at":1759999734000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"g3","out":200,"err":0,"lines":4}
+{"at":1759999735000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"g4","cls":"other","label":"node","pattern":"node -e <str>","segs":1,"pipes":0,"script":{"interp":"node","bytes":40,"imports":["json"],"reads":0,"writes":0,"json":false}}
+{"at":1759999736000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"g4","out":200,"err":0,"lines":4}
+{"at":1759999740000,"kind":"claude","event":"PreToolUse","tool":"REPL","id":"r1","cls":"other","segs":1,"pipes":0}
+{"at":1759999741000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"b1","cls":"other","label":"rg","pattern":"rg <str> <path>","segs":1,"pipes":0}
+{"at":1759999742000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"b1","out":200,"err":0,"lines":4}
+{"at":1759999743000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"b2","cls":"other","label":"rg","pattern":"rg <str> <path>","segs":1,"pipes":0}
+{"at":1759999744000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"b2","out":200,"err":0,"lines":4}
+{"at":1759999750000,"kind":"claude","event":"PostToolUse","tool":"REPL","id":"r1","out":900,"err":0,"lines":20}
+{"at":1759999751000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"b3","cls":"other","label":"rg","pattern":"rg <str> <path>","segs":1,"pipes":0}
+{"at":1759999752000,"kind":"claude","event":"PostToolUse","tool":"Bash","id":"b3","out":200,"err":0,"lines":4}
+{"at":1759999755000,"kind":"claude","event":"PreToolUse","tool":"Bash","id":"open1","cls":"other","label":"sleep","pattern":"sleep <n>","segs":1,"pipes":0}

@@ -1,0 +1,38 @@
+[
+  {
+    "label": "git status",
+    "calls": 19,
+    "failed": 2,
+    "same": 0,
+    "tweaked": 0,
+    "other": 0,
+    "last": 2
+  },
+  {
+    "label": "rg",
+    "calls": 29,
+    "failed": 2,
+    "same": 0,
+    "tweaked": 0,
+    "other": 0,
+    "last": 2
+  },
+  {
+    "label": "bun test",
+    "calls": 22,
+    "failed": 2,
+    "same": 0,
+    "tweaked": 0,
+    "other": 0,
+    "last": 2
+  },
+  {
+    "label": "just lint",
+    "calls": 19,
+    "failed": 1,
+    "same": 0,
+    "tweaked": 0,
+    "other": 0,
+    "last": 1
+  }
+]

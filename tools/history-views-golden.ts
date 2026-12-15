@@ -28,25 +28,60 @@ export const CASES: [string, string[]][] = [
   ["repo.txt", ["--by", "repo"]],
   ["repo.json", ["--by", "repo", "--json"]],
   ["repo-24h.txt", ["--by", "repo", "--hours", "24"]],
+  ["calls.txt", ["--by","calls"]],
+  ["calls.json", ["--by","calls","--json"]],
+  ["calls-alpha.txt", ["--by","calls","--ws","alpha"]],
+  ["calls-bash.txt", ["--by","calls","--tool","bash"]],
+  ["calls-repl.txt", ["--by","calls","--tool","repl"]],
+  ["calls-failed.txt", ["--by","calls","--failed"]],
+  ["calls-slow.txt", ["--by","calls","--slower-than","5s"]],
+  ["calls-retried.txt", ["--by","calls","--retried"]],
+  ["calls-large.txt", ["--by","calls","--larger-than","10k"]],
+  ["calls-24h.txt", ["--by","calls","--hours","24"]],
+  ["patterns.txt", ["--by","patterns"]],
+  ["patterns.json", ["--by","patterns","--json"]],
+  ["output.txt", ["--by","output"]],
+  ["output.json", ["--by","output","--json"]],
+  ["retries.txt", ["--by","retries"]],
+  ["retries.json", ["--by","retries","--json"]],
+  ["repl.txt", ["--by","repl"]],
+  ["repl.json", ["--by","repl","--json"]],
+  ["chains.txt", ["--by","chains"]],
+  ["chains.json", ["--by","chains","--json"]],
+  ["failures.txt", ["--by","failures"]],
+  ["failures.json", ["--by","failures","--json"]],
+  ["scripts.txt", ["--by","scripts"]],
+  ["scripts.json", ["--by","scripts","--json"]],
+  ["gates.txt", ["--by","gates"]],
+  ["gates.json", ["--by","gates","--json"]],
+  ["patterns-24h.txt", ["--by","patterns","--hours","24"]],
 ];
+
+/** The hand-built set (crates/ob-history/tests/golden/edge): git gates, chains, retries, scripts, REPL nesting, open calls, context deltas. */
+export const EDGE: [string, string[]][] = [["edge-calls.txt",["--by","calls"]],["edge-calls.json",["--by","calls","--json"]],["edge-calls-retried.txt",["--by","calls","--retried"]],["edge-calls-large.txt",["--by","calls","--larger-than","50k"]],["edge-calls-failed.txt",["--by","calls","--failed"]],["edge-calls-repl.txt",["--by","calls","--tool","repl"]],["edge-calls-slow.json",["--by","calls","--slower-than","1500ms","--json"]],["edge-patterns.txt",["--by","patterns"]],["edge-patterns.json",["--by","patterns","--json"]],["edge-output.txt",["--by","output"]],["edge-output.json",["--by","output","--json"]],["edge-retries.txt",["--by","retries"]],["edge-retries.json",["--by","retries","--json"]],["edge-repl.txt",["--by","repl"]],["edge-repl.json",["--by","repl","--json"]],["edge-chains.txt",["--by","chains"]],["edge-chains.json",["--by","chains","--json"]],["edge-failures.txt",["--by","failures"]],["edge-failures.json",["--by","failures","--json"]],["edge-scripts.txt",["--by","scripts"]],["edge-scripts.json",["--by","scripts","--json"]],["edge-gates.txt",["--by","gates"]],["edge-gates.json",["--by","gates","--json"]]];
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
-const root = mkdtempSync(join(tmpdir(), "history-views-golden-"));
-
-cpSync(join(crates, "perf", "meta"), join(root, ".overbridge"), { recursive: true });
-writeFileSync(join(root, "config.yml"), CONFIG);
-
 const cli = join(import.meta.dir, "..", "src", "cli.ts");
 const clock = join(import.meta.dir, "history-golden-clock.ts");
 
-for (const [name, args] of CASES) {
-  const proc = Bun.spawnSync({ cmd: [process.execPath, "--preload", clock, cli, "history", ...args], env: { ...process.env, OVERBRIDGE_ROOT: root, OVERBRIDGE_NAME: "", TZ: "UTC" }, stdout: "pipe", stderr: "pipe" });
+function record(set: string, cases: [string, string[]][]) {
+  const root = mkdtempSync(join(tmpdir(), "history-views-golden-"));
 
-  if (proc.exitCode !== 0) throw new Error(`${name}: ${proc.stderr.toString()}`);
-  writeFileSync(join(out, name), proc.stdout.toString());
+  cpSync(join(crates, set, "meta"), join(root, ".overbridge"), { recursive: true });
+  writeFileSync(join(root, "config.yml"), CONFIG);
+
+  for (const [name, args] of cases) {
+    const proc = Bun.spawnSync({ cmd: [process.execPath, "--preload", clock, cli, "history", ...args], env: { ...process.env, OVERBRIDGE_ROOT: root, OVERBRIDGE_NAME: "", TZ: "UTC" }, stdout: "pipe", stderr: "pipe" });
+
+    if (proc.exitCode !== 0) throw new Error(`${name}: ${proc.stderr.toString()}`);
+    writeFileSync(join(out, name), proc.stdout.toString());
+  }
+
+  rmSync(root, { recursive: true, force: true });
 }
 
-rmSync(root, { recursive: true, force: true });
+record("perf", CASES);
+record("edge", EDGE);
 console.log("wrote", out);

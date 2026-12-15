@@ -1,0 +1,4 @@
+interpreter calls: how many handle JSON and how many of those rewrite files (from the script profile, never the script)
+  calls   ws  json rewrite  reads write noprof  fail    p50    p95  interpreter: imports
+      3    1     1       1      0     1      2     1   1.0s   2.0s  python3: json 1, os 1
+      1    1     0       0      0     0      0     0   1.0s   1.0s  node: json 1

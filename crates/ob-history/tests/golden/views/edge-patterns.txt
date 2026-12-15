@@ -1,0 +1,15 @@
+Bash calls by pattern (22 of 22 calls have a pattern; the rest are grouped by label)
+  calls   total    p50    p95  fail  repl  pattern
+      4    4.0s   1.0s   1.0s     0     0  ls <path>
+      4    4.0s   1.0s   1.0s     0     2  rg <str> <path>
+      3    5.0s   2.0s   2.0s     1     0  bun test <path>
+      2    3.0s   2.0s   2.0s     1     0  python3 -c <str>
+      1     20s    20s    20s     0     0  overbridge check <repo> -- <cmd>
+      1    2.0s   2.0s   2.0s     0     0  git commit -m <str>
+      1    2.0s   2.0s   2.0s     0     0  git -C <path> push origin <ref>
+      1    1.0s   1.0s   1.0s     0     0  git add <path> && git commit -m <str>
+      1    1.0s   1.0s   1.0s     0     0  git commit-tree <ref>
+      1    1.0s   1.0s   1.0s     1     0  bun test --watch
+      1    1.0s   1.0s   1.0s     1     0  tsc -p <path>
+      1    1.0s   1.0s   1.0s     0     0  python3 <path>
+      1    1.0s   1.0s   1.0s     0     0  node -e <str>

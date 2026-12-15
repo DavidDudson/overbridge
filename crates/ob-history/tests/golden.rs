@@ -90,7 +90,7 @@ fn rejects_what_the_typescript_command_rejects(
 #[test]
 fn an_unported_view_with_its_own_flags_exits_3() -> anyhow::Result<()> {
     Command::cargo_bin("ob-history")?
-        .args(["--by", "calls", "--tool", "bash", "--meta"])
+        .args(["--by", "cache", "--tool", "bash", "--meta"])
         .arg(golden_dir().join("meta"))
         .assert()
         .code(3);

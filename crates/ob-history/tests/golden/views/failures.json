@@ -1,0 +1,92 @@
+[
+  {
+    "label": "WebFetch",
+    "fail": "timeout",
+    "count": 3
+  },
+  {
+    "label": "bun test",
+    "fail": "timeout",
+    "count": 2
+  },
+  {
+    "label": "Edit",
+    "fail": "denied",
+    "count": 2
+  },
+  {
+    "label": "Skill",
+    "fail": "denied",
+    "count": 2
+  },
+  {
+    "label": "Grep",
+    "fail": "denied",
+    "count": 2
+  },
+  {
+    "label": "Grep",
+    "fail": "timeout",
+    "count": 1
+  },
+  {
+    "label": "just lint",
+    "fail": "exit",
+    "count": 1
+  },
+  {
+    "label": "rg",
+    "fail": "timeout",
+    "count": 1
+  },
+  {
+    "label": "Grep",
+    "fail": "exit",
+    "count": 1
+  },
+  {
+    "label": "Skill",
+    "fail": "timeout",
+    "count": 1
+  },
+  {
+    "label": "Read",
+    "fail": "timeout",
+    "count": 1
+  },
+  {
+    "label": "rg",
+    "fail": "denied",
+    "count": 1
+  },
+  {
+    "label": "REPL",
+    "fail": "exit",
+    "count": 1
+  },
+  {
+    "label": "git status",
+    "fail": "timeout",
+    "count": 1
+  },
+  {
+    "label": "Edit",
+    "fail": "timeout",
+    "count": 1
+  },
+  {
+    "label": "REPL",
+    "fail": "denied",
+    "count": 1
+  },
+  {
+    "label": "REPL",
+    "fail": "timeout",
+    "count": 1
+  },
+  {
+    "label": "git status",
+    "fail": "denied",
+    "count": 1
+  }
+]

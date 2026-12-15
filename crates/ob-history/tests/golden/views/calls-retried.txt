@@ -1,0 +1,6 @@
+5 of 273 tool calls match
+     0s ago  beta-2                   Bash     ok         50s  4226ch   +4.3k  cargo build
+  70h25m ago  alpha                    Skill    ok         17s 13366ch   +4.5k  loop-item
+  70h26m ago  alpha                    Skill    ok         51s  3861ch   +1.4k  loop-item
+  72h39m ago  alpha                    Bash     ok         29s  3617ch   +3.3k  just lint
+  129h36m ago  alpha                    Bash     ok         55s 11737ch   +4.7k  bun test

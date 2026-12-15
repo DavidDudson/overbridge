@@ -1,0 +1,8 @@
+7 of 24 tool calls match
+  4m17s ago  edge                     Bash     ok          1s   200ch       -  rg
+  4m19s ago  edge                     Bash     ok          1s   200ch       -  rg
+  4m39s ago  edge                     Bash     failed      1s   120ch       -  python3
+  5m00s ago  edge                     Bash     failed      2s   120ch    +850  bun test
+  5m04s ago  edge                     Bash     ok          1s 60102ch       -  ls
+  5m07s ago  edge                     Bash     ok          1s 60101ch       -  ls
+  5m10s ago  edge                     Bash     ok          1s 60100ch       -  ls

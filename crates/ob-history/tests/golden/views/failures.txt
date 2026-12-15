@@ -1,0 +1,20 @@
+failed calls by program and class
+  count  program / class
+      3  WebFetch: timeout
+      2  bun test: timeout
+      2  Edit: denied
+      2  Skill: denied
+      2  Grep: denied
+      1  Grep: timeout
+      1  just lint: exit
+      1  rg: timeout
+      1  Grep: exit
+      1  Skill: timeout
+      1  Read: timeout
+      1  rg: denied
+      1  REPL: exit
+      1  git status: timeout
+      1  Edit: timeout
+      1  REPL: denied
+      1  REPL: timeout
+      1  git status: denied
