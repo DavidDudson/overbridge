@@ -1,0 +1,140 @@
+//! The machine-pressure loop's state file, `<meta>/pressure.json`, and the reclaimer's, `<meta>/reclaim.json`. Both are
+//! read by the TS server and sidebar, so the shape is the TS one (camelCase, whole numbers as integers). What is asleep is
+//! kept here, so a pass in a new process (or the server on exit) can resume it. Ports `src/pressure-state.ts`.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use ob_history::num::js_number;
+use serde::{Deserialize, Serialize};
+
+use crate::reclaim::ReclaimState;
+use crate::usage_record::{MachineRaw, MachineSample};
+
+/// A workspace tree the loop stopped with SIGSTOP.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Sleeper {
+    pub ws: String,
+    /// Every pid stopped (a check's wrapper first).
+    #[serde(default)]
+    pub pids: Vec<u32>,
+    #[serde(default)]
+    pub label: String,
+    /// Epoch ms it was stopped.
+    #[serde(default, serialize_with = "js_number")]
+    pub since: f64,
+}
+
+/// A workspace the loop paused (iceboxed with reason `paused`); only these are thawed when the machine is calm.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Paused {
+    pub ws: String,
+    /// Epoch ms it was paused.
+    #[serde(default, serialize_with = "js_number")]
+    pub since: f64,
+    /// It was paused for being idle, not for a heavy tree: it is removed after `pause-die-seconds` and has no cap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle: Option<bool>,
+}
+
+/// The loop's counters and what it holds stopped.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PressureState {
+    #[serde(serialize_with = "js_number")]
+    pub at: f64,
+    /// Passes in a row over a limit, and passes in a row calm.
+    pub hot: u32,
+    pub clear: u32,
+    /// The highest rung reached in this episode: 0 none, 1 deprioritised, 2 stopped, 3 killed.
+    pub level: u32,
+    /// Epoch ms of the last step up the ladder.
+    #[serde(serialize_with = "js_number")]
+    pub acted_at: f64,
+    /// Workspaces whose build trees were reniced in this episode, so each is niced once.
+    pub deprioritised: Vec<String>,
+    pub asleep: Vec<Sleeper>,
+    pub paused: Vec<Paused>,
+    /// Workspaces a pause was refused for in this episode; cleared when calm.
+    pub pause_failed: Vec<String>,
+    /// The read the next sample's rates are measured against.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prev: Option<MachineRaw>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last: Option<MachineSample>,
+    pub reasons: Vec<String>,
+}
+
+/// `<meta>/pressure.json`.
+#[must_use]
+pub fn pressure_path(meta: &Path) -> PathBuf {
+    meta.join("pressure.json")
+}
+
+/// `<meta>/reclaim.json`.
+#[must_use]
+pub fn reclaim_path(meta: &Path) -> PathBuf {
+    meta.join("reclaim.json")
+}
+
+/// Parse the file; a missing or malformed one is an empty state, so nothing stays asleep because of a bad file.
+#[must_use]
+pub fn parse_pressure_state(text: &str) -> PressureState {
+    let mut state: PressureState = serde_json::from_str(text).unwrap_or_default();
+    // a pid of 0 or 1 would signal a process group or init
+    for s in &mut state.asleep {
+        s.pids.retain(|p| *p > 1);
+    }
+    state
+}
+
+#[must_use]
+pub fn read_pressure(meta: &Path) -> PressureState {
+    fs::read_to_string(pressure_path(meta))
+        .map_or_else(|_| PressureState::default(), |t| parse_pressure_state(&t))
+}
+
+fn write_atomic(file: &Path, text: &str) -> std::io::Result<()> {
+    let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
+    fs::write(&tmp, text)?;
+    fs::rename(&tmp, file)
+}
+
+pub fn write_pressure(meta: &Path, state: &PressureState) -> std::io::Result<()> {
+    write_atomic(&pressure_path(meta), &serde_json::to_string(state)?)
+}
+
+/// The reclaimer's streaks; a missing or malformed file is an empty state.
+#[must_use]
+pub fn read_reclaim(meta: &Path) -> ReclaimState {
+    fs::read_to_string(reclaim_path(meta))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+pub fn write_reclaim(meta: &Path, state: &ReclaimState) -> std::io::Result<()> {
+    write_atomic(&reclaim_path(meta), &serde_json::to_string(state)?)
+}
+
+/// SIGCONT every recorded sleeper and forget them: obd's exit, a disabled loop. Returns the workspaces resumed.
+pub fn resume_all(meta: &Path, cont: &dyn Fn(u32)) -> std::io::Result<Vec<String>> {
+    let state = read_pressure(meta);
+    state
+        .asleep
+        .iter()
+        .flat_map(|s| s.pids.iter().copied())
+        .for_each(cont);
+    if !state.asleep.is_empty() || !state.deprioritised.is_empty() {
+        let kept = PressureState {
+            asleep: Vec::new(),
+            deprioritised: Vec::new(),
+            level: 0,
+            hot: 0,
+            clear: 0,
+            ..state.clone()
+        };
+        write_pressure(meta, &kept)?;
+    }
+    Ok(state.asleep.into_iter().map(|s| s.ws).collect())
+}
