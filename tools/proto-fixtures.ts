@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { AgentKind } from "../src/agent-kind";
 import { recordHook } from "../src/agent-hook";
+import { ghNudge, type NudgeState } from "../src/gh-nudge";
 import { check, type GuardCtx, type HookInput } from "../src/guard";
 import type { JsonObject, JsonValue } from "../src/json";
 import { handle, type Who } from "../src/mcp";
@@ -21,7 +22,7 @@ export type Verdict = { verdict: "allow" } | { verdict: "block"; reason: string 
 export interface GuardCase {
   name: string;
   input: HookInput;
-  ctx: { root: string; ws: string; home: string; review?: boolean; extra?: { readPaths: string[]; readRootConfig?: boolean; deny?: { regex: string; flags: string; reason: string }[]; requireCheck?: string[]; requireCheckScripts?: string[] }; checkWake?: boolean; repos?: string[]; native?: Pick<NativePolicy, "mode" | "allow" | "who" | "loaded"> };
+  ctx: { root: string; ws: string; home: string; review?: boolean; extra?: { readPaths: string[]; readRootConfig?: boolean; deny?: { regex: string; flags: string; reason: string }[]; requireCheck?: string[]; requireCheckScripts?: string[] }; checkWake?: boolean; repos?: string[]; native?: Pick<NativePolicy, "mode" | "allow" | "who" | "loaded">; /** The per-item gh read nudge, over a record held in memory: the clock, the window and the record as the store file holds it. */ ghNudge?: { now: number; windowMs: number; store?: JsonValue }; shipAsk?: boolean };
 }
 
 type HookPayload = Parameters<typeof recordHook>[0];
@@ -90,7 +91,30 @@ const BASH_CASES: [string, Partial<GuardCase["ctx"]>?][] = [
 const REQUIRE = { extra: { readPaths: [], requireCheck: ["tsc", "vitest", "nx"], requireCheckScripts: ["build"] }, repos: ["app"] };
 
 /** Bash calls beyond the first list: [name, command, ctx]. The names are fixed so a case keeps its file when the list grows. */
+const nudgeRead = (kind: string, at: number, extra: JsonObject = {}): JsonObject => ({ kind, at, read: { kind, numbers: [1], heads: [], state: false, loop: false, ...extra } });
+const nudgeStore = (reads: JsonObject[], nudged: JsonObject = {}): JsonValue => ({ reads, nudged });
+const NUDGE = { now: 100_000, windowMs: 120_000 };
+
 const BASH_MORE: [string, string, Partial<GuardCase["ctx"]>][] = [
+  ["native-advice-then-block", "overbridge status && git worktree add ../x", { native: NATIVE }],
+  ["native-ban-allows-the-shell-forms", "overbridge check app -- just test", { native: { ...NATIVE, mode: "ban" } }],
+  ["gh-nudge-first-read", "gh issue view 1", { ghNudge: NUDGE }],
+  ["gh-nudge-second-read", "gh issue view 2", { ghNudge: { ...NUDGE, store: nudgeStore([nudgeRead("issue view", 95_000)]) } }],
+  ["gh-nudge-second-read-said-once", "gh issue view 3", { ghNudge: { ...NUDGE, store: nudgeStore([nudgeRead("issue view", 95_000)], { "issue view": 96_000 }) } }],
+  ["gh-nudge-window-passed", "gh issue view 2", { ghNudge: { now: 100_000, windowMs: 60_000, store: nudgeStore([nudgeRead("issue view", 1_000)]) } }],
+  ["gh-nudge-other-repo", "gh issue view 2 --repo o/r", { ghNudge: { ...NUDGE, store: nudgeStore([nudgeRead("issue view", 95_000)]) } }],
+  ["gh-nudge-pr-state", "gh pr view 2 --json reviewDecision", { ghNudge: { ...NUDGE, store: nudgeStore([nudgeRead("pr view", 95_000)]) } }],
+  ["gh-nudge-list-heads", "gh pr list --head b", { ghNudge: { ...NUDGE, store: nudgeStore([nudgeRead("pr list", 95_000, { numbers: [], heads: ["a"] })]) } }],
+  ["gh-nudge-search", "gh search prs 'fix the thing' --limit 3", { ghNudge: { ...NUDGE, store: nudgeStore([nudgeRead("search", 95_000, { numbers: [], search: "x" })]) } }],
+  ["gh-nudge-loop", "for n in 1 2 3; do gh issue view $n; done", { ghNudge: NUDGE }],
+  ["gh-nudge-seq-loop", "for n in $(seq 4 6); do gh pr view $n; done", { ghNudge: NUDGE }],
+  ["gh-nudge-chain-of-checks", "gh pr checks 5 && gh pr checks 6", { ghNudge: NUDGE }],
+  ["gh-nudge-chain-two-repos", "gh issue view 1 -R a/b; gh issue view 2 -R c/d", { ghNudge: NUDGE }],
+  ["gh-nudge-web-untouched", "gh pr view 5 --web", { ghNudge: NUDGE }],
+  ["gh-nudge-comments-untouched", "gh issue view 5 --comments", { ghNudge: NUDGE }],
+  ["gh-nudge-xargs", "echo 1 2 | xargs -n1 gh issue view", { ghNudge: NUDGE }],
+  ["gh-nudge-blocked-call-not-recorded", "git worktree add ../x; gh issue view 1", { ghNudge: NUDGE }],
+  ["gh-nudge-bad-record", "gh issue view 2", { ghNudge: { ...NUDGE, store: "not a record" } }],
   ["more-git-c-app-switch-c-feat","git -C app switch -c feat",{}],
   ["more-cd-app-git-checkout","cd app && git checkout .",{}],
   ["more-git-worktree-list-git-worktree-remove-x","git worktree list; git worktree remove ../x",{}],
@@ -211,7 +235,14 @@ const EXTRA_FILE_CASES: [string, string, JsonObject, Partial<GuardCase["ctx"]>][
   ["other-tool-allowed", "WebFetch", { url: "https://example.com" }, {}],
 ];
 
+const ask = (question: string, header?: string): HookInput => tool("AskUserQuestion", { questions: [{ question, ...(header ? { header } : {}), options: [] }] });
+
 export const GUARD_CASES: GuardCase[] = [
+  { name: "ask-ship-refused", input: ask("Should I ship it?"), ctx: { ...CTX, shipAsk: true } },
+  { name: "ask-ship-in-header-refused", input: ask("Ready?", "Open a PR"), ctx: { ...CTX, shipAsk: true } },
+  { name: "ask-ship-allowed-with-a-pr", input: ask("Should I ship it?"), ctx: CTX },
+  { name: "ask-other-question-allowed", input: ask("Which database should we use?"), ctx: { ...CTX, shipAsk: true } },
+  { name: "ask-no-questions-allowed", input: tool("AskUserQuestion", {}), ctx: { ...CTX, shipAsk: true } },
   ...EXTRA_FILE_CASES.map(([name, toolName, input, over]): GuardCase => ({ name: "extra-" + name, input: tool(toolName, input), ctx: { ...CTX, ...over } })),
   ...BASH_CASES.map(([cmd, over]): GuardCase => ({ name: "bash-" + slug(cmd) + (over?.native ? "-" + over.native.mode + (over.native.loaded ? "" : "-unloaded") + (over.native.allow.length ? "-allowed" : "") : over?.review ? "-review" : ""), input: bash(cmd), ctx: { ...CTX, ...over } })),
   ...BASH_MORE.map(([name, cmd, over]): GuardCase => ({ name: "bash-" + name, input: bash(cmd), ctx: { ...CTX, ...over } })),
@@ -334,15 +365,22 @@ export const MCP_CASES: McpCase[] = [
 ];
 
 /** The guard's verdict on `c`: a block reason wins over advice, which makes it a nudge. */
-export function runGuard(c: GuardCase): Verdict {
+export const runGuard = (c: GuardCase): Verdict => judge(c).expect;
+
+/** The verdict on `c`, and the gh nudge's record after the call when the case has one. */
+export function judge(c: GuardCase): { expect: Verdict; store?: JsonValue } {
   const advice: string[] = [];
+  let saved: JsonValue | undefined;
+  const g = c.ctx.ghNudge;
+  const nudge = g && ((view: string, raw: string) => ghNudge(view, raw, { load: () => (g.store !== undefined && typeof g.store === "object" ? (structuredClone(g.store) as unknown as NudgeState) : undefined), save: (s) => { saved = toJson(s); }, now: () => g.now, windowMs: g.windowMs }));
   const extra = c.ctx.extra && { ...c.ctx.extra, deny: (c.ctx.extra.deny ?? []).map((d) => ({ pattern: new RegExp(d.regex, d.flags), reason: d.reason })) };
-  const ctx: GuardCtx = { ...c.ctx, extra, native: c.ctx.native && { policy: c.ctx.native, advise: (t) => advice.push(t) } };
+  const ctx: GuardCtx = { ...c.ctx, extra, native: c.ctx.native && { policy: c.ctx.native, advise: (t) => advice.push(t) }, ghNudge: nudge };
   const reason = check(c.input, ctx);
+  const store = g ? { store: saved ?? null } : {};
 
-  if (reason) return { verdict: "block", reason };
+  if (reason) return { expect: { verdict: "block", reason }, ...store };
 
-  return advice.length ? { verdict: "nudge", context: advice.join("\n") } : { verdict: "allow" };
+  return { expect: advice.length ? { verdict: "nudge", context: advice.join("\n") } : { verdict: "allow" }, ...store };
 }
 
 /** A plain-JSON copy of `value`: what a fixture file holds and what a replay compares. */
@@ -448,7 +486,7 @@ export interface Fixture {
 export async function record(): Promise<Fixture[]> {
   const out: Fixture[] = [];
 
-  for (const c of GUARD_CASES) out.push({ path: `guard/${c.name}.json`, json: toJson({ name: c.name, input: c.input, ctx: c.ctx, expect: runGuard(c) }) });
+  for (const c of GUARD_CASES) out.push({ path: `guard/${c.name}.json`, json: toJson({ name: c.name, input: c.input, ctx: c.ctx, ...judge(c) }) });
 
   for (const c of HOOK_CASES) out.push({ path: `hook/${c.name}.json`, json: toJson({ name: c.name, input: c.input, expect: await runHook(c) }) });
 

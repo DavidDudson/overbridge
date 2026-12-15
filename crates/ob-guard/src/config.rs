@@ -33,6 +33,12 @@ pub struct GuardConfig {
     pub gh_nudge: bool,
     /// `native-tools.mode`.
     pub native: NativeMode,
+    /// `native-tools.allow`.
+    pub native_allow: Vec<String>,
+    /// `gh-bulk.window-seconds`, in ms.
+    pub gh_window_ms: u64,
+    /// `watch.local-review`.
+    pub local_review: bool,
 }
 
 /// Where the cache and the root config sit, and the build the cache must have been written by.
@@ -140,6 +146,13 @@ pub fn decode_layers(layers: Option<&Value>) -> Option<GuardConfig> {
     };
     let check_wake = flag(layers, "checkWake", "enabled")?;
     let gh_nudge = flag(layers, "ghBulk", "nudge")?;
+    let local_review = flag(layers, "watch", "localReview")?;
+    let gh_window_ms = layers
+        .get("ghBulk")?
+        .get("windowSeconds")?
+        .as_u64()?
+        .saturating_mul(1000);
+    let native_allow = optional_strings(layers.get("nativeTools")?.as_object()?, "allow")?;
     let read_paths = strings(guard.get("readPaths")?)?;
     let read_root_config = match guard.get("readRootConfig") {
         None | Some(Value::Null) => None,
@@ -166,6 +179,9 @@ pub fn decode_layers(layers: Option<&Value>) -> Option<GuardConfig> {
         check_wake,
         gh_nudge,
         native,
+        native_allow,
+        gh_window_ms,
+        local_review,
     })
 }
 
@@ -176,7 +192,7 @@ mod tests {
     use serde_json::json;
 
     fn layers(guard: &Value) -> Value {
-        json!({ "guard": guard, "checkWake": { "enabled": true }, "ghBulk": { "nudge": false }, "nativeTools": { "mode": "nudge", "allow": [] } })
+        json!({ "guard": guard, "checkWake": { "enabled": true }, "ghBulk": { "nudge": false, "windowSeconds": 120 }, "nativeTools": { "mode": "nudge", "allow": ["status"] }, "watch": { "localReview": true } })
     }
 
     fn cache_text(key: &str) -> String {
@@ -215,6 +231,9 @@ mod tests {
             check_wake: true,
             gh_nudge: false,
             native: NativeMode::Nudge,
+            native_allow: vec!["status".into()],
+            gh_window_ms: 120_000,
+            local_review: true,
         }
     }
 
@@ -303,7 +322,13 @@ mod tests {
             no_cache: false,
         };
 
-        assert_eq!(load(&src), Ok(expected()));
+        assert_eq!(
+            load(&src),
+            Ok(GuardConfig {
+                native_allow: vec![],
+                ..expected()
+            })
+        );
     }
 
     #[test]

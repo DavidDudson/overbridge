@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLAUDE_EVENTS } from "../src/history";
-import { FIXTURES_DIR, GUARD_CASES, HOOK_CASES, MCP_CASES, mcpTable, runGuard, runHook, runMcp, type GuardCase, type HookCase, type McpCase, type HookResult, type Verdict } from "../tools/proto-fixtures";
+import { FIXTURES_DIR, GUARD_CASES, HOOK_CASES, MCP_CASES, mcpTable, judge, runHook, runMcp, type GuardCase, type HookCase, type McpCase, type HookResult, type Verdict } from "../tools/proto-fixtures";
 import type { JsonValue } from "../src/json";
 
 const load = <T extends { name: string }>(kind: string): T[] =>
@@ -11,7 +11,7 @@ const load = <T extends { name: string }>(kind: string): T[] =>
 
 const names = (xs: { name: string }[]) => xs.map((x) => x.name).sort();
 
-const guard = load<GuardCase & { expect: Verdict }>("guard");
+const guard = load<GuardCase & { expect: Verdict; store?: JsonValue }>("guard");
 const hook = load<HookCase & { expect: HookResult }>("hook");
 const mcp = load<McpCase & { expect: JsonValue }>("mcp");
 
@@ -32,7 +32,10 @@ describe("fixture corpus", () => {
 
 describe("replay: the TypeScript implementation still does what was recorded", () => {
   test.each(guard.map((f) => [f.name, f] as const))("guard %s", (_name, f) => {
-    expect(runGuard(f)).toEqual(f.expect);
+    const got = judge(f);
+
+    expect(got.expect).toEqual(f.expect);
+    expect(got.store).toEqual(f.store);
   });
 
   test.each(hook.map((f) => [f.name, f] as const))("hook %s", async (_name, f) => {

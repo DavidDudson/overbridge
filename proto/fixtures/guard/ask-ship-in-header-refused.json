@@ -1,0 +1,27 @@
+{
+  "name": "ask-ship-in-header-refused",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "AskUserQuestion",
+    "tool_input": {
+      "questions": [
+        {
+          "question": "Ready?",
+          "header": "Open a PR",
+          "options": []
+        }
+      ]
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "shipAsk": true
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "Do not ask whether to ship, push or open the PR: mark the work for the user's local review with the `local_review_ready` tool (`overbridge local-review ready --summary \"<one line>\"`) and end the turn. The sidebar lists it with your summary, and the user reviews it there. Ask with AskUserQuestion only about something else."
+  }
+}

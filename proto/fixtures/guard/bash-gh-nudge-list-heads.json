@@ -1,0 +1,75 @@
+{
+  "name": "bash-gh-nudge-list-heads",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr list --head b"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "ghNudge": {
+      "now": 100000,
+      "windowMs": 120000,
+      "store": {
+        "reads": [
+          {
+            "kind": "pr list",
+            "at": 95000,
+            "read": {
+              "kind": "pr list",
+              "numbers": [],
+              "heads": [
+                "a"
+              ],
+              "state": false,
+              "loop": false
+            }
+          }
+        ],
+        "nudged": {}
+      }
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "a second gh pr list within 120s: ask for them together. `overbridge gh prs --head a --head b` (one GraphQL call for any number of issues and PRs, served from the server's shared cache with its age shown (--fresh reads live), instead of a network round trip, rate-limit points and transcript space per item). Run the same gh call again if you need exactly that output; this is said once"
+  },
+  "store": {
+    "reads": [
+      {
+        "kind": "pr list",
+        "at": 95000,
+        "read": {
+          "kind": "pr list",
+          "numbers": [],
+          "heads": [
+            "a"
+          ],
+          "state": false,
+          "loop": false
+        }
+      },
+      {
+        "kind": "pr list",
+        "at": 100000,
+        "read": {
+          "kind": "pr list",
+          "numbers": [],
+          "heads": [
+            "b"
+          ],
+          "state": false,
+          "loop": false
+        }
+      }
+    ],
+    "nudged": {
+      "pr list": 100000
+    }
+  }
+}

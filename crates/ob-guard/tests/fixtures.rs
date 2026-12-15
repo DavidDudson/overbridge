@@ -1,8 +1,11 @@
-//! Every case in `proto/fixtures/guard` (recorded from the TypeScript `check`) gets the same verdict from the Rust rules, Bash included.
-//! A call whose verdict needs the native-tools table or the per-item `gh` read record is deferred, and only those.
+//! Every case in `proto/fixtures/guard` (recorded from the TypeScript `check`) gets the same verdict from the Rust rules, Bash included:
+//! the block reason or the advice text, and for a per-item `gh` read the record the call leaves in the nudge store.
+
+use std::path::Path;
 
 use ob_guard::config::Deny;
-use ob_guard::{Ctx, NativeMode, Verdict, check};
+use ob_guard::gh_nudge::Nudge;
+use ob_guard::{Ctx, GhNudge, NativeMode, Verdict, check};
 use ob_proto::hook::HookInput;
 use ob_testkit::{fixture, read_json};
 use serde_json::Value;
@@ -16,7 +19,7 @@ fn strings(v: Option<&Value>) -> Vec<String> {
     })
 }
 
-fn ctx_of(c: &Value) -> Ctx {
+fn ctx_of(c: &Value, store_dir: &Path) -> Ctx {
     let text = |k: &str| {
         c.get(k)
             .and_then(Value::as_str)
@@ -61,7 +64,20 @@ fn ctx_of(c: &Value) -> Ctx {
         check_wake: c.get("checkWake").and_then(Value::as_bool).unwrap_or(false),
         repos: c.get("repos").map(|r| strings(Some(r))),
         native,
-        gh_nudge: c.get("ghNudge").and_then(Value::as_bool).unwrap_or(false),
+        native_allow: strings(c.get("native").and_then(|n| n.get("allow"))),
+        native_loaded: c
+            .get("native")
+            .and_then(|n| n.get("loaded"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+        gh_nudge: c.get("ghNudge").map_or(GhNudge::Off, |g| {
+            GhNudge::Record(Nudge {
+                dir: store_dir.to_path_buf(),
+                window_ms: g["windowMs"].as_u64().unwrap_or_default(),
+                now_ms: g["now"].as_u64().unwrap_or_default(),
+            })
+        }),
+        ship_ask: c.get("shipAsk").and_then(Value::as_bool).unwrap_or(false),
     }
 }
 
@@ -75,28 +91,29 @@ fn text_of(v: &Value, key: &str) -> String {
 #[test]
 fn replays_the_typescript_verdicts() {
     let mut judged = 0;
-    let mut deferred = Vec::new();
+    let mut stored = 0;
     let mut wrong = Vec::new();
 
     for entry in std::fs::read_dir(fixture("guard")).unwrap() {
         let case = read_json(&entry.unwrap().path()).unwrap();
         let name = case["name"].as_str().unwrap_or_default().to_owned();
         let input: HookInput = serde_json::from_value(case["input"].clone()).unwrap();
-        let got = check(&input, &ctx_of(&case["ctx"]));
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("ws1.json");
+        let seeded = case["ctx"]["ghNudge"].get("store").map(Value::to_string);
 
-        if matches!(got, Verdict::Deferred(_)) {
-            let native = case["ctx"]["native"]["mode"].as_str();
-            let known = matches!(native, Some("nudge" | "ban"));
-
-            assert!(known, "{name}: deferred with no native-tools mode");
-            deferred.push(name);
-            continue;
+        if let Some(text) = &seeded {
+            std::fs::write(&file, text).unwrap();
         }
 
+        let got = check(&input, &ctx_of(&case["ctx"], dir.path()));
         let want = match case["expect"]["verdict"].as_str() {
-            Some("allow" | "nudge") => Verdict::Allow,
+            Some("allow") => Verdict::Allow,
+            Some("nudge") => {
+                Verdict::Advice(case["expect"]["context"].as_str().unwrap().to_owned())
+            }
             Some("block") => Verdict::Block(case["expect"]["reason"].as_str().unwrap().to_owned()),
-            other => panic!("{name}: unexpected verdict {other:?} for a call Rust judged"),
+            other => panic!("{name}: unexpected verdict {other:?}"),
         };
 
         judged += 1;
@@ -104,18 +121,29 @@ fn replays_the_typescript_verdicts() {
         if got != want {
             wrong.push(format!("{name}: want {want:?}, got {got:?}"));
         }
+
+        if case.get("store").is_some() {
+            let after = std::fs::read_to_string(&file).ok();
+            let have: Option<Value> = after.as_deref().map(|t| serde_json::from_str(t).unwrap());
+            let want_store = match &case["store"] {
+                Value::Null => seeded.as_deref().map(|t| serde_json::from_str(t).unwrap()),
+                v => Some(v.clone()),
+            };
+
+            stored += 1;
+
+            if have != want_store {
+                wrong.push(format!("{name}: store want {want_store:?}, got {have:?}"));
+            }
+        }
     }
 
     assert!(judged >= 100, "judged {judged} cases");
+    assert!(stored >= 10, "only {stored} cases check the gh-read record");
     assert!(
         wrong.is_empty(),
         "{} of {judged} differ:\n{}",
         wrong.len(),
         wrong.join("\n")
-    );
-    assert!(
-        deferred.len() >= 5,
-        "only {} cases deferred",
-        deferred.len()
     );
 }

@@ -1,0 +1,24 @@
+{
+  "name": "bash-gh-nudge-web-untouched",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh pr view 5 --web"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "ghNudge": {
+      "now": 100000,
+      "windowMs": 120000
+    }
+  },
+  "expect": {
+    "verdict": "allow"
+  },
+  "store": null
+}

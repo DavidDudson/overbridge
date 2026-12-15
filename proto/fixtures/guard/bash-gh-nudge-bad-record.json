@@ -1,0 +1,42 @@
+{
+  "name": "bash-gh-nudge-bad-record",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh issue view 2"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "ghNudge": {
+      "now": 100000,
+      "windowMs": 120000,
+      "store": "not a record"
+    }
+  },
+  "expect": {
+    "verdict": "allow"
+  },
+  "store": {
+    "reads": [
+      {
+        "kind": "issue view",
+        "at": 100000,
+        "read": {
+          "kind": "issue view",
+          "numbers": [
+            2
+          ],
+          "heads": [],
+          "state": false,
+          "loop": false
+        }
+      }
+    ],
+    "nudged": {}
+  }
+}

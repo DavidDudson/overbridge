@@ -1,0 +1,25 @@
+{
+  "name": "bash-gh-nudge-chain-two-repos",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh issue view 1 -R a/b; gh issue view 2 -R c/d"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "ghNudge": {
+      "now": 100000,
+      "windowMs": 120000
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "gh issue view called 2 times in one command is one round trip per item. Read them together: `overbridge gh issues a/b#1 c/d#2` (one GraphQL call for any number of issues and PRs, served from the server's shared cache with its age shown (--fresh reads live), instead of a network round trip, rate-limit points and transcript space per item)"
+  },
+  "store": null
+}
