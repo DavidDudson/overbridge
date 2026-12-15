@@ -4,7 +4,9 @@
 //! a blocked icebox, a name whose sort order is not known here, a catalog of an odd shape) is left to TypeScript.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Map, Value};
 
@@ -172,13 +174,14 @@ fn rows(env: &Env, git: &dyn Git, flags: Flags) -> Option<Vec<Row>> {
         return None;
     }
     names.sort_by(|a, b| natural::compare(a, b));
+    let reads = read_worktrees(git, &worktrees(env, &names, workspaces));
     let mut stacks: HashMap<String, Vec<Stack>> = HashMap::new();
     let mut out = Vec::new();
 
     for ws in names {
         out.extend(workspace_rows(
             env,
-            git,
+            &reads,
             ws,
             workspaces.get(ws)?.as_object()?,
             &mut stacks,
@@ -186,6 +189,54 @@ fn rows(env: &Env, git: &dyn Git, flags: Flags) -> Option<Vec<Row>> {
     }
 
     Some(out)
+}
+
+/// HEAD and the changed files of each worktree.
+type Reads = HashMap<PathBuf, (String, Vec<String>)>;
+
+/// The worktree of every repo claim of `names`, in order; a record of an odd shape adds none (the row pass sends it to TypeScript).
+fn worktrees(env: &Env, names: &[&str], workspaces: &Map<String, Value>) -> Vec<PathBuf> {
+    names
+        .iter()
+        .filter_map(|ws| {
+            let repos = workspaces.get(*ws)?.get("repos")?.as_object()?;
+
+            Some(repos.keys().map(move |repo| env.root.join(ws).join(repo)))
+        })
+        .flatten()
+        .collect()
+}
+
+/// Most worktrees read at once: each `git status` is a process of its own.
+const READERS: usize = 8;
+
+/// `head` and `changed` of every worktree, on up to [`READERS`] threads, so the wall time is the slowest worktrees' and not the sum.
+fn read_worktrees(git: &dyn Git, paths: &[PathBuf]) -> Reads {
+    let next = AtomicUsize::new(0);
+    let done = Mutex::new(Reads::new());
+    let one = || {
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            let Some(wt) = paths.get(i) else { break };
+            let read = (git.head(wt), git.changed(wt));
+
+            if let Ok(mut done) = done.lock() {
+                done.insert(wt.clone(), read);
+            }
+        }
+    };
+
+    if paths.len() < 2 {
+        one();
+    } else {
+        std::thread::scope(|s| {
+            for _ in 0..paths.len().min(READERS) {
+                s.spawn(one);
+            }
+        });
+    }
+
+    done.into_inner().unwrap_or_default()
 }
 
 fn read_state(meta: &Path) -> Option<Value> {
@@ -201,7 +252,7 @@ fn read_state(meta: &Path) -> Option<Value> {
 /// The rows of one workspace: one per repo claim, or one bare row when it holds none.
 fn workspace_rows(
     env: &Env,
-    git: &dyn Git,
+    reads: &Reads,
     ws: &str,
     w: &Map<String, Value>,
     stacks: &mut HashMap<String, Vec<Stack>>,
@@ -279,17 +330,16 @@ fn workspace_rows(
         }
         let known = stacks.get(repo)?;
         let wt = env.root.join(ws).join(repo);
-        let head = git.head(&wt);
-        let found = stack_of(known, &head)
+        let (head, changed) = reads.get(&wt)?;
+        let found = stack_of(known, head)
             .or_else(|| stack_of(known, branch))
             .cloned();
-        let changed = git.changed(&wt);
-        let mut j = build(repo, branch, &head, !changed.is_empty(), pr);
+        let mut j = build(repo, branch, head, !changed.is_empty(), pr);
         tail(&mut j, found.as_ref(), rebound);
         if !changed.is_empty() {
             j.insert(
                 "changed".to_owned(),
-                Value::Array(changed.into_iter().map(Value::from).collect()),
+                Value::Array(changed.iter().cloned().map(Value::from).collect()),
             );
         }
         rows.push(Row {
@@ -332,4 +382,102 @@ fn tail(j: &mut Map<String, Value>, stack: Option<&Stack>, rebound: Option<Value
     }
     j.insert("removing".to_owned(), false.into());
     j.insert("proposals".to_owned(), 0.into());
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    /// Answers from the worktree's own path, so a row holding another worktree's answer shows.
+    struct ByPath;
+
+    impl Git for ByPath {
+        fn head(&self, wt: &Path) -> String {
+            format!("head-of-{}", ws_of(wt))
+        }
+
+        fn changed(&self, wt: &Path) -> Vec<String> {
+            if ws_of(wt).ends_with(['1', '3', '5', '7', '9']) {
+                vec![format!("?? {}", ws_of(wt))]
+            } else {
+                Vec::new()
+            }
+        }
+
+        fn toplevel(&self, _cwd: &Path) -> Option<PathBuf> {
+            None
+        }
+    }
+
+    fn ws_of(wt: &Path) -> String {
+        wt.parent()
+            .and_then(Path::file_name)
+            .map_or_default(|n| n.to_string_lossy().into_owned())
+    }
+
+    #[test]
+    fn many_worktrees_read_on_threads_keep_their_own_answers_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let meta = dir.path().join(".overbridge");
+        std::fs::create_dir_all(&meta).unwrap();
+        std::fs::create_dir_all(dir.path().join(".bare/app.git")).unwrap();
+        let workspaces: Map<String, Value> = (1..=12)
+            .map(|i| {
+                (
+                    format!("w{i}"),
+                    serde_json::json!({"repos": {"app": {"branch": "b"}}}),
+                )
+            })
+            .collect();
+        std::fs::write(
+            meta.join("state.json"),
+            serde_json::json!({"version": 1, "workspaces": workspaces}).to_string(),
+        )
+        .unwrap();
+        let env = Env {
+            cwd: dir.path().to_owned(),
+            root: dir.path().to_owned(),
+            name: None,
+        };
+        let flags = Flags {
+            all: true,
+            json: true,
+        };
+
+        let json: Value = serde_json::from_str(&render(&env, &ByPath, flags).unwrap()).unwrap();
+        let got: Vec<(&str, &str, bool)> = json
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| {
+                (
+                    r["ws"].as_str().unwrap(),
+                    r["head"].as_str().unwrap(),
+                    r["dirty"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+
+        assert_eq!(
+            got,
+            vec![
+                ("w1", "head-of-w1", true),
+                ("w2", "head-of-w2", false),
+                ("w3", "head-of-w3", true),
+                ("w4", "head-of-w4", false),
+                ("w5", "head-of-w5", true),
+                ("w6", "head-of-w6", false),
+                ("w7", "head-of-w7", true),
+                ("w8", "head-of-w8", false),
+                ("w9", "head-of-w9", true),
+                ("w10", "head-of-w10", false),
+                ("w11", "head-of-w11", true),
+                ("w12", "head-of-w12", false),
+            ]
+        );
+    }
 }

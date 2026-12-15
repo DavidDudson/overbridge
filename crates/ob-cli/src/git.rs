@@ -1,4 +1,6 @@
 //! The git reads `status` needs, behind a trait so tests inject a fake and the process boundary stays in one place.
+//!
+//! HEAD is read in-process through `ob-git` (gix); the changed files still spawn `git status`, which has no gix path.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -6,14 +8,16 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use ob_git::GitRead;
+
 /// Most paths `changed` lists: a worktree with thousands of changes names the first of them.
 pub const CHANGED_MAX: usize = 50;
 
 /// How long one git call may run before it is killed and read as failed.
 const LIMIT: Duration = Duration::from_secs(10);
 
-/// What `status` reads from a worktree.
-pub trait Git {
+/// What `status` reads from a worktree. `Sync`: `status` reads the worktrees on several threads.
+pub trait Git: Sync {
     /// The branch HEAD is on, else `detached@<short sha>`; `(missing)` when the folder is gone.
     fn head(&self, wt: &Path) -> String;
     /// `git status --porcelain` lines, at most [`CHANGED_MAX`]; none when the folder is gone or git fails.
@@ -22,23 +26,13 @@ pub trait Git {
     fn toplevel(&self, cwd: &Path) -> Option<PathBuf>;
 }
 
-/// The `git` binary, every call time-limited.
+/// `ob-git` for HEAD (in-process), the `git` binary for the rest, every spawn time-limited.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GitCli;
 
 impl Git for GitCli {
     fn head(&self, wt: &Path) -> String {
-        if !wt.exists() {
-            return "(missing)".to_owned();
-        }
-        if let Some(branch) = run(wt, &["branch", "--show-current"]).filter(|b| !b.is_empty()) {
-            return branch;
-        }
-
-        format!(
-            "detached@{}",
-            run(wt, &["rev-parse", "--short", "HEAD"]).unwrap_or_default()
-        )
+        ob_git::Git::default().head(wt)
     }
 
     fn changed(&self, wt: &Path) -> Vec<String> {

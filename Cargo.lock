@@ -1684,6 +1684,7 @@ name = "ob-cli"
 version = "0.0.0"
 dependencies = [
  "ob-config",
+ "ob-git",
  "pretty_assertions",
  "rstest",
  "serde_json",
