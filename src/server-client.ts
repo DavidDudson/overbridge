@@ -125,7 +125,10 @@ export async function serverScanMentions(urls: readonly string[], o: { force?: b
     const body = parseJson(r.body);
     const reply = isJsonObject(body) ? body : {};
 
-    if (r.status === 502) return new Error(stringField(reply, "error") ?? "the server could not scan for mentions");
+    if (r.status === 502) {
+      // only the route's own failure carries `scanned: false`; the daemon proxy's 502 (the upstream is down) means no scan ran
+      return reply.scanned === false ? new Error(stringField(reply, "error") ?? "the server could not scan for mentions") : undefined;
+    }
 
     const mentions = objectField(reply, "mentions");
 

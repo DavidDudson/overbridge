@@ -1,6 +1,6 @@
 //! `POST /refresh/silence` answered in obd: the mention scan of `overbridge silence refresh` (port of `scanMentions` in
 //! `src/mention-scan.ts`, whose pure parts live in `ob_gh::mention`). The body names the URLs to scan, `{"urls": [...], "force": bool}`;
-//! the reply is `{"mentions": {url: time}}`, or a 502 `{"error"}` the caller records as a failed scan. Deciding which URLs are
+//! the reply is `{"mentions": {url: time}}`, or a 502 `{"error", "scanned": false}` the caller records as a failed scan (a 502 without `scanned` is the proxy's: the upstream is down). Deciding which URLs are
 //! watched and writing `mentions.json` stay with the caller. The scan shares the client and rate gate of the PR list refresh, and
 //! the route exists only once [`crate::prlist_run::install`] has built them: otherwise the TS server answers 404 and the caller scans itself.
 
@@ -40,7 +40,7 @@ impl SilenceHandle {
             Box::pin(async move {
                 match service.deps().mentions(&urls, force).await {
                     Ok(found) => Reply::json(200, &json!({ "mentions": found })),
-                    Err(error) => Reply::json(502, &json!({ "error": error })),
+                    Err(error) => Reply::json(502, &json!({ "error": error, "scanned": false })),
                 }
             })
         }))

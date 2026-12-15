@@ -553,7 +553,7 @@ async fn a_failed_mention_scan_is_a_502_with_the_reason_and_a_bad_body_is_a_400(
     assert_eq!(status, 502);
     assert_eq!(
         reply,
-        json!({ "error": "GitHub returned HTTP 502: bad gateway" })
+        json!({ "error": "GitHub returned HTTP 502: bad gateway", "scanned": false })
     );
 
     let (status, _) = r.post_body("/refresh/silence", "{\"urls\": 3}").await;

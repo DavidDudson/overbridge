@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { carrySeenAt, isSilenced, parseMentions, parseStore, readMentions, readStore, type SilenceStore, silencedSince, toggled, watchedUrls } from "../src/silence";
 import { isGithubItem, mentionCommand, mentionQuery, mentionsUser, newestMention, parseMentionReply, scanMentions, URLS_PER_QUERY } from "../src/mention-scan";
 import { keepNewest, listedRows, listedUrls, MENTION_MAX_AGE_MS, MENTION_REFRESH_MS, mentionScanError, mentionSignature, refreshMentions, refreshMentionsServed, spawnMentionRefresh, toggleMessage, toggleSilence } from "../src/silence-refresh";
+import { serverScanMentions } from "../src/server-client";
 import { prBadgeFromCache, prListBadge, workBadgeFromCache } from "../src/my-badges";
 import { readPrList, refreshPrList, renderPrList } from "../src/prlist-run";
 import { renderWorklist } from "../src/worklist-run";
@@ -370,6 +371,30 @@ describe("on disk", () => {
 
     await refreshMentionsServed(6 + 2 * MENTION_MAX_AGE_MS, runner, async () => undefined);
     expect(local).toBe(2);
+  });
+});
+
+describe("serverScanMentions", () => {
+  test("only the route's own 502 is a failed scan; the proxy's 502 leaves the local scan to run", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "overbridge-scan-sock-"));
+    let reply = { status: 502, body: { error: "GitHub rate limit", scanned: false } as Record<string, unknown> };
+    const sock = join(dir, "s.sock");
+    const server = Bun.serve({ unix: sock, fetch: () => Response.json(reply.body, { status: reply.status }) });
+
+    try {
+      const failed = await serverScanMentions([URL_A], { sock, start: false });
+      expect(failed).toBeInstanceOf(Error);
+      expect((failed as Error).message).toBe("GitHub rate limit");
+
+      reply = { status: 502, body: { error: "upstream unavailable" } };
+      expect(await serverScanMentions([URL_A], { sock, start: false })).toBeUndefined();
+
+      reply = { status: 200, body: { mentions: { [URL_A]: T2 } } };
+      expect(await serverScanMentions([URL_A], { sock, start: false })).toEqual(new Map([[URL_A, T2]]));
+    } finally {
+      await server.stop(true);
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
