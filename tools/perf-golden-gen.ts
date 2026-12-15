@@ -9,14 +9,17 @@ export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
 
 let seed = 7;
+
 export const reseed = (s: number) => {
   seed = s;
 };
+
 const rnd = () => {
   seed = (seed * 1664525 + 1013904223) % 4294967296;
 
   return seed / 4294967296;
 };
+
 const int = (lo: number, hi: number) => lo + Math.floor(rnd() * (hi - lo + 1));
 const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
 
@@ -24,7 +27,9 @@ export const PRICES: PriceTable = {
   "claude-sonnet-5-5": { input: 3, output: 15, cacheWrite5m: 3.75, cacheWrite1h: 6, cacheRead: 0.3 },
   "claude-opus-5-5": { input: 15, output: 75, cacheRead: 1.5 },
 };
+
 const MODELS = ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"];
+
 const BASH = [
   { command: "bun test test/a.test.ts", cls: "test", label: "bun test", pattern: "bun test <path>" },
   { command: "git status", cls: "git", label: "git status", pattern: "git status" },
@@ -32,8 +37,10 @@ const BASH = [
   { command: "just lint", cls: "lint", label: "just lint", pattern: "just lint" },
   { command: "cargo build -p x", cls: "build", label: "cargo build", pattern: "cargo build -p <word>" },
 ] as const;
+
 const TOOLS = ["Read", "Edit", "Grep", "Skill", "REPL", "WebFetch"];
 const SKILLS = ["loop-item", "ship-pr"];
+
 const CHECKS = [
   { command: "just check", group: "check", cls: "test" },
   { command: "bun test", group: "test", cls: "test" },
@@ -141,6 +148,7 @@ export function workspace(ws: string, startAt: number, turns: number, seedPr: bo
 }
 
 export function usageStore() {
+  // SAFETY: each series starts empty and only receives records pushed below
   const series = { "@machine": [] as HistoryRecord[], "@limits": [] as HistoryRecord[], alpha: [] as HistoryRecord[], beta: [] as HistoryRecord[] };
 
   for (let t = NOW - 3 * DAY; t <= NOW; t += 15 * MIN) {

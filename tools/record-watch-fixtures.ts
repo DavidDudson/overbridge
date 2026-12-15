@@ -140,6 +140,7 @@ const routeCases = () => {
 
 const dupCases = () => {
   const holder = (ws: string, prs: number[], idle: boolean, watched: boolean) => ({ ws, prs: new Set(prs), idle, watched });
+
   const lists = [
     [holder("single", [2], false, false), holder("stack", [1, 2, 3], true, false), holder("other", [9], true, false)],
     [holder("active", [4], false, false), holder("watched", [4], true, true)],
@@ -179,6 +180,7 @@ const triggerCases = () => {
     rows.flatMap((r) =>
       gates.map((gate) => {
         const full = row(r);
+        // SAFETY: row() fills every PrRow field, and triggersFor reads only those
         const triggers = triggersFor(e, full as WatchRow, bots(), gate);
 
         return { input: { entry: e, row: full, bots: BOTS, gate }, triggers, fired: markFired(e, triggers, "2026-12-15T00:00:00.000Z") };
@@ -192,6 +194,7 @@ const rearmCases = () => {
 
   return fired.flatMap((f) =>
     [["failure", 2], ["none", 2], ["success", 0], ["pending", 0], ["pending", undefined], [undefined, 1]].map(([ci, botThreads]) => {
+      // SAFETY: the case table pairs each ci with a CI state or undefined and each botThreads with a count or undefined
       const out = rearmFired(f, { ci, botThreads } as Pick<WatchRow, "ci" | "botThreads">);
 
       return { input: { fired: f, ci, botThreads }, changed: out !== f, fired: out };
@@ -206,14 +209,23 @@ const manualCases = () => {
 };
 
 const promptCases = () => {
-  const t = (kind: Trigger["kind"], why: string, threads?: number): Trigger => ({ kind, key: "k", why, ...(threads ? { threads } : {}) });
+  const t = (kind: Trigger["kind"], why: string, threads?: number): Trigger => {
+    const trigger: Trigger = { kind, key: "k", why };
+
+    if (threads) trigger.threads = threads;
+
+    return trigger;
+  };
+
   const sets = [[t("feedback", "bot commented"), t("ci", "CI failed")], [t("conflict", "merge conflict")], [t("ci", "CI failed")], [t("conflict", "merge conflict"), t("ci", "CI failed")], [t("feedback", "2 unresolved bot review threads", 2)]];
 
   return sets.flatMap((triggers) =>
-    [[undefined, undefined], ["", undefined], ["Facts.", undefined], [undefined, { repo: "r", branch: "feat-2" }], ["Facts.", { repo: "r", branch: "feat-2" }]].map(([digest, layerOf]) => ({
-      input: { triggers, url: URL, digest, layer: layerOf },
-      prompt: promptFor(triggers, URL, digest as string | undefined, layerOf as { repo: string; branch: string } | undefined),
-    })),
+    [[undefined, undefined], ["", undefined], ["Facts.", undefined], [undefined, { repo: "r", branch: "feat-2" }], ["Facts.", { repo: "r", branch: "feat-2" }]].map(([digest, layerOf]) => {
+      // SAFETY: the table pairs each digest with a string or undefined and each layer with { repo, branch } or undefined
+      const prompt = promptFor(triggers, URL, digest as string | undefined, layerOf as { repo: string; branch: string } | undefined);
+
+      return { input: { triggers, url: URL, digest, layer: layerOf }, prompt };
+    }),
   );
 };
 
@@ -221,8 +233,16 @@ const promptCases = () => {
 const item = (state: string, o: Partial<GhItem> = {}): GhItem => ({ number: 5, kind: "pr", repo: "o/r", title: "t", state, url: "u", labels: [], complete: true, headSha: "h1", ...o }) as GhItem;
 
 const verdictCases = () => {
-  const blocked = (seen?: PrBlocked["seen"]): PrBlocked => ({ onPr: { slug: "o/r", pr: 5 }, ...(seen ? { seen } : {}) }) as PrBlocked;
+  const blocked = (seen?: PrBlocked["seen"]): PrBlocked => {
+    // SAFETY: onPr is the only required field of PrBlocked; seen is added when given
+    const b = { onPr: { slug: "o/r", pr: 5 } } as PrBlocked;
 
+    if (seen) b.seen = seen;
+
+    return b;
+  };
+
+  // SAFETY: the table pairs each GhItem with the seen record or undefined
   const reads: [unknown, PrBlocked, GhItem | null | undefined][] = [
     [{ kind: "unread" }, blocked(), undefined],
     [{ kind: "missing" }, blocked(), null],
@@ -262,12 +282,14 @@ const mainRedCases = () => {
       try {
         return { out, slugs, red: Object.fromEntries(parseMainRed(out, slugs)) };
       } catch (e) {
+        // SAFETY: parseMainRed throws Error values only
         return { out, slugs, error: (e as Error).message };
       }
     }),
   };
 };
 
+// SAFETY: every row of the table is [number | undefined, number]
 const dueCases = () => [[undefined, 100_000], [40_000, 100_000], [40_001, 100_000], [150_000, 100_000], [160_000, 100_000], [160_001, 100_000]].map(([at, now]) => ({ input: { at, now, intervalMs: 60_000 }, due: isDue(at, now as number, 60_000) }));
 
 export function record() {
