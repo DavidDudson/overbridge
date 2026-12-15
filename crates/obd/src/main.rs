@@ -23,7 +23,7 @@ struct Cli {
     #[arg(long = "upstream-arg", allow_hyphen_values = true)]
     upstream_start: Vec<String>,
     /// A pass obd runs itself instead of the TS server's `pass-tick` child (repeatable; only `usage` so far).
-    #[arg(long = "own-pass")]
+    #[arg(long = "own-pass", global = true)]
     own_passes: Vec<String>,
     #[command(subcommand)]
     command: Option<Cmd>,
