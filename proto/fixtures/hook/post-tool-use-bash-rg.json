@@ -1,0 +1,26 @@
+{
+  "name": "post-tool-use-bash-rg",
+  "input": {
+    "hook_event_name": "PostToolUse",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "rg -n foo src/a.ts"
+    },
+    "tool_response": {
+      "stdout": "src/a.ts:1:foo\n"
+    },
+    "tool_use_id": "t6",
+    "cwd": "/w/ws1/app",
+    "session_id": "s1"
+  },
+  "expect": {
+    "reply": null,
+    "files": {
+      "agent/ws1.json": "{\"state\":\"busy\",\"at\":<ms>,\"since\":<ms>}",
+      "history/ws1.jsonl": "{\"kind\":\"claude\",\"at\":<ms>,\"event\":\"PostToolUse\",\"tool\":\"Bash\",\"id\":\"t6\",\"cls\":\"other\",\"label\":\"rg\",\"out\":15,\"lines\":1}\n",
+      "read-nudge/ws1.json": "{\"searches\":[{\"at\":<ms>,\"files\":[\"src/a.ts\"]}]}",
+      "server.start": "",
+      "top/ws1.refresh": ""
+    }
+  }
+}

@@ -7,14 +7,21 @@ use serde_json::Value;
 
 use crate::classify::is_check_command;
 use crate::denial::failure_denial;
-use crate::env::Env;
+use crate::env::{Env, Nudge};
 use crate::gh::{gh_writes, invalidate_path};
-use crate::history::{MAX_FILE_BYTES, append_trim, claude_record, enrich, store_file};
+use crate::history::{
+    MAX_FILE_BYTES, append_trim, claude_record, enrich, is_not_found_error, store_file,
+};
+use crate::missing_path::{RealFs, missing_read, scope_for};
+use crate::read_nudge::{FileStore, cd_advice, read_advice_for};
 use crate::refresh::{cache_stale, claim};
+use crate::repl_chain::chain_advice_for;
 use crate::state::{State, activity_action, next_state, read_state, record_state, waiting_tool};
 use crate::timing::{self, Timer};
 use crate::util::str_field;
+use crate::zero_comments::zero_comments_advice;
 use crate::{edits, origin, tooling, turn};
+use ob_shellview::shell_view;
 
 /// What the hook needs from outside the process; tests pass fakes.
 pub struct Ports<'a> {
@@ -38,9 +45,47 @@ fn compact_marker(meta: &Path, ws: &str) -> std::path::PathBuf {
     meta.join("agent").join(format!("{ws}.compact"))
 }
 
+/// What the hook prints: advice the agent reads after the call, never a block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reply {
+    /// `hookEventName`.
+    pub event: &'static str,
+    /// `additionalContext`.
+    pub text: String,
+}
+
+impl Reply {
+    /// The reply as `JSON.stringify` prints it.
+    #[must_use]
+    pub fn to_json(&self) -> String {
+        format!(
+            r#"{{"hookSpecificOutput":{{"hookEventName":{},"additionalContext":{}}}}}"#,
+            Value::from(self.event),
+            Value::from(self.text.as_str())
+        )
+    }
+
+    /// Add `text` after what is there, on a new line; the event is then `PostToolUse`, as in TypeScript.
+    fn append(reply: Option<Self>, text: &str) -> Self {
+        Self {
+            event: "PostToolUse",
+            text: reply.map_or_else(|| text.to_owned(), |r| format!("{}\n{text}", r.text)),
+        }
+    }
+}
+
+fn scope(env: &Env, ws: &str, input: &Value) -> crate::missing_path::PathScope {
+    scope_for(
+        &env.root.to_string_lossy(),
+        ws,
+        str_field(input, "cwd"),
+        &RealFs,
+    )
+}
+
 fn history(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u64) {
     if let Some(mut record) = claude_record(input, now) {
-        enrich(&mut record, input);
+        enrich(&mut record, input, &|| scope(env, ws, input));
         drop(append_trim(
             &store_file(meta, "history", ws),
             &Value::Object(record),
@@ -57,8 +102,85 @@ fn history(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u6
             MAX_FILE_BYTES,
         ));
     }
+}
 
-    let _ = env;
+/// The advice for a finished Bash command: the leading `cd` and the read habits, one per line.
+fn bash_advice(env: &Env, meta: &Path, ws: &str, input: &Value, now: u64) -> Option<String> {
+    let command = str_field(input.get("tool_input").unwrap_or(&Value::Null), "command")?;
+    let view = shell_view(command);
+    let cd = || {
+        (!env.is_off(Nudge::Cd))
+            .then(|| cd_advice(&view, env.project_dir.as_deref().unwrap_or("")))
+            .flatten()
+    };
+
+    if is_check_command(command) {
+        return cd();
+    }
+
+    let stdout = match input.get("tool_response").and_then(|r| r.get("stdout")) {
+        None | Some(Value::Null) => "",
+        Some(Value::String(s)) => s.as_str(),
+        Some(_) => return None,
+    };
+    let store = FileStore {
+        file: meta.join("read-nudge").join(format!("{ws}.json")),
+        now: &move || now,
+    };
+    let read = (!env.is_off(Nudge::Read))
+        .then(|| read_advice_for(&view, stdout, &store))
+        .flatten();
+    let parts: Vec<String> = [cd(), read].into_iter().flatten().collect();
+
+    (!parts.is_empty()).then(|| parts.join("\n"))
+}
+
+/// Every piece of advice a call earns, in the order TypeScript gives it.
+fn advice(env: &Env, meta: &Path, ws: &str, event: &str, input: &Value, now: u64) -> Option<Reply> {
+    let named = env.name.is_some();
+    let tool = str_field(input, "tool_name");
+    let mut reply: Option<Reply> = None;
+
+    if event == "PostToolUseFailure"
+        && named
+        && !env.is_off(Nudge::MissingHint)
+        && is_not_found_error(str_field(input, "error"))
+    {
+        let path = str_field(input.get("tool_input").unwrap_or(&Value::Null), "file_path");
+
+        if let Some(missing) = missing_read(tool, path, &|| scope(env, ws, input), &RealFs) {
+            reply = Some(Reply {
+                event: "PostToolUseFailure",
+                text: missing.hint,
+            });
+        }
+    }
+
+    if event == "PostToolUse"
+        && tool == Some("Bash")
+        && let Some(text) = bash_advice(env, meta, ws, input, now)
+    {
+        reply = Some(Reply {
+            event: "PostToolUse",
+            text,
+        });
+    }
+
+    if named
+        && !env.is_off(Nudge::Chain)
+        && let Some(text) = chain_advice_for(event, tool, &meta.join("repl-chain"), ws, now)
+    {
+        reply = Some(Reply::append(reply, &text));
+    }
+
+    if event == "PostToolUse"
+        && named
+        && let Some(text) = zero_comments_advice(&env.root, meta, ws, input)
+    {
+        reply = Some(Reply::append(reply, &text));
+    }
+
+    reply
 }
 
 fn bookkeeping(
@@ -139,11 +261,10 @@ fn state(meta: &Path, ws: &str, event: &str, input: &Value, now: u64, timer: &mu
     });
 }
 
-/// Record `input` for the workspace in `env`; prints nothing. Never fails: a status hook must not get in the agent's way.
-pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) {
-    let Some(ws) = env.ws() else {
-        return;
-    };
+/// Record `input` for the workspace in `env` and return the advice the call earns, if any. Never fails: a status hook must not get in
+/// the agent's way.
+pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) -> Option<Reply> {
+    let ws = env.ws()?;
     let meta = env.meta();
     let event = str_field(input, "hook_event_name").unwrap_or("");
     let now = (ports.now)();
@@ -156,6 +277,9 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) {
 
     timer.run("history", || history(env, &meta, ws, event, input, now));
     bookkeeping(env, &meta, ws, event, input, ports, timer);
+
+    let reply = advice(env, &meta, ws, event, input, now);
+
     state(&meta, ws, event, input, now, timer);
 
     if let Some(name) = env.name.as_deref()
@@ -169,4 +293,6 @@ pub fn run(env: &Env, input: &Value, ports: &Ports<'_>, timer: &mut Timer) {
     if env.timing {
         timing::append(&meta, ws, &timer.finish((ports.now)()));
     }
+
+    reply
 }

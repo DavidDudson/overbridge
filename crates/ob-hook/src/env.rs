@@ -11,6 +11,32 @@ const TS_CLI_VAR: &str = "OVERBRIDGE_TS";
 /// The TypeScript CLI when `OVERBRIDGE_TS` is unset: `overbridge` on `PATH`.
 const DEFAULT_TS_CLI: &str = "overbridge";
 
+/// The advice the hook can give, each with a switch that turns it off without a new build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Nudge {
+    /// A Bash command that only reads part of a file.
+    Read,
+    /// A `cd` into the folder the session already runs in.
+    Cd,
+    /// A REPL script that makes many Bash calls.
+    Chain,
+    /// Where a missing file probably is.
+    MissingHint,
+}
+
+impl Nudge {
+    const ALL: [Self; 4] = [Self::Read, Self::Cd, Self::Chain, Self::MissingHint];
+
+    const fn switch(self) -> &'static str {
+        match self {
+            Self::Read => "OVERBRIDGE_NO_READ_NUDGE",
+            Self::Cd => "OVERBRIDGE_NO_CD_NUDGE",
+            Self::Chain => "OVERBRIDGE_NO_REPL_CHAIN_NUDGE",
+            Self::MissingHint => "OVERBRIDGE_NO_MISSING_HINT",
+        }
+    }
+}
+
 /// What the hook knows of its process: root, workspace, and the commands it may start.
 #[derive(Debug, Clone)]
 pub struct Env {
@@ -24,8 +50,16 @@ pub struct Env {
     pub timing: bool,
     /// Argv of the TypeScript CLI.
     pub ts_cli: Vec<String>,
+    /// The nudges switched off by their `OVERBRIDGE_NO_*` variable.
+    pub off: Vec<Nudge>,
+    /// `CLAUDE_PROJECT_DIR`: the folder the session started in.
+    pub project_dir: Option<String>,
     /// Argv that runs the TypeScript CLI as the hook's own `selfCommand` (`OVERBRIDGE_SELF`, else the TypeScript CLI).
     pub self_cmd: Vec<String>,
+}
+
+fn flag(get: &dyn Fn(&str) -> Option<String>, name: &str) -> bool {
+    get(name).is_some_and(|v| !v.is_empty())
 }
 
 fn legacy(get: &dyn Fn(&str) -> Option<String>, name: &str) -> Option<String> {
@@ -52,9 +86,21 @@ impl Env {
             name: legacy(get, "NAME").filter(|v| !v.is_empty()),
             tab: get("OVERBRIDGE_TAB").filter(|v| !v.is_empty()),
             timing: get("OVERBRIDGE_NO_HOOK_TIMING").is_none_or(|v| v.is_empty()),
+            off: Nudge::ALL
+                .iter()
+                .copied()
+                .filter(|n| flag(get, n.switch()))
+                .collect(),
+            project_dir: get("CLAUDE_PROJECT_DIR"),
             ts_cli,
             self_cmd,
         }
+    }
+
+    /// Whether `nudge` is switched off.
+    #[must_use]
+    pub fn is_off(&self, nudge: Nudge) -> bool {
+        self.off.contains(&nudge)
     }
 
     /// The workspace or orchestration tab this hook records for.

@@ -122,8 +122,8 @@ fn fixtures() -> Vec<(String, Value)> {
         .collect()
 }
 
-/// Record `input` in a fresh root as workspace `ws1` and return what was written.
-fn record(input: &Value) -> BTreeMap<String, String> {
+/// Record `input` in a fresh root as workspace `ws1` and return what was written and what was printed.
+fn record(input: &Value) -> (BTreeMap<String, String>, Value) {
     let root = tempfile::tempdir().unwrap();
     let root_path = fs::canonicalize(root.path()).unwrap();
     let vars = |k: &str| match k {
@@ -148,7 +148,7 @@ fn record(input: &Value) -> BTreeMap<String, String> {
     let notify = |ws: &str| client.notify_refresh_with(ws, &NotifyOptions::default(), |_| Ok(()));
     let spawn = |_: &str| ();
 
-    run(
+    let reply = run(
         &env,
         input,
         &Ports {
@@ -160,7 +160,10 @@ fn record(input: &Value) -> BTreeMap<String, String> {
         &mut Timer::start(),
     );
 
-    snapshot(&env.meta())
+    (
+        snapshot(&env.meta()),
+        reply.map_or(Value::Null, |r| serde_json::from_str(&r.to_json()).unwrap()),
+    )
 }
 
 #[test]
@@ -181,11 +184,10 @@ fn handled_events_write_what_typescript_wrote() {
             .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_owned()))
             .collect();
 
-        assert_eq!(record(input), want, "fixture {name}");
-        assert!(
-            case["expect"]["reply"].is_null(),
-            "fixture {name} prints nothing"
-        );
+        let (files, reply) = record(input);
+
+        assert_eq!(files, want, "fixture {name}");
+        assert_eq!(reply, case["expect"]["reply"], "fixture {name} reply");
         checked.push(name);
     }
 
@@ -194,6 +196,8 @@ fn handled_events_write_what_typescript_wrote() {
         [
             "notification-idle",
             "notification-permission",
+            "post-tool-use-bash-cat",
+            "post-tool-use-bash-rg",
             "post-tool-use-bash",
             "post-tool-use-edit",
             "post-tool-use-failure",

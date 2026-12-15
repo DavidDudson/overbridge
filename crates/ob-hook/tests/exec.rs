@@ -76,8 +76,8 @@ fn run(stdin: &str, extra_env: &[(&str, &str)]) -> (Option<(String, String)>, bo
 #[case::prompt(r#"{"hook_event_name":"UserPromptSubmit","prompt":"hi"}"#, &[], true)]
 #[case::kill_switch(r#"{"hook_event_name":"PreToolUse","tool_name":"Read"}"#, &[("OVERBRIDGE_NO_RUST", "1")], true)]
 #[case::not_json("not json at all", &[], true)]
-#[case::missing_file(r#"{"hook_event_name":"PostToolUseFailure","tool_name":"Read","error":"File does not exist."}"#, &[], true)]
-#[case::missing_file_hint_off(r#"{"hook_event_name":"PostToolUseFailure","tool_name":"Read","error":"File does not exist."}"#, &[("OVERBRIDGE_NO_MISSING_HINT", "1")], true)]
+#[case::missing_file(r#"{"hook_event_name":"PostToolUseFailure","tool_name":"Read","error":"File does not exist."}"#, &[], false)]
+#[case::missing_file_hint_off(r#"{"hook_event_name":"PostToolUseFailure","tool_name":"Read","error":"File does not exist."}"#, &[("OVERBRIDGE_NO_MISSING_HINT", "1")], false)]
 #[case::missing_path_in_bash(r#"{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","error":"No such file or directory"}"#, &[], false)]
 #[case::recorded(r#"{"hook_event_name":"PreToolUse","tool_name":"Read"}"#, &[], false)]
 fn typescript_runs_only_for_what_rust_does_not_record(
