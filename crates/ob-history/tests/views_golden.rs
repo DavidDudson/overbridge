@@ -194,6 +194,23 @@ const CASES: &[(&str, &str, &[&str])] = &[
         &["--by", "jobs", "--hours", "3", "--json"],
     ),
     ("rec", "rec-jobs-1h.txt", &["--by", "jobs", "--hours", "1"]),
+    ("perf", "errors.txt", &["--by", "errors"]),
+    ("perf", "errors.json", &["--by", "errors", "--json"]),
+    (
+        "perf",
+        "errors-24h.txt",
+        &["--by", "errors", "--hours", "24"],
+    ),
+    ("perf", "skills.txt", &["--by", "skills"]),
+    ("perf", "skills.json", &["--by", "skills", "--json"]),
+    (
+        "perf",
+        "skills-alpha.txt",
+        &["--by", "skills", "--ws", "alpha"],
+    ),
+    ("edge", "edge-errors.txt", &["--by", "errors"]),
+    ("edge", "edge-skills.txt", &["--by", "skills"]),
+    ("edge", "edge-skills.json", &["--by", "skills", "--json"]),
 ];
 
 #[test]

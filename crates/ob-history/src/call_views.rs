@@ -366,24 +366,22 @@ impl RetryTally {
     }
 }
 
-/// The first Bash call after r ended that ran in its workspace and turn.
-fn next_in_turn<'a>(
-    after: impl Iterator<Item = &'a &'a CallRow>,
-    r: &CallRow,
-) -> Option<&'a CallRow> {
-    let mut later = after.copied().filter(|n| n.ws == r.ws);
-    let turn = r.turn;
-    let ended = r.end;
-    later.find(|n| n.turn == turn && n.start >= ended)
-}
-
 /// For each program, what followed its failures in the same turn.
 #[must_use]
 pub fn retry_tallies(rows: &[&CallRow]) -> Vec<RetryTally> {
     let bash = bash_of(rows);
+    let mut by_turn: HashMap<(&str, u32), Vec<usize>> = HashMap::new();
+    for (i, r) in bash.iter().enumerate() {
+        by_turn.entry((r.ws.as_str(), r.turn)).or_default().push(i);
+    }
     let mut slots: Slots<RetryTally> = Slots::new();
     for (i, r) in bash.iter().enumerate() {
-        let next = next_in_turn(bash.iter().skip(i + 1), r);
+        let next = by_turn.get(&(r.ws.as_str(), r.turn)).and_then(|ids| {
+            ids.iter()
+                .copied()
+                .filter(|j| *j > i)
+                .find_map(|j| bash.get(j).copied().filter(|n| n.start >= r.end))
+        });
         slots.upsert(
             r.label.clone(),
             || RetryTally::new(r),

@@ -1,0 +1,31 @@
+[
+  {
+    "fp": "fp1",
+    "component": "server",
+    "message": "boom 1",
+    "count": 8,
+    "firstAt": 1759946000000,
+    "lastAt": 1759982000000,
+    "workspaces": [
+      "alpha"
+    ],
+    "fatal": true,
+    "frame": "run server.ts",
+    "op": {
+      "cmd": "gh",
+      "exit": 1,
+      "ms": 40
+    }
+  },
+  {
+    "fp": "fp0",
+    "component": "server",
+    "message": "boom 0",
+    "count": 2,
+    "firstAt": 1759964000000,
+    "lastAt": 1760000000000,
+    "workspaces": [],
+    "fatal": false,
+    "frame": "run server.ts"
+  }
+]

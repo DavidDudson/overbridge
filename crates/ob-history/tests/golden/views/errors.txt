@@ -1,0 +1,2 @@
+server                8x   1 ws  last  5h  boom 1
+server                2x   0 ws  last  0m  boom 0
