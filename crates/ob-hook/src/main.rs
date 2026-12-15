@@ -4,7 +4,7 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::process::CommandExt;
 use std::path::PathBuf;
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ob_hook::dispatch::{Route, route};
@@ -24,7 +24,18 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// Run the TypeScript hook on `stdin`, replacing this process. Returns only when it cannot start.
+/// Say why the TypeScript hook did not run, on stderr: the agent shows it as a hook error instead of losing the event unseen.
+fn report(program: &str, why: &std::io::Error) -> ExitCode {
+    drop(writeln!(
+        std::io::stderr(),
+        "ob-hook: cannot run the TypeScript hook `{program}`: {why}"
+    ));
+
+    ExitCode::FAILURE
+}
+
+/// Run the TypeScript hook on `stdin`, replacing this process. When no temp file can hold the payload it is piped to a child
+/// instead, so the event reaches TypeScript either way.
 fn exec_ts(env: &Env, stdin: &[u8]) -> ExitCode {
     let Some((program, args)) = env.ts_cli.split_first() else {
         return ExitCode::SUCCESS;
@@ -40,12 +51,26 @@ fn exec_ts(env: &Env, stdin: &[u8]) -> ExitCode {
     command.args(args).arg("hook");
 
     if let Ok(file) = fed {
-        command.stdin(file);
+        return report(program, &command.stdin(file).exec());
     }
 
-    drop(command.exec());
+    command.stdin(Stdio::piped());
 
-    ExitCode::SUCCESS
+    let child = command.spawn().and_then(|mut child| {
+        if let Some(mut pipe) = child.stdin.take() {
+            pipe.write_all(stdin)?;
+        }
+
+        child.wait()
+    });
+
+    match child {
+        Ok(status) => status
+            .code()
+            .and_then(|c| u8::try_from(c).ok())
+            .map_or(ExitCode::FAILURE, ExitCode::from),
+        Err(why) => report(program, &why),
+    }
 }
 
 fn main() -> ExitCode {
@@ -62,12 +87,7 @@ fn main() -> ExitCode {
         return exec_ts(&env, &raw);
     };
 
-    if route(
-        &input,
-        env.name.is_some(),
-        var("OVERBRIDGE_NO_MISSING_HINT").is_some_and(|v| !v.is_empty()),
-    ) == Route::Exec
-    {
+    if route(&input) == Route::Exec {
         return exec_ts(&env, &raw);
     }
 

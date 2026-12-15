@@ -170,7 +170,7 @@ fn handled_events_write_what_typescript_wrote() {
     for (name, case) in fixtures() {
         let input = &case["input"];
 
-        if route(input, true, false) == Route::Exec {
+        if route(input) == Route::Exec {
             continue;
         }
 
@@ -210,7 +210,7 @@ fn handled_events_write_what_typescript_wrote() {
 fn every_other_event_runs_typescript() {
     let routed: Vec<(String, Route)> = fixtures()
         .into_iter()
-        .map(|(n, c)| (n, route(&c["input"], true, false)))
+        .map(|(n, c)| (n, route(&c["input"])))
         .collect();
     let exec: Vec<&str> = routed
         .iter()

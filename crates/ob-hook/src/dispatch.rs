@@ -25,10 +25,10 @@ const HANDLED: &[&str] = &[
     "SessionStart",
 ];
 
-/// Route a payload. A failed call whose error says a file is missing runs TypeScript, which names where it probably is;
-/// `no_missing_hint` is `OVERBRIDGE_NO_MISSING_HINT` being set, and `has_name` whether the hook runs in a workspace.
+/// Route a payload. A failed `Read` whose error says the file is missing runs TypeScript: it files the failure under a cause
+/// (`missing (relative path)`) and hints where the file probably is, and history counts those causes whatever the hint switch says.
 #[must_use]
-pub fn route(input: &Value, has_name: bool, no_missing_hint: bool) -> Route {
+pub fn route(input: &Value) -> Route {
     let event = str_field(input, "hook_event_name").unwrap_or("");
 
     if !HANDLED.contains(&event) {
@@ -36,8 +36,7 @@ pub fn route(input: &Value, has_name: bool, no_missing_hint: bool) -> Route {
     }
 
     if event == "PostToolUseFailure"
-        && has_name
-        && !no_missing_hint
+        && str_field(input, "tool_name") == Some("Read")
         && is_not_found_error(str_field(input, "error"))
     {
         return Route::Exec;
@@ -69,26 +68,22 @@ mod tests {
     #[case("SomethingNew", Route::Exec)]
     #[case("", Route::Exec)]
     fn by_event(#[case] event: &str, #[case] want: Route) {
-        assert_eq!(route(&json!({"hook_event_name": event}), true, false), want);
+        assert_eq!(route(&json!({"hook_event_name": event})), want);
     }
 
     #[rstest]
-    #[case("File does not exist.", true, false, Route::Exec)]
-    #[case("ENOENT: no such file", true, false, Route::Exec)]
-    #[case("File does not exist.", true, true, Route::Handle)]
-    #[case("File does not exist.", false, false, Route::Handle)]
-    #[case("exit 1", true, false, Route::Handle)]
-    fn missing_file_hint(
+    #[case("Read", "File does not exist.", Route::Exec)]
+    #[case("Read", "ENOENT: no such file", Route::Exec)]
+    #[case("Bash", "bash: x: No such file or directory", Route::Handle)]
+    #[case("Read", "exit 1", Route::Handle)]
+    fn a_missing_read_runs_typescript(
+        #[case] tool: &str,
         #[case] error: &str,
-        #[case] named: bool,
-        #[case] off: bool,
         #[case] want: Route,
     ) {
         assert_eq!(
             route(
-                &json!({"hook_event_name": "PostToolUseFailure", "error": error}),
-                named,
-                off
+                &json!({"hook_event_name": "PostToolUseFailure", "tool_name": tool, "error": error})
             ),
             want
         );

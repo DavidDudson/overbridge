@@ -123,7 +123,6 @@ pub(crate) fn waiting_tool(input: &Value) -> Option<String> {
         .find(|t| is_tool_name(t))
 }
 
-/// What an event changes about the card's call: a string sets it, `Some(None)` clears it, `None` keeps it.
 /// What a hook event does to the card's running call.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Call {
@@ -133,6 +132,7 @@ pub(crate) enum Call {
     Clear,
 }
 
+/// What an event changes about the card's call: `Some(Call)` sets or clears it, `None` keeps it.
 pub(crate) fn activity_action(event: &str, input: &Value) -> Option<Call> {
     match event {
         "PreToolUse" => {
