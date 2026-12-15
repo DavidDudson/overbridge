@@ -8,15 +8,19 @@ use serde_json::{Map, Value};
 
 use crate::call_views::{call_lines as view_lines, call_rows, call_view_json, is_call_view};
 use crate::calls::{call_lines, filter_calls, recent_calls};
+use crate::deps::Deps;
 use crate::filter::{Criteria, filter_commands, parse_duration, parse_size};
 use crate::num::num;
 use crate::prices::Prices;
+use crate::record::Linked;
 use crate::record::{Record, WsRecords};
 use crate::report::{
     command_line, denial_table_lines, field, merge_denials, repo_lines, summary_lines, text,
 };
-use crate::{blocked, cache, context_view, faults, jobs, queue};
-use crate::{perf, pressure, reclaims, repos, stages, store, summary};
+use crate::{
+    blocked, cache, context_view, faults, jobs, pr_view, queue, review_report, usage_view,
+};
+use crate::{perf, pressure, prs, reclaims, repos, reviews, series, stages, store, summary};
 
 /// The usage line the TypeScript command throws for a bad argument list.
 pub const USAGE: &str = "usage: overbridge history [--ws name] [--hours n] [--by repo|commands|total|prs|skills|queue|usage|machine|denials|errors|reviews|patterns|output|retries|repl|chains|failures|scripts|gates|cache|blocked|hooks|jobs|calls|context] [--tool bash|repl|all] [--slower-than 1m] [--larger-than 50k] [--failed] [--retried] [--idle] [--json]";
@@ -29,10 +33,13 @@ const VIEWS: [&str; 26] = [
 ];
 
 /// The views folded here (`hooks` has its own module).
-const PORTED: [&str; 13] = [
+const PORTED: [&str; 17] = [
     "repo", "commands", "total", "hooks", "calls", "cache", "blocked", "context", "jobs", "queue",
-    "denials", "errors", "skills",
+    "denials", "errors", "skills", "prs", "reviews", "usage", "machine",
 ];
+
+/// `gapMsFor(60)`: the usage gap when no deps file says otherwise.
+const DEFAULT_USAGE_GAP_MS: f64 = 150_000.0;
 
 /// Whether this crate answers `view` (`--by`, none for the per-workspace summary): it folds the view, or the TypeScript
 /// command would reject it. A view that only the TypeScript command folds is not.
@@ -148,6 +155,8 @@ pub struct Env<'a> {
     pub max_parallel: Option<f64>,
     /// Local time's offset from UTC in minutes, for the hour of a check run.
     pub utc_offset_minutes: f64,
+    /// The deps file, for the links, the usage gap and the working hours.
+    pub deps: Option<&'a Deps>,
 }
 
 fn pretty(v: &Value) -> String {
@@ -367,6 +376,106 @@ fn by_skills(o: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f
     out
 }
 
+/// `--by prs`: what each PR cost and how long it took, then the cycle time per item.
+fn by_prs(o: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Printed {
+    let windowed: Vec<Vec<&Record>> = all
+        .iter()
+        .map(|(_, records)| records.iter().filter(|r| r.at() >= since).collect())
+        .collect();
+    let linked: Vec<Linked<'_>> = all
+        .iter()
+        .zip(&windowed)
+        .map(|((ws, _), records)| Linked {
+            ws,
+            records,
+            links: env.deps.and_then(|d| d.links.get(ws)),
+        })
+        .collect();
+    let rows: Vec<Value> = array(prs::rows_all(&linked, env.prices))
+        .into_iter()
+        .filter(|p| field(p, "turns") > 0.0 || field(p, "checkReruns") > 0.0 || o.hours.is_none())
+        .collect();
+    let cycles = array(prs::cycles(&linked, 0.0));
+    let mut out = Printed::default();
+    if o.json {
+        let mut m = Map::new();
+        m.insert("prs".to_owned(), Value::Array(rows));
+        m.insert("cycles".to_owned(), Value::Array(cycles));
+        out.out = format!("{}\n", pretty(&Value::Object(m)));
+    } else {
+        lines(&mut out.out, &[pr_view::text_of(&rows, &cycles)]);
+    }
+    out
+}
+
+/// `--by reviews`: what each mob-review reviewer found, from the review records of the window.
+fn by_reviews(o: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Printed {
+    let panels = reviews::panels_since(all, env.prices, since);
+    let days = o.hours.map_or(30.0, |h| {
+        crate::num::round_js(h * 3_600_000.0 / 86_400_000.0)
+    });
+    let mut out = Printed::default();
+    lines(
+        &mut out.out,
+        &[review_report::report(&panels, days, o.json)],
+    );
+    out
+}
+
+/// `--by usage` and `--by machine`: every workspace's memory and CPU, or the whole machine, and Claude's limits.
+fn by_usage(o: &Options, env: &Env<'_>, since: f64) -> Printed {
+    let series = series::read(&env.meta.join("usage-history"));
+    let gap = env.deps.map_or(DEFAULT_USAGE_GAP_MS, |d| d.usage_gap_ms);
+    let hours = env.deps.and_then(|d| d.working_hours.as_ref());
+    let offset = env.utc_offset_minutes;
+    let limits = series::limits_view_at(&series, since, env.now, gap, hours, offset);
+    let mut out = Printed::default();
+    if o.by.as_deref() == Some("machine") {
+        let view = series::machine_view(&series, since, env.now, gap);
+        let has_limits = usage_view::has_limits(&limits);
+        if o.json {
+            let mut m = match view {
+                Some(Value::Object(m)) => m,
+                _ => Map::new(),
+            };
+            if has_limits {
+                m.insert("limits".to_owned(), limits);
+            }
+            let value = if m.is_empty() {
+                Value::Null
+            } else {
+                Value::Object(m)
+            };
+            out.out = format!("{}\n", pretty(&value));
+        } else if let Some(view) = view {
+            lines(
+                &mut out.out,
+                &usage_view::machine_lines(&view, 40, env.now, &limits, offset),
+            );
+        } else if has_limits {
+            let mut ls = vec![usage_view::NO_MACHINE_SAMPLES.to_owned(), String::new()];
+            ls.extend(usage_view::limit_lines(&limits, 40, env.now, offset));
+            lines(&mut out.out, &ls);
+        } else {
+            lines(&mut out.out, &[usage_view::NO_MACHINE_SAMPLES.to_owned()]);
+        }
+        return out;
+    }
+    let rows: Vec<Value> = array(series::usage_rows(&series, since, env.now, gap))
+        .into_iter()
+        .filter(|r| o.ws.as_deref().is_none_or(|ws| text(r, "ws") == ws))
+        .collect();
+    if o.json {
+        out.out = format!("{}\n", pretty(&Value::Array(rows)));
+    } else {
+        lines(
+            &mut out.out,
+            &[usage_view::usage_text(&rows, &limits, o.ws.is_none())],
+        );
+    }
+    out
+}
+
 /// The views folded from the records alone: cache, blocked, context, queue and denials.
 fn by_records(
     o: &Options,
@@ -460,7 +569,16 @@ pub fn run(o: &Options, p: &Plan, env: &Env<'_>) -> anyhow::Result<Ran> {
     if by == Some("errors") {
         return Ok(Ran::Printed(by_errors(o, env, since)));
     }
+    if matches!(by, Some("usage" | "machine")) {
+        return Ok(Ran::Printed(by_usage(o, env, since)));
+    }
     let all = read(env, o.ws.as_deref())?;
+    if by == Some("prs") {
+        return Ok(Ran::Printed(by_prs(o, env, &all, since)));
+    }
+    if by == Some("reviews") {
+        return Ok(Ran::Printed(by_reviews(o, env, &all, since)));
+    }
     if by == Some("skills") {
         return Ok(Ran::Printed(by_skills(o, env, &all, since)));
     }
