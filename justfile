@@ -132,6 +132,10 @@ alias rust-check := rs-check
 bench-hooks *args:
     bun tools/bench-hooks.ts {{args}}
 
+# `status` wall time, TypeScript against the `ob` binary (`cargo build --release -p ob` first)
+bench-status *args:
+    bun tools/bench-status.ts {{args}}
+
 # TypeScript computeViews against `ob-history perf` over seeded history (needs `cargo build --release -p ob-history`).
 bench-perf *args:
     TZ=UTC bun tools/bench-perf-views.ts {{args}}
