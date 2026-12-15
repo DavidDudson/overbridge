@@ -1,0 +1,137 @@
+//! `<meta>/agent/<ws>.turn.json`: the last turn's receipt (`recordTurn`). Only the events this crate handles change it.
+
+use std::fs;
+use std::path::Path;
+
+use ob_fs::write_atomic;
+use serde_json::{Map, Value};
+
+use crate::util::plain_dir;
+
+/// Tools whose successful call counts as an edit.
+const EDIT_TOOLS: &[&str] = &["Edit", "Write", "MultiEdit", "NotebookEdit"];
+
+const KEYS: [&str; 5] = ["startedAt", "endedAt", "edits", "errors", "compactedAt"];
+
+/// What `event` does to the receipt: a key to add one to, `None` to reset the file, or nothing.
+enum Change {
+    Bump(&'static str),
+    Reset,
+}
+
+fn change(event: &str, tool: Option<&str>, source: Option<&str>) -> Option<Change> {
+    match event {
+        "SessionStart" => (!matches!(source, Some("resume" | "compact"))).then_some(Change::Reset),
+        "PostToolUse" => tool
+            .filter(|t| EDIT_TOOLS.contains(t))
+            .map(|_| Change::Bump("edits")),
+        "PostToolUseFailure" => Some(Change::Bump("errors")),
+        _ => None,
+    }
+}
+
+/// The numeric fields of the old file, in the order `turnFrom` reads them.
+fn read(file: &Path) -> Vec<(&'static str, u64)> {
+    let raw: Option<Value> = fs::read(file)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok());
+
+    KEYS.iter()
+        .filter_map(|k| raw.as_ref()?.get(*k)?.as_u64().map(|n| (*k, n)))
+        .collect()
+}
+
+/// Apply `event` to `ws`'s receipt.
+pub(crate) fn record(
+    meta: &Path,
+    ws: &str,
+    event: &str,
+    tool: Option<&str>,
+    source: Option<&str>,
+) -> std::io::Result<()> {
+    let Some(change) = change(event, tool, source) else {
+        return Ok(());
+    };
+    let file = meta.join("agent").join(format!("{ws}.turn.json"));
+
+    let key = match change {
+        Change::Reset => {
+            drop(fs::remove_file(&file));
+
+            return Ok(());
+        }
+        Change::Bump(key) => key,
+    };
+
+    let mut fields = read(&file);
+
+    match fields.iter_mut().find(|(k, _)| *k == key) {
+        Some((_, n)) => *n += 1,
+        None => fields.push((key, 1)),
+    }
+
+    if let Some(dir) = file.parent() {
+        plain_dir(dir)?;
+    }
+
+    let object: Map<String, Value> = fields
+        .into_iter()
+        .map(|(k, n)| (k.to_owned(), n.into()))
+        .collect();
+
+    write_atomic(&file, Value::Object(object).to_string().as_bytes()).map_err(std::io::Error::other)
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    fn run(meta: &Path, event: &str, tool: Option<&str>) -> String {
+        record(meta, "w", event, tool, None).unwrap();
+        fs::read_to_string(meta.join("agent/w.turn.json")).unwrap_or_default()
+    }
+
+    #[test]
+    fn edits_and_errors_count_in_the_order_the_typescript_hook_writes_them() {
+        let meta = tempfile::tempdir().unwrap();
+
+        assert_eq!(
+            run(meta.path(), "PostToolUseFailure", Some("Bash")),
+            r#"{"errors":1}"#
+        );
+        assert_eq!(
+            run(meta.path(), "PostToolUse", Some("Edit")),
+            r#"{"errors":1,"edits":1}"#,
+            "a new key goes last"
+        );
+        assert_eq!(
+            run(meta.path(), "PostToolUse", Some("Write")),
+            r#"{"edits":2,"errors":1}"#,
+            "a reread file lists known keys in table order"
+        );
+        assert_eq!(
+            run(meta.path(), "PostToolUse", Some("Read")),
+            r#"{"edits":2,"errors":1}"#,
+            "a Read is not an edit"
+        );
+    }
+
+    #[test]
+    fn a_fresh_session_forgets_the_last_turn_but_a_resume_keeps_it() {
+        let meta = tempfile::tempdir().unwrap();
+
+        run(meta.path(), "PostToolUseFailure", None);
+        record(meta.path(), "w", "SessionStart", None, Some("resume")).unwrap();
+        assert!(
+            meta.path().join("agent/w.turn.json").exists(),
+            "kept on resume"
+        );
+        record(meta.path(), "w", "SessionStart", None, Some("startup")).unwrap();
+        assert!(
+            !meta.path().join("agent/w.turn.json").exists(),
+            "reset on startup"
+        );
+    }
+}

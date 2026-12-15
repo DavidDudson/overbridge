@@ -1,0 +1,393 @@
+//! The agent state file: `nextState`, `activityFor` and `recordState` of `src/agent-hook.ts`, and what `src/agent-state.ts` reads back.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+use std::time::SystemTime;
+
+use ob_fs::write_atomic;
+use ob_shellview::js::{self, group};
+use regress::Regex;
+use serde_json::{Map, Value};
+
+use crate::classify::action_of;
+use crate::util::{is_tool_name, plain_dir, str_field, test};
+
+/// What a workspace's agent is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum State {
+    Empty,
+    Idle,
+    Busy,
+    Done,
+    Waiting,
+    End,
+}
+
+impl State {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Empty => "empty",
+            Self::Idle => "idle",
+            Self::Busy => "busy",
+            Self::Done => "done",
+            Self::Waiting => "waiting",
+            Self::End => "end",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        [
+            Self::Empty,
+            Self::Idle,
+            Self::Busy,
+            Self::Done,
+            Self::Waiting,
+            Self::End,
+        ]
+        .into_iter()
+        .find(|s| s.as_str() == text)
+    }
+
+    /// A recorded state older than this is dropped (`STALE_MS`); `end` never goes stale.
+    const fn stale_ms(self) -> Option<u64> {
+        match self {
+            Self::Busy => Some(10 * 60_000),
+            Self::End => None,
+            _ => Some(24 * 3_600_000),
+        }
+    }
+}
+
+/// An unchanged state is not rewritten more often than this.
+const REWRITE_MS: u64 = 2_000;
+
+/// A subagent marker older than this is a leak and no longer counts as running.
+const SUBAGENT_MAX_MS: u64 = 6 * 3_600_000;
+
+/// Notification types that block Claude until the user answers.
+const BLOCKING: &[&str] = &["permission_prompt", "elicitation_dialog"];
+
+static IDLE_MESSAGE: LazyLock<Regex> = LazyLock::new(|| js::re("waiting for your input", "i"));
+static PERMISSION_TOOL: LazyLock<Regex> =
+    LazyLock::new(|| js::re(r"permission to use (\S+?)\.?$", "i"));
+
+pub(crate) fn agent_file(meta: &Path, ws: &str) -> PathBuf {
+    meta.join("agent").join(format!("{ws}.json"))
+}
+
+/// Whether a notification means Claude is blocked on the user; a Claude too old to send a type is judged by its message.
+pub(crate) fn is_blocking(kind: Option<&str>, message: Option<&str>) -> bool {
+    match kind {
+        Some(kind) => BLOCKING.contains(&kind),
+        None => !message.is_some_and(|m| test(&IDLE_MESSAGE, m)),
+    }
+}
+
+/// The state `event` records given the session's current state; `None` leaves the file alone.
+pub(crate) fn next_state(event: &str, input: &Value, current: Option<State>) -> Option<State> {
+    let source = str_field(input, "source");
+
+    match event {
+        "SessionStart" => Some(if matches!(source, Some("resume" | "compact")) {
+            State::Idle
+        } else {
+            State::Empty
+        }),
+        "Notification" => {
+            let blocking = is_blocking(
+                str_field(input, "notification_type"),
+                str_field(input, "message"),
+            );
+
+            (current != Some(State::Empty) && blocking).then_some(State::Waiting)
+        }
+        "PreToolUse" => (current != Some(State::Waiting)).then_some(State::Busy),
+        "PostToolUse" | "PostToolUseFailure" => Some(State::Busy),
+        "PermissionRequest" => Some(State::Waiting),
+        _ => None,
+    }
+}
+
+/// The tool a permission prompt names: the payload's own, else the one in the message.
+pub(crate) fn waiting_tool(input: &Value) -> Option<String> {
+    let message = str_field(input, "message").unwrap_or("");
+    let named = PERMISSION_TOOL
+        .find(message)
+        .and_then(|m| group(&m, message, 1))
+        .map(str::to_owned);
+
+    [str_field(input, "tool_name").map(str::to_owned), named]
+        .into_iter()
+        .flatten()
+        .find(|t| is_tool_name(t))
+}
+
+/// What an event changes about the card's call: a string sets it, `Some(None)` clears it, `None` keeps it.
+/// What a hook event does to the card's running call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Call {
+    /// A call started: show it.
+    Set(String),
+    /// A call ended, or the tool has no name: show none.
+    Clear,
+}
+
+pub(crate) fn activity_action(event: &str, input: &Value) -> Option<Call> {
+    match event {
+        "PreToolUse" => {
+            let tool_input = input.get("tool_input").unwrap_or(&Value::Null);
+            let command = str_field(tool_input, "command");
+            let skill = str_field(tool_input, "skill");
+            Some(
+                action_of(str_field(input, "tool_name"), command, skill)
+                    .map_or(Call::Clear, Call::Set),
+            )
+        }
+        "PostToolUse" | "PostToolUseFailure" => Some(Call::Clear),
+        _ => None,
+    }
+}
+
+fn number(v: &Value, key: &str) -> Option<u64> {
+    v.get(key).and_then(Value::as_u64)
+}
+
+fn subagents_running(meta: &Path, ws: &str, now: u64) -> bool {
+    let dir = meta.join("agent").join(format!("{ws}.sub"));
+    let Ok(entries) = fs::read_dir(dir) else {
+        return false;
+    };
+
+    entries.flatten().any(|e| {
+        e.metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+            .and_then(|d| u64::try_from(d.as_millis()).ok())
+            .is_some_and(|m| now.saturating_sub(m) < SUBAGENT_MAX_MS)
+    })
+}
+
+/// The state recorded for `ws`, or `None` when there is none, it is stale or unreadable (`readAgentState`, `done` and `bg` aside).
+pub(crate) fn read_state(meta: &Path, ws: &str, now: u64) -> Option<State> {
+    let raw: Value = serde_json::from_slice(&fs::read(agent_file(meta, ws)).ok()?).ok()?;
+    let state = State::parse(raw.get("state")?.as_str()?)?;
+    let at = number(&raw, "at");
+
+    match (at, state.stale_ms()) {
+        (Some(at), Some(limit)) if now.saturating_sub(at) > limit => {
+            (state == State::Busy && subagents_running(meta, ws, now)).then_some(state)
+        }
+        _ => Some(state),
+    }
+}
+
+/// The new activity of a write: the old goal and call, kept or replaced.
+struct Kept {
+    goal: Option<String>,
+    action: Option<String>,
+    action_since: Option<u64>,
+}
+
+/// Record `state` for `ws` unless it is the same state, with the same goal and call, written moments ago.
+pub(crate) fn record_state(
+    meta: &Path,
+    ws: &str,
+    state: State,
+    now: u64,
+    end_reason: Option<&str>,
+    tool: Option<&str>,
+    action: Option<&Call>,
+) -> std::io::Result<()> {
+    let file = agent_file(meta, ws);
+    let old: Option<Value> = fs::read(&file)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .filter(Value::is_object);
+    let same = old
+        .as_ref()
+        .filter(|o| o.get("state").and_then(Value::as_str) == Some(state.as_str()));
+    let old_at = same.and_then(|o| number(o, "at")).unwrap_or(0);
+    let since = same.map_or(now, |o| number(o, "since").unwrap_or(old_at));
+    let old_bg = same.is_some_and(|o| {
+        o.get("bg")
+            .and_then(Value::as_array)
+            .is_some_and(|b| !b.is_empty())
+    });
+    let old_goal = old
+        .as_ref()
+        .and_then(|o| str_field(o, "goal"))
+        .map(str::to_owned);
+    let old_action = old
+        .as_ref()
+        .and_then(|o| str_field(o, "action"))
+        .map(str::to_owned);
+    let old_action_since = old.as_ref().and_then(|o| number(o, "actionSince"));
+
+    let keeps = matches!(state, State::Busy | State::Waiting);
+    let kept = Kept {
+        goal: if keeps { old_goal.clone() } else { None },
+        action: match action {
+            None => {
+                if keeps {
+                    old_action.clone()
+                } else {
+                    None
+                }
+            }
+            Some(Call::Set(set)) => Some(set.clone()),
+            Some(Call::Clear) => None,
+        },
+        action_since: match action {
+            None => {
+                if keeps && old_action.is_some() {
+                    old_action_since
+                } else {
+                    None
+                }
+            }
+            Some(Call::Set(_)) => Some(now),
+            Some(Call::Clear) => None,
+        },
+    };
+    let new_call = matches!(action, Some(Call::Set(_)));
+
+    if same.is_some()
+        && !old_bg
+        && !new_call
+        && now.saturating_sub(old_at) < REWRITE_MS
+        && kept.goal == old_goal
+        && kept.action == old_action
+    {
+        return Ok(());
+    }
+
+    if let Some(dir) = file.parent() {
+        plain_dir(dir)?;
+    }
+
+    let mut record = Map::new();
+
+    record.insert("state".into(), state.as_str().into());
+    record.insert("at".into(), now.into());
+    record.insert("since".into(), since.into());
+
+    if let Some(tool) = tool {
+        record.insert("tool".into(), tool.into());
+    }
+
+    if let Some(goal) = kept.goal.filter(|g| !g.is_empty()) {
+        record.insert("goal".into(), goal.into());
+    }
+
+    if let Some(action) = kept.action.filter(|a| !a.is_empty()) {
+        record.insert("action".into(), action.into());
+
+        if let Some(since) = kept.action_since {
+            record.insert("actionSince".into(), since.into());
+        }
+    }
+
+    if let Some(reason) = end_reason {
+        record.insert("reason".into(), reason.into());
+    }
+
+    write_atomic(&file, Value::Object(record).to_string().as_bytes()).map_err(std::io::Error::other)
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use serde_json::json;
+
+    use super::*;
+
+    #[rstest]
+    #[case("SessionStart", json!({"source": "startup"}), None, Some(State::Empty))]
+    #[case("SessionStart", json!({"source": "resume"}), None, Some(State::Idle))]
+    #[case("SessionStart", json!({"source": "compact"}), Some(State::Busy), Some(State::Idle))]
+    #[case("PreToolUse", json!({}), Some(State::Waiting), None)]
+    #[case("PreToolUse", json!({}), Some(State::Idle), Some(State::Busy))]
+    #[case("PostToolUse", json!({}), Some(State::Waiting), Some(State::Busy))]
+    #[case("PostToolUseFailure", json!({}), None, Some(State::Busy))]
+    #[case("Notification", json!({"notification_type": "permission_prompt"}), Some(State::Busy), Some(State::Waiting))]
+    #[case("Notification", json!({"notification_type": "permission_prompt"}), Some(State::Empty), None)]
+    #[case("Notification", json!({"notification_type": "idle_prompt"}), Some(State::Busy), None)]
+    #[case("Notification", json!({"message": "Claude is waiting for your input"}), Some(State::Done), None)]
+    #[case("Notification", json!({"message": "needs a decision"}), Some(State::Done), Some(State::Waiting))]
+    #[case("PermissionRequest", json!({}), None, Some(State::Waiting))]
+    #[case("Stop", json!({}), None, None)]
+    fn next(
+        #[case] event: &str,
+        #[case] input: Value,
+        #[case] current: Option<State>,
+        #[case] want: Option<State>,
+    ) {
+        assert_eq!(next_state(event, &input, current), want);
+    }
+
+    #[rstest]
+    #[case(json!({"tool_name": "Bash"}), Some("Bash"))]
+    #[case(json!({"message": "Claude needs your permission to use Edit."}), Some("Edit"))]
+    #[case(json!({"tool_name": "bad name!", "message": "needs permission to use Write"}), Some("Write"))]
+    #[case(json!({"message": "hello"}), None)]
+    fn waiting(#[case] input: Value, #[case] want: Option<&str>) {
+        assert_eq!(waiting_tool(&input).as_deref(), want);
+    }
+
+    fn written(meta: &Path, now: u64, action: Option<&Call>) -> String {
+        record_state(meta, "w", State::Busy, now, None, None, action).unwrap();
+        fs::read_to_string(agent_file(meta, "w")).unwrap()
+    }
+
+    #[test]
+    fn an_unchanged_state_is_not_rewritten_within_two_seconds() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = written(dir.path(), 10_000, None);
+
+        assert_eq!(first, r#"{"state":"busy","at":10000,"since":10000}"#);
+        assert_eq!(
+            written(dir.path(), 11_999, None),
+            first,
+            "inside the window"
+        );
+        assert_eq!(
+            written(dir.path(), 12_000, None),
+            r#"{"state":"busy","at":12000,"since":10000}"#,
+            "the window is over; since is kept"
+        );
+    }
+
+    #[test]
+    fn a_call_restarts_the_call_timer_and_a_finished_call_clears_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = Call::Set("Read".to_owned());
+
+        assert_eq!(
+            written(dir.path(), 5_000, Some(&read)),
+            r#"{"state":"busy","at":5000,"since":5000,"action":"Read","actionSince":5000}"#
+        );
+        assert_eq!(
+            written(dir.path(), 5_100, Some(&read)),
+            r#"{"state":"busy","at":5100,"since":5000,"action":"Read","actionSince":5100}"#
+        );
+        assert_eq!(
+            written(dir.path(), 5_200, Some(&Call::Clear)),
+            r#"{"state":"busy","at":5200,"since":5000}"#
+        );
+    }
+
+    #[test]
+    fn a_stale_busy_state_reads_as_none_unless_a_subagent_runs() {
+        let dir = tempfile::tempdir().unwrap();
+
+        written(dir.path(), 1_000, None);
+        assert_eq!(
+            read_state(dir.path(), "w", 1_000 + 600_000),
+            Some(State::Busy)
+        );
+        assert_eq!(read_state(dir.path(), "w", 1_000 + 600_001), None);
+    }
+}

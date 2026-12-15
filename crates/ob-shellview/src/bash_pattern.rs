@@ -549,7 +549,7 @@ pub struct ScriptProfile {
 }
 
 /// The command that actually runs: the first segment that is not a setup word, or the first command of a loop body.
-fn running_segment(command: &str) -> String {
+pub fn running_segment(command: &str) -> String {
     let mut segments: Vec<&str> = Vec::new();
     let mut last = 0;
 
