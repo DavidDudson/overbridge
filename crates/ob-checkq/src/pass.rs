@@ -406,12 +406,12 @@ fn strip_quotes(word: &str) -> &str {
     word.strip_suffix(['\'', '"']).unwrap_or(word)
 }
 
-/// A word as the §--changed§, §--base§ and §--since§ flags see it.
+/// A word as the `--changed`, `--base` and `--since` flags see it.
 enum RefFlag<'a> {
     NotAFlag,
     /// The flag alone: its value is the next word.
     Bare,
-    /// §--flag=value§, the value possibly empty.
+    /// `--flag=value`, the value possibly empty.
     Inline(&'a str),
 }
 

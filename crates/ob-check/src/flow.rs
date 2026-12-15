@@ -1080,8 +1080,10 @@ fn queued_with(
                 }
             },
             &mut |w, o| {
-                *waits.borrow_mut() = w.clone();
-                open.set(o);
+                if shared.signo.load(Ordering::SeqCst) == 0 {
+                    *waits.borrow_mut() = w.clone();
+                    open.set(o);
+                }
             },
         );
 
@@ -1165,7 +1167,7 @@ fn queued_with(
         &system_clock_ms,
     );
     let ended = system_clock_ms();
-    let run_pid = shared.run_pid.load(Ordering::SeqCst);
+    let run_pid = shared.run_pid.swap(0, Ordering::SeqCst);
 
     if watcher.signo() != 0 {
         killed(Some(started), 128 + watcher.signo(), run_pid);

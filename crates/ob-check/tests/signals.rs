@@ -133,15 +133,21 @@ mod scenarios {
     fn a_run_that_ignores_term_keeps_its_ticket_until_kill() {
         let f = Fixture::new("");
         let marker = f.root().join("scripts").join("stubborn.started");
+        let got = f.root().join("scripts").join("stubborn.term");
         let script = f.script(
             "stubborn.sh",
-            &format!("trap \"\" TERM\ntouch {}\nsleep 30\n", marker.display()),
+            &format!(
+                "trap \"touch {}\" TERM\ntouch {}\nwhile :; do sleep 30 & wait $!; done\n",
+                got.display(),
+                marker.display()
+            ),
         );
         let mut child = spawn(&f, "1500", &["--", "sh", script.to_str().unwrap()]);
 
         assert!(wait_for(|| exists(&marker) && running(&f)));
         signal(&child, "TERM");
-        assert!(wait_for(|| f.history().is_empty() && f.tickets().len() == 1));
+        assert!(wait_for(|| exists(&got)));
+        assert_eq!(f.history().len(), 0, "no record before the group is gone");
         assert_eq!(
             f.tickets().len(),
             1,

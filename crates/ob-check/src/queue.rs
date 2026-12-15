@@ -6,7 +6,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::thread;
-use std::time::Duration;
 
 use ob_checkq::estimate::{eta_slots, eta_summary, queue_etas, read_estimates};
 use ob_checkq::gate::{

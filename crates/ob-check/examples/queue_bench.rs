@@ -90,4 +90,9 @@ fn main() {
     println!(
         "empty-queue start, {RUNS} runs: p50 {p50:.3} ms, p95 {p95:.3} ms ({verdict}, limit {ACCEPTANCE_MS} ms)"
     );
+
+    assert!(
+        verdict == "ok",
+        "queue wait p95 {p95:.3} ms is over {ACCEPTANCE_MS} ms"
+    );
 }
