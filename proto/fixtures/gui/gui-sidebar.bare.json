@@ -1,0 +1,26 @@
+{
+  "workspaces": [
+    {
+      "ws": "ws3",
+      "agent": {
+        "state": "empty"
+      },
+      "repos": [
+        {
+          "repo": "app"
+        }
+      ],
+      "iceboxed": false,
+      "blocked": false
+    },
+    {
+      "ws": "ws4",
+      "agent": {
+        "state": "empty"
+      },
+      "repos": [],
+      "iceboxed": true,
+      "blocked": false
+    }
+  ]
+}

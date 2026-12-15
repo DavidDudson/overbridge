@@ -21,6 +21,7 @@ import type { RingTurn } from "../src/turn-snapshot";
 import type { WorklistCache } from "../src/worklist-data";
 
 export const GUI_FIXTURES_DIR = join(import.meta.dir, "..", "proto", "fixtures", "gui");
+export const GUI_INPUT_DIR = join(import.meta.dir, "..", "proto", "fixtures", "gui-input");
 
 const AT = 1_760_000_000_000;
 const busy: AgentRecord = { state: "busy", since: AT - 5_000, goal: "fixing a bug", action: "Edit", actionSince: AT - 1_000, agents: 0 };
@@ -103,6 +104,24 @@ const reviewRows: LocalReviewRow[] = [{ ws: "ws1", summary: "ready", since: "202
 /** What the fixtures are built from, so a test can serve the same data through the server's readers. */
 export const GUI_SAMPLES = { at: AT, state, busy, waiting, turnSummary, top, worklist, prRows, findings, ring, requests, reviewRows, idle: [{ ws: "ws9", idleDays: 20 }], idleDays: 14 };
 
+const bareState: State = { version: 1, workspaces: { ws3: { created: "2026-01-01T00:00:00.000Z", repos: { app: {} } }, ws4: { created: "2026-01-02T00:00:00.000Z", repos: {}, iceboxed: { since: "2026-01-03T00:00:00.000Z" } } } };
+
+/** What each model fixture is built from (`<schema>.<case>`), so the Rust builders replay input to output. */
+export function guiInputs(): Record<string, JsonValue> {
+  const out = {
+    "gui-sidebar.full": { state, agents: { ws1: busy, ws2: waiting }, turns: { ws1: turnSummary } },
+    "gui-sidebar.empty": { state: { version: 1, workspaces: {} }, agents: {}, turns: {} },
+    "gui-sidebar.bare": { state: bareState, agents: {}, turns: {} },
+    "gui-agent.waiting": { ws: "ws2", agent: waiting, turn: { startedAt: AT - 20_000, errors: 1 } },
+    "gui-top.full": { ws: "ws1", cache: top },
+    "gui-top.empty": { ws: "ws2", cache: { at: AT, links: [] } },
+    "gui-worklist.full": { cache: worklist },
+    "gui-worklist.empty": { cache: { at: 0, rows: [], notes: [] } },
+  };
+
+  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, toJson(v)]));
+}
+
 /** Fixture name (`<schema>.<case>`) to its JSON, in a stable order. */
 export function guiFixtures(): Record<string, JsonValue> {
   const out = {
@@ -110,6 +129,7 @@ export function guiFixtures(): Record<string, JsonValue> {
     "gui-changed.top": { key: "top:ws1" },
     "gui-sidebar.full": sidebarModel(state, { ws1: busy, ws2: waiting }, { ws1: turnSummary }),
     "gui-sidebar.empty": sidebarModel({ version: 1, workspaces: {} }, {}, {}),
+    "gui-sidebar.bare": sidebarModel(bareState, {}, {}),
     "gui-agent.waiting": agentModel("ws2", waiting, { startedAt: AT - 20_000, errors: 1 }),
     "gui-top.full": topModel("ws1", top),
     "gui-top.empty": topModel("ws2", { at: AT, links: [] }),
@@ -138,4 +158,12 @@ if (import.meta.main) {
 
   for (const [name, json] of Object.entries(fixtures)) writeFileSync(join(GUI_FIXTURES_DIR, `${name}.json`), guiFixtureText(json));
   console.log(`recorded ${Object.keys(fixtures).length} gui fixtures in ${GUI_FIXTURES_DIR}`);
+
+  rmSync(GUI_INPUT_DIR, { recursive: true, force: true });
+  mkdirSync(GUI_INPUT_DIR, { recursive: true });
+
+  const inputs = guiInputs();
+
+  for (const [name, json] of Object.entries(inputs)) writeFileSync(join(GUI_INPUT_DIR, `${name}.json`), guiFixtureText(json));
+  console.log(`recorded ${Object.keys(inputs).length} gui inputs in ${GUI_INPUT_DIR}`);
 }

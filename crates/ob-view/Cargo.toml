@@ -1,0 +1,22 @@
+[package]
+name = "ob-view"
+description = "GUI view-model builders: pure functions from what the server holds to the models of ob-proto's gui module"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+ob-proto = { path = "../ob-proto" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+ob-testkit = { path = "../ob-testkit" }
+pretty_assertions.workspace = true
+
+[lints]
+workspace = true

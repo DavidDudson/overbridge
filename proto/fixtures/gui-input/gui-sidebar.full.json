@@ -1,0 +1,54 @@
+{
+  "state": {
+    "version": 1,
+    "workspaces": {
+      "ws1": {
+        "created": "2026-01-01T00:00:00.000Z",
+        "repos": {
+          "app": {
+            "branch": "feat/1-x",
+            "pr": 7
+          },
+          "lib": {}
+        }
+      },
+      "ws2": {
+        "created": "2026-01-02T00:00:00.000Z",
+        "repos": {},
+        "iceboxed": {
+          "since": "2026-01-03T00:00:00.000Z",
+          "reason": "blocked",
+          "blocked": {
+            "on": {
+              "ws": "ws1"
+            }
+          }
+        }
+      }
+    }
+  },
+  "agents": {
+    "ws1": {
+      "state": "busy",
+      "since": 1759999995000,
+      "goal": "fixing a bug",
+      "action": "Edit",
+      "actionSince": 1759999999000,
+      "agents": 0
+    },
+    "ws2": {
+      "state": "waiting",
+      "since": 1759999991000,
+      "tool": "Bash",
+      "agents": 0
+    }
+  },
+  "turns": {
+    "ws1": {
+      "startedAt": 1759999995000,
+      "endedAt": 1759999998000,
+      "edits": 3,
+      "errors": 0
+    }
+  }
+}

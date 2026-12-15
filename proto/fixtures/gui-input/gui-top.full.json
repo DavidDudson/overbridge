@@ -1,0 +1,50 @@
+{
+  "ws": "ws1",
+  "cache": {
+    "at": 1760000000000,
+    "headline": "ENG-1: do it",
+    "title": "do it",
+    "links": [
+      {
+        "label": "ENG-1",
+        "url": "https://example.test/ENG-1",
+        "item": {
+          "id": "ENG-1",
+          "title": "do it",
+          "status": "In Progress"
+        }
+      },
+      {
+        "label": "app#7",
+        "url": "https://example.test/app/pull/7",
+        "status": "pending",
+        "pr": {
+          "repo": "app",
+          "number": 7,
+          "title": "feat: x",
+          "draft": false,
+          "dir": "/w/ws1/app",
+          "stack": [
+            7,
+            8
+          ],
+          "layer": {
+            "n": 1,
+            "of": 2
+          },
+          "humanThreads": 1,
+          "checksPending": true,
+          "decision": "APPROVED",
+          "behind": true
+        }
+      }
+    ],
+    "buttons": {
+      "app/open": {
+        "text": "open",
+        "color": "green"
+      }
+    },
+    "message": "gh slow"
+  }
+}
