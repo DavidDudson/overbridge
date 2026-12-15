@@ -9,12 +9,13 @@ use serde_json::{Map, Value};
 use crate::call_views::{call_lines as view_lines, call_rows, call_view_json, is_call_view};
 use crate::calls::{call_lines, filter_calls, recent_calls};
 use crate::filter::{Criteria, filter_commands, parse_duration, parse_size};
+use crate::num::num;
 use crate::prices::Prices;
 use crate::record::{Record, WsRecords};
 use crate::report::{
     command_line, denial_table_lines, field, merge_denials, repo_lines, summary_lines, text,
 };
-use crate::{blocked, cache, context_view, jobs, queue};
+use crate::{blocked, cache, context_view, faults, jobs, queue};
 use crate::{perf, pressure, reclaims, repos, stages, store, summary};
 
 /// The usage line the TypeScript command throws for a bad argument list.
@@ -28,9 +29,9 @@ const VIEWS: [&str; 26] = [
 ];
 
 /// The views folded here (`hooks` has its own module).
-const PORTED: [&str; 11] = [
+const PORTED: [&str; 13] = [
     "repo", "commands", "total", "hooks", "calls", "cache", "blocked", "context", "jobs", "queue",
-    "denials",
+    "denials", "errors", "skills",
 ];
 
 /// Whether this crate answers `view` (`--by`, none for the per-workspace summary): it folds the view, or the TypeScript
@@ -211,7 +212,7 @@ fn lines(out: &mut String, ls: &[String]) {
 }
 
 /// `--by repo`: check runs per repo, busiest first.
-fn by_repo(env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64, json: bool) -> Printed {
+fn by_repo(all: &[(String, Vec<Record>)], since: f64, json: bool) -> Printed {
     let every: Vec<&Record> = all
         .iter()
         .flat_map(|(_, records)| records.iter().filter(|r| r.at() >= since))
@@ -222,7 +223,6 @@ fn by_repo(env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64, json: bool)
             .total_cmp(&field(a, "ms"))
             .then_with(|| repos::locale_compare(text(a, "repo"), text(b, "repo")))
     });
-    let _ = env;
     let mut p = Printed::default();
     if json {
         p.out = format!("{}\n", pretty(&Value::Array(list)));
@@ -304,6 +304,65 @@ fn by_jobs(o: &Options, env: &Env<'_>, since: f64) -> Printed {
         out.out = format!("{}\n", pretty(&jobs::to_json(&rows)));
     } else {
         lines(&mut out.out, &jobs::lines(&rows));
+    }
+    out
+}
+
+/// `--by errors`: the internal errors the engine recorded, one row per fingerprint.
+fn by_errors(o: &Options, env: &Env<'_>, since: f64) -> Printed {
+    let records = store::read_records(&env.meta.join("engine-errors"), "@engine", 0.0);
+    let mut rows = array(reclaims::errors(&records, since));
+    let mut out = Printed::default();
+    if o.json {
+        for row in &mut rows {
+            if let Some(m) = row.as_object_mut() {
+                m.remove("stack");
+            }
+        }
+        out.out = format!("{}\n", pretty(&Value::Array(rows)));
+    } else if rows.is_empty() {
+        out.out.push_str("no internal errors recorded\n");
+    } else {
+        lines(&mut out.out, &faults::error_lines(&rows, env.now));
+    }
+    out
+}
+
+/// `--by skills`: what the turns that invoked each skill spent.
+fn by_skills(o: &Options, env: &Env<'_>, all: &[(String, Vec<Record>)], since: f64) -> Printed {
+    let summaries: Vec<summary::Summary> = all
+        .iter()
+        .map(|(_, records)| {
+            let within: Vec<&Record> = records.iter().filter(|r| r.at() >= since).collect();
+            summary::fold(&within, env.prices)
+        })
+        .collect();
+    let total = summary::merge(&summaries.iter().collect::<Vec<_>>());
+    let skills = faults::top_skills(&total);
+    let mut out = Printed::default();
+    if o.json {
+        let list: Vec<Value> = skills
+            .iter()
+            .map(|(name, k)| {
+                let mut m = Map::new();
+                m.insert("name".to_owned(), Value::String((*name).to_owned()));
+                m.insert("turns".to_owned(), num(k.turns));
+                m.insert("tokens".to_owned(), num(k.tokens));
+                m.insert("output".to_owned(), num(k.output));
+                m.insert("usd".to_owned(), num(k.usd));
+                m.insert("priced".to_owned(), num(k.priced));
+                Value::Object(m)
+            })
+            .collect();
+        out.out = format!("{}\n", pretty(&Value::Array(list)));
+    } else if skills.is_empty() {
+        out.out.push_str("no skill tokens yet\n");
+    } else {
+        let ls: Vec<String> = skills
+            .iter()
+            .map(|(name, k)| faults::skill_line(name, k))
+            .collect();
+        lines(&mut out.out, &ls);
     }
     out
 }
@@ -398,7 +457,13 @@ pub fn run(o: &Options, p: &Plan, env: &Env<'_>) -> anyhow::Result<Ran> {
     if by == Some("jobs") {
         return Ok(Ran::Printed(by_jobs(o, env, since)));
     }
+    if by == Some("errors") {
+        return Ok(Ran::Printed(by_errors(o, env, since)));
+    }
     let all = read(env, o.ws.as_deref())?;
+    if by == Some("skills") {
+        return Ok(Ran::Printed(by_skills(o, env, &all, since)));
+    }
     if matches!(
         by,
         Some("cache" | "blocked" | "context" | "queue" | "denials")
@@ -406,7 +471,7 @@ pub fn run(o: &Options, p: &Plan, env: &Env<'_>) -> anyhow::Result<Ran> {
         return Ok(Ran::Printed(by_records(o, env, all, since)));
     }
     if by == Some("repo") {
-        return Ok(Ran::Printed(by_repo(env, &all, since, o.json)));
+        return Ok(Ran::Printed(by_repo(&all, since, o.json)));
     }
     if by == Some("calls") || is_call_view(by) {
         return Ok(Ran::Printed(by_calls(o, p, env, all, since)));

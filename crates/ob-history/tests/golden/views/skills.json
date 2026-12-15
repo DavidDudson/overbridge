@@ -1,0 +1,18 @@
+[
+  {
+    "name": "ship-pr",
+    "turns": 11,
+    "tokens": 709497,
+    "output": 18798,
+    "usd": 0.3227889,
+    "priced": 3
+  },
+  {
+    "name": "loop-item",
+    "turns": 11,
+    "tokens": 496659,
+    "output": 21839,
+    "usd": 0.26018595,
+    "priced": 3
+  }
+]

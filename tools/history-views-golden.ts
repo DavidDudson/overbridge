@@ -64,6 +64,12 @@ export const CASES: [string, string[]][] = [
   ["denials.txt", ["--by","denials"]],
   ["denials.json", ["--by","denials","--json"]],
   ["jobs-none.txt", ["--by","jobs"]],
+  ["errors.txt", ["--by","errors"]],
+  ["errors.json", ["--by","errors","--json"]],
+  ["errors-24h.txt", ["--by","errors","--hours","24"]],
+  ["skills.txt", ["--by","skills"]],
+  ["skills.json", ["--by","skills","--json"]],
+  ["skills-alpha.txt", ["--by","skills","--ws","alpha"]],
 ];
 
 /** Record-only views over the `rec` set: Nx checks, CI and prompt waits, context records, denials, a second workspace and the job history. */
@@ -88,7 +94,7 @@ export const REC: [string, string[]][] = [
 ];
 
 /** The hand-built set (crates/ob-history/tests/golden/edge): git gates, chains, retries, scripts, REPL nesting, open calls, context deltas. */
-export const EDGE: [string, string[]][] = [["edge-calls.txt",["--by","calls"]],["edge-calls.json",["--by","calls","--json"]],["edge-calls-retried.txt",["--by","calls","--retried"]],["edge-calls-large.txt",["--by","calls","--larger-than","50k"]],["edge-calls-failed.txt",["--by","calls","--failed"]],["edge-calls-repl.txt",["--by","calls","--tool","repl"]],["edge-calls-slow.json",["--by","calls","--slower-than","1500ms","--json"]],["edge-patterns.txt",["--by","patterns"]],["edge-patterns.json",["--by","patterns","--json"]],["edge-output.txt",["--by","output"]],["edge-output.json",["--by","output","--json"]],["edge-retries.txt",["--by","retries"]],["edge-retries.json",["--by","retries","--json"]],["edge-repl.txt",["--by","repl"]],["edge-repl.json",["--by","repl","--json"]],["edge-chains.txt",["--by","chains"]],["edge-chains.json",["--by","chains","--json"]],["edge-failures.txt",["--by","failures"]],["edge-failures.json",["--by","failures","--json"]],["edge-scripts.txt",["--by","scripts"]],["edge-scripts.json",["--by","scripts","--json"]],["edge-gates.txt",["--by","gates"]],["edge-gates.json",["--by","gates","--json"]]];
+export const EDGE: [string, string[]][] = [["edge-errors.txt",["--by","errors"]],["edge-skills.txt",["--by","skills"]],["edge-skills.json",["--by","skills","--json"]],["edge-calls.txt",["--by","calls"]],["edge-calls.json",["--by","calls","--json"]],["edge-calls-retried.txt",["--by","calls","--retried"]],["edge-calls-large.txt",["--by","calls","--larger-than","50k"]],["edge-calls-failed.txt",["--by","calls","--failed"]],["edge-calls-repl.txt",["--by","calls","--tool","repl"]],["edge-calls-slow.json",["--by","calls","--slower-than","1500ms","--json"]],["edge-patterns.txt",["--by","patterns"]],["edge-patterns.json",["--by","patterns","--json"]],["edge-output.txt",["--by","output"]],["edge-output.json",["--by","output","--json"]],["edge-retries.txt",["--by","retries"]],["edge-retries.json",["--by","retries","--json"]],["edge-repl.txt",["--by","repl"]],["edge-repl.json",["--by","repl","--json"]],["edge-chains.txt",["--by","chains"]],["edge-chains.json",["--by","chains","--json"]],["edge-failures.txt",["--by","failures"]],["edge-failures.json",["--by","failures","--json"]],["edge-scripts.txt",["--by","scripts"]],["edge-scripts.json",["--by","scripts","--json"]],["edge-gates.txt",["--by","gates"]],["edge-gates.json",["--by","gates","--json"]]];
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });

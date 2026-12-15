@@ -1,0 +1,2 @@
+loop-item                         7 turns   395.6k tokens, output 15.4k, cost $0.26
+ship-pr                           4 turns   289.0k tokens, output 6231, cost $0.24

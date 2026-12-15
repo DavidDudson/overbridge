@@ -10,6 +10,7 @@ pub mod call_views;
 pub mod calls;
 pub mod context_view;
 pub mod deps;
+pub mod faults;
 pub mod filter;
 pub mod hooks;
 pub mod human;
