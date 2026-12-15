@@ -1,6 +1,6 @@
 /**
  * `just bench-status`: wall time in ms from spawn to exit of `status` on the real workspace root, the TypeScript CLI
- * and the `ob` binary alternating run after run. Each run's stdout is compared with the first run of the other arm,
+ * and the `ob` binary alternating run after run. Every run's stdout is compared with the first TypeScript run,
  * so a fast wrong answer fails instead of winning.
  *
  *   just bench-status --ts "bun src/cli.ts" --ob target/release/ob --n 100 [--args "status --all"]
@@ -34,7 +34,9 @@ function rustOnRoot(skip: string[] = []): string {
   const config = readFileSync(join(REAL_ROOT, "config.yml"), "utf8");
 
   if (/^rust:/m.test(config)) throw new Error("the root config already has a rust: block; set rust.cli: on there and pass --same-root");
+
   writeFileSync(join(root, "config.yml"), `${config}\nrust:\n  cli: on\n`);
+
   for (const entry of readdirSync(REAL_ROOT)) {
     if (entry !== "config.yml" && !skip.includes(entry)) symlinkSync(join(REAL_ROOT, entry), join(root, entry));
   }
@@ -57,10 +59,13 @@ function syntheticRoot(count: number): string {
   const worktree = join(REAL_ROOT, name, repo);
 
   mkdirSync(meta);
+
   for (const entry of readdirSync(real)) {
     if (entry !== "state.json") symlinkSync(join(real, entry), join(meta, entry));
   }
+
   state.workspaces = {};
+
   for (let i = 1; i <= count; i++) {
     const ws = `bench${i}`;
 
@@ -68,6 +73,7 @@ function syntheticRoot(count: number): string {
     mkdirSync(join(root, ws));
     symlinkSync(worktree, join(root, ws, repo));
   }
+
   writeFileSync(join(meta, "state.json"), JSON.stringify(state));
 
   return root;
@@ -75,7 +81,7 @@ function syntheticRoot(count: number): string {
 
 const SYNTHETIC = Number(flag("synthetic", "0"));
 const OB_ROOT = SYNTHETIC > 0 ? syntheticRoot(SYNTHETIC) : Bun.argv.includes("--same-root") ? REAL_ROOT : rustOnRoot();
-const envFor = (arm: Arm): Record<string, string | undefined> =>
+const envFor = (arm: Arm) =>
   SYNTHETIC > 0 ? { ...Bun.env, OVERBRIDGE_ROOT: OB_ROOT, OVERBRIDGE_NAME: undefined } : arm === "ob" ? { ...Bun.env, OVERBRIDGE_ROOT: OB_ROOT } : Bun.env;
 
 async function once(arm: Arm): Promise<{ ms: number; out: string }> {
@@ -105,18 +111,25 @@ for (let i = 0; i < WARMUP + N; i++) {
     const r = await once(arm);
 
     first[arm] ??= r.out;
+
     if (r.out !== first.ts) same = false;
+
     if (i >= WARMUP) times[arm].push(r.ms);
   }
 }
 
+function report(): void {
+  console.log(`args: ${ARGS.join(" ")}  n=${N}  workspaces: ${SYNTHETIC > 0 ? SYNTHETIC : "real root"}  same output: ${same}`);
+  console.log("| arm | p50 ms | p95 ms | max ms |");
+  console.log("| --- | ---: | ---: | ---: |");
 
-console.log(`args: ${ARGS.join(" ")}  n=${N}  workspaces: ${SYNTHETIC > 0 ? SYNTHETIC : "real root"}  same output: ${same}`);
-console.log("| arm | p50 ms | p95 ms | max ms |");
-console.log("| --- | ---: | ---: | ---: |");
-for (const arm of ["ts", "ob"] as const) {
-  const t = times[arm];
+  for (const arm of ["ts", "ob"] as const) {
+    const t = times[arm];
 
-  console.log(`| ${arm} | ${pct(t, 50).toFixed(1)} | ${pct(t, 95).toFixed(1)} | ${Math.max(...t).toFixed(1)} |`);
+    console.log(`| ${arm} | ${pct(t, 50).toFixed(1)} | ${pct(t, 95).toFixed(1)} | ${Math.max(...t).toFixed(1)} |`);
+  }
 }
+
+report();
+
 if (!same) process.exitCode = 1;
