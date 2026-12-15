@@ -67,7 +67,7 @@ impl<F: Fn(&str) -> Option<String>> Vars for F {
 /// How one comparison ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
-    /// Rust does not judge this call (Bash, the orchestrator, the ship-ask rule, a legacy variable).
+    /// Rust does not judge this call (the orchestrator, the ship-ask rule, a Bash rule that needs state Rust does not read, a legacy variable).
     Skipped(&'static str),
     Matched,
     /// The record to write.
@@ -123,6 +123,21 @@ fn is_review(meta: &Path, ws: &str) -> bool {
         .get(ws)
         .and_then(Value::as_object)
         .is_some_and(|w| w.contains_key("review"))
+}
+
+/// The repos `ws` holds (`reposOf`): the keys of its state entry's `repos`; `None` when the state cannot be read.
+fn repos_of(meta: &Path, ws: &str) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(meta.join("state.json")).ok()?;
+    let state: Value = serde_json::from_str(&text).ok()?;
+
+    Some(
+        state
+            .get("workspaces")?
+            .get(ws)
+            .and_then(|w| w.get("repos"))
+            .and_then(Value::as_object)
+            .map_or_else(Vec::new, |repos| repos.keys().cloned().collect()),
+    )
 }
 
 /// Decide `payload` as the Rust guard would and compare it with `reported`.
@@ -181,6 +196,13 @@ pub fn compare(
                 read_paths: cfg.read_paths,
                 read_root_config: cfg.read_root_config,
                 review: is_review(&meta, &ws),
+                deny: cfg.deny,
+                require_check: cfg.require_check,
+                require_check_scripts: cfg.require_check_scripts,
+                check_wake: cfg.check_wake,
+                repos: repos_of(&meta, &ws),
+                native: cfg.native,
+                gh_nudge: cfg.gh_nudge,
             };
 
             check(&input, &ctx)
@@ -189,6 +211,16 @@ pub fn compare(
     };
 
     Ok(compared(&input, reported, &verdict, &ws, now_ms))
+}
+
+/// What the comparison keeps of a Bash block's reason, which quotes the command: FNV-1a 64 over its bytes, as `bashReasonKey` in
+/// `src/guard-shadow.ts` computes it.
+fn reason_key(reason: &str) -> String {
+    let h = reason.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    });
+
+    format!("key:{h:016x}")
 }
 
 fn compared(
@@ -201,8 +233,12 @@ fn compared(
     let (block, reason) = match verdict {
         Verdict::Deferred(why) => return Outcome::Skipped(why),
         Verdict::Allow => (false, None),
-        Verdict::Block(r) => (true, Some(r.as_str())),
+        Verdict::Block(r) if input.tool_name.as_deref() == Some("Bash") => {
+            (true, Some(reason_key(r)))
+        }
+        Verdict::Block(r) => (true, Some(r.clone())),
     };
+    let reason = reason.as_deref();
     let kind = if block != reported.block {
         "verdict"
     } else if block && reason != reported.reason.as_deref() {
@@ -384,6 +420,34 @@ mod tests {
         );
     }
 
+    #[rstest::rstest]
+    #[case::empty("", "key:cbf29ce484222325")]
+    #[case::ascii("a", "key:af63dc4c8601ec8c")]
+    #[case::two_bytes("é", "key:0ac21707b7181e01")]
+    fn a_bash_reason_is_kept_as_a_key(#[case] reason: &str, #[case] key: &str) {
+        assert_eq!(reason_key(reason), key);
+    }
+
+    #[test]
+    fn a_bash_mismatch_records_no_command_text() {
+        let (_dir, root) = root();
+        let bash = serde_json::json!({ "cwd": "/x", "tool_name": "Bash", "tool_input": { "command": "git switch secret-branch" } }).to_string();
+
+        run(&args(&["allow"]), &bash, &vars(&root, &[]), 9).unwrap();
+
+        let got = records(&root);
+        let text = serde_json::to_string(&got).unwrap();
+
+        assert_eq!(got.len(), 1, "{text}");
+        assert!(!text.contains("secret-branch"), "{text}");
+        assert!(
+            got.first()
+                .and_then(|r| r["rust"]["reason"].as_str())
+                .is_some_and(|r| r.starts_with("key:")),
+            "{text}"
+        );
+    }
+
     #[test]
     fn a_different_verdict_or_reason_is_recorded_in_the_meta_dir() {
         let (_dir, root) = root();
@@ -432,7 +496,9 @@ mod tests {
     #[test]
     fn calls_rust_does_not_judge_are_skipped() {
         let (_dir, root) = root();
-        let bash = serde_json::json!({ "cwd": "/x", "tool_name": "Bash", "tool_input": { "command": "ls" } }).to_string();
+        let ask =
+            serde_json::json!({ "cwd": "/x", "tool_name": "AskUserQuestion", "tool_input": {} })
+                .to_string();
         let skipped = |payload: &str, extra: &[(&str, &str)]| {
             compare(
                 payload,
@@ -443,7 +509,10 @@ mod tests {
             .unwrap()
         };
 
-        assert_eq!(skipped(&bash, &[]), Outcome::Skipped("bash rules"));
+        assert_eq!(
+            skipped(&ask, &[]),
+            Outcome::Skipped("ship-ask needs the workspace state")
+        );
         assert_eq!(
             skipped(
                 &read_of("/x"),

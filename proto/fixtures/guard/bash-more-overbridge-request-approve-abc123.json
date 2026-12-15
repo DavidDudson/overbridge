@@ -1,0 +1,20 @@
+{
+  "name": "bash-more-overbridge-request-approve-abc123",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge request approve abc123"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "approving, denying and listing requests are the user's: ask with `overbridge request --why <reason> -- <argv...>` and wait"
+  }
+}

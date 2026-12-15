@@ -1,0 +1,20 @@
+{
+  "name": "bash-more-overbridge-mods-install-https-example-test-x-git",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge mods install https://example.test/x.git"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "workspace admin commands are for the user, not a workspace Claude"
+  }
+}

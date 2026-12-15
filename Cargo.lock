@@ -1743,6 +1743,7 @@ version = "0.0.0"
 dependencies = [
  "ob-config",
  "ob-proto",
+ "ob-shellview",
  "ob-testkit",
  "pretty_assertions",
  "regress",
@@ -1841,9 +1842,12 @@ dependencies = [
 name = "ob-shellview"
 version = "0.0.0"
 dependencies = [
+ "pretty_assertions",
  "regress",
+ "rstest",
  "serde",
  "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

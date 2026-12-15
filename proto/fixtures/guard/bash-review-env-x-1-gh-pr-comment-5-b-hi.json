@@ -1,0 +1,21 @@
+{
+  "name": "bash-review-env-x-1-gh-pr-comment-5-b-hi",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "env X=1 gh pr comment 5 -b hi"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "review": true
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "this is a review environment: nothing is posted, pushed or changed on GitHub. Hold the feedback with `overbridge review hold`; the user posts it"
+  }
+}

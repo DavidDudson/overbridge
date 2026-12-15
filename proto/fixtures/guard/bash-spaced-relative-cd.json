@@ -1,0 +1,19 @@
+{
+  "name": "bash-spaced-relative-cd",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "cd app && rg x ../lib"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

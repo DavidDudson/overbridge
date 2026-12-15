@@ -21,7 +21,7 @@ export type Verdict = { verdict: "allow" } | { verdict: "block"; reason: string 
 export interface GuardCase {
   name: string;
   input: HookInput;
-  ctx: { root: string; ws: string; home: string; review?: boolean; extra?: { readPaths: string[]; readRootConfig?: boolean }; native?: Pick<NativePolicy, "mode" | "allow" | "who" | "loaded"> };
+  ctx: { root: string; ws: string; home: string; review?: boolean; extra?: { readPaths: string[]; readRootConfig?: boolean; deny?: { regex: string; flags: string; reason: string }[]; requireCheck?: string[]; requireCheckScripts?: string[] }; checkWake?: boolean; repos?: string[]; native?: Pick<NativePolicy, "mode" | "allow" | "who" | "loaded"> };
 }
 
 type HookPayload = Parameters<typeof recordHook>[0];
@@ -43,6 +43,7 @@ export interface McpCase {
 
 const CTX = { root: "/w", ws: "ws1", home: "/home/u" };
 const bash = (command: string, cwd = "/w/ws1/app"): HookInput => ({ hook_event_name: "PreToolUse", cwd, tool_name: "Bash", tool_input: { command } });
+const bgBash = (command: string): HookInput => ({ ...bash(command), tool_input: { command, run_in_background: true } });
 const tool = (tool_name: string, tool_input: JsonObject): HookInput => ({ hook_event_name: "PreToolUse", cwd: "/w/ws1/app", tool_name, tool_input });
 const NATIVE = { mode: "nudge", allow: [], who: "workspace", loaded: true } as const;
 
@@ -84,6 +85,89 @@ const BASH_CASES: [string, Partial<GuardCase["ctx"]>?][] = [
   ["overbridge status", { native: { ...NATIVE, mode: "ban", loaded: false } }],
   ["overbridge status", { native: { ...NATIVE, mode: "off" } }],
   ["overbridge status", { native: { ...NATIVE, mode: "ban", allow: ["status"] } }],
+];
+
+const REQUIRE = { extra: { readPaths: [], requireCheck: ["tsc", "vitest", "nx"], requireCheckScripts: ["build"] }, repos: ["app"] };
+
+/** Bash calls beyond the first list: [name, command, ctx]. The names are fixed so a case keeps its file when the list grows. */
+const BASH_MORE: [string, string, Partial<GuardCase["ctx"]>][] = [
+  ["more-git-c-app-switch-c-feat","git -C app switch -c feat",{}],
+  ["more-cd-app-git-checkout","cd app && git checkout .",{}],
+  ["more-git-worktree-list-git-worktree-remove-x","git worktree list; git worktree remove ../x",{}],
+  ["more-cd-app-ws-send-ws2-hi","cd app && ws send ws2 hi",{}],
+  ["more-overbridge-relaunch-ws1-dangerously-skip-permissions","overbridge relaunch ws1 -- --dangerously-skip-permissions",{}],
+  ["more-overbridge-relaunch-ws1-env-node-options-x","overbridge relaunch ws1 --env NODE_OPTIONS=x",{}],
+  ["more-overbridge-relaunch-ws1-no-code-mode-chrome","overbridge relaunch ws1 --no-code-mode --chrome",{}],
+  ["more-overbridge-relaunch-ws1-prompt-see-envelope","overbridge relaunch ws1 --prompt 'see --envelope'",{}],
+  ["more-overbridge-watch-wake-o-r-1","overbridge watch wake o/r#1",{}],
+  ["more-printf-xyq-overbridge-checks","printf 'xyq' | overbridge checks",{}],
+  ["more-overbridge-config-set-guard-deny","overbridge config set guard.deny '[]'",{}],
+  ["more-overbridge-mods-install-https-example-test-x-git","overbridge mods install https://example.test/x.git",{}],
+  ["more-x-overbridge-rm-ws2","x=$(overbridge rm ws2)",{}],
+  ["more-overbridge-checkout-app-feat-ws-ws2","overbridge checkout app feat --ws ws2",{}],
+  ["more-cd-w-ws2","cd ~/../../w/ws2",{}],
+  ["more-ls-home-w-ws3","ls $HOME/../../w/ws3",{}],
+  ["more-cd","cd ../..",{}],
+  ["more-cd-parent","cd ..",{}],
+  ["more-gh-stack-checkout-42","gh stack checkout 42",{}],
+  ["more-gs-checkout-feat-api","gs checkout feat/api",{}],
+  ["more-gh-stack-trunk","gh stack trunk",{}],
+  ["more-gh-stack-unstack","gh stack unstack",{}],
+  ["more-gh-stack-quoted-unstack","gh stack 'unstack'",{}],
+  ["more-gh-stack-sub","gh stack $sub",{}],
+  ["more-gh-stack-r-owner-repo-unstack","gh stack -R owner/repo unstack",{}],
+  ["more-gh-stack-init-feat-auth","gh stack init feat/auth",{}],
+  ["more-gh-stack-submit-auto","gh stack submit --auto",{}],
+  ["more-gh-stack-version","gh stack --version",{}],
+  ["more-gh-stack-foo-sync","gh stack --foo sync",{}],
+  ["more-git-commit-m-gh-stack-checkout-docs","git commit -m 'gh stack checkout docs'",{}],
+  ["more-for-i-in-1-2-3-do-gh-pr-checks-7-sleep-30-done","for i in 1 2 3; do gh pr checks 7; sleep 30; done",{}],
+  ["more-while-true-do-gh-run-view-1-grep-q-done-break-sleep-20-done","while true; do gh run view 1 | grep -q done && break; sleep 20; done",{}],
+  ["more-while-do-gh-pr-checks-7-sleep-30-done","while :\ndo\n  gh pr checks 7\n  sleep 30\ndone",{}],
+  ["more-for-n-in-12-15-18-do-gh-pr-view-n-json-title-done","for n in 12 15 18; do gh pr view $n --json title; done",{}],
+  ["more-overbridge-ci-wait-app-pr-7","overbridge ci wait app --pr 7",{}],
+  ["more-cd-app-overbridge-ci-wait-app-pr-7-tail","cd app && overbridge ci wait app --pr 7 | tail",{}],
+  ["more-timeout-k-5-300-overbridge-ci-wait-app-pr-7","timeout -k 5 300 overbridge ci wait app --pr 7",{}],
+  ["more-sh-c-overbridge-ci-wait-app-pr-7","sh -c \"overbridge ci wait app --pr 7\"",{}],
+  ["more-git-commit-m-note-overbridge-ci-wait-app-pr-7","git commit -m 'note; overbridge ci wait app --pr 7'",{}],
+  ["more-overbridge-ci-rerun-app-pr-7","overbridge ci rerun app --pr 7",{}],
+  ["more-gh-pr-checks-7-watch","gh pr checks 7 --watch",{}],
+  ["more-bash-c-gh-pr-review-5-approve","bash -c 'gh pr review 5 --approve'",{}],
+  ["more-overbridge-request-approve-abc123","overbridge request approve abc123",{}],
+  ["more-overbridge-request-why-clear-a-lock-git-status","overbridge request --why 'clear a lock' -- git status",{}],
+  ["more-overbridge-request-status-abc123","overbridge request status abc123",{}],
+  ["more-cat-w-overbridge-requests-x-json","cat /w/.overbridge/requests/x.json",{}],
+  ["more-overbridge-guard-propose-why-block-w-ws2-diff-git-worktree-a","overbridge guard propose --why 'block /w/ws2' --diff '+  - git worktree add'",{}],
+  ["more-sd-a-b-w-config-yml","sd a b /w/config.yml",{}],
+  ["more-git-commit-m-run-rm-rf-first","git commit -m \"run `rm -rf` first\"",{}],
+  ["review-bash-c-gh-pr-review-5-approve","bash -c 'gh pr review 5 --approve'",{"review":true}],
+  ["review-env-x-1-gh-pr-comment-5-b-hi","env X=1 gh pr comment 5 -b hi",{"review":true}],
+  ["review-gh-pr-create","gh pr create",{"review":true}],
+  ["review-gh-api-method-delete-repos-a-b-pulls-5","gh api --method=DELETE repos/a/b/pulls/5",{"review":true}],
+  ["review-gh-api-graphql-raw-field-query-x","gh api graphql --raw-field query=x",{"review":true}],
+  ["review-gh-api-repos-a-b-pulls-5-files","gh api repos/a/b/pulls/5/files",{"review":true}],
+  ["review-gh-api-x-get-repos-a-b-pulls-5","gh api -X GET repos/a/b/pulls/5",{"review":true}],
+  ["review-gh-search-prs-foo","gh search prs foo",{"review":true}],
+  ["wake-sleep-120","sleep 120",{"checkWake":true}],
+  ["wake-sleep-10-tail-5-tmp-x-tasks-abc-output","sleep 10 && tail -5 /tmp/x/tasks/abc.output",{"checkWake":true}],
+  ["wake-git-commit-m-sleep-120","git commit -m 'sleep 120'",{"checkWake":true}],
+  ["wake-sleep-5","sleep 5",{"checkWake":true}],
+  ["require-tsc-noemit","tsc --noEmit",REQUIRE],
+  ["require-cd-app-npx-vitest-run-a-test-ts","cd app && npx vitest run a.test.ts",REQUIRE],
+  ["require-pnpm-exec-nx-affected-t-lint","pnpm exec nx affected -t lint",REQUIRE],
+  ["require-pnpm-nx-build-portal","pnpm nx build portal",REQUIRE],
+  ["require-overbridge-check-app-tsc-noemit","overbridge check app -- tsc --noEmit",REQUIRE],
+  ["require-git-commit-m-run-tsc-and-vitest","git commit -m \"run tsc and vitest\"",REQUIRE],
+  ["require-cat-tsconfig-json","cat tsconfig.json",REQUIRE],
+  ["require-pnpm-build","pnpm build",REQUIRE],
+  ["require-pnpm-install","pnpm install",REQUIRE],
+  ["require-bunx-nx-run-app-build","bunx nx run app:build",REQUIRE],
+  ["title-gh-pr-create-title-feat-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","gh pr create --title 'feat: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'",{}],
+  ["title-git-commit-m-feat-short","git commit -m 'feat: short'",{}],
+  ["title-git-commit-m-feat-yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy","git commit -m 'feat: yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy'",{}],
+  ["deny-force-push","git push --force origin x",{"extra":{"readPaths":[],"deny":[{"regex":"\\bgit\\s+push\\s+--force(?:\\s|$)","flags":"","reason":"use --force-with-lease"}]}}],
+  ["deny-force-with-lease","git push --force-with-lease origin x",{"extra":{"readPaths":[],"deny":[{"regex":"\\bgit\\s+push\\s+--force(?:\\s|$)","flags":"","reason":"use --force-with-lease"}]}}],
+  ["read-paths-bash","cat /w/.seeds/app.env",{"extra":{"readPaths":["/w/.seeds"]}}],
 ];
 
 const FILE_CASES: [string, JsonObject][] = [
@@ -130,6 +214,11 @@ const EXTRA_FILE_CASES: [string, string, JsonObject, Partial<GuardCase["ctx"]>][
 export const GUARD_CASES: GuardCase[] = [
   ...EXTRA_FILE_CASES.map(([name, toolName, input, over]): GuardCase => ({ name: "extra-" + name, input: tool(toolName, input), ctx: { ...CTX, ...over } })),
   ...BASH_CASES.map(([cmd, over]): GuardCase => ({ name: "bash-" + slug(cmd) + (over?.native ? "-" + over.native.mode + (over.native.loaded ? "" : "-unloaded") + (over.native.allow.length ? "-allowed" : "") : over?.review ? "-review" : ""), input: bash(cmd), ctx: { ...CTX, ...over } })),
+  ...BASH_MORE.map(([name, cmd, over]): GuardCase => ({ name: "bash-" + name, input: bash(cmd), ctx: { ...CTX, ...over } })),
+  { name: "bash-wake-check-in-background", input: bgBash("overbridge check app --changed"), ctx: { ...CTX, checkWake: true } },
+  { name: "bash-wake-off-check-in-background", input: bgBash("overbridge check app --changed"), ctx: CTX },
+  { name: "bash-foreign-cwd", input: bash("ls", "/w/ws2"), ctx: CTX },
+  { name: "bash-spaced-relative-cd", input: bash("cd app && rg x ../lib", "/w/ws1"), ctx: CTX },
   ...FILE_CASES.map(([name, input]): GuardCase => ({ name: slug(name + "-" + String(input.file_path ?? input.path ?? input.pattern)), input: tool(name, input), ctx: CTX })),
 ];
 
@@ -242,7 +331,8 @@ export const MCP_CASES: McpCase[] = [
 /** The guard's verdict on `c`: a block reason wins over advice, which makes it a nudge. */
 export function runGuard(c: GuardCase): Verdict {
   const advice: string[] = [];
-  const ctx: GuardCtx = { ...c.ctx, extra: c.ctx.extra && { deny: [], ...c.ctx.extra }, native: c.ctx.native && { policy: c.ctx.native, advise: (t) => advice.push(t) } };
+  const extra = c.ctx.extra && { ...c.ctx.extra, deny: (c.ctx.extra.deny ?? []).map((d) => ({ pattern: new RegExp(d.regex, d.flags), reason: d.reason })) };
+  const ctx: GuardCtx = { ...c.ctx, extra, native: c.ctx.native && { policy: c.ctx.native, advise: (t) => advice.push(t) } };
   const reason = check(c.input, ctx);
 
   if (reason) return { verdict: "block", reason };

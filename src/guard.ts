@@ -457,7 +457,7 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude, opts: Guard
     const code = answer(agent, message);
 
     // the Rust guard decides the same call in the background and records a difference; the answer above stands
-    if (shadowWanted(shadowMode(layersOf), process.env, tool, agent === AgentKind.Claude)) spawnShadow(JSON.stringify(raw), reason);
+    if (shadowWanted(shadowMode(layersOf), process.env, tool, agent === AgentKind.Claude)) spawnShadow(JSON.stringify(raw), reason, tool);
 
     return code;
   };
