@@ -21,6 +21,7 @@ path = "src/main.rs"
 anyhow.workspace = true
 bytes.workspace = true
 clap.workspace = true
+hmac.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
@@ -31,6 +32,7 @@ ob-config = { path = "../ob-config" }
 ob-history = { path = "../ob-history" }
 ob-proc = { path = "../ob-proc" }
 sha1.workspace = true
+sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

@@ -732,6 +732,20 @@ describe("PR list and PR checks routes", () => {
     expect((await post("/gh/invalidate?repo=nope")).status).toBe(400);
   });
 
+  test("watch/wake calls the wake dep once and is a 404 without it; watch/expire answers ok", async () => {
+    let woke = 0;
+    const { deps } = handlerDeps({ watchWake: () => void woke++ });
+    const h = createHandler(deps);
+    const post = (path: string) => h.handle(new Request(`http://x${path}`, { method: "POST" }));
+
+    expect(await post("/watch/wake").then((r) => r.json())).toEqual({ ok: true });
+    expect(woke).toBe(1);
+    expect(await post("/watch/expire").then((r) => r.json())).toEqual({ ok: true });
+    expect(woke).toBe(1);
+    expect((await createHandler(handlerDeps().deps).handle(new Request("http://x/watch/wake", { method: "POST" }))).status).toBe(404);
+    expect((await h.handle(new Request("http://x/watch/wake"))).status).toBe(404);
+  });
+
   test("gh/read answers 404 when the server has no gh reader", async () => {
     const { deps } = handlerDeps();
     const r = await createHandler(deps).handle(new Request("http://x/gh/read", { method: "POST", body: "{}" }));

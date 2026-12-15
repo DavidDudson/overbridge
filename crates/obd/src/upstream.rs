@@ -150,6 +150,24 @@ where
     sender.send_request(req).await.map_err(ProxyError::Failed)
 }
 
+/// `POST target` (a path and query) with no body to the upstream; its status. Bounded by `limit`.
+pub async fn post(sock: &Path, target: &str, limit: Duration) -> Result<u16, ProxyError> {
+    let req = Request::post(target)
+        .header(hyper::header::HOST, "localhost")
+        .header(hyper::header::CONTENT_LENGTH, "0")
+        .body(Full::new(Bytes::new()))
+        .map_err(|e| ProxyError::Unavailable(std::io::Error::other(e)))?;
+    let sent = tokio::time::timeout(limit, async {
+        let res = forward(sock, req).await?;
+        let status = res.status().as_u16();
+        // the body is read so the connection ends cleanly
+        let _drained = res.into_body().collect().await.is_ok();
+        Ok(status)
+    })
+    .await;
+    sent.unwrap_or_else(|_| Err(ProxyError::Unavailable(std::io::ErrorKind::TimedOut.into())))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

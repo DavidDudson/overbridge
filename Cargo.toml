@@ -43,6 +43,9 @@ rustix = { version = "1.1", default-features = false, features = [
 ] }
 # Short socket path when the root is too deep for sockaddr_un (same hash as the TS server).
 sha1 = { version = "0.10", default-features = false }
+# HMAC-SHA256 for webhook signatures (RustCrypto, pure Rust; `verify_slice` compares in constant time).
+hmac = { version = "0.12", default-features = false }
+sha2 = { version = "0.10", default-features = false }
 # Derive (de)serialization for config, state and wire types.
 serde = { version = "1.0", default-features = false, features = ["std", "derive"] }
 # JSON for gh output, state files and tool payloads.

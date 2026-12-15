@@ -11,3 +11,5 @@ pub mod upstream;
 pub mod usage_pass;
 pub mod usage_record;
 pub mod version;
+pub mod webhook;
+pub mod webhook_run;
