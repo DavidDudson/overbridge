@@ -1,11 +1,11 @@
 /**
  * The shadow comparison of the Rust guard (`rust.hook: shadow`): how many calls were compared, how many mismatched and for which
- * rule, and whether the cutover gate holds. Pure; `src/shadow-stats-run.ts` reads the files. A compared call is one `impl: rust`
- * guard run in the hook timing files (`ob guard-shadow` writes it for every call it judges); a mismatch or a failed run is a record
- * in `<meta>/guard-shadow/<ws>.jsonl`. Neither holds command text.
+ * rule, and whether the cutover gate holds. Pure; `src/shadow-stats-run.ts` reads the files. A compared call is one line of
+ * `<meta>/guard-shadow/<ws>.runs` (`ob guard-shadow` writes its time for every call it judges); a mismatch or a failed run is a
+ * record in `<meta>/guard-shadow/<ws>.jsonl`. Neither holds command text.
  */
 
-/** The gate before `rust.hook: on`: this many compared calls over this many days, with no mismatch or failed run since they began. */
+/** The gate before `rust.hook: on`: this many compared calls on this many days with traffic, with no mismatch or failed run since they began. */
 export const GATE_CALLS = 5000;
 export const GATE_DAYS = 7;
 
@@ -33,33 +33,42 @@ export interface ShadowSummary {
   byRule: RuleCount[];
   /** Compared calls since the last mismatch or error: the gate counts these. */
   calls: number;
-  /** Days those calls span (first to last). */
+  /** Distinct days (UTC) those calls fell on. */
   days: number;
-  /** Whether the gate holds: `GATE_CALLS` calls over `GATE_DAYS` days with nothing wrong since they began. */
+  /** Whether the gate holds: `GATE_CALLS` calls on `GATE_DAYS` days with nothing wrong since they began. */
   ready: boolean;
 }
 
-/** The summary for shadow records and the times (epoch ms) of the Rust runs; undefined when shadow has produced nothing. */
+/** The summary for shadow records and the times (epoch ms) of the compared calls; undefined when shadow has produced nothing. */
 export function shadowSummary(records: readonly ShadowRecord[], runs: readonly number[]): ShadowSummary | undefined {
   if (records.length === 0 && runs.length === 0) return undefined;
 
-  const wrong = records.filter((r) => r.kind !== "error");
-  const reset = records.reduce((latest, r) => Math.max(latest, r.at), 0);
-  const since = runs.filter((at) => at > reset);
+  const mismatched = records.filter((r) => r.kind !== "error");
+  let lastBadAt = 0;
+
+  for (const r of records) lastBadAt = Math.max(lastBadAt, r.at);
+
   const counts = new Map<string, number>();
+  const daysWithRuns = new Set<number>();
+  let runsSinceBad = 0;
 
-  for (const r of wrong) counts.set(r.rule ?? "other", (counts.get(r.rule ?? "other") ?? 0) + 1);
+  for (const r of mismatched) counts.set(r.rule ?? "other", (counts.get(r.rule ?? "other") ?? 0) + 1);
 
-  const days = since.length === 0 ? 0 : (Math.max(...since) - Math.min(...since)) / DAY_MS;
+  for (const at of runs) {
+    if (at <= lastBadAt) continue;
+
+    runsSinceBad++;
+    daysWithRuns.add(Math.floor(at / DAY_MS));
+  }
 
   return {
     compared: runs.length,
-    mismatches: wrong.length,
-    errors: records.length - wrong.length,
+    mismatches: mismatched.length,
+    errors: records.length - mismatched.length,
     byRule: [...counts].map(([rule, count]) => ({ rule, count })).sort((a, b) => b.count - a.count || a.rule.localeCompare(b.rule)),
-    calls: since.length,
-    days: Math.round(days * 10) / 10,
-    ready: since.length >= GATE_CALLS && days >= GATE_DAYS,
+    calls: runsSinceBad,
+    days: daysWithRuns.size,
+    ready: runsSinceBad >= GATE_CALLS && daysWithRuns.size >= GATE_DAYS,
   };
 }
 

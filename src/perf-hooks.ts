@@ -1,6 +1,6 @@
-import { type HookRow, type MissingPre, type Offender, hookRecords, hookRows, missingPre, msText, shadowOf, sumMissing, worstOffenders } from "./hook-stats";
-import { type ShadowRecord, type ShadowSummary, shadowLine } from "./shadow-stats";
-import { readShadowRecords } from "./shadow-stats-run";
+import { type HookRow, type MissingPre, type Offender, hookRecords, hookRows, missingPre, msText, sumMissing, worstOffenders } from "./hook-stats";
+import { type ShadowSummary, shadowLine, shadowSummary } from "./shadow-stats";
+import { type ShadowEvidence, readShadowEvidence } from "./shadow-stats-run";
 import { historyStore, type HistoryStore } from "./history";
 import { hookTimingStore } from "./hook-timing";
 import { Action, Keyset, legendOf } from "./keys";
@@ -55,10 +55,10 @@ export const EMPTY_HOOKS: HookView = { rows: [], offenders: [], missing: { calls
 const OFFENDERS = 5;
 
 /** The view for the window that starts at `sinceMs` (0 for all). */
-export function hookView(sinceMs: number, timing: HistoryStore = hookTimingStore(), history: HistoryStore = historyStore(), shadow: () => readonly ShadowRecord[] = readShadowRecords): HookView {
-  const everything = timing.workspaces().flatMap((ws) => hookRecords(ws, timing.read(ws, 0)));
-  const records = everything.filter(({ record }) => record.at >= sinceMs);
-  const gate = shadowOf(everything, shadow());
+export function hookView(sinceMs: number, timing: HistoryStore = hookTimingStore(), history: HistoryStore = historyStore(), shadow: () => ShadowEvidence = readShadowEvidence): HookView {
+  const records = timing.workspaces().flatMap((ws) => hookRecords(ws, timing.read(ws, sinceMs)));
+  const evidence = shadow();
+  const gate = shadowSummary(evidence.records, evidence.runs);
 
   const view: HookView = {
     rows: hookRows(records),

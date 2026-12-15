@@ -1,6 +1,6 @@
 import type { ClaudeRecord, HistoryRecord, HookImpl, HookName, HookRecord } from "./history";
 import { percentile } from "./review-metrics";
-import { type ShadowRecord, type ShadowSummary, shadowLine, shadowSummary } from "./shadow-stats";
+import { type ShadowSummary, shadowLine } from "./shadow-stats";
 
 /**
  * Hook latency, folded at read time from the `HookRecord`s each hook process writes: p50/p95/max per hook and event, the slowest
@@ -137,10 +137,6 @@ export function missingPre(records: readonly HistoryRecord[], sinceMs = 0): Miss
   // a PostToolUseFailure for a call the guard blocked has no PostToolUse, but its PreToolUse was recorded: a block comes after the record
   return { calls: ended.length, missing: ended.filter((r) => !started.has(r.id!)).length };
 }
-
-/** The shadow comparison: the Rust guard's runs in `all` (every one is a compared call) against the shadow records; undefined when shadow has produced nothing. */
-export const shadowOf = (all: readonly WsHookRecord[], records: readonly ShadowRecord[]): ShadowSummary | undefined =>
-  shadowSummary(records, all.flatMap(({ record }) => (record.hook === "guard" && record.event === "PreToolUse" && record.impl === "rust" ? [record.at] : [])));
 
 export const sumMissing = (parts: readonly MissingPre[]): MissingPre => ({ calls: parts.reduce((a, p) => a + p.calls, 0), missing: parts.reduce((a, p) => a + p.missing, 0) });
 

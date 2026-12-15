@@ -227,15 +227,10 @@ pub fn compare_seen(
         .map(PathBuf::from)
         .or_else(|| std::env::current_dir().ok());
     let Some(ws) = named.or_else(|| cwd.as_deref().and_then(|c| workspace_of(&root, c))) else {
-        let seen = Seen {
-            ws: String::new(),
-            tool: tool_of(&input),
-            block: false,
-        };
-
+        // outside every workspace nothing is judged: the call is neither a rule's match nor counted toward the gate
         return Ok((
             compared(&input, reported, &Verdict::Allow, "", now_ms),
-            Some(seen),
+            None,
         ));
     };
     let meta = root.join(".overbridge");
@@ -406,9 +401,7 @@ pub fn run(args: &[String], stdin: &str, vars: &dyn Vars, now_ms: u128) -> Resul
     run_timed(args, stdin, vars, now_ms, None)
 }
 
-/// [`run`], and with `elapsed_ms` (the process's own time so far, read after the comparison) one `HookRecord` with `impl: rust` for every call
-/// Rust judged, in the hook timing folder the Stats hooks view reads: its run count is the number of compared calls and
-/// its percentiles are Rust's latency. A call Rust does not judge writes none.
+/// [`run`], plus with `elapsed_ms` (read after the comparison) a run-log line and an `impl: rust` timing record per call Rust judged.
 ///
 /// # Errors
 /// Bad arguments or payload, or a record that cannot be written.
@@ -432,10 +425,67 @@ pub fn run_timed(
     }
 
     if let (Some(seen), Some(elapsed)) = (seen, elapsed_ms) {
+        append_run(&meta, &seen.ws, now_ms)?;
         append_timing(&meta, &seen, now_ms, elapsed())?;
     }
 
     Ok(outcome)
+}
+
+/// The run log of a workspace keeps about this many bytes: past it the older half is dropped.
+const MAX_RUNS_BYTES: u64 = 1 << 20;
+
+/// Count one compared call: append its time to `<meta>/guard-shadow/<ws>.runs`, a file of its own because the hook timing
+/// files are trimmed by the TypeScript hooks to a day or so of calls on a busy workspace, which would keep the cutover gate's
+/// seven days out of reach. Concurrent runs append whole lines; the trim replaces the file in one rename, so at worst a line
+/// written during it is lost and the count errs low.
+fn append_run(meta: &Path, ws: &str, now_ms: u128) -> Result<(), String> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+
+    let dir = meta.join("guard-shadow");
+
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?;
+
+    let file = dir.join(format!("{}.runs", log_name(ws)));
+
+    if std::fs::metadata(&file).is_ok_and(|m| m.len() >= MAX_RUNS_BYTES) {
+        trim_runs(&file)?;
+    }
+
+    let mut out = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(&file)
+        .map_err(|e| format!("{}: {e}", file.display()))?;
+
+    out.write_all(format!("{now_ms}\n").as_bytes())
+        .map_err(|e| format!("{}: {e}", file.display()))
+}
+
+/// Keep the newer half of the lines of `file`.
+fn trim_runs(file: &Path) -> Result<(), String> {
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let lines: Vec<&str> = text.lines().collect();
+    let kept = lines.get(lines.len() / 2..).unwrap_or_default().join("\n");
+    let tmp = file.with_extension("runs.tmp");
+    let mut out = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(true)
+        .write(true)
+        .mode(0o600)
+        .open(&tmp)
+        .map_err(|e| format!("{}: {e}", tmp.display()))?;
+
+    out.write_all(format!("{kept}\n").as_bytes())
+        .map_err(|e| format!("{}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, file).map_err(|e| format!("{}: {e}", file.display()))
 }
 
 /// A hook timing file past this size takes no more records from here: the TypeScript guard trims it on its next write.
@@ -604,6 +654,7 @@ mod tests {
     #[case::config("internal error, blocking to be safe: bad", "config-error")]
     #[case::review(REVIEW_BLOCK, "review-gh-write")]
     #[case::ci(CI_WAIT_REASON, "ci-wait")]
+    #[case::agy("overbridge cannot read this agy tool call", "unreadable-call")]
     #[case::unknown("something new", "other")]
     #[case::empty("", "other")]
     fn a_reason_has_a_stable_rule_id(#[case] reason: &str, #[case] id: &str) {
@@ -665,6 +716,107 @@ mod tests {
                 serde_json::json!({ "kind": "hook", "at": 100, "hook": "guard", "event": "PreToolUse", "tool": "Read", "ms": 1.3, "boot": 0, "stages": { "compare": 1.3 }, "outcome": "ok", "impl": "rust" }),
                 serde_json::json!({ "kind": "hook", "at": 200, "hook": "guard", "event": "PreToolUse", "tool": "Read", "ms": 2.0, "boot": 0, "stages": { "compare": 2.0 }, "outcome": "block", "impl": "rust" }),
             ]
+        );
+    }
+
+    fn runs(root: &Path) -> String {
+        std::fs::read_to_string(root.join(".overbridge/guard-shadow/ws1.runs")).unwrap_or_default()
+    }
+
+    #[test]
+    fn compared_calls_are_counted_in_a_log_of_their_own() {
+        let (_dir, root) = root();
+        let v = vars(&root, &[]);
+        let at_100 = read_of(&format!("{}/ws1/a", root.display()));
+
+        run_timed(&args(&["allow"]), &at_100, &v, 100, Some(&|| 1.0)).unwrap();
+        run_timed(&args(&["allow"]), &at_100, &v, 250, Some(&|| 1.0)).unwrap();
+        run_timed(
+            &args(&["allow"]),
+            &read_of("/x"),
+            &vars(&root, &[("OVERBRIDGE_NAME", "")]),
+            300,
+            Some(&|| 1.0),
+        )
+        .unwrap();
+
+        assert_eq!(
+            runs(&root),
+            "100\n250\n",
+            "a call outside every workspace is not counted"
+        );
+        assert_eq!(timing(&root).len(), 2);
+    }
+
+    #[test]
+    fn the_run_log_drops_its_older_half_past_the_cap() {
+        let (_dir, root) = root();
+        let file = root.join(".overbridge/guard-shadow/ws1.runs");
+        let old = "0000000\n".repeat(usize::try_from(MAX_RUNS_BYTES).unwrap() / 8);
+
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, &old).unwrap();
+        run_timed(
+            &args(&["allow"]),
+            &read_of(&format!("{}/ws1/a", root.display())),
+            &vars(&root, &[]),
+            9,
+            Some(&|| 1.0),
+        )
+        .unwrap();
+
+        let kept: Vec<String> = runs(&root).lines().map(str::to_owned).collect();
+        let total = old.lines().count();
+
+        assert_eq!(kept.len(), total - total / 2 + 1);
+        assert_eq!(
+            (kept.first().cloned(), kept.last().cloned()),
+            (Some("0000000".to_owned()), Some("9".to_owned()))
+        );
+    }
+
+    #[test]
+    fn a_full_timing_file_takes_no_more_records_and_one_just_under_the_cap_takes_one() {
+        let (_dir, root) = root();
+        let file = root.join(".overbridge/hook-timing/ws1.jsonl");
+        let call = read_of(&format!("{}/ws1/a", root.display()));
+        let go = || {
+            run_timed(
+                &args(&["allow"]),
+                &call,
+                &vars(&root, &[]),
+                9,
+                Some(&|| 1.0),
+            )
+            .unwrap()
+        };
+        let cap = usize::try_from(MAX_TIMING_BYTES).unwrap();
+
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, vec![b'x'; cap]).unwrap();
+        go();
+        assert_eq!(std::fs::metadata(&file).unwrap().len(), MAX_TIMING_BYTES);
+
+        std::fs::write(&file, vec![b'x'; cap - 1]).unwrap();
+        go();
+        assert!(std::fs::metadata(&file).unwrap().len() > MAX_TIMING_BYTES);
+    }
+
+    #[test]
+    fn a_non_bash_block_only_in_typescript_takes_typescripts_rule() {
+        let (_dir, root) = root();
+
+        run(
+            &args(&["block", "--reason", "x is outside workspace ws1"]),
+            &read_of(&format!("{}/ws1/a", root.display())),
+            &vars(&root, &[]),
+            9,
+        )
+        .unwrap();
+
+        assert_eq!(
+            records(&root).first().map(|r| r["rule"].clone()),
+            Some(serde_json::json!("outside-workspace"))
         );
     }
 
