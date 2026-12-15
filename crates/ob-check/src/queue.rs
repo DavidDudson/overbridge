@@ -1,0 +1,894 @@
+//! The wait for a turn in the check queue and the pieces around it (`waitForStart` and friends in `src/check-queue.ts`).
+
+use std::collections::{BTreeMap, HashSet};
+use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::thread;
+
+use ob_checkq::estimate::{eta_slots, eta_summary, queue_etas, read_estimates};
+use ob_checkq::gate::{
+    Gate, GateSettings, Machine, effective_cpu_percent, gate_for, heavy_slot_full, unsettled_load,
+};
+use ob_checkq::run::{reap, system_clock_ms};
+use ob_checkq::ticket::{
+    Ticket, blockers_of, comparator_for, read_overrides, read_tickets, split_queue, ticket_name,
+};
+
+/// How long the wait sleeps between two looks at the queue.
+pub const TURN_POLL_MS: u64 = 1_000;
+
+/// Below this many ms per core, a CPU reading spans a scheduler tick or two and reads as 0% or 100%.
+pub const MIN_CPU_WINDOW_MS: f64 = 500.0;
+
+/// Milliseconds per `/proc/stat` tick, for the usual 100 ticks per second.
+const MS_PER_TICK: f64 = 10.0;
+
+/// Time as the wait sees it; tests drive it with a fake so no case sleeps.
+pub trait Clock {
+    fn now_ms(&self) -> i64;
+    fn sleep_ms(&self, ms: u64);
+}
+
+/// The wall clock and a real sleep.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemClock;
+
+impl Clock for SystemClock {
+    fn now_ms(&self) -> i64 {
+        system_clock_ms()
+    }
+
+    fn sleep_ms(&self, ms: u64) {
+        ob_checkq::run::pause(ms);
+    }
+}
+
+/// Every core's idle and total time so far, summed; two of them give the share the CPU was busy in between.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CpuTimes {
+    pub idle_ms: f64,
+    pub total_ms: f64,
+}
+
+/// What the wait reads off the machine.
+pub trait Host {
+    fn cores(&self) -> f64;
+    /// The 1-minute load average.
+    fn load1(&self) -> f64;
+    fn cpu_times(&self) -> CpuTimes;
+    /// The pids among `pids` whose process is alive and not a zombie.
+    fn pids_alive(&self, pids: &[i64]) -> HashSet<i64>;
+}
+
+/// The machine this process runs on, read from `/proc`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemHost;
+
+impl Host for SystemHost {
+    fn cores(&self) -> f64 {
+        thread::available_parallelism()
+            .ok()
+            .and_then(|n| u32::try_from(n.get()).ok())
+            .map_or(1.0, f64::from)
+    }
+
+    fn load1(&self) -> f64 {
+        fs::read_to_string("/proc/loadavg")
+            .ok()
+            .and_then(|text| parse_loadavg(&text))
+            .unwrap_or(0.0)
+    }
+
+    fn cpu_times(&self) -> CpuTimes {
+        fs::read_to_string("/proc/stat").map_or(
+            CpuTimes {
+                idle_ms: 0.0,
+                total_ms: 0.0,
+            },
+            |text| parse_cpu_times(&text),
+        )
+    }
+
+    fn pids_alive(&self, pids: &[i64]) -> HashSet<i64> {
+        pids_alive_in(Path::new("/proc"), pids)
+    }
+}
+
+/// The first field of `/proc/loadavg`.
+pub fn parse_loadavg(text: &str) -> Option<f64> {
+    text.split_whitespace().next()?.parse().ok()
+}
+
+/// The aggregate `cpu` line of `/proc/stat`: idle and total time as `os.cpus()` sums them (user, nice, sys, irq, idle).
+pub fn parse_cpu_times(text: &str) -> CpuTimes {
+    let fields: Vec<f64> = text
+        .lines()
+        .find(|l| l.split_whitespace().next() == Some("cpu"))
+        .map_or_else(Vec::new, |l| {
+            l.split_whitespace()
+                .skip(1)
+                .map(|v| v.parse().unwrap_or(0.0))
+                .collect()
+        });
+    let at = |i: usize| fields.get(i).copied().unwrap_or(0.0);
+    let idle = at(3);
+    let total = at(0) + at(1) + at(2) + at(5) + idle;
+
+    CpuTimes {
+        idle_ms: idle * MS_PER_TICK,
+        total_ms: total * MS_PER_TICK,
+    }
+}
+
+/// How busy every core was, in percent, between two samples; none when they span under `min_window_ms` per core.
+pub fn cpu_busy_percent(
+    prev: CpuTimes,
+    next: CpuTimes,
+    cores: f64,
+    min_window_ms: f64,
+) -> Option<f64> {
+    let total = next.total_ms - prev.total_ms;
+
+    (total > 0.0 && total / cores >= min_window_ms)
+        .then(|| 100.0 * (1.0 - (next.idle_ms - prev.idle_ms) / total))
+}
+
+/// A reader of how busy the CPU was since its last reading; it keeps its baseline until a reading spans `min_window_ms`.
+pub fn cpu_meter(
+    cores: f64,
+    mut sample: impl FnMut() -> CpuTimes,
+    min_window_ms: f64,
+) -> impl FnMut() -> Option<f64> {
+    let mut baseline = sample();
+
+    move || {
+        let now = sample();
+        let busy = cpu_busy_percent(baseline, now, cores, min_window_ms);
+
+        if busy.is_some() {
+            baseline = now;
+        }
+
+        busy
+    }
+}
+
+fn stat_is_zombie(stat: &str) -> bool {
+    stat.rsplit(')')
+        .next()
+        .is_some_and(|rest| rest.trim_start().starts_with('Z'))
+}
+
+/// The pids whose `<proc_root>/<pid>/stat` shows a live process. Without a procfs every positive pid counts as alive, so a reap never kills a run on a guess.
+pub fn pids_alive_in(proc_root: &Path, pids: &[i64]) -> HashSet<i64> {
+    let has_proc = proc_root.join("self").exists();
+
+    pids.iter()
+        .copied()
+        .filter(|pid| *pid > 0)
+        .filter(|pid| {
+            !has_proc
+                || fs::read_to_string(proc_root.join(pid.to_string()).join("stat"))
+                    .is_ok_and(|stat| !stat_is_zombie(&stat))
+        })
+        .collect()
+}
+
+/// Tickets whose owner is alive, in queue order, and the ones left by dead owners, with every owner looked up in one batch.
+pub fn split_live(tickets: Vec<Ticket>, host: &dyn Host) -> (Vec<Ticket>, Vec<Ticket>) {
+    let pids: Vec<i64> = tickets.iter().map(|t| t.pid).collect();
+    let alive = host.pids_alive(&pids);
+
+    split_queue(tickets, |pid| alive.contains(&pid))
+}
+
+/// Why a queued check had not started yet, per poll. Declared in the order the history record lists them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum WaitCause {
+    /// A ticket ahead had not started (queue order).
+    Queue,
+    /// A ticket ahead had not started, and one of those was a heavy ticket held by `heavy-max-parallel`.
+    HeadOfLine,
+    /// `max-parallel` runs were going.
+    Parallel,
+    /// This ticket is heavy and `heavy-max-parallel` heavy runs were going.
+    Heavy,
+    Load,
+    Cpu,
+    Overhead,
+    Detached,
+}
+
+impl WaitCause {
+    /// The key the history record uses.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Queue => "queue",
+            Self::HeadOfLine => "headOfLine",
+            Self::Parallel => "parallel",
+            Self::Heavy => "heavy",
+            Self::Load => "load",
+            Self::Cpu => "cpu",
+            Self::Overhead => "overhead",
+            Self::Detached => "detached",
+        }
+    }
+}
+
+/// Ms waited per cause, in the order of `WaitCause`; a cause with no wait is absent.
+pub type WaitsMs = BTreeMap<WaitCause, i64>;
+
+/// `a` plus `b`, cause by cause, dropping causes that sum to nothing.
+pub fn add_waits(a: &WaitsMs, b: &WaitsMs) -> WaitsMs {
+    let mut sum = a.clone();
+
+    for (cause, ms) in b {
+        *sum.entry(*cause).or_insert(0) += ms;
+    }
+
+    sum.retain(|_, ms| *ms > 0);
+    sum
+}
+
+/// Every ms in `waits`.
+pub fn total_wait_ms(waits: &WaitsMs) -> i64 {
+    waits.values().sum()
+}
+
+/// What held a ticket back at one poll: the gate, with queue order behind a heavy ticket the full heavy slot holds told apart as head-of-line. None for `Gate::Start`.
+pub fn wait_cause_of(gate: Gate, ahead: &[&Ticket], slot_full: bool) -> Option<WaitCause> {
+    match gate {
+        Gate::Start => None,
+        Gate::Queue => Some(
+            if slot_full && ahead.iter().any(|t| t.is_heavy() && !t.is_running()) {
+                WaitCause::HeadOfLine
+            } else {
+                WaitCause::Queue
+            },
+        ),
+        Gate::Parallel => Some(WaitCause::Parallel),
+        Gate::Heavy => Some(WaitCause::Heavy),
+        Gate::Load => Some(WaitCause::Load),
+        Gate::Cpu => Some(WaitCause::Cpu),
+    }
+}
+
+/// The gap since the last poll, charged to the cause that poll saw.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Open {
+    pub cause: WaitCause,
+    pub at_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaitOutcome {
+    /// False when the deadline passed first.
+    pub started: bool,
+    /// The wait split by cause: each poll's gap goes to the cause seen at its start.
+    pub waits_ms: WaitsMs,
+}
+
+/// What the wait needs to know about the queue and its limits.
+#[derive(Debug, Clone, Copy)]
+pub struct WaitConfig<'a> {
+    pub dir: &'a Path,
+    pub settings: &'a GateSettings,
+    /// `wait-seconds`, for the messages.
+    pub wait_seconds: u64,
+    pub deadline_ms: i64,
+    /// `redactCommand`, so the estimates are keyed by the redacted command.
+    pub redact: fn(&str) -> String,
+}
+
+/// The clock and machine the wait reads.
+#[derive(Clone, Copy)]
+pub struct Env<'a> {
+    pub clock: &'a dyn Clock,
+    pub host: &'a dyn Host,
+}
+
+impl fmt::Debug for Env<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Env").finish_non_exhaustive()
+    }
+}
+
+/// A number as `Number.prototype.toFixed` prints it: a tie rounds up.
+fn js_fixed(x: f64, digits: usize) -> String {
+    let scale = 10f64.powi(i32::try_from(digits).unwrap_or(0));
+    let scaled = x * scale;
+
+    if x >= 0.0 && (scaled.fract() - 0.5).abs() < f64::EPSILON {
+        format!("{:.digits$}", (scaled.floor() + 1.0) / scale)
+    } else {
+        format!("{x:.digits$}")
+    }
+}
+
+fn label(t: &Ticket) -> String {
+    format!("{}/{}: {}", t.ws, t.repo, t.command)
+}
+
+/// `; estimated start in ~2m, run ~3m10s` from past runs of the exact same commands, so the agent knows how long it waits.
+fn eta_line(me: &Ticket, live: &[Ticket], cfg: &WaitConfig<'_>, now_ms: i64) -> String {
+    let store = read_estimates(cfg.dir.parent().unwrap_or(cfg.dir));
+    let running: Vec<Ticket> = live.iter().filter(|t| t.is_running()).cloned().collect();
+    let waiting: Vec<Ticket> = live.iter().filter(|t| !t.is_running()).cloned().collect();
+    let slots = eta_slots(running.len(), cfg.settings.max_parallel);
+    let etas = queue_etas(&running, &waiting, &store, slots, now_ms, &cfg.redact);
+
+    eta_summary(etas.get(&ticket_name(me)))
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one poll loop: the gate, the wait split and the announcements read best together"
+)]
+/// Wait until `me` may start (see `gate_for`). `on_wait` gets the split so far after each poll, with the interval now running, so a run stopped while queued can record it. Everything announced goes to `log`.
+pub fn wait_for_start(
+    me: &Ticket,
+    cfg: &WaitConfig<'_>,
+    env: &Env<'_>,
+    log: &mut dyn FnMut(&str),
+    on_wait: &mut dyn FnMut(&WaitsMs, Option<Open>),
+) -> WaitOutcome {
+    let cores = env.host.cores();
+    let limit = cores * cfg.settings.max_load_percent / 100.0;
+    let mut read_cpu = cpu_meter(cores, || env.host.cpu_times(), MIN_CPU_WINDOW_MS);
+    let mut announced: Option<(Gate, Vec<String>)> = None;
+    let mut waits_ms = WaitsMs::new();
+    let mut last: Option<Open> = None;
+
+    loop {
+        let overrides = read_overrides(cfg.dir);
+        let (live, dead) = split_live(read_tickets(cfg.dir, &overrides), env.host);
+
+        for t in &dead {
+            reap(t, cfg.dir, &mut *log);
+        }
+
+        let now = env.clock.now_ms();
+        let slot_full = heavy_slot_full(&live, cfg.settings);
+        let ahead = blockers_of(me, &live, comparator_for(&live, &overrides), slot_full);
+        let load1 = env.host.load1();
+        let cpu_percent = read_cpu();
+        let machine = Machine {
+            load1,
+            cores,
+            cpu_percent,
+        };
+        let gate = gate_for(me, &live, cfg.settings, &machine, now, &overrides);
+
+        if let Some(open) = last {
+            let gap = WaitsMs::from([(open.cause, now - open.at_ms)]);
+            waits_ms = add_waits(&waits_ms, &gap);
+            on_wait(&waits_ms, None);
+        }
+
+        let Some(cause) = wait_cause_of(gate, &ahead, slot_full) else {
+            return WaitOutcome {
+                started: true,
+                waits_ms,
+            };
+        };
+
+        let open = Open { cause, at_ms: now };
+        last = Some(open);
+        on_wait(&waits_ms, Some(open));
+
+        let running: Vec<&Ticket> = live.iter().filter(|t| t.is_running()).collect();
+        let running_now = if running.is_empty() {
+            "nothing running yet".to_owned()
+        } else {
+            let labels: Vec<String> = running.iter().map(|t| label(t)).collect();
+            format!("running: {}", labels.join("; "))
+        };
+        let unsettled = unsettled_load(&running, now);
+        let over_load = format!(
+            "load {} is over {} ({}% of {} cores)",
+            js_fixed(load1 + unsettled, 2),
+            js_fixed(limit, 1),
+            cfg.settings.max_load_percent,
+            cores,
+        );
+        let busy = cpu_percent.map_or_else(
+            || "CPU not sampled yet".to_owned(),
+            |c| {
+                let effective = effective_cpu_percent(c, unsettled, cores);
+                format!("CPU {}% busy", (effective + 0.5).floor())
+            },
+        );
+        let over_cpu = format!("{busy}, max-cpu-percent {}", cfg.settings.max_cpu_percent);
+        let over_machine = if gate == Gate::Cpu {
+            over_cpu
+        } else {
+            over_load
+        };
+        let machine_gate = matches!(gate, Gate::Load | Gate::Cpu);
+
+        if now >= cfg.deadline_ms {
+            let wait_seconds = cfg.wait_seconds;
+            log(&if machine_gate {
+                format!(
+                    "overbridge check: {over_machine} for {wait_seconds}s (wait-seconds); giving up"
+                )
+            } else {
+                format!(
+                    "overbridge check: the queue was still busy after {wait_seconds}s (wait-seconds); {running_now}"
+                )
+            });
+
+            return WaitOutcome {
+                started: false,
+                waits_ms,
+            };
+        }
+
+        let names: Vec<String> = ahead.iter().map(|t| ticket_name(t)).collect();
+        let key = (gate, names);
+
+        if announced.as_ref() != Some(&key) {
+            let cap = match (gate, cfg.settings.max_parallel) {
+                (Gate::Parallel, Some(max)) => format!(" (max-parallel {max})"),
+                (Gate::Heavy, _) => format!(
+                    " (heavy-max-parallel {}: another compile is running)",
+                    cfg.settings.heavy_max_parallel
+                ),
+                _ => String::new(),
+            };
+            let eta = eta_line(me, &live, cfg, now);
+            log(&if machine_gate {
+                format!("overbridge check: {over_machine}, waiting; {running_now}{eta}")
+            } else {
+                format!(
+                    "overbridge check: waiting behind {} in the queue{cap}; {running_now}{eta}",
+                    ahead.len()
+                )
+            });
+            announced = Some(key);
+        }
+
+        let poll = i64::try_from(TURN_POLL_MS).unwrap_or(i64::MAX);
+        let nap = cfg.deadline_ms.saturating_sub(now).clamp(0, poll);
+        env.clock.sleep_ms(u64::try_from(nap).unwrap_or(0));
+    }
+}
+
+/// Write `ticket` to `file` through a `.tmp` file and a rename, so a reader never sees half of it. The bytes are what `JSON.stringify` plus a newline wrote.
+pub fn write_ticket(file: &Path, ticket: &Ticket) -> io::Result<()> {
+    let mut tmp = file.as_os_str().to_owned();
+    tmp.push(format!(".{}.tmp", std::process::id()));
+    let tmp = PathBuf::from(tmp);
+    let json = serde_json::to_string(ticket).map_err(io::Error::other)?;
+
+    fs::write(&tmp, format!("{json}\n"))?;
+    fs::rename(&tmp, file)
+}
+
+/// Drop the ticket's file; a missing file is fine.
+pub fn leave(dir: &Path, ticket: &Ticket) {
+    drop(fs::remove_file(dir.join(ticket_name(ticket))));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ob_checkq::estimate::seed_estimates;
+    use pretty_assertions::assert_eq;
+    use rstest::rstest;
+    use std::cell::{Cell, RefCell};
+    use std::os::unix::process::{CommandExt, ExitStatusExt};
+    use std::process::Command;
+
+    type AfterSleep<'a> = Box<dyn Fn(u32) + 'a>;
+
+    struct FakeClock<'a> {
+        now: Cell<i64>,
+        sleeps: Cell<u32>,
+        after_sleep: AfterSleep<'a>,
+    }
+
+    impl Clock for FakeClock<'_> {
+        fn now_ms(&self) -> i64 {
+            self.now.get()
+        }
+
+        fn sleep_ms(&self, ms: u64) {
+            self.now
+                .set(self.now.get() + i64::try_from(ms).unwrap_or(0));
+            self.sleeps.set(self.sleeps.get() + 1);
+            (self.after_sleep)(self.sleeps.get());
+        }
+    }
+
+    struct FakeHost {
+        load1: f64,
+        dead: Vec<i64>,
+    }
+
+    impl Host for FakeHost {
+        fn cores(&self) -> f64 {
+            8.0
+        }
+
+        fn load1(&self) -> f64 {
+            self.load1
+        }
+
+        fn cpu_times(&self) -> CpuTimes {
+            CpuTimes {
+                idle_ms: 0.0,
+                total_ms: 0.0,
+            }
+        }
+
+        fn pids_alive(&self, pids: &[i64]) -> HashSet<i64> {
+            pids.iter()
+                .copied()
+                .filter(|p| !self.dead.contains(p))
+                .collect()
+        }
+    }
+
+    const ME_PID: i64 = 100;
+
+    fn settings(max_parallel: Option<usize>) -> GateSettings {
+        GateSettings {
+            max_load_percent: 80.0,
+            max_cpu_percent: 101.0,
+            max_parallel,
+            heavy_max_parallel: 0,
+            skip_queue_seconds: 0.0,
+        }
+    }
+
+    fn ticket(pid: i64, queued_at_ms: i64, running_since: Option<i64>) -> Ticket {
+        Ticket {
+            pid,
+            ws: "other".to_owned(),
+            repo: "app".to_owned(),
+            command: "build".to_owned(),
+            queued_at_ms,
+            priority: None,
+            rank: Some(0),
+            icon: None,
+            heavy: None,
+            run_pid: running_since.map(|_| pid),
+            running_since_ms: running_since,
+            hold: None,
+        }
+    }
+
+    struct Queue {
+        root: tempfile::TempDir,
+        dir: PathBuf,
+    }
+
+    fn queue(tickets: &[&Ticket]) -> Queue {
+        let root = tempfile::tempdir().expect("tempdir");
+        let dir = root.path().join("check-queue");
+        fs::create_dir_all(&dir).expect("queue dir");
+        for t in tickets {
+            write_ticket(&dir.join(ticket_name(t)), t).expect("write ticket");
+        }
+        Queue { root, dir }
+    }
+
+    struct Run {
+        outcome: WaitOutcome,
+        logs: Vec<String>,
+        now: i64,
+    }
+
+    fn run(
+        q: &Queue,
+        settings: &GateSettings,
+        load1: f64,
+        dead: &[i64],
+        wait_seconds: u64,
+        after_sleep: AfterSleep<'_>,
+    ) -> Run {
+        let me = ticket(ME_PID, 1_000, None);
+        let clock = FakeClock {
+            now: Cell::new(0),
+            sleeps: Cell::new(0),
+            after_sleep,
+        };
+        let host = FakeHost {
+            load1,
+            dead: dead.to_vec(),
+        };
+        let cfg = WaitConfig {
+            dir: &q.dir,
+            settings,
+            wait_seconds,
+            deadline_ms: i64::try_from(wait_seconds).unwrap_or(0) * 1_000,
+            redact: str::to_owned,
+        };
+        let env = Env {
+            clock: &clock,
+            host: &host,
+        };
+        let logs = RefCell::new(Vec::new());
+        let outcome = wait_for_start(
+            &me,
+            &cfg,
+            &env,
+            &mut |m| logs.borrow_mut().push(m.to_owned()),
+            &mut |_, _| (),
+        );
+        Run {
+            outcome,
+            logs: logs.into_inner(),
+            now: clock.now.get(),
+        }
+    }
+
+    fn me_in(q: &Queue) {
+        let me = ticket(ME_PID, 1_000, None);
+        write_ticket(&q.dir.join(ticket_name(&me)), &me).expect("write me");
+    }
+
+    fn waits(pairs: &[(WaitCause, i64)]) -> WaitsMs {
+        pairs.iter().copied().collect()
+    }
+
+    #[test]
+    fn starts_at_once_when_the_queue_is_empty() {
+        let q = queue(&[]);
+        me_in(&q);
+        let r = run(&q, &settings(None), 0.0, &[], 60, Box::new(|_| ()));
+        assert_eq!(
+            (r.outcome, r.logs, r.now),
+            (
+                WaitOutcome {
+                    started: true,
+                    waits_ms: WaitsMs::new()
+                },
+                Vec::<String>::new(),
+                0
+            )
+        );
+    }
+
+    #[test]
+    fn waits_behind_an_earlier_ticket_until_it_leaves() {
+        let earlier = ticket(50, 500, None);
+        let q = queue(&[&earlier]);
+        me_in(&q);
+        let gone = q.dir.join(ticket_name(&earlier));
+        let r = run(
+            &q,
+            &settings(None),
+            0.0,
+            &[],
+            60,
+            Box::new(move |n| {
+                if n == 2 {
+                    drop(fs::remove_file(&gone));
+                }
+            }),
+        );
+        assert_eq!(
+            (r.outcome, r.logs, r.now),
+            (
+                WaitOutcome {
+                    started: true,
+                    waits_ms: waits(&[(WaitCause::Queue, 2_000)])
+                },
+                vec![
+                    "overbridge check: waiting behind 1 in the queue; nothing running yet"
+                        .to_owned()
+                ],
+                2_000
+            )
+        );
+    }
+
+    #[test]
+    fn gives_up_after_wait_seconds_naming_what_runs() {
+        let holder = ticket(50, 500, Some(500));
+        let q = queue(&[&holder]);
+        me_in(&q);
+        let r = run(&q, &settings(Some(1)), 0.0, &[], 3, Box::new(|_| ()));
+        assert_eq!(
+            (r.outcome, r.logs, r.now),
+            (
+                WaitOutcome {
+                    started: false,
+                    waits_ms: waits(&[(WaitCause::Parallel, 3_000)])
+                },
+                vec![
+                    "overbridge check: waiting behind 1 in the queue (max-parallel 1); running: other/app: build".to_owned(),
+                    "overbridge check: the queue was still busy after 3s (wait-seconds); running: other/app: build".to_owned(),
+                ],
+                3_000
+            )
+        );
+    }
+
+    #[test]
+    fn a_busy_machine_is_announced_then_given_up_on() {
+        let holder = ticket(50, 500, Some(0));
+        let q = queue(&[&holder]);
+        me_in(&q);
+        let r = run(&q, &settings(None), 8.0, &[], 1, Box::new(|_| ()));
+        assert_eq!(
+            (r.outcome.started, r.logs),
+            (
+                false,
+                vec![
+                    "overbridge check: load 9.00 is over 6.4 (80% of 8 cores), waiting; running: other/app: build".to_owned(),
+                    "overbridge check: load 8.98 is over 6.4 (80% of 8 cores) for 1s (wait-seconds); giving up".to_owned(),
+                ]
+            )
+        );
+    }
+
+    #[test]
+    fn the_announcement_carries_the_estimate() {
+        let holder = ticket(50, 500, Some(0));
+        let q = queue(&[&holder]);
+        me_in(&q);
+        seed_estimates(
+            q.root.path(),
+            &[("app".to_owned(), "build".to_owned(), 10_000.0)],
+        );
+        let r = run(&q, &settings(Some(1)), 0.0, &[], 1, Box::new(|_| ()));
+        assert_eq!(
+            r.logs.first().map(String::as_str),
+            Some(
+                "overbridge check: waiting behind 1 in the queue (max-parallel 1); running: other/app: build; estimated start in ~10s, run ~10s"
+            )
+        );
+    }
+
+    #[test]
+    fn reaps_a_dead_holder_kills_its_run_and_starts() {
+        let mut orphan = Command::new("sleep")
+            .arg("30")
+            .process_group(0)
+            .spawn()
+            .expect("spawn");
+        let mut dead = ticket(50, 500, Some(500));
+        dead.run_pid = Some(i64::from(orphan.id()));
+        dead.ws = "ghost".to_owned();
+        dead.command = "sleep 30".to_owned();
+        let q = queue(&[&dead]);
+        me_in(&q);
+        let r = run(&q, &settings(None), 0.0, &[50], 60, Box::new(|_| ()));
+        assert_eq!(orphan.wait().expect("wait").signal(), Some(9));
+        assert_eq!(
+            (r.outcome.started, r.logs, q.dir.join(ticket_name(&dead)).exists()),
+            (
+                true,
+                vec!["overbridge check: the holder from ghost died; killing what it left running: sleep 30".to_owned()],
+                false
+            )
+        );
+    }
+
+    #[rstest]
+    #[case::queue(Gate::Queue, false, WaitCause::Queue)]
+    #[case::queue_behind_held_heavy(Gate::Queue, true, WaitCause::HeadOfLine)]
+    #[case::parallel(Gate::Parallel, false, WaitCause::Parallel)]
+    #[case::heavy(Gate::Heavy, true, WaitCause::Heavy)]
+    #[case::load(Gate::Load, false, WaitCause::Load)]
+    #[case::cpu(Gate::Cpu, false, WaitCause::Cpu)]
+    fn gate_to_cause(#[case] gate: Gate, #[case] slot_full: bool, #[case] expected: WaitCause) {
+        let mut heavy = ticket(1, 1, None);
+        heavy.heavy = Some(true);
+        let ahead = [&heavy];
+        assert_eq!(wait_cause_of(gate, &ahead, slot_full), Some(expected));
+        assert_eq!(wait_cause_of(Gate::Start, &ahead, slot_full), None);
+    }
+
+    #[test]
+    fn waits_add_up_per_cause_and_drop_zeros() {
+        let sum = add_waits(
+            &waits(&[(WaitCause::Queue, 5), (WaitCause::Load, 2)]),
+            &waits(&[(WaitCause::Queue, 7), (WaitCause::Cpu, 0)]),
+        );
+        assert_eq!(sum, waits(&[(WaitCause::Queue, 12), (WaitCause::Load, 2)]));
+        assert_eq!(total_wait_ms(&sum), 14);
+    }
+
+    #[rstest]
+    #[case(
+        "cpu  100 10 50 800 20 5 3 0 0 0\ncpu0 1 1 1 1 1 1 1 0 0 0\n",
+        8_000.0,
+        9_650.0
+    )]
+    #[case("intr 1 2 3\n", 0.0, 0.0)]
+    #[case("", 0.0, 0.0)]
+    fn proc_stat(#[case] text: &str, #[case] idle: f64, #[case] total: f64) {
+        assert_eq!(
+            parse_cpu_times(text),
+            CpuTimes {
+                idle_ms: idle,
+                total_ms: total
+            }
+        );
+    }
+
+    #[rstest]
+    #[case("0.52 0.58 0.59 1/467 12345\n", Some(0.52))]
+    #[case("12.00 1 1 1/1 1", Some(12.0))]
+    #[case("", None)]
+    #[case("x 1 1", None)]
+    fn loadavg(#[case] text: &str, #[case] expected: Option<f64>) {
+        assert_eq!(parse_loadavg(text), expected);
+    }
+
+    #[test]
+    fn the_cpu_meter_holds_its_baseline_until_a_window_is_long_enough() {
+        let samples = RefCell::new(
+            [
+                (0.0, 0.0),
+                (100.0, 200.0),
+                (1_000.0, 4_000.0),
+                (1_500.0, 6_000.0),
+            ]
+            .into_iter()
+            .map(|(idle_ms, total_ms)| CpuTimes { idle_ms, total_ms })
+            .collect::<Vec<_>>()
+            .into_iter(),
+        );
+        let next = || samples.borrow_mut().next().expect("sample");
+        let mut read = cpu_meter(2.0, next, MIN_CPU_WINDOW_MS);
+        assert_eq!(read(), None, "200ms over 2 cores is under the window");
+        assert_eq!(
+            read(),
+            Some(75.0),
+            "idle 1000 of 4000 since the first baseline"
+        );
+        assert_eq!(read(), Some(75.0), "idle 500 of 2000 since the second");
+    }
+
+    #[rstest]
+    #[case(6.25, 1, "6.3")]
+    #[case(6.4, 1, "6.4")]
+    #[case(9.0, 2, "9.00")]
+    #[case(0.125, 2, "0.13")]
+    fn to_fixed_rounds_ties_up(#[case] x: f64, #[case] digits: usize, #[case] expected: &str) {
+        assert_eq!(js_fixed(x, digits), expected);
+    }
+
+    #[test]
+    fn liveness_reads_procfs_and_skips_zombies() {
+        let root = tempfile::tempdir().expect("tempdir");
+        fs::create_dir(root.path().join("self")).expect("self");
+        for (pid, stat) in [(10, "10 (a b) S 1 2"), (11, "11 (x) Z 1 2")] {
+            let dir = root.path().join(pid.to_string());
+            fs::create_dir(&dir).expect("pid dir");
+            fs::write(dir.join("stat"), stat).expect("stat");
+        }
+        assert_eq!(
+            pids_alive_in(root.path(), &[10, 11, 12, 0, -3]),
+            HashSet::from([10])
+        );
+        assert_eq!(
+            pids_alive_in(&root.path().join("none"), &[10, 0]),
+            HashSet::from([10])
+        );
+    }
+
+    #[test]
+    fn a_ticket_is_written_whole_and_left_cleanly() {
+        let q = queue(&[]);
+        let mut t = ticket(7, 1_700_000_000_123, Some(1_700_000_000_456));
+        t.priority = Some("high".to_owned());
+        let file = q.dir.join(ticket_name(&t));
+        write_ticket(&file, &t).expect("write");
+        assert_eq!(
+            fs::read_to_string(&file).expect("read"),
+            "{\"pid\":7,\"ws\":\"other\",\"repo\":\"app\",\"command\":\"build\",\"queuedAtMs\":1700000000123,\"priority\":\"high\",\"rank\":0,\"runPid\":7,\"runningSinceMs\":1700000000456}\n"
+        );
+        assert_eq!(fs::read_dir(&q.dir).expect("dir").count(), 1);
+        leave(&q.dir, &t);
+        leave(&q.dir, &t);
+        assert_eq!(fs::read_dir(&q.dir).expect("dir").count(), 0);
+    }
+}

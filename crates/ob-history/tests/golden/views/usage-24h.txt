@@ -1,0 +1,5 @@
+workspace                     mem    avg    p95    max    cpu   avg   max  procs
+beta                         1.9G   2.2G   3.6G   3.8G   158%  150%  298%     38
+alpha                        639M   2.0G   3.6G   3.7G   114%  137%  300%     13
+
+limits  session 48% (peak 100%, 16.0%/h); weekly 91% (peak 96%, 4.3%/h)

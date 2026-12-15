@@ -256,6 +256,19 @@ jobs:
           tool: cargo-deny,cargo-machete,taplo-cli
       - run: just rs-fixture
 
+  rust-e2e-check:
+    name: rust / e2e-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with:
+          just: "true"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - run: just rust-e2e-check
+
   rust-budget:
     name: rust / budget
     runs-on: ubuntu-latest
@@ -286,7 +299,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: ${{ always() }}
-    needs: [lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rs-test, rust-budget, rust-nix]
+    needs: [lint-oxlint, lint-skills, lint-config, rs-fmt, rs-clippy, rs-doc, rs-deny, rs-machete, rs-arch, rs-fixture, typecheck, build, test-unit-1, test-unit-2, test-e2e-check, test-e2e-workspace, test-e2e-misc, test-macos, rust-build, rs-test, rust-e2e-check, rust-budget, rust-nix]
     runs-on: ubuntu-latest
     steps:
       - run: |
