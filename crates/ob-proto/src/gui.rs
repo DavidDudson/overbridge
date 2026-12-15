@@ -308,6 +308,7 @@ pub struct StatsRow {
 #[serde(rename_all = "camelCase")]
 pub struct IdleWorkspace {
     pub ws: String,
+    /// Whole days since the workspace's last turn.
     pub idle_days: u64,
 }
 
@@ -330,7 +331,7 @@ pub struct FindingsStats {
     pub reasons: Vec<ReasonCount>,
 }
 
-/// `GET /gui/stats`: the findings statistics and the idle claims. The perf windows join it as added fields.
+/// `GET /gui/stats`: the findings statistics and the idle claims. `idle_days` is the cutoff `idle` was judged by.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {

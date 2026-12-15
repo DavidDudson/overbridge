@@ -30,7 +30,9 @@
           "n": 1,
           "of": 2
         },
+        "decision": "APPROVED",
         "humanThreads": 1,
+        "behind": true,
         "checksPending": true
       }
     }

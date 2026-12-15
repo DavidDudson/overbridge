@@ -9,6 +9,8 @@ use pretty_assertions::assert_eq;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
+const MIN_FIXTURES: usize = 17;
+
 fn round_trip<T: Serialize + DeserializeOwned>(json: &Value, name: &str) -> Result<(), String> {
     let typed: T = serde_json::from_value(json.clone()).map_err(|e| format!("{name}: {e}"))?;
     let back = serde_json::to_value(&typed).map_err(|e| format!("{name}: {e}"))?;
@@ -29,7 +31,7 @@ fn every_fixture_parses_as_its_model_and_writes_back_unchanged() -> Result<(), S
         })
         .collect();
     names.sort();
-    assert!(names.len() >= 17, "gui fixtures: {}", names.len());
+    assert!(names.len() >= MIN_FIXTURES, "gui fixtures: {}", names.len());
 
     for file in names {
         let json = read_json(&fixture("gui").join(&file)).unwrap();
@@ -58,4 +60,14 @@ fn a_field_a_newer_server_adds_is_ignored() {
     let json = serde_json::json!({ "key": "top:ws1", "added": true });
     let changed: Changed = serde_json::from_value(json).unwrap();
     assert_eq!(changed.key, "top:ws1");
+}
+
+#[test]
+fn a_status_a_newer_server_adds_survives_a_round_trip() {
+    let json = serde_json::json!({
+        "id": "i", "ws": "w", "argv": [], "cwd": "/", "why": "", "tainted": false, "taint": [],
+        "createdAt": 1, "expiresAt": 2, "status": "snoozed", "digest": "d"
+    });
+    let row: ob_proto::gui::RequestRow = serde_json::from_value(json.clone()).unwrap();
+    assert_eq!(serde_json::to_value(&row).unwrap(), json);
 }

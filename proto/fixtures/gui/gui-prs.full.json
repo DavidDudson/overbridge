@@ -26,6 +26,9 @@
       "branch": "feat/b",
       "base": "feat/a",
       "reviewRequested": true,
+      "queued": true,
+      "autoMerge": false,
+      "merged": false,
       "ci": "failure",
       "failing": [
         "lint"

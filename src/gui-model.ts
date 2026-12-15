@@ -119,11 +119,11 @@ export const prsModel = (kind: "prs" | "reviews", at: number, rows: readonly PrR
   })),
 });
 
-export const statsModel = (at: number, idleDays: number, idle: readonly IdleWorkspace[], f: FindingsStats) => ({
+export const statsModel = (at: number, idleDays: number, idle: readonly IdleWorkspace[], findings: FindingsStats) => ({
   at,
   idleDays,
   idle: idle.map((w) => ({ ws: w.ws, idleDays: w.idleDays })),
-  findings: { total: f.total, crossSource: f.crossSource, sources: f.sources, reviewers: f.reviewers, categories: f.categories, reasons: f.reasons },
+  findings: { total: findings.total, crossSource: findings.crossSource, sources: findings.sources, reviewers: findings.reviewers, categories: findings.categories, reasons: findings.reasons },
 });
 
 export const turnsModel = (ws: string, ring: readonly RingTurn[]) => ({

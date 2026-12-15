@@ -76,7 +76,7 @@ export function guiFixtures(): Record<string, JsonValue> {
       title: "do it",
       links: [
         { label: "ENG-1", url: "https://example.test/ENG-1", item: { id: "ENG-1", title: "do it", status: "In Progress" } },
-        { label: "app#7", url: "https://example.test/app/pull/7", status: "pending", pr: { repo: "app", number: 7, title: "feat: x", draft: false, dir: "/w/ws1/app", stack: [7, 8], layer: { n: 1, of: 2 }, humanThreads: 1, checksPending: true } },
+        { label: "app#7", url: "https://example.test/app/pull/7", status: "pending", pr: { repo: "app", number: 7, title: "feat: x", draft: false, dir: "/w/ws1/app", stack: [7, 8], layer: { n: 1, of: 2 }, humanThreads: 1, checksPending: true, decision: "APPROVED", behind: true } },
       ],
       buttons: { "app/open": { text: "open", color: "green" } },
       message: "gh slow",
@@ -91,7 +91,7 @@ export function guiFixtures(): Record<string, JsonValue> {
       notes: ["lib: not readable"],
     }),
     "gui-worklist.empty": worklistModel({ at: 0, rows: [], notes: [] }),
-    "gui-prs.full": prsModel("prs", AT, [pr, { ...pr, number: 8, draft: true, mergeable: "CONFLICTING", mergeState: "DIRTY", humanThreads: 2, botThreads: 1, branch: "feat/b", base: "feat/a", ci: "failure", failing: ["lint"], decision: "CHANGES_REQUESTED", reviewRequested: true }]),
+    "gui-prs.full": prsModel("prs", AT, [pr, { ...pr, number: 8, draft: true, mergeable: "CONFLICTING", mergeState: "DIRTY", humanThreads: 2, botThreads: 1, branch: "feat/b", base: "feat/a", ci: "failure", failing: ["lint"], decision: "CHANGES_REQUESTED", reviewRequested: true, queued: true, autoMerge: false, merged: false }]),
     "gui-prs.empty": prsModel("reviews", 0, []),
     "gui-stats.full": statsModel(AT, 14, [{ ws: "ws9", idleDays: 20 }], findings),
     "gui-turns.full": turnsModel("ws1", [
@@ -113,6 +113,8 @@ if (import.meta.main) {
   rmSync(GUI_FIXTURES_DIR, { recursive: true, force: true });
   mkdirSync(GUI_FIXTURES_DIR, { recursive: true });
 
-  for (const [name, json] of Object.entries(guiFixtures())) writeFileSync(join(GUI_FIXTURES_DIR, `${name}.json`), guiFixtureText(json));
-  console.log(`recorded ${Object.keys(guiFixtures()).length} gui fixtures in ${GUI_FIXTURES_DIR}`);
+  const fixtures = guiFixtures();
+
+  for (const [name, json] of Object.entries(fixtures)) writeFileSync(join(GUI_FIXTURES_DIR, `${name}.json`), guiFixtureText(json));
+  console.log(`recorded ${Object.keys(fixtures).length} gui fixtures in ${GUI_FIXTURES_DIR}`);
 }

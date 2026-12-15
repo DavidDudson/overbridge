@@ -52,6 +52,7 @@
       "description": "A claim with no turn for `idleDays` days.",
       "properties": {
         "idleDays": {
+          "description": "Whole days since the workspace's last turn.",
           "format": "uint64",
           "minimum": 0,
           "type": "integer"
@@ -167,7 +168,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "`GET /gui/stats`: the findings statistics and the idle claims. The perf windows join it as added fields.",
+  "description": "`GET /gui/stats`: the findings statistics and the idle claims. `idle_days` is the cutoff `idle` was judged by.",
   "properties": {
     "at": {
       "format": "uint64",
