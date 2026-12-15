@@ -14,10 +14,11 @@ describe("state, agent and history fixtures", () => {
   });
 
   test("every workspace of the full state passes the TypeScript shape check", () => {
-    const state = JSON.parse(text(join(dir("state"), "full.json")));
+    const state: { workspaces: Record<string, Parameters<typeof workspaceFault>[0]> } = JSON.parse(
+      text(join(dir("state"), "full.json")),
+    );
 
-    // SAFETY: full.json holds only workspace records, and workspaceFault reads them as it would a state.json entry.
-    for (const ws of Object.values(state.workspaces)) expect(workspaceFault(ws as never)).toBeUndefined();
+    for (const ws of Object.values(state.workspaces)) expect(workspaceFault(ws)).toBeUndefined();
   });
 
   test("an agent file is formatted as the hook formats it", () => {
