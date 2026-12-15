@@ -68,3 +68,30 @@ fn a_missing_typescript_cli_is_named_in_the_error() -> Res {
 
     Ok(())
 }
+
+#[test]
+fn mcp_is_served_in_rust_and_the_kill_switch_hands_it_to_typescript() -> Res {
+    let dir = temp_dir()?;
+    let cli = fake_cli(dir.path(), "ts-ran")?;
+    let ping = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n";
+
+    ob(&cli)?
+        .env("OVERBRIDGE_ROOT", dir.path())
+        .env_remove("OVERBRIDGE_NAME")
+        .env_remove("OVERBRIDGE_TAB")
+        .arg("mcp")
+        .write_stdin(ping)
+        .assert()
+        .success()
+        .stdout("{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{}}\n");
+
+    ob(&cli)?
+        .env(ob::KILL_SWITCH, "1")
+        .arg("mcp")
+        .write_stdin(ping)
+        .assert()
+        .code(3)
+        .stdout("arg:mcp\nts-ran\n");
+
+    Ok(())
+}

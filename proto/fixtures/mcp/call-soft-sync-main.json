@@ -1,0 +1,35 @@
+{
+  "name": "call-soft-sync-main",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "sync_main",
+        "arguments": {}
+      }
+    }
+  ],
+  "exec": {
+    "code": 1,
+    "stdout": "{\"status\":\"conflict\",\"files\":[\"a\"]}",
+    "stderr": ""
+  },
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"conflict\",\"files\":[\"a\"]}"
+          }
+        ],
+        "isError": false
+      }
+    }
+  ]
+}

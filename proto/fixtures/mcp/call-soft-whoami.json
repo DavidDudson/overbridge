@@ -1,0 +1,35 @@
+{
+  "name": "call-soft-whoami",
+  "who": "orchestrator",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "whoami",
+        "arguments": {}
+      }
+    }
+  ],
+  "exec": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "overbridge: not inside a workspace"
+  },
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "none: this session is not inside a workspace (it is the orchestrator root). status with all=true lists every workspace."
+          }
+        ],
+        "isError": false
+      }
+    }
+  ]
+}

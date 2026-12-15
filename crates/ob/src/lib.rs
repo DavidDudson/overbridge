@@ -88,6 +88,11 @@ pub fn ts_cli(var: Option<OsString>) -> OsString {
         .unwrap_or_else(|| OsString::from(DEFAULT_TS_CLI))
 }
 
+/// Whether `args` is exactly `mcp`: the stdio tool server, which `ob` serves itself.
+pub fn is_mcp(args: &[OsString]) -> bool {
+    matches!(args, [word] if word == "mcp")
+}
+
 /// Whether the kill switch is set: any non-empty value but `0`.
 pub fn kill_switch(var: Option<&OsString>) -> bool {
     var.is_some_and(|v| !v.is_empty() && v != "0")
@@ -155,6 +160,15 @@ mod tests {
             Mode::Shadow
         );
         assert_eq!(mode(Some("rust: [broken")), Mode::Off);
+    }
+
+    #[rstest]
+    #[case(&["mcp"], true)]
+    #[case(&["mcp", "--x"], false)]
+    #[case(&["status"], false)]
+    #[case(&[], false)]
+    fn mcp_is_the_bare_word(#[case] words: &[&str], #[case] want: bool) {
+        assert_eq!(is_mcp(&args(words)), want);
     }
 
     #[rstest]

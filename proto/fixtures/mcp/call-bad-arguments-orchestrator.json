@@ -1,0 +1,82 @@
+{
+  "name": "call-bad-arguments-orchestrator",
+  "who": "orchestrator",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "send",
+        "arguments": {
+          "workspace": "ws1"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "tools/call",
+      "params": {
+        "name": "send",
+        "arguments": {
+          "workspace": "ws1",
+          "text": "   "
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "method": "tools/call",
+      "params": {
+        "name": "send",
+        "arguments": {
+          "workspace": "--force",
+          "text": "x"
+        }
+      }
+    }
+  ],
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "send: missing text (The message). Example: mcp__overbridge__send {\"workspace\":\"ws1\",\"text\":\"continue\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "send: text must be a non-empty string, got \"   \" (string). Example: mcp__overbridge__send {\"workspace\":\"ws1\",\"text\":\"continue\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 3,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "send: workspace must not start with -, got \"--force\". Example: mcp__overbridge__send {\"workspace\":\"ws1\",\"text\":\"continue\"}"
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}

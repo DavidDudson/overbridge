@@ -1,0 +1,39 @@
+{
+  "name": "call-failure-hint-gh-issues",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "gh_issues",
+        "arguments": {
+          "numbers": [
+            1
+          ]
+        }
+      }
+    }
+  ],
+  "exec": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "unknown field comments (fields: number)"
+  },
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "unknown field comments (fields: number)\nFields are listed above. Comments are not a field: item_brief returns an item's newest comments.\n Example: mcp__overbridge__gh_issues {\"numbers\":[12,34],\"repo\":\"acme/app\",\"fields\":[\"number\",\"title\",\"state\"]}"
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}

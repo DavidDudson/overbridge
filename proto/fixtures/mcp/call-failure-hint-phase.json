@@ -1,0 +1,35 @@
+{
+  "name": "call-failure-hint-phase",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "phase",
+        "arguments": {}
+      }
+    }
+  ],
+  "exec": {
+    "code": 2,
+    "stdout": "",
+    "stderr": "usage: overbridge phase <phase>"
+  },
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "usage: overbridge phase <phase>\nPass phase (plan, implement or mob-review) or clear=true, for example {\"phase\":\"implement\"}."
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}

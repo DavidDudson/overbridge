@@ -5,12 +5,17 @@ use std::os::unix::process::CommandExt;
 use std::process::Command;
 
 use anyhow::{Context, Result};
-use ob::{KILL_SWITCH, PORTED, Route, TS_CLI_VAR, cli_mode, kill_switch, route, ts_cli};
+use ob::{KILL_SWITCH, PORTED, Route, TS_CLI_VAR, cli_mode, is_mcp, kill_switch, route, ts_cli};
 use ob_cli::{Env, GitCli, Outcome};
 
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let kill = kill_switch(std::env::var_os(KILL_SWITCH).as_ref());
+
+    // `ob mcp` is the tool server, served here unless the kill switch sends it back to TypeScript.
+    if !kill && is_mcp(&args) {
+        return ob_mcp::run_child().map_err(anyhow::Error::msg);
+    }
 
     if !kill && let Some(text) = native(&args) {
         return std::io::stdout()

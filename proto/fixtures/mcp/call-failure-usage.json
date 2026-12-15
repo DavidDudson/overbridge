@@ -1,0 +1,37 @@
+{
+  "name": "call-failure-usage",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "item_view",
+        "arguments": {
+          "id": 1
+        }
+      }
+    }
+  ],
+  "exec": {
+    "code": 1,
+    "stdout": "",
+    "stderr": "usage: overbridge item view <id>\n"
+  },
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "usage: overbridge item view <id>\n Example: mcp__overbridge__item_view {\"id\":\"123\"}"
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}

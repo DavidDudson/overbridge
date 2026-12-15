@@ -1,0 +1,1925 @@
+{
+  "tools": [
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "all",
+          "description": "Every workspace, not only this one",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "status",
+      "cli": [
+        "status"
+      ],
+      "alias": "st",
+      "description": "Claims, heads, gh-stack position, dirty and iceboxed state of this workspace; all=true lists every workspace. A dirty worktree also lists changed (git status --porcelain lines, at most 50), so no separate git status is needed.",
+      "json": true
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "orchestrator",
+      "tool": "ahead",
+      "cli": [
+        "ahead"
+      ],
+      "description": "Workspaces whose branch holds commits main lacks.",
+      "json": true
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "whoami",
+      "cli": [
+        "whoami"
+      ],
+      "description": "The workspace for this session; from the orchestrator root, which is in none, says so instead of failing."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "prereqs",
+      "cli": [
+        "prereqs"
+      ],
+      "description": "Fails unless the skills overbridge's skills depend on are installed."
+    },
+    {
+      "positionals": [
+        {
+          "name": "skill",
+          "description": "Skill name, or 'list'",
+          "required": true
+        },
+        {
+          "name": "phase",
+          "description": "Phase name",
+          "required": false
+        }
+      ],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "ext",
+      "cli": [
+        "ext"
+      ],
+      "description": "Extra instructions for a skill phase from skill-extensions and the repo's .overbridge/ext; empty when none. skill=list lists every file."
+    },
+    {
+      "positionals": [
+        {
+          "name": "skill",
+          "description": "Skill name",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "phase",
+          "description": "Ext phases to read, as an array or comma-separated",
+          "type": "list",
+          "example": [
+            "plan",
+            "implement"
+          ]
+        },
+        {
+          "name": "config",
+          "description": "Extra config keys (project-management.name is always read), as an array or comma-separated",
+          "type": "list",
+          "example": [
+            "commands.test"
+          ]
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "skill_begin",
+      "cli": [
+        "skill",
+        "begin"
+      ],
+      "description": "A skill's preamble in one call: prereqs, workspace, claims, the non-empty ext phases and config, as JSON {ok, workspace, claim, ext, config}; a failed step is {ok:false, step, done, next}."
+    },
+    {
+      "positionals": [
+        {
+          "name": "phase",
+          "description": "plan, implement or mob-review",
+          "required": false,
+          "example": "implement"
+        }
+      ],
+      "flags": [
+        {
+          "name": "stack",
+          "description": "Layer, as n/m",
+          "type": "string",
+          "example": "2/3"
+        },
+        {
+          "name": "clear",
+          "description": "Remove the phase",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "phase",
+      "cli": [
+        "phase"
+      ],
+      "description": "Record where this workspace's work is (plan, implement, mob-review) for the sidebar; clear=true removes it."
+    },
+    {
+      "positionals": [
+        {
+          "name": "repo",
+          "description": "Repo name",
+          "required": true
+        },
+        {
+          "name": "ids",
+          "description": "Work item id, or ids bottom first with stack=true",
+          "rest": true,
+          "numeric": true,
+          "example": [
+            "123"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "prompt",
+          "description": "First prompt for the new agent",
+          "type": "string"
+        },
+        {
+          "name": "task",
+          "description": "Slug for work with no item",
+          "type": "string"
+        },
+        {
+          "name": "stack",
+          "description": "ids are a stack, bottom first",
+          "type": "boolean"
+        },
+        {
+          "name": "name",
+          "description": "Workspace name for a stack",
+          "type": "string"
+        },
+        {
+          "name": "here",
+          "description": "Re-bind this workspace instead of opening one",
+          "type": "boolean"
+        },
+        {
+          "name": "agent",
+          "description": "claude or agy",
+          "type": "string"
+        },
+        {
+          "name": "zero-comments",
+          "description": "The new workspace's agent adds no comments and edits no README or docs",
+          "type": "boolean"
+        },
+        {
+          "name": "no-zero-comments",
+          "description": "Turn zero-comments mode off for the new workspace, over the repo's agent.zero-comments",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "start",
+      "cli": [
+        "start"
+      ],
+      "description": "Open a workspace for a work item (repo + id), for a task with no item (repo + task + prompt), or for a stack (repo + stack=true + ids, bottom first). Returns once its tab is open."
+    },
+    {
+      "positionals": [
+        {
+          "name": "workspace",
+          "description": "Workspace name",
+          "required": true
+        },
+        {
+          "name": "text",
+          "description": "The message",
+          "required": true,
+          "text": true
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "send",
+      "cli": [
+        "send"
+      ],
+      "description": "Type text into a workspace's agent pane and submit it. Quoting is not an issue: text is passed as one argument."
+    },
+    {
+      "positionals": [
+        {
+          "name": "workspace",
+          "description": "Workspace to freeze",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "on",
+          "description": "Workspace whose merge it waits on",
+          "type": "string"
+        },
+        {
+          "name": "on-pr",
+          "description": "PR it waits on, as owner/name#number or its URL",
+          "type": "string",
+          "example": "acme/app#12"
+        }
+      ],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "block",
+      "cli": [
+        "block"
+      ],
+      "description": "Freeze a workspace like icebox until another workspace merges (on), or until a PR anyone opened merges, fails CI or conflicts (on-pr); it is then thawed with what changed. Give exactly one of on and on-pr. An agent may block only its own workspace."
+    },
+    {
+      "positionals": [
+        {
+          "name": "workspace",
+          "description": "Workspace name",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "prompt",
+          "description": "Prompt for the agent when the tab opens",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "tab",
+      "cli": [
+        "tab"
+      ],
+      "description": "Open a workspace's tab when it has none, else focus it."
+    },
+    {
+      "positionals": [
+        {
+          "name": "workspace",
+          "description": "Workspace name",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "force",
+          "description": "Remove despite unsaved work",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "orchestrator",
+      "tool": "rm",
+      "cli": [
+        "rm"
+      ],
+      "description": "Remove a workspace and its worktrees; refuses unsaved work unless force=true."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "no-fetch",
+          "description": "Skip the fetch",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": true,
+      "scope": "orchestrator",
+      "tool": "cleanup",
+      "cli": [
+        "cleanup"
+      ],
+      "description": "What each workspace and orphan folder is fit for: remove, review, rebind, ask or keep. Removes nothing.",
+      "json": true
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "orchestrator",
+      "tool": "prs_triage",
+      "cli": [
+        "prs",
+        "triage"
+      ],
+      "description": "Every open PR of the user's with what is handling it: silenced, claimed, watched, waiting, pickup or unregistered."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "orchestrator",
+      "tool": "worklist",
+      "cli": [
+        "worklist",
+        "show"
+      ],
+      "description": "The Tickets tab's cached work list."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "why",
+          "description": "Which setting or rule, what it changes and why it is safe",
+          "type": "string",
+          "example": "Turn on defaults.agent.zero-comments: the user asked for it"
+        },
+        {
+          "name": "diff",
+          "description": "A unified diff of config.yml, as text",
+          "type": "string",
+          "example": "--- a/config.yml\n+++ b/config.yml\n@@ -1 +1,3 @@\n version: 1\n+defaults:\n+  agent: { zero-comments: true }\n"
+        },
+        {
+          "name": "patch",
+          "description": "A file holding the diff, instead of diff",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "guard_propose",
+      "cli": [
+        "guard",
+        "propose"
+      ],
+      "description": "Propose a change to the root config.yml (a guard rule, a default such as defaults.agent.zero-comments, any root-only block) for the user to apply. Read the root config.yml first with the Read tool, so the diff's context lines match. Use it whenever the user asks for a config.yml change or the same rule keeps blocking you: never tell the user to edit config.yml by hand, and never work around the rule. why is shown to the user labelled as yours. diff is the change as a unified diff of config.yml (headers --- a/config.yml and +++ b/config.yml); it is checked against the current file and parsed as a root config, and a bad diff still saves the reason: fix it with guard_draft, never by proposing again. Only the user applies it (overbridge guard apply <id>). Not for commands: a blocked command goes through overbridge request."
+    },
+    {
+      "positionals": [
+        {
+          "name": "proposal",
+          "description": "Proposal id or a unique prefix of it",
+          "required": true,
+          "example": "3f2a9c1b"
+        }
+      ],
+      "flags": [
+        {
+          "name": "diff",
+          "description": "A unified diff of config.yml, as text",
+          "type": "string",
+          "example": "--- a/config.yml\n+++ b/config.yml\n@@ -1 +1,2 @@\n version: 1\n+reap: false\n"
+        },
+        {
+          "name": "patch",
+          "description": "A file holding the diff, instead of diff",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "guard_draft",
+      "cli": [
+        "guard",
+        "draft"
+      ],
+      "description": "Attach a fixed diff to a proposal this workspace (or the orchestrator) made, when guard_propose saved it without one. Re-read the root config.yml first. An admin workspace may draft any proposal."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "guard_ls",
+      "cli": [
+        "guard",
+        "ls"
+      ],
+      "description": "Open config.yml change proposals: id, status, who asked, age, first line of the reason."
+    },
+    {
+      "positionals": [
+        {
+          "name": "proposal",
+          "description": "Proposal id or a unique prefix of it",
+          "required": true,
+          "example": "3f2a9c1b"
+        }
+      ],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "guard_show",
+      "cli": [
+        "guard",
+        "show"
+      ],
+      "description": "One proposal: the reason and the diff its patch makes to the current config.yml."
+    },
+    {
+      "positionals": [
+        {
+          "name": "repo",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "required": false
+        }
+      ],
+      "flags": [
+        {
+          "name": "pr",
+          "description": "PR number, such as 12 (default: this branch's PR)",
+          "type": "number",
+          "example": 12
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "pr_checks",
+      "cli": [
+        "pr-checks"
+      ],
+      "description": "The PR's checks (name, state, bucket, link) from the server's shared read."
+    },
+    {
+      "positionals": [
+        {
+          "name": "repo",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "required": false
+        },
+        {
+          "name": "ref",
+          "description": "Branch, #pr or URL",
+          "required": true
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "checkout",
+      "cli": [
+        "checkout"
+      ],
+      "alias": "co",
+      "description": "Claim and switch to a branch, PR number (#12) or PR URL; a stacked PR pulls its whole stack."
+    },
+    {
+      "positionals": [
+        {
+          "name": "repo",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "required": false
+        }
+      ],
+      "flags": [
+        {
+          "name": "cleanup",
+          "description": "Also mark the workspace ready for cleanup",
+          "type": "boolean"
+        },
+        {
+          "name": "reason",
+          "description": "Why the workspace can go (with cleanup)",
+          "type": "string"
+        },
+        {
+          "name": "items",
+          "description": "Comma-separated follow-up item ids you filed (with cleanup)",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "release",
+      "cli": [
+        "release"
+      ],
+      "description": "Drop a branch's claim and detach the worktree in place. cleanup=true with a reason also marks the workspace ready for cleanup: use it when the work ends with no PR."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "reason",
+          "description": "Why the workspace can go",
+          "type": "string"
+        },
+        {
+          "name": "items",
+          "description": "Comma-separated follow-up item ids you filed",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "cleanup_mark",
+      "cli": [
+        "cleanup",
+        "mark"
+      ],
+      "description": "Mark this workspace ready for cleanup because it ended with no PR to ship (scope check said SPLIT, tickets filed, spike done, duplicate closed, blocked, abandoned). A clean workspace then reads as remove, with your reason; a commit, push or PR clears the mark."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "summary",
+          "description": "One line: what the work does",
+          "type": "string",
+          "example": "Adds the local review section to the sidebar"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "local_review_ready",
+      "cli": [
+        "local-review",
+        "ready"
+      ],
+      "description": "Mark this workspace's committed work as done and awaiting the user's local review, in place of asking \"should I ship?\": the sidebar lists it with your summary. Then mark the riskiest chunks with local_review_risk and end the turn. A commit or PR clears the mark."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "file",
+          "description": "Path of the changed file, relative to the repo",
+          "type": "string",
+          "example": "src/app.ts"
+        },
+        {
+          "name": "lines",
+          "description": "New-file line or range the chunk covers; omit to mark the whole file",
+          "type": "string",
+          "example": "40-72"
+        },
+        {
+          "name": "why",
+          "description": "One line: what makes this chunk risky",
+          "type": "string",
+          "example": "Rewrites the retry loop that every request goes through"
+        },
+        {
+          "name": "repo",
+          "description": "Claimed repo; omit when the workspace holds one",
+          "type": "string",
+          "example": "app"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "local_review_risk",
+      "cli": [
+        "local-review",
+        "risk"
+      ],
+      "description": "After local_review_ready, mark a chunk of the branch diff with the most risk, the core of the change, so the user's local review starts there. One call per chunk, a few per review at most."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "local_review_clear",
+      "cli": [
+        "local-review",
+        "clear"
+      ],
+      "description": "Take back this workspace's awaiting-local-review mark."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "cleanup_unmark",
+      "cli": [
+        "cleanup",
+        "unmark"
+      ],
+      "description": "Take back this workspace's ready-for-cleanup mark."
+    },
+    {
+      "positionals": [
+        {
+          "name": "repo",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "required": false
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "pr_record",
+      "cli": [
+        "pr"
+      ],
+      "description": "Record the open PR against this workspace after gh pr create."
+    },
+    {
+      "positionals": [
+        {
+          "name": "repo",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "required": false
+        }
+      ],
+      "flags": [
+        {
+          "name": "pr",
+          "description": "PR number, such as 12 (default: this branch's PR)",
+          "type": "number",
+          "example": 12
+        },
+        {
+          "name": "fresh",
+          "description": "Read GitHub again instead of the held bundle",
+          "type": "boolean"
+        },
+        {
+          "name": "full",
+          "description": "Whole comment bodies, hunks and log tails",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "pr_context",
+      "cli": [
+        "pr",
+        "context"
+      ],
+      "description": "The PR's context bundle from the server's cache: unresolved review threads (id, author, bot, text, path, line, hunk), reviews, failing checks with a log tail, conflict facts, with its age. fresh=true reads GitHub again; full=true keeps whole bodies.",
+      "json": true
+    },
+    {
+      "positionals": [
+        {
+          "name": "repo",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "required": false
+        }
+      ],
+      "flags": [
+        {
+          "name": "pr",
+          "description": "PR number, such as 12 (default: this branch's PR)",
+          "type": "number",
+          "example": 12
+        },
+        {
+          "name": "fresh",
+          "description": "Read GitHub again instead of the held bundle",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "pr_status",
+      "cli": [
+        "pr",
+        "status"
+      ],
+      "description": "One JSON line to decide a PR's next step: behind/ahead and conflicts, whether HEAD is pushed, checks grouped (failed with class, log tail and reruns left; gates; pending), unresolved threads split bot/human, reviews in flight, watch state and the next action with its command. Read from the server's cached bundle; fresh=true reads GitHub again. On failure {ok:false, step, done, next}."
+    },
+    {
+      "positionals": [
+        {
+          "name": "thread",
+          "description": "Thread id",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "body",
+          "description": "Reply text",
+          "type": "string",
+          "example": "Claude says: Resolved"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "pr_reply",
+      "cli": [
+        "pr",
+        "reply"
+      ],
+      "description": "Reply to a bot's review thread on a PR this workspace claims; audited."
+    },
+    {
+      "positionals": [
+        {
+          "name": "thread",
+          "description": "Thread id",
+          "required": true
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "pr_resolve",
+      "cli": [
+        "pr",
+        "resolve"
+      ],
+      "description": "Resolve a bot's review thread on a PR this workspace claims; audited."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Item id: a number or key",
+          "required": true,
+          "numeric": true,
+          "example": "123"
+        }
+      ],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "item_view",
+      "cli": [
+        "item",
+        "view"
+      ],
+      "description": "{id,title,url} of a work item."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Item id: a number or key",
+          "required": true,
+          "numeric": true,
+          "example": "123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "fresh",
+          "description": "Read live, ignoring the cache",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "item_brief",
+      "cli": [
+        "item",
+        "brief"
+      ],
+      "description": "One JSON document for a work item: title, body, newest comments, lineage, open PRs and branches naming it, the workspaces claiming it and its proposed branch. On failure {ok:false,step,done,next}."
+    },
+    {
+      "positionals": [
+        {
+          "name": "branch",
+          "description": "Branch",
+          "required": false
+        }
+      ],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "item_from_branch",
+      "cli": [
+        "item",
+        "from-branch"
+      ],
+      "description": "The item id a branch names, or null when it names none (default: current branch)."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Item id: a number or key",
+          "required": true,
+          "numeric": true,
+          "example": "123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "title",
+          "description": "Item title",
+          "type": "string"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "item_branch",
+      "cli": [
+        "item",
+        "branch"
+      ],
+      "description": "A branch name for an item."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "item_assigned",
+      "cli": [
+        "item",
+        "assigned"
+      ],
+      "description": "Open items assigned to the user."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "title",
+          "description": "Title",
+          "type": "string",
+          "example": "Fix the login redirect"
+        },
+        {
+          "name": "body",
+          "description": "Body",
+          "type": "string",
+          "example": "Steps to reproduce."
+        },
+        {
+          "name": "parent",
+          "description": "Parent item id: a number or key",
+          "type": "string",
+          "numeric": true,
+          "example": "100"
+        },
+        {
+          "name": "tech-debt",
+          "description": "File under the tech-debt container",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "item_create",
+      "cli": [
+        "item",
+        "create"
+      ],
+      "description": "File a work item."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Item id: a number or key",
+          "required": true,
+          "numeric": true,
+          "example": "123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "done",
+          "description": "Close the item",
+          "type": "boolean",
+          "example": true
+        },
+        {
+          "name": "partial",
+          "description": "Leave it open and comment",
+          "type": "boolean"
+        },
+        {
+          "name": "gap",
+          "description": "What was left undone; filed as a new item under the same parent",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "item_close",
+      "cli": [
+        "item",
+        "close"
+      ],
+      "description": "Close an item (done) or comment on it (partial) and file the gap under the same parent. Safe to rerun; on failure returns {ok:false,step,done,next}."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Item id: a number or key",
+          "required": true,
+          "numeric": true,
+          "example": "123"
+        }
+      ],
+      "flags": [
+        {
+          "name": "body",
+          "description": "New body",
+          "type": "string",
+          "example": "The new body text."
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "item_edit",
+      "cli": [
+        "item",
+        "edit"
+      ],
+      "description": "Replace a work item's body."
+    },
+    {
+      "positionals": [
+        {
+          "name": "key",
+          "description": "Config key",
+          "required": true
+        }
+      ],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "config_get",
+      "cli": [
+        "config",
+        "get"
+      ],
+      "description": "One resolved config value."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "config_show",
+      "cli": [
+        "config",
+        "show"
+      ],
+      "description": "The resolved config."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "config_check",
+      "cli": [
+        "config",
+        "check"
+      ],
+      "description": "Validate the repo's overbridge.yml."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "base",
+          "description": "Base ref",
+          "type": "string"
+        },
+        {
+          "name": "out",
+          "description": "Output dir",
+          "type": "string"
+        },
+        {
+          "name": "trigger",
+          "description": "What started the panel: ship-pr, review-pr or manual",
+          "type": "string"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "review_plan",
+      "cli": [
+        "review",
+        "plan"
+      ],
+      "description": "mob-review's scope as JSON: writes diff.patch and files.txt, says whose code it is, picks the panel."
+    },
+    {
+      "positionals": [
+        {
+          "name": "dir",
+          "description": "Scratch dir holding <persona>.json",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "own",
+          "description": "The branch is the user's own",
+          "type": "boolean"
+        },
+        {
+          "name": "theirs",
+          "description": "The branch is someone else's",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "review_aggregate",
+      "cli": [
+        "review",
+        "aggregate"
+      ],
+      "description": "Merge the persona outputs in a dir: dedupe, rank, coverage table."
+    },
+    {
+      "positionals": [
+        {
+          "name": "dir",
+          "description": "Scratch dir holding plan.json",
+          "required": true
+        }
+      ],
+      "flags": [],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "review_status",
+      "cli": [
+        "review",
+        "status"
+      ],
+      "description": "Which panel reviewers have written their <name>.json in the scratch dir: {expected, done, pending, complete}. One call instead of polling with test -s or ls.",
+      "json": true
+    },
+    {
+      "positionals": [
+        {
+          "name": "dir",
+          "description": "Scratch dir holding plan.json",
+          "required": true
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "review_coderabbit",
+      "cli": [
+        "review",
+        "coderabbit"
+      ],
+      "description": "Run the CodeRabbit CLI over the diff review plan scoped and write coderabbit-cli.json in the dir for review aggregate. Blocks until it ends or review.coderabbit.timeout-seconds; start it in the same message as the persona reviewers. Returns {status, reason?, findings, file}: skipped (CLI missing, not signed in, rate limited), timed-out and failed are reported, never a clean pass."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "days",
+          "description": "Window in days, a number such as 7",
+          "type": "number",
+          "example": 7
+        },
+        {
+          "name": "repo",
+          "description": "Only this repo",
+          "type": "string"
+        },
+        {
+          "name": "ws",
+          "description": "Only this workspace",
+          "type": "string"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "review_stats",
+      "cli": [
+        "review",
+        "stats"
+      ],
+      "description": "Each reviewer's runs, hit rate and findings.",
+      "json": true
+    },
+    {
+      "positionals": [
+        {
+          "name": "dir",
+          "description": "Scratch dir holding plan.json and aggregate.json",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "fixed",
+          "description": "Finding ids, as an array or comma-separated",
+          "type": "list",
+          "example": [
+            "f1"
+          ]
+        },
+        {
+          "name": "skipped",
+          "description": "Finding ids, as an array or comma-separated",
+          "type": "list",
+          "example": [
+            "f2"
+          ]
+        },
+        {
+          "name": "confirmed",
+          "description": "Finding ids a later check or review confirmed, as an array or comma-separated",
+          "type": "list",
+          "example": [
+            "f1"
+          ]
+        },
+        {
+          "name": "contradicted",
+          "description": "Finding ids a later check or review contradicted, as an array or comma-separated",
+          "type": "list",
+          "example": [
+            "f3"
+          ]
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "review_outcome",
+      "cli": [
+        "review",
+        "outcome"
+      ],
+      "description": "Record which of the panel's findings you fixed or skipped (ids from the aggregate summary), so review stats can rate each reviewer."
+    },
+    {
+      "positionals": [
+        {
+          "name": "repo",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "required": false
+        }
+      ],
+      "flags": [
+        {
+          "name": "pr",
+          "description": "PR number, such as 12 (default: this branch's PR)",
+          "type": "number",
+          "example": 12
+        },
+        {
+          "name": "fresh",
+          "description": "Read GitHub again instead of the held bundle",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "findings_ingest",
+      "cli": [
+        "findings",
+        "ingest"
+      ],
+      "description": "Record the PR's bot-opened review threads (CodeRabbit, Copilot, others) as findings with their full text. Run it before replying to or resolving threads; returns each finding's id and thread id."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "items",
+          "description": "JSON string: an object or an array of {id, outcome, reason?, note, fix?, duplicateOf?}",
+          "type": "string",
+          "example": "[{\"id\":\"a1b2c3d4\",\"outcome\":\"actioned\",\"note\":\"applied as suggested\"}]"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "findings_dispose",
+      "cli": [
+        "findings",
+        "dispose"
+      ],
+      "description": "Record what became of findings: actioned, or not-actioned with a reason category and a one-line note. items is a JSON string of one object or an array: [{\"id\":\"a1b2c3d4\",\"outcome\":\"not-actioned\",\"reason\":\"incorrect-claim\",\"note\":\"the caller already validates it\"}]. id is the finding's id or its thread id. findings_taxonomy lists the reasons; ignored is the last resort."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "items",
+          "description": "JSON string: an object or an array of {source, reviewer, file, line, severity, summary, recommendation}",
+          "type": "string",
+          "example": "{\"source\":\"coderabbit\",\"reviewer\":\"coderabbitai[bot]\",\"file\":\"src/a.ts\",\"line\":12,\"severity\":\"nit\",\"summary\":\"one line\",\"recommendation\":\"the full text\"}"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "findings_add",
+      "cli": [
+        "findings",
+        "add"
+      ],
+      "description": "Record a finding the ingest could not see (a review-body comment, an outside-diff nitpick): source, reviewer, file, line, severity, summary and the reviewer's full recommendation text."
+    },
+    {
+      "positionals": [
+        {
+          "name": "ids",
+          "description": "Two or more finding ids",
+          "required": true,
+          "rest": true,
+          "numeric": true,
+          "example": [
+            "a1b2c3d4",
+            "b-5e6f7a8b"
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "key",
+          "description": "A name for the issue",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "findings_link",
+      "cli": [
+        "findings",
+        "link"
+      ],
+      "description": "Say that findings from different reviewers are one issue, so overlap counts them once."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "days",
+          "description": "Window in days, a number such as 30",
+          "type": "number",
+          "example": 30
+        },
+        {
+          "name": "source",
+          "description": "panel, coderabbit-cli, coderabbit, copilot or other-bot",
+          "type": "string"
+        },
+        {
+          "name": "open",
+          "description": "Only findings with no decision yet",
+          "type": "boolean"
+        },
+        {
+          "name": "full",
+          "description": "Whole recommendation text",
+          "type": "boolean"
+        },
+        {
+          "name": "ws",
+          "description": "Only this workspace",
+          "type": "string"
+        },
+        {
+          "name": "repo",
+          "description": "Only this repo",
+          "type": "string"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "findings_ls",
+      "cli": [
+        "findings",
+        "ls"
+      ],
+      "description": "The recorded findings with their state (open, actioned, not-actioned:reason); full=true adds the reviewer's whole text and the decision note.",
+      "json": true
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "days",
+          "description": "Window in days, a number such as 30",
+          "type": "number",
+          "example": 30
+        },
+        {
+          "name": "ws",
+          "description": "Only this workspace",
+          "type": "string"
+        },
+        {
+          "name": "repo",
+          "description": "Only this repo",
+          "type": "string"
+        }
+      ],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "findings_stats",
+      "cli": [
+        "findings",
+        "stats"
+      ],
+      "description": "Per source and reviewer: findings, actioned share, noise share, not-actioned reasons, overlap with the other sources, unique share, plus the source overlap matrix.",
+      "json": true
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "findings_taxonomy",
+      "cli": [
+        "findings",
+        "taxonomy"
+      ],
+      "description": "The reasons a finding may be not-actioned, each with its meaning. Takes no arguments."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "review_mark",
+      "cli": [
+        "review",
+        "mark"
+      ],
+      "description": "Record this tree as reviewed so a repeat panel run on it is skipped. Takes no arguments."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "ship_prepare",
+      "cli": [
+        "ship",
+        "prepare"
+      ],
+      "description": "ship-pr's state as JSON: branch, claim, stack, item, commits ahead, PR, ownership."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "why",
+          "description": "Why the change is worth making; shown to the user beside the diff",
+          "type": "string",
+          "example": "the hook order is not obvious from the code"
+        },
+        {
+          "name": "diff",
+          "description": "A unified diff of one file, as text",
+          "type": "string",
+          "example": "--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -1,2 +1,3 @@\n # Title\n+New rule.\n body\n"
+        },
+        {
+          "name": "patch",
+          "description": "A file holding the diff, instead of diff",
+          "type": "string"
+        },
+        {
+          "name": "applied",
+          "description": "The diff is already in the working tree",
+          "type": "boolean"
+        },
+        {
+          "name": "dir",
+          "description": "Folder the diff's paths are relative to; default the current repo or folder",
+          "type": "string",
+          "example": "/home/me/.dotfiles"
+        }
+      ],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "propose_add",
+      "cli": [
+        "propose",
+        "add"
+      ],
+      "description": "Propose a rules, docs, markdown or comment change for the user to approve instead of making it: CLAUDE.md, AGENTS.md, skills, README and docs, any .md file, or a comment-only change. Give the change as a unified diff of one file (it must apply to the file as it is now) and why it earns its place. Works from any folder, in or out of a workspace; dir names the folder the diff's paths are relative to (default: the current repo, else the current folder), so a dotfile or another repo can be proposed too. Inside a workspace a change that touches code is refused: make that edit directly. Outside it any change may be proposed, since the user approves each one. applied=true says the diff is already in the working tree, so approving keeps it and denying reverts it. Nothing is applied until propose_review."
+    },
+    {
+      "positionals": [
+        {
+          "name": "file",
+          "description": "JSON file of proposals, relative to the repo directory",
+          "required": true,
+          "example": "proposals.json"
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "propose_add_comments",
+      "cli": [
+        "propose",
+        "add-comments"
+      ],
+      "description": "Propose comments from a JSON file ([{file, line, text, why}]) as one proposal each, three per file at most, for the user to approve with propose_review. The comment step of zero-comments mode."
+    },
+    {
+      "positionals": [
+        {
+          "name": "id",
+          "description": "Proposal number from propose_add or propose_status",
+          "required": true,
+          "numeric": true,
+          "example": 3
+        }
+      ],
+      "flags": [
+        {
+          "name": "diff",
+          "description": "The revised unified diff of the same file, as text",
+          "type": "string",
+          "example": "--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -1,2 +1,3 @@\n # Title\n+Reworded rule.\n body\n"
+        },
+        {
+          "name": "patch",
+          "description": "A file holding the diff, instead of diff",
+          "type": "string"
+        },
+        {
+          "name": "why",
+          "description": "A new reason, when it changed",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "propose_update",
+      "cli": [
+        "propose",
+        "update"
+      ],
+      "description": "Send a revised diff for a proposal the user asked to change (propose_review returned it in changed with their note), then call propose_review again."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "timeout-seconds",
+          "description": "How long to wait for the user, default 1800",
+          "type": "number",
+          "example": 600
+        }
+      ],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "propose_review",
+      "cli": [
+        "propose",
+        "review"
+      ],
+      "description": "Show the user the proposals one at a time in the workspace's diff pane (a floating pane when there is no workspace tab) and wait. Returns {done, approved, denied, changed, edited, pending, commit}: commit lists the files to commit per repo; each changed entry is a note from the user to act on with propose_update before calling this again. Returns early with closed=true if the user closes the pane, or timedOut=true after the wait; call it again to carry on."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "propose_status",
+      "cli": [
+        "propose",
+        "status"
+      ],
+      "description": "Where this workspace's proposals stand, in the same shape as propose_review, without waiting."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "propose_clear",
+      "cli": [
+        "propose",
+        "clear"
+      ],
+      "description": "Forget the decided proposals once their files are committed. Refuses while any is still open."
+    },
+    {
+      "positionals": [
+        {
+          "name": "file",
+          "description": "JSON file of proposals, relative to the repo directory",
+          "required": true,
+          "example": "proposals.json"
+        }
+      ],
+      "flags": [],
+      "readOnly": true,
+      "scope": "workspace",
+      "tool": "comment_recommend_table",
+      "cli": [
+        "comment-recommend",
+        "table"
+      ],
+      "description": "Zero-comments mode's end-of-work step: read proposed comments from a JSON file ([{file, line, text, why}]), cap them at three per file and return the numbered table. Refuses when the mode is off."
+    },
+    {
+      "positionals": [
+        {
+          "name": "file",
+          "description": "The same proposals file the table was made from",
+          "required": true,
+          "example": "proposals.json"
+        }
+      ],
+      "flags": [
+        {
+          "name": "all",
+          "description": "Apply every row of the table",
+          "type": "boolean"
+        },
+        {
+          "name": "pick",
+          "description": "Row numbers, as an array or comma-separated",
+          "type": "list",
+          "example": [
+            1,
+            3
+          ]
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "comment_recommend_apply",
+      "cli": [
+        "comment-recommend",
+        "apply"
+      ],
+      "description": "Insert the chosen rows of the table above their lines, and change nothing else. Pass all, or pick as row numbers. Refuses when the mode is off."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "rebase",
+          "description": "Rebase instead of merge",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "sync_main",
+      "cli": [
+        "sync-main"
+      ],
+      "description": "Merge (or rebase onto) the default branch; stops at the first conflict, never pushes."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "fix",
+          "description": "Fix what it finds",
+          "type": "boolean"
+        },
+        {
+          "name": "below",
+          "description": "Branches, as an array or comma-separated",
+          "type": "list",
+          "example": [
+            "feat/1-a",
+            "feat/2-b"
+          ]
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "stack_verify",
+      "cli": [
+        "stack",
+        "verify"
+      ],
+      "description": "Line lower stack branches up with origin and check a push drops nothing."
+    },
+    {
+      "positionals": [
+        {
+          "name": "repo",
+          "description": "Repo name; omit when the workspace holds one repo",
+          "required": false
+        }
+      ],
+      "flags": [
+        {
+          "name": "check",
+          "description": "Check name",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "ci_rerun",
+      "cli": [
+        "ci",
+        "rerun"
+      ],
+      "description": "Rerun one failed check, within the 2-rerun budget."
+    },
+    {
+      "positionals": [],
+      "flags": [
+        {
+          "name": "by",
+          "description": "Grouping: repo, commands, total, prs, skills, queue, usage, machine, denials, errors, reviews, patterns, output, retries, repl, chains, failures, scripts, gates, cache, blocked, hooks, jobs, calls, context",
+          "type": "string",
+          "example": "commands"
+        },
+        {
+          "name": "hours",
+          "description": "Window in hours, a number such as 24 or 0.5",
+          "type": "number",
+          "example": 24
+        },
+        {
+          "name": "idle",
+          "description": "Include idle",
+          "type": "boolean"
+        },
+        {
+          "name": "tool",
+          "description": "With by=calls: bash, repl or all",
+          "type": "string"
+        },
+        {
+          "name": "slower-than",
+          "description": "With by=calls|commands: keep calls slower than this, such as 30s or 1m",
+          "type": "string"
+        },
+        {
+          "name": "larger-than",
+          "description": "With by=calls: keep calls whose output is over this many characters, such as 50k",
+          "type": "string"
+        },
+        {
+          "name": "failed",
+          "description": "With by=calls|commands: keep failed or denied",
+          "type": "boolean"
+        },
+        {
+          "name": "retried",
+          "description": "With by=calls: keep calls the next call repeated",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "history",
+      "cli": [
+        "history"
+      ],
+      "description": "Where this workspace's time went.",
+      "json": true
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "logs_ls",
+      "cli": [
+        "logs",
+        "ls"
+      ],
+      "description": "The engine's log components under <meta>/logs: files, size and last write."
+    },
+    {
+      "positionals": [
+        {
+          "name": "component",
+          "description": "server, sidebar, panes, watch, sweep, reclaim, priority, usage or reap",
+          "required": false
+        }
+      ],
+      "flags": [
+        {
+          "name": "lines",
+          "description": "Lines to return, such as 50",
+          "type": "number",
+          "example": 50
+        },
+        {
+          "name": "level",
+          "description": "Lowest level: error, warn, info or debug",
+          "type": "string"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "logs_tail",
+      "cli": [
+        "logs",
+        "tail"
+      ],
+      "description": "The last lines of an engine log, one JSON object per line (ts, level, component, ws, pid, session, build, msg, err, op). Without component, every component, newest first."
+    },
+    {
+      "positionals": [
+        {
+          "name": "component",
+          "description": "A component name",
+          "required": false
+        }
+      ],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "logs_path",
+      "cli": [
+        "logs",
+        "path"
+      ],
+      "description": "The path of the newest log file of a component, or the logs folder."
+    },
+    {
+      "positionals": [],
+      "flags": [],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "repo_ls",
+      "cli": [
+        "repo",
+        "ls"
+      ],
+      "description": "The registered repos."
+    },
+    {
+      "positionals": [
+        {
+          "name": "name",
+          "description": "Repo name",
+          "required": true
+        },
+        {
+          "name": "url",
+          "description": "Clone URL",
+          "required": true
+        }
+      ],
+      "flags": [],
+      "readOnly": false,
+      "scope": "any",
+      "tool": "repo_add",
+      "cli": [
+        "repo",
+        "add"
+      ],
+      "description": "Register a repo by name and ssh URL."
+    },
+    {
+      "positionals": [
+        {
+          "name": "dir",
+          "description": "Scratch dir holding <persona>.json",
+          "required": true
+        }
+      ],
+      "flags": [
+        {
+          "name": "summary",
+          "description": "One-paragraph summary",
+          "type": "string"
+        }
+      ],
+      "readOnly": false,
+      "scope": "workspace",
+      "tool": "review_hold",
+      "cli": [
+        "review",
+        "hold"
+      ],
+      "description": "Hold a review environment's findings from a scratch dir for the user to post."
+    },
+    {
+      "positionals": [
+        {
+          "name": "numbers",
+          "description": "Issue or PR numbers: [12, 34], 12 or \"12,34\"; #12 and owner/name#12 work too",
+          "required": true,
+          "rest": true,
+          "numeric": true,
+          "example": [
+            12,
+            34
+          ]
+        }
+      ],
+      "flags": [
+        {
+          "name": "repo",
+          "description": "owner/name, such as acme/app. Needed from the orchestrator root, where no repo is the default",
+          "type": "string",
+          "example": "acme/app"
+        },
+        {
+          "name": "fields",
+          "description": "Fields to return, from: number, kind, repo, title, state, url, labels, author, updatedAt, closedAt, mergedAt, body, isDraft, head, base, headSha, mergeable, mergeStateStatus, reviewDecision, checks, unresolved, closes, closedBy. Comments are not a field: item_brief returns an item's newest comments",
+          "type": "list",
+          "example": [
+            "number",
+            "title",
+            "state"
+          ]
+        },
+        {
+          "name": "fresh",
+          "description": "Read live",
+          "type": "boolean"
+        }
+      ],
+      "readOnly": true,
+      "scope": "any",
+      "tool": "gh_issues",
+      "cli": [
+        "gh",
+        "issues"
+      ],
+      "description": "Issues and PRs together in one GraphQL call from the server's shared cache (says its age); fresh=true reads live."
+    }
+  ],
+  "hints": [
+    {
+      "tool": "gh_issues",
+      "match": {
+        "source": "unknown field",
+        "flags": ""
+      },
+      "hint": "Fields are listed above. Comments are not a field: item_brief returns an item's newest comments."
+    },
+    {
+      "tool": "gh_issues",
+      "match": {
+        "source": "repo",
+        "flags": ""
+      },
+      "hint": "Pass repo as owner/name, for example {\"numbers\":[12],\"repo\":\"acme/app\"}; the orchestrator root has no default repo."
+    },
+    {
+      "tool": "start",
+      "match": {
+        "source": "already exists on origin",
+        "flags": ""
+      },
+      "hint": "The branch is already pushed: pull it with mcp__overbridge__checkout {\"repo\":\"app\",\"ref\":\"#12\"} (a PR number or branch) instead of starting it again."
+    },
+    {
+      "tool": "start",
+      "match": {
+        "source": "is claimed by workspace",
+        "flags": ""
+      },
+      "hint": "Another workspace holds that branch or item, so do not retry: mcp__overbridge__status {\"all\":true} shows which, and the user decides who takes it."
+    },
+    {
+      "tool": "phase",
+      "match": {
+        "source": "usage",
+        "flags": ""
+      },
+      "hint": "Pass phase (plan, implement or mob-review) or clear=true, for example {\"phase\":\"implement\"}."
+    }
+  ],
+  "examples": {
+    "repo": "app",
+    "workspace": "ws1",
+    "id": "123",
+    "ref": "#12",
+    "skill": "ship-pr",
+    "key": "commands.test",
+    "dir": "/tmp/review",
+    "name": "app",
+    "url": "git@github.com:acme/app.git",
+    "text": "continue",
+    "thread": "PRRT_kwDOAbc123",
+    "phase": "plan",
+    "branch": "feat/123-x",
+    "title": "A title",
+    "body": "text",
+    "check": "build",
+    "base": "main",
+    "prompt": "Start on this"
+  }
+}

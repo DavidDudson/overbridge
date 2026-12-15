@@ -1,0 +1,57 @@
+{
+  "name": "call-success-text-and-empty",
+  "who": "workspace",
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/call",
+      "params": {
+        "name": "repo_ls",
+        "arguments": {}
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "method": "tools/call",
+      "params": {
+        "name": "whoami",
+        "arguments": {}
+      }
+    }
+  ],
+  "exec": {
+    "code": 0,
+    "stdout": "  plain text  \n",
+    "stderr": ""
+  },
+  "expect": [
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "plain text"
+          }
+        ],
+        "isError": false
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 2,
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "plain text"
+          }
+        ],
+        "isError": false
+      }
+    }
+  ]
+}
