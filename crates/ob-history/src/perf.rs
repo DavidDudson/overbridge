@@ -171,28 +171,64 @@ fn window(
     Value::Object(view)
 }
 
+/// Every workspace's records, each file read on a thread of its own pool.
+#[allow(
+    clippy::needless_collect,
+    reason = "every thread must start before the first is joined"
+)]
+fn read_all(dir: &Path) -> Vec<(String, Vec<Record>)> {
+    let names = store::workspaces(dir);
+    let width = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    let chunk = names.len().div_ceil(width).max(1);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = names
+            .chunks(chunk)
+            .map(|part| {
+                scope.spawn(move || {
+                    part.iter()
+                        .map(|ws| (ws.clone(), store::read_records(dir, ws, 0.0)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap_or_default())
+            .collect()
+    })
+}
+
 /// `computePerf`: every window over the history under `meta`, at `now`.
 #[must_use]
+#[allow(
+    clippy::needless_collect,
+    reason = "every thread must start before the first is joined"
+)]
 pub fn compute(meta: &Path, deps: &Deps, now: f64) -> Value {
     let dir = meta.join("history");
-    let all: Vec<(String, Vec<Record>)> = store::workspaces(&dir)
-        .into_iter()
-        .map(|ws| {
-            let records = store::read_records(&dir, &ws, 0.0);
-            (ws, records)
-        })
-        .collect();
+    let all = read_all(&dir);
     let errors = store::read_records(&meta.join("engine-errors"), ENGINE_KEY, 0.0);
     let series = series::read(&meta.join("usage-history"));
 
+    let views: Vec<Value> = std::thread::scope(|scope| {
+        let all = &all;
+        let errors = &errors;
+        let series = &series;
+        let handles: Vec<_> = WINDOWS
+            .iter()
+            .map(|(_, ms)| {
+                let since = ms.map_or(0.0, |ms| now - ms);
+                scope.spawn(move || window(all, errors, series, deps, now, since))
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap_or(Value::Null))
+            .collect()
+    });
     let mut windows = Map::new();
-    for (label, ms) in WINDOWS {
-        let since = ms.map_or(0.0, |ms| now - ms);
-        put(
-            &mut windows,
-            label,
-            window(&all, &errors, &series, deps, now, since),
-        );
+    for ((label, _), view) in WINDOWS.iter().zip(views) {
+        put(&mut windows, label, view);
     }
     let mut out = Map::new();
     put(&mut out, "at", num(now));
