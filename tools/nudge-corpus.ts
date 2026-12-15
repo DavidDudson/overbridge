@@ -1,6 +1,6 @@
 /**
  * The differential oracle for the nudges in `crates/ob-hook`: runs the real TypeScript read, cd, REPL-chain, zero-comments, comment
- * and missing-path code over pinned cases and records what they return. `crates/ob-hook/tests/nudges.rs` replays the file and must
+ * and missing-path code over pinned cases and records what they return. `crates/ob-hook/src/corpus_tests.rs` replays the file and must
  * produce the same values, advice text included. Regenerate with `just rust-nudge-corpus` after a deliberate change to read-nudge.ts,
  * repl-chain-nudge.ts, zero-comments-nudge.ts, comment-detect.ts or missing-path.ts, together with the Rust port.
  */

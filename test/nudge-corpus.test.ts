@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { build, CORPUS_PATH, render } from "../tools/nudge-corpus";
 
-// crates/ob-hook replays this file (tests/nudges.rs): if read-nudge.ts, repl-chain-nudge.ts, zero-comments-nudge.ts, comment-detect.ts or
+// crates/ob-hook replays this file (src/corpus_tests.rs): if read-nudge.ts, repl-chain-nudge.ts, zero-comments-nudge.ts, comment-detect.ts or
 // missing-path.ts changes behaviour, the record changes here first, and the fixture is regenerated (just rust-nudge-corpus) together with the Rust port.
 describe("ob-hook nudge corpus", () => {
   test("TypeScript still produces every recorded result", () => {
