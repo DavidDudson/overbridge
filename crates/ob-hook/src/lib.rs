@@ -16,6 +16,7 @@ mod edits;
 mod env;
 mod fspath;
 mod gh;
+pub mod guard;
 mod history;
 mod missing_path;
 mod origin;

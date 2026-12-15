@@ -1,0 +1,154 @@
+//! `ob-hook guard` as a process: the exit code, what it says, and the files it leaves; agy and the kill switch hand the call to the TypeScript CLI.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "integration tests: a failed unwrap is the failure"
+)]
+
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+use assert_cmd::Command;
+use pretty_assertions::assert_eq;
+use serde_json::{Value, json};
+
+struct World {
+    dir: tempfile::TempDir,
+    root: PathBuf,
+}
+
+impl World {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("root");
+
+        fs::create_dir_all(root.join(".overbridge/top")).unwrap();
+        fs::create_dir_all(root.join("ws1/app")).unwrap();
+        fs::write(root.join(".overbridge/top/ws1.json"), "{}").unwrap();
+        fs::write(root.join(".overbridge/state.json"), json!({ "workspaces": { "ws1": { "repos": { "app": {} } } } }).to_string()).unwrap();
+        fs::write(root.join("config.yml"), "version: 1\n").unwrap();
+
+        Self { dir, root: fs::canonicalize(root).unwrap() }
+    }
+
+    fn call(&self, args: &[&str], input: &Value, env: &[(&str, &str)]) -> assert_cmd::assert::Assert {
+        let mut cmd = Command::cargo_bin("ob-hook").unwrap();
+
+        cmd.env_clear()
+            .env("PATH", std::env::var("PATH").unwrap_or_default())
+            .env("HOME", self.dir.path())
+            .env("OVERBRIDGE_ROOT", &self.root)
+            .env("OVERBRIDGE_NAME", "ws1")
+            .env("OVERBRIDGE_NO_SERVER", "1")
+            .env("OVERBRIDGE_NO_GUARD_CACHE", "1")
+            .env("OVERBRIDGE_TS", self.fake_ts())
+            .env("OUT", self.dir.path())
+            .arg("guard")
+            .args(args)
+            .write_stdin(input.to_string());
+
+        for (k, v) in env {
+            cmd.env(k, v);
+        }
+
+        cmd.assert()
+    }
+
+    fn fake_ts(&self) -> PathBuf {
+        let script = self.dir.path().join("ts.sh");
+
+        fs::write(&script, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$OUT/ts-args\"\ncat > /dev/null\n").unwrap();
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+
+        script
+    }
+
+    fn lines(&self, rel: &str) -> Vec<Value> {
+        fs::read_to_string(self.root.join(".overbridge").join(rel)).map_or_else(|_| Vec::new(), |t| t.lines().map(|l| serde_json::from_str(l).unwrap()).collect())
+    }
+}
+
+fn read(path: &Path, tool: &str) -> Value {
+    json!({ "hook_event_name": "PreToolUse", "tool_name": tool, "cwd": path.join("ws1/app"), "tool_input": { "file_path": path.join("ws1/app/a.ts") } })
+}
+
+#[test]
+fn a_read_inside_the_workspace_is_allowed_and_recorded() {
+    let w = World::new();
+
+    w.call(&["--record"], &read(&w.root, "Read"), &[]).success().stdout("").stderr("");
+
+    let history = w.lines("history/ws1.jsonl");
+    let timing = w.lines("hook-timing/ws1.jsonl");
+
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0]["tool"], "Read");
+    assert_eq!(timing.len(), 1);
+    assert_eq!(timing[0]["hook"], "guard");
+    assert_eq!(timing[0]["outcome"], "ok");
+    assert_eq!(timing[0]["impl"], "rust");
+}
+
+#[test]
+fn a_read_outside_is_blocked_with_the_reason_and_counted_as_a_denial() {
+    let w = World::new();
+    let mut input = read(&w.root, "Read");
+
+    let foreign = w.root.join("ws2/a.ts");
+
+    input["tool_input"] = json!({ "file_path": foreign });
+
+    w.call(&["--record"], &input, &[]).code(2).stderr(format!(
+        "overbridge guard: {} is outside workspace ws1; only {} is accessible\n",
+        foreign.display(),
+        w.root.join("ws1").display()
+    ));
+
+    let history = w.lines("history/ws1.jsonl");
+    let denial = history.iter().find(|r| r["kind"] == "denial").unwrap();
+
+    assert_eq!(denial["source"], "guard");
+    assert_eq!(denial["rule"], "guard:path-is-outside-workspace-ws1-only");
+    assert_eq!(w.lines("hook-timing/ws1.jsonl")[0]["outcome"], "block");
+}
+
+#[test]
+fn a_bash_call_the_rules_refuse_is_blocked() {
+    let w = World::new();
+    let input = json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": w.root.join("ws1/app"), "tool_input": { "command": format!("ls {}", w.root.join("ws2").display()) } });
+
+    w.call(&[], &input, &[]).code(2);
+}
+
+#[test]
+fn the_orchestrator_may_read_but_not_run_arbitrary_commands() {
+    let w = World::new();
+    let bash = |command: &str| json!({ "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": w.root, "tool_input": { "command": command } });
+    let tab = [("OVERBRIDGE_TAB", "@root"), ("OVERBRIDGE_NAME", "")];
+
+    w.call(&[], &bash("git status"), &tab).success();
+    w.call(&[], &bash("rm -rf x"), &tab).code(2);
+}
+
+#[test]
+fn a_payload_that_is_not_json_is_blocked() {
+    let w = World::new();
+    let mut cmd = Command::cargo_bin("ob-hook").unwrap();
+
+    cmd.env_clear().env("HOME", w.dir.path()).env("OVERBRIDGE_ROOT", &w.root).arg("guard").write_stdin("nope").assert().code(2);
+}
+
+#[test]
+fn agy_and_the_kill_switch_run_the_typescript_guard() {
+    let w = World::new();
+
+    w.call(&["--agy"], &read(&w.root, "Read"), &[]).success();
+    assert_eq!(fs::read_to_string(w.dir.path().join("ts-args")).unwrap(), "guard\n--agy\n");
+
+    w.call(&["--record"], &read(&w.root, "Read"), &[("OVERBRIDGE_NO_RUST", "1")]).success();
+    assert_eq!(fs::read_to_string(w.dir.path().join("ts-args")).unwrap(), "guard\n--record\n");
+}
