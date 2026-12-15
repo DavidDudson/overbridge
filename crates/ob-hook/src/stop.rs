@@ -6,7 +6,10 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
-use std::sync::LazyLock;
+use std::process::Stdio;
+use std::sync::{LazyLock, mpsc};
+use std::thread;
+use std::time::Duration;
 
 use ob_proc::{Proc, ProcFs};
 use ob_shellview::js::{self, replace_with};
@@ -180,14 +183,15 @@ fn ended_on_question(transcript: &str) -> bool {
     last_assistant_text(transcript).is_some_and(|t| ends_with_question(&t) || awaits_go_ahead(&t))
 }
 
-fn read_tail(path: &Path) -> std::io::Result<String> {
+/// The newest `limit` bytes of `path` as whole lines.
+pub(crate) fn read_tail(path: &Path, limit: u64) -> std::io::Result<String> {
     let mut file = fs::File::open(path)?;
     let size = file.metadata()?.len();
-    let from = size.saturating_sub(ASK_TAIL_BYTES);
+    let from = size.saturating_sub(limit);
     let mut buf = Vec::new();
 
     file.seek(SeekFrom::Start(from))?;
-    file.take(ASK_TAIL_BYTES).read_to_end(&mut buf)?;
+    file.take(limit).read_to_end(&mut buf)?;
 
     let text = String::from_utf8_lossy(&buf).into_owned();
 
@@ -202,24 +206,53 @@ fn read_tail(path: &Path) -> std::io::Result<String> {
 
 /// Whether the transcript at `path` ended on a plain-text question; an unreadable one never blocks a Stop.
 pub(crate) fn asked_in_text(path: &str) -> bool {
-    read_tail(Path::new(path)).is_ok_and(|t| ended_on_question(&t))
+    read_tail(Path::new(path), ASK_TAIL_BYTES).is_ok_and(|t| ended_on_question(&t))
 }
 
 /// Every process: `/proc` where there is one, else `ps`.
+const PS_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// `ps -A` output, or `None` when it cannot run or outlives `PS_TIMEOUT` (as `src/proc.ts`).
+fn ps_output() -> Option<String> {
+    let mut child = std::process::Command::new("ps")
+        .args(["-A", "-o", "pid=,ppid=,stat=,comm="])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let mut stdout = child.stdout.take()?;
+    let (tx, rx) = mpsc::channel();
+
+    thread::spawn(move || {
+        let mut buf = Vec::new();
+        let read = stdout.read_to_end(&mut buf).is_ok();
+
+        tx.send((read, buf)).unwrap_or_default();
+    });
+
+    if let Ok((true, buf)) = rx.recv_timeout(PS_TIMEOUT) {
+        child.wait().ok()?;
+
+        Some(String::from_utf8_lossy(&buf).into_owned())
+    } else {
+        child.kill().unwrap_or_default();
+        child.wait().unwrap_or_default();
+
+        None
+    }
+}
+
 pub(crate) fn list_procs() -> Vec<Proc> {
     if let Some(fs) = ProcFs::system() {
         return fs.list_procs();
     }
 
-    let Ok(out) = std::process::Command::new("ps")
-        .args(["-A", "-o", "pid=,ppid=,stat=,comm="])
-        .output()
-    else {
+    let Some(out) = ps_output() else {
         return Vec::new();
     };
 
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
+    out.lines()
         .filter_map(|line| {
             let mut f = line.split_whitespace();
             let (id, parent, state) = (f.next()?, f.next()?, f.next()?);

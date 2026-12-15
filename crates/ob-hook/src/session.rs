@@ -2,13 +2,13 @@
 //! (`src/agent-state.ts`) and what a subagent cost (`recordHistory` for `SubagentStop`).
 
 use std::fs;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use ob_shellview::js::utf16_prefix;
 use ob_turn::usage::{MAX_READ_BYTES, parse_usage};
 use serde_json::{Map, Value};
 
+use crate::stop::read_tail;
 use crate::tooling::marker_name;
 use crate::util::{is_tool_name, plain_dir};
 
@@ -56,27 +56,6 @@ pub(crate) fn clear_subagents(meta: &Path, ws: &str) {
     drop(fs::remove_dir_all(sub_dir(meta, ws)));
 }
 
-/// The newest part of a transcript as whole lines.
-fn read_tail(path: &str) -> std::io::Result<String> {
-    let mut file = fs::File::open(path)?;
-    let size = file.metadata()?.len();
-    let from = size.saturating_sub(MAX_READ_BYTES);
-    let mut buf = Vec::new();
-
-    file.seek(SeekFrom::Start(from))?;
-    file.take(MAX_READ_BYTES).read_to_end(&mut buf)?;
-
-    let text = String::from_utf8_lossy(&buf).into_owned();
-
-    Ok(if from > 0 {
-        text.find('\n').map_or_else(String::new, |i| {
-            text.get(i + 1..).unwrap_or_default().to_owned()
-        })
-    } else {
-        text
-    })
-}
-
 /// What a subagent cost, read from its own transcript when it stopped.
 pub(crate) fn subagent_record(
     transcript: &str,
@@ -84,7 +63,7 @@ pub(crate) fn subagent_record(
     kind: Option<&str>,
     at: u64,
 ) -> Option<Value> {
-    let usage = parse_usage(&read_tail(transcript).ok()?)?;
+    let usage = parse_usage(&read_tail(Path::new(transcript), MAX_READ_BYTES).ok()?)?;
     let mut record = Map::new();
 
     record.insert("kind".into(), "subagent".into());

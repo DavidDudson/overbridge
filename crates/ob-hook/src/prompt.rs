@@ -162,7 +162,14 @@ pub(crate) fn record_human_input(
         let kept = newest_lines(&fs::read_to_string(&file)?, KEEP_BYTES);
         let tmp = file.with_extension(format!("jsonl.{}.tmp", std::process::id()));
 
-        fs::write(&tmp, kept)?;
+        let mut trimmed = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp)?;
+
+        trimmed.write_all(kept.as_bytes())?;
         fs::rename(tmp, file)?;
     }
 
