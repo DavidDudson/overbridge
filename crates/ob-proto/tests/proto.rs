@@ -28,6 +28,10 @@ fn json_files(dir: &Path) -> Vec<PathBuf> {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "golden-file test: reads and blesses the checked-in schema files"
+)]
 fn checked_in_schemas_match_the_rust_types() {
     for (name, schema) in schema::all() {
         let want = serde_json::to_string_pretty(&schema).unwrap() + "\n";

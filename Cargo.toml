@@ -16,7 +16,17 @@ publish = false
 # features we use named. Crates take them with `dep.workspace = true`.
 [workspace.dependencies]
 # Async runtime: spawns tmux/gh/git with time limits, timers, signals.
-tokio = { version = "1.54", default-features = false, features = ["rt-multi-thread", "macros", "process", "fs", "io-util", "signal", "sync", "time", "net"] }
+tokio = { version = "1.54", default-features = false, features = [
+  "rt-multi-thread",
+  "macros",
+  "process",
+  "fs",
+  "io-util",
+  "signal",
+  "sync",
+  "time",
+  "net",
+] }
 # HTTP client for GitHub: rustls only (deny.toml bans native TLS), HTTP/2 so one connection serves a burst.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "http2", "json"] }
 # HTTP/1.1 over the daemon's unix socket.
@@ -25,7 +35,12 @@ hyper-util = { version = "0.1", default-features = false, features = ["tokio"] }
 http-body-util = "0.1"
 bytes = "1.12"
 # Safe wrappers over getuid, kill(pid, 0) and umask: unsafe_code is forbidden.
-rustix = { version = "1.1", default-features = false, features = ["std", "process", "net", "event"] }
+rustix = { version = "1.1", default-features = false, features = [
+  "std",
+  "process",
+  "net",
+  "event",
+] }
 # Short socket path when the root is too deep for sockaddr_un (same hash as the TS server).
 sha1 = { version = "0.10", default-features = false }
 # Derive (de)serialization for config, state and wire types.
@@ -35,11 +50,27 @@ serde_json = { version = "1.0", default-features = false, features = ["std", "pr
 # Parse YAML config files into serde_json values: a safe-Rust YAML 1.2 reader (serde_yaml_ng needs the unmaintained unsafe-libyaml).
 serde-saphyr = { version = "3.1", default-features = false, features = ["deserialize"] }
 # Config regex fields (reject what cannot compile; JS-only syntax defers to the TS parser) and check-log and gate patterns.
-regex = { version = "1.12", default-features = false, features = ["std", "unicode", "unicode-case", "unicode-perl", "perf"] }
+regex = { version = "1.12", default-features = false, features = [
+  "std",
+  "unicode",
+  "unicode-case",
+  "unicode-perl",
+  "perf",
+] }
 # repos.toml: the repo registry, read in file order.
-toml = { version = "0.9", default-features = false, features = ["parse", "serde", "preserve_order"] }
+toml = { version = "0.9", default-features = false, features = [
+  "parse",
+  "serde",
+  "preserve_order",
+] }
 # CLI parsing.
-clap = { version = "4.6", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+clap = { version = "4.6", default-features = false, features = [
+  "std",
+  "derive",
+  "help",
+  "usage",
+  "error-context",
+] }
 # Typed errors in library crates.
 thiserror = { version = "2.0", default-features = false, features = ["std"] }
 # Context-carrying errors at binary edges.
@@ -47,7 +78,13 @@ anyhow = { version = "1.0", default-features = false, features = ["std"] }
 # Structured, span-aware logging facade.
 tracing = { version = "0.1", default-features = false, features = ["std", "attributes"] }
 # Log output: `RUST_LOG` filtering, human and JSON formats.
-tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "fmt", "env-filter", "json", "ansi"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = [
+  "std",
+  "fmt",
+  "env-filter",
+  "json",
+  "ansi",
+] }
 
 # ECMAScript-semantics regex engine (lookbehind, lookahead, backreferences): the ported JS patterns keep their meaning.
 regress = { version = "0.12", default-features = false, features = ["std"] }
@@ -93,6 +130,12 @@ meta_variable_misuse = "warn"
 macro_use_extern_crate = "warn"
 non_ascii_idents = "warn"
 
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+missing_crate_level_docs = "warn"
+bare_urls = "warn"
+
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
@@ -131,13 +174,18 @@ needless_pass_by_ref_mut = "warn"
 # Pedantic/nursery noise we choose not to follow.
 module_name_repetitions = "allow"
 missing_errors_doc = "allow"
-missing_panics_doc = "allow"       # panics are denied outright, so a `# Panics` section has nothing to say
+missing_panics_doc = "allow"           # panics are denied outright, so a `# Panics` section has nothing to say
 must_use_candidate = "allow"
 missing_const_for_fn = "allow"
 option_if_let_else = "allow"
 significant_drop_tightening = "allow"
-redundant_pub_crate = "allow"      # clashes with rustc unreachable_pub
+redundant_pub_crate = "allow"          # clashes with rustc unreachable_pub
 too_long_first_doc_paragraph = "allow"
+
+# clippy and test in CI: no debug info, smaller target dir, faster link.
+[profile.ci]
+inherits = "dev"
+debug = false
 
 [profile.release]
 lto = "thin"

@@ -39,7 +39,6 @@ tracing-subscriber.workspace = true
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }
 assert_cmd.workspace = true
-pretty_assertions.workspace = true
 rstest.workspace = true
 tempfile.workspace = true
 
