@@ -14,13 +14,18 @@ mod context;
 mod context_files;
 mod context_store;
 mod files;
+mod gates;
 mod item;
 mod mention;
 mod notif;
 mod prlist;
+mod prlist_read;
 mod probe;
 mod query;
 mod rate;
+mod review_rows;
+mod reviewers;
+mod rows;
 mod status;
 mod time;
 
@@ -55,6 +60,9 @@ pub use context_store::{
     ContextDeps, ContextFailed, ContextOk, ContextReply, ContextStats, LOG_LINES, MAX_LOGS,
     PrContextStore,
 };
+pub use gates::{
+    MAX_FAILING, carry_seen_at, ci_from_rollup, failing_checks, gate_row, gate_rows, pending_checks,
+};
 pub use item::{
     COMMENTS_KEPT, ClosedBy, DEFAULT_FIELDS, GhItem, ITEM_FIELDS, ItemComment, ItemKind,
     PR_ONLY_FIELDS, STATE_FIELDS, age_text, item_line, linked_lines, pick,
@@ -73,6 +81,11 @@ pub use prlist::{
     PrListService, Served, handle_refresh_prlist, keep_rows, prlist_path, read_prlist,
     refresh_prlist, write_prlist,
 };
+pub use prlist_read::{
+    MERGED_PAGE_SIZE, MERGED_WINDOW_MS, PARALLEL_CALLS, PR_FRAGMENT, PRS_PER_CALL, Search,
+    detail_graphql, merged_query, read_full_rows, read_my_prs, rows_from_details,
+    search_from_reply, search_graphql,
+};
 pub use probe::{
     MAX_PAGE_SIZE, PAGE_HEADROOM, PROBE_QUERY, Probe, REVIEW_PAGE_SIZE, combined_signature,
     page_size_for, parse_probe, read_probe, review_search_string, search_query,
@@ -85,6 +98,17 @@ pub use query::{
 pub use rate::{
     Clock, DEFAULT_PAUSE_MS, Hold, MAX_PAUSE_MS, MIN_PAUSE_MS, Observed, RateBudget, RateGate,
     RateStats, is_rate_limited, system_clock,
+};
+pub use review_rows::{
+    filter_orgs, merge_rows, read_reviews, review_query, row_from_node, rows_from_reviews,
+};
+pub use reviewers::{
+    Author, Check, Comment, Request, Review, ReviewerView, Thread, Unresolved,
+    count_bot_unresolved, count_human_unresolved, count_unresolved, reviewer_statuses,
+    short_duration,
+};
+pub use rows::{
+    PrView, activity_of, checks_cut, map_pr, merged_row_of, open_row_of, strip_control,
 };
 pub use status::{
     NextAction, PrStatus, STATUS_TAIL_LINES, StatusFacts, StatusNext, WatchState, next_of,

@@ -1,0 +1,227 @@
+//! The PR list's full read (port of `readMyPrs` and its queries in `src/prs-refresh.ts`): one search for the open PRs' ids and
+//! the recent merges, then the details `PRS_PER_CALL` PRs at a time, `PARALLEL_CALLS` calls at once, in search order. The reviews
+//! list is in `review_rows.rs`. Both go through [`GraphQl`], so a test injects the transport.
+
+use std::future::{Future, poll_fn};
+use std::pin::Pin;
+use std::task::Poll;
+
+use serde_json::{Value, json};
+
+use crate::bulk::GraphQl;
+use crate::gates::carry_seen_at;
+use crate::prlist::{FullRead, PrListKind};
+use crate::probe::{MAX_PAGE_SIZE, search_query};
+use crate::query::str_of;
+use crate::review_rows::read_reviews;
+use crate::rows::{merged_row_of, open_row_of};
+use crate::time::{date_text, iso_text};
+
+/// PRs per detail call: GitHub takes about a second per PR to resolve the fragment, and its gateway gives up (502/504) near 10 s.
+pub const PRS_PER_CALL: usize = 4;
+
+/// Detail calls in flight at once.
+pub const PARALLEL_CALLS: usize = 4;
+
+/// How many recently merged PRs the list's last section reads.
+pub const MERGED_PAGE_SIZE: usize = 10;
+
+/// How far back the merged section looks.
+pub const MERGED_WINDOW_MS: u64 = 24 * 3_600_000;
+
+/// The fields of a PR the batched read asks for, shared with the workspace cards.
+pub const PR_FRAGMENT: &str = r"fragment F on PullRequest{url title isDraft updatedAt state headRefOid headRefName baseRefName isCrossRepository mergeable mergeStateStatus reviewDecision author{login}
+labels(first:20){nodes{name} pageInfo{hasNextPage}}
+reviewRequests(first:20){pageInfo{hasNextPage} nodes{requestedReviewer{__typename ...on User{login} ...on Bot{login} ...on Team{name}}}}
+latestReviews(first:20){pageInfo{hasNextPage} nodes{author{__typename login} state submittedAt url}}
+comments(last:100){pageInfo{hasPreviousPage} nodes{author{__typename login} body createdAt url}}
+reviewThreads(first:100){pageInfo{hasNextPage} nodes{isResolved comments(first:1){nodes{author{__typename login}}}}}
+commits(last:1){nodes{commit{committedDate statusCheckRollup{contexts(first:100){pageInfo{hasNextPage} nodes{__typename ...on CheckRun{name status conclusion detailsUrl startedAt completedAt} ...on StatusContext{context state targetUrl}}}}}}}}";
+
+/// The search for up to `page_size` open PRs' ids, plus the recent merges. It asks for no PR details, so it stays fast at any size.
+#[must_use]
+pub fn search_graphql(page_size: usize) -> String {
+    format!(
+        "query($q:String!,$m:String!){{search(query:$q,type:ISSUE,first:{page_size}){{nodes{{...on PullRequest{{id}}}}}} recent:search(query:$m,type:ISSUE,first:{MERGED_PAGE_SIZE}){{nodes{{...on PullRequest{{number url title state updatedAt mergedAt author{{login}} repository{{nameWithOwner}}}}}}}}}}"
+    )
+}
+
+/// The details of the PRs with `$ids`, in the shape a row reads.
+#[must_use]
+pub fn detail_graphql() -> String {
+    format!(
+        "query($ids:[ID!]!){{nodes(ids:$ids){{...on PullRequest{{...F number author{{login}} reviewDecision isInMergeQueue autoMergeRequest{{enabledAt}} repository{{nameWithOwner}} commits(last:1){{nodes{{commit{{statusCheckRollup{{state}}}}}}}}}}}}}} {PR_FRAGMENT}"
+    )
+}
+
+/// The search for what I merged since `now - MERGED_WINDOW_MS` (GitHub takes a date, so it can include a few hours more).
+#[must_use]
+pub fn merged_query(orgs: &[String], now: u64) -> String {
+    let mut parts = vec![
+        "is:pr".to_owned(),
+        "is:merged".to_owned(),
+        "author:@me".to_owned(),
+        format!(
+            "merged:>={}",
+            date_text(now.saturating_sub(MERGED_WINDOW_MS))
+        ),
+    ];
+    parts.extend(orgs.iter().map(|o| format!("user:{o}")));
+    parts.push("sort:updated-desc".to_owned());
+    parts.join(" ")
+}
+
+/// What the search read: the open PRs' ids, in search order, and the recent merges as rows.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Search {
+    /// Open PR ids.
+    pub ids: Vec<String>,
+    /// Recently merged PRs.
+    pub merged: Vec<Value>,
+}
+
+fn first_error(reply: &Value) -> Option<&str> {
+    reply.pointer("/errors/0/message").and_then(Value::as_str)
+}
+
+/// The open PRs' ids and the recent merges' rows from the search reply. A reply with no `data.search.nodes` is a failure of the whole call.
+///
+/// # Errors
+/// GitHub's first error message, else that the reply had no search results.
+pub fn search_from_reply(reply: &Value) -> Result<Search, String> {
+    let Some(nodes) = reply
+        .pointer("/data/search/nodes")
+        .and_then(Value::as_array)
+    else {
+        return Err(first_error(reply)
+            .unwrap_or("GitHub reply had no search results")
+            .to_owned());
+    };
+    let ids = nodes
+        .iter()
+        .filter(|n| n.is_object())
+        .filter_map(|n| str_of(n, "id").map(str::to_owned))
+        .collect();
+    let merged = reply
+        .pointer("/data/recent/nodes")
+        .and_then(Value::as_array)
+        .map_or_default(|recent| {
+            recent
+                .iter()
+                .filter(|n| n.is_object())
+                .filter_map(merged_row_of)
+                .collect()
+        });
+    Ok(Search { ids, merged })
+}
+
+/// Rows from a detail reply. A reply with no `data.nodes` is a failure of the whole call.
+///
+/// # Errors
+/// GitHub's first error message, else that the reply had no pull requests.
+pub fn rows_from_details(reply: &Value) -> Result<Vec<Value>, String> {
+    let Some(nodes) = reply.pointer("/data/nodes").and_then(Value::as_array) else {
+        return Err(first_error(reply)
+            .unwrap_or("GitHub reply had no pull requests")
+            .to_owned());
+    };
+    Ok(nodes
+        .iter()
+        .filter(|n| n.is_object())
+        .filter_map(open_row_of)
+        .collect())
+}
+
+/// The rows of the PRs with `ids`. GitHub answers a busy moment with a 502 or 504, so a failed call is tried once more.
+async fn detail_rows<G: GraphQl>(
+    gql: &G,
+    ids: &[String],
+    forced: bool,
+) -> Result<Vec<Value>, String> {
+    let query = detail_graphql();
+    let once = || async {
+        let reply = gql
+            .query(&query, &json!({ "ids": ids }), forced)
+            .await
+            .map_err(|e| format!("gh api graphql failed: {e} (details)"))?;
+        rows_from_details(&reply)
+    };
+    match once().await {
+        Ok(rows) => Ok(rows),
+        Err(_) => once().await,
+    }
+}
+
+/// Every future's output, in order, polled together. A wave of detail calls waits here, so no more than `PARALLEL_CALLS` run at once.
+async fn join_all<T, F: Future<Output = T>>(futures: Vec<F>) -> Vec<T> {
+    let mut slots: Vec<(Pin<Box<F>>, Option<T>)> =
+        futures.into_iter().map(|f| (Box::pin(f), None)).collect();
+    poll_fn(|cx| {
+        let mut done = true;
+        for (future, out) in &mut slots {
+            if out.is_none() {
+                match future.as_mut().poll(cx) {
+                    Poll::Ready(v) => *out = Some(v),
+                    Poll::Pending => done = false,
+                }
+            }
+        }
+        if done { Poll::Ready(()) } else { Poll::Pending }
+    })
+    .await;
+    slots.into_iter().filter_map(|(_, out)| out).collect()
+}
+
+/// Read up to `page_size` PRs of the list: one search for the ids, then the details `PRS_PER_CALL` at a time,
+/// `PARALLEL_CALLS` calls at once, in search order, then the recent merges. `now` is the clock for the merged window.
+///
+/// # Errors
+/// The failure of the search, or of a detail call twice, as text.
+pub async fn read_my_prs<G: GraphQl>(
+    gql: &G,
+    orgs: &[String],
+    page_size: usize,
+    now: u64,
+    forced: bool,
+) -> Result<Vec<Value>, String> {
+    let vars = json!({ "q": search_query(orgs), "m": merged_query(orgs, now) });
+    let reply = gql
+        .query(&search_graphql(page_size), &vars, forced)
+        .await
+        .map_err(|e| format!("gh api graphql failed: {e} (search)"))?;
+    let Search { ids, merged } = search_from_reply(&reply)?;
+    let calls: Vec<&[String]> = ids.chunks(PRS_PER_CALL).collect();
+    let mut rows = Vec::new();
+    for wave in calls.chunks(PARALLEL_CALLS) {
+        let replies = join_all(
+            wave.iter()
+                .map(|part| detail_rows(gql, part, forced))
+                .collect(),
+        )
+        .await;
+        for part in replies {
+            rows.extend(part?);
+        }
+    }
+    rows.extend(merged);
+    Ok(rows)
+}
+
+/// The full read of a list as `PrListDeps::read_full` needs it: the rows of `req.kind`, each one's first sighting carried over
+/// from `req.old_rows`. The CI gates are applied separately, by `gate_rows`.
+///
+/// # Errors
+/// The failure of a search, as text; the reviews list also fails with no login.
+pub async fn read_full_rows<G: GraphQl>(gql: &G, req: &FullRead<'_>) -> Result<Vec<Value>, String> {
+    let rows = match req.kind {
+        PrListKind::Prs => {
+            let size = req.page_sizes.first().copied().unwrap_or(MAX_PAGE_SIZE);
+            read_my_prs(gql, req.orgs, size, req.now, req.forced).await?
+        }
+        PrListKind::Reviews => {
+            let login = req.login.ok_or("the reviews list needs your login")?;
+            read_reviews(gql, req.orgs, req.page_sizes, login, req.forced).await?
+        }
+    };
+    Ok(carry_seen_at(&rows, req.old_rows, &iso_text(req.now)))
+}
