@@ -42,4 +42,10 @@ describe("withoutOwned", () => {
     expect(withoutOwned(["usage", "reap", "reclaim"], new Set(["usage"]))).toEqual(["reap", "reclaim"]);
     expect(withoutOwned(["usage", "reap"], new Set())).toEqual(["usage", "reap"]);
   });
+
+  test("an obd that owns all four passes leaves nothing for a pass-tick child", () => {
+    const owned = ownedPasses(marker('"passes":["usage","reap","reclaim","priority"]'), alive, NOW);
+
+    expect(withoutOwned(["usage", "reap", "reclaim", "priority"], owned)).toEqual([]);
+  });
 });

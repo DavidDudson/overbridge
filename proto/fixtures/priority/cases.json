@@ -1,0 +1,3430 @@
+{
+ "classes": [
+  {
+   "name": "defaults",
+   "classes": [
+    {
+     "icon": "*",
+     "name": "high"
+    },
+    {
+     "icon": "*",
+     "name": "normal",
+     "default": true
+    },
+    {
+     "icon": "*",
+     "name": "low",
+     "background": true
+    }
+   ],
+   "targets": [
+    {
+     "name": "high",
+     "nice": 1,
+     "background": false
+    },
+    {
+     "name": "normal",
+     "nice": 5,
+     "background": false
+    },
+    {
+     "name": "low",
+     "nice": 9,
+     "background": true
+    }
+   ],
+   "byName": [
+    {
+     "name": "high",
+     "target": {
+      "name": "high",
+      "nice": 1,
+      "background": false
+     }
+    },
+    {
+     "name": "normal",
+     "target": {
+      "name": "normal",
+      "nice": 5,
+      "background": false
+     }
+    },
+    {
+     "name": "low",
+     "target": {
+      "name": "low",
+      "nice": 9,
+      "background": true
+     }
+    },
+    {
+     "name": "nope",
+     "target": {
+      "name": "normal",
+      "nice": 5,
+      "background": false
+     }
+    },
+    {
+     "name": "",
+     "target": {
+      "name": "normal",
+      "nice": 5,
+      "background": false
+     }
+    },
+    {
+     "name": "c",
+     "target": {
+      "name": "normal",
+      "nice": 5,
+      "background": false
+     }
+    },
+    {
+     "name": "y",
+     "target": {
+      "name": "normal",
+      "nice": 5,
+      "background": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "an explicit nice and no default flag",
+   "classes": [
+    {
+     "icon": "*",
+     "name": "a",
+     "nice": 3
+    },
+    {
+     "icon": "*",
+     "name": "b",
+     "nice": 12,
+     "background": true
+    },
+    {
+     "icon": "*",
+     "name": "c"
+    }
+   ],
+   "targets": [
+    {
+     "name": "a",
+     "nice": 3,
+     "background": false
+    },
+    {
+     "name": "b",
+     "nice": 12,
+     "background": true
+    },
+    {
+     "name": "c",
+     "nice": 9,
+     "background": false
+    }
+   ],
+   "byName": [
+    {
+     "name": "high",
+     "target": {
+      "name": "a",
+      "nice": 3,
+      "background": false
+     }
+    },
+    {
+     "name": "normal",
+     "target": {
+      "name": "a",
+      "nice": 3,
+      "background": false
+     }
+    },
+    {
+     "name": "low",
+     "target": {
+      "name": "a",
+      "nice": 3,
+      "background": false
+     }
+    },
+    {
+     "name": "nope",
+     "target": {
+      "name": "a",
+      "nice": 3,
+      "background": false
+     }
+    },
+    {
+     "name": "",
+     "target": {
+      "name": "a",
+      "nice": 3,
+      "background": false
+     }
+    },
+    {
+     "name": "c",
+     "target": {
+      "name": "c",
+      "nice": 9,
+      "background": false
+     }
+    },
+    {
+     "name": "y",
+     "target": {
+      "name": "a",
+      "nice": 3,
+      "background": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "many classes clamp at 19",
+   "classes": [
+    {
+     "icon": "*",
+     "name": "c0",
+     "default": false
+    },
+    {
+     "icon": "*",
+     "name": "c1",
+     "default": false
+    },
+    {
+     "icon": "*",
+     "name": "c2",
+     "default": false
+    },
+    {
+     "icon": "*",
+     "name": "c3",
+     "default": false
+    },
+    {
+     "icon": "*",
+     "name": "c4",
+     "default": true
+    },
+    {
+     "icon": "*",
+     "name": "c5",
+     "default": false
+    },
+    {
+     "icon": "*",
+     "name": "c6",
+     "default": false
+    }
+   ],
+   "targets": [
+    {
+     "name": "c0",
+     "nice": 1,
+     "background": false
+    },
+    {
+     "name": "c1",
+     "nice": 5,
+     "background": false
+    },
+    {
+     "name": "c2",
+     "nice": 9,
+     "background": false
+    },
+    {
+     "name": "c3",
+     "nice": 13,
+     "background": false
+    },
+    {
+     "name": "c4",
+     "nice": 17,
+     "background": false
+    },
+    {
+     "name": "c5",
+     "nice": 19,
+     "background": false
+    },
+    {
+     "name": "c6",
+     "nice": 19,
+     "background": false
+    }
+   ],
+   "byName": [
+    {
+     "name": "high",
+     "target": {
+      "name": "c4",
+      "nice": 17,
+      "background": false
+     }
+    },
+    {
+     "name": "normal",
+     "target": {
+      "name": "c4",
+      "nice": 17,
+      "background": false
+     }
+    },
+    {
+     "name": "low",
+     "target": {
+      "name": "c4",
+      "nice": 17,
+      "background": false
+     }
+    },
+    {
+     "name": "nope",
+     "target": {
+      "name": "c4",
+      "nice": 17,
+      "background": false
+     }
+    },
+    {
+     "name": "",
+     "target": {
+      "name": "c4",
+      "nice": 17,
+      "background": false
+     }
+    },
+    {
+     "name": "c",
+     "target": {
+      "name": "c4",
+      "nice": 17,
+      "background": false
+     }
+    },
+    {
+     "name": "y",
+     "target": {
+      "name": "c4",
+      "nice": 17,
+      "background": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "no classes",
+   "classes": [],
+   "targets": [],
+   "byName": [
+    {
+     "name": "high",
+     "target": {
+      "name": "high",
+      "nice": 1,
+      "background": false
+     }
+    },
+    {
+     "name": "normal",
+     "target": {
+      "name": "normal",
+      "nice": 1,
+      "background": false
+     }
+    },
+    {
+     "name": "low",
+     "target": {
+      "name": "low",
+      "nice": 1,
+      "background": false
+     }
+    },
+    {
+     "name": "nope",
+     "target": {
+      "name": "nope",
+      "nice": 1,
+      "background": false
+     }
+    },
+    {
+     "name": "",
+     "target": {
+      "name": "",
+      "nice": 1,
+      "background": false
+     }
+    },
+    {
+     "name": "c",
+     "target": {
+      "name": "c",
+      "nice": 1,
+      "background": false
+     }
+    },
+    {
+     "name": "y",
+     "target": {
+      "name": "y",
+      "nice": 1,
+      "background": false
+     }
+    }
+   ]
+  },
+  {
+   "name": "a default beyond the first",
+   "classes": [
+    {
+     "icon": "*",
+     "name": "x"
+    },
+    {
+     "icon": "*",
+     "name": "y",
+     "default": true
+    }
+   ],
+   "targets": [
+    {
+     "name": "x",
+     "nice": 1,
+     "background": false
+    },
+    {
+     "name": "y",
+     "nice": 5,
+     "background": false
+    }
+   ],
+   "byName": [
+    {
+     "name": "high",
+     "target": {
+      "name": "y",
+      "nice": 5,
+      "background": false
+     }
+    },
+    {
+     "name": "normal",
+     "target": {
+      "name": "y",
+      "nice": 5,
+      "background": false
+     }
+    },
+    {
+     "name": "low",
+     "target": {
+      "name": "y",
+      "nice": 5,
+      "background": false
+     }
+    },
+    {
+     "name": "nope",
+     "target": {
+      "name": "y",
+      "nice": 5,
+      "background": false
+     }
+    },
+    {
+     "name": "",
+     "target": {
+      "name": "y",
+      "nice": 5,
+      "background": false
+     }
+    },
+    {
+     "name": "c",
+     "target": {
+      "name": "y",
+      "nice": 5,
+      "background": false
+     }
+    },
+    {
+     "name": "y",
+     "target": {
+      "name": "y",
+      "nice": 5,
+      "background": false
+     }
+    }
+   ]
+  }
+ ],
+ "protected": [
+  {
+   "extra": [],
+   "protected": [
+    1,
+    2
+   ]
+  },
+  {
+   "extra": [
+    50
+   ],
+   "protected": [
+    1,
+    2,
+    50
+   ]
+  },
+  {
+   "extra": [
+    51
+   ],
+   "protected": [
+    1,
+    2,
+    50,
+    51
+   ]
+  },
+  {
+   "extra": [
+    999
+   ],
+   "protected": [
+    1,
+    2,
+    999
+   ]
+  },
+  {
+   "extra": [
+    40,
+    71
+   ],
+   "protected": [
+    1,
+    2,
+    3,
+    40,
+    70,
+    71
+   ]
+  }
+ ],
+ "owners": [
+  {
+   "extra": [],
+   "owners": {
+    "10": "a",
+    "11": "a",
+    "12": "a",
+    "13": "a",
+    "20": "b",
+    "21": "b",
+    "22": "b-inner",
+    "30": "a",
+    "40": "c",
+    "50": "a",
+    "51": "a"
+   }
+  },
+  {
+   "extra": [
+    50
+   ],
+   "owners": {
+    "10": "a",
+    "11": "a",
+    "12": "a",
+    "13": "a",
+    "20": "b",
+    "21": "b",
+    "22": "b-inner",
+    "30": "a",
+    "40": "c"
+   }
+  },
+  {
+   "extra": [
+    11
+   ],
+   "owners": {
+    "20": "b",
+    "21": "b",
+    "22": "b-inner",
+    "30": "a",
+    "40": "c",
+    "50": "a",
+    "51": "a"
+   }
+  }
+ ],
+ "procs": [
+  {
+   "pid": 1,
+   "ppid": 0,
+   "comm": "init",
+   "state": "S",
+   "nice": 0
+  },
+  {
+   "pid": 2,
+   "ppid": 1,
+   "comm": "tmux",
+   "state": "S",
+   "nice": 0,
+   "env": ""
+  },
+  {
+   "pid": 3,
+   "ppid": 2,
+   "comm": "bash",
+   "state": "S",
+   "nice": 0,
+   "env": ""
+  },
+  {
+   "pid": 10,
+   "ppid": 3,
+   "comm": "claude",
+   "state": "S",
+   "nice": 0,
+   "env": "a"
+  },
+  {
+   "pid": 11,
+   "ppid": 10,
+   "comm": "node",
+   "state": "S",
+   "nice": 0,
+   "env": "a"
+  },
+  {
+   "pid": 12,
+   "ppid": 11,
+   "comm": "vite",
+   "state": "S",
+   "nice": 2,
+   "env": "a"
+  },
+  {
+   "pid": 13,
+   "ppid": 11,
+   "comm": "worker",
+   "state": "S",
+   "nice": 9,
+   "env": "a"
+  },
+  {
+   "pid": 20,
+   "ppid": 3,
+   "comm": "claude",
+   "state": "S",
+   "nice": 0,
+   "env": "b"
+  },
+  {
+   "pid": 21,
+   "ppid": 20,
+   "comm": "node",
+   "state": "S",
+   "nice": 5,
+   "env": "b"
+  },
+  {
+   "pid": 22,
+   "ppid": 21,
+   "comm": "nested",
+   "state": "S",
+   "nice": 5,
+   "env": "b-inner"
+  },
+  {
+   "pid": 30,
+   "ppid": 1,
+   "comm": "daemon",
+   "state": "S",
+   "nice": 0,
+   "env": "a"
+  },
+  {
+   "pid": 40,
+   "ppid": 3,
+   "comm": "claude",
+   "state": "S",
+   "nice": 7,
+   "env": "c"
+  },
+  {
+   "pid": 50,
+   "ppid": 1,
+   "comm": "server",
+   "state": "S",
+   "nice": 0,
+   "env": "a"
+  },
+  {
+   "pid": 51,
+   "ppid": 50,
+   "comm": "child",
+   "state": "S",
+   "nice": 0,
+   "env": "a"
+  },
+  {
+   "pid": 60,
+   "ppid": 3,
+   "comm": "tab",
+   "state": "S",
+   "nice": 0,
+   "env": ""
+  },
+  {
+   "pid": 61,
+   "ppid": 60,
+   "comm": "agent",
+   "state": "S",
+   "nice": 0,
+   "env": ""
+  },
+  {
+   "pid": 70,
+   "ppid": 1,
+   "comm": "noenv",
+   "state": "S",
+   "nice": 0
+  },
+  {
+   "pid": 71,
+   "ppid": 70,
+   "comm": "inherits",
+   "state": "S",
+   "nice": 0
+  }
+ ],
+ "classNices": [
+  1,
+  5,
+  9
+ ],
+ "apply": [
+  {
+   "name": "none: renice what runs hotter than its class",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 2,
+      "ppid": 1,
+      "comm": "tmux",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 3,
+      "ppid": 2,
+      "comm": "bash",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 10,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 11,
+      "ppid": 10,
+      "comm": "node",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 12,
+      "ppid": 11,
+      "comm": "vite",
+      "state": "S",
+      "nice": 2,
+      "env": "a"
+     },
+     {
+      "pid": 13,
+      "ppid": 11,
+      "comm": "worker",
+      "state": "S",
+      "nice": 9,
+      "env": "a"
+     },
+     {
+      "pid": 20,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "b"
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "state": "S",
+      "nice": 5,
+      "env": "b"
+     },
+     {
+      "pid": 22,
+      "ppid": 21,
+      "comm": "nested",
+      "state": "S",
+      "nice": 5,
+      "env": "b-inner"
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "daemon",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 40,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 7,
+      "env": "c"
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "server",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 51,
+      "ppid": 50,
+      "comm": "child",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 60,
+      "ppid": 3,
+      "comm": "tab",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 61,
+      "ppid": 60,
+      "comm": "agent",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "noenv",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 71,
+      "ppid": 70,
+      "comm": "inherits",
+      "state": "S",
+      "nice": 0
+     }
+    ],
+    "enabled": true,
+    "classes": [
+     [
+      "a",
+      "normal"
+     ],
+     [
+      "b",
+      "low"
+     ]
+    ],
+    "extra": [],
+    "previous": {
+     "at": 0,
+     "workspaces": {}
+    },
+    "policy": "none",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {
+     "a": {
+      "class": "normal",
+      "nice": 5,
+      "background": false,
+      "procs": 7,
+      "stuck": 1,
+      "backgroundPids": []
+     },
+     "b": {
+      "class": "low",
+      "nice": 9,
+      "background": false,
+      "procs": 2,
+      "stuck": 0,
+      "backgroundPids": []
+     }
+    }
+   },
+   "commands": [
+    [
+     "renice",
+     "5",
+     "-p",
+     "10",
+     "11",
+     "12",
+     "30",
+     "50",
+     "51"
+    ],
+    [
+     "renice",
+     "9",
+     "-p",
+     "20",
+     "21"
+    ]
+   ],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {
+      "a": {
+       "class": "normal",
+       "nice": 5,
+       "background": false,
+       "procs": 7,
+       "stuck": 1,
+       "backgroundPids": []
+      },
+      "b": {
+       "class": "low",
+       "nice": 9,
+       "background": false,
+       "procs": 2,
+       "stuck": 0,
+       "backgroundPids": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "darwin: low class goes to background, the rest stay",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 2,
+      "ppid": 1,
+      "comm": "tmux",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 3,
+      "ppid": 2,
+      "comm": "bash",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 10,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 11,
+      "ppid": 10,
+      "comm": "node",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 12,
+      "ppid": 11,
+      "comm": "vite",
+      "state": "S",
+      "nice": 2,
+      "env": "a"
+     },
+     {
+      "pid": 13,
+      "ppid": 11,
+      "comm": "worker",
+      "state": "S",
+      "nice": 9,
+      "env": "a"
+     },
+     {
+      "pid": 20,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "b"
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "state": "S",
+      "nice": 5,
+      "env": "b"
+     },
+     {
+      "pid": 22,
+      "ppid": 21,
+      "comm": "nested",
+      "state": "S",
+      "nice": 5,
+      "env": "b-inner"
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "daemon",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 40,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 7,
+      "env": "c"
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "server",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 51,
+      "ppid": 50,
+      "comm": "child",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 60,
+      "ppid": 3,
+      "comm": "tab",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 61,
+      "ppid": 60,
+      "comm": "agent",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "noenv",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 71,
+      "ppid": 70,
+      "comm": "inherits",
+      "state": "S",
+      "nice": 0
+     }
+    ],
+    "enabled": true,
+    "classes": [
+     [
+      "a",
+      "high"
+     ],
+     [
+      "b",
+      "low"
+     ]
+    ],
+    "extra": [],
+    "previous": {
+     "at": 0,
+     "workspaces": {}
+    },
+    "policy": "darwin",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {
+     "a": {
+      "class": "high",
+      "nice": 1,
+      "background": false,
+      "procs": 7,
+      "stuck": 1,
+      "backgroundPids": []
+     },
+     "b": {
+      "class": "low",
+      "nice": 9,
+      "background": true,
+      "procs": 2,
+      "stuck": 0,
+      "backgroundPids": [
+       20,
+       21
+      ]
+     }
+    }
+   },
+   "commands": [
+    [
+     "renice",
+     "1",
+     "-p",
+     "10",
+     "11",
+     "30",
+     "50",
+     "51"
+    ],
+    [
+     "renice",
+     "9",
+     "-p",
+     "20",
+     "21"
+    ],
+    [
+     "taskpolicy",
+     "-b",
+     "-p",
+     "20"
+    ],
+    [
+     "taskpolicy",
+     "-b",
+     "-p",
+     "21"
+    ]
+   ],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {
+      "a": {
+       "class": "high",
+       "nice": 1,
+       "background": false,
+       "procs": 7,
+       "stuck": 1,
+       "backgroundPids": []
+      },
+      "b": {
+       "class": "low",
+       "nice": 9,
+       "background": true,
+       "procs": 2,
+       "stuck": 0,
+       "backgroundPids": [
+        20,
+        21
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "darwin: a process already in background is not sent again",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 2,
+      "ppid": 1,
+      "comm": "tmux",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 3,
+      "ppid": 2,
+      "comm": "bash",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 10,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 11,
+      "ppid": 10,
+      "comm": "node",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 12,
+      "ppid": 11,
+      "comm": "vite",
+      "state": "S",
+      "nice": 2,
+      "env": "a"
+     },
+     {
+      "pid": 13,
+      "ppid": 11,
+      "comm": "worker",
+      "state": "S",
+      "nice": 9,
+      "env": "a"
+     },
+     {
+      "pid": 20,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "b"
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "state": "S",
+      "nice": 5,
+      "env": "b"
+     },
+     {
+      "pid": 22,
+      "ppid": 21,
+      "comm": "nested",
+      "state": "S",
+      "nice": 5,
+      "env": "b-inner"
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "daemon",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 40,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 7,
+      "env": "c"
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "server",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 51,
+      "ppid": 50,
+      "comm": "child",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 60,
+      "ppid": 3,
+      "comm": "tab",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 61,
+      "ppid": 60,
+      "comm": "agent",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "noenv",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 71,
+      "ppid": 70,
+      "comm": "inherits",
+      "state": "S",
+      "nice": 0
+     }
+    ],
+    "enabled": true,
+    "classes": [
+     [
+      "a",
+      "low"
+     ]
+    ],
+    "extra": [],
+    "previous": {
+     "at": 1,
+     "workspaces": {
+      "a": {
+       "class": "low",
+       "nice": 9,
+       "background": true,
+       "procs": 2,
+       "stuck": 0,
+       "backgroundPids": [
+        10,
+        11
+       ]
+      }
+     }
+    },
+    "policy": "darwin",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {
+     "a": {
+      "class": "low",
+      "nice": 9,
+      "background": true,
+      "procs": 7,
+      "stuck": 0,
+      "backgroundPids": [
+       10,
+       11,
+       12,
+       13,
+       30,
+       50,
+       51
+      ]
+     }
+    }
+   },
+   "commands": [
+    [
+     "renice",
+     "9",
+     "-p",
+     "10",
+     "11",
+     "12",
+     "30",
+     "50",
+     "51"
+    ],
+    [
+     "taskpolicy",
+     "-b",
+     "-p",
+     "12"
+    ],
+    [
+     "taskpolicy",
+     "-b",
+     "-p",
+     "13"
+    ],
+    [
+     "taskpolicy",
+     "-b",
+     "-p",
+     "30"
+    ],
+    [
+     "taskpolicy",
+     "-b",
+     "-p",
+     "50"
+    ],
+    [
+     "taskpolicy",
+     "-b",
+     "-p",
+     "51"
+    ]
+   ],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {
+      "a": {
+       "class": "low",
+       "nice": 9,
+       "background": true,
+       "procs": 7,
+       "stuck": 0,
+       "backgroundPids": [
+        10,
+        11,
+        12,
+        13,
+        30,
+        50,
+        51
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "darwin: a class that left background brings its pids back",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 2,
+      "ppid": 1,
+      "comm": "tmux",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 3,
+      "ppid": 2,
+      "comm": "bash",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 10,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 11,
+      "ppid": 10,
+      "comm": "node",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 12,
+      "ppid": 11,
+      "comm": "vite",
+      "state": "S",
+      "nice": 2,
+      "env": "a"
+     },
+     {
+      "pid": 13,
+      "ppid": 11,
+      "comm": "worker",
+      "state": "S",
+      "nice": 9,
+      "env": "a"
+     },
+     {
+      "pid": 20,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "b"
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "state": "S",
+      "nice": 5,
+      "env": "b"
+     },
+     {
+      "pid": 22,
+      "ppid": 21,
+      "comm": "nested",
+      "state": "S",
+      "nice": 5,
+      "env": "b-inner"
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "daemon",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 40,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 7,
+      "env": "c"
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "server",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 51,
+      "ppid": 50,
+      "comm": "child",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 60,
+      "ppid": 3,
+      "comm": "tab",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 61,
+      "ppid": 60,
+      "comm": "agent",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "noenv",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 71,
+      "ppid": 70,
+      "comm": "inherits",
+      "state": "S",
+      "nice": 0
+     }
+    ],
+    "enabled": true,
+    "classes": [
+     [
+      "a",
+      "normal"
+     ]
+    ],
+    "extra": [],
+    "previous": {
+     "at": 1,
+     "workspaces": {
+      "a": {
+       "class": "low",
+       "nice": 9,
+       "background": true,
+       "procs": 4,
+       "stuck": 0,
+       "backgroundPids": [
+        10,
+        11,
+        12,
+        999
+       ]
+      }
+     }
+    },
+    "policy": "darwin",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {
+     "a": {
+      "class": "normal",
+      "nice": 5,
+      "background": false,
+      "procs": 7,
+      "stuck": 1,
+      "backgroundPids": []
+     }
+    }
+   },
+   "commands": [
+    [
+     "renice",
+     "5",
+     "-p",
+     "10",
+     "11",
+     "12",
+     "30",
+     "50",
+     "51"
+    ],
+    [
+     "taskpolicy",
+     "-B",
+     "-p",
+     "10"
+    ],
+    [
+     "taskpolicy",
+     "-B",
+     "-p",
+     "11"
+    ],
+    [
+     "taskpolicy",
+     "-B",
+     "-p",
+     "12"
+    ]
+   ],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {
+      "a": {
+       "class": "normal",
+       "nice": 5,
+       "background": false,
+       "procs": 7,
+       "stuck": 1,
+       "backgroundPids": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "darwin: a workspace with no class now comes out of background",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 2,
+      "ppid": 1,
+      "comm": "tmux",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 3,
+      "ppid": 2,
+      "comm": "bash",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 10,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 11,
+      "ppid": 10,
+      "comm": "node",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 12,
+      "ppid": 11,
+      "comm": "vite",
+      "state": "S",
+      "nice": 2,
+      "env": "a"
+     },
+     {
+      "pid": 13,
+      "ppid": 11,
+      "comm": "worker",
+      "state": "S",
+      "nice": 9,
+      "env": "a"
+     },
+     {
+      "pid": 20,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "b"
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "state": "S",
+      "nice": 5,
+      "env": "b"
+     },
+     {
+      "pid": 22,
+      "ppid": 21,
+      "comm": "nested",
+      "state": "S",
+      "nice": 5,
+      "env": "b-inner"
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "daemon",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 40,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 7,
+      "env": "c"
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "server",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 51,
+      "ppid": 50,
+      "comm": "child",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 60,
+      "ppid": 3,
+      "comm": "tab",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 61,
+      "ppid": 60,
+      "comm": "agent",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "noenv",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 71,
+      "ppid": 70,
+      "comm": "inherits",
+      "state": "S",
+      "nice": 0
+     }
+    ],
+    "enabled": true,
+    "classes": [
+     [
+      "a",
+      "normal"
+     ]
+    ],
+    "extra": [],
+    "previous": {
+     "at": 1,
+     "workspaces": {
+      "b": {
+       "class": "low",
+       "nice": 9,
+       "background": true,
+       "procs": 3,
+       "stuck": 0,
+       "backgroundPids": [
+        20,
+        21,
+        999
+       ]
+      },
+      "a": {
+       "class": "normal",
+       "nice": 5,
+       "background": false,
+       "procs": 0,
+       "stuck": 0,
+       "backgroundPids": []
+      }
+     }
+    },
+    "policy": "darwin",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {
+     "a": {
+      "class": "normal",
+      "nice": 5,
+      "background": false,
+      "procs": 7,
+      "stuck": 1,
+      "backgroundPids": []
+     }
+    }
+   },
+   "commands": [
+    [
+     "renice",
+     "5",
+     "-p",
+     "10",
+     "11",
+     "12",
+     "30",
+     "50",
+     "51"
+    ],
+    [
+     "taskpolicy",
+     "-B",
+     "-p",
+     "20"
+    ],
+    [
+     "taskpolicy",
+     "-B",
+     "-p",
+     "21"
+    ]
+   ],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {
+      "a": {
+       "class": "normal",
+       "nice": 5,
+       "background": false,
+       "procs": 7,
+       "stuck": 1,
+       "backgroundPids": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "none: background is never applied",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 2,
+      "ppid": 1,
+      "comm": "tmux",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 3,
+      "ppid": 2,
+      "comm": "bash",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 10,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 11,
+      "ppid": 10,
+      "comm": "node",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 12,
+      "ppid": 11,
+      "comm": "vite",
+      "state": "S",
+      "nice": 2,
+      "env": "a"
+     },
+     {
+      "pid": 13,
+      "ppid": 11,
+      "comm": "worker",
+      "state": "S",
+      "nice": 9,
+      "env": "a"
+     },
+     {
+      "pid": 20,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "b"
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "state": "S",
+      "nice": 5,
+      "env": "b"
+     },
+     {
+      "pid": 22,
+      "ppid": 21,
+      "comm": "nested",
+      "state": "S",
+      "nice": 5,
+      "env": "b-inner"
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "daemon",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 40,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 7,
+      "env": "c"
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "server",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 51,
+      "ppid": 50,
+      "comm": "child",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 60,
+      "ppid": 3,
+      "comm": "tab",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 61,
+      "ppid": 60,
+      "comm": "agent",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "noenv",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 71,
+      "ppid": 70,
+      "comm": "inherits",
+      "state": "S",
+      "nice": 0
+     }
+    ],
+    "enabled": true,
+    "classes": [
+     [
+      "a",
+      "low"
+     ],
+     [
+      "b",
+      "low"
+     ]
+    ],
+    "extra": [],
+    "previous": {
+     "at": 1,
+     "workspaces": {
+      "a": {
+       "class": "low",
+       "nice": 9,
+       "background": true,
+       "procs": 1,
+       "stuck": 0,
+       "backgroundPids": [
+        10
+       ]
+      }
+     }
+    },
+    "policy": "none",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {
+     "a": {
+      "class": "low",
+      "nice": 9,
+      "background": false,
+      "procs": 7,
+      "stuck": 0,
+      "backgroundPids": []
+     },
+     "b": {
+      "class": "low",
+      "nice": 9,
+      "background": false,
+      "procs": 2,
+      "stuck": 0,
+      "backgroundPids": []
+     }
+    }
+   },
+   "commands": [
+    [
+     "renice",
+     "9",
+     "-p",
+     "10",
+     "11",
+     "12",
+     "30",
+     "50",
+     "51",
+     "20",
+     "21"
+    ]
+   ],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {
+      "a": {
+       "class": "low",
+       "nice": 9,
+       "background": false,
+       "procs": 7,
+       "stuck": 0,
+       "backgroundPids": []
+      },
+      "b": {
+       "class": "low",
+       "nice": 9,
+       "background": false,
+       "procs": 2,
+       "stuck": 0,
+       "backgroundPids": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "a raised class leaves stuck processes",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 2,
+      "ppid": 1,
+      "comm": "tmux",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 3,
+      "ppid": 2,
+      "comm": "bash",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 10,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 11,
+      "ppid": 10,
+      "comm": "node",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 12,
+      "ppid": 11,
+      "comm": "vite",
+      "state": "S",
+      "nice": 5,
+      "env": "a"
+     },
+     {
+      "pid": 13,
+      "ppid": 11,
+      "comm": "worker",
+      "state": "S",
+      "nice": 9,
+      "env": "a"
+     },
+     {
+      "pid": 20,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "b"
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "state": "S",
+      "nice": 5,
+      "env": "b"
+     },
+     {
+      "pid": 22,
+      "ppid": 21,
+      "comm": "nested",
+      "state": "S",
+      "nice": 5,
+      "env": "b-inner"
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "daemon",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 40,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 7,
+      "env": "c"
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "server",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 51,
+      "ppid": 50,
+      "comm": "child",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 60,
+      "ppid": 3,
+      "comm": "tab",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 61,
+      "ppid": 60,
+      "comm": "agent",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "noenv",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 71,
+      "ppid": 70,
+      "comm": "inherits",
+      "state": "S",
+      "nice": 0
+     }
+    ],
+    "enabled": true,
+    "classes": [
+     [
+      "a",
+      "high"
+     ],
+     [
+      "b",
+      "normal"
+     ]
+    ],
+    "extra": [],
+    "previous": {
+     "at": 0,
+     "workspaces": {}
+    },
+    "policy": "none",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {
+     "a": {
+      "class": "high",
+      "nice": 1,
+      "background": false,
+      "procs": 7,
+      "stuck": 2,
+      "backgroundPids": []
+     },
+     "b": {
+      "class": "normal",
+      "nice": 5,
+      "background": false,
+      "procs": 2,
+      "stuck": 0,
+      "backgroundPids": []
+     }
+    }
+   },
+   "commands": [
+    [
+     "renice",
+     "1",
+     "-p",
+     "10",
+     "11",
+     "30",
+     "50",
+     "51"
+    ],
+    [
+     "renice",
+     "5",
+     "-p",
+     "20"
+    ]
+   ],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {
+      "a": {
+       "class": "high",
+       "nice": 1,
+       "background": false,
+       "procs": 7,
+       "stuck": 2,
+       "backgroundPids": []
+      },
+      "b": {
+       "class": "normal",
+       "nice": 5,
+       "background": false,
+       "procs": 2,
+       "stuck": 0,
+       "backgroundPids": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "the server and its children are never touched",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 2,
+      "ppid": 1,
+      "comm": "tmux",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 3,
+      "ppid": 2,
+      "comm": "bash",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 10,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 11,
+      "ppid": 10,
+      "comm": "node",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 12,
+      "ppid": 11,
+      "comm": "vite",
+      "state": "S",
+      "nice": 2,
+      "env": "a"
+     },
+     {
+      "pid": 13,
+      "ppid": 11,
+      "comm": "worker",
+      "state": "S",
+      "nice": 9,
+      "env": "a"
+     },
+     {
+      "pid": 20,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "b"
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "state": "S",
+      "nice": 5,
+      "env": "b"
+     },
+     {
+      "pid": 22,
+      "ppid": 21,
+      "comm": "nested",
+      "state": "S",
+      "nice": 5,
+      "env": "b-inner"
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "daemon",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 40,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 7,
+      "env": "c"
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "server",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 51,
+      "ppid": 50,
+      "comm": "child",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 60,
+      "ppid": 3,
+      "comm": "tab",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 61,
+      "ppid": 60,
+      "comm": "agent",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "noenv",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 71,
+      "ppid": 70,
+      "comm": "inherits",
+      "state": "S",
+      "nice": 0
+     }
+    ],
+    "enabled": true,
+    "classes": [
+     [
+      "a",
+      "low"
+     ]
+    ],
+    "extra": [
+     50
+    ],
+    "previous": {
+     "at": 0,
+     "workspaces": {}
+    },
+    "policy": "none",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {
+     "a": {
+      "class": "low",
+      "nice": 9,
+      "background": false,
+      "procs": 5,
+      "stuck": 0,
+      "backgroundPids": []
+     }
+    }
+   },
+   "commands": [
+    [
+     "renice",
+     "9",
+     "-p",
+     "10",
+     "11",
+     "12",
+     "30"
+    ]
+   ],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {
+      "a": {
+       "class": "low",
+       "nice": 9,
+       "background": false,
+       "procs": 5,
+       "stuck": 0,
+       "backgroundPids": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "a workspace with no class gets nothing",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 2,
+      "ppid": 1,
+      "comm": "tmux",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 3,
+      "ppid": 2,
+      "comm": "bash",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 10,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 11,
+      "ppid": 10,
+      "comm": "node",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 12,
+      "ppid": 11,
+      "comm": "vite",
+      "state": "S",
+      "nice": 2,
+      "env": "a"
+     },
+     {
+      "pid": 13,
+      "ppid": 11,
+      "comm": "worker",
+      "state": "S",
+      "nice": 9,
+      "env": "a"
+     },
+     {
+      "pid": 20,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "b"
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "state": "S",
+      "nice": 5,
+      "env": "b"
+     },
+     {
+      "pid": 22,
+      "ppid": 21,
+      "comm": "nested",
+      "state": "S",
+      "nice": 5,
+      "env": "b-inner"
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "daemon",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 40,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 7,
+      "env": "c"
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "server",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 51,
+      "ppid": 50,
+      "comm": "child",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 60,
+      "ppid": 3,
+      "comm": "tab",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 61,
+      "ppid": 60,
+      "comm": "agent",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "noenv",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 71,
+      "ppid": 70,
+      "comm": "inherits",
+      "state": "S",
+      "nice": 0
+     }
+    ],
+    "enabled": true,
+    "classes": [],
+    "extra": [],
+    "previous": {
+     "at": 0,
+     "workspaces": {}
+    },
+    "policy": "darwin",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {}
+   },
+   "commands": [],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {}
+    }
+   ]
+  },
+  {
+   "name": "an unreadable process list changes nothing",
+   "input": {
+    "procs": null,
+    "enabled": true,
+    "classes": [
+     [
+      "a",
+      "low"
+     ]
+    ],
+    "extra": [],
+    "previous": {
+     "at": 1,
+     "workspaces": {
+      "a": {
+       "class": "low",
+       "nice": 9,
+       "background": true,
+       "procs": 1,
+       "stuck": 0,
+       "backgroundPids": [
+        10
+       ]
+      }
+     }
+    },
+    "policy": "darwin",
+    "now": 1700000000000
+   },
+   "result": null,
+   "commands": [],
+   "written": []
+  },
+  {
+   "name": "disabled: darwin releases what it held and writes an empty report",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 2,
+      "ppid": 1,
+      "comm": "tmux",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 3,
+      "ppid": 2,
+      "comm": "bash",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 10,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 11,
+      "ppid": 10,
+      "comm": "node",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 12,
+      "ppid": 11,
+      "comm": "vite",
+      "state": "S",
+      "nice": 2,
+      "env": "a"
+     },
+     {
+      "pid": 13,
+      "ppid": 11,
+      "comm": "worker",
+      "state": "S",
+      "nice": 9,
+      "env": "a"
+     },
+     {
+      "pid": 20,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "b"
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "state": "S",
+      "nice": 5,
+      "env": "b"
+     },
+     {
+      "pid": 22,
+      "ppid": 21,
+      "comm": "nested",
+      "state": "S",
+      "nice": 5,
+      "env": "b-inner"
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "daemon",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 40,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 7,
+      "env": "c"
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "server",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 51,
+      "ppid": 50,
+      "comm": "child",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 60,
+      "ppid": 3,
+      "comm": "tab",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 61,
+      "ppid": 60,
+      "comm": "agent",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "noenv",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 71,
+      "ppid": 70,
+      "comm": "inherits",
+      "state": "S",
+      "nice": 0
+     }
+    ],
+    "enabled": false,
+    "classes": [
+     [
+      "a",
+      "low"
+     ]
+    ],
+    "extra": [],
+    "previous": {
+     "at": 1,
+     "workspaces": {
+      "a": {
+       "class": "low",
+       "nice": 9,
+       "background": true,
+       "procs": 3,
+       "stuck": 0,
+       "backgroundPids": [
+        10,
+        11,
+        999
+       ]
+      },
+      "gone": {
+       "class": "low",
+       "nice": 9,
+       "background": true,
+       "procs": 1,
+       "stuck": 0,
+       "backgroundPids": [
+        20
+       ]
+      }
+     }
+    },
+    "policy": "darwin",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {}
+   },
+   "commands": [
+    [
+     "taskpolicy",
+     "-B",
+     "-p",
+     "10"
+    ],
+    [
+     "taskpolicy",
+     "-B",
+     "-p",
+     "11"
+    ]
+   ],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {}
+    }
+   ]
+  },
+  {
+   "name": "disabled: none only writes an empty report",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 2,
+      "ppid": 1,
+      "comm": "tmux",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 3,
+      "ppid": 2,
+      "comm": "bash",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 10,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 11,
+      "ppid": 10,
+      "comm": "node",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 12,
+      "ppid": 11,
+      "comm": "vite",
+      "state": "S",
+      "nice": 2,
+      "env": "a"
+     },
+     {
+      "pid": 13,
+      "ppid": 11,
+      "comm": "worker",
+      "state": "S",
+      "nice": 9,
+      "env": "a"
+     },
+     {
+      "pid": 20,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "b"
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "state": "S",
+      "nice": 5,
+      "env": "b"
+     },
+     {
+      "pid": 22,
+      "ppid": 21,
+      "comm": "nested",
+      "state": "S",
+      "nice": 5,
+      "env": "b-inner"
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "daemon",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 40,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 7,
+      "env": "c"
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "server",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 51,
+      "ppid": 50,
+      "comm": "child",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 60,
+      "ppid": 3,
+      "comm": "tab",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 61,
+      "ppid": 60,
+      "comm": "agent",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "noenv",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 71,
+      "ppid": 70,
+      "comm": "inherits",
+      "state": "S",
+      "nice": 0
+     }
+    ],
+    "enabled": false,
+    "classes": [
+     [
+      "a",
+      "low"
+     ]
+    ],
+    "extra": [],
+    "previous": {
+     "at": 1,
+     "workspaces": {
+      "a": {
+       "class": "low",
+       "nice": 9,
+       "background": true,
+       "procs": 1,
+       "stuck": 0,
+       "backgroundPids": [
+        10
+       ]
+      }
+     }
+    },
+    "policy": "none",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {}
+   },
+   "commands": [],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {}
+    }
+   ]
+  },
+  {
+   "name": "disabled: an unreadable list keeps the last report",
+   "input": {
+    "procs": null,
+    "enabled": false,
+    "classes": [],
+    "extra": [],
+    "previous": {
+     "at": 1,
+     "workspaces": {
+      "a": {
+       "class": "low",
+       "nice": 9,
+       "background": true,
+       "procs": 1,
+       "stuck": 0,
+       "backgroundPids": [
+        10
+       ]
+      }
+     }
+    },
+    "policy": "darwin",
+    "now": 1700000000000
+   },
+   "result": null,
+   "commands": [],
+   "written": []
+  },
+  {
+   "name": "an unknown class name takes the default class",
+   "input": {
+    "procs": [
+     {
+      "pid": 1,
+      "ppid": 0,
+      "comm": "init",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 2,
+      "ppid": 1,
+      "comm": "tmux",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 3,
+      "ppid": 2,
+      "comm": "bash",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 10,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 11,
+      "ppid": 10,
+      "comm": "node",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 12,
+      "ppid": 11,
+      "comm": "vite",
+      "state": "S",
+      "nice": 2,
+      "env": "a"
+     },
+     {
+      "pid": 13,
+      "ppid": 11,
+      "comm": "worker",
+      "state": "S",
+      "nice": 9,
+      "env": "a"
+     },
+     {
+      "pid": 20,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 0,
+      "env": "b"
+     },
+     {
+      "pid": 21,
+      "ppid": 20,
+      "comm": "node",
+      "state": "S",
+      "nice": 5,
+      "env": "b"
+     },
+     {
+      "pid": 22,
+      "ppid": 21,
+      "comm": "nested",
+      "state": "S",
+      "nice": 5,
+      "env": "b-inner"
+     },
+     {
+      "pid": 30,
+      "ppid": 1,
+      "comm": "daemon",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 40,
+      "ppid": 3,
+      "comm": "claude",
+      "state": "S",
+      "nice": 7,
+      "env": "c"
+     },
+     {
+      "pid": 50,
+      "ppid": 1,
+      "comm": "server",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 51,
+      "ppid": 50,
+      "comm": "child",
+      "state": "S",
+      "nice": 0,
+      "env": "a"
+     },
+     {
+      "pid": 60,
+      "ppid": 3,
+      "comm": "tab",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 61,
+      "ppid": 60,
+      "comm": "agent",
+      "state": "S",
+      "nice": 0,
+      "env": ""
+     },
+     {
+      "pid": 70,
+      "ppid": 1,
+      "comm": "noenv",
+      "state": "S",
+      "nice": 0
+     },
+     {
+      "pid": 71,
+      "ppid": 70,
+      "comm": "inherits",
+      "state": "S",
+      "nice": 0
+     }
+    ],
+    "enabled": true,
+    "classes": [
+     [
+      "a",
+      "typo"
+     ]
+    ],
+    "extra": [],
+    "previous": {
+     "at": 0,
+     "workspaces": {}
+    },
+    "policy": "none",
+    "now": 1700000000000
+   },
+   "result": {
+    "at": 1700000000000,
+    "workspaces": {
+     "a": {
+      "class": "normal",
+      "nice": 5,
+      "background": false,
+      "procs": 7,
+      "stuck": 1,
+      "backgroundPids": []
+     }
+    }
+   },
+   "commands": [
+    [
+     "renice",
+     "5",
+     "-p",
+     "10",
+     "11",
+     "12",
+     "30",
+     "50",
+     "51"
+    ]
+   ],
+   "written": [
+    {
+     "at": 1700000000000,
+     "workspaces": {
+      "a": {
+       "class": "normal",
+       "nice": 5,
+       "background": false,
+       "procs": 7,
+       "stuck": 1,
+       "backgroundPids": []
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

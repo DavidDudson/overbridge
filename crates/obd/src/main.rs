@@ -117,8 +117,16 @@ mod tests {
             own_passes(&names(&["usage", "usage"])).unwrap(),
             [PassName::Usage]
         );
-        let err = own_passes(&names(&["reap"])).unwrap_err().to_string();
-        assert_eq!(err, "obd cannot run the reap pass yet");
-        assert!(own_passes(&names(&["nap"])).is_err());
+        assert_eq!(
+            own_passes(&names(&["priority", "reap", "reclaim", "usage"])).unwrap(),
+            [
+                PassName::Priority,
+                PassName::Reap,
+                PassName::Reclaim,
+                PassName::Usage
+            ]
+        );
+        let err = own_passes(&names(&["nap"])).unwrap_err().to_string();
+        assert_eq!(err, "obd cannot run the nap pass yet");
     }
 }

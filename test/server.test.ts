@@ -460,7 +460,7 @@ describe("server files behind obd", () => {
     }
 
     expect(started).toEqual([
-      ["/bin/obd", "--stem", "server", "--upstream-stem", "server-ts", "--upstream-arg", "/bin/bun", "--upstream-arg", "/x/cli.ts", "--upstream-arg", "serve", "serve"],
+      ["/bin/obd", "--stem", "server", "--upstream-stem", "server-ts", "--own-pass", "usage", "--own-pass", "reap", "--own-pass", "reclaim", "--own-pass", "priority", "--upstream-arg", "/bin/bun", "--upstream-arg", "/x/cli.ts", "--upstream-arg", "serve", "serve"],
     ]);
     expect(envs).toEqual([{ OVERBRIDGE_VERSION: "v9.9.9", OVERBRIDGE_BUILD_TIME: "1763200000" }]);
   });
