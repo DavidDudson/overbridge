@@ -1,0 +1,30 @@
+{
+  "name": "bash-deny-force-push",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "git push --force origin x"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "extra": {
+      "readPaths": [],
+      "deny": [
+        {
+          "regex": "\\bgit\\s+push\\s+--force(?:\\s|$)",
+          "flags": "",
+          "reason": "use --force-with-lease"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "use --force-with-lease"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "name": "bash-require-git-commit-m-run-tsc-and-vitest",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "git commit -m \"run tsc and vitest\""
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "extra": {
+      "readPaths": [],
+      "requireCheck": [
+        "tsc",
+        "vitest",
+        "nx"
+      ],
+      "requireCheckScripts": [
+        "build"
+      ]
+    },
+    "repos": [
+      "app"
+    ]
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

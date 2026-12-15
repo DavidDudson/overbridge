@@ -5,10 +5,14 @@
 //! `ob-config` behind it), [`tools`] (the rules), [`deny`] (the config's `deny` patterns) and [`shadow`] (the comparison and
 //! its mismatch records).
 
+mod bash;
 pub mod config;
 pub mod deny;
 pub mod paths;
+mod refusals;
+mod rules;
 pub mod shadow;
+mod suggest;
 pub mod tools;
 
-pub use tools::{Ctx, Verdict, check};
+pub use tools::{Ctx, NativeMode, Verdict, check};

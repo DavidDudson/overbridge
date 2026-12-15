@@ -1,11 +1,12 @@
 //! The path and tool rules of `check` in `src/guard.ts`: what a `Read`, `Glob`, `Grep`, `LS`, `Write`, `Edit`, `MultiEdit` or `NotebookEdit`
-//! call may touch. Bash text rules are not here; a Bash call is [`Verdict::Deferred`].
+//! call may touch; a Bash call goes to `bash.rs`.
 
 use std::path::{Path, PathBuf};
 
 use ob_proto::hook::HookInput;
 use serde_json::{Map, Value};
 
+use crate::config::Deny;
 use crate::paths::{expand_in, is_inside, join, real_path};
 
 /// The guard's answer for one call.
@@ -18,7 +19,7 @@ pub enum Verdict {
 }
 
 /// What `check` needs besides the call: the workspace it runs in and the root config's `guard` block.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Ctx {
     pub root: PathBuf,
     pub ws: String,
@@ -28,6 +29,29 @@ pub struct Ctx {
     pub read_root_config: Option<bool>,
     /// A review environment: someone else's PR.
     pub review: bool,
+    /// The `guard.deny` rules: patterns over a Bash command and why each blocks.
+    pub deny: Vec<Deny>,
+    /// Programs a Bash call may run only inside `overbridge check` (`guard.require-check`).
+    pub require_check: Vec<String>,
+    /// Package script names that go through `overbridge check` too (`guard.require-check-scripts`).
+    pub require_check_scripts: Vec<String>,
+    /// `check-wake.enabled`: a Bash call that waits on a check is refused.
+    pub check_wake: bool,
+    /// The repos the workspace holds; `None` when the state cannot be read.
+    pub repos: Option<Vec<String>>,
+    /// `native-tools.mode`: `overbridge` through Bash is advised or banned.
+    pub native: NativeMode,
+    /// `gh-bulk.nudge`: a per-item `gh` read is refused or advised.
+    pub gh_nudge: bool,
+}
+
+/// `native-tools.mode`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NativeMode {
+    #[default]
+    Off,
+    Nudge,
+    Ban,
 }
 
 const WRITE_TOOLS: [&str; 4] = ["Write", "Edit", "MultiEdit", "NotebookEdit"];
@@ -40,9 +64,9 @@ const ASK_TOOL: &str = "AskUserQuestion";
 const BASH_TOOL: &str = "Bash";
 const GLOB_TOOL: &str = "Glob";
 
-const PROPOSE_CALL: &str = "the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`)";
+pub(crate) const PROPOSE_CALL: &str = "the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`)";
 
-fn propose_hint() -> String {
+pub(crate) fn propose_hint() -> String {
     format!(
         "The root config.yml is the user's: propose the change with {PROPOSE_CALL}, and the user applies it. A blocked command goes through `overbridge request` instead."
     )
@@ -53,27 +77,83 @@ fn string_field<'a>(ti: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
 }
 
 /// The root config.yml, resolved (`rootConfigOf`).
-fn root_config(root: &Path) -> PathBuf {
+pub(crate) fn root_config(root: &Path) -> PathBuf {
     real_path(&join(&real_path(root), &["config.yml"]))
+}
+
+/// Where a call runs and what it may reach: the workspace, its scratch folder and the `read-paths`, with every path resolved as the
+/// TypeScript guard resolves it (symlinks followed, `~` from the home folder, relative paths from the call's folder).
+pub(crate) struct Scope<'a> {
+    pub(crate) ctx: &'a Ctx,
+    pub(crate) ws_path: PathBuf,
+    /// The workspace's own scratch folder, granted only when not reached through a symlink: `tmp/ws1 -> ws2` would hand ws1 the other workspace's scratch.
+    tmp_path: Option<PathBuf>,
+    root_path: PathBuf,
+    readable: Vec<PathBuf>,
+    /// Where the call runs, as the payload names it (the workspace folder when it names none).
+    cwd: PathBuf,
+}
+
+impl<'a> Scope<'a> {
+    pub(crate) fn new(input: &HookInput, ctx: &'a Ctx) -> Self {
+        let root_path = real_path(&ctx.root);
+        let ws_path = real_path(&join(&ctx.root, &[&ctx.ws]));
+        let tmp_expected = join(&root_path, &[".overbridge", "tmp", &ctx.ws]);
+        let tmp_path = (real_path(&join(&ctx.root, &[".overbridge", "tmp", &ctx.ws]))
+            == tmp_expected)
+            .then_some(tmp_expected);
+        let cwd = input
+            .cwd
+            .as_deref()
+            .map_or_else(|| ws_path.clone(), PathBuf::from);
+        let readable = ctx
+            .read_paths
+            .iter()
+            .map(|p| expand_in(&ctx.home, &cwd, p))
+            .collect();
+
+        Self {
+            ctx,
+            ws_path,
+            tmp_path,
+            root_path,
+            readable,
+            cwd,
+        }
+    }
+
+    pub(crate) fn expand_in(&self, dir: &Path, p: &str) -> PathBuf {
+        expand_in(&self.ctx.home, dir, p)
+    }
+
+    pub(crate) fn expand(&self, p: &str) -> PathBuf {
+        self.expand_in(&self.cwd, p)
+    }
+
+    /// The folder a Bash call runs in, resolved.
+    pub(crate) fn cwd(&self) -> PathBuf {
+        self.expand(&self.cwd.to_string_lossy())
+    }
+
+    fn in_tmp(&self, abs: &Path) -> bool {
+        self.tmp_path.as_deref().is_some_and(|t| is_inside(abs, t))
+    }
+
+    /// Under the root but outside this workspace; `read-paths` only ever relax reads, never writes.
+    pub(crate) fn foreign(&self, abs: &Path) -> bool {
+        is_inside(abs, &self.root_path)
+            && !is_inside(abs, &self.ws_path)
+            && !self.in_tmp(abs)
+            && !self.readable.iter().any(|dir| is_inside(abs, dir))
+    }
 }
 
 /// Why the call is blocked, or [`Verdict::Allow`]. A payload with no `cwd` runs in the workspace folder.
 pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
-    let root_path = real_path(&ctx.root);
-    let ws_path = real_path(&join(&ctx.root, &[&ctx.ws]));
-    // the workspace's own scratch folder, granted only when not reached through a symlink: `tmp/ws1 -> ws2` would hand ws1 the other workspace's scratch
-    let tmp_expected = join(&root_path, &[".overbridge", "tmp", &ctx.ws]);
-    let tmp_path = (real_path(&join(&ctx.root, &[".overbridge", "tmp", &ctx.ws])) == tmp_expected)
-        .then_some(tmp_expected);
-    let in_tmp = |abs: &Path| tmp_path.as_deref().is_some_and(|t| is_inside(abs, t));
+    let scope = Scope::new(input, ctx);
     let tool = input.tool_name.as_deref().unwrap_or("");
     let empty = Map::new();
     let ti = input.tool_input.as_ref().unwrap_or(&empty);
-    let cwd = match input.cwd.as_deref() {
-        Some(c) => PathBuf::from(c),
-        None => ws_path.clone(),
-    };
-    let expand = |p: &str| expand_in(&ctx.home, &cwd, p);
 
     if tool == UNREADABLE_TOOL {
         return Verdict::Block(
@@ -88,7 +168,7 @@ pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
     }
 
     if tool == BASH_TOOL {
-        return Verdict::Deferred("bash rules");
+        return crate::bash::check(input, &scope);
     }
 
     let is_write = WRITE_TOOLS.contains(&tool);
@@ -97,16 +177,8 @@ pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
         return Verdict::Allow;
     }
 
-    let readable: Vec<PathBuf> = ctx.read_paths.iter().map(|p| expand(p)).collect();
     let root_cfg = root_config(&ctx.root);
     let reads_root_config = ctx.read_root_config != Some(false) && !ctx.review;
-    // under the root but outside this workspace; `read-paths` only ever relaxes reads, never writes
-    let foreign = |abs: &Path| {
-        is_inside(abs, &root_path)
-            && !is_inside(abs, &ws_path)
-            && !in_tmp(abs)
-            && !readable.iter().any(|dir| is_inside(abs, dir))
-    };
 
     let mut paths: Vec<String> = PATH_KEYS
         .iter()
@@ -125,12 +197,14 @@ pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
         paths.push(pattern.to_owned());
     }
 
+    let ws_path = &scope.ws_path;
+
     for p in &paths {
-        let abs = expand(p);
+        let abs = scope.expand(p);
         let abs_text = abs.display();
 
         if is_write {
-            if !is_inside(&abs, &ws_path) && !in_tmp(&abs) {
+            if !is_inside(&abs, ws_path) && !scope.in_tmp(&abs) {
                 let hint = if abs == root_cfg {
                     format!(". {}", propose_hint())
                 } else {
@@ -155,7 +229,7 @@ pub fn check(input: &HookInput, ctx: &Ctx) -> Verdict {
                     "workspace .agents config is managed by overbridge".to_owned(),
                 );
             }
-        } else if foreign(&abs) && !(reads_root_config && abs == root_cfg) {
+        } else if scope.foreign(&abs) && !(reads_root_config && abs == root_cfg) {
             return Verdict::Block(format!(
                 "{abs_text} is outside workspace {}; only {} is accessible",
                 ctx.ws,
@@ -181,6 +255,7 @@ mod tests {
             read_paths: vec![],
             read_root_config: None,
             review: false,
+            ..Ctx::default()
         }
     }
 
@@ -189,13 +264,9 @@ mod tests {
     }
 
     #[test]
-    fn bash_and_the_ask_tool_are_not_judged_here() {
+    fn the_ask_tool_is_not_judged_here() {
         let c = ctx(Path::new("/w"));
 
-        assert_eq!(
-            check(&call("Bash", &json!({ "command": "ls" })), &c),
-            Verdict::Deferred("bash rules")
-        );
         assert_eq!(
             check(&call("AskUserQuestion", &json!({})), &c),
             Verdict::Deferred("ship-ask needs the workspace state")

@@ -1,0 +1,20 @@
+{
+  "name": "bash-more-overbridge-relaunch-ws1-dangerously-skip-permissions",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "overbridge relaunch ws1 -- --dangerously-skip-permissions"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "an agent can relaunch only with --no-code-mode and --chrome; --env and agent arguments are for the user"
+  }
+}

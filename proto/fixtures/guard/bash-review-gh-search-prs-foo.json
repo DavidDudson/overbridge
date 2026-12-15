@@ -1,0 +1,20 @@
+{
+  "name": "bash-review-gh-search-prs-foo",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh search prs foo"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "review": true
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

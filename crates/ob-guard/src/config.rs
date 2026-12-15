@@ -6,6 +6,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::tools::NativeMode;
+
 /// One `guard.deny` rule: a JavaScript regular expression over the command text, and why it blocks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Deny {
@@ -21,6 +23,16 @@ pub struct GuardConfig {
     /// `None` when the config does not say; only `false` turns the exception off.
     pub read_root_config: Option<bool>,
     pub deny: Vec<Deny>,
+    /// Programs a Bash call may run only inside `overbridge check`.
+    pub require_check: Vec<String>,
+    /// Package script names that go through `overbridge check` too.
+    pub require_check_scripts: Vec<String>,
+    /// `check-wake.enabled`.
+    pub check_wake: bool,
+    /// `gh-bulk.nudge`.
+    pub gh_nudge: bool,
+    /// `native-tools.mode`.
+    pub native: NativeMode,
 }
 
 /// Where the cache and the root config sit, and the build the cache must have been written by.
@@ -48,7 +60,7 @@ pub fn load(src: &Sources<'_>) -> Result<GuardConfig, String> {
 
     let layers = ob_config::load_root_layers(src.config).map_err(|e| e.to_string())?;
 
-    decode_guard(layers.to_json().get("guard"))
+    decode_layers(Some(layers.to_json()))
         .ok_or_else(|| "the root config has no readable guard block".to_owned())
 }
 
@@ -64,7 +76,7 @@ pub fn read_cache(src: &Sources<'_>) -> Option<GuardConfig> {
         return None;
     }
 
-    decode_guard(raw.get("layers")?.get("guard"))
+    decode_layers(raw.get("layers"))
 }
 
 /// Whether `key` is `<version>|absent` for a missing file, or `<version>|<mtimeMs>|<ctimeMs>|<size>` for `config`.
@@ -107,9 +119,27 @@ fn strings(v: &Value) -> Option<Vec<String>> {
         .collect()
 }
 
-/// A `guard` object read field by field; anything that does not have the shape `pickGuardLayers` wrote is `None`.
-pub fn decode_guard(guard: Option<&Value>) -> Option<GuardConfig> {
-    let guard = guard?.as_object()?;
+fn flag(layers: &Value, block: &str, key: &str) -> Option<bool> {
+    layers.get(block)?.as_object()?.get(key)?.as_bool()
+}
+
+/// A list the config may leave out (an empty list turns the rule off); present and not a list of strings is `None`.
+fn optional_strings(guard: &serde_json::Map<String, Value>, key: &str) -> Option<Vec<String>> {
+    guard.get(key).map_or_else(|| Some(Vec::new()), strings)
+}
+
+/// The layers the guard reads, field by field; anything that does not have the shape `pickGuardLayers` wrote is `None`.
+pub fn decode_layers(layers: Option<&Value>) -> Option<GuardConfig> {
+    let layers = layers?;
+    let guard = layers.get("guard")?.as_object()?;
+    let native = match layers.get("nativeTools")?.get("mode")?.as_str()? {
+        "off" => NativeMode::Off,
+        "nudge" => NativeMode::Nudge,
+        "ban" => NativeMode::Ban,
+        _ => return None,
+    };
+    let check_wake = flag(layers, "checkWake", "enabled")?;
+    let gh_nudge = flag(layers, "ghBulk", "nudge")?;
     let read_paths = strings(guard.get("readPaths")?)?;
     let read_root_config = match guard.get("readRootConfig") {
         None | Some(Value::Null) => None,
@@ -131,6 +161,11 @@ pub fn decode_guard(guard: Option<&Value>) -> Option<GuardConfig> {
         read_paths,
         read_root_config,
         deny,
+        require_check: optional_strings(guard, "requireCheck")?,
+        require_check_scripts: optional_strings(guard, "requireCheckScripts")?,
+        check_wake,
+        gh_nudge,
+        native,
     })
 }
 
@@ -140,10 +175,14 @@ mod tests {
     use pretty_assertions::assert_eq;
     use serde_json::json;
 
+    fn layers(guard: &Value) -> Value {
+        json!({ "guard": guard, "checkWake": { "enabled": true }, "ghBulk": { "nudge": false }, "nativeTools": { "mode": "nudge", "allow": [] } })
+    }
+
     fn cache_text(key: &str) -> String {
         json!({
             "key": key,
-            "layers": { "guard": { "readPaths": ["/shared"], "readRootConfig": false, "deny": [{ "pattern": { "regex": "rm -rf", "flags": "" }, "reason": "no" }] } }
+            "layers": layers(&json!({ "readPaths": ["/shared"], "readRootConfig": false, "deny": [{ "pattern": { "regex": "rm -rf", "flags": "" }, "reason": "no" }], "requireCheck": ["nx"], "requireCheckScripts": ["build"] }))
         })
         .to_string()
     }
@@ -171,6 +210,11 @@ mod tests {
                 flags: String::new(),
                 reason: "no".into(),
             }],
+            require_check: vec!["nx".into()],
+            require_check_scripts: vec!["build".into()],
+            check_wake: true,
+            gh_nudge: false,
+            native: NativeMode::Nudge,
         }
     }
 
@@ -241,8 +285,9 @@ mod tests {
             json!({ "readPaths": [1], "deny": [] }),
             json!({ "readPaths": [], "deny": [{ "pattern": "x", "reason": "r" }] }),
             json!({ "readPaths": [], "readRootConfig": "yes", "deny": [] }),
+            json!({ "readPaths": [], "deny": [], "requireCheck": "nx" }),
         ] {
-            assert_eq!(decode_guard(Some(&guard)), None, "{guard}");
+            assert_eq!(decode_layers(Some(&layers(&guard))), None, "{guard}");
         }
     }
 
@@ -250,7 +295,7 @@ mod tests {
     fn a_miss_parses_the_root_config() {
         let dir = tempfile::tempdir().unwrap();
         let config = dir.path().join("config.yml");
-        std::fs::write(&config, "version: 1\nguard:\n  read-paths: [/shared]\n  read-root-config: false\n  deny:\n    - pattern: 'rm -rf'\n      reason: no\n").unwrap();
+        std::fs::write(&config, "version: 1\nguard:\n  read-paths: [/shared]\n  read-root-config: false\n  deny:\n    - pattern: 'rm -rf'\n      reason: no\n  require-check: [nx]\n  require-check-scripts: [build]\ngh-bulk: {nudge: false}\nnative-tools: {mode: nudge}\n").unwrap();
         let src = Sources {
             cache: &dir.path().join("none.json"),
             config: &config,

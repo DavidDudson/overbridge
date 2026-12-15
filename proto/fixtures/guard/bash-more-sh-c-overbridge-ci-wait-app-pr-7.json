@@ -1,0 +1,20 @@
+{
+  "name": "bash-more-sh-c-overbridge-ci-wait-app-pr-7",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "sh -c \"overbridge ci wait app --pr 7\""
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "nothing waits on CI: push, make sure the PR is open and everything is pushed, then stop. overbridge's watch brings this workspace back when CI fails on any of its PRs (every layer of a stack), a conflict appears or a review bot comments. `overbridge pr-checks` (the `pr_checks` tool) reads the checks once"
+  }
+}

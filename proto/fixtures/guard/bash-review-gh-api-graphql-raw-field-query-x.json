@@ -1,0 +1,21 @@
+{
+  "name": "bash-review-gh-api-graphql-raw-field-query-x",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "gh api graphql --raw-field query=x"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "review": true
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "this is a review environment: nothing is posted, pushed or changed on GitHub. Hold the feedback with `overbridge review hold`; the user posts it"
+  }
+}

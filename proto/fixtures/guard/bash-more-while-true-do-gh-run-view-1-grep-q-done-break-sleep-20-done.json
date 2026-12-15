@@ -1,0 +1,20 @@
+{
+  "name": "bash-more-while-true-do-gh-run-view-1-grep-q-done-break-sleep-20-done",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "while true; do gh run view 1 | grep -q done && break; sleep 20; done"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "do not poll GitHub in a shell loop: push, make sure the PR is open and everything is pushed, then stop and let overbridge's watch take the PR; `overbridge pr-checks` reads the checks once"
+  }
+}
