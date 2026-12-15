@@ -1,0 +1,278 @@
+//! The guard's view of the root config: the `guard-config.json` cache the TypeScript guard keeps (`src/guard-config.ts`),
+//! read back under the same key, and `ob-config` when the cache does not hold.
+
+use std::os::unix::fs::MetadataExt;
+use std::path::Path;
+
+use serde_json::Value;
+
+/// One `guard.deny` rule: a JavaScript regular expression over the command text, and why it blocks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Deny {
+    pub regex: String,
+    pub flags: String,
+    pub reason: String,
+}
+
+/// What the guard reads of the `guard` block.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct GuardConfig {
+    pub read_paths: Vec<String>,
+    /// `None` when the config does not say; only `false` turns the exception off.
+    pub read_root_config: Option<bool>,
+    pub deny: Vec<Deny>,
+}
+
+/// Where the cache and the root config sit, and the build the cache must have been written by.
+#[derive(Debug, Clone, Copy)]
+pub struct Sources<'a> {
+    pub cache: &'a Path,
+    pub config: &'a Path,
+    /// The TypeScript build's version (`overbridgeVersion()`); `dev` and an empty value never use the cache.
+    pub version: &'a str,
+    /// `OVERBRIDGE_NO_GUARD_CACHE` is set.
+    pub no_cache: bool,
+}
+
+/// Slack when comparing the cached millisecond timestamps, which JavaScript computed from the same timespec as double arithmetic.
+const MS_SLACK: f64 = 0.002;
+
+/// The guard config: the cache when its key matches, else the root config parsed by `ob-config`.
+///
+/// # Errors
+/// The root config is invalid or unreadable. The caller blocks: the guard fails closed.
+pub fn load(src: &Sources<'_>) -> Result<GuardConfig, String> {
+    if let Some(hit) = read_cache(src) {
+        return Ok(hit);
+    }
+
+    let layers = ob_config::load_root_layers(src.config).map_err(|e| e.to_string())?;
+
+    decode_guard(layers.to_json().get("guard"))
+        .ok_or_else(|| "the root config has no readable guard block".to_owned())
+}
+
+/// The cached config when the file's key is the one for `src.config` right now.
+pub fn read_cache(src: &Sources<'_>) -> Option<GuardConfig> {
+    if src.no_cache || src.version.is_empty() || src.version == "dev" {
+        return None;
+    }
+
+    let raw: Value = serde_json::from_str(&std::fs::read_to_string(src.cache).ok()?).ok()?;
+
+    if !key_matches(raw.get("key")?.as_str()?, src.config, src.version) {
+        return None;
+    }
+
+    decode_guard(raw.get("layers")?.get("guard"))
+}
+
+/// Whether `key` is `<version>|absent` for a missing file, or `<version>|<mtimeMs>|<ctimeMs>|<size>` for `config`.
+fn key_matches(key: &str, config: &Path, version: &str) -> bool {
+    let Some(rest) = key.strip_prefix(version).and_then(|r| r.strip_prefix('|')) else {
+        return false;
+    };
+
+    let Ok(meta) = std::fs::metadata(config) else {
+        return rest == "absent";
+    };
+
+    let mut parts = rest.split('|');
+    let (Some(m), Some(c), Some(s), None) =
+        (parts.next(), parts.next(), parts.next(), parts.next())
+    else {
+        return false;
+    };
+    let (Ok(m), Ok(c), Ok(s)) = (m.parse::<f64>(), c.parse::<f64>(), s.parse::<u64>()) else {
+        return false;
+    };
+
+    s == meta.size()
+        && close(m, meta.mtime(), meta.mtime_nsec())
+        && close(c, meta.ctime(), meta.ctime_nsec())
+}
+
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "a timestamp in ms fits a double's 53 bits, as it does in JavaScript"
+)]
+fn close(cached_ms: f64, secs: i64, nanos: i64) -> bool {
+    (cached_ms - (secs as f64).mul_add(1000.0, nanos as f64 / 1e6)).abs() <= MS_SLACK
+}
+
+fn strings(v: &Value) -> Option<Vec<String>> {
+    v.as_array()?
+        .iter()
+        .map(|s| s.as_str().map(str::to_owned))
+        .collect()
+}
+
+/// A `guard` object read field by field; anything that does not have the shape `pickGuardLayers` wrote is `None`.
+pub fn decode_guard(guard: Option<&Value>) -> Option<GuardConfig> {
+    let guard = guard?.as_object()?;
+    let read_paths = strings(guard.get("readPaths")?)?;
+    let read_root_config = match guard.get("readRootConfig") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(v.as_bool()?),
+    };
+    let mut deny = Vec::new();
+
+    for d in guard.get("deny")?.as_array()? {
+        let pattern = d.get("pattern")?;
+
+        deny.push(Deny {
+            regex: pattern.get("regex")?.as_str()?.to_owned(),
+            flags: pattern.get("flags")?.as_str()?.to_owned(),
+            reason: d.get("reason")?.as_str()?.to_owned(),
+        });
+    }
+
+    Some(GuardConfig {
+        read_paths,
+        read_root_config,
+        deny,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pretty_assertions::assert_eq;
+    use serde_json::json;
+
+    fn cache_text(key: &str) -> String {
+        json!({
+            "key": key,
+            "layers": { "guard": { "readPaths": ["/shared"], "readRootConfig": false, "deny": [{ "pattern": { "regex": "rm -rf", "flags": "" }, "reason": "no" }] } }
+        })
+        .to_string()
+    }
+
+    fn key_of(config: &Path, version: &str) -> String {
+        let m = std::fs::metadata(config).unwrap();
+
+        #[allow(clippy::cast_precision_loss, reason = "test timestamps fit a double")]
+        let ms = |s: i64, n: i64| (s as f64).mul_add(1000.0, n as f64 / 1e6);
+
+        format!(
+            "{version}|{}|{}|{}",
+            ms(m.mtime(), m.mtime_nsec()),
+            ms(m.ctime(), m.ctime_nsec()),
+            m.size()
+        )
+    }
+
+    fn expected() -> GuardConfig {
+        GuardConfig {
+            read_paths: vec!["/shared".into()],
+            read_root_config: Some(false),
+            deny: vec![Deny {
+                regex: "rm -rf".into(),
+                flags: String::new(),
+                reason: "no".into(),
+            }],
+        }
+    }
+
+    #[test]
+    fn a_cache_with_the_current_key_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config.yml");
+        let cache = dir.path().join("guard-config.json");
+        std::fs::write(&config, "version: 1\n").unwrap();
+        std::fs::write(&cache, cache_text(&key_of(&config, "v1.2.3"))).unwrap();
+        let src = |version, no_cache| Sources {
+            cache: &cache,
+            config: &config,
+            version,
+            no_cache,
+        };
+
+        assert_eq!(read_cache(&src("v1.2.3", false)), Some(expected()));
+        assert_eq!(read_cache(&src("v1.2.4", false)), None, "another version");
+        assert_eq!(read_cache(&src("v1.2.3", true)), None, "cache switched off");
+    }
+
+    #[test]
+    fn a_dev_build_and_an_edited_config_miss() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config.yml");
+        let cache = dir.path().join("guard-config.json");
+        std::fs::write(&config, "version: 1\n").unwrap();
+        std::fs::write(&cache, cache_text(&key_of(&config, "dev"))).unwrap();
+        let src = |version| Sources {
+            cache: &cache,
+            config: &config,
+            version,
+            no_cache: false,
+        };
+
+        assert_eq!(read_cache(&src("dev")), None, "dev never caches");
+
+        std::fs::write(&cache, cache_text(&key_of(&config, "v1"))).unwrap();
+        std::fs::write(&config, "version: 1\nguard: {}\n").unwrap();
+
+        assert_eq!(read_cache(&src("v1")), None, "size changed");
+    }
+
+    #[test]
+    fn an_absent_config_matches_only_the_absent_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config.yml");
+        let cache = dir.path().join("guard-config.json");
+        let src = Sources {
+            cache: &cache,
+            config: &config,
+            version: "v1",
+            no_cache: false,
+        };
+
+        std::fs::write(&cache, cache_text("v1|absent")).unwrap();
+        assert_eq!(read_cache(&src), Some(expected()));
+
+        std::fs::write(&cache, cache_text("v1|1|2|3")).unwrap();
+        assert_eq!(read_cache(&src), None);
+    }
+
+    #[test]
+    fn a_cache_of_the_wrong_shape_is_a_miss() {
+        for guard in [
+            json!({}),
+            json!({ "readPaths": [1], "deny": [] }),
+            json!({ "readPaths": [], "deny": [{ "pattern": "x", "reason": "r" }] }),
+            json!({ "readPaths": [], "readRootConfig": "yes", "deny": [] }),
+        ] {
+            assert_eq!(decode_guard(Some(&guard)), None, "{guard}");
+        }
+    }
+
+    #[test]
+    fn a_miss_parses_the_root_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config.yml");
+        std::fs::write(&config, "version: 1\nguard:\n  read-paths: [/shared]\n  read-root-config: false\n  deny:\n    - pattern: 'rm -rf'\n      reason: no\n").unwrap();
+        let src = Sources {
+            cache: &dir.path().join("none.json"),
+            config: &config,
+            version: "dev",
+            no_cache: false,
+        };
+
+        assert_eq!(load(&src), Ok(expected()));
+    }
+
+    #[test]
+    fn an_invalid_config_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config.yml");
+        std::fs::write(&config, "guard: [broken").unwrap();
+        let src = Sources {
+            cache: &dir.path().join("none.json"),
+            config: &config,
+            version: "dev",
+            no_cache: false,
+        };
+
+        assert!(load(&src).is_err(), "an unreadable config must not load");
+    }
+}

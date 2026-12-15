@@ -1,0 +1,20 @@
+{
+  "name": "extra-glob-absolute-pattern",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Glob",
+    "tool_input": {
+      "pattern": "/w/ws2/**/*.ts"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "/w/ws2/**/*.ts is outside workspace ws1; only /w/ws1 is accessible"
+  }
+}

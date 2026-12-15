@@ -1,0 +1,19 @@
+{
+  "name": "extra-ls-home-relative",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "LS",
+    "tool_input": {
+      "path": "~/x"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}

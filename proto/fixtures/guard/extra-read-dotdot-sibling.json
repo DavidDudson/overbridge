@@ -1,0 +1,20 @@
+{
+  "name": "extra-read-dotdot-sibling",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Read",
+    "tool_input": {
+      "file_path": "../../ws2/a"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "/w/ws2/a is outside workspace ws1; only /w/ws1 is accessible"
+  }
+}

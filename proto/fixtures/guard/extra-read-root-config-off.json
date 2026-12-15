@@ -1,0 +1,24 @@
+{
+  "name": "extra-read-root-config-off",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Read",
+    "tool_input": {
+      "file_path": "/w/config.yml"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "extra": {
+      "readPaths": [],
+      "readRootConfig": false
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "/w/config.yml is outside workspace ws1; only /w/ws1 is accessible"
+  }
+}

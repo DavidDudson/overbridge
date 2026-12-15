@@ -86,6 +86,10 @@ rust-shellview-diff count="1000000" seed="1":
 rust-shellview-corpus:
     bun tools/shellview-corpus.ts --cases proto/fixtures/shellview/pinned.jsonl --seed 1 --count 1200 > proto/fixtures/shellview/corpus.jsonl
 
+# Re-record crates/ob-turn's corpus from the TypeScript turn, usage and context code (after a deliberate change to it, with the Rust port in step).
+rust-turn-corpus:
+    bun tools/turn-corpus.ts
+
 # fmt, clippy and tests in one go: the local loop and the GUI crates' shared gate. CI runs each as its own job.
 rust-check: rust-fmt rust-lint rust-test
 

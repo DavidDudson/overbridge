@@ -1,0 +1,199 @@
+//! Session behaviour over a scripted terminal: attach, detach, reattach, exit, slow clients, the host registry.
+
+#![allow(
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::default_trait_access,
+    clippy::unwrap_used,
+    reason = "test helpers outside #[test] fns"
+)]
+mod support;
+
+use std::sync::Arc;
+
+use ob_pty::{Event, ExitInfo, Host, PtyError, Session, Signal, Size};
+use pretty_assertions::assert_eq;
+
+use support::{FakePty, spec};
+
+const CAP: usize = 1024;
+
+fn start(fake: &FakePty) -> Arc<Session> {
+    Session::start(fake, &spec(), Size::default(), CAP).expect("starts")
+}
+
+/// Wait until the pump has taken everything emitted so far: a probe client sees the last chunk after it is in the scrollback.
+fn settle(s: &Session, fake: &support::Fake) {
+    let probe = s.attach();
+    fake.emit(b"\0");
+    while probe.events.recv().expect("event") != Event::Output(b"\0".to_vec()) {}
+}
+
+#[test]
+fn reattach_replays_the_screen_then_streams() {
+    let pty = FakePty::default();
+    let s = start(&pty);
+    let fake = pty.take();
+    fake.emit(b"abc");
+    settle(&s, &fake);
+
+    let a = s.attach();
+    assert_eq!(a.replay, b"abc\0".to_vec(), "screen so far");
+    fake.emit(b"def");
+    assert_eq!(
+        a.events.recv().expect("event"),
+        Event::Output(b"def".to_vec()),
+        "live output"
+    );
+}
+
+#[test]
+fn session_survives_every_client_leaving() {
+    let pty = FakePty::default();
+    let s = start(&pty);
+    let fake = pty.take();
+    drop(s.attach());
+    fake.emit(b"while nobody watched");
+    settle(&s, &fake);
+
+    assert!(s.running(), "still running with no client");
+    assert_eq!(
+        s.attach().replay,
+        b"while nobody watched\0".to_vec(),
+        "output kept for the next client"
+    );
+}
+
+#[test]
+fn exit_reaches_attached_and_late_clients() {
+    let pty = FakePty::default();
+    let s = start(&pty);
+    let mut fake = pty.take();
+    fake.emit(b"bye");
+    let live = s.attach();
+    fake.finish(3);
+
+    let done = ExitInfo {
+        code: Some(3),
+        signal: None,
+    };
+    assert_eq!(
+        live.events.iter().last(),
+        Some(Event::Exit(done.clone())),
+        "attached client"
+    );
+    let late = s.attach();
+    assert_eq!(late.replay, b"bye".to_vec(), "late replay");
+    assert_eq!(
+        late.events.recv().expect("event"),
+        Event::Exit(done),
+        "late client sees the exit"
+    );
+    assert!(
+        matches!(s.write(b"x"), Err(PtyError::Ended)),
+        "no input after exit"
+    );
+}
+
+#[test]
+fn input_resize_and_signals_reach_the_child() {
+    let pty = FakePty::default();
+    let s = start(&pty);
+    let fake = pty.take();
+    s.write(b"ls\r").expect("write");
+    s.resize(Size {
+        rows: 50,
+        cols: 120,
+    })
+    .expect("resize");
+    s.signal(Signal::Term).expect("signal");
+
+    assert_eq!(
+        *fake.written.lock().expect("lock"),
+        b"ls\r".to_vec(),
+        "keystrokes"
+    );
+    assert_eq!(
+        *fake.sizes.lock().expect("lock"),
+        vec![Size {
+            rows: 50,
+            cols: 120
+        }],
+        "size"
+    );
+    assert_eq!(
+        *fake.signals.lock().expect("lock"),
+        vec![Signal::Term],
+        "signals"
+    );
+}
+
+#[test]
+fn a_client_that_stops_reading_is_dropped_not_waited_for() {
+    let pty = FakePty::default();
+    let s = start(&pty);
+    let fake = pty.take();
+    let slow = s.attach();
+    for _ in 0..300 {
+        fake.emit(b"x");
+    }
+    settle(&s, &fake);
+
+    assert_eq!(
+        slow.events.try_iter().count(),
+        256,
+        "queue held 256 chunks, then the client was cut"
+    );
+    assert!(s.running(), "the session itself carries on");
+}
+
+#[test]
+fn host_refuses_a_running_name_and_replaces_an_ended_one() {
+    let pty = FakePty::default();
+    let host = Host::new(Box::new(pty.clone()), CAP);
+    let first = host.spawn("ws1", &spec(), Size::default()).expect("first");
+    let mut fake = pty.take();
+
+    assert!(
+        matches!(
+            host.spawn("ws1", &spec(), Size::default()),
+            Err(PtyError::Exists(_))
+        ),
+        "running name refused"
+    );
+    assert!(host.busy(), "a running session keeps the daemon up");
+
+    fake.finish(0);
+    first.attach().events.recv().expect("exit");
+    assert!(!host.busy(), "nothing runs");
+    host.spawn("ws1", &spec(), Size::default())
+        .expect("replaced");
+    assert_eq!(host.list().len(), 1, "one entry per name");
+    assert!(
+        matches!(host.get("nope"), Err(PtyError::Unknown(_))),
+        "unknown name"
+    );
+}
+
+#[test]
+fn a_descendant_holding_the_terminal_does_not_keep_the_session_running() {
+    let pty = FakePty::default();
+    let s = start(&pty);
+    let fake = pty.take();
+    let live = s.attach();
+    fake.exit_leaving_stream_open(7);
+
+    let done = ExitInfo {
+        code: Some(7),
+        signal: None,
+    };
+    assert_eq!(
+        live.events.recv().expect("event"),
+        Event::Exit(done),
+        "exit reported with the stream still open"
+    );
+    assert!(
+        !s.running(),
+        "ended, so a supervisor may restart it and the host may reuse the name"
+    );
+}

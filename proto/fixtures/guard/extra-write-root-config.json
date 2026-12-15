@@ -1,0 +1,20 @@
+{
+  "name": "extra-write-root-config",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Edit",
+    "tool_input": {
+      "file_path": "/w/config.yml"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "Edit on /w/config.yml is outside workspace ws1 (/w/ws1). The root config.yml is the user's: propose the change with the `guard_propose` tool (`overbridge guard propose --why <reason> --diff <unified diff of config.yml>`), and the user applies it. A blocked command goes through `overbridge request` instead."
+  }
+}

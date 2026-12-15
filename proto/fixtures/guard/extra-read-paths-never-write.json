@@ -1,0 +1,25 @@
+{
+  "name": "extra-read-paths-never-write",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "/w/shared/doc.md"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u",
+    "extra": {
+      "readPaths": [
+        "/w/shared"
+      ]
+    }
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "Write on /w/shared/doc.md is outside workspace ws1 (/w/ws1)"
+  }
+}
