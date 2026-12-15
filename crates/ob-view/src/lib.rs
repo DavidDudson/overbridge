@@ -6,8 +6,12 @@
 //! output keeps in order is read as [`Ordered`], never as a sorted map.
 
 mod ordered;
+pub mod prs;
+pub mod requests;
+pub mod review;
 pub mod sidebar;
 pub mod top;
+pub mod turns;
 pub mod worklist;
 
 pub use ordered::Ordered;
