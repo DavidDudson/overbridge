@@ -73,12 +73,12 @@ impl Session {
         let reader = spawned.reader;
         thread::Builder::new()
             .name("ob-pty-pump".into())
-            .spawn(move || pump.pump(reader, done))?;
-        let reaper = Arc::clone(&session);
+            .spawn(move || pump.pump(reader, &done))?;
+        let watcher = Arc::clone(&session);
         let waiter = spawned.waiter;
         thread::Builder::new()
             .name("ob-pty-reap".into())
-            .spawn(move || reaper.reap(waiter, &drained))?;
+            .spawn(move || watcher.reap(waiter, &drained))?;
 
         Ok(session)
     }
@@ -99,7 +99,7 @@ impl Session {
         self.exit().is_none()
     }
 
-    fn pump(&self, mut reader: Box<dyn Read + Send>, done: Sender<()>) {
+    fn pump(&self, mut reader: Box<dyn Read + Send>, done: &Sender<()>) {
         let mut buf = vec![0_u8; READ_CHUNK];
         // an error on the master is how Linux reports the last slave closing: it ends the stream like EOF does
         while let Ok(n) = reader.read(&mut buf) {
