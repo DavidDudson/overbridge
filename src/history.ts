@@ -635,6 +635,8 @@ export interface JobRecord {
   children?: number;
   /** `gh` calls the job started. */
   gh?: number;
+  /** The implementation that ran the pass (`obd` writes `rust`); a record written before the field existed was the TypeScript one. */
+  impl?: HookImpl;
 }
 
 /**

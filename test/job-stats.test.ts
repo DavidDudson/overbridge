@@ -45,7 +45,7 @@ describe("job cost", () => {
     const row = jobRows([{ ...rec("watch", 10), cpuMs: 40, children: 2, gh: 3 }, { ...rec("watch", 10), cpuMs: 10, gh: 1 }, rec("watch", 10)])[0]!;
 
     expect(row).toMatchObject({ cpuMs: 50, children: 2, gh: 4 });
-    expect(jobLines([row]).join("\n")).toMatch(/watch\s+3\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+0\s+0\s+0\s+50ms\s+2\s+4/);
+    expect(jobLines([row]).join("\n")).toMatch(/watch\s+ts\s+3\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+0\s+0\s+0\s+50ms\s+2\s+4/);
     expect(jobLines([row])[0]).toContain("children");
   });
 
@@ -165,6 +165,20 @@ describe("timedPass", () => {
   });
 });
 
+describe("jobRows by implementation", () => {
+  test("a record with no impl is ts and the rust one is its own row", () => {
+    const rust = (job: string, ms: number): JobRecord => ({ ...rec(job, ms), impl: "rust", cpuMs: 7 });
+    const rows = jobRows([rec("usage", 100), { ...rec("usage", 300), impl: "ts" }, rust("usage", 40), rust("usage", 60), rust("reclaim", 5)]);
+
+    expect(rows.map((r) => [r.job, r.impl, r.runs, r.totalMs, r.cpuMs])).toEqual([
+      ["usage", "ts", 2, 400, 0],
+      ["usage", "rust", 2, 100, 14],
+      ["reclaim", "rust", 1, 5, 7],
+    ]);
+    expect(jobLines(rows).join("\n")).toMatch(/usage\s+rust\s+2/);
+  });
+});
+
 describe("history --by jobs", () => {
   test("reads the job store through the window and json", () => {
     const now = Date.now();
@@ -173,12 +187,14 @@ describe("history --by jobs", () => {
     store.append(JOB_WS, { kind: "job", at: now - 10 * 3_600_000, ms: 9000, outcome: "ok", job: "old" });
     store.append(JOB_WS, { kind: "job", at: now - 1000, ms: 200, outcome: "timeout", job: "reap" });
     store.append(JOB_WS, { kind: "job", at: now - 500, ms: 0, outcome: "skipped", job: "reap" });
+    store.append(JOB_WS, { kind: "job", at: now - 400, ms: 30, outcome: "ok", job: "reap", impl: "rust" });
 
     const run = (json: boolean) => historyReport({ by: "jobs", idle: false, json, windowMs: 3_600_000 }, store, {}, now);
     const rows = JSON.parse(run(true));
 
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ job: "reap", runs: 1, timeouts: 1, skipped: 1, totalMs: 200 });
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ job: "reap", impl: "ts", runs: 1, timeouts: 1, skipped: 1, totalMs: 200 });
+    expect(rows[1]).toMatchObject({ job: "reap", impl: "rust", runs: 1, totalMs: 30 });
     expect(rows[0].busy).toBeCloseTo(200 / 3_600_000);
     expect(run(false)).toContain("reap");
     expect(run(false)).not.toContain("old");

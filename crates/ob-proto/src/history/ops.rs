@@ -217,6 +217,10 @@ pub struct JobRecord {
     pub children: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gh: Option<u64>,
+    /// The implementation that ran the pass; a record written before the field existed was the TypeScript one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "impl")]
+    pub impl_: Option<HookImpl>,
     #[serde(flatten)]
     pub extra: Extra,
 }

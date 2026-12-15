@@ -86,6 +86,7 @@ impl Os for SystemOs {
         match spawned {
             // reaped when it ends, so it never lingers as a zombie while the daemon lives; it outlives the daemon on purpose
             Ok(mut child) => {
+                crate::job_record::count_child();
                 std::thread::spawn(move || child.wait());
             }
             Err(e) => tracing::warn!(error = %e, "could not start the SIGCONT watchdog"),
