@@ -44,9 +44,11 @@ const draftHold = () =>
   ].map(([draft, headPushedAt, holdHours]) => {
     const input = { draft, headPushedAt, holdHours, nowMs: NOW };
 
+    // SAFETY: each row holds a boolean draft, an ISO push time and a number of hours; the cast drops the `PrRow` fields the rule does not read.
     return { input, hold: draftHoldOf({ draft, headPushedAt } as Pick<PrRow, "draft" | "headPushedAt">, NOW, holdHours as number) };
   });
 
+// SAFETY: each row holds the failing names, the cut flag and the main names; the cast drops the `PrRow` fields the rule does not read.
 const onlyWithMain = () =>
   [
     [["a", "b"], false, ["a", "b", "c"]],
@@ -102,7 +104,13 @@ const failingCases = () => {
   ].map((contexts) => ({ input: contexts, failing: failingChecks(contexts) }));
 };
 
-const rec = (hash: string, at: string, count: number, failedAt?: string): NudgeRecord => ({ hash, at, count, ...(failedAt ? { failedAt } : {}) });
+const rec = (hash: string, at: string, count: number, failedAt?: string): NudgeRecord => {
+  const record: NudgeRecord = { hash, at, count };
+
+  if (failedAt) record.failedAt = failedAt;
+
+  return record;
+};
 
 const SETTINGS: NudgeSettings = { cooldownMinutes: 30, maxNudges: 3 };
 
@@ -126,6 +134,7 @@ const messageCases = () => {
 const routeCases = () => {
   const c = [{ ws: "b", pr: 5 }, { ws: "a", pr: 5 }, { ws: "c", pr: 9 }];
 
+  // SAFETY: each row pairs the candidate list with a workspace name or undefined, as `routeMainFix` takes them.
   return [[c, "c"], [c, "gone"], [c, undefined], [[], undefined]].map(([candidates, previous]) => ({ input: { candidates, previous }, ws: routeMainFix(candidates as typeof c, previous as string | undefined) ?? null }));
 };
 
@@ -144,7 +153,12 @@ const BOTS = [{ source: "coderabbit|copilot", flags: "i" }];
 
 const bots = () => BOTS.map((b) => new RegExp(b.source, b.flags));
 
-const entry = (noticedAt: string, fired?: WatchFired): WatchEntry => ({ repo: "r", slug: "o/r", branch: "b", pr: 7, ws: "w", since: "2026-12-01T00:00:00.000Z", noticedAt, ...(fired ? { fired } : {}), failure: "old", failedAt: "2026-12-01T00:00:00.000Z" });
+const entry = (noticedAt: string, fired?: WatchFired): WatchEntry => {
+  const head = { repo: "r", slug: "o/r", branch: "b", pr: 7, ws: "w", since: "2026-12-01T00:00:00.000Z", noticedAt };
+  const tail = { failure: "old", failedAt: "2026-12-01T00:00:00.000Z" };
+
+  return fired ? { ...head, fired, ...tail } : { ...head, ...tail };
+};
 
 const triggerCases = () => {
   const entries = [entry("2026-12-10T00:00:00Z"), entry("2026-12-10T00:00:00Z", { ci: "abc", conflict: "abc", threads: "2" }), entry("2026-12-10T00:00:00Z", { ci: "old", conflict: "old" })];

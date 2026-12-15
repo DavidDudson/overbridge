@@ -63,5 +63,7 @@ const idle = idleWorkspaces(claims.map((c) => ({ ...c, lastTurnAt: lastTurn(c.ws
 const perf = { at: NOW, windows: computeViews(history, NOW, viewDeps), idle, idleDays: deps.idleDays };
 
 writeFileSync(join(out, "deps.json"), JSON.stringify(deps, null, 2) + "\n");
+
 writeFileSync(join(out, "perf.json"), JSON.stringify(perf));
+
 console.log("wrote", out, Object.keys(perf.windows).join(","));
