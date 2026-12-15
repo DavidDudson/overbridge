@@ -16,6 +16,7 @@ describe("state, agent and history fixtures", () => {
   test("every workspace of the full state passes the TypeScript shape check", () => {
     const state = JSON.parse(text(join(dir("state"), "full.json")));
 
+    // SAFETY: full.json holds only workspace records, and workspaceFault reads them as it would a state.json entry.
     for (const ws of Object.values(state.workspaces)) expect(workspaceFault(ws as never)).toBeUndefined();
   });
 
@@ -27,6 +28,7 @@ describe("state, agent and history fixtures", () => {
     const lines = text(join(dir("history"), "all-kinds.jsonl")).trimEnd().split("\n");
 
     expect(lines.length).toBe(28);
+
     for (const line of lines) expect(JSON.stringify(JSON.parse(line))).toBe(line);
   });
 });

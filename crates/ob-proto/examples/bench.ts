@@ -9,6 +9,7 @@ const state = JSON.parse(readFileSync(join(import.meta.dir, "../../../proto/fixt
 const seed = state.workspaces["ENG-1"];
 
 for (let i = 0; i < WORKSPACES; i++) state.workspaces[`ws-${i}`] = seed;
+
 const text = JSON.stringify(state, null, 2);
 const start = performance.now();
 let bytes = 0;
