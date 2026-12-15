@@ -8,6 +8,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use hyper::body::{Body, Frame};
+use ob_proto::gui::{Hello, SCHEMA_VERSION};
 use serde_json::json;
 use tokio::sync::mpsc;
 use tokio::time::{MissedTickBehavior, interval_at};
@@ -16,6 +17,15 @@ use tokio::time::{MissedTickBehavior, interval_at};
 pub const HEARTBEAT: Duration = Duration::from_secs(15);
 pub const HEARTBEAT_FRAME: &str = ": ping\n\n";
 pub const CONNECTED_FRAME: &str = ": connected\n\n";
+
+/// The first frame of every stream: the GUI schema version, before any `changed`. Same text as `helloFrame()` in `src/gui-model.ts`.
+pub fn hello_frame() -> String {
+    let data = serde_json::to_string(&Hello {
+        schema_version: SCHEMA_VERSION,
+    })
+    .unwrap_or_default();
+    format!("event: hello\ndata: {data}\n\n")
+}
 
 /// A client that falls this many frames behind is dropped, so one stuck pane cannot hold memory.
 const BACKLOG: usize = 64;
@@ -36,9 +46,12 @@ impl Events {
     /// Add a subscriber: its stream starts with the connected frame and carries a heartbeat every `heartbeat`.
     pub fn subscribe(&self, heartbeat: Duration) -> EventStream {
         let (tx, rx) = mpsc::channel(BACKLOG);
-        let _sent = tx
-            .try_send(Bytes::from_static(CONNECTED_FRAME.as_bytes()))
-            .is_ok();
+        for first in [
+            Bytes::from(hello_frame()),
+            Bytes::from_static(CONNECTED_FRAME.as_bytes()),
+        ] {
+            let _sent = tx.try_send(first).is_ok();
+        }
         if let Ok(mut subs) = self.subscribers.lock() {
             subs.push(tx.clone());
         }
@@ -132,12 +145,16 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn every_subscriber_hears_a_change_after_its_connected_frame() {
+    async fn every_subscriber_hears_a_change_after_its_hello_and_connected_frames() {
         let ev = Events::default();
         let (mut a, mut b) = (ev.subscribe(HEARTBEAT), ev.subscribe(HEARTBEAT));
         assert_eq!(ev.count(), 2);
         ev.publish("perf");
         for s in [&mut a, &mut b] {
+            assert_eq!(
+                text(s).await,
+                "event: hello\ndata: {\"schemaVersion\":1}\n\n"
+            );
             assert_eq!(text(s).await, CONNECTED_FRAME);
             assert_eq!(
                 text(s).await,
@@ -172,6 +189,7 @@ mod tests {
         let ev = Events::default();
         let mut s = ev.subscribe(HEARTBEAT);
         ev.close_all();
+        assert_eq!(text(&mut s).await, hello_frame());
         assert_eq!(text(&mut s).await, CONNECTED_FRAME);
         assert!(s.next().await.is_none());
     }
@@ -180,6 +198,7 @@ mod tests {
     async fn a_quiet_stream_gets_a_heartbeat() {
         let ev = Events::default();
         let mut s = ev.subscribe(Duration::from_secs(15));
+        assert_eq!(text(&mut s).await, hello_frame());
         assert_eq!(text(&mut s).await, CONNECTED_FRAME);
         assert_eq!(text(&mut s).await, HEARTBEAT_FRAME);
     }

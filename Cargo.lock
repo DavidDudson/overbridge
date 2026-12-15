@@ -1910,6 +1910,7 @@ dependencies = [
  "ob-config",
  "ob-history",
  "ob-proc",
+ "ob-proto",
  "pretty_assertions",
  "rstest",
  "rustix",

@@ -3,6 +3,10 @@ import { fileURLToPath } from "node:url";
 import { NAME_RE, metaDir, selfCommand } from "./paths";
 import { pidAlive } from "./proc";
 import { Cache, type CacheStats, errorText, type Served } from "./server-cache";
+import { helloFrame } from "./gui-model";
+import { startGuiWatch } from "./gui-watch-run";
+import { realViewReaders } from "./gui-views-run";
+import { type ViewReaders, viewOf } from "./gui-views";
 import { CONNECTED_FRAME, createEvents, HEARTBEAT_FRAME, HEARTBEAT_MS } from "./server-events";
 import { BUILD_HEADER, call, holdTracker, inodeOf, obdBinary, pidFile, readServerPid, releaseServerFiles, ServerHold, serverHold, serveStem, spawnObd, stoppingFile, socketPath, takePidFile, UPSTREAM_STEM, VERSION_HEADER } from "./server-net";
 import { defaultSweepDeps, staleCandidates, sweepMerged } from "./merge-sweep";
@@ -136,6 +140,8 @@ export interface HandlerDeps {
   buildTime?: number;
   /** Whether an upgrade removed the file this server loads its refresh worker from. */
   workerFileGone?: () => boolean;
+  /** The readers behind `GET /view/<path>`, the GUI's JSON view models. Absent: the route answers 404. */
+  views?: ViewReaders;
   /** Called when a client of a newer build calls, or the server's code is gone: finish what is running, then exit. */
   onVersionMismatch: () => void;
   /** Sees every key the events hub publishes. Behind obd, which holds the open streams, it forwards the key there. */
@@ -263,6 +269,7 @@ export function createHandler(deps: HandlerDeps) {
 
         cleanup = end;
         streams.add(close);
+        send(helloFrame());
         send(CONNECTED_FRAME);
       },
       cancel() {
@@ -327,6 +334,16 @@ export function createHandler(deps: HandlerDeps) {
       return eventStream();
     }
 
+    if (req.method === "GET" && url.pathname.startsWith("/view/") && deps.views) {
+      try {
+        const reply = viewOf(url.pathname.slice("/view/".length), deps.views);
+
+        return json(reply.status, reply.body);
+      } catch (e) {
+        return failed(url.pathname, e);
+      }
+    }
+
     if (req.method === "GET" && url.pathname === "/sweep" && deps.sweepStats) {
       // a sidebar asks this to learn the server runs the sweep, so it skips its own
       return json(200, { owner: true, ...deps.sweepStats() });
@@ -336,6 +353,7 @@ export function createHandler(deps: HandlerDeps) {
       const got = perf.get("perf", async () => {
         const at = await deps.refreshPerf();
         events.publish("perf");
+        events.publish("stats");
 
         return at;
       }, { ttlMs: PERF_TTL_MS, staleMs: PERF_STALE_MS, force: url.searchParams.get("force") === "1", swr: true });
@@ -481,6 +499,7 @@ export function createHandler(deps: HandlerDeps) {
         const { served, error } = await lists.get(`prlist:${kind}`, async () => {
           const at = await refreshList(kind, force);
           events.publish(`prlist:${kind}`);
+          events.publish(`prs:${kind}`);
 
           return at;
         }, { ttlMs: PRLIST_TTL_MS, staleMs: PRLIST_STALE_MS, force });
@@ -962,6 +981,7 @@ export async function serve(): Promise<void> {
     exportStats: () => (liveExport ? exporter.stats() : { off: "perf.live-export is false" }),
     workspaceExists: (ws) => ws in readState().workspaces,
     cacheFileAt: (ws) => readTopCache(ws).at,
+    views: realViewReaders(),
     log,
     version: overbridgeVersion(),
     buildTime: overbridgeBuildTime(),
@@ -1018,6 +1038,8 @@ export async function serve(): Promise<void> {
 
   front();
 
+  const stopGuiWatch = startGuiWatch(metaDir(), (key) => handler.publish(key), log);
+
   // a hung server answers nothing and cannot notice: a watchdog thread kills it and starts a replacement
   const stopWatchdog = startWatchdog({ stopMarker: stoppingFile(), restart: ["sh", "-c", 'sleep 1; exec "$@"', "sh", ...selfCommand(), "serve"] });
 
@@ -1029,6 +1051,7 @@ export async function serve(): Promise<void> {
     // finish what runs, then go: the next client call starts the new version; an export cut short would leave its temporary file
     while (handler.busy() || exporter.busy) await Bun.sleep(100);
     stopWatchdog();
+    stopGuiWatch();
 
     // nothing the machine-pressure loop stopped stays stopped
     try {
