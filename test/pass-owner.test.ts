@@ -23,7 +23,9 @@ const cases: Case[] = [
 
 describe("ownedPasses", () => {
   test.each(cases)("%s", (_name, text, isAlive, want) => {
-    expect([...ownedPasses(text, isAlive, NOW)]).toEqual(want);
+    const got: string[] = [...ownedPasses(text, isAlive, NOW)];
+
+    expect(got).toEqual(want);
   });
 
   test("asks about the marker's pid", () => {
