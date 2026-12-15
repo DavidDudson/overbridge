@@ -17,10 +17,13 @@ const flag = (name: string, fallback: string) => {
 
 const N = Number(flag("n", "100"));
 const WARMUP = 5;
+
 /** A run that takes longer than this is hung, not slow. */
 const RUN_TIMEOUT_MS = 30_000;
+
 const ARGS = flag("args", Number(flag("synthetic", "0")) > 0 ? "status --all" : "status").split(" ");
 const ARMS = { ts: flag("ts", "overbridge").split(" "), ob: flag("ob", "target/release/ob").split(" ") };
+
 type Arm = keyof typeof ARMS;
 
 const REAL_ROOT = Bun.env.OVERBRIDGE_ROOT ?? "";
@@ -81,6 +84,7 @@ function syntheticRoot(count: number): string {
 
 const SYNTHETIC = Number(flag("synthetic", "0"));
 const OB_ROOT = SYNTHETIC > 0 ? syntheticRoot(SYNTHETIC) : Bun.argv.includes("--same-root") ? REAL_ROOT : rustOnRoot();
+
 const envFor = (arm: Arm) =>
   SYNTHETIC > 0 ? { ...Bun.env, OVERBRIDGE_ROOT: OB_ROOT, OVERBRIDGE_NAME: undefined } : arm === "ob" ? { ...Bun.env, OVERBRIDGE_ROOT: OB_ROOT } : Bun.env;
 
