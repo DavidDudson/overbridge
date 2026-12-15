@@ -2261,8 +2261,20 @@
           ]
         }
       ]
+    },
+    {
+      "description": "A kind this build does not know, or a known kind with a shape it cannot type: kept as read.",
+      "properties": {
+        "kind": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "type": "object"
     }
   ],
-  "description": "One history line: a known kind, or any object with another kind, kept as read.",
+  "description": "One history line: a known kind, or any other object with a kind, kept as read.",
   "title": "HistoryRecord"
 }

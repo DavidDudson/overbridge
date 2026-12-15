@@ -10,7 +10,7 @@ mod review;
 mod usage;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator};
-use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _, ser::Error as _};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::Error as _};
 use serde_json::Value;
 
 pub use claude::{ClaudeEvent, ClaudeRecord, CommandClass, ScriptProfile};
@@ -54,14 +54,16 @@ macro_rules! records {
 
         impl<'de> Deserialize<'de> for HistoryRecord {
             fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-                let mut map = Extra::deserialize(deserializer)?;
+                let map = Extra::deserialize(deserializer)?;
                 let kind = map.get("kind").and_then(Value::as_str).map(str::to_owned);
                 match kind.as_deref() {
                     $(Some($kind) => {
-                        map.shift_remove("kind");
-                        serde_json::from_value(Value::Object(map))
-                            .map(|record| Self::$variant(Box::new(record)))
-                            .map_err(|e| D::Error::custom(format!("{} record: {e}", $kind)))
+                        let mut body = map.clone();
+                        body.shift_remove("kind");
+                        // a line of a known kind with a shape this build cannot type is kept whole, as the
+                        // stores keep it, rather than failing the file it sits in
+                        Ok(serde_json::from_value(Value::Object(body))
+                            .map_or(Self::Unknown(map), |record| Self::$variant(Box::new(record))))
                     })+
                     _ => Ok(Self::Unknown(map)),
                 }
@@ -97,9 +99,16 @@ macro_rules! records {
                         ],
                     }),
                 )+];
+                let mut any = kinds;
+                any.push(schemars::json_schema!({
+                    "description": "A kind this build does not know, or a known kind with a shape it cannot type: kept as read.",
+                    "type": "object",
+                    "required": ["kind"],
+                    "properties": { "kind": { "type": "string" } },
+                }));
                 schemars::json_schema!({
-                    "description": "One history line: a known kind, or any object with another kind, kept as read.",
-                    "anyOf": kinds,
+                    "description": "One history line: a known kind, or any other object with a kind, kept as read.",
+                    "anyOf": any,
                 })
             }
         }

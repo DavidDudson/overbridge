@@ -209,13 +209,15 @@ fn an_older_reader_keeps_a_newer_writers_enum_values() {
     );
 }
 
-#[test]
-fn a_record_of_a_known_kind_with_a_wrong_shape_is_an_error() {
-    let err = serde_json::from_str::<HistoryRecord>(
-        r#"{"kind":"claude","at":"yesterday","event":"Stop"}"#,
-    )
-    .unwrap_err();
-    assert!(err.to_string().contains("claude record"), "{err}");
+#[rstest]
+#[case::wrong_shape(r#"{"kind":"claude","at":"yesterday","event":"Stop"}"#)]
+#[case::missing_field(r#"{"kind":"hook","at":1,"hook":"hook","event":"Stop"}"#)]
+#[case::no_kind(r#"{"at":1}"#)]
+#[case::non_string_kind(r#"{"kind":5,"at":1}"#)]
+fn a_line_this_build_cannot_type_is_kept_whole(#[case] line: &str) {
+    same_bytes::<HistoryRecord>(line, false, line);
+    let record: HistoryRecord = serde_json::from_str(line).unwrap();
+    assert!(matches!(record, HistoryRecord::Unknown(_)), "{line}");
 }
 
 /// `OB_REAL_STATE=<state.json> cargo test -p ob-proto -- --ignored real_state`: a live file written back unchanged.

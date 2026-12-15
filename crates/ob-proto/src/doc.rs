@@ -68,6 +68,9 @@ fn align(new: Value, like: &Value) -> Value {
             for (key, shape) in like {
                 if let Some(value) = new.shift_remove(key) {
                     out.insert(key.clone(), align(value, shape));
+                } else if shape.is_null() {
+                    // a key the text held as `null` reads as an absent optional; write it back as it was
+                    out.insert(key.clone(), Value::Null);
                 }
             }
             for (key, value) in new {
@@ -113,6 +116,22 @@ mod tests {
     fn unchanged_text_writes_back_unchanged(#[case] text: &str) {
         let doc: Doc<Rec> = Doc::parse(text).unwrap();
         assert_eq!(doc.to_string().unwrap(), text);
+    }
+
+    #[test]
+    fn a_null_the_type_reads_as_absent_is_written_back() {
+        let doc: Doc<Rec> = Doc::parse(r#"{"a":1,"b":null,"gone":null}"#).unwrap();
+        assert_eq!(doc.to_string().unwrap(), r#"{"a":1,"b":null,"gone":null}"#);
+    }
+
+    #[test]
+    fn a_new_document_follows_the_types_field_order() {
+        let doc = Doc::new(Rec {
+            a: 1,
+            b: Some("x".into()),
+            extra: Extra::new(),
+        });
+        assert_eq!(doc.to_string().unwrap(), r#"{"a":1,"b":"x"}"#);
     }
 
     #[test]

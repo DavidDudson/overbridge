@@ -9,7 +9,7 @@ const files = (kind: string) => readdirSync(dir(kind)).map((f) => join(dir(kind)
 const text = (path: string) => readFileSync(path, "utf8");
 
 describe("state, agent and history fixtures", () => {
-  test("a state file is what the TypeScript writer prints", () => {
+  test("a state file is formatted as the TypeScript writer formats it", () => {
     for (const path of files("state")) expect(JSON.stringify(JSON.parse(text(path)), null, 2) + "\n").toBe(text(path));
   });
 
@@ -19,11 +19,11 @@ describe("state, agent and history fixtures", () => {
     for (const ws of Object.values(state.workspaces)) expect(workspaceFault(ws as never)).toBeUndefined();
   });
 
-  test("an agent file is what the hook writes", () => {
+  test("an agent file is formatted as the hook formats it", () => {
     for (const path of files("agent")) expect(JSON.stringify(JSON.parse(text(path)))).toBe(text(path));
   });
 
-  test("every history line is what the store appends", () => {
+  test("every history line is formatted as the store formats it", () => {
     const lines = text(join(dir("history"), "all-kinds.jsonl")).trimEnd().split("\n");
 
     expect(lines.length).toBe(28);
