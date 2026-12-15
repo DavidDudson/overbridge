@@ -1,16 +1,20 @@
 //! Every input in `proto/fixtures/gui-input` (recorded from the TypeScript samples by `tools/gui-fixtures.ts`) goes through the
 //! Rust builder and must equal the model `src/gui-model.ts` built from it, `proto/fixtures/gui/<same name>.json`.
 
-use ob_proto::gui::{Agent, Sidebar, Top, Worklist};
+use ob_proto::gui::{Agent, Prs, Requests, Review, Sidebar, Top, Turns, Worklist};
 use ob_testkit::{fixture, read_json};
+use ob_view::prs::{PrsInput, prs};
+use ob_view::requests::{RequestsInput, requests};
+use ob_view::review::{ReviewInput, review};
 use ob_view::sidebar::{AgentInput, SidebarInput, agent, sidebar};
 use ob_view::top::{TopInput, top};
+use ob_view::turns::{TurnsInput, turns};
 use ob_view::worklist::{WorklistInput, worklist};
 use pretty_assertions::assert_eq;
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::Value;
 
-const MIN_INPUTS: usize = 8;
+const MIN_INPUTS: usize = 15;
 
 fn build<In: DeserializeOwned, Out: Serialize>(
     input: &Value,
@@ -46,6 +50,12 @@ fn every_input_builds_the_model_the_typescript_builder_made() -> Result<(), Stri
             "gui-worklist" => build(&input, &file, |i: WorklistInput| -> Worklist {
                 worklist(i)
             }),
+            "gui-prs" => build(&input, &file, |i: PrsInput| -> Prs { prs(i) }),
+            "gui-turns" => build(&input, &file, |i: TurnsInput| -> Turns { turns(i) }),
+            "gui-requests" => build(&input, &file, |i: RequestsInput| -> Requests {
+                requests(i)
+            }),
+            "gui-review" => build(&input, &file, |i: ReviewInput| -> Review { review(i) }),
             other => Err(format!("{file}: no builder for {other}")),
         }?;
         assert_eq!(got, want, "{file}");
@@ -110,5 +120,42 @@ fn a_state_a_newer_hook_writes_survives_the_sidebar() -> Result<(), String> {
             { "ws": "w", "agent": { "state": "snoozing" }, "repos": [], "iceboxed": true, "blocked": true }
         ] })
     );
+    Ok(())
+}
+
+#[test]
+fn a_turn_with_no_files_lists_none_and_the_trees_stay_out() -> Result<(), String> {
+    let input = serde_json::json!({
+        "ws": "w",
+        "ring": [{ "at": 3, "start": { "app": "abc" }, "end": { "app": "def" }, "prompt": "go" }]
+    });
+    let got = build(&input, "turns", |i: TurnsInput| turns(i))?;
+    assert_eq!(
+        got,
+        serde_json::json!({ "ws": "w", "turns": [{ "at": 3, "prompt": "go", "files": [] }] })
+    );
+    Ok(())
+}
+
+#[test]
+fn the_tool_tables_hold_no_command_that_lists_or_decides_requests() -> Result<(), String> {
+    const USER_ONLY: [&str; 6] = ["ls", "show", "approve", "deny", "grants", "revoke"];
+    for table in ["native-tools.json", "mcp-tools.json"] {
+        let json = read_json(&ob_testkit::repo_root().join("proto").join(table))?;
+        let tools = json["tools"]
+            .as_array()
+            .ok_or_else(|| format!("{table}: no tools"))?;
+        for tool in tools {
+            let cli: Vec<&str> = tool["cli"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|word| word.as_str())
+                .collect();
+            let asks_for_requests = cli.first() == Some(&"request")
+                && cli.get(1).is_some_and(|sub| USER_ONLY.contains(sub));
+            assert!(!asks_for_requests, "{table}: {cli:?} reads requests");
+        }
+    }
     Ok(())
 }

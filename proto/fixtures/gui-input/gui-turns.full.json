@@ -1,0 +1,24 @@
+{
+  "ws": "ws1",
+  "ring": [
+    {
+      "at": 1759999991000,
+      "start": {},
+      "end": {},
+      "prompt": "fix the bug",
+      "endedAt": 1759999998000,
+      "files": [
+        {
+          "repo": "app",
+          "path": "src/a.ts",
+          "added": 3,
+          "deleted": 1
+        }
+      ]
+    },
+    {
+      "at": 1760000000000,
+      "start": {}
+    }
+  ]
+}

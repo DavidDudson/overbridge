@@ -117,6 +117,13 @@ export function guiInputs(): Record<string, JsonValue> {
     "gui-top.empty": { ws: "ws2", cache: { at: AT, links: [] } },
     "gui-worklist.full": { cache: worklist },
     "gui-worklist.empty": { cache: { at: 0, rows: [], notes: [] } },
+    "gui-prs.full": { kind: "prs", at: AT, rows: prRows },
+    "gui-prs.empty": { kind: "reviews", at: 0, rows: [] },
+    "gui-turns.full": { ws: "ws1", ring },
+    "gui-requests.full": { rows: requests },
+    "gui-requests.empty": { rows: [] },
+    "gui-review.full": { rows: reviewRows },
+    "gui-review.empty": { rows: [] },
   };
 
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, toJson(v)]));
