@@ -185,6 +185,11 @@
           "type": "boolean"
         },
         {
+          "name": "unique",
+          "description": "Stamp the branch name with the time even when the plain name is free",
+          "type": "boolean"
+        },
+        {
           "name": "agent",
           "description": "claude or agy",
           "type": "string"
