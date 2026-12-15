@@ -28,8 +28,10 @@ const group = (name: string, kind: UsageGroup["kind"], roots: ProcNode[]): Usage
 
 // SAFETY: the literal lists every field of MachineConfig, only widened to satisfy the optional keys
 const MACHINE_CONFIG: MachineConfig = { enabled: true, dryRun: false, cpuLimit: 90, memoryPercent: 92, memoryCritical: 97, swapRate: 500, psiMemory: 25, psiCpu: 0, samples: 3, clearSamples: 4, cooldownSeconds: 60, sleepMaxSeconds: 600, pause: true, pauseDieSeconds: 3600, minShare: 3, protect: [] } as MachineConfig;
+
 // SAFETY: the literal lists every field of ReclaimConfig
 const CONFIG: ReclaimConfig = { enabled: true, cpuPercent: 80, memoryPercent: 80, samples: 3, graceSeconds: 5, machine: MACHINE_CONFIG } as ReclaimConfig;
+
 const MACHINE = { cores: 4, memKb: 16_000_000 };
 
 const checkTree = (base: number, o: { cpu?: number; rss?: number; age?: number } = {}) =>
