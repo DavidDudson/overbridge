@@ -59,6 +59,9 @@ schemars = { version = "1.0", default-features = false, features = ["derive", "s
 gix = { version = "0.80", default-features = false, features = ["revision"] }
 
 
+# Pseudo-terminal spawn (openpty, setsid, resize) for the agent session host; its unsafe lives in the dep, ours stays forbidden.
+portable-pty = { version = "0.9", default-features = false }
+
 # Dev-only: temp dirs for filesystem tests.
 tempfile = "3.27"
 # Dev-only: readable assert_eq diffs (insta-free).
