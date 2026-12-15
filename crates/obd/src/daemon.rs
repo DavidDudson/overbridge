@@ -121,6 +121,8 @@ pub struct Daemon {
     idle_check: Duration,
     idle_exit: Duration,
     ticker: Option<Arc<crate::ticker::Ticker>>,
+    /// The live stats export, when this daemon owns it and `perf.live-export` leaves it on.
+    export: Option<Arc<crate::export_run::Live>>,
 }
 
 impl Daemon {
@@ -156,6 +158,7 @@ impl Daemon {
                 u.start.clone(),
             )
         });
+        let passes = owned_passes(&cfg.passes, crate::export_run::enabled(&cfg.root));
         let mut core = Core::new(cfg.id.clone(), cfg.pid, Instant::now(), upstream);
         if let Some(file) = &cfg.worker_file {
             core = core.with_worker_file(file.clone());
@@ -168,11 +171,14 @@ impl Daemon {
             bound_inode,
             idle_check: IDLE_CHECK,
             idle_exit: IDLE_EXIT,
-            ticker: (!cfg.passes.is_empty()).then(|| {
+            export: passes
+                .contains(&crate::pass::PassName::Export)
+                .then(|| crate::export_run::Live::new(meta_dir(&cfg.root), cfg.pid)),
+            ticker: (!passes.is_empty()).then(|| {
                 Arc::new(crate::ticker::Ticker {
                     root: cfg.root.clone(),
                     meta: meta_dir(&cfg.root),
-                    owned: cfg.passes.clone(),
+                    owned: passes.clone(),
                     pid: cfg.pid,
                     interval_ms: crate::usage_record::interval_ms(&cfg.root),
                 })
@@ -205,6 +211,7 @@ impl Daemon {
             idle_check,
             idle_exit,
             ticker,
+            export,
         } = self;
         let mut conns = JoinSet::new();
         let mut idle = tokio::time::interval(idle_check);
@@ -212,6 +219,8 @@ impl Daemon {
         let mut sweep = tokio::time::interval(SWEEP_TICK);
         let mut pass_tick = tokio::time::interval(crate::pass::PASS_TICK);
         pass_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut export_tick = tokio::time::interval(crate::export::TICK);
+        export_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let pass_busy = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let pass_last = Arc::new(std::sync::Mutex::new(std::collections::HashMap::new()));
         let pass_epoch = Instant::now();
@@ -240,6 +249,11 @@ impl Daemon {
                 _ = pass_tick.tick(), if ticker.is_some() => {
                     if let Some(t) = &ticker {
                         t.tick(&pass_busy, &pass_last, pass_epoch);
+                    }
+                }
+                _ = export_tick.tick(), if export.is_some() => {
+                    if let Some(x) = &export {
+                        x.tick();
                     }
                 }
                 _ = keepalive.tick() => {
@@ -280,6 +294,17 @@ impl Daemon {
         }
         release_files(&sock, &pid_file, bound_inode, core.pid);
     }
+}
+
+/// The passes this daemon holds in its marker: the export only while `perf.live-export` leaves it on, since the TS server
+/// stands down for any pass the marker names.
+#[must_use]
+fn owned_passes(asked: &[crate::pass::PassName], live_export: bool) -> Vec<crate::pass::PassName> {
+    asked
+        .iter()
+        .copied()
+        .filter(|p| live_export || *p != crate::pass::PassName::Export)
+        .collect()
 }
 
 /// Why the sweep tick ends the daemon, if it does: its code is gone, or another start took its pid file or socket.
