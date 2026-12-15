@@ -26,7 +26,9 @@ const group = (name: string, kind: UsageGroup["kind"], roots: ProcNode[]): Usage
   return { name, kind, cpuPercent: all.reduce((a, p) => a + p.cpuPercent, 0), rssKb: all.reduce((a, p) => a + p.rssKb, 0), procs: all.length, roots, subagents: [] };
 };
 
+// SAFETY: the literal lists every field of MachineConfig, only widened to satisfy the optional keys
 const MACHINE_CONFIG: MachineConfig = { enabled: true, dryRun: false, cpuLimit: 90, memoryPercent: 92, memoryCritical: 97, swapRate: 500, psiMemory: 25, psiCpu: 0, samples: 3, clearSamples: 4, cooldownSeconds: 60, sleepMaxSeconds: 600, pause: true, pauseDieSeconds: 3600, minShare: 3, protect: [] } as MachineConfig;
+// SAFETY: the literal lists every field of ReclaimConfig
 const CONFIG: ReclaimConfig = { enabled: true, cpuPercent: 80, memoryPercent: 80, samples: 3, graceSeconds: 5, machine: MACHINE_CONFIG } as ReclaimConfig;
 const MACHINE = { cores: 4, memKb: 16_000_000 };
 
@@ -55,11 +57,13 @@ const programs = () => ["node nx.js run test", "/usr/bin/node /w/node_modules/.b
 const reclaimCases = () => {
   const gs = groups();
   const hot = (g: UsageGroup[]) => g.map((x) => (x.name === "mid" ? { ...x, cpuPercent: 4 * 90 } : x));
+
   const mk = (name: string, input: { groups: UsageGroup[]; machine?: typeof MACHINE; cpuMeasured?: boolean; config?: ReclaimConfig; state?: ReclaimState; now: number }) => {
     const full = { groups: input.groups, machine: input.machine ?? MACHINE, cpuMeasured: input.cpuMeasured ?? true, config: input.config ?? CONFIG, state: input.state ?? emptyReclaimState(), now: input.now };
 
     return { name, input: full, plan: planReclaim(full) };
   };
+
   const out: ReturnType<typeof mk>[] = [];
   let state = emptyReclaimState();
 
@@ -83,6 +87,7 @@ const reclaimCases = () => {
 
 const heavyCases = () => groups().map((g) => ({ group: g, roots: heavyRoots(g) }));
 
+// SAFETY: the literal lists every field of MachineSample
 const SAMPLE: MachineSample = { at: 1_000_000, cpuPercent: 40, memUsedPercent: 50, memAvailKb: 8_000_000, memTotalKb: 16_000_000, swapUsedPercent: 0, swapRate: 0, psi: { cpu: 0, memory: 0, memoryFull: 0, io: 0 } } as MachineSample;
 
 const samples = (): MachineSample[] => [
@@ -117,6 +122,7 @@ const candidates = (gs: UsageGroup[], classes: Classes, config: MachineConfig, m
 const victimCases = () => {
   const out = [];
 
+  // SAFETY: each tuple pairs a Classes value with a MachineConfig, as the literals show
   for (const [classes, config] of [[CLASSES, MACHINE_CONFIG], [{ ...CLASSES, count: 1 }, MACHINE_CONFIG], [CLASSES, { ...MACHINE_CONFIG, protect: ["low", "perf-test", "python"] }], [CLASSES, { ...MACHINE_CONFIG, minShare: 40 }]] as [Classes, MachineConfig][]) {
     const c = candidates(groups(), classes, config);
     const perGroup = c.groups.map((g) => ({ ws: g.name, victims: victimsOf(g, MACHINE, config.minShare) }));
@@ -151,6 +157,7 @@ const pressureCases = (): PressureCase[] => {
   const critical = { ...SAMPLE, cpuPercent: 30, memUsedPercent: 98 };
   const calm = { ...SAMPLE, cpuPercent: 20, memUsedPercent: 50 };
   const sleeper = (ws: string, pids: number[], since: number) => ({ ws, pids, label: "jest --ci", since });
+
   const cases: PressureCase[] = [
     { name: "first hot pass only counts", input: { ...base, state: hotState({ hot: 0 }) } },
     { name: "cooldown not over", input: { ...base, state: hotState({ actedAt: NOW - 10_000 }) } },
@@ -188,21 +195,35 @@ const messageCases = () => {
   const note = { machine: machineLine({ ...SAMPLE, cpuPercent: 95, swapUsedPercent: 12 }), reasons: ["CPU 95% of all cores (limit 90%)", "memory 93% used (limit 92%)"], sleepMaxSeconds: 600 };
   const odd = { ...victims[0]!, label: "echo `rm -rf /`\x07 \x1b[31mred\x1b[0m   spaced  " + "x".repeat(200), rerun: "overbridge check app -- `evil`" };
   const idle = { ws: "tiny", pid: 0, label: "idle agent", kind: "idle" as const, pids: [], stopPids: [], cpuShare: 0, memShare: 3.2, elapsedSeconds: 0 };
+
   const actions: PressureAction[] = [
+    // SAFETY: each literal carries exactly the fields of its PressureAction variant
     ...["deprioritise", "pause", "sleep"].flatMap((type) => victims.slice(0, 3).map((victim) => ({ type, victim }) as PressureAction)),
+    // SAFETY: each literal carries exactly the fields of its PressureAction variant
     ...victims.slice(0, 3).map((victim) => ({ type: "kill", victim, wasAsleep: false }) as PressureAction),
+    // SAFETY: each literal carries exactly the fields of its PressureAction variant
     { type: "sleep", victim: odd } as PressureAction,
+    // SAFETY: each literal carries exactly the fields of its PressureAction variant
     { type: "kill", victim: odd, wasAsleep: true } as PressureAction,
+    // SAFETY: each literal carries exactly the fields of its PressureAction variant
     { type: "pause", victim: idle } as PressureAction,
+    // SAFETY: each literal carries exactly the fields of its PressureAction variant
     { type: "resume", sleeper: { ws: "low", pids: [1, 2], label: "jest --ci", since: 1 }, why: "calm" } as PressureAction,
+    // SAFETY: each literal carries exactly the fields of its PressureAction variant
     { type: "unpause", paused: { ws: "low", since: 1 }, why: "expired" } as PressureAction,
+    // SAFETY: each literal carries exactly the fields of its PressureAction variant
     { type: "remove", paused: { ws: "low", since: 1, idle: true } } as PressureAction,
   ];
 
   return {
     note,
+    // SAFETY: a "victim" key narrows the action to the variants that carry one
     actions: actions.map((action) => ({ action, line: describeAction(action), message: "victim" in action ? pressureMessage(action as Extract<PressureAction, { victim: unknown }>, note) : null })),
-    reclaim: groups().map((g) => ({ ws: g.name, roots: heavyRoots(g) })).filter((h) => h.roots.length).flatMap((h) => (["cpu", "memory"] as const).map((reason) => { const hog = { ws: h.ws, reason, cpuPercent: 183.4, memPercent: 41.5, roots: h.roots }; return { hog, samples: 3, passSeconds: 20, message: reclaimMessage(hog, 3, 20) }; })),
+    reclaim: groups().map((g) => ({ ws: g.name, roots: heavyRoots(g) })).filter((h) => h.roots.length).flatMap((h) => (["cpu", "memory"] as const).map((reason) => {
+      const hog = { ws: h.ws, reason, cpuPercent: 183.4, memPercent: 41.5, roots: h.roots };
+
+      return { hog, samples: 3, passSeconds: 20, message: reclaimMessage(hog, 3, 20) };
+    })),
   };
 };
 

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { planPressure } from "../src/pressure";
 import { emptyPressureState, type PressureState } from "../src/pressure-state";
-import { emptyReclaimState, planReclaim } from "../src/reclaim";
+import { emptyReclaimState, planReclaim, type ReclaimState } from "../src/reclaim";
 
 const WARMUP = 200;
 const COUNT = 2000;
@@ -20,13 +20,15 @@ const sample = fixture.pressure[2].input.sample;
 const machine = { cores: 4, memKb: 16_000_000 };
 const rank = (ws: string) => (ws === "top" ? 0 : ws === "mid" ? 1 : 2);
 const dir = mkdtempSync(join(tmpdir(), "reclaim-bench-"));
-const put = (name: string, value: unknown) => {
+
+const put = (name: string, value: ReclaimState | PressureState) => {
   const file = join(dir, name);
   const tmp = `${file}.${process.pid}.tmp`;
 
   writeFileSync(tmp, JSON.stringify(value));
   renameSync(tmp, file);
 };
+
 const before = rssKib();
 let reclaimState = emptyReclaimState();
 let pressureState: PressureState = { ...emptyPressureState(), hot: 3 };
@@ -47,7 +49,9 @@ for (let i = 0; i < WARMUP + COUNT; i++) {
 }
 
 times.sort((a, b) => a - b);
+
 const pick = (p: number) => times[Math.floor(times.length * p) - 1]!;
 
 console.log(`reclaim pass decisions + state files: p50 ${pick(0.5).toFixed(0)} us, p95 ${pick(0.95).toFixed(0)} us, max ${times[times.length - 1]!.toFixed(0)} us over ${COUNT}; rss ${rssKib()} KiB (+${rssKib() - before} KiB)`);
+
 rmSync(dir, { recursive: true, force: true });
