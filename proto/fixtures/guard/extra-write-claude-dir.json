@@ -1,0 +1,20 @@
+{
+  "name": "extra-write-claude-dir",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Write",
+    "tool_input": {
+      "file_path": "/w/ws1/.claude/settings.json"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "workspace .claude config is managed by overbridge"
+  }
+}

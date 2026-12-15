@@ -11,6 +11,7 @@ const layers: GuardLayers = {
   checkWake: { enabled: false },
   nativeTools: { mode: "nudge", allow: ["status"] },
   watch: { localReview: false },
+  rust: { hook: "off" },
 };
 
 describe("guard config cache", () => {

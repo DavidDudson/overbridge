@@ -1641,6 +1641,7 @@ dependencies = [
  "assert_cmd",
  "ob-cli",
  "ob-config",
+ "ob-guard",
  "ob-mcp",
  "ob-testkit",
  "predicates",
@@ -1723,6 +1724,20 @@ dependencies = [
  "gix",
  "pretty_assertions",
  "rstest",
+ "tempfile",
+]
+
+[[package]]
+name = "ob-guard"
+version = "0.0.0"
+dependencies = [
+ "ob-config",
+ "ob-proto",
+ "ob-testkit",
+ "pretty_assertions",
+ "regress",
+ "rstest",
+ "serde_json",
  "tempfile",
 ]
 

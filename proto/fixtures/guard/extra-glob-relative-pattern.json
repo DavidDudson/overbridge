@@ -1,0 +1,19 @@
+{
+  "name": "extra-glob-relative-pattern",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "Glob",
+    "tool_input": {
+      "pattern": "**/*.ts"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "allow"
+  }
+}
