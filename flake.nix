@@ -25,7 +25,7 @@
             filter = path: type: craneLib.filterCargoSources path type || builtins.match ".*/(clippy|rustfmt|deny)\\.toml$" path != null || builtins.match ".*/proto(/.*)?$" path != null || builtins.match ".*/crates/[^/]+/tests/.*" path != null || builtins.match ".*/test(/fixtures(/config-corpus\\.json)?)?$" path != null;
             name = "source";
           };
-          common = { inherit src; strictDeps = true; pname = "overbridge-rust"; version = "0.0.0"; };
+          common = { inherit src; strictDeps = true; pname = "overbridge-rust"; version = "0.0.0"; nativeCheckInputs = [ pkgs.git ]; };
           cargoArtifacts = craneLib.buildDepsOnly common;
         in
         { inherit pkgs craneLib common cargoArtifacts; };
@@ -76,7 +76,7 @@
         let r = rustFor s; in {
           rust-fmt = r.craneLib.cargoFmt { inherit (r.common) src pname version; };
           rust-clippy = r.craneLib.cargoClippy (r.common // { inherit (r) cargoArtifacts; cargoClippyExtraArgs = "--workspace --all-targets --all-features -- -D warnings"; });
-          rust-test = r.craneLib.cargoTest (r.common // { inherit (r) cargoArtifacts; nativeBuildInputs = [ nixpkgs.legacyPackages.${s}.git ]; });
+          rust-test = r.craneLib.cargoTest (r.common // { inherit (r) cargoArtifacts; });
         });
 
       devShells = nixpkgs.lib.genAttrs [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ] (s:
