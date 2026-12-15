@@ -21,7 +21,7 @@ export type Verdict = { verdict: "allow" } | { verdict: "block"; reason: string 
 export interface GuardCase {
   name: string;
   input: HookInput;
-  ctx: { root: string; ws: string; home: string; review?: boolean; native?: Pick<NativePolicy, "mode" | "allow" | "who" | "loaded"> };
+  ctx: { root: string; ws: string; home: string; review?: boolean; extra?: { readPaths: string[]; readRootConfig?: boolean }; native?: Pick<NativePolicy, "mode" | "allow" | "who" | "loaded"> };
 }
 
 type HookPayload = Parameters<typeof recordHook>[0];
@@ -107,7 +107,28 @@ const FILE_CASES: [string, JsonObject][] = [
   ["Edit", { file_path: "/w/ws1/.claude/settings.json" }],
 ];
 
+const EXTRA_FILE_CASES: [string, string, JsonObject, Partial<GuardCase["ctx"]>][] = [
+  ["read-paths-allow", "Read", { file_path: "/w/shared/doc.md" }, { extra: { readPaths: ["/w/shared"] } }],
+  ["read-paths-home", "Read", { file_path: "/home/u/notes/a.md" }, { extra: { readPaths: ["~/notes"] } }],
+  ["read-paths-never-write", "Write", { file_path: "/w/shared/doc.md" }, { extra: { readPaths: ["/w/shared"] } }],
+  ["read-root-config", "Read", { file_path: "/w/config.yml" }, {}],
+  ["read-root-config-off", "Read", { file_path: "/w/config.yml" }, { extra: { readPaths: [], readRootConfig: false } }],
+  ["read-root-config-review", "Read", { file_path: "/w/config.yml" }, { review: true }],
+  ["write-root-config", "Edit", { file_path: "/w/config.yml" }, {}],
+  ["write-claude-dir", "Write", { file_path: "/w/ws1/.claude/settings.json" }, {}],
+  ["write-agents-dir", "MultiEdit", { file_path: "/w/ws1/.agents/hooks.json" }, {}],
+  ["read-claude-dir", "Read", { file_path: "/w/ws1/.claude/settings.json" }, {}],
+  ["notebook-outside", "NotebookEdit", { notebook_path: "/w/ws2/n.ipynb" }, {}],
+  ["grep-paths-list", "Grep", { path: "/w/ws1", paths: ["/w/ws2/a"] }, {}],
+  ["glob-absolute-pattern", "Glob", { pattern: "/w/ws2/**/*.ts" }, {}],
+  ["glob-relative-pattern", "Glob", { pattern: "**/*.ts" }, {}],
+  ["ls-home-relative", "LS", { path: "~/x" }, {}],
+  ["read-dotdot-sibling", "Read", { file_path: "../../ws2/a" }, {}],
+  ["other-tool-allowed", "WebFetch", { url: "https://example.com" }, {}],
+];
+
 export const GUARD_CASES: GuardCase[] = [
+  ...EXTRA_FILE_CASES.map(([name, toolName, input, over]): GuardCase => ({ name: "extra-" + name, input: tool(toolName, input), ctx: { ...CTX, ...over } })),
   ...BASH_CASES.map(([cmd, over]): GuardCase => ({ name: "bash-" + slug(cmd) + (over?.native ? "-" + over.native.mode + (over.native.loaded ? "" : "-unloaded") + (over.native.allow.length ? "-allowed" : "") : over?.review ? "-review" : ""), input: bash(cmd), ctx: { ...CTX, ...over } })),
   ...FILE_CASES.map(([name, input]): GuardCase => ({ name: slug(name + "-" + String(input.file_path ?? input.path ?? input.pattern)), input: tool(name, input), ctx: CTX })),
 ];
@@ -221,7 +242,7 @@ export const MCP_CASES: McpCase[] = [
 /** The guard's verdict on `c`: a block reason wins over advice, which makes it a nudge. */
 export function runGuard(c: GuardCase): Verdict {
   const advice: string[] = [];
-  const ctx: GuardCtx = { ...c.ctx, native: c.ctx.native && { policy: c.ctx.native, advise: (t) => advice.push(t) } };
+  const ctx: GuardCtx = { ...c.ctx, extra: c.ctx.extra && { deny: [], ...c.ctx.extra }, native: c.ctx.native && { policy: c.ctx.native, advise: (t) => advice.push(t) } };
   const reason = check(c.input, ctx);
 
   if (reason) return { verdict: "block", reason };

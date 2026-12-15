@@ -37,6 +37,7 @@ import { ASK_TOOL } from "./ask-rule";
 import { isAdmin } from "./admin";
 import { awaitsLocalReview, hasPr } from "./cleanup-mark";
 import { asksToShip, SHIP_ASK_REASON } from "./ship-ask";
+import { shadowWanted, spawnShadow } from "./guard-shadow";
 
 /** `agent_cwd` is set for agy, whose tool calls can name their own folder in `cwd`; the workspace comes from it. */
 export type HookInput = { hook_event_name?: string; cwd?: string; agent_cwd?: string; tool_name?: string; tool_input?: JsonObject };
@@ -452,7 +453,12 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude, opts: Guard
 
     if (reason) outcome = "block";
 
-    return answer(agent, message);
+    const code = answer(agent, message);
+
+    // the Rust guard decides the same call in the background and records a difference; the answer above stands
+    if (shadowWanted(shadowMode(layersOf), process.env, tool, agent === AgentKind.Claude)) spawnShadow(JSON.stringify(raw), reason);
+
+    return code;
   };
 
   let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
@@ -485,6 +491,15 @@ export async function guardMain(agent: AgentKind = AgentKind.Claude, opts: Guard
   recordHookTiming(ws, timer.finish(outcome));
 
   return code;
+}
+
+/** `rust.hook` from the root config; `off` when it cannot be read (the guard already failed closed on that). */
+function shadowMode(layersOf: LayersOf): "off" | "shadow" | "on" {
+  try {
+    return layersOf().rust.hook;
+  } catch {
+    return "off";
+  }
 }
 
 /** The workspace whose removal may skip Claude's permission prompt and its auto-mode classifier: the orchestrator's `overbridge rm <ws>` when `rmVerdict` says it is safe. An optional shortcut, so a failed read means no shortcut, never a block. */

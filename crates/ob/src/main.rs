@@ -17,6 +17,15 @@ fn main() -> Result<()> {
         return ob_mcp::run_child().map_err(anyhow::Error::msg);
     }
 
+    // `ob guard-shadow` is the TypeScript guard's own call, after it has answered: it never reaches the TypeScript CLI
+    if args.first().is_some_and(|a| a == "guard-shadow") {
+        if !kill {
+            guard_shadow(&args);
+        }
+
+        return Ok(());
+    }
+
     if !kill && let Some(text) = native(&args) {
         return std::io::stdout()
             .write_all(text.as_bytes())
@@ -33,6 +42,30 @@ fn main() -> Result<()> {
             program.to_string_lossy()
         )
     })
+}
+
+/// The Rust guard's shadow run over the payload on stdin. It has no one to tell: a failure is dropped, since the TypeScript guard has answered.
+#[allow(
+    clippy::let_underscore_must_use,
+    reason = "the TypeScript guard has answered; a failed shadow run has no one to tell"
+)]
+fn guard_shadow(args: &[std::ffi::OsString]) {
+    let words: Vec<String> = args
+        .iter()
+        .skip(1)
+        .filter_map(|a| a.to_str().map(str::to_owned))
+        .collect();
+    let mut payload = String::new();
+
+    if std::io::Read::read_to_string(&mut std::io::stdin(), &mut payload).is_err() {
+        return;
+    }
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+
+    let _ = ob_guard::shadow::run(&words, &payload, &|k: &str| std::env::var(k).ok(), now);
 }
 
 /// What a ported command prints, when `rust.cli` is `on` and Rust can answer it; None runs the TypeScript CLI.

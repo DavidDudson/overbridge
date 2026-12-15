@@ -1,0 +1,20 @@
+{
+  "name": "extra-write-agents-dir",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "MultiEdit",
+    "tool_input": {
+      "file_path": "/w/ws1/.agents/hooks.json"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "workspace .agents config is managed by overbridge"
+  }
+}

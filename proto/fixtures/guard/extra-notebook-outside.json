@@ -1,0 +1,20 @@
+{
+  "name": "extra-notebook-outside",
+  "input": {
+    "hook_event_name": "PreToolUse",
+    "cwd": "/w/ws1/app",
+    "tool_name": "NotebookEdit",
+    "tool_input": {
+      "notebook_path": "/w/ws2/n.ipynb"
+    }
+  },
+  "ctx": {
+    "root": "/w",
+    "ws": "ws1",
+    "home": "/home/u"
+  },
+  "expect": {
+    "verdict": "block",
+    "reason": "NotebookEdit on /w/ws2/n.ipynb is outside workspace ws1 (/w/ws1)"
+  }
+}
