@@ -4,10 +4,12 @@
 //! `SessionStart`. Every other event is handed to the TypeScript hook by `dispatch`. The advice a call earns (the read, `cd`,
 //! REPL-chain and zero-comments nudges, and the hint for a missing file) is returned by `run` as a `Reply`.
 
+pub mod agent_gate;
 mod classify;
 mod comments;
 #[cfg(test)]
 mod corpus_tests;
+mod cpu;
 mod denial;
 pub mod dispatch;
 mod edits;
@@ -32,6 +34,7 @@ mod turn;
 mod util;
 mod zero_comments;
 
+pub use cpu::{system_cores, system_sample};
 pub use env::{Env, KILL_SWITCH, Nudge};
 pub use refresh::spawn as spawn_refresh;
 pub use run::{Ports, Reply, run};
