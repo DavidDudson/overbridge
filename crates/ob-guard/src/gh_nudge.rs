@@ -181,7 +181,7 @@ pub fn loop_numbers(cmd: &str) -> Vec<u64> {
 }
 
 /// What a token's key names, when it is one of the `--repo`, `--head`, `--search` spellings, and the value it carries.
-fn option<'a>(t: &'a str, next: Option<&'a str>) -> Option<(&'static str, &'a str)> {
+fn named_option<'a>(t: &'a str, next: Option<&'a str>) -> Option<(&'static str, &'a str)> {
     for (name, short) in [("repo", "-R"), ("head", "-H"), ("search", "-S")] {
         let long = format!("--{name}");
 
@@ -228,7 +228,7 @@ pub fn gh_reads(view: &str, raw: &str) -> Vec<GhRead> {
         for (i, t) in tokens.iter().enumerate() {
             let next = tokens.get(i + 1).copied();
 
-            match option(t, next) {
+            match named_option(t, next) {
                 Some(("repo", v)) => repo = Some(unquote(v).to_owned()),
                 Some(("head", v)) => heads.push(unquote(v).to_owned()),
                 Some((_, v)) => search = Some(unquote(v).to_owned()),
@@ -537,6 +537,7 @@ pub fn gh_nudge(view: &str, raw: &str, ws: &str, n: &Nudge) -> Option<String> {
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     fn nudge(dir: &Path, now_ms: u64) -> Nudge {
         Nudge {
@@ -670,6 +671,41 @@ mod tests {
             Some(format!("a second gh issue view within 120s: ask for them together. `overbridge gh issues 1 2` ({WHY}). Run the same gh call again if you need exactly that output; this is said once").as_str())
         );
         assert_eq!(third, None);
+    }
+
+    /// The record the TypeScript guard would hold: one `issue view` read at `at`, and the last nudge at `nudged`.
+    fn seed(dir: &Path, at: u64, nudged: Option<u64>) {
+        let nudged = nudged.map_or_else(|| json!({}), |n| json!({ "issue view": n }));
+        let read = json!({ "kind": "issue view", "numbers": [1], "heads": [], "state": false, "loop": false });
+        let record = json!({ "reads": [{ "kind": "issue view", "at": at, "read": read }], "nudged": nudged });
+
+        std::fs::write(dir.join("ws1.json"), record.to_string()).unwrap();
+    }
+
+    #[rstest]
+    #[case::read_on_the_edge(80_000, None, true)]
+    #[case::read_just_outside(79_999, None, false)]
+    #[case::nudge_on_the_edge(150_000, Some(80_000), false)]
+    #[case::nudge_just_outside(150_000, Some(79_999), true)]
+    fn the_window_and_the_said_once_cooldown_end_at_the_millisecond(
+        #[case] read_at: u64,
+        #[case] nudged: Option<u64>,
+        #[case] says: bool,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+
+        seed(dir.path(), read_at, nudged);
+
+        assert_eq!(
+            gh_nudge(
+                "gh issue view 2",
+                "gh issue view 2",
+                "ws1",
+                &nudge(dir.path(), 200_000)
+            )
+            .is_some(),
+            says
+        );
     }
 
     #[test]

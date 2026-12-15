@@ -173,6 +173,13 @@ mod tests {
         std::fs::create_dir_all(wt.join(".gitdata")).unwrap_or_else(|e| panic!("{e}"));
         std::fs::write(wt.join(".gitdata").join("HEAD"), format!("{SHA}\n"))
             .unwrap_or_else(|e| panic!("{e}"));
+
+        let lib = root.join("ws1").join("lib");
+
+        std::fs::create_dir_all(lib.join(".gitdata")).unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(lib.join(".git"), "gitdir: .gitdata\n").unwrap_or_else(|e| panic!("{e}"));
+        std::fs::write(lib.join(".gitdata").join("HEAD"), format!("{SHA}\n"))
+            .unwrap_or_else(|e| panic!("{e}"));
         std::fs::write(
             meta.join("state.json"),
             json!({ "workspaces": { "ws1": w } }).to_string(),
@@ -192,6 +199,8 @@ mod tests {
     #[case::review_mark_with_a_pr(json!({ "repos": { "app": { "pr": 1 } }, "localReview": { "heads": { "app": SHA } } }), false)]
     #[case::review_mark_with_no_heads(json!({ "repos": { "app": {} }, "localReview": { "heads": {} } }), true)]
     #[case::no_repos(json!({}), false)]
+    #[case::one_of_two_repos_moved(json!({ "repos": { "app": {}, "lib": {} }, "localReview": { "heads": { "app": SHA, "lib": "f".repeat(40) } } }), true)]
+    #[case::both_repos_still_there(json!({ "repos": { "app": {}, "lib": {} }, "localReview": { "heads": { "app": SHA, "lib": SHA } } }), false)]
     fn the_state_decides(#[case] w: Value, #[case] ask: bool) {
         let (_dir, root, meta) = world(&w);
 
