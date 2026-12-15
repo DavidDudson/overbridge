@@ -25,7 +25,7 @@
             filter = path: type: craneLib.filterCargoSources path type || builtins.match ".*/(clippy|rustfmt|deny)\\.toml$" path != null || builtins.match ".*/proto(/.*)?$" path != null || builtins.match ".*/crates/[^/]+/tests/.*" path != null || builtins.match ".*/test(/fixtures(/config-corpus\\.json)?)?$" path != null;
             name = "source";
           };
-          common = { inherit src; strictDeps = true; pname = "overbridge-rust"; version = "0.0.0"; };
+          common = { inherit src; strictDeps = true; pname = "overbridge-rust"; version = "0.0.0"; nativeCheckInputs = [ pkgs.git ]; };
           cargoArtifacts = craneLib.buildDepsOnly common;
         in
         { inherit pkgs craneLib common cargoArtifacts; };
